@@ -564,6 +564,18 @@ Found building [qual-depend-field] (COMPLETED.md).
   the struct-field form is refused (`qual-depend-field:not-a-sibling`), the
   signature form should be too.
 
+### 0bm — What value-position narrowing left (2026-11-13)
+
+Built 2026-11-13 ([op-bool-narrow]; COMPLETED.md's entry of that day).
+
+- **DECISION: an `is` binding in a value position**: `let ok = x is Str s
+  && s.size() > 0` reports `s` unresolved, as it always has; a condition's
+  `&&` hands the binding on to its right side and branch. Handing it on in a
+  value too means deciding its scope there (the right side only, surely) and
+  lowering it: the IR's value-position test binds nothing today (`in_condition`
+  is false, `is_test`), so the checker alone accepting it would emit a name
+  no backend declares.
+
 ### 0bl — What tuple assignment left (2026-11-12)
 
 Built 2026-11-12 ([assign-tuple]; COMPLETED.md's entry of that day).

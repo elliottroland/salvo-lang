@@ -26273,12 +26273,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                     And | Or => {
-                        // Value-position boolean: no narrowing propagation.
-                        let l = self.check_expr(lhs, None);
-                        let r = self.check_expr(rhs, None);
-                        // [op-bool] Both sides are truth values.
-                        self.require_bool_operand(op_symbol(*op), lhs, &l);
-                        self.require_bool_operand(op_symbol(*op), rhs, &r);
+                        // [op-bool] Both sides are truth values, and
+                        // [op-bool-narrow] the right side runs in what the
+                        // left side's outcome proves, as in a condition;
+                        // nothing after the expression learns anything.
+                        self.analyze_bool(expr, Some(op_symbol(*op)));
                         Ty::named("Bool")
                     }
                     _ => {
@@ -29276,14 +29275,24 @@ impl<'p, 'r> Checker<'p, 'r> {
     ///   the claims the write dropped survive on both.
     /// - The left side's bindings are answered as it left them, so a binding
     ///   it stepped is handed on without the claims the step dropped.
-    fn analyze_cond_under(&mut self, narrows: &[Narrow], bindings: &[Binding], rhs: &'p Expr, always_runs: bool) -> (CondInfo, Vec<Narrow>, Vec<Binding>) {
+    ///
+    /// `operand_of` is the operator whose right side this is when the
+    /// expression is a value rather than a condition ([op-bool-narrow]).
+    fn analyze_cond_under(
+        &mut self,
+        narrows: &[Narrow],
+        bindings: &[Binding],
+        rhs: &'p Expr,
+        always_runs: bool,
+        operand_of: Option<&'static str>,
+    ) -> (CondInfo, Vec<Narrow>, Vec<Binding>) {
         self.locals.push(HashMap::new());
         for (ident, ty, links, _) in bindings {
             self.declare_with_links(ident, ty.clone(), links.clone());
         }
         // Per narrow: what the condition left at its place, when it wrote it.
         let (r, left) = self.with_narrows_in(narrows, always_runs, |c| {
-            let r = c.analyze_cond(rhs);
+            let r = c.analyze_bool(rhs, operand_of);
             let left: Vec<Option<Option<Ty>>> = narrows
                 .iter()
                 .enumerate()
@@ -29346,6 +29355,21 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     fn analyze_cond(&mut self, cond: &'p Expr) -> CondInfo {
+        self.analyze_bool(cond, None)
+    }
+
+    /// The facts a boolean expression gives the paths through it: a
+    /// condition's (`operand_of` is `None`), or, for a `&&`, `||` or `!` in a
+    /// value position, an operand's, whose leaves are checked as the operands
+    /// of the operator named [op-bool-narrow]. A value's facts reach only
+    /// its own right sides: the caller drops what it answers, so nothing
+    /// after the expression is narrowed, and an `is` binding in it is not
+    /// handed on.
+    fn analyze_bool(&mut self, cond: &'p Expr, operand_of: Option<&'static str>) -> CondInfo {
+        let value = operand_of.is_some();
+        if value && matches!(cond, Expr::Binary { op: BinaryOp::And | BinaryOp::Or, .. } | Expr::Unary { op: UnaryOp::Not, .. }) {
+            self.out.expr_ty.insert(self.key(cond.span()), Ty::named("Bool"));
+        }
         match cond {
             Expr::Is { .. } => {
                 let info = self.is_info(cond);
@@ -29367,7 +29391,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         });
                     }
                 }
-                if let Some(binding) = info.binding {
+                if let Some(binding) = info.binding.filter(|_| !value) {
                     out.bindings.push(binding);
                 }
                 out
@@ -29378,8 +29402,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 rhs,
                 ..
             } => {
-                let l = self.analyze_cond(lhs);
-                let (r, kept, l_bindings) = self.analyze_cond_under(&l.then_narrows, &l.bindings, rhs, false);
+                let sym = operand_of.map(|_| "&&");
+                let l = self.analyze_bool(lhs, sym);
+                let (r, kept, l_bindings) = self.analyze_cond_under(&l.then_narrows, &l.bindings, rhs, false, sym);
                 let mut out = CondInfo::default();
                 out.then_narrows.extend(kept);
                 out.then_narrows.extend(r.then_narrows);
@@ -29393,8 +29418,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 rhs,
                 ..
             } => {
-                let l = self.analyze_cond(lhs);
-                let (r, kept_else, _) = self.analyze_cond_under(&l.else_narrows, &[], rhs, false);
+                let sym = operand_of.map(|_| "||");
+                let l = self.analyze_bool(lhs, sym);
+                let (r, kept_else, _) = self.analyze_cond_under(&l.else_narrows, &[], rhs, false, sym);
                 let mut out = CondInfo::default();
                 // [is-union] When either side holds, a place both sides narrow
                 // is one of the two: `s is "json" || s is "text"` (and its
@@ -29420,7 +29446,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 operand,
                 ..
             } => {
-                let inner = self.analyze_cond(operand);
+                let inner = self.analyze_bool(operand, operand_of.map(|_| "!"));
                 CondInfo {
                     then_narrows: inner.else_narrows,
                     else_narrows: inner.then_narrows,
@@ -29429,7 +29455,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             other => {
                 let ty = self.check_expr(other, None);
-                self.require_bool(&ty, other.span());
+                match operand_of {
+                    Some(sym) => self.require_bool_operand(sym, other, &ty),
+                    None => self.require_bool(&ty, other.span()),
+                }
                 // [deduce-conditional] A call to a fn with a qualifier-
                 // conditional response narrows its argument like a literal
                 // `is` test: `if non_empty(xs)` installs `NonEmpty` on `xs` in
@@ -30244,7 +30273,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // conditions' else-facts, and may write a place they narrowed
             // (`elif ++i > n`): those facts end at the write, for this
             // branch and every later one.
-            let (info, kept, _) = self.analyze_cond_under(&acc_else.clone(), &[], cond, true);
+            let (info, kept, _) = self.analyze_cond_under(&acc_else.clone(), &[], cond, true, None);
             acc_else = kept;
             let entry = self.snapshot_narrows();
             let mut narrows = acc_else.clone();

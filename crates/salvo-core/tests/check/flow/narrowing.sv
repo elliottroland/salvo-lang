@@ -148,3 +148,62 @@ fn a_place_narrowing(xs: Mut List<Int>, p: Slot) [] -> None => xs: Mut, p {
 }
 
 fn main() {}
+
+// [op-bool-narrow] A `&&` or `||` that is a value narrows its right side as a
+// condition's does: `&&`'s by what the left side proves when it holds, `||`'s
+// by what it proves when it fails, through written parentheses and nested
+// operators. Nothing after the expression is narrowed.
+fn a_value_and_narrows_its_right_side(a: Int?, b: Int?, ?eq: (Int, Int) -> Bool) [] -> Bool {
+    let v = a !is None && {
+        //~ type[Int]
+        type?(a)
+        a > 0
+    }
+    //~ type[None | Int]
+    type?(a)
+    let _w = a is None || {
+        //~ type[Int]
+        type?(a)
+        a > 0
+    }
+    //~ type[None | Int]
+    type?(a)
+    return v && ((a is None && b is None) || (a !is None && b !is None && {
+        //~ type[Int]
+        type?(b)
+        a == b
+    }))
+}
+
+// The generic shape, over an implicit `eq`. A `||`'s right side runs where
+// its left side failed: below, `a` is `None` there, and `b` is not narrowed.
+fn a_generic_optional<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) [] -> Bool {
+    let both = (a is None && b is None) || (a !is None && b !is None && a == b)
+    //~ error[op-no-none:none-operand]
+    //~ error[op-no-none:optional-operand]
+    let _wrong = a !is None || a == b
+    return both
+}
+
+// A value position is any expression: an argument, an interpolation, a
+// field place.
+struct Holder { n: Int? }
+
+fn positive(n: Int) [] -> Bool {
+    return n > 0
+}
+
+fn shown(b: Bool) [] -> Str {
+    return if b { "y" } else { "n" }
+}
+
+fn in_any_position(h: Holder) [] -> Str => h {
+    let s = shown(h.n is Int && positive(h.n))
+    return "${s} ${!(h.n is None) && positive(h.n)}"
+}
+
+// The operands are still the operator's: a non-`Bool` leaf reports as one.
+fn operands_stay_bool(a: Int?) [] -> Bool {
+    //~ error[op-bool:not-bool]
+    return a is Int && a
+}

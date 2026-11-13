@@ -3444,6 +3444,24 @@ Conventions:
   value-position twin of [expr-cond-bool], with the same no-truthiness
   reasoning and remedy text. Condition position reports once, through
   [expr-cond-bool].
+* [op-bool-narrow] **A `&&` or `||` that is a value narrows its right side
+  as a condition does** (fixed 2026-11-13; the demo's `eq_not_none`): in a
+  `return`'s operand, a `let`'s value, an argument or any other value
+  position, `&&`'s right side runs in what its left side proves when it
+  holds, `||`'s in what it proves when it fails, through written
+  parentheses, `!` and nested operators — `(a is None && b is None) || (a
+  !is None && b !is None && a == b)` compares two `T`s. The checker walks
+  it with the condition's walk (`analyze_bool`, which `analyze_cond` is), so
+  [is-narrow-step]'s writes and joins hold too, and its leaves report as
+  the operator's operands [op-bool].
+  * **Nothing after the expression learns anything**: a value's facts reach
+    only its own right sides, since the flow does not branch on it.
+  * **An `is` binding in it is not in scope on the right side**, as before
+    (`let ok = x is Str s && s.size() > 0` reports `s` unresolved): a
+    binding's scope in a value position is open (ROADMAP §0bm).
+  * Before, a value-position `&&`/`||` checked both sides as plain values,
+    so only a condition narrowed, and the right side's read was refused
+    (`op-no-none:optional-operand` at `a == b`).
 * [expr-cond-bool] Conditions are boolean expressions: `if`/`elif`, `while`,
   and a subject-less `when`'s branch heads [when-condition] accept `Bool`
   and nothing else. There is no truthiness — no rule could turn an `Int`,
@@ -15226,6 +15244,15 @@ replaced the working document TESTING.md).
     storage, or on a loop's next turn, a read saw the value from before it.
     An `is T name` binding is a local of its own: a write to it is a write
     to the binding.
+  * **A narrowing the right side of a `&&` binds stays in its branch**
+    (2026-11-13): a read there that the flow narrowed (`narrowed_local`) is
+    bound in the branch the `&&` becomes, so its name goes back to what it
+    was once the operand is lowered, and a read after the `&&` binds its
+    own. Before, the name kept the branch's local, so `if a !is None &&
+    positive(a) { return a > 3 }` read an out-of-scope `a_1` in its branch
+    (refused by both kotlinc and rustc), as did any read after a
+    value-position `&&` [op-bool-narrow]. What the right side's *tests*
+    narrow is handed on to the branch, as before.
 * [ir-alias] `Alias` names a place: every read and write of the local is
   one of the place [deduce-field].
 * [ir-loop] There is one general loop, `Loop`, unconditional and left by

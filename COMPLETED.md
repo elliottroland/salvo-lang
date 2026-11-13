@@ -153,6 +153,40 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-13 — A value-position `&&` or `||` narrows its right side ([op-bool-narrow] [ir-narrow])
+
+**Fixed from the user's demo TODO (no decision needed).** The demo's
+`eq_not_none<T>(a: T?, b: T?, ?eq: …)` returned `(a is None && b is None) ||
+(a !is None && b !is None && a == b)` and was refused twice at `a == b`
+(`op-no-none:optional-operand`), while the same test as an `if` condition
+narrowed. Cause: `check_expr`'s `And | Or` arm checked both operands as
+plain values ("value-position boolean: no narrowing propagation"); only
+`analyze_cond` hands the left side's facts to the right. Parentheses were
+never the issue (they are no node).
+
+- **Checker**: `analyze_cond` is now `analyze_bool(cond, None)`; a value
+  `&&`/`||` calls `analyze_bool(expr, Some(op))` and drops what it answers,
+  so the right side runs in the left side's facts (true facts for `&&`,
+  false for `||`) through nested operators and `!`, with
+  `analyze_cond_under`'s write joins, and nothing after the statement is
+  narrowed. A leaf reports as the operator's operand (`op-bool:not-bool`),
+  an `is` binding is not handed on (as before; ROADMAP §0bm is the open
+  call), and the inner `&&`/`||`/`!` nodes get their `Bool` type recorded.
+- **IR, a latent defect it exposed**: a read in a `&&`'s right side that
+  the flow narrowed gets a `narrowed_local` binding, which went into the
+  branch the `&&` becomes while the *name* kept pointing at it in the
+  enclosing scope. So `if a !is None && positive(a) { return a > 3 }` read
+  an undeclared `a_1` in its branch (kotlinc and rustc both refused it,
+  before this change too), and the new value-position narrowing made a
+  read on any later line do the same. The binary lowering now restores the
+  names the right operand's statements bound.
+- Tests: `check/flow/narrowing.sv` (`type?` inside block expressions on
+  both sides, a field place, an argument, `||`'s false facts, the
+  generic shape, the operand diagnostic) and
+  `run/control/narrowing_and_terminal_scopes.sv`
+  (`a_value_and_or_narrows_its_right_side`, both backends, including the
+  `if` branch read). Docs: Control-Flow.md's Conditions.
+
 ### 2026-11-12 — Several places assigned at once from a tuple ([assign-tuple] [qual-depend-field])
 
 **User decisions 2026-11-12.** (1) The long form: a tuple of places is an
@@ -44512,6 +44546,14 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A name the IR rebinds inside an operand outlives the operand**
+  (2026-11-13, [ir-narrow]): `rebind` writes the innermost scope, and a
+  `&&` opens none (its right side's *tests* must reach the branch), so a
+  binding made for a narrowed read (`narrowed_local`) in the right side,
+  declared in the branch block the `&&` becomes, stayed the name's local
+  after it. Any lowering that wraps an operand's `pending` statements in a
+  block of its own must put back the names those statements bound.
 
 - **A tuple's checked type is not its lowered elements' type** (2026-11-12,
   [assign-tuple]): an element checked against an `Int?` slot records a

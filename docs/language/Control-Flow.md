@@ -122,6 +122,22 @@ nothing else. There is no truthiness: a number, a string or a possibly-absent
 *are* booleans, with the extra syntax `is T name` to bind the narrowed value in
 the scope of the block.
 
+The right side of `&&` runs only where its left side held, and the right side
+of `||` only where its left side failed, so each reads the places the left side
+tested as narrowed. That holds in a condition and in any other expression,
+through parentheses and nested operators, as Kotlin's smart casts do:
+
+```salvo
+fn eq_not_none<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) -> Bool {
+    // `a` and `b` are `T`s at `a == b`
+    return (a is None && b is None) || (a !is None && b !is None && a == b)
+}
+```
+
+Only a condition narrows what comes after it: after `let ok = n !is None && n
+> 0`, `n` is an `Int?` again on the next line. An `is T name` binding needs a
+condition too: in any other expression it is not in scope on the right side.
+
 ## When expressions
 
 A `when` expression is always exhaustive. That is its purpose, and it is

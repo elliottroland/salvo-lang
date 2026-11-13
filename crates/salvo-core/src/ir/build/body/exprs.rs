@@ -1104,12 +1104,35 @@ impl<'a, 'p> Lower<'a, 'p> {
                 if scoped {
                     self.push_scope();
                 }
+                let names_before = (!scoped).then(|| self.scopes.last().cloned().unwrap_or_default());
                 let r = self.expr(rhs);
                 if scoped {
                     self.pop_scope();
                     self.pending_after_test.truncate(mark);
                 }
                 let right_pending = std::mem::replace(&mut self.pending, saved);
+                // [ir-narrow] A binding the right operand's statements make
+                // (a read the flow narrowed, `narrowed_local`) is declared in
+                // the branch built below, so its name goes back to what it
+                // was: a read after the `&&` makes its own. What the right
+                // operand's tests narrow (`pending_after_test`) stays.
+                if let Some(before) = names_before.filter(|_| !right_pending.is_empty()) {
+                    let declared: std::collections::HashSet<&Local> = right_pending
+                        .iter()
+                        .filter_map(|s| match s {
+                            Stmt::Narrow { local, .. } | Stmt::Let { local, .. } => Some(local),
+                            _ => None,
+                        })
+                        .collect();
+                    let scope = self.scopes.last_mut().unwrap();
+                    let leaked: Vec<String> = scope.iter().filter(|(_, b)| declared.contains(&b.local)).map(|(n, _)| n.clone()).collect();
+                    for name in leaked {
+                        match before.get(&name) {
+                            Some(b) => scope.insert(name, b.clone()),
+                            None => scope.remove(&name),
+                        };
+                    }
+                }
                 let bool_ty = Ty::named("Bool");
                 let needs_scope = !right_pending.is_empty() || (op == BinaryOp::And && !after_left.is_empty() && reads_any(&r, &after_left));
                 if !needs_scope {
