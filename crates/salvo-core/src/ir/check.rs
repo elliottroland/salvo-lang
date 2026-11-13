@@ -218,7 +218,7 @@ fn walk_block(block: &Block, owed: &mut Owed, ctx: &Ctx, out: &mut Vec<IrDiagnos
                 }
                 return Flow::Leaves;
             }
-            Stmt::Loop { id, body } | Stmt::ForEach { id, body, .. } => {
+            Stmt::Loop { id, body, .. } | Stmt::ForEach { id, body, .. } => {
                 // [linear-container] A `for` that takes each element of a
                 // linear array as its own (its body gains the binding) would
                 // leave the elements it does not reach owed by nobody when it

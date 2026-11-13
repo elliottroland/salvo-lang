@@ -1193,6 +1193,12 @@ impl<'p> Walk<'_, 'p> {
                 }
                 self.cond_block(else_block);
             }
+            // [loop-do] The body may run more than once, and the condition
+            // not at all (the body may leave the loop).
+            Expr::DoWhile { body, cond, .. } => {
+                self.cond_block(body);
+                self.cond_expr(cond);
+            }
             Expr::While {
                 cond,
                 body,

@@ -531,6 +531,20 @@ Conventions:
 
 ## Control flow
 
+* [loop-do] [kt-do-while] A `do` loop is Kotlin's own `do { … } while (c)`:
+  the emitter reads the IR's flag loop back with `salvo_backend::do_while`
+  (the flag's `Let` and the `Loop` marked `LoopKind::DoWhile`) and writes
+  neither the flag nor its test. Kotlin's `continue` reaches the condition,
+  as Salvo's does, and a narrowing the body reads is the IR's `val` at the
+  read, not a smart cast (Kotlin does not carry the condition's test round
+  the loop).
+  * **The flag loop is kept** (`while (true)` with the `__first` test at its
+    top) when the test runs statements of its own (a temporary or a
+    narrowing the condition needs), and when the condition's text names a
+    local the body declares at its top level: Kotlin's condition is in the
+    body's scope, so it would read the body's `val` where the program reads
+    one declared before the loop (a narrowing `v~3` is spelled `v_3`, as a
+    program's `v_3` is).
 * [loop-while-value] [kt-loop-value] Kotlin loops are never expressions, so a
   value-position loop lowers to a `run {}` block: a `var __loopN` result
   local is assigned by the body's tail expression and by each

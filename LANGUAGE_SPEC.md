@@ -3003,11 +3003,12 @@ Conventions:
     `state { … }` block on its line are refused alike (the list is seeded
     with the first statement's token, `Parser::joined_here`). After a
     terminal `...` head (a runtime or comptime `if` or `for`, `while`,
-    `try`, `waitfor`, a `(x) -> ...` argument) the error is its own,
+    `do`, `try`, `waitfor`, a `(x) -> ...` argument) the error is its own,
     `stmt-line:after-terminal` (user decision 2026-11-12), and names the
     braces form that keeps the body on the line: the statement's text up to
     the `...`, `{ … }` holding the body, and what the head wrote after its
-    `...` (an inline `else { … }`, a call's `)`), so `for x
+    `...` (an inline `else { … }`, a `do`'s `while cond`, a call's `)`),
+    so `do ... while i < n i++` reads "write `do { i++ } while i < n`", `for x
     in xs ... println(x)` reads "write `for x in xs { println(x) }`" and
     `return map(xs, (e) -> ...) return e * 2` reads "write `return map(xs,
     (e) -> { return e * 2 })`" (`Parser::terminal_head`, `braces_form`).
@@ -3381,7 +3382,7 @@ Conventions:
     2026-10-05).
 * [expr-if-else-none] A missing `else` contributes `None` to an
   if-expression's type (`Str` + no else → `Str?`).
-* [expr-terminal-scope] A body-taking construct — `if`, `while`, `for`, `try`,
+* [expr-terminal-scope] A body-taking construct — `if`, `while`, `do`, `for`, `try`,
   `waitfor` — may write its body as a trailing `...` where the `{` would go
   (user decision 2026-10-11): the **rest of the enclosing block** becomes the
   body. It removes a level of nesting for the guard-then-continue shape, the
@@ -3398,6 +3399,9 @@ Conventions:
     Anything more complex uses the braced form throughout.
   * **`while cond ...` / `for x in e ...`** make the rest of the block the loop
     body; no `else` can follow (nothing follows a terminal scope).
+  * **`do ... while cond`** [loop-do] makes the rest of the block the body,
+    with its `while cond` written inline after the `...`, as a terminal `if`
+    writes its `else`.
   * **`try ...` / `waitfor out ...`** make the rest of the block the
     throw-delimited body / the async continuation. `waitfor out ...` with
     no type is recognized by the name and then `...` after `waitfor`, as by
@@ -3970,6 +3974,58 @@ Conventions:
     runtime.
 * [loop-while-is] `while x is T (name)?` re-tests in the loop condition
   and re-binds per iteration at the top of the body.
+* [loop-do] **`do { body } while cond` runs its body, then tests `cond`, and
+  goes round while it holds** (user decisions 2026-11-12): the body always
+  runs at least once. `do` is a keyword. The terminal form `do ... while
+  cond` [expr-terminal-scope] makes the rest of the enclosing block the
+  body, with the `while cond` on the `do` line (as `if c ... else { … }`
+  writes its `else` there).
+  * **The `while` is on the body's line**: after the `}`, or after the
+    `...`. A `while` that starts a line is a loop of its own, so a `do`
+    without one on its line is `loop-do:missing-while`, at the `do`.
+  * **A statement**: it has no value (`loop-do:value` where an expression
+    goes, read through so what follows parses) and no `else`, since the body
+    always runs (`loop-do:else`). As a block's last line the block's value is
+    `None`. A loop value is recorded, not scheduled (ROADMAP).
+  * **`break`** leaves the loop; **`continue`** goes to the condition.
+  * **Narrowing** is `while`'s, with the body first. The body is entered from
+    the loop's entry and from the back edge, where the condition held, so it
+    is checked in the **join** of the two (`Checker::check_do_body`): walked
+    first in the entry state, and again in the join when the back edge changes
+    what the walk knows (the second walk's diagnostics deduplicated as for
+    `while`, `rewalk_loop`). A variable the two states disagree on the base of
+    (an arm one edge narrowed) enters the body at its declared type
+    (`merge_paths`). The condition is tested in the state the body leaves,
+    its `continue`s joined in, and a prefix step's test narrows as everywhere
+    [is-narrow-step]: `do { … } while ++pos is Idx(str)` with `pos: Idx(str)
+    Int` on entry keeps the claim in the body. After the loop the condition's
+    **false** state holds, joined with every `break`'s; a variable the body
+    assigns keeps no narrowing of the walk's, as after a `while`, except what
+    the failed test proves when it is the only way out.
+  * **An `is` binding in the condition** is `loop-do:binding`: the condition
+    runs after the body, so nothing could read the name.
+  * Ownership, obligations and moves are the IR flow pass's, over the
+    lowering below, as for every loop [flow-use-after-move].
+  * **Lowering** [ir-loop]: a `loop` marked `LoopKind::DoWhile` (dumped
+    `loop#n do-while`), with a first-pass flag set before it and cleared after
+    the test, so `continue` reaches the test (`Lower::do_while_stmt`):
+    ```text
+    bind#1 let __first~1: Bool = true
+    loop#2 do-while {
+      branch#3 cond#0 !(read __first~1) {
+        branch#4 cond#0 !(read i < n) {
+          break
+        }
+      }
+      assign __first~1 = false
+      …body…
+    }
+    ```
+    The test is lowered in a scope of its own: what it narrows holds on the
+    back edge only, and the body reads a narrowed name through a narrowing the
+    checker's type at the read asks for, justified `loop#n body`
+    (`Justification::DoBody`). A backend with a native `do … while` reads the
+    loop back with `salvo_backend::do_while`; one without writes the flag loop.
 * [expr-as-qual] **`x as! Q` and `x as? Q` give a value a qualifier as it is
   written** (user decision 2026-11-05, instead of checking literals at compile
   time, whose reach would be hard to keep track of). `as!` traps when `x` does
@@ -15093,8 +15149,10 @@ replaced the working document TESTING.md).
   one of the place [deduce-field].
 * [ir-loop] There is one general loop, `Loop`, unconditional and left by
   `break`. `while c` is a loop whose body begins by breaking when `c` fails;
-  `for` over an iterator is a loop that calls `next` and switches on the
-  step. `ForEach` is the one loop with a subject, for the intrinsic
+  `do { … } while c` is a loop whose test is skipped on its first pass, by a
+  flag, and which is marked `LoopKind::DoWhile` so a backend can write it
+  as its own `do … while` [loop-do]; `for` over an iterator is a loop that
+  calls `next` and switches on the step. `ForEach` is the one loop with a subject, for the intrinsic
   containers a backend iterates natively [iter-for-native]. A loop's value,
   its `else` and its ran-flag are explicit locals, only when present.
 * [ir-dump] The text form (`salvo_core::ir::dump`) is for reading and golden

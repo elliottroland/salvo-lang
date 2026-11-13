@@ -4,6 +4,7 @@
 //! [`BackendRegistry`] and selected by name (`salvo compile --backend kotlin`).
 
 pub mod driver;
+pub mod do_while;
 pub mod emit_util;
 
 use std::collections::BTreeMap;

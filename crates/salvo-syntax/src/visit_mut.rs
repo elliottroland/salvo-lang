@@ -776,6 +776,12 @@ pub fn walk_expr<V: MutVisitor>(v: &mut V, e: &mut Expr) {
             }
             walk_block(v, else_block);
         }
+        // [loop-do] In source order: the body, then the condition.
+        Expr::DoWhile { body, cond, span } => {
+            v.visit_span(span);
+            walk_block(v, body);
+            walk_expr(v, cond);
+        }
         Expr::While {
             cond,
             body,

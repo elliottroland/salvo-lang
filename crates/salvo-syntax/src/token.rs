@@ -56,6 +56,9 @@ pub enum TokenKind {
     KwElse,
     KwWhen,
     KwWhile,
+    /// [loop-do] `do { … } while c` / `do ... while c`: the loop whose
+    /// body runs before its condition is first tested.
+    KwDo,
     KwFor,
     KwIn,
     KwReturn,
@@ -179,6 +182,7 @@ pub const KEYWORDS: &[(&str, TokenKind)] = &[
     ("else", TokenKind::KwElse),
     ("when", TokenKind::KwWhen),
     ("while", TokenKind::KwWhile),
+    ("do", TokenKind::KwDo),
     ("for", TokenKind::KwFor),
     ("in", TokenKind::KwIn),
     ("return", TokenKind::KwReturn),

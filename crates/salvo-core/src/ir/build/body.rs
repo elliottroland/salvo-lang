@@ -473,6 +473,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             AExpr::For { pattern, iterable, body, else_block, span } => {
                 self.for_stmt(pattern, iterable, body, else_block.as_ref(), *span, None)
             }
+            AExpr::DoWhile { body, cond, span } => self.do_while_stmt(body, cond, *span),
             AExpr::If { branches, else_block, span } if else_block.is_none() || true => {
                 let x = self.if_expr(branches, else_block.as_ref(), *span, false);
                 vec![Stmt::Expr(x)]

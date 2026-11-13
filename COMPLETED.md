@@ -17,7 +17,8 @@ constructors, refinements, deductions — and **dependent claims**: value slots
 binding a claim to another value's identity, `KeyOf(m)`/`Idx(xs)`/`SpanOf(s)`
 with total `get`/`swap`/`substr` overloads, `preserve` entries, claim-minting
 passes, and constant slots), everything-is-an-expression control
-flow (a bare `{ … }` block included, and a comptime `[when]`/`[if]` as a value), algebraic effects with handler dependencies, non-resumption
+flow (a bare `{ … }` block included, and a comptime `[when]`/`[if]` as a value; a
+`do … while` loop is the one statement-only loop), algebraic effects with handler dependencies, non-resumption
 (`throw`/`try`), implicit parameters and obligation groups (each operator's
 function on a type declared once, in the type's own file [op-unique-shape], and the
 comparison and arithmetic operators, `**` among them, the calls they name), linear types with a
@@ -151,6 +152,109 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 (`<m>.sv.<ext>`). ROADMAP §0j is shrinking what is left of that list.
 
 ## Decision log — newest first
+
+### 2026-11-12 — A `do` loop runs its body before its condition ([loop-do] [ir-loop] [kt-do-while] [rs-do-while])
+
+User decisions 2026-11-12. (1) A keyword `do` and a loop in two forms,
+`do { … } while cond` and the terminal `do ... while cond`, whose body is the
+rest of the block with the `while` on the `do` line; the body runs at least
+once, so no `else`, and no value for now; `break` leaves, `continue` goes to
+the condition; the condition narrows as a `while`'s, the body checked in the
+join of the entry and the back edge, the false state after the loop. (2) No
+new IR node: a first-pass flag before a `loop`, marked as a do-while
+lowering on the loop. (3) A backend-neutral helper in `salvo-backend` that
+reads such a loop back as a body and a condition; Kotlin uses it, Rust keeps
+the flag loop.
+
+- **The parser.** `do` is a keyword (`token.rs`, the TextMate grammar's
+  control words). `parse_stmt` reads `parse_do`, so a `do` is only ever a
+  statement: `Expr::DoWhile { body, cond, span }`, its terminal body a
+  `Block::terminal` as every terminal body is. The `while` must follow the
+  `}` or the `...` on its line (`loop-do:missing-while`, at the `do`); an
+  `else` is `loop-do:else` and a `do` where an expression starts is
+  `loop-do:value`, both read through so what follows parses. `braces_form`
+  knows a tail starting `while`, so `do ... while i < n i++` reads "write
+  `do { i++ } while i < n`". The printer writes `do `, the body (`...` and
+  the rest after the statement for the terminal form), ` while `, the
+  condition; every AST walk gained the variant, body before condition.
+- **The checker** (`check_do_body`, `merge_paths`, `rewalk_loop`): the body
+  is walked in the entry state, its `continue`s joined in, then the
+  condition is analyzed in the state the body leaves; the back edge is that
+  state with the condition's true narrowings, and the body is walked again
+  in the join of entry and back edge when that join is not the entry
+  (`rewalk_loop` is `check_loop_body_in`'s second-walk diagnostics handling,
+  pulled out and shared). After the loop: the false narrowings, joined with
+  the `break` states, `reset_assigned` as after a `while`, and the false
+  narrowings again when the failed test is the only exit. An `is` binding in
+  the condition is `loop-do:binding`. Deductions read the body and the
+  condition as conditional (`cond_block`, `cond_expr`).
+- **Found building it: the checker's join is unsound where two paths
+  disagree on a variable's base.** `join_narrowed` keeps the first state's
+  base and intersects qualifiers, so `if c { if v !is Int { return } }`
+  leaves `v` an `Int` after the `if`, and the program crashes on both
+  backends when `c` is false. The `do` loop's joins use `merge_paths`,
+  which puts such a variable back at its declared type; the defect stays
+  open for `if`/`while`/`for` (ROADMAP §0bk, with the repro).
+- **The IR** (`Lower::do_while_stmt`): `bind let __first~n: Bool = true`,
+  then a `Loop` with `kind: LoopKind::DoWhile` (the new field on every
+  `Loop`, `Plain` elsewhere; dumped `loop#n do-while`) whose body opens with
+  `branch !(read __first) { …test…; branch !(c) { break } }` and `assign
+  __first = false`. The test is lowered in its own builder scope with its
+  after-test narrowings dropped: they hold on the back edge only. A name the
+  body reads narrowed gets a narrowing at the read, from the checker's type
+  there, justified by the new `Justification::DoBody` (`loop#n body`), which
+  the flow pass treats as a persisting fact, as `After`.
+- **The helper** (`salvo_backend::do_while::do_while(stmts, at)`): given
+  the flag's `Let` at `at` and the marked `Loop` after it, in exactly the
+  builder's shape, it answers `DoWhile { flag, test, cond, body }` (the
+  statements the test runs before the condition, the condition, the body
+  without the flag's statements) and `declared()`, the locals the body
+  declares at its top level; anything else answers `None`.
+- **Kotlin** (`ModuleEmitter::do_while`) writes `do { … } while (c)` unless
+  the test has statements of its own or the condition's text names a local
+  the body declares (Kotlin's condition is in the body's scope); then the
+  flag loop. That case is real: a narrowing `v~3` is spelled `v_3`, as a
+  program's `v_3` is, and the run data has the program. **Rust** needed
+  nothing: it writes the flag loop as `loop { if !(__first_1) { … } … }`.
+- **Found: a fresh IR name spelled like a program's local captures it** on
+  both backends, loops or not (the narrowing `v~2` and a program's `v_2`;
+  ROADMAP §0bk, repro).
+- **Found in review: two walks of a loop body are not always a fixpoint**
+  (a narrowing passed down a chain of copies), for `while` as for `do`: the
+  checker accepts the body and both hosts refuse the output (ROADMAP §0bk,
+  repro).
+- **Agent's calls, to confirm** (ROADMAP §0bk): the `while` on the body's
+  line; the binding refused; a `do` as a block's last line allowed, the
+  block valued `None`; no `Never` and no path-ending for a `do`; two walks
+  at most; the declared type where the bases disagree.
+- **The demo probe** (`tmp/demo_do/`, a copy; `demo/demo.sv` untouched):
+  `next_number`'s `pos--` and `while ++pos is Idx(str) { … }` rewritten as
+  `do { … } while ++pos is Idx(str)` checks, reporting only what the
+  original reports (the two `op-no-none:optional-operand` errors in
+  `eq_not_none` and the `todo!()` warning).
+- **Tests**: check data `control/do_loops.sv` (both forms, `continue` and
+  `break`, nested loops, a binding, a non-`Bool` condition, and the parse
+  errors: no `while` on the line, none at all, an `else`, a value use, a
+  body on the terminal line) and `flow/do_loops.sv` (the demo's shape and
+  its terminal form, an index plain on entry, a union narrowed on entry and
+  on the back edge, a back edge that loses the narrowing, a body that never
+  narrows, a `break` joining the failed test, a `continue` reaching the
+  condition); run data `control/do_loops.sv` on both backends (a false
+  condition still running the body once, `continue` reaching the condition,
+  `break`, nested loops, the terminal form ending a block, the demo's shape,
+  a narrowing made each turn, the capture case); emit data
+  `control/do_loops.sv` for Kotlin (the native loop, the terminal form, the
+  body's narrowing, the flag loop kept) and Rust (the flag loop); the IR
+  golden `ir_do_loop` (`golden_tests.rs`); the print fixture
+  `canonical/do_loops`; the parser corpus `control_flow.sv` (snapshot
+  extended).
+- **Docs**: [loop-do] new; [ir-loop], [expr-terminal-scope] and [stmt-line]
+  restated; [kt-do-while] and [rs-do-while]; `Control-Flow.md`'s "Do loops"
+  and its terminal-scope paragraph, `The-IR.md`'s loops.
+- **Checked**: `cargo build` warning-free; 766 tests under `cargo nextest
+  run --no-fail-fast`, all green: 3m40 wall (nextest's 175s; the
+  `salvo-syntax` change relinks every binary and misses every CLI stamp,
+  `run_data` 77s, the std test runs 40–70s, a platform test 53s).
 
 ### 2026-11-12 — A bare `{ … }` is a block expression, and a comptime `[when]` or `[if]` can be a value ([expr-block] [comptime-value])
 

@@ -1208,9 +1208,45 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn stmts(&mut self, stmts: &[Stmt], indent: usize) {
-        for s in stmts {
-            self.stmt(s, indent);
+        let mut i = 0;
+        while i < stmts.len() {
+            // [loop-do] [kt-do-while] A `do` loop's lowering, written as
+            // Kotlin's own `do { … } while (c)`.
+            if let Some(dw) = salvo_backend::do_while::do_while(stmts, i) {
+                if self.do_while(&dw, indent) {
+                    i += 2;
+                    continue;
+                }
+            }
+            self.stmt(&stmts[i], indent);
+            i += 1;
         }
+    }
+
+    /// [kt-do-while] Writes `dw` as a native `do { … } while (c)`, unless its
+    /// test runs statements of its own or the condition names a local the
+    /// body declares at its top level (Kotlin's condition is in the body's
+    /// scope): then nothing is written and the flag loop is kept. Kotlin's
+    /// `continue` reaches the condition, as Salvo's does.
+    fn do_while(&mut self, dw: &salvo_backend::do_while::DoWhile<'_>, indent: usize) -> bool {
+        if !dw.test.is_empty() {
+            return false;
+        }
+        let saved = std::mem::take(&mut self.out);
+        let cond = self.expr(dw.cond, indent);
+        let cond_code = std::mem::replace(&mut self.out, saved);
+        let declared: HashSet<String> = dw.declared().map(kt_local).collect();
+        let captured = cond
+            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .any(|w| declared.contains(w));
+        if captured || !cond_code.is_empty() {
+            return false;
+        }
+        let pad = "    ".repeat(indent);
+        self.out.push_str(&format!("{pad}do {{\n"));
+        self.stmts(dw.body, indent + 1);
+        self.out.push_str(&format!("{pad}}} while ({cond})\n"));
+        true
     }
 
     fn stmt(&mut self, s: &Stmt, indent: usize) {

@@ -1128,6 +1128,23 @@ messages! {
     stmt_line_semicolon = "stmt-line:semicolon" () =>
         "Salvo has no `;`: a statement ends at the end of its line, so put the next one on a new \
          line";
+    // [loop-do]
+    /// A `do` whose body is not followed, on its line, by `while cond`.
+    loop_do_missing_while = "loop-do:missing-while" () =>
+        "a `do` loop is written `do { … } while cond` or `do ... while cond`: its `while` and \
+         condition follow the body's `}` (or the `...`) on the same line";
+    /// An `else` after a `do` loop.
+    loop_do_else = "loop-do:else" () =>
+        "a `do` loop has no `else`: its body always runs at least once";
+    /// A `do` loop where a value is expected.
+    loop_do_value = "loop-do:value" () =>
+        "a `do` loop is a statement and has no value: write it on a line of its own, and \
+         compute the value in a variable it assigns";
+    /// An `is` binding in a `do` loop's condition.
+    loop_do_binding = "loop-do:binding" () =>
+        "a `do` loop's condition is tested after its body, so a name it binds would be read by \
+         nothing: drop the name (`x is T`), or test with a `while` whose body reads it";
+
     /// A terminal `...` body's first statement written on its head's line:
     /// the head ends that line's statement. `fix` is the statement with its
     /// body in braces, where it can be shown.

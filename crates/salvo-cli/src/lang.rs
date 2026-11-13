@@ -20,7 +20,7 @@ use std::process::ExitCode;
 /// keyword from `KEYWORDS`; `keywords_are_fully_categorized` asserts the
 /// partition is exact (no missing, no unknown, no duplicates) [cli-lang].
 const CONTROL_KEYWORDS: &[&str] = &[
-    "if", "elif", "else", "when", "while", "for", "in", "return", "break", "continue",
+    "if", "elif", "else", "when", "while", "do", "for", "in", "return", "break", "continue",
     "try",
 ];
 const DECLARATION_KEYWORDS: &[&str] = &[

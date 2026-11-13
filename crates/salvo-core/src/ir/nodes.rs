@@ -488,10 +488,26 @@ pub struct Block {
     pub span: Span,
 }
 
+/// [ir-loop] What a `Loop` was lowered from. Every kind is an ordinary
+/// `Loop`, and reading it as one is always right; the kind is a promise
+/// about its shape, for a backend that writes that shape natively.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoopKind {
+    /// Any loop: a `while`, a `for` over an iterator.
+    Plain,
+    /// [loop-do] A `do { … } while c`, lowered with a first-pass flag: the
+    /// `Let` of a `Bool` local `true` just before the loop, and the loop's
+    /// body opening with `branch !(read flag) { …; branch !(c) { break } }`
+    /// then `assign flag = false`, then the `do` body
+    /// (`salvo_backend::do_while` reads it back).
+    DoWhile,
+}
+
 #[derive(Clone)]
 pub enum Stmt {
-    /// [ir-loop] unconditional; left by `break`.
-    Loop { id: NodeId, body: Block },
+    /// [ir-loop] unconditional; left by `break`. `kind` says what the
+    /// builder lowered it from, for a backend that has a loop of that shape.
+    Loop { id: NodeId, kind: LoopKind, body: Block },
     /// [iter-for-native] iteration over an intrinsic container (a list, an
     /// array, a `Str`), which the backends iterate natively; the only loop
     /// form with a subject.
@@ -596,6 +612,9 @@ pub enum Justification {
     /// [qual-field-override] A qualifier the subject carries refines the
     /// field read: the claim is the proof.
     Claim,
+    /// [loop-do] Inside the body of `Loop` `loop_`, a `do` loop: the loop's
+    /// entry and its condition's test (the back edge) both proved it.
+    DoBody { loop_: NodeId },
 }
 
 /// A storage location: a local and the steps into it.

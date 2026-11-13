@@ -1006,6 +1006,10 @@ impl Rewrite {
                     self.block(&mut branch.body);
                 }
             }
+            Expr::DoWhile { body, cond, .. } => {
+                self.block(body);
+                self.expr(cond);
+            }
             Expr::While {
                 cond,
                 body,
@@ -1227,6 +1231,10 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
                     }
                     walk_block(&branch.body, reserved, out);
                 }
+            }
+            Expr::DoWhile { body, cond, .. } => {
+                walk_block(body, reserved, out);
+                walk_expr(cond, reserved, out);
             }
             Expr::While { cond, body, else_block, .. } => {
                 walk_expr(cond, reserved, out);

@@ -278,7 +278,7 @@ block's value.
 | `narrow#n[reason] x~1: T = x` | a new local holding `x` at the narrower type `T`, justified by `reason` ([Control flow](#control-flow)) |
 | `alias#n x: T = place` | a name for a place. Every read and write of `x` is one of the place |
 | `unpack#n (a: A, b: B) = m as variant i` | the payload of an enum variant, in the arm that tested for it |
-| `loop#n { … }` | a loop with no condition, left by `break` |
+| `loop#n { … }` | a loop with no condition, left by `break`; `loop#n do-while { … }` is one lowered from a `do` loop ([Loops](#loops)) |
 | `foreach#n x: T in e { … }` | a loop over a list, an array or a `Str` |
 | `return e`, `break`, `continue` | as in Salvo |
 | an expression | evaluated for its effect |
@@ -394,6 +394,7 @@ reason in brackets is one of:
 | `branch#n.cond#i` | inside a branch whose condition tested it |
 | `after branch#n.cond#i` | after a branch that left (returned, broke or threw), so the test failed |
 | `loop#n value` | a loop assigned its value on every way out |
+| `loop#n body` | inside the body of `do` loop `loop#n`: the loop's entry and its condition's test both proved it |
 | `claim` | a qualifier the value carries proves it |
 
 ### `when`, `?:` and `?.`
@@ -488,6 +489,30 @@ case, `foreach`.
   }
   ```
 
+* `do { … } while c` is a `loop` whose test is skipped on its first pass, by
+  a flag set before the loop and cleared after the test, so a `continue`
+  reaches the test as in a `while`. The loop is marked `do-while`:
+
+  ```text
+  bind#1 let i: Int = 0
+  bind#2 let __first~1: Bool = true
+  loop#3 do-while {
+    branch#4 cond#0 !(read __first~1) {
+      branch#5 cond#0 !(read i < read n) {
+        break
+      }
+    }
+    assign __first~1 = false
+    …
+  }
+  ```
+
+  What the test narrows is not carried into the body, which is also entered
+  from before the loop: a name the body reads narrowed is narrowed where it is
+  read, at the type the checker found there, justified `loop#n body`. The
+  mark lets a backend whose language has a `do … while` write one (Kotlin
+  does, reading the loop back with `salvo_backend::do_while`); Rust writes
+  the flag loop.
 * `for` over a list, an array or a `Str` is a `foreach`, which each backend
   writes as its own native loop.
 * `for` over an iterator is a `loop` that calls `next` and switches on the

@@ -586,7 +586,8 @@ const DOCS_ON_A_SHARED_LINE: &[&str] = &[
 ///   parser needs them (`type_parens`), a deduction's `+Q` before the
 ///   claims it keeps (`deduction_deltas`), a parameterless handler without
 ///   brackets (`handler_brackets`), an `is` head's parentheses as written
-///   (`is_head_parens`);
+///   (`is_head_parens`), a `do` loop's braces and terminal forms
+///   (`do_loops`);
 /// - the example of `docs/language/Formatting.md` (its first two `salvo`
 ///   fences) formats as the page shows.
 #[test]

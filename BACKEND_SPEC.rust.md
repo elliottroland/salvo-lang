@@ -1282,6 +1282,12 @@ the blanket rule:
 
 ## Control flow
 
+* [loop-do] [rs-do-while] Rust has no `do … while`, so a `do` loop is the
+  IR's flag loop as it stands: `let mut __first_N: bool = true;` and a
+  `loop { if !(__first_N) { if !(c) { break; } }; __first_N = false; … }`.
+  `continue` reaches the test at the top. The emitter does not use
+  `salvo_backend::do_while`; a `loop { body; if !c { break } }` would need
+  every `continue` rewritten.
 * [loop-while-value] [rs-loop-value] Rust `while`/`for` are statements, so a
   value-position loop lowers to a block expression with a
   `let mut __loop_N: Option<T> = None;` result local assigned by the body's

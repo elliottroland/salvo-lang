@@ -1228,7 +1228,7 @@ impl<'f> Walker<'f> {
             Justification::Test { test } => self.tests.get(&test.0).is_some_and(|t| t == storage),
             Justification::Cond { branch, arm } => self.conds.get(&(branch.0, *arm)).is_some_and(|ts| ts.iter().any(|t| t == storage)),
             Justification::Arm { switch, .. } | Justification::SafeNav { switch } => self.switches.get(&switch.0).is_some_and(|t| t == storage),
-            Justification::After { .. } | Justification::LoopValue { .. } | Justification::Claim => false,
+            Justification::After { .. } | Justification::LoopValue { .. } | Justification::Claim | Justification::DoBody { .. } => false,
         }
     }
 

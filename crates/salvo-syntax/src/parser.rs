@@ -5246,7 +5246,7 @@ impl<'s> Parser<'s> {
         }
         let form = match tail.as_str() {
             "" => format!("{head} {{ {body} }}"),
-            t if t.starts_with("else") => format!("{head} {{ {body} }} {t}"),
+            t if t.starts_with("else") || t.starts_with("while") => format!("{head} {{ {body} }} {t}"),
             t => format!("{head} {{ {body} }}{t}"),
         };
         (form.chars().count() <= BRACES_FORM_WIDTH).then_some(form)
@@ -5317,6 +5317,9 @@ impl<'s> Parser<'s> {
             }
             // [fn-rename] In force from here to the end of the block.
             TokenKind::KwRename => self.parse_rename().map(Stmt::Rename),
+            // [loop-do] A statement only, so it is read here and nowhere in
+            // `parse_primary`.
+            TokenKind::KwDo => self.parse_do().map(Stmt::Expr),
             TokenKind::KwUse => {
                 let start = self.bump().span;
                 // [effect-eff-handle] Share one parser with the expression form; the
@@ -8126,6 +8129,14 @@ impl<'s> Parser<'s> {
             TokenKind::KwIf => self.parse_if(),
             TokenKind::KwWhen => self.parse_when(),
             TokenKind::KwWhile => self.parse_while(),
+            // [loop-do] Where a value goes, a `do` loop is refused: it has
+            // none. It is read through, so what follows parses as usual.
+            TokenKind::KwDo => {
+                let span = self.peek().span;
+                self.error(messages::loop_do_value(), span);
+                let _ = self.parse_do();
+                None
+            }
             TokenKind::KwFor => self.parse_for(),
             TokenKind::KwTry => self.parse_try(),
             _ => {
@@ -8977,6 +8988,55 @@ impl<'s> Parser<'s> {
             else_block,
             span: start.to(end),
         })
+    }
+
+    /// [loop-do] `do { … } while cond`, or `do ... while cond` with the rest
+    /// of the enclosing block as the body [expr-terminal-scope]. The `while`
+    /// is written on the line of the body's `}` (of the `...`), since a
+    /// `while` that starts a line is a loop of its own. A statement only:
+    /// the caller is `parse_stmt`.
+    fn parse_do(&mut self) -> Option<Expr> {
+        let start = self.expect(&TokenKind::KwDo)?.span;
+        if self.at(&TokenKind::Ellipsis) {
+            if !self.allow_terminal || self.group_depth != 0 {
+                let span = self.peek().span;
+                self.error(messages::expr_terminal_scope_nested_body("the loop"), span);
+                return None;
+            }
+            let ellipsis = self.bump().span;
+            let cond = self.parse_do_condition(start)?;
+            self.refuse_do_else();
+            let body = self.parse_terminal_rest(ellipsis);
+            let span = start.to(cond.span()).to(body.span);
+            return Some(Expr::DoWhile { body, cond: Box::new(cond), span });
+        }
+        let body = self.parse_block()?;
+        let cond = self.parse_do_condition(start)?;
+        self.refuse_do_else();
+        let span = start.to(cond.span());
+        Some(Expr::DoWhile { body, cond: Box::new(cond), span })
+    }
+
+    /// [loop-do] The `while cond` after a `do`'s body, on its line.
+    fn parse_do_condition(&mut self, start: Span) -> Option<Expr> {
+        if !self.at(&TokenKind::KwWhile) || self.peek().newline_before {
+            self.error(messages::loop_do_missing_while(), start);
+            return None;
+        }
+        self.bump();
+        self.parse_condition()
+    }
+
+    /// [loop-do] A `do` loop has no `else`: its body always runs. The block
+    /// is read, so what follows parses as usual.
+    fn refuse_do_else(&mut self) {
+        if self.at(&TokenKind::KwElse) && !self.peek().newline_before {
+            let span = self.bump().span;
+            self.error(messages::loop_do_else(), span);
+            if self.at(&TokenKind::LBrace) {
+                let _ = self.parse_block();
+            }
+        }
     }
 
     fn parse_for(&mut self) -> Option<Expr> {

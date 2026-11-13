@@ -810,6 +810,10 @@ fn expr_names<'p>(expr: &'p Expr, used: &mut HashSet<&'p str>) {
             }
             block_names(else_block, used);
         }
+        Expr::DoWhile { body, cond, .. } => {
+            block_names(body, used);
+            expr_names(cond, used);
+        }
         Expr::While {
             cond,
             body,

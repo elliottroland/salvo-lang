@@ -556,6 +556,13 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let stmts = self.while_stmt(cond, body, else_block.as_ref(), span, Some((result.clone(), ty.clone())));
                 self.loop_value(stmts, result, ty, span)
             }
+            // [loop-do] A statement, with no value: where a block's last
+            // line is one, the block's value is `None`.
+            AExpr::DoWhile { body, cond, .. } => {
+                let stmts = self.do_while_stmt(body, cond, span);
+                let unit = Expr { ty: Ty::none(), span, kind: ExprKind::Unit };
+                self.block_expr(stmts, unit, span)
+            }
             AExpr::For { pattern, iterable, body, else_block, .. } => {
                 let result = self.fresh("__loop");
                 let ty = self.ty_of(span);
@@ -3024,7 +3031,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         self.loop_results.pop();
         self.loops -= 1;
         self.pop_scope();
-        out.push(Stmt::Loop { id: loop_id, body: Block { stmts, value: None, span: body.span } });
+        out.push(Stmt::Loop { id: loop_id, kind: LoopKind::Plain, body: Block { stmts, value: None, span: body.span } });
         if let (Some(r), Some(eb)) = (ran, else_block) {
             let b = self.block(eb, result.is_some());
             let mut arm = b;
@@ -3035,6 +3042,68 @@ impl<'a, 'p> Lower<'a, 'p> {
             let id = self.id();
             out.push(Stmt::Expr(Expr { ty: Ty::none(), span, kind: ExprKind::Branch { id, arms: vec![(not_ran, arm)], otherwise: None } }));
         }
+        out
+    }
+
+    /// [loop-do] `do { body } while cond`: a `loop` whose first pass skips
+    /// the test, by a flag set before it and cleared after it, so a
+    /// `continue` reaches the test as it does in a `while`:
+    ///
+    /// ```text
+    /// bind#1 let __first~1: Bool = true
+    /// loop#2 {
+    ///   branch#3 cond#0 !(read __first~1) {
+    ///     branch#4 cond#0 !(c) {
+    ///       break
+    ///     }
+    ///   }
+    ///   assign __first~1 = false
+    ///   …body…
+    /// }
+    /// ```
+    ///
+    /// The loop is marked `LoopKind::DoWhile`, for a backend with a loop of
+    /// this shape. The test is lowered in a scope of its own: what it
+    /// narrows holds on the back edge only, so the body reads a narrowed
+    /// name through what the checker found at each read (the join of the
+    /// entry and the back edge), justified by `Justification::DoBody`.
+    pub(crate) fn do_while_stmt(&mut self, body: &ast::Block, cond: &AExpr, span: Span) -> Vec<Stmt> {
+        let bool_ty = Ty::named("Bool");
+        let flag = self.fresh("__first");
+        let read_flag = Expr { ty: bool_ty.clone(), span, kind: ExprKind::Read { place: Place { root: flag.clone(), steps: Vec::new() }, consume: false, moved: false } };
+        let id = self.id();
+        let mut out = vec![Stmt::Let { id, local: flag.clone(), ty: bool_ty.clone(), value: Expr { ty: bool_ty.clone(), span, kind: ExprKind::Bool(true) } }];
+        let loop_id = self.id();
+        self.fate.loop_spans.insert(loop_id.0, span);
+        self.unnarrow_written(Some(cond), body);
+        self.push_scope();
+        self.loops += 1;
+        self.loop_results.push(None);
+        let fid = self.id();
+        self.push_scope();
+        let saved_pending = std::mem::take(&mut self.pending);
+        let saved_after = std::mem::take(&mut self.pending_after_test);
+        let c = self.condition(cond);
+        let mut test = std::mem::replace(&mut self.pending, saved_pending);
+        self.pending_after_test = saved_after;
+        self.pop_scope();
+        let not = Expr { ty: bool_ty.clone(), span, kind: ExprKind::Op { op: Op::Not, args: vec![c] } };
+        let bid = self.id();
+        test.push(Stmt::Expr(Expr { ty: Ty::none(), span, kind: ExprKind::Branch { id: bid, arms: vec![(not, Block { stmts: vec![Stmt::Break], value: None, span })], otherwise: None } }));
+        let later = Expr { ty: bool_ty.clone(), span, kind: ExprKind::Op { op: Op::Not, args: vec![read_flag] } };
+        let mut stmts = vec![
+            Stmt::Expr(Expr { ty: Ty::none(), span, kind: ExprKind::Branch { id: fid, arms: vec![(later, Block { stmts: test, value: None, span })], otherwise: None } }),
+            Stmt::Assign { place: Place { root: flag, steps: Vec::new() }, value: Expr { ty: bool_ty, span, kind: ExprKind::Bool(false) } },
+        ];
+        let b = self.with_test(Some(Justification::DoBody { loop_: loop_id }), |me| me.block(body, false));
+        stmts.extend(b.stmts);
+        if let Some(v) = b.value {
+            stmts.push(Stmt::Expr(*v));
+        }
+        self.loop_results.pop();
+        self.loops -= 1;
+        self.pop_scope();
+        out.push(Stmt::Loop { id: loop_id, kind: LoopKind::DoWhile, body: Block { stmts, value: None, span: body.span } });
         out
     }
 
@@ -3164,7 +3233,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 self.loop_results.pop();
                 self.loops -= 1;
                 self.pop_scope();
-                out.push(Stmt::Loop { id: loop_id, body: Block { stmts, value: None, span: body.span } });
+                out.push(Stmt::Loop { id: loop_id, kind: LoopKind::Plain, body: Block { stmts, value: None, span: body.span } });
             }
             None => {
                 // [iter-for-native] an intrinsic container.

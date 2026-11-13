@@ -2787,6 +2787,227 @@ Module {
                 span: 2625..2818,
             },
         ),
+        Fn(
+            FnDecl {
+                docs: [
+                    "[loop-do] A `do` loop runs its body before it first tests its condition;",
+                    "the terminal form takes the rest of the block as the body.",
+                ],
+                exported: false,
+                intrinsic: false,
+                platform: false,
+                is_iter: false,
+                iter_state: [],
+                iter_state_name: None,
+                is_send: false,
+                name: Ident {
+                    name: "digits",
+                    span: 2961..2967,
+                },
+                type_name: None,
+                scoped_to: None,
+                compfn: None,
+                by: None,
+                stamped: None,
+                generics: [],
+                generic_canbe: [],
+                effect_generics: [],
+                derived_return: None,
+                params: [
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "text",
+                            span: 2968..2972,
+                        },
+                        ty: Named {
+                            qualifiers: [],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "Str",
+                                    span: 2974..2977,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                span: 2974..2977,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 2968..2977,
+                    },
+                ],
+                implicit_groups: [],
+                effects: None,
+                deductions: None,
+                return_type: Some(
+                    Named {
+                        qualifiers: [],
+                        base: TypeRef {
+                            name: Ident {
+                                name: "Int",
+                                span: 2982..2985,
+                            },
+                            args: [],
+                            value_args: [],
+                            from: [],
+                            at: None,
+                            binder: false,
+                            established: false,
+                            alias: None,
+                            span: 2982..2985,
+                        },
+                    },
+                ),
+                response: None,
+                constructs: None,
+                body: Some(
+                    Block {
+                        stmts: [
+                            Let {
+                                pattern: Ident(
+                                    Ident {
+                                        name: "n",
+                                        span: 2996..2997,
+                                    },
+                                ),
+                                ty: None,
+                                value: Int {
+                                    value: 0,
+                                    long: false,
+                                    spelling: None,
+                                    span: 3000..3001,
+                                },
+                                span: 2992..3001,
+                            },
+                            Expr(
+                                DoWhile {
+                                    body: Block {
+                                        stmts: [
+                                            Expr(
+                                                IncDec {
+                                                    operand: Ident(
+                                                        Ident {
+                                                            name: "n",
+                                                            span: 3019..3020,
+                                                        },
+                                                    ),
+                                                    down: false,
+                                                    prefix: false,
+                                                    span: 3019..3022,
+                                                },
+                                            ),
+                                        ],
+                                        span: 3009..3028,
+                                        terminal: false,
+                                    },
+                                    cond: Binary {
+                                        op: Lt,
+                                        lhs: Ident(
+                                            Ident {
+                                                name: "n",
+                                                span: 3035..3036,
+                                            },
+                                        ),
+                                        rhs: Int {
+                                            value: 3,
+                                            long: false,
+                                            spelling: None,
+                                            span: 3039..3040,
+                                        },
+                                        span: 3035..3040,
+                                    },
+                                    span: 3006..3040,
+                                },
+                            ),
+                            Expr(
+                                DoWhile {
+                                    body: Block {
+                                        stmts: [
+                                            Expr(
+                                                IncDec {
+                                                    operand: Ident(
+                                                        Ident {
+                                                            name: "n",
+                                                            span: 3079..3080,
+                                                        },
+                                                    ),
+                                                    down: true,
+                                                    prefix: false,
+                                                    span: 3079..3082,
+                                                },
+                                            ),
+                                        ],
+                                        span: 3079..3084,
+                                        terminal: true,
+                                    },
+                                    cond: Is {
+                                        subject: IncDec {
+                                            operand: Ident(
+                                                Ident {
+                                                    name: "n",
+                                                    span: 3060..3061,
+                                                },
+                                            ),
+                                            down: false,
+                                            prefix: true,
+                                            span: 3058..3061,
+                                        },
+                                        check: [
+                                            TypeRef {
+                                                name: Ident {
+                                                    name: "Idx",
+                                                    span: 3065..3068,
+                                                },
+                                                args: [],
+                                                value_args: [
+                                                    Named {
+                                                        qualifiers: [],
+                                                        base: TypeRef {
+                                                            name: Ident {
+                                                                name: "text",
+                                                                span: 3069..3073,
+                                                            },
+                                                            args: [],
+                                                            value_args: [],
+                                                            from: [],
+                                                            at: None,
+                                                            binder: false,
+                                                            established: false,
+                                                            alias: None,
+                                                            span: 3069..3073,
+                                                        },
+                                                    },
+                                                ],
+                                                from: [],
+                                                at: None,
+                                                binder: false,
+                                                established: false,
+                                                alias: None,
+                                                span: 3065..3074,
+                                            },
+                                        ],
+                                        binding: None,
+                                        head: 3065..3074,
+                                        span: 3058..3074,
+                                    },
+                                    span: 3045..3084,
+                                },
+                            ),
+                        ],
+                        span: 2986..3084,
+                        terminal: false,
+                    },
+                ),
+                span: 2958..3084,
+            },
+        ),
     ],
     uses: [],
     namespaces: [],

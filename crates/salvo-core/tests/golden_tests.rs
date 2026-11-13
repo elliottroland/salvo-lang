@@ -520,3 +520,19 @@ fn the_dumps_show_what_was_written() {
         assert!(!dump.contains("in the template"), "{name} dump, comments: the template's comment:\n{dump}");
     }
 }
+
+/// [loop-do] [ir-loop] [ir-dump] A `do` loop is a `loop` marked `do-while`,
+/// with a first-pass flag: the test is skipped on the way in, and a
+/// `continue` reaches it. A narrowing the body reads is the checker's, made
+/// at the read (`loop#n body`); what the test narrows is not carried into
+/// the body.
+#[test]
+fn a_do_loop_dumps_as_a_flag_loop() {
+    let src = "\
+fn step(n: Int) -> Int | Str {\n    if n > 2 {\n        return \"done\"\n    }\n    return n\n}\n\n\
+fn walk(x: Int | Str) -> Int {\n    let v = x\n    if v !is Int {\n        return 0\n    }\n    let total = 0\n    do {\n        total = total + v\n        if total > 10 {\n            continue\n        }\n        v = step(v + 1)\n    } while v is Int\n    return total\n}\n";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
+    let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("checks");
+    assert!(errors.is_empty(), "{errors:?}");
+    insta::assert_snapshot!("ir_do_loop", text);
+}

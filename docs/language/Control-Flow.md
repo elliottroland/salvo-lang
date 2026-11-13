@@ -2,11 +2,12 @@
 
 ## Overview
 
-Salvo has few control-flow constructs: `if`/`elif`/`else`, `when`, `while` and
-`for`, plus `return`, `break` and `continue`. Every one of them is an
-**expression**: an `if` or a `when` has a value, as in Kotlin or Rust, and so
-does a loop. Every block (`if`, `while`, `for`) is its own scope, so variables
-declared in it cannot be accessed from outside.
+Salvo has few control-flow constructs: `if`/`elif`/`else`, `when`, `while`,
+`do … while` and `for`, plus `return`, `break` and `continue`. Every one of
+them but `do` is an **expression**: an `if` or a `when` has a value, as in
+Kotlin or Rust, and so does a `while` or a `for` loop. Every block (`if`,
+`while`, `do`, `for`) is its own scope, so variables declared in it cannot be
+accessed from outside.
 
 ```salvo
 fn grades(scores: List<Int>) [Console] -> None {
@@ -414,6 +415,59 @@ no longer holds, so nothing is narrowed. The same is true of any test whose
 subject is not a variable or a field path: the test runs, and only a binding
 (`is Q name`) names what it proved.
 
+## Do loops
+
+A `do` loop runs its body first and tests its condition after it, so the body
+always runs at least once: Kotlin's and Java's `do { … } while (c)`, without
+the parentheses. The `while` and its condition follow the body's `}` on the
+same line (a `while` that starts a line is a loop of its own).
+
+```salvo
+fn digits(n: Int) [] -> Int => n {
+    let count = 0
+    let rest = n
+    do {
+        count++
+        rest = rest / 10
+    } while rest != 0
+    return count                 // 1 for 0: the body ran once
+}
+```
+
+* `break` leaves the loop, and `continue` goes to the condition, as in a
+  `while`.
+* A `do` loop is a statement: it has no value, and no `else` (its body
+  always runs). Where a value is needed, assign it to a variable in the body.
+* The condition cannot bind a name (`while x is T t`): it runs after the
+  body, so nothing could read it.
+
+The condition narrows as a `while`'s does, with the order turned round. The
+body is entered from before the loop and from the end of the last turn, where
+the condition held, so inside the body a place has the type both of those
+give it. After the loop, the condition failed (or a `break` left). A step in
+the condition works as in a `while`, so the "check the current position, then
+advance" loop is:
+
+```salvo
+struct Cursor canbe Mut {
+    text: proj Str
+    pos: Idx(text) Int
+}
+
+fn word(cursor: Mut Cursor) [] -> Str => cursor: Mut {
+    let { text, pos } = cursor
+    let out = Mut Str()
+    do {
+        out.append(char_at(text, pos))   // `pos` is an `Idx(text) Int` on entry, and after each test
+    } while ++pos is Idx(text)
+    return out                           // `pos` is a plain `Int` here
+}
+```
+
+A `do` takes the rest of the block as its body like the other loops, with its
+`while` written on the `do` line: `do ... while cond`
+([Terminal `...` scopes](#terminal--scopes)).
+
 ## For loops
 
 `for` loops only work with iterators, and do not support the Java- or C-like
@@ -435,7 +489,7 @@ for i in range(0, person.age) {
 
 ## Terminal `...` scopes
 
-A body-taking construct (`if`, `while`, `for`, `try`, `waitfor`) can write its
+A body-taking construct (`if`, `while`, `do`, `for`, `try`, `waitfor`) can write its
 body as a trailing `...` instead of a `{ … }` block. The **rest of the
 enclosing block** then becomes the body. It is for the guard-then-continue
 shape, where braces would indent everything that follows:
@@ -472,8 +526,10 @@ throughout.
 Loops take `...` the same way: `for n in xs ...` and `while cond ...` make the
 rest of the block the loop body (and take no `else`). So do `try ...` and
 `waitfor out ...`, and in a comptime fn `[for …] ...` and `[if …] ...`
-([Compile-Time Functions](Compile-Time-Functions.md)). A `when` does not: it has
-several arms, and the rest of the block is one body.
+([Compile-Time Functions](Compile-Time-Functions.md)). A `do` writes its
+condition on the `do` line, after the `...`, as a terminal `if` writes its
+`else`: `do ... while i < n`, then the body on the lines below. A `when` does
+not take `...`: it has several arms, and the rest of the block is one body.
 
 ## Terminal lambda arguments
 

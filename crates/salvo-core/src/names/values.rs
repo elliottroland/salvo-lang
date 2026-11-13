@@ -925,6 +925,12 @@ impl<'b, 'p> Binder<'b, 'p> {
                 }
                 self.pop();
             }
+            // [loop-do] The condition binds nothing the body could read
+            // (a binding there is refused by the checker).
+            Expr::DoWhile { body, cond, .. } => {
+                self.block(body);
+                let _ = self.cond(cond);
+            }
             Expr::While { cond, body, else_block, .. } => {
                 let bound = self.cond(cond);
                 self.bound_block(&bound, body);

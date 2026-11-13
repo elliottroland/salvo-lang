@@ -1,0 +1,36 @@
+---
+source: crates/salvo-core/tests/golden_tests.rs
+expression: text
+---
+module main
+
+fn step@main(lent n: Int) -> Int | Str {
+  branch#1 cond#0 (read n > 2) {
+    return make_union[Int | Str]#1("done")
+  }
+  return make_union[Int | Str]#0(read n)
+}
+
+fn walk@main(lent x: Int | Str) -> Int {
+  bind#1 let v: Int | Str = read x
+  branch#2 cond#0 !(check#3 (read v is arm 0)) {
+    return 0
+  }
+  bind#5 let total: Int = 0
+  bind#6 let __first~2: Bool = true
+  loop#7 do-while {
+    branch#8 cond#0 !(read __first~2) {
+      branch#11 cond#0 !(check#9 (read v is arm 0)) {
+        break
+      }
+    }
+    assign __first~2 = false
+    narrow#12[loop#7 body] v~4: Int = v
+    assign total = (read total + read v~4)
+    branch#13 cond#0 (read total > 10) {
+      continue
+    }
+    assign v = call step@main((read v~4 + 1))
+  }
+  return !read total
+}

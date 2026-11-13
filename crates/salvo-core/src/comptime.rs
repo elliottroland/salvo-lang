@@ -1207,6 +1207,10 @@ impl HoverRecorder<'_> {
                     self.block(b);
                 }
             }
+            Expr::DoWhile { body, cond, .. } => {
+                self.block(body);
+                self.expr(cond);
+            }
             Expr::For { iterable, body, else_block, .. } => {
                 self.expr(iterable);
                 self.block(body);

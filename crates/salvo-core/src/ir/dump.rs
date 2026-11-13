@@ -319,8 +319,12 @@ impl<'a> Dumper<'a> {
 
     fn stmt(&mut self, s: &Stmt, indent: usize) {
         match s {
-            Stmt::Loop { id, body } => {
+            Stmt::Loop { id, kind, body } => {
                 let _ = write!(self.out, "loop#{} ", id.0);
+                // [loop-do] What the builder lowered a `do` loop to.
+                if *kind == LoopKind::DoWhile {
+                    self.out.push_str("do-while ");
+                }
                 self.block(body, indent);
             }
             Stmt::ForEach { id, local, ty, iterable, body } => {
@@ -355,6 +359,7 @@ impl<'a> Dumper<'a> {
                     Justification::After { branch, arm } => format!("after branch#{}.cond#{arm}", branch.0),
                     Justification::LoopValue { loop_ } => format!("loop#{} value", loop_.0),
                     Justification::Claim => "claim".to_string(),
+                    Justification::DoBody { loop_ } => format!("loop#{} body", loop_.0),
                 };
                 let _ = write!(self.out, "narrow#{}[{why}] {}: {ty} = ", id.0, local.0);
                 self.place(from, indent);

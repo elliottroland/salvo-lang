@@ -18130,6 +18130,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // new control-flow form has to be classified here
             // [fn-must-return].
             Expr::While { .. }
+            | Expr::DoWhile { .. }
             | Expr::For { .. }
             | Expr::Lambda { .. }
             | Expr::Try { .. }
@@ -18235,6 +18236,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // Nothing else returns from the enclosing fn by itself — see
             // `expr_exits` for why each is listed rather than defaulted.
             Expr::While { .. }
+            | Expr::DoWhile { .. }
             | Expr::For { .. }
             | Expr::Lambda { .. }
             | Expr::Try { .. }
@@ -19257,48 +19259,114 @@ impl<'p, 'r> Checker<'p, 'r> {
             r
         });
         if self.snapshot_narrows() != entry {
-            let seen: HashSet<(usize, Span, String)> = self
-                .out
-                .errors
-                .iter()
-                .map(|e| (e.file, e.span, e.message.clone()))
-                .collect();
-            let before = self.out.errors.len();
-            // [qual-depend-field] A `while`'s condition is tested again in the
-            // back-edge state: what it narrows to there, not what it narrowed
-            // the entry state to (a claim the entry type carried on an arm
-            // and the body stepped away is not given back).
-            let (narrows, bindings) = match cond {
-                Some(cond) => {
-                    let info = self.analyze_cond(cond);
-                    (info.then_narrows, info.bindings)
-                }
-                None => (narrows.to_vec(), bindings),
-            };
-            let _ = self.with_narrows_in(&narrows, keep_writes, |c| {
-                let r = c.check_branch_block(body, bindings);
-                c.join_continue_states();
-                r
+            self.rewalk_loop(first_start, |c| {
+                // [qual-depend-field] A `while`'s condition is tested again in the
+                // back-edge state: what it narrows to there, not what it narrowed
+                // the entry state to (a claim the entry type carried on an arm
+                // and the body stepped away is not given back).
+                let (narrows, bindings) = match cond {
+                    Some(cond) => {
+                        let info = c.analyze_cond(cond);
+                        (info.then_narrows, info.bindings)
+                    }
+                    None => (narrows.to_vec(), bindings),
+                };
+                let _ = c.with_narrows_in(&narrows, keep_writes, |c| {
+                    let r = c.check_branch_block(body, bindings);
+                    c.join_continue_states();
+                    r
+                });
             });
-            let second_pass: Vec<FileDiagnostic> = self.out.errors.split_off(before);
-            // [type-query] [type-assert] What reports the walk's state — a
-            // `type?`'s type, a type assertion's verdict — is the last
-            // walk's: the first walk's are dropped, every one the second
-            // makes is kept (a first walk's `type-assert:mismatch` may hold
-            // on the second; a nested loop has already settled its own).
-            // Nothing outside the loop holds an index past `first_start`
-            // that the drop could move: a speculative check that cuts back
-            // cuts below it.
-            let states = |e: &FileDiagnostic| e.severity == Severity::Type || e.id.is_some_and(|id| id.starts_with("type-assert:"));
-            let first: Vec<FileDiagnostic> = self.out.errors.split_off(first_start);
-            self.out.errors.extend(first.into_iter().filter(|e| !states(e)));
-            for e in second_pass {
-                if states(&e) || !seen.contains(&(e.file, e.span, e.message.clone())) {
-                    self.out.errors.push(e);
+        }
+        result
+    }
+
+    /// A loop's second walk, `walk`, after a first whose diagnostics start
+    /// at `first_start`: the second walk's diagnostics are deduplicated
+    /// against those already reported (checking is deterministic, so the
+    /// first walk's errors re-derive identically).
+    fn rewalk_loop<T>(&mut self, first_start: usize, walk: impl FnOnce(&mut Self) -> T) -> T {
+        let seen: HashSet<(usize, Span, String)> = self
+            .out
+            .errors
+            .iter()
+            .map(|e| (e.file, e.span, e.message.clone()))
+            .collect();
+        let before = self.out.errors.len();
+        let out = walk(self);
+        let second_pass: Vec<FileDiagnostic> = self.out.errors.split_off(before);
+        // [type-query] [type-assert] What reports the walk's state — a
+        // `type?`'s type, a type assertion's verdict — is the last
+        // walk's: the first walk's are dropped, every one the second
+        // makes is kept (a first walk's `type-assert:mismatch` may hold
+        // on the second; a nested loop has already settled its own).
+        // Nothing outside the loop holds an index past `first_start`
+        // that the drop could move: a speculative check that cuts back
+        // cuts below it.
+        let states = |e: &FileDiagnostic| e.severity == Severity::Type || e.id.is_some_and(|id| id.starts_with("type-assert:"));
+        let first: Vec<FileDiagnostic> = self.out.errors.split_off(first_start);
+        self.out.errors.extend(first.into_iter().filter(|e| !states(e)));
+        for e in second_pass {
+            if states(&e) || !seen.contains(&(e.file, e.span, e.message.clone())) {
+                self.out.errors.push(e);
+            }
+        }
+        out
+    }
+
+    /// [loop-do] `merge_fallthrough`, which joins qualifiers over one base,
+    /// for paths that may disagree on a variable's base (an arm one path
+    /// narrowed and another did not): such a variable is at its declared
+    /// type after them.
+    fn merge_paths(&mut self, paths: &[NarrowSnapshot]) {
+        if paths.len() < 2 {
+            return;
+        }
+        self.merge_fallthrough(paths);
+        for (frame_idx, first) in paths[0].iter().enumerate() {
+            for (name, state) in first {
+                let disagree = paths[1..].iter().any(|p| {
+                    p.get(frame_idx).and_then(|f| f.get(name)).is_some_and(|o| o.narrowed.strip_quals() != state.narrowed.strip_quals())
+                });
+                if !disagree {
+                    continue;
+                }
+                if let Some(var) = self.locals.get_mut(frame_idx).and_then(|f| f.get_mut(name)) {
+                    var.narrowed = strip_dependent_deep(&var.declared);
+                    var.widened = None;
+                    var.place_narrows.clear();
                 }
             }
         }
-        result
+    }
+
+    /// [loop-do] A `do` loop's body and condition. The body is entered from
+    /// the loop's entry and from the back edge, where the condition held, so
+    /// it is walked in the join of the two: first in the entry state, and
+    /// again in the join when the back edge changes what the walk knows
+    /// (`rewalk_loop`). Each walk ends at the condition, tested in the state
+    /// the body leaves, its `continue`s joined in. Returns what the last
+    /// test of the condition proved; the state is the condition's.
+    fn check_do_body(&mut self, body: &'p Block, cond: &'p Expr) -> CondInfo {
+        let entry = self.snapshot_narrows();
+        let first_start = self.out.errors.len();
+        let walk = |c: &mut Self| -> CondInfo {
+            let _ = c.check_branch_block(body, Vec::new());
+            c.join_continue_states();
+            c.analyze_cond(cond)
+        };
+        let info = walk(self);
+        let tested = self.snapshot_narrows();
+        // The back edge: the condition's state where it held.
+        self.install_narrows(&info.then_narrows);
+        let back = self.snapshot_narrows();
+        self.restore_narrows(&entry);
+        self.merge_paths(&[entry.clone(), back]);
+        if self.snapshot_narrows() == entry {
+            self.restore_narrows(&tested);
+            return info;
+        }
+        self.rewalk_loop(first_start, walk)
     }
 
     /// [is-narrow-assign-reset] Joins the states the loop body's `continue`s
@@ -23837,6 +23905,10 @@ fn collect_binder_arg_sites<'p>(
                 expr(cond, name, out);
                 block_walk(body, name, out);
             }
+            Expr::DoWhile { body, cond, .. } => {
+                block_walk(body, name, out);
+                expr(cond, name, out);
+            }
             Expr::For {
                 iterable,
                 body,
@@ -23951,6 +24023,10 @@ fn collect_assigned_expr(expr: &Expr, out: &mut HashSet<String>) {
             if let Some(b) = else_block {
                 collect_assigned(b, out);
             }
+        }
+        Expr::DoWhile { body, cond, .. } => {
+            collect_assigned(body, out);
+            collect_assigned_expr(cond, out);
         }
         Expr::While {
             cond,
@@ -24223,6 +24299,7 @@ pub(crate) fn expr_mentions(expr: &Expr, name: &str) -> bool {
                 .any(|(c, b)| expr_mentions(c, name) || block_mentions(b))
                 || block_mentions(else_block)
         }
+        Expr::DoWhile { body, cond, .. } => block_mentions(body) || expr_mentions(cond, name),
         Expr::While {
             cond,
             body,
@@ -26730,6 +26807,38 @@ impl<'p, 'r> Checker<'p, 'r> {
                     return Ty::Never;
                 }
                 self.finish_loop_value(body_ty, body_tail, ctx, else_ty, else_tail)
+            }
+            // [loop-do] A statement: the body runs, then the condition is
+            // tested, and the loop goes round while it holds.
+            Expr::DoWhile { body, cond, .. } => {
+                // A name the condition binds would be read by nothing.
+                let mut bound: Vec<Span> = Vec::new();
+                collect_binding_is(cond, &mut |_, span| bound.push(span));
+                for span in bound {
+                    self.error(span, messages::loop_do_binding());
+                }
+                self.loop_stack.push(LoopCtx {
+                    entry_depth: self.locals.len(),
+                    ..LoopCtx::default()
+                });
+                let info = self.check_do_body(body, cond);
+                let mut ctx = self.loop_stack.pop().expect("loop ctx pushed above");
+                // [is-narrow-assign-reset] The loop is left where the
+                // condition failed, or at a `break`: what follows is the join.
+                // As after a `while`, a variable the body assigns keeps no
+                // narrowing the walk's states gave it, but where the failed
+                // test is the only way out, what it proves holds.
+                let breaks = std::mem::take(&mut ctx.break_states);
+                let only_exit = breaks.is_empty();
+                self.install_narrows(&info.else_narrows);
+                let mut states = vec![self.snapshot_narrows()];
+                states.extend(breaks);
+                self.merge_paths(&states);
+                self.reset_assigned(body);
+                if only_exit {
+                    self.install_narrows(&info.else_narrows);
+                }
+                Ty::none()
             }
             Expr::For {
                 pattern,

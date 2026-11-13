@@ -436,6 +436,7 @@ impl<'p> Walk<'_, '_, 'p> {
             | Expr::IncDec { .. }
             | Expr::Lambda { .. }
             | Expr::While { .. }
+            | Expr::DoWhile { .. }
             | Expr::For { .. } => Some(HashSet::new()),
             Expr::Tuple { elems, .. } => {
                 let mut out = HashSet::new();
@@ -614,6 +615,10 @@ fn collect_defs<'e>(block: &'e Block, out: &mut HashMap<String, Vec<&'e Expr>>) 
                     collect_defs(&b.body, out);
                 }
             }
+            Expr::DoWhile { body, cond, .. } => {
+                collect_defs(body, out);
+                expr(cond, out);
+            }
             Expr::While {
                 cond,
                 body,
@@ -704,6 +709,10 @@ fn collect_returns<'e>(block: &'e Block, out: &mut Vec<&'e Expr>, tail: bool) {
                     collect_returns(&b.body, out, false);
                 }
             }
+            Expr::DoWhile { body, cond, .. } => {
+                collect_returns(body, out, false);
+                expr(cond, out);
+            }
             Expr::While {
                 cond,
                 body,
@@ -760,7 +769,7 @@ fn collect_returns<'e>(block: &'e Block, out: &mut Vec<&'e Expr>, tail: bool) {
                         Expr::If { .. } | Expr::When { .. } | Expr::WhenCond { .. } | Expr::Block { .. } => {
                             collect_tail_branches(e, out)
                         }
-                        Expr::While { .. } | Expr::For { .. } => expr(e, out),
+                        Expr::While { .. } | Expr::DoWhile { .. } | Expr::For { .. } => expr(e, out),
                         other => out.push(other),
                     }
                 } else {

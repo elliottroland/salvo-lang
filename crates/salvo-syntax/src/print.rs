@@ -3122,7 +3122,7 @@ impl<'n> Printer<'n> {
             // A block-bodied expression is a primary, but one followed by
             // an operator on its closing line reads fine; as a postfix base
             // it needs parentheses (`(if c { a } else { b }).f`).
-            Expr::If { .. } | Expr::When { .. } | Expr::WhenCond { .. } | Expr::While { .. } | Expr::For { .. } | Expr::Try { .. } | Expr::Block { .. } | Expr::WaitFor { .. } => POWER,
+            Expr::If { .. } | Expr::When { .. } | Expr::WhenCond { .. } | Expr::While { .. } | Expr::DoWhile { .. } | Expr::For { .. } | Expr::Try { .. } | Expr::Block { .. } | Expr::WaitFor { .. } => POWER,
             _ => PRIMARY,
         }
     }
@@ -3510,6 +3510,14 @@ impl<'n> Printer<'n> {
                     self.push(" else ");
                     self.block(b);
                 }
+            }
+            // [loop-do] A terminal body prints `...` here and its statements
+            // after the statement, as every terminal body does.
+            Expr::DoWhile { body, cond, .. } => {
+                self.push("do ");
+                self.block(body);
+                self.push(" while ");
+                self.condition(cond);
             }
             Expr::For { pattern, iterable, body, else_block, .. } => {
                 self.push("for ");

@@ -111,3 +111,14 @@ fn area(width: Int, height: Int) -> Int {
     }
     return area
 }
+
+// [loop-do] A `do` loop runs its body before it first tests its condition;
+// the terminal form takes the rest of the block as the body.
+fn digits(text: Str) -> Int {
+    let n = 0
+    do {
+        n++
+    } while n < 3
+    do ... while ++n is Idx(text)
+    n--
+}

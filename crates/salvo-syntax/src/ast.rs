@@ -2409,6 +2409,15 @@ pub enum Expr {
         else_block: Option<Block>,
         span: Span,
     },
+    /// [loop-do] `do { } while cond`, or the terminal `do ... while cond`,
+    /// whose body (`Block::terminal`) is the rest of the enclosing block.
+    /// The body runs once before the condition is first tested. A statement
+    /// only: it has no value and no `else`.
+    DoWhile {
+        body: Block,
+        cond: Box<Expr>,
+        span: Span,
+    },
     /// `for pat in iterable { } else { }`
     For {
         pattern: Pattern,
@@ -2919,6 +2928,7 @@ impl Expr {
             | Expr::When { span, .. }
             | Expr::WhenCond { span, .. }
             | Expr::While { span, .. }
+            | Expr::DoWhile { span, .. }
             | Expr::For { span, .. }
             | Expr::Lambda { span, .. }
             | Expr::Try { span, .. }
@@ -2979,6 +2989,7 @@ impl Expr {
             | Expr::When { span, .. }
             | Expr::WhenCond { span, .. }
             | Expr::While { span, .. }
+            | Expr::DoWhile { span, .. }
             | Expr::For { span, .. }
             | Expr::Lambda { span, .. }
             | Expr::Try { span, .. }
