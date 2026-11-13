@@ -1035,7 +1035,7 @@ impl Rewrite {
                 LambdaBody::Block(block) => self.block(block),
                 LambdaBody::Terminal => {}
             },
-            Expr::Try { body, .. } => self.block(body),
+            Expr::Try { body, .. } | Expr::Block { body, .. } => self.block(body),
             // [expr-escape] The escapes carry an optional value expression.
             Expr::Return { value, .. } | Expr::Break { value, .. } => {
                 if let Some(value) = value {
@@ -1235,7 +1235,7 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
                     walk_block(block, reserved, out);
                 }
             }
-            Expr::Try { body, .. } => walk_block(body, reserved, out),
+            Expr::Try { body, .. } | Expr::Block { body, .. } => walk_block(body, reserved, out),
             Expr::Return { value, .. } | Expr::Break { value, .. } => {
                 if let Some(value) = value {
                     walk_expr(value, reserved, out);

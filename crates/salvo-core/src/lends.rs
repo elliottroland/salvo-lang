@@ -404,7 +404,7 @@ impl<'p> Walk<'_, '_, 'p> {
                 }
                 Some(out)
             }
-            Expr::Try { body, .. } => self.lends_of_block(body),
+            Expr::Try { body, .. } | Expr::Block { body, .. } => self.lends_of_block(body),
             // [expr-escape] An escape never yields a value, so it lends
             // nothing — whatever its operand is, no borrow leaves through it.
             Expr::Return { .. } | Expr::Break { .. } | Expr::Continue { .. } => {
@@ -638,7 +638,7 @@ fn collect_defs<'e>(block: &'e Block, out: &mut HashMap<String, Vec<&'e Expr>>) 
                     collect_defs(b, out);
                 }
             }
-            Expr::Try { body, .. } => collect_defs(body, out),
+            Expr::Try { body, .. } | Expr::Block { body, .. } => collect_defs(body, out),
             // [expr-escape] The escapes carry a value expression.
             Expr::Return { value: Some(v), .. } | Expr::Break { value: Some(v), .. } => {
                 expr(v, out);
@@ -729,6 +729,7 @@ fn collect_returns<'e>(block: &'e Block, out: &mut Vec<&'e Expr>, tail: bool) {
                 }
             }
             Expr::Try { body, .. } => collect_returns(body, out, false),
+            Expr::Block { body, .. } => collect_returns(body, out, false),
             // [expr-escape] The escapes carry a value expression.
             Expr::Return { value: Some(v), .. } | Expr::Break { value: Some(v), .. } => {
                 expr(v, out);
@@ -756,7 +757,7 @@ fn collect_returns<'e>(block: &'e Block, out: &mut Vec<&'e Expr>, tail: bool) {
                     // is one (`if`/`when` as the last statement yield through
                     // their branches; a bare call yields itself).
                     match e {
-                        Expr::If { .. } | Expr::When { .. } | Expr::WhenCond { .. } => {
+                        Expr::If { .. } | Expr::When { .. } | Expr::WhenCond { .. } | Expr::Block { .. } => {
                             collect_tail_branches(e, out)
                         }
                         Expr::While { .. } | Expr::For { .. } => expr(e, out),
@@ -802,6 +803,8 @@ fn collect_tail_branches<'e>(e: &'e Expr, out: &mut Vec<&'e Expr>) {
                 collect_returns(&b.body, out, true);
             }
         }
+        // [expr-block] A block yields its last line.
+        Expr::Block { body, .. } => collect_returns(body, out, true),
         _ => out.push(e),
     }
 }

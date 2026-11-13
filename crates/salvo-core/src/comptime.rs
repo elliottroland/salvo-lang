@@ -1255,7 +1255,7 @@ impl HoverRecorder<'_> {
                 self.expr(lhs);
                 self.expr(rhs);
             }
-            Expr::Try { body, .. } => self.block(body),
+            Expr::Try { body, .. } | Expr::Block { body, .. } => self.block(body),
             Expr::Lambda { body, .. } => match body {
                 LambdaBody::Expr(e) => self.expr(e),
                 LambdaBody::Block(b) => self.block(b),
@@ -1565,6 +1565,9 @@ fn template_expr_returns(e: &Expr) -> bool {
         Expr::WhenCond { branches, else_block, .. } => {
             template_block_returns(else_block) && branches.iter().all(|(_, b)| template_block_returns(b))
         }
+        // [expr-block] [comptime-value] A block runs whole, a comptime head
+        // held as a value included.
+        Expr::Block { body, .. } => template_block_returns(body),
         _ => false,
     }
 }
@@ -3536,6 +3539,14 @@ struct Expander<'w> {
     /// in another declaration — there the `by` site is where the author can
     /// act.
     in_place: bool,
+    /// [comptime-value] Set by a block holding a comptime head where a value
+    /// goes, for that head's expansion only: a head that keeps no body there
+    /// leaves the expression without a value.
+    as_value: bool,
+    /// [comptime-value] Set before a value head's kept body is expanded: a
+    /// head that is that body's last line is the value too
+    /// (`[if a] { x } else { [if b] { y } }`).
+    value_tail: bool,
     /// The expanded-in-place fn's name, which a `refuse!` names in place of
     /// a stamped type [comptime-refuse].
     fn_name: Option<String>,
@@ -3596,6 +3607,8 @@ impl<'w> Expander<'w> {
             errors: Vec::new(),
             scopes: Vec::new(),
             in_place: false,
+            as_value: false,
+            value_tail: false,
             fn_name: None,
             fn_generics: Vec::new(),
             type_binders: Vec::new(),
@@ -5048,7 +5061,12 @@ impl<'w> Expander<'w> {
         let mut out: Vec<Stmt> = Vec::with_capacity(stmts.len());
         // [comptime-eval] A `[let]` holds for the rest of its block.
         let (env_len, locals_len) = (self.env.len(), self.comp_locals.len());
-        for stmt in stmts {
+        let value_tail = std::mem::take(&mut self.value_tail);
+        let last = stmts.len().saturating_sub(1);
+        for (i, stmt) in stmts.into_iter().enumerate() {
+            if value_tail && i == last && matches!(stmt, Stmt::Comp(_)) {
+                self.as_value = true;
+            }
             match stmt {
                 Stmt::Comp(CompStmt::Let { span, .. }) if !walk_plain => {
                     // The block's plain statements are walked after this, by
@@ -5092,6 +5110,7 @@ impl<'w> Expander<'w> {
     }
 
     fn expand_comp(&mut self, c: CompStmt, out: &mut Vec<Stmt>) {
+        let as_value = std::mem::take(&mut self.as_value);
         match c {
             CompStmt::Let { name, value, span } => {
                 let taken = self.comp_locals.iter().any(|(n, _)| *n == name.name)
@@ -5117,7 +5136,7 @@ impl<'w> Expander<'w> {
                     out.extend(copy.stmts);
                 }
             }
-            CompStmt::If { cond, then, else_, .. } => {
+            CompStmt::If { cond, then, else_, span } => {
                 let mut binds = Vec::new();
                 let saved_values = std::mem::take(&mut self.value_binds);
                 let taken = self.eval_bool(&cond, &mut binds, true);
@@ -5128,6 +5147,7 @@ impl<'w> Expander<'w> {
                     for (id, c) in values {
                         self.value_binders.push((id.name.clone(), c, id.span, 0));
                     }
+                    self.value_tail = as_value;
                     self.expand_bound(binds, then, out);
                     let scope: Vec<(String, crate::types::Const, Span, usize)> = self.value_binders.drain(base..).collect();
                     for (name, _, span, uses) in scope {
@@ -5136,7 +5156,12 @@ impl<'w> Expander<'w> {
                         entry.1 |= uses > 0;
                     }
                 } else if let Some(chosen) = else_ {
+                    self.value_tail = as_value;
                     self.expand_scoped(chosen, out);
+                } else if as_value {
+                    // [comptime-value] Nothing kept, so nothing to be the value.
+                    let at = self.refused_at();
+                    self.error(span, messages::comptime_value_no_branch(&at));
                 }
             }
             CompStmt::WhenType { ty, arms, span } => {
@@ -5158,6 +5183,7 @@ impl<'w> Expander<'w> {
                             .filter_map(|(n, ty)| arm.binders.iter().find(|b| b.name == n).map(|id| (id.clone(), ty)))
                             .collect();
                         self.record_when_arms(span, Vec::new(), true, bodies.clone());
+                        self.value_tail = as_value;
                         self.expand_bound(binds, arm.body, out);
                         return;
                     }
@@ -5207,6 +5233,7 @@ impl<'w> Expander<'w> {
                     self.error(span, messages::comptime_inline_unhandled_kind(&self.world.normalized(&t), actual.word()));
                     return;
                 };
+                self.value_tail = as_value;
                 self.expand_scoped(chosen, out);
             }
             CompStmt::WhenName { binder, arms, span } => {
@@ -5260,6 +5287,7 @@ impl<'w> Expander<'w> {
                     .find(|a| a.lits.iter().any(|(l, _)| *l == b.name))
                     .map(|a| a.body);
                 if let Some(chosen) = chosen {
+                    self.value_tail = as_value;
                     self.expand_scoped(chosen, out);
                 }
             }
@@ -5392,15 +5420,16 @@ impl<'w> Expander<'w> {
                         return;
                     }
                 };
-                let at = self
-                    .bound
-                    .as_ref()
-                    .map(|(_, t)| t.name.clone())
-                    .or_else(|| self.fn_name.clone())
-                    .unwrap_or_default();
+                let at = self.refused_at();
                 self.error(span, messages::comptime_refuse_refused(&at, &text));
             }
         }
+    }
+
+    /// [comptime-refuse] What a stamp's error names: the stamped type, or an
+    /// expanded-in-place fn's name.
+    fn refused_at(&self) -> String {
+        self.bound.as_ref().map(|(_, t)| t.name.clone()).or_else(|| self.fn_name.clone()).unwrap_or_default()
     }
 
     /// [node-origin] A fresh expansion for nodes the expansion makes up (the
@@ -5517,6 +5546,14 @@ impl MutVisitor for Expander<'_> {
     }
 
     fn visit_expr(&mut self, expr: &mut Expr) {
+        // [comptime-value] A comptime head where a value goes: the walk
+        // expands it as the block's one statement next (`visit_block`), into
+        // the kept body, and the block is an ordinary block from then on.
+        if let Expr::Block { comptime, .. } = expr {
+            if std::mem::take(comptime) {
+                self.as_value = true;
+            }
+        }
         // [comptime-call] `[to_json@demo(t.[field])]`: the template stamped
         // at the argument's type as a hidden fn, and an ordinary call of it.
         // The arguments are walked next, as written.

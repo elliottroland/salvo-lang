@@ -3122,7 +3122,7 @@ impl<'n> Printer<'n> {
             // A block-bodied expression is a primary, but one followed by
             // an operator on its closing line reads fine; as a postfix base
             // it needs parentheses (`(if c { a } else { b }).f`).
-            Expr::If { .. } | Expr::When { .. } | Expr::WhenCond { .. } | Expr::While { .. } | Expr::For { .. } | Expr::Try { .. } | Expr::WaitFor { .. } => POWER,
+            Expr::If { .. } | Expr::When { .. } | Expr::WhenCond { .. } | Expr::While { .. } | Expr::For { .. } | Expr::Try { .. } | Expr::Block { .. } | Expr::WaitFor { .. } => POWER,
             _ => PRIMARY,
         }
     }
@@ -3581,6 +3581,13 @@ impl<'n> Printer<'n> {
                 self.push("try ");
                 self.block(body);
             }
+            // [comptime-value] A comptime head in a value's place prints as
+            // the head itself; the block holding it is the tree's.
+            Expr::Block { body, comptime: true, .. } => match body.stmts.as_slice() {
+                [Stmt::Comp(c)] => self.comp_stmt(c),
+                _ => self.block(body),
+            },
+            Expr::Block { body, .. } => self.block(body),
             Expr::Elvis { subject, rhs, .. } => {
                 // [expr-wrap] A pick leading its line takes everything before
                 // it, a pipe included, so a pipe subject needs no pair there.

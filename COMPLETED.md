@@ -17,7 +17,7 @@ constructors, refinements, deductions — and **dependent claims**: value slots
 binding a claim to another value's identity, `KeyOf(m)`/`Idx(xs)`/`SpanOf(s)`
 with total `get`/`swap`/`substr` overloads, `preserve` entries, claim-minting
 passes, and constant slots), everything-is-an-expression control
-flow, algebraic effects with handler dependencies, non-resumption
+flow (a bare `{ … }` block included, and a comptime `[when]`/`[if]` as a value), algebraic effects with handler dependencies, non-resumption
 (`throw`/`try`), implicit parameters and obligation groups (each operator's
 function on a type declared once, in the type's own file [op-unique-shape], and the
 comparison and arithmetic operators, `**` among them, the calls they name), linear types with a
@@ -151,6 +151,116 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 (`<m>.sv.<ext>`). ROADMAP §0j is shrinking what is left of that list.
 
 ## Decision log — newest first
+
+### 2026-11-12 — A bare `{ … }` is a block expression, and a comptime `[when]` or `[if]` can be a value ([expr-block] [comptime-value])
+
+User decisions 2026-11-12. (1) A `{ … }` where an expression or a statement
+starts is a block: its statements run in order in a scope of their own, and
+its value is its last line's, as an `if`/`when` arm's is; as a statement it
+is a scoped block. The user's reason: Salvo allows no shadowing, so a scope
+that evaluates to a value is the clean way to compute a value through
+several statements. (2) A comptime `[when …]` or `[if …]` where a value goes
+is that value: stamping keeps one arm, and the expression is that arm's
+body as a block, so `demo/demo.sv`'s `let json_value: Json? = None` and its
+assignment in every arm become `let json_value = [when field.type.kind] {
+is Struct { to_json@[site](t.[field]) } … }`.
+
+- **The parser.** Every other `{` follows what owns it (a type name, a `->`,
+  a construct's head), and a bare struct literal opens with `name:` or
+  `...`, so `parse_brace_expr` reads a struct literal there or else a block,
+  `Expr::Block { body, comptime, span }`; it was the
+  `col-no-literal:brace-literal` error for every such brace. The error stays
+  for a first line that reads as a collection literal: an expression
+  followed on its line by a `,`, or a literal key before a `:`
+  (`brace_is_collection_lit`, which parses that first expression and rolls
+  it back, so a `,` in type arguments, `let m: Map<Str, Int> = …`, counts
+  for nothing; the review found the first version, a token scan, refused
+  that line), its message reworded. A `{` on its own line after a statement was already a
+  new statement (a struct literal's `{` must be on its name's line). A
+  comptime head in `parse_primary` (`[when`/`[if` after a `[`) is parsed by
+  `parse_inline` with no terminal `...` and held as the one statement of a
+  block marked `comptime`; outside a comptime fn it is
+  `comptime-inline:outside-compfn` and an error node, so nothing cascades.
+- **The checker**: `check_block_expr` is an arm body's check
+  (`check_branch_block` with the expected type as the tail's hint); the
+  block is one path, so nothing is installed or restored around it and what
+  it leaves of an outer name's narrowing stands after it (a guard inside
+  narrows what follows). `block_exits`/`block_returns`, the deduction walk
+  (straight-line, not conditional), the lends walks (a tail block yields its
+  last line), and every other AST walk gained the variant beside `try`.
+- **The IR**: `Lower::block_of` builds the shape `block_expr` already made,
+  a `Branch` with one always-true arm spanning the branch, which the flow
+  pass walks as straight-line code, so a move inside is a move after it.
+  Neither backend changed: Kotlin writes `kotlin.run { … }`, Rust a block.
+- **The expansion**: `visit_expr` clears a block's `comptime` mark and sets
+  `as_value` for the head's `expand_comp`, which the walk reaches next as
+  the block's one statement; the kept body replaces it. An `[if]` without an
+  `else` that keeps nothing is `comptime-value:no-branch` there (new id),
+  at the stamp with the template note. A refused arm is the refusal only.
+  A head that is the last line of a kept body of a value head is a value
+  too (`value_tail`, so `[if a] { x } else { [if b] { y } }`, the comptime
+  else-if, reports the same error when nothing is kept; the review found
+  that case passing as `None`).
+  The declaration-time checks (`unchecked_subject_whens`'s visitor, the
+  hover recorder, `template_expr_returns`) reach a value head through the
+  block. At the template's declaration the value has no type, since a
+  template's body is not type-checked there; per stamp it is the kept arm's.
+- **The printer** writes a marked block as its head and a block as its
+  body; a block is a postfix base in parentheses, as an `if` is. `salvo
+  fmt` breaks a one-line block as every body, except inside an
+  interpolation (`"${ { b } }"` prints `"${{ b }}"`, which parses back).
+  The TextMate grammar and the language server needed nothing.
+- **Agent's calls, to confirm** (ROADMAP §0bj): the hint's scope; blocks in
+  interpolations allowed; `{}` an empty block valued `None`; one-line
+  blocks broken by `salvo fmt`; an untyped value at the template's
+  declaration; no second id for a refused arm; `[for]`/`[let]` not values.
+- **The demo probe** (`tmp/demo_probe/`, a copy; `demo/demo.sv` untouched):
+  the rewrite checks, leaving only the two `op-no-none:optional-operand`
+  errors `eq_not_none` already had. With that line written as guards
+  (`tmp/demo_probe_run/`) it runs on Kotlin, printing `{name: "Roland", age:
+  36, address: null, pair: ["Some", -1]}`; Rust fails rustc with E0282 in
+  `to_json<T>(value: T?, …)`'s `value?.to_json() ?: Json.Null {}`, which
+  the original demo fails identically (an open defect, ROADMAP §0bj, with a
+  repro); with that line also written as a guard, Rust prints the same.
+- **Tests**: check data `control/blocks.sv` (every position, `None` and
+  `Never` values, sibling scopes, a guard's narrowing after the block, an
+  inner `if`'s ending with it, `type?` inside, what a block declares ending
+  with it, shadowing, an unused local, a mismatched value, a move inside,
+  the collection-literal hint, a first line whose `,` is in type arguments)
+  and `comptime/values.sv` (a stamped
+  `[when field.type.kind]` and `[if]`/`else` value, an in-place `[when
+  field.name]` value with nested heads and a `return [if …]`, the no-branch
+  error, also through a nested else-if, a refused arm, a value head missing kinds at the declaration, a
+  head outside a comptime fn); run data `control/blocks.sv` (a block's
+  value wrapped into a union and widened back to an optional among them) and
+  `comptime/values.sv` on both backends; the print fixture
+  `canonical/blocks`; the parser corpus `control_flow.sv` (snapshot
+  extended).
+- **No source changed meaning**: the only paths the parser changed were
+  errors before (a brace that opened no struct literal, and a `[when`/`[if`
+  head where an expression goes), so every source that parsed before parses
+  to the same tree; the two check-data cases that asserted the old error
+  (`syntax/expressions.sv`) were rewritten.
+- **Docs**: [expr-block] and [comptime-value] new; [col-no-literal] and
+  [struct-lit-shorthand] restated; `Control-Flow.md`'s new "Blocks" section,
+  `Compile-Time-Functions.md`'s "A head as a value", `Collections.md`,
+  `Data-and-Types.md`.
+- **Checked**: `cargo build` warning-free; 765 tests under `cargo nextest
+  run --no-fail-fast`, all green: 3m44 wall (nextest's 182s; the
+  `salvo-syntax` change relinks every binary and misses every CLI stamp,
+  `run_data` 72s, the std test runs 40–71s, a platform test 56s).
+
+### 2026-11-12 — The operator rule's calls confirmed, and the spacing it leaves free stays free ([syntax-space])
+
+User confirmations 2026-11-12, closing the two ROADMAP §0av items the entry
+"An operator spelled with two tokens is one" (commit 5a408d0f) left. (1) The
+agent's calls stand: a type's `[]` counts as an operator (`Int[ ]` is
+`syntax-space:inside-operator`), `as!` and `as?` report under
+`inside-operator`, and a `! is` leading a line outside brackets reports both
+`expr-wrap:tier3-leading` and `inside-operator`. (2) The spacing the rule
+leaves free stays free: `Int ?`, `Int []`, `g @ main(1)`, `ys . size()`, `(?
+cmp)`, `=> ! xs`, `xs: + NonEmpty` and `- Q`, `InRange(- 5, 5)` keep
+checking clean. Nothing changed in the code.
 
 ### 2026-11-12 — An operator spelled with two tokens is one ([syntax-space])
 
@@ -16775,7 +16885,8 @@ plan is ROADMAP §0j.
   parse error, because condition position disables struct-literal
   speculation and call arguments did not turn it back on.
 - **Field shorthand** [struct-lit-shorthand]: `NoticeStream { source,
-  in_stream }`, after a type name only (a bare `{ x }` is a set).
+  in_stream }`, after a type name only (a bare `{ x }` was a set then, and
+  is a block since 2026-11-12 [expr-block]).
 - **`to_str` of a `Checked<T>`**, over its value's, so `${_}` on an `Err
   Checked<StreamError>` prints (std already had `StreamError`'s).
 - **`path` is `fs.path`** (`lib/std/fs/path.sv`).
@@ -44192,6 +44303,14 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A lookahead that scans tokens for a `,` meets type arguments**
+  (2026-11-12, [expr-block] [col-no-literal]): counting `()`, `[]` and `{}`
+  depth cannot see that the `,` in `let m: Map<Str, Int> = …` is inside
+  `<…>`, and `<`/`>` cannot be counted, being comparisons too. Telling a
+  shape of expression apart is the parser's job: parse the expression under
+  a snapshot, look at the token after it, and roll back
+  (`Parser::brace_is_collection_lit`).
 
 - **A parse-rule change is checked by parsing everything twice** (2026-11-12,
   [expr-wrap]): the suite only notices a source whose new meaning fails an

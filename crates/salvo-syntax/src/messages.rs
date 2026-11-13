@@ -207,10 +207,12 @@ messages! {
     );
 
     // [col-no-literal]
-    /// A `{…}` that is neither a struct literal nor a lambda.
+    /// A `{…}` whose first line is a `,` list or a literal's `k: v`: neither a
+    /// struct literal nor a block.
     col_no_literal_brace_literal = "col-no-literal:brace-literal" () =>
-        "a `{...}` here is neither a struct literal nor a lambda. Collection literals are \
-         retired: build a collection with its constructor — `List(1, 2, 3)`, `Set(\"a\", \
+        "a `{...}` whose first line is a `,` list or a literal key's `\"k\": v` is neither a struct \
+         literal nor a block. \
+         Collection literals are retired: build a collection with its constructor — `List(1, 2, 3)`, `Set(\"a\", \
          \"b\")`, `Map(\"k\": v)` (or the `Mut`, `Sorted…` variants)";
 
     // [col-pairs]
@@ -1671,6 +1673,15 @@ messages! {
     /// A `refuse` reached at a stamp: its text, after what refused it (if anything).
     comptime_refuse_refused = "comptime-refuse:refused" (at: &str, text: &str) =>
         if at.is_empty() { text.to_string() } else { format!("`{at}` refused: {text}") };
+
+    // [comptime-value]
+    /// A comptime `[if …]` without an `else`, used as a value, whose condition
+    /// does not hold at this stamp: no body is kept, so there is no value.
+    comptime_value_no_branch = "comptime-value:no-branch" (at: &str) => format!(
+        "{}this `[if …]` is used as a value, but its condition does not hold and it has no \
+         `else`, so it keeps nothing to be the value: add an `else {{ … }}`",
+        if at.is_empty() { String::new() } else { format!("at `{at}`, ") }
+    );
 
     // [fn-by]
     /// A `fn … by` with no parameter to stamp at.

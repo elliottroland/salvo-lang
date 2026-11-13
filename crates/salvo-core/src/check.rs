@@ -18013,6 +18013,23 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.mk_union(vec![ok_arm, thrown_arm])
     }
 
+    /// [expr-block] A block expression: its statements run in order in a
+    /// scope of their own, and its value is its last line's, as an `if` arm
+    /// body's is (`Never` when that line escapes, `None` when it is not an
+    /// expression). The block always runs, so it is one path: what it leaves
+    /// of the narrowings of the names outside it stands after it, as the
+    /// same statements written in place would leave it; what it declares
+    /// ends with it.
+    fn check_block_expr(&mut self, body: &'p Block) -> Ty {
+        self.tail_hint = self.value_expected.clone();
+        self.value_tail = true;
+        let (ty, tail) = self.check_branch_block(body, Vec::new());
+        if let Some(tail) = tail {
+            self.coerce_tail(&tail, &ty);
+        }
+        ty
+    }
+
     /// Resolves one of the two qualifier names the `try` intrinsic needs
     /// from the implicitly imported core [throw-try]: `Ok` for the value arm,
     /// `Thrown` for the message arm. Absent means std is broken or not on
@@ -18104,6 +18121,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 else_block,
                 ..
             } => self.block_exits(else_block) && branches.iter().all(|(_, b)| self.block_exits(b)),
+            // [expr-block] A block runs whole: it exits when its body does.
+            Expr::Block { body, .. } => self.block_exits(body),
             // Nothing else exits its enclosing block by itself. Loops are
             // deliberately excluded (they may run zero times), a lambda
             // owns its own control flow, and a `try` body's exits are
@@ -18211,6 +18230,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.block_returns(else_block)
                     && branches.iter().all(|(_, b)| self.block_returns(b))
             }
+            // [expr-block] A block runs whole: it returns when its body does.
+            Expr::Block { body, .. } => self.block_returns(body),
             // Nothing else returns from the enclosing fn by itself — see
             // `expr_exits` for why each is listed rather than defaulted.
             Expr::While { .. }
@@ -23828,7 +23849,7 @@ fn collect_binder_arg_sites<'p>(
                     block_walk(b, name, out);
                 }
             }
-            Expr::Try { body, .. } | Expr::WaitFor { body, .. } => {
+            Expr::Try { body, .. } | Expr::Block { body, .. } | Expr::WaitFor { body, .. } => {
                 block_walk(body, name, out)
             }
             Expr::Return { value, .. } | Expr::Break { value, .. } => {
@@ -23976,7 +23997,7 @@ fn collect_assigned_expr(expr: &Expr, out: &mut HashSet<String>) {
             collect_assigned(else_block, out);
         }
         // [throw-try] The delimiter's body is ordinary code.
-        Expr::Try { body, .. } => collect_assigned(body, out),
+        Expr::Try { body, .. } | Expr::Block { body, .. } => collect_assigned(body, out),
         // [actor-spawn-expr] Every clause is an ordinary expression, and an
         // argument that crosses to the child may itself assign.
         Expr::Spawn {
@@ -24229,7 +24250,7 @@ pub(crate) fn expr_mentions(expr: &Expr, name: &str) -> bool {
         },
         // [throw-try] The delimiter's body is ordinary code — a value mentioned
         // only inside it is still mentioned.
-        Expr::Try { body, .. } => block_mentions(body),
+        Expr::Try { body, .. } | Expr::Block { body, .. } => block_mentions(body),
         // [actor-spawn-expr] A spawn's clauses mention values the same way a
         // call's arguments do — and a value sent to a child is consumed by
         // it, so this must see through every clause.
@@ -26128,6 +26149,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             // [throw-try] The throw delimiter: an intrinsic, not an effect.
             Expr::Try { body, span } => self.check_try(body, *span),
+            // [expr-block] A block expression: its statements in order, in a
+            // scope of their own, valued as an arm body is.
+            Expr::Block { body, .. } => {
+                let saved = std::mem::replace(&mut self.value_expected, expected.cloned());
+                let t = self.check_block_expr(body);
+                self.value_expected = saved;
+                t
+            }
             // [op-elvis] `subject ?…?: rhs` / `subject :?…? rhs` — the positional
             // pick. A run of `count` `?`s names how many arms of the subject's
             // union it keeps, counted from the declared **front** (`Forward`)

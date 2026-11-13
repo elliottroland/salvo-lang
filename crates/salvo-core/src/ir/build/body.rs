@@ -485,6 +485,10 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let x = self.when_cond_expr(branches, Some(else_block), *span, false);
                 vec![Stmt::Expr(x)]
             }
+            AExpr::Block { body, span, .. } => {
+                let x = self.block_of(body, *span, false);
+                vec![Stmt::Expr(x)]
+            }
             other => {
                 let x = self.expr(other);
                 vec![Stmt::Expr(x)]

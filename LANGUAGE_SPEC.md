@@ -1592,7 +1592,7 @@ Conventions:
   * **Empty is an overload, not a special form**: `List<Int>()`,
     `Mut Set<Str>()`, `Map<Str, Int>()` — the no-argument constructor at
     the element type the annotation or position gives it. There is no
-    empty-brace `{}` collection. Explicit type arguments on the call are
+    empty-brace `{}` collection: `{}` is an empty block [expr-block]. Explicit type arguments on the call are
     any type — `Mut Set<(Int, Str)>()`, `Mut List<Int?>()` (2026-10-20: a
     qualified call read them as generic *parameters*, so only a bare
     identifier parsed) [fn-type-named].
@@ -1605,9 +1605,17 @@ Conventions:
     constructor — the type-named declaration itself — and the emitters know
     nothing of a "literal". A user's own `List`/`Set`/… wins by the
     ordinary scope ladder [fn-overload-scope].
-  * A `[...]` in expression position, or a `{...}` that is neither a
-    struct literal (`identifier:` / `Name {…}`) is a **parse error** naming
-    the constructor form (a lambda is never a brace: [fn-lambda]).
+  * A `[...]` in expression position is a **parse error** naming the
+    constructor form (a lambda is never a brace: [fn-lambda]). A `{` that is
+    no struct literal (`identifier:` / `Name {…}`) opens a block
+    [expr-block] (user decision 2026-11-12), except that a first line
+    reading as a collection literal — an expression followed on its line by
+    a `,` (`{1, 2}`, `{f(a), b}`), or a literal key before a `:` (`{"a":
+    1}`) — is still `col-no-literal:brace-literal`, naming the constructors,
+    since no statement continues that way. The first expression is parsed
+    and rolled back (`Parser::brace_is_collection_lit`), not scanned, so a
+    `,` inside type arguments (`let m: Map<Str, Int> = …`, `first<A, B>(x)`)
+    counts for nothing. Until 2026-11-12 every such brace was that error.
   * An **array** (`T[]`, the variadic boundary) is still built with
     `array_of(…)`; only the collection *literals* are gone.
 * [type-any-never] `Any` is the top type; `Never` is the bottom type
@@ -1866,8 +1874,8 @@ Conventions:
 * [struct-lit-shorthand] **A field may be written by its name alone** (user
   request 2026-10-05, noticeboard): `Person { name, age: 3 }` is `Person {
   name: name, age: 3 }`, the inverse of destructuring. Only after a type name:
-  a bare `{ name }` with no type in front is a parse error now that collection
-  literals are retired [col-no-literal], and `{ name: … }` still
+  a bare `{ name }` with no type in front is a block whose value is `name`
+  [expr-block] (collection literals are retired [col-no-literal]), and `{ name: … }` still
   needs its colon. The value is an ordinary read of the variable, so it moves
   as `name: name` would. The tree holds `name: name` with the one identifier
   as both, the value's span the name's — no other spelling has that — so it
@@ -3888,6 +3896,48 @@ Conventions:
   (e.g. `return`) drop out of the value type. The others' values join into
   a union [type-union], an `if`'s too, where one claim spelled two ways is
   one arm [qual-depend-field].
+* [expr-block] **A `{ … }` where an expression or a statement starts is a
+  block** (user decision 2026-11-12): its statements run in order in a scope
+  of their own, and its value is its last line's, exactly as an `if` arm
+  body's is — a last line that escapes (`return`, `break`, `continue`, a
+  `throw`) gives `Never`, and one that is not an expression (a `let`, an
+  assignment), or an empty `{}`, gives `None`. As a statement it is a scoped
+  block: what it declares ends with it. The user's reason: Salvo has no
+  shadowing [var-no-shadow], so a scope that evaluates to a value is how a
+  value is computed through several statements without their names staying
+  in scope.
+  * **Telling it apart.** Every other `{` follows what owns it: a struct
+    literal's type name (`Point {`), a lambda's `->`, a construct's head
+    (`if c {`, `when x {`, `fn f() {`), and a bare struct literal opens with
+    its `name:` (or `...`) [struct-lit-infer]. A `{` that starts an expression
+    or a statement is a block, and one on its own line after a statement is
+    a new statement, never a continuation (nothing continues across a line
+    but an operator [expr-wrap]). A first line reading as a collection
+    literal (`{1, 2}`, `{"a": 1}`) is `col-no-literal:brace-literal`
+    [col-no-literal]; `{ name }` is a block whose value is `name`
+    [struct-lit-shorthand].
+  * **Anywhere a value goes**: a `let`'s value, a call's argument, a
+    `return`'s value, an operand, nested, and inside an interpolation (`"${ {
+    b } }"`, which the printer writes `"${{ b }}"`). A one-line `{ x }` is
+    the one-statement line [stmt-line] allows; `salvo fmt` breaks it as it
+    breaks any body, except inside an interpolation [ast-print].
+  * **Checking**: `Checker::check_block_expr` is an arm body's check
+    (`check_branch_block`, the expected type handed to its tail as an arm's
+    is). The block always runs, so it is one path: no narrowing is installed
+    or restored around it, and what it leaves of a name declared outside it
+    stands after it, as the same statements written in place would leave it
+    (a guard `if x is None { return 0 }` inside narrows the code after the
+    block; an `if x is Int { … }` inside narrows only its own body, as
+    anywhere). Its locals' unused warnings and fate links end with it. It
+    exits or returns when its body does (`block_exits`, `block_returns`),
+    and a contract's deduction reads its statements as the enclosing code's
+    (`deduce.rs`).
+  * **Lowering**: the IR's block shape, the one the builder already made for
+    its own block expressions (`Lower::block_of`, beside `block_expr`): a
+    `Branch` with one always-true arm whose condition spans the whole
+    branch, which the flow pass walks as straight-line code (a move inside
+    is a move after it [flow-use-after-move]). Neither backend needed
+    anything: Kotlin writes `kotlin.run { … }`, Rust a block.
 * [loop-while-value] `while` evaluates to the last evaluated body expression,
   or a `break value`; `else` runs (and provides the value) only if the
   loop never ran. Same for `for`.
@@ -7265,6 +7315,42 @@ Conventions:
     the name it was written as, and diagnostics and completion read the
     suffix away; the renamed names reached the emitted code
     (`opt__c1__c2__c3__c4`).
+* [comptime-value] **A comptime `[when …]` or `[if …]` where a value goes is
+  that value** (user decision 2026-11-12): `let part = [when field.type.kind] {
+  is Struct { to_json@[site](t.[field]) } … is FnType { refuse!("…") } }`,
+  `let sep = [if field.last] { "" } else { ", " }`. Each stamp (or the one
+  in-place expansion) keeps one arm, and the expression is that arm's body
+  as a block [expr-block], so it is valued as an arm body is. Every `[when]`
+  form takes this place (`[when value] { [arm] { … } }` makes its ordinary
+  `when`, which is the value); `[for …]` and `[let …]` do not, since they
+  keep no single body.
+  * **The tree**: the parser holds the head as the one statement of an
+    `Expr::Block` marked `comptime`, and the expansion replaces it with the
+    kept body and clears the mark, so nothing after the expansion meets
+    one; the printer writes the head itself. No terminal `...`: the head is
+    a sub-expression there. Outside a comptime fn it is
+    `comptime-inline:outside-compfn`, and nothing more.
+  * **Types**: per stamp, the value's type is the kept arm's, since each
+    copy has exactly one. At the template's declaration a template's body is
+    not type-checked [comptime-template-check], so the value has no type
+    there, as a `[when]` statement's arms have none; the declaration-time
+    checks reach a value head as they reach a statement one (a `[when
+    field.type.kind]` missing kinds is `when-exhaustive:kind-arms-missing`
+    where it is written, and a template that returns through every arm of
+    one returns).
+  * **A head ending a value head's kept body is a value too**
+    (`[if a] { x } else { [if b] { y } }`, the comptime else-if): the
+    expansion hands the mark on to it (the expander's `value_tail`). A head
+    ending an ordinary arm stays a statement head, whose kept body's last
+    line is the arm's value as spliced code.
+  * **No surviving arm**: an `[if]` without an `else` whose condition does
+    not hold keeps nothing, which as a value is
+    `comptime-value:no-branch` at the stamp, with the template note
+    [comptime-template-note] ("at `Inner`, this `[if …]` is used as a value,
+    but its condition does not hold and it has no `else` …"). A kept arm
+    that refuses is the refusal [comptime-refuse] and nothing more, one
+    mistake, one diagnostic; every `[when]` is exhaustive, so it always
+    keeps an arm or reports why not.
 * [comptime-logic] **Comptime conditions combine with `&&`, `||`, `!` and
   parentheses** (user decision 2026-10-20), with the precedence the operators
   have in ordinary expressions: `&&` binds tighter than `||`, `!` tightest.
@@ -15381,7 +15467,13 @@ replaced the working document TESTING.md).
       list's `>` is two tokens (`List<Int?>`, `first<Int?>(x)`).
 
     What lies around an operator is free: `a?:0`, `a ?: 0` and a tier-1
-    operator leading its line are all `?:`.
+    operator leading its line are all `?:`. So is the spacing around a
+    one-token mark against a name, a type or a literal (user decision
+    2026-11-12, confirming what the operator rule left): a type's suffix
+    (`Int ?`, `Int []`), a call's `@` selector (`g @ main(1)`), a `.`
+    (`ys . size()`), a fn slot's `?` (`(? cmp)`), a deduction's or a
+    re-typing's mark (`=> ! xs`, `xs: + NonEmpty`, `- Q`) and a negative
+    constant's sign (`InRange(- 5, 5)`) all check clean.
   * The printer [ast-print] writes every argument list touching its name, a
     space after each qualifier, a space between a keyword and a group, and
     every operator whole.

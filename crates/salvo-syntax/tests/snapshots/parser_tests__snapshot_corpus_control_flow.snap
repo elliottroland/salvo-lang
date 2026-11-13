@@ -2536,6 +2536,257 @@ Module {
                 span: 2173..2431,
             },
         ),
+        Fn(
+            FnDecl {
+                docs: [
+                    "[expr-block] A bare `{ … }` computes a value through several statements:",
+                    "Salvo has no shadowing, so a scope that evaluates to a value names the",
+                    "steps without leaving them in scope.",
+                ],
+                exported: false,
+                intrinsic: false,
+                platform: false,
+                is_iter: false,
+                iter_state: [],
+                iter_state_name: None,
+                is_send: false,
+                name: Ident {
+                    name: "area",
+                    span: 2628..2632,
+                },
+                type_name: None,
+                scoped_to: None,
+                compfn: None,
+                by: None,
+                stamped: None,
+                generics: [],
+                generic_canbe: [],
+                effect_generics: [],
+                derived_return: None,
+                params: [
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "width",
+                            span: 2633..2638,
+                        },
+                        ty: Named {
+                            qualifiers: [],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "Int",
+                                    span: 2640..2643,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                span: 2640..2643,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 2633..2643,
+                    },
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "height",
+                            span: 2645..2651,
+                        },
+                        ty: Named {
+                            qualifiers: [],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "Int",
+                                    span: 2653..2656,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                span: 2653..2656,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 2645..2656,
+                    },
+                ],
+                implicit_groups: [],
+                effects: None,
+                deductions: None,
+                return_type: Some(
+                    Named {
+                        qualifiers: [],
+                        base: TypeRef {
+                            name: Ident {
+                                name: "Int",
+                                span: 2661..2664,
+                            },
+                            args: [],
+                            value_args: [],
+                            from: [],
+                            at: None,
+                            binder: false,
+                            established: false,
+                            alias: None,
+                            span: 2661..2664,
+                        },
+                    },
+                ),
+                response: None,
+                constructs: None,
+                body: Some(
+                    Block {
+                        stmts: [
+                            Let {
+                                pattern: Ident(
+                                    Ident {
+                                        name: "area",
+                                        span: 2675..2679,
+                                    },
+                                ),
+                                ty: None,
+                                value: Block {
+                                    body: Block {
+                                        stmts: [
+                                            Let {
+                                                pattern: Ident(
+                                                    Ident {
+                                                        name: "w",
+                                                        span: 2696..2697,
+                                                    },
+                                                ),
+                                                ty: None,
+                                                value: Binary {
+                                                    op: Mul,
+                                                    lhs: Ident(
+                                                        Ident {
+                                                            name: "width",
+                                                            span: 2700..2705,
+                                                        },
+                                                    ),
+                                                    rhs: Int {
+                                                        value: 2,
+                                                        long: false,
+                                                        spelling: None,
+                                                        span: 2708..2709,
+                                                    },
+                                                    span: 2700..2709,
+                                                },
+                                                span: 2692..2709,
+                                            },
+                                            Let {
+                                                pattern: Ident(
+                                                    Ident {
+                                                        name: "h",
+                                                        span: 2722..2723,
+                                                    },
+                                                ),
+                                                ty: None,
+                                                value: Binary {
+                                                    op: Mul,
+                                                    lhs: Ident(
+                                                        Ident {
+                                                            name: "height",
+                                                            span: 2726..2732,
+                                                        },
+                                                    ),
+                                                    rhs: Int {
+                                                        value: 2,
+                                                        long: false,
+                                                        spelling: None,
+                                                        span: 2735..2736,
+                                                    },
+                                                    span: 2726..2736,
+                                                },
+                                                span: 2718..2736,
+                                            },
+                                            Expr(
+                                                Binary {
+                                                    op: Mul,
+                                                    lhs: Ident(
+                                                        Ident {
+                                                            name: "w",
+                                                            span: 2745..2746,
+                                                        },
+                                                    ),
+                                                    rhs: Ident(
+                                                        Ident {
+                                                            name: "h",
+                                                            span: 2749..2750,
+                                                        },
+                                                    ),
+                                                    span: 2745..2750,
+                                                },
+                                            ),
+                                        ],
+                                        span: 2682..2756,
+                                        terminal: false,
+                                    },
+                                    comptime: false,
+                                    span: 2682..2756,
+                                },
+                                span: 2671..2756,
+                            },
+                            Expr(
+                                Block {
+                                    body: Block {
+                                        stmts: [
+                                            Let {
+                                                pattern: Ident(
+                                                    Ident {
+                                                        name: "unused_after",
+                                                        span: 2775..2787,
+                                                    },
+                                                ),
+                                                ty: None,
+                                                value: Ident(
+                                                    Ident {
+                                                        name: "area",
+                                                        span: 2790..2794,
+                                                    },
+                                                ),
+                                                span: 2771..2794,
+                                            },
+                                        ],
+                                        span: 2761..2800,
+                                        terminal: false,
+                                    },
+                                    comptime: false,
+                                    span: 2761..2800,
+                                },
+                            ),
+                            Expr(
+                                Return {
+                                    value: Some(
+                                        Ident(
+                                            Ident {
+                                                name: "area",
+                                                span: 2812..2816,
+                                            },
+                                        ),
+                                    ),
+                                    span: 2805..2816,
+                                },
+                            ),
+                        ],
+                        span: 2665..2818,
+                        terminal: false,
+                    },
+                ),
+                span: 2625..2818,
+            },
+        ),
     ],
     uses: [],
     namespaces: [],

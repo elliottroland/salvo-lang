@@ -2442,6 +2442,14 @@ pub enum Expr {
     /// the outcome `Ok T | Aborted M`, and an `abort` performed inside it
     /// becomes the `Aborted M` arm.
     Try { body: Block, span: Span },
+    /// [expr-block] `{ … }` where an expression or a statement starts: a
+    /// block expression. Its statements run in order in a scope of their own,
+    /// and its value is its last line's, as an `if` arm's is. `comptime` marks
+    /// a comptime `[when …]` or `[if …]` written where a value goes
+    /// [comptime-value]: the block holds that one `Stmt::Comp`, which the
+    /// expansion replaces with the kept arm's statements (and clears the
+    /// mark), so nothing after the expansion meets a marked block.
+    Block { body: Block, comptime: bool, span: Span },
     /// [op-elvis] `subject ?: rhs` — the **first-arm pick** (user decision
     /// 2026-10-14, simplifying the earlier positional-pick form that also
     /// had `??:`/`:?`). The expression's value is the subject's **first arm**
@@ -2914,6 +2922,7 @@ impl Expr {
             | Expr::For { span, .. }
             | Expr::Lambda { span, .. }
             | Expr::Try { span, .. }
+            | Expr::Block { span, .. }
             | Expr::Return { span, .. }
             | Expr::Break { span, .. }
             | Expr::Continue { span, .. }
@@ -2973,6 +2982,7 @@ impl Expr {
             | Expr::For { span, .. }
             | Expr::Lambda { span, .. }
             | Expr::Try { span, .. }
+            | Expr::Block { span, .. }
             | Expr::Return { span, .. }
             | Expr::Break { span, .. }
             | Expr::Continue { span, .. }

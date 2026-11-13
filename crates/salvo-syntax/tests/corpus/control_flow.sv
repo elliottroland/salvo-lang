@@ -96,3 +96,18 @@ fn read_config(path: Str) [Console] -> Str {
     close(file)
     return out
 }
+
+// [expr-block] A bare `{ … }` computes a value through several statements:
+// Salvo has no shadowing, so a scope that evaluates to a value names the
+// steps without leaving them in scope.
+fn area(width: Int, height: Int) -> Int {
+    let area = {
+        let w = width * 2
+        let h = height * 2
+        w * h
+    }
+    {
+        let unused_after = area
+    }
+    return area
+}

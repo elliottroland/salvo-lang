@@ -962,7 +962,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                 self.dynamic -= 1;
                 self.pop();
             }
-            Expr::Try { body, .. } => self.block(body),
+            Expr::Try { body, .. } | Expr::Block { body, .. } => self.block(body),
             Expr::Return { value, .. } | Expr::Break { value, .. } => {
                 if let Some(v) = value {
                     self.expr(v);

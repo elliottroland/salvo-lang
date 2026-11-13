@@ -564,6 +564,61 @@ Found building [qual-depend-field] (COMPLETED.md).
   the struct-field form is refused (`qual-depend-field:not-a-sibling`), the
   signature form should be too.
 
+### 0bj — What block expressions and comptime value heads left (2026-11-12)
+
+Built 2026-11-12 ([expr-block], [comptime-value]; COMPLETED.md's entry of
+that day).
+
+- **DECISION: the agent's calls inside block expressions, to confirm**: (1)
+  the collection-literal hint stays only where a first line is an
+  expression followed by a `,` (`{1, 2}`, `{f(a), b}`) or a literal key
+  before a `:` (`{"a": 1}`); `{ a: 1 }` was and is a struct literal, and `{ x }` is a block; (2) a
+  block inside an interpolation is allowed (`"${ { b } }"`, printed
+  `"${{ b }}"`); (3) `salvo fmt` breaks a one-line `{ x }` as it breaks
+  every body (an `if` arm's included), keeping one line only inside an
+  interpolation; (4) `{}` is an empty block valued `None` (it was the
+  collection-literal error); (5) a block is a postfix base only in
+  parentheses when printed, as an `if` is (`({ a }).f()`); the parser
+  accepts `{ a }.f()`.
+- **DECISION: the agent's calls inside comptime value heads, to confirm**:
+  (1) at the template's declaration the value has no type (a template's body
+  is not type-checked there, as a `[when]` statement's arms are not); (2) a
+  kept arm that refuses reports the refusal only, no second id; (3) only
+  `[if]` and the `[when]` forms are values, `[for]` and `[let]` not; (4) the
+  id for an `[if]` with no `else` that keeps nothing is
+  `comptime-value:no-branch`; (5) a head that is the last line of a value
+  head's kept body is a value too (`[if a] { x } else { [if b] { y } }`,
+  Salvo's comptime else-if), but one ending an ordinary `if` or `when` arm,
+  or an arm of a `[when value]`, stays a statement head, as before: kept, its
+  last line is the arm's value; keeping nothing, the arm's value is `None`.
+- **A block whose first line is a re-typing expression** (`{ x: -Q` / `… }`)
+  reads as a bare struct literal with a field `x`, since `ident:` opens one.
+  Nothing writes it (the statement form is `x := -Q`); a fix would look past
+  the `:` for a `-` or `+`.
+- **Open defect (Rust): a `?.` then `?:` in a generic fn over `T?` whose
+  result is a named union** emits `match None { … }`, which rustc cannot
+  type (E0282); Kotlin runs it. Found probing `demo/demo.sv` (its
+  `to_json<T>(value: T?, …)`), unrelated to blocks. Repro:
+  ```salvo
+  struct A { n: Int }
+  struct B {}
+  type AB = A | B
+
+  fn conv(n: Int) -> AB {
+      return A { n }
+  }
+
+  fn conv<T>(value: T?, ?conv: (T) -> AB) -> AB {
+      return value?.conv() ?: B {}
+  }
+
+  fn main() [use] {
+      use StdConsole()
+      let x: Int? = 3
+      println("${conv(x) is A}")
+  }
+  ```
+
 ### 0bi — What the `println<T>` overload left (2026-11-11)
 
 Found landing the user's `println<T>(value: T, ?to_str: (T) -> Str)`
@@ -1158,22 +1213,6 @@ the pipeline record B4 built [round-trip] over the examples and the corpus (P5 (
   for one that declares none), and a type with no fn slots given a `(…)`
   block is `qual-depend:no-value-args`; (4) a bare dependent qualifier in
   a type (`InRange Int`) is refused as an unfilled one is.
-- **DECISION: the agent's calls inside the operator rule, to confirm**
-  (built 2026-11-12, COMPLETED.md's entry "An operator spelled with two
-  tokens is one"): (1) a type's array `[]` counts as an operator (`Int[ ]`
-  is `inside-operator`; an empty effect list `[ ]` stays a list); (2) `as!`
-  and `as?` moved from `inside-name` to `inside-operator`; (3) a `! is`
-  beginning a line outside brackets reports both `expr-wrap:tier3-leading`
-  and `inside-operator`, one per slip.
-- **DECISION: spacing the operator rule leaves free** (found probing it,
-  2026-11-12; each checks clean today): a space before a type's suffix
-  (`a: Int ?`, `xs: Int []`, where the suffix is one token or the `[]`
-  pair), around a call's `@` selector (`g @ main(1)`), around a `.`
-  (`ys . size()`), after a fn slot's `?` (`Heap<T>(? cmp)`), after a
-  deduction's mark (`=> ! xs`, `=> xs: + NonEmpty`, so a re-typing's `-Q`
-  too) and after a negative constant's sign (`InRange(- 5, 5)`). Each is
-  one token against a name, a type or a literal, as a form's `!` is;
-  refuse them as `inside-name` refuses `assert !`, or leave them.
 - **Members on one line** (left by [stmt-line], 2026-11-11): a statement,
   and a module's or a namespace's declaration, now starts on its own line,
   but a declaration's member lists are separate loops (an effect's, a

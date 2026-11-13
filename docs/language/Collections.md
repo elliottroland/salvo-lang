@@ -93,9 +93,11 @@ name: `Mut Set("x", hash = my_hash, eq = my_eq)`.
 ### No collection literals
 
 There are no bracket or brace *literals* for collections: `[1, 2]` and
-`{1, 2}` are retired. A `{ name: value }` brace with an identifier key is a
-**struct** literal, which is why a collection takes its entries through a
-constructor call.
+`{1, 2}` are retired, and `{1, 2}` or `{"a": 1}` is an error naming the
+constructors. A `{ name: value }` brace with an identifier key is a
+**struct** literal, and any other brace where an expression starts is a
+[block](Control-Flow.md#blocks), which is why a collection takes its entries
+through a constructor call.
 
 ### Ownership of the elements
 

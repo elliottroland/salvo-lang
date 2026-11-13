@@ -617,7 +617,7 @@ fn expr_names<'p>(expr: &'p Expr, used: &mut HashSet<&'p str>) {
             used.insert(&id.name);
         }
         // [throw-try] The delimiter's body is ordinary code.
-        Expr::Try { body, .. } => block_names(body, used),
+        Expr::Try { body, .. } | Expr::Block { body, .. } => block_names(body, used),
         // [expr-escape] `return f(x)` uses `f` and `x`.
         Expr::Return { value, .. } | Expr::Break { value, .. } => {
             if let Some(v) = value {

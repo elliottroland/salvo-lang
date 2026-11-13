@@ -1231,6 +1231,9 @@ impl<'p> Walk<'_, 'p> {
             // can leave it early, so an addition inside one does not reach
             // the contract [qual-refn-infer].
             Expr::Try { body, .. } => self.cond_block(body),
+            // [expr-block] A block always runs, whole: its statements are the
+            // enclosing code's.
+            Expr::Block { body, .. } => self.block(body),
             // [expr-escape] Returning or breaking with a value **moves** it
             // (2026-09-21: the same rule, now reached as an expression).
             Expr::Return { value: Some(v), .. } => {

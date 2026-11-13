@@ -567,6 +567,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let b = self.block(body, true);
                 Expr { ty: self.ty_of(span), span, kind: ExprKind::Try { body: b } }
             }
+            AExpr::Block { body, .. } => self.block_of(body, span, true),
             // [when-lowered] Lowered to a `when` before checking.
             AExpr::Elvis { .. } => unsupported(self.ty_of(span), span, "unlowered `?:`"),
             AExpr::Pipe { lhs, rhs, .. } => self.pipe(lhs, rhs, span),
@@ -826,6 +827,21 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
         }
         Expr { ty, span, kind: ExprKind::Read { place, consume, moved } }
+    }
+
+    /// [expr-block] A written block expression, lowered to the IR's block
+    /// shape (`block_expr`'s): one always-true arm spanning the whole
+    /// branch, which the flow pass walks as straight-line code. As a
+    /// statement (`value` false) its last line is a statement too.
+    pub(crate) fn block_of(&mut self, body: &ast::Block, span: Span, value: bool) -> Expr {
+        let ty = if value { self.ty_of(span) } else { Ty::none() };
+        let id = self.id();
+        let b = self.block(body, value);
+        Expr {
+            ty,
+            span,
+            kind: ExprKind::Branch { id, arms: vec![(Expr { ty: Ty::named("Bool"), span, kind: ExprKind::Bool(true) }, b)], otherwise: None },
+        }
     }
 
     /// Statements followed by a value, as a `Branch` with one always-true arm

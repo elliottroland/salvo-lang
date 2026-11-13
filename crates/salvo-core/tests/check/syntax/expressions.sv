@@ -184,13 +184,13 @@ fn f(y: Int) {
 
 // ===== Literals [col-no-literal] [type-literal] =====
 
-//--- a_bare_brace_is_not_a_literal
-// [col-no-literal] [struct-lit-shorthand] Without a type name, a bare
-// `{ x }` is neither a struct literal nor a lambda: it was a set literal,
-// and collection literals are retired.
-fn f() {
-    //~ error[col-no-literal:brace-literal]
+//--- a_bare_brace_is_a_block
+// [col-no-literal] [struct-lit-shorthand] [expr-block] Without a type name, a
+// bare `{ x }` is no struct literal: it was a set literal, and since
+// collection literals are retired it is a block whose value is `x`.
+fn f(x: Int) -> Int {
     let s = { x }
+    return s
 }
 
 //--- a_float_cannot_be_a_literal_type
@@ -228,7 +228,7 @@ fn f(x: Str?) {
     if x is Str ...
     //~ error[syntax-expected:expression]
     //~ error[expr-terminal-scope:terminal-if-elif]
-    //~ error[col-no-literal:brace-literal]
+    //~ error[stmt-line:same-line]
     elif false {
     }
 }

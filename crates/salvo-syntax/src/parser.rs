@@ -121,6 +121,10 @@ pub struct Parser<'s> {
     /// left for the *enclosing* elvis chain to pick up, bracketing everything
     /// before the newline on the left (user decision 2026-10-12).
     elvis_no_wrap: bool,
+    /// [col-no-literal] Inside `brace_is_collection_lit`'s trial parse: a
+    /// block met there is not probed again, so nested blocks cost one trial
+    /// each rather than one per enclosing block.
+    probing_brace: bool,
 }
 
 struct Snapshot {
@@ -320,6 +324,7 @@ impl<'s> Parser<'s> {
             pending_terminal_lambda: None,
             stmt_start: 0,
             elvis_no_wrap: false,
+            probing_brace: false,
         }
     }
 
@@ -7752,6 +7757,24 @@ impl<'s> Parser<'s> {
     }
 
     fn parse_primary(&mut self) -> Option<Expr> {
+        // [comptime-value] `[when …] { … }` and `[if …] { … } else { … }`
+        // where a value goes: the comptime construct, held by a block
+        // expression whose value is the kept arm's. No terminal `...`: the
+        // construct is a sub-expression here.
+        if self.at(&TokenKind::LBracket) && matches!(self.peek_at(1).kind, TokenKind::KwWhen | TokenKind::KwIf) {
+            let saved = std::mem::replace(&mut self.allow_terminal, false);
+            let comp = self.parse_inline();
+            self.allow_terminal = saved;
+            let comp = comp?;
+            let span = comp.span();
+            // Refused outside a comptime fn, which nothing expands: an
+            // error node, so the checker says nothing more.
+            if !self.in_compfn {
+                return Some(Expr::Error { span });
+            }
+            let body = Block { stmts: vec![Stmt::Comp(comp)], span, terminal: false };
+            return Some(Expr::Block { body, comptime: true, span });
+        }
         // [comptime-call] `[to_json@demo(t.[field])]`: expand a template here.
         // Outside a comptime fn the form is reported.
         if let Some(call) = self.parse_comptime_call() {
@@ -8204,8 +8227,8 @@ impl<'s> Parser<'s> {
         match &self.peek_at(1).kind {
             // [col-no-literal] A bare `{}` is not a struct literal (a
             // fieldless struct is written with its name, `Finished {}`), and
-            // collection literals are retired — so `parse_brace_expr` reports
-            // it rather than reading it as an empty collection.
+            // collection literals are retired: it is an empty block
+            // [expr-block].
             TokenKind::RBrace => false,
             TokenKind::Ellipsis => true,
             // [comptime-access] `{ [field]: … }` and `{ inline for … }` open a
@@ -8371,19 +8394,63 @@ impl<'s> Parser<'s> {
     }
 
     /// A `{` in expression position: a bare struct literal (`{name: ...,
-    /// age: ...}`). Collection literals are retired [col-no-literal]: a
-    /// collection is built with its type-named constructor (`List(1, 2)`,
-    /// `Set("a")`, `Map("k": v)`), and a lambda's parameters are always
-    /// parenthesized [fn-lambda], so any other brace is a parse error here.
+    /// age: ...}`), or else a block expression [expr-block]. Every other
+    /// brace follows something that owns it (a type name, a `->`, a
+    /// construct's head), so a `{` that starts an expression or a statement
+    /// has these two readings only.
     fn parse_brace_expr(&mut self) -> Option<Expr> {
         if self.brace_is_struct_lit() {
             return self.parse_struct_lit_body(None);
         }
-        // [col-no-literal] Neither a lambda nor a struct literal. The old
-        // brace-collection reading is gone; point at the constructor form.
-        let span = self.peek().span;
-        self.error(messages::col_no_literal_brace_literal(), span);
-        None
+        // [col-no-literal] A first line that is a `,` list or a literal's `k:
+        // v` reads as a retired collection literal: point at the constructor
+        // form rather than at the stray `,` or `:`.
+        if self.brace_is_collection_lit() {
+            let span = self.peek().span;
+            self.error(messages::col_no_literal_brace_literal(), span);
+            return None;
+        }
+        let body = self.parse_block()?;
+        let span = body.span;
+        Some(Expr::Block { body, comptime: false, span })
+    }
+
+    /// [col-no-literal] Lookahead from a `{` that opens no struct literal:
+    /// does its first line read as a retired collection literal — an
+    /// expression followed on its line by a `,` (`{1, 2}`, `{f(a), b}`), or a
+    /// literal key before a `:` (`{"a": 1}`)? No statement continues with
+    /// either. The first expression is parsed, not scanned, so a `,` inside
+    /// type arguments (`let m: Map<Str, Int> = …`, `first<A, B>(x)`) is not
+    /// one; the parse is rolled back whatever it found.
+    fn brace_is_collection_lit(&mut self) -> bool {
+        debug_assert!(self.at(&TokenKind::LBrace));
+        let literal = matches!(
+            self.peek_at(1).kind,
+            TokenKind::Str(_) | TokenKind::Int { .. } | TokenKind::Float { .. } | TokenKind::Char(_) | TokenKind::KwTrue | TokenKind::KwFalse
+        );
+        if literal && matches!(self.peek_at(2).kind, TokenKind::Colon) {
+            return true;
+        }
+        if matches!(self.peek_at(1).kind, TokenKind::RBrace) || self.probing_brace {
+            return false;
+        }
+        let snap = self.snapshot();
+        self.bump();
+        let saved_depth = std::mem::replace(&mut self.group_depth, 0);
+        let saved_no_struct = std::mem::replace(&mut self.no_struct, false);
+        let saved_terminal = std::mem::replace(&mut self.allow_terminal, false);
+        let saved_in_stmt = std::mem::replace(&mut self.in_stmt_expr, false);
+        let saved_pair = self.pair_depth.take();
+        self.probing_brace = true;
+        let comma = self.parse_expr().is_some() && self.at(&TokenKind::Comma) && !self.peek().newline_before;
+        self.probing_brace = false;
+        self.pair_depth = saved_pair;
+        self.group_depth = saved_depth;
+        self.no_struct = saved_no_struct;
+        self.allow_terminal = saved_terminal;
+        self.in_stmt_expr = saved_in_stmt;
+        self.rollback(snap);
+        comma
     }
 
     fn parse_condition(&mut self) -> Option<Expr> {

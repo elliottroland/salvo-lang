@@ -630,7 +630,8 @@ let person: Person = {name: "Roland", age: 36}
 
 A field whose value is a variable of the same name can be written by the name
 alone, the inverse of destructuring (below). The type name is required for
-this, since a bare `{ name }` is a set:
+this, since a bare `{ name }` is a block whose value is `name`
+([Control flow](Control-Flow.md#blocks)):
 
 ```salvo
 let name = "Roland"

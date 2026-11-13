@@ -39,6 +39,10 @@ A few things work differently from the languages you may know:
 * **One statement per line.** There is no `;`: a statement ends at the end
   of its line, and the next one starts on a new line
   ([Statements and lines](#statements-and-lines)).
+* **A bare `{ … }` is a block.** It runs its statements in a scope of its
+  own and has the value of its last line, so a value that takes several
+  steps is computed without its working names staying in scope
+  ([Blocks](#blocks)).
 
 The sections below start with how statements are laid out, take each
 construct in turn, then the operators that join expressions (`|>`, `?:`,
@@ -270,6 +274,81 @@ when {
 A subject-less `when` gets no arm-exhaustiveness: writing `is` heads that
 happen to cover a union does not remove the need for the `else`. Use the
 subject form when that is what you mean.
+
+## Blocks
+
+A `{ … }` where an expression or a statement starts is a **block**: its
+statements run in order, in a scope of their own, and its value is the value
+of its last line, exactly as an `if` or `when` arm's is. Salvo does not let a
+name shadow another, so a block is the way to compute a value through several
+statements without the names of the steps staying in scope after it:
+
+```salvo
+fn area(width: Int, height: Int) -> Int {
+    let area = {
+        let w = width * 2     // `w` and `h` end with the block
+        let h = height * 2
+        w * h
+    }
+    return area
+}
+```
+
+This is Rust's block expression, or Kotlin's `run { … }` without the
+function call. A block can stand wherever a value goes: as a call's argument,
+a `return`'s value, an operand, nested in another block, or inside an
+interpolation (`"${ { n } }"`). Its value follows the arm rules:
+
+* a last line that escapes (`return`, `break`, `continue`, a `throw`) gives
+  the block no value, so it adds nothing to a join, as an arm that returns
+  adds nothing to a `when`'s type;
+* a last line that is a statement rather than an expression (a `let`, an
+  assignment), or an empty `{}`, gives `None`.
+
+```salvo
+let v = if x is Int { x } else { { return 0 } }   // `v` is an `Int`
+```
+
+Written as a statement, a block is just a scope: what it declares ends with
+it, so two blocks one after the other may each declare a `t`, but neither may
+reuse a name visible around it.
+
+```salvo
+{
+    let t = load()
+    println(t)
+}
+{
+    let t = "again"            // a new `t`: the first one has ended
+    println(t)
+}
+```
+
+A block always runs, start to end, so it is not a branch: what its statements
+do to the names outside it holds after it, as if they were written in place.
+A value moved inside it stays moved after it, and a guard inside narrows the
+code that follows:
+
+```salvo
+fn get(x: Int?) -> Int {
+    {
+        if x is None {
+            return 0
+        }
+    }
+    return x                   // an `Int` here
+}
+```
+
+**Telling a block from a struct literal.** Every other brace follows what it
+belongs to: a struct literal's type name (`Point { … }`), a lambda's `->`, or
+a construct's head (`if c {`, `fn f() {`). A struct literal written without
+its name opens with a field, `{ name: "Ann" }`, so that stays a struct
+literal, while `{ name }` is a block whose value is `name`. A `{` on its own
+line after a statement starts a new statement. A brace whose first line
+looks like a retired collection literal, `{1, 2}` or `{"a": 1}`, is an error
+that names the constructors (`Set(1, 2)`, `Map("a": 1)`); see
+[Collections](Collections.md#no-collection-literals).
 
 ## While loops
 

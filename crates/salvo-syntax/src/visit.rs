@@ -843,6 +843,10 @@ pub fn walk_expr<V: Visitor>(v: &mut V, e: &Expr) {
             v.visit_span(span);
             walk_block(v, body);
         }
+        Expr::Block { body, span, .. } => {
+            v.visit_span(span);
+            walk_block(v, body);
+        }
         Expr::Elvis {
             subject,
             rhs,
