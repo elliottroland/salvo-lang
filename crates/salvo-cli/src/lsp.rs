@@ -2306,8 +2306,18 @@ impl Server<'_> {
         // `when`'s braces. A partial head is cut whole from the probe buffer:
         // half an `is` check would make the parser drop the entire `when`.
         let arm_head = arm_head_at(&text, line_start, cursor.min(text.len()));
+        // [lsp-completion] [mod-namespace] A dot after a capitalized path
+        // (`Json.`, `A.B.`) names a namespace's member; a dot that begins an
+        // operand (`= .`, `| .`, `(.`) is the leading-dot shorthand. The
+        // probe drops `.word` after a path (`Map<Str, Json>` still parses)
+        // and writes `None` for a leading dot, so the declaration around it
+        // still parses.
+        let namespace_path = if dot { namespace_path_before(&text, word - 1) } else { None };
+        let leading_dot = dot && namespace_path.is_none() && leading_dot_at(&text, word - 1);
         let patched = if let Some((head, end, true)) = arm_head {
             format!("{}{}", &text[..head], &text[end..])
+        } else if leading_dot {
+            format!("{}None{}", &text[..word - 1], &text[patch_end..])
         } else if dot {
             format!("{}{}", &text[..word - 1], &text[patch_end..])
         } else {
@@ -2396,6 +2406,20 @@ impl Server<'_> {
         // [lsp-comptime-help] A comptime body has no types: a local's comes
         // from the text of its `let`.
         let receiver = receiver.or_else(|| if dot { self.comptime_receiver(&text, word) } else { None });
+        // [lsp-completion] [mod-namespace] A namespace's members after its
+        // path, and the leading dot's names; nothing else fits there. A
+        // capitalized path is never a value [name-casing], whatever typed
+        // expression happens to end at the dot (`j is Json`).
+        if namespace_path.is_some() || leading_dot {
+            let types = analysis.type_completions.get(view.file).map(Vec::as_slice).unwrap_or(&[]);
+            let items = match &namespace_path {
+                Some(path) => namespace_member_items(types, fns, path),
+                None => leading_dot_items(types, enclosing_namespace(&text, word).as_deref()),
+            };
+            if !items.is_empty() {
+                return Some(CompletionResponse::Array(items));
+            }
+        }
         let mut items: Vec<CompletionItem> = Vec::new();
         // [lsp-completion] After a dot on a struct: its fields, first.
         if let (true, Some(r)) = (dot, &receiver) {
@@ -3266,6 +3290,176 @@ fn doc_ref_completions(analysis: &Analysis, view_file: usize, cursor: u32) -> Ve
         }
     }
     out
+}
+
+/// [lsp-completion] [mod-namespace] The capitalized path written right
+/// before the dot at `dot` (`Json` in `Map<Str, Json.`, `A.B` in `A.B.`), or
+/// `None` when what precedes the dot is not such a path: a lowercase
+/// segment is a value's field or call, not a namespace.
+fn namespace_path_before(text: &str, dot: usize) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut start = dot;
+    while start > 0 && (bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_' || bytes[start - 1] == b'.') {
+        start -= 1;
+    }
+    let path = &text[start..dot];
+    let capitalized = |seg: &str| seg.chars().next().is_some_and(|c| c.is_ascii_uppercase());
+    (!path.is_empty() && path.split('.').all(capitalized)).then(|| path.to_string())
+}
+
+/// [lsp-completion] [mod-namespace] Whether the dot at `dot` begins an
+/// operand — the leading-dot shorthand `.Thing` — rather than following a
+/// value: after `=`, `|`, `(`, `,`, `:`, `<`, `{`, or the keyword `is` or
+/// `return`, on the same line. A line-leading dot continues the line
+/// before [expr-wrap], and `?.` is a safe call.
+fn leading_dot_at(text: &str, dot: usize) -> bool {
+    let line_start = text[..dot].rfind('\n').map(|i| i + 1).unwrap_or(0);
+    let before = text[line_start..dot].trim_end();
+    if before.is_empty() {
+        return false;
+    }
+    if let Some(c) = before.chars().last() {
+        if matches!(c, '=' | '|' | '(' | ',' | ':' | '<' | '{') {
+            return true;
+        }
+    }
+    let last_word = before.rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next().unwrap_or("");
+    matches!(last_word, "is" | "return")
+}
+
+/// [lsp-completion] [mod-namespace] The path of the namespaces whose
+/// bodies hold `offset` (`Json`, `Outer.Inner`), read off the text so a
+/// declaration being edited does not hide it: a `namespace X {` opens one
+/// until its brace closes, `namespace X ...` until the end of the file.
+/// Strings and `//` comments are skipped.
+fn enclosing_namespace(text: &str, offset: usize) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut depth = 0usize;
+    // Open namespaces: the name, and the depth inside their braces
+    // (`usize::MAX` for the terminal form).
+    let mut open: Vec<(String, usize)> = Vec::new();
+    let mut i = 0;
+    let mut line_start = true;
+    while i < offset.min(bytes.len()) {
+        let c = bytes[i];
+        if line_start && !c.is_ascii_whitespace() {
+            line_start = false;
+            let rest = &text[i..];
+            let rest = rest.strip_prefix("export ").unwrap_or(rest);
+            if let Some(after) = rest.strip_prefix("namespace ") {
+                let name: String = after.trim_start().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                let tail = after.trim_start()[name.len()..].trim_start();
+                if name.chars().next().is_some_and(|c| c.is_ascii_uppercase()) {
+                    if tail.starts_with("...") {
+                        open.push((name, usize::MAX));
+                    } else if tail.starts_with('{') {
+                        open.push((name, depth + 1));
+                    }
+                }
+            }
+        }
+        match c {
+            b'\n' => line_start = true,
+            b'"' => {
+                i += 1;
+                while i < bytes.len() && bytes[i] != b'"' && bytes[i] != b'\n' {
+                    i += if bytes[i] == b'\\' { 2 } else { 1 };
+                }
+            }
+            b'/' if bytes.get(i + 1) == Some(&b'/') => {
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+                continue;
+            }
+            b'{' => depth += 1,
+            b'}' => {
+                if open.last().is_some_and(|(_, d)| *d == depth) {
+                    open.pop();
+                }
+                depth = depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    (!open.is_empty()).then(|| open.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join("."))
+}
+
+fn type_kind_item(kind: crate::analysis::TypeKind) -> CompletionItemKind {
+    use crate::analysis::TypeKind;
+    match kind {
+        TypeKind::Struct => CompletionItemKind::STRUCT,
+        TypeKind::Effect => CompletionItemKind::INTERFACE,
+        TypeKind::Handler => CompletionItemKind::CLASS,
+        TypeKind::Qualifier => CompletionItemKind::TYPE_PARAMETER,
+        TypeKind::Type => CompletionItemKind::CLASS,
+    }
+}
+
+/// [lsp-completion] [mod-namespace] What follows `path.`: the next segment
+/// of every visible type named under it (a nested namespace once, as a
+/// module), then its fns.
+fn namespace_member_items(types: &[(String, crate::analysis::TypeKind)], fns: &[crate::analysis::CompletionFn], path: &str) -> Vec<CompletionItem> {
+    let prefix = format!("{path}.");
+    let mut items: Vec<CompletionItem> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    for (name, kind) in types {
+        let Some(rest) = name.strip_prefix(&prefix) else { continue };
+        let (segment, nested) = match rest.split_once('.') {
+            Some((segment, _)) => (segment, true),
+            None => (rest, false),
+        };
+        if !seen.insert(segment.to_string()) {
+            continue;
+        }
+        items.push(CompletionItem {
+            label: segment.to_string(),
+            kind: Some(if nested { CompletionItemKind::MODULE } else { type_kind_item(*kind) }),
+            detail: Some(format!("{prefix}{segment}")),
+            sort_text: Some(format!("0{segment}")),
+            ..Default::default()
+        });
+    }
+    for f in fns {
+        let Some(rest) = f.name.strip_prefix(&prefix) else { continue };
+        if rest.contains('.') || !seen.insert(rest.to_string()) {
+            continue;
+        }
+        items.push(CompletionItem {
+            label: rest.to_string(),
+            kind: Some(CompletionItemKind::FUNCTION),
+            detail: Some(f.name.clone()),
+            sort_text: Some(format!("1{rest}")),
+            ..Default::default()
+        });
+    }
+    items
+}
+
+/// [lsp-completion] [mod-namespace] What the leading-dot shorthand `.Thing`
+/// may name: the members of the namespace the cursor is in first (a `type`
+/// alias's arms resolve there), then the last segment of every other
+/// namespaced type, which an expected type in view may expose.
+fn leading_dot_items(types: &[(String, crate::analysis::TypeKind)], namespace: Option<&str>) -> Vec<CompletionItem> {
+    let own = namespace.map(|n| format!("{n}."));
+    let mut items: Vec<CompletionItem> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    for (name, kind) in types {
+        let Some((_, last)) = name.rsplit_once('.') else { continue };
+        let sibling = own.as_deref().and_then(|o| name.strip_prefix(o)).is_some_and(|rest| !rest.contains('.'));
+        if !seen.insert(format!("{sibling}{last}")) {
+            continue;
+        }
+        items.push(CompletionItem {
+            label: last.to_string(),
+            kind: Some(type_kind_item(*kind)),
+            detail: Some(name.clone()),
+            sort_text: Some(format!("{}{last}", if sibling { "0" } else { "1" })),
+            ..Default::default()
+        });
+    }
+    items
 }
 
 /// [lsp-completion] Closes a block header the cursor's line leaves open: a

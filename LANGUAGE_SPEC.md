@@ -16115,6 +16115,25 @@ replaced the working document TESTING.md).
     (`close_open_header`). Without it the parse error dropped the whole fn,
     so the receiver had no type and only the type-parameter fns were
     offered.
+  * **A namespace's members after its path** (2026-11-13, the demo's TODO)
+    [mod-namespace] [name-dot]: after a dot that follows a capitalized path
+    (`Json.`, `Outer.Inner.`), completion offers the next segment of every
+    visible type named under it — a nested namespace once, as a module —
+    then its fns, and nothing else, wherever the path is written: a type
+    annotation, a type argument, a field type inside the namespace itself,
+    a struct literal's name, an `is` test or a `when` arm's head. The probe
+    drops `.word` and keeps the path, which still parses where the member
+    would (`Map<Str, Json>`). Before, the dot sent it to receiver
+    completion, which found no value (or `Bool`, the `is` test ending
+    there) and offered fns. A capitalized path is never a value
+    [name-casing].
+  * **The leading-dot shorthand** `.Thing` (same day): a dot that begins an
+    operand (after `=`, `|`, `(`, `,`, `:`, `<`, `{`, `is` or `return` on
+    its line) offers the last segment of every namespaced type, the members
+    of the namespace the cursor is in first (read off the text, so the
+    alias being edited does not hide it), which is what a `type` alias's
+    own arms resolve against (`type ParseError = .EmptyString | …`). The
+    probe writes `None` in its place.
 * [effect-member-completion] **Completion offers effect members in scope**
   (2026-10-14, the salvo-noticeboard disk.sv TODOs): where a value is written,
   the members of every effect *available* in the enclosing fn/handler-member

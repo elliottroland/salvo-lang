@@ -4678,7 +4678,14 @@ fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
 ///   nested dot call (the demo's `"true".eq_not_none(str.substr(pos, pos +
 ///   4))` highlighted `start` at `pos + 4`), after `?.`, in a chain, through
 ///   a `name@module` selector, and not in the plain call; a fn type's `->`
-///   in a parameter does not end the parameter list.
+///   in a parameter does not end the parameter list;
+/// - `namespace path` [lsp-completion] [mod-namespace]: after `Json.`
+///   wherever a type is written — a field type inside the namespace, a type
+///   argument, a parameter and a return type, a struct literal's name, an
+///   `is` test and a `when` arm's head — the namespace's members (a nested namespace as a module,
+///   then its own members); after the leading dot of an alias's arm inside
+///   the namespace, its siblings first (the demo's `type ParseError =
+///   .EmptyString | …`).
 #[test]
 fn the_editor_reads_type_queries_field_claims_and_union_bodies() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_reading_session");
@@ -4827,7 +4834,81 @@ fn walk(cursor: Mut Cursor) [] -> None => cursor {{
         .flatten()
         .map(|p| label[p["label"][0].as_u64().unwrap() as usize..p["label"][1].as_u64().unwrap() as usize].to_string())
         .collect();
-    assert_eq!(params, ["a: Str", "b: Str?", "?eq: (Str, Str) -> Bool"], "[dot call] a fn-typed parameter: {help}");
+    assert_eq!(params, ["a: Str", "b: Str?", "eq: (Str, Str) -> Bool"], "[dot call] a fn-typed parameter: {help}");
+
+    let text = "\
+namespace Json {
+    struct Object { value: Map<Str, Json> }
+    struct Array { value: List<Json.Object> }
+    struct Str { value: Str }
+    struct Null {}
+
+    type ParseError = .EmptyString | .UnexpectedEnd
+    struct EmptyString {}
+    struct UnexpectedEnd {}
+
+    namespace Deep {
+        struct Leaf {}
+    }
+}
+
+type Json = Json.Object | Json.Array | Json.Str | Json.Null
+
+fn wrap(items: List<Json.Array>, leaf: Json.Deep.Leaf, s: Str) -> Json.Str {
+    let j: Json = Json.Str { value: s.copy() }
+    if j is Json.Object {
+        return Json.Str { value: \"o\" }
+    }
+    return Json.Str { value: s.copy() }
+}
+
+fn kind(j: Json) -> Int {
+    return when j {
+        is Json.Object { 1 }
+        is Json.Array | Json.Str | Json.Null { 2 }
+    }
+}
+";
+    let diags = set_text(&mut lsp, &uri, 7, text);
+    assert!(diags.is_empty(), "[namespace path] {diags:?}");
+    // The cursor right after each `Json.`, before the name already written.
+    for (id, line, character, at) in [
+        (30, 2, 36, "a field type inside the namespace"),
+        (31, 17, 25, "a type argument"),
+        (32, 17, 71, "a return type"),
+        (33, 18, 23, "a struct literal's name"),
+        (34, 19, 17, "an `is` head"),
+        (35, 20, 20, "a returned struct literal"),
+        (39, 27, 16, "a `when` arm's head"),
+    ] {
+        let items = completion_items(&mut lsp, id, &uri, line, character);
+        let labels: Vec<&str> = items.iter().filter_map(|i| i["label"].as_str()).collect();
+        for want in ["Object", "Array", "Str", "Null", "ParseError", "EmptyString", "Deep"] {
+            assert!(labels.contains(&want), "[namespace path] {at}: `{want}` in {labels:?}");
+        }
+        assert!(!labels.contains(&"trim") && !labels.contains(&"Leaf"), "[namespace path] {at}: only the members: {labels:?}");
+    }
+    let items = completion_items(&mut lsp, 36, &uri, 17, 44);
+    let deep = items.iter().find(|i| i["label"] == json!("Deep")).unwrap_or_else(|| panic!("[namespace path] {items:?}"));
+    assert_eq!(deep["kind"], json!(9), "[namespace path] a nested namespace is a module: {deep}");
+    let labels: Vec<String> = completion_labels(&mut lsp, 37, &uri, 17, 49);
+    assert_eq!(labels, ["Leaf"], "[namespace path] `Json.Deep.`");
+    let items = completion_items(&mut lsp, 38, &uri, 6, 23);
+    let first: Vec<&str> = items.iter().filter(|i| i["sortText"].as_str().is_some_and(|t| t.starts_with('0'))).filter_map(|i| i["label"].as_str()).collect();
+    for want in ["EmptyString", "UnexpectedEnd", "Object", "ParseError"] {
+        assert!(first.contains(&want), "[namespace path] the leading dot's siblings first: `{want}` in {first:?}");
+    }
+    assert!(!first.contains(&"Leaf"), "[namespace path] a nested member is not a sibling: {first:?}");
+}
+
+fn completion_items(lsp: &mut Lsp, id: i64, uri: &str, line: u32, character: u32) -> Vec<Value> {
+    send(
+        &mut lsp.stdin,
+        json!({"jsonrpc": "2.0", "id": id, "method": "textDocument/completion",
+               "params": {"textDocument": {"uri": uri}, "position": {"line": line, "character": character}}}),
+    );
+    let response = expect_response(&lsp.rx, id);
+    response["result"].as_array().cloned().unwrap_or_else(|| panic!("no completion list: {response}"))
 }
 
 fn signature_help(lsp: &mut Lsp, id: i64, uri: &str, line: u32, character: u32) -> Value {

@@ -153,6 +153,28 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-13 — Completion after a namespace's path and a leading dot ([lsp-completion] [mod-namespace])
+
+**Fixed from the user's demo TODO** ("whenever we can write a type, there
+should be auto-completion after writing `Json.` within this namespace").
+`Json.` went down the receiver path: the probe dropped `.word`, the
+receiver lookup found no value (or, in `j is Json.`, the `Bool` of the `is`
+test that now ended at the dot) and offered fns. Now a dot after a
+capitalized path (`namespace_path_before`) offers the next segment of every
+visible type named under the path — a nested namespace as a module — then
+its fns, and returns only those. A dot that begins an operand
+(`leading_dot_at`) offers namespaced types' last segments, siblings of the
+namespace the cursor is in first (`enclosing_namespace`, a brace scan of
+the text, since the alias being edited may not parse), with `None` written
+in the probe so the declaration still parses. Tested in the reading session
+(`[namespace path]`): a field type inside the namespace, a type argument, a
+parameter's and a return type, struct literal names, an `is` test, a
+`when` arm's head, a nested namespace, and the alias's leading dot.
+
+- Left as it was: a half-written `is Json.` head with no `{` yet, between a
+  `when`'s arms, still offers the arms still to write (the whole heads),
+  which the arm-head rule answers first.
+
 ### 2026-11-13 — Signature help counts a dot call's receiver ([lsp-signature-help])
 
 **Fixed from the user's demo TODO.** In `"true".eq_not_none(str.substr(pos,
