@@ -1092,6 +1092,13 @@ the blanket rule:
   (`unreachable!`). The checker never emits a nested union (`[type-union]`
   flattens), so the nested shape appears only at a generic call boundary,
   where the callee is monomorphised over `Union2<T, …>` with `T` one arm.
+  * **A `None` re-wrapped is the target's `None`** (2026-11-13): a
+    `Rewrap` of `MakeNone` into a union with a `None` arm is written
+    `None`, not the reshape's `match None { Some(__v) => … }`, where
+    nothing tells rustc the source's payload type (E0282). The IR makes one
+    for a `?.`'s absent arm, re-wrapped from the subject's `T?` into the
+    call's optional result: `value?.to_json() ?: Json.Null {}` in a fn
+    generic over `T?`, which Kotlin ran.
 * Views of temporaries are refused by the checker [proj-anywhere]; the
   only thing this backend adds is that rustc would have said the same
   (E0716).

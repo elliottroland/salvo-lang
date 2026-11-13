@@ -1317,6 +1317,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if e.ty.strip_quals().has_none_arm() { format!("Some({wrapped})") } else { wrapped }
             }
             ExprKind::Rewrap { from, value } => {
+                // [rs-union-convert] A `None` re-wrapped is the target's
+                // `None`: the reshape's `match None { Some(__v) => … }`
+                // leaves rustc nothing to infer the payload from (E0282).
+                if matches!(value.kind, ExprKind::MakeNone) && e.ty.strip_quals().has_none_arm() {
+                    return "None".to_string();
+                }
                 let v = self.value(value, indent);
                 self.rewrap(&v, from, &e.ty)
             }

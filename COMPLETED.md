@@ -153,6 +153,25 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-13 — A `None` re-wrapped into an optional is `None` on Rust ([rs-union-convert])
+
+**Closed ROADMAP §0bj's open defect** (the demo's `to_json<T>(value: T?,
+?to_json: (T) -> Json) { return value?.to_json() ?: Json.Null {} }`, which
+rustc refused with E0282; Kotlin ran it). The `?.` lowering's absent arm is
+`rewrap[T? -> R | None](none)`, and the Rust emitter wrote every `Rewrap`
+through `convert_union`, a `match None { Some(__v) => unreachable!(…), None
+=> None, … }` in which nothing fixes `Option<_>`'s payload type. A `Rewrap`
+of `MakeNone` into a union with a `None` arm is now written `None`, a
+spelling of the backend (the IR's node is right). Run data:
+`operators/a_safe_call_answering_none.sv`'s
+`a_safe_call_then_a_pick_over_a_generic_optional`, both backends.
+
+- **Found writing the run data, not fixed (a decision)**: over a `Json?`,
+  `?:` keeps `Json.Num` only, since `Json?` flattens to the named union's
+  arms and the pick keeps the first; a present `Json.Text` reaches the
+  right side. ROADMAP §0bn has the options; the run data uses the first arm
+  only, so it holds under any of them.
+
 ### 2026-11-13 — A value-position `&&` or `||` narrows its right side ([op-bool-narrow] [ir-narrow])
 
 **Fixed from the user's demo TODO (no decision needed).** The demo's

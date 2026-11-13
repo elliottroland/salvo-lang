@@ -564,6 +564,29 @@ Found building [qual-depend-field] (COMPLETED.md).
   the struct-field form is refused (`qual-depend-field:not-a-sibling`), the
   signature form should be too.
 
+### 0bn — A pick over an optional named union keeps its first arm only (found 2026-11-13)
+
+- **DECISION: what `?:` keeps of a `Json?`**: `?:` keeps the subject's
+  first declared arm [op-elvis], and a union written inside a union
+  flattens [type-union], so `Json?` (with `type Json = Json.Num | Json.Text
+  | Json.Null`) is `Json.Num | Json.Text | Json.Null | None` and `j ?: d`
+  keeps `Json.Num` alone: a `Json.Text` goes to the right side with `_`.
+  The demo's `to_json<T>(value: T?, ?to_json: (T) -> Json) { return
+  value?.to_json() ?: Json.Null {} }` therefore answers `Json.Null` for a
+  present `Str` (both backends agree; it is the rule, not a miscompile).
+  `type?` shows it: `let p = k ?: Json.Null {}` over `k: Json?` is `Json.Num
+  | Json.Null`. Options: (a) over a subject with a `None` arm, `?:` keeps
+  every arm but `None` (what `Str? ?: "x"` already is, and Kotlin's `?:`),
+  leaving first-arm picking to subjects without `None` (`Ok A | Err B`);
+  (b) keep a named union an arm of its own inside an optional, so `Json?`
+  is `Json | None` and the first arm is `Json` (touches [type-union]'s
+  one-flat-shape rule and arm identity); (c) keep the rule and warn when
+  the first arm came from flattening a named union. Recommendation: (a),
+  since a `None` arm is what every `?:` over an optional means today, and
+  it changes no type's shape. Repro: the run data
+  `operators/a_safe_call_answering_none.sv`'s last program with a `Str`
+  `to_json` overload and a present `Str?`.
+
 ### 0bm — What value-position narrowing left (2026-11-13)
 
 Built 2026-11-13 ([op-bool-narrow]; COMPLETED.md's entry of that day).
@@ -759,29 +782,6 @@ that day).
   reads as a bare struct literal with a field `x`, since `ident:` opens one.
   Nothing writes it (the statement form is `x := -Q`); a fix would look past
   the `:` for a `-` or `+`.
-- **Open defect (Rust): a `?.` then `?:` in a generic fn over `T?` whose
-  result is a named union** emits `match None { … }`, which rustc cannot
-  type (E0282); Kotlin runs it. Found probing `demo/demo.sv` (its
-  `to_json<T>(value: T?, …)`), unrelated to blocks. Repro:
-  ```salvo
-  struct A { n: Int }
-  struct B {}
-  type AB = A | B
-
-  fn conv(n: Int) -> AB {
-      return A { n }
-  }
-
-  fn conv<T>(value: T?, ?conv: (T) -> AB) -> AB {
-      return value?.conv() ?: B {}
-  }
-
-  fn main() [use] {
-      use StdConsole()
-      let x: Int? = 3
-      println("${conv(x) is A}")
-  }
-  ```
 
 ### 0bi — What the `println<T>` overload left (2026-11-11)
 
