@@ -16145,6 +16145,15 @@ replaced the working document TESTING.md).
   Re-triggered on `(` and `,`. Both a free call (`pick(`) and a dot call
   (`stream.next(`) are covered, since the name before the `(` is matched
   against every completion fn of that name.
+  * **A dot call's receiver is its first parameter** (2026-11-13, the demo's
+    TODO): `x.f(a)` is `f(x, a)` [fn-uniform], so the active parameter is
+    the comma count plus one after a `.` or `?.`, in a nested or chained
+    call too (`"true".eq_not_none(str.substr(pos, pos + 4))` at `pos + 4`
+    is `substr`'s third parameter; it was marked the second). Not for a
+    member of the effect the receiver is [fn-member-call], whose signature
+    has no receiver. A selected callee `name@module(` is read as `name`.
+  * A fn-typed parameter's `->` does not close the parameter list when the
+    label is split (`?eq: (T, T) -> Bool` was cut at its `>`).
 * [lsp-coalesce] **Edits are coalesced** (2026-10-05): a change notification
   only updates the overlay, and diagnostics are published once no message is
   waiting, so a completion asked for after several keystrokes is answered

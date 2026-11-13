@@ -2578,7 +2578,10 @@ impl Server<'_> {
     /// Walks left from the cursor to the enclosing unmatched `(`, reads the
     /// callee name before it, and returns one signature per overload of that
     /// name — with the active parameter (the top-level comma count before the
-    /// cursor) highlighted.
+    /// cursor) highlighted. In a dot call `x.f(a)`, which is `f(x, a)`
+    /// [fn-uniform], the receiver is the first parameter, so the count is one
+    /// more — except for a member of the effect the receiver is, which is
+    /// called on it [fn-member-call].
     fn signature_help(&self, params: &SignatureHelpParams) -> Option<SignatureHelp> {
         let doc = &params.text_document_position_params;
         let path = file_path(&doc.text_document.uri)?;
@@ -2587,24 +2590,49 @@ impl Server<'_> {
             None => std::fs::read_to_string(&path).ok()?,
         };
         let cursor = position_to_offset(&text, doc.position) as usize;
-        let (name_end, active) = enclosing_call(&text, cursor.min(text.len()))?;
-        // The callee name immediately before the `(`.
+        let (name_end, written) = enclosing_call(&text, cursor.min(text.len()))?;
+        // The callee name immediately before the `(`, or before the `@` of a
+        // selected one (`name@module(…)`).
         let bytes = text.as_bytes();
-        let mut start = name_end;
-        while start > 0 && (bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_') {
-            start -= 1;
+        let ident_start = |end: usize| {
+            let mut start = end;
+            while start > 0 && (bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_') {
+                start -= 1;
+            }
+            start
+        };
+        let (mut start, mut name_end) = (ident_start(name_end), name_end);
+        if start > 0 && bytes[start - 1] == b'@' && ident_start(start - 1) < start - 1 {
+            name_end = start - 1;
+            start = ident_start(name_end);
         }
         if start == name_end {
             return None;
         }
         let name = &text[start..name_end];
+        let dot = start > 0 && bytes[start - 1] == b'.';
         let analysis = self.analysis_with(&path, &self.overlay)?;
         let checked = analysis.checked.as_ref()?;
         let view = doc_view(&analysis, &path)?;
         let fns = analysis.completions.get(view.file)?;
+        // The receiver's type, as completion finds it: the smallest typed
+        // expression ending at the dot (`?.` included).
+        let receiver: Option<String> = dot
+            .then(|| {
+                let end = if start >= 2 && bytes[start - 2] == b'?' { start - 2 } else { start - 1 } as u32;
+                checked
+                    .expr_ty
+                    .iter()
+                    .filter(|(k, ty)| k.file() == view.file && k.span.is_written() && k.span.end == end && !matches!(ty, Ty::Unknown))
+                    .min_by_key(|(k, _)| (k.span.len(), k.span.node))
+                    .and_then(|(_, ty)| receiver_name(ty))
+            })
+            .flatten();
         let mut signatures: Vec<SignatureInformation> = Vec::new();
         let mut seen: HashSet<String> = HashSet::new();
         for f in fns.iter().filter(|f| f.name == name) {
+            let member = f.effect.is_some() && receiver.as_deref().map(salvo_core::typekey::plain) == f.effect.as_deref();
+            let active = written + usize::from(dot && !member);
             let label = match (f.key, &f.detail) {
                 (Some(key), _) => match fn_signature(&analysis.program, checked, key) {
                     Some(l) => l,
@@ -2627,11 +2655,8 @@ impl Server<'_> {
         if signatures.is_empty() {
             return None;
         }
-        Some(SignatureHelp {
-            signatures,
-            active_signature: Some(0),
-            active_parameter: Some(active as u32),
-        })
+        let active_parameter = signatures[0].active_parameter;
+        Some(SignatureHelp { signatures, active_signature: Some(0), active_parameter })
     }
 
     /// Quickfix code actions for the import suggestions carried on
@@ -3120,6 +3145,8 @@ fn signature_parameters(label: &str) -> Vec<ParameterInformation> {
     while i < bytes.len() {
         match bytes[i] {
             b'(' | b'[' | b'<' => depth += 1,
+            // The `>` of a fn type's `->` closes nothing.
+            b'>' if i > 0 && bytes[i - 1] == b'-' => {}
             b')' | b']' | b'>' => {
                 depth -= 1;
                 if depth == 0 {

@@ -153,6 +153,23 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-13 — Signature help counts a dot call's receiver ([lsp-signature-help])
+
+**Fixed from the user's demo TODO.** In `"true".eq_not_none(str.substr(pos,
+pos + 4))`, signature help at `pos + 4` marked `substr`'s second parameter:
+`signature_help` counted the commas after the `(` and never looked at what
+was before the callee's name, so every dot call (`x.f(a)`, which is `f(x,
+a)`, [fn-uniform]) was one parameter short, nested or not. Now a `.` or `?.`
+before the name adds one, except for a member of the effect the receiver
+is (found by the receiver's type, as dot completion finds it), and each
+signature carries its own active parameter. Two more found on the way: a
+selected callee `substr@string(` read the module as the name, and the label
+split ended a parameter list at the `>` of a fn-typed parameter's `->`
+(`?eq: (T, T) -> Bool`). Tested in the shared reading session
+(`the_editor_reads_type_queries_field_claims_and_union_bodies`, `[dot
+call]`): nested, plain, `?.`, chained and selected calls, and the fn-typed
+parameter's label.
+
 ### 2026-11-13 — A `None` re-wrapped into an optional is `None` on Rust ([rs-union-convert])
 
 **Closed ROADMAP §0bj's open defect** (the demo's `to_json<T>(value: T?,

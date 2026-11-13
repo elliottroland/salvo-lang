@@ -4672,7 +4672,13 @@ fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
 /// - `union body` [type-union-body] [fn-attached]: a fn in a named union's
 ///   body is reached as a struct body's is: go-to-definition from a call and
 ///   from the `name@Union` selector lands on it, hover shows it, and a rename
-///   moves the declaration, the calls and the selector together.
+///   moves the declaration, the calls and the selector together;
+/// - `dot call` [lsp-signature-help] [fn-uniform]: in a dot call the receiver
+///   is the first parameter, so the active parameter counts it: inside a
+///   nested dot call (the demo's `"true".eq_not_none(str.substr(pos, pos +
+///   4))` highlighted `start` at `pos + 4`), after `?.`, in a chain, through
+///   a `name@module` selector, and not in the plain call; a fn type's `->`
+///   in a parameter does not end the parameter list.
 #[test]
 fn the_editor_reads_type_queries_field_claims_and_union_bodies() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_reading_session");
@@ -4779,6 +4785,58 @@ fn walk(cursor: Mut Cursor) [] -> None => cursor {{
     assert!(renamed.contains("return heft(m) + m.heft() + heft@Mark(m)"), "[union body] {renamed}");
     let diags = set_text(&mut lsp, &uri, 5, &renamed);
     assert!(diags.is_empty(), "[union body] the renamed program checks: {diags:?}\n{renamed}");
+
+    // Lines (0-based):
+    // 0 fn same(a: Str, b: Str?, ?eq: (Str, Str) -> Bool) -> Bool {
+    // 1     return b is Str && eq(a, b)
+    // 2 }
+    // 3
+    // 4 fn main() {
+    // 5     let s = "abcdef"
+    // 6     let _x = "abcd".same(s.substr(0, 0 + 4))
+    // 7     let _y = same("abcd", substr(s, 0, 4))
+    // 8     let o: Str? = s
+    // 9     let _z = o?.substr(1, 2)
+    // 10    let _w = s.substr(0, 4)?.substr(1, 2)
+    // 11    let _v = substr@string(s, 0, 4)
+    // 12 }
+    let text = "fn same(a: Str, b: Str?, ?eq: (Str, Str) -> Bool) -> Bool {\n    return b is Str && eq(a, b)\n}\n\nfn main() {\n    let s = \"abcdef\"\n    let _x = \"abcd\".same(s.substr(0, 0 + 4))\n    let _y = same(\"abcd\", substr(s, 0, 4))\n    let o: Str? = s\n    let _z = o?.substr(1, 2)\n    let _w = s.substr(0, 4)?.substr(1, 2)\n    let _v = substr@string(s, 0, 4)\n}\n";
+    let diags = set_text(&mut lsp, &uri, 6, text);
+    // Only the selector's `fn-overload-at:not-needed` warning.
+    assert!(diags.iter().all(|d| d["severity"] == json!(2)), "[dot call] {diags:?}");
+    for (id, line, character, name, want, at) in [
+        (20, 6, 39, "substr", 2, "the nested dot call's third argument"),
+        (21, 6, 34, "substr", 1, "the nested dot call's second argument"),
+        (22, 6, 29, "same", 1, "the outer dot call's argument"),
+        (23, 7, 40, "substr", 2, "the plain call's third argument"),
+        (24, 9, 26, "substr", 2, "a `?.` call"),
+        (25, 10, 37, "substr", 1, "a chained `?.` call"),
+        (26, 10, 23, "substr", 1, "the chain's first call"),
+        (27, 11, 34, "substr", 2, "a selected call"),
+    ] {
+        let help = signature_help(&mut lsp, id, &uri, line, character);
+        let label = help["signatures"][0]["label"].as_str().unwrap_or_else(|| panic!("[dot call] {at}: {help}"));
+        assert!(label.contains(&format!("fn {name}(")), "[dot call] {at}: {help}");
+        assert_eq!(help["activeParameter"], json!(want), "[dot call] {at}: {help}");
+    }
+    let help = signature_help(&mut lsp, 28, &uri, 6, 29);
+    let label = help["signatures"][0]["label"].as_str().unwrap_or_default().to_string();
+    let params: Vec<String> = help["signatures"][0]["parameters"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|p| label[p["label"][0].as_u64().unwrap() as usize..p["label"][1].as_u64().unwrap() as usize].to_string())
+        .collect();
+    assert_eq!(params, ["a: Str", "b: Str?", "?eq: (Str, Str) -> Bool"], "[dot call] a fn-typed parameter: {help}");
+}
+
+fn signature_help(lsp: &mut Lsp, id: i64, uri: &str, line: u32, character: u32) -> Value {
+    send(
+        &mut lsp.stdin,
+        json!({"jsonrpc": "2.0", "id": id, "method": "textDocument/signatureHelp",
+               "params": {"textDocument": {"uri": uri}, "position": {"line": line, "character": character}}}),
+    );
+    expect_response(&lsp.rx, id)["result"].clone()
 }
 
 /// One editor session formatting a document and organizing its imports,
