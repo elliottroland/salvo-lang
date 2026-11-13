@@ -4318,6 +4318,29 @@ fn renaming_a_send_member_renames_its_message_arm() {
     assert!(diags.iter().all(|d| d["severity"] != json!(1)), "the renamed program checks: {diags:?}\n{renamed}");
 }
 
+// [assign-tuple] [lsp-rename] A field named in the short form `p.(a, b)` is
+// a reference to the field: renaming from it renames the declaration and
+// every use, and renaming the declaration rewrites the short form.
+#[test]
+fn renaming_through_a_short_tuple_of_places() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_rename_field_tuple");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let text = "struct P canbe Mut {\n    a: Int\n    b: Int\n}\n\nfn main() {\n    let p = Mut P { a: 1, b: 2 }\n    p.(a, b) = (p.b, p.a)\n}\n";
+    set_text(&mut lsp, &uri, 1, text);
+    let result = rename_at(&mut lsp, 2, &uri, 7, 7, "first");
+    let edits = result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("{result}"));
+    let renamed = apply_edits(text, edits);
+    assert!(renamed.contains("    first: Int\n") && renamed.contains("    p.(first, b) = (p.b, p.first)\n"), "{renamed}");
+    set_text(&mut lsp, &uri, 2, &renamed);
+    let result = rename_at(&mut lsp, 3, &uri, 2, 4, "second");
+    let edits = result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("{result}"));
+    let renamed = apply_edits(&renamed, edits);
+    assert!(renamed.contains("    p.(first, second) = (p.second, p.first)\n"), "{renamed}");
+}
+
 // [lsp-rename-more] The item name in an `import` is the declaration: rename
 // and references work from it, and the import is rewritten with the rest.
 #[test]

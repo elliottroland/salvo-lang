@@ -3096,6 +3096,7 @@ impl<'n> Printer<'n> {
                 Sugar::Pair { .. } => 0,
                 // As a spawn or a mint: its clauses read greedily.
                 Sugar::UseOn { .. } | Sugar::TrailingReply { .. } => 1,
+                Sugar::Fields { .. } => POSTFIX,
             },
             Expr::Elvis { .. } => ELVIS,
             Expr::When { origin: Some(WhenOrigin::Pick), .. } if self.reading == Reading::Source => ELVIS,
@@ -3740,6 +3741,12 @@ impl<'n> Printer<'n> {
                 self.push(" on ");
                 self.expr(pool, 1);
             }
+            Sugar::Fields { base, fields, .. } => {
+                self.expr(base, POSTFIX);
+                self.push(".(");
+                self.list(fields, ", ", |p, f| p.ident(f));
+                self.push(")");
+            }
             Sugar::TrailingReply { base, reply, .. } => {
                 // A mint in the base would take the `replyto` as its own.
                 let min = if matches!(base, Expr::ReplyTo { .. }) { 1 } else { POSTFIX };
@@ -4303,10 +4310,12 @@ fn sugar_origin(e: &Expr) -> Option<Sugar> {
             let (subject, checks, head) = union_tests(e)?;
             Some(Sugar::Is { subject, checks, binding: None, not: None, head, span: *span })
         }
-        // [col-pairs] A pair's tuple spans its two sides only.
-        Expr::Tuple { elems, span } if elems.len() == 2 && elems[0].span().start == span.start => {
-            Some(Sugar::Pair { key: elems[0].clone(), value: elems[1].clone(), span: *span })
-        }
+        // [assign-tuple] A short form's tuple starts at its base, and each
+        // field read spans its field's name only. [col-pairs] A pair's tuple
+        // spans its two sides only.
+        Expr::Tuple { elems, span } if elems.len() >= 2 => field_tuple_origin(elems, *span).or_else(|| {
+            (elems.len() == 2 && elems[0].span().start == span.start).then(|| Sugar::Pair { key: elems[0].clone(), value: elems[1].clone(), span: *span })
+        }),
         // [expr-replyto-flat] A call or a mint whose last argument is a mint
         // and ends where it does: no `)` follows it.
         Expr::Call { callee, type_args, args, named, span } if matches!(args.last(), Some(r @ Expr::ReplyTo { .. }) if r.span().end == span.end) => {
@@ -4337,6 +4346,26 @@ fn sugar_origin(e: &Expr) -> Option<Sugar> {
         }
         _ => None,
     }
+}
+
+/// [assign-tuple] The short form `p.(a, b)` a tuple of field reads was lowered
+/// from: every element a read of one base (the first's) spanning its field's
+/// name only, the tuple starting where that base does.
+fn field_tuple_origin(elems: &[Expr], span: Span) -> Option<Sugar> {
+    let mut fields = Vec::new();
+    let mut base0: Option<&Expr> = None;
+    for e in elems {
+        let Expr::Field { base, field, span: fspan, .. } = e else { return None };
+        if *fspan != field.span || base.span().start != span.start {
+            return None;
+        }
+        match base0 {
+            Some(b) if **base != *b => return None,
+            _ => base0 = Some(base),
+        }
+        fields.push(field.clone());
+    }
+    Some(Sugar::Fields { base: base0?.clone(), fields, span })
 }
 
 /// [is-union] The subject and the tests of an `||` chain a union `is` was

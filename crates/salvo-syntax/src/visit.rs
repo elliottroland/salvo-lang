@@ -1013,5 +1013,12 @@ pub fn walk_sugar<V: Visitor>(v: &mut V, sugar: &Sugar) {
             walk_expr(v, base);
             walk_expr(v, reply);
         }
+        Sugar::Fields { base, fields, span } => {
+            v.visit_span(span);
+            walk_expr(v, base);
+            for f in fields {
+                v.visit_ident(f);
+            }
+        }
     }
 }

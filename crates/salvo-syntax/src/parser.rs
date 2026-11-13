@@ -125,11 +125,19 @@ pub struct Parser<'s> {
     /// block met there is not probed again, so nested blocks cost one trial
     /// each rather than one per enclosing block.
     probing_brace: bool,
+    /// [assign-tuple] The spans of the short forms `p.(a, b)` parsed and not
+    /// yet placed: a statement takes the ones that are its assignment's left
+    /// side (or an element of a tuple there) and refuses the rest; what no
+    /// statement took is refused when the parse ends. The flag says whether
+    /// the form itself was refused (a path, one field, a base it cannot
+    /// repeat).
+    field_tuples: Vec<(Span, bool)>,
 }
 
 struct Snapshot {
     pos: usize,
     diag_len: usize,
+    field_tuples: usize,
 }
 
 /// [expr-infix] What the current token is, as an infix operator, for the
@@ -325,10 +333,15 @@ impl<'s> Parser<'s> {
             stmt_start: 0,
             elvis_no_wrap: false,
             probing_brace: false,
+            field_tuples: Vec::new(),
         }
     }
 
-    pub fn into_diagnostics(self) -> Vec<Diagnostic> {
+    pub fn into_diagnostics(mut self) -> Vec<Diagnostic> {
+        // [assign-tuple] A short form no statement took as its left side.
+        for (span, _) in std::mem::take(&mut self.field_tuples) {
+            self.error(messages::assign_tuple_short_not_target(), span);
+        }
         self.diagnostics
     }
 
@@ -504,12 +517,14 @@ impl<'s> Parser<'s> {
         Snapshot {
             pos: self.pos,
             diag_len: self.diagnostics.len(),
+            field_tuples: self.field_tuples.len(),
         }
     }
 
     fn rollback(&mut self, snap: Snapshot) {
         self.pos = snap.pos;
         self.diagnostics.truncate(snap.diag_len);
+        self.field_tuples.truncate(snap.field_tuples);
     }
 
     /// The source text a span covers, where the parser holds it.
@@ -5281,6 +5296,53 @@ impl<'s> Parser<'s> {
     }
 
     fn parse_stmt(&mut self) -> Option<Stmt> {
+        let before = self.field_tuples.len();
+        let stmt = self.parse_stmt_inner();
+        // [assign-tuple] The short forms this statement's own expressions
+        // hold (a nested statement took its own): only an assignment's left
+        // side may be one, or an element of a tuple there.
+        let spans = self.field_tuples.split_off(before.min(self.field_tuples.len()));
+        let leaves = |target: &Expr| -> Vec<Span> {
+            assign_leaves(target)
+                .into_iter()
+                .filter_map(|(_, e)| match e {
+                    Expr::Sugar(s) if matches!(**s, Sugar::Fields { .. }) => Some(s.span()),
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut stmt = stmt;
+        // A statement writing a short form already refused is read as
+        // nothing, as a compound one is: the places it would write are not
+        // the ones meant (one mistake, one diagnostic).
+        let refused = |allowed: &[Span]| spans.iter().any(|(s, ok)| !ok && allowed.contains(s));
+        let allowed = match &stmt {
+            Some(Stmt::Assign { target, .. }) => leaves(target),
+            // A compound assignment writes one place: refused, and read as
+            // nothing, so the arithmetic it would lower to reports nothing
+            // more (one mistake, one diagnostic).
+            Some(Stmt::CompoundAssign { target, span, .. }) if matches!(target, Expr::Tuple { .. }) || !leaves(target).is_empty() => {
+                self.error(messages::assign_tuple_compound(), target.span());
+                let allowed = leaves(target);
+                stmt = Some(Stmt::Expr(Expr::Error { span: *span }));
+                allowed
+            }
+            _ => Vec::new(),
+        };
+        if let Some(Stmt::Assign { span, .. }) = &stmt {
+            if refused(&allowed) {
+                stmt = Some(Stmt::Expr(Expr::Error { span: *span }));
+            }
+        }
+        for (span, _) in spans {
+            if !allowed.contains(&span) {
+                self.error(messages::assign_tuple_short_not_target(), span);
+            }
+        }
+        stmt
+    }
+
+    fn parse_stmt_inner(&mut self) -> Option<Stmt> {
         match self.kind() {
             TokenKind::KwLet => self.parse_let(),
             // [comptime-inline] `[for …]` / `[if …]` / `[when …]`: a bracketed
@@ -7054,6 +7116,56 @@ impl<'s> Parser<'s> {
         })
     }
 
+    /// [assign-tuple] `base.(a, b)`, from its `(`: the names of two or more
+    /// fields of `base`, which must be a place whose subscripts are names or
+    /// literals (the lowering writes the base once per field). A path
+    /// (`p.(a.x, b)`) is refused: the long form writes one.
+    fn parse_field_tuple(&mut self, base: Expr) -> Option<Expr> {
+        let open = self.bump().span;
+        self.group_depth += 1;
+        let names = self.field_tuple_names();
+        self.group_depth -= 1;
+        let (fields, close, path_ok) = names?;
+        let span = base.span().to(close);
+        let mut ok = path_ok;
+        if fields.len() < 2 {
+            self.error(messages::assign_tuple_short_one(&fields[0].name), open.to(close));
+            ok = false;
+        }
+        if !short_base_ok(&base) {
+            self.error(messages::assign_tuple_short_base(), base.span());
+            ok = false;
+        }
+        self.field_tuples.push((span, ok));
+        Some(Expr::Sugar(Box::new(Sugar::Fields { base, fields, span })))
+    }
+
+    /// [assign-tuple] The field names of a short form, through its `)`, and
+    /// whether none was a path.
+    fn field_tuple_names(&mut self) -> Option<(Vec<Ident>, Span, bool)> {
+        let mut fields = Vec::new();
+        let mut ok = true;
+        loop {
+            let field = self.ident()?;
+            if self.at(&TokenKind::Dot) {
+                let mut end = field.span;
+                while self.eat(&TokenKind::Dot).is_some() {
+                    match self.ident() {
+                        Some(f) => end = f.span,
+                        None => break,
+                    }
+                }
+                self.error(messages::assign_tuple_short_path(&field.name), field.span.to(end));
+                ok = false;
+            }
+            fields.push(field);
+            if self.eat(&TokenKind::Comma).is_none() {
+                let close = self.expect(&TokenKind::RParen)?.span;
+                return Some((fields, close, ok));
+            }
+        }
+    }
+
     fn parse_postfix(&mut self) -> Option<Expr> {
         let expr = self.parse_primary()?;
         self.parse_postfix_from(expr)
@@ -7069,6 +7181,12 @@ impl<'s> Parser<'s> {
             match self.kind() {
                 TokenKind::Dot if self.same_line() => {
                     self.bump();
+                    // [assign-tuple] `p.(a, b)`: the short form of `(p.a,
+                    // p.b)`, kept as written [syntax-lowered].
+                    if self.at(&TokenKind::LParen) {
+                        expr = self.parse_field_tuple(expr)?;
+                        continue;
+                    }
                     // `t.0` — a tuple element by constant index
                     // [expr-tuple-index].
                     if let Some(indexed) = self.tuple_index_suffix(&expr) {
@@ -9080,6 +9198,27 @@ impl<'s> Parser<'s> {
     }
 }
 
+
+/// [assign-tuple] Whether `e` may be the base of a short form `e.(a, b)`: a
+/// place (a name, then fields, tuple elements and subscripts) whose every
+/// subscript is a name, a field path or a literal, so the lowering's copy of
+/// it per field evaluates nothing twice.
+fn short_base_ok(e: &Expr) -> bool {
+    fn pure(e: &Expr) -> bool {
+        match e {
+            Expr::Ident(_) | Expr::Int { .. } | Expr::Char { .. } | Expr::Bool { .. } => true,
+            Expr::Str { parts, .. } => parts.iter().all(|p| matches!(p, StrExprPart::Text { .. })),
+            Expr::Field { base, .. } | Expr::TupleIndex { base, .. } => pure(base),
+            _ => false,
+        }
+    }
+    match e {
+        Expr::Ident(_) => true,
+        Expr::Field { base, .. } | Expr::TupleIndex { base, .. } => short_base_ok(base),
+        Expr::Index { base, index, .. } => short_base_ok(base) && pure(index),
+        _ => false,
+    }
+}
 
 /// Parses a `${...}` fragment as an expression, shifting all spans by
 /// `offset` so they point back into the original file.

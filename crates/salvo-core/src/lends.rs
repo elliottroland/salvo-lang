@@ -660,8 +660,14 @@ fn collect_defs<'e>(block: &'e Block, out: &mut HashMap<String, Vec<&'e Expr>>) 
                 expr(value, out);
             }
             Stmt::Assign { target, value, .. } => {
-                if let Expr::Ident(id) = target {
-                    out.entry(id.name.clone()).or_default().push(value);
+                // [assign-tuple] A tuple of places takes its elements, where
+                // the right side writes them out (a destructuring `let`
+                // records nothing).
+                for (path, leaf) in salvo_syntax::ast::assign_leaves(target) {
+                    let elem = salvo_syntax::ast::tuple_elem(value, &path);
+                    if let (Expr::Ident(id), Some(elem)) = (leaf, elem) {
+                        out.entry(id.name.clone()).or_default().push(elem);
+                    }
                 }
                 expr(value, out);
             }

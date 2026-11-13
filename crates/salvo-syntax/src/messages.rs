@@ -178,6 +178,31 @@ messages! {
         "`waitfor` takes a binder and a block that sends the token somewhere: `waitfor \
          out { p.total(out) }`, or `waitfor out: Reply<Int> { … }` to write the type out";
 
+    // [assign-tuple]
+    /// A short form `p.(a, b)` anywhere but an assignment's left side.
+    assign_tuple_short_not_target = "assign-tuple:short-not-target" () =>
+        "`p.(a, b)` is a tuple of places, so it can only be written to: it stands on the \
+         left of `=` (or inside a tuple there). To read the fields, write `(p.a, p.b)`";
+    /// A path inside a short form.
+    assign_tuple_short_path = "assign-tuple:short-path" (field: &str) => format!(
+        "the short form names fields of its base, not paths below them: write the long \
+         form, `(p.{field}…, …) = …`"
+    );
+    /// A short form naming a single field.
+    assign_tuple_short_one = "assign-tuple:short-one" (field: &str) => format!(
+        "`.({field})` names one field: write `.{field}`"
+    );
+    /// A short form whose base is not a place, or has a subscript that is not a name
+    /// or a literal.
+    assign_tuple_short_base = "assign-tuple:short-base" () =>
+        "the base of `….(a, b)` is written once per field, so it must be a place whose \
+         subscripts are names or literals: bind the index (or the value) to a name first, \
+         or write the long form";
+    /// A compound assignment to a tuple of places.
+    assign_tuple_compound = "assign-tuple:compound" () =>
+        "a compound assignment (`+=`, `-=`, …) writes one place: write each place's own \
+         `+=`, or `(a, b) = (a + x, b + y)`";
+
     // [assert-op]
     /// A postfix `!`.
     assert_op_postfix_bang = "assert-op:postfix-bang" () =>
@@ -4368,6 +4393,24 @@ messages! {
     );
 
     // [op-arith]
+
+    // [assign-tuple]
+    /// A tuple of places whose right side is not a tuple of as many values.
+    assign_tuple_arity = "assign-tuple:arity" (count: &dyn std::fmt::Display, what: &dyn std::fmt::Display) => format!(
+        "this assignment writes a tuple of {count} places, but {what}"
+    );
+    /// Two places of one tuple assignment that are, or contain, the same storage.
+    assign_tuple_overlap = "assign-tuple:overlap" (a: &dyn std::fmt::Display, b: &dyn std::fmt::Display) => format!(
+        "`{a}` and `{b}` are written by the same assignment, and one is (or holds) the \
+         other: which value it ends up with would depend on the order of the writes"
+    );
+    /// A subscript of one place reading a place another place of the
+    /// assignment writes, or a part of one.
+    assign_tuple_index_written = "assign-tuple:index-written" (place: &dyn std::fmt::Display, written: &dyn std::fmt::Display) => format!(
+        "the subscript of `{place}` reads `{written}` (or a part of it), which this \
+         assignment also writes: bind the index to a name first, so it is plain which \
+         value it means"
+    );
 
     // [op-assign]
     /// An assignment to something that is not a place.

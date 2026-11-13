@@ -1777,6 +1777,16 @@ fn lower_one(sugar: Sugar) -> Expr {
         Sugar::UseOn { handler, with_items, pool, span } => {
             Expr::Spawn { handler: Box::new(handler), with_items, pool: Some(Box::new(pool)), join: None, span }
         }
+        // [assign-tuple] `p.(a, b)` is `(p.a, p.b)`. Duplicating the base is
+        // safe because the parser took a place whose subscripts are names or
+        // literals, which nothing evaluates twice to any effect. Each field
+        // read spans its field's name only, and the tuple runs from the base
+        // (a written one starts at its `(`), which is how a printing tells
+        // the two apart.
+        Sugar::Fields { base, fields, span } => {
+            let elems = fields.into_iter().map(|f| Expr::Field { base: Box::new(base.clone()), span: f.span, field: f, grouped: false }).collect();
+            Expr::Tuple { elems, span }
+        }
         // [expr-replyto-flat] `send(a, b) replyto k(c)` is exactly `send(a, b,
         // replyto k(c))`: the minted continuation is the call's last
         // positional argument, so no checker or backend rule knows the

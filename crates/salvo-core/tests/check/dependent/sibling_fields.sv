@@ -558,4 +558,47 @@ struct Moving canbe Mut {
     at: Idx(items) Int
 }
 
+// [assign-tuple] A tuple assignment writes the depended-on field and the
+// field claiming it as one step: the claim is checked against the sibling's
+// new value, in either order and in the short form. A claim about the old
+// value, or about another value, is refused, and so is a right side whose
+// new string has no identity to be about.
+fn mk() [] -> (Str, Int) {
+    return ("made", 0)
+}
+
+fn a_pair_written_together(cursor: Mut Cursor, s: Str, other: Cursor) [] -> None => cursor: Mut, s, other {
+    (cursor.str, cursor.pos) = (s, 0 as! Idx(s))
+    (cursor.pos, cursor.str) = (0 as! Idx(s), s)
+    cursor.(str, pos) = (s, 0 as! Idx(s))
+    cursor.(str, pos) = (other.str, other.pos)
+    let j = cursor.pos
+    //~ error[var-no-widen:assign-mismatch]
+    (cursor.str, cursor.pos) = (s, j)
+    //~ error[var-no-widen:assign-mismatch]
+    (cursor.str, cursor.pos) = (s, cursor.pos)
+    //~ error[var-no-widen:assign-mismatch]
+    (cursor.str, cursor.pos) = (s, other.pos)
+    //~ error[var-no-widen:assign-mismatch]
+    (cursor.str, cursor.pos) = mk()
+}
+
+// A claim about a field the tuple does not write keeps the single write's
+// rule; one of another value's pair does not count.
+fn a_sibling_left_out(cursor: Mut Cursor, other: Mut Cursor, s: Str) [] -> None => cursor: Mut, other: Mut, s {
+    let n = 0
+    //~ error[qual-depend-field:assign-depended]
+    (cursor.str, n) = (s, 1)
+    //~ error[qual-depend-field:assign-depended]
+    //~ error[var-no-widen:assign-mismatch]
+    (cursor.str, other.pos) = (s, 0 as! Idx(s))
+    let _r = n
+}
+
+// Through a path: the claim `Idx(inner.text)` is about the new `inner`'s
+// text.
+fn a_path_sibling_written_together(h: Mut Holder, other: Inner) [] -> None => h: Mut, !other {
+    (h.at, h.inner) = (0 as! Idx(other.text), other)
+}
+
 fn main() {}

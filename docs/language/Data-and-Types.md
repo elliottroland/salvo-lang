@@ -175,6 +175,57 @@ step of one, where the value of the expression matters.
 An assignment's left side must be a *place*: a variable, a field path, or a
 subscript.
 
+### Assigning several places at once
+
+A tuple of places is an assignment's left side too, and takes a value of a
+tuple type of the same shape:
+
+```salvo
+fn rotate(p: Mut Point, xs: Int[]) -> None {
+    let a = 1
+    let b = 2
+    (a, b) = (b, a)                  // a swap: no temporary of your own
+    (p.x, p.y) = (p.y, p.x)
+    (p.x, xs[0]) = (xs[0], p.x)
+}
+```
+
+The right side is evaluated completely first, and then every place is
+written, as one step. So `(a, b) = (b, a)` swaps, whatever `a` and `b`
+hold: each value is moved into its place, and none is read after a write.
+The right side can be any expression of a tuple type, a call that returns
+one among them, and the left side may nest tuples and skip a value with
+`_`, as a destructuring `let` does: `((a, b), _) = ((1, 2), 3)`.
+
+When the places are fields of one place, the short form names the base
+once: `p.(x, y) = (1, 2)` is exactly `(p.x, p.y) = (1, 2)`. It names
+fields of the base, not paths below them (write `(p.a.x, p.b) = …` for
+that), its base is a place whose subscripts are names or literals, and it
+can only be written to: to read the fields, write `(p.x, p.y)`.
+
+Each place follows the rules of a single assignment to it: a parameter
+cannot be assigned, a field needs a `Mut` value, a variable may take a
+value with fewer qualifiers than it was declared with. What one write
+would refuse because of another field's claim is checked against the
+state after all the writes together, which is what lets a value and an
+index of it be replaced as a pair
+([A claim about a sibling field](Dependent-Qualifiers.md#a-claim-about-a-sibling-field)).
+Every place's old value is gone before any new one is in, so in `(xs, i) =
+(ys, 0 as! Idx(xs))` the index is about the old `xs`, and `i` is a plain
+`Int` afterwards.
+
+A place may be written once. The same place twice, or a place and a place
+inside it (`(p, p.x)`), is refused, and so are two subscripts that
+certainly name one element: the same name or the same literal (`(xs[i],
+xs[i])`, `(xs[0], xs[0])`). Subscripts that may or may not name the same
+element (`(xs[i], xs[j])`) are allowed, and are written in order, so where
+`i == j` the element keeps the later value. A subscript may not read a
+place the same assignment writes, or a part of one (`(xs[i], i) = …`,
+`(xs[c.at], c) = …`): bind the index to a name of its own first. Reading
+another field of a value it writes is fine: `(c.items[c.at], c.count) =
+…`. A compound assignment writes one place, so `(a,
+b) += …` is refused.
+
 ### Widening and conversions
 
 Mixed widths widen implicitly **within** a class: `Int + Long` computes at

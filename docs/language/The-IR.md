@@ -274,7 +274,7 @@ block's value.
 | Dump | Meaning |
 |---|---|
 | `bind#n let x: T = e` | a new local |
-| `assign place = e` | a write to a local, a field or an element |
+| `assign place = e` | a write to a local, a field or an element. An assignment of several places, `(a, p.b) = e`, is a `bind` of `e` to a temporary `__assigned~n` and then one `assign` per place, reading its element (`assign a = !read __assigned~1.0`) |
 | `narrow#n[reason] x~1: T = x` | a new local holding `x` at the narrower type `T`, justified by `reason` ([Control flow](#control-flow)) |
 | `alias#n x: T = place` | a name for a place. Every read and write of `x` is one of the place |
 | `unpack#n (a: A, b: B) = m as variant i` | the payload of an enum variant, in the arm that tested for it |

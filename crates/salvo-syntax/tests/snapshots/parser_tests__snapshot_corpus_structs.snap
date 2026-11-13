@@ -1,6 +1,6 @@
 ---
 source: crates/salvo-syntax/tests/parser_tests.rs
-expression: "parse_clean(&corpus(\"structs.sv\"))"
+expression: "parse_clean(&corpus(&format!(\"{name}.sv\")))"
 ---
 Module {
     docs: [],
@@ -1777,6 +1777,442 @@ Module {
                     },
                 ],
                 span: 930..1222,
+            },
+        ),
+        Struct(
+            StructDecl {
+                docs: [
+                    "[assign-tuple] A tuple of places is an assignment target, in the long form",
+                    "and in the short form `p.(a, b)`, which the parser keeps as written.",
+                ],
+                annotations: [],
+                exported: false,
+                name: Ident {
+                    name: "Span",
+                    span: 1381..1385,
+                },
+                generics: [],
+                generic_canbe: [],
+                fn_slots: [],
+                effect_generics: [],
+                obligations: [],
+                auto_qualifiers: [
+                    TypeRef {
+                        name: Ident {
+                            name: "Mut",
+                            span: 1392..1395,
+                        },
+                        args: [],
+                        value_args: [],
+                        from: [],
+                        at: None,
+                        binder: false,
+                        established: false,
+                        alias: None,
+                        span: 1392..1395,
+                    },
+                ],
+                fields: [
+                    FieldDecl {
+                        docs: [],
+                        annotations: [],
+                        name: Ident {
+                            name: "start",
+                            span: 1402..1407,
+                        },
+                        ty: Some(
+                            Named {
+                                qualifiers: [],
+                                base: TypeRef {
+                                    name: Ident {
+                                        name: "Int",
+                                        span: 1409..1412,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: None,
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    span: 1409..1412,
+                                },
+                            },
+                        ),
+                        canbe_mut: false,
+                        default: None,
+                        span: 1402..1412,
+                    },
+                    FieldDecl {
+                        docs: [],
+                        annotations: [],
+                        name: Ident {
+                            name: "end",
+                            span: 1417..1420,
+                        },
+                        ty: Some(
+                            Named {
+                                qualifiers: [],
+                                base: TypeRef {
+                                    name: Ident {
+                                        name: "Int",
+                                        span: 1422..1425,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: None,
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    span: 1422..1425,
+                                },
+                            },
+                        ),
+                        canbe_mut: false,
+                        default: None,
+                        span: 1417..1425,
+                    },
+                ],
+                fns: [],
+                refns: [],
+                linear: false,
+                opaque: false,
+                noremote: false,
+                comptime: false,
+                message_arm: None,
+                span: 1374..1427,
+            },
+        ),
+        Fn(
+            FnDecl {
+                docs: [],
+                exported: false,
+                intrinsic: false,
+                platform: false,
+                is_iter: false,
+                iter_state: [],
+                iter_state_name: None,
+                is_send: false,
+                name: Ident {
+                    name: "flip",
+                    span: 1432..1436,
+                },
+                type_name: None,
+                scoped_to: None,
+                compfn: None,
+                by: None,
+                stamped: None,
+                generics: [],
+                generic_canbe: [],
+                effect_generics: [],
+                derived_return: None,
+                params: [
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "s",
+                            span: 1437..1438,
+                        },
+                        ty: Named {
+                            qualifiers: [
+                                TypeRef {
+                                    name: Ident {
+                                        name: "Mut",
+                                        span: 1440..1443,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: None,
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    span: 1440..1443,
+                                },
+                            ],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "Span",
+                                    span: 1444..1448,
+                                },
+                                args: [],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                span: 1444..1448,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 1437..1448,
+                    },
+                    Param {
+                        annotations: [],
+                        name: Ident {
+                            name: "xs",
+                            span: 1450..1452,
+                        },
+                        ty: Array {
+                            elem: Named {
+                                qualifiers: [],
+                                base: TypeRef {
+                                    name: Ident {
+                                        name: "Int",
+                                        span: 1454..1457,
+                                    },
+                                    args: [],
+                                    value_args: [],
+                                    from: [],
+                                    at: None,
+                                    binder: false,
+                                    established: false,
+                                    alias: None,
+                                    span: 1454..1457,
+                                },
+                            },
+                            span: 1454..1459,
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 1450..1459,
+                    },
+                ],
+                implicit_groups: [],
+                effects: None,
+                deductions: Some(
+                    [
+                        Deduction {
+                            target: Param {
+                                name: Ident {
+                                    name: "s",
+                                    span: 1464..1465,
+                                },
+                                path: [],
+                            },
+                            kind: Exhaustive {
+                                quals: [
+                                    TypeRef {
+                                        name: Ident {
+                                            name: "Mut",
+                                            span: 1467..1470,
+                                        },
+                                        args: [],
+                                        value_args: [],
+                                        from: [],
+                                        at: None,
+                                        binder: false,
+                                        established: false,
+                                        alias: None,
+                                        span: 1467..1470,
+                                    },
+                                ],
+                                reapplied: [],
+                            },
+                            span: 1464..1470,
+                        },
+                    ],
+                ),
+                return_type: None,
+                response: None,
+                constructs: None,
+                body: Some(
+                    Block {
+                        stmts: [
+                            Assign {
+                                target: Tuple {
+                                    elems: [
+                                        Field {
+                                            base: Ident(
+                                                Ident {
+                                                    name: "s",
+                                                    span: 1478..1479,
+                                                },
+                                            ),
+                                            field: Ident {
+                                                name: "start",
+                                                span: 1480..1485,
+                                            },
+                                            span: 1478..1485,
+                                            grouped: false,
+                                        },
+                                        Field {
+                                            base: Ident(
+                                                Ident {
+                                                    name: "s",
+                                                    span: 1487..1488,
+                                                },
+                                            ),
+                                            field: Ident {
+                                                name: "end",
+                                                span: 1489..1492,
+                                            },
+                                            span: 1487..1492,
+                                            grouped: false,
+                                        },
+                                    ],
+                                    span: 1477..1493,
+                                },
+                                value: Tuple {
+                                    elems: [
+                                        Field {
+                                            base: Ident(
+                                                Ident {
+                                                    name: "s",
+                                                    span: 1497..1498,
+                                                },
+                                            ),
+                                            field: Ident {
+                                                name: "end",
+                                                span: 1499..1502,
+                                            },
+                                            span: 1497..1502,
+                                            grouped: false,
+                                        },
+                                        Field {
+                                            base: Ident(
+                                                Ident {
+                                                    name: "s",
+                                                    span: 1504..1505,
+                                                },
+                                            ),
+                                            field: Ident {
+                                                name: "start",
+                                                span: 1506..1511,
+                                            },
+                                            span: 1504..1511,
+                                            grouped: false,
+                                        },
+                                    ],
+                                    span: 1496..1512,
+                                },
+                                span: 1477..1512,
+                            },
+                            Assign {
+                                target: Sugar(
+                                    Fields {
+                                        base: Ident(
+                                            Ident {
+                                                name: "s",
+                                                span: 1517..1518,
+                                            },
+                                        ),
+                                        fields: [
+                                            Ident {
+                                                name: "start",
+                                                span: 1520..1525,
+                                            },
+                                            Ident {
+                                                name: "end",
+                                                span: 1527..1530,
+                                            },
+                                        ],
+                                        span: 1517..1531,
+                                    },
+                                ),
+                                value: Tuple {
+                                    elems: [
+                                        Int {
+                                            value: 0,
+                                            long: false,
+                                            spelling: None,
+                                            span: 1535..1536,
+                                        },
+                                        Int {
+                                            value: 1,
+                                            long: false,
+                                            spelling: None,
+                                            span: 1538..1539,
+                                        },
+                                    ],
+                                    span: 1534..1540,
+                                },
+                                span: 1517..1540,
+                            },
+                            Assign {
+                                target: Tuple {
+                                    elems: [
+                                        Tuple {
+                                            elems: [
+                                                Field {
+                                                    base: Ident(
+                                                        Ident {
+                                                            name: "s",
+                                                            span: 1547..1548,
+                                                        },
+                                                    ),
+                                                    field: Ident {
+                                                        name: "start",
+                                                        span: 1549..1554,
+                                                    },
+                                                    span: 1547..1554,
+                                                    grouped: false,
+                                                },
+                                                Placeholder {
+                                                    span: 1556..1557,
+                                                },
+                                            ],
+                                            span: 1546..1558,
+                                        },
+                                        Index {
+                                            base: Ident(
+                                                Ident {
+                                                    name: "xs",
+                                                    span: 1560..1562,
+                                                },
+                                            ),
+                                            index: Int {
+                                                value: 0,
+                                                long: false,
+                                                spelling: None,
+                                                span: 1563..1564,
+                                            },
+                                            span: 1560..1565,
+                                        },
+                                    ],
+                                    span: 1545..1566,
+                                },
+                                value: Tuple {
+                                    elems: [
+                                        Tuple {
+                                            elems: [
+                                                Int {
+                                                    value: 2,
+                                                    long: false,
+                                                    spelling: None,
+                                                    span: 1571..1572,
+                                                },
+                                                Int {
+                                                    value: 3,
+                                                    long: false,
+                                                    spelling: None,
+                                                    span: 1574..1575,
+                                                },
+                                            ],
+                                            span: 1570..1576,
+                                        },
+                                        Int {
+                                            value: 4,
+                                            long: false,
+                                            spelling: None,
+                                            span: 1578..1579,
+                                        },
+                                    ],
+                                    span: 1569..1580,
+                                },
+                                span: 1545..1580,
+                            },
+                        ],
+                        span: 1471..1582,
+                        terminal: false,
+                    },
+                ),
+                span: 1429..1582,
             },
         ),
     ],

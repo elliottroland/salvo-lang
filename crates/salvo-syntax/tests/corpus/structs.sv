@@ -55,3 +55,16 @@ type Shape = Circle | Square : ToStr<self> {
 
     refn grow(shape: Mut Shape) => shape: +Grown
 }
+
+// [assign-tuple] A tuple of places is an assignment target, in the long form
+// and in the short form `p.(a, b)`, which the parser keeps as written.
+struct Span canbe Mut {
+    start: Int
+    end: Int
+}
+
+fn flip(s: Mut Span, xs: Int[]) => s: Mut {
+    (s.start, s.end) = (s.end, s.start)
+    s.(start, end) = (0, 1)
+    ((s.start, _), xs[0]) = ((2, 3), 4)
+}

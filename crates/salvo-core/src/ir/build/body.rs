@@ -373,6 +373,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         match s {
             AStmt::Retype { target, retype, .. } => self.retype_stmt(target, retype),
             AStmt::Let { pattern, ty, value, span } => self.let_stmt(pattern, ty.as_ref(), value, *span),
+            AStmt::Assign { target: target @ AExpr::Tuple { .. }, value, span } => self.tuple_assign(target, value, *span),
             AStmt::Assign { target, value, span } => {
                 let mut v = self.expr(value);
                 // [fate-move-mode] an assignment that takes ownership.
@@ -426,6 +427,99 @@ impl<'a, 'p> Lower<'a, 'p> {
             AStmt::CompoundAssign { .. } => Vec::new(),
             AStmt::Expr(e) => self.expr_stmt(e),
         }
+    }
+
+    /// [assign-tuple] `(p, q) = v`: the right side into a temporary first,
+    /// then each place written from its element, in order — the shape a
+    /// destructuring `let` has, with places where its bindings are, so no
+    /// backend needs a destructuring assignment. Each write carries what a
+    /// single assignment's does (its fate facts are keyed by the place's
+    /// span, which no other node of the write has), and the mutations the
+    /// checker recorded at the statement ride on the first.
+    fn tuple_assign(&mut self, target: &AExpr, value: &AExpr, span: Span) -> Vec<Stmt> {
+        let mut v = self.expr(value);
+        // [fate-move-mode] A right side the assignment takes ownership of.
+        if self.ctx.mode(self.key(span)) {
+            self.consume_bound(&mut v);
+        }
+        // An element converted to its place's type (an `Int` into an `Int?`
+        // place) makes the written-out tuple that type too.
+        retype_tuple(&mut v);
+        // [proj-field] A borrowing place's element is lent to it, not moved
+        // into the tuple (the checker moved nothing): the temporary holds the
+        // borrow, typed as the place is.
+        let leaves = ast::assign_leaves(target);
+        for (path, leaf) in &leaves {
+            let place_ty = self.ty_of(leaf.span());
+            if path.is_empty() || !crate::check::holds_top_borrow(&place_ty) {
+                continue;
+            }
+            lend_slot(&mut v, path, &place_ty);
+        }
+        let tmp = self.fresh("__assigned");
+        let ty = v.ty.clone();
+        let id = self.id();
+        let mut out = vec![Stmt::Let { id, local: tmp.clone(), ty: ty.clone(), value: v }];
+        let mut first = true;
+        for (path, leaf) in leaves {
+            let mut ety = ty.clone();
+            for &i in &path {
+                ety = match ety.strip_quals() {
+                    Ty::Tuple(es) => es.get(i).cloned().unwrap_or(Ty::Unknown),
+                    _ => Ty::Unknown,
+                };
+            }
+            let at = leaf.span();
+            let read = Expr { ty: ety.clone(), span: at, kind: ExprKind::Read { place: Place { root: tmp.clone(), steps: path.iter().map(|&i| Step::Tuple(i)).collect() }, consume: true, moved: false } };
+            // [var-drop-assign] [ir-coerce] The element into its place's
+            // representation: a plain value into `Mut` storage, a value into
+            // a union or an optional place, as the checker recorded at the
+            // place.
+            let read = match self.ctx.checked.converts.get(&self.key(at)) {
+                Some(c) if !c.steps.is_empty() => super::erased::apply_convert(c, read, at),
+                _ => read,
+            };
+            // `_` writes nothing: the element is bound as a `let (_, b)`'s is.
+            if let AExpr::Placeholder { .. } = leaf {
+                let local = self.fresh("__unused");
+                let id = self.id();
+                out.push(Stmt::Let { id, local, ty: ety, value: read });
+                continue;
+            }
+            if std::mem::take(&mut first) {
+                self.note_uses(span, at, true);
+                if let Some(events) = self.ctx.checked.fate_mutations.get(&self.key(span)) {
+                    self.fate.assign_mutations.insert(at, events.clone());
+                }
+            }
+            let mut root = leaf;
+            while let AExpr::Field { base, .. } | AExpr::TupleIndex { base, .. } | AExpr::Index { base, .. } = root {
+                root = &**base;
+            }
+            if let (AExpr::Ident(r), false) = (root, matches!(leaf, AExpr::Ident(_))) {
+                self.fate.assign_targets.insert(at, r.span);
+            }
+            if let AExpr::Ident(id) = leaf {
+                self.fate.assign_spans.insert(at, span);
+                match self.ctx.bind_links(self.file_idx, id.span) {
+                    Some((true, links)) if !links.is_empty() => {
+                        self.fate.assign_bound.insert(at, (id.name.clone(), links));
+                    }
+                    Some((false, links)) if !links.is_empty() => {
+                        self.fate.assigns.insert(at, links);
+                    }
+                    _ => {}
+                }
+            }
+            match self.assign_place_of(leaf) {
+                Some(place) => out.push(Stmt::Assign { place, value: read }),
+                None => {
+                    self.error(at, messages::op_assign_lower_non_place());
+                    out.push(Stmt::Expr(unsupported(Ty::Unknown, at, "assign to non-place")));
+                }
+            }
+        }
+        out
     }
 
     fn expr_stmt(&mut self, e: &AExpr) -> Vec<Stmt> {
@@ -727,8 +821,11 @@ impl<'a, 'p> Lower<'a, 'p> {
         impl salvo_syntax::visit::Visitor for Written {
             fn visit_stmt(&mut self, s: &AStmt) {
                 if let AStmt::Assign { target, .. } = s {
-                    if let AExpr::Ident(id) = target {
-                        self.0.push(id.name.clone());
+                    // [assign-tuple] Each variable a tuple of places writes.
+                    for (_, leaf) in salvo_syntax::ast::assign_leaves(target) {
+                        if let AExpr::Ident(id) = leaf {
+                            self.0.push(id.name.clone());
+                        }
                     }
                 }
             }
@@ -887,4 +984,30 @@ impl<'a, 'p> Lower<'a, 'p> {
 /// even in tail position, since they produce no value of their own.
 fn is_statement_expr(e: &AExpr) -> bool {
     matches!(e, AExpr::While { .. } | AExpr::For { .. }) && false
+}
+
+/// [assign-tuple] Types the element of the lowered tuple `v` that `path`
+/// reaches (and the tuples along it) as `ty`, the borrowing place's type,
+/// where the right side is written out.
+fn lend_slot(v: &mut Expr, path: &[usize], ty: &Ty) {
+    let Some((&i, rest)) = path.split_first() else { return };
+    let ExprKind::Tuple(es) = &mut v.kind else { return };
+    let Some(e) = es.get_mut(i) else { return };
+    lend_slot(e, rest, ty);
+    let elem_ty = if rest.is_empty() { ty.clone() } else { e.ty.clone() };
+    if let Ty::Tuple(ts) = &mut v.ty {
+        if let Some(t) = ts.get_mut(i) {
+            *t = elem_ty;
+        }
+    }
+}
+
+/// [assign-tuple] A written-out tuple typed by its elements as lowered, so a
+/// conversion of an element to its place's type is the temporary's type.
+fn retype_tuple(v: &mut Expr) {
+    let ExprKind::Tuple(es) = &mut v.kind else { return };
+    for e in es.iter_mut() {
+        retype_tuple(e);
+    }
+    v.ty = Ty::Tuple(es.iter().map(|e| e.ty.clone()).collect());
 }

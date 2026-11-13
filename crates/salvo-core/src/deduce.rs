@@ -986,9 +986,23 @@ impl<'p> Walk<'_, 'p> {
                 // stores the value for the handler's lifetime: that is a
                 // move, where an ordinary local would only link
                 // [fate-link].
-                let into_state = bare_ident(target)
-                    .is_some_and(|name| self.state_names.contains(name));
-                if into_state {
+                // [assign-tuple] Any place of a tuple of them.
+                let into_state = salvo_syntax::ast::assign_leaves(target)
+                    .into_iter()
+                    .any(|(_, leaf)| bare_ident(leaf).is_some_and(|name| self.state_names.contains(name)));
+                // [assign-tuple] A written-out right side of a tuple of
+                // places: each element as a tuple's, but a borrowing place's
+                // is lent (the checker typed each place where it is written).
+                let borrows = |leaf: &Expr| self.expr_ty.get(&self.key(leaf.span())).is_some_and(crate::check::holds_top_borrow);
+                if let (Expr::Tuple { .. }, Expr::Tuple { .. }) = (target, value) {
+                    let leaves = salvo_syntax::ast::assign_leaves(target);
+                    let lent: Vec<Span> = leaves
+                        .iter()
+                        .filter(|(path, leaf)| !path.is_empty() && borrows(leaf))
+                        .filter_map(|(path, _)| salvo_syntax::ast::tuple_elem(value, path).map(Expr::span))
+                        .collect();
+                    self.tuple_value(value, &lent);
+                } else if into_state {
                     self.moving_expr(value);
                 } else if bare_ident(value).is_none() {
                     self.expr(value);
@@ -1035,6 +1049,26 @@ impl<'p> Walk<'_, 'p> {
             }
         }
         root(e).is_some_and(|r| sources.iter().any(|s| s == r))
+    }
+
+    /// [assign-tuple] A tuple assignment's written-out right side: its
+    /// elements move into the tuple, but those in `lent`, which a borrowing
+    /// place takes.
+    fn tuple_value(&mut self, value: &Expr, lent: &[Span]) {
+        match value {
+            Expr::Tuple { elems, .. } => {
+                for el in elems {
+                    if lent.contains(&el.span()) {
+                        self.expr(el);
+                    } else if let Expr::Tuple { .. } = el {
+                        self.tuple_value(el, lent);
+                    } else {
+                        self.moving_expr(el);
+                    }
+                }
+            }
+            other => self.expr(other),
+        }
     }
 
     /// An expression whose value flows somewhere the caller keeps:

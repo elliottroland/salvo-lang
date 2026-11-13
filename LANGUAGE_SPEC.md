@@ -182,6 +182,69 @@ Conventions:
   * A **tuple element** is refused by its own rule instead
     ([expr-tuple-index]: `Mut` cannot apply to a tuple, so its elements are
     read-only), so one mistake stays one diagnostic.
+* [assign-tuple] **A tuple of places is an assignment target** (user
+  decisions 2026-11-12): `(a, b) = (b, a)`, `(p.str, p.pos) = (s, 0 as!
+  Idx(s))`, `(p.a, xs[i]) = f()`. The right side is any expression of a tuple
+  type of the target's shape; the target nests tuples and takes `_` slots as
+  a destructuring `let` does ([var-let-destructure]), and a shape mismatch is
+  `assign-tuple:arity`. Compound forms are not part of it
+  (`assign-tuple:compound`, a parse error).
+  * **One step**: the right side is evaluated completely first, then every
+    place is written. Types, qualifier claims and ownership are checked
+    against the state after all the writes together: a field another
+    field's claim is about may be written beside that field
+    ([qual-depend-field]), whose claim is then checked against the
+    sibling's *new* value (the right side's element, by its identity; an
+    element with none, a call's result, meets no claim). A claim about a
+    field the assignment does not write keeps the single-write rule
+    (`qual-depend-field:assign-depended`). Every place's old value is gone
+    before any new one is in, so a claim about an old value falls from the
+    values written too: after `(xs, i) = (ys, 0 as! Idx(xs))`, `i` is an
+    `Int` (`check_tuple_assign`).
+  * **Per place, a single assignment's rules**: [op-assign] (a non-place
+    element), [fn-param-const], [struct-mut], [expr-tuple-index],
+    [var-drop-assign] (a variable may drop qualifiers; `IntoMut` per
+    element), [proj-local], [ir-narrow] (a narrowed local is written as
+    `o = v` writes it), [effect-state-store] (a state field's value is
+    moved into the state: a written-out element by the tuple, any other
+    right side as a whole). Each value is moved into its place; a
+    borrowing place's element is lent to it, not moved into the tuple
+    (`assign_borrow_slots`).
+  * **Representation** [ir-coerce]: an element the right side writes out
+    is converted to its place's type where it is checked, as any value
+    against an expected type; one it does not (a call's result, a tuple
+    local) is converted where the place takes it, recorded at the place's
+    span (`coerce_repr`), so `(o, u) = pair()` into an `Int?` and an `Int |
+    Str` place wraps each element.
+  * **Overlap**: a place written twice, or a place and a place inside it
+    (`(p, p.a)`), is refused (`assign-tuple:overlap`). Two subscripts of one
+    base are the same element where both indices are the same name or the
+    same integer literal (refused), different where both are different
+    integer literals, and *possibly* the same otherwise (`(xs[i], xs[j])`):
+    accepted, written left to right, so an element named twice keeps the
+    later value. Two different fields, or tuple positions, are disjoint. A
+    subscript reading a place the same assignment writes, or a part of one
+    (`(xs[i], i) = …`, `(xs[c.at], c) = …`), is refused
+    (`assign-tuple:index-written`; each whole place chain the index reads
+    is compared with every written place by the overlap rule, so
+    `(c.items[c.at], c.count)` is accepted), and so "the same name" is a
+    sound test of the same index.
+  * **The short form** `p.(a, b)` is parser sugar for `(p.a, p.b)`
+    ([syntax-lowered]: kept as written as `Sugar::Fields`, lowered by
+    `desugar::lower_module`, printed as written; the lowered tuple starts at
+    the base and each field read spans its name, which is how a printing
+    tells the two apart). Its base is written once per field, so it must be
+    a place whose subscripts are names or literals
+    (`assign-tuple:short-base`); it names two or more fields
+    (`assign-tuple:short-one`), not paths (`p.(a.x, b)`,
+    `assign-tuple:short-path`); and it stands only on the left of `=`, or
+    inside a tuple there (`assign-tuple:short-not-target`). A statement
+    writing a refused short form is read as nothing, so the refusal is its
+    only diagnostic. Before 2026-11-12 `x.(` was a parse error.
+  * **IR**: a temporary for the right side (`__assigned`), typed by its
+    lowered elements, then one `Assign` per place reading its element, in
+    order; a `_` slot binds the element to an unused local, as `let (_, b)`
+    does. No backend has a destructuring assignment to spell.
 * [op-inc-dec] `i++`, `++i`, `i--`, `--i`: a step of one on an `Int` place, in
   either fixity (user request 2026-09-11 added all but `i++`). The operand
   must be a place; all four forms do the same thing to it — which is why the
@@ -2434,6 +2497,24 @@ Conventions:
     it so (`Pair<Mut List<Int>>`, or an unknown `C` in generic code), a read
     trusts no claim about it (`mutable_claim_siblings`). A claim naming no
     other field is refused at the declaration too.
+  * **Writing the pair together** [assign-tuple] (user decision 2026-11-12):
+    a tuple assignment that writes the sibling beside the claimed field is
+    accepted, the claim checked against the sibling's new value; a sibling
+    written below the path (`(h.inner.text, h.at)` under `Idx(inner.text)`)
+    has no new value the claim could be about, so the claim is demanded as
+    a template nothing meets.
+  * **A field write ends the locals' claims about it** (2026-11-12, found
+    building [assign-tuple]): an assignment or a step of a field place
+    strips every local's claim about that place or a place below it
+    (`strip_place_claims`), as a reassignment of a variable strips the
+    claims about it. A claim about a place the write is inside (`Idx(xs)`
+    under `a.hp = …` through a handle into `xs`) is left to the mutation
+    rules, which already judge it ([fate-poison], [qual-preserve]): an
+    element's field write keeps `Idx(xs)`. Before, a local `i = 0 as! Idx(two.s)` kept its claim
+    across `two.s = other` (a field no sibling claims, so the write is
+    allowed), and `char_at(two.s, i)` chose the total overload: probed at
+    the parent commit, the Rust program failed std's assertion at run time
+    on an empty `other`. It is now `Char?`.
 * [qual-const] A qualifier's value slot may be filled with a **constant**
   — the third slot kind, after fn identities [cmp-carry] and places
   [qual-depend] (user decisions 2026-09-23; the refinement-types sequence,

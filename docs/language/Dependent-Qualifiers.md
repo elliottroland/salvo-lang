@@ -312,9 +312,38 @@ to be an index of `xs`, a spread supplies the sibling when it is not
 written, and a literal that replaces `items` while taking `at` from the
 spread is refused. Because the claim is stored in the field's declared type, nothing
 can take it away again the way a mutation strips a local's claim. So the
-field the claim is about cannot be assigned on its own (build a new value
-with both fields instead), and it cannot be mutable in place: a `Mut` or
-`canbe Mut` sibling is refused at the declaration. Assigning the claimed
+field the claim is about cannot be assigned on its own, and it cannot be
+mutable in place: a `Mut` or `canbe Mut` sibling is refused at the
+declaration. Write it together with the field that claims it instead, in
+one assignment of a tuple of places
+([Assigning several places at once](Data-and-Types.md#assigning-several-places-at-once)),
+or build a new value with both fields:
+
+```salvo
+struct Parsing canbe Mut {
+    str: proj Str
+    pos: Idx(str) Int
+}
+
+fn main() -> None {
+    let first = "first"
+    let second = "second"
+    let parsing = Mut Parsing { str: first, pos: 0 as! Idx(first) }
+    let old = parsing.pos                             // an index of `first`
+    (parsing.str, parsing.pos) = (second, 0 as! Idx(second))
+    parsing.(str, pos) = (first, 2 as! Idx(first))    // the same, short
+}
+```
+
+The claim of a field written in the same assignment is about the
+sibling's *new* value, so the new `pos` must be an index of the new
+string. An index of the old string is refused (`(parsing.str,
+parsing.pos) = (second, old)`), and so is one from a call that returns a
+`(Str, Int)`: its string has no identity for the claim to be about. A
+claim about a field the assignment does not write keeps the rule above. A
+local's claim about a field ends when the field is written, by an
+assignment of one place or of several: `old` is a plain `Int` after the
+first assignment. Assigning the claimed
 field itself needs a value with the claim about this value's sibling, so
 `cursor.at++` is refused: a step of one cannot keep an index claim. On a
 local, `at++` is allowed and leaves the claim behind, as `at = at + 1`

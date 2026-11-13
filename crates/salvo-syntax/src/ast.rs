@@ -2049,7 +2049,9 @@ pub enum Stmt {
         value: Expr,
         span: Span,
     },
-    /// `target = expr` (assignment to a variable or field)
+    /// `target = expr` (assignment to a variable or field). [assign-tuple] A
+    /// tuple of places is a target too, `(a, b) = (b, a)`: see
+    /// [`assign_leaves`].
     Assign {
         target: Expr,
         value: Expr,
@@ -2134,6 +2136,38 @@ impl Stmt {
             Stmt::Comp(c) => c.span(),
         }
     }
+}
+
+/// [assign-tuple] The places an assignment's target writes, each with the
+/// path of tuple indices that reaches its value in the right side: the target
+/// itself (path `[]`) unless it is a tuple, whose elements are flattened, a
+/// nested tuple in turn. A `_` element is a leaf too, which writes nothing.
+pub fn assign_leaves(target: &Expr) -> Vec<(Vec<usize>, &Expr)> {
+    fn go<'e>(e: &'e Expr, path: &mut Vec<usize>, out: &mut Vec<(Vec<usize>, &'e Expr)>) {
+        match e {
+            Expr::Tuple { elems, .. } => {
+                for (i, x) in elems.iter().enumerate() {
+                    path.push(i);
+                    go(x, path, out);
+                    path.pop();
+                }
+            }
+            other => out.push((path.clone(), other)),
+        }
+    }
+    let mut out = Vec::new();
+    go(target, &mut Vec::new(), &mut out);
+    out
+}
+
+/// [assign-tuple] The element of `value` that `path` (an [`assign_leaves`]
+/// path) reaches, when every tuple along it is written out: `None` where a
+/// step meets anything else (a call, a tuple local).
+pub fn tuple_elem<'e>(value: &'e Expr, path: &[usize]) -> Option<&'e Expr> {
+    path.iter().try_fold(value, |at, &i| match at {
+        Expr::Tuple { elems, .. } => elems.get(i),
+        _ => None,
+    })
 }
 
 /// Destructuring patterns for `let`.
@@ -2696,18 +2730,23 @@ pub enum Sugar {
     /// `reply` after `base`, a call it is the last argument of, or a mint
     /// whose last capture it is (a chain, `a() replyto b() replyto c()`).
     TrailingReply { base: Expr, reply: Expr, span: Span },
+    /// [assign-tuple] `p.(a, b)`, the short form of a tuple of places: `(p.a,
+    /// p.b)`, each field of the place `base`. Only an assignment's left side
+    /// (or an element of a tuple there) may be one, which the parser checks;
+    /// `span` runs from the base to the `)`.
+    Fields { base: Expr, fields: Vec<Ident>, span: Span },
 }
 
 impl Sugar {
     pub fn span(&self) -> Span {
         match self {
-            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } => *span,
+            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } => *span,
         }
     }
 
     fn span_mut(&mut self) -> &mut Span {
         match self {
-            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } => span,
+            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } => span,
         }
     }
 }

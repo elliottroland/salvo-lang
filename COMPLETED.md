@@ -153,6 +153,111 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-12 — Several places assigned at once from a tuple ([assign-tuple] [qual-depend-field])
+
+**User decisions 2026-11-12.** (1) The long form: a tuple of places is an
+assignment target, `(parsing.str, parsing.pos) = (str, pos)`, `(a, b) = (b,
+a)`, `(p.a, xs[i]) = f()`, any expression of tuple type on the right, nested
+tuples and `_` slots as a destructuring `let` takes them. The right side is
+evaluated fully first, then every place is written as one step: types,
+claims and ownership are checked against the state after all the writes, so
+`(c.str, c.pos) = (s, 0 as! Idx(s))` is accepted where `c.str = s` alone is
+refused, a written field's claim about a sibling is checked against the
+sibling's new value, and a claim about a field not written keeps the old
+rule. Refused: a place twice, overlapping places, certain subscript
+overlaps, a non-place, an arity mismatch, a compound form. Per place the
+single assignment's rules; each value moved into its place; a swap of
+non-Copy values works. (2) The short form `p.(a, b) = …` is parser sugar
+for `(p.a, p.b) = …`, field names only, kept as written and lowered by
+`desugar::lower_module`, printed as written. The IR: temporaries for the
+right side, then sequential writes.
+
+- **Resumed from an interrupted run.** Its uncommitted edits were kept
+  almost whole: the AST (`assign_leaves`, `Sugar::Fields`), the parser
+  (`parse_field_tuple`, the per-statement placement check in `parse_stmt`,
+  `short_base_ok`), the messages, the desugaring, the printer
+  (`field_tuple_origin`), the visitors, the checker (`check_tuple_assign`,
+  `assign_place_target` pulled out of the single assignment,
+  `places_overlap`, `TupleWrites` for the claim pairs, `strip_place_claims`),
+  deductions (`tuple_value`), `lends.rs`, and the IR's `tuple_assign`.
+  Changed: four doc comments the run had split from their items (one
+  displaced the `[expr-replyto-flat]` comment in `desugar.rs`); the
+  temporary's type, which kept the checker's tuple type when an element
+  was converted (`(o, k) = (7, 8)` into an `Int?` was `let __assigned:
+  (i32, i32) = (Some(7), 8)`, rustc E0308), now typed by its lowered
+  elements (`retype_tuple`); a statement writing a refused short form
+  (`p.(a)`, `g().(a, b)`, `p.(a.x, b)`) is read as nothing, as the run
+  already did for a compound one, so its refusal is its only diagnostic.
+  Nothing was dropped.
+- **Found in review (gpu-reviewer, two rounds), fixed**: an element of a
+  right side that is not written out (a call's result, a tuple local) was
+  not converted into a union or optional place (`(o, u) = pair()`: rustc
+  E0308, kotlinc refused), now recorded at the place (`coerce_repr`) and
+  applied by the IR; a handler state field written from such a right side
+  neither moved it nor checked a reply's escape (`(count, last) = t` left
+  `t` usable), now moved once; `index-written` compared roots, refusing
+  `(c.items[c.at], c.count)`, now each whole place chain an index reads
+  against the written places; a place refused as an overlap no longer also
+  reports `index-written`; the four copies of "the element at a path" are
+  `salvo_syntax::ast::tuple_elem`; deductions lend a borrowing place's
+  element even when a state field is written beside it.
+- **Found building it: a field write did not end the locals' claims about
+  the field.** A local `i = 0 as! Idx(two.s)` kept its claim across `two.s
+  = other`, so `char_at(two.s, i)` picked the total overload; probed at the
+  parent commit (a worktree build), the Rust program failed std's
+  assertion at run time. Now a field write, of one place or several, or a
+  step, strips the claims about that place or a place below it
+  (`strip_place_claims`, `claim_written`); claims about a place the write
+  is inside stay with the mutation rules. The first version also stripped
+  those, and the suite caught it: `Idx(xs)` fell at `a.hp = …` through a
+  handle into `xs`, failing three regression programs and a Rust emit case.
+- **Overlap rule as built**: two places of one root overlap where one's
+  steps are a prefix of the other's; different field names or tuple
+  positions are disjoint; two subscripts are the same element where both
+  indices are the same name or integer literal (refused), different where
+  both are different literals, and possibly the same otherwise (accepted,
+  written left to right, the later value kept). A subscript may not read a
+  place the assignment writes, which makes "the same name" sound. These,
+  the short form's base rule, one-field refusal and the read-as-nothing
+  statement are agent's calls listed in ROADMAP §0bl for the user.
+- **The demo probe** (copies in `tmp/demo_probe1/` and `tmp/demo_probe2/`;
+  `demo/demo.sv` untouched): `parsing.(str, pos) = (str, pos)` after
+  `pos++` in `next_str` is refused, `var-no-widen:assign-mismatch` at the
+  second `pos` ("cannot assign `Int` to `Idx(str) Int`"), since the step
+  left `pos` an `Int`; inside `if pos is Idx(str) { … }` it checks, and the
+  file reports only what the original reports (the two
+  `op-no-none:optional-operand` errors in `eq_not_none` and the `todo!()`
+  warning).
+- **Found: a `proj` field of a parameter written from a borrowed parameter
+  fails rustc** (lifetimes; single and tuple assignments alike, Kotlin
+  runs it). Open, ROADMAP §0bl with the repro; the run data and the
+  Dependent-Qualifiers.md example write the pair in `main`.
+- **Tests**: check data `places/tuple_assign.sv` (the accepted forms,
+  swaps, nested and `_`, drops, possibly-overlapping subscripts, a field
+  read in a subscript, every refusal by id, a state field moved from a
+  tuple local, and the parse refusals), `dependent/sibling_fields.sv` (the
+  pair in both orders and the short form, an old or another value's index,
+  a call's tuple, a sibling left out, a path sibling), `flow/tuple_assign.sv`
+  (`type?` after the writes: a new value, a narrowed local, a swap moving a
+  claim, a claim about an old value, a field pair, a field write ending a
+  local's claim); run data `operators/tuple_assignment.sv` on both backends
+  (swaps of `Int`s and `Str`s, a claimed pair in both forms, a call's
+  tuple, a subscript, `_`, a narrowed local read after the branch, a field
+  swap of strings, handler state, an `iter fn`'s state, conversion into
+  `Int?` and `Int | Str` places for variables and fields, one element named
+  twice); the print fixture `canonical/tuple_assign` and `sugar.sv`; the
+  parser corpus `structs.sv` (snapshot extended); one LSP test (a field
+  renamed from and into the short form).
+- **Docs**: [assign-tuple] new; [qual-depend-field] gains two sub-bullets;
+  `Data-and-Types.md`'s "Assigning several places at once",
+  `Dependent-Qualifiers.md`'s sibling-field section, `The-IR.md`'s `assign`
+  row.
+- **Checked**: `cargo build` warning-free; 767 tests under `cargo nextest
+  run --no-fail-fast`, all green on the second run (the first had three
+  failures, the claim stripping above, and the stale wiki): 2m46 wall
+  (nextest's 148s, after a `salvo-syntax` change that relinks every
+  binary; `run_data` 66s, the std test runs 33–64s, a platform test 52s).
+
 ### 2026-11-12 — A `do` loop runs its body before its condition ([loop-do] [ir-loop] [kt-do-while] [rs-do-while])
 
 User decisions 2026-11-12. (1) A keyword `do` and a loop in two forms,
@@ -44407,6 +44512,22 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A tuple's checked type is not its lowered elements' type** (2026-11-12,
+  [assign-tuple]): an element checked against an `Int?` slot records a
+  `WrapOption` at its own span, but the tuple's checked type stays `(Int,
+  Int)`, so an IR temporary typed from the checker's type disagreed with
+  its value (rustc E0308). Type such a temporary from the lowered
+  elements; and an element nobody writes out (a call's tuple) has no span
+  of its own to carry a conversion, so record it at the place that takes
+  it.
+
+- **A claim about a container is not about each write inside it**
+  (2026-11-12, [qual-depend-field]): stripping every claim whose path
+  shares a prefix with a written place also stripped `Idx(xs)` at a write
+  of an element's field through a handle. Strip only the written place and
+  what is below it; what a write inside a container does to the
+  container's claims is the mutation rules' call ([qual-preserve]).
 
 - **A lookahead that scans tokens for a `,` meets type arguments**
   (2026-11-12, [expr-block] [col-no-literal]): counting `()`, `[]` and `{}`

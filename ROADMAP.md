@@ -564,6 +564,45 @@ Found building [qual-depend-field] (COMPLETED.md).
   the struct-field form is refused (`qual-depend-field:not-a-sibling`), the
   signature form should be too.
 
+### 0bl — What tuple assignment left (2026-11-12)
+
+Built 2026-11-12 ([assign-tuple]; COMPLETED.md's entry of that day).
+
+- **DECISION: the agent's calls inside tuple assignment, to confirm**: (1)
+  subscripts that may name one element (`(xs[i], xs[j])`) are accepted and
+  written left to right, the later value winning where they meet; only the
+  same name or the same literal twice is refused; (2) a subscript may not
+  read a place the same assignment writes, or a part of one (`(xs[i], i)`,
+  `(xs[c.at], c)`, `assign-tuple:index-written`), while another field of
+  a written value is fine (`(c.items[c.at], c.count)`), which is what
+  makes "the same name" a sound test; (3) the short form's base must be a place whose subscripts
+  are names or literals, since it is written once per field
+  (`assign-tuple:short-base`), and a short form of one field (`p.(a)`) is
+  refused rather than read as `p.a`; (4) a statement writing a refused
+  short form is read as nothing, as a refused compound one is; (5) a field
+  write (of one place or several, or a step) now ends every local's claim
+  about the field, a soundness fix found on the way ([qual-depend-field]).
+- **Open defect: a `proj` field of a parameter written from a borrowed
+  parameter fails rustc** (single assignments and tuple ones alike, found
+  2026-11-12 writing the run data): the parameter `h: Mut H<'_>` and `s:
+  &String` get unrelated lifetimes, so `h.s = s` is "lifetime may not live
+  long enough". Kotlin runs it. The run data writes the claimed pair in
+  `main` for that reason. Repro:
+  ```salvo
+  struct H canbe Mut {
+      s: proj Str
+      n: Int
+  }
+
+  fn set(h: Mut H, s: Str) [] -> None => h: Mut, s {
+      h.s = s
+  }
+  ```
+- **The checker's message for a place's mismatch is a variable's**: a
+  field element whose value does not fit reports `var-no-widen:assign-
+  mismatch`, "a variable's type can never widen", as a single field
+  assignment always has.
+
 ### 0bk — What `do` loops left (2026-11-12)
 
 Built 2026-11-12 ([loop-do], [kt-do-while], [rs-do-while]; COMPLETED.md's

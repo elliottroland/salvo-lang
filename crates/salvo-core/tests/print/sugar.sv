@@ -196,3 +196,11 @@ comptime fn describe<T is Struct>(t: T) -> Str {
     }
     return show@[site](out)
 }
+
+fn tuple_places(p: Mut Point, c: Mut Cursor, xs: Int[]) -> None {
+    (p.x, p.y) = (p.y, p.x)
+    p.(x, y) = (1, 2)
+    (c.(str, pos), xs[0]) = (("", 0), 1)
+    xs[0].(a, b) = f()
+    ((p.x, _), c.pos) = ((1, 2), 3)
+}

@@ -2220,7 +2220,7 @@ fn check_std_deductions_total(program: &Program, out: &mut Checked) {
 /// [proj-local] Whether a type is itself a borrow at its top level: a `proj`
 /// or `ref` value, or a union with such an arm (`proj Str?`). A Copy scalar's
 /// `proj` erases, so it never is.
-fn holds_top_borrow(t: &Ty) -> bool {
+pub(crate) fn holds_top_borrow(t: &Ty) -> bool {
     let top = |t: &Ty| t.quals().iter().any(|q| crate::types::is_proj_name(&q.name));
     match t.strip_quals() {
         Ty::Union(arms) => top(t) || arms.iter().any(top),
@@ -3569,6 +3569,11 @@ struct Checker<'p, 'r> {
     /// right side, so `check_pipe` can refuse a right side that ignores the
     /// piped value. Reset around each pipe right side.
     placeholder_read: bool,
+    /// [assign-tuple] The elements of a tuple assignment's written-out right
+    /// side that a borrowing place takes (a `proj` field or local): they are
+    /// lent to the place, as a struct literal's `proj` field's value is, so
+    /// the tuple holding them on the way does not move them.
+    assign_borrow_slots: HashSet<Span>,
     /// [actor-spawn-effect] Whether the current fn (or the handler whose
     /// member it is) declared the `spawn` capability — the gate a `spawn`
     /// expression checks.
@@ -4119,6 +4124,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             can_use: false,
             placeholder_ty: None,
             placeholder_read: false,
+            assign_borrow_slots: HashSet::new(),
             can_spawn: false,
             loop_stack: Vec::new(),
             own_mut_paths: Vec::new(),
@@ -22820,7 +22826,12 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// field type, so nothing could strip it, and the new value would not be
     /// what it describes. Rebuilding the value — a literal or a spread that
     /// gives both fields — is checked like any literal.
-    fn check_depended_field_assign(&mut self, target: &Expr) {
+    ///
+    /// [assign-tuple] `also` lists the fields a tuple assignment writes
+    /// beside this one (the base, the field, and the field's new value): a
+    /// claiming field among them is written with the sibling, and its claim
+    /// is checked against the sibling's new value instead.
+    fn check_depended_field_assign(&mut self, target: &Expr, also: &[(Place, String, Option<(String, Identity)>)]) {
         // Each struct the write passes through, with the path written below
         // it: `h.inner.xs = …` writes `xs` of `h.inner` and `inner.xs` of `h`.
         let mut written: Vec<String> = Vec::new();
@@ -22831,7 +22842,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             let Some(base_ty) = self.out.ty_of(self.file_idx, base.span()).cloned() else { break };
             if let Ty::Named { name, .. } = base_ty.strip_quals() {
                 if let Some(decl) = self.symbols.structs.get(name.as_str()).copied() {
-                    for other in decl.fields.iter().filter(|f| f.name.name != written[0]) {
+                    let base_place = Place::of_expr(base);
+                    let rewritten = |name: &str| base_place.as_ref().is_some_and(|bp| also.iter().any(|(wb, wf, _)| wb == bp && wf == name));
+                    for other in decl.fields.iter().filter(|f| f.name.name != written[0] && !rewritten(&f.name.name)) {
                         let Some(ty) = self.declared_field_ty(&base_ty, &other.name.name) else { continue };
                         let mut claimed = Vec::new();
                         value_ref_paths(&ty, &mut claimed);
@@ -23777,8 +23790,11 @@ fn collect_assigned(block: &Block, out: &mut HashSet<String>) {
     for stmt in &block.stmts {
         match stmt {
             Stmt::Assign { target, .. } => {
-                if let Expr::Ident(id) = target {
-                    out.insert(id.name.clone());
+                // [assign-tuple] Each variable a tuple of places writes.
+                for (_, leaf) in ast::assign_leaves(target) {
+                    if let Expr::Ident(id) = leaf {
+                        out.insert(id.name.clone());
+                    }
                 }
             }
             Stmt::Expr(e) | Stmt::Let { value: e, .. } => collect_assigned_expr(e, out),
@@ -24829,6 +24845,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 value,
                 span,
             } => {
+                if let Expr::Tuple { .. } = target {
+                    self.check_tuple_assign(target, value, *span);
+                    return Ty::none();
+                }
                 let target_ty = match target {
                     Expr::Ident(id) => match self.lookup(&id.name) {
                         Some(var) => var.declared.clone(),
@@ -24840,81 +24860,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             Ty::Unknown
                         }
                     },
-                    other => {
-                        // [op-assign] A target has to be a **place** — a
-                        // variable, a field path, a subscript. Assigning to
-                        // anything else used to be accepted here and then
-                        // rejected by the target compiler (rustc's E0070 for
-                        // `f(x) = 1`), a [backend-never-wrong] violation found
-                        // 2026-09-22 while adding `+=`, which inherits every
-                        // rule of the assignment it desugars to.
-                        let place_ok = is_assignable_place(other);
-                        if !place_ok {
-                            self.error(other.span(), messages::op_assign_not_a_place());
-                        }
-                        // [flow-place-invalidate] A narrowed place is
-                        // assigned at its declared type, as a narrowed local
-                        // is: the assignment ends the narrowing, it does not
-                        // write through it.
-                        let declared = Place::of_expr(other).and_then(|p| self.place_narrow_entry(&p)).map(|e| e.declared.clone());
-                        let ty = self.check_expr(other, None);
-                        let ty = declared.unwrap_or(ty);
-                        // [qual-depend-field] A claimed field written through a
-                        // base with no identity keeps the claim as a demand
-                        // nothing meets, rather than reading as plain.
-                        let ty = self.assign_target_ty(other, ty);
-                        // A target that is not a place has been reported:
-                        // what it would mutate is nothing, so no permission
-                        // or fate check applies (one mistake, one
-                        // diagnostic) [op-assign].
-                        if !place_ok {
-                            ty
-                        } else {
-                        // [struct-mut] Only `Mut`-qualified struct values
-                        // may have fields assigned.
-                        if let Expr::Field { base, field, .. } = other {
-                            let base_ty = self
-                                .out
-                                .ty_of(self.file_idx, base.span())
-                                .cloned()
-                                .unwrap_or(Ty::Unknown);
-                            let is_struct = matches!(
-                                base_ty.strip_quals(),
-                                Ty::Named { name, .. }
-                                    if self.symbols.structs.contains_key(name.as_str())
-                            );
-                            let has_mut = base_ty.quals().iter().any(|q| q.name == "Mut");
-                            if is_struct && !has_mut {
-                                self.error(
-                                    field.span,
-                                    messages::struct_mut_immutable_field_assign(
-                                        &field.name,
-                                        &base_ty,
-                                    ),
-                                );
-                            } else if is_struct {
-                                self.check_depended_field_assign(other);
-                            }
-                        }
-                        // [expr-tuple-index] A tuple element is never
-                        // assignable: qualifiers — `Mut` among them —
-                        // cannot apply to a tuple [qual-union-arm], so no
-                        // tuple value can grant mutation permission.
-                        if let Expr::TupleIndex { index, span, .. } = other {
-                            self.error(*span, messages::expr_tuple_index_assign(&index));
-                        }
-                        // Assigning through a projection mutates the root
-                        // variable [fate-poison]; mutating a derived
-                        // variable is an error [fate-derived-readonly].
-                        // Narrowings of the overwritten storage fall
-                        // [flow-place-invalidate].
-                        // [deduce-field] An assignment **replaces** what is
-                        // there, so it is not a contents-only event: a
-                        // handle to the old value does not survive it.
-                        self.fate_mutation_through_kind(other, *span, false);
-                        ty
-                        }
-                    }
+                    other => self.assign_place_target(other, *span, None),
                 };
                 let value_ty = self.check_expr(value, Some(&target_ty));
                 // [var-drop-assign] A variable takes a value with fewer
@@ -24935,6 +24881,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [qual-depend-field] A claim the target demands must be
                 // carried as the same fact, which leniency cannot assume.
                 let claim_missing = !matches!(target, Expr::Ident(_)) && Self::ty_has_value_ref(&target_ty) && !value_ty.is_unknown() && !Self::dependent_demands_met(&target_ty, &value_ty);
+                // [qual-depend-field] A field's old value is gone, and the
+                // claims about it with it.
+                if let Some(place) = Place::of_expr(target).filter(|p| !p.is_root() && is_assignable_place(target)) {
+                    self.strip_place_claims(&place);
+                }
                 if !drops_fit && (!is_subtype(&value_ty, &target_ty) || claim_missing) {
                     self.error(
                         value.span(),
@@ -25272,12 +25223,343 @@ impl<'p, 'r> Checker<'p, 'r> {
         go(fty, decl, drop_unknown, sibling).unwrap_or_else(|| fty.clone())
     }
 
+    /// [op-assign] The type a write to the place `other` (anything but a bare
+    /// name) must fit, with the place rules checked: a place at all, `Mut`
+    /// for a field, no tuple element, no sibling another field's claim is
+    /// about. Outside a tuple assignment, the write's mutation is recorded
+    /// here, before the value is checked; a tuple assignment [assign-tuple]
+    /// records every place's once its whole right side is (`tuple`, with
+    /// the fields it writes and the new values of the siblings among them).
+    fn assign_place_target(&mut self, other: &'p Expr, span: Span, tuple: Option<&TupleWrites>) -> Ty {
+        // [op-assign] A target has to be a **place** — a
+        // variable, a field path, a subscript. Assigning to
+        // anything else used to be accepted here and then
+        // rejected by the target compiler (rustc's E0070 for
+        // `f(x) = 1`), a [backend-never-wrong] violation found
+        // 2026-09-22 while adding `+=`, which inherits every
+        // rule of the assignment it desugars to.
+        let place_ok = is_assignable_place(other);
+        if !place_ok {
+            self.error(other.span(), messages::op_assign_not_a_place());
+        }
+        // [flow-place-invalidate] A narrowed place is
+        // assigned at its declared type, as a narrowed local
+        // is: the assignment ends the narrowing, it does not
+        // write through it.
+        let declared = Place::of_expr(other).and_then(|p| self.place_narrow_entry(&p)).map(|e| e.declared.clone());
+        let ty = self.check_expr(other, None);
+        let ty = declared.unwrap_or(ty);
+        // [qual-depend-field] A claimed field written through a
+        // base with no identity keeps the claim as a demand
+        // nothing meets, rather than reading as plain.
+        let ty = self.assign_target_ty(other, ty, tuple);
+        // A target that is not a place has been reported:
+        // what it would mutate is nothing, so no permission
+        // or fate check applies (one mistake, one
+        // diagnostic) [op-assign].
+        if !place_ok {
+            return ty;
+        }
+        // [struct-mut] Only `Mut`-qualified struct values
+        // may have fields assigned.
+        if let Expr::Field { base, field, .. } = other {
+            let base_ty = self.out.ty_of(self.file_idx, base.span()).cloned().unwrap_or(Ty::Unknown);
+            let is_struct = matches!(
+                base_ty.strip_quals(),
+                Ty::Named { name, .. }
+                    if self.symbols.structs.contains_key(name.as_str())
+            );
+            let has_mut = base_ty.quals().iter().any(|q| q.name == "Mut");
+            if is_struct && !has_mut {
+                self.error(field.span, messages::struct_mut_immutable_field_assign(&field.name, &base_ty));
+            } else if is_struct {
+                self.check_depended_field_assign(other, tuple.map(|t| t.fields.as_slice()).unwrap_or(&[]));
+            }
+        }
+        // [expr-tuple-index] A tuple element is never
+        // assignable: qualifiers — `Mut` among them —
+        // cannot apply to a tuple [qual-union-arm], so no
+        // tuple value can grant mutation permission.
+        if let Expr::TupleIndex { index, span, .. } = other {
+            self.error(*span, messages::expr_tuple_index_assign(&index));
+        }
+        // Assigning through a projection mutates the root
+        // variable [fate-poison]; mutating a derived
+        // variable is an error [fate-derived-readonly].
+        // Narrowings of the overwritten storage fall
+        // [flow-place-invalidate].
+        // [deduce-field] An assignment **replaces** what is
+        // there, so it is not a contents-only event: a
+        // handle to the old value does not survive it.
+        if tuple.is_none() {
+            self.fate_mutation_through_kind(other, span, false);
+        }
+        ty
+    }
+
+    /// [qual-depend-field] After a write to the field place `place`, every
+    /// claim about it (or about a place below it) describes a value that is
+    /// gone: stripped from every local, as a reassignment
+    /// strips the claims about a variable. A claim's identity is each fate
+    /// root with its projection, so the claims about `p.s` (`Idx(p.s)`, and
+    /// an `Idx(s)` about a `s` destructured from `p`) fall, and those about
+    /// `p.t` stay. (Before 2026-11-12 a field write stripped nothing, and an
+    /// index of the old string read the new one totally.)
+    fn strip_place_claims(&mut self, place: &Place) {
+        let Some((roots, at)) = self.claim_identity(place) else { return };
+        let written: Vec<(u32, String)> = roots.into_iter().zip(at).collect();
+        let stale = |q: &Qual| claim_written(q, &written);
+        for scope in self.locals.iter_mut() {
+            for v in scope.values_mut() {
+                v.narrowed = strip_quals_where(&v.narrowed, &stale);
+                for n in v.place_narrows.iter_mut() {
+                    n.narrowed = strip_quals_where(&n.narrowed, &stale);
+                }
+            }
+        }
+    }
+
+    /// [assign-tuple] `(p, q) = v`: a tuple of places written as one step.
+    /// The right side is checked first, against the places' types; then each
+    /// place takes its element as a single assignment's place takes its
+    /// value, with what one write would refuse checked against the state
+    /// after all of them: a field another field's claim is about may be
+    /// written beside that field, whose claim is then checked against the
+    /// sibling's new value. The places may not overlap where that is
+    /// certain, and a subscript may not read what the assignment writes.
+    fn check_tuple_assign(&mut self, target: &'p Expr, value: &'p Expr, span: Span) {
+        let leaves = ast::assign_leaves(target);
+        let skip = |e: &Expr| matches!(e, Expr::Placeholder { .. });
+        // Overlapping places, and subscripts reading what is written.
+        let mut refused = vec![false; leaves.len()];
+        for i in 0..leaves.len() {
+            for j in (i + 1)..leaves.len() {
+                let (a, b) = (leaves[i].1, leaves[j].1);
+                if skip(a) || skip(b) || refused[j] {
+                    continue;
+                }
+                if places_overlap(a, b) == Overlap::Certain {
+                    self.error(b.span(), messages::assign_tuple_overlap(&place_text(a), &place_text(b)));
+                    refused[j] = true;
+                }
+            }
+        }
+        for (i, (_, leaf)) in leaves.iter().enumerate() {
+            // A place refused as an overlap reports nothing more.
+            if refused[i] {
+                continue;
+            }
+            let mut indices = Vec::new();
+            subscripts(leaf, &mut indices);
+            'index: for index in indices {
+                for read in index_place_reads(index) {
+                    for (j, (_, other)) in leaves.iter().enumerate() {
+                        if i == j || skip(other) || refused[j] || places_overlap(&read, other) == Overlap::Disjoint {
+                            continue;
+                        }
+                        self.error(index.span(), messages::assign_tuple_index_written(&place_text(leaf), &place_text(other)));
+                        continue 'index;
+                    }
+                }
+            }
+        }
+        // The fields written, and the new value of each: a claim of one
+        // written field about another is about that value.
+        let mut writes = TupleWrites::default();
+        for (path, leaf) in &leaves {
+            if let Expr::Field { base, field, .. } = leaf {
+                if let Some(bp) = Place::of_expr(base) {
+                    let new = tuple_elem(value, path).and_then(Place::of_expr).and_then(|p| Some((p.to_string(), self.claim_identity(&p)?)));
+                    writes.fields.push((bp, field.name.clone(), new));
+                }
+            }
+        }
+        let mut target_tys = Vec::new();
+        for (_, leaf) in &leaves {
+            let ty = match leaf {
+                Expr::Placeholder { .. } => Ty::Unknown,
+                Expr::Ident(id) => match self.lookup(&id.name) {
+                    Some(var) => var.declared.clone(),
+                    None => {
+                        self.error(id.span, messages::name_resolve_assign_undeclared(&id.name));
+                        Ty::Unknown
+                    }
+                },
+                other => self.assign_place_target(other, span, Some(&writes)),
+            };
+            target_tys.push(ty);
+        }
+        let expected = tuple_shape(target, &mut target_tys.clone().into_iter());
+        // The links every place's value is read through, before any write: a
+        // borrowing place's, its element's own; any other's, the element's
+        // part of the right side's, which a written-out tuple moved in.
+        let links = self.links_for_value(value, span);
+        let mut borrowed: Vec<Option<Vec<FateLink>>> = Vec::new();
+        for (k, (path, _)) in leaves.iter().enumerate() {
+            let elem = tuple_elem(value, path).filter(|_| !path.is_empty() && holds_top_borrow(&target_tys[k]));
+            borrowed.push(elem.map(|e| {
+                self.assign_borrow_slots.insert(e.span());
+                self.links_for_value(e, span)
+            }));
+        }
+        let value_ty = self.check_expr(value, Some(&expected));
+        self.assign_borrow_slots.clear();
+        // [assign-tuple] What a place expects, where it is written: a
+        // variable's declared type, for a later pass (deductions read
+        // whether the place borrows) and hover.
+        for (k, (_, leaf)) in leaves.iter().enumerate() {
+            if let Expr::Ident(id) = leaf {
+                let key = self.key(id.span);
+                self.out.expr_ty.entry(key).or_insert_with(|| target_tys[k].clone());
+            }
+        }
+        let mut value_tys = Vec::new();
+        self.split_tuple_value(target, &value_ty, value.span(), true, &mut value_tys);
+        let mut idents: Vec<(&'p Ident, Ty, Vec<FateLink>)> = Vec::new();
+        let mut state_moved: Vec<Span> = Vec::new();
+        for (k, (path, leaf)) in leaves.iter().enumerate() {
+            let (target_ty, value_ty) = (&target_tys[k], &value_tys[k]);
+            if skip(leaf) || refused[k] {
+                continue;
+            }
+            let at = tuple_elem(value, path).map(|e| e.span()).unwrap_or(value.span());
+            // [var-drop-assign] As for one assignment: a variable takes a
+            // value with fewer qualifiers than declared.
+            let ident = match leaf {
+                Expr::Ident(id) => Some(id),
+                _ => None,
+            };
+            let drops_fit = !is_subtype(value_ty, target_ty)
+                && ident.is_some_and(|id| !self.lookup(&id.name).is_some_and(|v| v.is_handler_state) && self.assign_drop_fits(value_ty, target_ty));
+            if drops_fit && Self::carries_mut(target_ty) && !Self::carries_mut(value_ty) {
+                self.record_into_mut(leaf.span(), target_ty);
+            }
+            let claim_missing = ident.is_none() && Self::ty_has_value_ref(target_ty) && !value_ty.is_unknown() && !Self::dependent_demands_met(target_ty, value_ty);
+            if !drops_fit && (!is_subtype(value_ty, target_ty) || claim_missing) {
+                self.error(at, messages::var_no_widen_assign_mismatch(value_ty, target_ty));
+                continue;
+            }
+            // [ir-coerce] An element the right side does not write out (a
+            // call's result, a tuple local) is converted to its place's
+            // representation where the place takes it, keyed by the place:
+            // one written out was converted where it was checked.
+            if tuple_elem(value, path).is_none() {
+                self.coerce_repr(leaf.span(), value_ty, value_ty, target_ty);
+            }
+            let Some(id) = ident else { continue };
+            // [proj-local] A borrow cannot hold an owned value.
+            if holds_top_borrow(target_ty) && !holds_top_borrow(value_ty) && !value_ty.is_none_ty() && !value_ty.is_unknown() && !matches!(value_ty, Ty::Never) {
+                self.error(at, messages::proj_local_owned_into_borrow(&id.name, target_ty, value_ty));
+            }
+            // [fn-param-const] A parameter is a constant binding.
+            self.reject_param_assignment(&id.name, id.span, "assign to");
+            // [effect-state-store] A state field keeps what it is given: a
+            // written-out tuple took its element already, and the field takes
+            // it from there; a value the right side does not write out (a
+            // tuple local, a call) is moved as a whole, once.
+            let is_state = self.lookup(&id.name).is_some_and(|var| var.is_handler_state);
+            if is_state {
+                let mut source = value;
+                for &i in path.iter() {
+                    match source {
+                        Expr::Tuple { elems, .. } if i < elems.len() => source = &elems[i],
+                        _ => break,
+                    }
+                }
+                self.reply_escape(source, "storing it in state");
+                if tuple_elem(value, path).is_none() && !state_moved.contains(&source.span()) {
+                    state_moved.push(source.span());
+                    self.fate_move(source, "store", source.span());
+                }
+            }
+            let own = match &borrowed[k] {
+                _ if is_state => Vec::new(),
+                Some(own) => own.clone(),
+                None => path.iter().fold(links.clone(), |l, i| Self::links_into(&l, Step::Index(*i), false)),
+            };
+            idents.push((id, value_ty.clone(), own));
+        }
+        // The writes, as one step: every place's old value is gone before
+        // any new one is in, so a claim about an old value falls from the
+        // values written too (`(xs, i) = (ys, 0 as! Idx(xs))` leaves `i`
+        // an `Int`).
+        let mut stale: Vec<(u32, String)> = Vec::new();
+        for (k, (_, leaf)) in leaves.iter().enumerate() {
+            if skip(leaf) || refused[k] {
+                continue;
+            }
+            match leaf {
+                Expr::Ident(id) => {
+                    if let Some(var) = self.lookup(&id.name) {
+                        let (vid, roots): (u32, Vec<u32>) = (var.id, var.links.iter().map(|l| l.root_id).collect());
+                        stale.push((vid, String::new()));
+                        stale.extend(roots.into_iter().map(|r| (r, String::new())));
+                        self.strip_dependent_claims(&id.name, &[]);
+                        self.erase_elem_identities(vid);
+                    }
+                }
+                other if is_assignable_place(other) => {
+                    self.fate_mutation_through_kind(other, span, false);
+                    if let Some(place) = Place::of_expr(other).filter(|p| !p.is_root()) {
+                        if let Some((roots, at)) = self.claim_identity(&place) {
+                            stale.extend(roots.into_iter().zip(at));
+                        }
+                        self.strip_place_claims(&place);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for (id, value_ty, own) in idents {
+            let value_ty = strip_quals_where(&value_ty, &|q: &Qual| claim_written(q, &stale));
+            self.record_fate_bind(id.span, &own);
+            if let Some(var) = self.lookup_mut(&id.name) {
+                var.narrowed = value_ty;
+                var.links = own;
+                var.place_narrows.clear();
+                var.widened = None;
+            }
+        }
+    }
+
+    /// [assign-tuple] The element types of `ty` a tuple target's places
+    /// take, in `assign_leaves` order, each tuple of the target needing a
+    /// tuple of its arity (`at` is where a mismatch is reported: the right
+    /// side for the whole target, the inner tuple for a nested one).
+    fn split_tuple_value(&mut self, target: &Expr, ty: &Ty, at: Span, top: bool, out: &mut Vec<Ty>) {
+        let Expr::Tuple { elems, span } = target else {
+            out.push(ty.clone());
+            return;
+        };
+        let at = if top { at } else { *span };
+        let tys: Vec<Ty> = match ty.strip_quals() {
+            Ty::Tuple(ts) if ts.len() == elems.len() => ts.clone(),
+            Ty::Unknown | Ty::Never => vec![Ty::Unknown; elems.len()],
+            other => {
+                let what = match other {
+                    Ty::Tuple(ts) => format!("`{ty}` is a tuple of {}", ts.len()),
+                    _ => format!("`{ty}` is not a tuple"),
+                };
+                self.error(at, messages::assign_tuple_arity(&elems.len(), &what));
+                vec![Ty::Unknown; elems.len()]
+            }
+        };
+        for (e, t) in elems.iter().zip(tys) {
+            self.split_tuple_value(e, &t, at, false, out);
+        }
+    }
+
     /// [qual-depend-field] The type a write to `target` must fit: for a field
     /// whose declared type holds a sibling claim, that claim rooted at the
     /// sibling of the same value — and, where the value has no identity (an
     /// element at an unknown index, a temporary), still demanded, as a
     /// template nothing satisfies. A read drops such a claim; a write must not.
-    fn assign_target_ty(&mut self, target: &Expr, ty: Ty) -> Ty {
+    ///
+    /// [assign-tuple] In a tuple assignment that writes the sibling too, the
+    /// claim is about the sibling's new value (`tuple`); a sibling written
+    /// below (`h.inner.text` under `Idx(inner.text)`) has no value the claim
+    /// could be about, so the claim is demanded as a template.
+    fn assign_target_ty(&mut self, target: &Expr, ty: Ty, tuple: Option<&TupleWrites>) -> Ty {
         let Expr::Field { base, field, .. } = target else { return ty };
         let Some(base_ty) = self.out.ty_of(self.file_idx, base.span()).cloned() else { return ty };
         let Some(declared) = self.declared_field_ty(&base_ty, &field.name) else { return ty };
@@ -25289,6 +25571,17 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.root_sibling_claims(&base_ty, &declared, false, &|sib| {
             if mutable.contains(sib) {
                 return None;
+            }
+            if let (Some(t), Some(bp)) = (tuple, place.as_ref()) {
+                for (wb, wf, new) in &t.fields {
+                    if wb == bp && wf == sib {
+                        return new.clone();
+                    }
+                }
+                let below = |wb: &Place| wb.path.len() > bp.path.len() && wb.root == bp.root && wb.path[..bp.path.len()] == bp.path[..] && wb.path[bp.path.len()] == Step::Field(sib.to_string());
+                if t.fields.iter().any(|(wb, _, _)| below(wb)) {
+                    return None;
+                }
             }
             let mut at = place.clone()?;
             at.path.push(Step::Field(sib.to_string()));
@@ -25898,9 +26191,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [linear-container] A tuple of obligations is linear itself;
                 // its components move in.
                 // Storing a value in a tuple literal moves it
-                // [deduce-consume].
+                // [deduce-consume], unless a tuple assignment's borrowing
+                // place takes it [assign-tuple].
                 for e in elems {
-                    self.fate_move(e, "store", e.span());
+                    if !self.assign_borrow_slots.contains(&e.span()) {
+                        self.fate_move(e, "store", e.span());
+                    }
                 }
                 Ty::Tuple(tys)
             }
@@ -26145,7 +26441,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // declared type, claims included, so a step that
                         // cannot keep them is refused as `= x + 1` would be.
                         let declared = Place::of_expr(other).and_then(|p| self.place_narrow_entry(&p)).map(|e| e.declared.clone()).unwrap_or_else(|| ty.clone());
-                        let declared = self.assign_target_ty(other, declared);
+                        let declared = self.assign_target_ty(other, declared, None);
                         let claims = self.step_claims(&declared);
                         if !claims.is_empty() {
                             let stepped = declared.clone().remove_quals(&claims);
@@ -26153,8 +26449,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                         // [qual-depend-field] Stepping a field another field's
                         // claim is about is a write to it.
-                        self.check_depended_field_assign(other);
+                        self.check_depended_field_assign(other, &[]);
                         self.fate_mutation_through(other, *span);
+                        // [qual-depend-field] The old value's claims fall.
+                        if let Some(place) = Place::of_expr(other).filter(|p| !p.is_root()) {
+                            self.strip_place_claims(&place);
+                        }
                     }
                 }
                 // [op-inc-dec] [ir-narrow] A step of a place that reads
@@ -36343,6 +36643,170 @@ pub(crate) fn type_mentions_generic(ty: &ast::Type, name: &str) -> bool {
         }
         _ => false,
     }
+}
+
+/// [assign-tuple] What a tuple assignment knows of the fields it writes:
+/// each field's base place, its name, and its new value's spelling and
+/// identity when the right side's element is a place that has one.
+#[derive(Default)]
+struct TupleWrites {
+    fields: Vec<(Place, String, Option<(String, Identity)>)>,
+}
+
+/// [assign-tuple] Whether two places of one assignment certainly are (or
+/// contain) the same storage, possibly do, or certainly do not.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Overlap {
+    Disjoint,
+    Possible,
+    Certain,
+}
+
+/// [assign-tuple] How two written places relate: the same root, and one's
+/// steps a prefix of the other's, overlap. Two fields of different names
+/// are disjoint; two subscripts are the same element where both are the
+/// same name or the same integer literal (the assignment cannot write the
+/// name, [`subscripts`]), different elements where both are different
+/// integer literals, and possibly either otherwise: `(xs[i], xs[j])` is
+/// accepted, its writes made in order, so the right side's later value is
+/// the one an element named twice keeps.
+fn places_overlap(a: &Expr, b: &Expr) -> Overlap {
+    #[derive(PartialEq)]
+    enum S<'e> {
+        Field(&'e str),
+        Tuple(usize),
+        Index(&'e Expr),
+    }
+    fn steps<'e>(e: &'e Expr, out: &mut Vec<S<'e>>) -> Option<&'e str> {
+        match e {
+            Expr::Ident(id) => Some(&id.name),
+            Expr::Field { base, field, .. } => {
+                let r = steps(base, out);
+                out.push(S::Field(&field.name));
+                r
+            }
+            Expr::TupleIndex { base, index, .. } => {
+                let r = steps(base, out);
+                out.push(S::Tuple(*index));
+                r
+            }
+            Expr::Index { base, index, .. } => {
+                let r = steps(base, out);
+                out.push(S::Index(index));
+                r
+            }
+            _ => None,
+        }
+    }
+    let (mut sa, mut sb) = (Vec::new(), Vec::new());
+    let (Some(ra), Some(rb)) = (steps(a, &mut sa), steps(b, &mut sb)) else { return Overlap::Disjoint };
+    if ra != rb {
+        return Overlap::Disjoint;
+    }
+    let mut certain = true;
+    for (x, y) in sa.iter().zip(&sb) {
+        match (x, y) {
+            (S::Field(f), S::Field(g)) if f != g => return Overlap::Disjoint,
+            (S::Tuple(i), S::Tuple(j)) if i != j => return Overlap::Disjoint,
+            (S::Index(i), S::Index(j)) => match (*i, *j) {
+                (Expr::Int { value: m, .. }, Expr::Int { value: n, .. }) if m != n => return Overlap::Disjoint,
+                (Expr::Int { value: m, .. }, Expr::Int { value: n, .. }) if m == n => {}
+                (Expr::Ident(m), Expr::Ident(n)) if m.name == n.name => {}
+                _ => certain = false,
+            },
+            (S::Field(_), S::Field(_)) | (S::Tuple(_), S::Tuple(_)) => {}
+            _ => return Overlap::Disjoint,
+        }
+    }
+    if certain {
+        Overlap::Certain
+    } else {
+        Overlap::Possible
+    }
+}
+
+/// [assign-tuple] The index expressions of a place's subscripts.
+fn subscripts<'e>(e: &'e Expr, out: &mut Vec<&'e Expr>) {
+    match e {
+        Expr::Field { base, .. } | Expr::TupleIndex { base, .. } => subscripts(base, out),
+        Expr::Index { base, index, .. } => {
+            subscripts(base, out);
+            out.push(index);
+        }
+        _ => {}
+    }
+}
+
+/// [assign-tuple] The places an index expression reads: each whole chain
+/// (`c.pos`, not its base `c`), and those in a subscript of one.
+fn index_place_reads(index: &Expr) -> Vec<Expr> {
+    fn chain(e: &Expr) -> bool {
+        match e {
+            Expr::Ident(_) => true,
+            Expr::Field { base, .. } | Expr::TupleIndex { base, .. } | Expr::Index { base, .. } => chain(base),
+            _ => false,
+        }
+    }
+    struct Reads(Vec<Expr>, Vec<Span>);
+    impl salvo_syntax::visit::Visitor for Reads {
+        fn visit_expr(&mut self, e: &Expr) {
+            if chain(e) {
+                if let Expr::Field { base, .. } | Expr::TupleIndex { base, .. } | Expr::Index { base, .. } = e {
+                    self.1.push(base.span());
+                }
+                self.0.push(e.clone());
+            }
+        }
+    }
+    let mut reads = Reads(Vec::new(), Vec::new());
+    salvo_syntax::visit::walk_expr(&mut reads, index);
+    let Reads(all, bases) = reads;
+    all.into_iter().filter(|e| !bases.contains(&e.span())).collect()
+}
+
+/// [assign-tuple] A place as a diagnostic names it: `p.a`, `xs[i]`, with a
+/// subscript that is not a name or a literal written `xs[…]`.
+fn place_text(e: &Expr) -> String {
+    match e {
+        Expr::Ident(id) => id.name.clone(),
+        Expr::Field { base, field, .. } => format!("{}.{}", place_text(base), field.name),
+        Expr::TupleIndex { base, index, .. } => format!("{}.{index}", place_text(base)),
+        Expr::Index { base, index, .. } => {
+            let i = match &**index {
+                Expr::Ident(id) => id.name.clone(),
+                Expr::Int { value, .. } => value.to_string(),
+                _ => "…".to_string(),
+            };
+            format!("{}[{i}]", place_text(base))
+        }
+        _ => "…".to_string(),
+    }
+}
+
+/// [assign-tuple] The type a tuple target expects of its right side: the
+/// places' types, shaped as the target's tuples are.
+fn tuple_shape(target: &Expr, tys: &mut impl Iterator<Item = Ty>) -> Ty {
+    match target {
+        Expr::Tuple { elems, .. } => Ty::Tuple(elems.iter().map(|e| tuple_shape(e, tys)).collect()),
+        _ => tys.next().unwrap_or(Ty::Unknown),
+    }
+}
+
+/// [qual-depend-field] Whether a qualifier holds a claim about one of the
+/// `written` values (a root with the projection written, `""` for the
+/// whole variable): a claim about the written place or a place below it.
+/// A claim about a place the write is inside (`Idx(xs)` under a write of an
+/// element's field) is the mutation's to judge, as for any mutation through
+/// a projection ([fate-poison], [qual-preserve]).
+fn claim_written(q: &Qual, written: &[(u32, String)]) -> bool {
+    let overlaps = |claim: &str, wrote: &str| wrote.is_empty() || claim == wrote || claim.starts_with(&format!("{wrote}."));
+    q.args.iter().any(|a| match a {
+        Ty::ValueRef { roots, at, .. } => roots.iter().enumerate().any(|(i, r)| {
+            let path = at.get(i).map(String::as_str).unwrap_or("");
+            written.iter().any(|(w, wp)| w == r && overlaps(path, wp))
+        }),
+        _ => false,
+    })
 }
 
 /// [is-bind-once] Whether an expression is a **place** — a name, or a
