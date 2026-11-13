@@ -153,6 +153,36 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-13 — Enter indents the new line to its scope ([lsp-enter-indent] [lsp-comment-continuation])
+
+**Fixed from the user's demo TODO** ("when pressing enter here, and in a
+struct/handler body, the indentation should match the current scope").
+The extension's `indentationRules` already said most of it, but VS Code
+reads them only under `editor.autoIndent: "full"`, and this repository's
+`.vscode/settings.json` sets `"advanced"`, which keeps the current line's
+indentation: Enter on an empty line (whitespace trimmed) after a `}` gave
+column 0. The server answered on-type formatting for comment lines only. Now:
+
+- **One rule, two spellings**: `enter_indent` / `line_opens` in the server's
+  `\n` handler, and the extension's `increaseIndentPattern`, tightened to
+  match it (a bracket inside a trailing or whole-line `//` comment no longer
+  opens; a quote in a trailing comment no longer stops one). The two agreed
+  on every line of std, the examples and the demo (29309, checked with
+  Python's `re` outside the suite); `enter_tests` pins the pattern's text
+  so neither is edited alone. Against the formatter, the rule gives std's
+  own indentation on all but 33 of 24061 non-blank lines (type arguments
+  broken after `<`).
+- **The extension turns `editor.formatOnType` on for Salvo**
+  (`configurationDefaults`), so the server's rule applies under
+  `"advanced"`. The `.vsix` is built by hand (`vscode/README.md`) and was
+  not rebuilt; reinstalling it picks the change up.
+- **A comment after code no longer continues** on Enter: the server's
+  alignment ran for any line holding a `//`, so Enter after `let y = x //
+  TODO: a note` began a comment line, which the extension's `onEnterRules`
+  (comment-only lines) never did.
+- Tests: `enter_tests` (the rule's cases, and the pattern's text) and the
+  formatting session's `[enter]` scenarios.
+
 ### 2026-11-13 — Completion after a namespace's path and a leading dot ([lsp-completion] [mod-namespace])
 
 **Fixed from the user's demo TODO** ("whenever we can write a type, there

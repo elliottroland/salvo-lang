@@ -4928,7 +4928,12 @@ fn signature_help(lsp: &mut Lsp, id: i64, uri: &str, line: u32, character: u32) 
 ///   document gets none, and so does one that does not parse, which is never
 ///   rewritten;
 /// - `organize imports` [lsp-organize-imports] [fmt-imports]: the sort keeps
-///   a comment with the import it is written above.
+///   a comment with the import it is written above;
+/// - `enter` [lsp-enter-indent]: Enter indents the new line to its scope, as
+///   the extension's language configuration does: inside a fn after a `}`
+///   and a blank line (the demo's TODO), in a struct body, in an open `when`
+///   arm, after a terminal head, and one less before a `}` — no edit where
+///   the client already put it, and a comment after code does not continue.
 #[test]
 fn the_editor_formats_and_organizes_imports() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_formatting_session");
@@ -4965,4 +4970,54 @@ fn the_editor_formats_and_organizes_imports() {
     let action = actions.iter().find(|a| a["title"] == json!("Organize imports")).unwrap_or_else(|| panic!("[organize imports] {actions:?}"));
     let fixed = apply_edits(text, action["edit"]["changes"][&uri].as_array().unwrap());
     assert!(fixed.starts_with("// The app.\n\n// One.\nimport extras.unit\nimport shapes.area\n\nfn main"), "[organize imports] {fixed}");
+
+    // Each new line as the client leaves it right after Enter, with nothing
+    // typed on it yet (an empty line; line 12 before its `}`).
+    // Lines (0-based):
+    // 0 struct P {
+    // 1     a: Int
+    // 2
+    // 3 }
+    // 4 fn f(x: Int?) -> Int {
+    // 5     if x is None {
+    // 6         return 0
+    // 7     }
+    // 8
+    // 9
+    // 10    when x {
+    // 11        is Int {
+    // 12 }
+    // 13    }
+    // 14    if x is Int ...
+    // 15
+    // 16    let y = x // TODO: a note
+    // 17
+    // 18 }
+    let text = "struct P {\n    a: Int\n\n}\nfn f(x: Int?) -> Int {\n    if x is None {\n        return 0\n    }\n\n\n    when x {\n        is Int {\n}\n    }\n    if x is Int ...\n\n    let y = x // TODO: a note\n\n}\n";
+    set_text(&mut lsp, &uri, 5, text);
+    let enter = |lsp: &mut Lsp, id: i64, line: u32, character: u32| -> Value {
+        send(
+            &mut lsp.stdin,
+            json!({"jsonrpc": "2.0", "id": id, "method": "textDocument/onTypeFormatting",
+                   "params": {"textDocument": {"uri": uri}, "position": {"line": line, "character": character},
+                              "ch": "\n", "options": {"tabSize": 4, "insertSpaces": true}}}),
+        );
+        expect_response(&lsp.rx, id)["result"].clone()
+    };
+    for (id, line, want, at) in [
+        (10, 2, "    ", "a struct body"),
+        (11, 9, "    ", "a fn body after a `}` and a blank line"),
+        (12, 12, "        ", "before the open arm's `}`"),
+        (13, 15, "    ", "after a terminal head"),
+        (14, 17, "    ", "after a trailing comment"),
+    ] {
+        let result = enter(&mut lsp, id, line, 0);
+        let edits = result.as_array().unwrap_or_else(|| panic!("[enter] {at}: an edit: {result}"));
+        assert_eq!(edits.len(), 1, "[enter] {at}: {edits:?}");
+        assert_eq!(edits[0]["newText"], json!(want), "[enter] {at}: {edits:?}");
+        assert_eq!(edits[0]["range"]["start"], json!({"line": line, "character": 0}), "[enter] {at}: {edits:?}");
+    }
+    let text = text.replace("\n\n\n    when", "\n\n    \n    when");
+    set_text(&mut lsp, &uri, 6, &text);
+    assert_eq!(enter(&mut lsp, 15, 9, 4), json!(null), "[enter] already indented: no edit");
 }

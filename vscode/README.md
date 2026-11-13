@@ -39,6 +39,16 @@ After `cargo build`, run **Salvo: Restart Language Server** from the command
 palette to pick up the new binary (changing either setting also restarts it
 automatically).
 
+## Indentation on Enter
+
+A new line is indented to its scope: one level in after a line that opens
+a `{`, `(` or `[`, one level out before a `}`, `)` or `]`, and otherwise at
+the level of the nearest non-blank line above. The extension states this as
+`indentationRules`, which VS Code reads under `editor.autoIndent: "full"`
+(the default), and the language server answers the same on Enter through
+on-type formatting, which the extension turns on for Salvo
+(`editor.formatOnType`), so `"advanced"` and other editors get it too.
+
 ## Diagnosing a stuck or spinning server
 
 `salvo.serverEnv` sets extra environment variables on the `salvo lsp`

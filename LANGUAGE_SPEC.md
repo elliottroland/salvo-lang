@@ -16055,7 +16055,28 @@ replaced the working document TESTING.md).
   `// @param name  text` under `text`) [doc-tags], or under the text of a
   continuation line that is itself indented, so a tag runs over as many
   lines as it needs. Otherwise no edit: the client's own static `// ` is
-  right.
+  right. Only a line that is all comment continues (2026-11-13), as the
+  extension's `onEnterRules` read it: Enter after `let y = x // TODO: a`
+  used to start a comment line aligned under `a`.
+* [lsp-enter-indent] **Enter indents the new line to its scope** (2026-11-13,
+  the demo's TODO): the indentation of the nearest non-blank line above, one
+  unit more when that line opens a bracket it does not close (outside its
+  `//` comment, a `{`, `(` or `[` followed by neither its closer nor a quote:
+  `if x {`, `} else {`, a struct, handler, effect or namespace body, `is A
+  {`, `f(a,`, `if c ... else {`), and one unit less when the new line's text
+  starts with `}`, `)` or `]`. So a fn, struct or `when` arm body keeps its
+  level after a `}` and a blank line, and a terminal head (`if x ...`)
+  changes nothing. Two spellings of one rule, kept in step by a test
+  (`enter_tests`): the VS Code extension's `indentationRules`
+  (`vscode/language-configuration.json`), and the server's
+  `textDocument/onTypeFormatting` on `\n` (`enter_indent`, `line_opens`),
+  which answers an edit only where the client put something else. The
+  server's half is what an editor gets under `editor.autoIndent:
+  "advanced"`, which reads no `indentationRules` and gave an empty line's
+  successor no indentation; the extension turns `editor.formatOnType` on for
+  Salvo so the server is asked. The rule matched the formatter on all but 33
+  of std's 24061 non-blank lines (the rest break type arguments after a
+  `<`).
 * [doc-struct-fields] A struct's hover lists every field in declaration
   order with its type and its default as written, and appends each
   field's own doc comment [doc-comment]. Undocumented fields are listed

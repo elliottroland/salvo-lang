@@ -37,6 +37,11 @@
         "path": "./syntaxes/salvo.tmLanguage.json"
       }
     ],
+    "configurationDefaults": {
+      "[salvo]": {
+        "editor.formatOnType": true
+      }
+    },
     "configuration": {
       "title": "Salvo",
       "properties": {

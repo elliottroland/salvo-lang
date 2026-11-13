@@ -1999,6 +1999,11 @@ impl Server<'_> {
     /// that is not a `//` comment, or a `//` with nothing to align past (no
     /// label and no body text yet), returns no edit — the client's own
     /// static rule already did the only sensible thing.
+    ///
+    /// [lsp-enter-indent] After any other line, the new line is indented to
+    /// its scope by the rule the VS Code extension's language configuration
+    /// states as patterns (`enter_indent`), and an edit is returned only
+    /// where the client put something else.
     fn on_type_format(&self, params: &DocumentOnTypeFormattingParams) -> Option<Vec<TextEdit>> {
         if params.ch != "\n" {
             return None;
@@ -2012,7 +2017,19 @@ impl Server<'_> {
         let new_line_idx = doc.position.line as usize;
         let lines: Vec<&str> = text.split('\n').collect();
         let prev = *lines.get(new_line_idx.checked_sub(1)?)?;
-        let comment_at = comment_start(prev)?;
+        // Only a line that is all comment continues as one, as the
+        // extension's `onEnterRules` read it: a comment after code does not.
+        let Some(comment_at) = comment_start(prev).filter(|at| prev[..*at].trim().is_empty()) else {
+            let unit = if params.options.insert_spaces { " ".repeat(params.options.tab_size as usize) } else { "\t".to_string() };
+            let want = enter_indent(&lines, new_line_idx, &unit)?;
+            let line = *lines.get(new_line_idx)?;
+            let typed = line.get(..(doc.position.character as usize).min(line.len()))?;
+            if !typed.chars().all(|c| c == ' ' || c == '\t') || typed == want {
+                return None;
+            }
+            let line_start = Position { line: doc.position.line, character: 0 };
+            return Some(vec![TextEdit { range: Range { start: line_start, end: doc.position }, new_text: want }]);
+        };
         // The paragraph start: right after a `label: ` immediately following
         // `// ` (`TODO: `, `NOTE: `, any single bare word then `: `), else
         // right after `// ` itself. Byte-based (not UTF-16-code-unit-based,
@@ -3228,6 +3245,45 @@ fn comment_start(line: &str) -> Option<usize> {
         i += 1;
     }
     None
+}
+
+/// [lsp-enter-indent] The indentation a new line `new_line` of `lines`
+/// takes, the rule `vscode/language-configuration.json` writes as
+/// `indentationRules` (keep the two in step): the indentation of the nearest
+/// non-blank line above, one `unit` more when that line opens a bracket it
+/// does not close (`line_opens`), and one less when the new line's own text
+/// starts with a closing bracket. `None` with no line above to follow.
+fn enter_indent(lines: &[&str], new_line: usize, unit: &str) -> Option<String> {
+    let above = lines[..new_line.min(lines.len())].iter().rev().find(|l| !l.trim().is_empty())?;
+    let mut indent: String = above.chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+    if line_opens(above) {
+        indent.push_str(unit);
+    }
+    let closes = lines.get(new_line).is_some_and(|l| l.trim_start().starts_with(['}', ')', ']']));
+    if closes {
+        let cut = if indent.ends_with(unit) { unit.len() } else { usize::from(!indent.is_empty()) };
+        indent.truncate(indent.len() - cut);
+    }
+    Some(indent)
+}
+
+/// [lsp-enter-indent] Whether `line` opens a bracket for the lines below:
+/// outside its trailing `//` comment, some `{`, `(` or `[` is followed by
+/// neither its closing bracket nor a quote — the `increaseIndentPattern` of
+/// the extension's language configuration. So `if x {`, `} else {`, `struct
+/// P {`, `is A {`, `f(a,` and `if c ... else {` open; `is A { 1 }`, a
+/// terminal head `if x ...` and a comment-only line do not.
+fn line_opens(line: &str) -> bool {
+    let code = &line[..comment_start(line).unwrap_or(line.len())];
+    code.char_indices().any(|(i, c)| {
+        let close = match c {
+            '{' => '}',
+            '(' => ')',
+            '[' => ']',
+            _ => return false,
+        };
+        !code[i + 1..].contains(|d| d == close || d == '"' || d == '\'')
+    })
 }
 
 /// [lsp-completion] [doc-symbol-ref] The symbols a `[symbol]` reference in a
@@ -4926,6 +4982,46 @@ pub fn position_to_offset(text: &str, position: Position) -> u32 {
         units += c.len_utf16() as u32;
     }
     text.len() as u32
+}
+
+#[cfg(test)]
+mod enter_tests {
+    use super::{enter_indent, line_opens};
+
+    // [lsp-enter-indent]
+    #[test]
+    fn a_new_line_takes_its_scopes_indentation() {
+        let at = |text: &str| {
+            let lines: Vec<&str> = text.split('\n').collect();
+            enter_indent(&lines, lines.len() - 1, "    ")
+        };
+        assert_eq!(at("fn f() {\n").as_deref(), Some("    "), "after a `{{`");
+        assert_eq!(at("struct P {\n    a: Int\n").as_deref(), Some("    "), "in a struct body");
+        assert_eq!(at("fn f() {\n    if x {\n        y()\n    }\n\n").as_deref(), Some("    "), "after a `}}` and a blank line");
+        assert_eq!(at("fn f() {\n    if x ...\n").as_deref(), Some("    "), "after a terminal head");
+        assert_eq!(at("    when x {\n        is A { 1 }\n").as_deref(), Some("        "), "after a closed arm");
+        assert_eq!(at("    when x {\n        is A {\n").as_deref(), Some("            "), "in an open arm");
+        assert_eq!(at("    } else {\n").as_deref(), Some("        "), "after `}} else {{`");
+        assert_eq!(at("    if x {\n}").as_deref(), Some("    "), "a closing bracket on the new line");
+        assert_eq!(at("    f(a,\n").as_deref(), Some("        "), "an open call");
+        assert_eq!(at("    // a {\n").as_deref(), Some("    "), "a comment's bracket opens nothing");
+        assert_eq!(at("").as_deref(), None, "nothing above");
+        assert!(line_opens("if x { // don't"), "a comment after the bracket");
+        assert!(!line_opens("    is .Str { \"\\\"${json.value}\\\"\" }"), "a closed arm with a string");
+        assert!(!line_opens("    let s = \"{\""), "a bracket in a string");
+    }
+
+    /// The extension states the same rule as patterns. There is no
+    /// JavaScript regex engine here to run them, so they were compared with
+    /// `line_opens` outside the suite (on these cases and every line of std
+    /// and the examples); this guards against editing one without the other.
+    #[test]
+    fn the_extension_states_the_same_rule() {
+        let config = include_str!("../../../vscode/language-configuration.json");
+        let increase = r#""increaseIndentPattern": "^((?!//).)*(\\{[^}\"']*|\\([^)\"']*|\\[[^\\]\"']*)(//.*)?$""#;
+        assert!(config.contains(increase), "vscode/language-configuration.json changed its increaseIndentPattern: update `line_opens` and this test together");
+        assert!(config.contains(r#""decreaseIndentPattern": "^\\s*[}\\])]""#), "decreaseIndentPattern changed");
+    }
 }
 
 #[cfg(test)]
