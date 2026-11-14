@@ -151,3 +151,33 @@ fn main() [use] -> None {
 //= [1.0, 2.0, 3.0, 4.0, NaN]
 //= 2
 //= 3 {1.0, NaN, 5.0}
+
+//--- optional_keys
+// std's `hash` and `eq` over `T?` make an optional a key: `None` is one key
+// of its own, beside every present value.
+fn main() [use] -> None {
+    use StdConsole()
+    let seen: Mut Set<Int?> = Mut Set()
+    add(seen, None)
+    add(seen, 0)
+    add(seen, 3)
+    add(seen, None)
+    add(seen, 3)
+    println("${size(seen)} ${contains(seen, None)} ${contains(seen, 0)} ${contains(seen, 4)}")
+    let names: Mut Map<Str?, Int> = Mut Map()
+    put(names, "ada", 1)
+    put(names, None, 2)
+    put(names, "ada", 3)
+    let missing: Str? = None
+    let ada = get(names, "ada")
+    let anon = get(names, missing)
+    if ada is Int && anon is Int {
+        println("${size(names)} ${ada} ${anon}")
+    }
+    let built = Set<Str?>("x", None, "x")
+    println("${size(built)} ${contains(built, None)}")
+}
+//= stdout
+//= 3 true true false
+//= 2 3 2
+//= 2 true

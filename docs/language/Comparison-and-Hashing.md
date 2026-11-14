@@ -390,12 +390,15 @@ the written one would be, with nothing special about the operator:
   (with `Meters`, in its file), `m == f` is that call. With no `eq` taking the
   pair, the operator says so: "no `eq` for `==` on `Meters` and `Feet`".
 * **An optional operand is an argument like any other.** `w == maybe` with
-  `maybe: Str?` is `eq(w, maybe)`, legal when an `eq` takes a `Str?` there
-  (declared with `w`'s type, in its file). With none, the refusal is the
-  missing call's, and it says to narrow the operand first (`is` / `when`) or
-  default it with `?:`; an operand that *is* `None` is tested with `is None`
-  instead. The same holds for `<` and for arithmetic: `+` on an `Int?` is
-  `plus(Int?, Int)`, which std does not declare.
+  `maybe: Str?` is `eq(w, maybe)`, legal when an `eq` takes a `Str?` there.
+  For equality std has one: its `eq` over two optionals of one type (see
+  [Optionals](#optionals)), so `"false" == maybe` and `maybe == None` need
+  no narrowing. A type of your own may declare others, with the type in its
+  file (`eq(a: Word, b: Str?)`). With none, the refusal is the missing call's,
+  and it says to narrow the operand first (`is` / `when`) or default it with
+  `?:`. The same holds for `<` and for arithmetic: `+` on an `Int?` is
+  `plus(Int?, Int)`, and `<` on one `cmp(Int?, Int)`, neither of which std
+  declares.
 
 **Before the call.** Two things happen first. Numbers of one class but
 different widths are widened: `i < l` with an `Int` and a `Long` compares at
@@ -553,3 +556,29 @@ and `cmp` beside the types (the tuples', up to six parts, in
 any other set. A **set or a map** is a key the same way: their `hash` and
 `eq` ignore order, so `Set(1, 2)` and `Set(2, 1)` are one member of a
 `Set<Set<Int>>`.
+
+### Optionals
+
+An optional compares and hashes through its type. Std's
+[`eq`](../../lib/std/core/basic.sv#fn-eq) over two `T?`s says two `None`s
+are equal, a `None` equals nothing else, and two present values are equal
+when `T`'s own `eq` says so; its
+[`hash`](../../lib/std/core/compare.sv#fn-hash) over a `T?` is `0` for
+`None` and `T`'s `hash` otherwise. So `==` takes a possibly-absent operand on
+either side, and an `Int?` or a `Str?` is a `Set` element or a `Map` key:
+
+```salvo
+let word: Str? = substr("a false start", 2, 7)
+let found = "false" == word     // true
+let seen = Mut Set<Int?>()
+add(seen, None)
+add(seen, 3)
+let has_none = contains(seen, None)   // true
+```
+
+Where both operands are certainly present, `T`'s own `eq` is the more
+specific overload and is the one `==` calls, so `1 == 2` is still the host's
+integer comparison. A type with no `eq` of its own still has none at an
+optional: the optional `eq` would need `T`'s, which is the function being
+looked for. Testing for absence is still written `x is None`, which also
+narrows `x` where it holds.

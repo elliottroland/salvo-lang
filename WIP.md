@@ -9,8 +9,8 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 | # | piece | status | commit |
 |---|---|---|---|
 | W1 | Operators are calls: drop `op-no-none` everywhere | done | `877a65dc` |
-| W2 | Keys are defined by implicits (no hard-coded key rule) | done | (this commit) |
-| W3 | std `eq<T>`/`hash<T>` over optionals, plus the inference fix | not started | |
+| W2 | Keys are defined by implicits (no hard-coded key rule) | done | `447e913f` |
+| W3 | std `eq<T>`/`hash<T>` over optionals, plus the inference fix | done | (this commit) |
 | W4 | Per-arm dispatch for plain calls; `?.` reuses it | not started | |
 | W5 | Maps iterate entries; `m.keys()` | not started | |
 | W6 | Any pattern after a struct pattern field's `:` | not started | |
@@ -20,7 +20,7 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 | W10 | ROADMAP entries for parked ideas (folded into W1's commit) | done | `877a65dc` |
 | F | Fresh nextest, retire WIP.md | not started | |
 
-**Current step:** W2 done; next W3. The session started at HEAD `f3efb554`.
+**Current step:** W3 done; next W4. The session started at HEAD `f3efb554`.
 
 **Resume steps** (after a context clear, or when a sub-agent dies mid-task):
 1. `git log --oneline -15` and `git status --short`. `demo/demo.sv` is the
@@ -282,3 +282,20 @@ it.** No special case for map key types.
   **For W3**: optional keys need std `eq`/`hash` over `T?` and nothing
   else, since keys are whatever has the pair; the dedup key is the slot
   name plus parameter types, so `hash (Int?)` misses are deduped like any.
+- For the final report (from W2): DECISION §0bs (a `Set<Int>` parameter accepts a set built with another identity; recommend refusing), agent's call that qualifier slots stay patterns (`Sorted List<Double>` accepted), gap (lambda param types / explicit type args not slot-checked). F must also run `modules/aws/check.sh` (W2 regenerated the aws trees).
+- 2026-11-14: W3 done. std `eq<T>(T?, T?)` (basic.sv) and `hash<T>(T?)`
+  (compare.sv, `0` for `None`). Inference fix: [implicit-infer] learns and
+  reads back only callee variables still unbound (asked by binding, since
+  `to_map`'s `K` is bound to the caller's `Var("K")`). New rule
+  [implicit-needs-itself]: a candidate whose same-name implicit asks the fn
+  type it is fitted at fits nothing (calls, implicit positions and the
+  shape probe), which keeps missing `eq`/`hash` refusals as
+  `no-overload`/`no-fit` instead of cycles. Sweep: 986 programs, old vs new
+  type-check dumps, no meaning change. `x == None` on an `Int?` is still an
+  arm test; `is None` stays the idiom. The demo's `.eq(substr…)`
+  (line 188) and `"false" == str.substr(…)` (192) now check; its other 8
+  errors (lines 216–219, `json_value` in its in-progress `to_json`) are the
+  same as before.
+- For the final report (from W3): new pre-existing defect ROADMAP §0bt (an
+  un-typed argument to a lone generic over `T?` cascades into
+  `implicit-recursive:incomplete`). No DECISION or agent's call raised.

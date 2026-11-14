@@ -1486,6 +1486,10 @@ Conventions:
     order, as their `==` does), and `List` and tuples sorted keys too. A struct
     or a **named union** is a key when it has the functions, hand-written or
     `: Hashed<self> by auto` / `: Ordered<self> by auto` [obligation-by]. An
+    **optional** `T?` is a hash key when `T` is: std's `hash<T>(T?)` (`0` for
+    `None`) in `std.core.compare` and `eq<T>(T?, T?)` [op-optional-operand]
+    (2026-11-14), so `Set<Int?>` and `Map<Str?, V>` hold `None` as one key.
+    It is no sorted key: std declares no `cmp` over optionals. Any other
     anonymous union, a function value and `Bytes` (one mutable object on
     Kotlin [kt-bytes]) have no `hash`, so they are not hash keys.
   * **A written identity makes a key** of what has none of its own:
@@ -3380,6 +3384,18 @@ Conventions:
     refused (no function takes the optional) or a call to a function that
     exists. Under [op-unique-shape] such a function lives with its first
     operand's type, so `"x" == maybe` (`eq(Str, Str?)`) needs one in std.
+  * **std's `eq` over optionals** (user decision 2026-11-14): `eq<T>(a: T?,
+    b: T?, ?eq: (T, T) -> Bool)` in `std.core.basic` (an optional's home
+    [op-unique-shape]) — both `None`, or both present and equal by `T`'s
+    `eq` — so `==` and `!=` take a possibly-absent operand on either side
+    (`"false" == maybe`, `maybe == None`, two `Int?`s). Where both operands
+    are certainly present `T`'s own `eq` is more specific [fn-overload-rank],
+    so `1 == 2` stays the host's operator; a `T` with no `eq` has none at
+    `T?` either [implicit-needs-itself]. A union operand compared with a value
+    matching one arm is still lowered as [op-arm-eq]'s test (`x == None` and
+    `x == 3` on an `Int?` emit an arm test). `x is None` stays the idiom
+    for testing absence, since it also narrows. No `cmp` or arithmetic over
+    optionals is declared.
   * **The backends call what the call resolved to**: the host's own
     operator only for std's intrinsic at a basic type (`Checked::primitives`
     [backend-core-layers]), so an optional operand never reaches a native
@@ -4754,6 +4770,26 @@ Conventions:
     [implicit-resolve], by shape and without recursion: it is the one regard
     a call's selection pays a candidate's implicits, so an implicit's pays it
     too.
+* [implicit-needs-itself] **A candidate that would fill its own implicit with
+  itself fits nothing** (2026-11-14, found adding std's `eq<T>(T?, T?)`): a
+  candidate fitted at a fn type — an implicit position's, or a call's argument
+  types with the candidate's own answer — whose implicit of the same name asks
+  that same type (qualifiers aside) would be selected again for it, at the
+  same type, forever. It drops before ranking, at a call and at an implicit
+  position alike and however many candidates there are: `eq<T>(a: T?, b: T?,
+  ?eq: (T, T) -> Bool)` at `(Note, Note) -> Bool` needs an `eq(Note, Note) ->
+  Bool`, so for a `Note` with no `eq` the refusal stays
+  `call-resolve:no-overload` (or `implicit-resolve:no-fit`) with its "declare
+  one" remedy, not an incomplete chain. At an implicit position it counts as a
+  miss by type: among several, the reason is the usual "none of the N `eq`
+  functions in scope is …", and a lone candidate's reason names the cycle
+  ("the `show` from `main` that takes `(Foo) -> Str` needs itself there"). The
+  [implicit-fit] shape probe does not count such a candidate as filling a
+  position either. An un-inferred type on either side is never "the same"
+  [type-unknown-lenient], so an earlier mistake drops nothing. A candidate
+  whose implicit asks a *different* type (`hash<T>(List<T>)` at
+  `List<List<Int>>`) is untouched: that is recursion, not a cycle, and the
+  depth cap and cycle report of [implicit-recursive] still guard it.
 * [fn-overload-ambiguous] **No single most specific candidate is an error**,
   never a pick. The diagnostic names the candidates and the remedies:
   narrowing an argument, or `rename fn <new> = f(...)`.
@@ -5878,6 +5914,15 @@ Conventions:
   * Silent when the resolution is ambiguous or absent — [implicit-resolve]
     reports that at the end of the call, so one mistake stays one
     diagnostic.
+  * **Only what is still unbound is learned** (2026-11-14, user principle
+    "what is written wins"): a variable the arguments or the expected type
+    already bound is never re-decided by the candidate an implicit selects.
+    Before, the read-back unified the bound variable with the winner's type
+    and could widen it: `let map: Mut Map<K, V>(?hash, ?eq) = Mut Map()`
+    inside `to_map<K, V>` resolved `?eq` at `(K, K) -> Bool`, std's `eq<T>(T?,
+    T?)` fitted it, and `K` widened to `K?`. The check asks the variable's
+    *binding*, not its name, since a callee's `K` bound to the caller's `K`
+    still reads as `K`.
   * Without it the generic half of a sequence function would only work with
     a written type-argument list: the lambda would be checked against an
     unbound `T`, and `U` would then be undeterminable [call-type-args].

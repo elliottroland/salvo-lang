@@ -172,6 +172,29 @@ export fn hash<T>(value: List<T>, ?hash: (x: T) -> Long) [] -> Long => value {
     return h
 }
 
+// The hash of a possibly-absent value: `0` for `None`, and the value's own
+// `hash` when it is present. It agrees with the `==` of two optionals, so an
+// `Int?` or a `Str?` is a `Set` element or a `Map` key like its type.
+//
+// A present value that also hashes to `0` shares the bucket with `None`,
+// which costs a comparison and nothing else: `eq` tells the two apart.
+//
+// ```
+// let seen = Mut Set<Int?>()
+// add(seen, None)
+// add(seen, 3)
+// let has_none = contains(seen, None)                  // true
+// ```
+//
+// @param hash  found at the call site: the hash of a present value
+// @compilerrules [col-hashed-ordered, col-key-eligible, type-slot-resolve]
+export fn hash<T>(value: T?, ?hash: (x: T) -> Long) [] -> Long => value {
+    if value is None {
+        return 0L
+    }
+    return hash(value)
+}
+
 // The hash of a pair, from its elements' own hashes.
 export fn hash<A, B>(value: (A, B), ?hash: (x: A) -> Long, ?hash: (x: B) -> Long) [] -> Long => value {
     return mix_hash(mix_hash(7L, hash(value.0)), hash(value.1))

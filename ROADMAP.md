@@ -2813,27 +2813,21 @@ entry of that day).
   `P` with no `cmp` of its own though a heap built with `cmp = by_age` is
   one.
 
-## Recorded, not scheduled
+### 0bt — Open defect: an un-typed argument to a lone generic cascades (found 2026-11-14)
 
-- **A generic `eq` over optionals in std** (user, 2026-11-14: wanted
-  eventually): `export fn eq<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) -> Bool`
-  in `std/core/basic.sv`, so `==` on two `T?` needs only `T`'s `eq`.
-  Adding it today breaks std at `std/core/map.sv:179`: `to_map` builds a
-  `Mut Map()` whose key type and `?eq` implicit are inferred from what is in
-  scope; the new generic is a candidate for that `eq`, and binding its `T?`
-  parameter to the key makes the inferred key `K?` (the candidate fits by
-  reading the key as an optional), which has no `hash` yet and is reported as `Map<K?, V>(?hash, eq@Bool)` against `Map<K, V>(?hash,
-  ?eq)`. So implicit resolution, or the inference behind it, must first stop
-  inferring a type argument of the *expected* type from a generic optional
-  candidate: an implicit slot `(K, K) -> Bool` with `K` still open should be
-  filled with `K` taken from the other constraints, not widened to fit the
-  candidate. Options to weigh then: rank a candidate that binds a slot's
-  open type argument through `T?` below one that binds it exactly
-  [fn-overload-rank]; or fix the slot's type arguments before choosing the
-  implicit [implicit-resolve]. The user's removed attempt is the repro.
-  Since 2026-11-14 operators take optional operands when a function does
-  [op-optional-operand], so once this `eq` exists `a == b` on two `T?`s
-  (and the demo's `"false" == str.substr(pos, pos + 5)`) calls it.
+Pre-existing (reproduced 2026-11-14 on the commit before W3), against
+[type-unknown-lenient]. With `fn lone<T>(a: T?, b: T?, ?lone: (T, T) ->
+Bool) [] -> Bool => a, b { return a is None && b is None }`, the call
+`lone(nowhere, nowhere)` reports the two unknown names and then
+`implicit-recursive:incomplete` ("`?lone: (??, ??) -> Bool` … needs itself,
+a cycle; chain: `(??, ??)` → `(None, None)` → `(?, ?)` → `(?, ?)`"). The
+implicit should be left alone when its wanted type mentions an un-inferred
+part, as the ambiguity is (std's operators do not show it: `nowhere == 1`
+reports one error, since many `eq`s suppress it as an ambiguity).
+`needs_itself` refuses to match an un-inferred type, so it neither causes
+nor hides this.
+
+## Recorded, not scheduled
 
 - **For-loop destructuring like `let`'s** (user, 2026-11-14: "ultimately
   `for { key, value: my_value } in map`"): a loop element destructures

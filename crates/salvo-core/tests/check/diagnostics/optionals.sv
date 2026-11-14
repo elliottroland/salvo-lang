@@ -3,7 +3,8 @@
 
 // [op-optional-operand] An operator is its call: with no function taking a
 // possibly-`None` operand (or `None` itself), the call has no overload, and
-// the refusal says to narrow it (or test it with `is None`).
+// the refusal says to narrow it (or test it with `is None`). std's `eq` over
+// two optionals makes `==` legal when both sides are one type's optionals.
 fn optional_operands() -> None {
     let maybe: Int? = None
     //~ error[call-resolve:no-overload]
@@ -18,11 +19,10 @@ fn optional_operands() -> None {
     let _e = None * 2
     //~ error[call-resolve:no-overload]
     let _f = -maybe
-    //~ error[call-resolve:no-overload]
     let _g = maybe == None
     let s: Str? = None
-    //~ error[call-resolve:no-overload]
     let _h = "x" == s
+    let _i = s != None
 }
 
 // [op-optional-operand] [op-unique-shape] A type of your own takes optional

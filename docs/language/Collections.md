@@ -209,8 +209,10 @@ sorted one. There is no list of key types. Among the built-in types, `Byte`,
 have a `cmp` but no `hash`, so a `SortedSet<Double>` is fine and a
 `Set<Double>` is refused: "no `hash` fits `?hash: (Double) -> Long`". A
 `List`, a tuple of up to six parts, a `Set` and a `Map` have a `hash` and an
-`eq` when their parts do, and a list and a tuple a `cmp`. An anonymous union,
-a function value and a `Bytes` have no `hash`.
+`eq` when their parts do, and a list and a tuple a `cmp`. An optional `T?`
+has a `hash` and an `eq` when `T` does, so a `Set<Int?>` holds `None` as one
+element beside the numbers; it has no `cmp`, so it is no sorted key. Any
+other anonymous union, a function value and a `Bytes` have no `hash`.
 
 The functions are looked up where the container's type is written, as an
 implicit parameter is looked up at a call, so `fn f(s: Set<Point>)` asks

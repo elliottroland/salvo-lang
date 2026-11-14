@@ -153,6 +153,79 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-14 — std compares and hashes optionals ([op-optional-operand] [col-key-eligible] [implicit-infer] [implicit-needs-itself])
+
+**Decided by the user** (2026-11-14): std gets `eq<T>(a: T?, b: T?, ?eq:
+(T, T) -> Bool)` in `std.core.basic` (the user's function: both `None`, or
+both present and equal by `T`'s `eq`) and `hash<T>(value: T?, ?hash: (T) ->
+Long)` in `std.core.compare` (`0` for `None`, `T`'s `hash` otherwise; a
+present value hashing to `0` only shares a bucket, since `eq` decides). With
+operators as calls and keys defined by implicits, `"false" ==
+maybe_str`, `a == b` on two `Int?`s and `Set<Int?>` / `Map<Str?, V>` follow.
+The inference defect the `eq` exposed had to be fixed first, under the
+user's "what is written wins".
+
+**What it took**:
+- **Inference stopped re-deciding bound variables** ([implicit-infer]).
+  `learn_from_implicits_once` learns only the callee variables nothing has
+  bound yet, asked by binding rather than by name, and reads back only those.
+  Before, `to_map<K, V>`'s `Mut Map()` (expected `Mut Map<K, V>(?hash, ?eq)`)
+  resolved `?eq` at `(K, K) -> Bool`; with the callee's `K` bound to the
+  caller's `K`, the pattern still read as a variable, std's new generic won,
+  and `unify`'s widening turned `K` into `K?`. The ROADMAP's two options
+  (rank `T?` below an exact bind; fix the slot first) were both narrower than
+  this: the cause was the read-back, not the ranking.
+- **A candidate that needs itself fits nothing** ([implicit-needs-itself], new
+  rule). The generic fits any `(T, T)` by reading `T` as `T?`, so for a type
+  with no `eq` it became the only candidate and every missing `eq` or `hash`
+  turned into "needs itself, a cycle" (`Set<Double>`, a struct without `eq`).
+  `Checker::needs_itself` checks whether a candidate's implicit of its own
+  name asks the fn type it is fitted at (qualifiers aside, the answer
+  included). Three places use it, so calls and implicits keep one rule: the
+  call path drops such a viable candidate before [implicit-fit],
+  `select_fn_value` drops such a hit, and `some_fn_accepts` (the shape probe)
+  does not count it. Refusals are therefore back to `call-resolve:no-overload`
+  / `implicit-resolve:no-fit` with their remedies. A lone user candidate gets
+  a reason naming the cycle ("the `show` from `main` that takes `(Foo) -> Str`
+  needs itself there, a cycle"); among several it is the usual "none of the N"
+  miss. An un-inferred type on either side never matches, so an earlier
+  mistake drops nothing. Comparing the answer too was needed: `gen<T>() ->
+  Gen<List<T>>` with `?gen: () -> Gen<T>` has the same (empty) parameters as
+  its position.
+- **Ranking needed nothing**: `eq(Int, Int)` beats `eq<T>(T?, T?)` by
+  [fn-overload-rank]'s arm coverage, so `1 == 2` still emits the host's
+  `==` on both backends. `eq(Str, Str?)` takes the generic. `x == None` and
+  `x == 3` on an `Int?` resolve and are still lowered as [op-arm-eq]'s arm
+  test (`a.is_none()`, `a == null`). `x is None` stays the idiom in std and
+  the docs; no std code compared with `None`.
+
+**What fell out**:
+- **No program changed meaning.** The `salvo dump --phase type-check` sweep
+  (old vs new compiler over 986 programs: every run-data case, check-data
+  file, parser corpus file and example) differed only in the new and edited
+  tests and in the "none of the N `hash` functions" counts.
+- **Check data that asserted the old refusals** now pass:
+  `diagnostics/optionals.sv` (`maybe == None`, `"x" == s`, `s != None`) and
+  `flow/narrowing.sv` (`a !is None || a == b` is std's `eq`, now asserted
+  with `type?`).
+- **Derived output**: std's emitted `basic` and `compare` grew the two
+  functions in every example tree, `modules/aws/examples/*`,
+  `lib/platform/std/core/*.sv.{kt,rs}`, the codegen goldens and the parser
+  snapshots of std.
+- **Tests**: run data `operators/equality_over_optionals.sv` (`"false" ==`
+  a `Str?`, `Int?` cases with both `None`, a struct's optional through its
+  own `eq`, `1 == 2`) and `collections/keys_defined_by_implicits.sv`'s
+  `optional_keys` (`Set<Int?>`, `Map<Str?, Int>`, `Set<Str?>(…)`, both
+  backends). Check data `overloads/rank.sv` (a generic over `T?` beside a
+  concrete overload; a self-needing generic refused at a call and at an
+  implicit position). `analyze_tests`' cycle case now expects the no-fit
+  reason. Test count unchanged (776, data files).
+- **Found, not fixed** (ROADMAP §0bt, pre-existing): an un-typed argument
+  to a lone generic over `T?` cascades into an implicit chain error.
+- **Checked**: `cargo build` warning-free; `salvo analyze` in `lib/` clean;
+  warm `cargo nextest run --no-fail-fast` 776 green in 2m30 wall
+  (a loaded machine; `salvo-core` rebuilt).
+
 ### 2026-11-14 — A type is a key when its container's slots resolve at it ([col-key-eligible] [type-slot-resolve])
 
 **Decided by the user** (2026-11-14): the functions that exist define what
@@ -45505,6 +45578,20 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A callee's type variable can be bound to the caller's of the same name**
+  (2026-11-14, [implicit-infer]): `Ty::Var` is a name, so inside `to_map<K,
+  V>` a call to `Map<K, V>()` binds the callee's `K` to the caller's `Var("K")`,
+  and a substituted pattern still "mentions" `K`. Ask whether a callee
+  variable is *bound* (in the substitution), never whether a type mentions
+  its name, or inference treats a fixed type as open.
+
+- **A generic over `T?` fits every `T`** (2026-11-14,
+  [implicit-needs-itself]): `T` fits `T?`, so `eq<T>(T?, T?)` is a candidate
+  wherever an `eq` is asked, and one whose implicit asks the same type
+  selects itself forever. Any std generic of that shape relies on
+  `needs_itself` to stay out of the way; check the refusal ids when adding
+  one.
 
 - **A fn's binders are implicits its value type does not show** (2026-11-14,
   [type-slot-resolve] [cmp-binder]): `fn_value_ty` lists written and group

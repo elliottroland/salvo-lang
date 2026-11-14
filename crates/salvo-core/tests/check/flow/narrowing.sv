@@ -176,11 +176,17 @@ fn a_value_and_narrows_its_right_side(a: Int?, b: Int?, ?eq: (Int, Int) -> Bool)
 }
 
 // The generic shape, over an implicit `eq`. A `||`'s right side runs where
-// its left side failed: below, `a` is `None` there, and `b` is not narrowed.
+// its left side failed: below, `a` is `None` there, and `b` is not narrowed,
+// so `a == b` is std's `eq` over two optionals.
 fn a_generic_optional<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) [] -> Bool {
     let both = (a is None && b is None) || (a !is None && b !is None && a == b)
-    //~ error[call-resolve:no-overload]
-    let _wrong = a !is None || a == b
+    let _either = a !is None || {
+        //~ type[None]
+        type?(a)
+        //~ type[None | T]
+        type?(b)
+        a == b
+    }
     return both
 }
 

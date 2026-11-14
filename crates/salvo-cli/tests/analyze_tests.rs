@@ -850,7 +850,8 @@ fn an_unfillable_winner_is_an_error_naming_the_chain() {
         "{stderr}"
     );
 
-    // A candidate that needs itself at the same type is a cycle.
+    // [implicit-needs-itself] A candidate that needs itself at the same type
+    // fits nothing, and the refusal says why.
     let dir = src_dir("implicit_unfillable_cycle");
     fs::write(
         dir.join("main.sv"),
@@ -867,7 +868,7 @@ fn an_unfillable_winner_is_an_error_naming_the_chain() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "{stderr}");
     assert!(
-        stderr.contains("`?show: (Foo) -> Str` for `shout` cannot be completed: the `show` for `?show: (Foo) -> Str` needs itself, a cycle; pass `show = …` explicitly"),
+        stderr.contains("for `shout`: the `show` from `main` that takes `(Foo) -> Str` needs itself there, a cycle"),
         "{stderr}"
     );
 }

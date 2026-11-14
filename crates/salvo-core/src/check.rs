@@ -8163,6 +8163,48 @@ impl<'p, 'r> Checker<'p, 'r> {
         None
     }
 
+    /// [implicit-needs-itself] Whether the candidate behind `key`, fitted at
+    /// the fn type `at` with its generics bound by `binding`, has an implicit
+    /// of its own `name` asking that same type — so filling it would select
+    /// the candidate again, at the same type, forever. Such a candidate fits
+    /// nothing: `eq<T>(a: T?, b: T?, ?eq: (T, T) -> Bool)` at `(Note, Note)
+    /// -> Bool` needs an `eq(Note, Note) -> Bool`, and when that is all there
+    /// is, `Note` has no `eq`. Qualifiers are not compared, since the
+    /// selection they would feed is the same one, and a type not yet
+    /// inferred is never the same, on either side.
+    fn needs_itself(&self, key: DeclId, name: &str, generics: &HashSet<String>, binding: &HashMap<String, Ty>, at: &Ty) -> bool {
+        let Ty::Fn { params: at_params, ret: at_ret, .. } = at.strip_quals() else {
+            return false;
+        };
+        let Some(implicits) = self.out.implicit_params.get(&Key::name_of(key)) else {
+            return false;
+        };
+        // [type-unknown-lenient] An un-inferred part matches nothing here, so
+        // an earlier mistake never drops a candidate as well.
+        if ty_mentions_unknown(at) {
+            return false;
+        }
+        let same = |a: &Ty, b: &Ty| crate::types::same_type(a.strip_quals(), b.strip_quals());
+        implicits.iter().any(|imp| {
+            if imp.name != name {
+                return false;
+            }
+            let asked = substitute_vars(&imp.ty, binding, generics);
+            let Ty::Fn { params, ret, .. } = asked.strip_quals() else { return false };
+            !ty_mentions_unknown(&asked)
+                && params.len() == at_params.len()
+                && params.iter().zip(at_params).all(|(p, a)| same(p, a))
+                && same(ret, at_ret)
+        })
+    }
+
+    /// [implicit-needs-itself] Whether the declaration behind `key` has an
+    /// implicit named `name` at all: the cheap half of [`Self::needs_itself`],
+    /// asked before a call builds the type the candidate is fitted at.
+    fn has_implicit_named(&self, key: DeclId, name: &str) -> bool {
+        self.out.implicit_params.get(&Key::name_of(key)).is_some_and(|imps| imps.iter().any(|i| i.name == name))
+    }
+
     /// [implicit-fit] Whether some visible fn named [name] takes the
     /// parameters of the fn type [want] — by shape only: its answer may not be
     /// known yet at ranking, and an answer that does not fit is reported by
@@ -8183,6 +8225,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.generics = saved;
             let mut binding: HashMap<String, Ty> = HashMap::new();
             if have.iter().zip(&want_params).all(|(h, w)| unify(h, w, &mut binding)) {
+                let generics: HashSet<String> = decl.generics.iter().map(|g| g.name.clone()).collect();
+                if self.needs_itself(entry.key, name, &generics, &binding, want) {
+                    continue;
+                }
                 return true;
             }
         }
@@ -8950,6 +8996,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             let fit = match &cand {
                 ValueCand::Fn(e) => self.fn_value_fit(e.key, e.decl, want),
                 ValueCand::Member(m) => self.member_value_fit(m, want),
+            };
+            // [implicit-needs-itself] A candidate that would fill its own
+            // implicit with itself, at this same type, fits nothing: it
+            // misses as a type does.
+            let fit = match (fit, &cand) {
+                (Ok(f), ValueCand::Fn(e)) if self.needs_itself(e.key, name, &f.generics, &f.binding, want) => Err((
+                    1,
+                    format!("the `{name}` from `{}` that takes `{want}` needs itself there, a cycle", cand.origin()),
+                )),
+                (fit, _) => fit,
             };
             match fit {
                 Ok(fit) => hits.push((cand, fit)),
@@ -10471,12 +10527,21 @@ impl<'p, 'r> Checker<'p, 'r> {
         named: &[ast::NamedArg],
     ) {
         for imp in implicits {
+            // [implicit-infer] Only the callee's variables nothing has bound
+            // yet are this sweep's to learn: what the arguments or the
+            // expected type fixed is not a candidate's to decide ("what is
+            // written wins"). Asked by its binding rather than by name,
+            // because a bound variable may be bound to the *caller's*
+            // variable of the same name (`Map<K, V>()` inside a `to_map<K,
+            // V>`), which still reads as `K`.
+            let unbound: HashSet<String> =
+                callee_generics.iter().filter(|g| !progressive.contains_key(*g)).cloned().collect();
             // The implicit's type as far as this call knows it, with the
             // *unknown* parts left as variables (`substitute_vars` would
             // erase them to `Unknown`, and then there would be nothing to
             // bind).
             let pattern = substitute_known(&imp.ty, progressive, callee_generics);
-            if !ty_mentions_vars(&pattern, callee_generics) {
+            if !ty_mentions_vars(&imp.ty, &unbound) {
                 continue; // nothing left to learn from this one
             }
             if !matches!(pattern.strip_quals(), Ty::Fn { .. }) {
@@ -10551,9 +10616,15 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.infer_open = open;
             self.infer_depth -= 1;
             let Ok((_, fit)) = picked else { continue };
-            // Our own variables, read back off the instantiated winner.
+            // Our own variables, read back off the instantiated winner — the
+            // unbound ones only: a binding the winner would widen (`K` to
+            // `K?` through `eq<T>(T?, T?)`) stays as the other evidence fixed it.
             if let Some(extended) = infer_read_back(&pattern, &fit.ty, progressive) {
-                *progressive = extended;
+                for (g, ty) in extended {
+                    if unbound.contains(&g) {
+                        progressive.insert(g, ty);
+                    }
+                }
             }
         }
     }
@@ -34681,6 +34752,31 @@ impl<'p, 'r> Checker<'p, 'r> {
                 module: entry.origin(),
                 effect: entry.effect(),
             });
+        }
+
+        // [implicit-needs-itself] A candidate whose own implicit of this name
+        // would be this same call again fits nothing, however many there are.
+        if !viable.is_empty() {
+            let mut kept = Vec::with_capacity(viable.len());
+            for v in viable.drain(..) {
+                if let Some(k) = v.key.filter(|k| self.has_implicit_named(*k, &name)) {
+                    let generics: HashSet<String> = v.decl.generics.iter().map(|g| g.name.clone()).collect();
+                    let saved = self.enter_generics(&v.decl.generics);
+                    let ret = self.fn_return_ty(v.decl);
+                    self.generics = saved;
+                    let at = Ty::Fn {
+                        params: arg_tys.clone(),
+                        ret: Box::new(substitute_vars(&ret, &v.subst, &generics)),
+                        contract: None,
+                        effects: Vec::new(),
+                    };
+                    if self.needs_itself(k, &name, &generics, &v.subst, &at) {
+                        continue;
+                    }
+                }
+                kept.push(v);
+            }
+            viable = kept;
         }
 
         // [implicit-fit] A candidate whose implicit parameters nothing here
