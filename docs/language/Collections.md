@@ -92,12 +92,13 @@ name: `Mut Set("x", hash = my_hash, eq = my_eq)`.
 
 ### No collection literals
 
-There are no bracket or brace *literals* for collections: `[1, 2]` and
-`{1, 2}` are retired, and `{1, 2}` or `{"a": 1}` is an error naming the
-constructors. A `{ name: value }` brace with an identifier key is a
-**struct** literal, and any other brace where an expression starts is a
-[block](Control-Flow.md#blocks), which is why a collection takes its entries
-through a constructor call.
+There are no bracket or brace *literals* for collections: a collection
+takes its entries through a constructor call. A `{ name: value }` brace with
+an identifier key is a **struct** literal, and any other brace where an
+expression starts is a [block](Control-Flow.md#blocks). So `{1, 2}` is a
+block whose first line, `1, 2`, is no statement, and the error is the one
+that line gets anywhere: an expression was expected at the `,`. In the same
+way `[1, 2]` reports that no expression starts with `[`.
 
 ### Ownership of the elements
 

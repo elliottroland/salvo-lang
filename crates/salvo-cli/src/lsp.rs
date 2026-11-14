@@ -3159,7 +3159,7 @@ fn enclosing_call(text: &str, cursor: usize) -> Option<(usize, usize)> {
             }
             b'[' => {
                 if brackets == 0 {
-                    return None; // inside an index/collection literal, not a call
+                    return None; // inside an index or a comptime bracket, not a call
                 }
                 brackets -= 1;
             }

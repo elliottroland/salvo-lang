@@ -91,7 +91,7 @@ fn inner_if(x: Int?) -> Int {
     return y
 }
 
-// A first line with a `,` inside type arguments is no collection literal.
+// A `,` inside type arguments on a block's first line is its statement's.
 fn typed() -> Int {
     let n = {
         let m: Map<Str, Int> = Map("a": 1)
@@ -168,15 +168,41 @@ fn main() [use] {
     println(s)
 }
 
-//--- a_collection_literal_is_refused_with_its_constructor
-// [col-no-literal] A first line that is a `,` list or a literal key's `k: v`
-// is the retired collection literal, and the error names the constructors.
-fn set() -> None {
-    //~ error[col-no-literal:brace-literal]
+//--- a_brace_of_entries_is_a_block_that_does_not_parse
+// [expr-block] [col-no-literal] There are no collection literals, so a bare
+// brace holding entries is a block, and its line fails as a statement would:
+// one error for the slip, and the parser recovers to parse what follows. A
+// bracket is no list either: no expression starts with `[`.
+fn set() -> Int {
+    //~ error[syntax-expected:expression]
     let _s = { 1, 2, 3 }
+    return 1
 }
 
-fn map() -> None {
-    //~ error[col-no-literal:brace-literal]
+fn f(n: Int) -> Int {
+    return n
+}
+
+fn pairs(a: Int, b: Int) -> Int {
+    //~ error[syntax-expected:expression]
+    let _t = { f(a), b }
+    return 2
+}
+
+fn map() -> Int {
+    //~ error[qual-retype:missing-qualifiers]
     let _m = { "a": 1 }
+    return 3
+}
+
+fn statement() -> Int {
+    //~ error[syntax-expected:expression]
+    { 1, 2 }
+    return 4
+}
+
+fn bracket() -> Int {
+    //~ error[syntax-expected:expression]
+    let _l = [1, 2]
+    return 5
 }

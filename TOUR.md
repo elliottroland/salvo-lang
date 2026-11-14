@@ -542,8 +542,7 @@ pub struct Reach {
 ```
 
 `emit_util.rs` is a bag of shared helpers (23 walkers at the last count):
-collecting mutated names, finding `is` bindings, rebuilding collection literals
-as constructor calls (`literal_as_call`), the ABI item names, and
+collecting mutated names, finding `is` bindings, the ABI item names, and
 `checker_refs`: the set of names a module refers to (its source, the fns the
 checker resolved, the type names in `expr_ty`), which both backends use to
 write their imports.

@@ -242,15 +242,6 @@ messages! {
          `?{name}: (T, T) -> Int`"
     );
 
-    // [col-no-literal]
-    /// A `{…}` whose first line is a `,` list or a literal's `k: v`: neither a
-    /// struct literal nor a block.
-    col_no_literal_brace_literal = "col-no-literal:brace-literal" () =>
-        "a `{...}` whose first line is a `,` list or a literal key's `\"k\": v` is neither a struct \
-         literal nor a block. \
-         Collection literals are retired: build a collection with its constructor — `List(1, 2, 3)`, `Set(\"a\", \
-         \"b\")`, `Map(\"k\": v)` (or the `Mut`, `Sorted…` variants)";
-
     // [col-pairs]
     /// A `k: v` pair argument after positional or named ones.
     col_pairs_pair_after_other = "col-pairs:pair-after-other" () =>

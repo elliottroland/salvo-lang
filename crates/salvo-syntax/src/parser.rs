@@ -121,10 +121,6 @@ pub struct Parser<'s> {
     /// left for the *enclosing* elvis chain to pick up, bracketing everything
     /// before the newline on the left (user decision 2026-10-12).
     elvis_no_wrap: bool,
-    /// [col-no-literal] Inside `brace_is_collection_lit`'s trial parse: a
-    /// block met there is not probed again, so nested blocks cost one trial
-    /// each rather than one per enclosing block.
-    probing_brace: bool,
     /// [assign-tuple] The spans of the short forms `p.(a, b)` parsed and not
     /// yet placed: a statement takes the ones that are its assignment's left
     /// side (or an element of a tuple there) and refuses the rest; what no
@@ -332,7 +328,6 @@ impl<'s> Parser<'s> {
             pending_terminal_lambda: None,
             stmt_start: 0,
             elvis_no_wrap: false,
-            probing_brace: false,
             field_tuples: Vec::new(),
         }
     }
@@ -8308,9 +8303,9 @@ impl<'s> Parser<'s> {
             }
             let snap = self.snapshot();
             if let Some(ty) = self.parse_type_atom() {
-                // [col-no-literal] With a type name in front, `{}` is a
-                // fieldless struct literal (`Finished {}`). A bare `{}` with
-                // no name builds nothing — collection literals are retired.
+                // With a type name in front, `{}` is a fieldless struct
+                // literal (`Finished {}`); a bare `{}` is an empty block
+                // [expr-block].
                 // [struct-lit-shorthand] `Name { x, y }`: with a type name in
                 // front, a bare field name is `x: x`.
                 let shorthand = matches!(self.peek_at(1).kind, TokenKind::Ident(_))
@@ -8353,16 +8348,15 @@ impl<'s> Parser<'s> {
     fn brace_is_struct_lit(&self) -> bool {
         debug_assert!(self.at(&TokenKind::LBrace));
         match &self.peek_at(1).kind {
-            // [col-no-literal] A bare `{}` is not a struct literal (a
-            // fieldless struct is written with its name, `Finished {}`), and
-            // collection literals are retired: it is an empty block
+            // A bare `{}` is not a struct literal (a fieldless struct is
+            // written with its name, `Finished {}`): it is an empty block
             // [expr-block].
             TokenKind::RBrace => false,
             TokenKind::Ellipsis => true,
             // [comptime-access] `{ [field]: … }` and `{ inline for … }` open a
-            // struct literal only inside a compfn; elsewhere a `[` after `{`
-            // has no meaning now that collection literals are retired
-            // [col-no-literal].
+            // struct literal only inside a compfn; elsewhere the brace is a
+            // block [expr-block], and outside a compfn its `[` line fails as
+            // a statement would.
             TokenKind::LBracket => {
                 self.in_compfn
                     // [comptime-list-for] `{ [...for … }` fills a literal; a
@@ -8530,55 +8524,9 @@ impl<'s> Parser<'s> {
         if self.brace_is_struct_lit() {
             return self.parse_struct_lit_body(None);
         }
-        // [col-no-literal] A first line that is a `,` list or a literal's `k:
-        // v` reads as a retired collection literal: point at the constructor
-        // form rather than at the stray `,` or `:`.
-        if self.brace_is_collection_lit() {
-            let span = self.peek().span;
-            self.error(messages::col_no_literal_brace_literal(), span);
-            return None;
-        }
         let body = self.parse_block()?;
         let span = body.span;
         Some(Expr::Block { body, comptime: false, span })
-    }
-
-    /// [col-no-literal] Lookahead from a `{` that opens no struct literal:
-    /// does its first line read as a retired collection literal — an
-    /// expression followed on its line by a `,` (`{1, 2}`, `{f(a), b}`), or a
-    /// literal key before a `:` (`{"a": 1}`)? No statement continues with
-    /// either. The first expression is parsed, not scanned, so a `,` inside
-    /// type arguments (`let m: Map<Str, Int> = …`, `first<A, B>(x)`) is not
-    /// one; the parse is rolled back whatever it found.
-    fn brace_is_collection_lit(&mut self) -> bool {
-        debug_assert!(self.at(&TokenKind::LBrace));
-        let literal = matches!(
-            self.peek_at(1).kind,
-            TokenKind::Str(_) | TokenKind::Int { .. } | TokenKind::Float { .. } | TokenKind::Char(_) | TokenKind::KwTrue | TokenKind::KwFalse
-        );
-        if literal && matches!(self.peek_at(2).kind, TokenKind::Colon) {
-            return true;
-        }
-        if matches!(self.peek_at(1).kind, TokenKind::RBrace) || self.probing_brace {
-            return false;
-        }
-        let snap = self.snapshot();
-        self.bump();
-        let saved_depth = std::mem::replace(&mut self.group_depth, 0);
-        let saved_no_struct = std::mem::replace(&mut self.no_struct, false);
-        let saved_terminal = std::mem::replace(&mut self.allow_terminal, false);
-        let saved_in_stmt = std::mem::replace(&mut self.in_stmt_expr, false);
-        let saved_pair = self.pair_depth.take();
-        self.probing_brace = true;
-        let comma = self.parse_expr().is_some() && self.at(&TokenKind::Comma) && !self.peek().newline_before;
-        self.probing_brace = false;
-        self.pair_depth = saved_pair;
-        self.group_depth = saved_depth;
-        self.no_struct = saved_no_struct;
-        self.allow_terminal = saved_terminal;
-        self.in_stmt_expr = saved_in_stmt;
-        self.rollback(snap);
-        comma
     }
 
     fn parse_condition(&mut self) -> Option<Expr> {

@@ -153,6 +153,45 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-14 — Every bare brace is a block (user decision 2026-11-13, [col-no-literal] [expr-block])
+
+**The decision.** There are no collection literals any more: the
+type-constructor functions (`List(1, 2)`, `Set("a")`, `Map("k": v)`)
+replaced them, so the parser keeps no case for them. A bare `{` is always a
+block (or a scoped block statement), and `{1, 2}` or `{"a": 1}` is a block
+whose first line fails the ordinary way. This settles the first of the
+agent's block-expression calls in ROADMAP §0bj, the hint 9032fac8 kept for a
+first line that was an expression followed by a `,` or a literal key before
+a `:`.
+
+- **Removed**: `Parser::brace_is_collection_lit` (the trial parse and
+  rollback of a block's first expression), its `probing_brace` flag, the
+  call in `parse_brace_expr`, and the message
+  `col-no-literal:brace-literal` from `messages.rs`. `parse_brace_expr` is
+  now a struct literal or a block, nothing else.
+- **What a slip reports now**, one error each, the parser recovering to
+  parse the statements after it (a parse error stops the file's checking,
+  as before): `{1, 2}`, `let s = {1, 2, 3}` and `{f(a), b}` are
+  `syntax-expected:expression` at the `,`; `{"a": 1}` is
+  `qual-retype:missing-qualifiers`, since `e: Q` is the re-typing statement
+  [qual-retype] and the literal type `1` names no qualifier. `[1, 2]` was
+  already the ordinary `syntax-expected:expression` at the `[`.
+- **Tests**: check data `control/blocks.sv`, whose case asserting the hint is
+  now `a_brace_of_entries_is_a_block_that_does_not_parse` (the three shapes in
+  a `let`, one as a statement, and a `[1, 2]`, one error each); comments
+  that described the hint or "retired" literals reworded
+  (`syntax/expressions.sv`, `parser_tests.rs`).
+- **Docs**: [col-no-literal] rewritten (no live hint; the parser keeps no
+  case), [expr-block]'s "Telling it apart" and [col-literal-arg]'s stale
+  `to_set([1, 2])` restated; `Collections.md`'s "No collection literals",
+  `Control-Flow.md`'s "Blocks", `examples/collections/README.md` (it still
+  described `[1, 2]` and `{1, 2}` as sugar) and TOUR.md (a helper,
+  `literal_as_call`, long gone) brought up to date.
+- **Checked**: `cargo build` warning-free; 774 tests under `cargo nextest
+  run --no-fail-fast`, all green: 2m41 wall (nextest's 140s; the
+  `salvo-syntax` change relinks every binary and misses every CLI stamp,
+  `run_data` 67s, `std_tests_pass_on_kotlin` 62s).
+
 ### 2026-11-14 — A loop body is walked until its head settles ([flow-join] [loop-do] [type-query] [type-unknown-lenient] [when-union-subject])
 
 **The defect** (ROADMAP §0bk item 3, found building `do` in fd8dc82a): the
@@ -45134,7 +45173,8 @@ snapshot diffs.
   `<…>`, and `<`/`>` cannot be counted, being comparisons too. Telling a
   shape of expression apart is the parser's job: parse the expression under
   a snapshot, look at the token after it, and roll back
-  (`Parser::brace_is_collection_lit`).
+  (`Parser::brace_is_collection_lit` did; it went with the hint it served,
+  2026-11-13).
 
 - **A parse-rule change is checked by parsing everything twice** (2026-11-12,
   [expr-wrap]): the suite only notices a source whose new meaning fails an

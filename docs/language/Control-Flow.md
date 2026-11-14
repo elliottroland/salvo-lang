@@ -362,10 +362,11 @@ belongs to: a struct literal's type name (`Point { … }`), a lambda's `->`, or
 a construct's head (`if c {`, `fn f() {`). A struct literal written without
 its name opens with a field, `{ name: "Ann" }`, so that stays a struct
 literal, while `{ name }` is a block whose value is `name`. A `{` on its own
-line after a statement starts a new statement. A brace whose first line
-looks like a retired collection literal, `{1, 2}` or `{"a": 1}`, is an error
-that names the constructors (`Set(1, 2)`, `Map("a": 1)`); see
-[Collections](Collections.md#no-collection-literals).
+line after a statement starts a new statement. Nothing else decides it, so
+`{1, 2}` or `{"a": 1}` is a block too, whose first line is not a statement
+and is reported as such; Salvo has no collection literals, and a collection
+is built by its constructor, `Set(1, 2)` or `Map("a": 1)` (see
+[Collections](Collections.md#no-collection-literals)).
 
 ## While loops
 

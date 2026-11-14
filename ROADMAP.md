@@ -711,15 +711,13 @@ entry of that day).
 Built 2026-11-12 ([expr-block], [comptime-value]; COMPLETED.md's entry of
 that day).
 
-- **DECISION: the agent's calls inside block expressions, to confirm**: (1)
-  the collection-literal hint stays only where a first line is an
-  expression followed by a `,` (`{1, 2}`, `{f(a), b}`) or a literal key
-  before a `:` (`{"a": 1}`); `{ a: 1 }` was and is a struct literal, and `{ x }` is a block; (2) a
-  block inside an interpolation is allowed (`"${ { b } }"`, printed
-  `"${{ b }}"`); (3) `salvo fmt` breaks a one-line `{ x }` as it breaks
-  every body (an `if` arm's included), keeping one line only inside an
-  interpolation; (4) `{}` is an empty block valued `None` (it was the
-  collection-literal error); (5) a block is a postfix base only in
+- **DECISION: the agent's calls inside block expressions, to confirm** (the
+  collection-literal hint this list began with is settled: the user removed
+  it, 2026-11-13): (1) a block inside an interpolation is allowed (`"${ { b }
+  }"`, printed `"${{ b }}"`); (2) `salvo fmt` breaks a one-line `{ x }` as it
+  breaks every body (an `if` arm's included), keeping one line only inside
+  an interpolation; (3) `{}` is an empty block valued `None` (it was the
+  collection-literal error); (4) a block is a postfix base only in
   parentheses when printed, as an `if` is (`({ a }).f()`); the parser
   accepts `{ a }.f()`.
 - **DECISION: the agent's calls inside comptime value heads, to confirm**:

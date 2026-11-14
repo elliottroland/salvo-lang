@@ -2853,8 +2853,8 @@ fn a_struct_literal_parses_inside_parentheses_in_a_condition() {
 }
 
 /// [struct-lit-shorthand] `P { x, y: e }`: a bare field name after a type
-/// name is `x: x`; a bare `{ x }` is an error [col-no-literal] (checker data,
-/// `salvo-core/tests/check/syntax/`).
+/// name is `x: x`; a bare `{ x }` is a block whose value is `x` [expr-block]
+/// (checker data, `salvo-core/tests/check/syntax/`).
 #[test]
 fn a_struct_literal_field_may_be_written_by_its_name_alone() {
     use salvo_syntax::ast::{Expr, Item, Stmt, StructLitFieldKind};

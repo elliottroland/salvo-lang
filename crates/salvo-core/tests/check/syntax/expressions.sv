@@ -186,8 +186,8 @@ fn f(y: Int) {
 
 //--- a_bare_brace_is_a_block
 // [col-no-literal] [struct-lit-shorthand] [expr-block] Without a type name, a
-// bare `{ x }` is no struct literal: it was a set literal, and since
-// collection literals are retired it is a block whose value is `x`.
+// bare `{ x }` is no struct literal (and there are no collection literals):
+// it is a block whose value is `x`.
 fn f(x: Int) -> Int {
     let s = { x }
     return s

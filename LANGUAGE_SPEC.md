@@ -1497,13 +1497,14 @@ Conventions:
     representation serves every identity [platform-slots]. (Until then Rust
     keyed by marker types or by stored `Arc`s and Kotlin by `LinkedHashMap`
     or a runtime slab, chosen per identity.)
-* [col-literal-arg] **A bare collection literal as an argument determines the
-  callee's type parameter** (fixed 2026-09-25): `to_set([1, 2])` reads `T` off
-  the literal's own elements. An expected element type only helps when it is
-  *concrete*, and the case arrived in a form the guard did not recognise —
+* [col-literal-arg] **A bare collection constructor as an argument determines
+  the callee's type parameter** (fixed 2026-09-25, when it was a literal
+  [col-no-literal]): `to_set(List(1, 2))` reads `T` off its own elements.
+  An expected element type only helps when it is *concrete*, and the case
+  arrived in a form the guard did not recognise —
   substituting an **unbound** variable yields `Unknown`, so the pattern
-  `List<T>` reached the literal as `List<Unknown>`, looking concrete; the
-  literal then adopted `Unknown` as its element type and discarded what its
+  `List<T>` reached the argument as `List<Unknown>`, looking concrete; the
+  argument then adopted `Unknown` as its element type and discarded what its
   elements said. Both the argument's expected type and the element-type read
   now treat `Unknown` as not concrete. An *empty* constructor still needs its
   type from the position, which is the rule this left standing [col-no-literal].
@@ -1669,7 +1670,7 @@ Conventions:
     [linear-generics], the instantiation is where the key rule bites, which
     keeps generic code over keyed collections writable.
 * [col-no-literal] **Collections have no literal syntax** (user decision
-  2026-10-12, retiring the old `[col-literal]` forms). A collection is
+  2026-10-12, which replaced the old `[col-literal]` forms). A collection is
   built by its *type-named constructor* [fn-type-named], which **is** the
   std constructor function — there is no lowercase `*_of` builder behind it
   (user decision 2026-10-12, removing the earlier resolution-time alias):
@@ -1697,17 +1698,17 @@ Conventions:
     constructor — the type-named declaration itself — and the emitters know
     nothing of a "literal". A user's own `List`/`Set`/… wins by the
     ordinary scope ladder [fn-overload-scope].
-  * A `[...]` in expression position is a **parse error** naming the
-    constructor form (a lambda is never a brace: [fn-lambda]). A `{` that is
-    no struct literal (`identifier:` / `Name {…}`) opens a block
-    [expr-block] (user decision 2026-11-12), except that a first line
-    reading as a collection literal — an expression followed on its line by
-    a `,` (`{1, 2}`, `{f(a), b}`), or a literal key before a `:` (`{"a":
-    1}`) — is still `col-no-literal:brace-literal`, naming the constructors,
-    since no statement continues that way. The first expression is parsed
-    and rolled back (`Parser::brace_is_collection_lit`), not scanned, so a
-    `,` inside type arguments (`let m: Map<Str, Int> = …`, `first<A, B>(x)`)
-    counts for nothing. Until 2026-11-12 every such brace was that error.
+  * **The parser keeps no case for them** (user decision 2026-11-13). A
+    `[` that starts an expression outside a comptime fn is the ordinary
+    `syntax-expected:expression` (a lambda is never a brace: [fn-lambda]).
+    A `{` that is no struct literal (`identifier:` / `Name {…}`) is always a
+    block [expr-block], so `{1, 2}` or `{"a": 1}` is a block whose first
+    line fails as that statement would anywhere: `1, 2` is
+    `syntax-expected:expression` at the `,`, and `"a": 1` is the re-typing
+    form `e: Q` [qual-retype] with no qualifier,
+    `qual-retype:missing-qualifiers`. One error per slip: the parser
+    recovers and parses the statements after it, and, as after any parse
+    error, the file is not type-checked.
   * An **array** (`T[]`, the variadic boundary) is still built with
     `array_of(…)`; only the collection *literals* are gone.
 * [type-any-never] `Any` is the top type; `Never` is the bottom type
@@ -1968,7 +1969,7 @@ Conventions:
   request 2026-10-05, noticeboard): `Person { name, age: 3 }` is `Person {
   name: name, age: 3 }`, the inverse of destructuring. Only after a type name:
   a bare `{ name }` with no type in front is a block whose value is `name`
-  [expr-block] (collection literals are retired [col-no-literal]), and `{ name: … }` still
+  [expr-block] (there are no collection literals [col-no-literal]), and `{ name: … }` still
   needs its colon. The value is an ordinary read of the variable, so it moves
   as `name: name` would. The tree holds `name: name` with the one identifier
   as both, the value's span the name's — no other spelling has that — so it
@@ -4148,9 +4149,9 @@ Conventions:
     its `name:` (or `...`) [struct-lit-infer]. A `{` that starts an expression
     or a statement is a block, and one on its own line after a statement is
     a new statement, never a continuation (nothing continues across a line
-    but an operator [expr-wrap]). A first line reading as a collection
-    literal (`{1, 2}`, `{"a": 1}`) is `col-no-literal:brace-literal`
-    [col-no-literal]; `{ name }` is a block whose value is `name`
+    but an operator [expr-wrap]). Nothing else is looked at: `{1, 2}` and
+    `{"a": 1}` are blocks whose first line does not parse as a statement
+    [col-no-literal], and `{ name }` is a block whose value is `name`
     [struct-lit-shorthand].
   * **Anywhere a value goes**: a `let`'s value, a call's argument, a
     `return`'s value, an operand, nested, and inside an interpolation (`"${ {
