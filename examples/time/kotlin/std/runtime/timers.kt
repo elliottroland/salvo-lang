@@ -2,20 +2,20 @@ package salvo.std.runtime.timers
 
 import salvo.*
 
-val __module_use0: Deadlines by kotlin.lazy {
-    val __module_use0: Deadlines = Deadlines()
-    __module_use0
+val __module_use0_: Deadlines by kotlin.lazy {
+    val __module_use0_: Deadlines = Deadlines()
+    __module_use0_
 }
 
-val __module_use0_0: DeadlineTable by kotlin.lazy {
-    val __lock___module_use0 = java.util.concurrent.locks.ReentrantLock()
-    val __module_use0_0: DeadlineTable = __Mon_DeadlineTable(__module_use0, __lock___module_use0)
-    __module_use0_0
+val __module_use0_0_: DeadlineTable by kotlin.lazy {
+    val __lock___module_use0__ = java.util.concurrent.locks.ReentrantLock()
+    val __module_use0_0_: DeadlineTable = __Mon_DeadlineTable_(__module_use0_, __lock___module_use0__)
+    __module_use0_0_
 }
 
-val __module_use1: Wheel by kotlin.lazy {
-    val __module_use1: Wheel = __Stub_Wheel(kotlin.run { val __h = Wheeling(); val __a = salvo.SalvoSched.spawn(salvo.SalvoSched.thread(), __h.__mailboxCapacity, __Actor_Wheeling(__h), __Actor_Wheeling.__DECODE); __a })
-    __module_use1
+val __module_use1_: Wheel by kotlin.lazy {
+    val __module_use1_: Wheel = __Stub_Wheel_(kotlin.run { val __h_ = Wheeling(); val __a_ = salvo.SalvoSched.spawn(salvo.SalvoSched.thread(), __h_.__mailboxCapacity_, __Actor_Wheeling_(__h_), __Actor_Wheeling_.__DECODE_); __a_ })
+    __module_use1_
 }
 
 interface DeadlineTable {
@@ -27,7 +27,7 @@ interface DeadlineTable {
     fun clear()
 }
 
-class __Mon_DeadlineTable(
+class __Mon_DeadlineTable_(
     private val inner: DeadlineTable,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : DeadlineTable {
@@ -70,8 +70,8 @@ class Deadlines : DeadlineTable {
     var parker: salvo.platform.std.runtime.Parker? = null
     var forgotten: salvo.platform.std.core.list.MutList<salvo.SalvoReply> = mutableListOf<salvo.SalvoReply>()
     override fun register(at: Long, done: salvo.SalvoReply): Boolean {
-        salvo.std.core.list.addPlatform(ats, at)
-        salvo.std.core.list.addPlatform(dones, done)
+        salvo.std.core.list.addPlatform_(ats, at)
+        salvo.std.core.list.addPlatform_(dones, done)
         if (running) {
             return false
         }
@@ -91,26 +91,26 @@ class Deadlines : DeadlineTable {
         val due: salvo.platform.std.core.list.MutList<salvo.SalvoReply> = mutableListOf<salvo.SalvoReply>()
         var i: Int = 0
         while (true) {
-            if (!((i < salvo.std.core.list.sizePlatform(ats)))) {
+            if (!((i < salvo.std.core.list.sizePlatform_(ats)))) {
                 break
             }
             if ((kotlin.run {
-                val __pick1: Long? = salvo.std.core.list.getPlatform(ats, i)
+                val __pick1_: Long? = salvo.std.core.list.getPlatform_(ats, i)
                 when {
-                    (__pick1 != null) -> {
-                        val __pick1_1: Long = __pick1!!
-                        __pick1_1
+                    (__pick1_ != null) -> {
+                        val __pick1__1_: Long = __pick1_!!
+                        __pick1__1_
                     }
                     else -> {
                         throw AssertionError("salvo: unreachable at std.runtime.timers:120:32")
                     }
                 }
             } <= now)) {
-                val _at: Long? = salvo.std.core.list.removeAtPlatform(ats, i)
-                val __subject_2: salvo.SalvoReply? = salvo.std.core.list.removeAtPlatform(dones, i)
-                if ((__subject_2 != null)) {
-                    val r: salvo.SalvoReply = __subject_2!!
-                    salvo.std.core.list.addPlatform(due, r)
+                val _at: Long? = salvo.std.core.list.removeAtPlatform_(ats, i)
+                val __subject__2_: salvo.SalvoReply? = salvo.std.core.list.removeAtPlatform_(dones, i)
+                if ((__subject__2_ != null)) {
+                    val r: salvo.SalvoReply = __subject__2_!!
+                    salvo.std.core.list.addPlatform_(due, r)
                 }
             } else {
                 i = (i + 1)
@@ -124,8 +124,8 @@ class Deadlines : DeadlineTable {
             if ((if ((earliest == null)) {
                 true
             } else {
-                val earliest_1: Long = earliest!!
-                (at < earliest_1)
+                val earliest__1_: Long = earliest!!
+                (at < earliest__1_)
             })) {
                 earliest = at
             }
@@ -137,15 +137,15 @@ class Deadlines : DeadlineTable {
     }
     override fun clear() {
         while (true) {
-            val __subject_1: salvo.SalvoReply? = salvo.std.core.list.removeFirstPlatform(dones)
-            if (!((__subject_1 != null))) {
+            val __subject__1_: salvo.SalvoReply? = salvo.std.core.list.removeFirstPlatform_(dones)
+            if (!((__subject__1_ != null))) {
                 break
             }
-            val r: salvo.SalvoReply = __subject_1!!
-            salvo.std.core.list.addPlatform(forgotten, r)
+            val r: salvo.SalvoReply = __subject__1_!!
+            salvo.std.core.list.addPlatform_(forgotten, r)
         }
         while (true) {
-            if (!((salvo.std.core.list.removeFirstPlatform(ats) != null))) {
+            if (!((salvo.std.core.list.removeFirstPlatform_(ats) != null))) {
                 break
             }
         }
@@ -154,8 +154,8 @@ class Deadlines : DeadlineTable {
 }
 
 fun answerAll(due: salvo.platform.std.core.list.MutList<salvo.SalvoReply>, now: Long) {
-    salvo.std.core.list.drain(Unit, due, fun(__leff0: Unit, r: salvo.SalvoReply) {
-        return salvo.SalvoSched.replyWire(r, salvo.std.time.Fired(at = salvo.std.time.Tick(nanos = now)), salvo.std.time.__Codec_Fired)
+    salvo.std.core.list.drain(Unit, due, fun(__leff0_: Unit, r: salvo.SalvoReply) {
+        return salvo.SalvoSched.replyWire(r, salvo.std.time.Fired(at = salvo.std.time.Tick(nanos = now)), salvo.std.time.__Codec_Fired_)
     })
 }
 
@@ -164,13 +164,13 @@ interface Wheel {
     class Run
 }
 
-object __Codec_Wheel_Run : salvo.WireCodec<Wheel.Run> {
+object __Codec_Wheel_Run_ : salvo.WireCodec<Wheel.Run> {
     override fun enc(v: Wheel.Run, out: salvo.WireOut) {
     }
     override fun dec(inp: salvo.WireIn): Wheel.Run = Wheel.Run()
 }
 
-class __Mon_Wheel(
+class __Mon_Wheel_(
     private val inner: Wheel,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : Wheel {
@@ -182,38 +182,38 @@ class __Mon_Wheel(
 }
 
 class Wheeling : Wheel {
-    val __mailboxCapacity: Int = 2
-    var __addr: Int? = null
-    val __parked: MutableMap<Long, __Cont_Wheeling> = kotlin.collections.mutableMapOf()
+    val __mailboxCapacity_: Int = 2
+    var __addr_: Int? = null
+    val __parked_: MutableMap<Long, __Cont_Wheeling_> = kotlin.collections.mutableMapOf()
     override fun run() {
-        __module_use0_0.wheelParker(salvo.std.runtime.thisParkerPlatform())
+        __module_use0_0_.wheelParker(salvo.std.runtime.thisParkerPlatform_())
         while (true) {
             val now: Long = salvo.std.runtime.nowNanos()
-            val due: salvo.platform.std.core.list.MutList<salvo.SalvoReply> = __module_use0_0.takeDue(now)
+            val due: salvo.platform.std.core.list.MutList<salvo.SalvoReply> = __module_use0_0_.takeDue(now)
             salvo.std.runtime.timers.answerAll(due, now)
-            val until: Long? = __module_use0_0.nextDeadline()
+            val until: Long? = __module_use0_0_.nextDeadline()
             if ((until == null)) {
                 return
             }
-            val until_1: Long = until!!
-            val wait: Long = (until_1 - salvo.std.runtime.nowNanos())
+            val until__1_: Long = until!!
+            val wait: Long = (until__1_ - salvo.std.runtime.nowNanos())
             if ((wait > 0L)) {
-                salvo.std.runtime.parkNanosPlatform(salvo.std.runtime.thisParkerPlatform(), wait)
+                salvo.std.runtime.parkNanosPlatform_(salvo.std.runtime.thisParkerPlatform_(), wait)
             }
         }
         throw AssertionError("salvo: unreachable at std.runtime.timers:171:9")
     }
 }
 
-class __Actor_Wheeling(private val handler: Wheeling) : salvo.SalvoActor {
+class __Actor_Wheeling_(private val handler: Wheeling) : salvo.SalvoActor {
     override fun handle(ctx: salvo.SalvoCtx, msg: Any?) {
-        handler.__addr = ctx.addr
-        salvo.std.runtime.timers.__dispatch_Wheeling_Wheel(handler, msg as __Msg_Wheel)
+        handler.__addr_ = ctx.addr
+        salvo.std.runtime.timers.__dispatch_Wheeling_Wheel_(handler, msg as __Msg_Wheel_)
     }
 
     override fun resume(ctx: salvo.SalvoCtx, slot: Long, value: Any?) {
-        handler.__addr = ctx.addr
-        val c = handler.__parked.remove(slot) ?: return
+        handler.__addr_ = ctx.addr
+        val c = handler.__parked_.remove(slot) ?: return
         when (c) {
             else -> {}
         }
@@ -221,16 +221,16 @@ class __Actor_Wheeling(private val handler: Wheeling) : salvo.SalvoActor {
 
     @Suppress("REDUNDANT_ELSE_IN_WHEN")
     override fun decodeReply(slot: Long, payload: ByteArray): Pair<Boolean, Any?> {
-        val c = handler.__parked[slot] ?: return Pair(false, null)
+        val c = handler.__parked_[slot] ?: return Pair(false, null)
         return when (c) {
             else -> Pair(false, null)
         }
     }
 
     companion object {
-        val __DECODE: ((String, ByteArray) -> Pair<Boolean, Any?>)? = { proto, payload ->
+        val __DECODE_: ((String, ByteArray) -> Pair<Boolean, Any?>)? = { proto, payload ->
             when (proto) {
-                __PROTO_Wheel -> salvo.salvoDecode(salvo.SalvoBytes(payload), __Codec___Msg_Wheel)?.let { kotlin.Pair(true, it) } ?: kotlin.Pair(false, null)
+                __PROTO_Wheel_ -> salvo.salvoDecode(salvo.SalvoBytes(payload), __Codec___Msg_Wheel__)?.let { kotlin.Pair(true, it) } ?: kotlin.Pair(false, null)
                 else -> Pair(false, null)
             }
         }
@@ -243,80 +243,80 @@ fun afterNanos(delay: Long, done: salvo.SalvoReply) {
         wait = 0L
     }
     if (salvo.std.runtime.virtualRuntime()) {
-        if (__module_use0_0.register((salvo.std.runtime.nowNanos() + wait), done)) {
+        if (__module_use0_0_.register((salvo.std.runtime.nowNanos() + wait), done)) {
             salvo.std.runtime.timers.armClock()
         }
         return
     }
-    if (__module_use0_0.register((salvo.std.runtime.nowNanos() + wait), done)) {
-        __module_use1.run()
+    if (__module_use0_0_.register((salvo.std.runtime.nowNanos() + wait), done)) {
+        __module_use1_.run()
         return
     }
-    val p: salvo.platform.std.runtime.Parker? = __module_use0_0.waker()
+    val p: salvo.platform.std.runtime.Parker? = __module_use0_0_.waker()
     if ((p != null)) {
-        val p_1: salvo.platform.std.runtime.Parker = p!!
-        salvo.std.runtime.unparkPlatform(p_1)
+        val p__1_: salvo.platform.std.runtime.Parker = p!!
+        salvo.std.runtime.unparkPlatform_(p__1_)
     }
 }
 
 fun armClock() {
-    salvo.std.runtime.onClock(salvo.std.runtime.mintTaskOn(salvo.std.runtime.mainPool(), salvo.std.runtime.bodyOfPlatform(fun(kind: Int, slot: Long, value: salvo.platform.std.runtime.Dyn) {
-        salvo.std.runtime.dropDynPlatform(value)
+    salvo.std.runtime.onClock(salvo.std.runtime.mintTaskOn(salvo.std.runtime.mainPool(), salvo.std.runtime.bodyOfPlatform_(fun(kind: Int, slot: Long, value: salvo.platform.std.runtime.Dyn) {
+        salvo.std.runtime.dropDynPlatform_(value)
         salvo.std.runtime.timers.advance()
     })))
 }
 
 fun advance() {
-    val until: Long? = __module_use0_0.nextDeadline()
+    val until: Long? = __module_use0_0_.nextDeadline()
     if ((until != null)) {
         val at: Long = until!!
         salvo.std.runtime.setVirtualNow(at)
         val now: Long = salvo.std.runtime.nowNanos()
-        val due: salvo.platform.std.core.list.MutList<salvo.SalvoReply> = __module_use0_0.takeDue(now)
+        val due: salvo.platform.std.core.list.MutList<salvo.SalvoReply> = __module_use0_0_.takeDue(now)
         salvo.std.runtime.timers.answerAll(due, now)
-        if ((__module_use0_0.nextDeadline() != null)) {
+        if ((__module_use0_0_.nextDeadline() != null)) {
             salvo.std.runtime.timers.armClock()
         }
     }
 }
 
 fun resetTimers() {
-    __module_use0_0.clear()
+    __module_use0_0_.clear()
 }
 
 
-sealed class __Msg_Wheel {
-    class Run() : __Msg_Wheel()
+sealed class __Msg_Wheel_ {
+    class Run() : __Msg_Wheel_()
 }
 
-object __Codec___Msg_Wheel : salvo.WireCodec<__Msg_Wheel> {
-    override fun enc(v: __Msg_Wheel, out: salvo.WireOut) {
+object __Codec___Msg_Wheel__ : salvo.WireCodec<__Msg_Wheel_> {
+    override fun enc(v: __Msg_Wheel_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Wheel.Run -> { out.u8(0) }
+            is __Msg_Wheel_.Run -> { out.u8(0) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Wheel = when (inp.u8()) {
-            0 -> __Msg_Wheel.Run()
+    override fun dec(inp: salvo.WireIn): __Msg_Wheel_ = when (inp.u8()) {
+            0 -> __Msg_Wheel_.Run()
         else -> throw salvo.WireError()
     }
 }
 
-const val __PROTO_Wheel: String = "df3353758a650c52"
+const val __PROTO_Wheel_: String = "df3353758a650c52"
 
 
-sealed class __Cont_Wheeling {
+sealed class __Cont_Wheeling_ {
 }
 
-class __Stub_Wheel(private val addr: Int) : Wheel {
+class __Stub_Wheel_(private val addr_: Int) : Wheel {
     override fun run() {
-        salvo.SalvoSched.sendWire(addr, __Msg_Wheel.Run(), __PROTO_Wheel, __Codec___Msg_Wheel)
+        salvo.SalvoSched.sendWire(addr_, __Msg_Wheel_.Run(), __PROTO_Wheel_, __Codec___Msg_Wheel__)
     }
 }
 
-fun __dispatch_Wheeling_Wheel(__handler: Wheeling, __msg: __Msg_Wheel) {
+fun __dispatch_Wheeling_Wheel_(__handler_: Wheeling, __msg_: __Msg_Wheel_) {
     when {
-        (__msg is __Msg_Wheel.Run) -> {
-            __handler.run()
+        (__msg_ is __Msg_Wheel_.Run) -> {
+            __handler_.run()
         }
         else -> throw IllegalStateException("salvo: unreachable arm")
     }

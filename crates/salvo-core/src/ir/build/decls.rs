@@ -80,7 +80,7 @@ pub fn build_module(ctx: &Ctx<'_>, file_idx: usize, file: &SourceFile, module: &
         // The instance is one static; each face's handle [effect-handle] is
         // another, over it (`use addr` binds no handle: the one `Let` is the
         // face's). Every local the `use` bound is renamed to its static's.
-        let inst_local = Local(format!("__module_use{i}"));
+        let inst_local = Local(format!("__module_use{i}_"));
         let mut own: Vec<Stmt> = Vec::new();
         let mut inst_ty = Ty::Unknown;
         let mut orig_inst: Option<Local> = None;
@@ -101,7 +101,7 @@ pub fn build_module(ctx: &Ctx<'_>, file_idx: usize, file: &SourceFile, module: &
                     // A face binding over the instance: its own static, its
                     // read of the instance renamed to the instance's static.
                     let j = faces.len();
-                    let sl = Local(format!("__module_use{i}_{j}"));
+                    let sl = Local(format!("__module_use{i}_{j}_"));
                     let rename = |e: Expr| -> Expr {
                         match e.kind {
                             ExprKind::Read { place, consume, moved } if Some(&place.root) == orig_inst.as_ref() => Expr { ty: e.ty, span: e.span, kind: ExprKind::Read { place: Place { root: inst_local.clone(), steps: place.steps }, consume, moved } },
@@ -410,7 +410,7 @@ fn impl_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, h: &ast::HandlerDecl, s
     // [effect-instance] A member reaches dependency *i* as `__dep{i}`.
     let dep_binder = Binder::Dep(ctx.checked.key_at(file_idx, h.name.span));
     let dep_locals: Vec<(Instance, Local)> =
-        deps.iter().enumerate().map(|(i, t)| (Instance { ty: t.clone(), binder: dep_binder }, Local(format!("__dep{i}")))).collect();
+        deps.iter().enumerate().map(|(i, t)| (Instance { ty: t.clone(), binder: dep_binder }, Local(format!("__dep{i}_")))).collect();
     let face_decls: Vec<&ast::EffectDecl> = h
         .of
         .iter()
@@ -535,16 +535,15 @@ fn fn_decl(
             _ => None,
         })
     });
-    // Each named after its effect (`console`), away from the written
-    // parameters' names and from each other.
-    let taken: Vec<String> = f.params.iter().map(|p| p.name.name.clone()).collect();
+    // Each named after its effect (`console_`), a name the compiler makes
+    // [name-reserved], so no written name meets it, and away from each other.
     let mut used: Vec<String> = Vec::new();
     for t in &effects {
-        let mut name = effect_local_name(t);
-        let base = name.clone();
+        let base = effect_local_name(t);
+        let mut name = salvo_syntax::generated_name(&base);
         let mut n = 1;
-        while taken.contains(&name) || used.contains(&name) {
-            name = format!("{base}__{n}");
+        while used.contains(&name) {
+            name = salvo_syntax::generated_name(&format!("{base}_{n}"));
             n += 1;
         }
         used.push(name.clone());
@@ -703,8 +702,9 @@ fn proj_from(t: &ast::Type, out: &mut Vec<String>) {
     }
 }
 
-/// The local an effect instance parameter is named by: the effect's base
-/// name in snake case (`Console` → `console`, `Random<Int>` → `random`).
+/// The base of the local an effect instance parameter is named by: the
+/// effect's base name in snake case (`Console` → `console`, `Random<Int>` →
+/// `random`); the parameter is that with the compiler's `_` [name-reserved].
 pub(crate) fn effect_local_name(t: &Ty) -> String {
     let base = match t.strip_quals() {
         Ty::Named { name, .. } => crate::typekey::plain(name).to_string(),
@@ -721,7 +721,8 @@ pub(crate) fn effect_local_name(t: &Ty) -> String {
             out.push(c);
         }
     }
-    if out.is_empty() { "effect".to_string() } else { out }
+    let out = out.trim_end_matches('_');
+    if out.is_empty() { "effect".to_string() } else { out.to_string() }
 }
 
 /// [fn-param-mode] How the declaration `id` takes its written parameter `p`

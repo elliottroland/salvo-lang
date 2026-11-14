@@ -378,7 +378,7 @@ Rust's `format!` borrows every argument until it returns, so `b.n` (a borrow of
 `b`) collides with `bumped(&mut b)` (E0502). The Rust emitter hoists the read:
 
 ```rust
-println(&console, &({ let __r1 = b.n; format!("1. {} {}", __r1, bumped(&mut b)) }));
+println(&console, &({ let __r1_ = b.n; format!("1. {} {}", __r1_, bumped(&mut b)) }));
 ```
 
 Where that lives: `plan_read_hoists` (and `plan_call_hoists`,
@@ -394,7 +394,7 @@ self.plan_read_hoists(&all, &holds, &mut_here)   // → the `let` lines
 ```
 
 and records each hoisted sibling in `hoisted_reads: HashMap<Key, String>`
-(span → `"__r1"`), which the rendering paths consult so the hoisted read
+(span → `"__r1_"`), which the rendering paths consult so the hoisted read
 appears as the local. The same machinery handles line 2 (`label(b.tag,
 bumped(b))`, where the read is a borrowed argument and the hoist is a clone).
 
@@ -428,7 +428,7 @@ pub fn copy_plan(symbols: &Symbols<'_>, ty: &Ty) -> Option<CopyPlan>
 
 `List<Int>` is immutable all the way down, so Kotlin's plan is `Identity` and the
 copy is the same object. For `List<Mut Node>` it would be `Elements` over a
-`Recur`, and Kotlin would call a generated `__copyMut_Node`.
+`Recur`, and Kotlin would call a generated `__copyMut_Node_`.
 
 ### 5.5 Reading `xs` at `consume(xs)`
 
@@ -491,10 +491,10 @@ pub struct Countdown { pub from: i32, pub at: i32 }
 pub fn countdown(from: i32) -> Countdown {
     return Countdown { from: from, at: from };     // the "minter"
 }
-pub fn next(__p: &mut Countdown) -> Union2<i32, Finished> {   // your body
-    if __p.at <= 0 { return Union2::<i32, Finished>::U2(finished()); }
-    __p.at = i32::wrapping_sub(__p.at, 1);
-    return Union2::<i32, Finished>::U1(emitted(i32::wrapping_add(__p.at, 1)));
+pub fn next(__p_: &mut Countdown) -> Union2_<i32, Finished> {   // your body
+    if __p_.at <= 0 { return Union2_::<i32, Finished>::U2(finished()); }
+    __p_.at = i32::wrapping_sub(__p_.at, 1);
+    return Union2_::<i32, Finished>::U1(emitted(i32::wrapping_add(__p_.at, 1)));
 }
 ```
 
@@ -505,18 +505,18 @@ subject (`Key::FOR_NEXT`/`FOR_ITER`), with what the loop needs beyond them in
 `for_drivers` [iter-for]:
 
 ```rust
-let mut __loop1_pass = countdown(3);
-while let Union2::U1(mut x) = next(&mut __loop1_pass) {
+let mut __loop1_pass_ = countdown(3);
+while let Union2_::U1(mut x) = next(&mut __loop1_pass_) {
     println(&console, &(format!("4. {}", x)));
 }
 ```
 
 ```kotlin
-var __loop1_pass = countdown(3)
+var __loop1_pass_ = countdown(3)
 while (true) {
-    val __loop1_step = next(__loop1_pass)
-    if (__loop1_step !is Union2.U1<Int, Finished>) { break }
-    val x = __loop1_step.value
+    val __loop1_step_ = next(__loop1_pass_)
+    if (__loop1_step_ !is Union2_.U1<Int, Finished>) { break }
+    val x = __loop1_step_.value
     …
 }
 ```
@@ -551,7 +551,7 @@ write their imports.
 Two small mechanisms the emitters register with:
 
 * `imports::note(name)`: an emitter calls it where it *synthesizes* a name the
-  checker never saw (`__Actor_H`, a union struct, `..._qualifies`), so the
+  checker never saw (`__Actor_H_`, a union struct, `..._qualifies`), so the
   module's import plan includes it.
 * `salvo_core::features::module_features`: does this module need the
   scheduler or the wire codecs? The emitters OR the answers over all emitted
@@ -601,7 +601,7 @@ What is in the Rust emitter purely because of rustc:
 * The hoists.
 * `ty_is_concrete` (a generic `T` might be `Copy` after monomorphization).
 * `&&T` avoidance (a `clone` of a reference).
-* The `__loc` twins (a lent mutable result is a locator index, re-applied to
+* The `__loc_` twins (a lent mutable result is a locator index, re-applied to
   the container at each use).
 
 ## 8. The Kotlin emitter
@@ -609,7 +609,7 @@ What is in the Rust emitter purely because of rustc:
 Similar skeleton, far less state. Kotlin has no ownership to render:
 
 * parameters are passed by reference; `PassMode` is ignored;
-* `copy` renders core's plan (`render_copy`), and generates `__copy_Name` for a
+* `copy` renders core's plan (`render_copy`), and generates `__copy_Name_` for a
   struct that holds itself;
 * the throw signal, byte buffers and ordered-struct comparison are Kotlin's own
   runtime pieces (`needs_throw`, `needs_bytes`, `needs_compare`);
@@ -631,7 +631,7 @@ Applying it to every decision that is still in an emitter:
 | what `copy` duplicates | ✔ (`CopyPlan`) | the spelling | core + Kotlin render |
 | call → declaration, member, dot call | ✔ (tables) | the syntax of the call | core |
 | this read consumes / takes / moves a projection | ✔ (`moves`; a binding's mode, `ir::Decision`) | `mem::take`, move, `.unwrap()` | core tables, IR flow pass |
-| a call's result borrows from its arguments (`proj`) | ✔ (`borrows`) | `Option<&T>`, `Union2<&T, …>` | core + Rust |
+| a call's result borrows from its arguments (`proj`) | ✔ (`borrows`) | `Option<&T>`, `Union2_<&T, …>` | core + Rust |
 | **a `let` binds a borrow instead of a clone** | ✘ | an optimization: Salvo says a read is a copy | Rust `emit_let` |
 | **the kind of a local (`BindKind`)** | ✘ | what Rust type the local has | Rust `bindings` |
 | **a read is moved, cloned, dereferenced or borrowed** | partly | which of those a *position* needs | Rust `ValueMode` + `BindKind` |
@@ -722,7 +722,7 @@ let a third backend be short. It is not this round.
 4. **Byte-identical, or changing?** You said unify now for behaviours. For the
    hoist pass I would keep the Rust output identical while moving the logic, then
    change output in separate commits. Confirm.
-5. **Order.** Demand table → hoist pass → `fn` variants (the `__loc` twins are a
+5. **Order.** Demand table → hoist pass → `fn` variants (the `__loc_` twins are a
    rewrite too) → value-position helpers → consider the IR.
 
 A note on language: nothing here needs a language-design decision. The one

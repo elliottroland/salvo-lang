@@ -7,7 +7,7 @@ data class Ticket(
     val seat: String,
 )
 
-object __Codec_Ticket : salvo.WireCodec<Ticket> {
+object __Codec_Ticket_ : salvo.WireCodec<Ticket> {
     override fun enc(v: Ticket, out: salvo.WireOut) {
         salvo.IntCodec.enc(v.id, out)
         salvo.StrCodec.enc(v.seat, out)
@@ -15,63 +15,63 @@ object __Codec_Ticket : salvo.WireCodec<Ticket> {
     override fun dec(inp: salvo.WireIn): Ticket = Ticket(salvo.IntCodec.dec(inp), salvo.StrCodec.dec(inp))
 }
 
-fun issue(console: salvo.std.core.console.Console, id: Int, seat: String): Ticket {
-    salvo.std.core.console.println__Str(console, "1. issued #${id} for ${seat}")
+fun issue(console_: salvo.std.core.console.Console, id: Int, seat: String): Ticket {
+    salvo.std.core.console.println__Str_(console_, "1. issued #${id} for ${seat}")
     return Ticket(id = id, seat = seat)
 }
 
-fun redeem(console: salvo.std.core.console.Console, ticket: Ticket) {
-    salvo.std.core.console.println__Str(console, "1. redeemed #${ticket.id}")
+fun redeem(console_: salvo.std.core.console.Console, ticket: Ticket) {
+    salvo.std.core.console.println__Str_(console_, "1. redeemed #${ticket.id}")
 }
 
-fun oneUse(console: salvo.std.core.console.Console) {
-    val ticket: Ticket = salvo.main.issue(console, 1, "12A")
-    salvo.main.redeem(console, ticket)
-    salvo.std.core.console.println__Str(console, "2. gone after one use")
+fun oneUse(console_: salvo.std.core.console.Console) {
+    val ticket: Ticket = salvo.main.issue(console_, 1, "12A")
+    salvo.main.redeem(console_, ticket)
+    salvo.std.core.console.println__Str_(console_, "2. gone after one use")
 }
 
-fun describe(console: salvo.std.core.console.Console, ticket: Ticket) {
-    salvo.std.core.console.println__Str(console, "3. still holding #${ticket.id} (${ticket.seat})")
+fun describe(console_: salvo.std.core.console.Console, ticket: Ticket) {
+    salvo.std.core.console.println__Str_(console_, "3. still holding #${ticket.id} (${ticket.seat})")
 }
 
-fun borrowThenUse(console: salvo.std.core.console.Console) {
-    val ticket: Ticket = salvo.main.issue(console, 2, "3C")
-    salvo.main.describe(console, ticket)
-    salvo.main.describe(console, ticket)
-    salvo.main.redeem(console, ticket)
+fun borrowThenUse(console_: salvo.std.core.console.Console) {
+    val ticket: Ticket = salvo.main.issue(console_, 2, "3C")
+    salvo.main.describe(console_, ticket)
+    salvo.main.describe(console_, ticket)
+    salvo.main.redeem(console_, ticket)
 }
 
-fun readAField(console: salvo.std.core.console.Console) {
-    val ticket: Ticket = salvo.main.issue(console, 3, "1A")
+fun readAField(console_: salvo.std.core.console.Console) {
+    val ticket: Ticket = salvo.main.issue(console_, 3, "1A")
     val seat: String = ticket.seat
-    salvo.std.core.console.println__Str(console, "4. read ${seat}, and #${ticket.id} is still owed")
-    salvo.main.redeem(console, ticket)
+    salvo.std.core.console.println__Str_(console_, "4. read ${seat}, and #${ticket.id} is still owed")
+    salvo.main.redeem(console_, ticket)
 }
 
-fun<T> handOver(console: salvo.std.core.console.Console, value: T, to: (salvo.std.core.console.Console, T) -> Unit) {
-    to(console, value)
+fun<T> handOver(console_: salvo.std.core.console.Console, value: T, to: (salvo.std.core.console.Console, T) -> Unit) {
+    to(console_, value)
 }
 
-fun genericHandoff(console: salvo.std.core.console.Console) {
-    val ticket: Ticket = salvo.main.issue(console, 4, "9B")
-    salvo.main.handOver(console, ticket, fun(__leff0: salvo.std.core.console.Console, t: Ticket) {
-        return salvo.main.redeem(__leff0, t)
+fun genericHandoff(console_: salvo.std.core.console.Console) {
+    val ticket: Ticket = salvo.main.issue(console_, 4, "9B")
+    salvo.main.handOver(console_, ticket, fun(__leff0_: salvo.std.core.console.Console, t: Ticket) {
+        return salvo.main.redeem(__leff0_, t)
     })
 }
 
 fun scrap(ticket: Ticket) {
 }
 
-fun aQueueOfTickets(console: salvo.std.core.console.Console) {
+fun aQueueOfTickets(console_: salvo.std.core.console.Console) {
     val queue: salvo.platform.std.core.deque.MutDeque<Ticket> = salvo.std.core.deque.mutDequeOf()
-    salvo.std.core.deque.addLastPlatform(queue, salvo.main.issue(console, 5, "2B"))
-    salvo.std.core.deque.addLastPlatform(queue, salvo.main.issue(console, 6, "2C"))
-    salvo.std.core.console.println__Str(console, "6. queued ${salvo.std.core.deque.sizePlatform(queue)}")
-    val first: Ticket? = salvo.std.core.deque.removeFirstPlatform(queue)
+    salvo.std.core.deque.addLastPlatform_(queue, salvo.main.issue(console_, 5, "2B"))
+    salvo.std.core.deque.addLastPlatform_(queue, salvo.main.issue(console_, 6, "2C"))
+    salvo.std.core.console.println__Str_(console_, "6. queued ${salvo.std.core.deque.sizePlatform_(queue)}")
+    val first: Ticket? = salvo.std.core.deque.removeFirstPlatform_(queue)
     when {
         (first != null) -> {
-            val first_1: Ticket = first!!
-            salvo.main.redeem(console, first_1)
+            val first__1_: Ticket = first!!
+            salvo.main.redeem(console_, first__1_)
         }
         (first == null) -> {
         }
@@ -80,26 +80,26 @@ fun aQueueOfTickets(console: salvo.std.core.console.Console) {
         }
     }
     while (true) {
-        val __subject_2: Ticket? = salvo.std.core.deque.removeFirstPlatform(queue)
-        if (!((__subject_2 != null))) {
+        val __subject__2_: Ticket? = salvo.std.core.deque.removeFirstPlatform_(queue)
+        if (!((__subject__2_ != null))) {
             break
         }
-        val next: Ticket = __subject_2!!
-        salvo.main.redeem(console, next)
+        val next: Ticket = __subject__2_!!
+        salvo.main.redeem(console_, next)
     }
-    salvo.std.core.deque.drain(Unit, queue, fun(__fx0: Unit, __a0: Ticket) {
-        return salvo.main.scrap(__a0)
+    salvo.std.core.deque.drain(Unit, queue, fun(__fx0_: Unit, __a0_: Ticket) {
+        return salvo.main.scrap(__a0_)
     })
-    salvo.std.core.console.println__Str(console, "6. queue drained")
+    salvo.std.core.console.println__Str_(console_, "6. queue drained")
 }
 
 fun main() {
-    val __use_1: salvo.std.core.console.__Platform_StdConsole = salvo.std.core.console.__Platform_StdConsole()
-    val __handle_2: salvo.std.core.console.Console = __use_1
-    salvo.main.oneUse(__handle_2)
-    salvo.main.borrowThenUse(__handle_2)
-    salvo.main.readAField(__handle_2)
-    salvo.main.genericHandoff(__handle_2)
-    salvo.main.aQueueOfTickets(__handle_2)
+    val __use__1_: salvo.std.core.console.__Platform_StdConsole_ = salvo.std.core.console.__Platform_StdConsole_()
+    val __handle__2_: salvo.std.core.console.Console = __use__1_
+    salvo.main.oneUse(__handle__2_)
+    salvo.main.borrowThenUse(__handle__2_)
+    salvo.main.readAField(__handle__2_)
+    salvo.main.genericHandoff(__handle__2_)
+    salvo.main.aQueueOfTickets(__handle__2_)
 }
 

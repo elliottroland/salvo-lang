@@ -6,23 +6,23 @@ package salvo.std.core.buffer
 
 import salvo.*
 
-fun newIntPlatform(size: Int, fill: Int): salvo.platform.std.core.buffer.MutIntBuffer = salvo.platform.std.core.buffer.newInt(size, fill)
+fun newIntPlatform_(size: Int, fill: Int): salvo.platform.std.core.buffer.MutIntBuffer = salvo.platform.std.core.buffer.newInt(size, fill)
 
-fun intSizePlatform(buf: salvo.platform.std.core.buffer.IntBuffer): Int = salvo.platform.std.core.buffer.intSize(buf)
+fun intSizePlatform_(buf: salvo.platform.std.core.buffer.IntBuffer): Int = salvo.platform.std.core.buffer.intSize(buf)
 
-fun intGetPlatform(buf: salvo.platform.std.core.buffer.IntBuffer, index: Int): Int = salvo.platform.std.core.buffer.intGet(buf, index)
+fun intGetPlatform_(buf: salvo.platform.std.core.buffer.IntBuffer, index: Int): Int = salvo.platform.std.core.buffer.intGet(buf, index)
 
-fun intReplacePlatform(buf: salvo.platform.std.core.buffer.MutIntBuffer, index: Int, value: Int): Int = salvo.platform.std.core.buffer.intReplace(buf, index, value)
+fun intReplacePlatform_(buf: salvo.platform.std.core.buffer.MutIntBuffer, index: Int, value: Int): Int = salvo.platform.std.core.buffer.intReplace(buf, index, value)
 
-fun intClearPlatform(buf: salvo.platform.std.core.buffer.MutIntBuffer, fill: Int) = salvo.platform.std.core.buffer.intClear(buf, fill)
+fun intClearPlatform_(buf: salvo.platform.std.core.buffer.MutIntBuffer, fill: Int) = salvo.platform.std.core.buffer.intClear(buf, fill)
 
-fun newLongPlatform(size: Int, fill: Long): salvo.platform.std.core.buffer.MutLongBuffer = salvo.platform.std.core.buffer.newLong(size, fill)
+fun newLongPlatform_(size: Int, fill: Long): salvo.platform.std.core.buffer.MutLongBuffer = salvo.platform.std.core.buffer.newLong(size, fill)
 
-fun longSizePlatform(buf: salvo.platform.std.core.buffer.LongBuffer): Int = salvo.platform.std.core.buffer.longSize(buf)
+fun longSizePlatform_(buf: salvo.platform.std.core.buffer.LongBuffer): Int = salvo.platform.std.core.buffer.longSize(buf)
 
-fun longGetPlatform(buf: salvo.platform.std.core.buffer.LongBuffer, index: Int): Long = salvo.platform.std.core.buffer.longGet(buf, index)
+fun longGetPlatform_(buf: salvo.platform.std.core.buffer.LongBuffer, index: Int): Long = salvo.platform.std.core.buffer.longGet(buf, index)
 
-fun longReplacePlatform(buf: salvo.platform.std.core.buffer.MutLongBuffer, index: Int, value: Long): Long = salvo.platform.std.core.buffer.longReplace(buf, index, value)
+fun longReplacePlatform_(buf: salvo.platform.std.core.buffer.MutLongBuffer, index: Int, value: Long): Long = salvo.platform.std.core.buffer.longReplace(buf, index, value)
 
-fun longClearPlatform(buf: salvo.platform.std.core.buffer.MutLongBuffer, fill: Long) = salvo.platform.std.core.buffer.longClear(buf, fill)
+fun longClearPlatform_(buf: salvo.platform.std.core.buffer.MutLongBuffer, fill: Long) = salvo.platform.std.core.buffer.longClear(buf, fill)
 

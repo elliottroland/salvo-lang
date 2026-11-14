@@ -259,8 +259,8 @@ no Salvo spelling (no `is` says "every arm but the last"), so they are marked
 `#{kept}` and `#{last}`.
 
 A subject that is a variable or a field path is matched where it is; any
-other subject is first bound to a temporary (`__pick1`, `__nav2`,
-`__safe3`), and `_` on the right reads it. For
+other subject is first bound to a temporary (`__pick1_`, `__nav2_`,
+`__safe3_`), and `_` on the right reads it. For
 
 ```salvo
 fn f() -> Int? {
@@ -277,10 +277,10 @@ the resolve dump of `g` reads:
 
 ```text
 fn g() -> Int {
-    let a = when __pick1 = f@main() {
+    let a = when __pick1_ = f@main() {
         // desugared from `f() ?: 0`
         is #{kept} {
-            __pick1#{6:18}
+            __pick1_#{6:18}
         }
         is #{last} {
             0
@@ -295,10 +295,10 @@ type-check dump fills each one with the arms the checker took for it:
 
 ```text
 fn g() -> Int {
-    let a: Int = when __pick1 = f@main() {
+    let a: Int = when __pick1_ = f@main() {
         // desugared from `f() ?: 0`
         is #{kept: Int} {
-            __pick1#{narrowed from Int?}
+            __pick1_#{narrowed from Int?}
         }
         is #{last: None} {
             0

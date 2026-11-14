@@ -11,7 +11,7 @@ fn count(n: Int) [Console] -> None => n {
     //~|         if ((i == 2)) {
     //~|             continue
     //~|         }
-    //~|         salvo.std.core.console.println__T(console, i, { __a0 -> (__a0).toString() })
+    //~|         salvo.std.core.console.println__T_(console_, i, { __a0_ -> (__a0_).toString() })
     //~|     } while ((i < n))
     //~ !emits: __first
     do {
@@ -49,28 +49,28 @@ fn walk(x: Int | Str) [Console] -> None {
         return
     }
     //~ emits: do {
-    //~|         val v_4: Int = ((v as Union2.U1<*, *>).value as Int)
-    //~ emits: } while ((v is Union2.U1<*, *>))
+    //~|         val v__4_: Int = ((v as Union2_.U1<*, *>).value as Int)
+    //~ emits: } while ((v is Union2_.U1<*, *>))
     do {
         println(v)
         v = step(v + 1)
     } while v is Int
 }
 
-//--- a_condition_naming_a_body_local_keeps_the_flag_loop
-// Kotlin's condition is in the body's scope: where the body declares a name
-// the condition reads (here the narrowing `v~3` is spelled as the program's
-// `v_3`), the native loop would read the body's, so the flag loop is kept.
+//--- a_narrowing_named_like_a_program_local_keeps_the_native_loop
+// [name-reserved] Kotlin's condition is in the body's scope, so a name the
+// body declares that the condition reads would capture it; a narrowing `v~3`
+// the body declares is spelled `v__3_`, which no program's local is, so the
+// condition's `v_3` is the program's and the loop stays native.
 fn shadowing(x: Int | Str, n: Int) [Console] -> None {
     let v = x
     if v !is Int {
         return
     }
     let v_3 = n
-    //~ emits: var __first_2: Boolean = true
-    //~|     while (true) {
-    //~|         if (!(__first_2)) {
-    //~ !emits: do {
+    //~ emits: do {
+    //~|         val v__3_: Int = ((v as Union2_.U1<*, *>).value as Int)
+    //~ !emits: __first
     do {
         println(v + 1)
     } while --v_3 > 0

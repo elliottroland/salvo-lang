@@ -26,6 +26,6 @@ fn main() [use] {
     //~ !emits: let mut rings
     let rings = e.rings
     damage(e, 5)
-    //~ emits: size_platform::<crate::Ring>(&e.rings)
+    //~ emits: size_platform_::<crate::Ring>(&e.rings)
     println("${size(rings)} ${e.hp}")
 }

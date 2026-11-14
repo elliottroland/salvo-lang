@@ -56,7 +56,7 @@ fn main() [use, spawn] {
     let me = NodeEndpoint { host: "127.0.0.1", port: 47311 }
     let nobody = NodeEndpoint { host: "127.0.0.1", port: 47312 }
     // The host behind the effect's handle.
-    //~ emits(main.rs): = crate::std_net::__Platform_HostTcpTransport::new((me).clone());
+    //~ emits(main.rs): = crate::std_net::__Platform_HostTcpTransport_::new((me).clone());
     //~ emits(main.rs): = crate::std_net::Transport::shared(__use_
     use HostTcpTransport(copy(me))
     let workers = pool(2)

@@ -27,10 +27,10 @@
 //!     return Mut Range { start: start, end: end, step: step, i: start }
 //! }
 //!
-//! fn next(__p: Mut Range) [] -> Emitted Int | Finished => __p: Mut {
-//!     if __p.step <= 0 || __p.i >= __p.end { return finished() }
-//!     __p.i += __p.step
-//!     return emitted(__p.i - __p.step)
+//! fn next(__p_: Mut Range) [] -> Emitted Int | Finished => __p_: Mut {
+//!     if __p_.step <= 0 || __p_.i >= __p_.end { return finished() }
+//!     __p_.i += __p_.step
+//!     return emitted(__p_.i - __p_.step)
 //! }
 //! ```
 //!
@@ -91,7 +91,7 @@ pub fn expand_iter_fns(module: &mut Module) -> Vec<Diagnostic> {
 }
 
 /// The generated `next`'s parameter name.
-const PASS: &str = "__p";
+const PASS: &str = "__p_";
 
 /// How the iterator struct holds one parameter of the `iter fn`: every
 /// parameter is held (user decision 2026-10-20, R5).
@@ -302,7 +302,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         // typed with the parameters in scope; the checker infers an untyped
         // field's type from that literal entry and records it at the field's
         // name span — the same channel handler state uses — and the generated
-        // struct field, the `next` body's `__p.<field>` reads, and the IR all
+        // struct field, the `next` body's `__p_.<field>` reads, and the IR all
         // read it back there. The generated struct field therefore keeps the
         // **original** `state` field-name span, which nothing else may reuse.
         fields.push(FieldDecl {
@@ -330,7 +330,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
     // [qual-depend] A dependent claim in the element names a parameter
     // (`Emitted (+Idx(list) Int)`): in the obligation the place is the struct's
     // own field (`Idx(self.list)`), and in the generated `next` it is reached
-    // through the parameter (`Idx(__p.list)`). A parameter the struct does not
+    // through the parameter (`Idx(__p_.list)`). A parameter the struct does not
     // hold cannot be claimed about, so a claim on one is held whole.
     let mut ob_elem = elem.clone();
     for p in &f.params {
@@ -513,7 +513,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         t
     });
     // A `holds proj(list)` clause on the `iter fn` names a parameter the
-    // generated `next` reaches through `__p`.
+    // generated `next` reaches through `__p_`.
     let next_deductions: Vec<Deduction> = {
         let mut list = vec![Deduction {
             target: DeductionTarget::Param {
@@ -627,9 +627,9 @@ fn type_ref(name: &str, span: Span) -> TypeRef {
 
 // ===== [test-decl] tests =====
 
-/// The prefix of a synthesized test function [test-run]. Underscore-leading,
-/// so it cannot collide with a name a program writes and reads as generated
-/// wherever it surfaces.
+/// The prefix of a synthesized test function [test-run]; the name ends in the
+/// compiler's `_` [name-reserved], so it cannot be one a program writes, and
+/// the prefix reads as generated wherever it surfaces.
 pub const TEST_FN_PREFIX: &str = "__salvo_test_";
 
 /// One expanded test: what the runner needs to call it and what the report
@@ -697,7 +697,7 @@ pub fn list_tests(module: &mut Module, mangled: &str) -> (Vec<ExpandedTest>, Vec
 
 /// The name of the run fn of the `n`th test of a module.
 pub fn test_fn_name(mangled: &str, n: usize) -> String {
-    format!("{TEST_FN_PREFIX}{mangled}_{n}")
+    crate::generated_name(&format!("{TEST_FN_PREFIX}{mangled}_{n}"))
 }
 
 /// `Throw<Failure>`: the failure channel [test-fail].
@@ -833,7 +833,7 @@ struct Rewrite {
     /// Parameter name -> the field holding it.
     params: BTreeMap<String, String>,
     state: Vec<String>,
-    /// The span of the `__p` bases this rewrite synthesizes: the
+    /// The span of the `__p_` bases this rewrite synthesizes: the
     /// declaration's.
     decl_span: Span,
 }
@@ -1105,13 +1105,13 @@ impl Rewrite {
     }
 }
 
-/// A field read of the pass parameter: `__p.<name>`.
+/// A field read of the pass parameter: `__p_.<name>`.
 ///
 /// The **base** takes a span of its own, never the original identifier's. The
 /// checker's side tables are keyed by span, so a base sharing the read's span
 /// answers to that read's narrowing — and a backend that unwraps a narrowing
-/// physically then unwraps `__p` itself before reaching the field (a narrowed
-/// `state` slot emitted `__p.as_mut().unwrap().inner…`, which rustc rejected).
+/// physically then unwraps `__p_` itself before reaching the field (a narrowed
+/// `state` slot emitted `__p_.as_mut().unwrap().inner…`, which rustc rejected).
 /// The `Field` node keeps the original span, since that is what a diagnostic
 /// about this read should point at [iter-fn].
 fn pass_field(name: &str, span: Span, base_span: Span) -> Expr {
@@ -1454,7 +1454,7 @@ fn rename_proj_source(ty: &mut Type, old: &str, new: &str) {
 }
 
 /// [qual-depend] Renames the root of every **place** value argument in `ty`
-/// (`Idx(list)`, `Idx(list.items)`) from `old` to `new` — `Idx(__p.list)` in
+/// (`Idx(list)`, `Idx(list.items)`) from `old` to `new` — `Idx(__p_.list)` in
 /// the generated `next`, `Idx(self.list)` in the obligation.
 fn rename_value_arg_root(ty: &mut Type, old: &str, new: &str) {
     fn in_ref(r: &mut TypeRef, old: &str, new: &str) {
@@ -1860,11 +1860,11 @@ fn check_span(check: &[TypeRef]) -> Option<Span> {
 /// x as? Q   ==>  if x is Q v { v } else { None }
 /// ```
 ///
-/// `x` is evaluated once, `v` is a name no program writes (`as_N_v`, `N` the
-/// offset of the `as`), and the value is narrowed to `Q` by the test
+/// `x` is evaluated once, `v` is a name no program writes (`as_N_v_`, `N` the
+/// offset of the `as`, ending in the compiler's `_` [name-reserved]), and the value is narrowed to `Q` by the test
 /// (`assert!` narrows the rest of its scope [assert-narrow]).
 fn lower_as_qual(lhs: Expr, check: Vec<TypeRef>, trap: bool, as_span: Span, mark: Span, span: Span) -> Expr {
-    let name = format!("as_{}_v", as_span.start);
+    let name = crate::generated_name(&format!("as_{}_v", as_span.start));
     // The name is written three times, and what the later phases record
     // about a name is keyed by its span: each gets a span of its own, from
     // the characters of `as` and its mark.
@@ -1935,7 +1935,7 @@ impl crate::visit_mut::MutVisitor for LowerPicks {
         let place = is_pick_place(&subject);
         let binding = (!place).then(|| {
             self.next += 1;
-            Ident { name: format!("__pick{}", self.next), span: subject.span() }
+            Ident { name: crate::generated_name(&format!("__pick{}", self.next)), span: subject.span() }
         });
         let read = match &binding {
             Some(b) => Expr::Ident(b.clone()),
@@ -1976,7 +1976,7 @@ impl LowerPicks {
         crate::visit_mut::walk_expr(self, &mut lhs);
         crate::visit_mut::walk_expr(self, &mut rhs);
         self.next += 1;
-        let name = Ident { name: format!("__safe{}", self.next), span: lhs.span() };
+        let name = Ident { name: crate::generated_name(&format!("__safe{}", self.next)), span: lhs.span() };
         let read = Expr::Ident(name.clone());
         let reads_placeholder = substitute_placeholder(&mut rhs, &read);
         let branch = |hole: ArmHole, value: Expr, span: Span| WhenBranch {
@@ -2010,7 +2010,7 @@ impl LowerPicks {
         let mut base = *base;
         crate::visit_mut::walk_expr(self, &mut base);
         self.next += 1;
-        let name = Ident { name: format!("__nav{}", self.next), span: base.span() };
+        let name = Ident { name: crate::generated_name(&format!("__nav{}", self.next)), span: base.span() };
         let read = Expr::Ident(name.clone());
         let link = match access {
             SafeAccess::Field(field) => Expr::Field { base: Box::new(read.clone()), field, span, grouped: false },

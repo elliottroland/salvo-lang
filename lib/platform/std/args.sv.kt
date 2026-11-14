@@ -10,7 +10,7 @@ interface Args {
     fun args(): List<String>
 }
 
-class __Mon_Args(
+class __Mon_Args_(
     private val inner: Args,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : Args {
@@ -25,10 +25,10 @@ interface ArgsPlatform {
     fun args(): List<String>
 }
 
-open class __Platform_Args(private val impl: ArgsPlatform) : Args {
+open class __Platform_Args_(private val impl: ArgsPlatform) : Args {
     override fun args(): List<String> = impl.args()
 }
 
 
-class __Platform_HostArgs() : __Platform_Args(salvo.platform.std.args.HostArgs())
+class __Platform_HostArgs_() : __Platform_Args_(salvo.platform.std.args.HostArgs())
 

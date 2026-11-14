@@ -1,6 +1,5 @@
 ---
 source: crates/salvo-core/tests/golden_tests.rs
-assertion_line: 29
 expression: text
 ---
 module main
@@ -10,69 +9,69 @@ linear struct Ticket wire {
   seat: Str
 }
 
-fn issue@main(lent console: Console; lent id: Int, moved seat: Str) -> Ticket@main {
-  call println(Str)@std.core.console(read console, concat("1. issued #", call to_str(Int)@std.core.basic(read id), " for ", read seat))
+fn issue@main(lent console_: Console; lent id: Int, moved seat: Str) -> Ticket@main {
+  call println(Str)@std.core.console(read console_, concat("1. issued #", call to_str(Int)@std.core.basic(read id), " for ", read seat))
   return construct Ticket@main { id: read id, seat: !read seat }
 }
 
-fn redeem@main(lent console: Console; moved ticket: Ticket@main) -> None {
-  call println(Str)@std.core.console(read console, concat("1. redeemed #", call to_str(Int)@std.core.basic(read ticket.id)))
+fn redeem@main(lent console_: Console; moved ticket: Ticket@main) -> None {
+  call println(Str)@std.core.console(read console_, concat("1. redeemed #", call to_str(Int)@std.core.basic(read ticket.id)))
 }
 
-fn one_use@main(lent console: Console) -> None {
-  bind#1 let ticket: Ticket@main = call issue@main(read console, 1, "12A")
+fn one_use@main(lent console_: Console) -> None {
+  bind#1 let ticket: Ticket@main = call issue@main(read console_, 1, "12A")
   obligation gain [ticket]
   obligation release [ticket]
-  call redeem@main(read console, !read ticket)
-  call println(Str)@std.core.console(read console, "2. gone after one use")
+  call redeem@main(read console_, !read ticket)
+  call println(Str)@std.core.console(read console_, "2. gone after one use")
 }
 
-fn describe@main(lent console: Console; lent ticket: Ticket@main) -> None {
-  call println(Str)@std.core.console(read console, concat("3. still holding #", call to_str(Int)@std.core.basic(read ticket.id), " (", read ticket.seat, ")"))
+fn describe@main(lent console_: Console; lent ticket: Ticket@main) -> None {
+  call println(Str)@std.core.console(read console_, concat("3. still holding #", call to_str(Int)@std.core.basic(read ticket.id), " (", read ticket.seat, ")"))
 }
 
-fn borrow_then_use@main(lent console: Console) -> None {
-  bind#1 let ticket: Ticket@main = call issue@main(read console, 2, "3C")
+fn borrow_then_use@main(lent console_: Console) -> None {
+  bind#1 let ticket: Ticket@main = call issue@main(read console_, 2, "3C")
   obligation gain [ticket]
-  call describe@main(read console, read ticket)
-  call describe@main(read console, read ticket)
+  call describe@main(read console_, read ticket)
+  call describe@main(read console_, read ticket)
   obligation release [ticket]
-  call redeem@main(read console, !read ticket)
+  call redeem@main(read console_, !read ticket)
 }
 
-fn read_a_field@main(lent console: Console) -> None {
-  bind#1 let ticket: Ticket@main = call issue@main(read console, 3, "1A")
+fn read_a_field@main(lent console_: Console) -> None {
+  bind#1 let ticket: Ticket@main = call issue@main(read console_, 3, "1A")
   obligation gain [ticket]
   bind#2 let seat: Str = read ticket.seat
-  call println(Str)@std.core.console(read console, concat("4. read ", read seat, ", and #", call to_str(Int)@std.core.basic(read ticket.id), " is still owed"))
+  call println(Str)@std.core.console(read console_, concat("4. read ", read seat, ", and #", call to_str(Int)@std.core.basic(read ticket.id), " is still owed"))
   obligation release [ticket]
-  call redeem@main(read console, !read ticket)
+  call redeem@main(read console_, !read ticket)
 }
 
-fn hand_over@main<T canbe linear>(lent console: Console; moved value: T, moved to: (T) [Console] -> None) -> None {
+fn hand_over@main<T canbe linear>(lent console_: Console; moved value: T, moved to: (T) [Console] -> None) -> None {
   obligation gain-params [value]
   obligation release [value]
-  call local to(read console, !read value)
+  call local to(read console_, !read value)
 }
 
-fn generic_handoff@main(lent console: Console) -> None {
-  bind#1 let ticket: Ticket@main = call issue@main(read console, 4, "9B")
+fn generic_handoff@main(lent console_: Console) -> None {
+  bind#1 let ticket: Ticket@main = call issue@main(read console_, 4, "9B")
   obligation gain [ticket]
   obligation release [ticket]
-  call hand_over@main<Ticket@main>(read console, !read ticket, lambda(lent __leff0: Console, lent t: Ticket@main) -> None {
-    value call redeem@main(read __leff0, !read t)
+  call hand_over@main<Ticket@main>(read console_, !read ticket, lambda(lent __leff0_: Console, lent t: Ticket@main) -> None {
+    value call redeem@main(read __leff0_, !read t)
   })
 }
 
 fn scrap@main(moved ticket: Ticket@main) -> None {
 }
 
-fn a_queue_of_tickets@main(lent console: Console) -> None {
+fn a_queue_of_tickets@main(lent console_: Console) -> None {
   bind#1 let queue: Mut Deque<Ticket@main> = call mut_deque_of()@std.core.deque<Ticket@main>()
   obligation gain [queue]
-  call add_last@std.core.deque<Ticket@main>(read queue, call issue@main(read console, 5, "2B"))
-  call add_last@std.core.deque<Ticket@main>(read queue, call issue@main(read console, 6, "2C"))
-  call println(Str)@std.core.console(read console, concat("6. queued ", call to_str(Int)@std.core.basic(call size@std.core.deque<Ticket@main>(drop_mut(read queue)))))
+  call add_last@std.core.deque<Ticket@main>(read queue, call issue@main(read console_, 5, "2B"))
+  call add_last@std.core.deque<Ticket@main>(read queue, call issue@main(read console_, 6, "2C"))
+  call println(Str)@std.core.console(read console_, concat("6. queued ", call to_str(Int)@std.core.basic(call size@std.core.deque<Ticket@main>(drop_mut(read queue)))))
   bind#2 let first: Ticket@main? = call remove_first@std.core.deque<Ticket@main>(read queue)
   obligation gain [first.arms{0}]
   switch#3 read first {
@@ -81,7 +80,7 @@ fn a_queue_of_tickets@main(lent console: Console) -> None {
       obligation discharge [first.arms{0}]
       obligation gain [first~1]
       obligation release [first~1]
-      call redeem@main(read console, !read first~1)
+      call redeem@main(read console_, !read first~1)
     }
     arm#1 (none) {
     }
@@ -99,13 +98,13 @@ fn a_queue_of_tickets@main(lent console: Console) -> None {
     obligation discharge [__subject~2.arms{0}]
     obligation gain [next]
     obligation release [next]
-    call redeem@main(read console, !read next)
+    call redeem@main(read console_, !read next)
   }
   obligation release [queue]
-  call drain@std.core.deque<Ticket@main, ()>(tuple(), drop_mut(!read queue), lambda(lent __fx0: (), moved __a0: Ticket@main) -> None {
-    value call scrap@main(!read __a0)
+  call drain@std.core.deque<Ticket@main, ()>(tuple(), drop_mut(!read queue), lambda(lent __fx0_: (), moved __a0_: Ticket@main) -> None {
+    value call scrap@main(!read __a0_)
   })
-  call println(Str)@std.core.console(read console, "6. queue drained")
+  call println(Str)@std.core.console(read console_, "6. queue drained")
 }
 
 fn main@main() -> None {

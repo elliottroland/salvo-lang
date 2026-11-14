@@ -105,7 +105,7 @@ use crate::std_stream::InStream;
 use crate::std_stream::InvalidUtf8;
 use crate::std_fs::IoError;
 use crate::std_core_map::Map;
-use crate::std_core_map::Mut_Map_platform;
+use crate::std_core_map::Mut_Map_platform_;
 use crate::std_fs::NotADirectory;
 use crate::std_fs::NotFound;
 use crate::std_stream::OutStream;
@@ -123,220 +123,220 @@ use crate::std_core_checked::checked;
 use crate::std_core_checked::detach;
 use crate::std_core_result::err;
 use crate::std_stream::fill_from;
-use crate::std_core_map::get_platform;
+use crate::std_core_map::get_platform_;
 use crate::std_core_checked::ignore;
 use crate::std_core_bytes::mut_bytes;
 use crate::std_core_result::ok;
 use crate::std_fs_path::path;
 use crate::std_stream::pipe;
-use crate::std_core_console::println__Str;
-use crate::std_core_map::put_platform;
+use crate::std_core_console::println__Str_;
+use crate::std_core_map::put_platform_;
 use crate::std_fs::read_to_str;
 use crate::std_fs::write_str;
 
 
-pub fn describe(mut e: crate::unions::Union2<&crate::aws_s3::S3Error, &crate::aws::AwsError>) -> String {
-    if matches!(e, crate::unions::Union2::U2(_)) {
-        let mut e_1 = match e { crate::unions::Union2::U2(__v) => __v, _ => unreachable!() };
-        return format!("{}: {}", e_1.code, e_1.message);
+pub fn describe(mut e: crate::unions::Union2_<&crate::aws_s3::S3Error, &crate::aws::AwsError>) -> String {
+    if matches!(e, crate::unions::Union2_::U2(_)) {
+        let mut e__1_ = match e { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
+        return format!("{}: {}", e__1_.code, e__1_.message);
     };
-    let mut e_2 = match e { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };
-    if (match &e_2.code { __v => __v == &"NoSuchKey", #[allow(unreachable_patterns)] _ => false }) {
+    let mut e__2_ = match e { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
+    if (match &e__2_.code { __v_ => __v_ == &"NoSuchKey", #[allow(unreachable_patterns)] _ => false }) {
         return String::from("no such key");
     };
-    let mut e_3 = match e { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };
-    return format!("the service refused: {}", e_3.code);
+    let mut e__3_ = match e { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
+    return format!("the service refused: {}", e__3_.code);
 }
 
-pub fn size_of(fs: &crate::std_fs::Fs, streams: &crate::std_stream::Streams, path: &crate::std_fs_path::Path) -> Option<i64> {
-    let mut info: crate::unions::Union2<crate::std_fs::FileInfo, crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> = fs.metadata(path);
-    return if matches!(info, crate::unions::Union2::U1(_)) {
-        let mut info_1 = match &info { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };
-        return Some(info_1.size);
-    } else if matches!(info, crate::unions::Union2::U2(_)) {
-        let mut info_2 = match info { crate::unions::Union2::U2(__v) => __v, _ => unreachable!() };
-        crate::std_core_checked::ignore::<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(info_2);
+pub fn size_of(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams, path: &crate::std_fs_path::Path) -> Option<i64> {
+    let mut info: crate::unions::Union2_<crate::std_fs::FileInfo, crate::std_core_checked::Checked<crate::unions::Union7_<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> = fs_.metadata(path);
+    return if matches!(info, crate::unions::Union2_::U1(_)) {
+        let mut info__1_ = match &info { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
+        return Some(info__1_.size);
+    } else if matches!(info, crate::unions::Union2_::U2(_)) {
+        let mut info__2_ = match info { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
+        crate::std_core_checked::ignore::<crate::unions::Union7_<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(info__2_);
         return None;
     } else {
         panic!("salvo: unhandled union arm at main:37:5");
     };
 }
 
-pub fn upload(s3: &crate::aws_s3::S3, fs: &crate::std_fs::Fs, console: &crate::std_core_console::Console, streams: &crate::std_stream::Streams, bucket: &String, key: &String, path: &crate::std_fs_path::Path, mut length: Option<i64>) {
-    let mut opened: crate::unions::Union2<crate::std_stream::InStream, crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> = fs.open_read(path);
-    if matches!(opened, crate::unions::Union2::U2(_)) {
-        let mut opened_1 = match opened { crate::unions::Union2::U2(__v) => __v, _ => unreachable!() };
-        crate::std_core_console::println__Str(console, &format!("open {}: {}", crate::std_fs_path::to_str(path), crate::std_fs::to_str((&(crate::std_core_checked::detach::<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(opened_1))).as_ref())));
+pub fn upload(s3_: &crate::aws_s3::S3, fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Console, streams_: &crate::std_stream::Streams, bucket: &String, key: &String, path: &crate::std_fs_path::Path, mut length: Option<i64>) {
+    let mut opened: crate::unions::Union2_<crate::std_stream::InStream, crate::std_core_checked::Checked<crate::unions::Union7_<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> = fs_.open_read(path);
+    if matches!(opened, crate::unions::Union2_::U2(_)) {
+        let mut opened__1_ = match opened { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
+        crate::std_core_console::println__Str_(console_, &format!("open {}: {}", crate::std_fs_path::to_str(path), crate::std_fs::to_str((&(crate::std_core_checked::detach::<crate::unions::Union7_<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(opened__1_))).as_ref())));
         return;
     };
-    let mut put: crate::unions::Union2<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>> = {
-        let (mut r, __wid) = crate::scheduler::salvo_waiter();
-        crate::scheduler::salvo_waiter_decoder(__wid, (|__b: &[u8]| crate::wire::salvo_decode::<crate::unions::Union2<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>>(__b).map(|__v| std::boxed::Box::new(__v) as crate::scheduler::SalvoMsg)));
-        let mut opened_2 = match opened { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };
-        s3.put_object(crate::aws_s3::PutObjectInput { acl: None, body: opened_2, bucket: (bucket).clone(), cache_control: None, content_disposition: None, content_encoding: None, content_language: None, content_length: length, content_md5: None, content_type: None, checksum_algorithm: None, checksum_crc32: None, checksum_crc32_c: None, checksum_crc64_nvme: None, checksum_sha1: None, checksum_sha256: None, checksum_sha512: None, checksum_md5: None, checksum_xxhash64: None, checksum_xxhash3: None, checksum_xxhash128: None, if_match: None, if_none_match: None, grant_full_control: None, grant_read: None, grant_read_acp: None, grant_write_acp: None, key: (key).clone(), write_offset_bytes: None, metadata: None, server_side_encryption: None, storage_class: None, website_redirect_location: None, sse_customer_algorithm: None, sse_customer_key: None, sse_customer_key_md5: None, ssekms_key_id: None, ssekms_encryption_context: None, bucket_key_enabled: None, request_payer: None, tagging: None, object_lock_mode: None, object_lock_retain_until_date: None, object_lock_legal_hold_status: None, object_lock_event_hold: None, object_lock_event_hold_duration_days: None, object_lock_event_hold_duration_years: None, expected_bucket_owner: None }, r);
-        *crate::scheduler::salvo_wait(__wid).downcast::<crate::unions::Union2<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>>().expect("the awaited answer")
+    let mut put: crate::unions::Union2_<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>> = {
+        let (mut r, __wid_) = crate::scheduler::salvo_waiter();
+        crate::scheduler::salvo_waiter_decoder(__wid_, (|__b_: &[u8]| crate::wire::salvo_decode::<crate::unions::Union2_<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>>>(__b_).map(|__v_| std::boxed::Box::new(__v_) as crate::scheduler::SalvoMsg)));
+        let mut opened__2_ = match opened { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
+        s3_.put_object(crate::aws_s3::PutObjectInput { acl: None, body: opened__2_, bucket: (bucket).clone(), cache_control: None, content_disposition: None, content_encoding: None, content_language: None, content_length: length, content_md5: None, content_type: None, checksum_algorithm: None, checksum_crc32: None, checksum_crc32_c: None, checksum_crc64_nvme: None, checksum_sha1: None, checksum_sha256: None, checksum_sha512: None, checksum_md5: None, checksum_xxhash64: None, checksum_xxhash3: None, checksum_xxhash128: None, if_match: None, if_none_match: None, grant_full_control: None, grant_read: None, grant_read_acp: None, grant_write_acp: None, key: (key).clone(), write_offset_bytes: None, metadata: None, server_side_encryption: None, storage_class: None, website_redirect_location: None, sse_customer_algorithm: None, sse_customer_key: None, sse_customer_key_md5: None, ssekms_key_id: None, ssekms_encryption_context: None, bucket_key_enabled: None, request_payer: None, tagging: None, object_lock_mode: None, object_lock_retain_until_date: None, object_lock_legal_hold_status: None, object_lock_event_hold: None, object_lock_event_hold_duration_days: None, object_lock_event_hold_duration_years: None, expected_bucket_owner: None }, r);
+        *crate::scheduler::salvo_wait(__wid_).downcast::<crate::unions::Union2_<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>>>().expect("the awaited answer")
     };
-    if matches!(put, crate::unions::Union2::U1(_)) {
-        let mut put_3 = match &put { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };
-        crate::std_core_console::println__Str(console, &format!("put {}: etag {}", key, if put_3.e_tag.is_some() {
-            let mut __narrowed_4 = put_3.e_tag.as_ref().unwrap();
-            __narrowed_4.clone()
+    if matches!(put, crate::unions::Union2_::U1(_)) {
+        let mut put__3_ = match &put { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
+        crate::std_core_console::println__Str_(console_, &format!("put {}: etag {}", key, if put__3_.e_tag.is_some() {
+            let mut __narrowed__4_ = put__3_.e_tag.as_ref().unwrap();
+            __narrowed__4_.clone()
         } else {
             String::from("?")
         }));
-    } else if matches!(put, crate::unions::Union2::U2(_)) {
-        let mut put_5 = match put { crate::unions::Union2::U2(__v) => __v, _ => unreachable!() };
-        crate::std_core_console::println__Str(console, &format!("put {}: {}", key, crate::describe((&(crate::std_core_checked::detach::<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>(put_5))).as_ref())));
+    } else if matches!(put, crate::unions::Union2_::U2(_)) {
+        let mut put__5_ = match put { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
+        crate::std_core_console::println__Str_(console_, &format!("put {}: {}", key, crate::describe((&(crate::std_core_checked::detach::<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>(put__5_))).as_ref())));
     } else {
         panic!("salvo: unhandled union arm at main:60:5");
     };
 }
 
-pub fn download(s3: &crate::aws_s3::S3, fs: &crate::std_fs::Fs, console: &crate::std_core_console::Console, streams: &crate::std_stream::Streams, bucket: &String, key: &String, path: &crate::std_fs_path::Path) {
-    let mut got: crate::unions::Union2<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>> = {
-        let (mut r, __wid) = crate::scheduler::salvo_waiter();
-        crate::scheduler::salvo_waiter_decoder(__wid, (|_| None));
-        s3.get_object(crate::aws_s3::GetObjectInput { bucket: (bucket).clone(), if_match: None, if_modified_since: None, if_none_match: None, if_unmodified_since: None, key: (key).clone(), range: None, response_cache_control: None, response_content_disposition: None, response_content_encoding: None, response_content_language: None, response_content_type: None, response_expires: None, version_id: None, sse_customer_algorithm: None, sse_customer_key: None, sse_customer_key_md5: None, request_payer: None, part_number: None, expected_bucket_owner: None, checksum_mode: None }, r);
-        *crate::scheduler::salvo_wait(__wid).downcast::<crate::unions::Union2<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>>().expect("the awaited answer")
+pub fn download(s3_: &crate::aws_s3::S3, fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Console, streams_: &crate::std_stream::Streams, bucket: &String, key: &String, path: &crate::std_fs_path::Path) {
+    let mut got: crate::unions::Union2_<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>> = {
+        let (mut r, __wid_) = crate::scheduler::salvo_waiter();
+        crate::scheduler::salvo_waiter_decoder(__wid_, (|_| None));
+        s3_.get_object(crate::aws_s3::GetObjectInput { bucket: (bucket).clone(), if_match: None, if_modified_since: None, if_none_match: None, if_unmodified_since: None, key: (key).clone(), range: None, response_cache_control: None, response_content_disposition: None, response_content_encoding: None, response_content_language: None, response_content_type: None, response_expires: None, version_id: None, sse_customer_algorithm: None, sse_customer_key: None, sse_customer_key_md5: None, request_payer: None, part_number: None, expected_bucket_owner: None, checksum_mode: None }, r);
+        *crate::scheduler::salvo_wait(__wid_).downcast::<crate::unions::Union2_<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>>>().expect("the awaited answer")
     };
-    if matches!(got, crate::unions::Union2::U2(_)) {
-        let mut got_1 = match got { crate::unions::Union2::U2(__v) => __v, _ => unreachable!() };
-        crate::std_core_console::println__Str(console, &format!("get {}: {}", key, crate::describe((&(crate::std_core_checked::detach::<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>(got_1))).as_ref())));
+    if matches!(got, crate::unions::Union2_::U2(_)) {
+        let mut got__1_ = match got { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
+        crate::std_core_console::println__Str_(console_, &format!("get {}: {}", key, crate::describe((&(crate::std_core_checked::detach::<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>(got__1_))).as_ref())));
         return;
     };
-    let mut got_2 = match got { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };
-    let mut __destructured_3: crate::aws_s3::GetObjectOutput = got_2;
-    let mut body: crate::std_stream::InStream = __destructured_3.body;
-    let mut content_length: Option<i64> = __destructured_3.content_length;
-    crate::std_core_console::println__Str(console, &format!("get {}: {} bytes", key, if content_length.is_some() {
-        let mut content_length_4 = content_length.unwrap();
-        content_length_4
+    let mut got__2_ = match got { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
+    let mut __destructured__3_: crate::aws_s3::GetObjectOutput = got__2_;
+    let mut body: crate::std_stream::InStream = __destructured__3_.body;
+    let mut content_length: Option<i64> = __destructured__3_.content_length;
+    crate::std_core_console::println__Str_(console_, &format!("get {}: {} bytes", key, if content_length.is_some() {
+        let mut content_length__4_ = content_length.unwrap();
+        content_length__4_
     } else {
         i64::wrapping_neg(1i64)
     }));
-    let mut target: crate::unions::Union2<crate::std_stream::OutStream, crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> = fs.open_write(path);
-    if matches!(target, crate::unions::Union2::U2(_)) {
-        let mut target_5 = match target { crate::unions::Union2::U2(__v) => __v, _ => unreachable!() };
-        crate::std_core_console::println__Str(console, &format!("open {}: {}", crate::std_fs_path::to_str(path), crate::std_fs::to_str((&(crate::std_core_checked::detach::<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(target_5))).as_ref())));
-        let mut closed: crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = streams.close__InStream(body);
-        if matches!(closed, crate::unions::Union2::U2(_)) {
-            let mut closed_6 = match closed { crate::unions::Union2::U2(__v) => __v, _ => unreachable!() };
-            crate::std_core_checked::ignore::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(closed_6);
+    let mut target: crate::unions::Union2_<crate::std_stream::OutStream, crate::std_core_checked::Checked<crate::unions::Union7_<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> = fs_.open_write(path);
+    if matches!(target, crate::unions::Union2_::U2(_)) {
+        let mut target__5_ = match target { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
+        crate::std_core_console::println__Str_(console_, &format!("open {}: {}", crate::std_fs_path::to_str(path), crate::std_fs::to_str((&(crate::std_core_checked::detach::<crate::unions::Union7_<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(target__5_))).as_ref())));
+        let mut closed: crate::unions::Union2_<(), crate::std_core_checked::Checked<crate::unions::Union2_<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = streams_.close__InStream_(body);
+        if matches!(closed, crate::unions::Union2_::U2(_)) {
+            let mut closed__6_ = match closed { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
+            crate::std_core_checked::ignore::<crate::unions::Union2_<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(closed__6_);
         };
         return;
     };
-    let mut copied: crate::unions::Union2<i64, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = {
-        let (mut r, __wid) = crate::scheduler::salvo_waiter();
-        crate::scheduler::salvo_waiter_decoder(__wid, (|__b: &[u8]| crate::wire::salvo_decode::<crate::unions::Union2<i64, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>(__b).map(|__v| std::boxed::Box::new(__v) as crate::scheduler::SalvoMsg)));
-        let mut target_7 = match target { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };
-        crate::std_stream::pipe(streams, body, target_7, r);
-        *crate::scheduler::salvo_wait(__wid).downcast::<crate::unions::Union2<i64, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>().expect("the awaited answer")
+    let mut copied: crate::unions::Union2_<i64, crate::std_core_checked::Checked<crate::unions::Union2_<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = {
+        let (mut r, __wid_) = crate::scheduler::salvo_waiter();
+        crate::scheduler::salvo_waiter_decoder(__wid_, (|__b_: &[u8]| crate::wire::salvo_decode::<crate::unions::Union2_<i64, crate::std_core_checked::Checked<crate::unions::Union2_<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>(__b_).map(|__v_| std::boxed::Box::new(__v_) as crate::scheduler::SalvoMsg)));
+        let mut target__7_ = match target { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
+        crate::std_stream::pipe(streams_, body, target__7_, r);
+        *crate::scheduler::salvo_wait(__wid_).downcast::<crate::unions::Union2_<i64, crate::std_core_checked::Checked<crate::unions::Union2_<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>().expect("the awaited answer")
     };
-    if matches!(copied, crate::unions::Union2::U1(_)) {
-        let mut copied_8 = match &copied { crate::unions::Union2::U1(__v) => *__v, _ => unreachable!() };
-        crate::std_core_console::println__Str(console, &format!("piped {} bytes into {}", copied_8, crate::std_fs_path::to_str(path)));
-    } else if matches!(copied, crate::unions::Union2::U2(_)) {
-        let mut copied_9 = match copied { crate::unions::Union2::U2(__v) => __v, _ => unreachable!() };
-        crate::std_core_console::println__Str(console, &format!("pipe: {}", crate::std_stream::to_str((&(crate::std_core_checked::detach::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(copied_9))).as_ref())));
+    if matches!(copied, crate::unions::Union2_::U1(_)) {
+        let mut copied__8_ = match &copied { crate::unions::Union2_::U1(__v_) => *__v_, _ => unreachable!() };
+        crate::std_core_console::println__Str_(console_, &format!("piped {} bytes into {}", copied__8_, crate::std_fs_path::to_str(path)));
+    } else if matches!(copied, crate::unions::Union2_::U2(_)) {
+        let mut copied__9_ = match copied { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
+        crate::std_core_console::println__Str_(console_, &format!("pipe: {}", crate::std_stream::to_str((&(crate::std_core_checked::detach::<crate::unions::Union2_<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(copied__9_))).as_ref())));
     } else {
         panic!("salvo: unhandled union arm at main:94:5");
     };
 }
 
-pub fn round_trip(s3: &crate::aws_s3::S3, fs: &crate::std_fs::Fs, console: &crate::std_core_console::Console, streams: &crate::std_stream::Streams, key: &String) {
-    crate::upload(s3, fs, console, streams, &String::from("notes"), &(key).clone(), &crate::std_fs_path::path(&String::from("notes.txt")), crate::size_of(fs, streams, &crate::std_fs_path::path(&String::from("notes.txt"))));
-    crate::download(s3, fs, console, streams, &String::from("notes"), &(key).clone(), &crate::std_fs_path::path(&String::from("back.txt")));
-    let mut back: crate::unions::Union2<String, crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> = crate::std_fs::read_to_str(fs, streams, &crate::std_fs_path::path(&String::from("back.txt")));
-    if matches!(back, crate::unions::Union2::U1(_)) {
-        let mut back_1 = match &back { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };
-        crate::std_core_console::println__Str(console, &format!("back.txt: {} bytes", crate::std_core_string::size_platform(back_1)));
-        console.print(back_1);
-    } else if matches!(back, crate::unions::Union2::U2(_)) {
-        let mut back_2 = match back { crate::unions::Union2::U2(__v) => __v, _ => unreachable!() };
-        crate::std_core_console::println__Str(console, &format!("back.txt: {}", crate::std_fs::to_str((&(crate::std_core_checked::detach::<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(back_2))).as_ref())));
+pub fn round_trip(s3_: &crate::aws_s3::S3, fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Console, streams_: &crate::std_stream::Streams, key: &String) {
+    crate::upload(s3_, fs_, console_, streams_, &String::from("notes"), &(key).clone(), &crate::std_fs_path::path(&String::from("notes.txt")), crate::size_of(fs_, streams_, &crate::std_fs_path::path(&String::from("notes.txt"))));
+    crate::download(s3_, fs_, console_, streams_, &String::from("notes"), &(key).clone(), &crate::std_fs_path::path(&String::from("back.txt")));
+    let mut back: crate::unions::Union2_<String, crate::std_core_checked::Checked<crate::unions::Union7_<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> = crate::std_fs::read_to_str(fs_, streams_, &crate::std_fs_path::path(&String::from("back.txt")));
+    if matches!(back, crate::unions::Union2_::U1(_)) {
+        let mut back__1_ = match &back { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
+        crate::std_core_console::println__Str_(console_, &format!("back.txt: {} bytes", crate::std_core_string::size_platform_(back__1_)));
+        console_.print(back__1_);
+    } else if matches!(back, crate::unions::Union2_::U2(_)) {
+        let mut back__2_ = match back { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
+        crate::std_core_console::println__Str_(console_, &format!("back.txt: {}", crate::std_fs::to_str((&(crate::std_core_checked::detach::<crate::unions::Union7_<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(back__2_))).as_ref())));
     } else {
         panic!("salvo: unhandled union arm at main:109:5");
     };
 }
 
 pub struct MemS3 {
-    __dep0: crate::std_stream::Streams,
+    __dep0_: crate::std_stream::Streams,
     objects: crate::std_core_map::Map<String, crate::std_core_bytes::Bytes>,
 }
 
 impl MemS3 {
-    pub fn new(__dep0: crate::std_stream::Streams) -> Self {
+    pub fn new(__dep0_: crate::std_stream::Streams) -> Self {
         Self {
-            __dep0,
-            objects: crate::std_core_map::Mut_Map_platform::<String, crate::std_core_bytes::Bytes>(vec![], &mut |__a0: &String| { let mut __h = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0[..], &mut __h); (std::hash::Hasher::finish(&__h) as i64) }, &mut |__a0: &String, __a1: &String| (&__a0[..] == &__a1[..]))
+            __dep0_,
+            objects: crate::std_core_map::Mut_Map_platform_::<String, crate::std_core_bytes::Bytes>(vec![], &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]))
         }
     }
 }
 
-impl crate::aws_s3::__Stateful_S3 for MemS3 {
+impl crate::aws_s3::__Stateful_S3_ for MemS3 {
     fn put_object(&mut self, input: crate::aws_s3::PutObjectInput, reply: crate::scheduler::SalvoReply) {
-        let mut __destructured_1: crate::aws_s3::PutObjectInput = input;
-        let mut bucket: String = __destructured_1.bucket;
-        let mut key: String = __destructured_1.key;
-        let mut body: crate::std_stream::InStream = __destructured_1.body;
+        let mut __destructured__1_: crate::aws_s3::PutObjectInput = input;
+        let mut bucket: String = __destructured__1_.bucket;
+        let mut key: String = __destructured__1_.key;
+        let mut body: crate::std_stream::InStream = __destructured__1_.body;
         let mut buf: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(vec![]);
-        let mut filled: crate::unions::Union2<i64, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = crate::std_stream::fill_from(&self.__dep0, &body, &mut buf);
-        let mut closed: crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = self.__dep0.close__InStream(body);
-        if matches!(closed, crate::unions::Union2::U2(_)) {
-            let mut closed_2 = match closed { crate::unions::Union2::U2(__v) => __v, _ => unreachable!() };
-            crate::std_core_checked::ignore::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(closed_2);
+        let mut filled: crate::unions::Union2_<i64, crate::std_core_checked::Checked<crate::unions::Union2_<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = crate::std_stream::fill_from(&self.__dep0_, &body, &mut buf);
+        let mut closed: crate::unions::Union2_<(), crate::std_core_checked::Checked<crate::unions::Union2_<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = self.__dep0_.close__InStream_(body);
+        if matches!(closed, crate::unions::Union2_::U2(_)) {
+            let mut closed__2_ = match closed { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
+            crate::std_core_checked::ignore::<crate::unions::Union2_<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(closed__2_);
         };
-        if matches!(filled, crate::unions::Union2::U2(_)) {
-            let mut filled_3 = match filled { crate::unions::Union2::U2(__v) => __v, _ => unreachable!() };
-            crate::scheduler::salvo_reply_wire::<crate::unions::Union2<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U2(crate::std_core_result::err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>(crate::unions::Union2::U2(crate::aws::AwsError { code: String::from("StreamFailed"), message: format!("{}", crate::std_stream::to_str((&(crate::std_core_checked::detach::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(filled_3))).as_ref())) })))));
+        if matches!(filled, crate::unions::Union2_::U2(_)) {
+            let mut filled__3_ = match filled { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
+            crate::scheduler::salvo_reply_wire::<crate::unions::Union2_<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>>>(reply, crate::unions::Union2_::U2(crate::std_core_result::err::<crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>>(crate::std_core_checked::checked::<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>(crate::unions::Union2_::U2(crate::aws::AwsError { code: String::from("StreamFailed"), message: format!("{}", crate::std_stream::to_str((&(crate::std_core_checked::detach::<crate::unions::Union2_<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(filled__3_))).as_ref())) })))));
             return;
         };
         let mut data: crate::std_core_bytes::Bytes = buf.clone();
-        let mut tag: String = format!("\"{}\"", crate::std_core_bytes::size_platform(&data));
-        crate::std_core_map::put_platform::<String, crate::std_core_bytes::Bytes>(&mut self.objects, format!("{}/{}", bucket, key), data, &mut |__a0: &String| { let mut __h = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0[..], &mut __h); (std::hash::Hasher::finish(&__h) as i64) }, &mut |__a0: &String, __a1: &String| (&__a0[..] == &__a1[..]));
-        crate::scheduler::salvo_reply_wire::<crate::unions::Union2<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U1(crate::std_core_result::ok::<crate::aws_s3::PutObjectOutput>(crate::aws_s3::PutObjectOutput { expiration: None, e_tag: Some(tag), checksum_crc32: None, checksum_crc32_c: None, checksum_crc64_nvme: None, checksum_sha1: None, checksum_sha256: None, checksum_sha512: None, checksum_md5: None, checksum_xxhash64: None, checksum_xxhash3: None, checksum_xxhash128: None, checksum_type: None, server_side_encryption: None, version_id: None, sse_customer_algorithm: None, sse_customer_key_md5: None, ssekms_key_id: None, ssekms_encryption_context: None, bucket_key_enabled: None, size: None, request_charged: None })));
+        let mut tag: String = format!("\"{}\"", crate::std_core_bytes::size_platform_(&data));
+        crate::std_core_map::put_platform_::<String, crate::std_core_bytes::Bytes>(&mut self.objects, format!("{}/{}", bucket, key), data, &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]));
+        crate::scheduler::salvo_reply_wire::<crate::unions::Union2_<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>>>(reply, crate::unions::Union2_::U1(crate::std_core_result::ok::<crate::aws_s3::PutObjectOutput>(crate::aws_s3::PutObjectOutput { expiration: None, e_tag: Some(tag), checksum_crc32: None, checksum_crc32_c: None, checksum_crc64_nvme: None, checksum_sha1: None, checksum_sha256: None, checksum_sha512: None, checksum_md5: None, checksum_xxhash64: None, checksum_xxhash3: None, checksum_xxhash128: None, checksum_type: None, server_side_encryption: None, version_id: None, sse_customer_algorithm: None, sse_customer_key_md5: None, ssekms_key_id: None, ssekms_encryption_context: None, bucket_key_enabled: None, size: None, request_charged: None })));
     }
     fn get_object(&mut self, input: crate::aws_s3::GetObjectInput, reply: crate::scheduler::SalvoReply) {
-        let mut __tmp1 = format!("{}/{}", input.bucket, input.key);
-        let mut found: Option<&crate::std_core_bytes::Bytes> = crate::std_core_map::get_platform::<String, crate::std_core_bytes::Bytes>(&self.objects, &__tmp1, &mut |__a0: &String| { let mut __h = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0[..], &mut __h); (std::hash::Hasher::finish(&__h) as i64) }, &mut |__a0: &String, __a1: &String| (&__a0[..] == &__a1[..]));
+        let mut __tmp1__ = format!("{}/{}", input.bucket, input.key);
+        let mut found: Option<&crate::std_core_bytes::Bytes> = crate::std_core_map::get_platform_::<String, crate::std_core_bytes::Bytes>(&self.objects, &__tmp1__, &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]));
         if found.is_none() {
-            (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>>::new(crate::unions::Union2::U2(crate::std_core_result::err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>(crate::unions::Union2::U1(crate::aws_s3::S3Error { code: String::from("NoSuchKey"), message: String::from("The specified key does not exist."), status: 404i32, request_id: None, storage_class: None, access_tier: None }))))));
+            (reply).send(std::boxed::Box::<crate::unions::Union2_<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>>>::new(crate::unions::Union2_::U2(crate::std_core_result::err::<crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>>(crate::std_core_checked::checked::<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>(crate::unions::Union2_::U1(crate::aws_s3::S3Error { code: String::from("NoSuchKey"), message: String::from("The specified key does not exist."), status: 404i32, request_id: None, storage_class: None, access_tier: None }))))));
             return;
         };
-        let mut found_1 = found.unwrap();
-        let mut data: crate::std_core_bytes::Bytes = (found_1).clone();
-        let mut length: i64 = ((crate::std_core_bytes::size_platform(&data)) as i64);
-        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::std_core_result::ok::<crate::aws_s3::GetObjectOutput>(crate::aws_s3::GetObjectOutput { body: self.__dep0.from_bytes(data), delete_marker: None, accept_ranges: None, expiration: None, restore: None, last_modified: None, content_length: Some(length), e_tag: None, checksum_crc32: None, checksum_crc32_c: None, checksum_crc64_nvme: None, checksum_sha1: None, checksum_sha256: None, checksum_sha512: None, checksum_md5: None, checksum_xxhash64: None, checksum_xxhash3: None, checksum_xxhash128: None, checksum_type: None, missing_meta: None, version_id: None, cache_control: None, content_disposition: None, content_encoding: None, content_language: None, content_range: None, content_type: None, website_redirect_location: None, server_side_encryption: None, metadata: None, sse_customer_algorithm: None, sse_customer_key_md5: None, ssekms_key_id: None, bucket_key_enabled: None, storage_class: None, request_charged: None, replication_status: None, parts_count: None, tag_count: None, object_lock_mode: None, object_lock_retain_until_date: None, object_lock_legal_hold_status: None, object_lock_event_hold: None, object_lock_event_hold_duration_days: None, object_lock_event_hold_duration_years: None }))));
+        let mut found__1_ = found.unwrap();
+        let mut data: crate::std_core_bytes::Bytes = (found__1_).clone();
+        let mut length: i64 = ((crate::std_core_bytes::size_platform_(&data)) as i64);
+        (reply).send(std::boxed::Box::<crate::unions::Union2_<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>>>::new(crate::unions::Union2_::U1(crate::std_core_result::ok::<crate::aws_s3::GetObjectOutput>(crate::aws_s3::GetObjectOutput { body: self.__dep0_.from_bytes(data), delete_marker: None, accept_ranges: None, expiration: None, restore: None, last_modified: None, content_length: Some(length), e_tag: None, checksum_crc32: None, checksum_crc32_c: None, checksum_crc64_nvme: None, checksum_sha1: None, checksum_sha256: None, checksum_sha512: None, checksum_md5: None, checksum_xxhash64: None, checksum_xxhash3: None, checksum_xxhash128: None, checksum_type: None, missing_meta: None, version_id: None, cache_control: None, content_disposition: None, content_encoding: None, content_language: None, content_range: None, content_type: None, website_redirect_location: None, server_side_encryption: None, metadata: None, sse_customer_algorithm: None, sse_customer_key_md5: None, ssekms_key_id: None, bucket_key_enabled: None, storage_class: None, request_charged: None, replication_status: None, parts_count: None, tag_count: None, object_lock_mode: None, object_lock_retain_until_date: None, object_lock_legal_hold_status: None, object_lock_event_hold: None, object_lock_event_hold_duration_days: None, object_lock_event_hold_duration_years: None }))));
     }
 }
 
 pub fn main() {
-    crate::scheduler::salvo_set_protocols(vec![("Faults".to_string(), crate::std_core_actor::__PROTO_Faults.to_string()), ("Timer".to_string(), crate::std_time::__PROTO_Timer.to_string()), ("TimerCtl".to_string(), crate::std_time::__PROTO_TimerCtl.to_string()), ("Wheel".to_string(), crate::std_runtime_timers::__PROTO_Wheel.to_string())]);
-    let mut __use_1: crate::std_core_console::__Platform_StdConsole = crate::std_core_console::__Platform_StdConsole::new();
-    let __handle_2 = crate::std_core_console::Console::shared(__use_1);
-    let __use_3 = std::sync::Arc::new(std::sync::Mutex::new(crate::std_fs_mem::MemFs::new()));
-    let __handle_4 = crate::std_fs::Fs::share_locked(__use_3.clone());
-    let __handle_5 = crate::std_stream::Streams::share_locked(__use_3.clone());
-    let mut written: crate::unions::Union2<i64, crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> = crate::std_fs::write_str(&__handle_4, &__handle_5, &crate::std_fs_path::path(&String::from("notes.txt")), &String::from("hello from Salvo\nsecond line\n"));
-    if matches!(written, crate::unions::Union2::U2(_)) {
-        let mut written_6 = match written { crate::unions::Union2::U2(__v) => __v, _ => unreachable!() };
-        crate::std_core_console::println__Str(&__handle_2, &format!("write: {}", crate::std_fs::to_str((&(crate::std_core_checked::detach::<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(written_6))).as_ref())));
+    crate::scheduler::salvo_set_protocols(vec![("Faults".to_string(), crate::std_core_actor::__PROTO_Faults_.to_string()), ("Timer".to_string(), crate::std_time::__PROTO_Timer_.to_string()), ("TimerCtl".to_string(), crate::std_time::__PROTO_TimerCtl_.to_string()), ("Wheel".to_string(), crate::std_runtime_timers::__PROTO_Wheel_.to_string())]);
+    let mut __use__1_: crate::std_core_console::__Platform_StdConsole_ = crate::std_core_console::__Platform_StdConsole_::new();
+    let __handle__2_ = crate::std_core_console::Console::shared(__use__1_);
+    let __use__3_ = std::sync::Arc::new(std::sync::Mutex::new(crate::std_fs_mem::MemFs::new()));
+    let __handle__4_ = crate::std_fs::Fs::share_locked(__use__3_.clone());
+    let __handle__5_ = crate::std_stream::Streams::share_locked(__use__3_.clone());
+    let mut written: crate::unions::Union2_<i64, crate::std_core_checked::Checked<crate::unions::Union7_<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> = crate::std_fs::write_str(&__handle__4_, &__handle__5_, &crate::std_fs_path::path(&String::from("notes.txt")), &String::from("hello from Salvo\nsecond line\n"));
+    if matches!(written, crate::unions::Union2_::U2(_)) {
+        let mut written__6_ = match written { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
+        crate::std_core_console::println__Str_(&__handle__2_, &format!("write: {}", crate::std_fs::to_str((&(crate::std_core_checked::detach::<crate::unions::Union7_<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(written__6_))).as_ref())));
         return;
     };
-    crate::std_core_console::println__Str(&__handle_2, &String::from("-- FakeS3 --"));
+    crate::std_core_console::println__Str_(&__handle__2_, &String::from("-- FakeS3 --"));
     {
-        let __use_7 = std::sync::Arc::new(std::sync::Mutex::new(crate::aws_s3::FakeS3::new(__handle_5.clone())));
-        let __handle_8 = crate::aws_s3::S3::share_locked(__use_7.clone());
-        let __handle_9 = crate::aws_s3::S3Calls::share_locked(__use_7.clone());
-        crate::round_trip(&__handle_8, &__handle_4, &__handle_2, &__handle_5, &String::from("greeting.txt"));
-        crate::upload(&__handle_8, &__handle_4, &__handle_2, &__handle_5, &String::from("notes"), &String::from("unsized.txt"), &crate::std_fs_path::path(&String::from("notes.txt")), None);
-        crate::std_core_console::println__Str(&__handle_2, &format!("calls: {}", crate::std_core_list::to_str(&__handle_9.calls(), &mut |__a0| format!("{}", __a0))));
+        let __use__7_ = std::sync::Arc::new(std::sync::Mutex::new(crate::aws_s3::FakeS3::new(__handle__5_.clone())));
+        let __handle__8_ = crate::aws_s3::S3::share_locked(__use__7_.clone());
+        let __handle__9_ = crate::aws_s3::S3Calls::share_locked(__use__7_.clone());
+        crate::round_trip(&__handle__8_, &__handle__4_, &__handle__2_, &__handle__5_, &String::from("greeting.txt"));
+        crate::upload(&__handle__8_, &__handle__4_, &__handle__2_, &__handle__5_, &String::from("notes"), &String::from("unsized.txt"), &crate::std_fs_path::path(&String::from("notes.txt")), None);
+        crate::std_core_console::println__Str_(&__handle__2_, &format!("calls: {}", crate::std_core_list::to_str(&__handle__9_.calls(), &mut |__a0_| format!("{}", __a0_))));
     };
-    crate::std_core_console::println__Str(&__handle_2, &String::from("-- MemS3 --"));
+    crate::std_core_console::println__Str_(&__handle__2_, &String::from("-- MemS3 --"));
     {
-        let mut __use_10: crate::MemS3 = crate::MemS3::new(__handle_5.clone());
-        let __handle_11 = crate::aws_s3::S3::locked(__use_10);
-        crate::round_trip(&__handle_11, &__handle_4, &__handle_2, &__handle_5, &String::from("greeting.txt"));
-        crate::download(&__handle_11, &__handle_4, &__handle_2, &__handle_5, &String::from("notes"), &String::from("missing.txt"), &crate::std_fs_path::path(&String::from("missing.txt")));
+        let mut __use__10_: crate::MemS3 = crate::MemS3::new(__handle__5_.clone());
+        let __handle__11_ = crate::aws_s3::S3::locked(__use__10_);
+        crate::round_trip(&__handle__11_, &__handle__4_, &__handle__2_, &__handle__5_, &String::from("greeting.txt"));
+        crate::download(&__handle__11_, &__handle__4_, &__handle__2_, &__handle__5_, &String::from("notes"), &String::from("missing.txt"), &crate::std_fs_path::path(&String::from("missing.txt")));
     };
 }

@@ -137,12 +137,12 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
     };
     for &n in &shared.union_sizes {
         files.push(EmittedFile {
-            rel_path: std::path::PathBuf::from(format!("unions/Union{n}.kt")),
+            rel_path: std::path::PathBuf::from(format!("unions/Union{n}_.kt")),
             content: crate::emit::generate_unions_file(&BTreeSet::from([n]), false),
         });
         if features.wire {
             files.push(EmittedFile {
-                rel_path: std::path::PathBuf::from(format!("unions/Union{n}Codec.kt")),
+                rel_path: std::path::PathBuf::from(format!("unions/Union{n}Codec_.kt")),
                 content: crate::emit::generate_union_codec_file(n),
             });
         }
@@ -282,15 +282,20 @@ struct ModuleEmitter<'a, 'p> {
 }
 
 fn kt_local(l: &Local) -> String {
-    let s = l.0.replace('~', "_");
+    // [name-reserved] A name the compiler made is spelled by the shared rule
+    // (in camel case as every name is: `std_console_` is `stdConsole_`, as
+    // where it is spelled from its declaration; it is never a keyword).
+    if salvo_backend::names::is_generated_local(&l.0) {
+        return kt_ident(&salvo_backend::names::ir_local(&l.0));
+    }
     // [kt-decl-call-qualified] A local named like a package root the emitted
     // code qualifies through (`salvo.<module>.f(…)`, `kotlin.run`,
     // `java.util…`) would capture the qualified name; it is renamed into the
-    // emitter's own `__` namespace.
-    if matches!(s.as_str(), "salvo" | "kotlin" | "java") {
-        return format!("__l_{s}");
+    // compiler's own names.
+    if matches!(l.0.as_str(), "salvo" | "kotlin" | "java") {
+        return salvo_backend::names::generated(&format!("__l_{}", l.0));
     }
-    if s.starts_with("__") { s } else { kt_ident(&s) }
+    kt_ident(&l.0)
 }
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
@@ -402,10 +407,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 ty = ty.qualify(vec![salvo_core::types::Qual::plain("Mut", Vec::new())]);
             }
             let Some(plan) = salvo_core::copyplan::copy_plan(self.s.symbols, &ty) else { continue };
-            let code = self.render_copy(&plan, "__v");
+            let code = self.render_copy(&plan, "__v_");
             let kt = self.ty(&ty);
             let plain = salvo_core::typekey::plain(&name).replace('.', "_");
-            body.push_str(&format!("\nfun __copy{}_{plain}(__v: {kt}): {kt} = {code}\n", if mutable { "Mut" } else { "" }));
+            body.push_str(&format!("\nfun __copy{}_{plain}_(__v_: {kt}): {kt} = {code}\n", if mutable { "Mut" } else { "" }));
         }
         let mut out = format!("package {}\n\nimport salvo.*\n\n", kotlin_package(&self.module.path));
         out.push_str(&body);
@@ -441,7 +446,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Some(salvo_syntax::ast::Item::Fn(f)) => self.s.fn_names.get(f).unwrap_or(&f.name.name).to_string(),
             Some(salvo_syntax::ast::Item::Qualifier(q)) => {
                 let f = q.fns.get(self.s.decl_index.loc(*id).map_or(0, |l| l.sub as usize).wrapping_sub(1)).map(|f| f.name.name.clone()).unwrap_or_default();
-                format!("{}_{}", q.name.name, f)
+                salvo_backend::names::generated(&format!("{}_{}", q.name.name, f))
             }
             _ => self.s.ir.ref_name(id),
         };
@@ -526,8 +531,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let base = if self.s.symbols.handlers.get(name.as_str()).is_some_and(|h| h.platform) {
                     let plain = salvo_core::typekey::plain(name);
                     match self.s.symbols.key_modules.get(name.as_str()) {
-                        Some(m) if **m != self.module.path => format!("{}.__Platform_{plain}", kotlin_package(m)),
-                        _ => format!("__Platform_{plain}"),
+                        Some(m) if **m != self.module.path => format!("{}.__Platform_{plain}_", kotlin_package(m)),
+                        _ => format!("__Platform_{plain}_"),
                     }
                 } else {
                     self.type_path(name)
@@ -567,7 +572,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     1 => format!("{}{suffix}", values[0]),
                     n => {
                         self.s.union_sizes.insert(n);
-                        format!("Union{n}<{}>{suffix}", values.join(", "))
+                        format!("Union{n}_<{}>{suffix}", values.join(", "))
                     }
                 }
             }
@@ -611,7 +616,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         self.s.union_sizes.insert(n);
         let args: Vec<String> = values.iter().map(|a| self.ty(a)).collect();
-        Some((format!("Union{n}.U{}<{}>", arm + 1, args.join(", ")), n))
+        Some((format!("Union{n}_.U{}<{}>", arm + 1, args.join(", ")), n))
     }
 
     // ------------------------------------------------------------- decls --
@@ -923,7 +928,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.out.push_str(&format!("    fun {}({ps}){ret}\n", kt_ident(&m.emitted_name)));
             }
             self.out.push_str("}\n");
-            self.out.push_str(&format!("\nopen class __Platform_{0}{tps}(private val impl: {0}Platform{tps}) : {0}{tps} {{\n", i.name));
+            self.out.push_str(&format!("\nopen class __Platform_{0}_{tps}(private val impl: {0}Platform{tps}) : {0}{tps} {{\n", i.name));
             for m in &i.members {
                 let ps = self.params(&m.params);
                 let ret = self.ret_ty(&m.ret);
@@ -942,8 +947,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         (Some(plan), Some(payload)) => {
                             let ty = self.ty(&payload);
                             let what = format!("what the host sent on `{}.{}`", i.name, m.name);
-                            let body = self.boundary_check(plan, "__c", &what, 3);
-                            args.push(format!("{name}.checked {{ __any ->\n            @Suppress(\"UNCHECKED_CAST\") val __c = __any as {ty}\n{body}            __c\n        }}"));
+                            let body = self.boundary_check(plan, "__c_", &what, 3);
+                            args.push(format!("{name}.checked {{ __any_ ->\n            @Suppress(\"UNCHECKED_CAST\") val __c_ = __any_ as {ty}\n{body}            __c_\n        }}"));
                         }
                         _ => args.push(name),
                     }
@@ -952,8 +957,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 match m.result_check.as_ref().filter(|_| checking) {
                     Some(plan) => {
                         let what = format!("`{}.{}`'s result", i.name, m.name);
-                        let body = self.boundary_check(plan, "__r", &what, 2);
-                        self.out.push_str(&format!("    override fun {}({ps}){ret} {{\n        val __r = {call}\n{body}        return __r\n    }}\n", kt_ident(&m.emitted_name)));
+                        let body = self.boundary_check(plan, "__r_", &what, 2);
+                        self.out.push_str(&format!("    override fun {}({ps}){ret} {{\n        val __r_ = {call}\n{body}        return __r_\n    }}\n", kt_ident(&m.emitted_name)));
                     }
                     None => self.out.push_str(&format!("    override fun {}({ps}){ret} = {call}\n", kt_ident(&m.emitted_name))),
                 }
@@ -999,7 +1004,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let ps = self.params(&h.ctor_params);
             let args: Vec<String> = h.ctor_params.iter().map(|p| kt_local(&p.local)).collect();
             self.out.push_str(&format!(
-                "\nclass __Platform_{}({ps}) : {}__Platform_{}({}.{}({}))\n",
+                "\nclass __Platform_{}_({ps}) : {}__Platform_{}_({}.{}({}))\n",
                 h.name,
                 self.pkg_prefix(iface.id.module()),
                 iface.name,
@@ -1017,7 +1022,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         for (i, d) in h.deps.iter().enumerate() {
             let ty = self.ty(d);
-            ctor.push(format!("private val __dep{i}: {ty}"));
+            ctor.push(format!("private val __dep{i}_: {ty}"));
         }
         let faces = self.actor_faces(h);
         let is_actor = !faces.is_empty();
@@ -1075,12 +1080,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.out.push_str("}\n");
         if mixed {
             // The façade: the sync members, sending to the servant.
-            let mut fac_ctor: Vec<String> = vec!["private val __addr: Int".to_string()];
+            let mut fac_ctor: Vec<String> = vec!["private val __addr_: Int".to_string()];
             for p in &h.ctor_params {
                 let ty = self.ty(&p.ty);
                 fac_ctor.push(format!("private val {}: {ty}", kt_local(&p.local)));
             }
-            self.out.push_str(&format!("\nclass __Fac_{}{tps}({}) : {} {{\n", h.name, fac_ctor.join(", "), face_tys.join(", ")));
+            self.out.push_str(&format!("\nclass __Fac_{}_{tps}({}) : {} {{\n", h.name, fac_ctor.join(", "), face_tys.join(", ")));
             self.in_facade = true;
             for m in h.members.iter().filter(|m| !m.send) {
                 let name = self.impl_member_name_of(h, &m.name, Some(m));
@@ -1146,7 +1151,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             Ty::Fn { params, .. } => params.len(),
                             _ => 0,
                         };
-                        let xs: Vec<String> = (0..arity).map(|k| format!("__x{k}")).collect();
+                        let xs: Vec<String> = (0..arity).map(|k| format!("__x{k}_")).collect();
                         let mut call: Vec<String> = fx.iter().map(kt_local).collect();
                         call.extend(xs.iter().cloned());
                         format!("{{ {} -> {}({}) }}", xs.join(", "), kt_local(&p.local), call.join(", "))
@@ -1160,9 +1165,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             match f.result_check.as_ref().filter(|_| !self.s.abi) {
                 Some(plan) => {
                     let what = format!("`platform fn {}`'s result", f.name);
-                    let body = self.boundary_check(plan, "__r", &what, indent + 1);
+                    let body = self.boundary_check(plan, "__r_", &what, indent + 1);
                     let inner = "    ".repeat(indent + 1);
-                    self.out.push_str(&format!("{pad}{kw}{tps} {name}({ps}){ret} {{\n{inner}val __r = {call}\n{body}{inner}return __r\n{pad}}}\n"));
+                    self.out.push_str(&format!("{pad}{kw}{tps} {name}({ps}){ret} {{\n{inner}val __r_ = {call}\n{body}{inner}return __r_\n{pad}}}\n"));
                 }
                 None => self.out.push_str(&format!("{pad}{kw}{tps} {name}({ps}){ret} = {call}\n")),
             }
@@ -1291,7 +1296,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if let ExprKind::Handle { instance } = &value.kind {
                     if let ExprKind::Read { place, .. } = &instance.kind {
                         if place.steps.is_empty() && !self.handle_locks.contains_key(&place.root) {
-                            let lock = format!("__lock_{}", kt_local(&place.root));
+                            let lock = format!("__lock_{}_", kt_local(&place.root));
                             self.out.push_str(&format!("{pad}val {lock} = java.util.concurrent.locks.ReentrantLock()\n"));
                             self.handle_locks.insert(place.root.clone(), lock);
                         }
@@ -1323,7 +1328,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         let n = from_ty.strip_quals().value_arms().len();
                         let stars = vec!["*"; n].join(", ");
                         let t = self.ty(ty);
-                        format!("(({src} as Union{n}.U{}<{stars}>).value as {t})", i + 1)
+                        format!("(({src} as Union{n}_.U{}<{stars}>).value as {t})", i + 1)
                     }
                     _ => self.narrow_code(&src, from_ty, ty),
                 };
@@ -1387,7 +1392,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if let Some(i) = from_arms.iter().position(|a| erase_eq(a, ty)) {
                 let stars = vec!["*"; n].join(", ");
                 let t = self.ty(ty);
-                return format!("(({src} as Union{n}.U{}<{stars}>).value as {t})", i + 1);
+                return format!("(({src} as Union{n}_.U{}<{stars}>).value as {t})", i + 1);
             }
             return self.rewrap(src, from_ty, ty);
         }
@@ -1536,7 +1541,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     .iter()
                     .map(|(n, v)| {
                         let code = self.expr(v, indent);
-                        if n.starts_with("__") { code } else { format!("{} = {code}", kt_ident(n)) }
+                        if salvo_syntax::is_reserved_name(n) { code } else { format!("{} = {code}", kt_ident(n)) }
                     })
                     .collect();
                 format!("{ty}({})", fs.join(", "))
@@ -1707,7 +1712,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         Ty::Fn { params, ret, .. } => (params.clone(), (**ret).clone()),
                         _ => (Vec::new(), Ty::Unknown),
                     };
-                    let names: Vec<String> = (0..params.len()).map(|i| format!("__a{i}")).collect();
+                    let names: Vec<String> = (0..params.len()).map(|i| format!("__a{i}_")).collect();
                     // An intrinsic has no Kotlin fn: a lambda around its lowering.
                     let file_idx = self.s.decl_index.loc(*id).map(|l| l.file);
                     let decl = file_idx.and_then(|fi| self.s.program.modules[fi].items.get(self.s.decl_index.loc(*id).map_or(usize::MAX, |l| l.item)));
@@ -1756,11 +1761,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         if let Some((ctor, _)) = self.union_arm(&message.ty, i) {
                             let wild = vec!["*"; arms.len()].join(", ");
                             let class = ctor.split('<').next().unwrap_or(&ctor).to_string();
-                            cases.push(format!("is {class}<{wild}> -> ThrowSignal(__t.value, \"{}\")", escape_string(&a.strip_quals().to_string())));
+                            cases.push(format!("is {class}<{wild}> -> ThrowSignal(__t_.value, \"{}\")", escape_string(&a.strip_quals().to_string())));
                         }
                     }
                     if cases.len() == arms.len() {
-                        return format!("throw (when (val __t = {m}) {{ {}; else -> ThrowSignal(__t, \"{}\") }})", cases.join("; "), escape_string(&tag));
+                        return format!("throw (when (val __t_ = {m}) {{ {}; else -> ThrowSignal(__t_, \"{}\") }})", cases.join("; "), escape_string(&tag));
                     }
                 }
                 format!("throw ThrowSignal({m}, \"{}\")", escape_string(&tag))
@@ -1792,7 +1797,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::Send { addr, member, args } => self.send(addr, member, args, indent),
             ExprKind::ReplyTo { target, captures, gated, pool } => self.replyto(target, captures, *gated, pool.as_deref(), indent),
             ExprKind::WaitFor { local, token_ty, body } => self.waitfor(local, token_ty, body, indent),
-            ExprKind::SelfAddr => "__addr!!".to_string(),
+            ExprKind::SelfAddr => "__addr_!!".to_string(),
             ExprKind::Handle { instance } => {
                 // [effect-handle] [kt-monitor] the effect's monitor over the
                 // instance; handles of one instance in one fn share a lock
@@ -1822,7 +1827,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 let plain = salvo_core::typekey::plain(name).to_string();
                 match self.interface_by_key(name) {
-                    Some(iface) if iface.actor => format!("{}__Stub_{plain}({a})", self.pkg_prefix(iface.id.module())),
+                    Some(iface) if iface.actor => format!("{}__Stub_{plain}_({a})", self.pkg_prefix(iface.id.module())),
                     // [actor-monitor-handler] a plain effect's addr is its handle already.
                     Some(_) => a,
                     None => {
@@ -1872,8 +1877,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 for (i, a) in msg_arms.iter().enumerate() {
                     let at = self.ty(a);
                     let inner_wrap = match self.union_arm(msg, i) {
-                        Some((c, _)) => format!("{c}(__signal.payload as {at})"),
-                        None => format!("(__signal.payload as {at})"),
+                        Some((c, _)) => format!("{c}(__signal_.payload as {at})"),
+                        None => format!("(__signal_.payload as {at})"),
                     };
                     let outer = match self.union_arm(outcome, 1) {
                         Some((c, _)) => format!("{c}({inner_wrap})"),
@@ -1887,23 +1892,23 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // and escaped the `try` (found 2026-10-20).
                 let whole = self.ty(msg);
                 let outer = match self.union_arm(outcome, 1) {
-                    Some((c, _)) => format!("{c}(__signal.payload as {whole})"),
-                    None => format!("(__signal.payload as {whole})"),
+                    Some((c, _)) => format!("{c}(__signal_.payload as {whole})"),
+                    None => format!("(__signal_.payload as {whole})"),
                 };
                 cases.push(format!("{inner}    \"{}\" -> {outer}", escape_string(&msg.strip_quals().to_string())));
-                cases.push(format!("{inner}    else -> throw __signal"));
-                format!("when (__signal.tag) {{\n{}\n{inner}}}", cases.join("\n"))
+                cases.push(format!("{inner}    else -> throw __signal_"));
+                format!("when (__signal_.tag) {{\n{}\n{inner}}}", cases.join("\n"))
             }
             Some(msg) => {
                 let at = self.ty(msg);
                 match self.union_arm(outcome, 1) {
-                    Some((c, _)) => format!("{c}(__signal.payload as {at})"),
-                    None => format!("(__signal.payload as {at})"),
+                    Some((c, _)) => format!("{c}(__signal_.payload as {at})"),
+                    None => format!("(__signal_.payload as {at})"),
                 }
             }
-            None => "throw __signal".to_string(),
+            None => "throw __signal_".to_string(),
         };
-        format!("try {{\n{body_code}{pad}}} catch (__signal: ThrowSignal) {{\n{inner}{thrown}\n{pad}}}")
+        format!("try {{\n{body_code}{pad}}} catch (__signal_: ThrowSignal) {{\n{inner}{thrown}\n{pad}}}")
     }
 
     fn construct_ty(&mut self, ty: &Ty) -> String {
@@ -1915,8 +1920,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let base = if is_platform_handler {
                     let plain = salvo_core::typekey::plain(name);
                     match self.s.symbols.key_modules.get(name.as_str()) {
-                        Some(m) if **m != self.module.path => format!("{}.__Platform_{plain}", kotlin_package(m)),
-                        _ => format!("__Platform_{plain}"),
+                        Some(m) if **m != self.module.path => format!("{}.__Platform_{plain}_", kotlin_package(m)),
+                        _ => format!("__Platform_{plain}_"),
                     }
                 } else {
                     self.type_path(name)
@@ -2073,7 +2078,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         let at = self.ty(a);
                         let inner = self.render_copy(&plan, &format!("(it.value as {at})"));
                         match self.union_arm(&e.ty, i) {
-                            Some((ctor, _)) => out.push(format!("is Union{n}.U{}<{stars}> -> {ctor}({inner})", i + 1)),
+                            Some((ctor, _)) => out.push(format!("is Union{n}_.U{}<{stars}> -> {ctor}({inner})", i + 1)),
                             None => identity = true,
                         }
                     }
@@ -2093,8 +2098,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     return match salvo_core::copyplan::copy_plan(self.s.symbols, &arm) {
                         Some(salvo_core::copyplan::CopyPlan::Identity) => v,
                         Some(plan) => {
-                            let inner = self.render_copy(&plan, "__c");
-                            format!("({v})?.let {{ __c -> {inner} }}")
+                            let inner = self.render_copy(&plan, "__c_");
+                            format!("({v})?.let {{ __c_ -> {inner} }}")
                         }
                         None => {
                             self.error(messages::kt_copy_no_plan(&args[0].ty));
@@ -2159,7 +2164,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             };
             let from_ty = control.params.get(control.effect_params).map(|p| p.ty.clone()).unwrap_or(Ty::Unknown);
             let nid = self.ty(&from_ty);
-            return format!("salvo.SalvoSched.watchControl({channel}, {sink}) {{ __n, __d -> __Priv_{hname}.Control({nid}(__n), salvo.SalvoBytes(__d)) }}");
+            return format!("salvo.SalvoSched.watchControl({channel}, {sink}) {{ __n_, __d_ -> __Priv_{hname}_.Control({nid}(__n_), salvo.SalvoBytes(__d_)) }}");
         }
         if name == "protocol" && args.is_empty() {
             // [actor-protocol-hash] [actor-group] the literal of the effect the
@@ -2245,8 +2250,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 None => code.to_string(),
             },
             CopyPlan::Elements { deque, mutable, elem } => {
-                let inner = self.render_copy(elem, "__c");
-                let mapped = if inner == "__c" { None } else { Some(format!("{code}.map {{ __c -> {inner} }}")) };
+                let inner = self.render_copy(elem, "__c_");
+                let mapped = if inner == "__c_" { None } else { Some(format!("{code}.map {{ __c_ -> {inner} }}")) };
                 match (*deque, mapped) {
                     (true, Some(m)) => format!("kotlin.collections.ArrayDeque({m})"),
                     (true, None) => format!("kotlin.collections.ArrayDeque({code})"),
@@ -2263,24 +2268,24 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let parts: Vec<String> = fields
                     .iter()
                     .map(|(f, p)| {
-                        let inner = self.render_copy(p, &format!("__s.{}", kt_ident(f)));
+                        let inner = self.render_copy(p, &format!("__s_.{}", kt_ident(f)));
                         format!("{} = {inner}", kt_ident(f))
                     })
                     .collect();
-                format!("{code}.let {{ __s -> __s.copy({}) }}", parts.join(", "))
+                format!("{code}.let {{ __s_ -> __s_.copy({}) }}", parts.join(", "))
             }
             // [kt-copy] A keyed collection is one class for both shapes: its
             // host `copy`, mapping the values when they copy too.
-            CopyPlan::Keyed { value } => match self.render_copy(value, "__c") {
-                inner if inner == "__c" => format!("{code}.copy()"),
-                inner => format!("{code}.copy {{ __c -> {inner} }}"),
+            CopyPlan::Keyed { value } => match self.render_copy(value, "__c_") {
+                inner if inner == "__c_" => format!("{code}.copy()"),
+                inner => format!("{code}.copy {{ __c_ -> {inner} }}"),
             },
             CopyPlan::Array => format!("{code}.copyOf()"),
             CopyPlan::Recur { name, mutable } => {
                 // [kt-copy] the struct's own copy fn, generated at module end.
                 self.s.recursive_copies.insert((name.clone(), *mutable));
                 let plain = salvo_core::typekey::plain(name).replace('.', "_");
-                let fname = format!("__copy{}_{plain}", if *mutable { "Mut" } else { "" });
+                let fname = format!("__copy{}_{plain}_", if *mutable { "Mut" } else { "" });
                 match self.s.symbols.key_modules.get(name.as_str()) {
                     Some(m) if **m != self.module.path => format!("{}.{fname}({code})", kotlin_package(m)),
                     _ => format!("{fname}({code})"),
@@ -2339,7 +2344,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // wrapper — the value is the non-null case itself.
         let select = |i: usize| -> (String, String) {
             if n >= 2 {
-                (format!("is Union{n}.U{}<{stars}>", i + 1), "it.value".to_string())
+                (format!("is Union{n}_.U{}<{stars}>", i + 1), "it.value".to_string())
             } else {
                 ("else".to_string(), "it".to_string())
             }
@@ -2441,7 +2446,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let Some((ctor, _)) = self.union_arm(to, j) else { continue };
             let at = self.ty(f);
             let sfx = suffix(f, &a.to).unwrap_or("");
-            let pat = if n >= 2 { format!("is Union{n}.U{}<{stars}>", i + 1) } else { "else".to_string() };
+            let pat = if n >= 2 { format!("is Union{n}_.U{}<{stars}>", i + 1) } else { "else".to_string() };
             let val = if n >= 2 { format!("(it.value as {at}){sfx}") } else { format!("(it as {at}){sfx}") };
             out.push(format!("{pat} -> {ctor}({val})"));
         }
@@ -2471,12 +2476,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     format!("({subject} != null)")
                 } else {
                     let stars = vec!["*"; n].join(", ");
-                    format!("({subject} is Union{n}.U{}<{stars}>)", a + 1)
+                    format!("({subject} is Union{n}_.U{}<{stars}>)", a + 1)
                 }
             }
             ArmTest::Arms(arms) => {
                 let stars = vec!["*"; n].join(", ");
-                let parts: Vec<String> = arms.iter().map(|a| format!("{subject} is Union{n}.U{}<{stars}>", a + 1)).collect();
+                let parts: Vec<String> = arms.iter().map(|a| format!("{subject} is Union{n}_.U{}<{stars}>", a + 1)).collect();
                 format!("({})", parts.join(" || "))
             }
             ArmTest::Lit(arms) => {
@@ -2493,7 +2498,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mut parts: Vec<String> = Vec::new();
                 for a in arms {
                     let (is_arm, value) = if wrapped {
-                        (format!("{subject} is Union{n}.U{}<{stars}>", a.arm + 1), format!("({subject} as Union{n}.U{}<{stars}>).value", a.arm + 1))
+                        (format!("{subject} is Union{n}_.U{}<{stars}>", a.arm + 1), format!("({subject} as Union{n}_.U{}<{stars}>).value", a.arm + 1))
                     } else if nullable {
                         (format!("{subject} != null"), subject.to_string())
                     } else {

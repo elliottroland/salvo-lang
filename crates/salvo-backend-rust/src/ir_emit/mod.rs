@@ -942,7 +942,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     },
                     _ => String::new(),
                 };
-                rs_ident(&format!("{q}_{}", f.name.name))
+                rs_ident(&salvo_backend::names::generated(&format!("{q}_{}", f.name.name)))
             }
             None => rs_ident(&self.s.ir.ref_name(id)),
         }

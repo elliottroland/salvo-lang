@@ -4,14 +4,14 @@
 //--- a_do_loop_is_a_flag_loop
 fn count(n: Int) [Console] -> None => n {
     let i = 0
-    //~ emits: let mut __first_1: bool = true;
+    //~ emits: let mut __first__1_: bool = true;
     //~|     loop {
-    //~|         if !(__first_1) {
+    //~|         if !(__first__1_) {
     //~|             if !((i < n)) {
     //~|                 break;
     //~|             };
     //~|         };
-    //~|         __first_1 = false;
+    //~|         __first__1_ = false;
     //~|         i = i32::wrapping_add(i, 1i32);
     do {
         i = i + 1

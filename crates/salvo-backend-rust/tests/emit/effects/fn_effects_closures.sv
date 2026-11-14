@@ -37,16 +37,16 @@ fn run_it(f: (s: Str) [Logger] -> Str, value: Str) -> Str =>[f] s => value {
 }
 
 fn demo() [Console, Logger] -> None {
-    //~ emits(main.rs): &mut |mut __leff0, mut s| -> String {
-    //~|         __leff0.log(
+    //~ emits(main.rs): &mut |mut __leff0_, mut s| -> String {
+    //~|         __leff0_.log(
     println(run_it((s) -> {
         log("in lambda ${s}")
         return "done ${s}"
     }, "x"))
-    //~ emits(main.rs): |__e0: &crate::Logger, __a0: &String| crate::shout(__e0, __a0)
+    //~ emits(main.rs): |__e0_: &crate::Logger, __a0_: &String| crate::shout(__e0_, __a0_)
     println(run_it(shout, "one"))
-    //~ emits(main.rs): |mut __fx0, mut __a0| -> String {
-    //~|         crate::plain(__a0)
+    //~ emits(main.rs): |mut __fx0_, mut __a0_| -> String {
+    //~|         crate::plain(__a0_)
     println(run_it(plain, "two"))
 }
 

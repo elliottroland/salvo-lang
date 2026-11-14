@@ -8,7 +8,7 @@ import std.codec
 
 struct Point { x: Int, y: Long }
 struct Tag { name: Str }
-//~ emits: object __Codec_Pin : salvo.WireCodec<Pin> {
+//~ emits: object __Codec_Pin_ : salvo.WireCodec<Pin> {
 struct Pin { at: Point, label: Str?, tags: List<Tag>, kind: Circle | Square | None, raw: Bytes, ok: Bool }
 struct Circle { r: Double }
 struct Square { side: Float }
@@ -46,8 +46,8 @@ fn main() [use] {
 
 fn none_int() -> Int? { return None }
 
-//~ emits: object __Codec___Msg_Ledger : salvo.WireCodec<__Msg_Ledger> {
-//~ emits: const val __PROTO_Ledger: String = "
+//~ emits: object __Codec___Msg_Ledger__ : salvo.WireCodec<__Msg_Ledger_> {
+//~ emits: const val __PROTO_Ledger_: String = "
 actor effect Ledger {
     send fn record(entry: Str, amount: Long) => !entry, !amount
     send fn close()

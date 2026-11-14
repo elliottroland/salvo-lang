@@ -210,8 +210,8 @@ promised would not come.
 
 ### Unions in host code
 
-Unions keep their positional representation (`Union2.U1(x)` in Kotlin,
-`Union2::U1(x)` in Rust), and the compiler adds **factories** so host code
+Unions keep their positional representation (`Union2_.U1(x)` in Kotlin,
+`Union2_::U1(x)` in Rust), and the compiler adds **factories** so host code
 need not count arms. A named union gets one per arm
 (`FsErrors.notFound(NotFound(path))` in Kotlin, `FsError::not_found(…)` in
 Rust), and the union a platform fn or member returns or replies with gets an
@@ -455,7 +455,7 @@ full rules.
   interfaces. The effects a function declares are its first parameters, typed
   by the interfaces, and every use of an effect in the body is a call on the
   relevant parameter. A `use` of a stateful handler wraps it in the effect's
-  lock wrapper (`__Mon_E`), so it is safe to hand to a spawn; a stateless one
+  lock wrapper (`__Mon_E_`), so it is safe to hand to a spawn; a stateless one
   binds raw. A dependent handler takes its dependencies as trailing
   constructor parameters.
 * `Mut Str` maps to `StringBuilder`, which (unlike `MutableList<T>`) is *not*
@@ -476,7 +476,7 @@ full rules.
 * When `None` is the only return type of a function, the return type is
   omitted (`()`).
 * `T?` maps to a physical `Option<T>`; union types map to generated enums
-  (`Union2<T1, T2>` with one variant per non-`None` arm).
+  (`Union2_<T1, T2>` with one variant per non-`None` arm).
 * Deductions determine ownership ([Deductions and
   ownership](Deductions-and-Ownership.md)): a parameter that appears in a
   function's deductions is passed by reference (`&T`, or `&mut T` when its
@@ -485,12 +485,12 @@ full rules.
   Salvo, so the move is always legal. Copy scalar types are always passed by
   value.
 * Every effect `E` is a **handle** struct of that name, with `&self` members
-  dispatching either to an `Arc<dyn __Stateless_E>` (a stateless handler, no
-  lock) or an `Arc<Mutex<dyn __Stateful_E>>` (a stateful one); handlers
+  dispatching either to an `Arc<dyn __Stateless_E_>` (a stateless handler, no
+  lock) or an `Arc<Mutex<dyn __Stateful_E_>>` (a stateful one); handlers
   implement one of the two traits by their statefulness. Every binding is a
   handle: `use` makes `let e = E::shared(H::new(…))` or `E::locked(…)`, a fn
   declaring `[A, B]` takes `a: &A, b: &B`, a dependent handler holds
-  `__dep_E: E` fields, and a spawn or a task clones the handles it inherits.
+  `__dep_E_: E` fields, and a spawn or a task clones the handles it inherits.
 * `Str` and `Mut Str` are both `String`, so dropping a `Mut` emits nothing.
   String indexes are *characters*, not bytes, on both backends, so the
   lowerings convert where Rust counts bytes.

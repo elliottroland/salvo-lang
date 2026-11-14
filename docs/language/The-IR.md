@@ -431,10 +431,10 @@ and traps on the other:
 
 ```text
 return branch#4 cond#0 true {
-  bind#2 let __pick1: Str? = call name_of@main(read i)
-  value switch#1 read __pick1 {
+  bind#2 let __pick1_: Str? = call name_of@main(read i)
+  value switch#1 read __pick1_ {
     arm#0 (arm 0) {
-      narrow#3[switch#1.arm#0] __pick1~1: Str = __pick1
+      narrow#3[switch#1.arm#0] __pick1~1: Str = __pick1_
       value !read __pick1~1
     }
     arm#1 (else) {
@@ -452,10 +452,10 @@ absent arm answering `none`. `p?.v`, with `p: P?`:
 
 ```text
 return branch#4 cond#0 true {
-  bind#2 let __nav1: P@main? = read p
-  value switch#1 read __nav1 {
+  bind#2 let __nav1_: P@main? = read p
+  value switch#1 read __nav1_ {
     arm#0 (arm 0) {
-      narrow#3[switch#1.?.] __nav1~1: P@main = __nav1
+      narrow#3[switch#1.?.] __nav1~1: P@main = __nav1_
       value present(read __nav1~1.v)
     }
     arm#1 (else) {
@@ -621,7 +621,7 @@ effect behind an address, every member a send: what `use addr` binds.
 For each actor effect and handler, the IR also contains declarations no one
 wrote:
 
-* **`enum __Msg_E`**: one variant per `send` member of the effect, holding its
+* **`enum __Msg_E_`**: one variant per `send` member of the effect, holding its
   arguments. A message enum with a wire form carries its protocol hash,
   `[proto …]`, which two nodes compare before they talk:
 
@@ -632,10 +632,10 @@ wrote:
   }
   ```
 
-* **`enum __Priv_H`** and **`enum __Cont_H`**: a handler's private messages
+* **`enum __Priv_H_`** and **`enum __Cont_H_`**: a handler's private messages
   (its `init`, and `send fn`s no effect declares), and the continuations of
   members that wait for a reply.
-* **`fn __dispatch_H_E`**: delivers one message to the handler. It is a
+* **`fn __dispatch_H_E_`**: delivers one message to the handler. It is a
   `switch` over the message enum, an `unpack` of the payload, and a
   `handler_call` of the member, a call on the handler instance itself rather
   than through a handle:
@@ -652,7 +652,7 @@ wrote:
   }
   ```
 
-* **`impl __Stub_E(moved addr: eff[E]) for E`**: the effect implemented by
+* **`impl __Stub_E_(moved addr_: eff[E]) for E`**: the effect implemented by
   sending each member to an address. This is what `use addr` binds.
 
 The wire codecs, the scheduler's parking of a member that waits, and the

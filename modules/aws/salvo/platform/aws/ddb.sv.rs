@@ -12,7 +12,7 @@ use crate::std_core_map::Map;
 #[derive(Clone, Debug, PartialEq)]
 pub struct GetItemInput {
     pub table_name: String,
-    pub key: crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
+    pub key: crate::std_core_map::Map<String, crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
     pub attributes_to_get: Option<Vec<String>>,
     pub consistent_read: Option<bool>,
     pub return_consumed_capacity: Option<String>,
@@ -22,7 +22,7 @@ pub struct GetItemInput {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct GetItemOutput {
-    pub item: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub item: Option<crate::std_core_map::Map<String, crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
     pub consumed_capacity: Option<crate::aws_ddb::ConsumedCapacity>,
 }
 
@@ -45,17 +45,17 @@ pub struct Capacity {
     pub capacity_units: Option<f64>,
 }
 
-impl crate::wire::__Wire for Capacity {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.read_capacity_units, out);
-        crate::wire::__Wire::__enc(&self.write_capacity_units, out);
-        crate::wire::__Wire::__enc(&self.capacity_units, out);
+impl crate::wire::__Wire_ for Capacity {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.read_capacity_units, out);
+        crate::wire::__Wire_::__enc_(&self.write_capacity_units, out);
+        crate::wire::__Wire_::__enc_(&self.capacity_units, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            read_capacity_units: crate::wire::__Wire::__dec(r)?,
-            write_capacity_units: crate::wire::__Wire::__dec(r)?,
-            capacity_units: crate::wire::__Wire::__dec(r)?,
+            read_capacity_units: crate::wire::__Wire_::__dec_(r)?,
+            write_capacity_units: crate::wire::__Wire_::__dec_(r)?,
+            capacity_units: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -66,15 +66,15 @@ pub struct VectorCapacity {
     pub vector_write_request_bytes: Option<f64>,
 }
 
-impl crate::wire::__Wire for VectorCapacity {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.vector_search_request_bytes, out);
-        crate::wire::__Wire::__enc(&self.vector_write_request_bytes, out);
+impl crate::wire::__Wire_ for VectorCapacity {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.vector_search_request_bytes, out);
+        crate::wire::__Wire_::__enc_(&self.vector_write_request_bytes, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            vector_search_request_bytes: crate::wire::__Wire::__dec(r)?,
-            vector_write_request_bytes: crate::wire::__Wire::__dec(r)?,
+            vector_search_request_bytes: crate::wire::__Wire_::__dec_(r)?,
+            vector_write_request_bytes: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -85,15 +85,15 @@ pub struct ThrottlingReason {
     pub resource: Option<String>,
 }
 
-impl crate::wire::__Wire for ThrottlingReason {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.reason, out);
-        crate::wire::__Wire::__enc(&self.resource, out);
+impl crate::wire::__Wire_ for ThrottlingReason {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.reason, out);
+        crate::wire::__Wire_::__enc_(&self.resource, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            reason: crate::wire::__Wire::__dec(r)?,
-            resource: crate::wire::__Wire::__dec(r)?,
+            reason: crate::wire::__Wire_::__dec_(r)?,
+            resource: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -101,7 +101,7 @@ impl crate::wire::__Wire for ThrottlingReason {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PutItemInput {
     pub table_name: String,
-    pub item: crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
+    pub item: crate::std_core_map::Map<String, crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
     pub expected: Option<crate::std_core_map::Map<String, crate::aws_ddb::ExpectedAttributeValue>>,
     pub return_values: Option<String>,
     pub return_consumed_capacity: Option<String>,
@@ -109,35 +109,35 @@ pub struct PutItemInput {
     pub conditional_operator: Option<String>,
     pub condition_expression: Option<String>,
     pub expression_attribute_names: Option<crate::std_core_map::Map<String, String>>,
-    pub expression_attribute_values: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub expression_attribute_values: Option<crate::std_core_map::Map<String, crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
     pub return_values_on_condition_check_failure: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExpectedAttributeValue {
-    pub value: Option<crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
+    pub value: Option<crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
     pub exists: Option<bool>,
     pub comparison_operator: Option<String>,
-    pub attribute_value_list: Option<Vec<crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub attribute_value_list: Option<Vec<crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PutItemOutput {
-    pub attributes: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub attributes: Option<crate::std_core_map::Map<String, crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
     pub consumed_capacity: Option<crate::aws_ddb::ConsumedCapacity>,
     pub item_collection_metrics: Option<crate::aws_ddb::ItemCollectionMetrics>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemCollectionMetrics {
-    pub item_collection_key: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub item_collection_key: Option<crate::std_core_map::Map<String, crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
     pub size_estimate_range_gb: Option<Vec<f64>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeleteItemInput {
     pub table_name: String,
-    pub key: crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
+    pub key: crate::std_core_map::Map<String, crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
     pub expected: Option<crate::std_core_map::Map<String, crate::aws_ddb::ExpectedAttributeValue>>,
     pub conditional_operator: Option<String>,
     pub return_values: Option<String>,
@@ -145,13 +145,13 @@ pub struct DeleteItemInput {
     pub return_item_collection_metrics: Option<String>,
     pub condition_expression: Option<String>,
     pub expression_attribute_names: Option<crate::std_core_map::Map<String, String>>,
-    pub expression_attribute_values: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub expression_attribute_values: Option<crate::std_core_map::Map<String, crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
     pub return_values_on_condition_check_failure: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeleteItemOutput {
-    pub attributes: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub attributes: Option<crate::std_core_map::Map<String, crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
     pub consumed_capacity: Option<crate::aws_ddb::ConsumedCapacity>,
     pub item_collection_metrics: Option<crate::aws_ddb::ItemCollectionMetrics>,
 }
@@ -168,27 +168,27 @@ pub struct QueryInput {
     pub query_filter: Option<crate::std_core_map::Map<String, crate::aws_ddb::Condition>>,
     pub conditional_operator: Option<String>,
     pub scan_index_forward: Option<bool>,
-    pub exclusive_start_key: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub exclusive_start_key: Option<crate::std_core_map::Map<String, crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
     pub return_consumed_capacity: Option<String>,
     pub projection_expression: Option<String>,
     pub filter_expression: Option<String>,
     pub key_condition_expression: Option<String>,
     pub expression_attribute_names: Option<crate::std_core_map::Map<String, String>>,
-    pub expression_attribute_values: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub expression_attribute_values: Option<crate::std_core_map::Map<String, crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Condition {
-    pub attribute_value_list: Option<Vec<crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub attribute_value_list: Option<Vec<crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
     pub comparison_operator: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueryOutput {
-    pub items: Option<Vec<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>>,
+    pub items: Option<Vec<crate::std_core_map::Map<String, crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>>,
     pub count: i32,
     pub scanned_count: i32,
-    pub last_evaluated_key: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub last_evaluated_key: Option<crate::std_core_map::Map<String, crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
     pub consumed_capacity: Option<crate::aws_ddb::ConsumedCapacity>,
 }
 
@@ -214,47 +214,47 @@ pub struct CreateTableInput {
     pub vector_indexes: Option<Vec<crate::aws_ddb::VectorIndex>>,
 }
 
-impl crate::wire::__Wire for CreateTableInput {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.attribute_definitions, out);
-        crate::wire::__Wire::__enc(&self.table_name, out);
-        crate::wire::__Wire::__enc(&self.key_schema, out);
-        crate::wire::__Wire::__enc(&self.local_secondary_indexes, out);
-        crate::wire::__Wire::__enc(&self.global_secondary_indexes, out);
-        crate::wire::__Wire::__enc(&self.billing_mode, out);
-        crate::wire::__Wire::__enc(&self.provisioned_throughput, out);
-        crate::wire::__Wire::__enc(&self.stream_specification, out);
-        crate::wire::__Wire::__enc(&self.sse_specification, out);
-        crate::wire::__Wire::__enc(&self.tags, out);
-        crate::wire::__Wire::__enc(&self.table_class, out);
-        crate::wire::__Wire::__enc(&self.deletion_protection_enabled, out);
-        crate::wire::__Wire::__enc(&self.warm_throughput, out);
-        crate::wire::__Wire::__enc(&self.resource_policy, out);
-        crate::wire::__Wire::__enc(&self.on_demand_throughput, out);
-        crate::wire::__Wire::__enc(&self.global_table_source_arn, out);
-        crate::wire::__Wire::__enc(&self.global_table_settings_replication_mode, out);
-        crate::wire::__Wire::__enc(&self.vector_indexes, out);
+impl crate::wire::__Wire_ for CreateTableInput {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.attribute_definitions, out);
+        crate::wire::__Wire_::__enc_(&self.table_name, out);
+        crate::wire::__Wire_::__enc_(&self.key_schema, out);
+        crate::wire::__Wire_::__enc_(&self.local_secondary_indexes, out);
+        crate::wire::__Wire_::__enc_(&self.global_secondary_indexes, out);
+        crate::wire::__Wire_::__enc_(&self.billing_mode, out);
+        crate::wire::__Wire_::__enc_(&self.provisioned_throughput, out);
+        crate::wire::__Wire_::__enc_(&self.stream_specification, out);
+        crate::wire::__Wire_::__enc_(&self.sse_specification, out);
+        crate::wire::__Wire_::__enc_(&self.tags, out);
+        crate::wire::__Wire_::__enc_(&self.table_class, out);
+        crate::wire::__Wire_::__enc_(&self.deletion_protection_enabled, out);
+        crate::wire::__Wire_::__enc_(&self.warm_throughput, out);
+        crate::wire::__Wire_::__enc_(&self.resource_policy, out);
+        crate::wire::__Wire_::__enc_(&self.on_demand_throughput, out);
+        crate::wire::__Wire_::__enc_(&self.global_table_source_arn, out);
+        crate::wire::__Wire_::__enc_(&self.global_table_settings_replication_mode, out);
+        crate::wire::__Wire_::__enc_(&self.vector_indexes, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            attribute_definitions: crate::wire::__Wire::__dec(r)?,
-            table_name: crate::wire::__Wire::__dec(r)?,
-            key_schema: crate::wire::__Wire::__dec(r)?,
-            local_secondary_indexes: crate::wire::__Wire::__dec(r)?,
-            global_secondary_indexes: crate::wire::__Wire::__dec(r)?,
-            billing_mode: crate::wire::__Wire::__dec(r)?,
-            provisioned_throughput: crate::wire::__Wire::__dec(r)?,
-            stream_specification: crate::wire::__Wire::__dec(r)?,
-            sse_specification: crate::wire::__Wire::__dec(r)?,
-            tags: crate::wire::__Wire::__dec(r)?,
-            table_class: crate::wire::__Wire::__dec(r)?,
-            deletion_protection_enabled: crate::wire::__Wire::__dec(r)?,
-            warm_throughput: crate::wire::__Wire::__dec(r)?,
-            resource_policy: crate::wire::__Wire::__dec(r)?,
-            on_demand_throughput: crate::wire::__Wire::__dec(r)?,
-            global_table_source_arn: crate::wire::__Wire::__dec(r)?,
-            global_table_settings_replication_mode: crate::wire::__Wire::__dec(r)?,
-            vector_indexes: crate::wire::__Wire::__dec(r)?,
+            attribute_definitions: crate::wire::__Wire_::__dec_(r)?,
+            table_name: crate::wire::__Wire_::__dec_(r)?,
+            key_schema: crate::wire::__Wire_::__dec_(r)?,
+            local_secondary_indexes: crate::wire::__Wire_::__dec_(r)?,
+            global_secondary_indexes: crate::wire::__Wire_::__dec_(r)?,
+            billing_mode: crate::wire::__Wire_::__dec_(r)?,
+            provisioned_throughput: crate::wire::__Wire_::__dec_(r)?,
+            stream_specification: crate::wire::__Wire_::__dec_(r)?,
+            sse_specification: crate::wire::__Wire_::__dec_(r)?,
+            tags: crate::wire::__Wire_::__dec_(r)?,
+            table_class: crate::wire::__Wire_::__dec_(r)?,
+            deletion_protection_enabled: crate::wire::__Wire_::__dec_(r)?,
+            warm_throughput: crate::wire::__Wire_::__dec_(r)?,
+            resource_policy: crate::wire::__Wire_::__dec_(r)?,
+            on_demand_throughput: crate::wire::__Wire_::__dec_(r)?,
+            global_table_source_arn: crate::wire::__Wire_::__dec_(r)?,
+            global_table_settings_replication_mode: crate::wire::__Wire_::__dec_(r)?,
+            vector_indexes: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -265,15 +265,15 @@ pub struct AttributeDefinition {
     pub attribute_type: String,
 }
 
-impl crate::wire::__Wire for AttributeDefinition {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.attribute_name, out);
-        crate::wire::__Wire::__enc(&self.attribute_type, out);
+impl crate::wire::__Wire_ for AttributeDefinition {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.attribute_name, out);
+        crate::wire::__Wire_::__enc_(&self.attribute_type, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            attribute_name: crate::wire::__Wire::__dec(r)?,
-            attribute_type: crate::wire::__Wire::__dec(r)?,
+            attribute_name: crate::wire::__Wire_::__dec_(r)?,
+            attribute_type: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -284,15 +284,15 @@ pub struct KeySchemaElement {
     pub key_type: String,
 }
 
-impl crate::wire::__Wire for KeySchemaElement {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.attribute_name, out);
-        crate::wire::__Wire::__enc(&self.key_type, out);
+impl crate::wire::__Wire_ for KeySchemaElement {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.attribute_name, out);
+        crate::wire::__Wire_::__enc_(&self.key_type, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            attribute_name: crate::wire::__Wire::__dec(r)?,
-            key_type: crate::wire::__Wire::__dec(r)?,
+            attribute_name: crate::wire::__Wire_::__dec_(r)?,
+            key_type: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -304,17 +304,17 @@ pub struct LocalSecondaryIndex {
     pub projection: crate::aws_ddb::Projection,
 }
 
-impl crate::wire::__Wire for LocalSecondaryIndex {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.index_name, out);
-        crate::wire::__Wire::__enc(&self.key_schema, out);
-        crate::wire::__Wire::__enc(&self.projection, out);
+impl crate::wire::__Wire_ for LocalSecondaryIndex {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.index_name, out);
+        crate::wire::__Wire_::__enc_(&self.key_schema, out);
+        crate::wire::__Wire_::__enc_(&self.projection, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            index_name: crate::wire::__Wire::__dec(r)?,
-            key_schema: crate::wire::__Wire::__dec(r)?,
-            projection: crate::wire::__Wire::__dec(r)?,
+            index_name: crate::wire::__Wire_::__dec_(r)?,
+            key_schema: crate::wire::__Wire_::__dec_(r)?,
+            projection: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -325,15 +325,15 @@ pub struct Projection {
     pub non_key_attributes: Option<Vec<String>>,
 }
 
-impl crate::wire::__Wire for Projection {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.projection_type, out);
-        crate::wire::__Wire::__enc(&self.non_key_attributes, out);
+impl crate::wire::__Wire_ for Projection {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.projection_type, out);
+        crate::wire::__Wire_::__enc_(&self.non_key_attributes, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            projection_type: crate::wire::__Wire::__dec(r)?,
-            non_key_attributes: crate::wire::__Wire::__dec(r)?,
+            projection_type: crate::wire::__Wire_::__dec_(r)?,
+            non_key_attributes: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -348,23 +348,23 @@ pub struct GlobalSecondaryIndex {
     pub warm_throughput: Option<crate::aws_ddb::WarmThroughput>,
 }
 
-impl crate::wire::__Wire for GlobalSecondaryIndex {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.index_name, out);
-        crate::wire::__Wire::__enc(&self.key_schema, out);
-        crate::wire::__Wire::__enc(&self.projection, out);
-        crate::wire::__Wire::__enc(&self.provisioned_throughput, out);
-        crate::wire::__Wire::__enc(&self.on_demand_throughput, out);
-        crate::wire::__Wire::__enc(&self.warm_throughput, out);
+impl crate::wire::__Wire_ for GlobalSecondaryIndex {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.index_name, out);
+        crate::wire::__Wire_::__enc_(&self.key_schema, out);
+        crate::wire::__Wire_::__enc_(&self.projection, out);
+        crate::wire::__Wire_::__enc_(&self.provisioned_throughput, out);
+        crate::wire::__Wire_::__enc_(&self.on_demand_throughput, out);
+        crate::wire::__Wire_::__enc_(&self.warm_throughput, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            index_name: crate::wire::__Wire::__dec(r)?,
-            key_schema: crate::wire::__Wire::__dec(r)?,
-            projection: crate::wire::__Wire::__dec(r)?,
-            provisioned_throughput: crate::wire::__Wire::__dec(r)?,
-            on_demand_throughput: crate::wire::__Wire::__dec(r)?,
-            warm_throughput: crate::wire::__Wire::__dec(r)?,
+            index_name: crate::wire::__Wire_::__dec_(r)?,
+            key_schema: crate::wire::__Wire_::__dec_(r)?,
+            projection: crate::wire::__Wire_::__dec_(r)?,
+            provisioned_throughput: crate::wire::__Wire_::__dec_(r)?,
+            on_demand_throughput: crate::wire::__Wire_::__dec_(r)?,
+            warm_throughput: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -375,15 +375,15 @@ pub struct ProvisionedThroughput {
     pub write_capacity_units: i64,
 }
 
-impl crate::wire::__Wire for ProvisionedThroughput {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.read_capacity_units, out);
-        crate::wire::__Wire::__enc(&self.write_capacity_units, out);
+impl crate::wire::__Wire_ for ProvisionedThroughput {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.read_capacity_units, out);
+        crate::wire::__Wire_::__enc_(&self.write_capacity_units, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            read_capacity_units: crate::wire::__Wire::__dec(r)?,
-            write_capacity_units: crate::wire::__Wire::__dec(r)?,
+            read_capacity_units: crate::wire::__Wire_::__dec_(r)?,
+            write_capacity_units: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -394,15 +394,15 @@ pub struct OnDemandThroughput {
     pub max_write_request_units: Option<i64>,
 }
 
-impl crate::wire::__Wire for OnDemandThroughput {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.max_read_request_units, out);
-        crate::wire::__Wire::__enc(&self.max_write_request_units, out);
+impl crate::wire::__Wire_ for OnDemandThroughput {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.max_read_request_units, out);
+        crate::wire::__Wire_::__enc_(&self.max_write_request_units, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            max_read_request_units: crate::wire::__Wire::__dec(r)?,
-            max_write_request_units: crate::wire::__Wire::__dec(r)?,
+            max_read_request_units: crate::wire::__Wire_::__dec_(r)?,
+            max_write_request_units: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -413,15 +413,15 @@ pub struct WarmThroughput {
     pub write_units_per_second: Option<i64>,
 }
 
-impl crate::wire::__Wire for WarmThroughput {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.read_units_per_second, out);
-        crate::wire::__Wire::__enc(&self.write_units_per_second, out);
+impl crate::wire::__Wire_ for WarmThroughput {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.read_units_per_second, out);
+        crate::wire::__Wire_::__enc_(&self.write_units_per_second, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            read_units_per_second: crate::wire::__Wire::__dec(r)?,
-            write_units_per_second: crate::wire::__Wire::__dec(r)?,
+            read_units_per_second: crate::wire::__Wire_::__dec_(r)?,
+            write_units_per_second: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -432,15 +432,15 @@ pub struct StreamSpecification {
     pub stream_view_type: Option<String>,
 }
 
-impl crate::wire::__Wire for StreamSpecification {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.stream_enabled, out);
-        crate::wire::__Wire::__enc(&self.stream_view_type, out);
+impl crate::wire::__Wire_ for StreamSpecification {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.stream_enabled, out);
+        crate::wire::__Wire_::__enc_(&self.stream_view_type, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            stream_enabled: crate::wire::__Wire::__dec(r)?,
-            stream_view_type: crate::wire::__Wire::__dec(r)?,
+            stream_enabled: crate::wire::__Wire_::__dec_(r)?,
+            stream_view_type: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -452,17 +452,17 @@ pub struct SSESpecification {
     pub kms_master_key_id: Option<String>,
 }
 
-impl crate::wire::__Wire for SSESpecification {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.enabled, out);
-        crate::wire::__Wire::__enc(&self.sse_type, out);
-        crate::wire::__Wire::__enc(&self.kms_master_key_id, out);
+impl crate::wire::__Wire_ for SSESpecification {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.enabled, out);
+        crate::wire::__Wire_::__enc_(&self.sse_type, out);
+        crate::wire::__Wire_::__enc_(&self.kms_master_key_id, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            enabled: crate::wire::__Wire::__dec(r)?,
-            sse_type: crate::wire::__Wire::__dec(r)?,
-            kms_master_key_id: crate::wire::__Wire::__dec(r)?,
+            enabled: crate::wire::__Wire_::__dec_(r)?,
+            sse_type: crate::wire::__Wire_::__dec_(r)?,
+            kms_master_key_id: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -473,15 +473,15 @@ pub struct Tag {
     pub value: String,
 }
 
-impl crate::wire::__Wire for Tag {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.key, out);
-        crate::wire::__Wire::__enc(&self.value, out);
+impl crate::wire::__Wire_ for Tag {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.key, out);
+        crate::wire::__Wire_::__enc_(&self.value, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            key: crate::wire::__Wire::__dec(r)?,
-            value: crate::wire::__Wire::__dec(r)?,
+            key: crate::wire::__Wire_::__dec_(r)?,
+            value: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -496,23 +496,23 @@ pub struct VectorIndex {
     pub distance_function: String,
 }
 
-impl crate::wire::__Wire for VectorIndex {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.index_name, out);
-        crate::wire::__Wire::__enc(&self.vector_attribute, out);
-        crate::wire::__Wire::__enc(&self.search_schema, out);
-        crate::wire::__Wire::__enc(&self.projection, out);
-        crate::wire::__Wire::__enc(&self.dimensions, out);
-        crate::wire::__Wire::__enc(&self.distance_function, out);
+impl crate::wire::__Wire_ for VectorIndex {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.index_name, out);
+        crate::wire::__Wire_::__enc_(&self.vector_attribute, out);
+        crate::wire::__Wire_::__enc_(&self.search_schema, out);
+        crate::wire::__Wire_::__enc_(&self.projection, out);
+        crate::wire::__Wire_::__enc_(&self.dimensions, out);
+        crate::wire::__Wire_::__enc_(&self.distance_function, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            index_name: crate::wire::__Wire::__dec(r)?,
-            vector_attribute: crate::wire::__Wire::__dec(r)?,
-            search_schema: crate::wire::__Wire::__dec(r)?,
-            projection: crate::wire::__Wire::__dec(r)?,
-            dimensions: crate::wire::__Wire::__dec(r)?,
-            distance_function: crate::wire::__Wire::__dec(r)?,
+            index_name: crate::wire::__Wire_::__dec_(r)?,
+            vector_attribute: crate::wire::__Wire_::__dec_(r)?,
+            search_schema: crate::wire::__Wire_::__dec_(r)?,
+            projection: crate::wire::__Wire_::__dec_(r)?,
+            dimensions: crate::wire::__Wire_::__dec_(r)?,
+            distance_function: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -522,13 +522,13 @@ pub struct VectorAttributeDefinition {
     pub attribute_name: String,
 }
 
-impl crate::wire::__Wire for VectorAttributeDefinition {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.attribute_name, out);
+impl crate::wire::__Wire_ for VectorAttributeDefinition {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.attribute_name, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            attribute_name: crate::wire::__Wire::__dec(r)?,
+            attribute_name: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -539,15 +539,15 @@ pub struct SearchSchemaElement {
     pub search_schema_element_type: String,
 }
 
-impl crate::wire::__Wire for SearchSchemaElement {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.attribute_name, out);
-        crate::wire::__Wire::__enc(&self.search_schema_element_type, out);
+impl crate::wire::__Wire_ for SearchSchemaElement {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.attribute_name, out);
+        crate::wire::__Wire_::__enc_(&self.search_schema_element_type, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            attribute_name: crate::wire::__Wire::__dec(r)?,
-            search_schema_element_type: crate::wire::__Wire::__dec(r)?,
+            attribute_name: crate::wire::__Wire_::__dec_(r)?,
+            search_schema_element_type: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -557,13 +557,13 @@ pub struct CreateTableOutput {
     pub table_description: Option<crate::aws_ddb::TableDescription>,
 }
 
-impl crate::wire::__Wire for CreateTableOutput {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.table_description, out);
+impl crate::wire::__Wire_ for CreateTableOutput {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.table_description, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            table_description: crate::wire::__Wire::__dec(r)?,
+            table_description: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -601,69 +601,69 @@ pub struct TableDescription {
     pub vector_indexes: Option<Vec<crate::aws_ddb::VectorIndexDescription>>,
 }
 
-impl crate::wire::__Wire for TableDescription {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.attribute_definitions, out);
-        crate::wire::__Wire::__enc(&self.table_name, out);
-        crate::wire::__Wire::__enc(&self.key_schema, out);
-        crate::wire::__Wire::__enc(&self.table_status, out);
-        crate::wire::__Wire::__enc(&self.creation_date_time, out);
-        crate::wire::__Wire::__enc(&self.provisioned_throughput, out);
-        crate::wire::__Wire::__enc(&self.table_size_bytes, out);
-        crate::wire::__Wire::__enc(&self.item_count, out);
-        crate::wire::__Wire::__enc(&self.table_arn, out);
-        crate::wire::__Wire::__enc(&self.table_id, out);
-        crate::wire::__Wire::__enc(&self.billing_mode_summary, out);
-        crate::wire::__Wire::__enc(&self.local_secondary_indexes, out);
-        crate::wire::__Wire::__enc(&self.global_secondary_indexes, out);
-        crate::wire::__Wire::__enc(&self.stream_specification, out);
-        crate::wire::__Wire::__enc(&self.latest_stream_label, out);
-        crate::wire::__Wire::__enc(&self.latest_stream_arn, out);
-        crate::wire::__Wire::__enc(&self.global_table_version, out);
-        crate::wire::__Wire::__enc(&self.replicas, out);
-        crate::wire::__Wire::__enc(&self.global_table_witnesses, out);
-        crate::wire::__Wire::__enc(&self.global_table_settings_replication_mode, out);
-        crate::wire::__Wire::__enc(&self.restore_summary, out);
-        crate::wire::__Wire::__enc(&self.sse_description, out);
-        crate::wire::__Wire::__enc(&self.archival_summary, out);
-        crate::wire::__Wire::__enc(&self.table_class_summary, out);
-        crate::wire::__Wire::__enc(&self.deletion_protection_enabled, out);
-        crate::wire::__Wire::__enc(&self.on_demand_throughput, out);
-        crate::wire::__Wire::__enc(&self.warm_throughput, out);
-        crate::wire::__Wire::__enc(&self.multi_region_consistency, out);
-        crate::wire::__Wire::__enc(&self.vector_indexes, out);
+impl crate::wire::__Wire_ for TableDescription {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.attribute_definitions, out);
+        crate::wire::__Wire_::__enc_(&self.table_name, out);
+        crate::wire::__Wire_::__enc_(&self.key_schema, out);
+        crate::wire::__Wire_::__enc_(&self.table_status, out);
+        crate::wire::__Wire_::__enc_(&self.creation_date_time, out);
+        crate::wire::__Wire_::__enc_(&self.provisioned_throughput, out);
+        crate::wire::__Wire_::__enc_(&self.table_size_bytes, out);
+        crate::wire::__Wire_::__enc_(&self.item_count, out);
+        crate::wire::__Wire_::__enc_(&self.table_arn, out);
+        crate::wire::__Wire_::__enc_(&self.table_id, out);
+        crate::wire::__Wire_::__enc_(&self.billing_mode_summary, out);
+        crate::wire::__Wire_::__enc_(&self.local_secondary_indexes, out);
+        crate::wire::__Wire_::__enc_(&self.global_secondary_indexes, out);
+        crate::wire::__Wire_::__enc_(&self.stream_specification, out);
+        crate::wire::__Wire_::__enc_(&self.latest_stream_label, out);
+        crate::wire::__Wire_::__enc_(&self.latest_stream_arn, out);
+        crate::wire::__Wire_::__enc_(&self.global_table_version, out);
+        crate::wire::__Wire_::__enc_(&self.replicas, out);
+        crate::wire::__Wire_::__enc_(&self.global_table_witnesses, out);
+        crate::wire::__Wire_::__enc_(&self.global_table_settings_replication_mode, out);
+        crate::wire::__Wire_::__enc_(&self.restore_summary, out);
+        crate::wire::__Wire_::__enc_(&self.sse_description, out);
+        crate::wire::__Wire_::__enc_(&self.archival_summary, out);
+        crate::wire::__Wire_::__enc_(&self.table_class_summary, out);
+        crate::wire::__Wire_::__enc_(&self.deletion_protection_enabled, out);
+        crate::wire::__Wire_::__enc_(&self.on_demand_throughput, out);
+        crate::wire::__Wire_::__enc_(&self.warm_throughput, out);
+        crate::wire::__Wire_::__enc_(&self.multi_region_consistency, out);
+        crate::wire::__Wire_::__enc_(&self.vector_indexes, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            attribute_definitions: crate::wire::__Wire::__dec(r)?,
-            table_name: crate::wire::__Wire::__dec(r)?,
-            key_schema: crate::wire::__Wire::__dec(r)?,
-            table_status: crate::wire::__Wire::__dec(r)?,
-            creation_date_time: crate::wire::__Wire::__dec(r)?,
-            provisioned_throughput: crate::wire::__Wire::__dec(r)?,
-            table_size_bytes: crate::wire::__Wire::__dec(r)?,
-            item_count: crate::wire::__Wire::__dec(r)?,
-            table_arn: crate::wire::__Wire::__dec(r)?,
-            table_id: crate::wire::__Wire::__dec(r)?,
-            billing_mode_summary: crate::wire::__Wire::__dec(r)?,
-            local_secondary_indexes: crate::wire::__Wire::__dec(r)?,
-            global_secondary_indexes: crate::wire::__Wire::__dec(r)?,
-            stream_specification: crate::wire::__Wire::__dec(r)?,
-            latest_stream_label: crate::wire::__Wire::__dec(r)?,
-            latest_stream_arn: crate::wire::__Wire::__dec(r)?,
-            global_table_version: crate::wire::__Wire::__dec(r)?,
-            replicas: crate::wire::__Wire::__dec(r)?,
-            global_table_witnesses: crate::wire::__Wire::__dec(r)?,
-            global_table_settings_replication_mode: crate::wire::__Wire::__dec(r)?,
-            restore_summary: crate::wire::__Wire::__dec(r)?,
-            sse_description: crate::wire::__Wire::__dec(r)?,
-            archival_summary: crate::wire::__Wire::__dec(r)?,
-            table_class_summary: crate::wire::__Wire::__dec(r)?,
-            deletion_protection_enabled: crate::wire::__Wire::__dec(r)?,
-            on_demand_throughput: crate::wire::__Wire::__dec(r)?,
-            warm_throughput: crate::wire::__Wire::__dec(r)?,
-            multi_region_consistency: crate::wire::__Wire::__dec(r)?,
-            vector_indexes: crate::wire::__Wire::__dec(r)?,
+            attribute_definitions: crate::wire::__Wire_::__dec_(r)?,
+            table_name: crate::wire::__Wire_::__dec_(r)?,
+            key_schema: crate::wire::__Wire_::__dec_(r)?,
+            table_status: crate::wire::__Wire_::__dec_(r)?,
+            creation_date_time: crate::wire::__Wire_::__dec_(r)?,
+            provisioned_throughput: crate::wire::__Wire_::__dec_(r)?,
+            table_size_bytes: crate::wire::__Wire_::__dec_(r)?,
+            item_count: crate::wire::__Wire_::__dec_(r)?,
+            table_arn: crate::wire::__Wire_::__dec_(r)?,
+            table_id: crate::wire::__Wire_::__dec_(r)?,
+            billing_mode_summary: crate::wire::__Wire_::__dec_(r)?,
+            local_secondary_indexes: crate::wire::__Wire_::__dec_(r)?,
+            global_secondary_indexes: crate::wire::__Wire_::__dec_(r)?,
+            stream_specification: crate::wire::__Wire_::__dec_(r)?,
+            latest_stream_label: crate::wire::__Wire_::__dec_(r)?,
+            latest_stream_arn: crate::wire::__Wire_::__dec_(r)?,
+            global_table_version: crate::wire::__Wire_::__dec_(r)?,
+            replicas: crate::wire::__Wire_::__dec_(r)?,
+            global_table_witnesses: crate::wire::__Wire_::__dec_(r)?,
+            global_table_settings_replication_mode: crate::wire::__Wire_::__dec_(r)?,
+            restore_summary: crate::wire::__Wire_::__dec_(r)?,
+            sse_description: crate::wire::__Wire_::__dec_(r)?,
+            archival_summary: crate::wire::__Wire_::__dec_(r)?,
+            table_class_summary: crate::wire::__Wire_::__dec_(r)?,
+            deletion_protection_enabled: crate::wire::__Wire_::__dec_(r)?,
+            on_demand_throughput: crate::wire::__Wire_::__dec_(r)?,
+            warm_throughput: crate::wire::__Wire_::__dec_(r)?,
+            multi_region_consistency: crate::wire::__Wire_::__dec_(r)?,
+            vector_indexes: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -677,21 +677,21 @@ pub struct ProvisionedThroughputDescription {
     pub write_capacity_units: Option<i64>,
 }
 
-impl crate::wire::__Wire for ProvisionedThroughputDescription {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.last_increase_date_time, out);
-        crate::wire::__Wire::__enc(&self.last_decrease_date_time, out);
-        crate::wire::__Wire::__enc(&self.number_of_decreases_today, out);
-        crate::wire::__Wire::__enc(&self.read_capacity_units, out);
-        crate::wire::__Wire::__enc(&self.write_capacity_units, out);
+impl crate::wire::__Wire_ for ProvisionedThroughputDescription {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.last_increase_date_time, out);
+        crate::wire::__Wire_::__enc_(&self.last_decrease_date_time, out);
+        crate::wire::__Wire_::__enc_(&self.number_of_decreases_today, out);
+        crate::wire::__Wire_::__enc_(&self.read_capacity_units, out);
+        crate::wire::__Wire_::__enc_(&self.write_capacity_units, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            last_increase_date_time: crate::wire::__Wire::__dec(r)?,
-            last_decrease_date_time: crate::wire::__Wire::__dec(r)?,
-            number_of_decreases_today: crate::wire::__Wire::__dec(r)?,
-            read_capacity_units: crate::wire::__Wire::__dec(r)?,
-            write_capacity_units: crate::wire::__Wire::__dec(r)?,
+            last_increase_date_time: crate::wire::__Wire_::__dec_(r)?,
+            last_decrease_date_time: crate::wire::__Wire_::__dec_(r)?,
+            number_of_decreases_today: crate::wire::__Wire_::__dec_(r)?,
+            read_capacity_units: crate::wire::__Wire_::__dec_(r)?,
+            write_capacity_units: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -702,15 +702,15 @@ pub struct BillingModeSummary {
     pub last_update_to_pay_per_request_date_time: Option<crate::std_time::Instant>,
 }
 
-impl crate::wire::__Wire for BillingModeSummary {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.billing_mode, out);
-        crate::wire::__Wire::__enc(&self.last_update_to_pay_per_request_date_time, out);
+impl crate::wire::__Wire_ for BillingModeSummary {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.billing_mode, out);
+        crate::wire::__Wire_::__enc_(&self.last_update_to_pay_per_request_date_time, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            billing_mode: crate::wire::__Wire::__dec(r)?,
-            last_update_to_pay_per_request_date_time: crate::wire::__Wire::__dec(r)?,
+            billing_mode: crate::wire::__Wire_::__dec_(r)?,
+            last_update_to_pay_per_request_date_time: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -725,23 +725,23 @@ pub struct LocalSecondaryIndexDescription {
     pub index_arn: Option<String>,
 }
 
-impl crate::wire::__Wire for LocalSecondaryIndexDescription {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.index_name, out);
-        crate::wire::__Wire::__enc(&self.key_schema, out);
-        crate::wire::__Wire::__enc(&self.projection, out);
-        crate::wire::__Wire::__enc(&self.index_size_bytes, out);
-        crate::wire::__Wire::__enc(&self.item_count, out);
-        crate::wire::__Wire::__enc(&self.index_arn, out);
+impl crate::wire::__Wire_ for LocalSecondaryIndexDescription {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.index_name, out);
+        crate::wire::__Wire_::__enc_(&self.key_schema, out);
+        crate::wire::__Wire_::__enc_(&self.projection, out);
+        crate::wire::__Wire_::__enc_(&self.index_size_bytes, out);
+        crate::wire::__Wire_::__enc_(&self.item_count, out);
+        crate::wire::__Wire_::__enc_(&self.index_arn, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            index_name: crate::wire::__Wire::__dec(r)?,
-            key_schema: crate::wire::__Wire::__dec(r)?,
-            projection: crate::wire::__Wire::__dec(r)?,
-            index_size_bytes: crate::wire::__Wire::__dec(r)?,
-            item_count: crate::wire::__Wire::__dec(r)?,
-            index_arn: crate::wire::__Wire::__dec(r)?,
+            index_name: crate::wire::__Wire_::__dec_(r)?,
+            key_schema: crate::wire::__Wire_::__dec_(r)?,
+            projection: crate::wire::__Wire_::__dec_(r)?,
+            index_size_bytes: crate::wire::__Wire_::__dec_(r)?,
+            item_count: crate::wire::__Wire_::__dec_(r)?,
+            index_arn: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -761,33 +761,33 @@ pub struct GlobalSecondaryIndexDescription {
     pub warm_throughput: Option<crate::aws_ddb::GlobalSecondaryIndexWarmThroughputDescription>,
 }
 
-impl crate::wire::__Wire for GlobalSecondaryIndexDescription {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.index_name, out);
-        crate::wire::__Wire::__enc(&self.key_schema, out);
-        crate::wire::__Wire::__enc(&self.projection, out);
-        crate::wire::__Wire::__enc(&self.index_status, out);
-        crate::wire::__Wire::__enc(&self.backfilling, out);
-        crate::wire::__Wire::__enc(&self.provisioned_throughput, out);
-        crate::wire::__Wire::__enc(&self.index_size_bytes, out);
-        crate::wire::__Wire::__enc(&self.item_count, out);
-        crate::wire::__Wire::__enc(&self.index_arn, out);
-        crate::wire::__Wire::__enc(&self.on_demand_throughput, out);
-        crate::wire::__Wire::__enc(&self.warm_throughput, out);
+impl crate::wire::__Wire_ for GlobalSecondaryIndexDescription {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.index_name, out);
+        crate::wire::__Wire_::__enc_(&self.key_schema, out);
+        crate::wire::__Wire_::__enc_(&self.projection, out);
+        crate::wire::__Wire_::__enc_(&self.index_status, out);
+        crate::wire::__Wire_::__enc_(&self.backfilling, out);
+        crate::wire::__Wire_::__enc_(&self.provisioned_throughput, out);
+        crate::wire::__Wire_::__enc_(&self.index_size_bytes, out);
+        crate::wire::__Wire_::__enc_(&self.item_count, out);
+        crate::wire::__Wire_::__enc_(&self.index_arn, out);
+        crate::wire::__Wire_::__enc_(&self.on_demand_throughput, out);
+        crate::wire::__Wire_::__enc_(&self.warm_throughput, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            index_name: crate::wire::__Wire::__dec(r)?,
-            key_schema: crate::wire::__Wire::__dec(r)?,
-            projection: crate::wire::__Wire::__dec(r)?,
-            index_status: crate::wire::__Wire::__dec(r)?,
-            backfilling: crate::wire::__Wire::__dec(r)?,
-            provisioned_throughput: crate::wire::__Wire::__dec(r)?,
-            index_size_bytes: crate::wire::__Wire::__dec(r)?,
-            item_count: crate::wire::__Wire::__dec(r)?,
-            index_arn: crate::wire::__Wire::__dec(r)?,
-            on_demand_throughput: crate::wire::__Wire::__dec(r)?,
-            warm_throughput: crate::wire::__Wire::__dec(r)?,
+            index_name: crate::wire::__Wire_::__dec_(r)?,
+            key_schema: crate::wire::__Wire_::__dec_(r)?,
+            projection: crate::wire::__Wire_::__dec_(r)?,
+            index_status: crate::wire::__Wire_::__dec_(r)?,
+            backfilling: crate::wire::__Wire_::__dec_(r)?,
+            provisioned_throughput: crate::wire::__Wire_::__dec_(r)?,
+            index_size_bytes: crate::wire::__Wire_::__dec_(r)?,
+            item_count: crate::wire::__Wire_::__dec_(r)?,
+            index_arn: crate::wire::__Wire_::__dec_(r)?,
+            on_demand_throughput: crate::wire::__Wire_::__dec_(r)?,
+            warm_throughput: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -799,17 +799,17 @@ pub struct GlobalSecondaryIndexWarmThroughputDescription {
     pub status: Option<String>,
 }
 
-impl crate::wire::__Wire for GlobalSecondaryIndexWarmThroughputDescription {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.read_units_per_second, out);
-        crate::wire::__Wire::__enc(&self.write_units_per_second, out);
-        crate::wire::__Wire::__enc(&self.status, out);
+impl crate::wire::__Wire_ for GlobalSecondaryIndexWarmThroughputDescription {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.read_units_per_second, out);
+        crate::wire::__Wire_::__enc_(&self.write_units_per_second, out);
+        crate::wire::__Wire_::__enc_(&self.status, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            read_units_per_second: crate::wire::__Wire::__dec(r)?,
-            write_units_per_second: crate::wire::__Wire::__dec(r)?,
-            status: crate::wire::__Wire::__dec(r)?,
+            read_units_per_second: crate::wire::__Wire_::__dec_(r)?,
+            write_units_per_second: crate::wire::__Wire_::__dec_(r)?,
+            status: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -831,37 +831,37 @@ pub struct ReplicaDescription {
     pub global_table_settings_replication_mode: Option<String>,
 }
 
-impl crate::wire::__Wire for ReplicaDescription {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.region_name, out);
-        crate::wire::__Wire::__enc(&self.replica_status, out);
-        crate::wire::__Wire::__enc(&self.replica_arn, out);
-        crate::wire::__Wire::__enc(&self.replica_status_description, out);
-        crate::wire::__Wire::__enc(&self.replica_status_percent_progress, out);
-        crate::wire::__Wire::__enc(&self.kms_master_key_id, out);
-        crate::wire::__Wire::__enc(&self.provisioned_throughput_override, out);
-        crate::wire::__Wire::__enc(&self.on_demand_throughput_override, out);
-        crate::wire::__Wire::__enc(&self.warm_throughput, out);
-        crate::wire::__Wire::__enc(&self.global_secondary_indexes, out);
-        crate::wire::__Wire::__enc(&self.replica_inaccessible_date_time, out);
-        crate::wire::__Wire::__enc(&self.replica_table_class_summary, out);
-        crate::wire::__Wire::__enc(&self.global_table_settings_replication_mode, out);
+impl crate::wire::__Wire_ for ReplicaDescription {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.region_name, out);
+        crate::wire::__Wire_::__enc_(&self.replica_status, out);
+        crate::wire::__Wire_::__enc_(&self.replica_arn, out);
+        crate::wire::__Wire_::__enc_(&self.replica_status_description, out);
+        crate::wire::__Wire_::__enc_(&self.replica_status_percent_progress, out);
+        crate::wire::__Wire_::__enc_(&self.kms_master_key_id, out);
+        crate::wire::__Wire_::__enc_(&self.provisioned_throughput_override, out);
+        crate::wire::__Wire_::__enc_(&self.on_demand_throughput_override, out);
+        crate::wire::__Wire_::__enc_(&self.warm_throughput, out);
+        crate::wire::__Wire_::__enc_(&self.global_secondary_indexes, out);
+        crate::wire::__Wire_::__enc_(&self.replica_inaccessible_date_time, out);
+        crate::wire::__Wire_::__enc_(&self.replica_table_class_summary, out);
+        crate::wire::__Wire_::__enc_(&self.global_table_settings_replication_mode, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            region_name: crate::wire::__Wire::__dec(r)?,
-            replica_status: crate::wire::__Wire::__dec(r)?,
-            replica_arn: crate::wire::__Wire::__dec(r)?,
-            replica_status_description: crate::wire::__Wire::__dec(r)?,
-            replica_status_percent_progress: crate::wire::__Wire::__dec(r)?,
-            kms_master_key_id: crate::wire::__Wire::__dec(r)?,
-            provisioned_throughput_override: crate::wire::__Wire::__dec(r)?,
-            on_demand_throughput_override: crate::wire::__Wire::__dec(r)?,
-            warm_throughput: crate::wire::__Wire::__dec(r)?,
-            global_secondary_indexes: crate::wire::__Wire::__dec(r)?,
-            replica_inaccessible_date_time: crate::wire::__Wire::__dec(r)?,
-            replica_table_class_summary: crate::wire::__Wire::__dec(r)?,
-            global_table_settings_replication_mode: crate::wire::__Wire::__dec(r)?,
+            region_name: crate::wire::__Wire_::__dec_(r)?,
+            replica_status: crate::wire::__Wire_::__dec_(r)?,
+            replica_arn: crate::wire::__Wire_::__dec_(r)?,
+            replica_status_description: crate::wire::__Wire_::__dec_(r)?,
+            replica_status_percent_progress: crate::wire::__Wire_::__dec_(r)?,
+            kms_master_key_id: crate::wire::__Wire_::__dec_(r)?,
+            provisioned_throughput_override: crate::wire::__Wire_::__dec_(r)?,
+            on_demand_throughput_override: crate::wire::__Wire_::__dec_(r)?,
+            warm_throughput: crate::wire::__Wire_::__dec_(r)?,
+            global_secondary_indexes: crate::wire::__Wire_::__dec_(r)?,
+            replica_inaccessible_date_time: crate::wire::__Wire_::__dec_(r)?,
+            replica_table_class_summary: crate::wire::__Wire_::__dec_(r)?,
+            global_table_settings_replication_mode: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -871,13 +871,13 @@ pub struct ProvisionedThroughputOverride {
     pub read_capacity_units: Option<i64>,
 }
 
-impl crate::wire::__Wire for ProvisionedThroughputOverride {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.read_capacity_units, out);
+impl crate::wire::__Wire_ for ProvisionedThroughputOverride {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.read_capacity_units, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            read_capacity_units: crate::wire::__Wire::__dec(r)?,
+            read_capacity_units: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -887,13 +887,13 @@ pub struct OnDemandThroughputOverride {
     pub max_read_request_units: Option<i64>,
 }
 
-impl crate::wire::__Wire for OnDemandThroughputOverride {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.max_read_request_units, out);
+impl crate::wire::__Wire_ for OnDemandThroughputOverride {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.max_read_request_units, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            max_read_request_units: crate::wire::__Wire::__dec(r)?,
+            max_read_request_units: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -905,17 +905,17 @@ pub struct TableWarmThroughputDescription {
     pub status: Option<String>,
 }
 
-impl crate::wire::__Wire for TableWarmThroughputDescription {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.read_units_per_second, out);
-        crate::wire::__Wire::__enc(&self.write_units_per_second, out);
-        crate::wire::__Wire::__enc(&self.status, out);
+impl crate::wire::__Wire_ for TableWarmThroughputDescription {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.read_units_per_second, out);
+        crate::wire::__Wire_::__enc_(&self.write_units_per_second, out);
+        crate::wire::__Wire_::__enc_(&self.status, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            read_units_per_second: crate::wire::__Wire::__dec(r)?,
-            write_units_per_second: crate::wire::__Wire::__dec(r)?,
-            status: crate::wire::__Wire::__dec(r)?,
+            read_units_per_second: crate::wire::__Wire_::__dec_(r)?,
+            write_units_per_second: crate::wire::__Wire_::__dec_(r)?,
+            status: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -928,19 +928,19 @@ pub struct ReplicaGlobalSecondaryIndexDescription {
     pub warm_throughput: Option<crate::aws_ddb::GlobalSecondaryIndexWarmThroughputDescription>,
 }
 
-impl crate::wire::__Wire for ReplicaGlobalSecondaryIndexDescription {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.index_name, out);
-        crate::wire::__Wire::__enc(&self.provisioned_throughput_override, out);
-        crate::wire::__Wire::__enc(&self.on_demand_throughput_override, out);
-        crate::wire::__Wire::__enc(&self.warm_throughput, out);
+impl crate::wire::__Wire_ for ReplicaGlobalSecondaryIndexDescription {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.index_name, out);
+        crate::wire::__Wire_::__enc_(&self.provisioned_throughput_override, out);
+        crate::wire::__Wire_::__enc_(&self.on_demand_throughput_override, out);
+        crate::wire::__Wire_::__enc_(&self.warm_throughput, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            index_name: crate::wire::__Wire::__dec(r)?,
-            provisioned_throughput_override: crate::wire::__Wire::__dec(r)?,
-            on_demand_throughput_override: crate::wire::__Wire::__dec(r)?,
-            warm_throughput: crate::wire::__Wire::__dec(r)?,
+            index_name: crate::wire::__Wire_::__dec_(r)?,
+            provisioned_throughput_override: crate::wire::__Wire_::__dec_(r)?,
+            on_demand_throughput_override: crate::wire::__Wire_::__dec_(r)?,
+            warm_throughput: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -951,15 +951,15 @@ pub struct TableClassSummary {
     pub last_update_date_time: Option<crate::std_time::Instant>,
 }
 
-impl crate::wire::__Wire for TableClassSummary {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.table_class, out);
-        crate::wire::__Wire::__enc(&self.last_update_date_time, out);
+impl crate::wire::__Wire_ for TableClassSummary {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.table_class, out);
+        crate::wire::__Wire_::__enc_(&self.last_update_date_time, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            table_class: crate::wire::__Wire::__dec(r)?,
-            last_update_date_time: crate::wire::__Wire::__dec(r)?,
+            table_class: crate::wire::__Wire_::__dec_(r)?,
+            last_update_date_time: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -970,15 +970,15 @@ pub struct GlobalTableWitnessDescription {
     pub witness_status: Option<String>,
 }
 
-impl crate::wire::__Wire for GlobalTableWitnessDescription {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.region_name, out);
-        crate::wire::__Wire::__enc(&self.witness_status, out);
+impl crate::wire::__Wire_ for GlobalTableWitnessDescription {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.region_name, out);
+        crate::wire::__Wire_::__enc_(&self.witness_status, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            region_name: crate::wire::__Wire::__dec(r)?,
-            witness_status: crate::wire::__Wire::__dec(r)?,
+            region_name: crate::wire::__Wire_::__dec_(r)?,
+            witness_status: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -991,19 +991,19 @@ pub struct RestoreSummary {
     pub restore_in_progress: bool,
 }
 
-impl crate::wire::__Wire for RestoreSummary {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.source_backup_arn, out);
-        crate::wire::__Wire::__enc(&self.source_table_arn, out);
-        crate::wire::__Wire::__enc(&self.restore_date_time, out);
-        crate::wire::__Wire::__enc(&self.restore_in_progress, out);
+impl crate::wire::__Wire_ for RestoreSummary {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.source_backup_arn, out);
+        crate::wire::__Wire_::__enc_(&self.source_table_arn, out);
+        crate::wire::__Wire_::__enc_(&self.restore_date_time, out);
+        crate::wire::__Wire_::__enc_(&self.restore_in_progress, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            source_backup_arn: crate::wire::__Wire::__dec(r)?,
-            source_table_arn: crate::wire::__Wire::__dec(r)?,
-            restore_date_time: crate::wire::__Wire::__dec(r)?,
-            restore_in_progress: crate::wire::__Wire::__dec(r)?,
+            source_backup_arn: crate::wire::__Wire_::__dec_(r)?,
+            source_table_arn: crate::wire::__Wire_::__dec_(r)?,
+            restore_date_time: crate::wire::__Wire_::__dec_(r)?,
+            restore_in_progress: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -1016,19 +1016,19 @@ pub struct SSEDescription {
     pub inaccessible_encryption_date_time: Option<crate::std_time::Instant>,
 }
 
-impl crate::wire::__Wire for SSEDescription {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.status, out);
-        crate::wire::__Wire::__enc(&self.sse_type, out);
-        crate::wire::__Wire::__enc(&self.kms_master_key_arn, out);
-        crate::wire::__Wire::__enc(&self.inaccessible_encryption_date_time, out);
+impl crate::wire::__Wire_ for SSEDescription {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.status, out);
+        crate::wire::__Wire_::__enc_(&self.sse_type, out);
+        crate::wire::__Wire_::__enc_(&self.kms_master_key_arn, out);
+        crate::wire::__Wire_::__enc_(&self.inaccessible_encryption_date_time, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            status: crate::wire::__Wire::__dec(r)?,
-            sse_type: crate::wire::__Wire::__dec(r)?,
-            kms_master_key_arn: crate::wire::__Wire::__dec(r)?,
-            inaccessible_encryption_date_time: crate::wire::__Wire::__dec(r)?,
+            status: crate::wire::__Wire_::__dec_(r)?,
+            sse_type: crate::wire::__Wire_::__dec_(r)?,
+            kms_master_key_arn: crate::wire::__Wire_::__dec_(r)?,
+            inaccessible_encryption_date_time: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -1040,17 +1040,17 @@ pub struct ArchivalSummary {
     pub archival_backup_arn: Option<String>,
 }
 
-impl crate::wire::__Wire for ArchivalSummary {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.archival_date_time, out);
-        crate::wire::__Wire::__enc(&self.archival_reason, out);
-        crate::wire::__Wire::__enc(&self.archival_backup_arn, out);
+impl crate::wire::__Wire_ for ArchivalSummary {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.archival_date_time, out);
+        crate::wire::__Wire_::__enc_(&self.archival_reason, out);
+        crate::wire::__Wire_::__enc_(&self.archival_backup_arn, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            archival_date_time: crate::wire::__Wire::__dec(r)?,
-            archival_reason: crate::wire::__Wire::__dec(r)?,
-            archival_backup_arn: crate::wire::__Wire::__dec(r)?,
+            archival_date_time: crate::wire::__Wire_::__dec_(r)?,
+            archival_reason: crate::wire::__Wire_::__dec_(r)?,
+            archival_backup_arn: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -1070,33 +1070,33 @@ pub struct VectorIndexDescription {
     pub index_arn: Option<String>,
 }
 
-impl crate::wire::__Wire for VectorIndexDescription {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.index_name, out);
-        crate::wire::__Wire::__enc(&self.search_schema, out);
-        crate::wire::__Wire::__enc(&self.projection, out);
-        crate::wire::__Wire::__enc(&self.vector_attribute, out);
-        crate::wire::__Wire::__enc(&self.dimensions, out);
-        crate::wire::__Wire::__enc(&self.distance_function, out);
-        crate::wire::__Wire::__enc(&self.index_status, out);
-        crate::wire::__Wire::__enc(&self.backfilling, out);
-        crate::wire::__Wire::__enc(&self.index_size_bytes, out);
-        crate::wire::__Wire::__enc(&self.item_count, out);
-        crate::wire::__Wire::__enc(&self.index_arn, out);
+impl crate::wire::__Wire_ for VectorIndexDescription {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.index_name, out);
+        crate::wire::__Wire_::__enc_(&self.search_schema, out);
+        crate::wire::__Wire_::__enc_(&self.projection, out);
+        crate::wire::__Wire_::__enc_(&self.vector_attribute, out);
+        crate::wire::__Wire_::__enc_(&self.dimensions, out);
+        crate::wire::__Wire_::__enc_(&self.distance_function, out);
+        crate::wire::__Wire_::__enc_(&self.index_status, out);
+        crate::wire::__Wire_::__enc_(&self.backfilling, out);
+        crate::wire::__Wire_::__enc_(&self.index_size_bytes, out);
+        crate::wire::__Wire_::__enc_(&self.item_count, out);
+        crate::wire::__Wire_::__enc_(&self.index_arn, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            index_name: crate::wire::__Wire::__dec(r)?,
-            search_schema: crate::wire::__Wire::__dec(r)?,
-            projection: crate::wire::__Wire::__dec(r)?,
-            vector_attribute: crate::wire::__Wire::__dec(r)?,
-            dimensions: crate::wire::__Wire::__dec(r)?,
-            distance_function: crate::wire::__Wire::__dec(r)?,
-            index_status: crate::wire::__Wire::__dec(r)?,
-            backfilling: crate::wire::__Wire::__dec(r)?,
-            index_size_bytes: crate::wire::__Wire::__dec(r)?,
-            item_count: crate::wire::__Wire::__dec(r)?,
-            index_arn: crate::wire::__Wire::__dec(r)?,
+            index_name: crate::wire::__Wire_::__dec_(r)?,
+            search_schema: crate::wire::__Wire_::__dec_(r)?,
+            projection: crate::wire::__Wire_::__dec_(r)?,
+            vector_attribute: crate::wire::__Wire_::__dec_(r)?,
+            dimensions: crate::wire::__Wire_::__dec_(r)?,
+            distance_function: crate::wire::__Wire_::__dec_(r)?,
+            index_status: crate::wire::__Wire_::__dec_(r)?,
+            backfilling: crate::wire::__Wire_::__dec_(r)?,
+            index_size_bytes: crate::wire::__Wire_::__dec_(r)?,
+            item_count: crate::wire::__Wire_::__dec_(r)?,
+            index_arn: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -1106,13 +1106,13 @@ pub struct DeleteTableInput {
     pub table_name: String,
 }
 
-impl crate::wire::__Wire for DeleteTableInput {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.table_name, out);
+impl crate::wire::__Wire_ for DeleteTableInput {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.table_name, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            table_name: crate::wire::__Wire::__dec(r)?,
+            table_name: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -1122,13 +1122,13 @@ pub struct DeleteTableOutput {
     pub table_description: Option<crate::aws_ddb::TableDescription>,
 }
 
-impl crate::wire::__Wire for DeleteTableOutput {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.table_description, out);
+impl crate::wire::__Wire_ for DeleteTableOutput {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.table_description, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            table_description: crate::wire::__Wire::__dec(r)?,
+            table_description: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -1138,13 +1138,13 @@ pub struct AttributeValueS {
     pub value: String,
 }
 
-impl crate::wire::__Wire for AttributeValueS {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.value, out);
+impl crate::wire::__Wire_ for AttributeValueS {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.value, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            value: crate::wire::__Wire::__dec(r)?,
+            value: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -1154,13 +1154,13 @@ pub struct AttributeValueN {
     pub value: String,
 }
 
-impl crate::wire::__Wire for AttributeValueN {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.value, out);
+impl crate::wire::__Wire_ for AttributeValueN {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.value, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            value: crate::wire::__Wire::__dec(r)?,
+            value: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -1170,13 +1170,13 @@ pub struct AttributeValueB {
     pub value: crate::std_core_bytes::Bytes,
 }
 
-impl crate::wire::__Wire for AttributeValueB {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.value, out);
+impl crate::wire::__Wire_ for AttributeValueB {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.value, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            value: crate::wire::__Wire::__dec(r)?,
+            value: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -1186,13 +1186,13 @@ pub struct AttributeValueSs {
     pub value: Vec<String>,
 }
 
-impl crate::wire::__Wire for AttributeValueSs {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.value, out);
+impl crate::wire::__Wire_ for AttributeValueSs {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.value, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            value: crate::wire::__Wire::__dec(r)?,
+            value: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -1202,13 +1202,13 @@ pub struct AttributeValueNs {
     pub value: Vec<String>,
 }
 
-impl crate::wire::__Wire for AttributeValueNs {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.value, out);
+impl crate::wire::__Wire_ for AttributeValueNs {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.value, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            value: crate::wire::__Wire::__dec(r)?,
+            value: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -1218,25 +1218,25 @@ pub struct AttributeValueBs {
     pub value: Vec<crate::std_core_bytes::Bytes>,
 }
 
-impl crate::wire::__Wire for AttributeValueBs {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.value, out);
+impl crate::wire::__Wire_ for AttributeValueBs {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.value, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            value: crate::wire::__Wire::__dec(r)?,
+            value: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AttributeValueM {
-    pub value: crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
+    pub value: crate::std_core_map::Map<String, crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AttributeValueL {
-    pub value: Vec<crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
+    pub value: Vec<crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1244,13 +1244,13 @@ pub struct AttributeValueBool {
     pub value: bool,
 }
 
-impl crate::wire::__Wire for AttributeValueBool {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.value, out);
+impl crate::wire::__Wire_ for AttributeValueBool {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.value, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            value: crate::wire::__Wire::__dec(r)?,
+            value: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -1260,50 +1260,50 @@ pub struct AttributeValueNull {
     pub value: bool,
 }
 
-impl crate::wire::__Wire for AttributeValueNull {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.value, out);
+impl crate::wire::__Wire_ for AttributeValueNull {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.value, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            value: crate::wire::__Wire::__dec(r)?,
+            value: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
 
-pub type AttributeValue = crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>;
+pub type AttributeValue = crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>;
 
 /// Factories for the host: one per arm of the union [platform-factory].
 impl AttributeValue {
     pub fn s(value: crate::aws_ddb::AttributeValueS) -> Self {
-        crate::unions::Union10::U1(value)
+        crate::unions::Union10_::U1(value)
     }
     pub fn n(value: crate::aws_ddb::AttributeValueN) -> Self {
-        crate::unions::Union10::U2(value)
+        crate::unions::Union10_::U2(value)
     }
     pub fn b(value: crate::aws_ddb::AttributeValueB) -> Self {
-        crate::unions::Union10::U3(value)
+        crate::unions::Union10_::U3(value)
     }
     pub fn ss(value: crate::aws_ddb::AttributeValueSs) -> Self {
-        crate::unions::Union10::U4(value)
+        crate::unions::Union10_::U4(value)
     }
     pub fn ns(value: crate::aws_ddb::AttributeValueNs) -> Self {
-        crate::unions::Union10::U5(value)
+        crate::unions::Union10_::U5(value)
     }
     pub fn bs(value: crate::aws_ddb::AttributeValueBs) -> Self {
-        crate::unions::Union10::U6(value)
+        crate::unions::Union10_::U6(value)
     }
     pub fn m(value: crate::aws_ddb::AttributeValueM) -> Self {
-        crate::unions::Union10::U7(value)
+        crate::unions::Union10_::U7(value)
     }
     pub fn l(value: crate::aws_ddb::AttributeValueL) -> Self {
-        crate::unions::Union10::U8(value)
+        crate::unions::Union10_::U8(value)
     }
     pub fn bool(value: crate::aws_ddb::AttributeValueBool) -> Self {
-        crate::unions::Union10::U9(value)
+        crate::unions::Union10_::U9(value)
     }
     pub fn null(value: crate::aws_ddb::AttributeValueNull) -> Self {
-        crate::unions::Union10::U10(value)
+        crate::unions::Union10_::U10(value)
     }
 }
 
@@ -1313,23 +1313,23 @@ pub struct DdbError {
     pub message: String,
     pub status: i32,
     pub request_id: Option<String>,
-    pub item: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
+    pub item: Option<crate::std_core_map::Map<String, crate::unions::Union10_<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
     pub throttling_reasons: Option<Vec<crate::aws_ddb::ThrottlingReason>>,
 }
 
-pub type DdbFailure = crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>;
+pub type DdbFailure = crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>;
 
 /// Factories for the host: one per arm of the union [platform-factory].
 impl DdbFailure {
     pub fn ddb_error(value: crate::aws_ddb::DdbError) -> Self {
-        crate::unions::Union2::U1(value)
+        crate::unions::Union2_::U1(value)
     }
     pub fn aws_error(value: crate::aws::AwsError) -> Self {
-        crate::unions::Union2::U2(value)
+        crate::unions::Union2_::U2(value)
     }
 }
 
-pub trait __Stateless_Ddb: Send + Sync {
+pub trait __Stateless_Ddb_: Send + Sync {
     fn get_item(&self, input: crate::aws_ddb::GetItemInput, reply: crate::scheduler::SalvoReply);
     fn put_item(&self, input: crate::aws_ddb::PutItemInput, reply: crate::scheduler::SalvoReply);
     fn delete_item(&self, input: crate::aws_ddb::DeleteItemInput, reply: crate::scheduler::SalvoReply);
@@ -1338,7 +1338,7 @@ pub trait __Stateless_Ddb: Send + Sync {
     fn delete_table(&self, input: crate::aws_ddb::DeleteTableInput, reply: crate::scheduler::SalvoReply);
 }
 
-pub trait __Stateful_Ddb: Send {
+pub trait __Stateful_Ddb_: Send {
     fn get_item(&mut self, input: crate::aws_ddb::GetItemInput, reply: crate::scheduler::SalvoReply);
     fn put_item(&mut self, input: crate::aws_ddb::PutItemInput, reply: crate::scheduler::SalvoReply);
     fn delete_item(&mut self, input: crate::aws_ddb::DeleteItemInput, reply: crate::scheduler::SalvoReply);
@@ -1348,76 +1348,76 @@ pub trait __Stateful_Ddb: Send {
 }
 
 pub struct Ddb {
-    inner: __Inner_Ddb,
+    inner: __Inner_Ddb_,
 }
 
-pub enum __Inner_Ddb {
-    Shared(std::sync::Arc<dyn __Stateless_Ddb>),
-    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Ddb>>),
+pub enum __Inner_Ddb_ {
+    Shared(std::sync::Arc<dyn __Stateless_Ddb_>),
+    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Ddb_>>),
 }
 
 impl Clone for Ddb {
     fn clone(&self) -> Self {
         Self { inner: match &self.inner {
-            __Inner_Ddb::Shared(h) => __Inner_Ddb::Shared(h.clone()),
-            __Inner_Ddb::Locked(h) => __Inner_Ddb::Locked(h.clone()),
+            __Inner_Ddb_::Shared(h) => __Inner_Ddb_::Shared(h.clone()),
+            __Inner_Ddb_::Locked(h) => __Inner_Ddb_::Locked(h.clone()),
         } }
     }
 }
 
 impl Ddb {
-    pub fn shared<__H: __Stateless_Ddb + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_Ddb::Shared(std::sync::Arc::new(inner)) }
+    pub fn shared<__H_: __Stateless_Ddb_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_Ddb_::Shared(std::sync::Arc::new(inner)) }
     }
-    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Ddb>) -> Self {
-        Self { inner: __Inner_Ddb::Shared(inner) }
+    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Ddb_>) -> Self {
+        Self { inner: __Inner_Ddb_::Shared(inner) }
     }
-    pub fn locked<__H: __Stateful_Ddb + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_Ddb::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
+    pub fn locked<__H_: __Stateful_Ddb_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_Ddb_::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
     }
-    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Ddb>>) -> Self {
-        Self { inner: __Inner_Ddb::Locked(inner) }
+    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Ddb_>>) -> Self {
+        Self { inner: __Inner_Ddb_::Locked(inner) }
     }
     pub fn get_item(&self, input: crate::aws_ddb::GetItemInput, reply: crate::scheduler::SalvoReply) {
         match &self.inner {
-            __Inner_Ddb::Shared(h) => h.get_item(input, reply),
-            __Inner_Ddb::Locked(h) => h.lock().unwrap().get_item(input, reply),
+            __Inner_Ddb_::Shared(h) => h.get_item(input, reply),
+            __Inner_Ddb_::Locked(h) => h.lock().unwrap().get_item(input, reply),
         }
     }
     pub fn put_item(&self, input: crate::aws_ddb::PutItemInput, reply: crate::scheduler::SalvoReply) {
         match &self.inner {
-            __Inner_Ddb::Shared(h) => h.put_item(input, reply),
-            __Inner_Ddb::Locked(h) => h.lock().unwrap().put_item(input, reply),
+            __Inner_Ddb_::Shared(h) => h.put_item(input, reply),
+            __Inner_Ddb_::Locked(h) => h.lock().unwrap().put_item(input, reply),
         }
     }
     pub fn delete_item(&self, input: crate::aws_ddb::DeleteItemInput, reply: crate::scheduler::SalvoReply) {
         match &self.inner {
-            __Inner_Ddb::Shared(h) => h.delete_item(input, reply),
-            __Inner_Ddb::Locked(h) => h.lock().unwrap().delete_item(input, reply),
+            __Inner_Ddb_::Shared(h) => h.delete_item(input, reply),
+            __Inner_Ddb_::Locked(h) => h.lock().unwrap().delete_item(input, reply),
         }
     }
     pub fn query(&self, input: crate::aws_ddb::QueryInput, reply: crate::scheduler::SalvoReply) {
         match &self.inner {
-            __Inner_Ddb::Shared(h) => h.query(input, reply),
-            __Inner_Ddb::Locked(h) => h.lock().unwrap().query(input, reply),
+            __Inner_Ddb_::Shared(h) => h.query(input, reply),
+            __Inner_Ddb_::Locked(h) => h.lock().unwrap().query(input, reply),
         }
     }
     pub fn create_table(&self, input: crate::aws_ddb::CreateTableInput, reply: crate::scheduler::SalvoReply) {
         match &self.inner {
-            __Inner_Ddb::Shared(h) => h.create_table(input, reply),
-            __Inner_Ddb::Locked(h) => h.lock().unwrap().create_table(input, reply),
+            __Inner_Ddb_::Shared(h) => h.create_table(input, reply),
+            __Inner_Ddb_::Locked(h) => h.lock().unwrap().create_table(input, reply),
         }
     }
     pub fn delete_table(&self, input: crate::aws_ddb::DeleteTableInput, reply: crate::scheduler::SalvoReply) {
         match &self.inner {
-            __Inner_Ddb::Shared(h) => h.delete_table(input, reply),
-            __Inner_Ddb::Locked(h) => h.lock().unwrap().delete_table(input, reply),
+            __Inner_Ddb_::Shared(h) => h.delete_table(input, reply),
+            __Inner_Ddb_::Locked(h) => h.lock().unwrap().delete_table(input, reply),
         }
     }
 }
 
 /// The adapter a `use` of a platform handler of `Ddb` constructs [platform-abi].
-pub struct __Platform_Ddb<T>(pub T);
+pub struct __Platform_Ddb_<T>(pub T);
 
 /// What a `threadsafe platform handler` of `Ddb` implements [platform-abi].
 pub trait DdbPlatformSync: Send + Sync {
@@ -1429,7 +1429,7 @@ pub trait DdbPlatformSync: Send + Sync {
     fn delete_table(&self, input: crate::aws_ddb::DeleteTableInput, reply: crate::scheduler::SalvoReply);
 }
 
-impl<T: DdbPlatformSync> __Stateless_Ddb for __Platform_Ddb<T> {
+impl<T: DdbPlatformSync> __Stateless_Ddb_ for __Platform_Ddb_<T> {
     fn get_item(&self, input: crate::aws_ddb::GetItemInput, reply: crate::scheduler::SalvoReply) {
         self.0.get_item(input, reply)
     }
@@ -1454,11 +1454,11 @@ impl<T: DdbPlatformSync> __Stateless_Ddb for __Platform_Ddb<T> {
 pub struct GetItem;
 
 impl GetItem {
-    pub fn ok(value: crate::aws_ddb::GetItemOutput) -> crate::unions::Union2<crate::aws_ddb::GetItemOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: crate::aws_ddb::GetItemOutput) -> crate::unions::Union2_<crate::aws_ddb::GetItemOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
+        crate::unions::Union2_::U1(value)
     }
-    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>) -> crate::unions::Union2<crate::aws_ddb::GetItemOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>) -> crate::unions::Union2_<crate::aws_ddb::GetItemOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
+        crate::unions::Union2_::U2(value)
     }
 }
 
@@ -1466,11 +1466,11 @@ impl GetItem {
 pub struct PutItem;
 
 impl PutItem {
-    pub fn ok(value: crate::aws_ddb::PutItemOutput) -> crate::unions::Union2<crate::aws_ddb::PutItemOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: crate::aws_ddb::PutItemOutput) -> crate::unions::Union2_<crate::aws_ddb::PutItemOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
+        crate::unions::Union2_::U1(value)
     }
-    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>) -> crate::unions::Union2<crate::aws_ddb::PutItemOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>) -> crate::unions::Union2_<crate::aws_ddb::PutItemOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
+        crate::unions::Union2_::U2(value)
     }
 }
 
@@ -1478,11 +1478,11 @@ impl PutItem {
 pub struct DeleteItem;
 
 impl DeleteItem {
-    pub fn ok(value: crate::aws_ddb::DeleteItemOutput) -> crate::unions::Union2<crate::aws_ddb::DeleteItemOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: crate::aws_ddb::DeleteItemOutput) -> crate::unions::Union2_<crate::aws_ddb::DeleteItemOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
+        crate::unions::Union2_::U1(value)
     }
-    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>) -> crate::unions::Union2<crate::aws_ddb::DeleteItemOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>) -> crate::unions::Union2_<crate::aws_ddb::DeleteItemOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
+        crate::unions::Union2_::U2(value)
     }
 }
 
@@ -1490,11 +1490,11 @@ impl DeleteItem {
 pub struct Query;
 
 impl Query {
-    pub fn ok(value: crate::aws_ddb::QueryOutput) -> crate::unions::Union2<crate::aws_ddb::QueryOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: crate::aws_ddb::QueryOutput) -> crate::unions::Union2_<crate::aws_ddb::QueryOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
+        crate::unions::Union2_::U1(value)
     }
-    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>) -> crate::unions::Union2<crate::aws_ddb::QueryOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>) -> crate::unions::Union2_<crate::aws_ddb::QueryOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
+        crate::unions::Union2_::U2(value)
     }
 }
 
@@ -1502,11 +1502,11 @@ impl Query {
 pub struct CreateTable;
 
 impl CreateTable {
-    pub fn ok(value: crate::aws_ddb::CreateTableOutput) -> crate::unions::Union2<crate::aws_ddb::CreateTableOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: crate::aws_ddb::CreateTableOutput) -> crate::unions::Union2_<crate::aws_ddb::CreateTableOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
+        crate::unions::Union2_::U1(value)
     }
-    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>) -> crate::unions::Union2<crate::aws_ddb::CreateTableOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>) -> crate::unions::Union2_<crate::aws_ddb::CreateTableOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
+        crate::unions::Union2_::U2(value)
     }
 }
 
@@ -1514,10 +1514,10 @@ impl CreateTable {
 pub struct DeleteTable;
 
 impl DeleteTable {
-    pub fn ok(value: crate::aws_ddb::DeleteTableOutput) -> crate::unions::Union2<crate::aws_ddb::DeleteTableOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: crate::aws_ddb::DeleteTableOutput) -> crate::unions::Union2_<crate::aws_ddb::DeleteTableOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
+        crate::unions::Union2_::U1(value)
     }
-    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>) -> crate::unions::Union2<crate::aws_ddb::DeleteTableOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>) -> crate::unions::Union2_<crate::aws_ddb::DeleteTableOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_ddb::DdbError, crate::aws::AwsError>>> {
+        crate::unions::Union2_::U2(value)
     }
 }

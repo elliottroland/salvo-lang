@@ -96,7 +96,7 @@ impl FnNames {
             out.by_module.insert((module, name), names);
         }
         for (module, f) in platform {
-            let wrapper = format!("{}_platform", f.name.name);
+            let wrapper = salvo_syntax::generated_name(&format!("{}_platform", f.name.name));
             out.by_decl.insert(f as *const FnDecl, wrapper.clone());
             out.by_module.insert((module, wrapper.clone()), vec![wrapper]);
         }
@@ -167,7 +167,7 @@ pub fn overload_names(name: &str, fns: &[&FnDecl]) -> Result<Vec<String>, Vec<St
     }
     Ok(suffixes(fns)?
         .into_iter()
-        .map(|s| if s.is_empty() { name.to_string() } else { format!("{name}__{s}") })
+        .map(|s| if s.is_empty() { name.to_string() } else { salvo_syntax::generated_name(&format!("{name}__{s}")) })
         .collect())
 }
 

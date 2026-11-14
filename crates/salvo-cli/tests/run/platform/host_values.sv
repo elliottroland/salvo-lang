@@ -36,7 +36,7 @@ pub fn names(n: i32) -> Vec<String> {
     if n > 0 { vec!["x".to_string()] } else { vec![] }
 }
 
-pub fn open(p: &String) -> crate::unions::Union2<String, crate::unions::Union2<crate::NotFound, crate::Denied>> {
+pub fn open(p: &String) -> crate::unions::Union2_<String, crate::unions::Union2_<crate::NotFound, crate::Denied>> {
     Open::err(Problem::not_found(NotFound { path: p.clone() }))
 }
 
@@ -50,7 +50,7 @@ impl HostLookup {
 }
 
 impl crate::LookupPlatformSync for HostLookup {
-    fn find(&self, key: &String) -> crate::unions::Union2<i32, String> {
+    fn find(&self, key: &String) -> crate::unions::Union2_<i32, String> {
         Find::str("missing".to_string())
     }
     fn parity(&self, n: i32, done: crate::scheduler::SalvoReply) {
@@ -75,12 +75,12 @@ fun items(n: Int): List<Item> {
 fun names(n: Int): List<String> {
     return if (n > 0) listOf("x") else listOf()
 }
-fun open(p: String): Union2<String, Union2<NotFound, Denied>> {
+fun open(p: String): Union2_<String, Union2_<NotFound, Denied>> {
     return Open.err(Problems.notFound(NotFound(p)))
 }
 
 class HostLookup : LookupPlatform {
-    override fun find(key: String): Union2<Int, String> {
+    override fun find(key: String): Union2_<Int, String> {
         return Find.str("missing")
     }
     override fun parity(n: Int, done: salvo.SalvoReply) {
@@ -191,7 +191,7 @@ pub fn names(n: i32) -> Vec<String> {
     if n > 0 { vec!["x".to_string()] } else { vec![] }
 }
 
-pub fn open(p: &String) -> crate::unions::Union2<String, crate::unions::Union2<crate::NotFound, crate::Denied>> {
+pub fn open(p: &String) -> crate::unions::Union2_<String, crate::unions::Union2_<crate::NotFound, crate::Denied>> {
     Open::err(Problem::not_found(NotFound { path: p.clone() }))
 }
 
@@ -205,7 +205,7 @@ impl HostLookup {
 }
 
 impl crate::LookupPlatformSync for HostLookup {
-    fn find(&self, key: &String) -> crate::unions::Union2<i32, String> {
+    fn find(&self, key: &String) -> crate::unions::Union2_<i32, String> {
         Find::str("missing".to_string())
     }
     fn parity(&self, n: i32, done: crate::scheduler::SalvoReply) {
@@ -230,12 +230,12 @@ fun items(n: Int): List<Item> {
 fun names(n: Int): List<String> {
     return if (n > 0) listOf("x") else listOf()
 }
-fun open(p: String): Union2<String, Union2<NotFound, Denied>> {
+fun open(p: String): Union2_<String, Union2_<NotFound, Denied>> {
     return Open.err(Problems.notFound(NotFound(p)))
 }
 
 class HostLookup : LookupPlatform {
-    override fun find(key: String): Union2<Int, String> {
+    override fun find(key: String): Union2_<Int, String> {
         return Find.str("missing")
     }
     override fun parity(n: Int, done: salvo.SalvoReply) {
@@ -346,7 +346,7 @@ pub fn names(n: i32) -> Vec<String> {
     if n > 0 { vec!["x".to_string()] } else { vec![] }
 }
 
-pub fn open(p: &String) -> crate::unions::Union2<String, crate::unions::Union2<crate::NotFound, crate::Denied>> {
+pub fn open(p: &String) -> crate::unions::Union2_<String, crate::unions::Union2_<crate::NotFound, crate::Denied>> {
     Open::err(Problem::not_found(NotFound { path: p.clone() }))
 }
 
@@ -360,7 +360,7 @@ impl HostLookup {
 }
 
 impl crate::LookupPlatformSync for HostLookup {
-    fn find(&self, key: &String) -> crate::unions::Union2<i32, String> {
+    fn find(&self, key: &String) -> crate::unions::Union2_<i32, String> {
         Find::str("missing".to_string())
     }
     fn parity(&self, n: i32, done: crate::scheduler::SalvoReply) {
@@ -385,12 +385,12 @@ fun items(n: Int): List<Item> {
 fun names(n: Int): List<String> {
     return if (n > 0) listOf("x") else listOf()
 }
-fun open(p: String): Union2<String, Union2<NotFound, Denied>> {
+fun open(p: String): Union2_<String, Union2_<NotFound, Denied>> {
     return Open.err(Problems.notFound(NotFound(p)))
 }
 
 class HostLookup : LookupPlatform {
-    override fun find(key: String): Union2<Int, String> {
+    override fun find(key: String): Union2_<Int, String> {
         return Find.str("missing")
     }
     override fun parity(n: Int, done: salvo.SalvoReply) {

@@ -6,7 +6,7 @@
 // lazily bound wheel, and no timer machinery in `SalvoSched`.
 // (`TIME_TIMER` in codegen_tests.rs.)
 //~ emits(std/time.kt): afterNanos(
-//~ emits(std/runtime/timers.kt): val __module_use0: Deadlines by kotlin.lazy {
+//~ emits(std/runtime/timers.kt): val __module_use0_: Deadlines by kotlin.lazy {
 // The host scheduler keeps no timers; hosttime.kt is emitted.
 //~ !emits(scheduler.kt): fun after(
 //~ !emits(scheduler.kt): timers

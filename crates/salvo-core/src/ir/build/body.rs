@@ -136,6 +136,10 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     pub(crate) fn fresh(&mut self, base: &str) -> Local {
         self.fresh += 1;
+        // [name-reserved] One number per name: a fresh copy of a numbered or
+        // fixed local is numbered from the base it was made from.
+        let base = base.split('~').next().unwrap_or(base);
+        let base = base.strip_suffix('_').filter(|b| !b.is_empty()).unwrap_or(base);
         Local(format!("{base}~{}", self.fresh))
     }
 

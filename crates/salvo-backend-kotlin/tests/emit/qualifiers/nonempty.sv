@@ -9,13 +9,13 @@
 export fn main() [use] -> None {
     use StdConsole
     let xs = List<Int>()
-    //~ emits: salvo.std.core.nonempty.NonEmpty_qualifies(xs, { __a0 -> salvo.std.core.list.sizePlatform(__a0) })
+    //~ emits: salvo.std.core.nonempty.NonEmpty_qualifies_(xs, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })
     if xs is NonEmpty {
         println("list")
     }
     let s = Mut Str()
     s.append("a")
-    //~ emits: salvo.std.core.nonempty.NonEmpty_qualifies(s.toString(), { __a0 -> salvo.std.core.string.sizePlatform(__a0) })
+    //~ emits: salvo.std.core.nonempty.NonEmpty_qualifies_(s.toString(), { __a0_ -> salvo.std.core.string.sizePlatform_(__a0_) })
     if s is NonEmpty {
         println("str")
     }

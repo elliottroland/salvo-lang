@@ -95,13 +95,13 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                 .iter()
                 .map(|x| Variant { name: msg_variant_name(&x.emitted_name), member: Some(x.emitted_name.clone()), fields: x.params.iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect() })
                 .collect();
-            let id = next_id(&m.path, &format!("__Msg_{}", i.name));
+            let id = next_id(&m.path, &format!("__Msg_{}_", i.name));
             message_of.push((i.id.clone(), id.clone(), m.path.clone()));
-            made.push((mi, EnumDecl { id, name: format!("__Msg_{}", i.name), kind: EnumKind::Message { interface: i.id.clone() }, variants, protocol_hash: i.protocol_hash.clone(), span: i.span }));
+            made.push((mi, EnumDecl { id, name: format!("__Msg_{}_", i.name), kind: EnumKind::Message { interface: i.id.clone() }, variants, protocol_hash: i.protocol_hash.clone(), span: i.span }));
             // [actor-use-addr] The stub: the interface implemented by sending.
             let face = Ty::Named { name: key_of(&i.id, &i.name), args: Vec::new() };
             let addr_ty = Ty::Named { name: "Eff".into(), args: vec![face.clone()] };
-            let addr = Local("addr".into());
+            let addr = Local::generated("addr");
             let members: Vec<FnDecl> = i
                 .members
                 .iter()
@@ -112,7 +112,7 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                     let to = Expr { ty: addr_ty.clone(), span: x.span, kind: ExprKind::Read { place: Place { root: addr.clone(), steps: Vec::new() }, consume: false, moved: false } };
                     let send = Expr { ty: Ty::none(), span: x.span, kind: ExprKind::Send { addr: Box::new(to), member: MemberRef { interface: i.id.clone(), index }, args: reads } };
                     FnDecl {
-                        id: DeclId::generated(&m.path, &[&format!("__Stub_{}", i.name), &x.name]),
+                        id: DeclId::generated(&m.path, &[&format!("__Stub_{}_", i.name), &x.name]),
                         name: x.name.clone(),
                         exported: false,
                         kind: FnKind::Member { faces: 0 },
@@ -137,8 +137,8 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
             stubs.push((
                 mi,
                 ImplDecl {
-                    id: next_id(&m.path, &format!("__Stub_{}", i.name)),
-                    name: format!("__Stub_{}", i.name),
+                    id: next_id(&m.path, &format!("__Stub_{}_", i.name)),
+                    name: format!("__Stub_{}_", i.name),
                     exported: false,
                     type_params: Vec::new(),
                     faces: vec![face],
@@ -228,7 +228,7 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                         let span = rparam.span;
                         // Fresh parameter names: `sent`'s body is spliced
                         // after them.
-                        let params: Vec<Param> = x.params.iter().enumerate().map(|(j, p)| Param { local: Local(format!("__msg_p{j}")), ..p.clone() }).collect();
+                        let params: Vec<Param> = x.params.iter().enumerate().map(|(j, p)| Param { local: Local(format!("__msg_p{j}_")), ..p.clone() }).collect();
                         let fields: Vec<(String, Expr)> = arm
                             .fields
                             .iter()
@@ -323,20 +323,20 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                     Variant { name: msg_variant_name(&x.name), member: Some(x.name.clone()), fields: ps[..ps.len() - 1].iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect() }
                 })
                 .collect();
-            made.push((mi, EnumDecl { id: next_id(&m.path, &format!("__Cont_{}", h.name)), name: format!("__Cont_{}", h.name), kind: EnumKind::Continuation { handler: h.id.clone() }, variants: cont, protocol_hash: None, span: h.span }));
+            made.push((mi, EnumDecl { id: next_id(&m.path, &format!("__Cont_{}_", h.name)), name: format!("__Cont_{}_", h.name), kind: EnumKind::Continuation { handler: h.id.clone() }, variants: cont, protocol_hash: None, span: h.span }));
             let handler_ty = Ty::Named { name: key_of(&h.id, &h.name), args: Vec::new() };
             let mut mine: Vec<Dispatch> = Vec::new();
             // One dispatcher per face with messages, one for the private ones.
             let mut targets: Vec<(String, DeclId, String, Option<usize>)> = Vec::new(); // fn name, enum id, enum key, face
             for i in &faces {
                 if let Some((_, eid, emod)) = message_of.iter().find(|(iid, _, _)| *iid == ifaces[*i].id) {
-                    targets.push((format!("__dispatch_{}_{}", h.name, ifaces[*i].name), eid.clone(), enum_key(&format!("__Msg_{}", ifaces[*i].name), emod), Some(*i)));
+                    targets.push((format!("__dispatch_{}_{}_", h.name, ifaces[*i].name), eid.clone(), enum_key(&format!("__Msg_{}_", ifaces[*i].name), emod), Some(*i)));
                 }
             }
             if !private.is_empty() {
-                let name = format!("__Priv_{}", h.name);
+                let name = format!("__Priv_{}_", h.name);
                 let eid = next_id(&m.path, &name);
-                targets.push((format!("__dispatch_priv_{}", h.name), eid.clone(), enum_key(&name, &m.path), None));
+                targets.push((format!("__dispatch_priv_{}_", h.name), eid.clone(), enum_key(&name, &m.path), None));
                 made.push((mi, EnumDecl { id: eid, name, kind: EnumKind::Private { handler: h.id.clone() }, variants: private, protocol_hash: None, span: h.span }));
             }
             for (fname, eid, ekey, face) in targets {
@@ -348,7 +348,7 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                     .unwrap_or_default();
                 let fid = next_id(&m.path, &fname);
                 let enum_ty = Ty::Named { name: ekey, args: Vec::new() };
-                let (handler_l, msg_l) = (Local("__handler".into()), Local("__msg".into()));
+                let (handler_l, msg_l) = (Local("__handler_".into()), Local("__msg_".into()));
                 let read = |l: &Local, ty: &Ty| Expr { ty: ty.clone(), span: h.span, kind: ExprKind::Read { place: Place { root: l.clone(), steps: Vec::new() }, consume: false, moved: false } };
                 let sw_id = NodeId(1);
                 let mut arms = Vec::new();
@@ -663,7 +663,7 @@ fn instantiate_generic_faces(ctx: &Ctx<'_>, program: &mut Program) {
     for (g, args) in &insts {
         let (key, mi, di) = &generic[*g];
         let Decl::Impl(h) = &program.modules[*mi].decls[*di] else { continue };
-        let name = format!("{}__{}", h.name, mangle(args));
+        let name = format!("{}__{}_", h.name, mangle(args));
         let at = home(args, *mi);
         names.push((key.clone(), args.clone(), name.clone(), enum_key(&name, &program.modules[at].path), at));
     }

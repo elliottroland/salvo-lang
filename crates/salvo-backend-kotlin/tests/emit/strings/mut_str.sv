@@ -23,13 +23,13 @@ fn main() [use] {
     // arguments, so a call argument is evaluated once. [col-bounds] The guard
     // answers `false` rather than falling through silently.
     // [platform-value-type] Through std's host code now.
-    //~ emits: setPlatform(b, 0, 'H')
+    //~ emits: setPlatform_(b, 0, 'H')
     set(b, 0, 'H')
     // [str-drop-mut] The conversion at a call argument, in interpolation,
     // and at an operator — a bare name takes the suffix without parens.
     //~ emits: shout(b.toString())
     println(shout(b))
-    //~ emits: sizePlatform(b.toString())
+    //~ emits: sizePlatform_(b.toString())
     println("size: ${size(b)}")
     // `copy` of a builder is a new builder, not an alias.
     // [kt-copy] A builder's copy is a new builder: identity would alias the

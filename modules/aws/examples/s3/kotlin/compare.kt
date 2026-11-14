@@ -12,7 +12,7 @@ package salvo
 // units (string indexing made the same call), so this is the reading that
 // keeps the two backends ordering alike. Lists and tuples order through
 // Salvo's own `cmp` (`std.core.list`, `std.core.basic`), element by element.
-fun __salvoCompare(a: Any?, b: Any?): Int {
+fun __salvoCompare_(a: Any?, b: Any?): Int {
     val x = a as String
     val y = b as String
     val ap = x.codePoints().toArray()

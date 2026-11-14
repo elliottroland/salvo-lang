@@ -33,7 +33,7 @@ fn main() [use] {
     use StdConsole()
     use Angle()
     // And the call site fills it.
-    //~ emits: __handle_4.show(7i32, &mut |__a0: i32| crate::fmt(__a0))
+    //~ emits: __handle__4_.show(7i32, &mut |__a0_: i32| crate::fmt(__a0_))
     println(show(7))
     println(show(7, fmt = loud))
 }

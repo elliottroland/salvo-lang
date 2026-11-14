@@ -65,7 +65,7 @@ fn main() [use, spawn] {
 // [task-effects] A task body's effects are inherited from the frame that
 // minted it (user decision 2026-09-26), `TASK_EFFECTS` in codegen_tests.rs.
 // A task body still takes the handler it performs through.
-//~ emits: fun report(console: salvo.std.core.console.Console
+//~ emits: fun report(console_: salvo.std.core.console.Console
 send fn report(out: Reply<Int>, n: Int) [Console] => !out, !n {
     println("task saw ${n}")
     out.send(n * 2)
@@ -83,8 +83,8 @@ send fn chain(out: Reply<Int>, n: Int) [Console] => !out, !n {
 fn main() [use, spawn] -> None {
     use StdConsole()
     let direct = waitfor a: Reply<Int> {
-        //~ emits: val __e0 = 
-        //~ emits: report(__e0,
+        //~ emits: val __e0_ = 
+        //~ emits: report(__e0_,
         let k = replyto report(a)
         k.send(21)
     }
@@ -126,10 +126,10 @@ fn fetch(id: Int, out: Reply<Str>) [Db] -> None => !out {
     // An omitted `on` clause inherits the current pool; the continuation is a
     // trailing lambda (after the answer decoder).
     //~ emits: salvo.SalvoSched.mintTask(salvo.SalvoSched.currentPool(), 
-    //~ emits: ) { __v -> salvo.main.finish(
+    //~ emits: ) { __v_ -> salvo.main.finish(
     // [net-addr-routable] The actor's `decodeReply` *reads* the parked table
     // for a wire reply; what a task mint must not do is *write* one.
-    //~ !emits: __parked[__s] =
+    //~ !emits: __parked_[__s] =
     query(id, replyto finish("row", out))
 }
 
@@ -170,10 +170,10 @@ actor effect TimerCtl {
 }
 
 //~ emits: class ManualTime : Timer, TimerCtl {
-//~ emits: fun __dispatch_ManualTime_Timer(__handler: ManualTime, __msg: __Msg_Timer)
-//~ emits: fun __dispatch_ManualTime_TimerCtl(__handler: ManualTime, __msg: __Msg_TimerCtl)
-//~ emits: is __Msg_Timer -> salvo.main.__dispatch_ManualTime_Timer(handler, msg)
-//~ emits: is __Msg_TimerCtl -> salvo.main.__dispatch_ManualTime_TimerCtl(handler, msg)
+//~ emits: fun __dispatch_ManualTime_Timer_(__handler_: ManualTime, __msg_: __Msg_Timer_)
+//~ emits: fun __dispatch_ManualTime_TimerCtl_(__handler_: ManualTime, __msg_: __Msg_TimerCtl_)
+//~ emits: is __Msg_Timer_ -> salvo.main.__dispatch_ManualTime_Timer_(handler, msg)
+//~ emits: is __Msg_TimerCtl_ -> salvo.main.__dispatch_ManualTime_TimerCtl_(handler, msg)
 handler ManualTime() for Timer, TimerCtl {
     mailbox { capacity: 8 }
 
@@ -231,8 +231,8 @@ fn count() [Tally, Stats] -> Int {
 
 fn main() [use, spawn] {
     use StdConsole()
-    //~ emits: val __a = salvo.SalvoSched.spawn(
-    //~ emits: kotlin.Pair(__a, __a)
+    //~ emits: val __a_ = salvo.SalvoSched.spawn(
+    //~ emits: kotlin.Pair(__a_, __a_)
     let (timer, ctl) = spawn ManualTime() on pool(1)
     let idle = waitfor c: Reply<Int> { ctl.pending(c) }
     println("pending ${idle}")
@@ -379,19 +379,19 @@ handler Rows() for Db {
     }
 }
 
-//~ emits: sealed class __Cont_Fetching {
-//~ emits: class Arrived(val out: salvo.SalvoReply) : __Cont_Fetching()
-//~ emits: var __addr: Int? = null
-//~ emits: val __parked: MutableMap<Long, __Cont_Fetching> = kotlin.collections.mutableMapOf()
-//~ emits: handler.__addr = ctx.addr
-//~ emits: val c = handler.__parked.remove(slot) ?: return
+//~ emits: sealed class __Cont_Fetching_ {
+//~ emits: class Arrived(val out: salvo.SalvoReply) : __Cont_Fetching_()
+//~ emits: var __addr_: Int? = null
+//~ emits: val __parked_: MutableMap<Long, __Cont_Fetching_> = kotlin.collections.mutableMapOf()
+//~ emits: handler.__addr_ = ctx.addr
+//~ emits: val c = handler.__parked_.remove(slot) ?: return
 //~ emits: value as String
 handler Fetching() [Db] for Notices {
     mailbox { capacity: 4 }
 
     send fn fetch(id: Int, out: Reply<Str>) {
-        //~ emits: salvo.SalvoSched.mint(__addr!!)
-        //~ emits: __parked[__s] =
+        //~ emits: salvo.SalvoSched.mint(__addr_!!)
+        //~ emits: __parked_[__s_] =
         lookup(id, replyto arrived(out))
     }
 
@@ -414,7 +414,7 @@ fn main() [use, spawn] {
 //--- a_stub_implements_the_effect_by_sending_kotlin
 // [actor-use-addr] The forwarding stub: the same program the Rust backend
 // runs (`ADDR_STUB` in codegen_tests.rs).
-//~ emits: class __Stub_Log(private val addr: Int) : Log
+//~ emits: class __Stub_Log_(private val addr_: Int) : Log
 actor effect Log {
     send fn note(what: Str) => !what
     send fn count(out: Reply<Int>) => !out
@@ -444,7 +444,7 @@ fn work() [Log] {
 fn main() [use, spawn] {
     use StdConsole()
     let logger = spawn Counting() on pool(1)
-    //~ emits: __Stub_Log(
+    //~ emits: __Stub_Log_(
     use logger
     work()
     let n = waitfor out: Reply<Int> {
@@ -508,8 +508,8 @@ handler Summing() for Tally {
     }
 }
 
-//~ emits: class Counting(private val __dep0: Log, private val __dep1: Tally) : Counter
-//~ emits: class __Actor_Counting(private val handler: Counting) : salvo.SalvoActor
+//~ emits: class Counting(private val __dep0_: Log, private val __dep1_: Tally) : Counter
+//~ emits: class __Actor_Counting_(private val handler: Counting) : salvo.SalvoActor
 handler Counting() [Log, Tally] for Counter {
     mailbox { capacity: 8 }
 
@@ -528,8 +528,8 @@ fn main() [use, spawn] {
     let tally = spawn Summing() on pool(1)
     // [actor-mailbox] The instance is built into a local first, so the spawn
     // can read the bound off it before handing it over.
-    //~ emits: val __h = Counting(__Mon_Log(Recording()), __Stub_Tally(tally))
-    //~ emits: __h.__mailboxCapacity, __Actor_Counting(__h)
+    //~ emits: val __h_ = Counting(__Mon_Log_(Recording()), __Stub_Tally_(tally))
+    //~ emits: __h_.__mailboxCapacity_, __Actor_Counting_(__h_)
     let counter = spawn Counting() with Recording(), tally on pool(1)
     counter.bump(2)
     counter.bump(3)

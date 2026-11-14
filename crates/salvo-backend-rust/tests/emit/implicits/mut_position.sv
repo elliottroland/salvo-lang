@@ -22,7 +22,7 @@ fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
 }
 
 // The spread position is a `&mut`-taking, union-returning fn.
-//~ emits(main.rs): next: &mut dyn FnMut(&mut It) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>
+//~ emits(main.rs): next: &mut dyn FnMut(&mut It) -> crate::unions::Union2_<T, crate::std_core_iterator::Finished>
 fn map2<It, T, U>(it: Mut It, mapper: (T) -> U, ?Next<It, T>) -> Mut List<U> => it: Mut, mapper {
     let out = Mut List<U>()
     let going = true
@@ -47,7 +47,7 @@ fn double(n: Int) -> Int {
 fn main() [use] {
     use StdConsole()
     let xs = List(1, 2, 3)
-    //~ emits(main.rs): &mut |__a0: &mut crate::Slice<'_, i32>| (match crate::next(&mut *__a0) {
+    //~ emits(main.rs): &mut |__a0_: &mut crate::Slice<'_, i32>| (match crate::next(&mut *__a0_) {
     let doubled = map2(slice(xs), double)
     for d in doubled {
         println("d ${d}")

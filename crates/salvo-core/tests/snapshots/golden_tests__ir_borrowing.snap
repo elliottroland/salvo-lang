@@ -1,6 +1,5 @@
 ---
 source: crates/salvo-core/tests/golden_tests.rs
-assertion_line: 29
 expression: text
 ---
 module main
@@ -49,10 +48,10 @@ fn wounded@main(lent_mut squad: List<Mut Fighter@main>) -> ref<List<Mut Fighter@
 
 fn rally_at@main<L>(lent_mut squad: List<Mut Fighter@main>, lent l: L; ?lent at: (List<Mut Fighter@main>, L) -> ref<List<Mut Fighter@main>> Mut Fighter@main?) -> None {
   call heal@main(borrow_as[ref<List<Mut Fighter@main>> Mut Fighter@main -> Mut Fighter@main](branch#4 cond#0 true {
-    bind#2 let __pick1: ref<List<Mut Fighter@main>> Mut Fighter@main? = call local at(read squad, read l)
-    value switch#1 read __pick1 {
+    bind#2 let __pick1_: ref<List<Mut Fighter@main>> Mut Fighter@main? = call local at(read squad, read l)
+    value switch#1 read __pick1_ {
       arm#0 (arm 0) {
-        narrow#3[switch#1.arm#0] __pick1~1: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick1
+        narrow#3[switch#1.arm#0] __pick1~1: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick1_
         value !read __pick1~1
       }
       arm#1 (else) {
@@ -106,10 +105,10 @@ fn main@main() -> None {
   bind#2 let __handle~2: Console = read __use~1
   bind#3 let roster: List<Fighter@main> = call List(T, T[])@std.core.list<Fighter@main>(construct Fighter@main { name: "Ada", hp: 30, energy: 4 }, array[Fighter@main[]](construct Fighter@main { name: "Bo", hp: 8, energy: 9 }))
   bind#8 let ada: proj Fighter@main = branch#7 cond#0 true {
-    bind#5 let __pick2: proj Fighter@main? = call named@main(read roster, "Ada")
-    value switch#4 read __pick2 {
+    bind#5 let __pick2_: proj Fighter@main? = call named@main(read roster, "Ada")
+    value switch#4 read __pick2_ {
       arm#0 (arm 0) {
-        narrow#6[switch#4.arm#0] __pick2~3: proj Fighter@main = __pick2
+        narrow#6[switch#4.arm#0] __pick2~3: proj Fighter@main = __pick2_
         value !read __pick2~3
       }
       arm#1 (else) {
@@ -125,10 +124,10 @@ fn main@main() -> None {
   assign w.at = 1
   call println(Str)@std.core.console(read __handle~2, concat("1. window at ", call to_str(Int)@std.core.basic(read w.at), ": ", branch#16 cond#0 true {
     bind#15 let __proj~5: proj Fighter@main = branch#14 cond#0 true {
-      bind#12 let __pick3: proj Fighter@main? = call peek@main(drop_mut(read w))
-      value switch#11 read __pick3 {
+      bind#12 let __pick3_: proj Fighter@main? = call peek@main(drop_mut(read w))
+      value switch#11 read __pick3_ {
         arm#0 (arm 0) {
-          narrow#13[switch#11.arm#0] __pick3~4: proj Fighter@main = __pick3
+          narrow#13[switch#11.arm#0] __pick3~4: proj Fighter@main = __pick3_
           value !read __pick3~4
         }
         arm#1 (else) {
@@ -139,20 +138,20 @@ fn main@main() -> None {
     value !read __proj~5.name
   }))
   bind#17 let pass: Mut ListIter<Fighter@main> = call iter@std.core.list<Fighter@main>(read roster)
-  bind#18 let standing: Mut List<proj Fighter@main> = call filter(Mut It, (T) [E] -> Bool)@std.core.seq<ListIter<Fighter@main>, proj Fighter@main, ()>(tuple(), read pass, lambda(lent __leff0: (), lent f: Fighter@main) -> Bool {
+  bind#18 let standing: Mut List<proj Fighter@main> = call filter(Mut It, (T) [E] -> Bool)@std.core.seq<ListIter<Fighter@main>, proj Fighter@main, ()>(tuple(), read pass, lambda(lent __leff0_: (), lent f: Fighter@main) -> Bool {
     return (read f.hp > 10)
-  }, lambda(lent __fx0: (), lent_mut __a0: Mut ListIter<Fighter@main>) -> proj Fighter@main | Finished {
-    value call next(Mut ListIter<T>)@std.core.list(read __a0)
+  }, lambda(lent __fx0_: (), lent_mut __a0_: Mut ListIter<Fighter@main>) -> proj Fighter@main | Finished {
+    value call next(Mut ListIter<T>)@std.core.list(read __a0_)
   })
   call println(Str)@std.core.console(read __handle~2, concat("1. ", call to_str(Int)@std.core.basic(call size@std.core.list<proj Fighter@main>(drop_mut(read standing))), " of ", call to_str(Int)@std.core.basic(call size@std.core.list<Fighter@main>(read roster)), " still standing"))
   bind#19 let bench: Mut List<Fighter@main> = call Mut_List(T, T[])@std.core.list<Fighter@main>(construct Fighter@main { name: "Cy", hp: 12, energy: 2 }, array[Fighter@main[]]())
   call add@std.core.list<Fighter@main>(read bench, construct Fighter@main { name: "Dee", hp: 6, energy: 7 })
   call println(Str)@std.core.console(read __handle~2, concat("2. bench ", call to_str(Int)@std.core.basic(call size@std.core.list<Fighter@main>(drop_mut(read bench))), ", front ", branch#25 cond#0 true {
     bind#24 let __proj~7: proj Fighter@main = branch#23 cond#0 true {
-      bind#21 let __pick4: proj Fighter@main? = call get(List<T>, Int)@std.core.list<Fighter@main>(drop_mut(read bench), 0)
-      value switch#20 read __pick4 {
+      bind#21 let __pick4_: proj Fighter@main? = call get(List<T>, Int)@std.core.list<Fighter@main>(drop_mut(read bench), 0)
+      value switch#20 read __pick4_ {
         arm#0 (arm 0) {
-          narrow#22[switch#20.arm#0] __pick4~6: proj Fighter@main = __pick4
+          narrow#22[switch#20.arm#0] __pick4~6: proj Fighter@main = __pick4_
           value !read __pick4~6
         }
         arm#1 (else) {
@@ -164,10 +163,10 @@ fn main@main() -> None {
   }, " (a reading, not a handle)"))
   bind#26 let squad: List<Mut Fighter@main> = call List(T, T[])@std.core.list<Mut Fighter@main>(construct Mut Fighter@main { name: "Ada", hp: 30, energy: 4 }, array[Mut Fighter@main[]](construct Mut Fighter@main { name: "Bo", hp: 8, energy: 9 }))
   bind#31 let boss: ref<List<Mut Fighter@main>> Mut Fighter@main = branch#30 cond#0 true {
-    bind#28 let __pick5: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
-    value switch#27 read __pick5 {
+    bind#28 let __pick5_: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
+    value switch#27 read __pick5_ {
       arm#0 (arm 0) {
-        narrow#29[switch#27.arm#0] __pick5~8: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick5
+        narrow#29[switch#27.arm#0] __pick5~8: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick5_
         value !read __pick5~8
       }
       arm#1 (else) {
@@ -180,10 +179,10 @@ fn main@main() -> None {
   assign boss.hp = (read boss.hp + read n)
   call println(Str)@std.core.console(read __handle~2, concat("2. ", branch#38 cond#0 true {
     bind#37 let __proj~10: proj Mut Fighter@main = branch#36 cond#0 true {
-      bind#34 let __pick6: proj Mut Fighter@main? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
-      value switch#33 read __pick6 {
+      bind#34 let __pick6_: proj Mut Fighter@main? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
+      value switch#33 read __pick6_ {
         arm#0 (arm 0) {
-          narrow#35[switch#33.arm#0] __pick6~9: proj Mut Fighter@main = __pick6
+          narrow#35[switch#33.arm#0] __pick6~9: proj Mut Fighter@main = __pick6_
           value !read __pick6~9
         }
         arm#1 (else) {
@@ -194,10 +193,10 @@ fn main@main() -> None {
     value !read __proj~10.name
   }, " at ", call to_str(Int)@std.core.basic(branch#44 cond#0 true {
     bind#43 let __proj~12: proj Mut Fighter@main = branch#42 cond#0 true {
-      bind#40 let __pick7: proj Mut Fighter@main? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
-      value switch#39 read __pick7 {
+      bind#40 let __pick7_: proj Mut Fighter@main? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
+      value switch#39 read __pick7_ {
         arm#0 (arm 0) {
-          narrow#41[switch#39.arm#0] __pick7~11: proj Mut Fighter@main = __pick7
+          narrow#41[switch#39.arm#0] __pick7~11: proj Mut Fighter@main = __pick7_
           value !read __pick7~11
         }
         arm#1 (else) {
@@ -208,10 +207,10 @@ fn main@main() -> None {
     value !read __proj~12.hp
   }), " after a read in the middle"))
   call heal@main(borrow_as[ref<List<Mut Fighter@main>> Mut Fighter@main -> Mut Fighter@main](branch#48 cond#0 true {
-    bind#46 let __pick8: ref<List<Mut Fighter@main>> Mut Fighter@main? = call wounded@main(read squad)
-    value switch#45 read __pick8 {
+    bind#46 let __pick8_: ref<List<Mut Fighter@main>> Mut Fighter@main? = call wounded@main(read squad)
+    value switch#45 read __pick8_ {
       arm#0 (arm 0) {
-        narrow#47[switch#45.arm#0] __pick8~13: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick8
+        narrow#47[switch#45.arm#0] __pick8~13: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick8_
         value !read __pick8~13
       }
       arm#1 (else) {
@@ -222,10 +221,10 @@ fn main@main() -> None {
   call rally_at@main<Int>(read squad, 1, fn at(List<T>, Int)@std.core.list)
   call println(Str)@std.core.console(read __handle~2, concat("2. after the searches: ", call to_str(Int)@std.core.basic(branch#54 cond#0 true {
     bind#53 let __proj~15: proj Mut Fighter@main = branch#52 cond#0 true {
-      bind#50 let __pick9: proj Mut Fighter@main? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
-      value switch#49 read __pick9 {
+      bind#50 let __pick9_: proj Mut Fighter@main? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
+      value switch#49 read __pick9_ {
         arm#0 (arm 0) {
-          narrow#51[switch#49.arm#0] __pick9~14: proj Mut Fighter@main = __pick9
+          narrow#51[switch#49.arm#0] __pick9~14: proj Mut Fighter@main = __pick9_
           value !read __pick9~14
         }
         arm#1 (else) {
@@ -236,10 +235,10 @@ fn main@main() -> None {
     value !read __proj~15.hp
   }), " ", call to_str(Int)@std.core.basic(branch#60 cond#0 true {
     bind#59 let __proj~17: proj Mut Fighter@main = branch#58 cond#0 true {
-      bind#56 let __pick10: proj Mut Fighter@main? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 1)
-      value switch#55 read __pick10 {
+      bind#56 let __pick10_: proj Mut Fighter@main? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 1)
+      value switch#55 read __pick10_ {
         arm#0 (arm 0) {
-          narrow#57[switch#55.arm#0] __pick10~16: proj Mut Fighter@main = __pick10
+          narrow#57[switch#55.arm#0] __pick10~16: proj Mut Fighter@main = __pick10_
           value !read __pick10~16
         }
         arm#1 (else) {
@@ -252,10 +251,10 @@ fn main@main() -> None {
   bind#61 let i: Int = 0
   bind#62 let j: Int = 1
   bind#67 let a: ref<List<Mut Fighter@main>> Mut Fighter@main = branch#66 cond#0 true {
-    bind#64 let __pick11: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read i)
-    value switch#63 read __pick11 {
+    bind#64 let __pick11_: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read i)
+    value switch#63 read __pick11_ {
       arm#0 (arm 0) {
-        narrow#65[switch#63.arm#0] __pick11~18: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick11
+        narrow#65[switch#63.arm#0] __pick11~18: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick11_
         value !read __pick11~18
       }
       arm#1 (else) {
@@ -264,10 +263,10 @@ fn main@main() -> None {
     }
   }
   bind#72 let d: ref<List<Mut Fighter@main>> Mut Fighter@main = branch#71 cond#0 true {
-    bind#69 let __pick12: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read j)
-    value switch#68 read __pick12 {
+    bind#69 let __pick12_: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read j)
+    value switch#68 read __pick12_ {
       arm#0 (arm 0) {
-        narrow#70[switch#68.arm#0] __pick12~19: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick12
+        narrow#70[switch#68.arm#0] __pick12~19: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick12_
         value !read __pick12~19
       }
       arm#1 (else) {
@@ -284,7 +283,7 @@ fn main@main() -> None {
   }
   branch#74 cond#0 call Idx.qualifies@std.core.index<List<Mut Fighter@main>>(read i, read squad, fn size@std.core.list) {
     branch#75 cond#0 call Idx.qualifies@std.core.index<List<Mut Fighter@main>>(read j, read squad, fn size@std.core.list) {
-      call update@std.core.list<Fighter@main, ()>(tuple(), read squad, read i, lambda(lent __leff0: (), lent f: Mut Fighter@main) -> None {
+      call update@std.core.list<Fighter@main, ()>(tuple(), read squad, read i, lambda(lent __leff0_: (), lent f: Mut Fighter@main) -> None {
         assign f.energy = (read f.energy + 1)
       })
       call println(Str)@std.core.console(read __handle~2, concat("3. ", call to_str(Int)@std.core.basic(branch#77 cond#0 true {
@@ -297,10 +296,10 @@ fn main@main() -> None {
     }
   }
   call strike@main(read squad, branch#83 cond#0 true {
-    bind#81 let __pick13: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read i)
-    value switch#80 read __pick13 {
+    bind#81 let __pick13_: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read i)
+    value switch#80 read __pick13_ {
       arm#0 (arm 0) {
-        narrow#82[switch#80.arm#0] __pick13~22: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick13
+        narrow#82[switch#80.arm#0] __pick13~22: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick13_
         value !read __pick13~22
       }
       arm#1 (else) {
@@ -308,10 +307,10 @@ fn main@main() -> None {
       }
     }
   }, branch#87 cond#0 true {
-    bind#85 let __pick14: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read j)
-    value switch#84 read __pick14 {
+    bind#85 let __pick14_: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read j)
+    value switch#84 read __pick14_ {
       arm#0 (arm 0) {
-        narrow#86[switch#84.arm#0] __pick14~23: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick14
+        narrow#86[switch#84.arm#0] __pick14~23: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick14_
         value !read __pick14~23
       }
       arm#1 (else) {
@@ -320,10 +319,10 @@ fn main@main() -> None {
     }
   })
   call strike@main(read squad, branch#91 cond#0 true {
-    bind#89 let __pick15: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read i)
-    value switch#88 read __pick15 {
+    bind#89 let __pick15_: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read i)
+    value switch#88 read __pick15_ {
       arm#0 (arm 0) {
-        narrow#90[switch#88.arm#0] __pick15~24: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick15
+        narrow#90[switch#88.arm#0] __pick15~24: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick15_
         value !read __pick15~24
       }
       arm#1 (else) {
@@ -331,10 +330,10 @@ fn main@main() -> None {
       }
     }
   }, branch#95 cond#0 true {
-    bind#93 let __pick16: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read i)
-    value switch#92 read __pick16 {
+    bind#93 let __pick16_: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, read i)
+    value switch#92 read __pick16_ {
       arm#0 (arm 0) {
-        narrow#94[switch#92.arm#0] __pick16~25: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick16
+        narrow#94[switch#92.arm#0] __pick16~25: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick16_
         value !read __pick16~25
       }
       arm#1 (else) {
@@ -344,10 +343,10 @@ fn main@main() -> None {
   })
   call println(Str)@std.core.console(read __handle~2, concat("4. ", call to_str(Int)@std.core.basic(branch#101 cond#0 true {
     bind#100 let __proj~27: proj Mut Fighter@main = branch#99 cond#0 true {
-      bind#97 let __pick17: proj Mut Fighter@main? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
-      value switch#96 read __pick17 {
+      bind#97 let __pick17_: proj Mut Fighter@main? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
+      value switch#96 read __pick17_ {
         arm#0 (arm 0) {
-          narrow#98[switch#96.arm#0] __pick17~26: proj Mut Fighter@main = __pick17
+          narrow#98[switch#96.arm#0] __pick17~26: proj Mut Fighter@main = __pick17_
           value !read __pick17~26
         }
         arm#1 (else) {
@@ -358,10 +357,10 @@ fn main@main() -> None {
     value !read __proj~27.hp
   }), " hp / ", call to_str(Int)@std.core.basic(branch#107 cond#0 true {
     bind#106 let __proj~29: proj Mut Fighter@main = branch#105 cond#0 true {
-      bind#103 let __pick18: proj Mut Fighter@main? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
-      value switch#102 read __pick18 {
+      bind#103 let __pick18_: proj Mut Fighter@main? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read squad, 0)
+      value switch#102 read __pick18_ {
         arm#0 (arm 0) {
-          narrow#104[switch#102.arm#0] __pick18~28: proj Mut Fighter@main = __pick18
+          narrow#104[switch#102.arm#0] __pick18~28: proj Mut Fighter@main = __pick18_
           value !read __pick18~28
         }
         arm#1 (else) {
@@ -373,10 +372,10 @@ fn main@main() -> None {
   }), " energy after striking itself"))
   bind#108 let team: Mut Squad@main = construct Mut Squad@main { banner: "Red", members: call List(T, T[])@std.core.list<Mut Fighter@main>(construct Mut Fighter@main { name: "Cy", hp: 12, energy: 2 }, array[Mut Fighter@main[]](construct Mut Fighter@main { name: "Dee", hp: 6, energy: 7 })) }
   call rotate@main(read team.members, branch#112 cond#0 true {
-    bind#110 let __pick19: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read team.members, read i)
-    value switch#109 read __pick19 {
+    bind#110 let __pick19_: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read team.members, read i)
+    value switch#109 read __pick19_ {
       arm#0 (arm 0) {
-        narrow#111[switch#109.arm#0] __pick19~30: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick19
+        narrow#111[switch#109.arm#0] __pick19~30: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick19_
         value !read __pick19~30
       }
       arm#1 (else) {
@@ -384,10 +383,10 @@ fn main@main() -> None {
       }
     }
   }, branch#116 cond#0 true {
-    bind#114 let __pick20: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read team.members, read j)
-    value switch#113 read __pick20 {
+    bind#114 let __pick20_: ref<List<Mut Fighter@main>> Mut Fighter@main? = call at(List<T>, Int)@std.core.list<Mut Fighter@main>(read team.members, read j)
+    value switch#113 read __pick20_ {
       arm#0 (arm 0) {
-        narrow#115[switch#113.arm#0] __pick20~31: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick20
+        narrow#115[switch#113.arm#0] __pick20~31: ref<List<Mut Fighter@main>> Mut Fighter@main = __pick20_
         value !read __pick20~31
       }
       arm#1 (else) {
@@ -397,10 +396,10 @@ fn main@main() -> None {
   })
   call println(Str)@std.core.console(read __handle~2, concat("4. ", read team.banner, ": ", call to_str(Int)@std.core.basic(branch#122 cond#0 true {
     bind#121 let __proj~33: proj Mut Fighter@main = branch#120 cond#0 true {
-      bind#118 let __pick21: proj Mut Fighter@main? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read team.members, 0)
-      value switch#117 read __pick21 {
+      bind#118 let __pick21_: proj Mut Fighter@main? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read team.members, 0)
+      value switch#117 read __pick21_ {
         arm#0 (arm 0) {
-          narrow#119[switch#117.arm#0] __pick21~32: proj Mut Fighter@main = __pick21
+          narrow#119[switch#117.arm#0] __pick21~32: proj Mut Fighter@main = __pick21_
           value !read __pick21~32
         }
         arm#1 (else) {
@@ -411,10 +410,10 @@ fn main@main() -> None {
     value !read __proj~33.energy
   }), " ", call to_str(Int)@std.core.basic(branch#128 cond#0 true {
     bind#127 let __proj~35: proj Mut Fighter@main = branch#126 cond#0 true {
-      bind#124 let __pick22: proj Mut Fighter@main? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read team.members, 1)
-      value switch#123 read __pick22 {
+      bind#124 let __pick22_: proj Mut Fighter@main? = call get(List<T>, Int)@std.core.list<Mut Fighter@main>(read team.members, 1)
+      value switch#123 read __pick22_ {
         arm#0 (arm 0) {
-          narrow#125[switch#123.arm#0] __pick22~34: proj Mut Fighter@main = __pick22
+          narrow#125[switch#123.arm#0] __pick22~34: proj Mut Fighter@main = __pick22_
           value !read __pick22~34
         }
         arm#1 (else) {

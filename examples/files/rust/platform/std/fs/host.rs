@@ -14,7 +14,7 @@ use std::io::{BufReader, BufWriter};
 /// The droppable failure kinds, as the generated union (`fs.FsError`; its
 /// `Streaming` arm is never the host's to report — a stream failure surfaces
 /// through `stream.host`).
-type Kind = Union7<
+type Kind = Union7_<
     NotFound,
     PermissionDenied,
     AlreadyExists,
@@ -25,19 +25,19 @@ type Kind = Union7<
 >;
 
 fn not_found(path: &str) -> Kind {
-    Union7::U1(NotFound { path: path.to_string() })
+    Union7_::U1(NotFound { path: path.to_string() })
 }
 fn permission_denied(path: &str) -> Kind {
-    Union7::U2(PermissionDenied { path: path.to_string() })
+    Union7_::U2(PermissionDenied { path: path.to_string() })
 }
 fn already_exists(path: &str) -> Kind {
-    Union7::U3(AlreadyExists { path: path.to_string() })
+    Union7_::U3(AlreadyExists { path: path.to_string() })
 }
 fn not_a_directory(path: &str) -> Kind {
-    Union7::U4(NotADirectory { path: path.to_string() })
+    Union7_::U4(NotADirectory { path: path.to_string() })
 }
 fn io_error(path: &str, message: String) -> Kind {
-    Union7::U6(IoError { path: path.to_string(), message })
+    Union7_::U6(IoError { path: path.to_string(), message })
 }
 
 /// The one place an `std::io::Error` becomes a Salvo kind. ENOTDIR has no
@@ -52,11 +52,11 @@ fn kind_of(path: &str, e: &std::io::Error) -> Kind {
     }
 }
 
-fn err_long(kind: Kind) -> Union2<i64, Kind> {
-    Union2::U2(kind)
+fn err_long(kind: Kind) -> Union2_<i64, Kind> {
+    Union2_::U2(kind)
 }
-fn err_unit(kind: Kind) -> Union2<(), Kind> {
-    Union2::U2(kind)
+fn err_unit(kind: Kind) -> Union2_<(), Kind> {
+    Union2_::U2(kind)
 }
 
 // `platform handler HostRawFs` — the compiler SERIALIZES this instance; it
@@ -71,9 +71,9 @@ impl HostRawFs {
 }
 
 impl crate::std_fs_host::RawFsPlatform for HostRawFs {
-    fn raw_open_read(&mut self, path: &String) -> Union2<i64, Kind> {
+    fn raw_open_read(&mut self, path: &String) -> Union2_<i64, Kind> {
         match std::fs::File::open(path) {
-            Ok(file) => Union2::U1(crate::hoststreams::salvo_stream_register_in(
+            Ok(file) => Union2_::U1(crate::hoststreams::salvo_stream_register_in(
                 path.clone(),
                 Box::new(BufReader::new(file)),
                 0,
@@ -82,14 +82,14 @@ impl crate::std_fs_host::RawFsPlatform for HostRawFs {
         }
     }
 
-    fn raw_open_read_at(&mut self, path: &String, offset: i64) -> Union2<i64, Kind> {
+    fn raw_open_read_at(&mut self, path: &String, offset: i64) -> Union2_<i64, Kind> {
         match std::fs::File::open(path) {
             Ok(mut file) => {
                 use std::io::Seek;
                 if let Err(e) = file.seek(std::io::SeekFrom::Start(offset.max(0) as u64)) {
                     return err_long(kind_of(path, &e));
                 }
-                Union2::U1(crate::hoststreams::salvo_stream_register_in(
+                Union2_::U1(crate::hoststreams::salvo_stream_register_in(
                     path.clone(),
                     Box::new(BufReader::new(file)),
                     offset.max(0),
@@ -99,9 +99,9 @@ impl crate::std_fs_host::RawFsPlatform for HostRawFs {
         }
     }
 
-    fn raw_open_write(&mut self, path: &String) -> Union2<i64, Kind> {
+    fn raw_open_write(&mut self, path: &String) -> Union2_<i64, Kind> {
         match std::fs::File::create(path) {
-            Ok(file) => Union2::U1(crate::hoststreams::salvo_stream_register_out(
+            Ok(file) => Union2_::U1(crate::hoststreams::salvo_stream_register_out(
                 path.clone(),
                 Box::new(BufWriter::new(file)),
                 0,
@@ -110,11 +110,11 @@ impl crate::std_fs_host::RawFsPlatform for HostRawFs {
         }
     }
 
-    fn raw_open_append(&mut self, path: &String) -> Union2<i64, Kind> {
+    fn raw_open_append(&mut self, path: &String) -> Union2_<i64, Kind> {
         match std::fs::OpenOptions::new().append(true).create(true).open(path) {
             Ok(file) => {
                 let position = file.metadata().map(|m| m.len() as i64).unwrap_or(0);
-                Union2::U1(crate::hoststreams::salvo_stream_register_out(
+                Union2_::U1(crate::hoststreams::salvo_stream_register_out(
                     path.clone(),
                     Box::new(BufWriter::new(file)),
                     position,
@@ -128,41 +128,41 @@ impl crate::std_fs_host::RawFsPlatform for HostRawFs {
         std::path::Path::new(path).exists()
     }
 
-    fn raw_metadata(&mut self, path: &String) -> Union2<FileInfo, Kind> {
+    fn raw_metadata(&mut self, path: &String) -> Union2_<FileInfo, Kind> {
         match std::fs::metadata(path) {
-            Ok(m) => Union2::U1(FileInfo {
+            Ok(m) => Union2_::U1(FileInfo {
                 size: m.len() as i64,
                 is_dir: m.is_dir(),
             }),
-            Err(e) => Union2::U2(kind_of(path, &e)),
+            Err(e) => Union2_::U2(kind_of(path, &e)),
         }
     }
 
-    fn raw_list_dir(&mut self, path: &String) -> Union2<Vec<String>, Kind> {
+    fn raw_list_dir(&mut self, path: &String) -> Union2_<Vec<String>, Kind> {
         let entries = match std::fs::read_dir(path) {
             Ok(entries) => entries,
-            Err(e) => return Union2::U2(kind_of(path, &e)),
+            Err(e) => return Union2_::U2(kind_of(path, &e)),
         };
         let mut names = Vec::new();
         for entry in entries {
             match entry {
                 Ok(entry) => names.push(entry.file_name().to_string_lossy().to_string()),
-                Err(e) => return Union2::U2(kind_of(path, &e)),
+                Err(e) => return Union2_::U2(kind_of(path, &e)),
             }
         }
         // Directory order is the host's; sorting makes the two backends agree.
         names.sort();
-        Union2::U1(names)
+        Union2_::U1(names)
     }
 
-    fn raw_create_dirs(&mut self, path: &String) -> Union2<(), Kind> {
+    fn raw_create_dirs(&mut self, path: &String) -> Union2_<(), Kind> {
         match std::fs::create_dir_all(path) {
-            Ok(()) => Union2::U1(()),
+            Ok(()) => Union2_::U1(()),
             Err(e) => err_unit(kind_of(path, &e)),
         }
     }
 
-    fn raw_delete(&mut self, path: &String) -> Union2<(), Kind> {
+    fn raw_delete(&mut self, path: &String) -> Union2_<(), Kind> {
         let is_dir = std::fs::metadata(path).map(|m| m.is_dir()).unwrap_or(false);
         let result = if is_dir {
             std::fs::remove_dir(path)
@@ -170,14 +170,14 @@ impl crate::std_fs_host::RawFsPlatform for HostRawFs {
             std::fs::remove_file(path)
         };
         match result {
-            Ok(()) => Union2::U1(()),
+            Ok(()) => Union2_::U1(()),
             Err(e) => err_unit(kind_of(path, &e)),
         }
     }
 
-    fn raw_rename_path(&mut self, from: &String, to: &String) -> Union2<(), Kind> {
+    fn raw_rename_path(&mut self, from: &String, to: &String) -> Union2_<(), Kind> {
         match std::fs::rename(from, to) {
-            Ok(()) => Union2::U1(()),
+            Ok(()) => Union2_::U1(()),
             Err(e) => err_unit(kind_of(from, &e)),
         }
     }

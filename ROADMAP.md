@@ -564,6 +564,51 @@ Found building [qual-depend-field] (COMPLETED.md).
   the struct-field form is refused (`qual-depend-field:not-a-sibling`), the
   signature form should be too.
 
+### 0bp — What reserving the trailing `_` left (2026-11-13)
+
+Found building [name-reserved] (COMPLETED.md's entry of 2026-11-13); none
+is a capture of a program's name by one the compiler made, which the rule
+closed.
+
+- **DECISION: names a backend derives from two source names can meet.** By
+  reading the emitters, not run: (1) Kotlin's platform interface
+  `<Effect>Platform` (`ConsolePlatform`, which host files implement) meets a
+  program's own type of that name in the same package; (2) Kotlin's file
+  facade `<File>Kt` (`MainKt`) meets a type `MainKt`; (3) a test's fn
+  `__salvo_test_<module>_<n>_` and a comptime call's hidden fn
+  `__salvo_comptime_<module>_<name>_<n>_` join the module path with `_`, so
+  modules `a.b` and `a_b` spell alike. They are host ABI (1) or JVM
+  conventions (2), so the trailing `_` was not added; the options are a
+  checker error naming both (as [name-camel] does for camel case), a
+  spelling with the `_` (`ConsolePlatform_`, which every host file would
+  write), or a separator no module path has.
+- **Open defect: a module named like a Kotlin runtime file fails at
+  kotlinc.** A top-level module `wire` (`tmp/wm/`: `wire.sv` exporting
+  `hi()`, `main.sv` importing it): Rust refuses it (`two emitted files claim
+  \`wire.rs\``), Kotlin emits `salvo.wire.hi()` and kotlinc reports an
+  unresolved reference. Not silent, but the refusal belongs to the emitter,
+  as Rust's does.
+- **Open defect (pre-existing): a program's `__raw` gets no move or leak
+  reports.** The IR checks take any local whose written name starts with
+  `__` for a compiler temporary: `ir/flow.rs`'s `report_use`,
+  `report_part_use` and `report_write_into` skip it (no use-after-move),
+  `ir/check.rs` skips it for an assignment over an obligation and for
+  branch conflicts, and `report_one` calls it "this value" in a leak. A
+  program may write `__raw` (only a trailing `_` is reserved), so
+  `let __raw = make_linear(); eat(__raw); eat(__raw)` is not reported. Not
+  a swap to `is_reserved_name`: the builder's numbered temporaries are
+  `fresh("__cmp")` → `__cmp~1`, whose base has no `_`, and a narrowing of
+  the program's `__raw` is `__raw~2`, so the two are apart only by where
+  they were made. A fix marks the builder's bases (`fresh` of a fixed
+  base, `__cmp_~1`, which changes every emitted temporary's spelling) or
+  keeps a set of the locals the builder made beside the body.
+- **Recorded, not scheduled: Kotlin reaches its runtime by a star import.**
+  The emitted files `import salvo.*` and name the runtime's types bare
+  (`WireCodec`, `SalvoBytes`, `WireIn`): a program type of the same name in
+  the file's package is preferred by Kotlin and fails at kotlinc (the union
+  wrappers were renamed `Union2_` for exactly this). Qualifying them
+  (`salvo.WireCodec`) would close it; Rust names its runtime by path.
+
 ### 0bo — What keeping every arm but the last left (2026-11-13)
 
 Built 2026-11-13 ([op-elvis-last]; COMPLETED.md's entry of that day). It
@@ -697,31 +742,9 @@ entry of that day).
   ```
   A fix walks the body until the state stops changing (a few walks at
   most: a narrowing only weakens).
-- **Open defect: a fresh IR name spelled like a program's local** captures
-  it on both backends: a narrowing `v~2` is spelled `v_2` (Kotlin
-  `kt_local`, Rust `rs_local`), as a program's own `v_2` is, so a read of the
-  program's `v_2` after the narrowing reads the narrowed `v`. Found writing
-  the `do` loop's Kotlin capture check (which keeps the flag loop when the
-  condition reads such a name). Repro (prints `20`, not `12`):
-  ```salvo
-  fn shadowing(x: Int | Str, n: Int) [Console] -> None {
-      let v = x
-      if v !is Int {
-          return
-      }
-      let v_2 = n
-      let k = 0
-      while k < 1 {
-          println("${v + v_2}")
-          k++
-      }
-  }
-
-  fn main() [use] -> None {
-      use StdConsole()
-      shadowing(10, 2)
-  }
-  ```
+- The name capture this section listed (a narrowing `v~2` spelled like a
+  program's `v_2`) is fixed: COMPLETED.md's [name-reserved] entry of
+  2026-11-13.
 
 ### 0bj — What block expressions and comptime value heads left (2026-11-12)
 

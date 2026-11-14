@@ -33,7 +33,7 @@ fn main() [use] {
     // shape rustc has to accept for L5 to be clone-free here.
     //~ emits: let mut n = &p.name;
     let n = p.name
-    //~ emits: add_platform::<String>(&mut p.tags, 
+    //~ emits: add_platform_::<String>(&mut p.tags, 
     add(p.tags, "y")
     println("A ${n} ${size(p.tags)}")
 
@@ -81,7 +81,7 @@ fn main() [use] {
     // The field moves out as a raw place (no clone), and the sibling is
     // still read afterwards: a genuine partial move.
     //~ emits: crate::eat(p.tags);
-    //~|     crate::std_core_console::println__Str(&__handle_2, &format!("1 {}", p.name));
+    //~|     crate::std_core_console::println__Str_(&__handle__2_, &format!("1 {}", p.name));
     eat(p.tags)
     println("1 ${p.name}")
 
@@ -119,8 +119,8 @@ fn main() [use] {
     if head is None {
         return
     }
-    //~ emits: let mut head_3 = head.unwrap();
-    //~|     crate::std_core_console::println__Str(&__handle_2, &format!("{}", crate::take((head_3).clone())));
+    //~ emits: let mut head__3_ = head.unwrap();
+    //~|     crate::std_core_console::println__Str_(&__handle__2_, &format!("{}", crate::take((head__3_).clone())));
     //~ !emits: head.as_ref().unwrap()
     println("${take(copy(head))}")
     println("${head.name}")

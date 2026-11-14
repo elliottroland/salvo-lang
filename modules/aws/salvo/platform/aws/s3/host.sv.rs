@@ -5,10 +5,10 @@
 use crate::aws::AwsConfig;
 
 
-pub type __Platform_HostS3 = crate::aws_s3::__Platform_S3<crate::platform_aws_s3_host::HostS3>;
+pub type __Platform_HostS3_ = crate::aws_s3::__Platform_S3_<crate::platform_aws_s3_host::HostS3>;
 
-impl __Platform_HostS3 {
+impl __Platform_HostS3_ {
     pub fn new(config: crate::aws::AwsConfig) -> Self {
-        crate::aws_s3::__Platform_S3(crate::platform_aws_s3_host::HostS3::new(config))
+        crate::aws_s3::__Platform_S3_(crate::platform_aws_s3_host::HostS3::new(config))
     }
 }

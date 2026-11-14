@@ -902,7 +902,7 @@ final class Generator {
     }
 
     private String rsErrorUnionType() {
-        return "Union2<" + errorStruct() + ", AwsError>";
+        return "Union2_<" + errorStruct() + ", AwsError>";
     }
 
     /** Salvo → SDK, from a reference expression [ref] to the Salvo value. */
@@ -1080,7 +1080,7 @@ final class Generator {
         MemberShape inStream = streamOf(input(op));
         MemberShape outStream = streamOf(output(op));
         String okType = output(op).map(s -> rsType(structs.get(s.getId()))).orElse("()");
-        String answerType = "Union2<" + okType + ", Checked<" + rsErrorUnionType() + ">>";
+        String answerType = "Union2_<" + okType + ", Checked<" + rsErrorUnionType() + ">>";
         StringBuilder out = new StringBuilder();
         out.append("    fn ").append(name).append("(&self, ");
         if (input(op).isPresent()) {
@@ -1201,7 +1201,7 @@ final class Generator {
     }
 
     /**
-     * The `AttributeValue` conversions. A Salvo union lowers to `UnionN` over
+     * The `AttributeValue` conversions. A Salvo union lowers to `UnionN_` over
      * its arms in declaration order [type-union-arm-identity], so arm `i` of
      * [AV_ARMS] is `U{i+1}`; the type alias itself is not emitted.
      */
@@ -1209,7 +1209,7 @@ final class Generator {
         String crate = rsCrate();
         String sdk = crate + "::types::AttributeValue";
         String blob = crate + "::primitives::Blob";
-        String n = "Union" + AV_ARMS.size();
+        String n = "Union" + AV_ARMS.size() + "_";
         String av = n + "<" + String.join(", ", AV_ARMS.stream().map(a -> "AttributeValue" + a).toList()) + ">";
         Map<String, String> to = new LinkedHashMap<>();
         to.put("S", "x.value.clone()");
@@ -1332,7 +1332,7 @@ final class Generator {
                     let mut loader = aws_config::defaults(aws_config::BehaviorVersion::latest())
                         .region(aws_config::Region::new(config.region.code.clone()));
                     match &config.credentials {
-                        Union3::U1(p) => {
+                        Union3_::U1(p) => {
                             use aws_config::profile::profile_file::{ProfileFileKind, ProfileFiles};
                             let files = ProfileFiles::builder()
                                 .with_file(ProfileFileKind::Credentials, salvo_expand_home(&p.path))
@@ -1343,12 +1343,12 @@ final class Generator {
                                 .build();
                             loader = loader.credentials_provider(provider);
                         }
-                        Union3::U2(_) => {
+                        Union3_::U2(_) => {
                             loader = loader.credentials_provider(
                                 aws_config::environment::EnvironmentVariableCredentialsProvider::new(),
                             );
                         }
-                        Union3::U3(_) => {}
+                        Union3_::U3(_) => {}
                     }
                     if let Some(endpoint) = &config.endpoint {
                         loader = loader.endpoint_url(endpoint.clone());
@@ -1662,8 +1662,8 @@ final class Generator {
                     .append('\n');
         }
         String okType = output(op).map(o -> structs.get(o.getId())).orElse("Unit");
-        String errType = "Union2<" + errorStruct() + ", AwsError>";
-        String answerType = "Union2<" + okType + ", salvo.std.core.checked.Checked<" + errType + ">>";
+        String errType = "Union2_<" + errorStruct() + ", AwsError>";
+        String answerType = "Union2_<" + okType + ", salvo.std.core.checked.Checked<" + errType + ">>";
         String obj = opObject(op);
         out.append("        scope.launch {\n");
         String request = input(op).map(in -> "toSdk" + structs.get(in.getId()) + "(input"
@@ -1908,14 +1908,14 @@ final class Generator {
     }
 
     /**
-     * The `AttributeValue` conversions. The Salvo union is a `UnionN` over its
+     * The `AttributeValue` conversions. The Salvo union is a `UnionN_` over its
      * arms in declaration order [type-union-arm-identity], each arm a nested class
      * of the `AttributeValue` namespace object; the SDK's is a sealed class
      * with a variant of each name.
      */
     private String kotlinAttributeValue() {
         String sdk = ktModel() + ".AttributeValue";
-        String n = "Union" + AV_ARMS.size();
+        String n = "Union" + AV_ARMS.size() + "_";
         String av = n + "<" + String.join(", ", AV_ARMS.stream().map(a -> "AttributeValue." + a).toList()) + ">";
         Map<String, String> to = new LinkedHashMap<>();
         to.put("B", "x.value.toByteArray()");
@@ -1955,9 +1955,9 @@ final class Generator {
 
                 /** The SDK credentials provider an `AwsConfig`'s credentials name. */
                 private fun salvoCredentials(
-                    c: Union3<ProfileCredentials, EnvironmentCredentials, DefaultChain>,
+                    c: Union3_<ProfileCredentials, EnvironmentCredentials, DefaultChain>,
                 ): aws.smithy.kotlin.runtime.auth.awscredentials.CredentialsProvider = when (c) {
-                    is Union3.U1<*, *, *> -> {
+                    is Union3_.U1<*, *, *> -> {
                         val p = c.value as ProfileCredentials
                         aws.sdk.kotlin.runtime.auth.credentials.ProfileCredentialsProvider(
                             profileName = p.profile,
@@ -1968,8 +1968,8 @@ final class Generator {
                             ),
                         )
                     }
-                    is Union3.U2<*, *, *> -> aws.sdk.kotlin.runtime.auth.credentials.EnvironmentCredentialsProvider()
-                    is Union3.U3<*, *, *> -> aws.sdk.kotlin.runtime.auth.credentials.DefaultChainCredentialsProvider()
+                    is Union3_.U2<*, *, *> -> aws.sdk.kotlin.runtime.auth.credentials.EnvironmentCredentialsProvider()
+                    is Union3_.U3<*, *, *> -> aws.sdk.kotlin.runtime.auth.credentials.DefaultChainCredentialsProvider()
                 }
 
                 /**

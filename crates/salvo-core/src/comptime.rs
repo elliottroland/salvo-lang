@@ -1826,7 +1826,7 @@ fn stamp_test<'w>(
     let mut tested = module.0.clone();
     tested.pop();
     let id = format!("{} :: {}", ModulePath(tested), t.name);
-    let body_name = format!("{fn_name}_body");
+    let body_name = salvo_syntax::generated_name(&format!("{}_body", fn_name.trim_end_matches('_')));
     let info = TestInfo {
         binder: template.params[0].name.name.clone(),
         body_fn: body_name.clone(),
@@ -2861,7 +2861,7 @@ impl<'w> Stamper<'w> {
             effs.retain(|e| !matches!(e, EffectRef::Effect(r) | EffectRef::Claimed { effect: r, .. } if group.effect_generics.iter().any(|g| g.name == r.name.name)));
         }
         for (i, g) in group.generics.iter().enumerate() {
-            let fresh = format!("__Group{i}");
+            let fresh = format!("__Group{i}_");
             let mut rename = RenameIdent { from: g.name.clone(), to: fresh.clone() };
             visit_mut::walk_fn(&mut rename, &mut f);
             names.push(fresh);
@@ -2953,7 +2953,7 @@ impl<'w> Stamper<'w> {
             let mut named = Vec::new();
             collect_type_names(&target.ty, &mut named);
             if self.target.generics.contains(p) || named.iter().any(|n| n.name == *p) {
-                let fresh = "__Self".to_string();
+                let fresh = "__Self_".to_string();
                 let mut rename = RenameIdent { from: p.clone(), to: fresh.clone() };
                 visit_mut::walk_fn(&mut rename, &mut inst);
                 param = Some(fresh);
@@ -6084,7 +6084,7 @@ impl Expander<'_> {
         let hidden = {
             let mut h = self.world.hidden.borrow_mut();
             let own = self.world.own.borrow().0.join("_");
-            let hidden = format!("__salvo_comptime_{own}_{name}_{}", h.memo.len());
+            let hidden = salvo_syntax::generated_name(&format!("__salvo_comptime_{own}_{name}_{}", h.memo.len()));
             h.memo.insert(key.clone(), Ok(hidden.clone()));
             hidden
         };

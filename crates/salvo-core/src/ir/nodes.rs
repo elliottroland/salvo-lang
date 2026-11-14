@@ -14,8 +14,20 @@ pub use salvo_syntax::Span;
 pub use crate::decl_id::DeclId;
 
 /// A local variable, unique within its fn body.
+///
+/// [name-reserved] Its name is one the program wrote, or one the compiler
+/// made: a fixed name ending in `_` ([`Local::generated`]: `__handler_`) or a
+/// numbered one, `base~n` (the builder's `fresh`: `__first~1`, a narrowing
+/// `v~2`), which a backend spells `base__n_` (`salvo_backend::names`).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Local(pub String);
+
+impl Local {
+    /// [name-reserved] A fixed local the compiler makes from `base`: `base_`.
+    pub fn generated(base: impl AsRef<str>) -> Local {
+        Local(salvo_syntax::generated_name(base.as_ref()))
+    }
+}
 
 /// A node id, unique within a fn body; what a `Narrow` names as its reason.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

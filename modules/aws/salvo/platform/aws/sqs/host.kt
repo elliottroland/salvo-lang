@@ -33,7 +33,7 @@ class HostSqs(private val config: AwsConfig) : SqsPlatform {
     override fun createQueue(input: CreateQueueInput, reply: salvo.SalvoReply) {
         val host = reply.hosted()
         scope.launch {
-            val answer: Union2<CreateQueueOutput, salvo.std.core.checked.Checked<Union2<SqsError, AwsError>>> = try {
+            val answer: Union2_<CreateQueueOutput, salvo.std.core.checked.Checked<Union2_<SqsError, AwsError>>> = try {
                 CreateQueue.ok(fromSdkCreateQueueOutput(client.createQueue(toSdkCreateQueueInput(input))))
             } catch (e: aws.smithy.kotlin.runtime.ServiceException) {
                 CreateQueue.err(salvo.std.core.checked.Checked(SqsFailures.sqsError(salvoFailure(e))))
@@ -47,7 +47,7 @@ class HostSqs(private val config: AwsConfig) : SqsPlatform {
     override fun getQueueUrl(input: GetQueueUrlInput, reply: salvo.SalvoReply) {
         val host = reply.hosted()
         scope.launch {
-            val answer: Union2<GetQueueUrlOutput, salvo.std.core.checked.Checked<Union2<SqsError, AwsError>>> = try {
+            val answer: Union2_<GetQueueUrlOutput, salvo.std.core.checked.Checked<Union2_<SqsError, AwsError>>> = try {
                 GetQueueUrl.ok(fromSdkGetQueueUrlOutput(client.getQueueUrl(toSdkGetQueueUrlInput(input))))
             } catch (e: aws.smithy.kotlin.runtime.ServiceException) {
                 GetQueueUrl.err(salvo.std.core.checked.Checked(SqsFailures.sqsError(salvoFailure(e))))
@@ -61,7 +61,7 @@ class HostSqs(private val config: AwsConfig) : SqsPlatform {
     override fun sendMessage(input: SendMessageInput, reply: salvo.SalvoReply) {
         val host = reply.hosted()
         scope.launch {
-            val answer: Union2<SendMessageOutput, salvo.std.core.checked.Checked<Union2<SqsError, AwsError>>> = try {
+            val answer: Union2_<SendMessageOutput, salvo.std.core.checked.Checked<Union2_<SqsError, AwsError>>> = try {
                 SendMessage.ok(fromSdkSendMessageOutput(client.sendMessage(toSdkSendMessageInput(input))))
             } catch (e: aws.smithy.kotlin.runtime.ServiceException) {
                 SendMessage.err(salvo.std.core.checked.Checked(SqsFailures.sqsError(salvoFailure(e))))
@@ -75,7 +75,7 @@ class HostSqs(private val config: AwsConfig) : SqsPlatform {
     override fun receiveMessage(input: ReceiveMessageInput, reply: salvo.SalvoReply) {
         val host = reply.hosted()
         scope.launch {
-            val answer: Union2<ReceiveMessageOutput, salvo.std.core.checked.Checked<Union2<SqsError, AwsError>>> = try {
+            val answer: Union2_<ReceiveMessageOutput, salvo.std.core.checked.Checked<Union2_<SqsError, AwsError>>> = try {
                 ReceiveMessage.ok(fromSdkReceiveMessageOutput(client.receiveMessage(toSdkReceiveMessageInput(input))))
             } catch (e: aws.smithy.kotlin.runtime.ServiceException) {
                 ReceiveMessage.err(salvo.std.core.checked.Checked(SqsFailures.sqsError(salvoFailure(e))))
@@ -89,7 +89,7 @@ class HostSqs(private val config: AwsConfig) : SqsPlatform {
     override fun deleteMessage(input: DeleteMessageInput, reply: salvo.SalvoReply) {
         val host = reply.hosted()
         scope.launch {
-            val answer: Union2<Unit, salvo.std.core.checked.Checked<Union2<SqsError, AwsError>>> = try {
+            val answer: Union2_<Unit, salvo.std.core.checked.Checked<Union2_<SqsError, AwsError>>> = try {
                 client.deleteMessage(toSdkDeleteMessageInput(input))
                 DeleteMessage.ok(Unit)
             } catch (e: aws.smithy.kotlin.runtime.ServiceException) {
@@ -104,7 +104,7 @@ class HostSqs(private val config: AwsConfig) : SqsPlatform {
     override fun deleteQueue(input: DeleteQueueInput, reply: salvo.SalvoReply) {
         val host = reply.hosted()
         scope.launch {
-            val answer: Union2<Unit, salvo.std.core.checked.Checked<Union2<SqsError, AwsError>>> = try {
+            val answer: Union2_<Unit, salvo.std.core.checked.Checked<Union2_<SqsError, AwsError>>> = try {
                 client.deleteQueue(toSdkDeleteQueueInput(input))
                 DeleteQueue.ok(Unit)
             } catch (e: aws.smithy.kotlin.runtime.ServiceException) {
@@ -119,9 +119,9 @@ class HostSqs(private val config: AwsConfig) : SqsPlatform {
 
 /** The SDK credentials provider an `AwsConfig`'s credentials name. */
 private fun salvoCredentials(
-    c: Union3<ProfileCredentials, EnvironmentCredentials, DefaultChain>,
+    c: Union3_<ProfileCredentials, EnvironmentCredentials, DefaultChain>,
 ): aws.smithy.kotlin.runtime.auth.awscredentials.CredentialsProvider = when (c) {
-    is Union3.U1<*, *, *> -> {
+    is Union3_.U1<*, *, *> -> {
         val p = c.value as ProfileCredentials
         aws.sdk.kotlin.runtime.auth.credentials.ProfileCredentialsProvider(
             profileName = p.profile,
@@ -132,8 +132,8 @@ private fun salvoCredentials(
             ),
         )
     }
-    is Union3.U2<*, *, *> -> aws.sdk.kotlin.runtime.auth.credentials.EnvironmentCredentialsProvider()
-    is Union3.U3<*, *, *> -> aws.sdk.kotlin.runtime.auth.credentials.DefaultChainCredentialsProvider()
+    is Union3_.U2<*, *, *> -> aws.sdk.kotlin.runtime.auth.credentials.EnvironmentCredentialsProvider()
+    is Union3_.U3<*, *, *> -> aws.sdk.kotlin.runtime.auth.credentials.DefaultChainCredentialsProvider()
 }
 
 /**

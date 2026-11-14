@@ -196,9 +196,9 @@ fn find_adult(persons: List<Person>) -> proj(persons) Person? => persons {
     return None
 }
 
-//~ emits: pub fn head_of<'a>(persons: &'a Vec<crate::Person>, tag: &String) -> Option<&'a crate::Person>
+//~ emits: pub fn head_of<'a_>(persons: &'a_ Vec<crate::Person>, tag: &String) -> Option<&'a_ crate::Person>
 fn head_of(persons: List<Person>, tag: Str) -> proj(persons) Person? => persons, tag {
-    //~ emits: return crate::std_core_list::first_platform::<crate::Person>(persons);
+    //~ emits: return crate::std_core_list::first_platform_::<crate::Person>(persons);
     return first(persons)
 }
 

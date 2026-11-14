@@ -40,12 +40,12 @@ class HostS3(private val config: AwsConfig) : S3Platform {
         scope.launch {
             if (length == null || length < 0) {
                 body.closeInput()
-                val failed: Union2<PutObjectOutput, salvo.std.core.checked.Checked<Union2<S3Error, AwsError>>> = PutObject.err(salvo.std.core.checked.Checked(S3Failures.awsError(AwsError(code = "MissingContentLength", message = "S3 PutObject streams its body, so the input needs content_length: the body's length in bytes"))))
+                val failed: Union2_<PutObjectOutput, salvo.std.core.checked.Checked<Union2_<S3Error, AwsError>>> = PutObject.err(salvo.std.core.checked.Checked(S3Failures.awsError(AwsError(code = "MissingContentLength", message = "S3 PutObject streams its body, so the input needs content_length: the body's length in bytes"))))
                 host.send(failed)
                 return@launch
             }
             val upload = SalvoUpload(body, length)
-            val answer: Union2<PutObjectOutput, salvo.std.core.checked.Checked<Union2<S3Error, AwsError>>> = try {
+            val answer: Union2_<PutObjectOutput, salvo.std.core.checked.Checked<Union2_<S3Error, AwsError>>> = try {
                 PutObject.ok(fromSdkPutObjectOutput(client.putObject(toSdkPutObjectInput(input, upload.asByteStream(length)))))
             } catch (e: aws.smithy.kotlin.runtime.ServiceException) {
                 PutObject.err(salvo.std.core.checked.Checked(S3Failures.s3Error(salvoFailure(e))))
@@ -54,7 +54,7 @@ class HostS3(private val config: AwsConfig) : S3Platform {
             }
             val problem = upload.finish()
             body.closeInput()
-            val result: Union2<PutObjectOutput, salvo.std.core.checked.Checked<Union2<S3Error, AwsError>>> = problem?.let {
+            val result: Union2_<PutObjectOutput, salvo.std.core.checked.Checked<Union2_<S3Error, AwsError>>> = problem?.let {
                 PutObject.err(salvo.std.core.checked.Checked(S3Failures.awsError(AwsError(code = "StreamFailed", message = it))))
             } ?: answer
             host.send(result)
@@ -65,12 +65,12 @@ class HostS3(private val config: AwsConfig) : S3Platform {
         val host = reply.hosted()
         scope.launch {
             var sent = false
-            val answer: Union2<GetObjectOutput, salvo.std.core.checked.Checked<Union2<S3Error, AwsError>>>? = try {
+            val answer: Union2_<GetObjectOutput, salvo.std.core.checked.Checked<Union2_<S3Error, AwsError>>>? = try {
                 client.getObject(toSdkGetObjectInput(input)) { response ->
                     val closed = kotlinx.coroutines.CompletableDeferred<Unit>()
                     val handle = salvoRegisterBody("S3 GetObject body", response.body, closed)
                     sent = true
-                    val ok: Union2<GetObjectOutput, salvo.std.core.checked.Checked<Union2<S3Error, AwsError>>> = GetObject.ok(fromSdkGetObjectOutput(response, handle))
+                    val ok: Union2_<GetObjectOutput, salvo.std.core.checked.Checked<Union2_<S3Error, AwsError>>> = GetObject.ok(fromSdkGetObjectOutput(response, handle))
                     host.send(ok)
                     closed.await()
                 }
@@ -87,9 +87,9 @@ class HostS3(private val config: AwsConfig) : S3Platform {
 
 /** The SDK credentials provider an `AwsConfig`'s credentials name. */
 private fun salvoCredentials(
-    c: Union3<ProfileCredentials, EnvironmentCredentials, DefaultChain>,
+    c: Union3_<ProfileCredentials, EnvironmentCredentials, DefaultChain>,
 ): aws.smithy.kotlin.runtime.auth.awscredentials.CredentialsProvider = when (c) {
-    is Union3.U1<*, *, *> -> {
+    is Union3_.U1<*, *, *> -> {
         val p = c.value as ProfileCredentials
         aws.sdk.kotlin.runtime.auth.credentials.ProfileCredentialsProvider(
             profileName = p.profile,
@@ -100,8 +100,8 @@ private fun salvoCredentials(
             ),
         )
     }
-    is Union3.U2<*, *, *> -> aws.sdk.kotlin.runtime.auth.credentials.EnvironmentCredentialsProvider()
-    is Union3.U3<*, *, *> -> aws.sdk.kotlin.runtime.auth.credentials.DefaultChainCredentialsProvider()
+    is Union3_.U2<*, *, *> -> aws.sdk.kotlin.runtime.auth.credentials.EnvironmentCredentialsProvider()
+    is Union3_.U3<*, *, *> -> aws.sdk.kotlin.runtime.auth.credentials.DefaultChainCredentialsProvider()
 }
 
 /**

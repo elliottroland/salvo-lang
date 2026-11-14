@@ -87,55 +87,55 @@ pub struct PutObjectOutput {
     pub request_charged: Option<String>,
 }
 
-impl crate::wire::__Wire for PutObjectOutput {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.expiration, out);
-        crate::wire::__Wire::__enc(&self.e_tag, out);
-        crate::wire::__Wire::__enc(&self.checksum_crc32, out);
-        crate::wire::__Wire::__enc(&self.checksum_crc32_c, out);
-        crate::wire::__Wire::__enc(&self.checksum_crc64_nvme, out);
-        crate::wire::__Wire::__enc(&self.checksum_sha1, out);
-        crate::wire::__Wire::__enc(&self.checksum_sha256, out);
-        crate::wire::__Wire::__enc(&self.checksum_sha512, out);
-        crate::wire::__Wire::__enc(&self.checksum_md5, out);
-        crate::wire::__Wire::__enc(&self.checksum_xxhash64, out);
-        crate::wire::__Wire::__enc(&self.checksum_xxhash3, out);
-        crate::wire::__Wire::__enc(&self.checksum_xxhash128, out);
-        crate::wire::__Wire::__enc(&self.checksum_type, out);
-        crate::wire::__Wire::__enc(&self.server_side_encryption, out);
-        crate::wire::__Wire::__enc(&self.version_id, out);
-        crate::wire::__Wire::__enc(&self.sse_customer_algorithm, out);
-        crate::wire::__Wire::__enc(&self.sse_customer_key_md5, out);
-        crate::wire::__Wire::__enc(&self.ssekms_key_id, out);
-        crate::wire::__Wire::__enc(&self.ssekms_encryption_context, out);
-        crate::wire::__Wire::__enc(&self.bucket_key_enabled, out);
-        crate::wire::__Wire::__enc(&self.size, out);
-        crate::wire::__Wire::__enc(&self.request_charged, out);
+impl crate::wire::__Wire_ for PutObjectOutput {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.expiration, out);
+        crate::wire::__Wire_::__enc_(&self.e_tag, out);
+        crate::wire::__Wire_::__enc_(&self.checksum_crc32, out);
+        crate::wire::__Wire_::__enc_(&self.checksum_crc32_c, out);
+        crate::wire::__Wire_::__enc_(&self.checksum_crc64_nvme, out);
+        crate::wire::__Wire_::__enc_(&self.checksum_sha1, out);
+        crate::wire::__Wire_::__enc_(&self.checksum_sha256, out);
+        crate::wire::__Wire_::__enc_(&self.checksum_sha512, out);
+        crate::wire::__Wire_::__enc_(&self.checksum_md5, out);
+        crate::wire::__Wire_::__enc_(&self.checksum_xxhash64, out);
+        crate::wire::__Wire_::__enc_(&self.checksum_xxhash3, out);
+        crate::wire::__Wire_::__enc_(&self.checksum_xxhash128, out);
+        crate::wire::__Wire_::__enc_(&self.checksum_type, out);
+        crate::wire::__Wire_::__enc_(&self.server_side_encryption, out);
+        crate::wire::__Wire_::__enc_(&self.version_id, out);
+        crate::wire::__Wire_::__enc_(&self.sse_customer_algorithm, out);
+        crate::wire::__Wire_::__enc_(&self.sse_customer_key_md5, out);
+        crate::wire::__Wire_::__enc_(&self.ssekms_key_id, out);
+        crate::wire::__Wire_::__enc_(&self.ssekms_encryption_context, out);
+        crate::wire::__Wire_::__enc_(&self.bucket_key_enabled, out);
+        crate::wire::__Wire_::__enc_(&self.size, out);
+        crate::wire::__Wire_::__enc_(&self.request_charged, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            expiration: crate::wire::__Wire::__dec(r)?,
-            e_tag: crate::wire::__Wire::__dec(r)?,
-            checksum_crc32: crate::wire::__Wire::__dec(r)?,
-            checksum_crc32_c: crate::wire::__Wire::__dec(r)?,
-            checksum_crc64_nvme: crate::wire::__Wire::__dec(r)?,
-            checksum_sha1: crate::wire::__Wire::__dec(r)?,
-            checksum_sha256: crate::wire::__Wire::__dec(r)?,
-            checksum_sha512: crate::wire::__Wire::__dec(r)?,
-            checksum_md5: crate::wire::__Wire::__dec(r)?,
-            checksum_xxhash64: crate::wire::__Wire::__dec(r)?,
-            checksum_xxhash3: crate::wire::__Wire::__dec(r)?,
-            checksum_xxhash128: crate::wire::__Wire::__dec(r)?,
-            checksum_type: crate::wire::__Wire::__dec(r)?,
-            server_side_encryption: crate::wire::__Wire::__dec(r)?,
-            version_id: crate::wire::__Wire::__dec(r)?,
-            sse_customer_algorithm: crate::wire::__Wire::__dec(r)?,
-            sse_customer_key_md5: crate::wire::__Wire::__dec(r)?,
-            ssekms_key_id: crate::wire::__Wire::__dec(r)?,
-            ssekms_encryption_context: crate::wire::__Wire::__dec(r)?,
-            bucket_key_enabled: crate::wire::__Wire::__dec(r)?,
-            size: crate::wire::__Wire::__dec(r)?,
-            request_charged: crate::wire::__Wire::__dec(r)?,
+            expiration: crate::wire::__Wire_::__dec_(r)?,
+            e_tag: crate::wire::__Wire_::__dec_(r)?,
+            checksum_crc32: crate::wire::__Wire_::__dec_(r)?,
+            checksum_crc32_c: crate::wire::__Wire_::__dec_(r)?,
+            checksum_crc64_nvme: crate::wire::__Wire_::__dec_(r)?,
+            checksum_sha1: crate::wire::__Wire_::__dec_(r)?,
+            checksum_sha256: crate::wire::__Wire_::__dec_(r)?,
+            checksum_sha512: crate::wire::__Wire_::__dec_(r)?,
+            checksum_md5: crate::wire::__Wire_::__dec_(r)?,
+            checksum_xxhash64: crate::wire::__Wire_::__dec_(r)?,
+            checksum_xxhash3: crate::wire::__Wire_::__dec_(r)?,
+            checksum_xxhash128: crate::wire::__Wire_::__dec_(r)?,
+            checksum_type: crate::wire::__Wire_::__dec_(r)?,
+            server_side_encryption: crate::wire::__Wire_::__dec_(r)?,
+            version_id: crate::wire::__Wire_::__dec_(r)?,
+            sse_customer_algorithm: crate::wire::__Wire_::__dec_(r)?,
+            sse_customer_key_md5: crate::wire::__Wire_::__dec_(r)?,
+            ssekms_key_id: crate::wire::__Wire_::__dec_(r)?,
+            ssekms_encryption_context: crate::wire::__Wire_::__dec_(r)?,
+            bucket_key_enabled: crate::wire::__Wire_::__dec_(r)?,
+            size: crate::wire::__Wire_::__dec_(r)?,
+            request_charged: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -165,53 +165,53 @@ pub struct GetObjectInput {
     pub checksum_mode: Option<String>,
 }
 
-impl crate::wire::__Wire for GetObjectInput {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.bucket, out);
-        crate::wire::__Wire::__enc(&self.if_match, out);
-        crate::wire::__Wire::__enc(&self.if_modified_since, out);
-        crate::wire::__Wire::__enc(&self.if_none_match, out);
-        crate::wire::__Wire::__enc(&self.if_unmodified_since, out);
-        crate::wire::__Wire::__enc(&self.key, out);
-        crate::wire::__Wire::__enc(&self.range, out);
-        crate::wire::__Wire::__enc(&self.response_cache_control, out);
-        crate::wire::__Wire::__enc(&self.response_content_disposition, out);
-        crate::wire::__Wire::__enc(&self.response_content_encoding, out);
-        crate::wire::__Wire::__enc(&self.response_content_language, out);
-        crate::wire::__Wire::__enc(&self.response_content_type, out);
-        crate::wire::__Wire::__enc(&self.response_expires, out);
-        crate::wire::__Wire::__enc(&self.version_id, out);
-        crate::wire::__Wire::__enc(&self.sse_customer_algorithm, out);
-        crate::wire::__Wire::__enc(&self.sse_customer_key, out);
-        crate::wire::__Wire::__enc(&self.sse_customer_key_md5, out);
-        crate::wire::__Wire::__enc(&self.request_payer, out);
-        crate::wire::__Wire::__enc(&self.part_number, out);
-        crate::wire::__Wire::__enc(&self.expected_bucket_owner, out);
-        crate::wire::__Wire::__enc(&self.checksum_mode, out);
+impl crate::wire::__Wire_ for GetObjectInput {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.bucket, out);
+        crate::wire::__Wire_::__enc_(&self.if_match, out);
+        crate::wire::__Wire_::__enc_(&self.if_modified_since, out);
+        crate::wire::__Wire_::__enc_(&self.if_none_match, out);
+        crate::wire::__Wire_::__enc_(&self.if_unmodified_since, out);
+        crate::wire::__Wire_::__enc_(&self.key, out);
+        crate::wire::__Wire_::__enc_(&self.range, out);
+        crate::wire::__Wire_::__enc_(&self.response_cache_control, out);
+        crate::wire::__Wire_::__enc_(&self.response_content_disposition, out);
+        crate::wire::__Wire_::__enc_(&self.response_content_encoding, out);
+        crate::wire::__Wire_::__enc_(&self.response_content_language, out);
+        crate::wire::__Wire_::__enc_(&self.response_content_type, out);
+        crate::wire::__Wire_::__enc_(&self.response_expires, out);
+        crate::wire::__Wire_::__enc_(&self.version_id, out);
+        crate::wire::__Wire_::__enc_(&self.sse_customer_algorithm, out);
+        crate::wire::__Wire_::__enc_(&self.sse_customer_key, out);
+        crate::wire::__Wire_::__enc_(&self.sse_customer_key_md5, out);
+        crate::wire::__Wire_::__enc_(&self.request_payer, out);
+        crate::wire::__Wire_::__enc_(&self.part_number, out);
+        crate::wire::__Wire_::__enc_(&self.expected_bucket_owner, out);
+        crate::wire::__Wire_::__enc_(&self.checksum_mode, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            bucket: crate::wire::__Wire::__dec(r)?,
-            if_match: crate::wire::__Wire::__dec(r)?,
-            if_modified_since: crate::wire::__Wire::__dec(r)?,
-            if_none_match: crate::wire::__Wire::__dec(r)?,
-            if_unmodified_since: crate::wire::__Wire::__dec(r)?,
-            key: crate::wire::__Wire::__dec(r)?,
-            range: crate::wire::__Wire::__dec(r)?,
-            response_cache_control: crate::wire::__Wire::__dec(r)?,
-            response_content_disposition: crate::wire::__Wire::__dec(r)?,
-            response_content_encoding: crate::wire::__Wire::__dec(r)?,
-            response_content_language: crate::wire::__Wire::__dec(r)?,
-            response_content_type: crate::wire::__Wire::__dec(r)?,
-            response_expires: crate::wire::__Wire::__dec(r)?,
-            version_id: crate::wire::__Wire::__dec(r)?,
-            sse_customer_algorithm: crate::wire::__Wire::__dec(r)?,
-            sse_customer_key: crate::wire::__Wire::__dec(r)?,
-            sse_customer_key_md5: crate::wire::__Wire::__dec(r)?,
-            request_payer: crate::wire::__Wire::__dec(r)?,
-            part_number: crate::wire::__Wire::__dec(r)?,
-            expected_bucket_owner: crate::wire::__Wire::__dec(r)?,
-            checksum_mode: crate::wire::__Wire::__dec(r)?,
+            bucket: crate::wire::__Wire_::__dec_(r)?,
+            if_match: crate::wire::__Wire_::__dec_(r)?,
+            if_modified_since: crate::wire::__Wire_::__dec_(r)?,
+            if_none_match: crate::wire::__Wire_::__dec_(r)?,
+            if_unmodified_since: crate::wire::__Wire_::__dec_(r)?,
+            key: crate::wire::__Wire_::__dec_(r)?,
+            range: crate::wire::__Wire_::__dec_(r)?,
+            response_cache_control: crate::wire::__Wire_::__dec_(r)?,
+            response_content_disposition: crate::wire::__Wire_::__dec_(r)?,
+            response_content_encoding: crate::wire::__Wire_::__dec_(r)?,
+            response_content_language: crate::wire::__Wire_::__dec_(r)?,
+            response_content_type: crate::wire::__Wire_::__dec_(r)?,
+            response_expires: crate::wire::__Wire_::__dec_(r)?,
+            version_id: crate::wire::__Wire_::__dec_(r)?,
+            sse_customer_algorithm: crate::wire::__Wire_::__dec_(r)?,
+            sse_customer_key: crate::wire::__Wire_::__dec_(r)?,
+            sse_customer_key_md5: crate::wire::__Wire_::__dec_(r)?,
+            request_payer: crate::wire::__Wire_::__dec_(r)?,
+            part_number: crate::wire::__Wire_::__dec_(r)?,
+            expected_bucket_owner: crate::wire::__Wire_::__dec_(r)?,
+            checksum_mode: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -275,96 +275,96 @@ pub struct S3Error {
     pub access_tier: Option<String>,
 }
 
-impl crate::wire::__Wire for S3Error {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.code, out);
-        crate::wire::__Wire::__enc(&self.message, out);
-        crate::wire::__Wire::__enc(&self.status, out);
-        crate::wire::__Wire::__enc(&self.request_id, out);
-        crate::wire::__Wire::__enc(&self.storage_class, out);
-        crate::wire::__Wire::__enc(&self.access_tier, out);
+impl crate::wire::__Wire_ for S3Error {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.code, out);
+        crate::wire::__Wire_::__enc_(&self.message, out);
+        crate::wire::__Wire_::__enc_(&self.status, out);
+        crate::wire::__Wire_::__enc_(&self.request_id, out);
+        crate::wire::__Wire_::__enc_(&self.storage_class, out);
+        crate::wire::__Wire_::__enc_(&self.access_tier, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            code: crate::wire::__Wire::__dec(r)?,
-            message: crate::wire::__Wire::__dec(r)?,
-            status: crate::wire::__Wire::__dec(r)?,
-            request_id: crate::wire::__Wire::__dec(r)?,
-            storage_class: crate::wire::__Wire::__dec(r)?,
-            access_tier: crate::wire::__Wire::__dec(r)?,
+            code: crate::wire::__Wire_::__dec_(r)?,
+            message: crate::wire::__Wire_::__dec_(r)?,
+            status: crate::wire::__Wire_::__dec_(r)?,
+            request_id: crate::wire::__Wire_::__dec_(r)?,
+            storage_class: crate::wire::__Wire_::__dec_(r)?,
+            access_tier: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
 
-pub type S3Failure = crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>;
+pub type S3Failure = crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>;
 
 /// Factories for the host: one per arm of the union [platform-factory].
 impl S3Failure {
     pub fn s3_error(value: crate::aws_s3::S3Error) -> Self {
-        crate::unions::Union2::U1(value)
+        crate::unions::Union2_::U1(value)
     }
     pub fn aws_error(value: crate::aws::AwsError) -> Self {
-        crate::unions::Union2::U2(value)
+        crate::unions::Union2_::U2(value)
     }
 }
 
-pub trait __Stateless_S3: Send + Sync {
+pub trait __Stateless_S3_: Send + Sync {
     fn put_object(&self, input: crate::aws_s3::PutObjectInput, reply: crate::scheduler::SalvoReply);
     fn get_object(&self, input: crate::aws_s3::GetObjectInput, reply: crate::scheduler::SalvoReply);
 }
 
-pub trait __Stateful_S3: Send {
+pub trait __Stateful_S3_: Send {
     fn put_object(&mut self, input: crate::aws_s3::PutObjectInput, reply: crate::scheduler::SalvoReply);
     fn get_object(&mut self, input: crate::aws_s3::GetObjectInput, reply: crate::scheduler::SalvoReply);
 }
 
 pub struct S3 {
-    inner: __Inner_S3,
+    inner: __Inner_S3_,
 }
 
-pub enum __Inner_S3 {
-    Shared(std::sync::Arc<dyn __Stateless_S3>),
-    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_S3>>),
+pub enum __Inner_S3_ {
+    Shared(std::sync::Arc<dyn __Stateless_S3_>),
+    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_S3_>>),
 }
 
 impl Clone for S3 {
     fn clone(&self) -> Self {
         Self { inner: match &self.inner {
-            __Inner_S3::Shared(h) => __Inner_S3::Shared(h.clone()),
-            __Inner_S3::Locked(h) => __Inner_S3::Locked(h.clone()),
+            __Inner_S3_::Shared(h) => __Inner_S3_::Shared(h.clone()),
+            __Inner_S3_::Locked(h) => __Inner_S3_::Locked(h.clone()),
         } }
     }
 }
 
 impl S3 {
-    pub fn shared<__H: __Stateless_S3 + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_S3::Shared(std::sync::Arc::new(inner)) }
+    pub fn shared<__H_: __Stateless_S3_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_S3_::Shared(std::sync::Arc::new(inner)) }
     }
-    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_S3>) -> Self {
-        Self { inner: __Inner_S3::Shared(inner) }
+    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_S3_>) -> Self {
+        Self { inner: __Inner_S3_::Shared(inner) }
     }
-    pub fn locked<__H: __Stateful_S3 + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_S3::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
+    pub fn locked<__H_: __Stateful_S3_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_S3_::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
     }
-    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_S3>>) -> Self {
-        Self { inner: __Inner_S3::Locked(inner) }
+    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_S3_>>) -> Self {
+        Self { inner: __Inner_S3_::Locked(inner) }
     }
     pub fn put_object(&self, input: crate::aws_s3::PutObjectInput, reply: crate::scheduler::SalvoReply) {
         match &self.inner {
-            __Inner_S3::Shared(h) => h.put_object(input, reply),
-            __Inner_S3::Locked(h) => h.lock().unwrap().put_object(input, reply),
+            __Inner_S3_::Shared(h) => h.put_object(input, reply),
+            __Inner_S3_::Locked(h) => h.lock().unwrap().put_object(input, reply),
         }
     }
     pub fn get_object(&self, input: crate::aws_s3::GetObjectInput, reply: crate::scheduler::SalvoReply) {
         match &self.inner {
-            __Inner_S3::Shared(h) => h.get_object(input, reply),
-            __Inner_S3::Locked(h) => h.lock().unwrap().get_object(input, reply),
+            __Inner_S3_::Shared(h) => h.get_object(input, reply),
+            __Inner_S3_::Locked(h) => h.lock().unwrap().get_object(input, reply),
         }
     }
 }
 
 /// The adapter a `use` of a platform handler of `S3` constructs [platform-abi].
-pub struct __Platform_S3<T>(pub T);
+pub struct __Platform_S3_<T>(pub T);
 
 /// What a `threadsafe platform handler` of `S3` implements [platform-abi].
 pub trait S3PlatformSync: Send + Sync {
@@ -372,7 +372,7 @@ pub trait S3PlatformSync: Send + Sync {
     fn get_object(&self, input: crate::aws_s3::GetObjectInput, reply: crate::scheduler::SalvoReply);
 }
 
-impl<T: S3PlatformSync> __Stateless_S3 for __Platform_S3<T> {
+impl<T: S3PlatformSync> __Stateless_S3_ for __Platform_S3_<T> {
     fn put_object(&self, input: crate::aws_s3::PutObjectInput, reply: crate::scheduler::SalvoReply) {
         self.0.put_object(input, reply)
     }
@@ -385,11 +385,11 @@ impl<T: S3PlatformSync> __Stateless_S3 for __Platform_S3<T> {
 pub struct PutObject;
 
 impl PutObject {
-    pub fn ok(value: crate::aws_s3::PutObjectOutput) -> crate::unions::Union2<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: crate::aws_s3::PutObjectOutput) -> crate::unions::Union2_<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>> {
+        crate::unions::Union2_::U1(value)
     }
-    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>) -> crate::unions::Union2<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>) -> crate::unions::Union2_<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>> {
+        crate::unions::Union2_::U2(value)
     }
 }
 
@@ -397,10 +397,10 @@ impl PutObject {
 pub struct GetObject;
 
 impl GetObject {
-    pub fn ok(value: crate::aws_s3::GetObjectOutput) -> crate::unions::Union2<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>> {
-        crate::unions::Union2::U1(value)
+    pub fn ok(value: crate::aws_s3::GetObjectOutput) -> crate::unions::Union2_<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>> {
+        crate::unions::Union2_::U1(value)
     }
-    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>) -> crate::unions::Union2<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>> {
-        crate::unions::Union2::U2(value)
+    pub fn err(value: crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>) -> crate::unions::Union2_<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>> {
+        crate::unions::Union2_::U2(value)
     }
 }

@@ -481,7 +481,7 @@ Module {
                     Param {
                         annotations: [],
                         name: Ident {
-                            name: "__p",
+                            name: "__p_",
                             span: 44..48,
                         },
                         ty: Named {
@@ -529,7 +529,7 @@ Module {
                         Deduction {
                             target: Param {
                                 name: Ident {
-                                    name: "__p",
+                                    name: "__p_",
                                     span: 44..48,
                                 },
                                 path: [],
@@ -627,7 +627,7 @@ Module {
                                                 lhs: Field {
                                                     base: Ident(
                                                         Ident {
-                                                            name: "__p",
+                                                            name: "__p_",
                                                             span: 41..241,
                                                         },
                                                     ),
@@ -681,7 +681,7 @@ Module {
                                 target: Field {
                                     base: Ident(
                                         Ident {
-                                            name: "__p",
+                                            name: "__p_",
                                             span: 41..241,
                                         },
                                     ),
@@ -697,7 +697,7 @@ Module {
                                     lhs: Field {
                                         base: Ident(
                                             Ident {
-                                                name: "__p",
+                                                name: "__p_",
                                                 span: 41..241,
                                             },
                                         ),
@@ -735,7 +735,7 @@ Module {
                                                     lhs: Field {
                                                         base: Ident(
                                                             Ident {
-                                                                name: "__p",
+                                                                name: "__p_",
                                                                 span: 41..241,
                                                             },
                                                         ),

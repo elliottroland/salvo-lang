@@ -547,7 +547,7 @@ fn a_platform_handler_emits_no_struct_and_a_host_constructor() {
         .expect("main.rs should be generated");
     let src = &main.content;
     assert!(
-        src.contains("pub trait __Stateless_RawClock: Send + Sync {") && src.contains("fn raw_now(&mut self) -> i32"),
+        src.contains("pub trait __Stateless_RawClock_: Send + Sync {") && src.contains("fn raw_now(&mut self) -> i32"),
         "expected the generated trait, got:\n{src}"
     );
     assert!(
@@ -555,7 +555,7 @@ fn a_platform_handler_emits_no_struct_and_a_host_constructor() {
         "a platform handler must not emit a struct of its own:\n{src}"
     );
     assert!(
-        src.contains("crate::__Platform_HostRawClock::new(35i32)"),
+        src.contains("crate::__Platform_HostRawClock_::new(35i32)"),
         "expected the `use` site to construct the host struct, got:\n{src}"
     );
     // The host companion is mounted, and `main` is still generated.
@@ -622,7 +622,7 @@ fn an_undeclared_platform_handler_is_serialized_behind_the_handle() {
         .expect("main.rs should be generated");
     let src = &main.content;
     assert!(
-        src.contains("crate::__Platform_HostRawClock::new(35i32);\n    let __handle_4 = crate::RawClock::locked(__use_3);"),
+        src.contains("crate::__Platform_HostRawClock_::new(35i32);\n    let __handle__4_ = crate::RawClock::locked(__use__3_);"),
         "expected the handle around the host, got:\n{src}"
     );
 }
@@ -696,7 +696,7 @@ fn a_threadsafe_platform_handler_binds_like_any_other() {
         .expect("main.rs should be generated");
     let src = &main.content;
     assert!(
-        src.contains("crate::__Platform_HostRawClock::new(35i32);\n    let __handle_4 = crate::RawClock::shared(__use_3);"),
+        src.contains("crate::__Platform_HostRawClock_::new(35i32);\n    let __handle__4_ = crate::RawClock::shared(__use__3_);"),
         "expected the handle around the host, got:\n{src}"
     );
     assert!(
@@ -1199,7 +1199,7 @@ fn an_unused_threadsafe_platform_handler_emits_nothing() {
     assert!(
         !all.contains("__Shared_HostTcpTransport")
             && !all.contains("__Arc_HostTcpTransport")
-            && !all.contains("__Platform_HostTcpTransport::new("),
+            && !all.contains("__Platform_HostTcpTransport_::new("),
         "an unused threadsafe platform handler emitted something:\n{all}"
     );
 }

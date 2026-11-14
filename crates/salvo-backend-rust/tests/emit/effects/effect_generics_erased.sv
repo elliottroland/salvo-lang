@@ -19,8 +19,8 @@ handler Pinging() [Console] for Ping {
     send fn count(out: Reply<Int>) => !out { out.send(seen) }
 }
 
-//~ emits(main.rs): pub enum __Msg_Reg {
-//~ emits(main.rs): pub trait __Stateless_Reg: Send + Sync {
+//~ emits(main.rs): pub enum __Msg_Reg_ {
+//~ emits(main.rs): pub trait __Stateless_Reg_: Send + Sync {
 // An erased declaration keeps no type arguments.
 //~ !emits(main.rs): Reg<
 actor effect Reg<E> {

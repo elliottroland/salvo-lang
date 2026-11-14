@@ -54,7 +54,7 @@ fn twice(n: Int) -> Int {
 
 fn main() [use] {
     use StdConsole()
-    //~ emits: f: std::sync::Arc::new(move |__a0: i32| crate::twice(__a0))
+    //~ emits: f: std::sync::Arc::new(move |__a0_: i32| crate::twice(__a0_))
     let doubled = Mut Doubling { src: Mut Countdown { at: 3 }, f: twice }
     for n in doubled {
         println("n ${n}")
@@ -109,9 +109,9 @@ fn countdown(from: Int) -> Countdown {
 
 fn main() [use] {
     use StdConsole()
-    //~ emits: let mut __pass_3: crate::Countdown = crate::countdown(3i32);
-    //~ emits: crate::next__Countdown(&mut __pass_3);
-    //~|         if matches!(__step_4, crate::unions::Union2::U1(_)) {
+    //~ emits: let mut __pass__3_: crate::Countdown = crate::countdown(3i32);
+    //~ emits: crate::next__Countdown_(&mut __pass__3_);
+    //~|         if matches!(__step__4_, crate::unions::Union2_::U1(_)) {
     //~ !emits: for mut n in countdown
     for n in countdown(3) {
         println("n ${n}")
@@ -152,10 +152,10 @@ fn next(r: Mut Reader) -> Emitted (Ok Str | Err Str) | Finished => r: Mut {
     if line is Str {
         r.at = r.at + 1
         if line == "boom" {
-            //~ emits: crate::unions::Union2::U1(crate::unions::Union2::U2(crate::std_core_iterator::emitted::<String>(
+            //~ emits: crate::unions::Union2_::U1(crate::unions::Union2_::U2(crate::std_core_iterator::emitted::<String>(
             return emitted(err("bad line at ${r.at}"))
         }
-        //~ emits: crate::unions::Union2::U1(crate::unions::Union2::U1(crate::std_core_iterator::emitted::<String>(
+        //~ emits: crate::unions::Union2_::U1(crate::unions::Union2_::U1(crate::std_core_iterator::emitted::<String>(
         return emitted(ok(copy(line)))
     }
     return finished()
@@ -369,8 +369,8 @@ iter fn iter(c: Countdown) -> Emitted Int | Finished {
     // [iter-fn] The struct its `state` block names holds every parameter —
     // **borrowed** whole, as a `proj` field [proj-field], so it carries a
     // lifetime and the mint clones nothing [copy-opt-in] — then the state.
-    //~ emits: pub struct CountdownIter<'s> {
-    //~|     pub c: &'s crate::Countdown,
+    //~ emits: pub struct CountdownIter<'s_> {
+    //~|     pub c: &'s_ crate::Countdown,
     //~|     pub at: i32,
     //~| }
     //~ emits: crate::CountdownIter { c: c, at: c.from }
@@ -389,8 +389,8 @@ struct Fibs {
 }
 
 iter fn iter(f: Fibs) -> Emitted Int | Finished {
-    //~ emits: pub struct FibsIter<'s> {
-    //~|     pub f: &'s crate::Fibs,
+    //~ emits: pub struct FibsIter<'s_> {
+    //~|     pub f: &'s_ crate::Fibs,
     //~ emits: crate::FibsIter { f: f, a: 0i32, b: 1i32, made: 0i32 }
     state FibsIter {
         a: Int = 0,
@@ -435,8 +435,8 @@ fn describe(r: Row) -> Str => r {
 }
 
 iter fn iter(r: Row) -> Emitted Str | Finished {
-    //~ emits: pub struct RowIter<'s> {
-    //~|     pub r: &'s crate::Row,
+    //~ emits: pub struct RowIter<'s_> {
+    //~|     pub r: &'s_ crate::Row,
     //~ emits: crate::RowIter { r: r, left: r.times }
     state RowIter {
         left: Int = r.times
@@ -474,7 +474,7 @@ fn main() [use] {
     let noisy = Noisy { limit: 2 }
     // [fn-effects] An effectful `next` takes its handlers as leading arguments,
     // threaded into every turn of the loop.
-    //~ emits: crate::next__NoisyIter(&__handle_2, &mut __pass_14);
+    //~ emits: crate::next__NoisyIter_(&__handle__2_, &mut __pass__14_);
     for v in noisy {
         println("v ${v}")
     }

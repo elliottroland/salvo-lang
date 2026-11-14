@@ -32,15 +32,15 @@ fn main() [use] {
     let j = 1
     let a = at(es, i) ?: unreachable!()
     let d = at(es, j) ?: unreachable!()
-    //~ emits: crate::std_core_ref::NotSame_qualifies::<crate::Entity>(&es[__h2], &es[__h1])
+    //~ emits: crate::std_core_ref::NotSame_qualifies_::<crate::Entity>(&es[__h2__], &es[__h1__])
     if d is NotSame(a) {
         // One preamble per pair call.
         //~ emits 2: salvo_pair_mut(&mut es[..],
-        //~ emits: if __h1 != __h2 { let (__u3, __w4) = crate::seq::salvo_pair_mut(&mut es[..], __h1, __h2)
+        //~ emits: if __h1__ != __h2__ { let (__u3__, __w4__) = crate::seq::salvo_pair_mut(&mut es[..], __h1__, __h2__)
         attack(a, d)
         a.hp = a.hp + 1
         d.hp = d.hp + 1
-        //~ emits: crate::attack(__pm5, __pm6)
+        //~ emits: crate::attack(__pm5__, __pm6__)
         attack(a, d)
     }
     println("${(get(es, 0) ?: unreachable!()).hp} ${(get(es, 0) ?: unreachable!()).energy} ${(get(es, 1) ?: unreachable!()).hp} ${(get(es, 1) ?: unreachable!()).energy}")
@@ -76,12 +76,12 @@ fn main() [use] {
     let es: List<Mut Entity> = List(Mut Entity { hp: 5 }, Mut Entity { hp: 7 })
     // The mutable use materializes the position where it stands.
     //~ emits: crate::heal({
-    //~|         let __h1: Option<usize> = crate::front(&es);
-    //~ emits: &mut es[__h2]
+    //~|         let __h1__: Option<usize> = crate::front(&es);
+    //~ emits: &mut es[__h2__]
     heal(front(es) ?: unreachable!())
     // A handle read later is a position: the read borrow ends at once.
-    //~ emits: let __h3: usize = crate::front(&es).expect(
-    //~ emits: es[__h3].hp
+    //~ emits: let __h3__: usize = crate::front(&es).expect(
+    //~ emits: es[__h3__].hp
     let hp = (front(es) ?: unreachable!()).hp
     println("${hp} ${(get(es, 1) ?: unreachable!()).hp}")
 }
@@ -100,9 +100,9 @@ fn front(es: List<Mut Entity>) -> (ref(es) Mut Entity)? {
 fn main() [use] {
     use StdConsole()
     let es: List<Mut Entity> = List(Mut Entity { hp: 5 }, Mut Entity { hp: 7 })
-    //~ emits: let __h1: usize = crate::front(&es).expect(
+    //~ emits: let __h1__: usize = crate::front(&es).expect(
     let boss = front(es) ?: unreachable!()
-    //~ emits: es[__h1].hp = i32::wrapping_add(es[__h1].hp
+    //~ emits: es[__h1__].hp = i32::wrapping_add(es[__h1__].hp
     boss.hp = boss.hp + 100
     let n = size(es)
     boss.hp = boss.hp + n
@@ -124,8 +124,8 @@ fn heal(e: Mut Entity) -> None => e: Mut {
 //~ emits: -> Option<usize>
 fn bump_at(es: List<Mut Entity>, i: Int,
            at: (c: List<Mut Entity>, k: Int) -> ref(c) Mut Entity?) -> None {
-    //~ emits: let __h1: Option<usize> = at(&*es, i);
-    //~ emits: &mut es[__h2]
+    //~ emits: let __h1__: Option<usize> = at(&*es, i);
+    //~ emits: &mut es[__h2__]
     heal(at(es, i) ?: unreachable!())
     return None
 }
@@ -134,7 +134,7 @@ fn main() [use] {
     use StdConsole()
     let es: List<Mut Entity> = List(Mut Entity { hp: 5 }, Mut Entity { hp: 7 })
     //~ emits: &mut |mut c, mut k| -> Option<usize> {
-    //~|         crate::std_core_list::at_platform(c, k)
+    //~|         crate::std_core_list::at_platform_(c, k)
     //~|
     bump_at(es, 1, (c: List<Mut Entity>, k: Int) -> at(c, k))
     println("${(get(es, 0) ?: unreachable!()).hp} ${(get(es, 1) ?: unreachable!()).hp}")
@@ -160,7 +160,7 @@ fn heal_at<L>(c: List<Mut Entity>, l: L, ?Ref<List<Mut Entity>, L, Entity>) -> N
 fn main() [use] {
     use StdConsole()
     let es: List<Mut Entity> = List(Mut Entity { hp: 5 }, Mut Entity { hp: 7 })
-    //~ emits: crate::std_core_list::at_platform(__a0, *__a1)
+    //~ emits: crate::std_core_list::at_platform_(__a0_, *__a1_)
     heal_at(es, 1)
     println("${(get(es, 0) ?: unreachable!()).hp} ${(get(es, 1) ?: unreachable!()).hp}")
 }
@@ -223,9 +223,9 @@ fn main() [use] {
     let a = at(es, i) ?: unreachable!()
     let d = at(es, j) ?: unreachable!()
     if d is NotSame(a) {
-        //~ emits: let mut x: i32 = { let (__pm5, __pm6) = if __h1 != __h2 { 
-        //~ emits: crate::seq::salvo_pair_mut(&mut es[..], __h1, __h2)
-        //~ emits: crate::poke(__pm5, __pm6) };
+        //~ emits: let mut x: i32 = { let (__pm5__, __pm6__) = if __h1__ != __h2__ { 
+        //~ emits: crate::seq::salvo_pair_mut(&mut es[..], __h1__, __h2__)
+        //~ emits: crate::poke(__pm5__, __pm6__) };
         let x = poke(a, d)
         println("${x}")
     }
@@ -291,7 +291,7 @@ struct League canbe Mut {
     bench: List<Mut Player>
 }
 
-//~ emits: impl crate::seq::Walk<crate::League, crate::Player> for crate::__Path_League__Player
+//~ emits: impl crate::seq::Walk<crate::League, crate::Player> for crate::__Path_League__Player_
 fn at(l: League, team: Str, n: Int) [] -> ref(l) Mut Player? => l, team, n {
     if n < 0 {
         return at(l.bench, -n - 1)
@@ -304,9 +304,9 @@ fn at(l: League, team: Str, n: Int) [] -> ref(l) Mut Player? => l, team, n {
 }
 
 // Generic over the container: the handle's path is opaque here.
-//~ emits: pub fn bump<C: Clone, __P0: crate::seq::Walk<C, crate::Player> + Copy + PartialEq>(c: &mut C, __c1: __P0)
+//~ emits: pub fn bump<C: Clone, __P0_: crate::seq::Walk<C, crate::Player> + Copy + PartialEq>(c: &mut C, __c1_: __P0_)
 fn bump<C>(c: C, a: ref(c) Mut Player) -> None {
-    //~ emits: (*__c1.walk(&mut *c)).goals
+    //~ emits: (*__c1_.walk(&mut *c)).goals
     a.goals = a.goals + 1
 }
 
@@ -388,21 +388,21 @@ export fn main() [use] -> None {
     let j = 1
     if i is Idx(xs) {
         if j is Idx(xs) {
-            //~ emits: let __h1: usize = crate::std_core_list::at(&xs, i);
+            //~ emits: let __h1__: usize = crate::std_core_list::at(&xs, i);
             let a = at(xs, i)
             a.hp = a.hp + 5
-            //~ emits: crate::bump({ let __l2 = crate::std_core_list::at(&xs, j); &mut xs[__l2] });
+            //~ emits: crate::bump({ let __l2__ = crate::std_core_list::at(&xs, j); &mut xs[__l2__] });
             bump(at(xs, j))
             hit(xs, at(xs, i), at(xs, i))
             // `update` materializes the total handle with no `Option` match.
-            //~ emits(std/core/list.rs): f(e, { let __l1 = crate::std_core_list::at(&*list, index); &mut list[__l1] });
+            //~ emits(std/core/list.rs): f(e_, { let __l1__ = crate::std_core_list::at(&*list, index); &mut list[__l1__] });
             update(xs, i, (e: Mut E) -> { e.hp = e.hp * 2 })
             let p = at(xs, i)
-            //~ emits: let __h8: usize = crate::std_core_list::at(&xs, j);
+            //~ emits: let __h8__: usize = crate::std_core_list::at(&xs, j);
             let q = at(xs, j)
             if q is NotSame(p) {
-                //~ emits: crate::seq::salvo_pair_mut(&mut xs[..], __h7, __h8)
-                //~ emits: crate::merge(__pm11, __pm12)
+                //~ emits: crate::seq::salvo_pair_mut(&mut xs[..], __h7__, __h8__)
+                //~ emits: crate::merge(__pm11__, __pm12__)
                 merge(p, q)
             }
         }
@@ -527,7 +527,7 @@ fn nested() [Console] -> None {
     let p = at(a, 0) ?: unreachable!()
     let q = at(a, 1) ?: unreachable!()
     if q is NotSame(p) {
-        //~ emits: crate::seq::salvo_pair_mut(&mut a.b.c[..], __h1, __h2)
+        //~ emits: crate::seq::salvo_pair_mut(&mut a.b.c[..], __h1__, __h2__)
         bump(p, q)
         p.v = p.v + 100
         q.v = q.v + 200

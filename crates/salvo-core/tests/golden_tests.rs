@@ -281,9 +281,9 @@ fn the_resolve_dump_shows_what_the_expansion_produced() {
     for want in [
         "    // stamped from comptime fn `to_json` (main.sv:8) at `Person`, for the `by` at main.sv:5\n    fn to_json(t: Person@main) -> Str {",
         "json#{7:13}.append@string(to_json@main(t#{6:16}.name))",
-        "json#{7:13}.append@string(__salvo_comptime_main_to_json_0@main(t#{6:16}.pair))",
-        "// hidden fn for a comptime call `[to_json(…)]` at `(Str, Int)`, made stamping the `by` at main.sv:5: stamped from comptime fn `to_json` (main.sv:27)\nfn __salvo_comptime_main_to_json_0(t: (Str, Int)) -> Str {",
-        "json#{33:9}.append@string(to_json@main(t#{32:36}.1))",
+        "json#{7:13}.append@string(__salvo_comptime_main_to_json_0_@main(t#{6:16}.pair))",
+        "// hidden fn for a comptime call `[to_json(…)]` at `(Str, Int)`, made stamping the `by` at main.sv:5: stamped from comptime fn `to_json` (main.sv:27)\nfn __salvo_comptime_main_to_json_0_(t: (Str, Int)) -> Str {",
+        "json#{33:9}.append@string(to_json@main(t#{32:37}.1))",
     ] {
         assert!(text.contains(want), "missing `{want}` in:\n{text}");
     }
@@ -306,9 +306,9 @@ fn the_type_check_dump_shows_what_the_expansion_produced() {
     for want in [
         "    // stamped from comptime fn `to_json` (main.sv:8) at `Person`, for the `by` at main.sv:5\n    fn to_json(t: Person) -> Str {\n        let json: Mut Str = Mut Str(\"{\")",
         "json.append@string(to_json@main(t.name))",
-        "json.append@string(__salvo_comptime_main_to_json_0@main(t.pair))",
+        "json.append@string(__salvo_comptime_main_to_json_0_@main(t.pair))",
         "return json#{as Str}",
-        "fn __salvo_comptime_main_to_json_0(t: (Str, Int)) -> Str {\n    let json: Mut Str = Mut Str(\"[\")",
+        "fn __salvo_comptime_main_to_json_0_(t: (Str, Int)) -> Str {\n    let json: Mut Str = Mut Str(\"[\")",
         "json.append@string(to_json@main(t.1))",
     ] {
         assert!(text.contains(want), "missing `{want}` in:\n{text}");
@@ -356,9 +356,9 @@ fn the_resolve_dump_shows_a_lowered_pick_as_its_when() {
     let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
     let text = salvo_core::names::dump::dump_file(&program, &resolution, &symbols, file, false);
     for want in [
-        "    let a = when __pick1 = f@main() {\n        // desugared from `f() ?: 0`\n        is #{kept} {\n            __pick1#{10:18}\n        }\n        is #{last} {\n            0\n        }\n    }",
-        "    let n = when __nav2 = p#{9:24}.name {\n        // desugared from `p.name?.size()`\n        is #{kept} {\n            __nav2#{19:18}.size()\n        }\n        is #{last} {\n            __nav2#{19:18}\n        }\n    }",
-        "    let c = when __safe3 = y#{9:15} {\n        // desugared from `y ?> _ + 1`\n        is #{kept} {\n            __safe3#{28:18} + 1\n        }\n        is #{last} {\n            __safe3#{28:18}\n        }\n    }",
+        "    let a = when __pick1_ = f@main() {\n        // desugared from `f() ?: 0`\n        is #{kept} {\n            __pick1_#{10:18}\n        }\n        is #{last} {\n            0\n        }\n    }",
+        "    let n = when __nav2_ = p#{9:24}.name {\n        // desugared from `p.name?.size()`\n        is #{kept} {\n            __nav2_#{19:18}.size()\n        }\n        is #{last} {\n            __nav2_#{19:18}\n        }\n    }",
+        "    let c = when __safe3_ = y#{9:15} {\n        // desugared from `y ?> _ + 1`\n        is #{kept} {\n            __safe3_#{28:18} + 1\n        }\n        is #{last} {\n            __safe3_#{28:18}\n        }\n    }",
         // A place is matched where it is: no temporary.
         "    let s = when p#{9:24}.name {\n        // desugared from `p.name ?: \"none\"`\n        is #{kept} {\n            p#{9:24}.name\n        }",
         "    let b = when x#{9:6} {\n        // desugared from `x ?: (return 2)`\n        is #{kept} {\n            x#{9:6}\n        }\n        is #{last} {\n            return 2\n        }\n    }",
@@ -430,16 +430,16 @@ fn the_type_check_dump_shows_a_lowered_pick_as_its_when() {
     let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
     let text = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, false);
     for want in [
-        "    let a: Int = when __pick1 = f@main() {\n        // desugared from `f() ?: 0`\n        is #{kept: Int} {\n            __pick1#{narrowed from Int?}\n        }\n        is #{last: None} {\n            0\n        }\n    }",
-        "    let n: Int? = when __nav2 = p.name {\n        // desugared from `p.name?.size()`\n        is #{kept: Str} {\n            __nav2#{narrowed from Str?}.size@std.core.string()#{as Int?}\n        }\n        is #{last: None} {\n            __nav2#{narrowed from Str?}\n        }\n    }",
-        "    let c: Int? = when __safe3 = y {\n        // desugared from `y ?> _ + 1`\n        is #{kept: Int} {\n            plus@std.core.basic(__safe3#{narrowed from Int?}, 1)#{as Int?}\n        }\n        is #{last: None} {\n            __safe3#{narrowed from Int?}\n        }\n    }",
+        "    let a: Int = when __pick1_ = f@main() {\n        // desugared from `f() ?: 0`\n        is #{kept: Int} {\n            __pick1_#{narrowed from Int?}\n        }\n        is #{last: None} {\n            0\n        }\n    }",
+        "    let n: Int? = when __nav2_ = p.name {\n        // desugared from `p.name?.size()`\n        is #{kept: Str} {\n            __nav2_#{narrowed from Str?}.size@std.core.string()#{as Int?}\n        }\n        is #{last: None} {\n            __nav2_#{narrowed from Str?}\n        }\n    }",
+        "    let c: Int? = when __safe3_ = y {\n        // desugared from `y ?> _ + 1`\n        is #{kept: Int} {\n            plus@std.core.basic(__safe3_#{narrowed from Int?}, 1)#{as Int?}\n        }\n        is #{last: None} {\n            __safe3_#{narrowed from Int?}\n        }\n    }",
         "    let s: Str = when p.name {\n        // desugared from `p.name ?: \"none\"`\n        is #{kept: Str} {\n            p.name#{narrowed from Str?}\n        }\n        is #{last: None} {\n            \"none\"\n        }\n    }",
         "    let b: Int = when x {\n        // desugared from `x ?: (return 2)`\n        is #{kept: Int} {\n            x#{narrowed from Int?}\n        }\n        is #{last: None} {\n            return 2\n        }\n    }",
     ] {
         assert!(text.contains(want), "missing `{want}` in:\n{text}");
     }
     let typed = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, true);
-    assert!(typed.contains("is #{kept: Int} {\n            __pick1#{narrowed from Int?}#{: Int}\n        }"), "{typed}");
+    assert!(typed.contains("is #{kept: Int} {\n            __pick1_#{narrowed from Int?}#{: Int}\n        }"), "{typed}");
     // [op-elvis-last] Every arm but the last is kept, `None` the last.
     assert!(text.contains("    let _k: Int | Str = when t {\n        // desugared from `t ?: 0`\n        is #{kept: Int | Str} {\n            t#{narrowed from Int | Str | None}\n        }\n        is #{last: None} {\n            0#{as Int | Str}\n        }\n    }"), "{text}");
     // The round trip writes the operators, which parse and check back.

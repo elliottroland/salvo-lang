@@ -41,7 +41,7 @@ fn close_file(h: FileHandle) [Console] -> None => !h {
     close(h)
 }
 
-//~ emits(main.rs): pub fn parse(console: &crate::std_core_console::Console, mut line: String) -> std::ops::ControlFlow<String, i32>
+//~ emits(main.rs): pub fn parse(console_: &crate::std_core_console::Console, mut line: String) -> std::ops::ControlFlow<String, i32>
 fn parse(line: Str) [Throw<Str>, Console] -> Int => !line {
     println("parse ${line}")
     if size(line) == 0 {
@@ -62,12 +62,12 @@ fn limit(n: Int) [Throw<Int>] -> Int {
 // [rs-exit-splice] With nothing pending at the exit, propagation is the
 // plain re-raise: the release was written before the call, so the throw
 // path owes nothing.
-//~ !emits(main.rs): ControlFlow::Break(__m) => {
+//~ !emits(main.rs): ControlFlow::Break(__m_) => {
 fn measure(line: Str) [Throw<Str>, Console] -> Int => !line {
     let h = open_file(1)
     let fd = copy(h.fd)
-    //~ emits(main.rs): crate::close_file(console, h);
-    //~|     let mut n: i32 = (match crate::parse(console, line) { std::ops::ControlFlow::Continue(__v) => __v, std::ops::ControlFlow::Break(__m) => return std::ops::ControlFlow::Break(__m) });
+    //~ emits(main.rs): crate::close_file(console_, h);
+    //~|     let mut n: i32 = (match crate::parse(console_, line) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => return std::ops::ControlFlow::Break(__m_) });
     close_file(h)
     let n = parse(line)
     return n + fd
@@ -76,7 +76,7 @@ fn measure(line: Str) [Throw<Str>, Console] -> Int => !line {
 fn total(lines: Str[]) [Throw<Str>, Console] -> Int => !lines {
     let sum = 0
     for line in lines {
-        //~ emits(main.rs): break 'try_1 crate::unions::Union2::U2(__m)
+        //~ emits(main.rs): break 'try1_ crate::unions::Union2_::U2(__m_)
         let inner = try {
             limit(size(line))
         }
@@ -104,7 +104,7 @@ fn report_text(outcome: Ok Int | Thrown Str) [Console] -> None => !outcome {
     }
 }
 
-//~ emits(main.rs): 'try_1: {
+//~ emits(main.rs): 'try1_: {
 //~ !emits(main.rs): || -> ControlFlow
 fn main() [use] -> None {
     use StdConsole
@@ -112,8 +112,8 @@ fn main() [use] -> None {
     report_text(try { measure("") })
     // Two message types meeting at one delimiter wrap into the message
     // union's arms [type-union-arm-identity]; a single type stays bare.
-    //~ emits(main.rs): break 'try_3 crate::unions::Union2::U2(crate::unions::Union2::U1(__m))
-    //~ emits(main.rs): break 'try_3 crate::unions::Union2::U2(crate::unions::Union2::U2(__m))
+    //~ emits(main.rs): break 'try3_ crate::unions::Union2_::U2(crate::unions::Union2_::U1(__m_))
+    //~ emits(main.rs): break 'try3_ crate::unions::Union2_::U2(crate::unions::Union2_::U2(__m_))
     let mixed = try {
         let n = measure("longer line")
         limit(n)

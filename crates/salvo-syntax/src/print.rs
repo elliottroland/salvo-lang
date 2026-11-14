@@ -4264,10 +4264,10 @@ impl Printer<'_> {
 }
 
 /// [expr-as-qual] What an `if` the lowering wrote for `x as! Q` / `x as? Q`
-/// came from, by the name it binds (`as_N_v`, which no program writes): the
+/// came from, by the name it binds (`as_N_v_`, which no program writes): the
 /// comment over its block, `desugared from `x as! Q``.
 fn as_qual_name(branches: &[(Expr, Block)]) -> Option<String> {
-    let is_as = |n: &str| n.strip_prefix("as_").and_then(|r| r.strip_suffix("_v")).is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
+    let is_as = |n: &str| n.strip_prefix("as_").and_then(|r| r.strip_suffix("_v_")).is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
     let [(cond, body)] = branches else { return None };
     let (subject, check, trap) = match (cond, body.stmts.as_slice()) {
         (Expr::Bool { value: true, .. }, [Stmt::Let { pattern: Pattern::Ident(id), value, .. }, Stmt::Expr(Expr::Assert { cond, .. }), ..]) if is_as(&id.name) => match cond.as_ref() {

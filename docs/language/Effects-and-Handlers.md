@@ -547,7 +547,7 @@ ordinary dependent handler over a platform handler.
 
 **In the generated code** the handle carries the effect's name:
 `fn work(console: &Console)` on Rust, `fun work(console: Console)` on
-Kotlin. The mangled names (`__Stateless_E`, `__Stateful_E`, `__Mon_E`) are
+Kotlin. The mangled names (`__Stateless_E_`, `__Stateful_E_`, `__Mon_E_`) are
 the traits and wrappers behind it.
 
 ## Starting up: `init` and `self@Face`

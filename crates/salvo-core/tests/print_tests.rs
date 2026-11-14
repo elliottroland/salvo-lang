@@ -10,13 +10,24 @@ use std::path::Path;
 
 use salvo_syntax::print::print_module;
 
+/// [name-reserved] An expanded module printed and parsed back lowered, as
+/// `salvo_testkit::lowered` does: the expansion's names (`__p_`, a stamp's
+/// `__salvo_comptime_…_`) end in the compiler's `_`, so the text is read as
+/// source the compiler wrote.
+fn lowered_expanded(source: &str) -> (salvo_syntax::ast::Module, Vec<salvo_syntax::Diagnostic>) {
+    let (mut module, mut diagnostics) = salvo_syntax::parse_generated_module(source);
+    diagnostics.extend(salvo_syntax::desugar::lower_module(&mut module));
+    salvo_syntax::node_id::number(&mut module);
+    (module, diagnostics)
+}
+
 /// Prints `module`, parses the text back and prints that: the first
 /// difference, or the parse errors, or `None` when the printing is stable.
 /// `module` is a program's, so the text is parsed back lowered
 /// [syntax-lowered], as `module` was.
 fn unstable_expanded(name: &str, module: &salvo_syntax::ast::Module) -> Option<String> {
     let first = print_module(module).text;
-    let (mut again, diags) = salvo_testkit::lowered(&first);
+    let (mut again, diags) = lowered_expanded(&first);
     salvo_core::message::declare_arms(&mut again);
     let errors: Vec<String> = diags
         .iter()
@@ -135,7 +146,7 @@ fn expanded_tree_differences(program: &salvo_core::Program, wanted: impl Fn(&sal
         let mut module: salvo_syntax::ast::Module = (*program.modules[i]).clone();
         let printed = salvo_core::printed::print_file_expanded_source(program, i).text;
         inline_field_defaults(program, &mut module);
-        let (mut again, diags) = salvo_testkit::lowered(&printed);
+        let (mut again, diags) = lowered_expanded(&printed);
         if let Some(d) = diags.iter().find(|d| d.is_error()) {
             let (line, _) = salvo_syntax::span::line_col(&printed, d.span.start);
             failures.push(format!("{}: printed, it does not parse: {} at\n    {}", f.name, d.message, printed.lines().nth(line as usize - 1).unwrap_or("")));

@@ -66,9 +66,9 @@ fn total(lines: Str[]) [Throw<Str>, Console] -> Int => !lines {
     let sum = 0
     for line in lines {
         // The delimiter picks the arm at the catch, by tag.
-        //~ emits: catch (__signal: ThrowSignal)
-        //~ emits: when (__signal.tag)
-        //~ emits: else -> throw __signal
+        //~ emits: catch (__signal_: ThrowSignal)
+        //~ emits: when (__signal_.tag)
+        //~ emits: else -> throw __signal_
         let inner = try {
             limit(size(line))
         }

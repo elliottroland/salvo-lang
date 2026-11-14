@@ -6,5 +6,5 @@ package salvo.std.core.seq
 
 import salvo.*
 
-fun<T, E> filterPlatform(e: E, list: List<T>, keep: (E, T) -> Boolean): salvo.platform.std.core.list.MutList<T> = salvo.platform.std.core.seq.filter(list, { __x0 -> keep(e, __x0) })
+fun<T, E> filterPlatform_(e_: E, list: List<T>, keep: (E, T) -> Boolean): salvo.platform.std.core.list.MutList<T> = salvo.platform.std.core.seq.filter(list, { __x0_ -> keep(e_, __x0_) })
 

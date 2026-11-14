@@ -15,7 +15,7 @@
 // the same reason, which is what lets `chain` mint `report`.
 
 // A task body takes the handle like any fn.
-//~ emits: pub fn report(console: &crate::std_core_console::Console
+//~ emits: pub fn report(console_: &crate::std_core_console::Console
 send fn report(out: Reply<Int>, n: Int) [Console] => !out, !n {
     println("task saw ${n}")
     out.send(n * 2)
@@ -25,10 +25,10 @@ send fn chain(out: Reply<Int>, n: Int) [Console] => !out, !n {
     println("chain saw ${n}")
     let inner = waitfor r: Reply<Int> {
         // The mint clones the handle outside the closure, which owns the clone.
-        //~ emits: let __e0 = console.clone();
-        //~ emits: std::boxed::Box::new(move |__v| crate::report(&__e0, 
+        //~ emits: let __e0_ = console_.clone();
+        //~ emits: std::boxed::Box::new(move |__v_| crate::report(&__e0_, 
         // And nothing borrowed the frame for it.
-        //~ !emits: report(&mut console
+        //~ !emits: report(&mut console_
         let k = replyto report(r)
         k.send(n + 1)
     }
@@ -83,9 +83,9 @@ fn fetch(id: Int, out: Reply<Str>) [Db] -> None => !out {
     // An omitted `on` clause inherits the current pool.
     //~ emits: crate::scheduler::salvo_mint_task(crate::scheduler::salvo_current_pool()
     // The continuation is a moved one-shot closure.
-    //~ emits: std::boxed::Box::new(move |__v| crate::finish(__c0, __c1, 
+    //~ emits: std::boxed::Box::new(move |__v_| crate::finish(__c0_, __c1_, 
     // A task mint parks nothing: the closure is the continuation.
-    //~ !emits: __parked.insert
+    //~ !emits: __parked_.insert
     query(id, replyto finish("row", out))
 }
 
@@ -113,8 +113,8 @@ fn main() [use, spawn] {
 // reuse. Same program and same expected output on the Kotlin backend.
 
 // The forwarding stub.
-//~ emits: pub struct __Stub_Log {
-//~ emits: impl crate::__Stateless_Log for __Stub_Log
+//~ emits: pub struct __Stub_Log_ {
+//~ emits: impl crate::__Stateless_Log_ for __Stub_Log_
 actor effect Log {
     send fn note(what: Str) => !what
     send fn count(out: Reply<Int>) => !out
@@ -145,7 +145,7 @@ fn main() [use, spawn] {
     use StdConsole()
     let logger = spawn Counting() on pool(1)
     // `use addr` builds the stub.
-    //~ emits: __Stub_Log::new(
+    //~ emits: __Stub_Log_::new(
     use logger
     work()
     let n = waitfor out: Reply<Int> {

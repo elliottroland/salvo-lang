@@ -171,7 +171,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     n => {
                         self.s.union_sizes.insert(n);
                         let a: Vec<String> = arms.iter().map(|x| self.ty(x)).collect();
-                        format!("crate::unions::Union{n}<{}>", a.join(", "))
+                        format!("crate::unions::Union{n}_<{}>", a.join(", "))
                     }
                 };
                 if t.has_none_arm() { format!("Option<{inner}>") } else { inner }
@@ -329,14 +329,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let tp_names = tps.clone();
         if borrowing {
-            tps.insert(0, "'s".to_string());
+            tps.insert(0, "'s_".to_string());
         }
         let generics = if tps.is_empty() { String::new() } else { format!("<{}>", tps.join(", ")) };
         let name = rs_ident(&s.name);
         let mut opaque_fields: Vec<String> = Vec::new();
         let mut no_clone = false;
         let mut fields = String::new();
-        let saved = std::mem::replace(&mut self.f.lt, if borrowing { Some("'s".to_string()) } else { None });
+        let saved = std::mem::replace(&mut self.f.lt, if borrowing { Some("'s_".to_string()) } else { None });
         for f in &s.fields {
             let (opaque, uncloneable) = self.host_limits(&f.ty, 0);
             no_clone |= uncloneable;
@@ -381,17 +381,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let g = if tp_names.is_empty() {
                 String::new()
             } else {
-                format!("<{}>", tp_names.iter().map(|t| format!("{t}: Clone + 'static + crate::wire::__Wire")).collect::<Vec<_>>().join(", "))
+                format!("<{}>", tp_names.iter().map(|t| format!("{t}: Clone + 'static + crate::wire::__Wire_")).collect::<Vec<_>>().join(", "))
             };
             let mut enc = String::new();
             let mut dec = String::new();
             for f in &s.fields {
                 let n = rs_ident(&f.name);
-                enc.push_str(&format!("        crate::wire::__Wire::__enc(&self.{n}, out);\n"));
-                dec.push_str(&format!("            {n}: crate::wire::__Wire::__dec(r)?,\n"));
+                enc.push_str(&format!("        crate::wire::__Wire_::__enc_(&self.{n}, out);\n"));
+                dec.push_str(&format!("            {n}: crate::wire::__Wire_::__dec_(r)?,\n"));
             }
             self.out.push_str(&format!(
-                "\nimpl{g} crate::wire::__Wire for {name}{args} {{\n    fn __enc(&self, out: &mut Vec<u8>) {{\n{enc}    }}\n    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {{\n        Some(Self {{\n{dec}        }})\n    }}\n}}\n"
+                "\nimpl{g} crate::wire::__Wire_ for {name}{args} {{\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n{enc}    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        Some(Self {{\n{dec}        }})\n    }}\n}}\n"
             ));
         }
     }
@@ -476,7 +476,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.lt = lt.as_ref().map(|(l, _)| l.clone());
         let ret = self.ret_ty(&m.ret);
         self.f.lt = None;
-        let lg = if lt.is_some() { "<'a>" } else { "" };
+        let lg = if lt.is_some() { "<'a_>" } else { "" };
         let ps = if ps.is_empty() { String::new() } else { format!(", {}", ps.join(", ")) };
         format!("fn {}{lg}(&RECV{ps}){ret}", rs_ident(&m.emitted_name))
     }
@@ -510,7 +510,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if !receiver && sources == 1 && params.iter().all(|p| !matches!(p.ty.strip_quals(), Ty::Fn { .. }) || p.mode == PassMode::Moved) {
             return None;
         }
-        Some(("'a".to_string(), names))
+        Some(("'a_".to_string(), names))
     }
 
     // -------------------------------------------------------- interfaces --
@@ -548,16 +548,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         out.push_str("}\n");
         // [effect-handle] [rs-handle] The handle.
-        let inner = format!("__Inner_{name}");
+        let inner = format!("__Inner_{name}_");
         out.push_str(&format!(
             "\npub struct {name}{gs} {{\n    inner: {inner}{g},\n}}\n\n\
              pub enum {inner}{gs} {{\n    Shared(std::sync::Arc<dyn {stateless}{g}>),\n    Locked(std::sync::Arc<std::sync::Mutex<dyn {stateful}{g}>>),\n}}\n\n\
              impl{gs} Clone for {name}{g} {{\n    fn clone(&self) -> Self {{\n        Self {{ inner: match &self.inner {{\n            \
              {inner}::Shared(h) => {inner}::Shared(h.clone()),\n            {inner}::Locked(h) => {inner}::Locked(h.clone()),\n        }} }}\n    }}\n}}\n\n\
              impl{gs} {name}{g} {{\n    \
-             pub fn shared<__H: {stateless}{g} + 'static>(inner: __H) -> Self {{\n        Self {{ inner: {inner}::Shared(std::sync::Arc::new(inner)) }}\n    }}\n    \
+             pub fn shared<__H_: {stateless}{g} + 'static>(inner: __H_) -> Self {{\n        Self {{ inner: {inner}::Shared(std::sync::Arc::new(inner)) }}\n    }}\n    \
              pub fn share_shared(inner: std::sync::Arc<dyn {stateless}{g}>) -> Self {{\n        Self {{ inner: {inner}::Shared(inner) }}\n    }}\n    \
-             pub fn locked<__H: {stateful}{g} + 'static>(inner: __H) -> Self {{\n        Self {{ inner: {inner}::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }}\n    }}\n    \
+             pub fn locked<__H_: {stateful}{g} + 'static>(inner: __H_) -> Self {{\n        Self {{ inner: {inner}::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }}\n    }}\n    \
              pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn {stateful}{g}>>) -> Self {{\n        Self {{ inner: {inner}::Locked(inner) }}\n    }}\n"
         ));
         let forwarded: Vec<(&salvo_core::ir::Member, String, String)> = i
@@ -625,7 +625,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let host = host_mod_name(&module);
         let mut out = format!(
             "\n/// [platform-type] The host's `{name}`.\npub use crate::{host}::{name};\n\
-             const _: fn() = || {{ fn __contract<T: {}>() {{}} __contract::<{sample}>(); }};\n",
+             const _: fn() = || {{ fn __contract_<T: {}>() {{}} __contract_::<{sample}>(); }};\n",
             bounds.join(" + ")
         );
         // [platform-iterable] The host's loop, asserted at the sample.
@@ -640,15 +640,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 None => "()".to_string(),
             };
             out.push_str(&format!(
-                "const _: fn() = || {{ fn __each(x: &{sample}) -> impl Iterator<Item = {elem}> + '_ \
-                 {{ crate::{host}::each{sfx}(x).map(|e| e.clone()) }} let _ = __each; }};\n"
+                "const _: fn() = || {{ fn __each_(x: &{sample}) -> impl Iterator<Item = {elem}> + '_ \
+                 {{ crate::{host}::each{sfx}(x).map(|e| e.clone()) }} let _ = __each_; }};\n"
             ));
             if !t.type_params.is_empty() {
                 out.push_str(&format!(
-                    "const _: fn() = || {{ fn __each_ref(x: &{sample}) -> impl Iterator<Item = &{elem}> + '_ \
-                     {{ crate::{host}::each{sfx}(x) }} fn __each_mut(x: &mut {sample}) -> impl Iterator<Item = &mut {elem}> + '_ \
-                     {{ crate::{host}::each{sfx}_mut(x) }} fn __into_each(x: {sample}) -> impl Iterator<Item = {elem}> \
-                     {{ crate::{host}::into_each{sfx}(x) }} let _ = (__each_ref, __each_mut, __into_each); }};\n"
+                    "const _: fn() = || {{ fn __each_ref_(x: &{sample}) -> impl Iterator<Item = &{elem}> + '_ \
+                     {{ crate::{host}::each{sfx}(x) }} fn __each_mut_(x: &mut {sample}) -> impl Iterator<Item = &mut {elem}> + '_ \
+                     {{ crate::{host}::each{sfx}_mut(x) }} fn __into_each_(x: {sample}) -> impl Iterator<Item = {elem}> \
+                     {{ crate::{host}::into_each{sfx}(x) }} let _ = (__each_ref_, __each_mut_, __into_each_); }};\n"
                 ));
             }
         }
@@ -680,7 +680,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.s.union_sizes.insert(set.arity);
             let ret = if ret.is_empty() { self.ty(&set.union) } else { ret.to_string() };
             for name in &set.dropped {
-                out.push_str(&format!("    // no `{}`: two arms would share the name; build them as `Union{}::Uk(…)`\n", rs_ident(name), set.arity));
+                out.push_str(&format!("    // no `{}`: two arms would share the name; build them as `Union{}_::Uk(…)`\n", rs_ident(name), set.arity));
             }
             for f in &set.arms {
                 if seen.contains(&f.name) {
@@ -688,15 +688,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 seen.push(f.name.clone());
                 let param = self.ty(&f.param);
-                let mut build = format!("crate::unions::Union{}::U{}(value)", set.arity, f.arm + 1);
+                let mut build = format!("crate::unions::Union{}_::U{}(value)", set.arity, f.arm + 1);
                 if set.nullable {
                     build = format!("Some({build})");
                 }
                 let checks = match &f.check {
                     Some(check) => {
                         let what = format!("`{target}::{}`'s argument", rs_ident(&f.name));
-                        let body = self.boundary_check(check, "__c", &what, 3);
-                        format!("        {{\n            let __c = &value;\n{body}        }}\n")
+                        let body = self.boundary_check(check, "__c_", &what, 3);
+                        format!("        {{\n            let __c_ = &value;\n{body}        }}\n")
                     }
                     None => String::new(),
                 };
@@ -728,9 +728,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     (Some(plan), Some(payload)) => {
                         let ty = self.ty(&payload);
                         let what = format!("what the host sent on `{}.{}`", i.name, m.name);
-                        let body = self.boundary_check(&plan, "__c", &what, 4);
+                        let body = self.boundary_check(&plan, "__c_", &what, 4);
                         args.push(format!(
-                            "{pname}.checked(std::sync::Arc::new(|__any: &dyn std::any::Any| {{\n            if let Some(__c) = __any.downcast_ref::<{ty}>() {{\n{body}            }}\n        }}))"
+                            "{pname}.checked(std::sync::Arc::new(|__any_: &dyn std::any::Any| {{\n            if let Some(__c_) = __any_.downcast_ref::<{ty}>() {{\n{body}            }}\n        }}))"
                         ));
                     }
                     _ => args.push(pname),
@@ -740,8 +740,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             bodies.push(match m.result_check.clone().filter(|_| checking) {
                 Some(plan) => {
                     let what = format!("`{}.{}`'s result", i.name, m.name);
-                    let checks = self.boundary_check(&plan, "__c", &what, 3);
-                    format!("let __r = {call};\n        {{\n            let __c = &__r;\n{checks}        }}\n        __r")
+                    let checks = self.boundary_check(&plan, "__c_", &what, 3);
+                    format!("let __r_ = {call};\n        {{\n            let __c_ = &__r_;\n{checks}        }}\n        __r_")
                 }
                 None => call,
             });
@@ -838,9 +838,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         for (i, d) in h.deps.iter().enumerate() {
             let t = self.ty(d);
-            fields.push((format!("__dep{i}"), t.clone()));
-            ctor.push(format!("__dep{i}: {t}"));
-            inits.push(format!("__dep{i}"));
+            fields.push((format!("__dep{i}_"), t.clone()));
+            ctor.push(format!("__dep{i}_: {t}"));
+            inits.push(format!("__dep{i}_"));
         }
         // State initializers see the constructor parameters as locals.
         self.f = super::body::FnState::default();
@@ -871,7 +871,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             out.push_str(&format!("    {n}: {t},\n"));
         }
         for t in &phantom {
-            out.push_str(&format!("    __phantom_{t}: std::marker::PhantomData<{t}>,\n"));
+            out.push_str(&format!("    __phantom_{t}_: std::marker::PhantomData<{t}>,\n"));
         }
         out.push_str("}\n");
         // The constructor: the parameters bound first, so state initializers
@@ -889,7 +889,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         field_inits.extend(state_inits);
         field_inits.extend(actor_inits);
         for t in &phantom {
-            field_inits.push(format!("__phantom_{t}: std::marker::PhantomData"));
+            field_inits.push(format!("__phantom_{t}_: std::marker::PhantomData"));
         }
         let built = format!("Self {{\n            {}\n        }}", field_inits.join(",\n            "));
         // [handler-init] run once, right after construction.
@@ -899,7 +899,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if is_actor {
                 new_body.push_str(&format!("        {built}\n"));
             } else {
-                new_body.push_str(&format!("        let mut __s = {built};\n        __s.init();\n        __s\n"));
+                new_body.push_str(&format!("        let mut __s_ = {built};\n        __s_.init();\n        __s_\n"));
             }
             self.f = super::body::FnState::default();
             self.f.current_impl = Some(self.s.key_of(&h.id, &h.name));
@@ -908,7 +908,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.f.kinds.insert(p.local.0.clone(), super::body::Kind::SelfField);
             }
             for (i, _) in h.deps.iter().enumerate() {
-                self.f.kinds.insert(format!("__dep{i}"), super::body::Kind::SelfField);
+                self.f.kinds.insert(format!("__dep{i}_"), super::body::Kind::SelfField);
             }
             for s in &h.state {
                 self.f.kinds.insert(s.name.clone(), super::body::Kind::SelfField);
@@ -932,7 +932,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.f.kinds.insert(p.local.0.clone(), super::body::Kind::SelfField);
             }
             for (i, _) in h.deps.iter().enumerate() {
-                self.f.kinds.insert(format!("__dep{i}"), super::body::Kind::SelfField);
+                self.f.kinds.insert(format!("__dep{i}_"), super::body::Kind::SelfField);
             }
             for s in &h.state {
                 self.f.kinds.insert(s.name.clone(), super::body::Kind::SelfField);
@@ -1002,8 +1002,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// constructor parameters, wearing every face with the sync members.
     fn facade(&mut self, h: &ImplDecl) -> String {
         let hn = rs_ident(&h.name);
-        let fac = format!("__Fac_{hn}");
-        let mut out = format!("\n#[derive(Clone)]\npub struct {fac} {{\n    pub __addr: usize,\n");
+        let fac = format!("__Fac_{hn}_");
+        let mut out = format!("\n#[derive(Clone)]\npub struct {fac} {{\n    pub __addr_: usize,\n");
         for p in &h.ctor_params {
             let t = self.ty(&p.ty);
             out.push_str(&format!("    pub {}: {t},\n", rs_ident(&p.local.0)));
@@ -1080,7 +1080,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.f.kinds.insert(p.local.0.clone(), super::body::Kind::SelfField);
         }
         for (i, _) in h.deps.iter().enumerate() {
-            self.f.kinds.insert(format!("__dep{i}"), super::body::Kind::SelfField);
+            self.f.kinds.insert(format!("__dep{i}_"), super::body::Kind::SelfField);
         }
         for s in &h.state {
             self.f.kinds.insert(s.name.clone(), super::body::Kind::SelfField);
@@ -1159,7 +1159,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [rs-path] A handle into a container that is a type parameter is a
         // path type parameter of its own, walked through `Walk`.
         for (k, (c, e)) in Self::generic_path_pairs(f).into_iter().enumerate() {
-            let name = format!("__P{k}");
+            let name = format!("__P{k}_");
             let (ct, et) = (self.ty(&salvo_core::ir::build::refs::storage(&c)), self.ty(&e));
             tps.push(format!("{name}: crate::seq::Walk<{ct}, {et}> + Copy + PartialEq"));
             self.f.gen_paths.push((super::paths::path_key(&c, &e), name));
@@ -1169,7 +1169,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let anchor = if loc { self.s.lend_param(f) } else { None };
         let lt = if loc { None } else { self.ret_lifetime(&f.params, &f.ret, &f.borrows, recv.is_some()) };
         if lt.is_some() {
-            tps.insert(0, "'a".to_string());
+            tps.insert(0, "'a_".to_string());
         }
         let mut ps: Vec<String> = recv.map(|r| vec![r.to_string()]).unwrap_or_default();
         let is_main = f.name == "main" && recv.is_none() && f.id.kind() != salvo_core::DeclKind::QualifierFn;
@@ -1213,7 +1213,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let n = rs_ident(&p.local.0);
             if let Some(&k) = anchors.get(&i) {
                 // [rs-path] The handle is a path in its container parameter.
-                let c = format!("__c{i}");
+                let c = format!("__c{i}_");
                 let Some(pt) = self.handle_path_ty(&p.ty) else { continue };
                 let pt_text = self.path_rust(&pt);
                 ps.push(format!("{c}: {pt_text}"));
@@ -1245,7 +1245,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // [deduce-field] a view stored into another parameter shares its lifetime.
             if !loc {
                 if let Some(k) = f.holds.iter().position(|(a, b)| *a == i || *b == i) {
-                    let l = format!("'h{k}");
+                    let l = format!("'h{k}_");
                     if !tps.contains(&l) {
                         tps.insert(0, l.clone());
                     }
@@ -1384,7 +1384,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         Ty::Fn { params, .. } => params.len(),
                         _ => 0,
                     };
-                    let xs: Vec<String> = (0..arity).map(|k| format!("__x{k}")).collect();
+                    let xs: Vec<String> = (0..arity).map(|k| format!("__x{k}_")).collect();
                     let mut call: Vec<String> = fx.iter().map(|l| rs_ident(&l.0)).collect();
                     call.extend(xs.iter().cloned());
                     return format!("&mut |{}| {n}({})", xs.join(", "), call.join(", "));
@@ -1402,8 +1402,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         match f.result_check.clone().filter(|_| !self.s.abi) {
             Some(plan) => {
                 let what = format!("`platform fn {}`'s result", f.name);
-                let checks = self.boundary_check(&plan, "__c", &what, indent + 1);
-                format!("{rebind}{pad}let __r = {call};\n{pad}{{\n{pad}    let __c = &__r;\n{checks}{pad}}}\n{pad}__r\n")
+                let checks = self.boundary_check(&plan, "__c_", &what, indent + 1);
+                format!("{rebind}{pad}let __r_ = {call};\n{pad}{{\n{pad}    let __c_ = &__r_;\n{checks}{pad}}}\n{pad}__r_\n")
             }
             None => format!("{rebind}{pad}{call}\n"),
         }
@@ -1436,9 +1436,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let call = format!("crate::{}::{}({})", host_mod_name(&module), rs_ident(&f.name), args.join(", "));
         if f.ret.strip_quals().has_none_arm() {
-            format!("{pad}{call}.map(|__x| {anchor}.iter().position(|__e| std::ptr::eq(__e, __x)).expect(\"salvo: a borrow outside its container\"))\n")
+            format!("{pad}{call}.map(|__x_| {anchor}.iter().position(|__e_| std::ptr::eq(__e_, __x_)).expect(\"salvo: a borrow outside its container\"))\n")
         } else {
-            format!("{pad}{{ let __x = {call}; {anchor}.iter().position(|__e| std::ptr::eq(__e, __x)).expect(\"salvo: a borrow outside its container\") }}\n")
+            format!("{pad}{{ let __x_ = {call}; {anchor}.iter().position(|__e_| std::ptr::eq(__e_, __x_)).expect(\"salvo: a borrow outside its container\") }}\n")
         }
     }
 
@@ -1470,7 +1470,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     };
                     let prefix = self.s.prefix(m);
                     let q = salvo_core::typekey::plain(q);
-                    out.push_str(&format!("{pad}if !{prefix}{base}_qualifies({arg}) {{\n{pad}    panic!(\"salvo: {what_fmt} was {{:?}}, which is not `{q}` [platform-check]\", {v});\n{pad}}}\n"));
+                    out.push_str(&format!("{pad}if !{prefix}{base}_qualifies_({arg}) {{\n{pad}    panic!(\"salvo: {what_fmt} was {{:?}}, which is not `{q}` [platform-check]\", {v});\n{pad}}}\n"));
                 }
                 if let Some(inner) = inner {
                     out.push_str(&self.boundary_check(inner, v, what, indent));
@@ -1478,12 +1478,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 out
             }
             C::Elems(inner) => {
-                let e = format!("__e{d}");
+                let e = format!("__e{d}_");
                 let body = self.boundary_check(inner, &e, what, indent + 1);
                 format!("{pad}for {e} in {v}.iter() {{\n{body}{pad}}}\n")
             }
             C::Entries(k, val) => {
-                let (kn, vn) = (format!("__k{d}"), format!("__v{d}"));
+                let (kn, vn) = (format!("__k{d}_"), format!("__v{d}_"));
                 let mut body = String::new();
                 if let Some(k) = k {
                     body.push_str(&self.boundary_check(k, &kn, what, indent + 1));
@@ -1494,7 +1494,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 format!("{pad}for ({kn}, {vn}) in {v}.iter() {{\n{body}{pad}}}\n")
             }
             C::Nullable(inner) => {
-                let n = format!("__n{d}");
+                let n = format!("__n{d}_");
                 let body = self.boundary_check(inner, &n, what, indent + 1);
                 format!("{pad}if let Some({n}) = {v} {{\n{body}{pad}}}\n")
             }
@@ -1502,16 +1502,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.s.union_sizes.insert(*arity);
                 let mut out = String::new();
                 for (i, _, inner) in arms {
-                    let a = format!("__a{d}_{i}");
+                    let a = format!("__a{d}_{i}_");
                     let body = self.boundary_check(inner, &a, what, indent + 1);
-                    out.push_str(&format!("{pad}if let crate::unions::Union{arity}::U{}({a}) = {v} {{\n{body}{pad}}}\n", i + 1));
+                    out.push_str(&format!("{pad}if let crate::unions::Union{arity}_::U{}({a}) = {v} {{\n{body}{pad}}}\n", i + 1));
                 }
                 out
             }
             C::Struct { fields, .. } => {
                 let mut out = String::new();
                 for (field, inner) in fields {
-                    let f = format!("__f{d}_{field}");
+                    let f = format!("__f{d}_{field}_");
                     out.push_str(&format!("{pad}let {f} = &{v}.{};\n", rs_ident(field)));
                     out.push_str(&self.boundary_check(inner, &f, what, indent));
                 }
@@ -1520,7 +1520,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             C::Tuple { elems, .. } => {
                 let mut out = String::new();
                 for (i, inner) in elems {
-                    let t = format!("__t{d}_{i}");
+                    let t = format!("__t{d}_{i}_");
                     out.push_str(&format!("{pad}let {t} = &{v}.{i};\n"));
                     out.push_str(&self.boundary_check(inner, &t, what, indent));
                 }

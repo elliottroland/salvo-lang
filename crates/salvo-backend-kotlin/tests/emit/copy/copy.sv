@@ -51,7 +51,7 @@ fn main() [use] -> None {
 fn main() [use] -> None {
     use StdConsole
     let m = Mut Map(("a", Mut List(1)))
-    //~ emits: = m.copy { __c -> __c.toMutableList() }
+    //~ emits: = m.copy { __c_ -> __c_.toMutableList() }
     let n = copy(m)
     println("${size(n)}")
 }

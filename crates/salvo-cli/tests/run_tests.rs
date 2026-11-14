@@ -1238,7 +1238,7 @@ fn main() [use] {
 
 /// [fn-overload-return] Overloads that differ only in their return type:
 /// neither target overloads by return type, so each gets a name of its own
-/// from [fn-emit-name]'s sixth level (`read_as__Str_IntOpt`; Kotlin
+/// from [fn-emit-name]'s sixth level (`read_as__Str_IntOpt_`; Kotlin
 /// camel-cases the part before the `__`). No toolchain needed: what the
 /// program prints is run data (`tests/run/functions/overloads_and_fn_values.sv`).
 #[test]
@@ -1260,7 +1260,7 @@ fn return_type_overloads_are_named_by_their_return_types() {
         assert!(out.status.success(), "{backend} failed: {}", String::from_utf8_lossy(&out.stderr));
         let emitted = fs::read_to_string(dir.join(&target).join(format!("main.{ext}"))).unwrap();
         assert!(
-            emitted.contains("__Str_IntOpt(") && emitted.contains("__Str_BoolOpt("),
+            emitted.contains("__Str_IntOpt_(") && emitted.contains("__Str_BoolOpt_("),
             "{backend}: the two overloads are named by their return types:\n{emitted}"
         );
     }

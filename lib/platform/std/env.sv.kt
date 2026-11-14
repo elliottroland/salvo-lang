@@ -10,7 +10,7 @@ interface Env {
     fun env(name: String): String?
 }
 
-class __Mon_Env(
+class __Mon_Env_(
     private val inner: Env,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : Env {
@@ -25,10 +25,10 @@ interface EnvPlatform {
     fun env(name: String): String?
 }
 
-open class __Platform_Env(private val impl: EnvPlatform) : Env {
+open class __Platform_Env_(private val impl: EnvPlatform) : Env {
     override fun env(name: String): String? = impl.env(name)
 }
 
 
-class __Platform_HostEnv() : __Platform_Env(salvo.platform.std.env.HostEnv())
+class __Platform_HostEnv_() : __Platform_Env_(salvo.platform.std.env.HostEnv())
 

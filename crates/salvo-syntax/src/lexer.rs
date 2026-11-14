@@ -34,6 +34,14 @@ pub fn lex(source: &str) -> LexResult {
     Lexer::new(source).run()
 }
 
+/// [name-reserved] Lex source the compiler wrote (the test harness), where
+/// the names the compiler makes, ending in `_`, are what it calls.
+pub fn lex_generated(source: &str) -> LexResult {
+    let mut lexer = Lexer::new(source);
+    lexer.reserved_ok = true;
+    lexer.run()
+}
+
 struct Lexer<'s> {
     source: &'s str,
     chars: Vec<(usize, char)>,
@@ -43,6 +51,9 @@ struct Lexer<'s> {
     diagnostics: Vec<Diagnostic>,
     comments: Vec<Comment>,
     newline_pending: bool,
+    /// [name-reserved] Whether a name ending in `_` is accepted: only in
+    /// source the compiler wrote.
+    reserved_ok: bool,
 }
 
 impl<'s> Lexer<'s> {
@@ -55,6 +66,7 @@ impl<'s> Lexer<'s> {
             diagnostics: Vec::new(),
             comments: Vec::new(),
             newline_pending: false,
+            reserved_ok: false,
         }
     }
 
@@ -193,6 +205,12 @@ impl<'s> Lexer<'s> {
             } else {
                 break;
             }
+        }
+        // [name-reserved] A trailing `_` is the compiler's: refused here, at
+        // every place a name is written, and still lexed as the name so the
+        // parse goes on.
+        if !self.reserved_ok && crate::is_reserved_name(&text) {
+            self.error(messages::name_reserved_trailing_underscore(&text), Span::new(start, self.offset()));
         }
         let kind = TokenKind::keyword(&text).unwrap_or(TokenKind::Ident(text));
         self.push_here(kind, start);

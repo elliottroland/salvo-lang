@@ -19,8 +19,8 @@ struct OutFile { id: Int }
 // [rs-borrows] The **consuming** overloads take their parameter by
 // value (`=> !f`) while the keeping `describe` borrows — a member's
 // written clause is its whole contract.
-//~ emits: fn close__InFile(&mut self, f: crate::InFile) -> String;
-//~ emits: fn close__OutFile(&mut self, f: crate::OutFile) -> String;
+//~ emits: fn close__InFile_(&mut self, f: crate::InFile) -> String;
+//~ emits: fn close__OutFile_(&mut self, f: crate::OutFile) -> String;
 //~ emits: fn describe(&mut self, f: &crate::InFile) -> String;
 effect Vault {
     fn close(f: InFile) -> Str => !f
@@ -30,9 +30,9 @@ effect Vault {
 
 // The handler implements both under the trait's names, with the
 // trait's modes.
-//~ emits: impl crate::__Stateless_Vault for Files {
-//~ emits: fn close__InFile(&self, f: crate::InFile) -> String {
-//~ emits: fn close__OutFile(&self, f: crate::OutFile) -> String {
+//~ emits: impl crate::__Stateless_Vault_ for Files {
+//~ emits: fn close__InFile_(&self, f: crate::InFile) -> String {
+//~ emits: fn close__OutFile_(&self, f: crate::OutFile) -> String {
 handler Files for Vault {
     fn close(f: InFile) -> Str => !f {
         return "closed in ${f.id}"
@@ -51,9 +51,9 @@ fn main() [use] {
     println(describe(InFile { id: 3 }))
     // The call sites, the `OutFile` one written with the `@Vault` selector:
     // each names its own overload and passes the consumed argument owned.
-    //~ emits: .close__InFile(crate::InFile {
+    //~ emits: .close__InFile_(crate::InFile {
     println(close(InFile { id: 1 }))
-    //~ emits: .close__OutFile(crate::OutFile {
+    //~ emits: .close__OutFile_(crate::OutFile {
     println(close@Vault(OutFile { id: 2 }))
 }
 
@@ -126,8 +126,8 @@ linear struct OutTape canbe Mut { handle: Int }
 
 // The consuming overloads own their token; the mutating members
 // borrow it mutably.
-//~ emits: fn close__InTape(&mut self, s: crate::InTape) -> String;
-//~ emits: fn close__OutTape(&mut self, s: crate::OutTape) -> String;
+//~ emits: fn close__InTape_(&mut self, s: crate::InTape) -> String;
+//~ emits: fn close__OutTape_(&mut self, s: crate::OutTape) -> String;
 //~ emits: fn read_line(&mut self, s: &mut crate::InTape) -> String;
 effect Tape {
     fn open_read(path: Str) -> Mut InTape => path
@@ -156,7 +156,7 @@ handler MemTape for Tape {
     // A discharged token is dropped, so `discard` emits nothing that
     // could resurrect it: the value simply ends there. (The handler is
     // stateless, so its receiver is `&self` [rs-handle].)
-    //~ emits: fn close__InTape(&self, s: crate::InTape) -> String {
+    //~ emits: fn close__InTape_(&self, s: crate::InTape) -> String {
     fn close(s: InTape) -> Str => !s {
         return "closed in"
     }

@@ -924,6 +924,17 @@ messages! {
         "{what} names must not start with an uppercase letter"
     );
 
+    // [name-reserved]
+    /// An identifier written in source that ends in `_` (and is not `_`).
+    name_reserved_trailing_underscore = "name-reserved:trailing-underscore" (name: &str) => {
+        let trimmed = name.trim_end_matches('_');
+        let fix = if trimmed.is_empty() { "the placeholder `_`".to_string() } else { format!("`{trimmed}`") };
+        format!(
+            "`{name}` ends in `_`, which Salvo reserves for the names the compiler makes; \
+             drop the trailing `_` (write {fix}) or choose another name"
+        )
+    };
+
     // [net-noremote]
     /// `noremote` before a declaration that is not a type.
     net_noremote_not_before_type = "net-noremote:not-before-type" () =>

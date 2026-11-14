@@ -256,6 +256,15 @@ Casing is part of the language, not a convention:
   `string.kotlin.sv` is rejected. There are no per-backend companion files;
   both targets are served from the one source. (The one dot allowed is a test
   annex's `.test`, as in `heap.test.sv`; see [Testing](Testing.md).)
+* **A name may not end in `_`.** That ending is reserved for the names the
+  compiler makes (its temporaries, the parameters that carry effects, the
+  functions an overload set or a test becomes), so none of them can ever be a
+  name you wrote: `count_`, `Point_`, `log_` and `__` are errors wherever they
+  are written, declaring or using, and the error names the fix (drop the
+  `_`). The placeholder `_` itself, and a leading underscore (`_spare`,
+  `__raw`), are fine. A file name follows the rule too, since it is a module
+  path. Rust programmers will know the trailing `_` as the usual way around
+  a keyword (`type_`); in Salvo, write another name (`kind`, `ty`).
 
 This is what lets the compiler tell a type from a value at the start of a
 dotted name, which [namespaces](#namespaces-and-namespaced-names) rely on.

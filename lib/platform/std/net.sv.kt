@@ -11,7 +11,7 @@ data class NodeEndpoint(
     val port: Int,
 )
 
-object __Codec_NodeEndpoint : salvo.WireCodec<NodeEndpoint> {
+object __Codec_NodeEndpoint_ : salvo.WireCodec<NodeEndpoint> {
     override fun enc(v: NodeEndpoint, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.host, out)
         salvo.IntCodec.enc(v.port, out)
@@ -23,11 +23,11 @@ data class Unreachable(
     val to: NodeEndpoint,
 )
 
-object __Codec_Unreachable : salvo.WireCodec<Unreachable> {
+object __Codec_Unreachable_ : salvo.WireCodec<Unreachable> {
     override fun enc(v: Unreachable, out: salvo.WireOut) {
-        __Codec_NodeEndpoint.enc(v.to, out)
+        __Codec_NodeEndpoint_.enc(v.to, out)
     }
-    override fun dec(inp: salvo.WireIn): Unreachable = Unreachable(__Codec_NodeEndpoint.dec(inp))
+    override fun dec(inp: salvo.WireIn): Unreachable = Unreachable(__Codec_NodeEndpoint_.dec(inp))
 }
 
 data class WireFailed(
@@ -35,19 +35,19 @@ data class WireFailed(
     val reason: String,
 )
 
-object __Codec_WireFailed : salvo.WireCodec<WireFailed> {
+object __Codec_WireFailed_ : salvo.WireCodec<WireFailed> {
     override fun enc(v: WireFailed, out: salvo.WireOut) {
-        __Codec_NodeEndpoint.enc(v.to, out)
+        __Codec_NodeEndpoint_.enc(v.to, out)
         salvo.StrCodec.enc(v.reason, out)
     }
-    override fun dec(inp: salvo.WireIn): WireFailed = WireFailed(__Codec_NodeEndpoint.dec(inp), salvo.StrCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): WireFailed = WireFailed(__Codec_NodeEndpoint_.dec(inp), salvo.StrCodec.dec(inp))
 }
 
 
 // Factories for the host: one per arm of the union [platform-factory].
 object NetErrors {
-    fun unreachable(value: Unreachable): Union2<Unreachable, WireFailed> = salvo.Union2.U1(value)
-    fun wireFailed(value: WireFailed): Union2<Unreachable, WireFailed> = salvo.Union2.U2(value)
+    fun unreachable(value: Unreachable): Union2_<Unreachable, WireFailed> = salvo.Union2_.U1(value)
+    fun wireFailed(value: WireFailed): Union2_<Unreachable, WireFailed> = salvo.Union2_.U2(value)
 }
 
 interface Inbound {
@@ -58,15 +58,15 @@ interface Inbound {
     )
 }
 
-object __Codec_Inbound_ReceiveFrame : salvo.WireCodec<Inbound.ReceiveFrame> {
+object __Codec_Inbound_ReceiveFrame_ : salvo.WireCodec<Inbound.ReceiveFrame> {
     override fun enc(v: Inbound.ReceiveFrame, out: salvo.WireOut) {
-        __Codec_NodeEndpoint.enc(v.from, out)
+        __Codec_NodeEndpoint_.enc(v.from, out)
         salvo.BytesCodec.enc(v.frame, out)
     }
-    override fun dec(inp: salvo.WireIn): Inbound.ReceiveFrame = Inbound.ReceiveFrame(__Codec_NodeEndpoint.dec(inp), salvo.BytesCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): Inbound.ReceiveFrame = Inbound.ReceiveFrame(__Codec_NodeEndpoint_.dec(inp), salvo.BytesCodec.dec(inp))
 }
 
-class __Mon_Inbound(
+class __Mon_Inbound_(
     private val inner: Inbound,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : Inbound {
@@ -78,17 +78,17 @@ class __Mon_Inbound(
 }
 
 interface Transport {
-    fun listen(at: NodeEndpoint, sink: Int): Union2<Unit, Union2<Unreachable, WireFailed>>
+    fun listen(at: NodeEndpoint, sink: Int): Union2_<Unit, Union2_<Unreachable, WireFailed>>
     fun unlisten(at: NodeEndpoint)
-    fun deliver(to: NodeEndpoint, frame: salvo.platform.std.core.bytes.Bytes): Union2<Unit, Union2<Unreachable, WireFailed>>
+    fun deliver(to: NodeEndpoint, frame: salvo.platform.std.core.bytes.Bytes): Union2_<Unit, Union2_<Unreachable, WireFailed>>
     fun localEndpoint(): NodeEndpoint
 }
 
-class __Mon_Transport(
+class __Mon_Transport_(
     private val inner: Transport,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : Transport {
-    override fun listen(at: NodeEndpoint, sink: Int): Union2<Unit, Union2<Unreachable, WireFailed>> {
+    override fun listen(at: NodeEndpoint, sink: Int): Union2_<Unit, Union2_<Unreachable, WireFailed>> {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
         lock.lock()
         try { return inner.listen(at, sink) } finally { lock.unlock() }
@@ -98,7 +98,7 @@ class __Mon_Transport(
         lock.lock()
         try { inner.unlisten(at) } finally { lock.unlock() }
     }
-    override fun deliver(to: NodeEndpoint, frame: salvo.platform.std.core.bytes.Bytes): Union2<Unit, Union2<Unreachable, WireFailed>> {
+    override fun deliver(to: NodeEndpoint, frame: salvo.platform.std.core.bytes.Bytes): Union2_<Unit, Union2_<Unreachable, WireFailed>> {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
         lock.lock()
         try { return inner.deliver(to, frame) } finally { lock.unlock() }
@@ -111,52 +111,52 @@ class __Mon_Transport(
 }
 
 interface TransportPlatform {
-    fun listen(at: NodeEndpoint, sink: Int): Union2<Unit, Union2<Unreachable, WireFailed>>
+    fun listen(at: NodeEndpoint, sink: Int): Union2_<Unit, Union2_<Unreachable, WireFailed>>
     fun unlisten(at: NodeEndpoint)
-    fun deliver(to: NodeEndpoint, frame: salvo.platform.std.core.bytes.Bytes): Union2<Unit, Union2<Unreachable, WireFailed>>
+    fun deliver(to: NodeEndpoint, frame: salvo.platform.std.core.bytes.Bytes): Union2_<Unit, Union2_<Unreachable, WireFailed>>
     fun localEndpoint(): NodeEndpoint
 }
 
-open class __Platform_Transport(private val impl: TransportPlatform) : Transport {
-    override fun listen(at: NodeEndpoint, sink: Int): Union2<Unit, Union2<Unreachable, WireFailed>> = impl.listen(at, sink)
+open class __Platform_Transport_(private val impl: TransportPlatform) : Transport {
+    override fun listen(at: NodeEndpoint, sink: Int): Union2_<Unit, Union2_<Unreachable, WireFailed>> = impl.listen(at, sink)
     override fun unlisten(at: NodeEndpoint) = impl.unlisten(at)
-    override fun deliver(to: NodeEndpoint, frame: salvo.platform.std.core.bytes.Bytes): Union2<Unit, Union2<Unreachable, WireFailed>> = impl.deliver(to, frame)
+    override fun deliver(to: NodeEndpoint, frame: salvo.platform.std.core.bytes.Bytes): Union2_<Unit, Union2_<Unreachable, WireFailed>> = impl.deliver(to, frame)
     override fun localEndpoint(): NodeEndpoint = impl.localEndpoint()
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object Listen {
-    fun ok(value: Unit): Union2<Unit, Union2<Unreachable, WireFailed>> = salvo.Union2.U1(value)
-    fun err(value: Union2<Unreachable, WireFailed>): Union2<Unit, Union2<Unreachable, WireFailed>> = salvo.Union2.U2(value)
+    fun ok(value: Unit): Union2_<Unit, Union2_<Unreachable, WireFailed>> = salvo.Union2_.U1(value)
+    fun err(value: Union2_<Unreachable, WireFailed>): Union2_<Unit, Union2_<Unreachable, WireFailed>> = salvo.Union2_.U2(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object Deliver {
-    fun ok(value: Unit): Union2<Unit, Union2<Unreachable, WireFailed>> = salvo.Union2.U1(value)
-    fun err(value: Union2<Unreachable, WireFailed>): Union2<Unit, Union2<Unreachable, WireFailed>> = salvo.Union2.U2(value)
+    fun ok(value: Unit): Union2_<Unit, Union2_<Unreachable, WireFailed>> = salvo.Union2_.U1(value)
+    fun err(value: Union2_<Unreachable, WireFailed>): Union2_<Unit, Union2_<Unreachable, WireFailed>> = salvo.Union2_.U2(value)
 }
 
-fun bindOutboundPlatform(node: Long, out: Int, hook: (Int, salvo.platform.std.core.bytes.Bytes, salvo.platform.std.core.bytes.Bytes) -> Unit) = salvo.platform.std.net.bindOutbound(node, out, hook)
+fun bindOutboundPlatform_(node: Long, out: Int, hook: (Int, salvo.platform.std.core.bytes.Bytes, salvo.platform.std.core.bytes.Bytes) -> Unit) = salvo.platform.std.net.bindOutbound(node, out, hook)
 
 
-class __Platform_HostTcpTransport(bind: NodeEndpoint) : __Platform_Transport(salvo.platform.std.net.HostTcpTransport(bind))
+class __Platform_HostTcpTransport_(bind: NodeEndpoint) : __Platform_Transport_(salvo.platform.std.net.HostTcpTransport(bind))
 
 
-sealed class __Msg_Inbound {
-    class ReceiveFrame(val from: NodeEndpoint, val frame: salvo.platform.std.core.bytes.Bytes) : __Msg_Inbound()
+sealed class __Msg_Inbound_ {
+    class ReceiveFrame(val from: NodeEndpoint, val frame: salvo.platform.std.core.bytes.Bytes) : __Msg_Inbound_()
 }
 
-object __Codec___Msg_Inbound : salvo.WireCodec<__Msg_Inbound> {
-    override fun enc(v: __Msg_Inbound, out: salvo.WireOut) {
+object __Codec___Msg_Inbound__ : salvo.WireCodec<__Msg_Inbound_> {
+    override fun enc(v: __Msg_Inbound_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Inbound.ReceiveFrame -> { out.u8(0); __Codec_NodeEndpoint.enc(v.from, out); salvo.BytesCodec.enc(v.frame, out) }
+            is __Msg_Inbound_.ReceiveFrame -> { out.u8(0); __Codec_NodeEndpoint_.enc(v.from, out); salvo.BytesCodec.enc(v.frame, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Inbound = when (inp.u8()) {
-            0 -> __Msg_Inbound.ReceiveFrame(__Codec_NodeEndpoint.dec(inp), salvo.BytesCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Inbound_ = when (inp.u8()) {
+            0 -> __Msg_Inbound_.ReceiveFrame(__Codec_NodeEndpoint_.dec(inp), salvo.BytesCodec.dec(inp))
         else -> throw salvo.WireError()
     }
 }
 
-const val __PROTO_Inbound: String = "8e46ddb2a3e90b03"
+const val __PROTO_Inbound_: String = "8e46ddb2a3e90b03"
 

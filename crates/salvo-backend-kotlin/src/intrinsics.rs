@@ -65,7 +65,7 @@ pub fn fn_call(
         // code point [kt-ordered] — so the string case goes through the same
         // runtime helper the sorted collections use, and the rest compare
         // natively.
-        ("cmp", Some("Str")) => format!("salvo.__salvoCompare({}, {})", a(0), a(1)),
+        ("cmp", Some("Str")) => format!("salvo.__salvoCompare_({}, {})", a(0), a(1)),
         ("cmp", Some("Int" | "Long" | "Byte" | "Char" | "Bool")) => {
             format!("({}).compareTo({})", a(0), a(1))
         }
@@ -73,7 +73,7 @@ pub fn fn_call(
         // `compareTo`, whose total order puts `NaN` last. Each operand is
         // evaluated once, in order.
         ("cmp", Some(t @ ("Float" | "Double"))) => format!(
-            "({{ __a: {t}, __b: {t} -> if (__a < __b) -1 else if (__a > __b) 1 else 0 }})({}, {})",
+            "({{ __a_: {t}, __b_: {t} -> if (__a_ < __b_) -1 else if (__a_ > __b_) 1 else 0 }})({}, {})",
             a(0),
             a(1)
         ),
@@ -130,17 +130,17 @@ pub fn fn_call(
         ("pow", Some(k @ ("Int^Int" | "Long^Int"))) => {
             let (t, one) = if k.starts_with("Long") { ("Long", "1L") } else { ("Int", "1") };
             format!(
-                "({{ __b: {t}, __e: Int -> if (__e < 0) throw ArithmeticException(\"negative exponent in `**`: \" + __e); \
-                 var __x = __b; var __n = __e; var __r = {one}; while (__n > 0) {{ if ((__n and 1) == 1) __r *= __x; \
-                 __x *= __x; __n = __n shr 1 }}; __r }})({}, {})",
+                "({{ __b_: {t}, __e_: Int -> if (__e_ < 0) throw ArithmeticException(\"negative exponent in `**`: \" + __e_); \
+                 var __x_ = __b_; var __n_ = __e_; var __r_ = {one}; while (__n_ > 0) {{ if ((__n_ and 1) == 1) __r_ *= __x_; \
+                 __x_ *= __x_; __n_ = __n_ shr 1 }}; __r_ }})({}, {})",
                 a(0),
                 a(1)
             )
         }
         ("pow", Some("Double^Int")) => format!(
-            "({{ __b: Double, __e: Int -> var __x = __b; var __n = kotlin.math.abs(__e.toLong()); var __r = 1.0; \
-             while (__n > 0L) {{ if ((__n and 1L) == 1L) __r *= __x; __x *= __x; __n = __n shr 1 }}; \
-             if (__e < 0) 1.0 / __r else __r }})({}, {})",
+            "({{ __b_: Double, __e_: Int -> var __x_ = __b_; var __n_ = kotlin.math.abs(__e_.toLong()); var __r_ = 1.0; \
+             while (__n_ > 0L) {{ if ((__n_ and 1L) == 1L) __r_ *= __x_; __x_ *= __x_; __n_ = __n_ shr 1 }}; \
+             if (__e_ < 0) 1.0 / __r_ else __r_ }})({}, {})",
             a(0),
             a(1)
         ),
@@ -170,8 +170,8 @@ pub fn fn_call(
         // [actor-watch]. Dispatched on **arity**, since both overloads take an
         // `Int` first and the table's key is the receiver type.
         ("pool", Some("Int")) if args.len() == 2 => format!(
-            "salvo.SalvoSched.poolWithSink({}, {}, {{ __reason -> \
-             __Msg_Faults.Faulted(Fault(__reason)) }})",
+            "salvo.SalvoSched.poolWithSink({}, {}, {{ __reason_ -> \
+             __Msg_Faults_.Faulted(Fault(__reason_)) }})",
             a(0),
             a(1)
         ),
@@ -218,7 +218,7 @@ pub fn fn_call(
         // once, in order.
         ("array_by", Some("Int")) => {
             format!(
-                "run {{ val __e = {}; val __n = {}; val __f = {}; Array<{}>(__n) {{ __i -> __f(__e, __i) }} }}",
+                "run {{ val __e_ = {}; val __n_ = {}; val __f_ = {}; Array<{}>(__n_) {{ __i_ -> __f_(__e_, __i_) }} }}",
                 a(0),
                 a(1),
                 a(2),

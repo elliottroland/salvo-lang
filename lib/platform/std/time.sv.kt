@@ -6,5 +6,5 @@ package salvo.std.time
 
 import salvo.*
 
-fun epochNanosPlatform(): Long = salvo.platform.std.time.epochNanos()
+fun epochNanosPlatform_(): Long = salvo.platform.std.time.epochNanos()
 

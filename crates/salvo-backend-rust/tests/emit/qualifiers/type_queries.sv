@@ -5,7 +5,7 @@
 //--- type_queries_lower_to_nothing
 fn quiet(s: Str) [] -> Int => s {
     let i = size(s)
-    //~ emits: let mut i: i32 = crate::std_core_string::size_platform(s);
+    //~ emits: let mut i: i32 = crate::std_core_string::size_platform_(s);
     //~|     return i;
     type?(i)
     type!(i: Int)

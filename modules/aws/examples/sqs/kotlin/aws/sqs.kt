@@ -12,7 +12,7 @@ data class CreateQueueOutput(
     val queueUrl: String? = null,
 )
 
-object __Codec_CreateQueueOutput : salvo.WireCodec<CreateQueueOutput> {
+object __Codec_CreateQueueOutput_ : salvo.WireCodec<CreateQueueOutput> {
     override fun enc(v: CreateQueueOutput, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.queueUrl, out)
     }
@@ -24,7 +24,7 @@ data class GetQueueUrlInput(
     val queueOwnerAwsAccountId: String? = null,
 )
 
-object __Codec_GetQueueUrlInput : salvo.WireCodec<GetQueueUrlInput> {
+object __Codec_GetQueueUrlInput_ : salvo.WireCodec<GetQueueUrlInput> {
     override fun enc(v: GetQueueUrlInput, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.queueName, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.queueOwnerAwsAccountId, out)
@@ -36,7 +36,7 @@ data class GetQueueUrlOutput(
     val queueUrl: String? = null,
 )
 
-object __Codec_GetQueueUrlOutput : salvo.WireCodec<GetQueueUrlOutput> {
+object __Codec_GetQueueUrlOutput_ : salvo.WireCodec<GetQueueUrlOutput> {
     override fun enc(v: GetQueueUrlOutput, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.queueUrl, out)
     }
@@ -61,7 +61,7 @@ data class MessageAttributeValue(
     val dataType: String,
 )
 
-object __Codec_MessageAttributeValue : salvo.WireCodec<MessageAttributeValue> {
+object __Codec_MessageAttributeValue_ : salvo.WireCodec<MessageAttributeValue> {
     override fun enc(v: MessageAttributeValue, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.stringValue, out)
         salvo.OptCodec(salvo.BytesCodec).enc(v.binaryValue, out)
@@ -80,7 +80,7 @@ data class MessageSystemAttributeValue(
     val dataType: String,
 )
 
-object __Codec_MessageSystemAttributeValue : salvo.WireCodec<MessageSystemAttributeValue> {
+object __Codec_MessageSystemAttributeValue_ : salvo.WireCodec<MessageSystemAttributeValue> {
     override fun enc(v: MessageSystemAttributeValue, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.stringValue, out)
         salvo.OptCodec(salvo.BytesCodec).enc(v.binaryValue, out)
@@ -99,7 +99,7 @@ data class SendMessageOutput(
     val sequenceNumber: String? = null,
 )
 
-object __Codec_SendMessageOutput : salvo.WireCodec<SendMessageOutput> {
+object __Codec_SendMessageOutput_ : salvo.WireCodec<SendMessageOutput> {
     override fun enc(v: SendMessageOutput, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.md5OfMessageBody, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.md5OfMessageAttributes, out)
@@ -121,7 +121,7 @@ data class ReceiveMessageInput(
     val receiveRequestAttemptId: String? = null,
 )
 
-object __Codec_ReceiveMessageInput : salvo.WireCodec<ReceiveMessageInput> {
+object __Codec_ReceiveMessageInput_ : salvo.WireCodec<ReceiveMessageInput> {
     override fun enc(v: ReceiveMessageInput, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.queueUrl, out)
         salvo.OptCodec(salvo.ListCodec(salvo.StrCodec)).enc(v.attributeNames, out)
@@ -154,7 +154,7 @@ data class DeleteMessageInput(
     val receiptHandle: String,
 )
 
-object __Codec_DeleteMessageInput : salvo.WireCodec<DeleteMessageInput> {
+object __Codec_DeleteMessageInput_ : salvo.WireCodec<DeleteMessageInput> {
     override fun enc(v: DeleteMessageInput, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.queueUrl, out)
         salvo.StrCodec.enc(v.receiptHandle, out)
@@ -166,7 +166,7 @@ data class DeleteQueueInput(
     val queueUrl: String,
 )
 
-object __Codec_DeleteQueueInput : salvo.WireCodec<DeleteQueueInput> {
+object __Codec_DeleteQueueInput_ : salvo.WireCodec<DeleteQueueInput> {
     override fun enc(v: DeleteQueueInput, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.queueUrl, out)
     }
@@ -180,7 +180,7 @@ data class SqsError(
     val requestId: String? = null,
 )
 
-object __Codec_SqsError : salvo.WireCodec<SqsError> {
+object __Codec_SqsError_ : salvo.WireCodec<SqsError> {
     override fun enc(v: SqsError, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.code, out)
         salvo.StrCodec.enc(v.message, out)
@@ -193,8 +193,8 @@ object __Codec_SqsError : salvo.WireCodec<SqsError> {
 
 // Factories for the host: one per arm of the union [platform-factory].
 object SqsFailures {
-    fun sqsError(value: SqsError): Union2<SqsError, salvo.aws.AwsError> = salvo.Union2.U1(value)
-    fun awsError(value: salvo.aws.AwsError): Union2<SqsError, salvo.aws.AwsError> = salvo.Union2.U2(value)
+    fun sqsError(value: SqsError): Union2_<SqsError, salvo.aws.AwsError> = salvo.Union2_.U1(value)
+    fun awsError(value: salvo.aws.AwsError): Union2_<SqsError, salvo.aws.AwsError> = salvo.Union2_.U2(value)
 }
 
 interface Sqs {
@@ -206,7 +206,7 @@ interface Sqs {
     fun deleteQueue(input: DeleteQueueInput, reply: salvo.SalvoReply)
 }
 
-class __Mon_Sqs(
+class __Mon_Sqs_(
     private val inner: Sqs,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : Sqs {
@@ -246,7 +246,7 @@ interface SqsCalls {
     fun calls(): List<String>
 }
 
-class __Mon_SqsCalls(
+class __Mon_SqsCalls_(
     private val inner: SqsCalls,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : SqsCalls {
@@ -260,28 +260,28 @@ class __Mon_SqsCalls(
 class FakeSqs : Sqs, SqsCalls {
     var recorded: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
     override fun createQueue(input: CreateQueueInput, reply: salvo.SalvoReply) {
-        salvo.std.core.list.addPlatform(recorded, "create_queue")
-        salvo.SalvoSched.replyWire(reply, Union2.U1<CreateQueueOutput, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(CreateQueueOutput(queueUrl = null))), salvo.Union2Codec(__Codec_CreateQueueOutput, salvo.std.core.checked.__Codec_Checked(salvo.Union2Codec(__Codec_SqsError, salvo.aws.__Codec_AwsError))))
+        salvo.std.core.list.addPlatform_(recorded, "create_queue")
+        salvo.SalvoSched.replyWire(reply, Union2_.U1<CreateQueueOutput, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(CreateQueueOutput(queueUrl = null))), salvo.Union2Codec_(__Codec_CreateQueueOutput_, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec_(__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
     }
     override fun getQueueUrl(input: GetQueueUrlInput, reply: salvo.SalvoReply) {
-        salvo.std.core.list.addPlatform(recorded, "get_queue_url")
-        salvo.SalvoSched.replyWire(reply, Union2.U1<GetQueueUrlOutput, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(GetQueueUrlOutput(queueUrl = null))), salvo.Union2Codec(__Codec_GetQueueUrlOutput, salvo.std.core.checked.__Codec_Checked(salvo.Union2Codec(__Codec_SqsError, salvo.aws.__Codec_AwsError))))
+        salvo.std.core.list.addPlatform_(recorded, "get_queue_url")
+        salvo.SalvoSched.replyWire(reply, Union2_.U1<GetQueueUrlOutput, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(GetQueueUrlOutput(queueUrl = null))), salvo.Union2Codec_(__Codec_GetQueueUrlOutput_, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec_(__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
     }
     override fun sendMessage(input: SendMessageInput, reply: salvo.SalvoReply) {
-        salvo.std.core.list.addPlatform(recorded, "send_message")
-        salvo.SalvoSched.replyWire(reply, Union2.U1<SendMessageOutput, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(SendMessageOutput(md5OfMessageBody = null, md5OfMessageAttributes = null, md5OfMessageSystemAttributes = null, messageId = null, sequenceNumber = null))), salvo.Union2Codec(__Codec_SendMessageOutput, salvo.std.core.checked.__Codec_Checked(salvo.Union2Codec(__Codec_SqsError, salvo.aws.__Codec_AwsError))))
+        salvo.std.core.list.addPlatform_(recorded, "send_message")
+        salvo.SalvoSched.replyWire(reply, Union2_.U1<SendMessageOutput, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(SendMessageOutput(md5OfMessageBody = null, md5OfMessageAttributes = null, md5OfMessageSystemAttributes = null, messageId = null, sequenceNumber = null))), salvo.Union2Codec_(__Codec_SendMessageOutput_, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec_(__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
     }
     override fun receiveMessage(input: ReceiveMessageInput, reply: salvo.SalvoReply) {
-        salvo.std.core.list.addPlatform(recorded, "receive_message")
-        reply.send(Union2.U1<ReceiveMessageOutput, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(ReceiveMessageOutput(messages = null))))
+        salvo.std.core.list.addPlatform_(recorded, "receive_message")
+        reply.send(Union2_.U1<ReceiveMessageOutput, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(ReceiveMessageOutput(messages = null))))
     }
     override fun deleteMessage(input: DeleteMessageInput, reply: salvo.SalvoReply) {
-        salvo.std.core.list.addPlatform(recorded, "delete_message")
-        salvo.SalvoSched.replyWire(reply, Union2.U1<Unit, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(Unit)), salvo.Union2Codec(salvo.UnitCodec, salvo.std.core.checked.__Codec_Checked(salvo.Union2Codec(__Codec_SqsError, salvo.aws.__Codec_AwsError))))
+        salvo.std.core.list.addPlatform_(recorded, "delete_message")
+        salvo.SalvoSched.replyWire(reply, Union2_.U1<Unit, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(Unit)), salvo.Union2Codec_(salvo.UnitCodec, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec_(__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
     }
     override fun deleteQueue(input: DeleteQueueInput, reply: salvo.SalvoReply) {
-        salvo.std.core.list.addPlatform(recorded, "delete_queue")
-        salvo.SalvoSched.replyWire(reply, Union2.U1<Unit, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(Unit)), salvo.Union2Codec(salvo.UnitCodec, salvo.std.core.checked.__Codec_Checked(salvo.Union2Codec(__Codec_SqsError, salvo.aws.__Codec_AwsError))))
+        salvo.std.core.list.addPlatform_(recorded, "delete_queue")
+        salvo.SalvoSched.replyWire(reply, Union2_.U1<Unit, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(Unit)), salvo.Union2Codec_(salvo.UnitCodec, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec_(__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
     }
     override fun calls(): List<String> {
         return recorded.toMutableList()

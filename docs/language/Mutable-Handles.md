@@ -519,10 +519,10 @@ running the mint's body, and every use walks it again.
 
 ```text
 Salvo                                         Rust
-let boss = at(squad, i) ?: unreachable!()     let __h1: usize = at_platform(&squad, i).expect(…);
-boss.hp = boss.hp + 5                         squad[__h1].hp = squad[__h1].hp + 5;
+let boss = at(squad, i) ?: unreachable!()     let __h1__: usize = at_platform(&squad, i).expect(…);
+boss.hp = boss.hp + 5                         squad[__h1__].hp = squad[__h1__].hp + 5;
 let n = size(squad)                           let n = squad.len();          // legal: no live borrow
-boss.hp = boss.hp + n                         squad[__h1].hp = squad[__h1].hp + n;
+boss.hp = boss.hp + n                         squad[__h1__].hp = squad[__h1__].hp + n;
 ```
 
 A mint renders as its path function under its own name, and nothing else:
@@ -545,7 +545,7 @@ let s = at(a, 1) ?: unreachable!()                     // used as `a.b.c[__h1]`
 ```
 
 When there is one way from container to element, the path is just its
-positions: `squad[__h1]` above, `a.b.c[__h1]` here. When an accessor can
+positions: `squad[__h1__]` above, `a.b.c[__h1__]` here. When an accessor can
 answer from different fields, the path is a generated enum with one variant
 per way, and each use walks it with a `match`. A league whose `at` reaches
 a player either through a team in a map or on the bench:
@@ -576,10 +576,10 @@ if sub is NotSame(star) {
 }
 ```
 
-On Rust `at` answers `Option<__Path_League__Player>`, an enum of
+On Rust `at` answers `Option<__Path_League__Player_>`, an enum of
 `V0(usize, usize)` (a map slot and a roster index) and `V1(usize)` (a bench
 index), and `star.goals` reads
-`match __h1 { V0(s, i) => &league.teams[s].roster[i].goals, V1(i) => &league.bench[i].goals }`.
+`match __h1__ { V0(s, i) => &league.teams[s].roster[i].goals, V1(i) => &league.bench[i].goals }`.
 The program prints the same on both backends.
 
 ### What paths buy
@@ -598,19 +598,19 @@ could not survive:
   the far side of the boundary instead of crossing it.
 * **Handles that share a container** (`ref(c)` parameters) render as the
   container, borrowed once, plus a path per handle:
-  `pub fn strike(c: &mut Vec<Entity>, __c1: usize, __c2: usize)`, indexing
-  `c[__c1]` and `c[__c2]`. When the two coincide they index the same
+  `pub fn strike(c: &mut Vec<Entity>, __c1_: usize, __c2_: usize)`, indexing
+  `c[__c1_]` and `c[__c2_]`. When the two coincide they index the same
   storage, which is what Kotlin does natively. Rust cannot express this
   with references at all: `&mut` has no way to say "these may coincide"
   (E0499). At the call the paths are computed first, so the container's
-  `&mut` is the only borrow: `strike(&mut squad, __c1, __c2)`, or
+  `&mut` is the only borrow: `strike(&mut squad, __c1_, __c2_)`, or
   `shuffle(&mut lib.tracks, …)` for a field path.
 * **Proven-distinct handles** (`NotSame`) split where their paths diverge:
   `salvo_pair_mut` (a `split_at_mut`) at a list position, `Map::pair_mut`
   at a map slot, and plain disjoint borrows at different fields. For two
   handles into one list that is the pattern a Rust programmer writes by
   hand, and the one rustc's own E0499 suggests:
-  `if __h5 != __h6 { let (a, d) = salvo_pair_mut(&mut squad[..], __h5, __h6)…; duel(a, d) } else { panic!(…) }`.
+  `if __h5__ != __h6__ { let (a, d) = salvo_pair_mut(&mut squad[..], __h5__, __h6__)…; duel(a, d) } else { panic!(…) }`.
   The `NotSame` test itself compares the two materialized references by
   address.
 * **A handle across a disjoint mutation** walks its path again, which

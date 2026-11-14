@@ -3,15 +3,15 @@
 // by every build — do not edit; the build never reads this file.
 // salvo-abi 1 9e94894ad5dc164b
 
-pub type StreamError = crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>;
+pub type StreamError = crate::unions::Union2_<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>;
 
 /// Factories for the host: one per arm of the union [platform-factory].
 impl StreamError {
     pub fn invalid_utf8(value: crate::std_stream::InvalidUtf8) -> Self {
-        crate::unions::Union2::U1(value)
+        crate::unions::Union2_::U1(value)
     }
     pub fn stream_failed(value: crate::std_stream::StreamFailed) -> Self {
-        crate::unions::Union2::U2(value)
+        crate::unions::Union2_::U2(value)
     }
 }
 
@@ -20,13 +20,13 @@ pub struct InvalidUtf8 {
     pub source: String,
 }
 
-impl crate::wire::__Wire for InvalidUtf8 {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.source, out);
+impl crate::wire::__Wire_ for InvalidUtf8 {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.source, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            source: crate::wire::__Wire::__dec(r)?,
+            source: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -37,15 +37,15 @@ pub struct StreamFailed {
     pub message: String,
 }
 
-impl crate::wire::__Wire for StreamFailed {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.source, out);
-        crate::wire::__Wire::__enc(&self.message, out);
+impl crate::wire::__Wire_ for StreamFailed {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.source, out);
+        crate::wire::__Wire_::__enc_(&self.message, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            source: crate::wire::__Wire::__dec(r)?,
-            message: crate::wire::__Wire::__dec(r)?,
+            source: crate::wire::__Wire_::__dec_(r)?,
+            message: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }

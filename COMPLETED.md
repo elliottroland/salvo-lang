@@ -153,6 +153,105 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-14 — A name ending in `_` is the compiler's (user decision 2026-11-13, [name-reserved])
+
+**The defect** (ROADMAP §0bk item 2, found building `do` in fd8dc82a): a name
+the compiler made could be spelled like one the program wrote. A narrowing
+`v~2` was spelled `v_2` on both backends, so a program's own `v_2` read the
+narrowed `v` and a plain `while` printed 20 instead of 12; every fixed
+temporary (`__v`, `__a0`, `__first_1`), every effect parameter (`console`, named as
+a body's `let console` could be) and every derived name
+(`println__Str`, `Idx_holds`, `Union2`) was a name a program could write.
+
+**The decision** (the user's, 2026-11-13): every name the compiler makes
+ends in `_`, and a name ending in `_` written in source is an error, so the
+suffix is reserved for compiler-managed names. The agent's calls inside it:
+`_` alone stays the placeholder and a leading underscore stays legal; a name
+of underscores only (`__`) ends in `_` and is refused; a file name is a
+module path, so `util_.sv` is refused too (by `resolve`), except the test
+harness's own module, now `__salvo_test_main_`.
+
+- **The refusal.** `name-reserved:trailing-underscore` from the lexer
+  (`lexer::ident`), which still reads the name as written, so a program is
+  checked on and every such name is reported once; the message names the
+  fix (drop the `_`). Source the compiler writes is parsed with its names
+  allowed (`lex_generated`, `parse_generated_module`): the test harness,
+  which calls the test fns by their names. The two tests that parse an
+  expanded tree back (`print_tests`, the round trip) read it so too, the
+  round trip by skipping that one id (an `iter fn`'s `next(__p_: …)` is
+  written out as made).
+- **The spelling** (`salvo_backend::names`, opt-in, both emitters; its test
+  holds the shapes apart): a fixed name is `base_` (`__v_`, `__a0_`,
+  `__Codec_Point_`, `println__Str_`), its base ending in neither `_` nor `__`
+  and a number; a numbered IR local `base~n` is spelled `base__n_` (`v~2` is
+  `v__2_`, `__first~1` is `__first__1_`; the IR dump keeps `~`); an emitter
+  temporary is `__{word}{n}__` (Rust's `fresh`: `__arg3__`), ending in `__`.
+  The IR's `fresh` numbers a copy of a numbered or fixed local from the base
+  it was made from, so no name carries two numbers. `salvo_syntax::
+  generated_name` and `ir::Local::generated` are where core and syntax make
+  theirs; `is_generated_local` is what `kt_local` and `rs_local` ask.
+- **Every producer changed.** Syntax: `__pickN_`, `__safeN_`, `__navN_`,
+  `as_N_v_`, an `iter fn`'s `__p_`, a test's `__salvo_test_<module>_<n>_`.
+  Core: the IR builder's fixed locals and fields (`__a{i}_`, `__fx{i}_`,
+  `__leff{i}_`, `__dep{i}_`, `__handler_`, `__msg_`, `__msg_p{j}_`,
+  `__module_use{i}_`, the stub's `addr_`), its generated types and fns
+  (`__Msg_E_`, `__Stub_E_`, `__Cont_H_`, `__Priv_H_`, `__dispatch_H_E_`, a
+  generic handler's `H__Int_`), effect parameters (`console_`, a second of
+  one name `console_1_`: before, a written parameter named `console` made it
+  `console__1`), overloads [fn-emit-name] (`next__StrIter_`), platform
+  wrappers (`read_platform_`), a comptime call's hidden fn
+  (`__salvo_comptime_…_<n>_`), a test's body fn (`…_body_`), comptime's
+  `__Self_`/`__Group0_`. Kotlin: every literal temporary and helper
+  (`__v_`, `__c_`, `__r_`, `__x0_`, `__lock_x_`, `__l_salvo_`, `__copy_N_`,
+  `__Codec_X_`, `__Actor_H_`, `__Fac_H_`, `__Mon_E_`, `__Platform_H_`,
+  `__PROTO_E_`, a message codec `__Codec___Msg_E__`), the boundary checks'
+  `__e0_`/`__k0_`/`__a0_1_`, a qualifier's fn `Q_f_` and `Q_qualifies_`,
+  and the union wrappers `Union2_`/`Union2Codec_` (a program's `Union2` in
+  the same package beat the runtime's star import: kotlinc refused
+  `Union2<Int, String>`, checked). Rust: the same families, the lifetimes
+  `'a_`, `'s_`, `'h0_` (a parameter `a` was the lifetime `'a`), the `try`
+  labels `'try1_`, `__Path_A__B_`, `__Stateless_E_`, `__Inner_E_`, the
+  qualifier fns, `Union2_`. The runtimes (`__Wire_`, `__enc_`, `__dec_`,
+  `__Reader_`, `__wire_tuple_`, `__salvoCompare_`) and the hand-written
+  hosts that name them (`__Stub_Inbound_`, `Union2_` in `std/net`,
+  `std/fs/host`, the run data's platform files, `modules/aws`'s generator)
+  follow.
+- **Derived names that stay** (analysis in ROADMAP §0bp): Kotlin keyword
+  backquotes and Rust raw identifiers cannot meet a source name; Rust's
+  rename of `self`/`super`/`crate` is `__self_` (as `super_` it met an
+  effect `Super`'s parameter); camel case keeps a trailing `_`
+  ([name-camel] catches `foo_bar` beside `fooBar`); Rust's mounted module
+  names are deconflicted by appending `_`; `<Effect>Platform`, Kotlin's
+  `<File>Kt` and the `_`-joined module path in test and comptime names can
+  meet another source name and are the user's to decide.
+- **Sweep.** No Salvo source in the repository wrote a name ending in `_`
+  (std, examples, modules, bench, test data, docs fences, Salvo in Rust
+  strings: the scan and then the suite with the lexer refusing found none).
+  Regenerated: `lib/platform`, every example's `rust/` and `kotlin/` (the
+  union files are now `unions/Union2_.kt`), `modules/aws` (generator, glue,
+  examples, host project; `check.sh` green), every snapshot, the emit data
+  (`//~ emits`) of both backends and the CLI and dump tests' expected text.
+  The Kotlin `do`-loop capture check ([kt-do-while]) is now a guard only:
+  no shadowing keeps a program's names apart and the IR's no longer meet
+  them, so its test asserts the native loop.
+- **Tests**: check data `syntax/reserved_names.sv` (each declaration kind,
+  uses, an import path, `__`, the legal `_`, `_x`, `__x`), `name_tests`'
+  module path; run data `control/generated_names.sv` on both backends (the
+  20-vs-12 `while`, a `do` variant, locals spelled as the old generated
+  names `v_2`, `__first_1`, `__a0`, `__v`, `__pick1`, `__subject_1`,
+  `console`); `salvo-backend`'s `generated_shapes_are_disjoint`.
+- **Docs**: [name-reserved] new; [fn-emit-name] respelled; Kotlin's and
+  Rust's backend specs gain the rule's spelling; every emitted name in the
+  three specs, TOUR.md and `docs/language/` respelled; `Modules.md`'s naming
+  rules state the reservation.
+- **Checked**: `cargo build` warning-free; 774 tests under `cargo nextest
+  run --no-fail-fast`, all green: nextest's 103s (over the ~100s line;
+  `run_data` 57s), and 17m40 wall in all: the test build took 2s, so the
+  ~15 minutes before the first test were most likely nextest listing 74
+  freshly linked binaries (the Gatekeeper first-execution stall in the
+  gotchas, ~12s a binary; not measured). `modules/aws/check.sh` green
+  (examples, host project and glue on both backends).
+
 ### 2026-11-14 — A join of paths is the join of every path's type ([flow-join] [type-union-arm-identity] [loop-do])
 
 **The defect** (ROADMAP §0bk item 1, found building `do` in fd8dc82a): where
@@ -44825,6 +44924,24 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A name the compiler makes ends in `_`; check with `is_reserved_name`,
+  not `starts_with("__")`** ([name-reserved], 2026-11-14). An effect
+  parameter (`console_`) and a desugaring's `as_N_v_` do not start with `__`,
+  and a program may write `__raw`. The old `starts_with("__")` tests
+  (the IR checks' "this value", the LSP's hidden names) still hold for the
+  names they meant, so they were left.
+- **A generated name built from another needs its base without the `_`**
+  ([name-reserved]). Appending to a finished name doubles the underscore in
+  the middle (`__Platform_X_<T>`, `Q__S__qualifies`): build the whole base,
+  then add one `_` (`generated(&format!("{q}_{f}"))`). A Kotlin codec of a
+  message enum is the exception that proves it: `__Codec_` + `__Msg_E_` +
+  `_` is `__Codec___Msg_E__`, and the site spelling it by hand must agree.
+- **Text the compiler writes in Salvo is not source** ([name-reserved]): the
+  test harness, a printed expanded tree and the round trip's written-out
+  file name what the compiler made; parse them with
+  `parse_generated_module` (or skip the one id), never by relaxing the
+  lexer for everyone.
 
 - **A join that keeps one path's type is not a join** (2026-11-14,
   [flow-join]): a function that answers "the first state, minus what the

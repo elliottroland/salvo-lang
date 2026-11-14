@@ -7,34 +7,34 @@
 // qualifiers, `when` exhaustiveness, precise `is Err Str` checks, and flow
 // narrowing.
 // One file per arity [kt-union-wrappers].
-//~ emits(unions/Union2.kt): sealed interface Union2
-//~ emits(unions/Union3.kt): sealed interface Union3
-// [kt-union-wrappers] The arms nest in the interface: `Union2.U1`, as
-// Rust's `Union2::U1` (user decision 2026-10-01, ABI D5).
-//~ emits(unions/Union2.kt): sealed interface Union2<out T1, out T2> {
+//~ emits(unions/Union2_.kt): sealed interface Union2_
+//~ emits(unions/Union3_.kt): sealed interface Union3_
+// [kt-union-wrappers] The arms nest in the interface: `Union2_.U1`, as
+// Rust's `Union2_::U1` (user decision 2026-10-01, ABI D5).
+//~ emits(unions/Union2_.kt): sealed interface Union2_<out T1, out T2> {
 //~|     val value: Any?
-//~|     data class U1<out T1, out T2>(override val value: T1) : Union2<T1, T2>
+//~|     data class U1<out T1, out T2>(override val value: T1) : Union2_<T1, T2>
 //~|
-//~ !emits(unions/Union2.kt): U2_1
-//~ !emits(unions/Union3.kt): U2_1
-//~ !emits(unions/Union2Codec.kt): U2_1
-//~ !emits(unions/Union3Codec.kt): U2_1
+//~ !emits(unions/Union2_.kt): U2_1
+//~ !emits(unions/Union3_.kt): U2_1
+//~ !emits(unions/Union2Codec_.kt): U2_1
+//~ !emits(unions/Union3Codec_.kt): U2_1
 fn parse_age(input: Int) -> Ok Int | Err Str {
     if input >= 0 {
         // Wrap at return boundaries, positional arm identity (the
         // constructor call is wrapped into the union arm).
-        //~ emits: return Union2.U1<Int, String>(salvo.std.core.result.ok(input))
+        //~ emits: return Union2_.U1<Int, String>(salvo.std.core.result.ok(input))
         return ok(input)
     }
-    //~ emits: return Union2.U2<Int, String>(salvo.std.core.result.err("negative age"))
+    //~ emits: return Union2_.U2<Int, String>(salvo.std.core.result.err("negative age"))
     return err("negative age")
 }
 
 fn describe(result: Ok Int | Err Str) -> Str {
     // `when` lowers to a `when` over the arm tests, each arm reading the
     // payload through its narrowing binding [ir-narrow].
-    //~ emits: (result is Union2.U1<*, *>) ->
-    //~ emits: ((result as Union2.U1<*, *>).value as Int)
+    //~ emits: (result is Union2_.U1<*, *>) ->
+    //~ emits: ((result as Union2_.U1<*, *>).value as Int)
     // [when-exhaustive] An exhaustive `when` with no written `else` carries
     // an explicit unreachable fallthrough from the IR, so the emitter prints
     // it rather than synthesizing one: `else -> { throw AssertionError(...) }`
@@ -61,11 +61,11 @@ fn main() [use] -> None {
     println(describe(bad))
 
     // Qualifier-tagged wrap picks the right arm of the 3-union.
-    //~ emits: Union3.U1<String, String, Boolean>(salvo.std.core.result.ok("yes"))
+    //~ emits: Union3_.U1<String, String, Boolean>(salvo.std.core.result.ok("yes"))
     let precise: Ok Str | Err Str | Err Bool = ok("yes")
     // Precise `is Err Str` tests a single arm; `is Ok` another.
-    //~ emits: precise is Union3.U2<*, *, *>
-    //~ emits: precise is Union3.U1<*, *, *>
+    //~ emits: precise is Union3_.U2<*, *, *>
+    //~ emits: precise is Union3_.U1<*, *, *>
     if precise is Err Str {
         println("err str: ${precise}")
     } elif precise is Ok {
@@ -103,9 +103,9 @@ export fn describe(v: Ok Str | Err Str) -> Str {
 export fn main() [use] -> None {
     use StdConsole
     // Positional arm identity: Ok -> first arm, Err -> second arm.
-    //~ emits: describe(Union2.U1<String, String>(salvo.std.core.result.ok("x")))
+    //~ emits: describe(Union2_.U1<String, String>(salvo.std.core.result.ok("x")))
     println(describe(ok("x")))
-    //~ emits: describe(Union2.U2<String, String>(salvo.std.core.result.err("y")))
+    //~ emits: describe(Union2_.U2<String, String>(salvo.std.core.result.err("y")))
     println(describe(err("y")))
 }
 
@@ -140,22 +140,22 @@ fn main() [use] -> None {
     // [col-no-literal] A variadic constructor does not yet coerce
     // differently-armed arguments into an explicit union `T`, so the second
     // arm is coerced at its own binding.
-    //~ emits: Union2.U2<Int, String>(salvo.main.tagErr("a"))
+    //~ emits: Union2_.U2<Int, String>(salvo.main.tagErr("a"))
     let second: Result = tag_err("a")
     // [col-no-literal] `List<Result>(…)` is a call to the constructor, with the
     // coercion wrapper on the argument; the second arm is wrapped at its
     // own binding.
-    //~ emits: salvo.std.core.list.List__T_TArray(Union2.U1<Int, String>(salvo.main.tagOk(1)), arrayOf<Union2<Int, String>>(second))
+    //~ emits: salvo.std.core.list.List__T_TArray_(Union2_.U1<Int, String>(salvo.main.tagOk(1)), arrayOf<Union2_<Int, String>>(second))
     let arr: List<Result> = List<Result>(tag_ok(1), second)
     for x in arr {
         println(describe(copy(x)))
     }
-    //~ emits: kotlin.Pair("t", Union2.U1<Int, String>(salvo.main.tagOk(2)))
+    //~ emits: kotlin.Pair("t", Union2_.U1<Int, String>(salvo.main.tagOk(2)))
     let tup: (Str, Result) = ("t", tag_ok(2))
     let (label, r) = tup
     println(describe(r))
     let make: (flag: Bool) -> Result = (flag: Bool) -> {
-        //~ emits: Union2.U1<Int, String>(salvo.main.tagOk(3))
+        //~ emits: Union2_.U1<Int, String>(salvo.main.tagOk(3))
         return if flag { tag_ok(3) } else { tag_err("b") }
     }
     println(describe(make(true)))

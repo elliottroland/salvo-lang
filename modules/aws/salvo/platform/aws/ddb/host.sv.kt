@@ -7,5 +7,5 @@ package salvo.aws.ddb.host
 import salvo.*
 
 
-class __Platform_HostDdb(config: salvo.aws.AwsConfig) : salvo.aws.ddb.__Platform_Ddb(salvo.platform.aws.ddb.host.HostDdb(config))
+class __Platform_HostDdb_(config: salvo.aws.AwsConfig) : salvo.aws.ddb.__Platform_Ddb_(salvo.platform.aws.ddb.host.HostDdb(config))
 

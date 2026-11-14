@@ -23,10 +23,9 @@
 
 use salvo_core::TestCase;
 
-/// The module the harness is synthesized into. Underscore-leading, so no
-/// user module path can collide with it ([name-casing] reserves nothing here,
-/// but a Salvo file is never named this).
-pub const HARNESS_MODULE: &str = "__salvo_test_main";
+/// The module the harness is synthesized into: a name the compiler makes,
+/// ending in `_`, so no file of a program is it [name-reserved].
+pub const HARNESS_MODULE: &str = salvo_core::resolve::HARNESS_MODULE;
 
 /// The line the harness prints before running a test, followed by its id.
 pub const BEGIN: &str = "##salvo-test begin ";

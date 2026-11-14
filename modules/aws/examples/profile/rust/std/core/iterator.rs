@@ -3,10 +3,10 @@
 pub struct Finished {
 }
 
-impl crate::wire::__Wire for Finished {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl crate::wire::__Wire_ for Finished {
+    fn __enc_(&self, out: &mut Vec<u8>) {
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
         })
     }

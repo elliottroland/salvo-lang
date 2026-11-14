@@ -6,7 +6,7 @@ interface Process {
     fun exit(code: Int): Nothing
 }
 
-class __Mon_Process(
+class __Mon_Process_(
     private val inner: Process,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : Process {
@@ -21,10 +21,10 @@ interface ProcessPlatform {
     fun exit(code: Int): Nothing
 }
 
-open class __Platform_Process(private val impl: ProcessPlatform) : Process {
+open class __Platform_Process_(private val impl: ProcessPlatform) : Process {
     override fun exit(code: Int): Nothing = impl.exit(code)
 }
 
 
-class __Platform_HostProcess() : __Platform_Process(salvo.platform.std.process.HostProcess())
+class __Platform_HostProcess_() : __Platform_Process_(salvo.platform.std.process.HostProcess())
 

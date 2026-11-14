@@ -45,7 +45,7 @@ fn label(t: Str) -> Str {
 }
 
 // Mangling flattens the dot into a single identifier.
-//~ emits: fun label__EnvironmentTagStr(
+//~ emits: fun label__EnvironmentTagStr_(
 fn label(t: Environment.Tag Str) -> Str {
     return "tagged ${t}"
 }

@@ -7,19 +7,19 @@ package salvo.std.core.basic
 
 import salvo.*
 
-fun<A, B> toStr__TupleAB(value: kotlin.Pair<A, B>, toStr: (A) -> String, toStr__1: (B) -> String): String {
+fun<A, B> toStr__TupleAB_(value: kotlin.Pair<A, B>, toStr: (A) -> String, toStr__1: (B) -> String): String {
     return "(${toStr(value.first)}, ${toStr__1(value.second)})"
 }
 
-fun<A, B, C> toStr__TupleABC(value: kotlin.Triple<A, B, C>, toStr: (A) -> String, toStr__1: (B) -> String, toStr__2: (C) -> String): String {
+fun<A, B, C> toStr__TupleABC_(value: kotlin.Triple<A, B, C>, toStr: (A) -> String, toStr__1: (B) -> String, toStr__2: (C) -> String): String {
     return "(${toStr(value.first)}, ${toStr__1(value.second)}, ${toStr__2(value.third)})"
 }
 
-fun<A, B> eq__TupleAB_TupleAB(a: kotlin.Pair<A, B>, b: kotlin.Pair<A, B>, eq: (A, A) -> Boolean, eq__1: (B, B) -> Boolean): Boolean {
+fun<A, B> eq__TupleAB_TupleAB_(a: kotlin.Pair<A, B>, b: kotlin.Pair<A, B>, eq: (A, A) -> Boolean, eq__1: (B, B) -> Boolean): Boolean {
     return (eq(a.first, b.first) && eq__1(a.second, b.second))
 }
 
-fun<A, B> cmp__TupleAB_TupleAB(a: kotlin.Pair<A, B>, b: kotlin.Pair<A, B>, cmp: (A, A) -> Int, cmp__1: (B, B) -> Int): Int {
+fun<A, B> cmp__TupleAB_TupleAB_(a: kotlin.Pair<A, B>, b: kotlin.Pair<A, B>, cmp: (A, A) -> Int, cmp__1: (B, B) -> Int): Int {
     val c: Int = cmp(a.first, b.first)
     if ((c != 0)) {
         return c
@@ -27,11 +27,11 @@ fun<A, B> cmp__TupleAB_TupleAB(a: kotlin.Pair<A, B>, b: kotlin.Pair<A, B>, cmp: 
     return cmp__1(a.second, b.second)
 }
 
-fun<A, B, C> eq__TupleABC_TupleABC(a: kotlin.Triple<A, B, C>, b: kotlin.Triple<A, B, C>, eq: (A, A) -> Boolean, eq__1: (B, B) -> Boolean, eq__2: (C, C) -> Boolean): Boolean {
+fun<A, B, C> eq__TupleABC_TupleABC_(a: kotlin.Triple<A, B, C>, b: kotlin.Triple<A, B, C>, eq: (A, A) -> Boolean, eq__1: (B, B) -> Boolean, eq__2: (C, C) -> Boolean): Boolean {
     return ((eq(a.first, b.first) && eq__1(a.second, b.second)) && eq__2(a.third, b.third))
 }
 
-fun<A, B, C> cmp__TupleABC_TupleABC(a: kotlin.Triple<A, B, C>, b: kotlin.Triple<A, B, C>, cmp: (A, A) -> Int, cmp__1: (B, B) -> Int, cmp__2: (C, C) -> Int): Int {
+fun<A, B, C> cmp__TupleABC_TupleABC_(a: kotlin.Triple<A, B, C>, b: kotlin.Triple<A, B, C>, cmp: (A, A) -> Int, cmp__1: (B, B) -> Int, cmp__2: (C, C) -> Int): Int {
     val c: Int = cmp(a.first, b.first)
     if ((c != 0)) {
         return c
@@ -53,11 +53,11 @@ data class Checked<T>(
     val value: T,
 )
 
-class __Codec_Checked<T>(private val __c_T: salvo.WireCodec<T>) : salvo.WireCodec<Checked<T>> {
+class __Codec_Checked_<T>(private val __c_T_: salvo.WireCodec<T>) : salvo.WireCodec<Checked<T>> {
     override fun enc(v: Checked<T>, out: salvo.WireOut) {
-        __c_T.enc(v.value, out)
+        __c_T_.enc(v.value, out)
     }
-    override fun dec(inp: salvo.WireIn): Checked<T> = Checked(__c_T.dec(inp))
+    override fun dec(inp: salvo.WireIn): Checked<T> = Checked(__c_T_.dec(inp))
 }
 
 fun<T> checked(value: T): Checked<T> {
@@ -81,7 +81,7 @@ package salvo.std.core.compare
 
 import salvo.*
 
-fun<T> hash__List(value: List<T>, hash: (T) -> Long): Long {
+fun<T> hash__List_(value: List<T>, hash: (T) -> Long): Long {
     var h: Long = 7L
     for (x in salvo.platform.std.core.list.each(value)) {
         h = salvo.std.core.compare.mixHash(h, hash(x))
@@ -89,11 +89,11 @@ fun<T> hash__List(value: List<T>, hash: (T) -> Long): Long {
     return h
 }
 
-fun<A, B> hash__TupleAB(value: kotlin.Pair<A, B>, hash: (A) -> Long, hash__1: (B) -> Long): Long {
+fun<A, B> hash__TupleAB_(value: kotlin.Pair<A, B>, hash: (A) -> Long, hash__1: (B) -> Long): Long {
     return salvo.std.core.compare.mixHash(salvo.std.core.compare.mixHash(7L, hash(value.first)), hash__1(value.second))
 }
 
-fun<A, B, C> hash__TupleABC(value: kotlin.Triple<A, B, C>, hash: (A) -> Long, hash__1: (B) -> Long, hash__2: (C) -> Long): Long {
+fun<A, B, C> hash__TupleABC_(value: kotlin.Triple<A, B, C>, hash: (A) -> Long, hash__1: (B) -> Long, hash__2: (C) -> Long): Long {
     return salvo.std.core.compare.mixHash(salvo.std.core.compare.mixHash(salvo.std.core.compare.mixHash(7L, hash(value.first)), hash__1(value.second)), hash__2(value.third))
 }
 
@@ -113,7 +113,7 @@ interface Console {
     fun readln(): String?
 }
 
-class __Mon_Console(
+class __Mon_Console_(
     private val inner: Console,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : Console {
@@ -140,22 +140,22 @@ interface ConsolePlatform {
     fun readln(): String?
 }
 
-open class __Platform_Console(private val impl: ConsolePlatform) : Console {
+open class __Platform_Console_(private val impl: ConsolePlatform) : Console {
     override fun print(message: String) = impl.print(message)
     override fun printerr(message: String) = impl.printerr(message)
     override fun readln(): String? = impl.readln()
 }
 
 
-class __Platform_StdConsole() : __Platform_Console(salvo.platform.std.core.console.StdConsole())
+class __Platform_StdConsole_() : __Platform_Console_(salvo.platform.std.core.console.StdConsole())
 
-fun println__Str(console: Console, message: String) {
-    console.print(message)
-    console.print("\n")
+fun println__Str_(console_: Console, message: String) {
+    console_.print(message)
+    console_.print("\n")
 }
 
-fun<T> println__T(console: Console, value: T, toStr: (T) -> String) {
-    salvo.std.core.console.println__Str(console, toStr(value))
+fun<T> println__T_(console_: Console, value: T, toStr: (T) -> String) {
+    salvo.std.core.console.println__Str_(console_, toStr(value))
 }
 
 
@@ -164,7 +164,7 @@ package salvo.std.core.index
 
 import salvo.*
 
-fun<C> Idx_qualifies(index: Int, c: C, size: (C) -> Int): Boolean {
+fun<C> Idx_qualifies_(index: Int, c: C, size: (C) -> Int): Boolean {
     return ((index >= 0) && (index < size(c)))
 }
 
@@ -178,17 +178,17 @@ data class IndicesIter<T>(
     var step: Int,
 )
 
-fun<T> next(p: IndicesIter<T>): Union2<Int, salvo.std.core.iterator.Finished> {
-    if (((p.at < 0) || (p.at >= salvo.std.core.list.sizePlatform(p.list)))) {
-        return Union2.U2<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+fun<T> next(p: IndicesIter<T>): Union2_<Int, salvo.std.core.iterator.Finished> {
+    if (((p.at < 0) || (p.at >= salvo.std.core.list.sizePlatform_(p.list)))) {
+        return Union2_.U2<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     val index: Int = p.at
     p.at = (p.at + p.step)
-    return Union2.U1<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(index))
+    return Union2_.U1<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(index))
 }
 
 fun<T> revIndices(list: List<T>): IndicesIter<T> {
-    return IndicesIter<T>(list = list, at = (salvo.std.core.list.sizePlatform(list) - 1), step = (-1))
+    return IndicesIter<T>(list = list, at = (salvo.std.core.list.sizePlatform_(list) - 1), step = (-1))
 }
 
 
@@ -199,7 +199,7 @@ import salvo.*
 
 class Finished
 
-object __Codec_Finished : salvo.WireCodec<Finished> {
+object __Codec_Finished_ : salvo.WireCodec<Finished> {
     override fun enc(v: Finished, out: salvo.WireOut) {
     }
     override fun dec(inp: salvo.WireIn): Finished = Finished()
@@ -223,95 +223,95 @@ fun<T> List(): List<T> {
     return mutableListOf<T>()
 }
 
-fun<T> List__T_TArray(first: T, rest: Array<T>): List<T> {
+fun<T> List__T_TArray_(first: T, rest: Array<T>): List<T> {
     return salvo.std.core.list.Mut_List(first, rest)
 }
 
 fun<T> Mut_List(first: T, rest: Array<T>): salvo.platform.std.core.list.MutList<T> {
     val list: salvo.platform.std.core.list.MutList<T> = mutableListOf<T>()
-    salvo.std.core.list.addPlatform(list, first)
-    salvo.std.core.list.appendPlatform(list, rest)
+    salvo.std.core.list.addPlatform_(list, first)
+    salvo.std.core.list.appendPlatform_(list, rest)
     return list
 }
 
-fun<T> appendPlatform(list: salvo.platform.std.core.list.MutList<T>, items: Array<T>) = salvo.platform.std.core.list.append(list, items)
+fun<T> appendPlatform_(list: salvo.platform.std.core.list.MutList<T>, items: Array<T>) = salvo.platform.std.core.list.append(list, items)
 
-fun<T, E> listBy(e: E, size: Int, init: (E, Int) -> T): List<T> {
-    return salvo.std.core.list.mutListBy(e, size, init)
+fun<T, E> listBy(e_: E, size: Int, init: (E, Int) -> T): List<T> {
+    return salvo.std.core.list.mutListBy(e_, size, init)
 }
 
-fun<T, E> mutListBy(e: E, size: Int, init: (E, Int) -> T): salvo.platform.std.core.list.MutList<T> {
+fun<T, E> mutListBy(e_: E, size: Int, init: (E, Int) -> T): salvo.platform.std.core.list.MutList<T> {
     val out: salvo.platform.std.core.list.MutList<T> = mutableListOf<T>()
     var i: Int = 0
     while (true) {
         if (!((i < size))) {
             break
         }
-        salvo.std.core.list.addPlatform(out, init(e, i))
+        salvo.std.core.list.addPlatform_(out, init(e_, i))
         i = (i + 1)
     }
     return out
 }
 
-fun<T> getPlatform(list: List<T>, index: Int): T? = salvo.platform.std.core.list.get(list, index)
+fun<T> getPlatform_(list: List<T>, index: Int): T? = salvo.platform.std.core.list.get(list, index)
 
 fun<T> get(list: List<T>, index: Int): T {
-    return salvo.std.core.list.getAtPlatform(list, (index + 0))
+    return salvo.std.core.list.getAtPlatform_(list, (index + 0))
 }
 
-fun<T> getAtPlatform(list: List<T>, index: Int): T = salvo.platform.std.core.list.getAt(list, index)
+fun<T> getAtPlatform_(list: List<T>, index: Int): T = salvo.platform.std.core.list.getAt(list, index)
 
-fun<T> swap__MutList_IdxInt_IdxInt(list: salvo.platform.std.core.list.MutList<T>, i: Int, j: Int) {
-    salvo.std.core.checked.ignore(salvo.std.core.list.swap__MutList_Int_Int(list, (i + 0), (j + 0)))
+fun<T> swap__MutList_IdxInt_IdxInt_(list: salvo.platform.std.core.list.MutList<T>, i: Int, j: Int) {
+    salvo.std.core.checked.ignore(salvo.std.core.list.swap__MutList_Int_Int_(list, (i + 0), (j + 0)))
     null
     return
 }
 
-fun<T> replacePlatform(list: salvo.platform.std.core.list.MutList<T>, index: Int, value: T): T = salvo.platform.std.core.list.replace(list, index, value)
+fun<T> replacePlatform_(list: salvo.platform.std.core.list.MutList<T>, index: Int, value: T): T = salvo.platform.std.core.list.replace(list, index, value)
 
-fun<T> atPlatform(list: List<T>, index: Int): T? = salvo.platform.std.core.list.at(list, index)
+fun<T> atPlatform_(list: List<T>, index: Int): T? = salvo.platform.std.core.list.at(list, index)
 
 fun<T> at(list: List<T>, index: Int): T {
-    return salvo.std.core.list.atProvenPlatform(list, (index + 0))
+    return salvo.std.core.list.atProvenPlatform_(list, (index + 0))
 }
 
-fun<T> atProvenPlatform(list: List<T>, index: Int): T = salvo.platform.std.core.list.atProven(list, index)
+fun<T> atProvenPlatform_(list: List<T>, index: Int): T = salvo.platform.std.core.list.atProven(list, index)
 
-fun<T, E> update(e: E, list: List<T>, index: Int, f: (E, T) -> Unit) {
-    f(e, salvo.std.core.list.at(list, index))
+fun<T, E> update(e_: E, list: List<T>, index: Int, f: (E, T) -> Unit) {
+    f(e_, salvo.std.core.list.at(list, index))
     null
     return
 }
 
-fun<T> addPlatform(list: salvo.platform.std.core.list.MutList<T>, elem: T) = salvo.platform.std.core.list.add(list, elem)
+fun<T> addPlatform_(list: salvo.platform.std.core.list.MutList<T>, elem: T) = salvo.platform.std.core.list.add(list, elem)
 
-fun<T> removeFirstPlatform(list: salvo.platform.std.core.list.MutList<T>): T? = salvo.platform.std.core.list.removeFirst(list)
+fun<T> removeFirstPlatform_(list: salvo.platform.std.core.list.MutList<T>): T? = salvo.platform.std.core.list.removeFirst(list)
 
-fun<T> removeAtPlatform(list: salvo.platform.std.core.list.MutList<T>, index: Int): T? = salvo.platform.std.core.list.removeAt(list, index)
+fun<T> removeAtPlatform_(list: salvo.platform.std.core.list.MutList<T>, index: Int): T? = salvo.platform.std.core.list.removeAt(list, index)
 
-fun<T> insertAtPlatform(list: salvo.platform.std.core.list.MutList<T>, index: Int, elem: T): T? = salvo.platform.std.core.list.insertAt(list, index, elem)
+fun<T> insertAtPlatform_(list: salvo.platform.std.core.list.MutList<T>, index: Int, elem: T): T? = salvo.platform.std.core.list.insertAt(list, index, elem)
 
-fun<T> removeRangePlatform(list: salvo.platform.std.core.list.MutList<T>, from: Int, to: Int): salvo.platform.std.core.list.MutList<T> = salvo.platform.std.core.list.removeRange(list, from, to)
+fun<T> removeRangePlatform_(list: salvo.platform.std.core.list.MutList<T>, from: Int, to: Int): salvo.platform.std.core.list.MutList<T> = salvo.platform.std.core.list.removeRange(list, from, to)
 
-fun<T> swap__MutList_Int_Int(list: salvo.platform.std.core.list.MutList<T>, i: Int, j: Int): salvo.std.core.checked.Checked<Boolean> {
-    return salvo.std.core.checked.checked(salvo.std.core.list.swapAtPlatform(list, i, j))
+fun<T> swap__MutList_Int_Int_(list: salvo.platform.std.core.list.MutList<T>, i: Int, j: Int): salvo.std.core.checked.Checked<Boolean> {
+    return salvo.std.core.checked.checked(salvo.std.core.list.swapAtPlatform_(list, i, j))
 }
 
-fun<T> swapAtPlatform(list: salvo.platform.std.core.list.MutList<T>, i: Int, j: Int): Boolean = salvo.platform.std.core.list.swapAt(list, i, j)
+fun<T> swapAtPlatform_(list: salvo.platform.std.core.list.MutList<T>, i: Int, j: Int): Boolean = salvo.platform.std.core.list.swapAt(list, i, j)
 
-fun<T, E> drain(e: E, list: List<T>, each: (E, T) -> Unit) {
-    val m: salvo.platform.std.core.list.MutList<T> = salvo.std.core.list.intoMutPlatform(list)
+fun<T, E> drain(e_: E, list: List<T>, each: (E, T) -> Unit) {
+    val m: salvo.platform.std.core.list.MutList<T> = salvo.std.core.list.intoMutPlatform_(list)
     salvo.std.core.list.reverse(m)
     while (true) {
-        if (!((salvo.std.core.list.sizePlatform(m) > 0))) {
+        if (!((salvo.std.core.list.sizePlatform_(m) > 0))) {
             break
         }
-        each(e, kotlin.run {
-            val __pick1: T? = salvo.std.core.list.removeLastPlatform(m)
+        each(e_, kotlin.run {
+            val __pick1_: T? = salvo.std.core.list.removeLastPlatform_(m)
             when {
-                (__pick1 != null) -> {
-                    val __pick1_1: T = __pick1!!
-                    __pick1_1
+                (__pick1_ != null) -> {
+                    val __pick1__1_: T = __pick1_!!
+                    __pick1__1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.core.list:607:32")
@@ -319,24 +319,24 @@ fun<T, E> drain(e: E, list: List<T>, each: (E, T) -> Unit) {
             }
         })
     }
-    salvo.std.core.list.endEmptyPlatform(m)
+    salvo.std.core.list.endEmptyPlatform_(m)
 }
 
-fun<T> intoMutPlatform(list: List<T>): salvo.platform.std.core.list.MutList<T> = salvo.platform.std.core.list.intoMut(list)
+fun<T> intoMutPlatform_(list: List<T>): salvo.platform.std.core.list.MutList<T> = salvo.platform.std.core.list.intoMut(list)
 
-fun<T> endEmptyPlatform(list: salvo.platform.std.core.list.MutList<T>) = salvo.platform.std.core.list.endEmpty(list)
+fun<T> endEmptyPlatform_(list: salvo.platform.std.core.list.MutList<T>) = salvo.platform.std.core.list.endEmpty(list)
 
-fun<T> removeLastPlatform(list: salvo.platform.std.core.list.MutList<T>): T? = salvo.platform.std.core.list.removeLast(list)
+fun<T> removeLastPlatform_(list: salvo.platform.std.core.list.MutList<T>): T? = salvo.platform.std.core.list.removeLast(list)
 
-fun<T> firstPlatform(list: List<T>): T? = salvo.platform.std.core.list.first(list)
+fun<T> firstPlatform_(list: List<T>): T? = salvo.platform.std.core.list.first(list)
 
 fun<T> first(list: List<T>): T {
     return kotlin.run {
-        val __pick2: T? = salvo.std.core.list.getPlatform(list, 0)
+        val __pick2_: T? = salvo.std.core.list.getPlatform_(list, 0)
         when {
-            (__pick2 != null) -> {
-                val __pick2_1: T = __pick2!!
-                __pick2_1
+            (__pick2_ != null) -> {
+                val __pick2__1_: T = __pick2_!!
+                __pick2__1_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at std.core.list:650:28")
@@ -345,37 +345,37 @@ fun<T> first(list: List<T>): T {
     }
 }
 
-fun<T> sizePlatform(list: List<T>): Int = salvo.platform.std.core.list.size(list)
+fun<T> sizePlatform_(list: List<T>): Int = salvo.platform.std.core.list.size(list)
 
 fun<T> last(list: List<T>): T? {
-    return salvo.std.core.list.getPlatform(list, (salvo.std.core.list.sizePlatform(list) - 1))
+    return salvo.std.core.list.getPlatform_(list, (salvo.std.core.list.sizePlatform_(list) - 1))
 }
 
 fun<T> isEmpty(list: List<T>): Boolean {
-    return (salvo.std.core.list.sizePlatform(list) == 0)
+    return (salvo.std.core.list.sizePlatform_(list) == 0)
 }
 
 fun<T> removeFront(list: salvo.platform.std.core.list.MutList<T>, n: Int): salvo.platform.std.core.list.MutList<T> {
-    return salvo.std.core.list.removeRangePlatform(list, 0, n)
+    return salvo.std.core.list.removeRangePlatform_(list, 0, n)
 }
 
 fun<T> removeBack(list: salvo.platform.std.core.list.MutList<T>, n: Int): salvo.platform.std.core.list.MutList<T> {
-    var at: Int = (salvo.std.core.list.sizePlatform(list) - n)
+    var at: Int = (salvo.std.core.list.sizePlatform_(list) - n)
     if ((at < 0)) {
         at = 0
     }
-    return salvo.std.core.list.removeRangePlatform(list, at, salvo.std.core.list.sizePlatform(list))
+    return salvo.std.core.list.removeRangePlatform_(list, at, salvo.std.core.list.sizePlatform_(list))
 }
 
-fun<T, E> removeFrontWhile(e: E, list: salvo.platform.std.core.list.MutList<T>, keep: (E, T) -> Boolean): salvo.platform.std.core.list.MutList<T> {
+fun<T, E> removeFrontWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>, keep: (E, T) -> Boolean): salvo.platform.std.core.list.MutList<T> {
     var n: Int = 0
     while (true) {
-        if (!(((n < salvo.std.core.list.sizePlatform(list)) && keep(e, kotlin.run {
-            val __pick3: T? = salvo.std.core.list.getPlatform(list, n)
+        if (!(((n < salvo.std.core.list.sizePlatform_(list)) && keep(e_, kotlin.run {
+            val __pick3_: T? = salvo.std.core.list.getPlatform_(list, n)
             when {
-                (__pick3 != null) -> {
-                    val __pick3_1: T = __pick3!!
-                    __pick3_1
+                (__pick3_ != null) -> {
+                    val __pick3__1_: T = __pick3_!!
+                    __pick3__1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.core.list:720:50")
@@ -386,18 +386,18 @@ fun<T, E> removeFrontWhile(e: E, list: salvo.platform.std.core.list.MutList<T>, 
         }
         n = (n + 1)
     }
-    return salvo.std.core.list.removeRangePlatform(list, 0, n)
+    return salvo.std.core.list.removeRangePlatform_(list, 0, n)
 }
 
-fun<T, E> removeBackWhile(e: E, list: salvo.platform.std.core.list.MutList<T>, keep: (E, T) -> Boolean): salvo.platform.std.core.list.MutList<T> {
-    var at: Int = salvo.std.core.list.sizePlatform(list)
+fun<T, E> removeBackWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>, keep: (E, T) -> Boolean): salvo.platform.std.core.list.MutList<T> {
+    var at: Int = salvo.std.core.list.sizePlatform_(list)
     while (true) {
-        if (!(((at > 0) && keep(e, kotlin.run {
-            val __pick4: T? = salvo.std.core.list.getPlatform(list, (at - 1))
+        if (!(((at > 0) && keep(e_, kotlin.run {
+            val __pick4_: T? = salvo.std.core.list.getPlatform_(list, (at - 1))
             when {
-                (__pick4 != null) -> {
-                    val __pick4_1: T = __pick4!!
-                    __pick4_1
+                (__pick4_ != null) -> {
+                    val __pick4__1_: T = __pick4_!!
+                    __pick4__1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.core.list:739:47")
@@ -408,7 +408,7 @@ fun<T, E> removeBackWhile(e: E, list: salvo.platform.std.core.list.MutList<T>, k
         }
         at = (at - 1)
     }
-    return salvo.std.core.list.removeRangePlatform(list, at, salvo.std.core.list.sizePlatform(list))
+    return salvo.std.core.list.removeRangePlatform_(list, at, salvo.std.core.list.sizePlatform_(list))
 }
 
 fun<T> subList(list: List<T>, from: Int, to: Int, copy: (T) -> T): salvo.platform.std.core.list.MutList<T> {
@@ -418,15 +418,15 @@ fun<T> subList(list: List<T>, from: Int, to: Int, copy: (T) -> T): salvo.platfor
         i = 0
     }
     while (true) {
-        if (!(((i < to) && (i < salvo.std.core.list.sizePlatform(list))))) {
+        if (!(((i < to) && (i < salvo.std.core.list.sizePlatform_(list))))) {
             break
         }
-        salvo.std.core.list.addPlatform(out, copy(kotlin.run {
-            val __pick5: T? = salvo.std.core.list.getPlatform(list, i)
+        salvo.std.core.list.addPlatform_(out, copy(kotlin.run {
+            val __pick5_: T? = salvo.std.core.list.getPlatform_(list, i)
             when {
-                (__pick5 != null) -> {
-                    val __pick5_1: T = __pick5!!
-                    __pick5_1
+                (__pick5_ != null) -> {
+                    val __pick5__1_: T = __pick5_!!
+                    __pick5__1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.core.list:769:39")
@@ -439,15 +439,15 @@ fun<T> subList(list: List<T>, from: Int, to: Int, copy: (T) -> T): salvo.platfor
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T, E> findFirst(e: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
-    val __pass_1: salvo.std.core.index.IndicesIter<T> = salvo.std.core.index.indices(list)
+fun<T, E> findFirst(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
+    val __pass__1_: salvo.std.core.index.IndicesIter<T> = salvo.std.core.index.indices(list)
     while (true) {
-        val __step_2: Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass_1)
+        val __step__2_: Union2_<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass__1_)
         when {
-            (__step_2 is Union2.U1<*, *>) -> {
-                val __emitted_3: Int = ((__step_2 as Union2.U1<*, *>).value as Int)
-                val i: Int = __emitted_3
-                if (pick(e, salvo.std.core.list.get(list, i))) {
+            (__step__2_ is Union2_.U1<*, *>) -> {
+                val __emitted__3_: Int = ((__step__2_ as Union2_.U1<*, *>).value as Int)
+                val i: Int = __emitted__3_
+                if (pick(e_, salvo.std.core.list.get(list, i))) {
                     return i
                 }
             }
@@ -460,15 +460,15 @@ fun<T, E> findFirst(e: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T, E> findLast(e: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
-    val __pass_1: salvo.std.core.index.IndicesIter<T> = salvo.std.core.index.revIndices(list)
+fun<T, E> findLast(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
+    val __pass__1_: salvo.std.core.index.IndicesIter<T> = salvo.std.core.index.revIndices(list)
     while (true) {
-        val __step_2: Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass_1)
+        val __step__2_: Union2_<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass__1_)
         when {
-            (__step_2 is Union2.U1<*, *>) -> {
-                val __emitted_3: Int = ((__step_2 as Union2.U1<*, *>).value as Int)
-                val i: Int = __emitted_3
-                if (pick(e, salvo.std.core.list.get(list, i))) {
+            (__step__2_ is Union2_.U1<*, *>) -> {
+                val __emitted__3_: Int = ((__step__2_ as Union2_.U1<*, *>).value as Int)
+                val i: Int = __emitted__3_
+                if (pick(e_, salvo.std.core.list.get(list, i))) {
                     return i
                 }
             }
@@ -482,13 +482,13 @@ fun<T, E> findLast(e: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> indexOf(list: List<T>, elem: T, eq: (T, T) -> Boolean): Int? {
-    val __pass_1: salvo.std.core.index.IndicesIter<T> = salvo.std.core.index.indices(list)
+    val __pass__1_: salvo.std.core.index.IndicesIter<T> = salvo.std.core.index.indices(list)
     while (true) {
-        val __step_2: Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass_1)
+        val __step__2_: Union2_<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass__1_)
         when {
-            (__step_2 is Union2.U1<*, *>) -> {
-                val __emitted_3: Int = ((__step_2 as Union2.U1<*, *>).value as Int)
-                val i: Int = __emitted_3
+            (__step__2_ is Union2_.U1<*, *>) -> {
+                val __emitted__3_: Int = ((__step__2_ as Union2_.U1<*, *>).value as Int)
+                val i: Int = __emitted__3_
                 if (eq(salvo.std.core.list.get(list, i), elem)) {
                     return i
                 }
@@ -503,13 +503,13 @@ fun<T> indexOf(list: List<T>, elem: T, eq: (T, T) -> Boolean): Int? {
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> lastIndexOf(list: List<T>, elem: T, eq: (T, T) -> Boolean): Int? {
-    val __pass_1: salvo.std.core.index.IndicesIter<T> = salvo.std.core.index.revIndices(list)
+    val __pass__1_: salvo.std.core.index.IndicesIter<T> = salvo.std.core.index.revIndices(list)
     while (true) {
-        val __step_2: Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass_1)
+        val __step__2_: Union2_<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass__1_)
         when {
-            (__step_2 is Union2.U1<*, *>) -> {
-                val __emitted_3: Int = ((__step_2 as Union2.U1<*, *>).value as Int)
-                val i: Int = __emitted_3
+            (__step__2_ is Union2_.U1<*, *>) -> {
+                val __emitted__3_: Int = ((__step__2_ as Union2_.U1<*, *>).value as Int)
+                val i: Int = __emitted__3_
                 if (eq(salvo.std.core.list.get(list, i), elem)) {
                     return i
                 }
@@ -525,15 +525,15 @@ fun<T> lastIndexOf(list: List<T>, elem: T, eq: (T, T) -> Boolean): Int? {
 fun<T> contains(list: List<T>, elem: T, eq: (T, T) -> Boolean): Boolean {
     var i: Int = 0
     while (true) {
-        if (!((i < salvo.std.core.list.sizePlatform(list)))) {
+        if (!((i < salvo.std.core.list.sizePlatform_(list)))) {
             break
         }
         if (eq(kotlin.run {
-            val __pick6: T? = salvo.std.core.list.getPlatform(list, i)
+            val __pick6_: T? = salvo.std.core.list.getPlatform_(list, i)
             when {
-                (__pick6 != null) -> {
-                    val __pick6_1: T = __pick6!!
-                    __pick6_1
+                (__pick6_ != null) -> {
+                    val __pick6__1_: T = __pick6_!!
+                    __pick6__1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.core.list:854:31")
@@ -547,22 +547,22 @@ fun<T> contains(list: List<T>, elem: T, eq: (T, T) -> Boolean): Boolean {
     return false
 }
 
-fun<T, E> any(e: E, list: List<T>, pick: (E, T) -> Boolean): Boolean {
-    return !((salvo.std.core.list.findFirst(e, list, pick) == null))
+fun<T, E> any(e_: E, list: List<T>, pick: (E, T) -> Boolean): Boolean {
+    return !((salvo.std.core.list.findFirst(e_, list, pick) == null))
 }
 
-fun<T, E> all(e: E, list: List<T>, pick: (E, T) -> Boolean): Boolean {
+fun<T, E> all(e_: E, list: List<T>, pick: (E, T) -> Boolean): Boolean {
     var i: Int = 0
     while (true) {
-        if (!((i < salvo.std.core.list.sizePlatform(list)))) {
+        if (!((i < salvo.std.core.list.sizePlatform_(list)))) {
             break
         }
-        if (!(pick(e, kotlin.run {
-            val __pick7: T? = salvo.std.core.list.getPlatform(list, i)
+        if (!(pick(e_, kotlin.run {
+            val __pick7_: T? = salvo.std.core.list.getPlatform_(list, i)
             when {
-                (__pick7 != null) -> {
-                    val __pick7_1: T = __pick7!!
-                    __pick7_1
+                (__pick7_ != null) -> {
+                    val __pick7__1_: T = __pick7_!!
+                    __pick7__1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.core.list:882:34")
@@ -576,19 +576,19 @@ fun<T, E> all(e: E, list: List<T>, pick: (E, T) -> Boolean): Boolean {
     return true
 }
 
-fun<T, E> count(e: E, list: List<T>, pick: (E, T) -> Boolean): Int {
+fun<T, E> count(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int {
     var n: Int = 0
     var i: Int = 0
     while (true) {
-        if (!((i < salvo.std.core.list.sizePlatform(list)))) {
+        if (!((i < salvo.std.core.list.sizePlatform_(list)))) {
             break
         }
-        if (pick(e, kotlin.run {
-            val __pick8: T? = salvo.std.core.list.getPlatform(list, i)
+        if (pick(e_, kotlin.run {
+            val __pick8_: T? = salvo.std.core.list.getPlatform_(list, i)
             when {
-                (__pick8 != null) -> {
-                    val __pick8_1: T = __pick8!!
-                    __pick8_1
+                (__pick8_ != null) -> {
+                    val __pick8__1_: T = __pick8_!!
+                    __pick8__1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.core.list:901:33")
@@ -602,30 +602,30 @@ fun<T, E> count(e: E, list: List<T>, pick: (E, T) -> Boolean): Int {
     return n
 }
 
-fun<T, E> partition(e: E, list: List<T>, pick: (E, T) -> Boolean, copy: (T) -> T): kotlin.Pair<salvo.platform.std.core.list.MutList<T>, salvo.platform.std.core.list.MutList<T>> {
+fun<T, E> partition(e_: E, list: List<T>, pick: (E, T) -> Boolean, copy: (T) -> T): kotlin.Pair<salvo.platform.std.core.list.MutList<T>, salvo.platform.std.core.list.MutList<T>> {
     val yes: salvo.platform.std.core.list.MutList<T> = mutableListOf<T>()
     val no: salvo.platform.std.core.list.MutList<T> = mutableListOf<T>()
     var i: Int = 0
     while (true) {
-        if (!((i < salvo.std.core.list.sizePlatform(list)))) {
+        if (!((i < salvo.std.core.list.sizePlatform_(list)))) {
             break
         }
         val x: T = kotlin.run {
-            val __pick9: T? = salvo.std.core.list.getPlatform(list, i)
+            val __pick9_: T? = salvo.std.core.list.getPlatform_(list, i)
             when {
-                (__pick9 != null) -> {
-                    val __pick9_1: T = __pick9!!
-                    __pick9_1
+                (__pick9_ != null) -> {
+                    val __pick9__1_: T = __pick9_!!
+                    __pick9__1_
                 }
                 else -> {
                     throw AssertionError("salvo: unreachable at std.core.list:926:33")
                 }
             }
         }
-        if (pick(e, x)) {
-            salvo.std.core.list.addPlatform(yes, copy(x))
+        if (pick(e_, x)) {
+            salvo.std.core.list.addPlatform_(yes, copy(x))
         } else {
-            salvo.std.core.list.addPlatform(no, copy(x))
+            salvo.std.core.list.addPlatform_(no, copy(x))
         }
         i = (i + 1)
     }
@@ -634,12 +634,12 @@ fun<T, E> partition(e: E, list: List<T>, pick: (E, T) -> Boolean, copy: (T) -> T
 
 fun<T> reverse(list: salvo.platform.std.core.list.MutList<T>) {
     var i: Int = 0
-    var j: Int = (salvo.std.core.list.sizePlatform(list) - 1)
+    var j: Int = (salvo.std.core.list.sizePlatform_(list) - 1)
     while (true) {
         if (!((i < j))) {
             break
         }
-        salvo.std.core.checked.ignore(salvo.std.core.list.swap__MutList_Int_Int(list, i, j))
+        salvo.std.core.checked.ignore(salvo.std.core.list.swap__MutList_Int_Int_(list, i, j))
         i = (i + 1)
         j = (j - 1)
     }
@@ -654,18 +654,18 @@ data class ListIter<T>(
     var at: Int,
 )
 
-fun<T> next__ListIter(p: ListIter<T>): Union2<T, salvo.std.core.iterator.Finished> {
-    val elem: T? = salvo.std.core.list.getPlatform(p.items, p.at)
+fun<T> next__ListIter_(p: ListIter<T>): Union2_<T, salvo.std.core.iterator.Finished> {
+    val elem: T? = salvo.std.core.list.getPlatform_(p.items, p.at)
     if ((elem == null)) {
-        return Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return Union2_.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.at = (p.at + 1)
-    val elem_1: T = elem!!
-    return Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem_1))
+    val elem__1_: T = elem!!
+    return Union2_.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
 }
 
 fun<T> reversed(list: List<T>): ListReversedIter<T> {
-    return ListReversedIter<T>(items = list, at = (salvo.std.core.list.sizePlatform(list) - 1))
+    return ListReversedIter<T>(items = list, at = (salvo.std.core.list.sizePlatform_(list) - 1))
 }
 
 data class ListReversedIter<T>(
@@ -673,14 +673,14 @@ data class ListReversedIter<T>(
     var at: Int,
 )
 
-fun<T> next__ListReversedIter(p: ListReversedIter<T>): Union2<T, salvo.std.core.iterator.Finished> {
-    val elem: T? = salvo.std.core.list.getPlatform(p.items, p.at)
+fun<T> next__ListReversedIter_(p: ListReversedIter<T>): Union2_<T, salvo.std.core.iterator.Finished> {
+    val elem: T? = salvo.std.core.list.getPlatform_(p.items, p.at)
     if ((elem == null)) {
-        return Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return Union2_.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.at = (p.at - 1)
-    val elem_1: T = elem!!
-    return Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem_1))
+    val elem__1_: T = elem!!
+    return Union2_.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
 }
 
 data class Enumerated<T>(
@@ -693,7 +693,7 @@ fun<T> enumerate(list: List<T>): ListEnumerateIter<T> {
 }
 
 fun<T> enumerateRev(list: List<T>): ListEnumerateIter<T> {
-    return ListEnumerateIter<T>(items = list, at = (salvo.std.core.list.sizePlatform(list) - 1), step = (-1))
+    return ListEnumerateIter<T>(items = list, at = (salvo.std.core.list.sizePlatform_(list) - 1), step = (-1))
 }
 
 data class ListEnumerateIter<T>(
@@ -702,15 +702,15 @@ data class ListEnumerateIter<T>(
     var step: Int,
 )
 
-fun<T> next__ListEnumerateIter(p: ListEnumerateIter<T>): Union2<Enumerated<T>, salvo.std.core.iterator.Finished> {
-    val elem: T? = salvo.std.core.list.getPlatform(p.items, p.at)
+fun<T> next__ListEnumerateIter_(p: ListEnumerateIter<T>): Union2_<Enumerated<T>, salvo.std.core.iterator.Finished> {
+    val elem: T? = salvo.std.core.list.getPlatform_(p.items, p.at)
     if ((elem == null)) {
-        return Union2.U2<Enumerated<T>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return Union2_.U2<Enumerated<T>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     val index: Int = p.at
     p.at = (p.at + p.step)
-    val elem_1: T = elem!!
-    return Union2.U1<Enumerated<T>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(Enumerated<T>(index = index, elem = elem_1)))
+    val elem__1_: T = elem!!
+    return Union2_.U1<Enumerated<T>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(Enumerated<T>(index = index, elem = elem__1_)))
 }
 
 fun<T> toStr(list: List<T>, toStr: (T) -> String): String {
@@ -718,47 +718,47 @@ fun<T> toStr(list: List<T>, toStr: (T) -> String): String {
     var i: Int = 0
     for (x in salvo.platform.std.core.list.each(list)) {
         if ((i > 0)) {
-            salvo.std.core.string.appendPlatform(out, ", ")
+            salvo.std.core.string.appendPlatform_(out, ", ")
         }
-        salvo.std.core.string.appendPlatform(out, toStr(x))
+        salvo.std.core.string.appendPlatform_(out, toStr(x))
         i = (i + 1)
     }
-    salvo.std.core.string.appendPlatform(out, "]")
+    salvo.std.core.string.appendPlatform_(out, "]")
     return out.toString()
 }
 
-fun<T> sortByPlatform(list: List<T>, cmp: (T, T) -> Int): salvo.platform.std.core.list.MutList<T> = salvo.platform.std.core.list.sortBy(list, cmp)
+fun<T> sortByPlatform_(list: List<T>, cmp: (T, T) -> Int): salvo.platform.std.core.list.MutList<T> = salvo.platform.std.core.list.sortBy(list, cmp)
 
-fun<T> insertSortedByPlatform(list: salvo.platform.std.core.list.MutList<T>, elem: T, cmp: (T, T) -> Int) = salvo.platform.std.core.list.insertSortedBy(list, elem, cmp)
+fun<T> insertSortedByPlatform_(list: salvo.platform.std.core.list.MutList<T>, elem: T, cmp: (T, T) -> Int) = salvo.platform.std.core.list.insertSortedBy(list, elem, cmp)
 
-fun<T> searchSortedByPlatform(list: List<T>, elem: T, cmp: (T, T) -> Int): Int? = salvo.platform.std.core.list.searchSortedBy(list, elem, cmp)
+fun<T> searchSortedByPlatform_(list: List<T>, elem: T, cmp: (T, T) -> Int): Int? = salvo.platform.std.core.list.searchSortedBy(list, elem, cmp)
 
 fun<T> sort(list: List<T>, cmp: (T, T) -> Int): List<T> {
-    return salvo.std.core.list.sortByPlatform(list, cmp)
+    return salvo.std.core.list.sortByPlatform_(list, cmp)
 }
 
 fun<T> mutSort(list: List<T>, cmp: (T, T) -> Int): salvo.platform.std.core.list.MutList<T> {
-    return salvo.std.core.list.sortByPlatform(list, cmp)
+    return salvo.std.core.list.sortByPlatform_(list, cmp)
 }
 
 fun<T> addSorted(list: salvo.platform.std.core.list.MutList<T>, elem: T, cmp: (T, T) -> Int) {
-    salvo.std.core.list.insertSortedByPlatform(list, elem, cmp)
+    salvo.std.core.list.insertSortedByPlatform_(list, elem, cmp)
 }
 
 fun<T> binarySearch(list: List<T>, elem: T, cmp: (T, T) -> Int): Int? {
     val found: Int = kotlin.run {
-        val __pick10: Int? = salvo.std.core.list.searchSortedByPlatform(list, elem, cmp)
+        val __pick10_: Int? = salvo.std.core.list.searchSortedByPlatform_(list, elem, cmp)
         when {
-            (__pick10 != null) -> {
-                val __pick10_1: Int = __pick10!!
-                __pick10_1
+            (__pick10_ != null) -> {
+                val __pick10__1_: Int = __pick10_!!
+                __pick10__1_
             }
             else -> {
                 return null
             }
         }
     }
-    if (salvo.std.core.index.Idx_qualifies(found, list, ::sizePlatform)) {
+    if (salvo.std.core.index.Idx_qualifies_(found, list, ::sizePlatform_)) {
         return found
     }
     return null
@@ -766,18 +766,18 @@ fun<T> binarySearch(list: List<T>, elem: T, cmp: (T, T) -> Int): Int? {
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> eq(a: List<T>, b: List<T>, eq: (T, T) -> Boolean): Boolean {
-    if ((salvo.std.core.list.sizePlatform(a) != salvo.std.core.list.sizePlatform(b))) {
+    if ((salvo.std.core.list.sizePlatform_(a) != salvo.std.core.list.sizePlatform_(b))) {
         return false
     }
-    val __pass_1: ListEnumerateIter<T> = salvo.std.core.list.enumerate(a)
+    val __pass__1_: ListEnumerateIter<T> = salvo.std.core.list.enumerate(a)
     while (true) {
-        val __step_2: Union2<Enumerated<T>, salvo.std.core.iterator.Finished> = salvo.std.core.list.next__ListEnumerateIter(__pass_1)
+        val __step__2_: Union2_<Enumerated<T>, salvo.std.core.iterator.Finished> = salvo.std.core.list.next__ListEnumerateIter_(__pass__1_)
         when {
-            (__step_2 is Union2.U1<*, *>) -> {
-                val __emitted_3: Enumerated<T> = ((__step_2 as Union2.U1<*, *>).value as Enumerated<T>)
-                val p: Enumerated<T> = __emitted_3
+            (__step__2_ is Union2_.U1<*, *>) -> {
+                val __emitted__3_: Enumerated<T> = ((__step__2_ as Union2_.U1<*, *>).value as Enumerated<T>)
+                val p: Enumerated<T> = __emitted__3_
                 val j: Int = p.index
-                if (salvo.std.core.index.Idx_qualifies(j, b, ::sizePlatform)) {
+                if (salvo.std.core.index.Idx_qualifies_(j, b, ::sizePlatform_)) {
                     if (!(eq(p.elem, salvo.std.core.list.get(b, j)))) {
                         return false
                     }
@@ -793,15 +793,15 @@ fun<T> eq(a: List<T>, b: List<T>, eq: (T, T) -> Boolean): Boolean {
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<T> cmp(a: List<T>, b: List<T>, cmp: (T, T) -> Int): Int {
-    val __pass_1: ListEnumerateIter<T> = salvo.std.core.list.enumerate(a)
+    val __pass__1_: ListEnumerateIter<T> = salvo.std.core.list.enumerate(a)
     while (true) {
-        val __step_2: Union2<Enumerated<T>, salvo.std.core.iterator.Finished> = salvo.std.core.list.next__ListEnumerateIter(__pass_1)
+        val __step__2_: Union2_<Enumerated<T>, salvo.std.core.iterator.Finished> = salvo.std.core.list.next__ListEnumerateIter_(__pass__1_)
         when {
-            (__step_2 is Union2.U1<*, *>) -> {
-                val __emitted_3: Enumerated<T> = ((__step_2 as Union2.U1<*, *>).value as Enumerated<T>)
-                val p: Enumerated<T> = __emitted_3
+            (__step__2_ is Union2_.U1<*, *>) -> {
+                val __emitted__3_: Enumerated<T> = ((__step__2_ as Union2_.U1<*, *>).value as Enumerated<T>)
+                val p: Enumerated<T> = __emitted__3_
                 val j: Int = p.index
-                if (salvo.std.core.index.Idx_qualifies(j, b, ::sizePlatform)) {
+                if (salvo.std.core.index.Idx_qualifies_(j, b, ::sizePlatform_)) {
                     val c: Int = cmp(p.elem, salvo.std.core.list.get(b, j))
                     if ((c != 0)) {
                         return c
@@ -815,7 +815,7 @@ fun<T> cmp(a: List<T>, b: List<T>, cmp: (T, T) -> Int): Int {
             }
         }
     }
-    if ((salvo.std.core.list.sizePlatform(a) < salvo.std.core.list.sizePlatform(b))) {
+    if ((salvo.std.core.list.sizePlatform_(a) < salvo.std.core.list.sizePlatform_(b))) {
         return (-1)
     }
     return 0
@@ -827,7 +827,7 @@ package salvo.std.core.nonempty
 
 import salvo.*
 
-fun<T> NonEmpty_qualifies(value: T, size: (T) -> Int): Boolean {
+fun<T> NonEmpty_qualifies_(value: T, size: (T) -> Int): Boolean {
     return (size(value) > 0)
 }
 
@@ -838,26 +838,26 @@ package salvo.std.core.string
 import salvo.*
 
 fun Mut_Str(parts: Array<String>): salvo.platform.std.core.string.MutStr {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.emptyStrPlatform()
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.emptyStrPlatform_()
     for (part in parts) {
-        salvo.std.core.string.appendPlatform(out, part)
+        salvo.std.core.string.appendPlatform_(out, part)
     }
     return out
 }
 
-fun emptyStrPlatform(): salvo.platform.std.core.string.MutStr = salvo.platform.std.core.string.emptyStr()
+fun emptyStrPlatform_(): salvo.platform.std.core.string.MutStr = salvo.platform.std.core.string.emptyStr()
 
-fun sizePlatform(str: String): Int = salvo.platform.std.core.string.size(str)
+fun sizePlatform_(str: String): Int = salvo.platform.std.core.string.size(str)
 
-fun byteSizePlatform(str: String): Long = salvo.platform.std.core.string.byteSize(str)
+fun byteSizePlatform_(str: String): Long = salvo.platform.std.core.string.byteSize(str)
 
-fun charAtPlatform(str: String, index: Int): Char? = salvo.platform.std.core.string.charAt(str, index)
+fun charAtPlatform_(str: String, index: Int): Char? = salvo.platform.std.core.string.charAt(str, index)
 
 fun charAt(str: String, index: Int): Char {
-    val char: Char? = salvo.std.core.string.charAtPlatform(str, index)
+    val char: Char? = salvo.std.core.string.charAtPlatform_(str, index)
     (if (!((char != null))) throw AssertionError("salvo: assertion failed at std.core.string:166:5") else Unit)
-    val char_1: Char = char!!
-    return char_1
+    val char__1_: Char = char!!
+    return char__1_
 }
 
 fun iter(str: String): StrIter {
@@ -869,54 +869,54 @@ data class StrIter(
     var at: Int,
 )
 
-fun next(p: StrIter): Union2<Char, salvo.std.core.iterator.Finished> {
-    val chr: Char? = salvo.std.core.string.charAtPlatform(p.text, p.at)
+fun next(p: StrIter): Union2_<Char, salvo.std.core.iterator.Finished> {
+    val chr: Char? = salvo.std.core.string.charAtPlatform_(p.text, p.at)
     if ((chr == null)) {
-        return Union2.U2<Char, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return Union2_.U2<Char, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.at = (p.at + 1)
-    val chr_1: Char = chr!!
-    return Union2.U1<Char, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(chr_1))
+    val chr__1_: Char = chr!!
+    return Union2_.U1<Char, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(chr__1_))
 }
 
-fun splitPlatform(str: String, sep: String): salvo.platform.std.core.list.MutList<String> = salvo.platform.std.core.string.split(str, sep)
+fun splitPlatform_(str: String, sep: String): salvo.platform.std.core.list.MutList<String> = salvo.platform.std.core.string.split(str, sep)
 
-fun indexOfPlatform(str: String, needle: String): Int? = salvo.platform.std.core.string.indexOf(str, needle)
+fun indexOfPlatform_(str: String, needle: String): Int? = salvo.platform.std.core.string.indexOf(str, needle)
 
 fun indexOf(str: String, needle: String, from: Int): Int? {
-    return salvo.std.core.string.indexOfFromPlatform(str, needle, from)
+    return salvo.std.core.string.indexOfFromPlatform_(str, needle, from)
 }
 
-fun indexOfFromPlatform(str: String, needle: String, from: Int): Int? = salvo.platform.std.core.string.indexOfFrom(str, needle, from)
+fun indexOfFromPlatform_(str: String, needle: String, from: Int): Int? = salvo.platform.std.core.string.indexOfFrom(str, needle, from)
 
-fun lastIndexOfPlatform(str: String, needle: String): Int? = salvo.platform.std.core.string.lastIndexOf(str, needle)
+fun lastIndexOfPlatform_(str: String, needle: String): Int? = salvo.platform.std.core.string.lastIndexOf(str, needle)
 
-fun replacePlatform(str: String, from: String, to: String): String = salvo.platform.std.core.string.replace(str, from, to)
+fun replacePlatform_(str: String, from: String, to: String): String = salvo.platform.std.core.string.replace(str, from, to)
 
-fun trimStartPlatform(str: String): String = salvo.platform.std.core.string.trimStart(str)
+fun trimStartPlatform_(str: String): String = salvo.platform.std.core.string.trimStart(str)
 
-fun trimEndPlatform(str: String): String = salvo.platform.std.core.string.trimEnd(str)
+fun trimEndPlatform_(str: String): String = salvo.platform.std.core.string.trimEnd(str)
 
-fun containsPlatform(str: String, needle: String): Boolean = salvo.platform.std.core.string.contains(str, needle)
+fun containsPlatform_(str: String, needle: String): Boolean = salvo.platform.std.core.string.contains(str, needle)
 
-fun startsWithPlatform(str: String, prefix: String): Boolean = salvo.platform.std.core.string.startsWith(str, prefix)
+fun startsWithPlatform_(str: String, prefix: String): Boolean = salvo.platform.std.core.string.startsWith(str, prefix)
 
-fun endsWithPlatform(str: String, suffix: String): Boolean = salvo.platform.std.core.string.endsWith(str, suffix)
+fun endsWithPlatform_(str: String, suffix: String): Boolean = salvo.platform.std.core.string.endsWith(str, suffix)
 
-fun trimPlatform(str: String): String = salvo.platform.std.core.string.trim(str)
+fun trimPlatform_(str: String): String = salvo.platform.std.core.string.trim(str)
 
-fun trimPrefixPlatform(str: String, prefix: String): String = salvo.platform.std.core.string.trimPrefix(str, prefix)
+fun trimPrefixPlatform_(str: String, prefix: String): String = salvo.platform.std.core.string.trimPrefix(str, prefix)
 
-fun trimSuffixPlatform(str: String, suffix: String): String = salvo.platform.std.core.string.trimSuffix(str, suffix)
+fun trimSuffixPlatform_(str: String, suffix: String): String = salvo.platform.std.core.string.trimSuffix(str, suffix)
 
-fun substrPlatform(str: String, start: Int, end: Int): String? = salvo.platform.std.core.string.substr(str, start, end)
+fun substrPlatform_(str: String, start: Int, end: Int): String? = salvo.platform.std.core.string.substr(str, start, end)
 
 data class Span(
     val start: Int,
     val end: Int,
 )
 
-object __Codec_Span : salvo.WireCodec<Span> {
+object __Codec_Span_ : salvo.WireCodec<Span> {
     override fun enc(v: Span, out: salvo.WireOut) {
         salvo.IntCodec.enc(v.start, out)
         salvo.IntCodec.enc(v.end, out)
@@ -924,17 +924,17 @@ object __Codec_Span : salvo.WireCodec<Span> {
     override fun dec(inp: salvo.WireIn): Span = Span(salvo.IntCodec.dec(inp), salvo.IntCodec.dec(inp))
 }
 
-fun SpanOf_qualifies(span: Span, str: String): Boolean {
-    return (((span.start >= 0) && (span.start <= span.end)) && (span.end <= salvo.std.core.string.sizePlatform(str)))
+fun SpanOf_qualifies_(span: Span, str: String): Boolean {
+    return (((span.start >= 0) && (span.start <= span.end)) && (span.end <= salvo.std.core.string.sizePlatform_(str)))
 }
 
 fun substr(str: String, at: Span): String {
     return kotlin.run {
-        val __pick1: String? = salvo.std.core.string.substrPlatform(str, at.start, at.end)
+        val __pick1_: String? = salvo.std.core.string.substrPlatform_(str, at.start, at.end)
         when {
-            (__pick1 != null) -> {
-                val __pick1_1: String = __pick1!!
-                __pick1_1
+            (__pick1_ != null) -> {
+                val __pick1__1_: String = __pick1_!!
+                __pick1__1_
             }
             else -> {
                 throw AssertionError("salvo: unreachable at std.core.string:351:45")
@@ -943,17 +943,17 @@ fun substr(str: String, at: Span): String {
     }
 }
 
-fun toUpperPlatform(str: String): String = salvo.platform.std.core.string.toUpper(str)
+fun toUpperPlatform_(str: String): String = salvo.platform.std.core.string.toUpper(str)
 
-fun toLowerPlatform(str: String): String = salvo.platform.std.core.string.toLower(str)
+fun toLowerPlatform_(str: String): String = salvo.platform.std.core.string.toLower(str)
 
-fun joinPlatform(parts: List<String>, sep: String): String = salvo.platform.std.core.string.join(parts, sep)
+fun joinPlatform_(parts: List<String>, sep: String): String = salvo.platform.std.core.string.join(parts, sep)
 
-fun parseIntPlatform(str: String): Int? = salvo.platform.std.core.string.parseInt(str)
+fun parseIntPlatform_(str: String): Int? = salvo.platform.std.core.string.parseInt(str)
 
-fun parseLongPlatform(str: String): Long? = salvo.platform.std.core.string.parseLong(str)
+fun parseLongPlatform_(str: String): Long? = salvo.platform.std.core.string.parseLong(str)
 
-fun parseDoublePlatform(str: String): Double? = salvo.platform.std.core.string.parseDouble(str)
+fun parseDoublePlatform_(str: String): Double? = salvo.platform.std.core.string.parseDouble(str)
 
 fun parseBool(str: String): Boolean? {
     if (((str) == ("true"))) {
@@ -965,40 +965,40 @@ fun parseBool(str: String): Boolean? {
     return null
 }
 
-fun fromStr__Str_StrOpt(s: String): String? {
+fun fromStr__Str_StrOpt_(s: String): String? {
     return s
 }
 
-fun fromStr__Str_IntOpt(s: String): Int? {
-    return salvo.std.core.string.parseIntPlatform(s)
+fun fromStr__Str_IntOpt_(s: String): Int? {
+    return salvo.std.core.string.parseIntPlatform_(s)
 }
 
-fun fromStr__Str_LongOpt(s: String): Long? {
-    return salvo.std.core.string.parseLongPlatform(s)
+fun fromStr__Str_LongOpt_(s: String): Long? {
+    return salvo.std.core.string.parseLongPlatform_(s)
 }
 
-fun fromStr__Str_DoubleOpt(s: String): Double? {
-    return salvo.std.core.string.parseDoublePlatform(s)
+fun fromStr__Str_DoubleOpt_(s: String): Double? {
+    return salvo.std.core.string.parseDoublePlatform_(s)
 }
 
-fun fromStr__Str_BoolOpt(s: String): Boolean? {
+fun fromStr__Str_BoolOpt_(s: String): Boolean? {
     return salvo.std.core.string.parseBool(s)
 }
 
-fun appendPlatform(str: salvo.platform.std.core.string.MutStr, text: String) = salvo.platform.std.core.string.append(str, text)
+fun appendPlatform_(str: salvo.platform.std.core.string.MutStr, text: String) = salvo.platform.std.core.string.append(str, text)
 
 fun append(str: salvo.platform.std.core.string.MutStr, char: Char) {
-    salvo.std.core.string.appendCharPlatform(str, char)
+    salvo.std.core.string.appendCharPlatform_(str, char)
 }
 
-fun appendCharPlatform(str: salvo.platform.std.core.string.MutStr, char: Char) = salvo.platform.std.core.string.appendChar(str, char)
+fun appendCharPlatform_(str: salvo.platform.std.core.string.MutStr, char: Char) = salvo.platform.std.core.string.appendChar(str, char)
 
-fun setPlatform(str: salvo.platform.std.core.string.MutStr, index: Int, chr: Char): Boolean = salvo.platform.std.core.string.set(str, index, chr)
+fun setPlatform_(str: salvo.platform.std.core.string.MutStr, index: Int, chr: Char): Boolean = salvo.platform.std.core.string.set(str, index, chr)
 
-fun clearPlatform(str: salvo.platform.std.core.string.MutStr) = salvo.platform.std.core.string.clear(str)
+fun clearPlatform_(str: salvo.platform.std.core.string.MutStr) = salvo.platform.std.core.string.clear(str)
 
 fun isEmpty(str: String): Boolean {
-    return (salvo.std.core.string.sizePlatform(str) == 0)
+    return (salvo.std.core.string.sizePlatform_(str) == 0)
 }
 
 fun repeat(str: String, n: Int): String {
@@ -1008,34 +1008,34 @@ fun repeat(str: String, n: Int): String {
         if (!((i < n))) {
             break
         }
-        salvo.std.core.string.appendPlatform(out, str)
+        salvo.std.core.string.appendPlatform_(out, str)
         i = (i + 1)
     }
     return out.toString()
 }
 
 fun lines(str: String): salvo.platform.std.core.list.MutList<String> {
-    val parts: salvo.platform.std.core.list.MutList<String> = salvo.std.core.string.splitPlatform(str, "\n")
-    if (((salvo.std.core.list.sizePlatform(parts) > 1) && salvo.std.core.string.endsWithPlatform(str, "\n"))) {
+    val parts: salvo.platform.std.core.list.MutList<String> = salvo.std.core.string.splitPlatform_(str, "\n")
+    if (((salvo.std.core.list.sizePlatform_(parts) > 1) && salvo.std.core.string.endsWithPlatform_(str, "\n"))) {
         val _end: salvo.platform.std.core.list.MutList<String> = salvo.std.core.list.removeBack(parts, 1)
     }
     val out: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
     for (p in salvo.platform.std.core.list.each(parts)) {
-        salvo.std.core.list.addPlatform(out, salvo.std.core.string.trimSuffixPlatform(p, "\r"))
+        salvo.std.core.list.addPlatform_(out, salvo.std.core.string.trimSuffixPlatform_(p, "\r"))
     }
     return out
 }
 
 fun splitOnce(str: String, sep: String): kotlin.Pair<String, String>? {
-    val at: Int? = salvo.std.core.string.indexOfPlatform(str, sep)
+    val at: Int? = salvo.std.core.string.indexOfPlatform_(str, sep)
     if ((at != null)) {
         val i: Int = at!!
         val before: String = kotlin.run {
-            val __pick2: String? = salvo.std.core.string.substrPlatform(str, 0, i)
+            val __pick2_: String? = salvo.std.core.string.substrPlatform_(str, 0, i)
             when {
-                (__pick2 != null) -> {
-                    val __pick2_1: String = __pick2!!
-                    __pick2_1
+                (__pick2_ != null) -> {
+                    val __pick2__1_: String = __pick2_!!
+                    __pick2__1_
                 }
                 else -> {
                     ""
@@ -1043,11 +1043,11 @@ fun splitOnce(str: String, sep: String): kotlin.Pair<String, String>? {
             }
         }
         val after: String = kotlin.run {
-            val __pick3: String? = salvo.std.core.string.substrPlatform(str, (i + salvo.std.core.string.sizePlatform(sep)), salvo.std.core.string.sizePlatform(str))
+            val __pick3_: String? = salvo.std.core.string.substrPlatform_(str, (i + salvo.std.core.string.sizePlatform_(sep)), salvo.std.core.string.sizePlatform_(str))
             when {
-                (__pick3 != null) -> {
-                    val __pick3_2: String = __pick3!!
-                    __pick3_2
+                (__pick3_ != null) -> {
+                    val __pick3__2_: String = __pick3_!!
+                    __pick3__2_
                 }
                 else -> {
                     ""
@@ -1060,15 +1060,15 @@ fun splitOnce(str: String, sep: String): kotlin.Pair<String, String>? {
 }
 
 fun splitLast(str: String, sep: String): kotlin.Pair<String, String>? {
-    val at: Int? = salvo.std.core.string.lastIndexOfPlatform(str, sep)
+    val at: Int? = salvo.std.core.string.lastIndexOfPlatform_(str, sep)
     if ((at != null)) {
         val i: Int = at!!
         val before: String = kotlin.run {
-            val __pick4: String? = salvo.std.core.string.substrPlatform(str, 0, i)
+            val __pick4_: String? = salvo.std.core.string.substrPlatform_(str, 0, i)
             when {
-                (__pick4 != null) -> {
-                    val __pick4_1: String = __pick4!!
-                    __pick4_1
+                (__pick4_ != null) -> {
+                    val __pick4__1_: String = __pick4_!!
+                    __pick4__1_
                 }
                 else -> {
                     ""
@@ -1076,11 +1076,11 @@ fun splitLast(str: String, sep: String): kotlin.Pair<String, String>? {
             }
         }
         val after: String = kotlin.run {
-            val __pick5: String? = salvo.std.core.string.substrPlatform(str, (i + salvo.std.core.string.sizePlatform(sep)), salvo.std.core.string.sizePlatform(str))
+            val __pick5_: String? = salvo.std.core.string.substrPlatform_(str, (i + salvo.std.core.string.sizePlatform_(sep)), salvo.std.core.string.sizePlatform_(str))
             when {
-                (__pick5 != null) -> {
-                    val __pick5_2: String = __pick5!!
-                    __pick5_2
+                (__pick5_ != null) -> {
+                    val __pick5__2_: String = __pick5_!!
+                    __pick5__2_
                 }
                 else -> {
                     ""
@@ -1104,7 +1104,7 @@ data class Person(
     val age: Int,
 )
 
-object __Codec_Person : salvo.WireCodec<Person> {
+object __Codec_Person_ : salvo.WireCodec<Person> {
     override fun enc(v: Person, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.name, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.surname, out)
@@ -1122,16 +1122,16 @@ fun fullName(person: Person): String {
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun greet(console: salvo.std.core.console.Console, person: Person) {
-    salvo.std.core.console.println__Str(console, "Hello, ${salvo.main.fullName(person)}!")
-    val __pass_1: UptoIter = salvo.main.iter(salvo.main.upto(1, 4))
+fun greet(console_: salvo.std.core.console.Console, person: Person) {
+    salvo.std.core.console.println__Str_(console_, "Hello, ${salvo.main.fullName(person)}!")
+    val __pass__1_: UptoIter = salvo.main.iter(salvo.main.upto(1, 4))
     while (true) {
-        val __step_2: Union2<Int, salvo.std.core.iterator.Finished> = salvo.main.next(__pass_1)
+        val __step__2_: Union2_<Int, salvo.std.core.iterator.Finished> = salvo.main.next(__pass__1_)
         when {
-            (__step_2 is Union2.U1<*, *>) -> {
-                val __emitted_3: Int = ((__step_2 as Union2.U1<*, *>).value as Int)
-                val i: Int = __emitted_3
-                salvo.std.core.console.println__Str(console, "  ${i}: ${(person.age + i)}")
+            (__step__2_ is Union2_.U1<*, *>) -> {
+                val __emitted__3_: Int = ((__step__2_ as Union2_.U1<*, *>).value as Int)
+                val i: Int = __emitted__3_
+                salvo.std.core.console.println__Str_(console_, "  ${i}: ${(person.age + i)}")
             }
             else -> {
                 break
@@ -1145,7 +1145,7 @@ data class Upto(
     val end: Int,
 )
 
-object __Codec_Upto : salvo.WireCodec<Upto> {
+object __Codec_Upto_ : salvo.WireCodec<Upto> {
     override fun enc(v: Upto, out: salvo.WireOut) {
         salvo.IntCodec.enc(v.start, out)
         salvo.IntCodec.enc(v.end, out)
@@ -1166,61 +1166,61 @@ fun iter(r: Upto): UptoIter {
     return UptoIter(r = r, at = r.start)
 }
 
-fun next(__p: UptoIter): Union2<Int, salvo.std.core.iterator.Finished> {
-    if ((__p.at >= __p.r.end)) {
-        return Union2.U2<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+fun next(__p_: UptoIter): Union2_<Int, salvo.std.core.iterator.Finished> {
+    if ((__p_.at >= __p_.r.end)) {
+        return Union2_.U2<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
-    val v: Int = __p.at
-    __p.at = (__p.at + 1)
-    return Union2.U1<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(v))
+    val v: Int = __p_.at
+    __p_.at = (__p_.at + 1)
+    return Union2_.U1<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(v))
 }
 
 fun main() {
-    val __use_1: salvo.std.core.console.__Platform_StdConsole = salvo.std.core.console.__Platform_StdConsole()
-    val __handle_2: salvo.std.core.console.Console = __use_1
+    val __use__1_: salvo.std.core.console.__Platform_StdConsole_ = salvo.std.core.console.__Platform_StdConsole_()
+    val __handle__2_: salvo.std.core.console.Console = __use__1_
     val person: Person = Person(name = "Roland", surname = "Elliott", age = 36)
-    salvo.main.greet(__handle_2, person)
+    salvo.main.greet(__handle__2_, person)
     val anon: Person = kotlin.run {
-        val __spread_3: Person = person
-        Person(name = __spread_3.name, surname = null, age = __spread_3.age)
+        val __spread__3_: Person = person
+        Person(name = __spread__3_.name, surname = null, age = __spread__3_.age)
     }
-    salvo.main.greet(__handle_2, anon)
-    val names: List<String> = salvo.std.core.list.List__T_TArray("a", arrayOf<String>("b"))
-    salvo.std.core.console.println__Str(__handle_2, "first: ${salvo.std.core.list.first(names)}")
+    salvo.main.greet(__handle__2_, anon)
+    val names: List<String> = salvo.std.core.list.List__T_TArray_("a", arrayOf<String>("b"))
+    salvo.std.core.console.println__Str_(__handle__2_, "first: ${salvo.std.core.list.first(names)}")
     val mutNames: salvo.platform.std.core.list.MutList<String> = salvo.std.core.list.Mut_List("x", arrayOf<String>())
-    salvo.std.core.list.addPlatform(mutNames, "y")
-    salvo.std.core.console.println__Str(__handle_2, "size: ${salvo.std.core.list.sizePlatform(mutNames)}")
+    salvo.std.core.list.addPlatform_(mutNames, "y")
+    salvo.std.core.console.println__Str_(__handle__2_, "size: ${salvo.std.core.list.sizePlatform_(mutNames)}")
 }
 
 
-// ===== unions/Union2.kt =====
+// ===== unions/Union2_.kt =====
 // Generated by the Salvo compiler: sealed wrappers for union types.
 package salvo
 
-sealed interface Union2<out T1, out T2> {
+sealed interface Union2_<out T1, out T2> {
     val value: Any?
-    data class U1<out T1, out T2>(override val value: T1) : Union2<T1, T2>
-    data class U2<out T1, out T2>(override val value: T2) : Union2<T1, T2>
+    data class U1<out T1, out T2>(override val value: T1) : Union2_<T1, T2>
+    data class U2<out T1, out T2>(override val value: T2) : Union2_<T1, T2>
     fun toStr(f1: (T1) -> String, f2: (T2) -> String): String = when (this) {
         is U1 -> f1(this.value)
         is U2 -> f2(this.value)
     }
 }
 
-// ===== unions/Union2Codec.kt =====
-// Generated by the Salvo compiler: the codec of `Union2` [kt-wire].
+// ===== unions/Union2Codec_.kt =====
+// Generated by the Salvo compiler: the codec of `Union2_` [kt-wire].
 package salvo
 
-class Union2Codec<T1, T2>(private val c1: WireCodec<T1>, private val c2: WireCodec<T2>) : WireCodec<Union2<T1, T2>> {
-    override fun enc(v: Union2<T1, T2>, out: WireOut) {
+class Union2Codec_<T1, T2>(private val c1: WireCodec<T1>, private val c2: WireCodec<T2>) : WireCodec<Union2_<T1, T2>> {
+    override fun enc(v: Union2_<T1, T2>, out: WireOut) {
         when (v) {
-            is Union2.U1 -> { out.u8(0); c1.enc(v.value, out) }
-            is Union2.U2 -> { out.u8(1); c2.enc(v.value, out) }
+            is Union2_.U1 -> { out.u8(0); c1.enc(v.value, out) }
+            is Union2_.U2 -> { out.u8(1); c2.enc(v.value, out) }
         }
     }
-    override fun dec(inp: WireIn): Union2<T1, T2> = when (inp.u8()) {
-            0 -> Union2.U1(c1.dec(inp))
-            1 -> Union2.U2(c2.dec(inp))
+    override fun dec(inp: WireIn): Union2_<T1, T2> = when (inp.u8()) {
+            0 -> Union2_.U1(c1.dec(inp))
+            1 -> Union2_.U2(c2.dec(inp))
             else -> throw WireError()
         }
 }
@@ -1433,7 +1433,7 @@ class SalvoBytes {
 // program's help. Byte for byte what the Rust runtime's `wire.rs` produces
 // and reads — the encoding is stated once, in `salvo-core`'s `wire.rs`, and
 // implemented twice. Struct, union and message codecs are *generated* by the
-// emitter beside their declarations as `__Codec_X` objects and classes.
+// emitter beside their declarations as `__Codec_X_` objects and classes.
 //
 // Kotlin has no type-directed trait dispatch for decoding, so a codec is a
 // **value** (`WireCodec<T>`), composed for compound types: `ListCodec(IntCodec)`
@@ -1649,7 +1649,7 @@ class MutListCodec<T>(private val elem: WireCodec<T>) : WireCodec<MutableList<T>
 }
 
 /** An optional — `T?`, or a union with a `None` arm — is a presence byte. `T`
- * is unbounded, as Rust's `impl<T: __Wire> __Wire for Option<T>` is: a generic
+ * is unbounded, as Rust's `impl<T: __Wire_> __Wire_ for Option<T>` is: a generic
  * struct's codec holds a `WireCodec<T>` for a `T` Kotlin cannot prove
  * non-null [kt-wire]. */
 class OptCodec<T>(private val inner: WireCodec<T>) : WireCodec<T?> {

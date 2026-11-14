@@ -9,20 +9,20 @@ import salvo.*
 
 // Factories for the host: one per arm of the union [platform-factory].
 object FsErrors {
-    fun notFound(value: NotFound): Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming> = salvo.Union7.U1(value)
-    fun permissionDenied(value: PermissionDenied): Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming> = salvo.Union7.U2(value)
-    fun alreadyExists(value: AlreadyExists): Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming> = salvo.Union7.U3(value)
-    fun notADirectory(value: NotADirectory): Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming> = salvo.Union7.U4(value)
-    fun pathEscapes(value: PathEscapes): Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming> = salvo.Union7.U5(value)
-    fun ioError(value: IoError): Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming> = salvo.Union7.U6(value)
-    fun streaming(value: Streaming): Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming> = salvo.Union7.U7(value)
+    fun notFound(value: NotFound): Union7_<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming> = salvo.Union7_.U1(value)
+    fun permissionDenied(value: PermissionDenied): Union7_<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming> = salvo.Union7_.U2(value)
+    fun alreadyExists(value: AlreadyExists): Union7_<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming> = salvo.Union7_.U3(value)
+    fun notADirectory(value: NotADirectory): Union7_<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming> = salvo.Union7_.U4(value)
+    fun pathEscapes(value: PathEscapes): Union7_<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming> = salvo.Union7_.U5(value)
+    fun ioError(value: IoError): Union7_<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming> = salvo.Union7_.U6(value)
+    fun streaming(value: Streaming): Union7_<NotFound, PermissionDenied, AlreadyExists, NotADirectory, PathEscapes, IoError, Streaming> = salvo.Union7_.U7(value)
 }
 
 data class NotFound(
     val path: String,
 )
 
-object __Codec_NotFound : salvo.WireCodec<NotFound> {
+object __Codec_NotFound_ : salvo.WireCodec<NotFound> {
     override fun enc(v: NotFound, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.path, out)
     }
@@ -33,7 +33,7 @@ data class PermissionDenied(
     val path: String,
 )
 
-object __Codec_PermissionDenied : salvo.WireCodec<PermissionDenied> {
+object __Codec_PermissionDenied_ : salvo.WireCodec<PermissionDenied> {
     override fun enc(v: PermissionDenied, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.path, out)
     }
@@ -44,7 +44,7 @@ data class AlreadyExists(
     val path: String,
 )
 
-object __Codec_AlreadyExists : salvo.WireCodec<AlreadyExists> {
+object __Codec_AlreadyExists_ : salvo.WireCodec<AlreadyExists> {
     override fun enc(v: AlreadyExists, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.path, out)
     }
@@ -55,7 +55,7 @@ data class NotADirectory(
     val path: String,
 )
 
-object __Codec_NotADirectory : salvo.WireCodec<NotADirectory> {
+object __Codec_NotADirectory_ : salvo.WireCodec<NotADirectory> {
     override fun enc(v: NotADirectory, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.path, out)
     }
@@ -66,7 +66,7 @@ data class PathEscapes(
     val path: String,
 )
 
-object __Codec_PathEscapes : salvo.WireCodec<PathEscapes> {
+object __Codec_PathEscapes_ : salvo.WireCodec<PathEscapes> {
     override fun enc(v: PathEscapes, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.path, out)
     }
@@ -78,7 +78,7 @@ data class IoError(
     val message: String,
 )
 
-object __Codec_IoError : salvo.WireCodec<IoError> {
+object __Codec_IoError_ : salvo.WireCodec<IoError> {
     override fun enc(v: IoError, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.path, out)
         salvo.StrCodec.enc(v.message, out)
@@ -87,14 +87,14 @@ object __Codec_IoError : salvo.WireCodec<IoError> {
 }
 
 data class Streaming(
-    val error: Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>,
+    val error: Union2_<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>,
 )
 
-object __Codec_Streaming : salvo.WireCodec<Streaming> {
+object __Codec_Streaming_ : salvo.WireCodec<Streaming> {
     override fun enc(v: Streaming, out: salvo.WireOut) {
-        salvo.Union2Codec(salvo.std.stream.__Codec_InvalidUtf8, salvo.std.stream.__Codec_StreamFailed).enc(v.error, out)
+        salvo.Union2Codec_(salvo.std.stream.__Codec_InvalidUtf8_, salvo.std.stream.__Codec_StreamFailed_).enc(v.error, out)
     }
-    override fun dec(inp: salvo.WireIn): Streaming = Streaming(salvo.Union2Codec(salvo.std.stream.__Codec_InvalidUtf8, salvo.std.stream.__Codec_StreamFailed).dec(inp))
+    override fun dec(inp: salvo.WireIn): Streaming = Streaming(salvo.Union2Codec_(salvo.std.stream.__Codec_InvalidUtf8_, salvo.std.stream.__Codec_StreamFailed_).dec(inp))
 }
 
 data class FileInfo(
@@ -102,7 +102,7 @@ data class FileInfo(
     val isDir: Boolean,
 )
 
-object __Codec_FileInfo : salvo.WireCodec<FileInfo> {
+object __Codec_FileInfo_ : salvo.WireCodec<FileInfo> {
     override fun enc(v: FileInfo, out: salvo.WireOut) {
         salvo.LongCodec.enc(v.size, out)
         salvo.BoolCodec.enc(v.isDir, out)

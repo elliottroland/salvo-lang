@@ -10,35 +10,35 @@ pub struct RangeIter {
     pub i: i32,
 }
 
-impl crate::wire::__Wire for RangeIter {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.end, out);
-        crate::wire::__Wire::__enc(&self.step, out);
-        crate::wire::__Wire::__enc(&self.i, out);
+impl crate::wire::__Wire_ for RangeIter {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.end, out);
+        crate::wire::__Wire_::__enc_(&self.step, out);
+        crate::wire::__Wire_::__enc_(&self.i, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            end: crate::wire::__Wire::__dec(r)?,
-            step: crate::wire::__Wire::__dec(r)?,
-            i: crate::wire::__Wire::__dec(r)?,
+            end: crate::wire::__Wire_::__dec_(r)?,
+            step: crate::wire::__Wire_::__dec_(r)?,
+            i: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
 
-pub fn range__Int_Int_Int(mut start: i32, mut end: i32, mut step: i32) -> crate::std_core_range::RangeIter {
+pub fn range__Int_Int_Int_(mut start: i32, mut end: i32, mut step: i32) -> crate::std_core_range::RangeIter {
     return crate::std_core_range::RangeIter { end: end, step: step, i: start };
 }
 
-pub fn next(p: &mut crate::std_core_range::RangeIter) -> crate::unions::Union2<i32, crate::std_core_iterator::Finished> {
+pub fn next(p: &mut crate::std_core_range::RangeIter) -> crate::unions::Union2_<i32, crate::std_core_iterator::Finished> {
     let mut value: i32 = p.i;
     if (((p.step == 0i32) || ((p.step > 0i32) && (p.i >= p.end))) || ((p.step < 0i32) && (p.i <= p.end))) {
-        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
+        return crate::unions::Union2_::U2(crate::std_core_iterator::finished());
     };
     p.i = i32::wrapping_add(p.i, p.step);
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<i32>(value));
+    return crate::unions::Union2_::U1(crate::std_core_iterator::emitted::<i32>(value));
 }
 
-pub fn range__Int_Int(mut start: i32, mut end: i32) -> crate::std_core_range::RangeIter {
+pub fn range__Int_Int_(mut start: i32, mut end: i32) -> crate::std_core_range::RangeIter {
     let mut step: i32 = if (start < end) {
         1i32
     } else if (start > end) {
@@ -46,13 +46,13 @@ pub fn range__Int_Int(mut start: i32, mut end: i32) -> crate::std_core_range::Ra
     } else {
         0i32
     };
-    return crate::std_core_range::range__Int_Int_Int(start, end, step);
+    return crate::std_core_range::range__Int_Int_Int_(start, end, step);
 }
 
-pub fn range__Int(mut end: i32) -> crate::std_core_range::RangeIter {
-    return crate::std_core_range::range__Int_Int(0i32, end);
+pub fn range__Int_(mut end: i32) -> crate::std_core_range::RangeIter {
+    return crate::std_core_range::range__Int_Int_(0i32, end);
 }
 
-pub fn InRange__Int_qualifies(mut n: i32, mut lo: i32, mut hi: i32) -> bool {
+pub fn InRange__Int_qualifies_(mut n: i32, mut lo: i32, mut hi: i32) -> bool {
     return ((n >= lo) && (n <= hi));
 }

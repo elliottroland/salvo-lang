@@ -7,5 +7,5 @@ package salvo.aws.s3.host
 import salvo.*
 
 
-class __Platform_HostS3(config: salvo.aws.AwsConfig) : salvo.aws.s3.__Platform_S3(salvo.platform.aws.s3.host.HostS3(config))
+class __Platform_HostS3_(config: salvo.aws.AwsConfig) : salvo.aws.s3.__Platform_S3_(salvo.platform.aws.s3.host.HostS3(config))
 

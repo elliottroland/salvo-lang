@@ -12,8 +12,8 @@
 // in `codegen_tests.rs`: a file's absence is not an annotation.)
 // What it does use is still there.
 //~ emits(std/core/list.rs): pub fn iter<T: Clone>(list: &Vec<T>)
-//~ emits(std/core/console.rs): pub fn println__Str(console: 
-//~ emits(std/core/seq.rs): pub fn reduce__It_A_Fn<
+//~ emits(std/core/console.rs): pub fn println__Str_(console_: 
+//~ emits(std/core/seq.rs): pub fn reduce__It_A_Fn_<
 fn main() [use] -> None {
     use StdConsole()
     let xs: List<Int> = List(1, 2, 3)
@@ -27,7 +27,7 @@ fn main() [use] -> None {
 //--- reachability_a_program_that_ranges_gets_range
 // …and a program that really does range still gets it, which is the half a
 // narrowing could quietly break.
-//~ emits(std/core/range.rs): pub fn range__Int_Int(
+//~ emits(std/core/range.rs): pub fn range__Int_Int_(
 fn main() [use] -> None {
     use StdConsole()
     for i in range(1, 4) {

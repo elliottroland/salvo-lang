@@ -8,27 +8,27 @@ linear struct FileHandle wire {
   name: Str
 }
 
-fn open_file@main(lent console: Console; moved name: Str) -> FileHandle@main {
-  call println(Str)@std.core.console(read console, concat("1. open ", read name))
+fn open_file@main(lent console_: Console; moved name: Str) -> FileHandle@main {
+  call println(Str)@std.core.console(read console_, concat("1. open ", read name))
   return construct FileHandle@main { name: !read name }
 }
 
-fn close@main(lent console: Console; moved handle: FileHandle@main) -> None {
-  call println(Str)@std.core.console(read console, concat("1. close ", read handle.name))
+fn close@main(lent console_: Console; moved handle: FileHandle@main) -> None {
+  call println(Str)@std.core.console(read console_, concat("1. close ", read handle.name))
 }
 
-fn read_size@main(lent console: Console; moved name: Str, lent want: Int) -> Int {
+fn read_size@main(lent console_: Console; moved name: Str, lent want: Int) -> Int {
   bind#1 let there_is: Int = call size@std.core.string(read name)
-  bind#2 let handle: FileHandle@main = call open_file@main(read console, !read name)
+  bind#2 let handle: FileHandle@main = call open_file@main(read console_, !read name)
   obligation gain [handle]
   branch#3 cond#0 (read want > read there_is) {
-    call println(Str)@std.core.console(read console, "1. asked for more than there is")
+    call println(Str)@std.core.console(read console_, "1. asked for more than there is")
     obligation release [handle]
-    call close@main(read console, !read handle)
+    call close@main(read console_, !read handle)
     return !read there_is
   }
   obligation release [handle]
-  call close@main(read console, !read handle)
+  call close@main(read console_, !read handle)
   return read want
 }
 
@@ -50,13 +50,13 @@ fn port_of@main(lent config: Str) -> Int throws Str {
   return (read port * 1)
 }
 
-fn port_from_file@main(lent console: Console; moved name: Str, lent text: Str) -> Int throws Str {
-  bind#1 let handle: FileHandle@main = call open_file@main(read console, !read name)
+fn port_from_file@main(lent console_: Console; moved name: Str, lent text: Str) -> Int throws Str {
+  bind#1 let handle: FileHandle@main = call open_file@main(read console_, !read name)
   obligation gain [handle]
   bind#2 let from: Str = call copy@std.core.basic<Str>(read handle.name)
   obligation release [handle]
-  call close@main(read console, !read handle)
-  call println(Str)@std.core.console(read console, concat("2. reading a port out of ", read from))
+  call close@main(read console_, !read handle)
+  call println(Str)@std.core.console(read console_, concat("2. reading a port out of ", read from))
   return call parse_port@main(read text)
 }
 
@@ -72,18 +72,18 @@ fn strict_port@main(lent text: Str) -> Int throws Str | Int {
   return !read n~1
 }
 
-fn report@main(lent console: Console; lent label: Str, lent config: Str) -> None {
+fn report@main(lent console_: Console; lent label: Str, lent config: Str) -> None {
   bind#1 let outcome: Int | Str = try[Int | Str] {
     value call port_of@main(read config)
   }
   switch#2 read outcome {
     arm#0 (arm 0) {
       narrow#3[switch#2.arm#0] outcome~1: Int = outcome
-      call println(Str)@std.core.console(read console, concat("3. ", read label, ": port ", call to_str(Int)@std.core.basic(read outcome~1)))
+      call println(Str)@std.core.console(read console_, concat("3. ", read label, ": port ", call to_str(Int)@std.core.basic(read outcome~1)))
     }
     arm#1 (arm 1) {
       narrow#4[switch#2.arm#1] outcome~2: Str = outcome
-      call println(Str)@std.core.console(read console, concat("3. ", read label, ": rejected — ", read outcome~2))
+      call println(Str)@std.core.console(read console_, concat("3. ", read label, ": rejected — ", read outcome~2))
     }
     arm#2 (else) {
       unreachable("unhandled union arm") at main:115:5

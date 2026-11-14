@@ -9,15 +9,15 @@ import salvo.*
 
 // Factories for the host: one per arm of the union [platform-factory].
 object StreamErrors {
-    fun invalidUtf8(value: InvalidUtf8): Union2<InvalidUtf8, StreamFailed> = salvo.Union2.U1(value)
-    fun streamFailed(value: StreamFailed): Union2<InvalidUtf8, StreamFailed> = salvo.Union2.U2(value)
+    fun invalidUtf8(value: InvalidUtf8): Union2_<InvalidUtf8, StreamFailed> = salvo.Union2_.U1(value)
+    fun streamFailed(value: StreamFailed): Union2_<InvalidUtf8, StreamFailed> = salvo.Union2_.U2(value)
 }
 
 data class InvalidUtf8(
     val source: String,
 )
 
-object __Codec_InvalidUtf8 : salvo.WireCodec<InvalidUtf8> {
+object __Codec_InvalidUtf8_ : salvo.WireCodec<InvalidUtf8> {
     override fun enc(v: InvalidUtf8, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.source, out)
     }
@@ -29,7 +29,7 @@ data class StreamFailed(
     val message: String,
 )
 
-object __Codec_StreamFailed : salvo.WireCodec<StreamFailed> {
+object __Codec_StreamFailed_ : salvo.WireCodec<StreamFailed> {
     override fun enc(v: StreamFailed, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.source, out)
         salvo.StrCodec.enc(v.message, out)

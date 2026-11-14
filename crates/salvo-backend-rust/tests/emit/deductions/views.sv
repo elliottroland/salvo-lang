@@ -16,7 +16,7 @@
 // A local view re-pointed at a parameter and returned (ROADMAP 0v).
 // [rs-proj-generic] The fast path's view borrows: no clones, and Copy
 // elements are copied out at the call.
-//~ emits(std/core/seq.rs): -> Vec<&'a T> {
+//~ emits(std/core/seq.rs): -> Vec<&'a_ T> {
 //~ emits(platform/std/core/seq.rs): -> Vec<&'a T> {
 fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<proj Str> holds proj(ws) => ws, keep {
     let local = List("x", "y")
@@ -26,8 +26,8 @@ fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<proj Str> holds proj(
     // that all re-point share a fresh variable declared before them; an arm
     // that returns its re-point shadows inside it; a value that flows out of
     // its arm or loop stays an assignment.
-    //~ emits:     let mut out: Vec<&String> = crate::std_core_seq::filter_platform::<String, ()>(&__tmp2, ws, &mut |mut __fx0, mut __a0| -> bool {
-    //~|         keep(__a0)
+    //~ emits:     let mut out: Vec<&String> = crate::std_core_seq::filter_platform_::<String, ()>(&__tmp2__, ws, &mut |mut __fx0_, mut __a0_| -> bool {
+    //~|         keep(__a0_)
     //~|     });
     //~|     return out;
     out = filter(ws, keep)
@@ -70,7 +70,7 @@ fn early(ws: List<Str>, quit: Bool) [Console] -> Mut List<proj Str> holds proj(w
     let local = List("aa", "b")
     let out = filter(local, (s) -> size(s) > 1)
     //~ emits:     if quit {
-    //~|         let mut __tmp2 = ();
+    //~|         let mut __tmp2__ = ();
     //~|         let mut out: Vec<&String> = 
     if quit {
         out = filter(ws, (s) -> size(s) > 1)
@@ -212,12 +212,12 @@ fn main() [use] -> None {
     let vs = filter(iter(ws), (s) -> size(s) > 1)
     // The repro (ROADMAP 0z).
     // A `for` loop's `next`, whose instantiation the arguments state.
-    //~ emits: = (match crate::std_core_list::next__ListIter(&mut __pass_3) { crate::unions::Union2::U1(__v) => crate::unions::Union2::U1(*__v), crate::unions::Union2::U2(__v) => crate::unions::Union2::U2(__v) });
+    //~ emits: = (match crate::std_core_list::next__ListIter_(&mut __pass__3_) { crate::unions::Union2_::U1(__v_) => crate::unions::Union2_::U1(*__v_), crate::unions::Union2_::U2(__v_) => crate::unions::Union2_::U2(__v_) });
     for v in vs {
         println("list for ${v}")
     }
     // `get` and `last` copy the outer reference out of the optional.
-    //~ emits: let mut __pick2: Option<&String> = crate::std_core_list::get_platform(&vs, 0i32).copied();
+    //~ emits: let mut __pick2_: Option<&String> = crate::std_core_list::get_platform_(&vs, 0i32).copied();
     let h = get(vs, 0) ?: unreachable!()
     println("get ${h}")
     for v in iter(vs) {
@@ -232,8 +232,8 @@ fn main() [use] -> None {
         println("first ${first(vs)}")
     }
     // A `?Next` adapter, taking the call's pack first [effect-var].
-    //~ emits: &mut |mut __fx0, mut __a0| -> crate::unions::Union2<&String, crate::std_core_iterator::Finished> {
-    //~|         (match crate::std_core_list::next__ListIter(&mut *__a0) { crate::unions::Union2::U1(__v) => crate::unions::Union2::U1(*__v),
+    //~ emits: &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2_<&String, crate::std_core_iterator::Finished> {
+    //~|         (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2_::U1(__v_) => crate::unions::Union2_::U1(*__v_),
     let ms = map(iter(vs), (s) -> size(s))
     println("map ${size(ms)} ${get(ms, 1) ?: 0}")
     let fs = filter(iter(vs), (s) -> size(s) > 2)
@@ -255,7 +255,7 @@ fn main() [use] -> None {
     // Nested: a `List<proj List<Str>>`.
     let ls = List(List("p", "q"), List("r"))
     let big = filter(iter(ls), (x) -> size(x) > 0)
-    //~ emits: let mut __pick7: Option<&Vec<String>> = crate::std_core_list::get_platform(&big, 0i32).copied();
+    //~ emits: let mut __pick7_: Option<&Vec<String>> = crate::std_core_list::get_platform_(&big, 0i32).copied();
     let fst = get(big, 0) ?: unreachable!()
     println("nested get ${size(fst)}")
     for b in iter(big) {
@@ -277,9 +277,9 @@ fn main() [use] {
     // The lambda returns the borrow itself: no clone, and the Copy index
     // is deref'd for the cast — which goes through `i64`, so a negative
     // literal index stays an *answer* rather than rustc's E0600 [col-bounds].
-    //~ emits: &mut |mut __leff0, mut i| -> &String {
-    //~ emits: let mut __pick1: Option<&String> = crate::std_core_list::get_platform::<String>(&all, *i);
-    //~ !emits: __pick1_3.clone()
+    //~ emits: &mut |mut __leff0_, mut i| -> &String {
+    //~ emits: let mut __pick1_: Option<&String> = crate::std_core_list::get_platform_::<String>(&all, *i);
+    //~ !emits: __pick1__3_.clone()
     let picked = map(indices, (i) -> (get(all, i) ?: unreachable!()))
     for w in picked {
         println(w)

@@ -14,9 +14,9 @@ import std.codec
 
 struct Point { x: Int, y: Long }
 struct Tag { name: Str }
-//~ emits(main.rs): impl crate::wire::__Wire for Pin {
+//~ emits(main.rs): impl crate::wire::__Wire_ for Pin {
 // The union codec.
-//~ emits(unions/union2.rs): impl<T1: crate::wire::__Wire, T2: crate::wire::__Wire> crate::wire::__Wire for Union2<T1, T2>
+//~ emits(unions/union2.rs): impl<T1: crate::wire::__Wire_, T2: crate::wire::__Wire_> crate::wire::__Wire_ for Union2_<T1, T2>
 struct Pin { at: Point, label: Str?, tags: List<Tag>, kind: Circle | Square | None, raw: Bytes, ok: Bool }
 struct Circle { r: Double }
 struct Square { side: Float }
@@ -54,8 +54,8 @@ fn main() [use] {
 
 fn none_int() -> Int? { return None }
 
-//~ emits(main.rs): impl crate::wire::__Wire for __Msg_Ledger {
-//~ emits(main.rs): pub const __PROTO_Ledger: &str = "
+//~ emits(main.rs): impl crate::wire::__Wire_ for __Msg_Ledger_ {
+//~ emits(main.rs): pub const __PROTO_Ledger_: &str = "
 actor effect Ledger {
     send fn record(entry: Str, amount: Long) => !entry, !amount
     send fn close()

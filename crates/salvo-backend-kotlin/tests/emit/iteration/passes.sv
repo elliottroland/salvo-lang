@@ -52,10 +52,10 @@ fn countdown(from: Int) -> Countdown {
 fn main() [use] {
     use StdConsole()
     //~ emits: : Countdown = salvo.main.countdown(3)
-    //~ emits: : Union2<Int, salvo.std.core.iterator.Finished> = salvo.main.next__Countdown(
+    //~ emits: : Union2_<Int, salvo.std.core.iterator.Finished> = salvo.main.next__Countdown_(
     // [ir-loop] The pass is driven by one `while (true)` testing the step's
     // arm; `Finished` breaks.
-    //~ emits: (__step_4 is Union2.U1<*, *>) ->
+    //~ emits: (__step__4_ is Union2_.U1<*, *>) ->
     //~ emits: else -> {
     //~|                 break
     for n in countdown(3) {
@@ -153,12 +153,12 @@ fn next(r: Mut Reader) -> Emitted (Ok Str | Err Str) | Finished => r: Mut {
     if line is Str {
         r.at = r.at + 1
         if line == "boom" {
-            //~ emits: Union2.U1<Union2<String, String>, salvo.std.core.iterator.Finished>(Union2.U2<String, String>(
+            //~ emits: Union2_.U1<Union2_<String, String>, salvo.std.core.iterator.Finished>(Union2_.U2<String, String>(
             return emitted(err("bad line at ${r.at}"))
         }
         // The element is a borrow [copy-opt-in]; wrapping it in a result
         // stores it, so the copy is explicit.
-        //~ emits: Union2.U1<Union2<String, String>, salvo.std.core.iterator.Finished>(Union2.U1<String, String>(
+        //~ emits: Union2_.U1<Union2_<String, String>, salvo.std.core.iterator.Finished>(Union2_.U1<String, String>(
         return emitted(ok(copy(line)))
     }
     return finished()
@@ -229,7 +229,7 @@ fn drained() [Console] -> None {
         println("n ${n}")
     }
     // Plain: the program's module declares one `close` [fn-emit-name].
-    //~ emits: close(console, lines)
+    //~ emits: close(console_, lines)
     close(lines)
     println("after drain")
 }
@@ -272,7 +272,7 @@ fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
     return emitted(e)
 }
 
-//~ emits: next: (It) -> Union2<T, salvo.std.core.iterator.Finished>
+//~ emits: next: (It) -> Union2_<T, salvo.std.core.iterator.Finished>
 //~ !emits: Emitted T | Finished
 fn map2<It, T, U>(it: Mut It, mapper: (T) -> U, ?Next<It, T>) -> Mut List<U> => it: Mut, mapper {
     let out = Mut List<U>()
@@ -326,7 +326,7 @@ fn main() [use] -> None {
     let xs = List(1, 2, 3, 4)
     let doubled = map(xs, double)
     println("eager ${doubled.size()}")
-    //~ emits(std/core/seq.kt): next: (It) -> Union2<T, salvo.std.core.iterator.Finished>
+    //~ emits(std/core/seq.kt): next: (It) -> Union2_<T, salvo.std.core.iterator.Finished>
     let generic = map(iter(copy(xs)), double)
     println("generic ${generic.size()}")
     let snapshot = copy(xs)

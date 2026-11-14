@@ -21,11 +21,11 @@ fn bump(c: Mut Counter) -> None => c: Mut {
 
 //~ emits: pub fn poke(xs: &mut Vec<crate::Counter>)
 fn poke(xs: List<Mut Counter>) -> None {
-    //~ emits: let __h1: usize = crate::std_core_list::at_platform(&*xs, 1i32).expect(
+    //~ emits: let __h1__: usize = crate::std_core_list::at_platform_(&*xs, 1i32).expect(
     let h = at(xs, 1) ?: unreachable!()
-    //~ emits: xs[__h1].n = i32::wrapping_add(xs[__h1].n, 10i32);
+    //~ emits: xs[__h1__].n = i32::wrapping_add(xs[__h1__].n, 10i32);
     h.n = h.n + 10
-    //~ emits: crate::bump(&mut xs[__h1]);
+    //~ emits: crate::bump(&mut xs[__h1__]);
     bump(h)
 }
 
@@ -34,9 +34,9 @@ fn main() [use] {
     let xs: List<Mut Counter> = List(Mut Counter { n: 1 }, Mut Counter { n: 2 })
     // A temporary handle is `at`'s position, read from a shared borrow and
     // only then materialized as the element borrowed `&mut` in place.
-    //~ emits: let __h1: Option<usize> = crate::std_core_list::at_platform(&xs, 0i32);
-    //~ emits: let __h2 = __h1.expect("salvo: value is absent");
-    //~|             &mut xs[__h2]
+    //~ emits: let __h1__: Option<usize> = crate::std_core_list::at_platform_(&xs, 0i32);
+    //~ emits: let __h2__ = __h1__.expect("salvo: value is absent");
+    //~|             &mut xs[__h2__]
     bump(at(xs, 0) ?: unreachable!())
     poke(xs)
     let a = get(xs, 0) ?: unreachable!()
@@ -62,10 +62,10 @@ fn heal(e: Mut Entity) -> None => e: Mut {
 // The position fn is the only rendering.
 //~ !emits: Option<&mut crate::Entity>
 fn wounded(es: List<Mut Entity>) -> (ref(es) Mut Entity)? {
-    //~ emits: for __li1 in 0..es.len()
+    //~ emits: for __li1__ in 0..es.len()
     for e in es {
         if e.hp < 10 {
-            //~ emits: return Some(__li1);
+            //~ emits: return Some(__li1__);
             return e
         }
     }
@@ -76,7 +76,7 @@ fn main() [use] {
     use StdConsole()
     let es: List<Mut Entity> = List(Mut Entity { hp: 50 }, Mut Entity { hp: 3 })
     // …and the caller materializes it.
-    //~ emits: let __h1: Option<usize> = crate::wounded(&es);
+    //~ emits: let __h1__: Option<usize> = crate::wounded(&es);
     heal(wounded(es) ?: unreachable!())
     println("${(get(es, 0) ?: unreachable!()).hp} ${(get(es, 1) ?: unreachable!()).hp}")
 }
@@ -109,11 +109,11 @@ fn heal(e: Mut Entity) -> None => e: Mut {
 fn main() [use] {
     use StdConsole()
     let a = Mut A { b: Mut B { c: List(Mut Entity { hp: 1 }, Mut Entity { hp: 2 }) } }
-    //~ emits: &mut a.b.c[__h2]
+    //~ emits: &mut a.b.c[__h2__]
     heal(at(a, 1) ?: unreachable!())
-    //~ emits: let __h3: usize = crate::at(&a, 0i32).expect(
+    //~ emits: let __h3__: usize = crate::at(&a, 0i32).expect(
     let h = at(a, 0) ?: unreachable!()
-    //~ emits: a.b.c[__h3].hp = i32::wrapping_add(a.b.c[__h3].hp, 100i32);
+    //~ emits: a.b.c[__h3__].hp = i32::wrapping_add(a.b.c[__h3__].hp, 100i32);
     h.hp = h.hp + 100
     println("${(get(a.b.c, 0) ?: unreachable!()).hp} ${(get(a.b.c, 1) ?: unreachable!()).hp}")
 }
@@ -126,9 +126,9 @@ fn main() [use] {
 // same-call rule stands down without any disjointness proof.
 struct Entity canbe Mut { hp: Int, energy: Int }
 
-//~ emits: pub fn attack(c: &mut Vec<crate::Entity>, __c1: usize, __c2: usize)
+//~ emits: pub fn attack(c: &mut Vec<crate::Entity>, __c1_: usize, __c2_: usize)
 fn attack(c: List<Mut Entity>, a: ref(c) Mut Entity, d: ref(c) Mut Entity) -> None {
-    //~ emits: c[__c1].energy = i32::wrapping_sub(c[__c1].energy, 1i32);
+    //~ emits: c[__c1_].energy = i32::wrapping_sub(c[__c1_].energy, 1i32);
     a.energy = a.energy - 1
     d.hp = d.hp - 2
     return None
@@ -142,9 +142,9 @@ fn main() [use] {
     let i = 0
     let j = 1
     // Each handle is minted as a position before the container is lent.
-    //~ emits: let __q1 = crate::std_core_list::at_platform(&es, i).expect(
-    //~ emits: let __c2 = __q1;
-    //~ emits: crate::attack(&mut es, __c2, __c4)
+    //~ emits: let __q1__ = crate::std_core_list::at_platform_(&es, i).expect(
+    //~ emits: let __c2__ = __q1__;
+    //~ emits: crate::attack(&mut es, __c2__, __c4__)
     attack(es, at(es, i) ?: unreachable!(), at(es, j) ?: unreachable!())
     // …and the aliasing case `ref(c)` exists for: one element, both
     // handles.
@@ -167,10 +167,10 @@ struct Squad canbe Mut {
 
 // One borrow of the container, two positions — and no `__anchor`, since
 // the container is a parameter the callee already has.
-//~ emits: pub fn trade(members: &mut Vec<crate::Fighter>, __c1: usize, __c2: usize)
+//~ emits: pub fn trade(members: &mut Vec<crate::Fighter>, __c1_: usize, __c2_: usize)
 //~ !emits: __anchor
 fn trade(members: List<Mut Fighter>, one: ref(members) Mut Fighter, other: ref(members) Mut Fighter) -> None {
-    //~ emits: members[__c1].energy = i32::wrapping_sub(members[__c1].energy, 1i32);
+    //~ emits: members[__c1_].energy = i32::wrapping_sub(members[__c1_].energy, 1i32);
     one.energy = one.energy - 1
     other.energy = other.energy + 1
     return None
@@ -183,8 +183,8 @@ fn main() [use] {
         Mut Fighter { name: "Bo", hp: 8, energy: 9 }) }
     let i = 0
     let j = 1
-    //~ emits: crate::trade(&mut squad.members, __c2, __c4) };
-    //~ emits: let __q1 = crate::std_core_list::at_platform(&squad.members, i).expect(
+    //~ emits: crate::trade(&mut squad.members, __c2__, __c4__) };
+    //~ emits: let __q1__ = crate::std_core_list::at_platform_(&squad.members, i).expect(
     trade(squad.members, at(squad.members, i) ?: unreachable!(), at(squad.members, j) ?: unreachable!())
     // …and the aliasing case `ref(c)` exists for: one fighter, both roles.
     trade(squad.members, at(squad.members, i) ?: unreachable!(), at(squad.members, i) ?: unreachable!())

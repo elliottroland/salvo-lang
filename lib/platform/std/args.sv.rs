@@ -3,71 +3,71 @@
 // by every build — do not edit; the build never reads this file.
 // salvo-abi 1 9e94894ad5dc164b
 
-pub trait __Stateless_Args: Send + Sync {
+pub trait __Stateless_Args_: Send + Sync {
     fn args(&self) -> Vec<String>;
 }
 
-pub trait __Stateful_Args: Send {
+pub trait __Stateful_Args_: Send {
     fn args(&mut self) -> Vec<String>;
 }
 
 pub struct Args {
-    inner: __Inner_Args,
+    inner: __Inner_Args_,
 }
 
-pub enum __Inner_Args {
-    Shared(std::sync::Arc<dyn __Stateless_Args>),
-    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Args>>),
+pub enum __Inner_Args_ {
+    Shared(std::sync::Arc<dyn __Stateless_Args_>),
+    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Args_>>),
 }
 
 impl Clone for Args {
     fn clone(&self) -> Self {
         Self { inner: match &self.inner {
-            __Inner_Args::Shared(h) => __Inner_Args::Shared(h.clone()),
-            __Inner_Args::Locked(h) => __Inner_Args::Locked(h.clone()),
+            __Inner_Args_::Shared(h) => __Inner_Args_::Shared(h.clone()),
+            __Inner_Args_::Locked(h) => __Inner_Args_::Locked(h.clone()),
         } }
     }
 }
 
 impl Args {
-    pub fn shared<__H: __Stateless_Args + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_Args::Shared(std::sync::Arc::new(inner)) }
+    pub fn shared<__H_: __Stateless_Args_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_Args_::Shared(std::sync::Arc::new(inner)) }
     }
-    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Args>) -> Self {
-        Self { inner: __Inner_Args::Shared(inner) }
+    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Args_>) -> Self {
+        Self { inner: __Inner_Args_::Shared(inner) }
     }
-    pub fn locked<__H: __Stateful_Args + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_Args::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
+    pub fn locked<__H_: __Stateful_Args_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_Args_::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
     }
-    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Args>>) -> Self {
-        Self { inner: __Inner_Args::Locked(inner) }
+    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Args_>>) -> Self {
+        Self { inner: __Inner_Args_::Locked(inner) }
     }
     pub fn args(&self) -> Vec<String> {
         match &self.inner {
-            __Inner_Args::Shared(h) => h.args(),
-            __Inner_Args::Locked(h) => h.lock().unwrap().args(),
+            __Inner_Args_::Shared(h) => h.args(),
+            __Inner_Args_::Locked(h) => h.lock().unwrap().args(),
         }
     }
 }
 
 /// The adapter a `use` of a platform handler of `Args` constructs [platform-abi].
-pub struct __Platform_Args<T>(pub T);
+pub struct __Platform_Args_<T>(pub T);
 
 /// What a `threadsafe platform handler` of `Args` implements [platform-abi].
 pub trait ArgsPlatformSync: Send + Sync {
     fn args(&self) -> Vec<String>;
 }
 
-impl<T: ArgsPlatformSync> __Stateless_Args for __Platform_Args<T> {
+impl<T: ArgsPlatformSync> __Stateless_Args_ for __Platform_Args_<T> {
     fn args(&self) -> Vec<String> {
         self.0.args()
     }
 }
 
-pub type __Platform_HostArgs = crate::std_args::__Platform_Args<crate::platform_std_args::HostArgs>;
+pub type __Platform_HostArgs_ = crate::std_args::__Platform_Args_<crate::platform_std_args::HostArgs>;
 
-impl __Platform_HostArgs {
+impl __Platform_HostArgs_ {
     pub fn new() -> Self {
-        crate::std_args::__Platform_Args(crate::platform_std_args::HostArgs::new())
+        crate::std_args::__Platform_Args_(crate::platform_std_args::HostArgs::new())
     }
 }

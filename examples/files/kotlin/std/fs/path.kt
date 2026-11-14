@@ -6,7 +6,7 @@ data class Path(
     val value: String,
 )
 
-object __Codec_Path : salvo.WireCodec<Path> {
+object __Codec_Path_ : salvo.WireCodec<Path> {
     override fun enc(v: Path, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.value, out)
     }
@@ -22,21 +22,21 @@ fun toStr(p: Path): String {
 }
 
 fun isAbsolute(p: Path): Boolean {
-    return salvo.std.core.string.startsWithPlatform(p.value, "/")
+    return salvo.std.core.string.startsWithPlatform_(p.value, "/")
 }
 
-fun join__Path_Str(p: Path, child: String): Path {
-    if ((salvo.std.core.string.startsWithPlatform(child, "/") || salvo.std.core.string.isEmpty(p.value))) {
+fun join__Path_Str_(p: Path, child: String): Path {
+    if ((salvo.std.core.string.startsWithPlatform_(child, "/") || salvo.std.core.string.isEmpty(p.value))) {
         return salvo.std.fs.path.path(child)
     }
-    if (salvo.std.core.string.endsWithPlatform(p.value, "/")) {
+    if (salvo.std.core.string.endsWithPlatform_(p.value, "/")) {
         return salvo.std.fs.path.path("${p.value}${child}")
     }
     return salvo.std.fs.path.path("${p.value}/${child}")
 }
 
-fun join__Path_Path(p: Path, child: Path): Path {
-    return salvo.std.fs.path.join__Path_Str(p, child.value)
+fun join__Path_Path_(p: Path, child: Path): Path {
+    return salvo.std.fs.path.join__Path_Str_(p, child.value)
 }
 
 fun parent(p: Path): Path? {
@@ -45,12 +45,12 @@ fun parent(p: Path): Path? {
     if ((cut == null)) {
         return null
     }
-    val cut_1: kotlin.Pair<String, String> = cut!!
-    val __destructured_2: kotlin.Pair<String, String> = cut_1
-    val dir: String = __destructured_2.first
-    val _name: String = __destructured_2.second
+    val cut__1_: kotlin.Pair<String, String> = cut!!
+    val __destructured__2_: kotlin.Pair<String, String> = cut__1_
+    val dir: String = __destructured__2_.first
+    val _name: String = __destructured__2_.second
     if (salvo.std.core.string.isEmpty(dir)) {
-        if ((salvo.std.core.string.startsWithPlatform(text, "/") && (salvo.std.core.string.sizePlatform(text) > 1))) {
+        if ((salvo.std.core.string.startsWithPlatform_(text, "/") && (salvo.std.core.string.sizePlatform_(text) > 1))) {
             return salvo.std.fs.path.path("/")
         }
         return null
@@ -67,10 +67,10 @@ fun fileName(p: Path): String? {
         }
         return text
     }
-    val cut_1: kotlin.Pair<String, String> = cut!!
-    val __destructured_2: kotlin.Pair<String, String> = cut_1
-    val _dir: String = __destructured_2.first
-    val name: String = __destructured_2.second
+    val cut__1_: kotlin.Pair<String, String> = cut!!
+    val __destructured__2_: kotlin.Pair<String, String> = cut__1_
+    val _dir: String = __destructured__2_.first
+    val name: String = __destructured__2_.second
     if (salvo.std.core.string.isEmpty(name)) {
         return null
     }
@@ -85,10 +85,10 @@ fun extension(p: Path): String? {
         if ((cut == null)) {
             return null
         }
-        val cut_1: kotlin.Pair<String, String> = cut!!
-        val __destructured_2: kotlin.Pair<String, String> = cut_1
-        val stem: String = __destructured_2.first
-        val ext: String = __destructured_2.second
+        val cut__1_: kotlin.Pair<String, String> = cut!!
+        val __destructured__2_: kotlin.Pair<String, String> = cut__1_
+        val stem: String = __destructured__2_.first
+        val ext: String = __destructured__2_.second
         if (salvo.std.core.string.isEmpty(stem)) {
             return null
         }
@@ -105,10 +105,10 @@ fun stem(p: Path): String? {
         if ((cut == null)) {
             return n
         }
-        val cut_1: kotlin.Pair<String, String> = cut!!
-        val __destructured_2: kotlin.Pair<String, String> = cut_1
-        val stem: String = __destructured_2.first
-        val _ext: String = __destructured_2.second
+        val cut__1_: kotlin.Pair<String, String> = cut!!
+        val __destructured__2_: kotlin.Pair<String, String> = cut__1_
+        val stem: String = __destructured__2_.first
+        val _ext: String = __destructured__2_.second
         if (salvo.std.core.string.isEmpty(stem)) {
             return n
         }
@@ -129,7 +129,7 @@ fun withExtension(p: Path, ext: String): Path {
         val up: Path? = salvo.std.fs.path.parent(p)
         if ((up != null)) {
             val dir: Path = up!!
-            return salvo.std.fs.path.join__Path_Str(dir, name)
+            return salvo.std.fs.path.join__Path_Str_(dir, name)
         }
         return salvo.std.fs.path.path(name)
     }
@@ -138,9 +138,9 @@ fun withExtension(p: Path, ext: String): Path {
 
 fun segments(p: Path): salvo.platform.std.core.list.MutList<String> {
     val out: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
-    for (part in salvo.platform.std.core.list.each(salvo.std.core.string.splitPlatform(p.value, "/"))) {
+    for (part in salvo.platform.std.core.list.each(salvo.std.core.string.splitPlatform_(p.value, "/"))) {
         if (!(salvo.std.core.string.isEmpty(part))) {
-            salvo.std.core.list.addPlatform(out, part)
+            salvo.std.core.list.addPlatform_(out, part)
         }
     }
     return out
@@ -149,10 +149,10 @@ fun segments(p: Path): salvo.platform.std.core.list.MutList<String> {
 fun trimTrailingSlashes(text: String): String {
     var t: String = text
     while (true) {
-        if (!(((salvo.std.core.string.sizePlatform(t) > 1) && salvo.std.core.string.endsWithPlatform(t, "/")))) {
+        if (!(((salvo.std.core.string.sizePlatform_(t) > 1) && salvo.std.core.string.endsWithPlatform_(t, "/")))) {
             break
         }
-        t = salvo.std.core.string.trimSuffixPlatform(t, "/")
+        t = salvo.std.core.string.trimSuffixPlatform_(t, "/")
     }
     return t
 }

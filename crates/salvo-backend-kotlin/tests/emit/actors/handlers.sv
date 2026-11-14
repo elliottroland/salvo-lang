@@ -7,14 +7,14 @@
 // and the scheduler file carried into the output.
 // [actor-spawn-expr] [actor-use-addr] [actor-waitfor] The same program the
 // Rust backend runs (`ACTOR` in codegen_tests.rs).
-//~ emits: sealed class __Msg_Counter {
+//~ emits: sealed class __Msg_Counter_ {
 //~ emits(scheduler.kt):
 actor effect Counter {
     send fn bump(n: Int) => !n
     send fn total(out: Reply<Int>) => !out
 }
 
-//~ emits: class __Actor_Counting(private val handler: Counting) : salvo.SalvoActor
+//~ emits: class __Actor_Counting_(private val handler: Counting) : salvo.SalvoActor
 handler Counting() for Counter {
     mailbox { capacity: 8 }
 
@@ -50,7 +50,7 @@ fn main() [use, spawn] {
 // and no send stub for a plain effect.
 // [actor-monitor-handler] [kt-monitor] The monitor spawn (SH-3, user decision
 // 2026-09-19), `MONITOR` in codegen_tests.rs.
-//~ emits: class __Mon_Random(
+//~ emits: class __Mon_Random_(
 //~|     private val inner: Random,
 //~ emits: lock.lock()
 //~|         try { return inner.next() } finally { lock.unlock() }
@@ -84,7 +84,7 @@ handler Drawing() [Random] for Drawer {
 
 fn main() [use, spawn] -> None {
     use StdConsole()
-    //~ emits: __Mon_Random(CyclicRandom(seed = 12345))
+    //~ emits: __Mon_Random_(CyclicRandom(seed = 12345))
     let rng = spawn CyclicRandom(12345)
     use rng
     println("main drew ${next()}")
@@ -118,8 +118,8 @@ handler Hash() for Label {
 
 // [kt-mixed] The servant class takes the dependencies; the façade carries
 // only the addr and the constructor parameters.
-//~ emits: class Counted(private val seed: Int, private val __dep0: 
-//~ emits: class __Fac_Counted(private val __addr: Int, private val seed: Int) : Random
+//~ emits: class Counted(private val seed: Int, private val __dep0_: 
+//~ emits: class __Fac_Counted_(private val __addr_: Int, private val seed: Int) : Random
 handler Counted(seed: Int) [Console, Label] for Random {
     mailbox { capacity: 8 }
     state {
@@ -141,7 +141,7 @@ handler Counted(seed: Int) [Console, Label] for Random {
 
 fn main() [use, spawn] -> None {
     use StdConsole()
-    //~ emits: __Fac_Counted(__a, __c0)
+    //~ emits: __Fac_Counted_(__a_, __c0_)
     let rng = spawn Counted(7) with Hash()
     use rng
     println("main drew ${next()}")
@@ -158,10 +158,10 @@ effect Random {
     fn next() -> Int
 }
 
-//~ emits: sealed class __Priv_CyclicRandom {
-//~ emits: class __Actor_CyclicRandom(private val handler: CyclicRandom) : salvo.SalvoActor
-//~ emits: class __Fac_CyclicRandom(private val __addr: Int, private val seed: Int) : Random {
-//~ emits: salvo.SalvoSched.send(__addr, __Priv_CyclicRandom.Advance(
+//~ emits: sealed class __Priv_CyclicRandom_ {
+//~ emits: class __Actor_CyclicRandom_(private val handler: CyclicRandom) : salvo.SalvoActor
+//~ emits: class __Fac_CyclicRandom_(private val __addr_: Int, private val seed: Int) : Random {
+//~ emits: salvo.SalvoSched.send(__addr_, __Priv_CyclicRandom_.Advance(
 handler CyclicRandom(seed: Int) for Random {
     mailbox { capacity: 8 }
     state {
@@ -194,7 +194,7 @@ handler Drawing() [Random] for Drawer {
 
 fn main() [use, spawn] -> None {
     use StdConsole()
-    //~ emits: __Fac_CyclicRandom(__a, __c0)
+    //~ emits: __Fac_CyclicRandom_(__a_, __c0_)
     let rng = spawn CyclicRandom(12345)
     use rng
     println("main drew ${next()}")

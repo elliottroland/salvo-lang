@@ -162,15 +162,15 @@ pub fn fn_call(
         // A block expression keeps the hasher local, so a `hash` nested inside
         // another one is still one hasher per call.
         ("hash", Some("Str")) => format!(
-            "{{ let mut __h = std::hash::DefaultHasher::new(); \
-             std::hash::Hash::hash(&{}[..], &mut __h); \
-             (std::hash::Hasher::finish(&__h) as i64) }}",
+            "{{ let mut __h_ = std::hash::DefaultHasher::new(); \
+             std::hash::Hash::hash(&{}[..], &mut __h_); \
+             (std::hash::Hasher::finish(&__h_) as i64) }}",
             a(0)
         ),
         ("hash", Some("Int" | "Long" | "Byte" | "Char" | "Bool")) => format!(
-            "{{ let mut __h = std::hash::DefaultHasher::new(); \
-             std::hash::Hash::hash(&({}), &mut __h); \
-             (std::hash::Hasher::finish(&__h) as i64) }}",
+            "{{ let mut __h_ = std::hash::DefaultHasher::new(); \
+             std::hash::Hash::hash(&({}), &mut __h_); \
+             (std::hash::Hasher::finish(&__h_) as i64) }}",
             a(0)
         ),
         // [op-arith] [rs-op-wrap] The arithmetic operators' functions, for a
@@ -201,14 +201,14 @@ pub fn fn_call(
         // out, the same multiplications in the same order as the Kotlin
         // spelling, so the same bits; `Double ** Double` is the host's `powf`.
         ("pow", Some(k @ ("Int^Int" | "Long^Int"))) => format!(
-            "({{ let __b: {t} = {}; let __e: i32 = {}; if __e < 0 {{ panic!(\"negative exponent in `**`: {{}}\", __e) }} {t}::wrapping_pow(__b, __e as u32) }})",
+            "({{ let __b_: {t} = {}; let __e_: i32 = {}; if __e_ < 0 {{ panic!(\"negative exponent in `**`: {{}}\", __e_) }} {t}::wrapping_pow(__b_, __e_ as u32) }})",
             a(0),
             a(1),
             t = rs_int(&k[..k.find('^').unwrap_or(0)])
         ),
         ("pow", Some("Double^Int")) => format!(
-            "({{ let mut __x: f64 = {}; let __e: i32 = {}; let mut __n = __e.unsigned_abs(); let mut __r = 1.0f64; \
-             while __n > 0 {{ if __n & 1 == 1 {{ __r *= __x; }} __x *= __x; __n >>= 1; }} if __e < 0 {{ 1.0 / __r }} else {{ __r }} }})",
+            "({{ let mut __x_: f64 = {}; let __e_: i32 = {}; let mut __n_ = __e_.unsigned_abs(); let mut __r_ = 1.0f64; \
+             while __n_ > 0 {{ if __n_ & 1 == 1 {{ __r_ *= __x_; }} __x_ *= __x_; __n_ >>= 1; }} if __e_ < 0 {{ 1.0 / __r_ }} else {{ __r_ }} }})",
             a(0),
             a(1)
         ),
@@ -258,7 +258,7 @@ pub fn fn_call(
         // `Int` first and the table's key is the receiver type.
         ("pool", Some("Int")) if args.len() == 2 => format!(
             "crate::scheduler::salvo_pool_with_sink((({}) as usize), Some(((({}) as usize), \
-             |__reason| std::boxed::Box::new(__Msg_Faults::Faulted(Fault {{ reason: __reason }})))))",
+             |__reason_| std::boxed::Box::new(__Msg_Faults_::Faulted(Fault {{ reason: __reason_ }})))))",
             a(0),
             a(1)
         ),
@@ -290,7 +290,7 @@ pub fn fn_call(
                 // `None` where the read would have answered `None` — same
                 // absence semantics, no borrow taken.
                 format!(
-                    "{{ let __i = {}; if __i < {}.len() {{ Some(__i) }} else {{ None }} }}",
+                    "{{ let __i_ = {}; if __i_ < {}.len() {{ Some(__i_) }} else {{ None }} }}",
                     index(1),
                     a(0)
                 )
@@ -309,7 +309,7 @@ pub fn fn_call(
         // print the same text [backend-parity]. (Rust `Debug` would quote
         // strings and Kotlin's `toString` would not.)
         ("to_str", Some("[]")) => format!(
-            "format!(\"[{{}}]\", {}.iter().map(|__e| __e.to_string())\
+            "format!(\"[{{}}]\", {}.iter().map(|__e_| __e_.to_string())\
              .collect::<Vec<_>>().join(\", \"))",
             a(0)
         ),
@@ -329,7 +329,7 @@ pub fn fn_call(
         // every index.
         ("array_by", Some("Int")) => {
             format!(
-                "{{ let __e = &({}); let __n = {}; let mut __f = {}; (0..(__n)).map(|__i| __f(__e, __i)).collect::<Vec<_>>() }}",
+                "{{ let __e_ = &({}); let __n_ = {}; let mut __f_ = {}; (0..(__n_)).map(|__i_| __f_(__e_, __i_)).collect::<Vec<_>>() }}",
                 a(0),
                 a(1),
                 a(2)

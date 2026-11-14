@@ -78,6 +78,18 @@ fn uppercase_module_path_is_an_error() {
     assert_eq!(found, [("Utils.sv", "name-casing:module-segment")], "{:?}", out.errors());
 }
 
+// [name-reserved] A file name is a module path, so one ending in `_` is the
+// error a written name ending in `_` is; Rust for the reason above.
+#[test]
+fn a_module_path_ending_in_an_underscore_is_an_error() {
+    let out = salvo_testkit::front::check(&[("util_.sv", "export fn helper() -> Str {\n    return \"x\"\n}\n")]);
+    let found: Vec<(&str, &str)> = out
+        .diagnostics()
+        .map(|d| (out.program.files[d.file].name.as_str(), d.id.unwrap_or("?")))
+        .collect();
+    assert_eq!(found, [("util_.sv", "name-reserved:trailing-underscore")], "{:?}", out.errors());
+}
+
 // [name-resolve] Undeclared base types and qualifiers are reported at
 // every declaration site: fn signatures, struct fields, `let`
 // annotations, type aliases, effect members.

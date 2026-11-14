@@ -12,7 +12,7 @@ interface Console {
     fun readln(): String?
 }
 
-class __Mon_Console(
+class __Mon_Console_(
     private val inner: Console,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : Console {
@@ -39,12 +39,12 @@ interface ConsolePlatform {
     fun readln(): String?
 }
 
-open class __Platform_Console(private val impl: ConsolePlatform) : Console {
+open class __Platform_Console_(private val impl: ConsolePlatform) : Console {
     override fun print(message: String) = impl.print(message)
     override fun printerr(message: String) = impl.printerr(message)
     override fun readln(): String? = impl.readln()
 }
 
 
-class __Platform_StdConsole() : __Platform_Console(salvo.platform.std.core.console.StdConsole())
+class __Platform_StdConsole_() : __Platform_Console_(salvo.platform.std.core.console.StdConsole())
 

@@ -46,11 +46,11 @@ class HostTcpTransport(private val bind: NodeEndpoint) : TransportPlatform {
     private val peers = ConcurrentHashMap<NodeEndpoint, Peer>()
     private val listening = ConcurrentHashMap<NodeEndpoint, AtomicReference<Int?>>()
 
-    private fun unreachable(to: NodeEndpoint): Union2<Unit, Union2<Unreachable, WireFailed>> =
-        Union2.U2(Union2.U1(Unreachable(to)))
+    private fun unreachable(to: NodeEndpoint): Union2_<Unit, Union2_<Unreachable, WireFailed>> =
+        Union2_.U2(Union2_.U1(Unreachable(to)))
 
-    private fun wireFailed(to: NodeEndpoint, reason: String): Union2<Unit, Union2<Unreachable, WireFailed>> =
-        Union2.U2(Union2.U2(WireFailed(to, reason)))
+    private fun wireFailed(to: NodeEndpoint, reason: String): Union2_<Unit, Union2_<Unreachable, WireFailed>> =
+        Union2_.U2(Union2_.U2(WireFailed(to, reason)))
 
     private fun writeFrame(out: DataOutputStream, bytes: ByteArray) {
         out.writeInt(bytes.size)
@@ -88,7 +88,7 @@ class HostTcpTransport(private val bind: NodeEndpoint) : TransportPlatform {
             while (true) {
                 val frame = readFrame(input) ?: return
                 val addr = sink.get() ?: return
-                __Stub_Inbound(addr).receiveFrame(from, salvo.SalvoBytes(frame))
+                __Stub_Inbound_(addr).receiveFrame(from, salvo.SalvoBytes(frame))
             }
         } catch (e: Exception) {
             // The peer went away mid-frame: this reader is done.
@@ -97,12 +97,12 @@ class HostTcpTransport(private val bind: NodeEndpoint) : TransportPlatform {
         }
     }
 
-    override fun listen(at: NodeEndpoint, sink: Int): Union2<Unit, Union2<Unreachable, WireFailed>> {
+    override fun listen(at: NodeEndpoint, sink: Int): Union2_<Unit, Union2_<Unreachable, WireFailed>> {
         val existing = listening[at]
         if (existing != null) {
             // A second `listen` replaces the sink; the acceptor keeps going.
             existing.set(sink)
-            return Union2.U1(Unit)
+            return Union2_.U1(Unit)
         }
         val server = try {
             ServerSocket(at.port, 50, java.net.InetAddress.getByName(at.host))
@@ -128,7 +128,7 @@ class HostTcpTransport(private val bind: NodeEndpoint) : TransportPlatform {
                 try { server.close() } catch (e: Exception) {}
             }
         }.apply { isDaemon = true }.start()
-        return Union2.U1(Unit)
+        return Union2_.U1(Unit)
     }
 
     override fun unlisten(at: NodeEndpoint) {
@@ -139,7 +139,7 @@ class HostTcpTransport(private val bind: NodeEndpoint) : TransportPlatform {
         salvo.SalvoSched.externalEnd()
     }
 
-    override fun deliver(to: NodeEndpoint, frame: salvo.SalvoBytes): Union2<Unit, Union2<Unreachable, WireFailed>> {
+    override fun deliver(to: NodeEndpoint, frame: salvo.SalvoBytes): Union2_<Unit, Union2_<Unreachable, WireFailed>> {
         val peer = peers[to] ?: run {
             val socket = try {
                 Socket(to.host, to.port)
@@ -164,7 +164,7 @@ class HostTcpTransport(private val bind: NodeEndpoint) : TransportPlatform {
         }
         return try {
             synchronized(peer) { writeFrame(peer.out, frame.toByteArray()) }
-            Union2.U1(Unit)
+            Union2_.U1(Unit)
         } catch (e: Exception) {
             // A failed connection is dropped; the next `deliver` reconnects.
             peers.remove(to, peer)

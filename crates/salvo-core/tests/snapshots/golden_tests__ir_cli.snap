@@ -1,6 +1,5 @@
 ---
 source: crates/salvo-core/tests/golden_tests.rs
-assertion_line: 29
 expression: text
 ---
 module main
@@ -98,8 +97,8 @@ fn describe@main(lent t: Tool@main) -> Str {
   }
 }
 
-fn show@main(lent console: Console; lent line: List<Str>) -> None {
-  call println(Str)@std.core.console(read console, concat("$ tool ", call join@std.core.string(read line, " ")))
+fn show@main(lent console_: Console; lent line: List<Str>) -> None {
+  call println(Str)@std.core.console(read console_, concat("$ tool ", call join@std.core.string(read line, " ")))
   bind#1 let r: Tool@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call parse_args@std.args<Tool@main>(read line, fn arg_spec()@main, fn from_found(Found)@main)
   switch#2 read r {
     arm#0 (arm 0) {
@@ -109,7 +108,7 @@ fn show@main(lent console: Console; lent line: List<Str>) -> None {
       } else {
         value ""
       }
-      call println(Str)@std.core.console(read console, concat("  ", call describe@main(read r~1), read loud))
+      call println(Str)@std.core.console(read console_, concat("  ", call describe@main(read r~1), read loud))
     }
     arm#1 (arm 1) {
       narrow#6[switch#2.arm#1] r~2: List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = r
@@ -117,10 +116,10 @@ fn show@main(lent console: Console; lent line: List<Str>) -> None {
         bind#8 let one: UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested = call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e)
         branch#9 cond#0 check#10 (read one is arm 10) {
           narrow#11[check#10] one~3: HelpRequested = one
-          member print@Console(read console, read one~3.text)
+          member print@Console(read console_, read one~3.text)
         } else {
           narrow#12[after branch#0.cond#0] one~4: UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand = one
-          call println(Str)@std.core.console(read console, concat("  error: ", call message@std.args(rewrap[UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand -> UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested](read one~4))))
+          call println(Str)@std.core.console(read console_, concat("  error: ", call message@std.args(rewrap[UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand -> UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested](read one~4))))
         }
       }
     }

@@ -40,7 +40,7 @@ async fn salvo_aws_config(config: &AwsConfig) -> aws_config::SdkConfig {
     let mut loader = aws_config::defaults(aws_config::BehaviorVersion::latest())
         .region(aws_config::Region::new(config.region.code.clone()));
     match &config.credentials {
-        Union3::U1(p) => {
+        Union3_::U1(p) => {
             use aws_config::profile::profile_file::{ProfileFileKind, ProfileFiles};
             let files = ProfileFiles::builder()
                 .with_file(ProfileFileKind::Credentials, salvo_expand_home(&p.path))
@@ -51,12 +51,12 @@ async fn salvo_aws_config(config: &AwsConfig) -> aws_config::SdkConfig {
                 .build();
             loader = loader.credentials_provider(provider);
         }
-        Union3::U2(_) => {
+        Union3_::U2(_) => {
             loader = loader.credentials_provider(
                 aws_config::environment::EnvironmentVariableCredentialsProvider::new(),
             );
         }
-        Union3::U3(_) => {}
+        Union3_::U3(_) => {}
     }
     if let Some(endpoint) = &config.endpoint {
         loader = loader.endpoint_url(endpoint.clone());
@@ -73,7 +73,7 @@ impl crate::aws_sqs::SqsPlatformSync for HostSqs {
             .set_attributes(input.attributes.as_ref().map(|x| x.iter().map(|(k, v)| (aws_sdk_sqs::types::QueueAttributeName::from(k.as_str()), v.clone())).collect::<std::collections::HashMap<_, _>>()))
             .set_tags(input.tags.as_ref().map(|x| x.iter().map(|(k, v)| (k.clone(), v.clone())).collect::<std::collections::HashMap<_, _>>()));
         self.rt.spawn(async move {
-            let answer: Union2<CreateQueueOutput, Checked<Union2<SqsError, AwsError>>> = match call.send().await {
+            let answer: Union2_<CreateQueueOutput, Checked<Union2_<SqsError, AwsError>>> = match call.send().await {
                 Ok(out) => { let _ = &out; CreateQueue::ok(from_sdk_create_queue_output(&out)) }
                 Err(e) => CreateQueue::err(salvo_failure(e, |_, _| {})),
             };
@@ -88,7 +88,7 @@ impl crate::aws_sqs::SqsPlatformSync for HostSqs {
             .set_queue_name(Some((&input.queue_name).clone()))
             .set_queue_owner_aws_account_id(input.queue_owner_aws_account_id.as_ref().map(|x| x.clone()));
         self.rt.spawn(async move {
-            let answer: Union2<GetQueueUrlOutput, Checked<Union2<SqsError, AwsError>>> = match call.send().await {
+            let answer: Union2_<GetQueueUrlOutput, Checked<Union2_<SqsError, AwsError>>> = match call.send().await {
                 Ok(out) => { let _ = &out; GetQueueUrl::ok(from_sdk_get_queue_url_output(&out)) }
                 Err(e) => GetQueueUrl::err(salvo_failure(e, |_, _| {})),
             };
@@ -108,7 +108,7 @@ impl crate::aws_sqs::SqsPlatformSync for HostSqs {
             .set_message_deduplication_id(input.message_deduplication_id.as_ref().map(|x| x.clone()))
             .set_message_group_id(input.message_group_id.as_ref().map(|x| x.clone()));
         self.rt.spawn(async move {
-            let answer: Union2<SendMessageOutput, Checked<Union2<SqsError, AwsError>>> = match call.send().await {
+            let answer: Union2_<SendMessageOutput, Checked<Union2_<SqsError, AwsError>>> = match call.send().await {
                 Ok(out) => { let _ = &out; SendMessage::ok(from_sdk_send_message_output(&out)) }
                 Err(e) => SendMessage::err(salvo_failure(e, |_, _| {})),
             };
@@ -129,7 +129,7 @@ impl crate::aws_sqs::SqsPlatformSync for HostSqs {
             .set_wait_time_seconds(input.wait_time_seconds.as_ref().map(|x| *x))
             .set_receive_request_attempt_id(input.receive_request_attempt_id.as_ref().map(|x| x.clone()));
         self.rt.spawn(async move {
-            let answer: Union2<ReceiveMessageOutput, Checked<Union2<SqsError, AwsError>>> = match call.send().await {
+            let answer: Union2_<ReceiveMessageOutput, Checked<Union2_<SqsError, AwsError>>> = match call.send().await {
                 Ok(out) => { let _ = &out; ReceiveMessage::ok(from_sdk_receive_message_output(&out)) }
                 Err(e) => ReceiveMessage::err(salvo_failure(e, |_, _| {})),
             };
@@ -144,7 +144,7 @@ impl crate::aws_sqs::SqsPlatformSync for HostSqs {
             .set_queue_url(Some((&input.queue_url).clone()))
             .set_receipt_handle(Some((&input.receipt_handle).clone()));
         self.rt.spawn(async move {
-            let answer: Union2<(), Checked<Union2<SqsError, AwsError>>> = match call.send().await {
+            let answer: Union2_<(), Checked<Union2_<SqsError, AwsError>>> = match call.send().await {
                 Ok(out) => { let _ = &out; DeleteMessage::ok(()) }
                 Err(e) => DeleteMessage::err(salvo_failure(e, |_, _| {})),
             };
@@ -158,7 +158,7 @@ impl crate::aws_sqs::SqsPlatformSync for HostSqs {
         let call = client.delete_queue()
             .set_queue_url(Some((&input.queue_url).clone()));
         self.rt.spawn(async move {
-            let answer: Union2<(), Checked<Union2<SqsError, AwsError>>> = match call.send().await {
+            let answer: Union2_<(), Checked<Union2_<SqsError, AwsError>>> = match call.send().await {
                 Ok(out) => { let _ = &out; DeleteQueue::ok(()) }
                 Err(e) => DeleteQueue::err(salvo_failure(e, |_, _| {})),
             };
@@ -283,7 +283,7 @@ fn salvo_code(code: &str) -> String {
 fn salvo_failure<E>(
     e: aws_sdk_sqs::error::SdkError<E, aws_sdk_sqs::config::http::HttpResponse>,
     extra: impl FnOnce(&E, &mut SqsError),
-) -> Checked<Union2<SqsError, AwsError>>
+) -> Checked<Union2_<SqsError, AwsError>>
 where
     E: ProvideErrorMetadata + std::error::Error + Send + Sync + 'static,
 {

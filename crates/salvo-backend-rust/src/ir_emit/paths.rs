@@ -179,7 +179,7 @@ impl<'p> Shared<'p> {
             return Err(messages::rs_path_not_declared_ahead(&cs, &storage(e)));
         }
         let san = |t: &Ty| -> String { format!("{t}").chars().map(|ch| if ch.is_alphanumeric() { ch } else { '_' }).collect() };
-        let name = format!("__Path_{}__{}", san(&cs), san(&storage(e)));
+        let name = format!("__Path_{}__{}_", san(&cs), san(&storage(e)));
         // Declared with the container's type, else the element's.
         let home = [&cs, &storage(e)].into_iter().find_map(|t| match t {
             Ty::Named { name, .. } => self.symbols.key_modules.get(name.as_str()).map(|m| (*m).clone()),

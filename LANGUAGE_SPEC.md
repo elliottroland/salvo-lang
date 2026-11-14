@@ -241,7 +241,7 @@ Conventions:
     inside a tuple there (`assign-tuple:short-not-target`). A statement
     writing a refused short form is read as nothing, so the refusal is its
     only diagnostic. Before 2026-11-12 `x.(` was a parse error.
-  * **IR**: a temporary for the right side (`__assigned`), typed by its
+  * **IR**: a temporary for the right side (`__assigned_`), typed by its
     lowered elements, then one `Assign` per place reading its element, in
     order; a `_` slot binds the element to an unused local, as `let (_, b)`
     does. No backend has a destructuring assignment to spell.
@@ -460,7 +460,7 @@ Conventions:
     Str`).
   * Backends: a literal renders as its base; a test with value conditions
     is a comparison — Kotlin a subject-less `when`/`==`, Rust a guarded
-    pattern (`ref __v if *__v == "A"`, the last `when` branch the `_` rustc
+    pattern (`ref __v_ if *__v_ == "A"`, the last `when` branch the `_` rustc
     needs).
 * [type-literal-qualified] **A qualified literal is its literal** (user
   decision 2026-10-20, the CLI design record round 2 Q1): `Short "port" | Short
@@ -892,9 +892,9 @@ Conventions:
   like a pointless `!`. It is a separate operator from `?:`, which supplies a
   default (`last_updated?.nanos ?: -1L`).
   * **It is a `when`** [when-lowered]: `base?.link` means
-    `when __navN = base { is #{kept} { __navN.link } is #{last} { __navN } }`,
+    `when __navN_ = base { is #{kept} { __navN_.link } is #{last} { __navN_ } }`,
     so a field link types as the field of the narrowed kept arms and a call
-    link resolves exactly as the dot call `__navN.m(args)` would
+    link resolves exactly as the dot call `__navN_.m(args)` would
     ([fn-member-call] [fn-uniform]). The join of the two arms is the result:
     a link whose result already appears among the other arms (it is
     optional, or its type equals a pass-through arm) is not added again (no
@@ -904,7 +904,7 @@ Conventions:
     (2026-10-30): before it a call link read the receiver twice, and a
     receiver that was not a place was `op-safe-nav:receiver-not-place`.
   * **Backends**: no dedicated IR node. For a receiver whose last arm is
-    `None` the switch has a kept arm narrowing `__navN` and performing the link, `Present`-
+    `None` the switch has a kept arm narrowing `__navN_` and performing the link, `Present`-
     lifted unless already optional, and an `else` yielding `None`; the first
     arm's `Narrow` carries `Justification::SafeNav`, the hint a backend reads
     to reconstruct a native chain (`a?.b` on Kotlin, `.and_then`/`.map` on
@@ -972,7 +972,7 @@ Conventions:
     kotlinc then demands an explicit parameter type.
   * Each generator takes an effect variable [effect-var], so `init` may
     perform effects. `array_by` is an intrinsic, and its templates call
-    `init` with the pack first at every index (`__f(__e, __i)`, the pack
+    `init` with the pack first at every index (`__f_(__e_, __i_)`, the pack
     borrowed on Rust), after binding the pack, the size and the callback in
     order.
 * [type-checked] **`Checked<T>` is std's "you must look at this"**: a
@@ -1162,7 +1162,7 @@ Conventions:
     `binary_search` **capture** it from the argument's type, so each is computed
     with the ordering the list is actually in. Before this, both backends sorted
     and searched by the *host's* ordering — Rust's derived `Ord`, Kotlin's
-    `__salvoCompare` — so a hand-written `cmp@Person` was ignored by all three.
+    `__salvoCompare_` — so a hand-written `cmp@Person` was ignored by all three.
   * `add_sorted(list: Mut Sorted<T>(?cmp) List<T>, elem: T) => list: Mut Sorted, !elem`
     inserts at the position that keeps the order, and names `Sorted` in its
     **own** exhaustive deduction list. Its parameter *demands* the claim, since
@@ -1546,7 +1546,7 @@ Conventions:
     and always applies.
   * **Lowering** is representation-only (`[backend-core-layers]`: a backend's spelling
     of a flat fact). The callee is one generic body over the *nested* slot
-    (`Union2<T, Box2<C>>`, `T` one arm); the caller rewraps the flat argument
+    (`Union2_<T, Box2<C>>`, `T` one arm); the caller rewraps the flat argument
     to that nested shape and the nested result back to flat, through the one
     union-conversion primitive [rs-union-convert] [kt-union-convert]. No
     per-arity monomorphisation of the body. The `...` marker is a
@@ -3183,8 +3183,8 @@ Conventions:
     `a ?> f(_) ?> g(_)` chains left; it may begin a continuation line,
     bracketing the chain so far on its left [expr-infix].
   * **It is a `when`** [when-lowered], like `?.`: `lhs ?> rhs` means
-    `when __safeN = lhs { is #{kept} { rhs } is #{last} { __safeN } }`,
-    `_` in `rhs` read as `__safeN`. The join of the two arms is the result,
+    `when __safeN_ = lhs { is #{kept} { rhs } is #{last} { __safeN_ } }`,
+    `_` in `rhs` read as `__safeN_`. The join of the two arms is the result,
     so a diverging `rhs` leaves the pass-through arms only. The lowering
     records whether `rhs` read `_` (`WhenOrigin::SafePipe`); the checker
     refuses one that read nothing and does not leave
@@ -4000,9 +4000,9 @@ Conventions:
   and before resolution, since it needs no names (`desugar::lower_picks`):
   * `s ?: rhs` becomes `when s { is #{kept} { s } is #{last} { rhs } }`
     when `s` is a place — a variable or a field path, which the arms narrow
-    where it is [flow-place] — and `when __pickN = s { … }` otherwise, the
-    arms reading `__pickN`. `_` in `rhs` is replaced by the subject (or
-    `__pickN`); a `_` inside a nested `|>` or `?>` right side is that form's
+    where it is [flow-place] — and `when __pickN_ = s { … }` otherwise, the
+    arms reading `__pickN_`. `_` in `rhs` is replaced by the subject (or
+    `__pickN_`); a `_` inside a nested `|>` or `?>` right side is that form's
     own.
   * The two heads are **holes the checker fills**: `#{kept}` is every
     declared arm of the subject but its last [op-elvis-last], and `#{last}`
@@ -4024,7 +4024,7 @@ Conventions:
     [fn-overload-return]; and the printer [ast-print], which writes the
     operator back for source and the `when`, under a comment naming the
     operator, for a dump. Nothing else consults it, except the IR: the
-    picked value moves out of a `__pickN` temporary, the `#{last}` arm is
+    picked value moves out of a `__pickN_` temporary, the `#{last}` arm is
     the switch's `else`, and a `?.`'s kept arm narrows under
     `Justification::SafeNav`. A local narrowed to `None` (the last arm of a
     `?.` on a `T?`) reads as `MakeNone`, since a `None`-typed binding is a
@@ -4646,7 +4646,7 @@ Conventions:
     subtype of the other (`-> Int` beside `-> Int?`), since an expected
     supertype would fit both (`check_return_overloads`).
   * **Emitted names**: neither backend overloads by return type, so
-    [fn-emit-name] gains a sixth level, the return type (`from_str__Str_IntOpt`).
+    [fn-emit-name] gains a sixth level, the return type (`from_str__Str_IntOpt_`).
   * Not covered: effect members still overload by parameters only
     [effect-member-overload], and `rename fn` names an overload by its
     parameter list, so it cannot single out one of a return-type set.
@@ -5059,10 +5059,10 @@ Conventions:
   * **Lowering** (both backends, phase I2c): the subject is moved into a
     local — driving consumes an iterator, so nothing else is looking at
     it — and each turn calls `next` on a mutable place.
-    * Rust: `while let Union2::U1(mut n) = next(&mut __loop1_pass) {`. A
+    * Rust: `while let Union2_::U1(mut n) = next(&mut __loop1_pass_) {`. A
       `while let` re-evaluates its condition per turn, so `Finished` needs
       no arm of its own.
-    * Kotlin: `while (true)` plus `if (step !is Union2.U1<…>) { break }`, since
+    * Kotlin: `while (true)` plus `if (step !is Union2_.U1<…>) { break }`, since
       Kotlin has no pattern-matching loop condition. The arm is spelled with
       its *real* type arguments when `next` is non-generic, which keeps the
       element read free of an unchecked cast (star projection leaves `value`
@@ -5918,10 +5918,10 @@ Conventions:
     }` (generic over the fn's generics), a minter under the `iter fn`'s own
     name and parameters returning `Mut Name` whose body is the struct literal
     (it lends every kept non-Copy parameter [proj-infer]), and the author's body
-    as `fn next(__p: Mut Name) -> Emitted T | Finished => __p: Mut` with the
+    as `fn next(__p_: Mut Name) -> Emitted T | Finished => __p_: Mut` with the
     parameters and the state fields written out as field reads (a `proj(xs)`
-    in the written return is redirected to `__p` [iter-yield-proj]; a dependent
-    claim `Idx(xs)` becomes `Idx(__p.xs)` in the `next` and `Idx(self.xs)` in
+    in the written return is redirected to `__p_` [iter-yield-proj]; a dependent
+    claim `Idx(xs)` becomes `Idx(__p_.xs)` in the `next` and `Idx(self.xs)` in
     the obligation [qual-depend]). Both generated fns carry the state's name
     (`FnDecl.iter_state_name`), which is how the language server presents them
     as the `iter fn` written. Nothing downstream knows the form exists, which
@@ -6051,7 +6051,7 @@ Conventions:
     is an error: a union is not iterable, and only a call can be re-invoked.
   * Recorded as `PassDriver { step_call: true, .. }` keyed by the subject's
     span, with nothing at `Key::FOR_NEXT` (the call node is the call); both emitters render the call as written inside the loop header
-    (Rust `while let Union2::U1(i) = skip(&mut z) {`; Kotlin re-invokes into
+    (Rust `while let Union2_::U1(i) = skip(&mut z) {`; Kotlin re-invokes into
     the step local), so argument modes follow the ordinary call rules
     [rs-borrows].
 
@@ -6112,7 +6112,7 @@ Conventions:
     an `iter fn`'s state is lowered to a struct before the checker runs,
     the field's initializer moves to the minter's returned struct literal, so
     the checker infers an untyped field's type *there* and records it at the
-    generated struct field's name — the `next` body's `__p.<field>` reads
+    generated struct field's name — the `next` body's `__p_.<field>` reads
     and the IR read it back from that node.
 * [effect-handler-multi] **A handler may implement several effects**, one face
   per effect: `handler ManualTime() for Timer, TimerCtl` (T-4(a), user decision
@@ -6341,7 +6341,7 @@ Conventions:
     ([actor-spawn-inherit]). A **generic** dependent handler works (its dep is a
     handle field, so nothing generated has to name the handler's generics).
     Rust: [rs-handle]; Kotlin: [kt-handle] (an object reference is the
-    handle, `__Mon_E` where a stateful one is shared). The two forms this
+    handle, `__Mon_E_` where a stateful one is shared). The two forms this
     replaced — owned handles for the shareable default and a per-scope
     *fusion* threading the dependency per call for every other dependent
     handler, chosen by `handler_handle_deps` — are recorded in COMPLETED.md
@@ -6510,8 +6510,8 @@ Conventions:
     follow the same predicate ([actor-deadlock-cycle]).
   * **On Rust the handle carries the effect's name** ([rs-handle]): `fn
     work(console: &Console)`, the two traits a handler implements being the
-    mangled `__Stateless_E`/`__Stateful_E`; on Kotlin the interface is the
-    type and a stateful binding is wrapped in `__Mon_E` ([kt-handle]).
+    mangled `__Stateless_E_`/`__Stateful_E_`; on Kotlin the interface is the
+    type and a stateful binding is wrapped in `__Mon_E_` ([kt-handle]).
   * **Replaces** the 2026-09-20 shareable-by-default round's two spellings,
     both deleted from the language: `use local H(args)` (the scope-local,
     lock-free binding) and `local E` in an effect list (the requirement that
@@ -6993,8 +6993,8 @@ Conventions:
     **member's** name (the template's until 2026-10-14). A member of another
     name is still refused at a generic target through a clause. The
     template's own type parameter is renamed out of the way first
-    (`T` → `__Self`) when it shares a name with the target's, and the group's
-    (`__Group0`) before `self` is substituted. A concrete field
+    (`T` → `__Self_`) when it shares a name with the target's, and the group's
+    (`__Group0_`) before `self` is substituted. A concrete field
     beside a generic one reaches its own member [implicit-resolve-body].
     * Each stamped member gets a name span of its own (the group member's
       name under an expansion of its own, `ExpansionKind::Member`, whose
@@ -8605,11 +8605,11 @@ docs/language/ remains the source of truth for everything that does.
   * Calling a plain member *through the addr* (`rng.next()` without a `use`)
     stays refused for now, with the send-member diagnostic; `use` the handle.
   * Lowering: [rs-handle] and [kt-monitor] — a per-effect lock wrapper
-    (`__Handle_E` / `__Mon_E`) implementing the effect's trait/interface by
+    (`__Handle_E_` / `__Mon_E_`) implementing the effect's trait/interface by
     lock-and-delegate, so every downstream binding and dispatch path is
     unchanged; the checker and both emitters key the `eff[E]` representation
     on the effect's declared kind. The wrapper is **generic exactly as the
-    effect is** (`__Mon_Random<T>` for `Random<T>`, 2026-09-20), so a
+    effect is** (`__Mon_Random_<T>` for `Random<T>`, 2026-09-20), so a
     stateful handler of a generic effect instance shares like any other.
 
 * [actor-mixed-handler] **A mixed handler is a servant and a façade in one
@@ -8687,8 +8687,8 @@ docs/language/ remains the source of truth for everything that does.
     SH-9's default, carried by the declared opt-in.
   * **First-slice cut, a diagnostic naming its remedy**: one face only.
   * Lowering: [rs-mixed] and [kt-mixed] — a handler-keyed message enum/class
-    (`__Msg_H`) and continuation enum/class (`__Cont_H`, one variant per
-    parked-on send member) and actor body for the servant, a `__Fac_H` value
+    (`__Msg_H_`) and continuation enum/class (`__Cont_H_`, one variant per
+    parked-on send member) and actor body for the servant, a `__Fac_H_` value
     for the façade, and the spawn answering the shared handle over it.
     Constructor arguments are evaluated once and shared between handler and
     façade.
@@ -8724,7 +8724,7 @@ docs/language/ remains the source of truth for everything that does.
     another actor, whose discharge ends the caller's wait one activation
     later — and **parking** (2026-09-19, the design's last piece): `replyto`
     inside a mixed handler parks a continuation on another of the servant's
-    own send members, handler-keyed (`__Cont_H`), resumed on the servant's
+    own send members, handler-keyed (`__Cont_H_`), resumed on the servant's
     mailbox. Both run on both backends.
 
 * [actor-sendable] **What may cross a seam** (user decision 2026-09-15, C-4's
@@ -8762,14 +8762,14 @@ docs/language/ remains the source of truth for everything that does.
     [actor-private-send].
 * [actor-msg] **The messages of an actor are declarations the compiler
   writes** (IR step 4, 2026-10-06): for an actor effect `E`, an enum
-  `__Msg_E` with one variant per `send` member (carrying its arguments and,
+  `__Msg_E_` with one variant per `send` member (carrying its arguments and,
   when the protocol has a wire form, its hash); for an actor handler `H`,
-  `__Priv_H` (`Init`, and one variant per private `send fn`) and `__Cont_H`
+  `__Priv_H_` (`Init`, and one variant per private `send fn`) and `__Cont_H_`
   (one variant per member that parks on a reply, holding what it had
   captured). Not source, never named by a program; every backend renders the
-  same enums, and the wire codec of `__Msg_E` is the backend's.
+  same enums, and the wire codec of `__Msg_E_` is the backend's.
 * [actor-dispatch] **Delivering a message is a generated function**:
-  `__dispatch_H_E(handler, msg)` per face and `__dispatch_priv_H` for the
+  `__dispatch_H_E_(handler, msg)` per face and `__dispatch_priv_H_` for the
   private enum, each a switch on the message whose arm unpacks the variant's
   payload and calls the handler's member directly (not through its handle).
   The scheduler glue that receives a frame and calls it is the backend's.
@@ -8792,11 +8792,11 @@ docs/language/ remains the source of truth for everything that does.
   * A **bare call** to a private member resolves to nothing (it is a message,
     not a function); the diagnostic names the selector: "`k` is a send member
     of `H`, so it is sent, not called: `k@self(…)`".
-  * Emission: a handler-keyed private message enum (`__Priv_H`) beside the
-    faces' `__Msg_E`s — separate because a face enum is the protocol's wire
+  * Emission: a handler-keyed private message enum (`__Priv_H_`) beside the
+    faces' `__Msg_E_`s — separate because a face enum is the protocol's wire
     form and hash — one more downcast arm in `handle`, direct-call arms in
     `resume`, the member body as an inherent method (a dependent handler's
-    through its `__Impl_H` trait). Until 2026-09-27 such a member type-checked
+    through its `__Impl_H_` trait). Until 2026-09-27 such a member type-checked
     and had no variant to arrive on (a raw rustc error); a stop-gap refusal
     that day was replaced by this rule the same day.
 * [actor-spawn-effect] `[spawn]` in an effect list is the **capability to
@@ -10122,7 +10122,7 @@ between endpoints and delivers what arrives into the scheduler.
     scheduler does not own and a send is the only door in [actor-effect-kind].
     A node that wants to receive spawns an actor serving `Inbound` and hands
     its addr to `listen`; the host forwards every arriving frame through the
-    generated stub (`__Stub_Inbound` / the Kotlin twin) — the same
+    generated stub (`__Stub_Inbound_` / the Kotlin twin) — the same
     host→runtime upcall the timer makes [time-timer], and nothing new: an
     `Eff` is a scheduler index the host can hold, and the stub already
     exists per actor effect [actor-use-addr].
@@ -10185,7 +10185,7 @@ between endpoints and delivers what arrives into the scheduler.
     declaration order — the positional identity checker and emitters already
     share — then the payload. A struct is its fields in declaration order; a
     tuple its components; a `List`/array a `u32` count then the elements;
-    qualifiers erase [qual-erasure]. An actor message (`__Msg_E`) is a union
+    qualifiers erase [qual-erasure]. An actor message (`__Msg_E_`) is a union
     of the `send fn` members in declaration order, each its parameters.
   * **Decoding is total**: a malformed input — truncated, a tag out of
     range, invalid UTF-8, trailing bytes — answers `None`, never a trap.
@@ -10225,7 +10225,7 @@ between endpoints and delivers what arrives into the scheduler.
   struct is the same protocol and a reordered field is not, matching the
   positional encoding), unions as their arms, qualifiers erased — rendered as
   sixteen hex digits and emitted as a constant beside the message codec
-  (`__PROTO_E` on both backends). Computed by the compiler
+  (`__PROTO_E_` on both backends). Computed by the compiler
   (`Checked.protocol_hashes`), so the two backends carry the same constant
   and no runtime hashes anything. What the handshake exchanges (step ④) and
   `actor_group`/`join` compare, **never at decode**: exhaustive `when`
@@ -10333,7 +10333,7 @@ between endpoints and delivers what arrives into the scheduler.
     continuation, when the activation runs), a waiter's decoder registered by
     the `waitfor` site, a task's by its mint — the runtime holds bytes and
     cannot name a Salvo type. Every `spawn` hands the runtime the actor's
-    message decoder (`__DECODE_H`, by protocol hash) for the same reason.
+    message decoder (`__DECODE_H_`, by protocol hash) for the same reason.
   * **Encoding and decoding happen with the scheduler lock released** — an
     `Eff` or `Reply` inside a payload asks the scheduler for its identity.
     Found the first time a `total(out)` crossed: a deadlock inside
@@ -10496,7 +10496,7 @@ between endpoints and delivers what arrives into the scheduler.
     handler's faces; with several faces the addr of that face joins and the
     spawn still answers its tuple. Refused, naming the faces, when the group
     is of none of them, and when the clause is not a group handle at all.
-    Emission: the spawn, then `__Msg_ActorGroup::Join(addr)` over the wire
+    Emission: the spawn, then `__Msg_ActorGroup_::Join(addr)` over the wire
     send std's `join` makes, the spawn's value unchanged (`spawn_joins`
     records which tuple element).
   * **Two levels, one program**: a node group (`spawn StaticNodeGroup(…)`) is
@@ -10985,7 +10985,7 @@ between endpoints and delivers what arrives into the scheduler.
     another component of the same tuple or struct literal stores (`(w,
     size(w))`, `Spec { ...base, name: "${base.name}" }`), the builder
     evaluates every non-moving component first, in order, into a temporary
-    (`__part`), then the moves (`hoist_past_stores`).
+    (`__part_`), then the moves (`hoist_past_stores`).
   * **Joins and loops are dataflow over paths** (R8 piece 5, 2026-10-20;
     until then they mirrored the checker's rules, ROADMAP 0o): each arm of
     an `if` or a `when` starts from the state before it, and the arms that
@@ -11887,7 +11887,7 @@ between endpoints and delivers what arrives into the scheduler.
     error with the `copy` remedy). The result's *type* carries the
     projection ([proj-type]), which is also what overloading sees.
   * Backends: Kotlin unchanged (the result is the alias). Rust returns
-    `&T` / `Option<&T>` / `Union2<&T, …>`: lifetime elision covers a single
+    `&T` / `Option<&T>` / `Union2_<&T, …>`: lifetime elision covers a single
     reference parameter; with more, a `'a` is generated onto every source
     parameter and the return — the first deliberate exception to the
     no-lifetimes invariant. std's `first`, `get` and `next` are clone-free.
@@ -12388,7 +12388,7 @@ between endpoints and delivers what arrives into the scheduler.
   `_to` family names its copy twice — in `_to`, and in `?copy`.
   * Kotlin: the ctor implicit is a property; `copy(v)` in a member
     dispatches to it; the `use` site passes the type-directed copy
-    (`{ __i0 -> __i0 }` for an immutable type) [kt-copy]. Rust: a `Box<dyn
+    (`{ __i0_ -> __i0_ }` for an immutable type) [kt-copy]. Rust: a `Box<dyn
     FnMut(&T) -> T>` field, members call `(self.copy)(&v)`, the `use` site
     passes a `move` adapter; `copy` at a retagged element position is the
     identity [rs-proj-arm].
@@ -12882,7 +12882,7 @@ between endpoints and delivers what arrives into the scheduler.
     backends emit exactly what they emitted before (Rust `pub`, Kotlin
     top-level). Narrowing generated visibility would buy only dead-code
     warnings that are already tolerated, and cross-module emission is a known
-    fragile seam (see COMPLETED.md's `__mailbox_capacity` gotcha). Recorded as
+    fragile seam (see COMPLETED.md's `__mailbox_capacity_` gotcha). Recorded as
     a later refinement.
   * **A hover does not show it** (user decision 2026-09-18): the hover already
     names the module a declaration comes from [lsp-fn-origin] — "the standard
@@ -13137,25 +13137,65 @@ between endpoints and delivers what arrives into the scheduler.
     (`is Str surname`) into a consequence of the rule.
   * Enforced at declaration sites in the parser (`ident_type` /
     `ident_value`); module paths in `resolve`.
+* [name-reserved] **A name ending in `_` is the compiler's** (user decision
+  2026-11-13): every name the compiler makes ends in `_`, and a name ending
+  in `_` written in source is an error, `name-reserved:trailing-underscore`,
+  wherever it is written (a declaration of any kind, a use, an import path,
+  a file name), naming the fix. `_` alone, the placeholder, is not a name and
+  stays legal, as does a leading underscore (`_spare`, `__raw`); a name of
+  underscores only (`__`) ends in `_` and is refused.
+  * Enforced in the lexer (`lexer::ident`), which still reads the name as
+    written, so the program is checked on and each such name is reported
+    once; module paths in `resolve` (`HARNESS_MODULE`, the test harness's
+    `__salvo_test_main_`, is the one file allowed it). Source the compiler
+    writes is parsed with the names it made allowed
+    (`salvo_syntax::parse_generated_module`, the test harness).
+  * What the compiler makes, and where: `salvo_syntax::generated_name`
+    (`base` + `_`) for the syntax and core passes — the desugarings'
+    temporaries (`__pick1_`, `__safe1_`, `__nav1_`, `as_N_v_`, an `iter
+    fn`'s `__p_`), a test's fns (`__salvo_test_<module>_<n>_` and its
+    `…_body_`), a comptime call's hidden fn (`__salvo_comptime_…_<n>_`),
+    overloads ([fn-emit-name], `println__Str_`), platform wrappers
+    (`read_platform_`), effect parameters (`console_`, a second one
+    `console_1_`) and the IR builder's fixed locals (`ir::Local::generated`:
+    `__a0_`, `__dep0_`, `__handler_`); the IR's numbered locals, `base~n`
+    (a narrowing `v~2`, a loop's `__first~1`), which the backends spell
+    `base__n_`; and the emitters' own names (temporaries, helper types and
+    fns: `__Codec_Point_`, `__Stateless_Log_`, `Union2_`), through
+    `salvo_backend::names`.
+  * **No two of them spell alike**: a fixed name is `base_` with a base that
+    ends in neither `_` nor `__` and a number; a numbered IR local is
+    `base__n_`; an emitter temporary is `__{word}{n}__` with a lowercase
+    word, ending in `__` (`salvo_backend::names`, whose test holds the three
+    apart). The one fixed name made from another, a message enum's codec
+    (`__Codec___Msg_E__`), also ends in `__`, and is told from a temporary by
+    the `_` inside its word. The IR's
+    `fresh` numbers a copy of a numbered or fixed local from the base it was
+    made from, so a name never carries two numbers.
+  * Found building `do` loops (2026-11-12): a narrowing `v~2` was spelled
+    `v_2`, a program's `v_2` read the narrowed `v`, and a `while` printed 20
+    instead of 12.
 * [fn-emit-name] **Emitted names are deterministic and local to the module**
   (user decision 2026-10-05). A fn whose name is unique in its module keeps
-  it; overloads within one module are named `<name>__<suffix>` from their
+  it; overloads within one module are named `<name>__<suffix>_` from their
   parameter types, at the first level that sets each apart from the others of
-  its name there: (1) each explicit parameter's base type (`next__StrIter`,
-  `map__List_Fn`); (2) with qualifiers (`swap__MutList_IdxInt_IdxInt`);
-  (3) with type arguments (`get__ListT_Int`); (4) with both; (5) plus the
+  its name there: (1) each explicit parameter's base type (`next__StrIter_`,
+  `map__List_Fn_`); (2) with qualifiers (`swap__MutList_IdxInt_IdxInt_`);
+  (3) with type arguments (`get__ListT_Int_`); (4) with both; (5) plus the
   implicit parameters' names; (6) plus the return type, for overloads whose
-  parameters agree [fn-overload-return] (`from_str__Str_IntOpt`; 2026-10-20,
+  parameters agree [fn-overload-return] (`from_str__Str_IntOpt_`; 2026-10-20,
   so every name the earlier levels gave is unchanged). Parameters join with `_`, a generated type's
   leading underscores drop, and a fn with no explicit parameters has the bare
-  name. Effect members overloaded within an effect follow the same rule
+  name; the trailing `_` makes it a name the compiler made [name-reserved], so
+  no fn a program writes (`next__StrIter`) can be spelled like it. Effect
+  members overloaded within an effect follow the same rule
   [effect-member-overload]. **No positional numbers**: overloads no level
   tells apart are a backend error naming them, so a rule can be designed for
   the case. Nothing outside the module takes part, so a name never changes
   because another module — std or the program — gained a declaration.
   Imports are one per name ([rs-imports], [kt-imports]); a file that calls
   fns of one emitted name from two modules, or from another module and its
-  own, imports the foreign one as `<name>__<module>`.
+  own, imports the foreign one as `<name>__<module>_`.
   `salvo_core::naming` is the one definition both backends use.
   * Replaced (same day) a program-wide rule: every overload of a name across
     the program was numbered in declaration order (`add__3`, `next__20`), so
@@ -13356,7 +13396,7 @@ between endpoints and delivers what arrives into the scheduler.
   * The emitters render a clashing name with its module's path (Rust
     `crate::lib_b::Token`, Kotlin `salvo.lib.b.Token`; Kotlin leaves a
     module's own declaration bare, since it shadows star imports) and name
-    everything derived from it (`__Mon_E`, `__Msg_E`, a dependency field)
+    everything derived from it (`__Mon_E_`, `__Msg_E_`, a dependency field)
     after the written name.
   * An emitter finds a written reference's key, and a copy's, by its copy
     key — file tag, node, span and name [node-file]
@@ -14312,7 +14352,7 @@ replaced the working document TESTING.md).
   `[use, Throw<Failure>]` with the block as its body. Nothing downstream knows
   the form exists: resolution, the checker, the deduction pass, both emitters
   and the LSP see an ordinary function.
-  * `salvo test` then **synthesizes one Salvo module** (`__salvo_test_main`),
+  * `salvo test` then **synthesizes one Salvo module** (`__salvo_test_main_`),
     added to the source set rather than written to disk, whose `main` calls
     each selected test inside its own `try` and reads `Ok … | Thrown Failure`
     off it. It is compiled and run exactly as `salvo run` compiles and runs a
@@ -14488,7 +14528,7 @@ replaced the working document TESTING.md).
   — there is no `--relock`, since a silent protocol change is what the file
   exists to stop. A protocol added or removed relocks without error. Std
   shares the predicate (`effect_has_wire_form`) with both emitters, so what is
-  locked is exactly what carries a `__PROTO_E` constant [actor-protocol-hash].
+  locked is exactly what carries a `__PROTO_E_` constant [actor-protocol-hash].
 * [std-shadow] (`lib/salvo.toml` says `std = true` [manifest], which marks the
   whole tree std — a new module the embedded copy lacks included — and is what
   makes the repository root openable in an editor. Its source root is `lib/`
@@ -14623,9 +14663,9 @@ replaced the working document TESTING.md).
     some platform handler implements, the compiler emits the interface the
     host class implements (`EPlatform`; on Rust `EPlatform` with `&mut self`,
     or `EPlatformSync` with `&self` for a `threadsafe` handler) and the
-    adapter `__Platform_E`, which implements the effect for the program by
+    adapter `__Platform_E_`, which implements the effect for the program by
     forwarding each member — the place host→Salvo values are checked. The
-    declaration emits `__Platform_H`, the adapter with the handler's
+    declaration emits `__Platform_H_`, the adapter with the handler's
     constructor, which builds the host's class; a `use` constructs that. The
     class is named after the **handler**. Emitted only where the host file
     exists (or in the host project), so a handler nobody uses needs none.
@@ -14883,14 +14923,14 @@ replaced the working document TESTING.md).
   * **Undeclared = serialized on both backends.** A platform handler without
     the word is **stateful** under [effect-handle]: Rust binds the host in the
     handle's locked arm (`E::locked(H::new(…))`), Kotlin in the effect's
-    lock wrapper (`__Mon_E`). A host that did not claim safety therefore behaves
+    lock wrapper (`__Mon_E_`). A host that did not claim safety therefore behaves
     identically everywhere and pays only the lock — the *safe* default, and
     the one the pre-2026-09-26 Kotlin emission lacked (it bound the raw
     instance, so a non-conforming host raced there and was accidentally
     serialized on Rust).
   * **Declared = shared raw.** A `threadsafe` handler is **stateless** for
     the handle's purposes: Kotlin binds the raw instance; Rust shares it as
-    `Arc<dyn __Stateless_E>` — the host implements the effect's `&self`
+    `Arc<dyn __Stateless_E_>` — the host implements the effect's `&self`
     trait, so it is compiled under shared access and rustc refuses interior
     mutability that is not `Sync`, the half of the contract a compiler can
     check ([rs-handle]). The Kotlin host stays on trust. (For the afternoon
@@ -15136,7 +15176,7 @@ replaced the working document TESTING.md).
     (`Callee::Member`'s and `Callee::Send`'s index, the member's in declaration
     order) because the emitters cannot re-derive it from a name.
   * **Emitted names**: each overload is suffixed by its parameter types
-    [fn-emit-name] (`close__InStream`, `close__OutStream` —
+    [fn-emit-name] (`close__InStream_`, `close__OutStream_` —
     `salvo_core::effect_member_name`, shared so the
     backends cannot disagree, and so an interface, a handler's override, a
     fusion's forwarding impl, a `platform generate` skeleton and a call site
@@ -15315,7 +15355,7 @@ replaced the working document TESTING.md).
     bound to another narrowing read the storage again. A loop that writes
     the name binds it to the storage before the loop starts, since a read
     ahead of the write runs again on the next turn. A step's new value goes
-    into the storage at the storage's representation (`o = present(__new)`),
+    into the storage at the storage's representation (`o = present(__new_)`),
     by the checker's `step_writes` row [op-inc-dec]: the step's own value is
     the narrowed one. Before, the write went to the narrowing alone (on
     Kotlin a `val`, which kotlinc refused), and on both backends the
@@ -16663,7 +16703,7 @@ replaced the working document TESTING.md).
   its spread, a `?cmp` binder at the parameter writing it) — `#{???}` for
   nothing. A lowered `?:`, `?.` or `?>` is printed as its `when`
   [ast-print] [when-lowered], its temporary a variable like any other
-  (`__pick1#{10:18}`) and its heads the unresolved `#{kept}` and
+  (`__pick1_#{10:18}`) and its heads the unresolved `#{kept}` and
   `#{last}`. std's own names, generics, built-ins, declarations' own names
   and a value block's constants are left as they are; a name an expansion
   wrote (a stamped body's, a comptime call's hidden fn's) is spelled like

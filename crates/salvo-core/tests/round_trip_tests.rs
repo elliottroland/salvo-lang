@@ -40,7 +40,15 @@ fn round_trip(built: Built) -> Option<(Vec<String>, usize, usize)> {
     }
     let again = front.program(files, program.companions.clone());
     let mut out = Vec::new();
-    for d in again.diagnostics.iter().filter(|d| d.is_error()) {
+    // [name-reserved] What the per-file expansion made is written out under
+    // the names the compiler gave it (an `iter fn`'s `next(__p_: …)`), which
+    // the lexer refuses in a program's source: skipped for those names alone,
+    // so a writer that put an `_` on a program's name still fails.
+    let made = |d: &salvo_core::FileDiagnostic| {
+        let text = &again.program.files[d.file].content;
+        d.id == Some("name-reserved:trailing-underscore") && text.get(d.span.start as usize..d.span.end as usize).is_some_and(|n| n.starts_with("__"))
+    };
+    for d in again.diagnostics.iter().filter(|d| d.is_error() && !made(d)) {
         out.push(format!("written out, it does not parse: {}", d.render(&again.program.files)));
     }
     let calls = rewrites.iter().map(|(_, r)| r.calls.values().map(Vec::len).sum::<usize>()).sum();

@@ -262,6 +262,7 @@ mod tests {
             is_shadow,
             is_test: false,
             dependency: None,
+            is_harness: false,
             doc_example: None,
         }
     }

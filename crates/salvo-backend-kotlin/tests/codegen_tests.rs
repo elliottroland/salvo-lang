@@ -141,7 +141,7 @@ fn a_std_platform_handler_is_supplied_by_a_shipped_companion() {
         .expect("main.kt");
     assert!(
         main.content
-            .contains("salvo.std.core.rawclock.__Platform_HostRawClock()"),
+            .contains("salvo.std.core.rawclock.__Platform_HostRawClock_()"),
         "expected the shipped host class to be constructed, got:\n{}",
         main.content
     );
@@ -886,7 +886,7 @@ fn throw_lowers_to_a_signal_and_try_to_a_catch() {
         .and_then(|s| s.split("\nfun ").next())
         .unwrap();
     assert!(
-        measure.contains("val n: Int = salvo.main.parse(console, line)"),
+        measure.contains("val n: Int = salvo.main.parse(console_, line)"),
         "expected plain propagation in:\n{measure}"
     );
 }
@@ -1083,7 +1083,7 @@ fn a_platform_handler_emits_no_class_and_a_host_constructor() {
         "a platform handler must not emit a class of its own:\n{src}"
     );
     assert!(
-        src.contains("= __Platform_HostRawClock(offset = 35)") && src.contains("salvo.platform.main.HostRawClock(offset)"),
+        src.contains("= __Platform_HostRawClock_(offset = 35)") && src.contains("salvo.platform.main.HostRawClock(offset)"),
         "expected the `use` site to construct the adapter over the host class, got:\n{src}"
     );
     // The ordinary handler beside it is still emitted, and `main` is still
@@ -1147,7 +1147,7 @@ fn an_undeclared_platform_handler_is_serialized_behind_the_monitor() {
         .expect("main.kt should be generated");
     let src = &main.content;
     assert!(
-        src.contains("= __Platform_HostRawClock(offset = 35)") && src.contains(": RawClock = __Mon_RawClock(__use_"),
+        src.contains("= __Platform_HostRawClock_(offset = 35)") && src.contains(": RawClock = __Mon_RawClock_(__use__"),
         "expected the monitor wrapper around the undeclared host, got:\n{src}"
     );
 }
@@ -1221,7 +1221,7 @@ fn a_threadsafe_platform_handler_binds_raw_and_its_skeleton_prints_the_contract(
         .expect("main.kt should be generated");
     let src = &main.content;
     assert!(
-        src.contains("= __Platform_HostRawClock(offset = 35)") && !src.contains("= __Mon_RawClock("),
+        src.contains("= __Platform_HostRawClock_(offset = 35)") && !src.contains("= __Mon_RawClock_("),
         "a threadsafe host binds raw, got:\n{src}"
     );
     for expected in [
@@ -1331,7 +1331,7 @@ fn an_unused_threadsafe_platform_handler_is_never_constructed() {
     let files = generate_files(&[("main.sv", NET_MEM_TRANSPORT)]);
     let all: String = files.iter().map(|f| f.content.as_str()).collect();
     assert!(
-        !all.contains("salvo.std.net.__Platform_HostTcpTransport("),
+        !all.contains("salvo.std.net.__Platform_HostTcpTransport_("),
         "an unused platform handler was constructed:\n{all}"
     );
 }

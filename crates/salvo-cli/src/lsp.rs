@@ -1696,7 +1696,7 @@ impl Server<'_> {
             });
             // [lsp-hover-overloads] [iter-fn] The `next` an `iter fn` became
             // is not a user-visible overload: its body is the `iter fn`'s,
-            // and listing `next(__p: Mut Range)` beside the real ones only
+            // and listing `next(__p_: Mut Range)` beside the real ones only
             // leaks the desugaring.
             if fn_decl.is_some_and(is_generated_next) {
                 continue;
@@ -4439,9 +4439,9 @@ pub(crate) fn fn_signature(program: &Program, checked: &Checked, key: DeclId) ->
 }
 
 /// [lsp-hover-iter-fn] Whether `f` is the `next` an `iter fn` became: it
-/// carries the state's name, and its one parameter is the generated `__p`.
+/// carries the state's name, and its one parameter is the generated `__p_`.
 pub(crate) fn is_generated_next(f: &FnDecl) -> bool {
-    f.iter_state_name.is_some() && f.name.name == "next" && f.params.len() == 1 && f.params[0].name.name == "__p"
+    f.iter_state_name.is_some() && f.name.name == "next" && f.params.len() == 1 && f.params[0].name.name == "__p_"
 }
 
 /// [lsp-hover-iter-fn] The minter and the `next` an `iter fn` became, found

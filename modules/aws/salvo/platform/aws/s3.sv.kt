@@ -82,7 +82,7 @@ data class PutObjectOutput(
     val requestCharged: String? = null,
 )
 
-object __Codec_PutObjectOutput : salvo.WireCodec<PutObjectOutput> {
+object __Codec_PutObjectOutput_ : salvo.WireCodec<PutObjectOutput> {
     override fun enc(v: PutObjectOutput, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.expiration, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.eTag, out)
@@ -134,13 +134,13 @@ data class GetObjectInput(
     val checksumMode: String? = null,
 )
 
-object __Codec_GetObjectInput : salvo.WireCodec<GetObjectInput> {
+object __Codec_GetObjectInput_ : salvo.WireCodec<GetObjectInput> {
     override fun enc(v: GetObjectInput, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.bucket, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.ifMatch, out)
-        salvo.OptCodec(salvo.std.time.__Codec_Instant).enc(v.ifModifiedSince, out)
+        salvo.OptCodec(salvo.std.time.__Codec_Instant_).enc(v.ifModifiedSince, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.ifNoneMatch, out)
-        salvo.OptCodec(salvo.std.time.__Codec_Instant).enc(v.ifUnmodifiedSince, out)
+        salvo.OptCodec(salvo.std.time.__Codec_Instant_).enc(v.ifUnmodifiedSince, out)
         salvo.StrCodec.enc(v.key, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.range, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.responseCacheControl, out)
@@ -148,7 +148,7 @@ object __Codec_GetObjectInput : salvo.WireCodec<GetObjectInput> {
         salvo.OptCodec(salvo.StrCodec).enc(v.responseContentEncoding, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.responseContentLanguage, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.responseContentType, out)
-        salvo.OptCodec(salvo.std.time.__Codec_Instant).enc(v.responseExpires, out)
+        salvo.OptCodec(salvo.std.time.__Codec_Instant_).enc(v.responseExpires, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.versionId, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.sseCustomerAlgorithm, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.sseCustomerKey, out)
@@ -158,7 +158,7 @@ object __Codec_GetObjectInput : salvo.WireCodec<GetObjectInput> {
         salvo.OptCodec(salvo.StrCodec).enc(v.expectedBucketOwner, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.checksumMode, out)
     }
-    override fun dec(inp: salvo.WireIn): GetObjectInput = GetObjectInput(salvo.StrCodec.dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant).dec(inp), salvo.StrCodec.dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.IntCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp))
+    override fun dec(inp: salvo.WireIn): GetObjectInput = GetObjectInput(salvo.StrCodec.dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant_).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant_).dec(inp), salvo.StrCodec.dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant_).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.IntCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp))
 }
 
 data class GetObjectOutput(
@@ -218,7 +218,7 @@ data class S3Error(
     val accessTier: String? = null,
 )
 
-object __Codec_S3Error : salvo.WireCodec<S3Error> {
+object __Codec_S3Error_ : salvo.WireCodec<S3Error> {
     override fun enc(v: S3Error, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.code, out)
         salvo.StrCodec.enc(v.message, out)
@@ -233,8 +233,8 @@ object __Codec_S3Error : salvo.WireCodec<S3Error> {
 
 // Factories for the host: one per arm of the union [platform-factory].
 object S3Failures {
-    fun s3Error(value: S3Error): Union2<S3Error, salvo.aws.AwsError> = salvo.Union2.U1(value)
-    fun awsError(value: salvo.aws.AwsError): Union2<S3Error, salvo.aws.AwsError> = salvo.Union2.U2(value)
+    fun s3Error(value: S3Error): Union2_<S3Error, salvo.aws.AwsError> = salvo.Union2_.U1(value)
+    fun awsError(value: salvo.aws.AwsError): Union2_<S3Error, salvo.aws.AwsError> = salvo.Union2_.U2(value)
 }
 
 interface S3 {
@@ -242,7 +242,7 @@ interface S3 {
     fun getObject(input: GetObjectInput, reply: salvo.SalvoReply)
 }
 
-class __Mon_S3(
+class __Mon_S3_(
     private val inner: S3,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : S3 {
@@ -263,20 +263,20 @@ interface S3Platform {
     fun getObject(input: GetObjectInput, reply: salvo.SalvoReply)
 }
 
-open class __Platform_S3(private val impl: S3Platform) : S3 {
+open class __Platform_S3_(private val impl: S3Platform) : S3 {
     override fun putObject(input: PutObjectInput, reply: salvo.SalvoReply) = impl.putObject(input, reply)
     override fun getObject(input: GetObjectInput, reply: salvo.SalvoReply) = impl.getObject(input, reply)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object PutObject {
-    fun ok(value: PutObjectOutput): Union2<PutObjectOutput, salvo.std.core.checked.Checked<Union2<S3Error, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<Union2<S3Error, salvo.aws.AwsError>>): Union2<PutObjectOutput, salvo.std.core.checked.Checked<Union2<S3Error, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: PutObjectOutput): Union2_<PutObjectOutput, salvo.std.core.checked.Checked<Union2_<S3Error, salvo.aws.AwsError>>> = salvo.Union2_.U1(value)
+    fun err(value: salvo.std.core.checked.Checked<Union2_<S3Error, salvo.aws.AwsError>>): Union2_<PutObjectOutput, salvo.std.core.checked.Checked<Union2_<S3Error, salvo.aws.AwsError>>> = salvo.Union2_.U2(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object GetObject {
-    fun ok(value: GetObjectOutput): Union2<GetObjectOutput, salvo.std.core.checked.Checked<Union2<S3Error, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<Union2<S3Error, salvo.aws.AwsError>>): Union2<GetObjectOutput, salvo.std.core.checked.Checked<Union2<S3Error, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: GetObjectOutput): Union2_<GetObjectOutput, salvo.std.core.checked.Checked<Union2_<S3Error, salvo.aws.AwsError>>> = salvo.Union2_.U1(value)
+    fun err(value: salvo.std.core.checked.Checked<Union2_<S3Error, salvo.aws.AwsError>>): Union2_<GetObjectOutput, salvo.std.core.checked.Checked<Union2_<S3Error, salvo.aws.AwsError>>> = salvo.Union2_.U2(value)
 }
 

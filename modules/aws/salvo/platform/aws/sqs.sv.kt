@@ -16,7 +16,7 @@ data class CreateQueueOutput(
     val queueUrl: String? = null,
 )
 
-object __Codec_CreateQueueOutput : salvo.WireCodec<CreateQueueOutput> {
+object __Codec_CreateQueueOutput_ : salvo.WireCodec<CreateQueueOutput> {
     override fun enc(v: CreateQueueOutput, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.queueUrl, out)
     }
@@ -28,7 +28,7 @@ data class GetQueueUrlInput(
     val queueOwnerAwsAccountId: String? = null,
 )
 
-object __Codec_GetQueueUrlInput : salvo.WireCodec<GetQueueUrlInput> {
+object __Codec_GetQueueUrlInput_ : salvo.WireCodec<GetQueueUrlInput> {
     override fun enc(v: GetQueueUrlInput, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.queueName, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.queueOwnerAwsAccountId, out)
@@ -40,7 +40,7 @@ data class GetQueueUrlOutput(
     val queueUrl: String? = null,
 )
 
-object __Codec_GetQueueUrlOutput : salvo.WireCodec<GetQueueUrlOutput> {
+object __Codec_GetQueueUrlOutput_ : salvo.WireCodec<GetQueueUrlOutput> {
     override fun enc(v: GetQueueUrlOutput, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.queueUrl, out)
     }
@@ -65,7 +65,7 @@ data class MessageAttributeValue(
     val dataType: String,
 )
 
-object __Codec_MessageAttributeValue : salvo.WireCodec<MessageAttributeValue> {
+object __Codec_MessageAttributeValue_ : salvo.WireCodec<MessageAttributeValue> {
     override fun enc(v: MessageAttributeValue, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.stringValue, out)
         salvo.OptCodec(salvo.BytesCodec).enc(v.binaryValue, out)
@@ -84,7 +84,7 @@ data class MessageSystemAttributeValue(
     val dataType: String,
 )
 
-object __Codec_MessageSystemAttributeValue : salvo.WireCodec<MessageSystemAttributeValue> {
+object __Codec_MessageSystemAttributeValue_ : salvo.WireCodec<MessageSystemAttributeValue> {
     override fun enc(v: MessageSystemAttributeValue, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.stringValue, out)
         salvo.OptCodec(salvo.BytesCodec).enc(v.binaryValue, out)
@@ -103,7 +103,7 @@ data class SendMessageOutput(
     val sequenceNumber: String? = null,
 )
 
-object __Codec_SendMessageOutput : salvo.WireCodec<SendMessageOutput> {
+object __Codec_SendMessageOutput_ : salvo.WireCodec<SendMessageOutput> {
     override fun enc(v: SendMessageOutput, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.md5OfMessageBody, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.md5OfMessageAttributes, out)
@@ -125,7 +125,7 @@ data class ReceiveMessageInput(
     val receiveRequestAttemptId: String? = null,
 )
 
-object __Codec_ReceiveMessageInput : salvo.WireCodec<ReceiveMessageInput> {
+object __Codec_ReceiveMessageInput_ : salvo.WireCodec<ReceiveMessageInput> {
     override fun enc(v: ReceiveMessageInput, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.queueUrl, out)
         salvo.OptCodec(salvo.ListCodec(salvo.StrCodec)).enc(v.attributeNames, out)
@@ -158,7 +158,7 @@ data class DeleteMessageInput(
     val receiptHandle: String,
 )
 
-object __Codec_DeleteMessageInput : salvo.WireCodec<DeleteMessageInput> {
+object __Codec_DeleteMessageInput_ : salvo.WireCodec<DeleteMessageInput> {
     override fun enc(v: DeleteMessageInput, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.queueUrl, out)
         salvo.StrCodec.enc(v.receiptHandle, out)
@@ -170,7 +170,7 @@ data class DeleteQueueInput(
     val queueUrl: String,
 )
 
-object __Codec_DeleteQueueInput : salvo.WireCodec<DeleteQueueInput> {
+object __Codec_DeleteQueueInput_ : salvo.WireCodec<DeleteQueueInput> {
     override fun enc(v: DeleteQueueInput, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.queueUrl, out)
     }
@@ -184,7 +184,7 @@ data class SqsError(
     val requestId: String? = null,
 )
 
-object __Codec_SqsError : salvo.WireCodec<SqsError> {
+object __Codec_SqsError_ : salvo.WireCodec<SqsError> {
     override fun enc(v: SqsError, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.code, out)
         salvo.StrCodec.enc(v.message, out)
@@ -197,8 +197,8 @@ object __Codec_SqsError : salvo.WireCodec<SqsError> {
 
 // Factories for the host: one per arm of the union [platform-factory].
 object SqsFailures {
-    fun sqsError(value: SqsError): Union2<SqsError, salvo.aws.AwsError> = salvo.Union2.U1(value)
-    fun awsError(value: salvo.aws.AwsError): Union2<SqsError, salvo.aws.AwsError> = salvo.Union2.U2(value)
+    fun sqsError(value: SqsError): Union2_<SqsError, salvo.aws.AwsError> = salvo.Union2_.U1(value)
+    fun awsError(value: salvo.aws.AwsError): Union2_<SqsError, salvo.aws.AwsError> = salvo.Union2_.U2(value)
 }
 
 interface Sqs {
@@ -210,7 +210,7 @@ interface Sqs {
     fun deleteQueue(input: DeleteQueueInput, reply: salvo.SalvoReply)
 }
 
-class __Mon_Sqs(
+class __Mon_Sqs_(
     private val inner: Sqs,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : Sqs {
@@ -255,7 +255,7 @@ interface SqsPlatform {
     fun deleteQueue(input: DeleteQueueInput, reply: salvo.SalvoReply)
 }
 
-open class __Platform_Sqs(private val impl: SqsPlatform) : Sqs {
+open class __Platform_Sqs_(private val impl: SqsPlatform) : Sqs {
     override fun createQueue(input: CreateQueueInput, reply: salvo.SalvoReply) = impl.createQueue(input, reply)
     override fun getQueueUrl(input: GetQueueUrlInput, reply: salvo.SalvoReply) = impl.getQueueUrl(input, reply)
     override fun sendMessage(input: SendMessageInput, reply: salvo.SalvoReply) = impl.sendMessage(input, reply)
@@ -266,37 +266,37 @@ open class __Platform_Sqs(private val impl: SqsPlatform) : Sqs {
 
 // Factories for the host: one per arm of the union [platform-factory].
 object CreateQueue {
-    fun ok(value: CreateQueueOutput): Union2<CreateQueueOutput, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>): Union2<CreateQueueOutput, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: CreateQueueOutput): Union2_<CreateQueueOutput, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>> = salvo.Union2_.U1(value)
+    fun err(value: salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>): Union2_<CreateQueueOutput, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>> = salvo.Union2_.U2(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object GetQueueUrl {
-    fun ok(value: GetQueueUrlOutput): Union2<GetQueueUrlOutput, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>): Union2<GetQueueUrlOutput, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: GetQueueUrlOutput): Union2_<GetQueueUrlOutput, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>> = salvo.Union2_.U1(value)
+    fun err(value: salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>): Union2_<GetQueueUrlOutput, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>> = salvo.Union2_.U2(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object SendMessage {
-    fun ok(value: SendMessageOutput): Union2<SendMessageOutput, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>): Union2<SendMessageOutput, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: SendMessageOutput): Union2_<SendMessageOutput, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>> = salvo.Union2_.U1(value)
+    fun err(value: salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>): Union2_<SendMessageOutput, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>> = salvo.Union2_.U2(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object ReceiveMessage {
-    fun ok(value: ReceiveMessageOutput): Union2<ReceiveMessageOutput, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>): Union2<ReceiveMessageOutput, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: ReceiveMessageOutput): Union2_<ReceiveMessageOutput, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>> = salvo.Union2_.U1(value)
+    fun err(value: salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>): Union2_<ReceiveMessageOutput, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>> = salvo.Union2_.U2(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object DeleteMessage {
-    fun ok(value: Unit): Union2<Unit, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>): Union2<Unit, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: Unit): Union2_<Unit, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>> = salvo.Union2_.U1(value)
+    fun err(value: salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>): Union2_<Unit, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>> = salvo.Union2_.U2(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object DeleteQueue {
-    fun ok(value: Unit): Union2<Unit, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>): Union2<Unit, salvo.std.core.checked.Checked<Union2<SqsError, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
+    fun ok(value: Unit): Union2_<Unit, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>> = salvo.Union2_.U1(value)
+    fun err(value: salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>): Union2_<Unit, salvo.std.core.checked.Checked<Union2_<SqsError, salvo.aws.AwsError>>> = salvo.Union2_.U2(value)
 }
 

@@ -115,14 +115,14 @@ impl<'a, 'p> Lower<'a, 'p> {
     }
 
     /// [effect-var] The effect parameters of a fn value called with `slots`,
-    /// one per slot, named `{prefix}{i}`: a named effect's instance, or an
+    /// one per slot, named `{prefix}{i}_`: a named effect's instance, or an
     /// effect variable's pack, whose members are bound out of it by the
     /// statements returned. Also answers each effect with the local it is
     /// reached through, in the slots' order.
     fn slot_params(&mut self, slots: &[EffectSlot], prefix: &str, span: Span) -> (Vec<Param>, Vec<Stmt>, Vec<(Ty, Local)>) {
         let (mut params, mut stmts, mut bound) = (Vec::new(), Vec::new(), Vec::new());
         for (i, slot) in slots.iter().enumerate() {
-            let local = Local(format!("{prefix}{i}"));
+            let local = Local::generated(format!("{prefix}{i}"));
             let effects: Vec<Ty> = slot.effects().iter().map(|t| self.ctx.ir_ty(t)).collect();
             if let (EffectSlot::One(_), [t]) | (EffectSlot::Pack(_), [t]) = (slot, effects.as_slice()) {
                 params.push(Param { local: local.clone(), ty: t.clone(), mode: PassMode::Lent, variadic: false, check: None, span });
@@ -201,7 +201,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let key = self.key(span);
         let mut args = if matches!(target, FnRef::Decl(_)) { self.group_packs(args, key, span) } else { args };
         for (i, t) in params.iter().enumerate() {
-            let l = Local(format!("__a{i}"));
+            let l = Local(format!("__a{i}_"));
             let mode = match contract.as_ref().and_then(|c| c.get(i)) {
                 Some(c) if !c.kept => PassMode::Moved,
                 Some(c) if c.mutable => PassMode::LentMut,
@@ -474,7 +474,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     let mut stmts = Vec::new();
                     let one = step_one(&ty, span);
                     let op = if *down { Op::Sub } else { Op::Add };
-                    let tmp = self.fresh(if *prefix { "__new" } else { "__old" });
+                    let tmp = self.fresh(if *prefix { "__new_" } else { "__old_" });
                     let tmp_read = |consume| Expr { ty: ty.clone(), span, kind: ExprKind::Read { place: Place { root: tmp.clone(), steps: Vec::new() }, consume, moved: false } };
                     let (bound, written) = if *prefix {
                         (Expr { ty: ty.clone(), span, kind: ExprKind::Op { op, args: vec![read, one] } }, tmp_read(false))
@@ -685,7 +685,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         };
         let mut ps: Vec<Param> = Vec::new();
         for (i, t) in taken.iter().enumerate() {
-            ps.push(Param { local: Local(format!("__fx{i}")), ty: t.clone(), mode: PassMode::Lent, variadic: false, check: None, span });
+            ps.push(Param { local: Local(format!("__fx{i}_")), ty: t.clone(), mode: PassMode::Lent, variadic: false, check: None, span });
         }
         // Each effect the fn takes, from the position's: all of them, in
         // order, where no adapter is needed.
@@ -696,12 +696,12 @@ impl<'a, 'p> Lower<'a, 'p> {
                 self.error(span, messages::fn_effects_lower_adapter_effect(&Ty::Unknown));
                 return unsupported(ty, span, "fn value adapter");
             };
-            args.push(Expr { ty: t.clone(), span, kind: ExprKind::Read { place: Place { root: Local(format!("__fx{i}")), steps: Vec::new() }, consume: false, moved: false } });
+            args.push(Expr { ty: t.clone(), span, kind: ExprKind::Read { place: Place { root: Local(format!("__fx{i}_")), steps: Vec::new() }, consume: false, moved: false } });
         }
         // [effect-var] The fn's own effect variables take their effects as packs.
         let mut args = self.group_packs(args, key, span);
         for (i, t) in params.iter().enumerate() {
-            let l = Local(format!("__a{i}"));
+            let l = Local(format!("__a{i}_"));
             ps.push(Param { local: l.clone(), ty: t.clone(), mode: PassMode::Lent, variadic: false, check: None, span });
             args.push(Expr { ty: t.clone(), span, kind: ExprKind::Read { place: Place { root: l, steps: Vec::new() }, consume: false, moved: false } });
         }
@@ -985,7 +985,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 }
                 ArmText::Native if matches!(arm_ty.strip_quals(), Ty::Named { name, .. } if name == "Str") => {
                     // A `Str` is its own text.
-                    let p = Param { local: Local("__s".into()), ty: arm_ty.clone(), mode: PassMode::Lent, variadic: false, check: None, span };
+                    let p = Param { local: Local("__s_".into()), ty: arm_ty.clone(), mode: PassMode::Lent, variadic: false, check: None, span };
                     let read = Expr { ty: arm_ty.clone(), span, kind: ExprKind::Read { place: Place { root: p.local.clone(), steps: Vec::new() }, consume: false, moved: false } };
                     Expr { ty: fn_ty, span, kind: ExprKind::Lambda { params: vec![p], ret: str_ty.clone(), body: Block { stmts: Vec::new(), value: Some(Box::new(read)), span }, captures: Vec::new() } }
                 }
@@ -1411,7 +1411,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                             Ty::Fn { params, ret, .. } => (params.clone(), (**ret).clone()),
                             _ => (Vec::new(), Ty::Unknown),
                         };
-                        let ps: Vec<Param> = params.iter().enumerate().map(|(i, t)| Param { local: Local(format!("__i{i}")), ty: t.clone(), mode: PassMode::Lent, variadic: false, check: None, span: at }).collect();
+                        let ps: Vec<Param> = params.iter().enumerate().map(|(i, t)| Param { local: Local(format!("__i{i}_")), ty: t.clone(), mode: PassMode::Lent, variadic: false, check: None, span: at }).collect();
                         let mut args: Vec<Expr> = (0..packs).map(|_| Expr { ty: Ty::Tuple(Vec::new()), span: at, kind: ExprKind::Tuple(Vec::new()) }).collect();
                         args.extend(ps.iter().map(|p| Expr { ty: p.ty.clone(), span: at, kind: ExprKind::Read { place: Place { root: p.local.clone(), steps: Vec::new() }, consume: false, moved: false } }));
                         args.extend(self.implicit_list(nested, &[], at));
@@ -1467,7 +1467,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             grouped
         };
         for (i, t) in params.iter().enumerate() {
-            let l = Local(format!("__a{i}"));
+            let l = Local(format!("__a{i}_"));
             let mode = match contract.as_ref().and_then(|c| c.get(i)) {
                 Some(c) if !c.kept => PassMode::Moved,
                 Some(c) if c.mutable => PassMode::LentMut,
@@ -1508,7 +1508,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     Some(c) if c.mutable => PassMode::LentMut,
                     _ => PassMode::Lent,
                 };
-                Param { local: Local(format!("__m{i}")), ty: t.clone(), mode, variadic: false, check: None, span: at }
+                Param { local: Local(format!("__m{i}_")), ty: t.clone(), mode, variadic: false, check: None, span: at }
             })
             .collect();
         let mut args: Vec<Expr> = ps
@@ -2144,7 +2144,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             // [throw] A throw is not threaded in [`crate::is_throw_effect`].
             let threaded = effs.iter().enumerate().filter(|(_, t)| !crate::types::is_throw_effect(t));
             for (i, (j, t)) in threaded.enumerate() {
-                let local = Local(format!("__leff{i}"));
+                let local = Local(format!("__leff{i}_"));
                 let t = self.ctx.ir_ty(t);
                 self.effect_env.push((Instance { ty: t.clone(), binder: Binder::Lambda(key) }, local.clone()));
                 if let Some(outer) = stands.get(j).filter(|o| o.binder != Binder::Missing) {
@@ -3548,7 +3548,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let value_params: Vec<&ast::Param> = decl.params.iter().filter(|p| !p.implicit).collect();
         for (i, a) in args.iter().enumerate() {
             let v = self.expr(a);
-            let pname = value_params.get(i).map(|p| p.name.name.clone()).unwrap_or(format!("__arg{i}"));
+            let pname = value_params.get(i).map(|p| p.name.name.clone()).unwrap_or(format!("__arg{i}_"));
             fields.push((pname, v));
         }
         // [fn-param-default] The value parameters the positional arguments
@@ -3611,7 +3611,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let filled = self.ctx.checked.implicit_args.get(&key).or_else(|| self.ctx.checked.implicit_args.get(&self.key(call_span))).cloned().unwrap_or_default();
         let implicits = self.implicit_list(&filled, &named, span);
         for (i, v) in implicits.into_iter().enumerate() {
-            let pname = decl.params.iter().filter(|p| p.implicit).nth(i).map(|p| p.name.name.clone()).unwrap_or(format!("__imp{i}"));
+            let pname = decl.params.iter().filter(|p| p.implicit).nth(i).map(|p| p.name.name.clone()).unwrap_or(format!("__imp{i}_"));
             fields.push((pname, v));
         }
         // The dependencies, as the checker resolved them (a `with` item has
@@ -3628,7 +3628,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 },
                 _ => self.effect_instance(dep, span),
             };
-            fields.push((format!("__dep{i}"), v));
+            fields.push((format!("__dep{i}_"), v));
         }
         Some(Expr { ty: handler_ty, span, kind: ExprKind::Construct { fields } })
     }
