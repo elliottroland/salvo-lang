@@ -153,6 +153,68 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-14 — A generic struct destructures at its type arguments, in a `let` and a `for` alike ([var-let-destructure] [struct-field-resolve] [var-discard])
+
+**The defect** (recorded by the previous commit, from the user's request for
+`for`-loop destructuring like `let`'s): `for { key, value: v } in
+entries(m)` over a `Map<Str, Int>`, and `let { first, second } = p` over a
+`Pair<Str, Int>`, failed at rustc (`cannot find type K`) and kotlinc
+(`val v: V`). The checker typed the bindings right; `ir/build/body.rs`'s
+`destructure` took each struct field's type from the declaration's written
+type, without the value's type arguments. The builder was deciding a type
+the checker had already decided (docs/compiler/Phases.md).
+
+**The fix**: `destructure` reads the checker's type for every binding a
+pattern makes, at the binding's span, and for each nested pattern's
+temporary, at the pattern's span (the checker records both: `declare_var`
+at a name, a `_` included, and `pattern_bindings` at a tuple or struct
+pattern). Tuple elements and struct fields now go through one
+`destructure_part`, so names, `_` slots, renamed fields and nested
+patterns are typed one way. A `let` and a loop element share
+`destructure_value` (the temporary, then the bindings); the native-loop
+path calls `destructure` on its loop variable. Nothing else lowers a
+pattern: a tuple assignment's targets are places, typed by the right
+side's lowered elements, and a `when` binds no patterns.
+
+**The audit of `for` against `let`**: a `for` head and a `let` already
+parse with one `parse_pattern` and check with one `pattern_bindings`, so
+they accept the same forms (names, `_`, tuples nested to any depth, structs
+inside tuples, renamed and skipped fields) with the same diagnostics: the
+check data shows each form and each refusal twice, with the same results.
+The one difference was in the IR, the duplicated temporary-then-destructure
+code, now `destructure_value`. The audit also found a hole common to both:
+a struct pattern naming a field the struct does not declare, or a struct
+pattern over a non-struct (`let { name } = 7`), bound `Unknown` silently and
+emitted a field read neither target could build. It now reports
+`struct-field-resolve:no-field` per missing field, or `not-a-struct` /
+`type-param` once per pattern, through `refuse_missing_field`, which field
+reads now share. Not unified, because it is not built: a struct field
+cannot take a nested pattern (`{ second: (n, _) }` is a parse error),
+in a `let` as in a `for`. That is grammar, so it is a ROADMAP DECISION.
+
+- **Tests**: check data `names/patterns.sv` (each pattern form in a `let`
+  and in a `for`, its bindings' types, including `entries(m)`'s `proj
+  Str` key, and each refusal on both, `type-param` over a `T` included,
+  once per pattern); run data
+  `iteration/destructuring_a_generic_struct.sv` (map entries in a `for`
+  head and a `let`, a `List<Pair<Str, (Int, Bool)>>` walked through `iter`
+  and directly, which is the native loop's own lowering, a tuple field then
+  destructured, a struct inside a tuple in both, `_` slots, renamed
+  fields), identical on both backends.
+- **Docs**: [var-let-destructure] says a `let` and a `for` share the rules,
+  what nests, that a named field must exist, and that the IR reads the
+  checker's types; its stale "Nested patterns are still refused" bullet is
+  replaced. `Data-and-Types.md` says what nests, that a field must exist,
+  and shows a map entry's pattern.
+- **Left open**: in ROADMAP "Recorded, not scheduled", the `in map`
+  DECISION (unchanged: the user has not decided whether iterating a `Map`
+  yields entries) and the new struct-field pattern DECISION.
+- **Checked**: `cargo build` warning-free; 776 tests under `cargo nextest
+  run --no-fail-fast`, all green, 2m28 wall (nextest's 134s) after a
+  `salvo-core` rebuild, with a load average of 111; after the review's test
+  and doc fixes a second warm run, 776 green, 1m47 wall (nextest's 105s;
+  `run_data` the longest at 63s), load average 110.
+
 ### 2026-11-14 — A safe call dispatches over its kept arms one by one (user decision 2026-11-14, [op-safe-nav-arms] [op-safe-nav] [when-lowered] [fn-overload-rank])
 
 **Decided (user, 2026-11-14)**: per-arm dispatch under `?.` is a language
@@ -45308,6 +45370,13 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A declaration's field type is not a value's** (2026-11-14,
+  [var-let-destructure]): a struct field's written type names the struct's
+  generic parameters, so a builder reading it for a value of `Pair<Str,
+  Int>` gets `A`. The checker substitutes (`declared_field_ty`) and records
+  the result at each binding's span; read that (`Lower::ty_of`) rather than
+  the declaration.
 
 - **A second check of one node needs a node of its own** (2026-11-14,
   [op-safe-nav-arms]): the checker's facts are keyed by node and the IR's

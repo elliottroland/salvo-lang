@@ -2784,21 +2784,23 @@ while the cache stands in for std's check. Not reproduced.
   implicit [implicit-resolve]. The user's removed attempt is the repro.
 
 - **For-loop destructuring like `let`'s** (user, 2026-11-14: "ultimately
-  `for { key, value: my_value } in map`"): a loop element already
-  destructures with the same `Pattern`, checked by the same code as a `let`
-  ([var-let-destructure]), so the machinery is shared; what is missing:
-  (1) **an open defect in both**: destructuring a *generic* struct binds the
-  declared field types unsubstituted in the IR, so `for { key, value: v } in
-  entries(m)` over a `Map<Str, Int>` (and `let { key, value: v } = e`) fails
-  at rustc (`cannot find type K`) and kotlinc (`val v: V`). The checker
-  types the bindings right; `ir/build/body.rs`'s `destructure` re-derives
-  each field's type from the struct declaration instead of reading the
-  checker's binding type (`ty_of(f.binding.span)`), a builder decision
-  [backend-never-wrong]; (2) **DECISION: `in map`**: iterating a `Map`
-  walks its keys (`iter(map)` is a `MapKeyIter`), so the user's spelling
-  needs either a map's `iter` to yield `MapEntry` (a std API change every
-  key walk would see) or a pattern to select `entries` (no precedent);
-  `in entries(map)` works once (1) is fixed.
+  `for { key, value: my_value } in map`"): a loop element destructures
+  with every pattern a `let` takes, through the same parser, checker and
+  IR code ([var-let-destructure]); `for { key, value: v } in entries(map)`
+  works (the generic-struct defect was fixed 2026-11-14, COMPLETED.md).
+  What is left is two calls for the user:
+  (1) **DECISION: `in map`**: iterating a `Map` walks its keys (`iter(map)`
+  is a `MapKeyIter`), so the user's spelling needs either a map's `iter` to
+  yield `MapEntry` (a std API change every key walk would see) or a pattern
+  to select `entries` (no precedent).
+  (2) **DECISION: a pattern in a struct field's place**: `let { first,
+  second: (n, _) } = pair` is a parse error, since a struct field binds a
+  name or `_` only (`StructPatternField.binding` is an `Ident`), while a
+  tuple element may be any pattern. Options: (a) leave it (bind the field,
+  then destructure the name); (b) let a field take any pattern after its
+  `:`, the binding becoming a `Pattern` (parser, `pattern_bindings` with the
+  field's links, `destructure_part` already recursing). Recommendation:
+  (b), which is the tuple rule applied to fields and needs no new lowering.
 
 - **A join under a written union of claims** (user, 2026-11-11: refused,
   may come back with a good use case): `let y: Idx(a.str) Int | Idx(b.str)

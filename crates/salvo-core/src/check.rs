@@ -25501,15 +25501,27 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let proj = self.proj_fields_of(&ty);
                 let the_proj_field = |name: &str| proj.len() == 1 && proj[0] == name;
                 let ultimate = self.ultimate_links(&links);
+                let of_struct = matches!(ty.strip_quals(), Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()));
+                let mut refused = false;
                 fields
                 .iter()
                 .map(|f| {
                     // [var-let-destructure] Destructuring reads the declared
                     // field type (qualifier overrides only apply to direct
                     // field accesses, which the backend can cast).
-                    let fty = self
-                        .declared_field_ty(&ty, &f.field.name)
-                        .unwrap_or(Ty::Unknown);
+                    // [struct-field-resolve] A pattern's field is a field
+                    // read: one the struct does not declare is refused, and a
+                    // pattern over what is not a struct once.
+                    let fty = match self.declared_field_ty(&ty, &f.field.name) {
+                        Some(t) => t,
+                        None => {
+                            if of_struct || !refused {
+                                self.refuse_missing_field(&ty, &f.field);
+                                refused = true;
+                            }
+                            Ty::Unknown
+                        }
+                    };
                     let fty = if Self::ty_has_value_ref(&fty) {
                         let mutable = self.mutable_claim_siblings(&ty, &fty);
                         self.root_sibling_claims(&ty, &fty, true, &|sib| {
@@ -27835,48 +27847,52 @@ impl<'p, 'r> Checker<'p, 'r> {
         match self.field_ty(base_ty, &field.name) {
             Some(t) => t,
             None => {
-                // [struct-field-resolve] Only structs have fields, and only the
-                // ones they declare. A target-language member is reached by
-                // declaring an accessor, not by reading
-                // through an opaque type — so an unknown field is an error
-                // (user decision 2026-09-03). A generic value exposes
-                // nothing either: Salvo has no bounds, so `T` is opaque.
-                // Only an *un-inferred* base (`Unknown`) stays lenient
-                // [type-unknown-lenient].
-                let stripped = base_ty.strip_quals().clone();
-                match &stripped {
-                    Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()) => {
-                        let name = name.clone();
-                        self.error(
-                            field.span,
-                            messages::struct_field_resolve_no_field(&name, &field.name),
-                        );
-                    }
-                    Ty::Unknown | Ty::Never => {}
-                    // [type-unknown-lenient] A name that resolved to no
-                    // declaration here but names a struct elsewhere (an
-                    // unimported one; resolution reported it) is not read
-                    // through: one mistake, one diagnostic.
-                    Ty::Named { name, .. } if !self.symbols.key_modules.contains_key(name.as_str()) && self.symbols.structs.keys().any(|k| crate::typekey::plain(k) == name.as_str()) => {}
-                    // A generic parameter needs its own wording: adding an
-                    // accessor cannot help, because nothing is known about
-                    // `T` at all.
-                    Ty::Var(name) => {
-                        let name = name.clone();
-                        self.error(
-                            field.span,
-                            messages::struct_field_resolve_type_param(&name, &field.name),
-                        );
-                    }
-                    other => {
-                        let other = other.clone();
-                        self.error(
-                            field.span,
-                            messages::struct_field_resolve_not_a_struct(&other, &field.name),
-                        );
-                    }
-                }
+                self.refuse_missing_field(base_ty, field);
                 Ty::Unknown
+            }
+        }
+    }
+
+    /// [struct-field-resolve] Reports `field`, which `base_ty` does not have:
+    /// only structs have fields, and only the ones they declare. A
+    /// target-language member is reached by declaring an accessor, not by
+    /// reading through an opaque type — so an unknown field is an error
+    /// (user decision 2026-09-03). A generic value exposes nothing either:
+    /// Salvo has no bounds, so `T` is opaque. Only an *un-inferred* base
+    /// (`Unknown`) stays lenient [type-unknown-lenient]. A field read and a
+    /// struct pattern's field both come here.
+    fn refuse_missing_field(&mut self, base_ty: &Ty, field: &Ident) {
+        let stripped = base_ty.strip_quals().clone();
+        match &stripped {
+            Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()) => {
+                let name = name.clone();
+                self.error(
+                    field.span,
+                    messages::struct_field_resolve_no_field(&name, &field.name),
+                );
+            }
+            Ty::Unknown | Ty::Never => {}
+            // [type-unknown-lenient] A name that resolved to no
+            // declaration here but names a struct elsewhere (an
+            // unimported one; resolution reported it) is not read
+            // through: one mistake, one diagnostic.
+            Ty::Named { name, .. } if !self.symbols.key_modules.contains_key(name.as_str()) && self.symbols.structs.keys().any(|k| crate::typekey::plain(k) == name.as_str()) => {}
+            // A generic parameter needs its own wording: adding an
+            // accessor cannot help, because nothing is known about
+            // `T` at all.
+            Ty::Var(name) => {
+                let name = name.clone();
+                self.error(
+                    field.span,
+                    messages::struct_field_resolve_type_param(&name, &field.name),
+                );
+            }
+            other => {
+                let other = other.clone();
+                self.error(
+                    field.span,
+                    messages::struct_field_resolve_not_a_struct(&other, &field.name),
+                );
             }
         }
     }

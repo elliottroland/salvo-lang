@@ -3190,11 +3190,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                 stmts.push(Stmt::Let { id: nid, local, ty: value.ty.clone(), value });
             }
             other => {
-                let tmp = me.fresh("__elem");
-                let nid = me.id();
                 let ty = value.ty.clone();
-                stmts.push(Stmt::Let { id: nid, local: tmp.clone(), ty: ty.clone(), value });
-                stmts.extend(me.destructure(other, tmp, &ty, span));
+                stmts.extend(me.destructure_value(other, value, ty, "__elem", span));
             }
         };
         let mut pass_tys: Vec<(Local, Ty)> = Vec::new();
@@ -3285,7 +3282,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     }
                     other => {
                         let tmp = self.fresh("__elem");
-                        stmts.extend(self.destructure(other, tmp.clone(), &elem_ty, span));
+                        stmts.extend(self.destructure(other, tmp.clone(), span));
                         tmp
                     }
                 };

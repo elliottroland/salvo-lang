@@ -1912,10 +1912,32 @@ Conventions:
   Rust iterates `iter_mut()` when the body assigns through the element;
   Kotlin needed nothing.
 * [var-let-destructure] `let (a, b) = ...` and `let {field, field: name} = ...`
-  destructure tuples and structs.
+  destructure tuples and structs. **A `let` and a `for` head share these
+  rules**: both parse with one `parse_pattern`, the checker binds both with
+  one `pattern_bindings` (the same bindings, types and diagnostics), and the
+  IR builder lowers both with one `destructure`.
+  * A tuple element is any pattern: a name, `_` [var-discard], a nested
+    tuple, or a struct. A struct field binds a name or `_`; a nested pattern
+    in a field's place is not part of the grammar.
   * Struct destructuring binds the *declared* field types, deliberately
     ignoring predicate-qualifier field overrides (see
-    [qual-field-override], which applies to direct accesses only).
+    [qual-field-override], which applies to direct accesses only). A generic
+    struct's declared field type is substituted by the value's type
+    arguments: `{ key, value }` over a `MapEntry<Str, Int>` binds a `proj
+    Str` and an `Int`.
+  * **A named field must exist** (2026-11-14, [struct-field-resolve]): a
+    field the struct does not declare is `struct-field-resolve:no-field`, and
+    a struct pattern over a value that is not a struct is refused once, at
+    its first field (`not-a-struct`, or `type-param` for a `T`). Until then
+    both bound `Unknown` silently, and the emitters wrote a field read
+    neither target could build.
+  * **The IR reads the checker's types** (2026-11-14): every binding a
+    pattern makes, and every nested pattern's temporary, is typed by what
+    the checker recorded at its span (the binding's name, or the nested
+    pattern). Until then the builder took a struct field's type from the
+    declaration without the value's type arguments, so destructuring a
+    generic struct declared `let key: K` in generated code that neither
+    rustc nor kotlinc could build.
   * **A tuple pattern needs a tuple of that arity behind it** (2026-09-18):
     anything else is an error naming what it found — `let (a, b) = 7` and
     `let (a, b) = (1, 2, 3)` both report. Until then a mismatch bound
@@ -1936,7 +1958,8 @@ Conventions:
       written through it (a loop binding is a `let`, and a collection is not
       mutated by rebinding one), so it takes an owned copy where the others
       borrow.
-    * **Nested patterns are still refused**, in a loop as in a `let`.
+    * **Nested patterns** nest in a loop as in a `let`: `for (i, {first,
+      second: _}) in iter(indexed)`.
 * [flow-place] Flow facts are keyed by *place*, not by variable name: a
   place is a local root plus a projection path (`h`, `h.field`, `h.a.b`,
   `h.pair.0`). Narrowing applies to every step that names one location
@@ -4997,7 +5020,8 @@ Conventions:
   trip checks the unity [round-trip]: each form written as the call it
   resolved to must choose the same.
 * [struct-field-resolve] Only structs have fields, and only the ones they declare
-  (predicate-qualifier overrides refine them [qual-field-override]).
+  (predicate-qualifier overrides refine them [qual-field-override]). A
+  struct pattern's field is a field read too [var-let-destructure].
   A field on any other known type — an `intrinsic type`, an array, a fn
   value, a generic `T` — is an error; a target-language member is reached
   through a declared accessor (an `intrinsic fn`, or an effect member a

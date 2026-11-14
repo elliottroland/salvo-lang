@@ -429,8 +429,10 @@ let (a, b, c) = ("String", -1, true)
 
 A pattern has to match what it destructures: the value must be a tuple, and a
 tuple of exactly that many elements. `let (a, b) = 7` and
-`let (a, b) = (1, 2, 3)` are both errors that say which. A loop binding is a
-pattern too, checked against the element type:
+`let (a, b) = (1, 2, 3)` are both errors that say which. An element may be a
+pattern of its own, a tuple or a struct, and `_` skips one:
+`let ((a, _), c) = ((1, 2), 3)`. A loop binding is a pattern too, any
+pattern a `let` takes, checked against the element type:
 
 ```salvo
 for (name, score) in iter(rows) {
@@ -725,6 +727,12 @@ field, the field is mentioned alone; otherwise write `field: variable_name`:
 // `their_age` is type `Int`
 let {name, age: their_age} = person
 ```
+
+Each field named must be one the struct declares, and a field may be skipped
+by binding it to `_` or by not naming it. A generic struct's fields have its
+type arguments: walking a `Map<Str, Int>`'s entries,
+`for {key, value: age} in entries(ages)` binds the key, a `proj Str` (a view
+of the map's key), and an `Int` age.
 
 A struct can be built from another with the spread operator `...`, which
 re-uses the other's values and overrides the ones written after it:

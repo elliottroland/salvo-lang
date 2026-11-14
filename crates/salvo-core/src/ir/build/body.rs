@@ -10,6 +10,7 @@ use salvo_syntax::messages::{self, Message};
 use salvo_syntax::Span;
 
 use super::{unsupported, Ctx};
+use exprs::pattern_span;
 use crate::ir::*;
 
 mod exprs;
@@ -634,80 +635,77 @@ impl<'a, 'p> Lower<'a, 'p> {
                 vec![Stmt::Let { id, local, ty, value: v }]
             }
             other => {
-                let tmp = self.fresh("__destructured");
                 let ty = declared.unwrap_or_else(|| v.ty.clone());
-                let id = self.id();
-                let mut out = vec![Stmt::Let { id, local: tmp.clone(), ty: ty.clone(), value: v }];
-                out.extend(self.destructure(other, tmp, &ty, span));
-                out
+                self.destructure_value(other, v, ty, "__destructured", span)
             }
         }
     }
 
-    /// [var-let-destructure] Binds a tuple or struct pattern's names from `root`.
-    pub(crate) fn destructure(&mut self, pattern: &Pattern, root: Local, ty: &Ty, span: Span) -> Vec<Stmt> {
+    /// [var-let-destructure] `value` into a temporary of type `ty` named
+    /// after `tmp`, then `pattern`'s bindings read off it: a destructuring
+    /// `let`, and a loop's element.
+    pub(crate) fn destructure_value(&mut self, pattern: &Pattern, value: Expr, ty: Ty, tmp: &str, span: Span) -> Vec<Stmt> {
+        let tmp = self.fresh(tmp);
+        let id = self.id();
+        let mut out = vec![Stmt::Let { id, local: tmp.clone(), ty, value }];
+        out.extend(self.destructure(pattern, tmp, span));
+        out
+    }
+
+    /// [var-let-destructure] Binds a tuple or struct pattern's names from
+    /// `root`, each at the type the checker gave its binding (and each
+    /// nested pattern's temporary at the type it recorded at the pattern):
+    /// a generic struct's field is its type argument, which only the checker
+    /// substituted. `let` and `for` both come here.
+    pub(crate) fn destructure(&mut self, pattern: &Pattern, root: Local, span: Span) -> Vec<Stmt> {
         let mut out = Vec::new();
         match pattern {
             Pattern::Ident(id) => {
+                let ty = self.ty_of(id.span);
                 let local = self.bind(&id.name, ty.clone());
                 let nid = self.id();
                 self.note_bind(nid, id);
-                out.push(Stmt::Let { id: nid, local, ty: ty.clone(), value: Expr { ty: ty.clone(), span, kind: ExprKind::Read { place: Place { root, steps: Vec::new() }, consume: true, moved: false } } });
+                out.push(Stmt::Let { id: nid, local, ty: ty.clone(), value: Expr { ty, span, kind: ExprKind::Read { place: Place { root, steps: Vec::new() }, consume: true, moved: false } } });
             }
             Pattern::Tuple { elems, .. } => {
-                let elem_tys: Vec<Ty> = match ty.strip_quals() {
-                    Ty::Tuple(es) => es.clone(),
-                    _ => vec![Ty::Unknown; elems.len()],
-                };
                 for (i, p) in elems.iter().enumerate() {
-                    let ety = elem_tys.get(i).cloned().unwrap_or(Ty::Unknown);
-                    match p {
-                        Pattern::Ident(id_) => {
-                            let local = self.bind(&id_.name, ety.clone());
-                            let nid = self.id();
-                            self.note_bind(nid, id_);
-                            out.push(Stmt::Let {
-                                id: nid,
-                                local,
-                                ty: ety.clone(),
-                                value: Expr { ty: ety, span: id_.span, kind: ExprKind::Read { place: Place { root: root.clone(), steps: vec![Step::Tuple(i)] }, consume: true, moved: false } },
-                            });
-                        }
-                        nested => {
-                            let tmp = self.fresh("__elem");
-                            let nid = self.id();
-                            out.push(Stmt::Let { id: nid, local: tmp.clone(), ty: ety.clone(), value: Expr { ty: ety.clone(), span, kind: ExprKind::Read { place: Place { root: root.clone(), steps: vec![Step::Tuple(i)] }, consume: true, moved: false } } });
-                            out.extend(self.destructure(nested, tmp, &ety, span));
-                        }
-                    }
+                    let at = match p {
+                        Pattern::Ident(id) => id.span,
+                        _ => span,
+                    };
+                    self.destructure_part(p, &root, Step::Tuple(i), at, span, &mut out);
                 }
             }
             Pattern::Struct { fields, .. } => {
-                let decl = match ty.strip_quals() {
-                    Ty::Named { name, .. } => self.ctx.symbols.structs.get(name.as_str()).copied(),
-                    _ => None,
-                };
                 for f in fields {
-                    let fty = decl
-                        .and_then(|d| d.fields.iter().find(|x| x.name.name == f.field.name))
-                        .map(|x| match &x.ty {
-                            Some(t) => self.ctx.written_ty(self.file_idx, t),
-                            None => self.ctx.ty_of(self.file_idx, x.name.span).unwrap_or(Ty::Unknown),
-                        })
-                        .unwrap_or(Ty::Unknown);
-                    let local = self.bind(&f.binding.name, fty.clone());
-                    let nid = self.id();
-                    self.note_bind(nid, &f.binding);
-                    out.push(Stmt::Let {
-                        id: nid,
-                        local,
-                        ty: fty.clone(),
-                        value: Expr { ty: fty, span: f.span, kind: ExprKind::Read { place: Place { root: root.clone(), steps: vec![Step::Field(f.field.name.clone())] }, consume: true, moved: false } },
-                    });
+                    let binding = Pattern::Ident(f.binding.clone());
+                    self.destructure_part(&binding, &root, Step::Field(f.field.name.clone()), f.span, span, &mut out);
                 }
             }
         }
         out
+    }
+
+    /// [var-let-destructure] One part of a pattern, read off `root` at
+    /// `step` (a read spanning `at`): a name bound to it, or a nested
+    /// pattern destructured from a temporary holding it.
+    fn destructure_part(&mut self, part: &Pattern, root: &Local, step: Step, at: Span, span: Span, out: &mut Vec<Stmt>) {
+        let ty = self.ty_of(pattern_span(part));
+        let value = Expr { ty: ty.clone(), span: at, kind: ExprKind::Read { place: Place { root: root.clone(), steps: vec![step] }, consume: true, moved: false } };
+        match part {
+            Pattern::Ident(id) => {
+                let local = self.bind(&id.name, ty.clone());
+                let nid = self.id();
+                self.note_bind(nid, id);
+                out.push(Stmt::Let { id: nid, local, ty, value });
+            }
+            nested => {
+                let tmp = self.fresh("__elem");
+                let nid = self.id();
+                out.push(Stmt::Let { id: nid, local: tmp.clone(), ty, value });
+                out.extend(self.destructure(nested, tmp, span));
+            }
+        }
     }
 
     // ------------------------------------------------------------ places --
