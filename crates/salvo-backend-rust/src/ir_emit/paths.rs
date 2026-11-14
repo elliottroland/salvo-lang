@@ -779,7 +779,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 Some(Mint { pre, prefix, pt, code, opt: e.ty.strip_quals().has_none_arm() })
             }
             // `x ?: unreachable!()`: the path, or the trap. The pick binds its
-            // subject, tests the first arm and traps on the other side
+            // subject, tests the kept arms and traps on the last
             // [assert-op] (until 2026-10-20 a postfix `!`, a switch on the
             // bound subject with a trapping `None` arm).
             ExprKind::Branch { arms, otherwise: None, .. } if arms.len() == 1 && matches!(arms[0].0.kind, ExprKind::Bool(true)) => {

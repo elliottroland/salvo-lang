@@ -371,8 +371,8 @@ fn main() [use] {
     println(greet(named))
     println(greet(plain))
 
-    // [op-elvis] `?:` picks the first arm (`Str`); the rest (`Int | None`) go
-    // to `_`, which the default here ignores.
+    // [op-elvis] [op-elvis-last] `?:` keeps every arm but the last (`Str |
+    // Int`); the last (`None`) goes to `_`, which the default here ignores.
     let v: Str | Int | None = pick(2) ?: "none"
     when v {
         is Str { println("str ${v}") }
@@ -393,7 +393,7 @@ fn main() [use] {
 //= shout none
 //= hello Addy
 //= hello friend
-//= str none
+//= int 2
 //= bigger
 //= sum 5
 //= chain 7
@@ -1338,7 +1338,10 @@ fn show(n: Int) [Console] -> None {
 }
 
 fn run(text: Str) -> Err Str | Thrown Str {
-    let got: Ok Int = attempt(text) ?: return _
+    let got: Ok Int = when r = attempt(text) {
+        is Ok { r }
+        is Err | Thrown { return r }
+    }
     let n = got: -Ok
     return err("len ${n}")
 }

@@ -43,6 +43,17 @@ macro_rules! messages {
     };
 }
 
+/// [op-safe-nav] What a refusal to resolve a `?.` link adds when the link
+/// was applied to several kept arms; the refusal keeps its own id [diag-id].
+pub fn op_safe_nav_several_arms(kept: &dyn std::fmt::Display, base_ty: &dyn std::fmt::Display) -> String {
+    format!(
+        "`?.` applies its link once, to every arm it keeps as one value: here `{kept}`, \
+         all of `{base_ty}` but its last arm. A field needs a single struct and a call a \
+         function taking `{kept}`, so declare one, or write a `when` to reach the arms \
+         one by one"
+    )
+}
+
 /// [doc-example] The text of a diagnostic an example in a doc comment
 /// reported, as it is shown at the comment: the diagnostic keeps its own id.
 pub fn in_doc_example(text: &str) -> String {
@@ -3446,14 +3457,14 @@ messages! {
     // [expr-placeholder]
     /// `_` read outside a pick or a pipe.
     expr_placeholder_outside_pick = "expr-placeholder:outside-pick" () =>
-        "`_` is the arms a pick left behind, so it reads only in the right-hand side of a \
+        "`_` is the arm a pick elides, so it reads only in the right-hand side of a \
          pick (`r ?: f(_)`) or a pipe (`x |> f(_)`)";
 
     // [expr-safe-pipe]
     /// `?>` on a value with one arm.
     expr_safe_pipe_single_arm = "expr-safe-pipe:single-arm" (lhs_ty: &dyn std::fmt::Display) => format!(
-        "`?>` pipes the first arm of a union, but this value is `{lhs_ty}` — it has only \
-         one arm, so write a plain `|>`"
+        "`?>` pipes every arm of a union but the last, but this value is `{lhs_ty}` — it \
+         has only one arm, so write a plain `|>`"
     );
     /// [when-lowered] A `?>` that reached the checker unlowered.
     expr_safe_pipe_not_lowered = "expr-safe-pipe:not-lowered" () =>
@@ -4440,7 +4451,7 @@ messages! {
     /// `?:` on a value with one arm.
     op_elvis_single_arm = "op-elvis:single-arm" (subj_ty: &dyn std::fmt::Display) => format!(
         "`?:` on `{subj_ty}` keeps its only arm and leaves nothing for the right-hand \
-         side: `?:` picks the first arm of a union with more than one (the same dead \
+         side: `?:` keeps every arm of a union but the last (the same dead \
          scaffolding a throw-free `try` is refused for)"
     );
 
@@ -4472,8 +4483,8 @@ messages! {
     // [op-safe-nav]
     /// `?.` on a receiver with one arm.
     op_safe_nav_single_arm = "op-safe-nav:single-arm" (base_ty: &dyn std::fmt::Display) => format!(
-        "`?.` guards the first arm of a union, but this receiver is `{base_ty}` — it has \
-         only one arm, so write a plain `.`"
+        "`?.` applies its link to every arm of a union but the last, but this receiver \
+         is `{base_ty}` — it has only one arm, so write a plain `.`"
     );
     /// [when-lowered] A `?.` that reached the checker unlowered.
     op_safe_nav_not_lowered = "op-safe-nav:not-lowered" () =>

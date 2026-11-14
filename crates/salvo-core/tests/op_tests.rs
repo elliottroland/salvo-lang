@@ -131,3 +131,21 @@ fn an_adopted_literal_records_its_type() {
         "the literal's checked type is Long"
     );
 }
+
+/// [op-safe-nav] [diag-id] A `?.` link refused on several kept arms keeps
+/// the refusal's own id and wording, and says which arms it was applied to;
+/// a `?.` over one kept arm says nothing more.
+#[test]
+fn a_safe_nav_over_several_kept_arms_says_what_it_applied_the_link_to() {
+    let src = "struct A { x: Int }\nstruct B { x: Int }\n\nfn one(a: A) [] -> Int {\n    return a.x\n}\n\n\
+               fn probe(ab: A | B | None, a: A?) [] -> None {\n    let _x = ab?.x\n    let _y = ab?.one()\n    let _z = a?.missing\n}\n";
+    let out = salvo_testkit::front::check_main(src);
+    let messages = out.error_messages();
+    let note = "`?.` applies its link once, to every arm it keeps as one value: here `A | B`, all of `A | B | None` but its last arm.";
+    assert_eq!(messages.len(), 3, "{messages:#?}");
+    assert!(messages[0].starts_with("`A | B` has no field `x`") && messages[0].contains(note), "{messages:#?}");
+    assert!(messages[1].starts_with("no matching overload for `one(A | B)`") && messages[1].contains(note), "{messages:#?}");
+    assert!(!messages[2].contains("`?.` applies"), "{messages:#?}");
+    let ids: Vec<&str> = out.diagnostics().filter(|d| d.is_error()).filter_map(|d| d.id).collect();
+    assert_eq!(ids[..2], ["struct-field-resolve:not-a-struct", "call-resolve:no-overload"], "{ids:?}");
+}

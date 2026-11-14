@@ -136,9 +136,11 @@ Conventions:
 
 * [op-elvis] [kt-elvis] `subject ?: rhs` is a `when` by the time a backend
   sees it [when-lowered], so it renders as any switch does: a Kotlin
-  `when { test -> { … } else -> { … } }`, the first-arm test in the first
-  branch and `rhs` in the `else`. On a `T?` the representation is a Kotlin
-  nullable, so the test is a plain null check. A `return` on the right is
+  `when { test -> { … } else -> { … } }`, the kept arms' test in the first
+  branch and `rhs` in the `else` [op-elvis-last]. On a `T?` the
+  representation is a Kotlin nullable, so the test is a plain null check;
+  on an `A | B | None` it is an `is` test of each kept wrapper arm
+  (`x is Union2.U1<*, *> || x is Union2.U2<*, *>`), which a `null` fails. A `return` on the right is
   legal there for the same reason it is in Salvo [expr-escape].
 * [op-safe-nav] [kt-safe-nav] A field-only `?.` chain renders as a **native Kotlin
   optional chain**: the lowered `when`'s `Switch` ([op-safe-nav], [when-lowered]) is

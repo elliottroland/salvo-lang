@@ -1894,12 +1894,12 @@ fn lower_as_qual(lhs: Expr, check: Vec<TypeRef>, trap: bool, as_span: Span, mark
 /// `when` it is (user decisions 2026-10-30, the pipeline record D2):
 ///
 /// ```text
-/// when subject      { is #{first arm} { subject } is #{rest} { rhs[_ := subject] } }   // a place
-/// when __pickN = s  { is #{first arm} { __pickN } is #{rest} { rhs[_ := __pickN] } }   // anything else
+/// when subject      { is #{kept} { subject } is #{last} { rhs[_ := subject] } }   // a place
+/// when __pickN = s  { is #{kept} { __pickN } is #{last} { rhs[_ := __pickN] } }   // anything else
 /// ```
 ///
-/// The two heads are holes the type checker fills (`ArmHole`): the
-/// subject's first declared arm, and the arms left. A place subject (a
+/// The two heads are holes the type checker fills (`ArmHole`): every arm
+/// of the subject but its last, and the last. A place subject (a
 /// variable, a field chain out of one) is matched where it is, so a leaving
 /// right side narrows it below as any `when` does [is-narrow-guard]; any
 /// other subject is bound once. `_` in the right side reads the subject; one
@@ -1942,8 +1942,8 @@ impl crate::visit_mut::MutVisitor for LowerPicks {
             None => subject.clone(),
         };
         substitute_placeholder(&mut rhs, &read);
-        let first_span = subject.span();
-        let rest_span = rhs.span();
+        let kept_span = subject.span();
+        let last_span = rhs.span();
         let branch = |hole: ArmHole, value: Expr, span: Span| WhenBranch {
             check: Vec::new(),
             or: Vec::new(),
@@ -1956,7 +1956,7 @@ impl crate::visit_mut::MutVisitor for LowerPicks {
         *expr = Expr::When {
             binding,
             subject: Box::new(subject),
-            branches: vec![branch(ArmHole::First, read, first_span), branch(ArmHole::Rest, rhs, rest_span)],
+            branches: vec![branch(ArmHole::Kept, read, kept_span), branch(ArmHole::Last, rhs, last_span)],
             origin: Some(WhenOrigin::Pick),
             span,
         };
@@ -1965,7 +1965,7 @@ impl crate::visit_mut::MutVisitor for LowerPicks {
 
 impl LowerPicks {
     /// [when-lowered] [expr-safe-pipe] `lhs ?> rhs` is
-    /// `when __safeN = lhs { is #{first arm} { rhs } is #{rest} { __safeN } }`,
+    /// `when __safeN = lhs { is #{kept} { rhs } is #{last} { __safeN } }`,
     /// `_` in `rhs` read as `__safeN`. The binding form whatever `lhs` is, as
     /// the operator always evaluated it into a temporary.
     fn lower_safe_pipe(&mut self, expr: &mut Expr) {
@@ -1992,15 +1992,15 @@ impl LowerPicks {
         *expr = Expr::When {
             binding: Some(name),
             subject: Box::new(lhs),
-            branches: vec![branch(ArmHole::First, rhs, rhs_span), branch(ArmHole::Rest, read, lhs_span)],
+            branches: vec![branch(ArmHole::Kept, rhs, rhs_span), branch(ArmHole::Last, read, lhs_span)],
             origin: Some(WhenOrigin::SafePipe { reads_placeholder }),
             span,
         };
     }
 
     /// [when-lowered] [op-safe-nav] `base?.link` is
-    /// `when __navN = base { is #{first arm} { __navN.link } is #{rest} { __navN } }`:
-    /// the link on the first arm, the other arms passed through. Always the
+    /// `when __navN = base { is #{kept} { __navN.link } is #{last} { __navN } }`:
+    /// the link on the kept arms, the last passed through. Always the
     /// binding form, whatever the base: the backends recognize the shape to
     /// write a native optional chain.
     fn lower_safe_nav(&mut self, expr: &mut Expr) {
@@ -2044,7 +2044,7 @@ impl LowerPicks {
         *expr = Expr::When {
             binding: Some(name),
             subject: Box::new(base),
-            branches: vec![branch(ArmHole::First, link, span), branch(ArmHole::Rest, read, base_span)],
+            branches: vec![branch(ArmHole::Kept, link, span), branch(ArmHole::Last, read, base_span)],
             origin: Some(WhenOrigin::SafeNav),
             span,
         };

@@ -178,8 +178,8 @@ Conventions:
 
 * [op-elvis] [rs-elvis] `subject ?: rhs` is a `when` by the time a backend
   sees it [when-lowered], rendered as any two-arm switch with an `else` is:
-  an `if` on the first-arm test, the picked value when it holds and `rhs`
-  when it does not. A place subject is tested where it is; any other is
+  an `if` on the kept arms' test [op-elvis-last], the picked value when it
+  holds and `rhs` when it does not. A place subject is tested where it is; any other is
   bound once to the lowering's temporary, out of which the picked value
   moves:
 

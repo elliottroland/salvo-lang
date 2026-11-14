@@ -133,8 +133,8 @@ pub enum Reading {
     Source,
     /// A dump, for reading what each step decided [dump-resolve]
     /// [dump-type-check]: the `when` the operator became, its binding
-    /// temporary, both arms with their heads marked `#{first arm}` and
-    /// `#{rest}`, and a comment naming the operator.
+    /// temporary, both arms with their heads marked `#{kept}` and
+    /// `#{last}`, and a comment naming the operator.
     Dump,
 }
 
@@ -170,12 +170,12 @@ pub fn type_text(t: &Type) -> String {
     p.out
 }
 
-/// [when-lowered] The mark a dump prints for an arm hole: `first arm`,
-/// `rest` (inside `#{…}`).
+/// [when-lowered] The mark a dump prints for an arm hole: `kept`, `last`
+/// (inside `#{…}`).
 pub fn hole_mark(hole: ArmHole) -> &'static str {
     match hole {
-        ArmHole::First => "first arm",
-        ArmHole::Rest => "rest",
+        ArmHole::Kept => "kept",
+        ArmHole::Last => "last",
     }
 }
 

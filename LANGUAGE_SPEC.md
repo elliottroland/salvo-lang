@@ -488,10 +488,9 @@ Conventions:
   assertions are dangerous and should therefore not be 'easy' to do"). Until
   then `expr!` asserted presence and answered the value without its `None`
   arms. Its replacements are the forms that say so out loud:
-  * `e ?: unreachable!("why")` for a value — the first-arm pick [op-elvis] with
-    a trapping right side, which on a `T?` is exactly the old `e!`. On a
-    union with more than one value arm (`A | B | None`) it keeps only `A`, so
-    there the remedy is a test.
+  * `e ?: unreachable!("why")` for a value — the pick [op-elvis] with a
+    trapping right side, which on a `T?` is exactly the old `e!`, and on an
+    `A | B | None` keeps `A | B` [op-elvis-last].
   * `assert!(x !is None)` for a variable or field: it narrows `x` for the
     rest of the scope [assert-narrow], every value arm kept.
   * A postfix `!` is a parse error naming both, where it is written: left to
@@ -650,21 +649,36 @@ Conventions:
     no `: T`, a parse error.
   * There is no trailing-assertion form and no `has`/`lacks` form: a type
     assertion states the exact type (user decision 2026-11-11, D).
-* [op-elvis] `subject ?: rhs` is the **first-arm pick** (user decision
-  2026-10-14, simplifying the earlier positional-pick form that also had
-  `??:`/`:?`). The expression's value is the subject union's **first arm**
-  when the subject holds it; otherwise `rhs` runs, with `_` bound to the arms
-  the pick left behind (every arm but the first). `Str? ?: "x"` keeps `Str`
-  and leaves `None`; `(Ok Int | Err Str) ?: f(_)` keeps `Ok Int` and `_` is
-  `Err Str`.
-  * **First arm, by position.** The pick keeps `declared[0]` over the
-    subject's declared arm order [type-union-arm-identity]. There is no multi-arm
-    or back-to-front form — the `??:` (keep two) and `:?` (keep the last)
-    spellings were retired because the code they produced did not read well;
-    chain `?:` left-associatively to peel arms one at a time instead.
-  * **`_` carries the arms left behind, tags and all** — a sub-union of the
-    storage, by `[type-rewrap]`. `err(_)` on a `Thrown Str` honestly gives
-    `Err Thrown Str`.
+* [op-elvis] `subject ?: rhs` is the **pick**: it **keeps every arm of the
+  subject but the last** (user decision 2026-11-13, replacing the first-arm
+  pick of 2026-10-14, which had itself simplified a positional form with
+  `??:`/`:?`). The expression's value is the subject when it holds one of
+  the kept arms; otherwise `rhs` runs, with `_` bound to the last arm.
+  `Str? ?: "x"` keeps `Str` and elides `None`; `(Ok Int | Err Str) ?: f(_)`
+  keeps `Ok Int` and `_` is `Err Str`; `(A | B | None) ?: d` keeps `A | B`;
+  and `j ?: d` over a `Json?` (`Json.Num | Json.Text | Json.Null | None`
+  once flattened [type-union]) keeps every `Json` arm.
+  * [op-elvis-last] **The last arm is `None` when the subject has one,
+    wherever it is written; otherwise it is the last written arm.** `None`
+    holds no position among a union's runtime arms
+    [type-union-arm-identity], so `None | Int | Str` and `Int | Str | None`
+    both elide `None`. Without `None` the written order decides: `Int | Str
+    | Bool` elides `Bool`, whichever arm is the "error" one, so a union a
+    pick reads is written with its failure last (`Ok A | Err E`). The order
+    is the declared union's after flattening [type-union]: a spread `...T`
+    or a named union inside a union contributes its arms where it is
+    written, duplicates dropped at their first occurrence. The checker's
+    `pick_last_arm` is the one definition; the kept arms are the first
+    branch of the lowered `when` and the last its `else` [when-lowered], so
+    the backends' switches test exactly the checker's arms.
+  * **One form.** There is no first-arm or back-to-front spelling: the
+    `??:` (keep two) and `:?` (keep the last) forms were retired because
+    the code they produced did not read well, and the first-arm pick
+    because a pick over an optional union (`Json?`) kept one arm of the
+    union. To keep fewer arms, write the `when`.
+  * **`_` carries the last arm, tag and all**: `err(_)` on a `Thrown Str`
+    honestly gives `Err Thrown Str`. The kept side is a sub-union of the
+    storage when it has several arms [type-rewrap].
   * **Widening is allowed**: a `rhs` whose type is outside the subject's arms
     joins into the result, so `Int? ?: "none"` is `Int | Str`. Both sides are
     coerced into the join, each at its own span, as the arms of any value
@@ -680,7 +694,7 @@ Conventions:
     arms the previous one left behind — reads left to right. (Kotlin's `?:` is
     right-associative, but there both sides are the same type; Salvo's pick
     changes the type arm by arm, and left folding is what lets
-    `x ?: handle_err(_) ?: default` mean "peel the first arm, then default".)
+    `x ?: handle_err(_) ?: default` mean "handle the last arm, then default".)
   * **[elvis-wrap] `?:` may start on a continuation line**, so a pick chain
     can wrap (`a ?: b\n    ?: c`): a line beginning with `?` is unambiguous,
     since nothing in Salvo starts a statement or expression with it. A
@@ -783,10 +797,10 @@ Conventions:
     narrowing) leaves nothing for the right side — an error, the same "dead
     scaffolding" a throw-free `try` gets [throw-try].
   * **The placeholder `_`** reads only in a pick's right-hand side, where it is
-    the arms left behind; reading it anywhere else is an error [expr-placeholder].
+    the last arm; reading it anywhere else is an error [expr-placeholder].
   * **It is a `when`** [when-lowered]: `s ?: rhs` means
-    `when s { is #{first arm} { s } is #{rest} { rhs } }`, `_` reading the
-    rest arm's narrowed subject. Its errors are its own (a one-arm subject,
+    `when s { is #{kept} { s } is #{last} { rhs } }`, `_` reading the
+    last arm's narrowed subject. Its errors are its own (a one-arm subject,
     below), its checking and its IR are the `when`'s, and the backends see a
     switch [kt-elvis] [rs-elvis].
 * [op-elvis-guard] **A leaving right side takes its flow effects with it**: a
@@ -799,13 +813,13 @@ Conventions:
   path below (user decision 2026-09-21): the subject was one of the picked
   arms, or the code would not be running. Since the `?:` became a `when`
   [when-lowered] this is no rule of its own: it is [is-narrow-guard]'s join
-  over the arms that fall through, of which the picked arm is the only one.
+  over the arms that fall through, which are the kept arms.
   It holds only when the subject is a narrowable place [flow-place]; any
   other subject was bound to a temporary nothing below can name.
   * **Only when the right side diverges.** One that yields a value leaves the
     subject possibly-unpicked, since that is the path it took.
-  * **It narrows to the picked arms.** `r ?: return` on an `Ok Int | Err Str`
-    leaves `r` an `Ok Int` below.
+  * **It narrows to the kept arms.** `r ?: return` on an `Ok Int | Err Str`
+    leaves `r` an `Ok Int` below, and on an `A | B | None` an `A | B`.
   * Consequence for the lowering: the picked value is **read** out of a
     place subject, not moved out of it, since the subject is still live
     below. Out of the temporary a non-place subject was bound to, it is
@@ -822,7 +836,7 @@ Conventions:
     since qualifiers erase;
   * a **pick's picked side**, and a pick that **widens** its result into a
     larger union, same treatment;
-  * a **pick's unpicked side** (`_`), whose source arms keep their tags.
+  * a **pick's elided side** (`_`), whose source arm keeps its tags.
   * The mapping **consumes** its input, so it takes an owned copy: the subject is
     still readable after the form ([op-elvis-guard], and the arms the right side
     reads). Kotlin needs no copy, its values being references.
@@ -833,9 +847,9 @@ Conventions:
     Bool` narrowed by `!is Bool` and passed to an `Int | Str` parameter, and
     a `("json" | "text")?` narrowed by `!is None` into a `"json" | "text"`
     field, were rewrapped twice, which rustc and kotlinc refused.
-* [expr-placeholder] `_` reads as **the arms a pick left behind** — the sub-union of
-  the subject after its first arm (the arm `?:`/`?>` did not pick)
-  [op-elvis]. It reads only inside a pick's right-hand side; reading it anywhere
+* [expr-placeholder] `_` reads as **the arm a pick elides** — the subject's
+  last arm [op-elvis-last] (the arm `?:` did not keep) [op-elvis]; in a `?>`
+  right side it is the kept arms [expr-safe-pipe]. It reads only inside a pick's right-hand side; reading it anywhere
   else is an error, not a silent `Unknown`.
   * It is not a name: it cannot be declared, shadowed or captured. The word is
     reserved, and appeared in no `.sv` source when it was.
@@ -850,12 +864,27 @@ Conventions:
   * Reading it outside a pick's right-hand side is an **error**, not a silent
     `Unknown`.
 * [op-safe-nav] `base?.field` / `base?.m(args)` is **safe navigation** (user
-  decision 2026-10-14, generalized from `T?`-only to any union): it picks the
-  receiver's **first arm**, performs the link on it, and **replaces that arm
-  with the link's result** in the union — the other arms pass through
-  unchanged. `(A | B | C)?.field` where `A.field: F` is `F | B | C` (arms
-  collapse when `F` equals a pass-through arm, so `A.field: B` gives `B | C`).
-  A `T?` recovers the familiar shape: pick `T`, link to `F`, result `F | None`.
+  decision 2026-10-14, generalized from `T?`-only to any union; kept arms
+  2026-11-13): it keeps the receiver's arms **but the last**
+  [op-elvis-last], performs the link on them, and **replaces them with the
+  link's result** in the union — the last arm passes through unchanged. A
+  `T?` is the familiar shape: keep `T`, link to `F`, result `F | None`.
+  `(A | B | C)?.f()` where `f: (A | B) -> F` is `F | C` (arms collapse when
+  `F` equals the pass-through arm).
+  * **Several kept arms are one value** (2026-11-13): the link applies to
+    their union as a field read or dot call on that union would, so it
+    resolves only where the existing rules let it. A field needs a single
+    struct [struct-field-resolve], so a field link on two kept structs is
+    refused; a call resolves as the uniform call `f(kept)` [fn-uniform]
+    does, so it needs a function whose parameter takes the kept union (a
+    function over `A | B`, a named union's own fn when the kept arms are
+    that union, a generic `T`). Overloads per arm are not dispatched. A link
+    that does not resolve keeps its refusal and its id
+    (`struct-field-resolve:not-a-struct`, `call-resolve:no-overload`, …)
+    [diag-id], followed by a sentence saying which arms it was applied to
+    and naming the remedies, a function over their union or a `when`
+    (`messages::op_safe_nav_several_arms`; only a resolution refusal at the
+    link's own spans is reworded).
   It guards
   **one** link — `a?.b.c` is a parse error (the `.c` would read a field of an
   optional union); write `a?.b?.c` — so a chain is nested safe-navs. A
@@ -863,8 +892,8 @@ Conventions:
   like a pointless `!`. It is a separate operator from `?:`, which supplies a
   default (`last_updated?.nanos ?: -1L`).
   * **It is a `when`** [when-lowered]: `base?.link` means
-    `when __navN = base { is #{first arm} { __navN.link } is #{rest} { __navN } }`,
-    so a field link types as the field of the narrowed first arm and a call
+    `when __navN = base { is #{kept} { __navN.link } is #{last} { __navN } }`,
+    so a field link types as the field of the narrowed kept arms and a call
     link resolves exactly as the dot call `__navN.m(args)` would
     ([fn-member-call] [fn-uniform]). The join of the two arms is the result:
     a link whose result already appears among the other arms (it is
@@ -874,8 +903,8 @@ Conventions:
     `found(n)?.label()` needs no local. This fell out of the lowering
     (2026-10-30): before it a call link read the receiver twice, and a
     receiver that was not a place was `op-safe-nav:receiver-not-place`.
-  * **Backends**: no dedicated IR node. For the `T | None` shape the switch
-    has a first arm narrowing `__navN` and performing the link, `Present`-
+  * **Backends**: no dedicated IR node. For a receiver whose last arm is
+    `None` the switch has a kept arm narrowing `__navN` and performing the link, `Present`-
     lifted unless already optional, and an `else` yielding `None`; the first
     arm's `Narrow` carries `Justification::SafeNav`, the hint a backend reads
     to reconstruct a native chain (`a?.b` on Kotlin, `.and_then`/`.map` on
@@ -3028,7 +3057,7 @@ Conventions:
   right side at one level tighter). Three operators are not plain
   `lhs OP rhs` binaries and are dispatched specially at their level: `is`/`!is`
   (a type-ref check, `Expr::Is`/`Expr::Widen`, no expression right side), the
-  first-arm elvis (`?:` with the [elvis-wrap] rule), and the pipe
+  elvis (`?:` with the [elvis-wrap] rule), and the pipe
   `|>` ([expr-pipe], which binds `_` in its right side). The others build
   `Expr::Binary` over a `BinaryOp`.
   * **Statement termination is by newline** [expr-escape]: a token carries
@@ -3130,12 +3159,14 @@ Conventions:
     Kotlin — fixed 2026-10-14).
 * [expr-safe-pipe] **`value ?> expr` is the null-safe pipe** (user decision
   2026-10-14, generalized to any union alongside `?.`): the pipe analogue of
-  `?.` ([op-safe-nav]). It picks the left side's **first arm**, binds `_` to it,
-  runs the right side, and **replaces that arm with the result** in the union;
-  the other arms pass through unchanged. `(A | B | C) ?> f(_)` where `f: A ->
-  X` is `X | B | C` (arms collapse). A `T?` recovers the familiar shape: `_`
-  is the present value, `n ?> to_str(_)` is `Str?`. A **diverging** right side
-  (`x ?> return _`) leaves only the pass-through arms, since the first-arm
+  `?.` ([op-safe-nav]). It keeps the left side's arms **but the last**
+  [op-elvis-last], binds `_` to their union, runs the right side, and
+  **replaces them with the result** in the union; the last arm passes
+  through unchanged. `(A | B | C) ?> f(_)` where `f: (A | B) -> X` is `X |
+  C` (arms collapse). A `T?` is the familiar shape: `_` is the present
+  value, `n ?> to_str(_)` is `Str?`. Several kept arms are one value, as
+  under `?.`: the right side reads `_` as their union. A **diverging** right
+  side (`x ?> return _`) leaves only the pass-through arm, since the kept
   path left.
   * **The left side must have more than one arm.** A one-arm (non-union)
     left side guards nothing, so `?>` on it is an error directing to a plain
@@ -3143,7 +3174,7 @@ Conventions:
   * **Arms collapse, no double-wrap.** When the right side's result equals a
     pass-through arm (or is itself optional against a `None` arm) it is not
     added twice — the generalized `Option<Option<T>>` guard [op-safe-nav].
-  * **`_` is mandatory** and reads as the present (first-arm) value, the same
+  * **`_` is mandatory** and reads as the kept value, the same
     `_` a plain pipe binds [expr-pipe]; a non-diverging right side that never
     reads it is refused.
   * **Loosest precedence, left-associative, flattening**: it shares the pipe
@@ -3151,7 +3182,7 @@ Conventions:
     `a ?> f(_) ?> g(_)` chains left; it may begin a continuation line,
     bracketing the chain so far on its left [expr-infix].
   * **It is a `when`** [when-lowered], like `?.`: `lhs ?> rhs` means
-    `when __safeN = lhs { is #{first arm} { rhs } is #{rest} { __safeN } }`,
+    `when __safeN = lhs { is #{kept} { rhs } is #{last} { __safeN } }`,
     `_` in `rhs` read as `__safeN`. The join of the two arms is the result,
     so a diverging `rhs` leaves the pass-through arms only. The lowering
     records whether `rhs` read `_` (`WhenOrigin::SafePipe`); the checker
@@ -3861,8 +3892,8 @@ Conventions:
     (`when-union-head:mixed-values`) rather than guessed. The IR's
     `ArmTest::Arms` already carried a multi-arm test (an alias head), so the
     backends needed nothing.
-  * The lowered `?:` and `?.` use it: the arms a pick leaves behind are
-    one head [when-lowered].
+  * The lowered `?:`, `?.` and `?>` use it: the arms a pick keeps are one
+    head [when-lowered].
 * [syntax-lowered] **The parser's tree is the source as written; its sugar
   is lowered before resolution** (user decision 2026-11-09: "the place to
   start is moving that desugaring to later. The first step of the resolve
@@ -3921,20 +3952,22 @@ Conventions:
 * [when-lowered] **`?:`, `?.` and `?>` are sugar for a `when`** (user decision 2026-10-30,
   option (a) of the pipeline record D2's Convert write-up), lowered after parsing
   and before resolution, since it needs no names (`desugar::lower_picks`):
-  * `s ?: rhs` becomes `when s { is #{first arm} { s } is #{rest} { rhs } }`
+  * `s ?: rhs` becomes `when s { is #{kept} { s } is #{last} { rhs } }`
     when `s` is a place — a variable or a field path, which the arms narrow
     where it is [flow-place] — and `when __pickN = s { … }` otherwise, the
     arms reading `__pickN`. `_` in `rhs` is replaced by the subject (or
     `__pickN`); a `_` inside a nested `|>` or `?>` right side is that form's
     own.
-  * The two heads are **holes the checker fills**: `#{first arm}` is the
-    subject's first declared arm, still left by nothing before it, and
-    `#{rest}` is every arm the first one left. They exist only in lowered
-    code (`ast::ArmHole`); written Salvo has no spelling for them.
-  * `base?.link` becomes `when __navN = base { is #{first arm} {
-    __navN.link } is #{rest} { __navN } }`, always in the binding form
-    [op-safe-nav]. `lhs ?> rhs` becomes `when __safeN = lhs { is #{first
-    arm} { rhs } is #{rest} { __safeN } }`, `_` in `rhs` read as `__safeN`
+  * The two heads are **holes the checker fills**: `#{kept}` is every
+    declared arm of the subject but its last [op-elvis-last], and `#{last}`
+    is the arm the kept ones left (user decision 2026-11-13; until then
+    `#{first arm}`, the first declared arm, and `#{rest}`, every arm it
+    left). They exist only in lowered code (`ast::ArmHole::Kept`, `Last`);
+    written Salvo has no spelling for them.
+  * `base?.link` becomes `when __navN = base { is #{kept} {
+    __navN.link } is #{last} { __navN } }`, always in the binding form
+    [op-safe-nav]. `lhs ?> rhs` becomes `when __safeN = lhs { is #{kept}
+    { rhs } is #{last} { __safeN } }`, `_` in `rhs` read as `__safeN`
     [expr-safe-pipe] (user decision 2026-10-30).
   * The `when` remembers its origin (`ast::WhenOrigin::Pick`, `SafeNav`,
     `SafePipe`), for the diagnostics that are the operator's:
@@ -3945,9 +3978,9 @@ Conventions:
     [fn-overload-return]; and the printer [ast-print], which writes the
     operator back for source and the `when`, under a comment naming the
     operator, for a dump. Nothing else consults it, except the IR: the
-    picked value moves out of a `__pickN` temporary, the `#{rest}` arm is
-    the switch's `else`, and a `?.`'s first arm narrows under
-    `Justification::SafeNav`. A local narrowed to `None` (the rest arm of a
+    picked value moves out of a `__pickN` temporary, the `#{last}` arm is
+    the switch's `else`, and a `?.`'s kept arm narrows under
+    `Justification::SafeNav`. A local narrowed to `None` (the last arm of a
     `?.` on a `T?`) reads as `MakeNone`, since a `None`-typed binding is a
     type no backend declares.
   * A parser test that wants the operator itself reads `parse_module`'s
@@ -4712,7 +4745,7 @@ Conventions:
     `(x.name)(args)` is the explicit member call and never warns; the parser
     keeps the parentheses (`Expr::Field.grouped`), and a grouped callee is
     always a field read, never a uniform call.
-  * Under `?.` the rule is the same, on the narrowed first arm
+  * Under `?.` the rule is the same, on the narrowed kept arms
     [op-safe-nav]. Its shadow warning is silenced only by writing the
     narrowing out (user decision 2026-10-28, option (a)).
   * An `eff[E]` with no member of the name, where no uniform call could take
@@ -13644,8 +13677,8 @@ replaced the working document TESTING.md).
   written as its operator, the temporary it bound read as `_`; for `Dump`
   (`printed::print_file`, both dumps) as the `when` it became — the
   binding temporary, both arms, the reads of the temporary or the place
-  where the operator had `_`, the heads marked `#{first arm}` and
-  `#{rest}` (`print::hole_mark`), and a first line `// desugared from
+  where the operator had `_`, the heads marked `#{kept}` and
+  `#{last}` (`print::hole_mark`), and a first line `// desugared from
   `f() ?: 0`` (the operator as `Source` writes it, on one line). Nothing
   else differs between the two, but for the mark a dump puts after an
   expression the sugar lowering wrote [syntax-lowered] and the
@@ -15514,7 +15547,7 @@ replaced the working document TESTING.md).
     text alone, which no longer ends in a rule label. The language server
     does not send it.
   * A message reworded on its way out (an operator's or a `for`'s site, a
-    stamp's origin prefix) keeps its id.
+    `?.` link's [op-safe-nav], a stamp's origin prefix) keeps its id.
   * A refusal that leaves the compiler as a bare line of text — a backend's
     codegen error, an IR build error, a manifest or source-loading error —
     leads with `[id]` under `-v` (`messages::rendered`), so the CLI prints
@@ -16584,8 +16617,8 @@ replaced the working document TESTING.md).
   its spread, a `?cmp` binder at the parameter writing it) — `#{???}` for
   nothing. A lowered `?:`, `?.` or `?>` is printed as its `when`
   [ast-print] [when-lowered], its temporary a variable like any other
-  (`__pick1#{10:18}`) and its heads the unresolved `#{first arm}` and
-  `#{rest}`. std's own names, generics, built-ins, declarations' own names
+  (`__pick1#{10:18}`) and its heads the unresolved `#{kept}` and
+  `#{last}`. std's own names, generics, built-ins, declarations' own names
   and a value block's constants are left as they are; a name an expansion
   wrote (a stamped body's, a comptime call's hidden fn's) is spelled like
   any other. A place
@@ -16623,7 +16656,7 @@ replaced the working document TESTING.md).
   What Salvo cannot spell is marked after its expression: `#{as T}` a
   coercion [ir-coerce], `#{narrowed from T}` / `#{claimed from T}` a
   narrowing, `#{next@…}` (`#{iter@…, next@…}`) the calls a `for` names
-  [iter-for], `#{first arm: T}` / `#{rest: T}` the arms a lowered `?:`,
+  [iter-for], `#{kept: T}` / `#{last: T}` the arms a lowered `?:`,
   `?.` or `?>`'s hole took, as one type (`Checked::hole_arms`, by the
   branch) [when-lowered]; `--expr-types` adds every expression's type,
   `#{: T}`.

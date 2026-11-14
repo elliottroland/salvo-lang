@@ -1255,8 +1255,8 @@ pub struct Checked {
     pub when_missing: KeyMap<Vec<String>>,
     /// [when-lowered] [dump-type-check] For each arm hole of a lowered `?:`,
     /// `?.` or `?>` (keyed by its branch): the arms it took, as one type —
-    /// what `#{first arm}` and `#{rest}` resolved to, which the typed dump
-    /// writes in the hole (`#{first arm: Int}`).
+    /// what `#{kept}` and `#{last}` resolved to, which the typed dump
+    /// writes in the hole (`#{kept: Int}`).
     pub hole_arms: KeyMap<Ty>,
     /// [call-resolve] What each call resolved to, by the call (the pipeline record D2,
     /// calls): one [`Callee`] — a declared fn at its type arguments, an
@@ -1604,6 +1604,30 @@ enum UnfilledWhy {
     Cycle(String),
     /// Another refusal while filling, as it was worded.
     Other(String),
+}
+
+/// [op-safe-nav] A `?.` whose link is applied to several kept arms as one
+/// value: the spans a refusal to resolve the link lands at (the link, its
+/// field or callee name), the kept arms' union, and the receiver's type.
+struct NavSite {
+    at: Vec<Span>,
+    kept: Ty,
+    base: Ty,
+}
+
+impl NavSite {
+    /// A refusal to resolve the link, said of the arms it was applied to;
+    /// any other diagnostic at the link is left as it is.
+    fn reword(&self, span: Span, id: Option<&str>, msg: String) -> String {
+        let resolving = id.is_some_and(|id| {
+            ["struct-field-resolve:", "call-resolve:", "fn-uniform:", "fn-member-call:"].iter().any(|p| id.starts_with(p))
+        });
+        if resolving && self.at.contains(&span) {
+            format!("{msg}. {}", messages::op_safe_nav_several_arms(&self.kept, &self.base))
+        } else {
+            msg
+        }
+    }
 }
 
 /// [op-equality] [op-order] A comparison operator being resolved as the call
@@ -3802,6 +3826,9 @@ struct Checker<'p, 'r> {
     operator_site: Option<OperatorSite>,
     /// [iter-for] The `for` header whose `next`/`iter` call is being resolved.
     for_site: Option<ForSite>,
+    /// [op-safe-nav] The link of a `?.` that keeps several arms, being
+    /// checked: an error at it says what the link was applied to.
+    nav_site: Option<NavSite>,
     /// [iter-for] The pending call's arguments are typed and have no
     /// expressions of their own (`pending_arg_tys` with the `for`'s subject
     /// as a stand-in): selection, implicits and records run, and what a call
@@ -4178,6 +4205,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             written_fns: None,
             operator_site: None,
             for_site: None,
+            nav_site: None,
             pending_typed_only: false,
             at_needed: HashSet::new(),
             last_nested: Vec::new(),
@@ -4231,8 +4259,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// An error at `span`. [diag-id] However the text is reworded on the way
-    /// (an operator's or a `for`'s wording, a copy's origin), the id is the
-    /// message's.
+    /// (an operator's or a `for`'s wording, a `?.` link's, a copy's origin),
+    /// the id is the message's.
     fn error(&mut self, span: Span, msg: impl IntoMessage) {
         let (id, msg) = msg.into_message();
         let msg: String = match &self.operator_site {
@@ -4242,6 +4270,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         let (span, msg) = match &self.for_site {
             Some(site) => (if site.at == span { site.loc } else { span }, site.reword(msg)),
             None => (span, msg),
+        };
+        let msg = match &self.nav_site {
+            Some(site) => site.reword(span, id, msg),
+            None => msg,
         };
         let (file, span, msg, decl) = self.render_origin(span, msg);
         self.out
@@ -24456,7 +24488,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// evaluated once and bound to `_`; the right side reads it. The pipe's
     /// type is the right side's. Pure sugar — it reuses the placeholder
     /// machinery the elvis right side uses, so `_` means "the piped value"
-    /// here exactly as it means "the arms left behind" there.
+    /// here exactly as it means "the elided arm" there.
     fn check_pipe(&mut self, lhs: &'p Expr, rhs: &'p Expr, _span: Span) -> Ty {
         let lhs_ty = self.check_expr(lhs, None);
         if lhs_ty.is_unknown() {
@@ -26533,11 +26565,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.value_expected = saved;
                 t
             }
-            // [op-elvis] `subject ?…?: rhs` / `subject :?…? rhs` — the positional
-            // pick. A run of `count` `?`s names how many arms of the subject's
-            // union it keeps, counted from the declared **front** (`Forward`)
-            // or **back** (`Backward`); those arms become the value, and `rhs`
-            // runs otherwise with `_` bound to the arms left behind.
+            // [op-elvis] `subject ?: rhs`: every arm of the subject but the
+            // last is the value, and `rhs` runs otherwise with `_` bound to
+            // the last [op-elvis-last].
             // [when-lowered] A `?:` is the `when` it lowers to before
             // resolution (`desugar::lower_picks`); reaching one means a
             // driver skipped the lowering, which every driver runs.
@@ -30373,7 +30403,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         span: Span,
     ) -> Ty {
         // [fn-overload-return] `f(s) ?: d` where a `T` is expected asks `f`
-        // for a `T?`: the pick keeps the subject's first arm.
+        // for a `T?`: the pick keeps every arm but `None`.
         if let (Some(ast::WhenOrigin::Pick), Some(e), Expr::Call { .. }) = (origin, self.value_expected.clone(), subject) {
             self.select_hint = Some(self.mk_union(vec![e, Ty::none()]));
         }
@@ -30427,7 +30457,29 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             },
         };
+        // [op-safe-nav] A link applied to several kept arms resolves on their
+        // union, as a dot call or field read on that union would; its
+        // refusal says so.
+        let nav = match (origin, strip_proj_union(&subj_ty), branches.first().map(|b| b.body.stmts.as_slice())) {
+            (Some(ast::WhenOrigin::SafeNav), Ty::Union(arms), Some([Stmt::Expr(link)])) if arms.len() > 2 => {
+                let last = pick_last_arm(arms);
+                let kept: Vec<Ty> = arms.iter().enumerate().filter(|(i, _)| *i != last).map(|(_, a)| a.clone()).collect();
+                let mut at = match link {
+                    Expr::Field { field, span, .. } => vec![*span, field.span],
+                    Expr::Call { callee, span, .. } => match &**callee {
+                        Expr::Field { field, span: fspan, .. } => vec![*span, *fspan, field.span],
+                        _ => vec![*span],
+                    },
+                    _ => Vec::new(),
+                };
+                at.dedup();
+                Some(NavSite { at, kept: self.mk_union(kept), base: subj_ty.clone() })
+            }
+            _ => None,
+        };
+        let saved_nav = std::mem::replace(&mut self.nav_site, nav);
         let result = self.check_when_body(binding, subject, &subject_place, &subj_ty, branches, span);
+        self.nav_site = saved_nav;
         if scoped {
             self.locals.pop();
         }
@@ -30552,13 +30604,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         // — are suppressed [name-resolve].
         let mut unresolved_check = false;
         for branch in branches {
-            // [when-lowered] A hole is the subject's first declared arm, or
-            // every arm left.
+            // [when-lowered] A hole is every arm of the subject but its last
+            // [op-elvis-last], or the arm left.
             let pat = match branch.hole {
                 Some(hole) => {
                     let exact = match hole {
-                        ast::ArmHole::First => all_arms.iter().take(1).filter(|a| remaining.contains(a)).cloned().collect(),
-                        ast::ArmHole::Rest => remaining.clone(),
+                        ast::ArmHole::Kept => {
+                            let last = pick_last_arm(all_arms);
+                            all_arms.iter().enumerate().filter(|(i, a)| *i != last && remaining.contains(a)).map(|(_, a)| a.clone()).collect()
+                        }
+                        ast::ArmHole::Last => remaining.clone(),
                     };
                     CheckPat { quals: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(exact) }
                 }
@@ -32342,7 +32397,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// (user decision 2026-10-28, replacing R10 D14). `grouped` is the
     /// explicit member call `(x.name)(args)`, never a uniform call.
     /// `known_recv` is the receiver's type when the caller has it (`?.`'s
-    /// narrowed first arm); otherwise it is peeked from a place, or found by
+    /// narrowed kept arms); otherwise it is peeked from a place, or found by
     /// checking the receiver when no function of the name exists. `callee`
     /// is the written `x.name` expression; `?.` has none, and passes the
     /// receiver's type instead, so nothing needs it.
@@ -36985,6 +37040,14 @@ fn strip_proj_union(ty: &Ty) -> &Ty {
         Ty::Qualified { quals, base } if matches!(base.as_ref(), Ty::Union(_)) && quals.iter().all(|q| crate::types::is_proj_name(&q.name)) => base,
         other => other,
     }
+}
+
+/// [op-elvis-last] The arm a pick elides, as an index into a union's
+/// declared arms: its `None` arm wherever it was written, since `None` holds
+/// no position among the runtime arms [type-union-arm-identity]; otherwise
+/// the last arm.
+fn pick_last_arm(arms: &[Ty]) -> usize {
+    arms.iter().position(Ty::is_none_ty).unwrap_or(arms.len().saturating_sub(1))
 }
 
 /// [ref-notsame] The handle-identity claim's name: it is about which element

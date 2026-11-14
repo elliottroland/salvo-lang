@@ -153,6 +153,87 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-13 — A pick keeps every arm but the last (user decision, [op-elvis-last] [op-elvis] [op-safe-nav] [expr-safe-pipe] [when-lowered])
+
+**Decided (user, 2026-11-13)**: `?:`, `?.` and `?>` work the same whether
+or not `None` is in the union. Instead of the subject's first arm they keep
+**every arm but the last** (they elide the last arm); the last is usually
+the `Err` or `None` arm, so the general case works. This closed ROADMAP
+§0bn: `j ?: d` over a `Json?` (`Json.Num | Json.Text | Json.Null | None`
+once flattened) now keeps every `Json` arm, and the demo's `to_json<T>(value:
+T?, ?to_json)` encodes a present `Str` as the demo's `Json.Str` (the arm its
+`to_json(str: Str)` answers), where it answered `Json.Null`.
+
+- **What "last" is (agent's call within the decision)**: `None` when the
+  union has a `None` arm, wherever it is written, since `None` holds no
+  position among a union's runtime arms [type-union-arm-identity] (the
+  checker keeps the written order, so `None | Int | Str` has it first);
+  otherwise the last arm of the declared union after flattening (a spread
+  or a named union contributes its arms where written, duplicates dropped
+  at first occurrence). One definition, `check.rs`'s `pick_last_arm`. A
+  union written with its "error" arm first still has its last arm elided:
+  the written order is the rule. The one-arm error stays.
+- **`?.` over several kept arms (agent's call, ROADMAP §0bo asks the
+  user)**: the link is applied once, to the kept arms' union, by the rules
+  that already exist for a field read or dot call on a union: a field needs
+  one struct [struct-field-resolve], a call is the uniform call `f(kept)`
+  [fn-uniform], so it resolves to a function over the union (a named
+  union's own fn when the kept arms are that union, a generic `T`). No rule
+  dispatched a call per arm, and none was added. A link that does not
+  resolve keeps its own message and id [diag-id], with a sentence after it
+  saying which arms it was applied to and naming the remedies (`NavSite`, a
+  rewording of a resolution refusal at the link's spans, like
+  `OperatorSite`'s). `?>` binds `_` to the kept union in the same way.
+- **Built**: `ast::ArmHole::First`/`Rest` are `Kept`/`Last`; the checker's
+  `Kept` hole is every declared arm but `pick_last_arm`'s, `Last` what is
+  left, so the `when` they lower to is `is #{kept} { s } is #{last} { rhs
+  }` and the dump marks are `#{kept: T}` / `#{last: T}` (were `#{first arm:
+  T}` / `#{rest: T}`). Nothing changed in the IR builder or either
+  emitter: the kept head was always an `exact` arm set, recorded as an
+  `ArmTest::Arms` over runtime positions (`arm#0 (arms [0, 1])` for an `Int
+  | Str | None`), and the last arm the switch's `else`; a `?.` over an `A |
+  B | None` now matches the native-chain shape (`MakeNone` else), and both
+  backends run it. The single-arm messages and `_`'s say "every arm but the
+  last".
+- **The sweep**: a temporary instrument in `check_when` logged every
+  lowered pick whose kept arms differ between the two rules, over `salvo
+  analyze` of `lib/`, every example, both benches, `modules/aws` with its
+  examples and demos, a copy of `demo/`, and one whole `cargo nextest` run.
+  Five sites, all decided: the demo's `to_json` (the fix itself, kept);
+  `implicits/implicit_parameters.sv#the_elvis_operator` (`pick(2) ?: "none"`
+  over `Str | Int | None`, a test of the rule: kept, its expected output
+  now `int 2`); `#a_sub_union_rewrap` (`attempt(text) ?: return _` over `Ok
+  Int | Err Str | Thrown Str`, a test of a multi-arm `_`: rewritten as the
+  explicit `when` it meant, `is Ok { r } is Err | Thrown { return r }`);
+  `check/elvis/elvis.sv`'s `multi_arm` (a test of the rule: rewritten to
+  keep `Ok Int | Ok Str`); `operators/a_safe_call_answering_none.sv` (the
+  `Json?` pick, kept, now with a `Str` overload and a present `Str`). std,
+  the examples, the benches and `modules/aws` had none, so no generated
+  code moved; the docs' fences pick over `T?` only (read by hand). The
+  instrument was removed.
+- **Spec and docs**: [op-elvis] rewritten with the new [op-elvis-last];
+  [op-safe-nav], [expr-safe-pipe], [expr-placeholder], [when-lowered],
+  [assert-op], [type-rewrap], [fn-member-call], [dump-type-check],
+  [kt-elvis], [rs-elvis]; `docs/language/` Control-Flow, Data-and-Types,
+  Dumps, Testing and The-IR; `std.core.result`'s module doc. Older
+  decision-log entries keep the `#{first arm}`/`#{rest}` marks they were
+  written with: those are dump marks, not Salvo syntax, and the entries
+  describe the rule of their day.
+- Tests: checker data `elvis/elvis.sv` (three arms kept two, a one-arm
+  slot refused, `None` written first, no `None`, `_` the last arm, `Json?`)
+  and flow data `flow/picks.sv` (`type?` after each operator over `T?`, `Ok
+  | Err`, three arms with and without `None`, `Json?`, `_`, narrowing
+  after, a refused link over several kept arms, and a call link over a
+  `Json?`'s kept arms); `op_tests.rs` pins the refusal's wording and ids;
+  run data
+  `operators/picks_keep_every_arm_but_the_last.sv` (each operator with a
+  value in every arm, the demo's shape with a present `Str`), both
+  backends; the type-check dump golden's three-arm pick and a new IR test
+  (`the_ir_of_a_pick_tests_its_kept_arms_and_elses_the_last`). A copy of
+  `demo/` prints `{name: "Roland", age: 36, address: null, pair: ["Some",
+  -1]}` on both backends, and with a present `address` `{…, address: "12
+  Main St", …}`. 771 tests under nextest, all green.
+
 ### 2026-11-13 — Enter indents the new line to its scope ([lsp-enter-indent] [lsp-comment-continuation])
 
 **Fixed from the user's demo TODO** ("when pressing enter here, and in a
@@ -235,11 +316,10 @@ spelling of the backend (the IR's node is right). Run data:
 `operators/a_safe_call_answering_none.sv`'s
 `a_safe_call_then_a_pick_over_a_generic_optional`, both backends.
 
-- **Found writing the run data, not fixed (a decision)**: over a `Json?`,
-  `?:` keeps `Json.Num` only, since `Json?` flattens to the named union's
-  arms and the pick keeps the first; a present `Json.Text` reaches the
-  right side. ROADMAP §0bn has the options; the run data uses the first arm
-  only, so it holds under any of them.
+- **Found writing the run data**: over a `Json?`, `?:` kept `Json.Num`
+  only, since `Json?` flattens to the named union's arms and the pick kept
+  the first. Closed the same day by keeping every arm but the last (the
+  entry "A pick keeps every arm but the last", above).
 
 ### 2026-11-13 — A value-position `&&` or `||` narrows its right side ([op-bool-narrow] [ir-narrow])
 
@@ -44634,6 +44714,12 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **`tmp/` fills the disk** (2026-11-13): the scratch directories of
+  earlier sessions (worktrees and their `target/`s) had grown to 54 GiB,
+  with `target/` at 27 GiB, and an edit failed with ENOSPC mid-write. When
+  a write fails that way, check `du -sh tmp target` before anything else;
+  `cargo clean` frees `target/` and costs one cold build and a fresh run.
 
 - **A name the IR rebinds inside an operand outlives the operand**
   (2026-11-13, [ir-narrow]): `rebind` writes the innermost scope, and a

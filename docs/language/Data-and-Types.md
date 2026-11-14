@@ -800,8 +800,9 @@ if (person.surname is Str) {
 Everything on this page about unions applies to optionals. On top of that,
 Salvo has Kotlin's operators for them: `?:` for a default or an early exit,
 `?.` to reach through, and `?>` to pipe through. Each of them works on any
-union, not only on optionals, by treating the union's **first arm** as "the
-value" and the others as "the rest".
+union, not only on optionals, by treating **every arm but the last** as "the
+value" and the last arm as what is left: `None` when the union has one, and
+otherwise the arm written last.
 
 ```salvo
 fn greet(p: Person) -> Str {
@@ -901,9 +902,9 @@ guards, so there is nothing to name.
 
 ### Defaults and early exits: `?:`
 
-`?:` is the **first-arm pick**. Its value is the subject when the subject holds
-its union's first arm; otherwise the right side runs. On an optional, `?:`
-keeps the one value arm, as in `greet` above. It is the safe counterpart of
+`?:` **keeps every arm but the last**. Its value is the subject when the
+subject holds any arm of its union but the last; otherwise the right side runs.
+On an optional, `?:` keeps every value arm, as in `greet` above. It is the safe counterpart of
 Rust's `unwrap`: a path instead of a panic.
 
 The right side is an ordinary expression, so it can also *leave*, which is the
@@ -919,32 +920,37 @@ fn shout(p: Person) -> Str? {
 A right side that leaves contributes nothing to the type, so `nick` above is a
 plain `Str`.
 
-The pick selects by **position** over the subject's declared arm order, not by
-name: it keeps the first arm. On `Ok Int | Err Str`:
+The pick elides the **last arm**, by position, not by name. A `None` arm is
+always the last, wherever it is written, since `None` has no position among a
+union's runtime arms; without one it is the arm written last. So a union a pick
+reads is written with its failure last, as `Ok Int | Err Str` is:
 
 ```salvo
 fn twice(text: Str) -> Ok Int | Err Str {
-    let n: Ok Int = parse(text) ?: return _   // keep the first arm, Ok Int
+    let n: Ok Int = parse(text) ?: return _   // keep Ok Int, elide Err Str
     return ok(n * 2)
 }
 ```
 
-`_` is **the arms the pick left behind**, tags and all: every arm but the
-first. In `?: return _` on `Ok Int | Err Str`, `_` is the `Err Str`, so the
-right side can hand it to something that expects an error. That is the one
-place the placeholder is needed, and it reads only inside a pick's right-hand
-side.
+`_` is **the arm the pick elided**, tag and all. In `?: return _` on
+`Ok Int | Err Str`, `_` is the `Err Str`, so the right side can hand it to
+something that expects an error. That is the one place the placeholder is
+needed, and it reads only inside a pick's right-hand side.
 
-A pick is a `when` underneath: `s ?: rhs` means "when `s` is its first arm,
-`s`; otherwise `rhs`, with `_` as `s`". Everything a `when` does follows:
+A union inside a union flattens, so a named union in an optional keeps all of
+its arms: with `type Json = Json.Num | Json.Text | Json.Null`, a `Json?` is
+`Json.Num | Json.Text | Json.Null | None`, and `j ?: Json.Null {}` is a `Json`.
+
+A pick is a `when` underneath: `s ?: rhs` means "when `s` is any arm but its
+last, `s`; otherwise `rhs`, with `_` as `s`". Everything a `when` does follows:
 narrowing, the checks on what each path moves, and the code a backend writes.
 
 A pick whose right side leaves also **narrows its subject** below, because the
-subject must have been the picked arm for the code to be running:
+subject must have been one of the kept arms for the code to be running:
 
 ```salvo
 let v: Str = t ?: return        // `t` reads as `Str` from here on
-let r2: Ok Int = r ?: return    // `r` reads as `Ok Int`, the picked arm
+let r2: Ok Int = r ?: return    // `r` reads as `Ok Int`, the kept arm
 ```
 
 A right side that yields a value narrows nothing, since that is the path where
@@ -958,16 +964,17 @@ The rest of the rules:
   `try` gets.
 * **Widening is allowed**: a right side whose type is outside the subject's
   arms joins into the result, so `n ?: "none"` on an `Int?` is an `Int | Str`.
-* The operator works on any union: on `Str | Int | None` it keeps the `Str`,
-  and `_` is `Int | None`.
+* The operator works on any union: on `Str | Int | None` it keeps
+  `Str | Int`, and `_` is the `None`; on `Str | Int | Bool` it keeps
+  `Str | Int`, and `_` is the `Bool`.
 * It binds looser than every operator but the pipe, `||` and `&&`
   included, unlike Kotlin's `?:` (which is tighter than comparison): its
   right side is a whole expression, so `count ?: 0 > 3` reads as
   `count ?: (0 > 3)` and `ok && done ?: false` as `(ok && done) ?: false`;
   write `(count ?: 0) > 3` to compare the pick
   ([Precedence](Control-Flow.md#precedence)). It is **left-associative**, so
-  `a ?: b ?: 0` is `(a ?: b) ?: 0`, each pick handling the arms the last one
-  left behind.
+  `a ?: b ?: 0` is `(a ?: b) ?: 0`, each pick handling the arm the one before
+  it elided.
 
 `?:` may start a continuation line, so a long chain can wrap; the newline
 brackets everything before it on the left:
@@ -992,14 +999,21 @@ println("Surname is ${person.surname ?: unreachable!()}")
 
 ### Reaching through: `?.`
 
-The safe-navigation operator `?.` reaches through the **first arm** of a
-union: `a?.b` performs `.b` on that arm and replaces it with the result,
-passing the other arms through. For a `T?` that is the familiar reading:
+The safe-navigation operator `?.` reaches through **every arm of a union but
+the last**: `a?.b` performs `.b` on those arms and replaces them with the
+result, passing the last arm through. For a `T?` that is the familiar reading:
 `a?.b` is `None` when `a` is, and otherwise `a.b` lifted back into an
-optional. `a?.m(args)` is the dot call `a.m(args)` on that arm: a member of the
-arm if it has one, otherwise a function taking it first (see
-[dot calls](Functions.md#dot-calls)). On a general union, `(A | B | C)?.field`, where
-`A.field: F`, is `F | B | C`.
+optional. `a?.m(args)` is the dot call `a.m(args)` on the kept arms: a member
+if they have one, otherwise a function taking them first (see
+[dot calls](Functions.md#dot-calls)).
+
+When it keeps several arms, the link applies to them **as one value**, their
+union, exactly as a `.field` or a dot call on that union would. A field needs a
+single struct, so `(A | B | None)?.x` is refused even when both structs have an
+`x`; a call needs a function whose parameter takes the union, such as
+`fn size(v: A | B) -> Int`, and then `(A | B | None)?.size()` is an `Int?`.
+Overloads written per arm (`size(a: A)`, `size(b: B)`) are not chosen arm by
+arm; write a `when` for that.
 
 `?.` guards **one** link, so a chain spells every hop:
 `notice.metadata.last_updated?.nanos` is a plain read of a non-optional
@@ -1011,10 +1025,10 @@ expression may stand before the `?.`, a call link included
 
 ### Piping through: `?>`
 
-To feed the first arm through an arbitrary expression the same way, the
+To feed the kept arms through an arbitrary expression the same way, the
 null-safe pipe `?>` is the pipe analogue of `?.`: `number ?> to_str(_)` runs
-`to_str` with `_` bound to the first-arm value and replaces that arm with the
-result, passing the rest through. See
+`to_str` with `_` bound to the kept value and replaces those arms with the
+result, passing the last arm through. See
 [Operators and the pipe](Control-Flow.md#operators-and-the-pipe).
 
 ### Comparing with `==`

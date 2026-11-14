@@ -4,9 +4,10 @@
 //! `Switch`.
 //!
 //! `?.` is a `when` by the time the IR sees it [when-lowered]:
-//! `when __navN = base { is #{first arm} { __navN.link } is #{rest} { __navN } }`.
-//! On a `T?` receiver that builds a `block_expr` wrapper binding the receiver
-//! once into `__navN`, then a two-arm `Switch` over it — a first arm whose
+//! `when __navN = base { is #{kept} { __navN.link } is #{last} { __navN } }`.
+//! On a receiver whose last arm is `None` (a `T?`, or an `A | B | None`)
+//! that builds a `block_expr` wrapper binding the receiver once into
+//! `__navN`, then a two-arm `Switch` over it — a kept arm whose
 //! first statement is a `Narrow` carrying [`Justification::SafeNav`] (the
 //! hint) and whose value is the link performed on the narrowed receiver, and
 //! an `Else` arm yielding `MakeNone`. The `SafeNav` justification is what
@@ -73,7 +74,7 @@ pub fn match_safe_nav(e: &Expr) -> Option<SafeNav<'_>> {
     if bare_local(subject) != Some(safe) {
         return None;
     }
-    // Exactly two arms: the first arm → narrow + link, `Else` → `None`.
+    // Exactly two arms: the kept arms → narrow + link, `Else` → `None`.
     let [present_arm, absent_arm] = sarms.as_slice() else {
         return None;
     };

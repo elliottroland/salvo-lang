@@ -422,8 +422,9 @@ return switch#1 read x {
 }
 ```
 
-**`?:`** is a `switch` too: its first arm is the subject's present arm
-(arm 0), narrowed, and `else` takes the right-hand side. A subject that is
+**`?:`** is a `switch` too: its first arm tests the arms the pick keeps
+(every arm but the last, here the present arm, arm 0), narrowed, and `else`
+takes the right-hand side. A subject that is
 not a variable is bound to a temporary first. Here `name_of(i) ?:
 unreachable!()` binds the call's result, narrows it on the present side,
 and traps on the other:

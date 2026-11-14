@@ -21,7 +21,7 @@
 //!   same, plus what has no surface spelling, marked `#{…}`: a coercion
 //!   (`#{as T}`), a narrowing (`#{narrowed from T}`), the calls a `for`
 //!   names (`#{next@std.core.list}`), the arms a lowered `?:`, `?.` or `?>`
-//!   took in each hole (`is #{first arm: Int}`, `is #{rest: None}`: the dump
+//!   took in each hole (`is #{kept: Int}`, `is #{last: None}`: the dump
 //!   prints the `when` it became, the round trip the operator), and with
 //!   `--expr-types` every expression's type (`#{: T}`). Types are spelled as the dumps spell
 //!   them (`Point@app.shapes`) [dump-spelling].
@@ -626,7 +626,7 @@ impl<'a, 'p> Writer<'a, 'p> {
     }
 
     /// [when-lowered] The arms each hole of a lowered `?:`, `?.` or `?>`
-    /// took, written in its mark: `is #{first arm: Int}`, `is #{rest: None}`.
+    /// took, written in its mark: `is #{kept: Int}`, `is #{last: None}`.
     fn hole_marks(&mut self, branches: &[WhenBranch]) {
         for br in branches {
             let Some(hole) = br.hole else { continue };

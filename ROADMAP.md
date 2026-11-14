@@ -564,28 +564,23 @@ Found building [qual-depend-field] (COMPLETED.md).
   the struct-field form is refused (`qual-depend-field:not-a-sibling`), the
   signature form should be too.
 
-### 0bn — A pick over an optional named union keeps its first arm only (found 2026-11-13)
+### 0bo — What keeping every arm but the last left (2026-11-13)
 
-- **DECISION: what `?:` keeps of a `Json?`**: `?:` keeps the subject's
-  first declared arm [op-elvis], and a union written inside a union
-  flattens [type-union], so `Json?` (with `type Json = Json.Num | Json.Text
-  | Json.Null`) is `Json.Num | Json.Text | Json.Null | None` and `j ?: d`
-  keeps `Json.Num` alone: a `Json.Text` goes to the right side with `_`.
-  The demo's `to_json<T>(value: T?, ?to_json: (T) -> Json) { return
-  value?.to_json() ?: Json.Null {} }` therefore answers `Json.Null` for a
-  present `Str` (both backends agree; it is the rule, not a miscompile).
-  `type?` shows it: `let p = k ?: Json.Null {}` over `k: Json?` is `Json.Num
-  | Json.Null`. Options: (a) over a subject with a `None` arm, `?:` keeps
-  every arm but `None` (what `Str? ?: "x"` already is, and Kotlin's `?:`),
-  leaving first-arm picking to subjects without `None` (`Ok A | Err B`);
-  (b) keep a named union an arm of its own inside an optional, so `Json?`
-  is `Json | None` and the first arm is `Json` (touches [type-union]'s
-  one-flat-shape rule and arm identity); (c) keep the rule and warn when
-  the first arm came from flattening a named union. Recommendation: (a),
-  since a `None` arm is what every `?:` over an optional means today, and
-  it changes no type's shape. Repro: the run data
-  `operators/a_safe_call_answering_none.sv`'s last program with a `Str`
-  `to_json` overload and a present `Str?`.
+Built 2026-11-13 ([op-elvis-last]; COMPLETED.md's entry of that day). It
+closed §0bn (a pick over a `Json?` kept `Json.Num` alone).
+
+- **DECISION: per-arm dispatch under `?.`**: a `?.` that keeps several arms
+  applies its link to their union as one value, so `(A | B | None)?.f()`
+  needs an `f` over `A | B` (or a generic `T`), and overloads `f(a: A)`,
+  `f(b: B)` are refused (`call-resolve:no-overload`, saying which arms the
+  link was applied to), as is a field read
+  even when every kept struct declares the field. Options: (a) keep it (one
+  call, the existing uniform-call rule); (b) dispatch per arm, lowering
+  the link to one `when` arm per kept arm, the results joined (a field
+  read on structs that all declare it would follow the same way); (c) (b)
+  for fields only. Recommendation: (a) until a program needs (b); (b) is a
+  lowering change with no new rule for calls, but it makes `?.` a fan-out
+  the plain `.` on the same union is not.
 
 ### 0bm — What value-position narrowing left (2026-11-13)
 

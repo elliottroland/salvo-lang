@@ -2929,10 +2929,10 @@ impl<'a, 'p> Lower<'a, 'p> {
         let mut arms = Vec::new();
         for (i, br) in branches.iter().enumerate() {
             let test = self.ctx.checked.tests.get(&self.key(br.span)).and_then(|t| t.arms()).cloned();
-            // [when-lowered] A lowered form's `#{rest}` arm is whatever the
-            // first arm left, so it is the switch's `else`.
+            // [when-lowered] A lowered form's `#{last}` arm is whatever the
+            // kept arms left, so it is the switch's `else`.
             let arm_test = match &test {
-                _ if br.hole == Some(ast::ArmHole::Rest) => ArmTest::Else,
+                _ if br.hole == Some(ast::ArmHole::Last) => ArmTest::Else,
                 Some(t) => arm_test(t),
                 None => ArmTest::Else,
             };
@@ -2958,17 +2958,17 @@ impl<'a, 'p> Lower<'a, 'p> {
                     }
                 }
             }
-            // [op-safe-nav] The first arm of a lowered `?.` narrows its
+            // [op-safe-nav] The kept arm of a lowered `?.` narrows its
             // receiver for the link: the hint a backend reads to write a
             // native optional chain.
             let just = match (origin, br.hole) {
-                (Some(ast::WhenOrigin::SafeNav), Some(ast::ArmHole::First)) => Justification::SafeNav { switch: id },
+                (Some(ast::WhenOrigin::SafeNav), Some(ast::ArmHole::Kept)) => Justification::SafeNav { switch: id },
                 _ => Justification::Arm { switch: id, arm: i },
             };
             let mut b = self.with_test(Some(just), |me| me.block(&br.body, value));
             // [when-lowered] [op-elvis] The value a `?:` picks moves out of
             // the temporary it was evaluated into: nothing else can read it.
-            if origin == Some(ast::WhenOrigin::Pick) && binding.is_some() && br.hole == Some(ast::ArmHole::First) {
+            if origin == Some(ast::WhenOrigin::Pick) && binding.is_some() && br.hole == Some(ast::ArmHole::Kept) {
                 if let Some(v) = b.value.as_mut() {
                     consume_under_coercions(v);
                 }

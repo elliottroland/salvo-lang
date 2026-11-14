@@ -691,19 +691,22 @@ part of the right side).
 
 ### The pick: `?:`
 
-The pick `?:` keeps the subject union's **first arm** as the value when the
-subject holds it; otherwise the right side runs, with `_` bound to the arms
-left behind. `maybe_int() ?: 0` keeps the `Int` and defaults to `0` for the
-`None`; `(Ok Int | Err Str) ?: return _` keeps the `Ok Int` and hands the
-`Err Str` to the escape. A diverging right side narrows the subject to the
-first arm for the code below. [Defaults and early exits](Data-and-Types.md#defaults-and-early-exits-)
+The pick `?:` keeps **every arm of the subject union but the last** as the
+value when the subject holds one of them; otherwise the right side runs, with
+`_` bound to the last arm. The last arm is `None` when the union has one,
+wherever it is written, and otherwise the arm written last.
+`maybe_int() ?: 0` keeps the `Int` and defaults to `0` for the `None`;
+`(Ok Int | Err Str) ?: return _` keeps the `Ok Int` and hands the `Err Str` to
+the escape; on an `Int | Str | None` it keeps `Int | Str`. A diverging right
+side narrows the subject to the kept arms for the code below. [Defaults and early exits](Data-and-Types.md#defaults-and-early-exits-)
 has the whole story.
 
 ### The null-safe pipe: `?>`
 
 The **null-safe pipe** `?>` is the pipe analogue of safe navigation `?.`. It
-picks the left side's first arm, binds `_` to it, runs the right side, and
-replaces that arm with the result; the other arms pass through unchanged.
+keeps the left side's arms but the last, binds `_` to them, runs the right
+side, and replaces them with the result; the last arm passes through
+unchanged.
 
 ```salvo
 let number: Int? = parse(text)
@@ -711,9 +714,9 @@ let doubled: Int? = number ?> double(_)
 ```
 
 `doubled` is `double(number)` as an `Int?` when `number` is present, and
-`None` otherwise. On a general union, `(A | B | C) ?> f(_)` with `f: A -> X`
-is `X | B | C`. A diverging right side (`x ?> return _`) leaves only the
-pass-through arms. It shares the pipe's loosest tier and its
+`None` otherwise. On a general union, `(A | B | C) ?> f(_)` with
+`f: (A | B) -> X` is `X | C`: `_` is the kept arms as one value. A diverging
+right side (`x ?> return _`) leaves only the pass-through arm. It shares the pipe's loosest tier and its
 left-associativity, so `?>` and `|>` mix and chain freely across continuation
 lines.
 

@@ -2493,12 +2493,12 @@ pub enum Expr {
     /// expansion replaces with the kept arm's statements (and clears the
     /// mark), so nothing after the expansion meets a marked block.
     Block { body: Block, comptime: bool, span: Span },
-    /// [op-elvis] `subject ?: rhs` — the **first-arm pick** (user decision
-    /// 2026-10-14, simplifying the earlier positional-pick form that also
-    /// had `??:`/`:?`). The expression's value is the subject's **first arm**
-    /// when the subject holds it; otherwise `rhs` runs, with `_` bound to the
-    /// arms the pick left behind (every arm but the first). A diverging `rhs`
-    /// (`x ?: return _`) narrows the subject to the first arm below.
+    /// [op-elvis] [op-elvis-last] `subject ?: rhs` — the pick (user decision
+    /// 2026-11-13, replacing the first-arm pick of 2026-10-14). The
+    /// expression's value is the subject's when it holds any arm but the
+    /// **last** (`None` wherever written, else the last written arm);
+    /// otherwise `rhs` runs, with `_` bound to the last arm. A diverging
+    /// `rhs` (`x ?: return _`) narrows the subject to the kept arms below.
     Elvis {
         subject: Box<Expr>,
         rhs: Box<Expr>,
@@ -2826,22 +2826,22 @@ pub enum StructLitFieldKind {
 pub enum WhenOrigin {
     /// `subject ?: rhs` [op-elvis].
     Pick,
-    /// `base?.link` [op-safe-nav]: the first arm performs the link, the rest
-    /// pass through.
+    /// `base?.link` [op-safe-nav]: the kept arms perform the link, the
+    /// last passes through.
     SafeNav,
-    /// `lhs ?> rhs` [expr-safe-pipe]: the first arm runs `rhs`, the rest
-    /// pass through. `reads_placeholder`: whether `rhs` read `_`, which
+    /// `lhs ?> rhs` [expr-safe-pipe]: the kept arms run `rhs`, the last
+    /// passes through. `reads_placeholder`: whether `rhs` read `_`, which
     /// the lowering replaced (a right side that reads nothing is refused
     /// unless it diverges, which only the checker can tell).
     SafePipe { reads_placeholder: bool },
 }
 
-/// [when-lowered] An arm head the type checker fills: the subject's first
-/// declared arm, or every arm the branches before it left.
+/// [when-lowered] An arm head the type checker fills: every arm of the
+/// subject but its last, or the last arm the branch before it left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArmHole {
-    First,
-    Rest,
+    Kept,
+    Last,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -2912,7 +2912,7 @@ pub enum BinaryOp {
 impl Expr {
     /// [assert-op] [op-elvis] `subject ?: unreachable!(…)` — or another escape on
     /// the right (`todo!()`, `return`, `break`, `continue`): the subject's
-    /// first arm, or nothing at all. What `subject!` was until the postfix `!`
+    /// kept arms, or nothing at all. What `subject!` was until the postfix `!`
     /// was removed (user decision 2026-10-20), so an analysis that follows a
     /// value's provenance reads through it to `subject`.
     pub fn presence_unwrapped(&self) -> Option<&Expr> {

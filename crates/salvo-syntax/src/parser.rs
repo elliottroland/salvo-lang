@@ -6915,10 +6915,9 @@ impl<'s> Parser<'s> {
         Some((refs, binding))
     }
 
-    /// [op-elvis] The **positional pick** operator tail, folded onto an
-    /// already-parsed `subject`. Dispatched from `parse_binary` at the elvis
-    /// [op-elvis] A `?:` tail. The subject's first arm is the value when it holds
-    /// it; otherwise `rhs` runs with `_` bound to the arms left behind.
+    /// [op-elvis] A `?:` tail, folded onto an already-parsed `subject`. The
+    /// subject's arms but its last are the value when it holds one;
+    /// otherwise `rhs` runs with `_` bound to the last.
     /// Returns `Some(expr)` when a `?:` was consumed, `Some(None)` when the
     /// current token is not a `?:` here (a lone `?`/`:`, or a next-line `?:`
     /// left for an enclosing chain) — the loop then stops at this tier.
