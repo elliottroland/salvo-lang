@@ -33,7 +33,7 @@ fn to_str(json: proj Json) -> Str {
 fn to_str(json: Json.Object) -> Str {
     let str = Mut Str("{")
     let remaining_entries = json.value.size()
-    for entry in json.value.entries() {
+    for entry in json.value {
         str.append("${entry.key}: ")
         str.append(entry.value.to_str())
         if remaining_entries-- > 1 {
@@ -99,7 +99,7 @@ type Json = Json.Object | Json.Array | Json.Str | Json.Number | Json.Bool | Json
 fn to_str(json: Json.Object) -> Str {
     let str = Mut Str("{")
     let remaining_entries = json.value.size()
-    for entry in json.value.entries() {
+    for entry in json.value {
         str.append("${entry.key}: ")
         str.append(entry.value.to_str())
         if remaining_entries-- > 1 {

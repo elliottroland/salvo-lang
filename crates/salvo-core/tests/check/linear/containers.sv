@@ -304,3 +304,18 @@ fn a_proven_index_replaces_in_a_list_of_obligations() [] -> None {
     }
     drain(queue, spend)
 }
+
+// [col-map-iter] A map of obligations walks its keys, a copy of them; its
+// entries are refused, since the entry iterator does not take a linear `V`.
+fn the_keys_of_a_map_of_obligations(m: Map<Str, Token>) [] -> Int => m {
+    let n = 0
+    for k in m.keys() {
+        n = n + size(k)
+    }
+    //~ error[linear-generics:not-opted]
+    //~ error[linear-generics:not-opted]
+    for _e in m {
+        n = n + 1
+    }
+    return n
+}

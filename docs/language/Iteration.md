@@ -62,10 +62,27 @@ having a `next` (it is then an iterator) or an `iter` (it is then a source);
 [Iterators](Iterators.md) shows both, and the `iter fn` that writes an
 iterator for you.
 
+**A map yields its entries.** Walking a `Map` or a `SortedMap` visits a
+[`MapEntry`](../../lib/std/core/map.sv#struct-mapentry) per entry, its `key`
+and `value` borrowed from the map, so a pattern takes them apart; the map's
+[`keys`](../../lib/std/core/map.sv#fn-keys) walks the keys alone and
+[`values`](../../lib/std/core/map.sv#fn-values) the values alone:
+
+```salvo
+let ages = Map("ada": 36, "grace": 45)
+for { key: name, value: age } in ages {
+    println("${name} is ${age}")                     // ada is 36, then grace is 45
+}
+for name in ages.keys() {
+    println(name)                                    // ada, then grace
+}
+```
+
 **Iterating a container borrows it.** `iter(xs)` hands back an iterator that
 holds a view of `xs`, so `xs` stays usable and cannot be mutated while the
-iterator lives. A `for` straight over the container allocates nothing at
-all: that is data, and the backends walk it in place.
+iterator lives. A `for` straight over any container but a map allocates
+nothing at all: that is data, and the backends walk it in place. A map's
+walk is its `iter`'s, the entries borrowed one by one.
 
 **An iterator is advanced where it lives.** An iterator held in a variable
 keeps the position a loop reached, so one loop can read part of it and

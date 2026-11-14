@@ -177,10 +177,6 @@ fun <K, V> canonicalMap(entries: Iterable<Pair<K, V>>): SalvoMap<K, V> {
     return m
 }
 
-// [platform-iterable] [col-map-iter] The host's loop over a map: its keys.
-@Suppress("UNCHECKED_CAST")
-fun <K, V> each(map: Map<K, V>): Iterable<K> = map.liveSlots().map { map.keys[it] as K }.asIterable()
-
 inline fun <K, V> Map(entries: Array<Pair<K, V>>, hash: (K) -> Long, eq: (K, K) -> Boolean): Map<K, V> =
     Mut_Map(entries, hash, eq)
 
@@ -247,13 +243,13 @@ inline fun <K, V> containsKey(map: Map<K, V>, key: K, hash: (K) -> Long, eq: (K,
 fun <K, V> size(map: Map<K, V>): Int = map.live
 
 @Suppress("UNCHECKED_CAST")
-fun <K, V> keys(map: Map<K, V>): MutableList<K> = map.liveSlots().map { map.keys[it] as K }.toMutableList()
+fun <K, V> keyList(map: Map<K, V>): MutableList<K> = map.liveSlots().map { map.keys[it] as K }.toMutableList()
 
 // [linear-container] The values, in insertion order.
 @Suppress("UNCHECKED_CAST")
 fun <K, V> intoValues(map: Map<K, V>): MutableList<V> = map.liveSlots().map { map.values[it] as V }.toMutableList()
 
-// [col-map-entries] The slots, live or removed: what `entries` and `values` walk.
+// [col-map-entries] The slots, live or removed: what `iter` and `values` walk.
 fun <K, V> slotCount(map: Map<K, V>): Int = map.count
 
 @Suppress("UNCHECKED_CAST")

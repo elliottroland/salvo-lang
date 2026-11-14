@@ -35,7 +35,7 @@ fn lets(m: Map<Str, Int>) [Console] -> Str {
     //~ type[(Int, Bool)]
     type?(second)
     let out = "${a}${b}${c}${d}${name}${s}${first}${i}${f}${second.0}"
-    for e in entries(m) {
+    for e in m {
         let { key, value: v } = e
         //~ type[proj Str]
         type?(key)
@@ -82,7 +82,7 @@ fn fors(m: Map<Str, Int>) [Console] -> None {
         type?(second)
         println("${i}${f}${second.0}")
     }
-    for { key, value: v } in entries(m) {
+    for { key, value: v } in m {
         //~ type[proj Str]
         type?(key)
         //~ type[Int]

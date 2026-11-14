@@ -3,10 +3,13 @@ use crate::std_core_bytes::Bytes;
 use crate::std_core_checked::Checked;
 use crate::std_stream::End;
 use crate::std_fs::FileInfo;
+use crate::std_core_iterator::Finished;
 use crate::std_stream::InStream;
 use crate::std_stream::InvalidUtf8;
 use crate::std_fs::IoError;
 use crate::std_core_map::Map;
+use crate::std_core_map::MapEntriesIter;
+use crate::std_core_map::MapEntry;
 use crate::std_core_map::Mut_Map_platform_;
 use crate::std_core_set::Mut_Set_platform_;
 use crate::std_fs::NotADirectory;
@@ -27,7 +30,9 @@ use crate::std_core_result::err;
 use crate::std_stream::fresh_handle;
 use crate::std_core_checked::ignore;
 use crate::std_core_string::index_of_platform_;
+use crate::std_core_map::iter;
 use crate::std_core_bytes::mut_bytes;
+use crate::std_core_map::next__MapEntriesIter_;
 use crate::std_core_result::ok;
 use crate::std_core_map::put_platform_;
 use crate::std_core_map::remove_platform_;
@@ -184,20 +189,29 @@ impl crate::std_fs::__Stateful_Fs_ for MemFs {
         };
         let mut names: crate::std_core_set::Set<String> = crate::std_core_set::Mut_Set_platform_::<String>(vec![], &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]));
         let mut prefix: String = format!("{}/", path_text);
-        for mut key in crate::platform_std_core_map::each(&self.files).map(|__x_| __x_.clone()) {
-            if crate::std_core_string::starts_with_platform_(&key, &prefix) {
-                let mut rest: String = crate::std_core_string::trim_prefix_platform_(&key, &prefix);
-                let mut cut: Option<i32> = crate::std_core_string::index_of_platform_(&rest, &String::from("/"));
-                let mut name: String = rest.clone();
-                if cut.is_some() {
-                    let mut cut__1_ = cut.unwrap();
-                    let mut head: Option<String> = crate::std_core_string::substr_platform_(&rest, 0i32, cut__1_);
-                    if head.is_some() {
-                        let mut head__2_ = head.as_ref().unwrap();
-                        name = (head__2_).clone();
+        let mut __pass__1_: crate::std_core_map::MapEntriesIter<'_, String, crate::std_core_bytes::Bytes> = crate::std_core_map::iter(&self.files);
+        loop {
+            let mut __step__2_: crate::unions::Union2<crate::std_core_map::MapEntry<'_, String, crate::std_core_bytes::Bytes>, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapEntriesIter_(&mut __pass__1_);
+            if matches!(__step__2_, crate::unions::Union2::U1(_)) {
+                let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+                let mut __elem__4_: crate::std_core_map::MapEntry<'_, String, crate::std_core_bytes::Bytes> = __emitted__3_;
+                let mut key: &String = __elem__4_.key;
+                if crate::std_core_string::starts_with_platform_(key, &prefix) {
+                    let mut rest: String = crate::std_core_string::trim_prefix_platform_(key, &prefix);
+                    let mut cut: Option<i32> = crate::std_core_string::index_of_platform_(&rest, &String::from("/"));
+                    let mut name: String = rest.clone();
+                    if cut.is_some() {
+                        let mut cut__5_ = cut.unwrap();
+                        let mut head: Option<String> = crate::std_core_string::substr_platform_(&rest, 0i32, cut__5_);
+                        if head.is_some() {
+                            let mut head__6_ = head.as_ref().unwrap();
+                            name = (head__6_).clone();
+                        };
                     };
+                    Some(crate::std_core_set::add_platform_::<String>(&mut names, (name).clone(), &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..])));
                 };
-                Some(crate::std_core_set::add_platform_::<String>(&mut names, (name).clone(), &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..])));
+            } else {
+                break;
             };
         }
         let mut sorted: Vec<String> = crate::std_core_list::sort::<String>(&crate::std_core_set::to_list_platform_::<String>(&names), &mut |__a0_: &String, __a1_: &String| (Ord::cmp(&__a0_[..], &__a1_[..]) as i32));
@@ -347,9 +361,18 @@ impl crate::std_stream::__Stateful_Streams_ for MemFs {
 
 pub fn fs_has_children(files: &crate::std_core_map::Map<String, crate::std_core_bytes::Bytes>, path: &String) -> bool {
     let mut prefix: String = format!("{}/", path);
-    for mut key in crate::platform_std_core_map::each(files).map(|__x_| __x_.clone()) {
-        if crate::std_core_string::starts_with_platform_(&key, &prefix) {
-            return true;
+    let mut __pass__1_: crate::std_core_map::MapEntriesIter<'_, String, crate::std_core_bytes::Bytes> = crate::std_core_map::iter(files);
+    loop {
+        let mut __step__2_: crate::unions::Union2<crate::std_core_map::MapEntry<'_, String, crate::std_core_bytes::Bytes>, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapEntriesIter_(&mut __pass__1_);
+        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
+            let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+            let mut __elem__4_: crate::std_core_map::MapEntry<'_, String, crate::std_core_bytes::Bytes> = __emitted__3_;
+            let mut key: &String = __elem__4_.key;
+            if crate::std_core_string::starts_with_platform_(key, &prefix) {
+                return true;
+            };
+        } else {
+            break;
         };
     }
     return false;

@@ -129,30 +129,18 @@ pub fn canonical_sorted_map<K: Ord, V>(entries: Vec<(K, V)>) -> SortedMap<K, V> 
     SortedMap(entries, &mut |a: &K, b: &K| a.cmp(b) as i32)
 }
 
-// [platform-iterable] The host's loops: a set's elements and a map's keys,
-// in order. Elements and keys are not written in place.
-pub fn each_sorted_set<T>(set: &SortedSet<T>) -> impl Iterator<Item = &T> + '_ {
+// [platform-iterable] The host's loop over a set's elements, in order. An
+// element is not written in place.
+pub fn each<T>(set: &SortedSet<T>) -> impl Iterator<Item = &T> + '_ {
     set.items.iter()
 }
 
-pub fn each_sorted_set_mut<T>(_set: &mut SortedSet<T>) -> std::iter::Empty<&mut T> {
+pub fn each_mut<T>(_set: &mut SortedSet<T>) -> std::iter::Empty<&mut T> {
     unreachable!("salvo: a sorted set's elements are not written in place")
 }
 
-pub fn into_each_sorted_set<T>(set: SortedSet<T>) -> std::vec::IntoIter<T> {
+pub fn into_each<T>(set: SortedSet<T>) -> std::vec::IntoIter<T> {
     set.items.into_iter()
-}
-
-pub fn each_sorted_map<K, V>(map: &SortedMap<K, V>) -> impl Iterator<Item = &K> + '_ {
-    map.keys.iter()
-}
-
-pub fn each_sorted_map_mut<K, V>(_map: &mut SortedMap<K, V>) -> std::iter::Empty<&mut K> {
-    unreachable!("salvo: a sorted map's keys are not written in place")
-}
-
-pub fn into_each_sorted_map<K, V>(map: SortedMap<K, V>) -> std::vec::IntoIter<K> {
-    map.keys.into_iter()
 }
 
 // A repeated member: the last wins, in the place they share.
@@ -253,6 +241,16 @@ pub fn last_key<K: Clone, V>(map: &SortedMap<K, V>) -> Option<K> {
     map.keys.last().cloned()
 }
 
-pub fn keys<K: Clone, V>(map: &SortedMap<K, V>) -> Vec<K> {
+pub fn key_list<K: Clone, V>(map: &SortedMap<K, V>) -> Vec<K> {
     map.keys.clone()
+}
+
+// [col-map-iter] The entry at a position, `0 <= at < map_size(map)`: what
+// `iter` walks.
+pub fn key_at<'a, K, V>(map: &'a SortedMap<K, V>, at: i32) -> &'a K {
+    &map.keys[at as usize]
+}
+
+pub fn value_at<'a, K, V>(map: &'a SortedMap<K, V>, at: i32) -> &'a V {
+    &map.values[at as usize]
 }

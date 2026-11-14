@@ -18,11 +18,8 @@ fn main() [use] -> None {
     let m: Mut SortedMap<Float, Str> = Mut SortedMap()
     put(m, to_float(1.5), "b")
     put(m, to_float(0.5), "a")
-    for k in m {
-        let v = get(m, k)
-        if v is Str {
-            println(v)
-        }
+    for { value } in m {
+        println(value)
     }
 }
 //= stdout

@@ -11,6 +11,16 @@ pub fn to_str__TupleABC_<A: Clone, B: Clone, C: Clone>(value: &(A, B, C), to_str
     return format!("({}, {}, {})", to_str(&value.0), to_str__1(&value.1), to_str__2(&value.2));
 }
 
+pub fn eq__TOpt_TOpt_<T: Clone>(a: &Option<T>, b: &Option<T>, eq: &mut dyn FnMut(&T, &T) -> bool) -> bool {
+    return ((a.is_none() && b.is_none()) || if (!(a.is_none()) && !(b.is_none())) {
+        let mut a__1_ = a.as_ref().unwrap();
+        let mut b__2_ = b.as_ref().unwrap();
+        eq(a__1_, b__2_)
+    } else {
+        false
+    });
+}
+
 pub fn eq__TupleAB_TupleAB_<A: Clone, B: Clone>(a: &(A, B), b: &(A, B), eq: &mut dyn FnMut(&A, &A) -> bool, eq__1: &mut dyn FnMut(&B, &B) -> bool) -> bool {
     return (eq(&a.0, &b.0) && eq__1(&a.1, &b.1));
 }

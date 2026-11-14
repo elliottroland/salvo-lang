@@ -318,9 +318,11 @@ next(it)` drives it, and `for x in iter(it)` mints an iterator from it.
 std's containers are sources through their `iter` (`fn iter<T>(list:
 List<T>) -> Mut ListIter<T>`, and the same for arrays, `Str`, `Set`, `Map`);
 each answers a named struct with an ordinary `next`, so nothing about
-container iteration is special-cased. The backends keep their native loop as
-a fast path for a `for` straight over a list, an array or a string: their
-spelling of `next(iter(xs))` when those are std's own `iter` and `next`. An
+container iteration is special-cased. A map's `iter` answers a
+`MapEntriesIter`, whose elements are the map's entries. The backends keep
+their native loop as a fast path for a `for` straight over a list, an array
+or a string: their spelling of `next(iter(xs))` when those are std's own
+`iter` and `next`. An
 enclosing `?iter` or `?next` that takes the list is called instead.
 
 std's [`range(start, end, step)`](../../lib/std/core/range.sv#fn-range)

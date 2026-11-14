@@ -11,8 +11,8 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 | W1 | Operators are calls: drop `op-no-none` everywhere | done | `877a65dc` |
 | W2 | Keys are defined by implicits (no hard-coded key rule) | done | `447e913f` |
 | W3 | std `eq<T>`/`hash<T>` over optionals, plus the inference fix | done | `574f5d38` |
-| W4 | Per-arm dispatch for plain calls; `?.` reuses it | done | (this commit) |
-| W5 | Maps iterate entries; `m.keys()` | not started | |
+| W4 | Per-arm dispatch for plain calls; `?.` reuses it | done | `00f3ef80` |
+| W5 | Maps iterate entries; `m.keys()` | done | (this commit) |
 | W6 | Any pattern after a struct pattern field's `:` | not started | |
 | W7 | `ref`/`proj` place aliases (expression and pattern) | not started | |
 | W8 | Kotlin derived-name collisions are a checker error | not started | |
@@ -20,7 +20,7 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 | W10 | ROADMAP entries for parked ideas (folded into W1's commit) | done | `877a65dc` |
 | F | Fresh nextest, retire WIP.md | not started | |
 
-**Current step:** W4 done; next W5. The session started at HEAD `f3efb554`.
+**Current step:** W5 done; next W6. The session started at HEAD `f3efb554`.
 
 **Resume steps** (after a context clear, or when a sub-agent dies mid-task):
 1. `git log --oneline -15` and `git status --short`. `demo/demo.sv` is the
@@ -311,3 +311,21 @@ it.** No special case for map key types.
   restriction, `None`-only failures keep the original refusal, operators
   and plain fields take part, implicits out); DECISION §0bu on dispatching
   after operands that compute.
+- For the final report (from W4): ROADMAP §0bu agent's calls 1–5 (notably: several union operands are each tried alone, which departs from the user's "two union arguments: refuse" because `ab?.h(cd?.f())` run data needed it), plus a DECISION on binding computed operands first.
+- 2026-11-14: W5 done. [col-map-iter]: `Map`/`SortedMap` declare `:
+  Iter<self, MapEntriesIter/SortedMapEntriesIter, MapEntry<K, V>>` and are
+  no longer `iterable platform type`s (a host loop cannot build Salvo's
+  `MapEntry`), so a `for` over a map runs std's `iter`/`next` on both
+  backends. `m.keys()` is a `MapKeyIter` (the key snapshot), with `V canbe
+  linear`; `entries(m)` is gone. Sweep over 1074 programs (old vs new typed
+  dumps): every map `for` rewritten (entry pattern or `.keys()`), none
+  ambiguous, no error count changed. `SortedSet`'s host loop lost its
+  `_sorted_set` suffix.
+- For the final report (from W5): ROADMAP §0bv agent's calls (`entries`
+  removed; `keys` stays a snapshot; maps not `iterable`; linear-valued maps
+  cannot walk entries) and two pre-existing defects (generic `get(b,
+  e.key)` binds `K := proj K`; Rust `to_list` over an owned-element
+  iterator fails rustc), plus a `put` inside a map walk not refused and
+  `into_each` asked of a parameterless platform type. Fixed: Kotlin's
+  suffixed `each` (`eachBag§host`). Warm nextest 2m35 wall (over the ~100s
+  flag; the first run, before the fix, 3m20).

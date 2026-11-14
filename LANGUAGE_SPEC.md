@@ -1619,12 +1619,28 @@ Conventions:
     `to_str` are Salvo (`std.core.set`, `std.core.map`, `std.core.sorted`; the maps' since
     2026-10-06, over a key `?to_str` and a value `?to_str`
     [implicit-same-name]), so each element renders by its own `to_str`.
-* [col-map-entries] **`entries(map)` and `values(map)`** (2026-10-06) walk a
-  map in insertion order without copying: `entries` emits `MapEntry<K, V>`
+* [col-map-entries] **A map's `iter` and `values(map)`** (2026-10-06) walk a
+  map in insertion order without copying: `iter` emits `MapEntry<K, V>`
   (`{ key: proj K, value: proj V }`), a view struct as [col-enumerate]'s
   `Enumerated` is, and `values` emits `proj(map) V`. They step through the
   host's slots (`slot_count`, `key_at`, `value_at`, private to `std.core.map`),
   skipping removed ones.
+* [col-map-iter] **Iterating a map yields its entries** (user decision
+  2026-11-14): `Map` and `SortedMap` declare `: Iter<self, MapEntriesIter<K,
+  V>, MapEntry<K, V>>` (`SortedMapEntriesIter` for the sorted one, walking
+  its positions in key order through the private `key_at`/`value_at`), so
+  `for { key, value: v } in m` destructures each entry [var-let-destructure].
+  The walk borrows the map, which cannot change while it lives. `m.keys()`
+  walks the keys alone: a `MapKeyIter<K>` over a copy of the keys taken when
+  it is made (O(n) once), as a set's walk is, so a loop over it may change
+  the map. `values(m)` stays (`Map` only). There
+  is no `entries(m)`: `iter(m)` is the explicit spelling (agent's call, to
+  confirm, ROADMAP §0bv). Neither map is an `iterable platform type`
+  [platform-iterable]: a host loop would have to build Salvo's `MapEntry`,
+  so a `for` over one calls std's `iter` and `next` on both backends.
+  * A map of linear values [linear-container] walks its keys as before
+    (`keys` takes `V canbe linear`); its entries are refused, as `entries`
+    was, since the iterator's `V` is not `canbe linear`.
 * [col-map-eq] **`==` on a set or a map compares contents, in any order**
   (2026-10-06): `eq` for `Set`, `Map`, `SortedSet` and `SortedMap` is Salvo —
   the same size, and every element (key) of one found in the other by the
@@ -5290,16 +5306,17 @@ Conventions:
     [iter-for] [iter-group].
   * **The naming convention** (user decision 2026-10-30): the struct an
     iterator-minting function answers ends in `Iter` — `ListIter` for a
-    list's `iter`, `SetIter`, `MapKeyIter`, `StrIter`, `BytesIter`,
-    `DequeIter`, `ArrayIter`, `RangeIter`, `ListReversedIter`,
-    `ListEnumerateIter`, `IndicesIter`, `MapEntriesIter`, `MapValuesIter`.
+    list's `iter`, `SetIter`, `MapKeyIter` (a map's `keys`), `StrIter`,
+    `BytesIter`, `DequeIter`, `ArrayIter`, `RangeIter`, `ListReversedIter`,
+    `ListEnumerateIter`, `IndicesIter`, `MapEntriesIter` (a map's `iter`),
+    `SortedMapEntriesIter`, `MapValuesIter`.
     (They ended in `Next` until then.) A convention, not a rule: the compiler
     asks only that some `next` takes the struct. std writes every iterator
     as such a struct and its `next` by hand: it declares no `iter fn`
     [iter-fn] (user decision 2026-10-30), though the form stays.
 * [iter-for-native] A `for` over an **array** or an **`iterable platform
-  type`** [platform-iterable] (`List`, `Str`, `Bytes`, `Deque`, `Set`, `Map`,
-  the sorted pair) records no driver at all when the `iter` and `next` it
+  type`** [platform-iterable] (`List`, `Str`, `Bytes`, `Deque`, `Set`,
+  `SortedSet`; not the maps, [col-map-iter]) records no driver at all when the `iter` and `next` it
   names [iter-for] are declarations: the backends iterate natively, which
   neither allocates a Salvo iterator nor consumes the subject. The language
   gets no special case (the rule is a declaration, not a name list); the fast
@@ -15033,9 +15050,9 @@ replaced the working document TESTING.md).
     still derives. A value type keeps its canonical wire form where the
     encoding defines one [net-wire-format] (`Bytes`); otherwise it is `noremote`.
     Every collection is built: `Bytes`, `Str`, `Deque`, `List`, `Set`, `Map`,
-    `SortedSet` and `SortedMap`. A `Map` iterates its keys through its host's `each`
-    [col-map-iter], and its `to_str` stays intrinsic: rendering keys *and*
-    values in Salvo needs two `to_str`s, and implicits resolve by name.
+    `SortedSet` and `SortedMap`. A map iterates its entries through std's own
+    `iter` [col-map-iter], and its `to_str` is Salvo over two `to_str`s
+    [implicit-same-name].
     On Rust an argument reading a place another argument lends `&mut` is
     hoisted into a `let` [rs-borrows], since a free fn gets no two-phase
     borrow (`put(m, k, size(m))`). `List`/`Mut List` stay intrinsic, since literals and
@@ -15077,8 +15094,10 @@ replaced the working document TESTING.md).
     iterable platform type, each one's fns carry its name in snake case
     (`each_sorted_set`, `each_sorted_set_mut`, `into_each_sorted_set`; Kotlin
     `eachSortedSet`), since one Rust host file holds one `each`
-    (`salvo_core::naming::each_suffix`). Every std collection is iterable; a
-    by-value loop over an elementless one clones out of `each`.
+    (`salvo_core::naming::each_suffix`; no std module does since the maps
+    left, 2026-11-14). Every std collection but the two maps is iterable
+    [col-map-iter]; a by-value loop over an elementless one clones out of
+    `each`.
   * **Always `noremote`** [net-noremote] — a host object has no wire form, and
     the wire predicate says so for a struct holding one — and
     sendable [actor-sendable] (Rust: `Send + 'static`), so a handle may sit

@@ -604,10 +604,22 @@ fun introduce(node: NodeId, peers: List<NodeEndpoint>) {
     salvo.std.net.sendControl(node, "", salvo.salvoEncode(intro, salvo.Union4Codec(__Codec_Hello_, __Codec_Ack_, __Codec_Leaving_, __Codec_Intro_)))
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun leaveGroup(known: salvo.platform.std.core.map.Map<NodeId, Node>) {
-    for (id in salvo.platform.std.core.list.each(salvo.std.core.map.keysPlatform_(known))) {
-        val leaving: salvo.Union4<Hello, Ack, Leaving, Intro> = salvo.Union4.U3<Hello, Ack, Leaving, Intro>(Leaving())
-        salvo.std.net.sendControl(id, "", salvo.salvoEncode(leaving, salvo.Union4Codec(__Codec_Hello_, __Codec_Ack_, __Codec_Leaving_, __Codec_Intro_)))
+    val __pass__1_: salvo.std.core.map.MapKeyIter<NodeId> = salvo.std.core.map.keys(known)
+    while (true) {
+        val __step__2_: salvo.Union2<NodeId, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
+        when {
+            (__step__2_ is salvo.Union2.U1<*, *>) -> {
+                val __emitted__3_: NodeId = ((__step__2_ as salvo.Union2.U1<*, *>).value as NodeId)
+                val id: NodeId = __emitted__3_
+                val leaving: salvo.Union4<Hello, Ack, Leaving, Intro> = salvo.Union4.U3<Hello, Ack, Leaving, Intro>(Leaving())
+                salvo.std.net.sendControl(id, "", salvo.salvoEncode(leaving, salvo.Union4Codec(__Codec_Hello_, __Codec_Ack_, __Codec_Leaving_, __Codec_Intro_)))
+            }
+            else -> {
+                break
+            }
+        }
     }
 }
 
@@ -630,12 +642,24 @@ class StaticNodeGroup(private val name: String, private val all: List<NodeEndpoi
     override fun members(out: salvo.SalvoReply) {
         salvo.SalvoSched.replyWire(out, salvo.std.net.knownNodes(known), salvo.ListCodec(__Codec_Node_))
     }
+    @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
     override fun subscribe(w: Int) {
-        for (id in salvo.platform.std.core.list.each(salvo.std.core.map.keysPlatform_(known))) {
-            val n: Node? = salvo.std.core.map.getPlatform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
-            if (!((n == null))) {
-                val n__1_: Node = n!!
-                salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Joined(n__1_), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
+        val __pass__1_: salvo.std.core.map.MapKeyIter<NodeId> = salvo.std.core.map.keys(known)
+        while (true) {
+            val __step__2_: salvo.Union2<NodeId, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
+            when {
+                (__step__2_ is salvo.Union2.U1<*, *>) -> {
+                    val __emitted__3_: NodeId = ((__step__2_ as salvo.Union2.U1<*, *>).value as NodeId)
+                    val id: NodeId = __emitted__3_
+                    val n: Node? = salvo.std.core.map.getPlatform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                    if (!((n == null))) {
+                        val n__4_: Node = n!!
+                        salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Joined(n__4_), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
+                    }
+                }
+                else -> {
+                    break
+                }
             }
         }
         salvo.std.core.list.addPlatform_(watchers, w)
@@ -722,13 +746,25 @@ class __Actor_StaticNodeGroup_(private val handler: StaticNodeGroup) : salvo.Sal
     }
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun knownNodes(known: salvo.platform.std.core.map.Map<NodeId, Node>): List<Node> {
     val allKnown: salvo.platform.std.core.list.MutList<Node> = mutableListOf<Node>()
-    for (id in salvo.platform.std.core.list.each(salvo.std.core.map.keysPlatform_(known))) {
-        val n: Node? = salvo.std.core.map.getPlatform_(known, id, ::hash__NodeId_, ::eq__NodeId_NodeId_)
-        if (!((n == null))) {
-            val n__1_: Node = n!!
-            salvo.std.core.list.addPlatform_(allKnown, n__1_)
+    val __pass__1_: salvo.std.core.map.MapKeyIter<NodeId> = salvo.std.core.map.keys(known)
+    while (true) {
+        val __step__2_: salvo.Union2<NodeId, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
+        when {
+            (__step__2_ is salvo.Union2.U1<*, *>) -> {
+                val __emitted__3_: NodeId = ((__step__2_ as salvo.Union2.U1<*, *>).value as NodeId)
+                val id: NodeId = __emitted__3_
+                val n: Node? = salvo.std.core.map.getPlatform_(known, id, ::hash__NodeId_, ::eq__NodeId_NodeId_)
+                if (!((n == null))) {
+                    val n__4_: Node = n!!
+                    salvo.std.core.list.addPlatform_(allKnown, n__4_)
+                }
+            }
+            else -> {
+                break
+            }
         }
     }
     return allKnown
@@ -752,12 +788,24 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
     override fun members(out: salvo.SalvoReply) {
         salvo.SalvoSched.replyWire(out, salvo.std.net.knownNodes(known), salvo.ListCodec(__Codec_Node_))
     }
+    @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
     override fun subscribe(w: Int) {
-        for (id in salvo.platform.std.core.list.each(salvo.std.core.map.keysPlatform_(known))) {
-            val n: Node? = salvo.std.core.map.getPlatform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
-            if (!((n == null))) {
-                val n__1_: Node = n!!
-                salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Joined(n__1_), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
+        val __pass__1_: salvo.std.core.map.MapKeyIter<NodeId> = salvo.std.core.map.keys(known)
+        while (true) {
+            val __step__2_: salvo.Union2<NodeId, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapKeyIter_(__pass__1_)
+            when {
+                (__step__2_ is salvo.Union2.U1<*, *>) -> {
+                    val __emitted__3_: NodeId = ((__step__2_ as salvo.Union2.U1<*, *>).value as NodeId)
+                    val id: NodeId = __emitted__3_
+                    val n: Node? = salvo.std.core.map.getPlatform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                    if (!((n == null))) {
+                        val n__4_: Node = n!!
+                        salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Joined(n__4_), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
+                    }
+                }
+                else -> {
+                    break
+                }
             }
         }
         salvo.std.core.list.addPlatform_(watchers, w)
@@ -775,13 +823,24 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
                     return
                 }
                 val others: salvo.platform.std.core.list.MutList<NodeEndpoint> = mutableListOf<NodeEndpoint>()
-                for (id in salvo.platform.std.core.list.each(salvo.std.core.map.keysPlatform_(known))) {
-                    val n: Node? = salvo.std.core.map.getPlatform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
-                    if (!((n == null))) {
-                        val n__2_: Node = n!!
-                        salvo.std.core.list.addPlatform_(others, n__2_.at)
+                val __pass__2_: salvo.std.core.map.MapKeyIter<NodeId> = salvo.std.core.map.keys(known)
+                while (true) {
+                    val __step__3_: salvo.Union2<NodeId, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapKeyIter_(__pass__2_)
+                    when {
+                        (__step__3_ is salvo.Union2.U1<*, *>) -> {
+                            val __emitted__4_: NodeId = ((__step__3_ as salvo.Union2.U1<*, *>).value as NodeId)
+                            val id: NodeId = __emitted__4_
+                            val n: Node? = salvo.std.core.map.getPlatform_(known, id, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                            if (!((n == null))) {
+                                val n__5_: Node = n!!
+                                salvo.std.core.list.addPlatform_(others, n__5_.at)
+                            }
+                            salvo.std.net.introduce(id, salvo.std.core.list.List__T_TArray_(event__1_.at, arrayOf<NodeEndpoint>()))
+                        }
+                        else -> {
+                            break
+                        }
                     }
-                    salvo.std.net.introduce(id, salvo.std.core.list.List__T_TArray_(event__1_.at, arrayOf<NodeEndpoint>()))
                 }
                 salvo.std.net.introduce(event__1_.node, others)
                 salvo.std.core.set.addPlatform_(dialed, salvo.std.net.toStr__NodeEndpoint_(event__1_.at), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
@@ -792,19 +851,19 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
                 }
             }
             (event is salvo.Union3.U2<*, *, *>) -> {
-                val event__3_: PeerGone = ((event as salvo.Union3.U2<*, *, *>).value as PeerGone)
-                val n: Node? = salvo.std.core.map.removePlatform_(known, event__3_.node, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+                val event__6_: PeerGone = ((event as salvo.Union3.U2<*, *, *>).value as PeerGone)
+                val n: Node? = salvo.std.core.map.removePlatform_(known, event__6_.node, { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
                 if ((n == null)) {
                     return
                 }
                 for (w in salvo.platform.std.core.list.each(watchers)) {
-                    val n__4_: Node = n!!
-                    salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Left(n__4_, "left"), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
+                    val n__7_: Node = n!!
+                    salvo.SalvoSched.sendWire(w, __Msg_NodeGroupWatcher_.Left(n__7_, "left"), __PROTO_NodeGroupWatcher_, __Codec___Msg_NodeGroupWatcher__)
                 }
             }
             (event is salvo.Union3.U3<*, *, *>) -> {
-                val event__5_: PeerIntro = ((event as salvo.Union3.U3<*, *, *>).value as PeerIntro)
-                for (e in salvo.platform.std.core.list.each(event__5_.peers)) {
+                val event__8_: PeerIntro = ((event as salvo.Union3.U3<*, *, *>).value as PeerIntro)
+                for (e in salvo.platform.std.core.list.each(event__8_.peers)) {
                     salvo.std.net.dial(__dep0_, dialed, name, e)
                 }
             }

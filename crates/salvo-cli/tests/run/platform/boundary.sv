@@ -526,6 +526,116 @@ fn main() [use] {
 //= each 4
 //= pass [3, 4]
 
+// [platform-iterable] Two iterable platform types in one module: each one's
+// host loop carries its name in snake case (`each_bag`, `each_sack`; Kotlin
+// `eachBag`, `eachSack`), since one Rust host file holds one `each`.
+//--- two_iterable_platform_types_in_one_module
+// FILE: salvo.toml
+[project]
+name = "case"
+
+[build]
+platform = "platform"
+// FILE: platform/host.rs
+use crate::host::*;
+
+#[derive(Clone)]
+pub struct Bag {
+    items: Vec<i32>,
+}
+
+#[derive(Clone)]
+pub struct Sack {
+    items: Vec<i32>,
+}
+
+pub fn bag_of(a: i32, b: i32) -> Bag {
+    Bag { items: vec![a, b] }
+}
+
+pub fn sack_of(a: i32) -> Sack {
+    Sack { items: vec![a, a * 10] }
+}
+
+pub fn bag_size(b: &Bag) -> i32 {
+    b.items.len() as i32
+}
+
+pub fn sack_size(s: &Sack) -> i32 {
+    s.items.len() as i32
+}
+
+pub fn each_bag(x: &Bag) -> impl Iterator<Item = i32> + '_ {
+    x.items.iter().copied()
+}
+
+pub fn each_sack(x: &Sack) -> impl Iterator<Item = i32> + '_ {
+    x.items.iter().copied()
+}
+// FILE: platform/host.kt
+package salvo.platform.host
+
+import salvo.host.*
+
+class Bag(val items: List<Int>)
+class Sack(val items: List<Int>)
+
+fun bagOf(a: Int, b: Int): Bag = Bag(listOf(a, b))
+fun sackOf(a: Int): Sack = Sack(listOf(a, a * 10))
+fun bagSize(b: Bag): Int = b.items.size
+fun sackSize(s: Sack): Int = s.items.size
+
+fun eachBag(x: Bag): Iterable<Int> = x.items
+fun eachSack(x: Sack): Iterable<Int> = x.items
+// FILE: host.sv
+export iterable platform type Bag : Iter<self, BagIter, Int>
+export iterable platform type Sack : Iter<self, SackIter, Int>
+export platform fn bag_of(a: Int, b: Int) [] -> Bag
+export platform fn sack_of(a: Int) [] -> Sack
+export platform fn bag_size(b: Bag) [] -> Int => b
+export platform fn sack_size(s: Sack) [] -> Int => s
+
+export iter fn iter(b: Bag) -> Emitted Int | Finished {
+    state BagIter {
+        at: Int = 0
+    }
+    if at >= bag_size(b) {
+        return finished()
+    }
+    at = at + 1
+    return emitted(at)
+}
+
+export iter fn iter(s: Sack) -> Emitted Int | Finished {
+    state SackIter {
+        at: Int = 0
+    }
+    if at >= sack_size(s) {
+        return finished()
+    }
+    at = at + 1
+    return emitted(at)
+}
+// FILE: main.sv
+import host
+
+fn main() [use] {
+    use StdConsole()
+    let b = bag_of(3, 4)
+    for x in b {
+        println("bag ${x}")
+    }
+    let s = sack_of(5)
+    for x in s {
+        println("sack ${x}")
+    }
+}
+//= stdout
+//= bag 3
+//= bag 4
+//= sack 5
+//= sack 50
+
 // [platform-generic] Generic platform types and fns: the host stores, moves
 // and hands back an opaque `T` (Rust bounds it `Send + 'static`, never
 // `Clone`), which is enough to write an erased payload (`Dyn` with

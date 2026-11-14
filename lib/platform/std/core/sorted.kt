@@ -112,10 +112,8 @@ fun <K, V> canonicalSortedMap(entries: Iterable<Pair<K, V>>): SalvoSortedMap<K, 
     return m
 }
 
-// [platform-iterable] The host's loops: a set's elements and a map's keys.
-fun <T> eachSortedSet(set: SortedSet<T>): Iterable<T> = set
-
-fun <K, V> eachSortedMap(map: SortedMap<K, V>): Iterable<K> = map.keys
+// [platform-iterable] The host's loop over a set's elements, in order.
+fun <T> each(set: SortedSet<T>): Iterable<T> = set
 
 inline fun <T> SortedSet(elems: Array<T>, cmp: (T, T) -> Int): SortedSet<T> = Mut_SortedSet(elems, cmp)
 
@@ -185,4 +183,10 @@ fun <K, V> firstKey(map: SortedMap<K, V>): K? = map.keys.firstOrNull()
 
 fun <K, V> lastKey(map: SortedMap<K, V>): K? = map.keys.lastOrNull()
 
-fun <K, V> keys(map: SortedMap<K, V>): MutableList<K> = ArrayList(map.keys)
+fun <K, V> keyList(map: SortedMap<K, V>): MutableList<K> = ArrayList(map.keys)
+
+// [col-map-iter] The entry at a position, `0 <= at < mapSize(map)`: what
+// `iter` walks.
+fun <K, V> keyAt(map: SortedMap<K, V>, at: Int): K = map.keys[at]
+
+fun <K, V> valueAt(map: SortedMap<K, V>, at: Int): V = map.values[at]

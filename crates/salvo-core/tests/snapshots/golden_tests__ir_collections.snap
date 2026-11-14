@@ -1,5 +1,6 @@
 ---
 source: crates/salvo-core/tests/golden_tests.rs
+assertion_line: 29
 expression: text
 ---
 module main
@@ -121,18 +122,16 @@ fn main@main() -> None {
     }
   }
   call println(Str)@std.core.console(read __handle~2, "")
-  bind#56 let __pass~11: Mut MapKeyIter<Str> = call iter@std.core.map<Str, Int>(read ages)
+  bind#56 let __pass~11: Mut MapEntriesIter<Str, Int> = call iter@std.core.map(read ages)
   loop#55 {
-    bind#57 let __step~12: Str | Finished = call next(Mut MapKeyIter<K>)@std.core.map(read __pass~11)
+    bind#57 let __step~12: MapEntry<Str, Int> | Finished = call next(Mut MapEntriesIter<K, V>)@std.core.map(read __pass~11)
     switch#58 read __step~12 {
       arm#0 (arm 0) {
-        narrow#59[switch#58.arm#0] __emitted~13: Str = __step~12
-        bind#60 let name: Str = !read __emitted~13
-        bind#61 let age: Int? = call get(Map<K, V>(?hash, ?eq), K)@std.core.map<Str, Int>(read ages, read name, fn hash(Str)@std.core.compare, fn eq@std.core.string)
-        branch#62 cond#0 check#63 (read age is arm 0) {
-          narrow#64[check#63] age~14: Int = age
-          call println(Str)@std.core.console(read __handle~2, concat("7. ", read name, " is ", call to_str(Int)@std.core.basic(read age~14)))
-        }
+        narrow#59[switch#58.arm#0] __emitted~13: MapEntry<Str, Int> = __step~12
+        bind#60 let __elem~14: MapEntry<Str, Int> = !read __emitted~13
+        bind#61 let name: proj Str = !read __elem~14.key
+        bind#62 let age: Int = !read __elem~14.value
+        call println(Str)@std.core.console(read __handle~2, concat("7. ", read name, " is ", call to_str(Int)@std.core.basic(read age)))
       }
       arm#1 (else) {
         break

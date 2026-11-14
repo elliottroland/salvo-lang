@@ -304,8 +304,10 @@ fn render(ty: &Type, args: bool, quals: bool) -> String {
 /// [platform-iterable] The suffix of an iterable platform type's host loop
 /// fns (`each`, `each_mut`, `into_each`): none when its module declares one
 /// iterable platform type, else `_<type in snake case>` (`each_sorted_set`),
-/// since one host file cannot hold two `each`s on Rust.
+/// since one host file cannot hold two `each`s on Rust. `type_name` may be a
+/// type key (`Bag§host`); the suffix is the name as written.
 pub fn each_suffix(program: &Program, module: &ModulePath, type_name: &str) -> String {
+    let type_name = crate::typekey::plain(type_name);
     let iterables = program
         .units()
         .filter(|u| u.file.module == *module)

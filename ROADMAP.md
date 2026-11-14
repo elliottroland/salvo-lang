@@ -622,6 +622,76 @@ The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
 
+### 0bv — What maps iterating their entries left (2026-11-14)
+
+Built 2026-11-14 ([col-map-iter]; COMPLETED.md's entry of that day): a
+`for` over a `Map` or a `SortedMap` yields `MapEntry<K, V>`, `m.keys()` is
+a `MapKeyIter` and `values(m)` stays.
+
+- **Agent's calls, to confirm:**
+  1. **`entries(m)` is removed**, since it was the same walk as `for e in
+     m`; `iter(m)` is the explicit spelling, as for every other source
+     (the user's one-way principle). Option: keep `entries` as an alias.
+  2. **`keys` walks a snapshot** (`MapKeyIter`, a copy of the keys, O(n)
+     when made), as before and as `SetIter` does, so a loop over it may
+     remove entries; it is the only map walk that does not borrow. Option:
+     a borrowing `MapKeyIter` (`proj` map, slot position, `proj K`
+     elements), which copies nothing but forbids changing the map in the
+     loop. Recommendation: keep the snapshot, since "remove what matches"
+     is the common key-only loop.
+  3. **The maps are no longer `iterable platform type`s**: a host loop
+     would have to build Salvo's `MapEntry`, so a `for` over a map calls
+     std's `iter` and `next` on both backends, one platform call per slot.
+     The host `each`/`each_mut`/`into_each` for both maps are gone, and
+     `SortedSet`'s lost their `_sorted_set` suffix.
+  4. **A map of linear values cannot walk its entries**, as `entries`
+     could not: the iterator's `V` is not `canbe linear` (a struct holding
+     `proj V` of a `canbe linear` `V` needs a discharger). Its keys walk as
+     before. The refusal is reported twice, for `iter` and for `next`, as
+     `entries` and `next` were.
+- **No `values` for `SortedMap`**: only `Map` has one, as before. Add it
+  when wanted (a `SortedMapValuesIter` over `value_at`).
+- **Open defect: a borrowed key binds a generic `K` to `proj K`.** In a
+  generic fn, `get(b, e.key)` with `e: MapEntry<K, V>` infers `get`'s `K` as
+  `proj K` and then refuses `b` ("holds a borrowed value where `get` expects
+  an owned one"); std's `eq` for both maps writes `get<K, V>(b, key)`.
+  Pre-existing (HEAD's `entries(a)` refused the same). Repro:
+  ```salvo
+  fn same<K, V>(a: Map<K, V>(?hash, ?eq), b: Map<K, V>(?hash, ?eq)) -> Bool => a, b {
+      for e in a {
+          if get(b, e.key) is None {
+              return false
+          }
+      }
+      return true
+  }
+  ```
+- **Open defect: a write to a container inside a walk over it is not always
+  refused.** `for e in m { put(m, "x", e.value) }` over a `Mut Map` (and
+  `for x in iter(xs) { add(xs, x) }` over a `Mut List`) checks; rustc then
+  refuses the emitted borrow (E0502), and Kotlin runs it, walking the slots
+  the `put` appended. `remove` in the same place is refused
+  (`ref-handle:plain-projection-mutated`, check data
+  `collections/walks.sv`), with a message about projections rather than the
+  walk. Pre-existing: HEAD's `for k in m { put(m, …) }` and `entries(m)`
+  behaved the same. The fix is the borrow the iterator holds (`holds
+  proj(p)`, a `proj` field) barring every `Mut` use of the source while the
+  loop lives, with a message naming the loop.
+- **Open defect (Rust): a loop over a temporary of an iterable platform
+  type without type parameters calls `into_each`**, which
+  [platform-iterable] asks only of a type with parameters, so the host's
+  missing fn is rustc's E0425. Repro: run data
+  `platform/boundary.sv#two_iterable_platform_types_in_one_module` with `for
+  x in bag_of(3, 4)` in place of the bound `b`. Either ask `into_each` of
+  every iterable platform type or loop over `each` of a temporary.
+- **Open defect (Rust): `to_list` over an iterator of owned elements fails
+  rustc.** `to_list(m.keys())` (or `to_list(iter(set))`, pre-existing)
+  answers `Mut List<proj T>`, which the call site types `Vec<&String>`
+  while the generic body builds `Vec<T>` (`Vec<String>`): E0308. Kotlin is
+  fine. Until fixed, std's docs and tests collect keys with a loop.
+  Repro: `let s = Set("a")`, `let it = iter(s)`, `let xs = to_list(it)`,
+  then `for x in xs { println(x) }`, under `salvo run --backend rust`.
+
 ### 0bu — What calls over a union's arms left (2026-11-14)
 
 Built 2026-11-14 ([call-union-arms]; COMPLETED.md's entry of that day): a
@@ -2862,14 +2932,11 @@ nor hides this.
 - **For-loop destructuring like `let`'s** (user, 2026-11-14: "ultimately
   `for { key, value: my_value } in map`"): a loop element destructures
   with every pattern a `let` takes, through the same parser, checker and
-  IR code ([var-let-destructure]); `for { key, value: v } in entries(map)`
-  works (the generic-struct defect was fixed 2026-11-14, COMPLETED.md).
-  What is left is two calls for the user:
-  (1) **DECISION: `in map`**: iterating a `Map` walks its keys (`iter(map)`
-  is a `MapKeyIter`), so the user's spelling needs either a map's `iter` to
-  yield `MapEntry` (a std API change every key walk would see) or a pattern
-  to select `entries` (no precedent).
-  (2) **DECISION: a pattern in a struct field's place**: `let { first,
+  IR code ([var-let-destructure]); `for { key, value: v } in map` works
+  (the generic-struct defect was fixed 2026-11-14, and maps iterate their
+  entries since 2026-11-14, COMPLETED.md). What is left is one call for the
+  user:
+  **DECISION: a pattern in a struct field's place**: `let { first,
   second: (n, _) } = pair` is a parse error, since a struct field binds a
   name or `_` only (`StructPatternField.binding` is an `Ident`), while a
   tuple element may be any pattern. Options: (a) leave it (bind the field,

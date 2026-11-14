@@ -153,6 +153,107 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-14 — Iterating a map walks its entries (user decision 2026-11-14, [col-map-iter] [col-map-entries] [iter-for-native] [platform-iterable])
+
+**Decided (user, 2026-11-14)**: a `for` over a `Map` or a `SortedMap`
+yields its entries, `MapEntry<K, V>`, so `for { key, value: my_value } in
+map` works; `m.keys()` walks the keys alone, and `m.values()` stays.
+
+**What it took**:
+- **std**: `Map` declares `: Iter<self, MapEntriesIter<K, V>, MapEntry<K,
+  V>>` and its `iter` answers the entry iterator `entries` used to (the key
+  and value borrowed through the private `slot_count`/`key_at`/`value_at`).
+  `SortedMap` gained `SortedMapEntriesIter` over two new private platform
+  fns, `key_at`/`value_at` by position, emitting the same `MapEntry`. `keys`
+  is now an iterator on both maps (`MapKeyIter`, the key snapshot the old
+  `iter` answered); the list-answering platform fn became the private
+  `key_list`. `keys` takes `V canbe linear`, so a map of obligations walks
+  its keys as before (HEAD's `keys(m)` refused one; its native `for k in m`
+  did not).
+- **Agent's calls, to confirm (ROADMAP §0bv)**: `entries(m)` is removed,
+  `iter(m)` being the explicit spelling of the same walk (the one-way
+  principle); `keys` keeps the snapshot rather than borrowing, so "remove
+  what matches" loops keep working; a map of linear values cannot walk its
+  entries (as `entries` could not).
+- **Not `iterable` any more**: a `for` over an `iterable platform type` is
+  the host's own loop [iter-for-native], and a host loop would have to build
+  Salvo's `MapEntry`. So both maps lost `iterable` and their host
+  `each`/`each_mut`/`into_each` (`map.{kt,rs}`, `sorted.{kt,rs}`); a `for`
+  over a map calls std's `iter` and `next` on both backends, which is what
+  `entries` ran before, so entry order (insertion for `Map`, key order for
+  `SortedMap`) is the slots' on both. With one iterable type left in
+  `std.core.sorted`, `SortedSet`'s host loop lost its `_sorted_set` suffix
+  (`each`, `each_mut`, `into_each`) [platform-iterable]. The dangling label
+  `[col-map-iter]` (cited by the host loop, defined nowhere) is now the rule.
+- **Fixed on the way**: with no std module left holding two iterable
+  platform types, a run-data case now does (`platform/boundary.sv`, `Bag`
+  and `Sack`), and it showed the suffixed host loop was broken: both
+  emitters passed the type's *key* (`Bag§host`) to `naming::each_suffix`,
+  so Kotlin called `eachBag§host`. `each_suffix` now takes the plain name.
+- **std's own loops**: both maps' `to_str` and `eq` walk entries, so they
+  no longer look each value up again; `hash` walks the map; `std.fs.mem`
+  binds `for { key } in files`.
+- **The sweep**: old (HEAD, built into `target/base`) and new `salvo dump
+  --phase type-check --expr-types` over 1074 programs (every run-data case,
+  check-data file, parser corpus file, example and `modules/aws` project),
+  plus std itself and its doc examples by hand. A `for` whose subject was a
+  map, or an `iter(map)` driven by a `for` or a generic adaptor, was found
+  in `run/collections/{collections,sorted_collections,keys_defined_by_implicits}.sv`,
+  `examples/collections`, `modules/aws/examples/ddb` (`rebuild`) and std
+  (`map.sv`, `sorted.sv`, `fs/mem.sv`); each is rewritten to an entry
+  pattern where it looked the value up with `get`, and to `m.keys()` where
+  it wanted the keys (a `reduce` over them included). The `entries(m)` users
+  (`names/patterns.sv`, `iteration/destructuring_a_generic_struct.sv`, the
+  JSON printer's `json.value.entries()`) iterate the map directly. After the
+  rewrite no program's error count changed, and every `for` over a map
+  binds an entry on purpose. No site was ambiguous.
+- **Tests**: run data `iteration/walking_a_map.sv` (a `Map`'s entries in
+  insertion order after a re-put and a remove, `e.key`/`e.value`, removing
+  through a `keys()` walk, `values`, a `SortedMap`'s entries and keys in key
+  order, a struct value; a map of linear values walking its keys, then
+  `drain`), both backends, identical; `sorted_collections.sv` prints a
+  sorted map's entries too; `platform/boundary.sv` two iterable platform
+  types in one module; check data `collections/walks.sv` (what each walk
+  binds, a key walk removing, an entry walk refusing a `remove`) and
+  `linear/containers.sv` (a map of obligations walks its keys; its entries
+  are refused); std's
+  `map.test.sv` (entries, patterns, keys, values; a key snapshot surviving
+  removal). The IR golden `ir_collections` follows. Test count unchanged
+  (776; the new cases are data).
+- **Docs**: `docs/language/` Collections (a map yields its entries),
+  Iteration (a new paragraph and example), Iterators, Data-and-Types; std's
+  module and declaration docs for both maps; LANGUAGE_SPEC [col-map-iter]
+  (new), [col-map-entries], [iter-for-native], [platform-iterable], the
+  iterator naming list; the collections example's README.
+
+**What fell out**:
+- **Pre-existing defects, recorded in ROADMAP §0bv**: a `put` inside a
+  walk over the same map (or an `add` inside a list's `iter` walk) is not
+  refused, so rustc refuses the borrow and Kotlin runs it; a loop over a
+  temporary of a parameterless iterable platform type calls an `into_each`
+  the host need not have; in a generic fn,
+  `get(b, e.key)` binds `get`'s `K` to `proj K` and then refuses `b` (std's
+  map `eq`s write `get<K, V>(b, key)`); and on Rust, `to_list` over an
+  iterator of owned elements (`MapKeyIter`, `SetIter`) fails rustc, since
+  the call site types `List<proj T>` as `Vec<&T>` while the generic body
+  builds `Vec<T>`. Tests and docs collect keys with a loop until it is
+  fixed.
+- **`examples/cluster` now emits `std.core.sorted`**: it calls an effect
+  member named `next`, and a name that is not resolved to one declaration
+  keeps a name edge to every module declaring a fn of that name
+  [mod-used-only]; `std.core.sorted` declares a `next` now. Wasteful, not
+  wrong.
+- **Derived output**: every example's and `modules/aws/examples/*`'s
+  generated `map`/`sorted` modules, `lib/platform`'s and `modules/aws`'s
+  host projects, the wiki.
+- **Checked**: `cargo build` warning-free; warm `cargo nextest run
+  --no-fail-fast` 776 green in 2m35 wall (141s of tests, after the
+  `each_suffix` fix rebuilt `salvo-core`, a loaded machine; the run before
+  it took 3m20, `run_data` 144s after the std change, its one failure the
+  `ir_collections` snapshot, accepted after review); std's tests on both backends (166 each);
+  `cd lib && salvo analyze` clean; `modules/aws/check.sh examples` and
+  `host` pass.
+
 ### 2026-11-14 — A call over a union runs the overload for its arm (user decision 2026-11-14, [call-union-arms] [op-safe-nav] [expr-safe-pipe])
 
 **Decided (user, 2026-11-14)**: a plain call (`f(u)`, `u.f()`) that no
@@ -45671,6 +45772,18 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **An `iterable platform type`'s elements come from the host** (2026-11-14,
+  [iter-for-native] [col-map-iter]): a `for` over one never calls std's
+  `iter`, so an element that is a Salvo struct (a map's `MapEntry`) cannot
+  come from it. Such a type declares `: Iter<…>` without `iterable`, and
+  removing the last but one iterable type from a module renames the other's
+  host loop (`each_suffix`).
+
+- **A borrowed argument can bind a generic to `proj T`** (2026-11-14): in a
+  generic fn, `get(b, e.key)` with `e.key: proj K` infers `get`'s `K :=
+  proj K` and then reports the *map* argument as borrowed. Write the type
+  arguments (`get<K, V>(b, key)`) until ROADMAP §0bv's defect is fixed.
 
 - **A callee's type variable can be bound to the caller's of the same name**
   (2026-11-14, [implicit-infer]): `Ty::Var` is a name, so inside `to_map<K,

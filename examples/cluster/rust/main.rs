@@ -43,6 +43,8 @@ pub mod std_core_result;
 pub mod std_core_seq;
 #[path = "std/core/set.rs"]
 pub mod std_core_set;
+#[path = "std/core/sorted.rs"]
+pub mod std_core_sorted;
 #[path = "std/core/string.rs"]
 pub mod std_core_string;
 #[path = "std/net.rs"]
@@ -71,6 +73,8 @@ pub mod platform_std_core_map;
 pub mod platform_std_core_seq;
 #[path = "platform/std/core/set.rs"]
 pub mod platform_std_core_set;
+#[path = "platform/std/core/sorted.rs"]
+pub mod platform_std_core_sorted;
 #[path = "platform/std/core/string.rs"]
 pub mod platform_std_core_string;
 #[path = "platform/std/net.rs"]

@@ -120,16 +120,32 @@ test "two maps are equal with the same entries in any order" {
     expect(a != b, "a key is missing")
 }
 
-test "entries and values walk the live entries in insertion order, borrowed" {
+test "a map, its keys and its values walk the live entries in insertion order" {
     let m = Mut Map(("a", 1), ("b", 2), ("c", 3))
     let _gone = remove(m, "b")
     let seen = Mut Str("")
-    for e in entries(m) {
+    for e in m {
         append(seen, "${e.key}=${e.value} ")
+    }
+    for { key, value: n } in m {
+        append(seen, "${key}${n} ")
+    }
+    for k in m.keys() {
+        append(seen, "${k} ")
     }
     let total = 0
     for v in values(m) {
         total = total + v
     }
-    expect_eq("${seen}${total}", "a=1 c=3 4")
+    expect_eq("${seen}${total}", "a=1 c=3 a1 c3 a c 4")
+}
+
+test "a map's keys are a snapshot, so a walk over them may change the map" {
+    let m = Mut Map(("a", 1), ("b", 2), ("c", 3))
+    for k in m.keys() {
+        if k != "b" {
+            let _gone = remove(m, k)
+        }
+    }
+    expect_eq("${m}", "{b: 2}")
 }

@@ -189,16 +189,25 @@ surface.
 A [`Set`](../../lib/std/core/set.sv#type-set) holds each element once, and a
 [`Map`](../../lib/std/core/map.sv#type-map) holds a value per key. Sets and
 maps **iterate in insertion order**, on every backend. A `Map` iterates its
-*keys*, and a value is reached with `get`:
+*entries*: each is a [`MapEntry`](../../lib/std/core/map.sv#struct-mapentry)
+whose `key` and `value` are borrowed from the map, so the walk copies
+nothing, and a pattern takes the two apart. The map's
+[`keys`](../../lib/std/core/map.sv#fn-keys) walks the keys alone, and
+[`values`](../../lib/std/core/map.sv#fn-values) the values alone:
 
 ```salvo
-for name in iter(ages) {
-    let age = get(ages, name)
-    if age is Int {
-        println("${name} is ${age}")
-    }
+for { key: name, value: age } in ages {
+    println("${name} is ${age}")
+}
+for name in ages.keys() {
+    println(name)
 }
 ```
+
+A walk over the entries borrows the map, which cannot change while the walk
+lives. `keys` walks a copy of the keys taken when it starts, so a loop over
+it may remove entries as it goes. A `SortedMap` walks the same way, in the
+order of its keys.
 
 ### What can be a key
 

@@ -77,12 +77,8 @@ fn show_item(item: Map<Str, AttributeValue>) [] -> Str => item {
 // where copying the whole `Map` at once is not yet on Kotlin.
 fn rebuild(item: Map<Str, AttributeValue>) [] -> Map<Str, AttributeValue> => item {
     let out: Mut Map<Str, AttributeValue> = Mut Map()
-    for k in item {
-        let v = get(item, k)
-        if v is None {
-            continue
-        }
-        put(out, copy(k), copy(v))
+    for { key, value } in item {
+        put(out, copy(key), copy(value))
     }
     let result: Map<Str, AttributeValue> = out
     return result

@@ -200,7 +200,7 @@ export handler MemFs for Fs, Streams {
         // sorted list below is the same on both backends [col-insertion-order].
         let names: Mut Set<Str> = Mut Set()
         let prefix = "${path_text}/"
-        for key in files {
+        for { key } in files {
             if starts_with(key, prefix) {
                 let rest = trim_prefix(key, prefix)
                 let cut = index_of(rest, "/")
@@ -383,7 +383,7 @@ export handler MemFs for Fs, Streams {
 // directory exist in a filesystem whose directories are implicit.
 fn fs_has_children(files: Map<Str, Bytes>, path: Str) [] -> Bool => files, path {
     let prefix = "${path}/"
-    for key in files {
+    for { key } in files {
         if starts_with(key, prefix) {
             return true
         }

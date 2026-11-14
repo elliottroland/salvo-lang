@@ -16,7 +16,15 @@
 // put(prices, "fig", 5)
 // println("${prices}")                     // {apple: 2, fig: 5, pear: 3}
 // let cheapest = first_key(prices)         // "apple"
+// for { key: fruit, value: price } in prices {
+//     println("${fruit}: ${price}")        // apple: 2, then fig: 5, then pear: 3
+// }
 // ```
+//
+// **Iterating walks the entries in order.** A sorted set yields its
+// elements; a sorted map yields a `MapEntry` per entry, its key and value
+// borrowed from the map, as a `Map` does. A sorted map's [keys] walks the
+// keys alone.
 //
 // **Separate types, not a claim on `Set` or `Map`.** Sortedness changes how
 // a collection behaves, and a qualifier can be dropped on the way into a
@@ -207,15 +215,19 @@ export fn iter<T>(set: SortedSet<T>) [] -> Mut SetIter<T> => set {
 // what [put] and [remove] take. The `(?cmp)` slot is the ordering of the
 // keys; nobody writes it for the usual case, where it is the key type's own.
 // Two sorted maps are `==` when they hold equal values under the same keys;
-// a sorted map prints as `{a: 1, b: 2}`, in key order; `for k in m` walks
-// its keys in order.
+// a sorted map prints as `{a: 1, b: 2}`, in key order; `for { key, value }
+// in m` walks its entries in key order.
 //
 // ```
 // let prices = SortedMap("pear": 3, "apple": 2)   // {apple: 2, pear: 3}
 // ```
 // @compilerrules [qual-refn-type]
 // @compilerknown
-export iterable platform type SortedMap<K, V>(?cmp: (K, K) -> Int) canbe Mut : Iter<self, MapKeyIter<K>, K> {
+export platform type SortedMap<K, V>(?cmp: (K, K) -> Int) canbe Mut : Iter<
+    self,
+    SortedMapEntriesIter<K, V>,
+    MapEntry<K, V>
+> {
     // Putting an entry makes the map non-empty.
     refn put(map: Mut SortedMap<K, V>, key: K, value: V) => map: +NonEmpty
 }
@@ -299,8 +311,30 @@ export platform fn first_key<K, V>(map: SortedMap<K, V>) [] -> K? => map
 // O(1). Like [first_key], it has an overload for a `NonEmpty` map.
 export platform fn last_key<K, V>(map: SortedMap<K, V>) [] -> K? => map
 
-// The keys of the map as a new list, in order.
-export platform fn keys<K, V>(map: SortedMap<K, V>) [] -> List<K> => map
+// Walks the map's keys, in order.
+//
+// The iterator walks a copy of the keys taken when it is made (O(n) once),
+// as a `Map`'s [keys] does, so the map may change while the walk goes on.
+//
+// ```
+// let prices = SortedMap("pear": 3, "apple": 2)
+// for fruit in prices.keys() {
+//     println(fruit)                       // apple, then pear
+// }
+// ```
+// @compilerrules [iter-mint, col-map-iter]
+export fn keys<K, V>(map: SortedMap<K, V>) [] -> Mut MapKeyIter<K> => map {
+    return Mut MapKeyIter<K> { items: key_list(map), at: 0 }
+}
+
+// The keys, copied, in order: what [keys] walks.
+platform fn key_list<K, V>(map: SortedMap<K, V>) [] -> List<K> => map
+
+// The entry at a position, `0 <= at < map_size(map)`, its key and value
+// borrowed: what [iter] walks.
+// @compilerrules [col-map-iter]
+platform fn key_at<K, V>(map: SortedMap<K, V>, at: Int) [] -> proj(map) K => map, at
+platform fn value_at<K, V>(map: SortedMap<K, V>, at: Int) [] -> proj(map) V => map, at
 
 // The text form of a sorted map, `{a: 1, b: 2}` in key order: what
 // `"${m}"` prints.
@@ -309,13 +343,13 @@ export fn to_str<K, V>(map: SortedMap<K, V>(?cmp), ?to_str: (k: K) -> Str, ?to_s
 => map {
     let out = Mut Str("{")
     let i = 0
-    for k in map {
+    for { key, value } in map {
         if i > 0 {
             append(out, ", ")
         }
-        append(out, to_str(k))
+        append(out, to_str(key))
         append(out, ": ")
-        append(out, to_str(get(map, k) ?: unreachable!()))
+        append(out, to_str(value))
         i = i + 1
     }
     append(out, "}")
@@ -347,36 +381,59 @@ export fn eq<K, V>(a: SortedMap<K, V>(?cmp), b: SortedMap<K, V>(?cmp), ?eq: (x: 
     if size(a) != size(b) {
         return false
     }
-    for k in a {
-        let theirs = get(b, k)
+    for { key, value } in a {
+        // Written out: inferred from the borrowed key, `K` would be bound to
+        // `proj K` (ROADMAP §0bv).
+        let theirs = get<K, V>(b, key)
         if theirs is None {
             return false
         }
-        if !eq(get(a, k) ?: unreachable!(), theirs) {
+        if !eq(value, theirs) {
             return false
         }
     }
     return true
 }
 
-// A fresh iterator over the map's keys, in order.
+// A fresh iterator over the map's entries, in key order: what `for` over a
+// sorted map walks.
 //
-// A `for` loop over the map walks the same keys, and a value is reached with
-// [get], as for a `Map`. The iterator walks a copy of the keys taken when it
-// is made.
+// Each entry is a `MapEntry`, its key and value borrowed from the map, so
+// the walk copies nothing, and the map cannot change while the iterator
+// lives. For the keys alone, use [keys].
 //
 // ```
 // let prices = SortedMap("pear": 3, "apple": 2)
-// for k in iter(prices) {
-//     let p = get(prices, k)
-//     if p is Int {
-//         println("${k}: ${p}")            // apple: 2, then pear: 3
-//     }
+// for e in prices {
+//     println("${e.key}: ${e.value}")      // apple: 2, then pear: 3
 // }
 // ```
-// @compilerrules [iter-mint]
-export fn iter<K, V>(map: SortedMap<K, V>) [] -> Mut MapKeyIter<K> => map {
-    return Mut MapKeyIter<K> { items: keys(map), at: 0 }
+// @compilerrules [iter-mint, col-map-iter]
+export fn iter<K, V>(map: SortedMap<K, V>) [] -> Mut SortedMapEntriesIter<K, V> => map {
+    return Mut SortedMapEntriesIter<K, V> { map: map, at: 0 }
+}
+
+// The iterator a sorted map's [iter] answers: the map, borrowed, and the
+// position of the next entry.
+export struct SortedMapEntriesIter<K, V> : Next<self, MapEntry<K, V>> canbe Mut {
+    // The map being walked, borrowed.
+    // @compilerrules [proj-field, proj-infer]
+    map: proj SortedMap<K, V>
+    // The position of the next entry.
+    at: Int
+}
+
+// Answers the next entry and moves past it, or the end once every entry has
+// been emitted.
+// @compilerrules [col-map-iter]
+export fn next<K, V>(p: Mut SortedMapEntriesIter<K, V>) [] -> Emitted MapEntry<K, V> | Finished holds proj(p)
+=> p: Mut {
+    if p.at >= map_size(p.map) {
+        return finished()
+    }
+    let here = p.at.copy()
+    p.at = p.at + 1
+    return emitted(MapEntry<K, V> { key: key_at(p.map, here), value: value_at(p.map, here) })
 }
 
 // The plain, optional-answering forms, taken out of the shared name *inside

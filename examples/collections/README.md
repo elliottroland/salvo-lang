@@ -76,9 +76,9 @@ Note that `Sorted` names a *different mechanic* from the `SortedSet`/
 an otherwise ordinary list — which is why a `Sorted List` still reaches the
 whole list surface.
 
-**Iterating.** A set yields its elements. A **map yields its keys**, and a
-value is reached with `get`, which borrows rather than copying — the same
-reading Python takes for `for k in d`.
+**Iterating.** A set yields its elements. A **map yields its entries**, each
+a key and a value borrowed from the map rather than copied, so `for { key:
+name, value: age } in ages` walks both; `ages.keys()` walks the keys alone.
 
 ## What it deliberately does not show
 

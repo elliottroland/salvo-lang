@@ -133,18 +133,16 @@ fun main() {
         }
     }
     salvo.std.core.console.println__Str_(__handle__2_, "")
-    val __pass__11_: salvo.std.core.map.MapKeyIter<String> = salvo.std.core.map.iter(ages)
+    val __pass__11_: salvo.std.core.map.MapEntriesIter<String, Int> = salvo.std.core.map.iter(ages)
     while (true) {
-        val __step__12_: salvo.Union2<String, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapKeyIter_(__pass__11_)
+        val __step__12_: salvo.Union2<salvo.std.core.map.MapEntry<String, Int>, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapEntriesIter_(__pass__11_)
         when {
             (__step__12_ is salvo.Union2.U1<*, *>) -> {
-                val __emitted__13_: String = ((__step__12_ as salvo.Union2.U1<*, *>).value as String)
-                val name: String = __emitted__13_
-                val age: Int? = salvo.std.core.map.getPlatform_(ages, name, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-                if ((age != null)) {
-                    val age__14_: Int = age!!
-                    salvo.std.core.console.println__Str_(__handle__2_, "7. ${name} is ${age__14_}")
-                }
+                val __emitted__13_: salvo.std.core.map.MapEntry<String, Int> = ((__step__12_ as salvo.Union2.U1<*, *>).value as salvo.std.core.map.MapEntry<String, Int>)
+                val __elem__14_: salvo.std.core.map.MapEntry<String, Int> = __emitted__13_
+                val name: String = __elem__14_.key
+                val age: Int = __elem__14_.value
+                salvo.std.core.console.println__Str_(__handle__2_, "7. ${name} is ${age}")
             }
             else -> {
                 break

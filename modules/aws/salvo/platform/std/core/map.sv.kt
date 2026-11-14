@@ -61,56 +61,62 @@ fun<K, V, E> drain(e_: E, map: salvo.platform.std.core.map.Map<K, V>, each: (E, 
 
 fun<K, V> intoValuesPlatform_(map: salvo.platform.std.core.map.Map<K, V>): List<V> = salvo.platform.std.core.map.intoValues(map)
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<K, V> toStr(map: salvo.platform.std.core.map.Map<K, V>, toStr: (K) -> String, toStr__1: (V) -> String, hash: (K) -> Long, eq: (K, K) -> Boolean): String {
     val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>("{"))
     var i: Int = 0
-    for (k in salvo.platform.std.core.map.each(map)) {
-        if ((i > 0)) {
-            salvo.std.core.string.appendPlatform_(out, ", ")
-        }
-        salvo.std.core.string.appendPlatform_(out, toStr(k))
-        salvo.std.core.string.appendPlatform_(out, ": ")
-        salvo.std.core.string.appendPlatform_(out, toStr__1(kotlin.run {
-            val __pick1_: V? = salvo.std.core.map.getPlatform_(map, k, hash, eq)
-            when {
-                (__pick1_ != null) -> {
-                    val __pick1__1_: V = __pick1_!!
-                    __pick1__1_
+    val __pass__1_: MapEntriesIter<K, V> = salvo.std.core.map.iter(map)
+    while (true) {
+        val __step__2_: salvo.Union2<MapEntry<K, V>, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapEntriesIter_(__pass__1_)
+        when {
+            (__step__2_ is salvo.Union2.U1<*, *>) -> {
+                val __emitted__3_: MapEntry<K, V> = ((__step__2_ as salvo.Union2.U1<*, *>).value as MapEntry<K, V>)
+                val __elem__4_: MapEntry<K, V> = __emitted__3_
+                val key: K = __elem__4_.key
+                val value: V = __elem__4_.value
+                if ((i > 0)) {
+                    salvo.std.core.string.appendPlatform_(out, ", ")
                 }
-                else -> {
-                    throw AssertionError("salvo: unreachable at std.core.map:384:43")
-                }
+                salvo.std.core.string.appendPlatform_(out, toStr(key))
+                salvo.std.core.string.appendPlatform_(out, ": ")
+                salvo.std.core.string.appendPlatform_(out, toStr__1(value))
+                i = (i + 1)
             }
-        }))
-        i = (i + 1)
+            else -> {
+                break
+            }
+        }
     }
     salvo.std.core.string.appendPlatform_(out, "}")
     return out.toString()
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<K, V> eq(a: salvo.platform.std.core.map.Map<K, V>, b: salvo.platform.std.core.map.Map<K, V>, eq: (V, V) -> Boolean, hash: (K) -> Long, eq__1: (K, K) -> Boolean): Boolean {
     if ((salvo.std.core.map.sizePlatform_(a) != salvo.std.core.map.sizePlatform_(b))) {
         return false
     }
-    for (k in salvo.platform.std.core.map.each(a)) {
-        val theirs: V? = salvo.std.core.map.getPlatform_(b, k, hash, eq__1)
-        if ((theirs == null)) {
-            return false
-        }
-        val theirs__2_: V = theirs!!
-        if (!(eq(kotlin.run {
-            val __pick2_: V? = salvo.std.core.map.getPlatform_(a, k, hash, eq__1)
-            when {
-                (__pick2_ != null) -> {
-                    val __pick2__1_: V = __pick2_!!
-                    __pick2__1_
+    val __pass__1_: MapEntriesIter<K, V> = salvo.std.core.map.iter(a)
+    while (true) {
+        val __step__2_: salvo.Union2<MapEntry<K, V>, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapEntriesIter_(__pass__1_)
+        when {
+            (__step__2_ is salvo.Union2.U1<*, *>) -> {
+                val __emitted__3_: MapEntry<K, V> = ((__step__2_ as salvo.Union2.U1<*, *>).value as MapEntry<K, V>)
+                val __elem__4_: MapEntry<K, V> = __emitted__3_
+                val key: K = __elem__4_.key
+                val value: V = __elem__4_.value
+                val theirs: V? = salvo.std.core.map.getPlatform_(b, key, hash, eq__1)
+                if ((theirs == null)) {
+                    return false
                 }
-                else -> {
-                    throw AssertionError("salvo: unreachable at std.core.map:411:29")
+                val theirs__5_: V = theirs!!
+                if (!(eq(value, theirs__5_))) {
+                    return false
                 }
             }
-        }, theirs__2_))) {
-            return false
+            else -> {
+                break
+            }
         }
     }
     return true
@@ -119,7 +125,7 @@ fun<K, V> eq(a: salvo.platform.std.core.map.Map<K, V>, b: salvo.platform.std.cor
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<K, V> hash(value: salvo.platform.std.core.map.Map<K, V>, hash: (V) -> Long, hash__1: (K) -> Long, eq: (K, K) -> Boolean): Long {
     var h: Long = 0L
-    val __pass__1_: MapEntriesIter<K, V> = salvo.std.core.map.entries(value)
+    val __pass__1_: MapEntriesIter<K, V> = salvo.std.core.map.iter(value)
     while (true) {
         val __step__2_: salvo.Union2<MapEntry<K, V>, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapEntriesIter_(__pass__1_)
         when {
@@ -136,11 +142,11 @@ fun<K, V> hash(value: salvo.platform.std.core.map.Map<K, V>, hash: (V) -> Long, 
     return h
 }
 
-fun<K, V> keysPlatform_(map: salvo.platform.std.core.map.Map<K, V>): List<K> = salvo.platform.std.core.map.keys(map)
-
-fun<K, V> iter(map: salvo.platform.std.core.map.Map<K, V>): MapKeyIter<K> {
-    return MapKeyIter<K>(items = salvo.std.core.map.keysPlatform_(map), at = 0)
+fun<K, V> keys(map: salvo.platform.std.core.map.Map<K, V>): MapKeyIter<K> {
+    return MapKeyIter<K>(items = salvo.std.core.map.keyListPlatform_(map), at = 0)
 }
+
+fun<K, V> keyListPlatform_(map: salvo.platform.std.core.map.Map<K, V>): List<K> = salvo.platform.std.core.map.keyList(map)
 
 data class MapKeyIter<K>(
     var items: List<K>,
@@ -176,7 +182,7 @@ data class MapEntry<K, V>(
     val value: V,
 )
 
-fun<K, V> entries(map: salvo.platform.std.core.map.Map<K, V>): MapEntriesIter<K, V> {
+fun<K, V> iter(map: salvo.platform.std.core.map.Map<K, V>): MapEntriesIter<K, V> {
     return MapEntriesIter<K, V>(map = map, at = 0)
 }
 

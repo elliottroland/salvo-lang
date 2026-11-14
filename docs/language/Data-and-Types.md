@@ -731,8 +731,8 @@ let {name, age: their_age} = person
 Each field named must be one the struct declares, and a field may be skipped
 by binding it to `_` or by not naming it. A generic struct's fields have its
 type arguments: walking a `Map<Str, Int>`'s entries,
-`for {key, value: age} in entries(ages)` binds the key, a `proj Str` (a view
-of the map's key), and an `Int` age.
+`for {key, value: age} in ages` binds the key, a `proj Str` (a view of the
+map's key), and an `Int` age.
 
 A struct can be built from another with the spread operator `...`, which
 re-uses the other's values and overrides the ones written after it:

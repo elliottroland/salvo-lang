@@ -11,6 +11,14 @@ pub fn hash__List_<T: Clone>(value: &Vec<T>, hash: &mut dyn FnMut(&T) -> i64) ->
     return h;
 }
 
+pub fn hash__TOpt_<T: Clone>(value: &Option<T>, hash: &mut dyn FnMut(&T) -> i64) -> i64 {
+    if value.is_none() {
+        return 0i64;
+    };
+    let mut value__1_ = value.as_ref().unwrap();
+    return hash(value__1_);
+}
+
 pub fn hash__TupleAB_<A: Clone, B: Clone>(value: &(A, B), hash: &mut dyn FnMut(&A) -> i64, hash__1: &mut dyn FnMut(&B) -> i64) -> i64 {
     return crate::std_core_compare::mix_hash(crate::std_core_compare::mix_hash(7i64, hash(&value.0)), hash__1(&value.1));
 }

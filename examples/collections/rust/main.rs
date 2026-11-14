@@ -45,7 +45,8 @@ pub mod platform_std_core_string;
 use crate::std_core_iterator::Finished;
 use crate::std_core_list::List__T_TArray_;
 use crate::std_core_map::Map;
-use crate::std_core_map::MapKeyIter;
+use crate::std_core_map::MapEntriesIter;
+use crate::std_core_map::MapEntry;
 use crate::std_core_map::Map_platform_;
 use crate::std_core_map::Mut_Map_platform_;
 use crate::std_core_set::Mut_Set_platform_;
@@ -63,7 +64,7 @@ use crate::std_core_sorted::min_platform_;
 use crate::std_core_compare::mix_hash;
 use crate::std_core_list::mut_sort;
 use crate::std_core_set::next;
-use crate::std_core_map::next__MapKeyIter_;
+use crate::std_core_map::next__MapEntriesIter_;
 use crate::std_core_console::println__Str_;
 use crate::std_core_map::put_platform_;
 use crate::std_core_list::sort;
@@ -214,17 +215,15 @@ pub fn main() {
         };
     }
     crate::std_core_console::println__Str_(&__handle__2_, &String::from(""));
-    let mut __pass__11_: crate::std_core_map::MapKeyIter<String> = crate::std_core_map::iter::<String, i32>(&ages);
+    let mut __pass__11_: crate::std_core_map::MapEntriesIter<'_, String, i32> = crate::std_core_map::iter(&ages);
     loop {
-        let mut __step__12_: crate::unions::Union2<String, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapKeyIter_(&mut __pass__11_);
+        let mut __step__12_: crate::unions::Union2<crate::std_core_map::MapEntry<'_, String, i32>, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapEntriesIter_(&mut __pass__11_);
         if matches!(__step__12_, crate::unions::Union2::U1(_)) {
             let mut __emitted__13_ = match __step__12_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
-            let mut name: String = __emitted__13_;
-            let mut age: Option<i32> = crate::std_core_map::get_platform_::<String, i32>(&ages, &name, &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..])).copied();
-            if age.is_some() {
-                let mut age__14_ = age.unwrap();
-                crate::std_core_console::println__Str_(&__handle__2_, &format!("7. {} is {}", name, age__14_));
-            };
+            let mut __elem__14_: crate::std_core_map::MapEntry<'_, String, i32> = __emitted__13_;
+            let mut name: &String = __elem__14_.key;
+            let mut age: i32 = *__elem__14_.value;
+            crate::std_core_console::println__Str_(&__handle__2_, &format!("7. {} is {}", name, age));
         } else {
             break;
         };

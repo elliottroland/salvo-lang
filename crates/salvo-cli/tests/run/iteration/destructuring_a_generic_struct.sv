@@ -13,10 +13,10 @@ struct Pair<A, B> { first: A, second: B }
 fn main() [use] -> None {
     use StdConsole
     let ages: Map<Str, Int> = Map("ada": 36, "grace": 45)
-    for { key, value: age } in entries(ages) {
+    for { key, value: age } in ages {
         println("${key} ${age}")
     }
-    for e in entries(ages) {
+    for e in ages {
         let { key: who, value: _ } = e
         println(who)
     }
