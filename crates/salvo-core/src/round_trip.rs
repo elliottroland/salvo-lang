@@ -637,23 +637,7 @@ impl<'a, 'p> Writer<'a, 'p> {
             }
             let Some(ty) = self.checked.hole_arms.get(&self.key(br.span)) else { continue };
             let at = placed.start + head.len() as u32;
-            let mut text = format!(": {ty}");
-            // [op-safe-nav-arms] A link dispatched arm by arm: each arm, what
-            // its copy of the link called, and the copy's type.
-            if let (Some(&k), [Stmt::Expr(link)]) = (self.checked.nav_arms.get(&self.key(br.span)), br.body.stmts.as_slice()) {
-                let mut arms = Vec::new();
-                for n in 1..=k as u32 {
-                    let copy = |s: Span| s.in_copy(n);
-                    let arm = self.checked.hole_arms.get(&self.key(copy(br.body.span))).map(|t| t.to_string()).unwrap_or_else(|| "?".to_string());
-                    let callee = self.checked.call(self.key(copy(link.span()))).and_then(|c| self.callee_text(&c.callee));
-                    let result = self.checked.expr_ty.get(&self.key(copy(link.span()))).map(|t| t.to_string()).unwrap_or_else(|| "?".to_string());
-                    arms.push(match callee {
-                        Some(c) => format!("{arm} {c}: {result}"),
-                        None => format!("{arm}: {result}"),
-                    });
-                }
-                text.push_str(&format!(", per arm: {}", arms.join(", ")));
-            }
+            let text = format!(": {ty}");
             self.suffix(at, placed.start, text);
         }
     }
@@ -680,6 +664,29 @@ impl<'a, 'p> Writer<'a, 'p> {
         }
         if let Some(to) = self.checked.converts.get(&key).and_then(|c| c.to_ty()) {
             text.push_str(&format!("#{{as {to}}}"));
+        }
+        // [call-union-arms] A node dispatched over an operand's arms: each
+        // arm, what its copy called, and the copy's type.
+        if let Some(d) = self.checked.call_arms.get(&key).copied() {
+            let mut arms = Vec::new();
+            for n in d.first as u32..(d.first as u32 + d.arms as u32) {
+                let copy = self.key(span.in_copy(n));
+                // A node inside another dispatched node is not what runs:
+                // the enclosing node's copies are, and they hold their own.
+                let Some(arm) = self.checked.hole_arms.get(&copy).map(|t| t.to_string()) else {
+                    arms.clear();
+                    break;
+                };
+                let callee = self.checked.call(copy).and_then(|c| self.callee_text(&c.callee));
+                let result = self.checked.expr_ty.get(&copy).map(|t| t.to_string()).unwrap_or_else(|| "?".to_string());
+                arms.push(match callee {
+                    Some(c) => format!("{arm} {c}: {result}"),
+                    None => format!("{arm}: {result}"),
+                });
+            }
+            if !arms.is_empty() {
+                text.push_str(&format!("#{{per arm: {}}}", arms.join(", ")));
+            }
         }
         if let Mode::Dump { expr_types: true } = self.mode {
             if let Some(t) = self.checked.expr_ty.get(&key) {

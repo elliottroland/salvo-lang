@@ -2834,14 +2834,22 @@ pub enum WhenOrigin {
     /// the lowering replaced (a right side that reads nothing is refused
     /// unless it diverges, which only the checker can tell).
     SafePipe { reads_placeholder: bool },
+    /// [call-union-arms] A call, operator or field read the checker
+    /// dispatched over one operand's arms (`desugar::dispatch_when`): one
+    /// arm per arm of the operand, each the node again. Never in a parsed
+    /// or lowered tree; the checker, the deductions and the IR builder
+    /// each build it from the node.
+    Dispatch,
 }
 
 /// [when-lowered] An arm head the type checker fills: every arm of the
 /// subject but its last, or the last arm the branch before it left.
+/// [call-union-arms] `Arm(j)`: the subject's `j`th arm alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArmHole {
     Kept,
     Last,
+    Arm(u8),
 }
 
 #[derive(Clone, Debug, PartialEq)]

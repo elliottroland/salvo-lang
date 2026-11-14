@@ -35,7 +35,7 @@ fn a_chain_of_three(x: Int | Str, n: Int) [] -> None => x, n {
         type?(b)
         //~ type[Int | Str]
         type?(a)
-        //~ error[call-resolve:no-overload]
+        //~ error[call-union-arms:unresolved]
         t = t + c
         c = copy(b)
         b = copy(a)

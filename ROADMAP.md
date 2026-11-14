@@ -622,50 +622,80 @@ The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
 
-### 0br — What per-arm `?.` left (2026-11-14)
+### 0bu — What calls over a union's arms left (2026-11-14)
 
-Built 2026-11-14 ([op-safe-nav-arms]; COMPLETED.md's entry of that day). It
-closed §0bo (the per-arm dispatch DECISION).
+Built 2026-11-14 ([call-union-arms]; COMPLETED.md's entry of that day): a
+call, an operator or a field read that no callee takes a union operand
+whole for is dispatched over the operand's arms, and `?.` (and `?>`) reuse
+it. It replaced the per-arm `?.` of `3a27546d` and closed that work's
+§0br. The user confirmed §0br's rules (the union-wide callee wins; per-arm
+only after a resolution refusal; no arm resolving keeps the refusal; one
+diagnostic names the failing arms; fields dispatch too).
 
-- **The agent's calls inside the rule, to confirm**: (1) a union-wide
-  callee wins whenever the union-wide link resolves; per-arm is tried only
-  after a *resolution* refusal at the link (any other refusal, an argument's
-  type, stands); (2) when no arm resolves either, the union-wide refusal is
-  kept (its id, the sentence naming the kept arms and both remedies) rather
-  than the new id, since "no `f` at all" says more than "no `f` for `A`,
-  `B`"; (3) a partly failing call is `op-safe-nav-arms:unresolved`, a partly
-  failing field keeps `struct-field-resolve:no-field`, each one diagnostic
-  naming the arms, and the link is then `Unknown`; (4) a copy's other
-  diagnostics are reported once each (an argument's mistake once, not per
-  arm).
-- **The language server sees one callee per link**: the copies' rows sit
-  at the written link's range, so references and rename count them once
-  (`Span::uncopied`), but go-to on a dispatched callee lands on whichever
-  per-arm overload it meets first, and hover shows one copy's facts. Showing
-  every per-arm callee is open.
+- **The agent's calls inside the rule, to confirm**:
+  1. **Several union operands**: each is tried *alone* (never in
+     combination; a copy of the node is not dispatched again), and the
+     dispatch is taken only when exactly one try resolves on an arm other
+     than `None`. `ab?.h(cd?.f())` needs this: `h(A, Int | Str | None)` takes
+     the second operand whole. With no try or several, the refusal stands,
+     saying that only one operand is dispatched over
+     (`call_union_arms_several`). The strict reading ("two union operands:
+     refuse") would have refused that program.
+  2. **Evaluation order**: a dispatch reads its operand before the other
+     operands, so it is tried for the first operand (any expression, bound
+     once when it is not a place) or for a place after operands that are
+     places or literals. `f(next(), u)` keeps its refusal with a note
+     (`call_union_arms_order`). See the DECISION below for lifting it.
+  3. **`None`**: a try whose failing arms are only `None` keeps the node's
+     own refusal (with W1's "narrow it first" hint on an operator); a try
+     where only `None` resolves (through std's `eq<T>(T?, T?)`, as `maybe ==
+     "x"` would) is not viable.
+  4. **Operators take part** (they are the calls they name): `+ - * / % **`,
+     the comparisons and unary `-`; not `&&`/`||`/`!`. Check data that
+     asserted `call-resolve:no-overload` for `v + 1` on an `Int | Str` now
+     asserts `call-union-arms:unresolved` (`flow/path_joins.sv`,
+     `flow/loop_fixpoint.sv`).
+  5. **Plain field reads dispatch** (`u.x` with `x` on every arm), as a
+     value: the checker's and the IR builder's `place_of` say a dispatched
+     read is no place, and an assignment, a step or a re-typing target is
+     checked with no field on its path dispatched (`check_place_target`), so
+     `u.x = 1` stays `struct-field-resolve:not-a-struct`. A `Mut` handle
+     read this way (`grow(m.items)`) is mutated through, as a handle is.
+  6. **Implicits are not dispatched**: a generic callee whose implicit
+     misses at the union (`display<T>(t: T, ?show: (T) -> Str)` on an `A |
+     B`) took the union whole, and its `implicit-resolve:no-fit` stands.
+  7. **Named arguments** are not operands a call is dispatched over.
+- **DECISION: dispatch after operands that compute.** `f(next(), u)` could
+  run by binding every operand up to the dispatched one to a name first
+  (`let a = next(); when u { … f(a, u) … }`), which keeps the order exactly.
+  Options: (a) leave the refusal and its note (today); (b) bind the
+  operands before it, which changes how they are passed (a `let` owns what
+  an argument might only borrow) and needs the deductions and the flow pass
+  to agree. Recommendation: (a) until a program needs it.
+- **The language server sees one callee per dispatched node**: the copies'
+  rows sit at the written node's range, so references and rename count
+  them once (`Span::uncopied`), but go-to on a dispatched callee lands on
+  whichever per-arm overload it meets first, and hover shows one copy's
+  facts. A node inside another dispatched node shows the enclosing node's
+  copies' facts, and its own typed-dump mark is left out.
 - **Open defect (pre-existing, found 2026-11-14): a move through a `when`'s
   bound name is not a move of the parameter for the default deduction.**
   `fn k(p: A?) -> Str? { return p?.take() }` with `take(a: A) => !a`
   reports nothing, as `when q = p { is A { take(q) } … }` does not, while
   `when p { is A { take(p) } … }` reports `deduce-default:kept-by-default-
   moved`. `deduce.rs`'s walk does not follow a `when` binding back to its
-  subject. A per-arm `?.` behaves the same (the walk reads its copies). A
-  probe ran on Rust with the caller's value still readable after the call,
-  so it looks like a missing report rather than wrong code; the
-  fix is to treat a consuming use of a `when`'s binding as a use of a
-  parameter subject.
-- **Bounds**: a link is copied for at most 63 kept arms, nested at most 5
-  copies deep (`Span::COPY_ARMS`, `COPY_DEPTH`: a copy's number holds every
-  enclosing copy's); past them the link keeps the union-wide reading and
-  its refusal.
-- **The checker's copies are leaked** (`Box::leak`, one per kept arm per
-  check): the checker borrows the tree for the program's lifetime. Small,
-  but a language-server session rechecking such a file grows by a copy of
-  the link per keystroke. A per-program arena would end it.
-- **Recorded, not scheduled: per-arm dispatch for a plain `.` and for
-  `?>`** (user, 2026-11-14: `?.` only for now). `u.f()` on a union value
-  and `u ?> f(_)` still apply to the union as one value; the same copies
-  (`nav_arm_copy`) would serve either.
+  subject. A dispatch over a non-place first operand binds it the same way.
+  A probe ran on Rust with the caller's value still readable after the
+  call, so it looks like a missing report rather than wrong code; the fix
+  is to treat a consuming use of a `when`'s binding as a use of a parameter
+  subject.
+- **Bounds**: a node gets at most 63 copies over all its tries, nested at
+  most 5 copies deep (`Span::COPY_ARMS`, `COPY_DEPTH`: a copy's number holds
+  every enclosing copy's); past them the node keeps its refusal.
+- **The checker's dispatch `when`s are leaked** (`Box::leak`, one per try
+  per check): the checker borrows the tree for the program's lifetime.
+  Small, but a language-server session rechecking such a file grows by a
+  copy of the node per keystroke. A per-program arena would end it.
 
 ### 0bm — What value-position narrowing left (2026-11-13)
 

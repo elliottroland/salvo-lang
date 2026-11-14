@@ -4191,9 +4191,9 @@ fn references_and_highlights_find_every_use() {
     assert_eq!(highlights.len(), 3, "the import and the two calls in this file: {highlights:?}");
 }
 
-// [op-safe-nav-arms] [lsp-references] A `?.` link applied to each kept arm
-// is checked as one copy per arm, but its text is one site: a struct named in
-// its arguments is found there once.
+// [call-union-arms] [lsp-references] A `?.` link dispatched over the kept
+// arms is checked as one copy per arm, but its text is one site: a struct
+// named in its arguments is found there once.
 #[test]
 fn references_count_a_per_arm_link_once() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_references_nav_arms");

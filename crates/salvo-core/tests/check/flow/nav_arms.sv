@@ -1,4 +1,4 @@
-// [op-safe-nav-arms] [op-safe-nav] [op-elvis-last] What a `?.` gives when its
+// [call-union-arms] [op-safe-nav] [op-elvis-last] What a `?.` gives when its
 // link is dispatched arm by arm: the join of the arms' results, in kept-arm
 // order, with the last arm passed through.
 

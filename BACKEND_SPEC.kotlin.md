@@ -149,9 +149,9 @@ Conventions:
   so the `None` arm needs nothing. A `?.` **call** link does not fold into a
   native chain (a Salvo dot call is a free function, which `receiver?.m()`
   cannot spell), so it falls back to the generic `Switch` rendering — correct,
-  if less idiomatic. So does a link dispatched arm by arm [op-safe-nav-arms]
-  (a field link included): its arms carry no `SafeNav` justification, and
-  the `when` is one `is` test per kept wrapper arm.
+  if less idiomatic. So does a link dispatched arm by arm [call-union-arms]
+  (a field link included): its kept arm carries no `SafeNav` justification,
+  and holds the dispatch's own `when`, one `is` test per kept wrapper arm.
 * [expr-safe-pipe] The null-safe pipe `?>` lowers to the same reconstruction
   `Switch` shape as `?.`, but its present arm wraps an arbitrary pipe
   expression (`Present{…}`), not a `SafeNav`-justified field read, so the

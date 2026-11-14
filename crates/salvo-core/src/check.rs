@@ -66,8 +66,8 @@ impl std::hash::Hasher for KeyHasher {
 }
 
 /// [node-id] A fact's key: the declaration the node is in and the node's id
-/// within it (and, for a node of a `?.` link's per-arm copy, which copy
-/// [op-safe-nav-arms]). Identity is `(decl, node, copy)` alone; the file and the span ride
+/// within it (and, for a node of a dispatched node's per-arm copy, which
+/// copy [call-union-arms]). Identity is `(decl, node, copy)` alone; the file and the span ride
 /// along as the node's origin, for a reader that places the fact (the
 /// language server, a `--rows` dump, a diagnostic) — they take no part in `==`
 /// or `Hash`, so a key does not move when code above its declaration does.
@@ -75,7 +75,7 @@ impl std::hash::Hasher for KeyHasher {
 pub struct Key {
     pub decl: DeclId,
     pub node: crate::decl_id::NodeId,
-    /// [op-safe-nav-arms] The per-arm copy of a `?.` link the node is in
+    /// [call-union-arms] The per-arm copy of a dispatched node the node is in
     /// (`Span::copy`): 0 for a node of the tree. Part of the identity, so a
     /// copy's facts are its own.
     pub copy: u32,
@@ -585,6 +585,27 @@ impl Convert {
             ConvertStep::DropMut { from } => crate::types::drop_mut_ty(from),
             ConvertStep::IntoMut { to } => to.clone(),
         })
+    }
+}
+
+/// [call-union-arms] A node dispatched over the arms of one of its
+/// operands: the operand (`desugar::dispatch_operands`' index), how many
+/// arms, the copy number of the first arm's copy (the others follow), and
+/// whether the operand is bound to a name first.
+/// `desugar::dispatch_when(node, operand, arms, first, binds)` is the
+/// `when` it stands for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CallArms {
+    pub operand: u8,
+    pub arms: u8,
+    pub first: u8,
+    pub binds: bool,
+}
+
+impl CallArms {
+    /// The `when` the node `e` (the one this row is at) stands for.
+    pub fn when_of(&self, e: &Expr) -> Option<Expr> {
+        salvo_syntax::desugar::dispatch_when(e, self.operand as usize, self.arms as u32, self.first as u32, self.binds)
     }
 }
 
@@ -1265,12 +1286,12 @@ pub struct Checked {
     /// what `#{kept}` and `#{last}` resolved to, which the typed dump
     /// writes in the hole (`#{kept: Int}`).
     pub hole_arms: KeyMap<Ty>,
-    /// [op-safe-nav-arms] For each lowered `?.` whose link is dispatched arm
-    /// by arm (keyed by its kept branch): how many kept arms, each checked
-    /// as its copy of the link (`desugar::nav_arm_copy`, from 1), whose
-    /// facts are keyed by the copy's nodes and whose arm test is at the
-    /// copy's block. Absent where the link is applied to the kept arms as one.
-    pub nav_arms: KeyMap<u8>,
+    /// [call-union-arms] For each call, operator or field read dispatched
+    /// over a union operand's arms (keyed by the node): which operand, and
+    /// the copies, as `desugar::dispatch_when` builds them; each copy's
+    /// facts are keyed by the copy's nodes and its arm test is at its
+    /// branch. Absent where the node takes its operands as they are.
+    pub call_arms: KeyMap<CallArms>,
     /// [call-resolve] What each call resolved to, by the call (the pipeline record D2,
     /// calls): one [`Callee`] — a declared fn at its type arguments, an
     /// effect's member, a qualifier's fn, a fn value (a local, a field, a
@@ -1619,34 +1640,21 @@ enum UnfilledWhy {
     Other(String),
 }
 
-/// [op-safe-nav] [op-safe-nav-arms] A `?.` whose link is applied to several
-/// kept arms: the spans a refusal to resolve the link lands at (the link,
-/// its field or callee name), the arms it is applied to (their union, or the
-/// one arm a per-arm copy is for) and the receiver's type. `refused` is set
-/// by a refusal at those spans; `reword` says whether it is reworded (the
-/// union-wide link's is; a per-arm copy's is replaced by one diagnostic for
-/// the link).
+/// [op-safe-nav] A `?.` whose link is applied to several kept arms: the
+/// spans a refusal to resolve the link lands at (the link, its field or
+/// callee name), the arms it is applied to (their union) and the receiver's
+/// type. A refusal to resolve the link is reworded as said of the kept arms.
 struct NavSite {
     at: Vec<Span>,
     kept: Ty,
     base: Ty,
-    reword: bool,
-    refused: bool,
 }
 
 impl NavSite {
-    /// Whether a diagnostic at `span` with `id` is a refusal to resolve the link.
-    fn refuses(&self, span: Span, id: Option<&str>) -> bool {
-        let resolving = id.is_some_and(|id| {
-            ["struct-field-resolve:", "call-resolve:", "fn-uniform:", "fn-member-call:"].iter().any(|p| id.starts_with(p))
-        });
-        resolving && self.at.contains(&span)
-    }
-
     /// A refusal to resolve the link, said of the arms it was applied to;
     /// any other diagnostic at the link is left as it is.
     fn reword(&self, span: Span, id: Option<&str>, msg: String) -> String {
-        if self.reword && self.refuses(span, id) {
+        if resolution_refusal(id) && self.at.contains(&span) {
             format!("{msg}. {}", messages::op_safe_nav_several_arms(&self.kept, &self.base))
         } else {
             msg
@@ -1654,22 +1662,29 @@ impl NavSite {
     }
 }
 
-/// [op-safe-nav] The spans a refusal to resolve a `?.` link lands at: the
-/// link, and its field or callee name.
-fn nav_link_spans(link: &Expr) -> Vec<Span> {
+/// [op-safe-nav] [call-union-arms] Whether a diagnostic's id says a name was
+/// not resolved: no field, no overload, no function for a dot call.
+fn resolution_refusal(id: Option<&str>) -> bool {
+    id.is_some_and(|id| ["struct-field-resolve:", "call-resolve:", "fn-uniform:", "fn-member-call:"].iter().any(|p| id.starts_with(p)))
+}
+
+/// [op-safe-nav] [call-union-arms] The spans a refusal to resolve a call, an
+/// operator or a field read lands at: the node, and its field or callee name.
+fn link_spans(link: &Expr) -> Vec<Span> {
     let mut at = match link {
         Expr::Field { field, span, .. } => vec![*span, field.span],
         Expr::Call { callee, span, .. } => match &**callee {
             Expr::Field { field, span: fspan, .. } => vec![*span, *fspan, field.span],
+            Expr::Ident(id) => vec![*span, id.span],
             _ => vec![*span],
         },
-        _ => Vec::new(),
+        other => vec![other.span()],
     };
     at.dedup();
     at
 }
 
-/// [op-safe-nav-arms] The link of a lowered `?.`'s kept branch: its one statement.
+/// [op-safe-nav] The link of a lowered `?.`'s kept branch: its one statement.
 fn nav_link(body: &Block) -> Option<&Expr> {
     match body.stmts.as_slice() {
         [Stmt::Expr(link)] => Some(link),
@@ -1677,20 +1692,18 @@ fn nav_link(body: &Block) -> Option<&Expr> {
     }
 }
 
-/// [op-safe-nav-arms] One kept arm's copy of a `?.` link, checked: what the
-/// `when`'s loop takes from a branch.
-struct NavArm {
+/// [call-union-arms] One try at dispatching a node over an operand's arms:
+/// the result, which arms refused to resolve, the diagnostics it made and
+/// the narrowings where it ended.
+struct DispatchTry {
+    operand: usize,
+    binds: bool,
+    arms: Vec<Ty>,
+    first: u32,
     ty: Ty,
-    /// The receiver as the copy reads it: the arm, borrowed when the
-    /// receiver is.
-    narrowed: Ty,
-    tail: Option<TailInfo>,
-    end: Option<Ty>,
-    /// The narrowings where the copy ends, when it falls through.
-    through: Option<NarrowSnapshot>,
-    arm: Ty,
-    refused: bool,
+    refused: Vec<bool>,
     errors: Vec<FileDiagnostic>,
+    after: NarrowSnapshot,
 }
 
 /// [op-equality] [op-order] A comparison operator being resolved as the call
@@ -4041,6 +4054,14 @@ struct Checker<'p, 'r> {
     /// [op-safe-nav] The link of a `?.` that keeps several arms, being
     /// checked: an error at it says what the link was applied to.
     nav_site: Option<NavSite>,
+    /// [call-union-arms] The copies a dispatch is checking: a copy of the
+    /// node is not dispatched again (two union operands are not tried in
+    /// combination).
+    no_dispatch: HashSet<Span>,
+    /// [call-union-arms] Where a refusal to resolve a name was reported, as
+    /// the checker reported it (before a stamp's origin moved it): what a
+    /// dispatch reads to tell whether its node, or one arm's copy, resolved.
+    refusals: Vec<Span>,
     /// [iter-for] The pending call's arguments are typed and have no
     /// expressions of their own (`pending_arg_tys` with the `for`'s subject
     /// as a stand-in): selection, implicits and records run, and what a call
@@ -4422,6 +4443,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             operator_site: None,
             for_site: None,
             nav_site: None,
+            no_dispatch: HashSet::new(),
+            refusals: Vec::new(),
             pending_typed_only: false,
             at_needed: HashSet::new(),
             last_nested: Vec::new(),
@@ -4479,6 +4502,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// the id is the message's.
     fn error(&mut self, span: Span, msg: impl IntoMessage) {
         let (id, msg) = msg.into_message();
+        if resolution_refusal(id) {
+            self.refusals.push(span);
+        }
         let msg: String = match &self.operator_site {
             Some(site) => site.reword(msg),
             None => msg,
@@ -4487,11 +4513,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             Some(site) => (if site.at == span { site.loc } else { span }, site.reword(msg)),
             None => (span, msg),
         };
-        let msg = match &mut self.nav_site {
-            Some(site) => {
-                site.refused |= site.refuses(span, id);
-                site.reword(span, id, msg)
-            }
+        let msg = match &self.nav_site {
+            Some(site) => site.reword(span, id, msg),
             None => msg,
         };
         let (file, span, msg, decl) = self.render_origin(span, msg);
@@ -13587,7 +13610,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // source, as a path: `p.name` gives `[.name]`, a bare `p` gives
         // `[]`. `None` when the chain is not a plain projection (a `!`
         // unwrap), which stays conservative everywhere below.
-        let extra: Option<Vec<Step>> = Place::of_expr(value).map(|p| p.path);
+        let extra: Option<Vec<Step>> = self.place_of(value).map(|p| p.path);
         let mut links: Vec<FateLink> = Vec::new();
         let push = |link: FateLink, links: &mut Vec<FateLink>| {
             if !links.iter().any(|l| l.root_id == link.root_id) {
@@ -14781,7 +14804,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.projection_move(arg, span);
                     // Data moved out of the projection: nothing narrowed
                     // about it survives [flow-place-invalidate].
-                    if let Some(place) = Place::of_expr(arg) {
+                    if let Some(place) = self.place_of(arg) {
                         self.invalidate_place_narrows(&place);
                     }
                 }
@@ -18722,7 +18745,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // argument names (`p.tags` → `[.tags]`), so only values derived
         // from an overlapping projection are poisoned. A chain the analysis
         // cannot spell gives `None` — conservative, as before.
-        let place = Place::of_expr(expr);
+        let place = self.place_of(expr);
         let event_path: Option<&[Step]> = place.as_ref().map(|p| p.path.as_slice());
         for name in &names {
             self.fate_mutation_kind(name, span, event_path, contents_only);
@@ -19024,7 +19047,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// the name is unknown (reported as any read of it is) or the type is
     /// [type-unknown-lenient].
     fn place_type_unread(&mut self, place: &'p Expr, not_a_place: Message) -> Option<(Place, Ty)> {
-        let Some(p) = Place::of_expr(place).filter(|p| p.narrowable()) else {
+        let Some(p) = self.place_of(place).filter(|p| p.narrowable()) else {
             self.error(place.span(), not_a_place);
             return None;
         };
@@ -23137,7 +23160,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let Some(base_ty) = self.out.ty_of(self.file_idx, base.span()).cloned() else { break };
             if let Ty::Named { name, .. } = base_ty.strip_quals() {
                 if let Some(decl) = self.symbols.structs.get(name.as_str()).copied() {
-                    let base_place = Place::of_expr(base);
+                    let base_place = self.place_of(base);
                     let rewritten = |name: &str| base_place.as_ref().is_some_and(|bp| also.iter().any(|(wb, wf, _)| wb == bp && wf == name));
                     for other in decl.fields.iter().filter(|f| f.name.name != written[0] && !rewritten(&f.name.name)) {
                         let Some(ty) = self.declared_field_ty(&base_ty, &other.name.name) else { continue };
@@ -24900,13 +24923,13 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// span for the IR, which rebinds the place where its binding does not
     /// already hold that view (a wrapper the re-typing peels).
     fn check_retype_stmt(&mut self, target: &'p Expr, retype: &'p Retype) {
-        let place = Place::of_expr(target).filter(|p| p.narrowable() && self.lookup(&p.root).is_some());
+        let place = self.place_of(target).filter(|p| p.narrowable() && self.lookup(&p.root).is_some());
         let Some(place) = place else {
             self.check_expr(target, None);
             self.error(target.span(), messages::qual_retype_not_a_place());
             return;
         };
-        let cur = self.check_expr(target, None);
+        let cur = self.check_place_target(target);
         let Some((logical, view)) = self.retype_of(&cur, retype) else {
             return;
         };
@@ -25178,7 +25201,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let claim_missing = !matches!(target, Expr::Ident(_)) && Self::ty_has_value_ref(&target_ty) && !value_ty.is_unknown() && !Self::dependent_demands_met(&target_ty, &value_ty);
                 // [qual-depend-field] A field's old value is gone, and the
                 // claims about it with it.
-                if let Some(place) = Place::of_expr(target).filter(|p| !p.is_root() && is_assignable_place(target)) {
+                if let Some(place) = self.place_of(target).filter(|p| !p.is_root() && is_assignable_place(target)) {
                     self.strip_place_claims(&place);
                 }
                 if !drops_fit && (!is_subtype(&value_ty, &target_ty) || claim_missing) {
@@ -25284,7 +25307,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // nothing — the place still holds it (a lowered `?:`'s first
                 // arm reads its subject [when-lowered]); nor does an `if` or
                 // `when` branch's tail, which is the branch's value.
-                if self.ty_own_linear(&ty) && Place::of_expr(e).is_none() && !is_value {
+                if self.ty_own_linear(&ty) && self.place_of(e).is_none() && !is_value {
                     self.error(e.span(), messages::linear_obligation_dropped_statement());
                 }
                 ty
@@ -25553,8 +25576,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         // assigned at its declared type, as a narrowed local
         // is: the assignment ends the narrowing, it does not
         // write through it.
-        let declared = Place::of_expr(other).and_then(|p| self.place_narrow_entry(&p)).map(|e| e.declared.clone());
-        let ty = self.check_expr(other, None);
+        let declared = self.place_of(other).and_then(|p| self.place_narrow_entry(&p)).map(|e| e.declared.clone());
+        let ty = self.check_place_target(other);
         let ty = declared.unwrap_or(ty);
         // [qual-depend-field] A claimed field written through a
         // base with no identity keeps the claim as a demand
@@ -25675,8 +25698,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut writes = TupleWrites::default();
         for (path, leaf) in &leaves {
             if let Expr::Field { base, field, .. } = leaf {
-                if let Some(bp) = Place::of_expr(base) {
-                    let new = tuple_elem(value, path).and_then(Place::of_expr).and_then(|p| Some((p.to_string(), self.claim_identity(&p)?)));
+                if let Some(bp) = self.place_of(base) {
+                    let new = tuple_elem(value, path).and_then(|e| self.place_of(e)).and_then(|p| Some((p.to_string(), self.claim_identity(&p)?)));
                     writes.fields.push((bp, field.name.clone(), new));
                 }
             }
@@ -25807,7 +25830,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 other if is_assignable_place(other) => {
                     self.fate_mutation_through_kind(other, span, false);
-                    if let Some(place) = Place::of_expr(other).filter(|p| !p.is_root()) {
+                    if let Some(place) = self.place_of(other).filter(|p| !p.is_root()) {
                         if let Some((roots, at)) = self.claim_identity(&place) {
                             stale.extend(roots.into_iter().zip(at));
                         }
@@ -25873,7 +25896,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if !Self::ty_has_value_ref(&declared) {
             return ty;
         }
-        let place = Place::of_expr(base);
+        let place = self.place_of(base);
         let mutable = self.mutable_claim_siblings(&base_ty, &declared);
         self.root_sibling_claims(&base_ty, &declared, false, &|sib| {
             if mutable.contains(sib) {
@@ -25929,7 +25952,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return fty;
         }
         let mutable = self.mutable_claim_siblings(struct_ty, &fty);
-        let place = Place::of_expr(base);
+        let place = self.place_of(base);
         self.root_sibling_claims(struct_ty, &fty, true, &|sib| {
             if mutable.contains(sib) {
                 return None;
@@ -26147,7 +26170,10 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     // ================= expressions =================
     fn check_expr(&mut self, expr: &'p Expr, expected: Option<&Ty>) -> Ty {
-        let ty = self.check_expr_inner(expr, expected);
+        let ty = match expr {
+            Expr::Call { .. } | Expr::Binary { .. } | Expr::Unary { op: UnaryOp::Neg, .. } | Expr::Field { .. } => self.check_dispatching(expr, expected),
+            _ => self.check_expr_inner(expr, expected),
+        };
         self.out.expr_ty.insert(self.key(expr.span()), ty.clone());
         if let Some(exp) = expected {
             let repr = self.repr_of(expr, &ty);
@@ -26424,7 +26450,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // one the `is` test was lowered against — so the read is
                 // recorded in `narrowed_reads` for the emitters to unwrap from,
                 // exactly as a narrowed identifier read is.
-                if let Some(place) = Place::of_expr(expr) {
+                if let Some(place) = self.place_of(expr) {
                     if let Some(entry) = self.place_narrow_entry(&place) {
                         let (narrowed, declared) = (entry.narrowed.clone(), entry.declared.clone());
                         if narrowed != declared {
@@ -26442,7 +26468,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let base_ty = self.check_expr(base, None);
                 // [flow-place] A narrowed element place reads at its
                 // narrowed type, exactly as a field does.
-                if let Some(place) = Place::of_expr(expr) {
+                if let Some(place) = self.place_of(expr) {
                     if let Some(entry) = self.place_narrow_entry(&place) {
                         let (narrowed, declared) = (entry.narrowed.clone(), entry.declared.clone());
                         if narrowed != declared {
@@ -26682,7 +26708,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 prefix,
                 span,
             } => {
-                let ty = self.check_expr(operand, None);
+                let ty = self.check_place_target(operand);
                 // [ir-narrow] The type the place is stored at, when it reads
                 // narrowed: the step writes its new value back there.
                 let repr = self.repr_of(operand, &ty);
@@ -26730,7 +26756,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // [var-no-widen] [qual-depend-field] A place keeps its
                         // declared type, claims included, so a step that
                         // cannot keep them is refused as `= x + 1` would be.
-                        let declared = Place::of_expr(other).and_then(|p| self.place_narrow_entry(&p)).map(|e| e.declared.clone()).unwrap_or_else(|| ty.clone());
+                        let declared = self.place_of(other).and_then(|p| self.place_narrow_entry(&p)).map(|e| e.declared.clone()).unwrap_or_else(|| ty.clone());
                         let declared = self.assign_target_ty(other, declared, None);
                         let claims = self.step_claims(&declared);
                         if !claims.is_empty() {
@@ -26742,7 +26768,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.check_depended_field_assign(other, &[]);
                         self.fate_mutation_through(other, *span);
                         // [qual-depend-field] The old value's claims fall.
-                        if let Some(place) = Place::of_expr(other).filter(|p| !p.is_root()) {
+                        if let Some(place) = self.place_of(other).filter(|p| !p.is_root()) {
                             self.strip_place_claims(&place);
                         }
                     }
@@ -27508,7 +27534,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             }
                         }));
                 if drives_in_place {
-                    if let Some(place) = crate::place::Place::of_expr(iterable) {
+                    if let Some(place) = self.place_of(iterable) {
                         let root = place.root.clone();
                         self.fate_mutation_root(&root, iterable.span());
                     }
@@ -28008,7 +28034,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // so a linear pass is bound, driven, and explicitly discharged
         // after — the loop is not a discharge site. Only a *temporary*
         // subject (a minted pass, a call result) is consumed by the loop.
-        crate::place::Place::of_expr(iterable)
+        self.place_of(iterable)
             .map(|p| self.lookup(&p.root).is_some())
             .unwrap_or(false)
     }
@@ -29487,7 +29513,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 continue;
             };
             let Some(arg) = args.get(idx) else { continue };
-            let Some(place) = Place::of_expr(arg) else { continue };
+            let Some(place) = self.place_of(arg) else { continue };
             // The argument's current narrowed type and its storage repr.
             let (narrowed_base, declared) = if place.is_root() {
                 match self.lookup(&place.root) {
@@ -29537,7 +29563,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let responses = self.refinements.responses_for(self.file_idx, callee).to_vec();
         for (pos, negated, qual_name) in responses {
             let Some(arg) = args.get(pos) else { continue };
-            let Some(place) = Place::of_expr(arg) else { continue };
+            let Some(place) = self.place_of(arg) else { continue };
             let (narrowed_base, declared) = if place.is_root() {
                 match self.lookup(&place.root) {
                     Some(v) => (v.narrowed.clone(), v.declared.clone()),
@@ -30255,7 +30281,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             Expr::IncDec { operand, prefix: true, .. } => operand.as_ref(),
             other => other,
         };
-        let subject_place = Place::of_expr(narrowed_expr).filter(|p| {
+        let subject_place = self.place_of(narrowed_expr).filter(|p| {
             // Only field chains out of a tracked local narrow [flow-place]
             // (user decision P1a): an element step cannot be told from a
             // sibling, and a place whose root is not a local has no flow
@@ -30716,7 +30742,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.declare(name, subj_ty.clone());
                 Place::root(name.name.clone())
             }
-            None => match (subject, Place::of_expr(subject)) {
+            None => match (subject, self.place_of(subject)) {
                 (Expr::Ident(id), _) => Place::root(id.name.clone()),
                 // [when-lowered] A lowered `?:` matches a field place where it
                 // is, as an `is` test narrows one [flow-place].
@@ -30743,7 +30769,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             (Some(ast::WhenOrigin::SafeNav), Ty::Union(arms), Some(link)) if arms.len() > 2 => {
                 let last = pick_last_arm(arms);
                 let kept: Vec<Ty> = arms.iter().enumerate().filter(|(i, _)| *i != last).map(|(_, a)| a.clone()).collect();
-                Some(NavSite { at: nav_link_spans(link), kept: self.mk_union(kept), base: subj_ty.clone(), reword: true, refused: false })
+                Some(NavSite { at: link_spans(link), kept: self.mk_union(kept), base: subj_ty.clone() })
             }
             _ => None,
         };
@@ -30887,6 +30913,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                             all_arms.iter().enumerate().filter(|(i, a)| *i != last && remaining.contains(a)).map(|(_, a)| a.clone()).collect()
                         }
                         ast::ArmHole::Last => remaining.clone(),
+                        // [call-union-arms] A dispatched node's copy for one arm.
+                        ast::ArmHole::Arm(j) => all_arms.get(j as usize).filter(|a| remaining.contains(a)).cloned().into_iter().collect(),
                     };
                     CheckPat { quals: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(exact) }
                 }
@@ -30948,19 +30976,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             // fall-through branches reach the code after the `when`
             // [deduce-consume].
             let entry = self.snapshot_narrows();
-            // [op-safe-nav-arms] A `?.` link on several kept arms is first
-            // checked on their union; if that does not resolve, on each arm.
-            // Copies are numbered within bounds (`Span::in_copy`); a link
-            // past them keeps the union-wide reading.
-            let probe = branch.hole == Some(ast::ArmHole::Kept)
-                && matched.len() > 1
-                && matched.len() as u32 <= Span::COPY_ARMS
-                && branch.body.span.copy_depth() < Span::COPY_DEPTH
-                && self.nav_site.is_some();
-            let errors_at = self.out.errors.len();
-            if let Some(site) = self.nav_site.as_mut() {
-                site.refused = false;
-            }
             let (ty, tail, end) =
                 self.with_narrows_in(&narrows, true, |c| {
                     c.tail_hint = c.value_expected.clone();
@@ -30975,29 +30990,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     };
                     (ty, tail, end)
                 });
-            if probe && self.nav_site.as_ref().is_some_and(|s| s.refused) {
-                let after = self.snapshot_narrows();
-                if let Some(arms) = self.nav_arms(branch, &matched, &test_repr, &borrow, subject_place, &repr, &entry, errors_at) {
-                    for arm in arms {
-                        match arm.through {
-                            Some(snap) => {
-                                fallthrough.push(snap);
-                                match arm.end {
-                                    Some(end) if !is_subtype(&end, &arm.narrowed) => through_arms.push(end),
-                                    _ => through_arms.push(arm.arm.clone()),
-                                }
-                            }
-                            None => some_exit = true,
-                        }
-                        branch_tys.push(arm.ty);
-                        tails.push(arm.tail);
-                    }
-                    self.restore_narrows(&entry);
-                    remaining.retain(|arm| !matched.contains(arm));
-                    continue;
-                }
-                self.restore_narrows(&after);
-            }
             if !self.block_exits(&branch.body) {
                 fallthrough.push(self.snapshot_narrows());
                 match end {
@@ -31063,115 +31055,263 @@ impl<'p, 'r> Checker<'p, 'r> {
         join
     }
 
-    /// [op-safe-nav-arms] A `?.` link that did not resolve on the union of the
-    /// arms it keeps, checked on each of them: a copy of the link per arm
-    /// (`desugar::nav_arm_copy`), the receiver narrowed to that arm, its
-    /// test recorded at the copy's block. The union-wide attempt's
-    /// diagnostics (from `errors_at`) are set aside; they come back, and
-    /// `None` is returned, when no arm resolves the link either, so the
-    /// refusal is the union-wide one. When every arm resolves, the dispatch
-    /// is recorded (`Checked::nav_arms`) and each copy's other diagnostics
-    /// are kept, once each; when some do not, one diagnostic names them.
-    #[allow(clippy::too_many_arguments)]
-    fn nav_arms(
-        &mut self,
-        branch: &'p WhenBranch,
-        matched: &[Ty],
-        test_repr: &Ty,
-        borrow: &[Qual],
-        subject_place: &Place,
-        repr: &Ty,
-        entry: &NarrowSnapshot,
-        errors_at: usize,
-    ) -> Option<Vec<NavArm>> {
-        let link = nav_link(&branch.body)?;
-        let base = self.nav_site.as_ref()?.base.clone();
-        let attempt = self.out.errors.split_off(errors_at);
-        let mut arms = Vec::new();
-        for (j, arm) in matched.iter().enumerate() {
-            self.restore_narrows(entry);
-            // The checker reads the tree it checks for the program's
-            // lifetime; a copy is made here, so it is kept for as long.
-            let copy: &'p Block = Box::leak(Box::new(salvo_syntax::desugar::nav_arm_copy(&branch.body, j as u32 + 1)));
-            let pat = CheckPat { quals: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(vec![arm.clone()]) };
-            if let Some(test) = self.union_test_for(test_repr, &pat) {
-                self.out.tests.insert(self.key(copy.span), Test::Arms(test));
+    /// [call-union-arms] A place an assignment or a step writes, checked as a
+    /// read with no field on its path dispatched over a union's arms: a
+    /// dispatched read is a value, which nothing writes through, so a field
+    /// of a union stays the refusal it is.
+    fn check_place_target(&mut self, e: &'p Expr) -> Ty {
+        let mut chain = Vec::new();
+        let mut at = e;
+        while let Expr::Field { base, .. } | Expr::TupleIndex { base, .. } | Expr::Index { base, .. } = at {
+            if matches!(at, Expr::Field { .. }) {
+                chain.push(at.span());
             }
-            let narrowed = if borrow.is_empty() || arm.is_none_ty() { arm.clone() } else { arm.clone().qualify(borrow.to_vec()) };
-            self.out.hole_arms.insert(self.key(copy.span), narrowed.clone());
-            let narrows = vec![Narrow { place: subject_place.clone(), narrowed: narrowed.clone(), declared: repr.clone() }];
-            let at = nav_link(copy).map(nav_link_spans).unwrap_or_default();
-            let saved = self.nav_site.replace(NavSite { at, kept: arm.clone(), base: base.clone(), reword: false, refused: false });
-            let e0 = self.out.errors.len();
-            let (ty, tail, end) = self.with_narrows_in(&narrows, true, |c| {
-                c.tail_hint = c.value_expected.clone();
-                c.value_tail = true;
-                let (ty, tail) = c.check_branch_block(copy, Vec::new());
-                let end = match subject_place {
-                    p if p.is_root() => c.lookup(&p.root).map(|v| v.narrowed.clone()),
-                    p => c.place_narrow(p).cloned(),
-                };
-                (ty, tail, end)
-            });
-            let refused = std::mem::replace(&mut self.nav_site, saved).is_some_and(|s| s.refused);
-            let through = (!self.block_exits(copy)).then(|| self.snapshot_narrows());
-            let errors = self.out.errors.split_off(e0);
-            arms.push(NavArm { ty, tail, end, through, arm: arm.clone(), narrowed, refused, errors });
+            at = base;
         }
-        self.restore_narrows(entry);
-        if arms.iter().all(|a| a.refused) {
-            self.out.errors.extend(attempt);
-            return None;
+        let fresh: Vec<Span> = chain.into_iter().filter(|s| self.no_dispatch.insert(*s)).collect();
+        let ty = self.check_expr(e, None);
+        for s in fresh {
+            self.no_dispatch.remove(&s);
         }
-        // Each copy's own diagnostics, once each: the copies of one argument
-        // report alike.
-        let mut seen: Vec<(usize, u32, u32, u32, String)> = Vec::new();
-        for arm in arms.iter_mut().filter(|a| !a.refused) {
-            for d in std::mem::take(&mut arm.errors) {
-                let at = (d.file, d.span.start, d.span.end, d.span.expn, d.message.clone());
-                if !seen.contains(&at) {
-                    seen.push(at);
-                    self.out.errors.push(d);
+        ty
+    }
+
+    /// [call-union-arms] The place an expression names, as the checker reads
+    /// it: `Place::of_expr`, except that a field read dispatched over its
+    /// base's arms is a value, not a place (its arms' fields are), so
+    /// nothing narrows, writes or borrows it as one.
+    fn place_of(&self, e: &Expr) -> Option<Place> {
+        if !self.out.call_arms.is_empty() {
+            let mut at = e;
+            loop {
+                match at {
+                    Expr::Field { base, span, .. } => {
+                        if self.out.call_arms.contains_key(&self.key(*span)) {
+                            return None;
+                        }
+                        at = base;
+                    }
+                    Expr::TupleIndex { base, .. } | Expr::Index { base, .. } => at = base,
+                    _ => break,
                 }
             }
         }
-        let missing: Vec<&NavArm> = arms.iter().filter(|a| a.refused).collect();
-        if missing.is_empty() {
-            let key = self.key(branch.span);
-            self.out.nav_arms.insert(key, arms.len() as u8);
-            return Some(arms);
+        Place::of_expr(e)
+    }
+
+    /// [call-union-arms] A call, an operator or a field read, dispatched over
+    /// a union operand's arms when it does not resolve on the operand as it
+    /// is. The node is checked as written first, so a callee that takes the
+    /// union whole wins and every program that resolved means what it did.
+    /// Only after a refusal to resolve the node's name (no overload, no
+    /// field, at the node) is each union operand tried in turn, alone: the
+    /// node as `desugar::dispatch_when` writes it, one copy per arm with the
+    /// operand narrowed to that arm, by the ordinary rules. A copy of the
+    /// node is not dispatched again, so two union operands are never tried
+    /// in combination. When exactly one operand resolves on some arm, that
+    /// dispatch is the node's: recorded (`Checked::call_arms`) when every
+    /// arm resolves, its value the arms' join; otherwise one diagnostic
+    /// names the arms that do not, unless they are only `None`, where the
+    /// node's own refusal (and its hint to narrow first) says more. When no
+    /// operand does, or several do, the node's own refusal stands, said of
+    /// its several union operands when it has them.
+    fn check_dispatching(&mut self, expr: &'p Expr, expected: Option<&Ty>) -> Ty {
+        let span = expr.span();
+        let entry = self.snapshot_narrows();
+        let hint = self.select_hint.clone();
+        let (e0, r0) = (self.out.errors.len(), self.refusals.len());
+        let ty = self.check_expr_inner(expr, expected);
+        // A copy a dispatch is checking keeps its refusal for the dispatch.
+        if self.no_dispatch.contains(&span) {
+            return ty;
         }
-        let names = missing.iter().map(|a| format!("`{}`", a.arm)).collect::<Vec<_>>().join(", ");
-        let all = self.mk_union(matched.to_vec());
-        // Said of the link as a whole, not reworded as the union's refusal.
+        let at = link_spans(expr);
+        let refused = self.refusals[r0..].iter().any(|s| at.contains(s));
+        self.refusals.truncate(r0);
+        if !refused || span.copy_depth() >= Span::COPY_DEPTH {
+            return ty;
+        }
+        let operands = salvo_syntax::desugar::dispatch_operands(expr);
+        let unions: Vec<(usize, Vec<Ty>)> = operands
+            .iter()
+            .enumerate()
+            .filter_map(|(i, o)| {
+                let t = self.out.expr_ty.get(&self.key(o.span()))?;
+                let arms = match t {
+                    Ty::Union(arms) => arms,
+                    Ty::Qualified { base, .. } if Self::is_borrowed_union(t) => match &**base {
+                        Ty::Union(arms) => arms,
+                        _ => return None,
+                    },
+                    _ => return None,
+                };
+                (arms.len() > 1).then(|| (i, arms.clone()))
+            })
+            .collect();
+        if unions.is_empty() {
+            return ty;
+        }
+        let attempt = self.out.errors.split_off(e0);
+        let after = self.snapshot_narrows();
+        let saved_nav = self.nav_site.take();
+        let mut tries: Vec<DispatchTry> = Vec::new();
+        let mut next = 1u32;
+        let mut out_of_order = None;
+        for (i, arms) in &unions {
+            // A place the checker reads as a value (a dispatched field read)
+            // is bound like any other value.
+            let binds = salvo_syntax::desugar::dispatch_binds(operands[*i]) || self.place_of(operands[*i]).is_none();
+            if !salvo_syntax::desugar::dispatch_keeps_order(expr, *i, binds) {
+                out_of_order = out_of_order.or(Some(*i));
+                continue;
+            }
+            // The operand is checked again as the `when`'s subject, where a
+            // dispatch inside it numbers its own copies: this node's copies
+            // of those nodes are numbered past them, so no two are one key.
+            let first = next.max(self.copies_used_in(operands[*i], span.copy) + 1);
+            if first + arms.len() as u32 - 1 > Span::COPY_ARMS {
+                break;
+            }
+            next = first;
+            self.restore_narrows(&entry);
+            self.select_hint = hint.clone();
+            let t = self.dispatch_try(expr, *i, binds, arms.clone(), next, expected);
+            next += arms.len() as u32;
+            tries.push(t);
+        }
+        self.nav_site = saved_nav;
+        // A try is viable when an arm other than `None` resolves: `None`
+        // alone resolving (a generic over `T?`) says nothing of the others.
+        let viable: Vec<usize> = (0..tries.len()).filter(|&k| tries[k].arms.iter().zip(&tries[k].refused).any(|(a, r)| !r && !a.is_none_ty())).collect();
+        let only_none = |t: &DispatchTry| t.refused.iter().any(|r| *r) && t.arms.iter().zip(&t.refused).all(|(a, r)| !r || a.is_none_ty());
+        let chosen = match viable.as_slice() {
+            [k] if !only_none(&tries[*k]) => Some(*k),
+            _ => None,
+        };
+        let Some(k) = chosen else {
+            // The node's own refusal stands, as it was made.
+            self.restore_narrows(&after);
+            self.select_hint = None;
+            let note = match out_of_order {
+                _ if unions.len() > 1 => Some(messages::call_union_arms_several(unions.len())),
+                Some(i) if tries.is_empty() => Some(messages::call_union_arms_order(i + 1)),
+                _ => None,
+            };
+            for mut d in attempt {
+                if let Some(note) = &note {
+                    if resolution_refusal(d.id) && at.contains(&d.span) {
+                        d.message.push_str(note);
+                    }
+                }
+                self.out.errors.push(d);
+            }
+            return ty;
+        };
+        let mut t = tries.swap_remove(k);
+        if k != tries.len() {
+            // A later try checked the same nodes' subjects again: the
+            // chosen one is checked last, so its facts and narrowings stand.
+            self.restore_narrows(&entry);
+            self.select_hint = hint;
+            t = self.dispatch_try(expr, t.operand, t.binds, t.arms, t.first, expected);
+        } else {
+            self.restore_narrows(&t.after);
+        }
+        let copy_at: Vec<Vec<Span>> = (0..t.arms.len() as u32).map(|j| at.iter().map(|s| s.in_copy(t.first + j)).collect()).collect();
+        // Each copy's own diagnostics, once each: the copies of one operand
+        // report alike. An arm's refusal is said once, below.
+        // When some arm refuses, nothing more is said at the copies (their
+        // value is unknown); the diagnostic below says it.
+        let partial = t.refused.iter().any(|r| *r);
+        let mut seen: Vec<(usize, u32, u32, u32, String)> = Vec::new();
+        let mut field_id = None;
+        for d in std::mem::take(&mut t.errors) {
+            if (partial || resolution_refusal(d.id)) && copy_at.iter().any(|at| at.contains(&d.span)) {
+                field_id = field_id.or(d.id.filter(|i| i.starts_with("struct-field-resolve:")));
+                continue;
+            }
+            let key = (d.file, d.span.start, d.span.end, d.span.expn, d.message.clone());
+            if !seen.contains(&key) {
+                seen.push(key);
+                self.out.errors.push(d);
+            }
+        }
+        if t.refused.iter().all(|r| !r) {
+            self.out.call_arms.insert(self.key(span), CallArms { operand: t.operand as u8, arms: t.arms.len() as u8, first: t.first as u8, binds: t.binds });
+            return t.ty;
+        }
+        let missing: Vec<&Ty> = t.arms.iter().zip(&t.refused).filter(|(_, r)| **r).map(|(a, _)| a).collect();
+        let names = missing.iter().map(|a| format!("`{a}`")).collect::<Vec<_>>().join(", ");
+        let union = self.mk_union(t.arms.clone());
+        // Said of the node as a whole, not reworded as a `?.` link's refusal.
         let site = self.nav_site.take();
-        match link {
-            Expr::Field { field, span, .. } => {
+        match expr {
+            Expr::Field { field, .. } => {
                 // The refusal a missing field always had, its id kept, said
                 // of every arm that lacks the field.
-                let id = missing.iter().flat_map(|a| &a.errors).find_map(|d| d.id.filter(|i| i.starts_with("struct-field-resolve:")));
-                let text = messages::op_safe_nav_arms_no_field(&field.name, &names, missing.len() > 1, &all, &base);
-                self.error(*span, (id.or(Some("struct-field-resolve:no-field")), text));
+                let text = messages::call_union_arms_no_field(&field.name, &names, missing.len() > 1, &union);
+                self.error(span, (field_id.or(Some("struct-field-resolve:no-field")), text));
             }
             _ => {
-                let name = match link {
-                    Expr::Call { callee, .. } => match &**callee {
-                        Expr::Field { field, .. } => field.name.clone(),
-                        _ => String::new(),
-                    },
-                    _ => String::new(),
-                };
-                self.error(link.span(), messages::op_safe_nav_arms_unresolved(&name, &names, &all, &base));
+                let name = dispatch_name(expr);
+                self.error(span, messages::call_union_arms_unresolved(&name, &names, &union));
             }
         }
         self.nav_site = site;
-        // [type-unknown-lenient] One mistake, one diagnostic: the link's
-        // value is unknown on every arm.
-        for arm in arms.iter_mut() {
-            arm.ty = Ty::Unknown;
-            arm.tail = None;
+        // [type-unknown-lenient] One mistake, one diagnostic.
+        Ty::Unknown
+    }
+
+    /// [call-union-arms] The highest copy number a dispatch inside `e` (at copy
+    /// `base`, as `e` is) gave its copies: 0 when none did.
+    fn copies_used_in(&self, e: &Expr, base: u32) -> u32 {
+        if self.out.call_arms.is_empty() {
+            return 0;
         }
-        Some(arms)
+        let mut nodes = NodeRun::default();
+        salvo_syntax::visit::walk_expr(&mut nodes, e);
+        let decl = self.key(e.span()).decl;
+        self.out
+            .call_arms
+            .iter()
+            .filter(|(k, _)| k.decl == decl && k.span.copy == base && nodes.runs.iter().any(|(at, lo, hi)| at.file == k.span.file && (*lo..=*hi).contains(&k.span.node)))
+            .map(|(_, d)| d.first as u32 + d.arms as u32 - 1)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// [call-union-arms] One try at dispatching `expr` over operand `operand`'s
+    /// `arms`, its copies numbered from `first`: the `when` it stands for,
+    /// checked as written code is, each copy kept from dispatching again.
+    fn dispatch_try(&mut self, expr: &'p Expr, operand: usize, binds: bool, arms: Vec<Ty>, first: u32, expected: Option<&Ty>) -> DispatchTry {
+        let (e0, r0) = (self.out.errors.len(), self.refusals.len());
+        let Some(when) = salvo_syntax::desugar::dispatch_when(expr, operand, arms.len() as u32, first, binds) else {
+            return DispatchTry { operand, binds, refused: vec![true; arms.len()], arms, first, ty: Ty::Unknown, errors: Vec::new(), after: self.snapshot_narrows() };
+        };
+        // The checker reads the tree it checks for the program's lifetime; a
+        // dispatch's `when` is made here, so it is kept for as long.
+        let mut nodes = NodeRun::default();
+        salvo_syntax::visit::walk_expr(&mut nodes, expr);
+        for (at, lo, hi) in nodes.runs {
+            self.out.forget_copies(self.key(at).decl, at.file, lo, hi, expr.span().copy);
+        }
+        let when: &'p Expr = Box::leak(Box::new(when));
+        let Expr::When { branches, .. } = when else { unreachable!() };
+        let copies: Vec<&'p Expr> = branches.iter().filter_map(|b| nav_link(&b.body)).collect();
+        for c in &copies {
+            self.no_dispatch.insert(c.span());
+        }
+        let ty = self.check_expr_inner(when, expected);
+        for c in &copies {
+            self.no_dispatch.remove(&c.span());
+        }
+        let refused = copies.iter().map(|c| {
+            let at = link_spans(c);
+            self.refusals[r0..].iter().any(|s| at.contains(s))
+        }).collect();
+        self.refusals.truncate(r0);
+        let errors = self.out.errors.split_off(e0);
+        DispatchTry { operand, binds, arms, first, ty, refused, errors, after: self.snapshot_narrows() }
     }
 
     // ================= coercions =================
@@ -31493,12 +31633,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return;
             }
             let arms = expected.value_arms();
+            // [type-unknown-lenient] An arm nothing could type (a branch's
+            // mistake, reported there) takes no value that another arm
+            // takes, and a value no other arm takes is let through: one
+            // mistake, one diagnostic.
             let matches: Vec<usize> = arms
                 .iter()
                 .enumerate()
-                .filter(|(_, arm)| is_subtype(&effective, arm))
+                .filter(|(_, arm)| !arm.is_unknown() && is_subtype(&effective, arm))
                 .map(|(i, _)| i)
                 .collect();
+            if matches.is_empty() && arms.iter().any(|a| a.is_unknown()) {
+                return;
+            }
             match matches.len() {
                 1 => {
                     // [qual-group] A value whose qualifier list flattened
@@ -33580,7 +33727,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     ) -> HashMap<String, Identity> {
         let mut out = HashMap::new();
         for (p, a) in fixed.iter().zip(args) {
-            let Some(place) = Place::of_expr(a) else { continue };
+            let Some(place) = self.place_of(a) else { continue };
             let Some(identity) = self.claim_identity(&place) else { continue };
             out.insert(p.name.name.clone(), identity);
         }
@@ -34015,7 +34162,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         let mut pairs: Vec<(u32, String)> = Vec::new();
-        if let Some(place) = Place::of_expr(iterable) {
+        if let Some(place) = self.place_of(iterable) {
             if let Some(var) = self.lookup(&place.root) {
                 let ultimate = LocalVar { links: self.ultimate_links(&var.links), ..var.clone() };
                 source_of(&ultimate, &mut pairs);
@@ -34028,7 +34175,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let call_args = self.call_args(callee, args, *span);
             for i in lent {
                 let Some(arg) = call_args.get(i).copied() else { continue };
-                let Some(place) = Place::of_expr(arg) else { continue };
+                let Some(place) = self.place_of(arg) else { continue };
                 let Some((roots, at)) = self.claim_identity(&place) else { continue };
                 pairs.extend(roots.into_iter().zip(at));
             }
@@ -34182,7 +34329,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut roots_by_name: HashMap<String, Identity> = HashMap::new();
         for (i, a) in args.iter().enumerate() {
             let Some(name) = contract.and_then(|c| c.get(i)).and_then(|e| e.name.clone()) else { continue };
-            let Some(place) = Place::of_expr(a) else { continue };
+            let Some(place) = self.place_of(a) else { continue };
             let Some(identity) = self.claim_identity(&place) else { continue };
             roots_by_name.insert(name, identity);
         }
@@ -35441,7 +35588,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // narrowings of that storage fall
                         // [flow-place-invalidate].
                         self.projection_move(arg, span);
-                        if let Some(place) = Place::of_expr(arg) {
+                        if let Some(place) = self.place_of(arg) {
                             self.invalidate_place_narrows(&place);
                         }
                     }
@@ -36720,6 +36867,27 @@ impl<'p, 'r> Checker<'p, 'r> {
 pub(crate) fn op_symbol(op: BinaryOp) -> &'static str {
     // [ast-print] The one spelling of an operator, the printer's.
     salvo_syntax::print::binary_symbol(op)
+}
+
+/// [call-union-arms] The name of the function a dispatched node calls, as a
+/// diagnostic says it: the callee, an operator's function (`plus`, `eq`,
+/// `cmp`, `neg`), or a field.
+fn dispatch_name(e: &Expr) -> String {
+    match e {
+        Expr::Call { callee, .. } => match &**callee {
+            Expr::Field { field, .. } => field.name.clone(),
+            Expr::Ident(id) => id.name.clone(),
+            _ => String::new(),
+        },
+        Expr::Binary { op, .. } => match op {
+            BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem | BinaryOp::Pow => arith_member(*op).to_string(),
+            BinaryOp::Eq | BinaryOp::NotEq => "eq".to_string(),
+            _ => "cmp".to_string(),
+        },
+        Expr::Unary { .. } => "neg".to_string(),
+        Expr::Field { field, .. } => field.name.clone(),
+        _ => String::new(),
+    }
 }
 
 /// [op-arith] [op-pow] The function an arithmetic operator names (O1's

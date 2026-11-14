@@ -1,4 +1,4 @@
-// [op-safe-nav-arms] [op-safe-nav] [when-lowered] A `?.` link no one function
+// [call-union-arms] [op-safe-nav] [when-lowered] A `?.` link no one function
 // takes the kept arms' union for runs on each kept arm with that arm's own
 // overload (or field), the results joined and the last arm passed through:
 // a switch with one arm per kept arm, the same on both backends.

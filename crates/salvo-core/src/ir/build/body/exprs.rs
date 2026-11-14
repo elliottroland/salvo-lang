@@ -302,6 +302,17 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     fn expr_raw(&mut self, e: &AExpr) -> Expr {
         let span = e.span();
+        // [call-union-arms] A node the checker dispatched over an operand's
+        // arms is the `when` it stands for.
+        if let Some(d) = self.ctx.checked.call_arms.get(&self.key(span)).copied() {
+            return match d.when_of(e) {
+                Some(AExpr::When { binding, subject, branches, origin, span }) => self.when_expr(binding.as_ref(), &subject, &branches, origin, span, true),
+                _ => {
+                    self.error(span, messages::call_union_arms_lower_unbuilt());
+                    unsupported(self.ty_of(span), span, "dispatched node")
+                }
+            };
+        }
         match e {
             AExpr::Int { value, long, .. } => {
                 // [type-lit-numeric] an `Int` literal the checker typed as `Long`
@@ -2928,22 +2939,13 @@ impl<'a, 'p> Lower<'a, 'p> {
         };
         let mut arms = Vec::new();
         for br in branches {
-            // [op-safe-nav-arms] A `?.` link the checker dispatched arm by
-            // arm is one switch arm per kept arm, each its copy of the link
-            // with its own test (at the copy's block); any other branch is
-            // one arm, its test at the branch.
-            let units: Vec<(std::borrow::Cow<ast::Block>, Span)> = match self.ctx.checked.nav_arms.get(&self.key(br.span)) {
-                Some(&k) if br.hole == Some(ast::ArmHole::Kept) => (1..=k as u32)
-                    .map(|n| {
-                        let copy = salvo_syntax::desugar::nav_arm_copy(&br.body, n);
-                        let at = copy.span;
-                        (std::borrow::Cow::Owned(copy), at)
-                    })
-                    .collect(),
-                _ => vec![(std::borrow::Cow::Borrowed(&br.body), br.span)],
-            };
-            let dispatched = matches!(units.first(), Some((std::borrow::Cow::Owned(_), _)));
-            for (body, test_at) in units {
+            // [op-safe-nav] [call-union-arms] A `?.` whose link the checker
+            // dispatched over the kept arms is a switch inside the kept arm:
+            // no native chain.
+            let dispatched = br.hole == Some(ast::ArmHole::Kept)
+                && matches!(br.body.stmts.as_slice(), [ast::Stmt::Expr(link)] if self.ctx.checked.call_arms.contains_key(&self.key(link.span())));
+            {
+                let (body, test_at) = (&br.body, br.span);
                 let i = arms.len();
                 let test = self.ctx.checked.tests.get(&self.key(test_at)).and_then(|t| t.arms()).cloned();
                 // [when-lowered] A lowered form's `#{last}` arm is whatever the

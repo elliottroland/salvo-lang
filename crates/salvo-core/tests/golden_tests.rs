@@ -468,27 +468,34 @@ fn the_ir_of_a_pick_tests_its_kept_arms_and_elses_the_last() {
     assert!(h.contains(want), "missing `{want}` in:\n{h}");
 }
 
-/// [op-safe-nav-arms] [ir-switch] In the IR a `?.` link dispatched arm by
-/// arm is a switch with one arm per kept arm, each narrowing the receiver to
-/// its arm and calling that arm's overload, and the last arm the `else`.
+/// [call-union-arms] [op-safe-nav] [ir-switch] In the IR a call dispatched
+/// over a union operand's arms is a switch with one arm per arm, each
+/// narrowing the operand to its arm and calling that arm's overload; a `?.`
+/// over several kept arms is that switch inside the pick's kept arm.
 #[test]
-fn the_ir_of_a_per_arm_safe_call_has_an_arm_per_kept_arm() {
+fn the_ir_of_a_dispatched_call_has_an_arm_per_arm() {
     let src = "struct A { x: Int }\nstruct B { x: Str }\n\nfn f(a: A) [] -> Int {\n    return a.x\n}\n\nfn f(b: B) [] -> Str {\n    return b.x.copy()\n}\n\n\
-               fn h(ab: A | B | None) [] -> Int | Str | None {\n    return ab?.f()\n}\n";
+               fn h(ab: A | B | None) [] -> Int | Str | None {\n    return ab?.f()\n}\n\n\
+               fn k(u: A | B) [] -> Int | Str {\n    return f(u)\n}\n";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(errors.is_empty(), "{errors:?}");
-    let h = &text[text.find("fn h@main").expect("h")..];
+    let h = &text[text.find("fn h@main").expect("h")..text.find("fn k@main").expect("k")];
     for want in [
+        "arm#0 (arms [0, 1]) {\n",
         "arm#0 (arm 0) {\n",
         "__nav1~1: A@main = __nav1_\n",
         "call f(A)@main(read __nav1~1)",
         "arm#1 (arm 1) {\n",
         "__nav1~2: B@main = __nav1_\n",
         "call f(B)@main(read __nav1~2)",
-        "arm#2 (else) {\n",
+        "value none[None]",
     ] {
         assert!(h.contains(want), "missing `{want}` in:\n{h}");
+    }
+    let k = &text[text.find("fn k@main").expect("k")..];
+    for want in ["switch#1 read u {\n", "u~1: A@main = u\n", "call f(A)@main(read u~1)", "u~2: B@main = u\n", "call f(B)@main(read u~2)"] {
+        assert!(k.contains(want), "missing `{want}` in:\n{k}");
     }
     // [dump-type-check] The typed dump lists each arm, its callee and type.
     let symbols = salvo_core::Symbols::collect(&program);
@@ -496,8 +503,9 @@ fn the_ir_of_a_per_arm_safe_call_has_an_arm_per_kept_arm() {
     let checked = salvo_testkit::front::check_with("kt", &program, &resolution, &symbols);
     let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
     let typed = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, false);
-    let want = "is #{kept: A@main | B@main, per arm: A@main f@main: Int, B@main f@main: Str}";
-    assert!(typed.contains(want), "missing `{want}` in:\n{typed}");
+    for want in [".f()#{per arm: A@main f@main: Int, B@main f@main: Str}", "f(u)#{per arm: A@main f@main: Int, B@main f@main: Str}"] {
+        assert!(typed.contains(want), "missing `{want}` in:\n{typed}");
+    }
 }
 
 /// The program of [`the_dumps_show_what_was_written`]: parentheses and

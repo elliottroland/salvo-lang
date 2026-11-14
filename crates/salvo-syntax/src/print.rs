@@ -176,6 +176,7 @@ pub fn hole_mark(hole: ArmHole) -> &'static str {
     match hole {
         ArmHole::Kept => "kept",
         ArmHole::Last => "last",
+        ArmHole::Arm(_) => "arm",
     }
 }
 
@@ -4197,6 +4198,7 @@ impl<'n> Printer<'n> {
                             return;
                         }
                     }
+                    WhenOrigin::Dispatch => {}
                 }
             }
         }

@@ -719,6 +719,9 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let local = self.narrowed_local(&id.name, &b, id.span);
                 Some(Place { root: local, steps: Vec::new() })
             }
+            // [call-union-arms] A field read dispatched over its base's arms
+            // is a value, not a place.
+            AExpr::Field { span, .. } if self.ctx.checked.call_arms.contains_key(&self.key(*span)) => None,
             AExpr::Field { base, field, .. } => {
                 let mut p = self.place_of(base)?;
                 p.steps.push(Step::Field(field.name.clone()));
@@ -748,6 +751,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let b = self.lookup(&id.name)?.clone();
                 Some(Place { root: b.local, steps: Vec::new() })
             }
+            AExpr::Field { span, .. } if self.ctx.checked.call_arms.contains_key(&self.key(*span)) => None,
             AExpr::Field { base, field, .. } => {
                 let mut p = self.stored_place_of(base)?;
                 p.steps.push(Step::Field(field.name.clone()));

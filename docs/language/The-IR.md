@@ -465,22 +465,31 @@ return branch#4 cond#0 true {
 }
 ```
 
-A `?.` whose link is applied to each kept arm on its own (no one function
-takes their union) has one arm per kept arm instead of one for all of them,
-each narrowing the receiver to its arm and calling that arm's overload, with
-the plain `arm` reason; `ab?.f()` over an `A | B | None`:
+A call that no one function takes a union argument whole for runs on each
+arm of it (see [Functions](Functions.md#a-call-over-a-unions-arms)): a
+switch with one arm per arm of the argument, each narrowing it to its arm
+and calling that arm's overload, with the plain `arm` reason. A `?.` link
+over several kept arms is that switch inside the kept arm; `ab?.f()` over
+an `A | B | None`:
 
 ```text
 value switch#1 read __nav1_ {
-  arm#0 (arm 0) {
-    narrow#3[switch#1.arm#0] __nav1~1: A@main = __nav1_
-    value make_union[Int | Str | None]#0(call f(A)@main(read __nav1~1))
+  arm#0 (arms [0, 1]) {
+    value switch#3 read __nav1_ {
+      arm#0 (arm 0) {
+        narrow#4[switch#3.arm#0] __nav1~1: A@main = __nav1_
+        value make_union[Int | Str]#0(call f(A)@main(read __nav1~1))
+      }
+      arm#1 (arm 1) {
+        narrow#5[switch#3.arm#1] __nav1~2: B@main = __nav1_
+        value make_union[Int | Str]#1(call f(B)@main(read __nav1~2))
+      }
+      arm#2 (else) {
+        unreachable("unhandled union arm") at main:13:12
+      }
+    }
   }
-  arm#1 (arm 1) {
-    narrow#4[switch#1.arm#1] __nav1~2: B@main = __nav1_
-    value make_union[Int | Str | None]#1(call f(B)@main(read __nav1~2))
-  }
-  arm#2 (else) {
+  arm#1 (else) {
     value none[None]
   }
 }

@@ -153,6 +153,99 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-14 — A call over a union runs the overload for its arm (user decision 2026-11-14, [call-union-arms] [op-safe-nav] [expr-safe-pipe])
+
+**Decided (user, 2026-11-14)**: a plain call (`f(u)`, `u.f()`) that no
+callee takes a union argument whole for is dispatched over that argument's
+arms, lowered to a `when` with one arm per arm and the join as its value,
+and `?.` reuses that one machinery: `x?.f()` is the pick's `when` over the
+kept arms and an ordinary call on them, which does the dispatch. The rules
+of `3a27546d` carry over (the user confirmed ROADMAP §0br): the union-wide
+callee wins; per-arm runs only after a resolution refusal; no arm resolving
+keeps the original error; one error names the failing arms; fields
+dispatch the same way. `[op-safe-nav-arms]` is retired into
+`[call-union-arms]`; its id `op-safe-nav-arms:unresolved` is now
+`call-union-arms:unresolved`.
+
+- **The rule as built** (the agent's sub-calls are ROADMAP §0bu, to
+  confirm). `check_expr` sends every call, operator (`+ - * / % **`,
+  comparisons, unary `-`) and field read through `check_dispatching`: the
+  node is checked as written; when a resolution refusal lands at its spans
+  (the `struct-field-resolve:`/`call-resolve:`/`fn-uniform:`/
+  `fn-member-call:` ids, recorded raw in `Checker::refusals` before a
+  stamp's origin moves them), each union operand is tried alone as
+  `desugar::dispatch_when` writes it, the node's copies kept from
+  dispatching again (`no_dispatch`). Exactly one try must resolve an arm
+  other than `None`. A partial failure is one diagnostic (the field's own
+  id for a field), except that failing on `None` alone keeps the original
+  refusal and its W1 hint. Two union operands are never combined; the
+  refusal then says only one is dispatched over. The operand is read first,
+  so a later operand is tried only when it is a place after places and
+  literals (else a note says to bind them). Implicits are not dispatched
+  (a generic whose implicit misses took the union whole).
+- **One machinery**: `nav_arm_copy`, `Checked::nav_arms`, `NavArm` and the
+  probe in `check_when_body` are gone. The dispatch is an ordinary `when`
+  with `WhenOrigin::Dispatch` and `ArmHole::Arm(j)` branches, checked by
+  the ordinary `when` code (tests, narrowing, exhaustiveness, joins);
+  `Checked::call_arms` records `CallArms { operand, arms, first, binds }`
+  at the node, and the IR builder (`expr_raw`), the deductions' walk and
+  the typed dump (`#{per arm: …}`, now after the node) build the same `when`
+  from it. A place operand is switched on where it is; any other (only the
+  first) is bound once to `__arm<start>x<end>_`. `?.` keeps only its
+  wording (`NavSite`, the "applies its link to every arm it keeps"
+  sentence) and its `SafeNav` justification is withheld when its link is
+  dispatched. The backends did not change; a `?.` over several kept arms is
+  now a switch inside the kept arm instead of a flat one.
+- **A dispatched field read is a value**: the checker's 31 `Place::of_expr`
+  sites go through `Checker::place_of`, and the IR builder's `place_of` /
+  `stored_place_of`, which answer `None` for a dispatched field, and an
+  assignment, step or re-typing target is checked with no field on its path
+  dispatched (`check_place_target`). The first build accepted `u.x = 1`,
+  `u.x++` and `u.x += 2` on a union silently; the old compiler refused them,
+  and now does again. A `Mut` handle read off each arm is mutated through
+  (run data, both backends).
+- **Two key collisions found while building it** (gotcha below): an inner
+  node's own dispatch copies and an outer dispatch's copies of the inner
+  node had the same keys. The inner dispatch's stale `WrapUnion` row at
+  copy `n` made kotlinc and rustc refuse the nested `?.` run data; the
+  outer copy of a binding-form operand read the inner field dispatch's
+  rows. Fixed by forgetting what earlier dispatches made under the node's
+  copy before each try (`Checked::forget_copies`) and by numbering the
+  node's copies past any dispatch inside its operand (`copies_used_in`).
+- **Also fixed**: a value coerced into a union with an `Unknown` arm (a
+  branch's earlier mistake) matches the known arms only, so it no longer
+  adds `type-union:ambiguous-arm` ([type-unknown-lenient]).
+- **Cost**: every call, operator and field read now takes a narrowing
+  snapshot before it is checked; `salvo analyze` over std measured 3.7s
+  before and after.
+- **The sweep**: old (HEAD) and new `salvo dump --phase type-check` over 989
+  programs (every run-data case, check-data file, parser corpus file,
+  example and std) differ only in the new and edited tests, in the
+  refusals that now name the failing arm (`flow/path_joins.sv`,
+  `flow/loop_fixpoint.sv`, `guard/fall_through_join.sv`, `elvis/nav_arms.sv`),
+  and in the typed dump's `per arm` mark moving onto the node. No program
+  that checked before changed meaning.
+- Spec and docs: [call-union-arms] (new, after [call-one]); [op-safe-nav]
+  and [expr-safe-pipe] point at it; [kt-safe-nav], [rs-safe-nav];
+  `docs/language/` Functions (a new section, "A call over a union's arms"),
+  Data-and-Types (`?.`), Dumps and The-IR.
+- Tests: check data `overloads/union_arms.sv` (calls, dot calls, an operand
+  after a name, the union-wide callee, a generic and a named union's fn
+  winning, a non-place receiver, fields and a call on one, operators, `?>`;
+  refused: an arm without an overload or field, two union operands, an
+  operand after a call, an optional's `None`, no arm resolving, an implicit,
+  an assignment, a step and a compound assignment to a union's field, an
+  owned field passed as `Mut` as off one struct); run data
+  `functions/union_arms.sv` (the same plus effects per arm, a linear
+  operand consumed by either overload, and a `Mut` handle mutated through a
+  dispatched read), both backends; the IR golden is now
+  `the_ir_of_a_dispatched_call_has_an_arm_per_arm` (a plain call and a
+  `?.`); `op_tests.rs` keeps the `?.` wordings with the new ids. Test count
+  unchanged (776; the new cases are data).
+- **Checked**: `cargo build` warning-free; warm `cargo nextest run
+  --no-fail-fast` 776 green in 2m39 wall (`salvo-core` rebuilt, a loaded
+  machine).
+
 ### 2026-11-14 — std compares and hashes optionals ([op-optional-operand] [col-key-eligible] [implicit-infer] [implicit-needs-itself])
 
 **Decided by the user** (2026-11-14): std gets `eq<T>(a: T?, b: T?, ?eq:
@@ -423,7 +516,7 @@ in a `let` as in a `for`. That is grammar, so it is a ROADMAP DECISION.
   and doc fixes a second warm run, 776 green, 1m47 wall (nextest's 105s;
   `run_data` the longest at 63s), load average 110.
 
-### 2026-11-14 — A safe call dispatches over its kept arms one by one (user decision 2026-11-14, [op-safe-nav-arms] [op-safe-nav] [when-lowered] [fn-overload-rank])
+### 2026-11-14 — A safe call dispatches over its kept arms one by one (user decision 2026-11-14, [op-safe-nav-arms], since retired into [call-union-arms]; [op-safe-nav] [when-lowered] [fn-overload-rank])
 
 **Decided (user, 2026-11-14)**: per-arm dispatch under `?.` is a language
 feature. It closed ROADMAP §0bo. The user first looked for a std-only
@@ -45613,14 +45706,24 @@ snapshot diffs.
   the declaration.
 
 - **A second check of one node needs a node of its own** (2026-11-14,
-  [op-safe-nav-arms]): the checker's facts are keyed by node and the IR's
+  [call-union-arms]): the checker's facts are keyed by node and the IR's
   fate tables by span, and a span's `==` reads its range and expansion,
-  not its node. So checking a subtree twice (once per kept arm) needs a
-  copy whose spans differ in what `==` reads: `Span::copy`, which `Key`
-  also carries. Anything that walks the tree after the checker and reads
-  its facts (the IR builder, `deduce.rs`, the typed dump) has to walk the
-  same copies (`desugar::nav_arm_copy`), or it reads the failed union-wide
+  not its node. So checking a subtree twice (once per arm) needs a copy
+  whose spans differ in what `==` reads: `Span::copy`, which `Key` also
+  carries. Anything that walks the tree after the checker and reads its
+  facts (the IR builder, `deduce.rs`, the typed dump) has to walk the same
+  copies (`desugar::dispatch_when`), or it reads the failed union-wide
   attempt's facts.
+
+- **Copy numbers are per node, so nested copies collide** (2026-11-14,
+  [call-union-arms]): `in_copy(n)` numbers a node's copy on top of the copy
+  it is in, so an inner node's own copy 1 and an outer dispatch's copy 1 of
+  that inner node are one key. Both get built when the inner node is the
+  outer dispatch's operand (its subject is the copy-0 node), and a row only
+  one of them wrote survives the other (a stale `WrapUnion` made rustc and
+  kotlinc refuse). Number the outer copies past the inner ones
+  (`copies_used_in`) and forget what inner dispatches made under the node
+  before each try (`Checked::forget_copies`).
 
 - **A loop walk's rows outlive it unless they are forgotten** (2026-11-14,
   [flow-join]): the checker's tables are written as a walk goes and keyed

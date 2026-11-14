@@ -1052,9 +1052,11 @@ B) -> Int` (or a generic `T`, or a named union's own function when the kept
 arms are that union), makes `(A | B | None)?.size()` an `Int?`. Such a
 function wins whenever there is one.
 
-Otherwise the link is applied to **each kept arm on its own**: the call
-resolves for each arm's type as the receiver, by the ordinary overload rules
-(implicits and effects included), and the field is read on each struct. So
+Otherwise the link is applied to **each kept arm on its own**, as any call or
+field read on a union is ([a call over a union's
+arms](Functions.md#a-call-over-a-unions-arms)): the call resolves for each
+arm's type as the receiver, by the ordinary overload rules (implicits and
+effects included), and the field is read on each struct. So
 with `f(a: A) -> Int` and `f(b: B) -> Str`, `ab?.f()` over an `A | B | None`
 is an `Int | Str | None`, and `ab?.x` is a value of whatever type each
 struct's `x` has. The results join in the order of the kept arms, an equal

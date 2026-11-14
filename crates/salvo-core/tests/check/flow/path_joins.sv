@@ -35,7 +35,7 @@ fn the_path_that_skips_the_if(x: Int | Str, c: Bool) [] -> Int {
     }
     //~ type[Int | Str]
     type?(v)
-    //~ error[call-resolve:no-overload]
+    //~ error[call-union-arms:unresolved]
     return v + 1
 }
 
@@ -242,7 +242,7 @@ fn after_a_while(x: Int | Str, n: Int) [] -> Int {
     }
     //~ type[Int | Str]
     type?(v)
-    //~ error[call-resolve:no-overload]
+    //~ error[call-union-arms:unresolved]
     return v + 1
 }
 
@@ -356,7 +356,7 @@ fn after_a_try(x: Int | Str, s: Str) [] -> Int {
     }
     //~ type[Int]
     type?(u)
-    //~ error[call-resolve:no-overload]
+    //~ error[call-union-arms:unresolved]
     return v + 1
 }
 
@@ -402,7 +402,7 @@ fn a_write_the_head_sees(x: Int | Str | Bool, n: Int) [] -> None {
         return
     }
     let k = 0
-    //~ error[call-resolve:no-overload]
+    //~ error[call-union-arms:unresolved]
     while k < n && wants(v) && v is Int {
         v = true
         k++

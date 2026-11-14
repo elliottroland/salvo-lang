@@ -10,8 +10,8 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 |---|---|---|---|
 | W1 | Operators are calls: drop `op-no-none` everywhere | done | `877a65dc` |
 | W2 | Keys are defined by implicits (no hard-coded key rule) | done | `447e913f` |
-| W3 | std `eq<T>`/`hash<T>` over optionals, plus the inference fix | done | (this commit) |
-| W4 | Per-arm dispatch for plain calls; `?.` reuses it | not started | |
+| W3 | std `eq<T>`/`hash<T>` over optionals, plus the inference fix | done | `574f5d38` |
+| W4 | Per-arm dispatch for plain calls; `?.` reuses it | done | (this commit) |
 | W5 | Maps iterate entries; `m.keys()` | not started | |
 | W6 | Any pattern after a struct pattern field's `:` | not started | |
 | W7 | `ref`/`proj` place aliases (expression and pattern) | not started | |
@@ -20,7 +20,7 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 | W10 | ROADMAP entries for parked ideas (folded into W1's commit) | done | `877a65dc` |
 | F | Fresh nextest, retire WIP.md | not started | |
 
-**Current step:** W3 done; next W4. The session started at HEAD `f3efb554`.
+**Current step:** W4 done; next W5. The session started at HEAD `f3efb554`.
 
 **Resume steps** (after a context clear, or when a sub-agent dies mid-task):
 1. `git log --oneline -15` and `git status --short`. `demo/demo.sv` is the
@@ -299,3 +299,15 @@ it.** No special case for map key types.
 - For the final report (from W3): new pre-existing defect ROADMAP §0bt (an
   un-typed argument to a lone generic over `T?` cascades into
   `implicit-recursive:incomplete`). No DECISION or agent's call raised.
+- For the final report (from W3): new pre-existing defect ROADMAP §0bt (extra `implicit-recursive:incomplete` after unknown-name errors). New rule `[implicit-needs-itself]`. Demo lines 188/192 now check.
+- 2026-11-14: W4 done. [call-union-arms] replaces [op-safe-nav-arms]:
+  calls, operators (not `&&`/`||`/`!`) and field reads on a union operand
+  no callee takes whole dispatch over its arms through one synthesized
+  `when` (`desugar::dispatch_when`, `Checked::call_arms`); `?.` and `?>`
+  reuse it, `nav_arm_copy`/`nav_arms` are gone. A dispatched field read is
+  a value (assignments and steps through it stay refused). Sweep over 989
+  programs: no meaning change. Agent's calls to confirm in ROADMAP §0bu
+  (several union operands tried one at a time, the evaluation-order
+  restriction, `None`-only failures keep the original refusal, operators
+  and plain fields take part, implicits out); DECISION §0bu on dispatching
+  after operands that compute.

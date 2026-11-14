@@ -35,14 +35,15 @@ use std::fmt;
 /// cannot tell `(x)` from `x`, and a tree compared with its printing is the
 /// same tree whatever parentheses it was written with.
 ///
-/// [op-safe-nav-arms] `copy` tells apart the copies of one `?.` link the
-/// checker makes to dispatch it arm by arm (`nav_arm_copy`): 0 for every
-/// node of a tree, `n` for the copy made for the link's `n`th kept arm, and
-/// for a link inside another's copy both numbers (`Span::in_copy`). It
-/// is identity, as `expn` is for a comptime copy, so it takes part in `==`,
-/// `Hash` and `Ord` (the IR's facts keyed by span tell the copies apart),
-/// and the checker's fact key carries it; the copies keep the link's range
-/// and expansion, so a diagnostic about one lands where the link is written.
+/// [call-union-arms] `copy` tells apart the copies of one call, operator or
+/// field read the checker makes to dispatch it over a union operand's arms
+/// (`desugar::dispatch_when`): 0 for every node of a tree, `n` for the copy
+/// made for the `n`th arm, and for a node inside another's copy both
+/// numbers (`Span::in_copy`). It is identity, as `expn` is for a comptime
+/// copy, so it takes part in `==`, `Hash` and `Ord` (the IR's facts keyed by
+/// span tell the copies apart), and the checker's fact key carries it; the
+/// copies keep the node's range and expansion, so a diagnostic about one
+/// lands where the node is written.
 #[derive(Clone, Copy)]
 pub struct Span {
     pub start: u32,
@@ -58,7 +59,7 @@ pub struct Span {
     pub file: u32,
     /// [expr-group] The grouping parentheses written around the node.
     pub parens: u8,
-    /// [op-safe-nav-arms] Which per-arm copy of a `?.` link holds the node:
+    /// [call-union-arms] Which per-arm copy of a dispatched node holds it:
     /// 0 for the tree's own nodes; a copy made inside another copy composes
     /// the two (`Span::in_copy`).
     pub copy: u32,
@@ -122,21 +123,22 @@ impl Span {
         Span { expn, ..self }
     }
 
-    /// [op-safe-nav-arms] The most kept arms a `?.` link is copied for, and
-    /// how deep copies nest: a copy's number holds each enclosing copy's.
+    /// [call-union-arms] The most copies one dispatched node gets (over all
+    /// the operands tried), and how deep copies nest: a copy's number holds
+    /// each enclosing copy's.
     pub const COPY_ARMS: u32 = 63;
     pub const COPY_DEPTH: u32 = 5;
 
-    /// [op-safe-nav-arms] The same node in the copy for kept arm `n` (from
-    /// 1, at most [`Span::COPY_ARMS`]) of a link: the copy it is already in
-    /// stays part of the number, so copies of a link inside another link's
-    /// copies are apart from each other's.
+    /// [call-union-arms] The same node in copy `n` (from 1, at most
+    /// [`Span::COPY_ARMS`]) of a dispatched node: the copy it is already in
+    /// stays part of the number, so copies of a node inside another
+    /// dispatch's copies are apart from each other's.
     pub fn in_copy(self, n: u32) -> Span {
-        debug_assert!((1..=Self::COPY_ARMS).contains(&n) && self.copy_depth() < Self::COPY_DEPTH, "[op-safe-nav-arms] copy out of range");
+        debug_assert!((1..=Self::COPY_ARMS).contains(&n) && self.copy_depth() < Self::COPY_DEPTH, "[call-union-arms] copy out of range");
         Span { copy: self.copy * (Self::COPY_ARMS + 1) + n, ..self }
     }
 
-    /// [op-safe-nav-arms] How many per-arm copies the node is nested in.
+    /// [call-union-arms] How many per-arm copies the node is nested in.
     pub fn copy_depth(self) -> u32 {
         let (mut c, mut d) = (self.copy, 0);
         while c != 0 {
@@ -146,7 +148,7 @@ impl Span {
         d
     }
 
-    /// [op-safe-nav-arms] The same range as written, in no per-arm copy: what
+    /// [call-union-arms] The same range as written, in no per-arm copy: what
     /// a reader that places a node in its file (the language server) reads.
     pub fn uncopied(self) -> Span {
         Span { copy: 0, ..self }

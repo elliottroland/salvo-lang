@@ -1,4 +1,4 @@
-// [op-safe-nav-arms] [op-safe-nav] A `?.` link that no one callee takes the
+// [call-union-arms] [op-safe-nav] A `?.` link that no one callee takes the
 // kept arms' union for is resolved on each kept arm: accepted when every arm
 // resolves, refused once, naming the arms, when some do not.
 
@@ -48,7 +48,7 @@ fn accepted(ab: A | B | None, named: AB?) [] -> None {
 
 fn refused(ab: A | B | None, ac: A | C | None) [] -> None {
     // One arm lacks an overload: one diagnostic, naming it.
-    //~ error[op-safe-nav-arms:unresolved]
+    //~ error[call-union-arms:unresolved]
     let _a = ac?.f()
     // One kept struct lacks the field: the field's refusal, naming it.
     //~ error[struct-field-resolve:no-field]
