@@ -269,9 +269,13 @@ export intrinsic fn cmp(a: Bool, b: Bool) [] -> Int => a, b
 // Compares two floats by IEEE comparison: `-1` when `a < b`, `1` when
 // `a > b`, and `0` otherwise, so a `NaN` ties with everything.
 //
-// That is not a total order, which is why a float cannot be the element of a
-// sorted collection.
-// @compilerrules [op-order, col-sorted]
+// It is what a `SortedSet<Double>` is kept by and what `sort` orders a list
+// of floats by. That is no total order: a `NaN` ties with the first element
+// a sorted set's search meets, so `add` finds it already there and a
+// constructor or `put` replaces that element, and sorting a list that holds
+// one leaves it wherever the merge puts it. All of it happens the same way on
+// every backend.
+// @compilerrules [op-order, col-sorted, col-key-eligible]
 export intrinsic fn cmp(a: Float, b: Float) [] -> Int => a, b
 export intrinsic fn cmp(a: Double, b: Double) [] -> Int => a, b
 
@@ -421,4 +425,136 @@ export fn cmp<A, B, C>(
         return d
     }
     return cmp(a.2, b.2)
+}
+
+// Whether two 4-tuples are equal: every part equal, each by its own
+// type's `eq`.
+export fn eq<A, B, C, D>(
+    a: (A, B, C, D),
+    b: (A, B, C, D),
+    ?eq: (x: A, y: A) -> Bool,
+    ?eq: (x: B, y: B) -> Bool,
+    ?eq: (x: C, y: C) -> Bool,
+    ?eq: (x: D, y: D) -> Bool
+) [] -> Bool => a, b {
+    return eq(a.0, b.0) && eq(a.1, b.1) && eq(a.2, b.2) && eq(a.3, b.3)
+}
+
+// Orders two 4-tuples lexicographically, part by part, each by its own
+// type's `cmp`.
+export fn cmp<A, B, C, D>(
+    a: (A, B, C, D),
+    b: (A, B, C, D),
+    ?cmp: (x: A, y: A) -> Int,
+    ?cmp: (x: B, y: B) -> Int,
+    ?cmp: (x: C, y: C) -> Int,
+    ?cmp: (x: D, y: D) -> Int
+) [] -> Int => a, b {
+    let c0 = cmp(a.0, b.0)
+    if c0 != 0 {
+        return c0
+    }
+    let c1 = cmp(a.1, b.1)
+    if c1 != 0 {
+        return c1
+    }
+    let c2 = cmp(a.2, b.2)
+    if c2 != 0 {
+        return c2
+    }
+    return cmp(a.3, b.3)
+}
+
+// Whether two 5-tuples are equal: every part equal, each by its own
+// type's `eq`.
+export fn eq<A, B, C, D, E>(
+    a: (A, B, C, D, E),
+    b: (A, B, C, D, E),
+    ?eq: (x: A, y: A) -> Bool,
+    ?eq: (x: B, y: B) -> Bool,
+    ?eq: (x: C, y: C) -> Bool,
+    ?eq: (x: D, y: D) -> Bool,
+    ?eq: (x: E, y: E) -> Bool
+) [] -> Bool => a, b {
+    return eq(a.0, b.0) && eq(a.1, b.1) && eq(a.2, b.2) && eq(a.3, b.3) && eq(a.4, b.4)
+}
+
+// Orders two 5-tuples lexicographically, part by part, each by its own
+// type's `cmp`.
+export fn cmp<A, B, C, D, E>(
+    a: (A, B, C, D, E),
+    b: (A, B, C, D, E),
+    ?cmp: (x: A, y: A) -> Int,
+    ?cmp: (x: B, y: B) -> Int,
+    ?cmp: (x: C, y: C) -> Int,
+    ?cmp: (x: D, y: D) -> Int,
+    ?cmp: (x: E, y: E) -> Int
+) [] -> Int => a, b {
+    let c0 = cmp(a.0, b.0)
+    if c0 != 0 {
+        return c0
+    }
+    let c1 = cmp(a.1, b.1)
+    if c1 != 0 {
+        return c1
+    }
+    let c2 = cmp(a.2, b.2)
+    if c2 != 0 {
+        return c2
+    }
+    let c3 = cmp(a.3, b.3)
+    if c3 != 0 {
+        return c3
+    }
+    return cmp(a.4, b.4)
+}
+
+// Whether two 6-tuples are equal: every part equal, each by its own
+// type's `eq`.
+export fn eq<A, B, C, D, E, F>(
+    a: (A, B, C, D, E, F),
+    b: (A, B, C, D, E, F),
+    ?eq: (x: A, y: A) -> Bool,
+    ?eq: (x: B, y: B) -> Bool,
+    ?eq: (x: C, y: C) -> Bool,
+    ?eq: (x: D, y: D) -> Bool,
+    ?eq: (x: E, y: E) -> Bool,
+    ?eq: (x: F, y: F) -> Bool
+) [] -> Bool => a, b {
+    return eq(a.0, b.0) && eq(a.1, b.1) && eq(a.2, b.2) && eq(a.3, b.3) && eq(a.4, b.4) && eq(a.5, b.5)
+}
+
+// Orders two 6-tuples lexicographically, part by part, each by its own
+// type's `cmp`.
+export fn cmp<A, B, C, D, E, F>(
+    a: (A, B, C, D, E, F),
+    b: (A, B, C, D, E, F),
+    ?cmp: (x: A, y: A) -> Int,
+    ?cmp: (x: B, y: B) -> Int,
+    ?cmp: (x: C, y: C) -> Int,
+    ?cmp: (x: D, y: D) -> Int,
+    ?cmp: (x: E, y: E) -> Int,
+    ?cmp: (x: F, y: F) -> Int
+) [] -> Int => a, b {
+    let c0 = cmp(a.0, b.0)
+    if c0 != 0 {
+        return c0
+    }
+    let c1 = cmp(a.1, b.1)
+    if c1 != 0 {
+        return c1
+    }
+    let c2 = cmp(a.2, b.2)
+    if c2 != 0 {
+        return c2
+    }
+    let c3 = cmp(a.3, b.3)
+    if c3 != 0 {
+        return c3
+    }
+    let c4 = cmp(a.4, b.4)
+    if c4 != 0 {
+        return c4
+    }
+    return cmp(a.5, b.5)
 }

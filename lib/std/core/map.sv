@@ -26,11 +26,13 @@
 // the `key: value` sugar builds the pair. A key repeated among the entries
 // keeps the position of its first appearance and the value of its last.
 //
-// **Keys must be hashable.** `Int`, `Long`, `Str`, `Char` and `Bool` are;
-// `Double` and `Float` are not, since floating-point equality would not mean
-// the same on both backends. A struct becomes a key type by having a `hash`
-// and an `eq`: write `: Hashed<self> by auto` on it, or write the two
-// functions yourself (see the Comparison and Hashing topic). A map may also
+// **Keys need a `hash` and an `eq`.** A type is a key type exactly when the
+// two exist for it where the map's type is written. `Int`, `Long`, `Str`,
+// `Char` and `Bool` have them, and so do a `List`, a tuple of up to six parts,
+// a `Set` and a `Map` whose parts do; `Double` and `Float` have no `hash`. A
+// struct or a named union becomes a key type by having the two: write
+// `: Hashed<self> by auto` on it, or write the two functions yourself (see
+// the Comparison and Hashing topic). A map may also
 // be keyed by functions you name, `Mut Map(hash = my_hash, eq = my_eq)`;
 // they become part of its type, so two maps keyed differently do not mix.
 //
@@ -411,6 +413,25 @@ export fn eq<K, V>(a: Map<K, V>(?hash, ?eq), b: Map<K, V>(?hash, ?eq), ?eq: (x: 
         }
     }
     return true
+}
+
+// The hash of a map, from its entries' hashes in any order: it agrees with a
+// map's `==`, which ignores order, so a map can be a key.
+//
+// A key hashes by the map's own `hash`, a value by its type's, found at the
+// call site; the sum wraps on overflow.
+//
+// ```
+// let same = hash(Map("a": 1, "b": 2)) == hash(Map("b": 2, "a": 1))   // true
+// ```
+// @param hash  found at the call site: the hash of one value
+// @compilerrules [col-key-eligible, implicit-same-name, op-wrap]
+export fn hash<K, V>(value: Map<K, V>(?hash, ?eq), ?hash: (x: V) -> Long) [] -> Long => value {
+    let h = 0L
+    for entry in entries(value) {
+        h = h + mix_hash(hash(entry.key), hash(entry.value))
+    }
+    return h
 }
 
 // The keys, in insertion order, as a new list.

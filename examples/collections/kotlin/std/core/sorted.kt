@@ -89,7 +89,7 @@ fun<K, V> toStr__SortedMap_(map: salvo.platform.std.core.sorted.SortedMap<K, V>,
                     __pick1__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.sorted:315:43")
+                    throw AssertionError("salvo: unreachable at std.core.sorted:318:43")
                 }
             }
         }))
@@ -129,7 +129,7 @@ fun<K, V> eq__SortedMap_SortedMap_(a: salvo.platform.std.core.sorted.SortedMap<K
                     __pick2__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.sorted:352:29")
+                    throw AssertionError("salvo: unreachable at std.core.sorted:355:29")
                 }
             }
         }, theirs__2_))) {
@@ -152,7 +152,7 @@ fun<T> min(set: salvo.platform.std.core.sorted.SortedSet<T>): T {
                 __pick3__1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.sorted:403:28")
+                throw AssertionError("salvo: unreachable at std.core.sorted:406:28")
             }
         }
     }
@@ -167,7 +167,7 @@ fun<T> max(set: salvo.platform.std.core.sorted.SortedSet<T>): T {
                 __pick4__1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.sorted:408:28")
+                throw AssertionError("salvo: unreachable at std.core.sorted:411:28")
             }
         }
     }
@@ -182,7 +182,7 @@ fun<K, V> firstKey(map: salvo.platform.std.core.sorted.SortedMap<K, V>): K {
                 __pick5__1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.sorted:413:34")
+                throw AssertionError("salvo: unreachable at std.core.sorted:416:34")
             }
         }
     }
@@ -197,7 +197,7 @@ fun<K, V> lastKey(map: salvo.platform.std.core.sorted.SortedMap<K, V>): K {
                 __pick6__1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.sorted:418:33")
+                throw AssertionError("salvo: unreachable at std.core.sorted:421:33")
             }
         }
     }

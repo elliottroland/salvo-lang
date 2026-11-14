@@ -153,6 +153,96 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-14 — A type is a key when its container's slots resolve at it ([col-key-eligible] [type-slot-resolve])
+
+**Decided by the user** (2026-11-14): the functions that exist define what
+can be done with a type, and generics are opaque, so a type is a key
+exactly when its container's slots (`?hash`/`?eq`, or `?cmp` for the sorted
+ones) resolve at it. No special case for key types; sorted containers of
+`Double`/`Float` become legal, since std declares `cmp(Double)` and
+`cmp(Float)`; the plain "no `hash` for `Double`" is the message.
+
+**What it took**: the checker's key rule is gone — `keyed_container` (the
+four container names), `key_ineligible`/`hash_ineligible`/`order_ineligible`
+(the hard-coded `Int`/`Long`/`Str`/`Char`/`Bool` list, the float, fn-value,
+union and `Bytes` refusals, the recursion into containers),
+`check_key_eligibility(_ty)`, the `Sorted List` element check and its
+messages (`col-key-eligible:key`, `col-sorted:key`,
+`col-sorted-list:element`). In their place `check_type_slots`: any written
+type that declares fn slots (an `intrinsic`/`platform type` or a struct
+[struct-slot]) resolves each unwritten slot by name at its type arguments
+where it is written, through the call path's own steps (an implicit of the
+enclosing fn, then `resolve_implicit_value` with no effect members), and
+reports `type-slot-resolve:none`/`:no-fit` (or the ordinary ambiguity and
+incomplete-chain errors) at the first type argument, once per type. A slot whose type
+mentions a type parameter or an un-inferred type is not resolved, and
+neither is a `let` annotation (a pattern its initializer fills). The
+inferred half needed nothing: constructors already ask for `?Hashed<T>` /
+`?Ordered<T>`, so `Set(1.5)` is the ordinary `implicit-resolve:no-fit`.
+`adopt_carried_identity` and `record_carried_identities` read "a type with
+slots" instead of the four names. std gained `hash` for `Set` and `Map`
+(order-independent sums, agreeing with their `==`; `Set`'s `eq` was
+there) and `eq`/`cmp`/`hash` for tuples of four to six parts.
+
+**What fell out**:
+- **The slotless parameter** (flagged 2026-10-20) is settled by the rule:
+  `fn f(s: Set<P>)` needs `P`'s `hash` and `eq` in reach where it is
+  written, since the body's operations resolve them by name there anyway.
+- **A qualifier's slots stay patterns**, so `Sorted List<T>` asks nothing
+  of `T` where it is written (`Sorted List<Double>` and a `Sorted List` of
+  a struct with no `cmp` are accepted; the claim names whatever ordering
+  minted it). Agent's reading of "no special case", recorded in the spec.
+- **A written identity makes anything a key**: `Mut Set<Double>(hash = dh,
+  eq = de)` is accepted (it was refused by the intrinsic bar).
+- **A binder-taking fn as a value lost its binders**: `hash<T>(value:
+  Set<T>(?hash, ?eq))` filling a `?hash: (Set<Int>) -> Long` was emitted
+  without the element's `hash`/`eq` on both backends (a target-compiler
+  error, never wrong output). `value_fit` now fills the binders where the
+  value is used, as written implicits are. Nothing could reach it before,
+  since no keyed container was a key.
+- **One mistake, one diagnostic** generalised: `reported_slot_misses`
+  (was `reported_ineligible_keys`) remembers every miss per declaration by
+  name and parameter types, so `Mut Map<Bytes, Int>()` then `put(m, b, 1)`
+  reports once where it would now have reported at each call.
+- **A float ordering is no total order, so the host algorithms had to
+  agree** (found in review): Rust's sorted pair searched with
+  `binary_search_by` and Kotlin's with its own bisection, which meet
+  different ties, and `sort_by` used each host's sort (Rust's may panic on
+  an inconsistent ordering). Both host files now write out the same
+  bisection, merge sort and lower bound, so a `NaN` lands the same way
+  everywhere (`add` finds it there; a constructor replaces the first
+  element its search meets).
+- **One report per written type** (found in review): the first slot that
+  does not resolve stops the type's check, so `Set<Point>` with neither
+  `hash` nor `eq` is one diagnostic, as the constructor's group is. A
+  call's group, and a call's binders at one key (`add(s, x)`'s `?hash`,
+  `?eq`), now also stop at a member whose miss was silenced as reported
+  already (`silenced_miss`, `failed_binder_keys`): before, `-> Set<Bare>`
+  over `return Set()` reported the `hash` at the type and then the `eq` at
+  the call.
+- **The host boundary**: `keyed_canonically` already refused a non-intrinsic
+  identity; a float `cmp` is refused too, since a host-built sorted set of
+  floats would be kept by the JVM's total `compareTo` (Rust's `f64` has no
+  `Ord`), not Salvo's IEEE one.
+- **Derived output**: the four tuple sizes put `Tuple4`–`Tuple6` classes in
+  every Kotlin tree (`lib/platform/salvo/tuples/`, each example's
+  `kotlin/tuples/`), and std's emitted modules grew the new functions.
+
+- **Tests**: check data `collections/keys.sv` rewritten (every key kind,
+  composites, a named union, floats sorted, a user `Ranked<T>(?cmp)`, the
+  inferred half), `collections/sorted.sv`, `collections/constructors.sv`,
+  `carry/keys.sv`, `bytes/bytes.sv`, `flow/loop_fixpoint.sv` on the new
+  ids, `platform/boundary.sv` (a struct key and a float sorted key refused
+  at the host, a `Str` key crossing); run data
+  `collections/keys_defined_by_implicits.sv` (`SortedSet<Double>`,
+  `SortedMap<Float, Str>`, a named-union key in all three containers,
+  `Set<Set<Int>>`, `Map<Map<Str, Int>, Str>`, six- and five-part tuple keys,
+  a `NaN` in a sorted set, a constructor and a sort, both backends). Test
+  count unchanged (data files).
+- **Checked**: `cargo build` warning-free; warm `cargo nextest run
+  --no-fail-fast` 776 green in 2m38 wall (the run after the host-file
+  change took 3m54, every program recompiling).
+
 ### 2026-11-14 — Operators take optional operands when a function does ([op-optional-operand], was `op-no-none`)
 
 **Decided by the user** (2026-11-14, from the demo's `"false" ==
@@ -45415,6 +45505,18 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A fn's binders are implicits its value type does not show** (2026-11-14,
+  [type-slot-resolve] [cmp-binder]): `fn_value_ty` lists written and group
+  implicits, while binders captured from a parameter's type
+  (`Set<T>(?hash, ?eq)`) live only in `implicit_params`. Anything that asks
+  "does this fn value need implicits filled" must look there too
+  (`value_fit`'s `binders`), or the emitted value calls the fn short.
+
+- **`Int | Str` may be a named union** (2026-11-14): named unions are the
+  type their arms spell, so a check data file declaring `type Shape = Int |
+  Str : Hashed<self> by auto` makes every `Int | Str` in it hashable. Pick
+  arms no named union of the program uses when testing anonymous unions.
 
 - **A declaration's field type is not a value's** (2026-11-14,
   [var-let-destructure]): a struct field's written type names the struct's

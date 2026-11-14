@@ -152,7 +152,7 @@ pub fn to_str__SortedMap_<K: Clone, V: Clone>(map: &crate::std_core_sorted::Sort
                 let mut __pick1__1_ = __pick1_.unwrap();
                 __pick1__1_
             } else {
-                panic!("salvo: unreachable at std.core.sorted:315:43")
+                panic!("salvo: unreachable at std.core.sorted:318:43")
             }
         }));
         i = i32::wrapping_add(i, 1i32);
@@ -189,7 +189,7 @@ pub fn eq__SortedMap_SortedMap_<K: Clone, V: Clone>(a: &crate::std_core_sorted::
                 let mut __pick2__1_ = __pick2_.unwrap();
                 __pick2__1_
             } else {
-                panic!("salvo: unreachable at std.core.sorted:352:29")
+                panic!("salvo: unreachable at std.core.sorted:355:29")
             }
         }, theirs__2_)) {
             return false;
@@ -209,7 +209,7 @@ pub fn min<T: Clone>(set: &crate::std_core_sorted::SortedSet<T>) -> T {
             let mut __pick3__1_ = __pick3_.unwrap();
             __pick3__1_
         } else {
-            panic!("salvo: unreachable at std.core.sorted:403:28")
+            panic!("salvo: unreachable at std.core.sorted:406:28")
         }
     };
 }
@@ -221,7 +221,7 @@ pub fn max<T: Clone>(set: &crate::std_core_sorted::SortedSet<T>) -> T {
             let mut __pick4__1_ = __pick4_.unwrap();
             __pick4__1_
         } else {
-            panic!("salvo: unreachable at std.core.sorted:408:28")
+            panic!("salvo: unreachable at std.core.sorted:411:28")
         }
     };
 }
@@ -233,7 +233,7 @@ pub fn first_key<K: Clone, V: Clone>(map: &crate::std_core_sorted::SortedMap<K, 
             let mut __pick5__1_ = __pick5_.unwrap();
             __pick5__1_
         } else {
-            panic!("salvo: unreachable at std.core.sorted:413:34")
+            panic!("salvo: unreachable at std.core.sorted:416:34")
         }
     };
 }
@@ -245,7 +245,7 @@ pub fn last_key<K: Clone, V: Clone>(map: &crate::std_core_sorted::SortedMap<K, V
             let mut __pick6__1_ = __pick6_.unwrap();
             __pick6__1_
         } else {
-            panic!("salvo: unreachable at std.core.sorted:418:33")
+            panic!("salvo: unreachable at std.core.sorted:421:33")
         }
     };
 }

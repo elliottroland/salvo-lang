@@ -11,7 +11,11 @@ typealias MutSortedSet<T> = SalvoSortedSet<T>
 typealias SortedMap<K, V> = SalvoSortedMap<K, V>
 typealias MutSortedMap<K, V> = SalvoSortedMap<K, V>
 
-/** Where [x] is in [items], or `-(insertion point) - 1`, as `binarySearch` answers. */
+/**
+ * Where [x] is in [items], or `-(insertion point) - 1`, as `binarySearch` answers.
+ * The Rust `bisect` probes the same elements in the same order, so an ordering
+ * that is no total order (a `NaN` ties with everything) agrees [backend-parity].
+ */
 @PublishedApi internal inline fun <T> bisect(items: List<T>, x: T, cmp: (T, T) -> Int): Int {
     var lo = 0
     var hi = items.size - 1

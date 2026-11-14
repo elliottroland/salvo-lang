@@ -18,11 +18,13 @@
 // }
 // ```
 //
-// **Elements must be hashable.** `Int`, `Long`, `Str`, `Char` and `Bool` are;
-// `Double` and `Float` are not, since floating-point equality would not mean
-// the same on both backends. A struct becomes an element type by having a
-// `hash` and an `eq`: write `: Hashed<self> by auto` on it, or write the two
-// functions yourself (see the Comparison and Hashing topic). A set may also
+// **Elements need a `hash` and an `eq`.** A type is an element type exactly
+// when the two exist for it where the set's type is written. `Int`, `Long`,
+// `Str`, `Char` and `Bool` have them, and so do a `List`, a tuple of up to six
+// parts, a `Set` and a `Map` whose parts do; `Double` and `Float` have no
+// `hash`. A struct or a named union becomes an element type by having the
+// two: write `: Hashed<self> by auto` on it, or write the two functions
+// yourself (see the Comparison and Hashing topic). A set may also
 // be kept by functions you name, `Mut Set(hash = my_hash, eq = my_eq)`; they
 // become part of its type, so two sets kept differently do not mix.
 //
@@ -188,6 +190,24 @@ export fn eq<T>(a: Set<T>(?hash, ?eq), b: Set<T>(?hash, ?eq)) [] -> Bool => a, b
         }
     }
     return true
+}
+
+// The hash of a set, from its elements' hashes in any order: it agrees with
+// a set's `==`, which ignores order, so a `Set<Set<Int>>` or a
+// `Map<Set<Str>, V>` is keyed by its contents.
+//
+// The elements hash by the set's own `hash`, and the sum wraps on overflow.
+//
+// ```
+// let same = hash(Set(1, 2)) == hash(Set(2, 1))   // true
+// ```
+// @compilerrules [col-key-eligible, op-wrap]
+export fn hash<T>(value: Set<T>(?hash, ?eq)) [] -> Long => value {
+    let h = 0L
+    for x in value {
+        h = h + hash(x)
+    }
+    return h
 }
 
 // The claim that a list holds no duplicates.

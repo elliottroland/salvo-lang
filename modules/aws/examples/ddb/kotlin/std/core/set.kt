@@ -44,6 +44,14 @@ fun<T> eq(a: salvo.platform.std.core.set.Set<T>, b: salvo.platform.std.core.set.
     return true
 }
 
+fun<T> hash(value: salvo.platform.std.core.set.Set<T>, hash: (T) -> Long, eq: (T, T) -> Boolean): Long {
+    var h: Long = 0L
+    for (x in salvo.platform.std.core.set.each(value)) {
+        h = (h + hash(x))
+    }
+    return h
+}
+
 fun<T> toListPlatform_(set: salvo.platform.std.core.set.Set<T>): List<T> = salvo.platform.std.core.set.toList(set)
 
 fun<T> iter(set: salvo.platform.std.core.set.Set<T>): SetIter<T> {

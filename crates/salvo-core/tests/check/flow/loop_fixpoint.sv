@@ -200,7 +200,7 @@ fn a_once_reported_error_in_a_walked_body(x: Int | Str, n: Int) [] -> None => x,
     }
     let k = 0
     while k < n {
-        //~ error[col-key-eligible:key]
+        //~ error[implicit-resolve:no-fit]
         let s = Set(1.5)
         let _ = size(s)
         b = step(k)

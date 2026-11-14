@@ -8,8 +8,8 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 
 | # | piece | status | commit |
 |---|---|---|---|
-| W1 | Operators are calls: drop `op-no-none` everywhere | done | (this commit) |
-| W2 | Keys are defined by implicits (no hard-coded key rule) | not started | |
+| W1 | Operators are calls: drop `op-no-none` everywhere | done | `877a65dc` |
+| W2 | Keys are defined by implicits (no hard-coded key rule) | done | (this commit) |
 | W3 | std `eq<T>`/`hash<T>` over optionals, plus the inference fix | not started | |
 | W4 | Per-arm dispatch for plain calls; `?.` reuses it | not started | |
 | W5 | Maps iterate entries; `m.keys()` | not started | |
@@ -17,10 +17,10 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 | W7 | `ref`/`proj` place aliases (expression and pattern) | not started | |
 | W8 | Kotlin derived-name collisions are a checker error | not started | |
 | W9 | Editor: Enter/Shift+Enter in comment blocks | not started | |
-| W10 | ROADMAP entries for parked ideas (folded into W1's commit) | done | (this commit) |
+| W10 | ROADMAP entries for parked ideas (folded into W1's commit) | done | `877a65dc` |
 | F | Fresh nextest, retire WIP.md | not started | |
 
-**Current step:** W1 (+W10) done; next W2. The session started at HEAD `f3efb554`.
+**Current step:** W2 done; next W3. The session started at HEAD `f3efb554`.
 
 **Resume steps** (after a context clear, or when a sub-agent dies mid-task):
 1. `git log --oneline -15` and `git status --short`. `demo/demo.sv` is the
@@ -267,3 +267,18 @@ it.** No special case for map key types.
   demo's `"false" == str.substr(…)` needs W3's std `eq`; the run data uses a
   user `Word` with its own `eq`/`cmp`/`plus` over `Str?`. No emitter change
   was needed (`Checked::primitives` already picks the call).
+- Note for W3: `[op-unique-shape]` (`outside-home`) refuses a user `eq(Str, Str?)` or `eq<T>(T?, T?)` outside the type's file, so the demo's `"false" == substr(…)` needs W3's std `eq`.
+- 2026-11-14: W2 done. The key rule is [type-slot-resolve]: a written type
+  with fn slots resolves its unwritten ones by name where it is written
+  (types and structs; not qualifiers, not `let` annotations, not slots over
+  a type parameter). The slotless parameter `Set<P>` is settled: it needs
+  `P`'s pair in reach. Every implicit miss is now remembered per
+  declaration (`reported_slot_misses`), so a container missing `hash`
+  reports once, not at every operation. Fixed on the way: a fn with
+  binders used as a value (`hash@Set` filling `?hash`) lost its binders.
+  Found, recorded as ROADMAP §0bs DECISION: a parameter `Set<Int>` accepts
+  a set with another identity and the body resolves std's (silently wrong,
+  pre-existing). Agent's call §0bs: `Sorted List<T>` asks nothing of `T`.
+  **For W3**: optional keys need std `eq`/`hash` over `T?` and nothing
+  else, since keys are whatever has the pair; the dedup key is the slot
+  name plus parameter types, so `hash (Int?)` misses are deduped like any.

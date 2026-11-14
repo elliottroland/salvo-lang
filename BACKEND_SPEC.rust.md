@@ -2268,8 +2268,10 @@ effects" keeps the history).
   `lib/platform/std/core/{set,map}.rs`, an insertion-ordered slot vector of
   `(digest, entry)` with tombstones and a `HashMap<i64, Vec<usize>>` from a
   Salvo digest to its slots, compacted when the tombstones outgrow the live
-  entries; the sorted pair a sorted `Vec` searched with `binary_search_by`
-  (`sorted.rs`). They render as ordinary platform types (`crate::std_core_set::Set`
+  entries; the sorted pair a sorted `Vec` searched by a bisection written out
+  to probe as the Kotlin one does (`sorted.rs`; until 2026-11-14
+  `binary_search_by`, which meets a different tie under an ordering that is
+  no total order, such as the floats' `cmp`). They render as ordinary platform types (`crate::std_core_set::Set`
   re-exported from the host file) and need no runtime module.
   * **Every operation takes the identity as trailing lent fn parameters**
     (`hash: &mut dyn FnMut(&T) -> i64, eq: &mut dyn FnMut(&T, &T) -> bool`,

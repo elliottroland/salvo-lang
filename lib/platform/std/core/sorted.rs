@@ -11,8 +11,25 @@ use std::fmt;
 type CmpFn<'a, T> = &'a mut dyn FnMut(&T, &T) -> i32;
 
 /// Where `x` is in `items`: `Ok(i)`, or `Err(insertion point)`.
+///
+/// [col-sorted] [backend-parity] Probes exactly as the Kotlin `bisect` does,
+/// so an ordering that is no total order (the floats' `cmp`, where a `NaN`
+/// ties with everything) meets the same element on both backends;
+/// `binary_search_by` may answer any of several ties.
 fn bisect<T>(items: &[T], x: &T, cmp: CmpFn<T>) -> Result<usize, usize> {
-    items.binary_search_by(|e| cmp(e, x).cmp(&0))
+    let (mut lo, mut hi) = (0usize, items.len());
+    while lo < hi {
+        let mid = (lo + hi - 1) / 2;
+        let c = cmp(&items[mid], x);
+        if c < 0 {
+            lo = mid + 1;
+        } else if c > 0 {
+            hi = mid;
+        } else {
+            return Ok(mid);
+        }
+    }
+    Err(lo)
 }
 
 #[derive(Clone, PartialEq, Eq)]

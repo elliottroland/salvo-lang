@@ -40,6 +40,78 @@ pub fn cmp__TupleABC_TupleABC_<A: Clone, B: Clone, C: Clone>(a: &(A, B, C), b: &
     return cmp__2(&a.2, &b.2);
 }
 
+pub fn eq__TupleABCD_TupleABCD_<A: Clone, B: Clone, C: Clone, D: Clone>(a: &(A, B, C, D), b: &(A, B, C, D), eq: &mut dyn FnMut(&A, &A) -> bool, eq__1: &mut dyn FnMut(&B, &B) -> bool, eq__2: &mut dyn FnMut(&C, &C) -> bool, eq__3: &mut dyn FnMut(&D, &D) -> bool) -> bool {
+    return (((eq(&a.0, &b.0) && eq__1(&a.1, &b.1)) && eq__2(&a.2, &b.2)) && eq__3(&a.3, &b.3));
+}
+
+pub fn cmp__TupleABCD_TupleABCD_<A: Clone, B: Clone, C: Clone, D: Clone>(a: &(A, B, C, D), b: &(A, B, C, D), cmp: &mut dyn FnMut(&A, &A) -> i32, cmp__1: &mut dyn FnMut(&B, &B) -> i32, cmp__2: &mut dyn FnMut(&C, &C) -> i32, cmp__3: &mut dyn FnMut(&D, &D) -> i32) -> i32 {
+    let mut c0: i32 = cmp(&a.0, &b.0);
+    if (c0 != 0i32) {
+        return c0;
+    };
+    let mut c1: i32 = cmp__1(&a.1, &b.1);
+    if (c1 != 0i32) {
+        return c1;
+    };
+    let mut c2: i32 = cmp__2(&a.2, &b.2);
+    if (c2 != 0i32) {
+        return c2;
+    };
+    return cmp__3(&a.3, &b.3);
+}
+
+pub fn eq__TupleABCDE_TupleABCDE_<A: Clone, B: Clone, C: Clone, D: Clone, E: Clone>(a: &(A, B, C, D, E), b: &(A, B, C, D, E), eq: &mut dyn FnMut(&A, &A) -> bool, eq__1: &mut dyn FnMut(&B, &B) -> bool, eq__2: &mut dyn FnMut(&C, &C) -> bool, eq__3: &mut dyn FnMut(&D, &D) -> bool, eq__4: &mut dyn FnMut(&E, &E) -> bool) -> bool {
+    return ((((eq(&a.0, &b.0) && eq__1(&a.1, &b.1)) && eq__2(&a.2, &b.2)) && eq__3(&a.3, &b.3)) && eq__4(&a.4, &b.4));
+}
+
+pub fn cmp__TupleABCDE_TupleABCDE_<A: Clone, B: Clone, C: Clone, D: Clone, E: Clone>(a: &(A, B, C, D, E), b: &(A, B, C, D, E), cmp: &mut dyn FnMut(&A, &A) -> i32, cmp__1: &mut dyn FnMut(&B, &B) -> i32, cmp__2: &mut dyn FnMut(&C, &C) -> i32, cmp__3: &mut dyn FnMut(&D, &D) -> i32, cmp__4: &mut dyn FnMut(&E, &E) -> i32) -> i32 {
+    let mut c0: i32 = cmp(&a.0, &b.0);
+    if (c0 != 0i32) {
+        return c0;
+    };
+    let mut c1: i32 = cmp__1(&a.1, &b.1);
+    if (c1 != 0i32) {
+        return c1;
+    };
+    let mut c2: i32 = cmp__2(&a.2, &b.2);
+    if (c2 != 0i32) {
+        return c2;
+    };
+    let mut c3: i32 = cmp__3(&a.3, &b.3);
+    if (c3 != 0i32) {
+        return c3;
+    };
+    return cmp__4(&a.4, &b.4);
+}
+
+pub fn eq__TupleABCDEF_TupleABCDEF_<A: Clone, B: Clone, C: Clone, D: Clone, E: Clone, F: Clone>(a: &(A, B, C, D, E, F), b: &(A, B, C, D, E, F), eq: &mut dyn FnMut(&A, &A) -> bool, eq__1: &mut dyn FnMut(&B, &B) -> bool, eq__2: &mut dyn FnMut(&C, &C) -> bool, eq__3: &mut dyn FnMut(&D, &D) -> bool, eq__4: &mut dyn FnMut(&E, &E) -> bool, eq__5: &mut dyn FnMut(&F, &F) -> bool) -> bool {
+    return (((((eq(&a.0, &b.0) && eq__1(&a.1, &b.1)) && eq__2(&a.2, &b.2)) && eq__3(&a.3, &b.3)) && eq__4(&a.4, &b.4)) && eq__5(&a.5, &b.5));
+}
+
+pub fn cmp__TupleABCDEF_TupleABCDEF_<A: Clone, B: Clone, C: Clone, D: Clone, E: Clone, F: Clone>(a: &(A, B, C, D, E, F), b: &(A, B, C, D, E, F), cmp: &mut dyn FnMut(&A, &A) -> i32, cmp__1: &mut dyn FnMut(&B, &B) -> i32, cmp__2: &mut dyn FnMut(&C, &C) -> i32, cmp__3: &mut dyn FnMut(&D, &D) -> i32, cmp__4: &mut dyn FnMut(&E, &E) -> i32, cmp__5: &mut dyn FnMut(&F, &F) -> i32) -> i32 {
+    let mut c0: i32 = cmp(&a.0, &b.0);
+    if (c0 != 0i32) {
+        return c0;
+    };
+    let mut c1: i32 = cmp__1(&a.1, &b.1);
+    if (c1 != 0i32) {
+        return c1;
+    };
+    let mut c2: i32 = cmp__2(&a.2, &b.2);
+    if (c2 != 0i32) {
+        return c2;
+    };
+    let mut c3: i32 = cmp__3(&a.3, &b.3);
+    if (c3 != 0i32) {
+        return c3;
+    };
+    let mut c4: i32 = cmp__4(&a.4, &b.4);
+    if (c4 != 0i32) {
+        return c4;
+    };
+    return cmp__5(&a.5, &b.5);
+}
+
 // ===== std/core/checked.rs =====
 
 #[derive(Clone, Debug, PartialEq)]
@@ -89,6 +161,36 @@ pub fn hash__TupleAB_<A: Clone, B: Clone>(value: &(A, B), hash: &mut dyn FnMut(&
 
 pub fn hash__TupleABC_<A: Clone, B: Clone, C: Clone>(value: &(A, B, C), hash: &mut dyn FnMut(&A) -> i64, hash__1: &mut dyn FnMut(&B) -> i64, hash__2: &mut dyn FnMut(&C) -> i64) -> i64 {
     return crate::std_core_compare::mix_hash(crate::std_core_compare::mix_hash(crate::std_core_compare::mix_hash(7i64, hash(&value.0)), hash__1(&value.1)), hash__2(&value.2));
+}
+
+pub fn hash__TupleABCD_<A: Clone, B: Clone, C: Clone, D: Clone>(value: &(A, B, C, D), hash: &mut dyn FnMut(&A) -> i64, hash__1: &mut dyn FnMut(&B) -> i64, hash__2: &mut dyn FnMut(&C) -> i64, hash__3: &mut dyn FnMut(&D) -> i64) -> i64 {
+    let mut h: i64 = 7i64;
+    h = crate::std_core_compare::mix_hash(h, hash(&value.0));
+    h = crate::std_core_compare::mix_hash(h, hash__1(&value.1));
+    h = crate::std_core_compare::mix_hash(h, hash__2(&value.2));
+    h = crate::std_core_compare::mix_hash(h, hash__3(&value.3));
+    return h;
+}
+
+pub fn hash__TupleABCDE_<A: Clone, B: Clone, C: Clone, D: Clone, E: Clone>(value: &(A, B, C, D, E), hash: &mut dyn FnMut(&A) -> i64, hash__1: &mut dyn FnMut(&B) -> i64, hash__2: &mut dyn FnMut(&C) -> i64, hash__3: &mut dyn FnMut(&D) -> i64, hash__4: &mut dyn FnMut(&E) -> i64) -> i64 {
+    let mut h: i64 = 7i64;
+    h = crate::std_core_compare::mix_hash(h, hash(&value.0));
+    h = crate::std_core_compare::mix_hash(h, hash__1(&value.1));
+    h = crate::std_core_compare::mix_hash(h, hash__2(&value.2));
+    h = crate::std_core_compare::mix_hash(h, hash__3(&value.3));
+    h = crate::std_core_compare::mix_hash(h, hash__4(&value.4));
+    return h;
+}
+
+pub fn hash__TupleABCDEF_<A: Clone, B: Clone, C: Clone, D: Clone, E: Clone, F: Clone>(value: &(A, B, C, D, E, F), hash: &mut dyn FnMut(&A) -> i64, hash__1: &mut dyn FnMut(&B) -> i64, hash__2: &mut dyn FnMut(&C) -> i64, hash__3: &mut dyn FnMut(&D) -> i64, hash__4: &mut dyn FnMut(&E) -> i64, hash__5: &mut dyn FnMut(&F) -> i64) -> i64 {
+    let mut h: i64 = 7i64;
+    h = crate::std_core_compare::mix_hash(h, hash(&value.0));
+    h = crate::std_core_compare::mix_hash(h, hash__1(&value.1));
+    h = crate::std_core_compare::mix_hash(h, hash__2(&value.2));
+    h = crate::std_core_compare::mix_hash(h, hash__3(&value.3));
+    h = crate::std_core_compare::mix_hash(h, hash__4(&value.4));
+    h = crate::std_core_compare::mix_hash(h, hash__5(&value.5));
+    return h;
 }
 
 pub fn mix_hash(mut seed: i64, mut value: i64) -> i64 {
@@ -2006,22 +2108,74 @@ pub fn end_empty<T>(list: List<T>) {
 }
 
 // A stable sort, in the language's ordering, of a copy.
+//
+// [backend-parity] A merge sort written out, the same as the Kotlin one, so
+// an ordering that is no total order (a `NaN` ties with everything) sorts the
+// same on both backends; the host's own sort may order such a list its own
+// way, or panic.
 pub fn sort_by<T: Clone>(list: &List<T>, cmp: &mut dyn FnMut(&T, &T) -> i32) -> List<T> {
     let mut out = list.clone();
-    out.sort_by(|a, b| cmp(a, b).cmp(&0));
+    merge_sort(&mut out, cmp);
     out
 }
 
-// A **lower bound**: an equal run is entered from the front, so both backends
-// land on the same index.
+fn merge_sort<T: Clone>(items: &mut [T], cmp: &mut dyn FnMut(&T, &T) -> i32) {
+    let n = items.len();
+    if n < 2 {
+        return;
+    }
+    let mid = n / 2;
+    merge_sort(&mut items[..mid], cmp);
+    merge_sort(&mut items[mid..], cmp);
+    let left: Vec<T> = items[..mid].to_vec();
+    let right: Vec<T> = items[mid..].to_vec();
+    let (mut i, mut j, mut k) = (0, 0, 0);
+    while i < left.len() && j < right.len() {
+        if cmp(&right[j], &left[i]) < 0 {
+            items[k] = right[j].clone();
+            j += 1;
+        } else {
+            items[k] = left[i].clone();
+            i += 1;
+        }
+        k += 1;
+    }
+    while i < left.len() {
+        items[k] = left[i].clone();
+        i += 1;
+        k += 1;
+    }
+    while j < right.len() {
+        items[k] = right[j].clone();
+        j += 1;
+        k += 1;
+    }
+}
+
+// A **lower bound**: an equal run is entered from the front, and the probes
+// are the Kotlin `lowerBound`'s, so both backends land on the same index
+// under any ordering.
+fn lower_bound<T>(list: &List<T>, elem: &T, cmp: &mut dyn FnMut(&T, &T) -> i32) -> usize {
+    let (mut lo, mut hi) = (0usize, list.len());
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if cmp(&list[mid], elem) < 0 {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
 pub fn insert_sorted_by<T>(list: &mut List<T>, elem: T, cmp: &mut dyn FnMut(&T, &T) -> i32) {
-    let at = list.partition_point(|x| cmp(x, &elem) < 0);
+    let at = lower_bound(list, &elem, cmp);
     list.insert(at, elem);
 }
 
 // Lower bound, then a tie in the same ordering [col-membership].
 pub fn search_sorted_by<T>(list: &List<T>, elem: &T, cmp: &mut dyn FnMut(&T, &T) -> i32) -> Option<i32> {
-    let at = list.partition_point(|x| cmp(x, elem) < 0);
+    let at = lower_bound(list, elem, cmp);
     if at < list.len() && cmp(&list[at], elem) == 0 { Some(at as i32) } else { None }
 }
 

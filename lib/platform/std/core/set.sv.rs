@@ -93,6 +93,14 @@ pub fn eq<T: Clone>(a: &crate::std_core_set::Set<T>, b: &crate::std_core_set::Se
     return true;
 }
 
+pub fn hash<T: Clone>(value: &crate::std_core_set::Set<T>, hash: &mut dyn FnMut(&T) -> i64, eq: &mut dyn FnMut(&T, &T) -> bool) -> i64 {
+    let mut h: i64 = 0i64;
+    for mut x in crate::platform_std_core_set::each(value).map(|__x_| __x_.clone()) {
+        h = i64::wrapping_add(h, hash(&x));
+    }
+    return h;
+}
+
 pub fn to_list_platform_<T: Clone>(set: &crate::std_core_set::Set<T>) -> Vec<T> {
     crate::platform_std_core_set::to_list(set)
 }

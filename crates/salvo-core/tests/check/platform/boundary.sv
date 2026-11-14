@@ -21,6 +21,18 @@ struct Box { v: Str }
 //~ error[platform-check:borrowed-return]
 platform fn peek(b: Box) [] -> proj(b) Str => b
 
+// [platform-check] D10 C2: the host builds a keyed container by its own
+// identity, so a container keyed by a Salvo function is refused: a struct's
+// stamped pair, and the floats' IEEE `cmp`, which no host ordering is. A
+// key the host hashes itself crosses.
+struct Pt : Hashed<self> by auto { x: Int }
+
+platform fn plain_keys() [] -> Set<Str>
+//~ error[platform-check:custom-key]
+platform fn struct_keys() [] -> Set<Pt>
+//~ error[platform-check:custom-key]
+platform fn float_keys() [] -> SortedSet<Double>
+
 // FILE: lib.sv
 export qualifier Clean for Str
 

@@ -1,6 +1,6 @@
 // ===== [col-key-eligible] where a key's own identity is required =====
 
-// [col-key-eligible] [cmp-carry] A key needs its **own** `hash`/`eq` only
+// [type-slot-resolve] [cmp-carry] A key needs a `hash`/`eq` of its own only
 // where the identity is resolved by name. Written identities, binders and a
 // `let` pattern the initializer fills all say where the identity comes from,
 // so a struct with none of its own is a key there — the annotation and the
@@ -44,30 +44,26 @@ fn forwarded<T>(s: Set<T>(?hash, ?eq), v: T) [] -> Bool => s, v {
     return contains(s, v, hash = hash)
 }
 
-// Where nothing is written the key's own pair is still required, and the
-// refusal names the clause that stamps one ("`P` cannot be a key",
-// "Hashed<self> by auto").
-//~ error[col-key-eligible:key]
+// [type-slot-resolve] Where nothing is written the slots resolve by name where
+// the type is written, a parameter's too, so `P` needs a `hash` and an `eq`
+// in reach here (one report for the pair).
+//~ error[type-slot-resolve:no-fit]
 fn count_plain(s: Set<P>) [] -> Int => s { return size(s) }
 
-// [col-key-eligible] What no identity fixes is refused however the identity
-// is given, and once: a float key with a hand-written pair, and `Set(1.5)`
-// whose constructor would otherwise also report the `hash` it cannot find
-// ("`Double` cannot be a key").
+// [type-slot-resolve] A key is whatever the identity given for it accepts: a
+// float set keyed by a hand-written pair is a set, and `Set(1.5)`, whose
+// constructor finds no `hash` for `Double` by name, is refused by that
+// resolution.
 fn dh(d: Double) [] -> Long => d { return 1L }
 fn de(a: Double, b: Double) [] -> Bool => a, b { return a == b }
 
 fn float_key_written() [] -> Int {
-    //~ error[col-key-eligible:key]
     let t = Mut Set<Double>(hash = dh, eq = de)
     return size(t)
 }
 
-//--- a float key resolved by name
-// `Set(1.5)`: a program of its own, since an ineligible key type is refused
-// once per program.
 fn float_key_resolved() [] -> Int {
-    //~ error[col-key-eligible:key]
+    //~ error[implicit-resolve:no-fit]
     let s = Set(1.5)
     return size(s)
 }

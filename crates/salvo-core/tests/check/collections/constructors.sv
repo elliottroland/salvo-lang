@@ -81,21 +81,18 @@ fn generated_and_converted() -> Int {
 }
 
 // FILE: ineligible.sv
-// [col-key-eligible] A constructor's key type is checked like any other:
-// with no `hash` for `Double`, `Set(1.5)` and `Map(1.5: 1)` are refused — as
-// a key, once: the key rule is checked before the constructor's implicits,
-// and a key refused as such silences the `hash` it then cannot find
-// (2026-10-20; until then the refusal was the implicit's "no `hash` fits").
-// (A file of their own: a type refused as a key is reported once per file.)
+// [type-slot-resolve] A constructor's key type is checked like any call's:
+// it asks for `?Hashed<T>`, and with no `hash` for `Double`, `Set(1.5)` and
+// `Map(1.5: 1)` are refused by that resolution, once.
 fn set_of_doubles() -> Int {
-    //~ error[col-key-eligible:key]
+    //~ error[implicit-resolve:no-fit]
     let s = Set(1.5)
     return size(s)
 }
 
 // FILE: ineligible_map.sv
 fn map_of_doubles() -> Int {
-    //~ error[col-key-eligible:key]
+    //~ error[implicit-resolve:no-fit]
     let m = Map(1.5: 1)
     return size(m)
 }

@@ -1,0 +1,153 @@
+// [col-key-eligible] [type-slot-resolve] A type is a key exactly when its
+// container's slots resolve at it, so the keys this file builds are made
+// keys by the functions std and the program declare, with no list of key
+// types anywhere. Each runs the same on both backends, which key by the
+// identity every operation is handed.
+
+//--- a_sorted_set_of_doubles
+// `cmp(Double)` exists, so a `SortedSet<Double>` is a set, in IEEE order.
+fn main() [use] -> None {
+    use StdConsole()
+    let s: Mut SortedSet<Double> = Mut SortedSet(2.5, -1.0, 0.5)
+    add(s, 2.5)
+    add(s, 10.0)
+    println("${size(s)}")
+    for d in s {
+        println("${d}")
+    }
+    let m: Mut SortedMap<Float, Str> = Mut SortedMap()
+    put(m, to_float(1.5), "b")
+    put(m, to_float(0.5), "a")
+    for k in m {
+        let v = get(m, k)
+        if v is Str {
+            println(v)
+        }
+    }
+}
+//= stdout
+//= 4
+//= -1.0
+//= 0.5
+//= 2.5
+//= 10.0
+//= a
+//= b
+
+//--- a_named_union_key
+// A named union with the structural pair is a `Set` element, a `Map` key and
+// a sorted key.
+struct Circle : Hashed<self> by auto, Ordered<self> by auto {
+    r: Int
+}
+
+type Shape = Circle | Int : Hashed<self> by auto, Ordered<self> by auto
+
+fn label(s: Shape) [] -> Str => s {
+    return when s {
+        is Circle { "circle ${s.r}" }
+        is Int { "int ${s}" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let seen: Mut Set<Shape> = Mut Set()
+    add(seen, Circle { r: 1 })
+    add(seen, 3)
+    add(seen, Circle { r: 1 })
+    add(seen, 3)
+    println("${size(seen)}")
+    println("${contains(seen, Circle { r: 1 })} ${contains(seen, 4)}")
+    let names: Mut Map<Shape, Str> = Mut Map()
+    put(names, 7, "seven")
+    put(names, Circle { r: 2 }, "two")
+    put(names, 7, "SEVEN")
+    let seven = get(names, 7)
+    if seven is Str {
+        println("${size(names)} ${seven}")
+    }
+    let ranked: Mut SortedSet<Shape> = Mut SortedSet()
+    add(ranked, 5)
+    add(ranked, Circle { r: 9 })
+    add(ranked, Circle { r: 1 })
+    for s in ranked {
+        println(label(s))
+    }
+}
+//= stdout
+//= 2
+//= true false
+//= 2 SEVEN
+//= circle 1
+//= circle 9
+//= int 5
+
+//--- composite_keys
+// Sets, maps and six-part tuples are keys through std's `hash` and `eq` over
+// their parts: a set and a map are keyed by their contents, in any order.
+fn main() [use] -> None {
+    use StdConsole()
+    let groups: Mut Set<Set<Int>> = Mut Set()
+    add(groups, Set(1, 2))
+    add(groups, Set(2, 1))
+    add(groups, Set(3))
+    println("${size(groups)} ${contains(groups, Set(2, 1))}")
+    let tables: Mut Map<Map<Str, Int>, Str> = Mut Map()
+    put(tables, Map("a": 1, "b": 2), "first")
+    put(tables, Map("b": 2, "a": 1), "again")
+    let found = get(tables, Map("a": 1, "b": 2))
+    if found is Str {
+        println("${size(tables)} ${found}")
+    }
+    let rows: Mut Set<(Int, Str, Bool, Char, Long, Int)> = Mut Set()
+    add(rows, (1, "a", true, 'x', 2L, 3))
+    add(rows, (1, "a", true, 'x', 2L, 3))
+    add(rows, (1, "a", true, 'x', 2L, 4))
+    println("${size(rows)}")
+    let ordered: Mut SortedSet<(Int, Int, Int, Int, Int)> = Mut SortedSet((1, 1, 1, 1, 2), (1, 1, 1, 1, 1))
+    add(ordered, (0, 9, 9, 9, 9))
+    for t in ordered {
+        println("${t.0}${t.1}${t.2}${t.3}${t.4}")
+    }
+}
+//= stdout
+//= 2 true
+//= 1 again
+//= 2
+//= 09999
+//= 11111
+//= 11112
+
+//--- a_nan_among_sorted_floats
+// [backend-parity] A `NaN` ties with every float under std's IEEE `cmp`, so
+// it is no total order, and both backends search and sort by algorithms
+// written out alike: `add` finds it already there, a constructor replaces
+// the first element its search meets, and a sort leaves it where the merge
+// does.
+fn main() [use] -> None {
+    use StdConsole()
+    let nan = 0.0 / 0.0
+    let s: Mut SortedSet<Double> = Mut SortedSet(1.0, 3.0, 5.0, 7.0)
+    add(s, nan)
+    add(s, 2.0)
+    println("${size(s)} ${contains(s, 7.0)} ${contains(s, 3.0)}")
+    for d in s {
+        println("${d}")
+    }
+    let sorted = sort(List(4.0, nan, 1.0, 3.0, 2.0))
+    println("${sorted}")
+    println("${binary_search(sorted, 3.0) ?: -1}")
+    let built = SortedSet(1.0, 3.0, 5.0, nan)
+    println("${size(built)} ${built}")
+}
+//= stdout
+//= 5 true true
+//= 1.0
+//= 2.0
+//= 3.0
+//= 5.0
+//= 7.0
+//= [1.0, 2.0, 3.0, 4.0, NaN]
+//= 2
+//= 3 {1.0, NaN, 5.0}

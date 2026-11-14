@@ -74,9 +74,10 @@ Conventions:
   * `==` is **structural** on both backends, and `copy` is a real copy — the
     Kotlin buffer is one mutable object for both shapes [kt-bytes], so
     identity would alias it.
-  * A buffer is **not hashable**: `Set<Bytes>`/`Map<Bytes, V>` are refused
-    [col-hashed-ordered], because a key that can be mutated under its map is
-    a bug no diagnostic would catch later.
+  * A buffer is **not hashable**: std declares no `hash(Bytes)`, so
+    `Set<Bytes>`/`Map<Bytes, V>` are refused [col-key-eligible], because a key
+    that can be mutated under its map is a bug no diagnostic would catch
+    later.
   * `for b in data` iterates the bytes natively on both backends
     [iter-for-native] [platform-iterable]; `BytesIter` is the iterator the combinators drive
     [iter-protocol].
@@ -290,8 +291,9 @@ Conventions:
     rendered element-wise, since the runtime's `Display` can only call
     `Display` on its elements) and a struct field rendered field-wise
     [interp-struct].
-  * Floats are not `Set` elements or `Map` keys [col-key-eligible], so only
-    the *value* half of a map needs the rule.
+  * Floats are not `Set` elements or `Map` keys (std declares no `hash` for
+    them [col-key-eligible]), so only the *value* half of a map and a sorted
+    set's elements need the rule.
   * **Every part is the call `to_str(part)`** (user decision 2026-10-28,
     the pipeline record §II.10 P4 option (a); built in B3.2), resolved *at the
     interpolation site* as that call written in the body would be: the
@@ -1200,9 +1202,11 @@ Conventions:
     only because of the parameter's claim. With equal elements both backends
     answer the **lowest** matching index, and "matching" is a **tie in that
     ordering** (`cmp(a, b) == 0`), never the host's equality [col-membership]:
-    each lowers to an explicit lower bound (Rust `partition_point`, not
-    `Vec::binary_search`, which may answer any index in an equal run; Kotlin an
-    `indexOfFirst`).
+    each lowers to an explicit lower bound, written out alike in both host
+    files (not `Vec::binary_search` or Kotlin's `binarySearch`, which may
+    answer any index in an equal run; until 2026-11-14 Rust's
+    `partition_point` and a Kotlin `indexOfFirst`, which agree only under a
+    total order).
   * **The four are ordinary Salvo fns over three private primitives**
     (`sort_by`, `insert_sorted_by`, `search_sorted_by`), because no
     `intrinsic fn` takes an implicit parameter: a lowering is a template over
@@ -1213,10 +1217,13 @@ Conventions:
     module-scoped `refn` re-establishing `Sorted` [qual-refn], which is what
     lets `add_sorted` promise the claim across the mutation; the qualifier has
     no `qualifies` to host it, so it is written top-level [qual-refn-scope].
-  * The elements must be **orderable**, on the same terms a `SortedSet` key is
-    [col-key-eligible] — checked where the claim is written, and where a call
-    infers it (a constructor's `+Q` lives beside the return type rather than
-    in it, so the inferred path re-applies it before checking).
+  * The claim's slot is a qualifier's, so an unwritten one is unconstrained
+    [cmp-carry] and the claim asks nothing of the element type (the
+    agent's call, to confirm: ROADMAP §0bs): `sort` and
+    `mut_sort` ask for `?Ordered<T>` where they mint it, and a fn over the
+    list asks through its binder. (Until 2026-11-14 the elements had to be
+    orderable by the checker's hard-coded key list, checked where the claim
+    was written [type-slot-resolve].)
 * [col-distinct] std declares `qualifier Distinct<T> for List<T>` in
   **`std.core.set`**, not `std.core.list`: a constructor must sit beside its qualifier
   [qual-ctor-same-file], and a *set* is what can honestly promise the claim —
@@ -1463,27 +1470,70 @@ Conventions:
     collapse differently in `SortedSet<Person>(cmp@Person)` and
     `SortedSet<Person>(by_age)`, and neither is the other
     [cmp-carry].
-* [col-key-eligible] **What may be a key** — a `Set` element, a `Map` key, and
-  the orderable counterparts for the sorted containers [col-sorted] — is two
-  bars (stated 2026-10-20; the label was cited from code and tests with no rule
-  behind it):
-  * **The intrinsic bar**, which no identity can lift: a `Double`/`Float`, a
-    function value, a union, and std's opaque types without their own pair
-    (`Bytes`, one mutable object on Kotlin [kt-bytes]); a `List`, a tuple or a
-    nested container is held to it element by element. Checked wherever a
-    keyed type is written or a call builds one (`Set(1.5)` is "`Double`
-    cannot be a key", once — the check runs before the constructor resolves
-    its `hash`/`eq`, and silences the miss that would follow).
-  * **The canonical bar**: a struct key has its *own* `hash`/`eq` (or `cmp`),
-    which is what a slot resolved by name finds [cmp-carry]. Applied only
-    where the identity *will* be resolved by name — a written `Set<P>` with no
-    identity and outside a `let` pattern: a parameter, a return, a field. A
-    written identity (`Set<P>(my_hash, my_eq)`), a binder (`Set<P>(?hash,
-    ?eq)`) or a `let` annotation, whose unwritten slots the initializer fills,
-    says where the identity comes from, so a struct with none of its own is a
-    key there (fixed 2026-10-20: the annotation of a set built with `hash =
-    my_hash` was refused while the call building it was accepted). The
-    refusal names `: Hashed<self> by auto` [obligation-by].
+* [col-key-eligible] **A type is a key exactly when its container's slots
+  resolve at it** (user decision 2026-11-14): a `Set` element or a `Map` key
+  when a `hash` and an `eq` for it are in reach, a `SortedSet` element or a
+  `SortedMap` key when a `cmp` is. There is no list of key types and no rule
+  that names the containers: the functions that exist decide, as they decide
+  everything else a type can do, and the check is [type-slot-resolve]'s at a
+  written type and the constructor's own `?Hashed<T>`/`?Ordered<T>` at a call.
+  * **What follows.** `Int`, `Long`, `Byte`, `Char`, `Bool` and `Str` are keys
+    of both kinds (std declares their `hash`, `eq` and `cmp`). `Double` and
+    `Float` are sorted keys, by std's IEEE `cmp` (`NaN` ties with everything),
+    and not hash keys, since std declares no `hash` for them. `List`, tuples
+    up to six parts, `Set` and `Map` are hash keys when their parts are (std's
+    `hash`/`eq` over each take the parts' own; a set's and a map's hash ignore
+    order, as their `==` does), and `List` and tuples sorted keys too. A struct
+    or a **named union** is a key when it has the functions, hand-written or
+    `: Hashed<self> by auto` / `: Ordered<self> by auto` [obligation-by]. An
+    anonymous union, a function value and `Bytes` (one mutable object on
+    Kotlin [kt-bytes]) have no `hash`, so they are not hash keys.
+  * **A written identity makes a key** of what has none of its own:
+    `Set<Double>(dh, de)` built with `Mut Set(hash = dh, eq = de)` is a set
+    of floats, keyed by those two.
+  * Replaces the two bars of 2026-10-20 (an intrinsic bar no identity could
+    lift — floats, fn values, unions, `Bytes` — and a canonical bar applied
+    where the identity is resolved by name), which a hard-coded list in the
+    checker implemented.
+* [type-slot-resolve] **A written type resolves the slots it leaves
+  unwritten by name, at its type arguments, where it is written** — as a call
+  resolves its implicits [implicit-resolve] (user decision 2026-11-14). Any
+  type that declares fn slots: the keyed containers [col-keyed-slots] and a
+  struct's [struct-slot] alike, so `fn f(r: Ranked<Point>)` with
+  `struct Ranked<T>(?cmp: (T, T) -> Int)` needs a `cmp` for `Point` where it
+  is written. A slot that does not resolve is
+  `type-slot-resolve:none`/`:no-fit` at the type argument (or the ordinary
+  ambiguity or incomplete-chain error), once per type (a missing `hash` is
+  not reported again for the `eq`) and once per declaration.
+  * **Nothing is materialized**: `Set<Str>` lowers to `Set<Str>`, and every
+    operation resolves the unwritten slot again by the same name. The check is
+    what guarantees those resolutions succeed, so a parameter written
+    `Set<P>` needs `P`'s `hash` and `eq` in reach at the declaration (settled
+    2026-11-14: the slotless *parameter* is not exempt; the operations inside
+    the body would resolve them by name there anyway).
+  * **Not resolved**: a slot whose type mentions a type parameter — generics
+    are opaque, so `count<T>(s: SortedSet<T>)` takes a set however it is
+    ordered, and an operation on it asks for the identity through a binder
+    [cmp-binder] — and a `let` annotation, a pattern whose unwritten slots the
+    initializer fills [cmp-carry]; the constructor resolves them there or says
+    why not. A qualifier's slots are patterns too [cmp-carry] (the agent's
+    call, to confirm: ROADMAP §0bs), so a
+    `Sorted List<T>` claim asks nothing of `T` (until 2026-11-14 the elements
+    had to be orderable, by the hard-coded list).
+  * **One mistake, one diagnostic**: a miss is remembered per declaration by
+    the slot's name and parameter types, so `-> Set<Double>` over
+    `return Set()`, or `Mut Set<Bytes>()` and then `put(m, b)`, report once.
+    A written type stops at its first miss, and a call's group
+    (`?Hashed<T>`) or its binders at one key (`add`'s `?hash`, `?eq`) stop
+    at the first member that failed or was a miss reported already, so a
+    struct with neither `hash` nor `eq` is one report however many types
+    and calls meet it.
+  * **A fn with binders as a value** (`hash<T>(value: Set<T>(?hash, ?eq))`
+    filling `?hash: (Set<Int>) -> Long`) has its binders filled where it is
+    used, as a written implicit is [implicit-recursive]: they are implicits
+    its value type does not show. Found 2026-11-14 building `Set<Set<Int>>`,
+    whose `hash` value was emitted without them.
+
 * [col-keyed-slots] The four keyed containers declare their slots:
   `SortedSet<T>(?cmp: (T, T) -> Int)`,
   `SortedMap<K, V>(?cmp: (K, K) -> Int)`,
@@ -1611,11 +1661,10 @@ Conventions:
   2026-09-12). Not a qualifier on the unordered types: a qualifier is
   droppable by design, so a `Sorted Set` could be passed where a plain `Set`
   is wanted and quietly lose the property the callee relies on.
-  * Their keys must be **orderable** rather than hashable — a different bar,
-    checked by the same declaration-site and instantiation-site machinery
-    [col-key-eligible]. A **union** is not yet a key of either kind (it is
-    refused as a hashed key too), and an ordering of values of different
-    types has no obvious meaning anyway.
+  * Their keys need a `cmp` rather than a `hash` and an `eq` — a different
+    bar, checked the same way [col-key-eligible]. An anonymous **union** has
+    no `cmp` (an ordering of values of different types has no obvious
+    meaning), and a named one asks for one with `: Ordered<self> by auto`.
   * `min`/`max` on a set and `first_key`/`last_key` on a map are the
     cheap-at-either-end operations an ordered tree exists for; iteration and
     `to_str` are in key order.
@@ -3532,8 +3581,17 @@ Conventions:
     Double)` and `cmp(Float, Float)` answering `-1`, `1` or `0` (a `NaN`
     ties with everything), so `<` on floats is the call like any other, and
     resolved to the intrinsic it is the host's own `<` (`NaN` answering
-    `false`). It is no total order, so a float stays refused as a sorted key
-    [col-sorted]. Until then std declared none, and `<` kept the host's
+    `false`). It is no total order, but it is what a sorted container of
+    floats is kept by since 2026-11-14 [col-key-eligible] (user decision): a
+    `NaN` ties with the first element a search meets, so `add` finds it
+    already there and a constructor or `put` replaces that element (a stored
+    `NaN` then ties with every key looked up against it).
+    Both backends search and sort with algorithms written out alike (the
+    sorted pair's bisection, `sort_by`'s merge sort, the lower bound of
+    `add_sorted` and `binary_search`), so they meet the same elements under
+    any ordering; the hosts' own searches may answer any of several ties, and
+    their sorts may order an inconsistent ordering differently or fail.
+    Until then std declared none, and `<` kept the host's
     order with nothing to call.
   * **What the backends spell natively is the selected declaration's
     business, not the operand types'** [backend-core-layers]: a comparison resolved
@@ -6911,10 +6969,8 @@ Conventions:
     and `std.core.basic`) and `hash` in `std.core.compare`: `cmp` for `Int`, `Long`, `Byte`,
     `Char`, `Bool`, `Str`, `Double` and `Float` (the floats' IEEE, since
     2026-10-30); `eq` for the same; `hash` for all but the floats. So
-    `Double`/`Float` compare and order, but no total order exists (`NaN`
-    ties) and a float key would hash unpredictably, so they are no sorted
-    or hashed keys: the reasoning [col-sorted] and [col-hashed-ordered]
-    already apply.
+    `Double`/`Float` compare and order, and are sorted keys by that `cmp`,
+    but have no `hash`, so they are no hashed keys [col-key-eligible].
   * **`Str` compares by code point** on both backends, the contract
     [col-sorted] already owed: Rust's `str: Ord` is byte-wise UTF-8 (which
     *is* code-point order), while the JVM's `String.compareTo` is code-unit
@@ -11370,8 +11426,8 @@ between endpoints and delivers what arrives into the scheduler.
   what the body visibly lends (it reads the body). The one minter whose body
   *is* an interface — an `iter fn` whose state infers a field's type
   [handler-state-infer] — is checked, body and all, in walk 2. A once-per-file
-  diagnostic memory (an ineligible key reported at a written type
-  [col-key-eligible], a spare `holds proj`) passes from the interface walks
+  diagnostic memory (a slot a written type could not resolve
+  [type-slot-resolve], a spare `holds proj`) passes from the interface walks
   to the body walk, so a mistake reported at the header is not reported
   again in a body.
 * [deduce-same-call] Arguments are evaluated left to right; within one
@@ -14948,8 +15004,8 @@ replaced the working document TESTING.md).
     an insertion-ordered slab (entries, tombstones, the digest each was filed
     under, a bucket index), the sorted pair a sorted list searched by
     bisection, in `lib/platform/std/core/{set,map,sorted}.{kt,rs}`. A value type
-    with slots promises no `Hash` on Rust, since it is not a key
-    [col-key-eligible]. `linear` refuses slots.
+    with slots promises no `Hash` on Rust: a key is hashed by the identity
+    passed, never by the host [col-key-eligible]. `linear` refuses slots.
     * **Consequence for generic code**: a generic fn that looks an element up
       captures the identity too (`fn has<T>(s: Set<T>(?hash, ?eq), e: T)`), as
       a fn over a `Heap` captures its `?cmp`; `Set<T>` with nothing written

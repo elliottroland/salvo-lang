@@ -103,21 +103,73 @@ pub fn end_empty<T>(list: List<T>) {
 }
 
 // A stable sort, in the language's ordering, of a copy.
+//
+// [backend-parity] A merge sort written out, the same as the Kotlin one, so
+// an ordering that is no total order (a `NaN` ties with everything) sorts the
+// same on both backends; the host's own sort may order such a list its own
+// way, or panic.
 pub fn sort_by<T: Clone>(list: &List<T>, cmp: &mut dyn FnMut(&T, &T) -> i32) -> List<T> {
     let mut out = list.clone();
-    out.sort_by(|a, b| cmp(a, b).cmp(&0));
+    merge_sort(&mut out, cmp);
     out
 }
 
-// A **lower bound**: an equal run is entered from the front, so both backends
-// land on the same index.
+fn merge_sort<T: Clone>(items: &mut [T], cmp: &mut dyn FnMut(&T, &T) -> i32) {
+    let n = items.len();
+    if n < 2 {
+        return;
+    }
+    let mid = n / 2;
+    merge_sort(&mut items[..mid], cmp);
+    merge_sort(&mut items[mid..], cmp);
+    let left: Vec<T> = items[..mid].to_vec();
+    let right: Vec<T> = items[mid..].to_vec();
+    let (mut i, mut j, mut k) = (0, 0, 0);
+    while i < left.len() && j < right.len() {
+        if cmp(&right[j], &left[i]) < 0 {
+            items[k] = right[j].clone();
+            j += 1;
+        } else {
+            items[k] = left[i].clone();
+            i += 1;
+        }
+        k += 1;
+    }
+    while i < left.len() {
+        items[k] = left[i].clone();
+        i += 1;
+        k += 1;
+    }
+    while j < right.len() {
+        items[k] = right[j].clone();
+        j += 1;
+        k += 1;
+    }
+}
+
+// A **lower bound**: an equal run is entered from the front, and the probes
+// are the Kotlin `lowerBound`'s, so both backends land on the same index
+// under any ordering.
+fn lower_bound<T>(list: &List<T>, elem: &T, cmp: &mut dyn FnMut(&T, &T) -> i32) -> usize {
+    let (mut lo, mut hi) = (0usize, list.len());
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if cmp(&list[mid], elem) < 0 {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
 pub fn insert_sorted_by<T>(list: &mut List<T>, elem: T, cmp: &mut dyn FnMut(&T, &T) -> i32) {
-    let at = list.partition_point(|x| cmp(x, &elem) < 0);
+    let at = lower_bound(list, &elem, cmp);
     list.insert(at, elem);
 }
 
 // Lower bound, then a tie in the same ordering [col-membership].
 pub fn search_sorted_by<T>(list: &List<T>, elem: &T, cmp: &mut dyn FnMut(&T, &T) -> i32) -> Option<i32> {
-    let at = list.partition_point(|x| cmp(x, elem) < 0);
+    let at = lower_bound(list, elem, cmp);
     if at < list.len() && cmp(&list[at], elem) == 0 { Some(at as i32) } else { None }
 }

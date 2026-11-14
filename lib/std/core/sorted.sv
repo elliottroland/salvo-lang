@@ -25,12 +25,15 @@
 // `std.core.list`, is a claim about an ordinary list, which any change but
 // `add_sorted` gives up.)
 //
-// **Keys must be orderable.** `Int`, `Long`, `Str`, `Char` and `Bool` are, and
-// so are a `List` or tuple of orderable things, compared element by element.
-// A struct becomes orderable by having a `cmp`: write
-// `: Ordered<self> by auto` on it, or write the function yourself (see the
-// Comparison and Hashing topic). `Double` and `Float` are not orderable,
-// having no total order on both backends, and neither is a union, since
+// **Keys need a `cmp`.** A type is a key type exactly when one exists for it
+// where the container's type is written. `Int`, `Long`, `Str`, `Char`,
+// `Bool`, `Double` and `Float` have one, and so do a `List` or a tuple of up
+// to six parts whose parts do, compared part by part. Floats compare by IEEE,
+// so a `NaN` ties with the first key the search meets (`add` finds it
+// there; a constructor or `put` replaces it), the same on every backend. A
+// struct or a named union becomes a key type by having a `cmp`:
+// write `: Ordered<self> by auto` on it, or write the function yourself (see
+// the Comparison and Hashing topic). An anonymous union has none, since
 // comparing values of different types has no obvious meaning. Strings order
 // by code point on both backends.
 //

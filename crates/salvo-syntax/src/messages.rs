@@ -2901,27 +2901,6 @@ messages! {
          expose element access as functions (e.g. `get(collection, index)`)"
     );
 
-    // [col-key-eligible]
-    /// A set or map keyed by something not hashable.
-    col_key_eligible_key = "col-key-eligible:key" (ty: &dyn std::fmt::Display, reason: &dyn std::fmt::Display) => format!(
-        "`{ty}` cannot be a key: {reason}. A `Set` element and a `Map` key have to be \
-         hashable"
-    );
-
-    // [col-sorted]
-    /// A sorted collection keyed by something not orderable.
-    col_sorted_key = "col-sorted:key" (ty: &dyn std::fmt::Display, reason: &dyn std::fmt::Display) => format!(
-        "`{ty}` cannot be a sorted collection's key: {reason}. A `SortedSet` element and \
-         a `SortedMap` key have to be orderable"
-    );
-
-    // [col-sorted-list]
-    /// A `Sorted List` of elements that are not orderable.
-    col_sorted_list_element = "col-sorted-list:element" (elem: &dyn std::fmt::Display, reason: &dyn std::fmt::Display) => format!(
-        "`{elem}` cannot be the element of a `Sorted List`: {reason}. Sorting compares \
-         the elements, so they have to be orderable"
-    );
-
     // [comptime-fields]
     /// A compile-time type in an ordinary type position.
     comptime_fields_data_position = "comptime-fields:data-position" (name: &dyn std::fmt::Display) => format!(
@@ -4012,6 +3991,17 @@ messages! {
     /// Functions of an implicit's name, none of which fits.
     implicit_resolve_no_fit = "implicit-resolve:no-fit" (implicit: &dyn std::fmt::Display, want: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, reason: &dyn std::fmt::Display) => format!(
         "no `{implicit}` fits `?{implicit}: {want}` for `{callee}`: {reason}"
+    );
+
+    // [type-slot-resolve]
+    /// A written type's unwritten slot, with no function of its name.
+    type_slot_resolve_none = "type-slot-resolve:none" (slot: &dyn std::fmt::Display, ty: &dyn std::fmt::Display, want: &dyn std::fmt::Display) => format!(
+        "no `{slot}` for `{ty}`: it needs `?{slot}: {want}` — declare a matching `fn {slot}`, \
+         or name one in the type"
+    );
+    /// A written type's unwritten slot, with functions of its name none of which fits.
+    type_slot_resolve_no_fit = "type-slot-resolve:no-fit" (slot: &dyn std::fmt::Display, want: &dyn std::fmt::Display, ty: &dyn std::fmt::Display, reason: &dyn std::fmt::Display) => format!(
+        "no `{slot}` fits `?{slot}: {want}` for `{ty}`: {reason}"
     );
 
     // [implicit-same-name]

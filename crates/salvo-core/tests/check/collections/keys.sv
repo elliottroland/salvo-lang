@@ -1,76 +1,71 @@
-// [col-key-eligible] What may be a **key**: a `Set` element, or a `Map` key.
+// [col-key-eligible] [type-slot-resolve] What may be a **key**: a `Set`
+// element or a `Map` key is any type the container's slots (`?hash`, `?eq`)
+// resolve at, where the container is written. No list of key types: the
+// functions that exist decide.
 //
-// Hashing and equality are what a hash container needs. The two refusals
-// worth testing are the ones a user will hit: `Double`/`Float`, which Rust's
-// `f64` cannot hash or compare for equality at all (so accepting it would
-// diverge between backends [backend-parity]), and a struct with no `hash`,
-// whose route in is `: Hashed<self> by auto`.
-//
-// The rule is enforced in two places, because a key can arrive two ways:
-// *written* (`Map<Double, Str>` in a signature, caught by the declaration
-// walk) and *inferred* (`Set(1.5)`, where the key exists only in the
-// substitution the call resolved).
+// A key can arrive two ways: *written* (`Map<Double, Str>` in a signature,
+// whose slots resolve where it is written) and *inferred* (`Set(1.5)`, whose
+// constructor asks for `?Hashed<T>` like any call).
 
 // The intrinsic key types are keys, in both containers.
 fn intrinsic_keys(a: Set<Str>, b: Set<Int>, c: Map<Long, Str>, d: Map<Char, Int>, e: Map<Bool, Str>) -> Int => a, b, c, d, e {
     return size(a)
 }
 
-// [col-key-eligible] `Double` is refused as a key, and the message says why
-// rather than just refusing — the reason (backend divergence) is not
-// guessable.
-//~ error[col-key-eligible:key]
+// [type-slot-resolve] std declares no `hash` for `Double`, so it is no key.
+//~ error[type-slot-resolve:no-fit]
 fn double_set(s: Set<Double>) -> Int => s {
     return size(s)
 }
 
-//~ error[col-key-eligible:key]
+//~ error[type-slot-resolve:no-fit]
 fn double_map(m: Map<Double, Str>) -> Int => m {
     return size(m)
 }
 
-// A map's **value** side is unrestricted: only the key has to hash.
+// A map's **value** side is unrestricted: only the key has slots.
 fn float_value(m: Map<Str, Double>) -> Int => m {
     return size(m)
 }
 
-// [col-key-eligible] [obligation-by] A struct with no `hash` is not a key,
-// and the diagnostic names the clause that makes it one.
+// [type-slot-resolve] [obligation-by] A struct with no `hash` is not a key,
+// reported once: its missing `eq` is the same mistake.
 struct Point {
     x: Int,
     y: Int
 }
 
-//~ error[col-key-eligible:key]
+//~ error[type-slot-resolve:no-fit]
 fn struct_key(m: Map<Point, Str>) -> Int => m {
     return size(m)
 }
 
 // The written rule reaches every declaration site the type walk visits, not
-// just parameters: a return type, a struct field, a `let` annotation, and
-// inside another container.
-//~ error[col-key-eligible:key]
+// just parameters: a return type, a struct field, and inside another
+// container. A `let` annotation is a pattern its initializer fills, so the
+// call is what reports there.
+//~ error[type-slot-resolve:no-fit]
 fn in_a_return() -> Set<Double> {
     return Set()
 }
 
 struct Holder {
-    //~ error[col-key-eligible:key]
+    //~ error[type-slot-resolve:no-fit]
     seen: Set<Double>
 }
 
 fn in_a_let() -> Int {
-    //~ error[col-key-eligible:key]
+    //~ error[implicit-resolve:no-fit]
     let s: Set<Double> = Set()
     return size(s)
 }
 
-//~ error[col-key-eligible:key]
+//~ error[type-slot-resolve:no-fit]
 fn nested(xs: List<Map<Double, Int>>) -> Int => xs {
     return 0
 }
 
-// [col-key-eligible] [cmp-auto] A struct with the structural pair *is* a
+// [type-slot-resolve] [cmp-auto] A struct with the structural pair *is* a
 // valid key — the whole point of asking for it.
 struct Spot : Hashed<self> by auto {
     x: Int,
@@ -81,62 +76,123 @@ fn hashed_key(s: Set<Spot>, m: Map<Spot, Str>) -> Int => s, m {
     return size(s) + size(m)
 }
 
-// A generic parameter is *not* refused at the declaration: like
-// [linear-generics], the instantiation is where it is checked, so generic
-// code over keyed collections stays writable.
+// Tuples up to six parts, lists, sets and maps are keys when their parts
+// are: std declares their `hash` and `eq` over their parts' own.
+fn composite_keys(
+    a: Set<(Int, Str, Bool, Char, Long, Spot)>,
+    b: Map<List<Str>, Int>,
+    c: Set<Set<Int>>,
+    d: Set<Map<Str, List<Int>>>
+) -> Int => a, b, c, d {
+    return size(a) + size(b) + size(c) + size(d)
+}
+
+// …and a part that is no key makes the whole no key: the tuple's `hash`
+// needs one for `Double`.
+//~ error[implicit-recursive:incomplete]
+fn composite_bad(a: Set<(Int, Double)>) -> Int => a {
+    return size(a)
+}
+
+// A generic parameter is *not* resolved at the declaration: generics are
+// opaque, so a `Map<K, Str>` says nothing about how it is keyed, and an
+// operation that needs the identity asks for it.
 fn count<K>(m: Map<K, Str>) -> Int => m {
     return size(m)
 }
 
-// [col-key-eligible] The **inferred** half: `Set(1.5)` writes no type
-// anywhere, so the ineligible key exists only in the resolved substitution.
-// A type refused as a key is reported once per declaration (one mistake,
-// one diagnostic, when an annotation and the call it types both reach it);
-// before 2026-10-30 it was once per file, which is why each inferred case
-// below is a file of its own.
+// [type-slot-resolve] A named union with the structural pair is a key, and a
+// sorted container of floats is legal: std declares `cmp(Double)`.
+type Shape = Int | Str : Hashed<self> by auto, Ordered<self> by auto
+
+fn union_and_float_keys(a: Set<Shape>, b: SortedSet<Shape>, c: SortedSet<Double>, d: SortedMap<Float, Str>) -> Int => a, b, c, d {
+    return size(a) + size(b) + size(c) + size(d)
+}
+
+// An anonymous union has no `hash` (`Int | Str` would be `Shape`, the same
+// type).
+//~ error[type-slot-resolve:no-fit]
+fn anonymous_union(a: Set<Int | Bool>) -> Int => a {
+    return size(a)
+}
+
+// A function value has neither.
+//~ error[type-slot-resolve:no-fit]
+fn fn_key(a: Set<(Int) -> Int>) -> Int => a {
+    return size(a)
+}
+
+// [type-slot-resolve] The **inferred** half: `Set(1.5)` writes no type
+// anywhere, and its constructor's `?Hashed<T>` finds no `hash` for `Double`.
+// A slot a written type of the same declaration already missed is not
+// reported again by the call it types (one mistake, one diagnostic).
 // FILE: inferred_set.sv
 fn inferred_set() -> Int {
-    //~ error[col-key-eligible:key]
+    //~ error[implicit-resolve:no-fit]
     let s = Set(1.5)
     return size(s)
 }
 
 // FILE: inferred_map.sv
 fn inferred_map() -> Int {
-    //~ error[col-key-eligible:key]
+    //~ error[implicit-resolve:no-fit]
     let _m = Map((1.5, 2))
     return 0
 }
 
-// FILE: instantiated.sv
-// The instantiation of a generic key is where the refusal lands.
-fn count_keys<K>(m: Map<K, Str>) -> Int => m {
-    return size(m)
-}
-
-fn instantiated() -> Int {
-    //~ error[col-key-eligible:key]
-    let m = Map((1.5, "x"))
-    return count_keys(m)
-}
-
 // FILE: per_declaration.sv
-// Each declaration's own mistake is its own report (ROADMAP 0ar: the second
-// fn's `Set(2.5)` went unreported), while a signature's and the call it types
-// stay one.
+// Each declaration's own mistake is its own report, while a signature's and
+// the call it types stay one.
 fn first() -> Int {
-    //~ error[col-key-eligible:key]
+    //~ error[implicit-resolve:no-fit]
     let s = Set(2.5)
     return size(s)
 }
 
 fn second() -> Int {
-    //~ error[col-key-eligible:key]
+    //~ error[implicit-resolve:no-fit]
     let s = Set(3.5)
     return size(s)
 }
 
-//~ error[col-key-eligible:key]
+//~ error[type-slot-resolve:no-fit]
 fn typed() -> Set<Double> {
     return Set()
+}
+
+// …and so do they for a key with neither half: the signature reports its
+// missing `hash`, and the call it types reports nothing more.
+struct Bare { x: Int }
+
+//~ error[type-slot-resolve:no-fit]
+fn typed_bare() -> Set<Bare> {
+    return Set()
+}
+
+// A call missing the pair reports it, and the calls after it that miss the
+// same are the same mistake.
+fn call_then_calls() -> Int {
+    //~ error[implicit-resolve:no-fit]
+    let s: Mut Set<Bare> = Mut Set()
+    add(s, Bare { x: 1 })
+    let _ = contains(s, Bare { x: 2 })
+    return size(s)
+}
+
+// [type-slot-resolve] Any type that declares slots resolves them where it is
+// written: a user struct too.
+// FILE: ranked.sv
+struct Ranked<T>(?cmp: (T, T) -> Int) {
+    items: List<T>
+}
+
+struct Plain { x: Int }
+
+fn ranked_ints(r: Ranked<Int>) -> Int => r {
+    return size(r.items)
+}
+
+//~ error[type-slot-resolve:no-fit]
+fn ranked_plain(r: Ranked<Plain>) -> Int => r {
+    return size(r.items)
 }

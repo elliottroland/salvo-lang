@@ -2763,6 +2763,56 @@ while the cache stands in for std's check. Not reproduced.
    equivalent (which §0h already notes needs std's Rust output to stop
    depending on the program first). Step 3 has landed, so this is unblocked.
 
+### 0bs — What keys defined by implicits left (2026-11-14)
+
+Built 2026-11-14 ([col-key-eligible] [type-slot-resolve]; COMPLETED.md's
+entry of that day).
+
+- **DECISION — a parameter's unwritten slot is a pattern, and the body
+  resolves it by name: silently wrong** (pre-existing, reproduced
+  2026-11-14). [cmp-carry] reads a written slot list as a pattern, so a
+  parameter `s: Set<Int>` accepts a `Set<Int>(mod_hash, mod_eq)`; inside
+  the body an operation resolves `hash` at `Int` by name and finds std's.
+  Repro (probed on Rust):
+  ```salvo
+  fn mod_hash(v: Int) [] -> Long => v { return to_long(v % 2) }
+  fn mod_eq(a: Int, b: Int) [] -> Bool => a, b { return a % 2 == b % 2 }
+  fn has(s: Set<Int>, x: Int) [] -> Bool => s, x { return contains(s, x) }
+
+  fn main() [use] -> None {
+      use StdConsole()
+      let s = Mut Set<Int>(hash = mod_hash, eq = mod_eq)
+      add(s, 1)
+      println("${has(s, 3)} ${contains(s, 3)}")   // prints "false true"
+  }
+  ```
+  Options: (a) a **type's** unwritten slot at concrete type arguments means
+  the by-name identity, so `has(s, 3)` is refused as a mismatch (`Set<Int>`
+  is `Set<Int>(hash@Int, eq@Int)`; the pattern reading stays for
+  qualifiers, for a `let` annotation and for slots over a type parameter);
+  (b) keep the pattern and make such a parameter forward the argument's
+  identity (an implicit binder the caller fills), so `has` uses
+  `mod_hash`. **Recommendation: (a)**: it is what [type-slot-resolve]
+  already says the type means where it is written, a checker-only change,
+  and (b) is spelled `Set<Int>(?hash, ?eq)` today. Never silently wrong
+  either way.
+- **A lambda's parameter types and a call's explicit type arguments are not
+  walked by `validate_type`** (pre-existing, seen 2026-11-14): `(t:
+  Set<Double>) -> size(t)` and `id<List<Set<Double>>>(List())` report
+  nothing at the type, where a signature's `Set<Double>` is
+  `type-slot-resolve:no-fit`. Not unsound (no such value can be built
+  without an identity, and an operation on one resolves its own), but the
+  other declaration-site checks (`[linear-composite]`, effect rows) skip
+  those positions too. Walk them.
+- **Agent's call, to confirm: a qualifier's slots stay patterns**, so a
+  `Sorted List<T>` claim asks nothing of `T` where it is written
+  (`Sorted List<Double>` and a list of a struct with no `cmp` are
+  accepted). Until 2026-11-14 the elements had to be orderable by the
+  hard-coded key list. The alternative is resolving a qualifier's unwritten
+  slots where it is written too, which would refuse `Heap Mut List<P>` for a
+  `P` with no `cmp` of its own though a heap built with `cmp = by_age` is
+  one.
+
 ## Recorded, not scheduled
 
 - **A generic `eq` over optionals in std** (user, 2026-11-14: wanted
@@ -2772,8 +2822,7 @@ while the cache stands in for std's check. Not reproduced.
   `Mut Map()` whose key type and `?eq` implicit are inferred from what is in
   scope; the new generic is a candidate for that `eq`, and binding its `T?`
   parameter to the key makes the inferred key `K?` (the candidate fits by
-  reading the key as an optional), which is refused as a key (a union is not
-  hashable) and reported as `Map<K?, V>(?hash, eq@Bool)` against `Map<K, V>(?hash,
+  reading the key as an optional), which has no `hash` yet and is reported as `Map<K?, V>(?hash, eq@Bool)` against `Map<K, V>(?hash,
   ?eq)`. So implicit resolution, or the inference behind it, must first stop
   inferring a type argument of the *expected* type from a generic optional
   candidate: an implicit slot `(K, K) -> Bool` with `K` still open should be

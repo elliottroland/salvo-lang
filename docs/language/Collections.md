@@ -41,9 +41,9 @@ A few rules hold across all of them, and the sections below come back to each:
 * **Taking out is a move.** Removing an element hands it to you; nothing is
   copied and no hole is left, which is what lets a collection hold values that
   must be used exactly once ([Linear types](Linear-Types.md)).
-* **Sets and maps keep insertion order** on every backend, and their keys must
-  be hashable; the sorted kinds keep their keys in order, and need them
-  orderable.
+* **Sets and maps keep insertion order** on every backend, and their keys need
+  a `hash` and an `eq`; the sorted kinds keep their keys in order, and need a
+  `cmp`.
 * **Claims travel in the type.** A list can be known to be non-empty, sorted
   or free of duplicates, and a function can ask for that in its signature
   (see [Claims a list can carry](#claims-a-list-can-carry)).
@@ -202,15 +202,23 @@ for name in iter(ages) {
 
 ### What can be a key
 
-Not every type can be a key. A `Set` element or a `Map` key has to be
-hashable. Among the built-in types that means `Byte`, `Int`, `Long`, `Char`,
-`Bool` and `Str`; `Double` and `Float` are deliberately excluded, since
-floating-point equality would not mean the same thing on both backends. A
-`List` or a tuple qualifies when its elements do. A union cannot be a key for
-now: it would need every arm to be hashable, which the compiler does not yet
-check.
+A type is a key exactly when the functions its container needs exist for it:
+a `hash` and an `eq` for a `Set` element or a `Map` key, a `cmp` for a
+sorted one. There is no list of key types. Among the built-in types, `Byte`,
+`Int`, `Long`, `Char`, `Bool` and `Str` have all three. `Double` and `Float`
+have a `cmp` but no `hash`, so a `SortedSet<Double>` is fine and a
+`Set<Double>` is refused: "no `hash` fits `?hash: (Double) -> Long`". A
+`List`, a tuple of up to six parts, a `Set` and a `Map` have a `hash` and an
+`eq` when their parts do, and a list and a tuple a `cmp`. An anonymous union,
+a function value and a `Bytes` have no `hash`.
 
-A struct joins in by *having the functions*:
+The functions are looked up where the container's type is written, as an
+implicit parameter is looked up at a call, so `fn f(s: Set<Point>)` asks
+for `Point`'s `hash` and `eq` at that signature. A generic `Set<T>` asks
+nothing: the type parameter is opaque, and an operation on the set asks for
+the identity itself (see [The identity a container is keyed by](#the-identity-a-container-is-keyed-by)).
+
+A struct or a named union joins in by *having the functions*:
 
 ```salvo
 struct Point : Ordered<self> by auto, Hashed<self> by auto {
@@ -279,10 +287,12 @@ They are separate types rather than a qualifier on `Set` or `Map`, because
 sortedness changes how a collection behaves, and a qualifier could be dropped
 on the way into a function that relied on it.
 
-Their keys have to be **orderable** rather than hashable, which is a slightly
-different bar: a union is never orderable, since comparing values of different
-types has no obvious meaning. Strings order by code point, the same reading
-Salvo takes everywhere else.
+Their keys need a **`cmp`** rather than a `hash` and an `eq`, which is a
+slightly different bar: an anonymous union has none, since comparing values
+of different types has no obvious meaning, while floats have one (a `NaN`
+ties with the first element a search meets, so `add` finds it already
+there, the same on every backend).
+Strings order by code point, the same reading Salvo takes everywhere else.
 
 **What counts as one member** is named per container, and the two answers
 differ. A `Set` and a `Map` are **`eq`-distinct**: they bucket by `hash` and
@@ -398,8 +408,8 @@ argument nobody wrote is *unconstrained*, so the value keeps carrying its own.
 A `let` annotation reads the same way, which is why the `Mut Sorted List<Int>`
 above still knows what sorted it.
 
-Elements have to be orderable for a `Sorted List` claim, on the same terms a
-`SortedSet` key does, so `Sorted List<Double>` is refused where it is written.
+The claim asks nothing of the element type where it is written: whatever
+minted it had an ordering, and the claim names it.
 
 ### `Distinct`
 

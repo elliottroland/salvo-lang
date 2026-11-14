@@ -7,6 +7,7 @@ use crate::std_core_string::Mut_Str;
 use crate::std_core_string::append_platform_;
 use crate::std_core_iterator::emitted;
 use crate::std_core_iterator::finished;
+use crate::std_core_compare::mix_hash;
 
 
 /// [platform-type] The host's `Map`.
@@ -139,7 +140,7 @@ pub fn to_str<K: Clone, V: Clone>(map: &crate::std_core_map::Map<K, V>, to_str: 
                 let mut __pick1__1_ = __pick1_.unwrap();
                 __pick1__1_
             } else {
-                panic!("salvo: unreachable at std.core.map:382:43")
+                panic!("salvo: unreachable at std.core.map:384:43")
             }
         }));
         i = i32::wrapping_add(i, 1i32);
@@ -164,13 +165,29 @@ pub fn eq<K: Clone, V: Clone>(a: &crate::std_core_map::Map<K, V>, b: &crate::std
                 let mut __pick2__1_ = __pick2_.unwrap();
                 __pick2__1_
             } else {
-                panic!("salvo: unreachable at std.core.map:409:29")
+                panic!("salvo: unreachable at std.core.map:411:29")
             }
         }, theirs__2_)) {
             return false;
         };
     }
     return true;
+}
+
+pub fn hash<K: Clone, V: Clone>(value: &crate::std_core_map::Map<K, V>, hash: &mut dyn FnMut(&V) -> i64, hash__1: &mut dyn FnMut(&K) -> i64, eq: &mut dyn FnMut(&K, &K) -> bool) -> i64 {
+    let mut h: i64 = 0i64;
+    let mut __pass__1_: crate::std_core_map::MapEntriesIter<'_, K, V> = crate::std_core_map::entries::<K, V>(value);
+    loop {
+        let mut __step__2_: crate::unions::Union2<crate::std_core_map::MapEntry<'_, K, V>, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapEntriesIter_(&mut __pass__1_);
+        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
+            let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+            let mut entry: crate::std_core_map::MapEntry<'_, K, V> = __emitted__3_;
+            h = i64::wrapping_add(h, crate::std_core_compare::mix_hash(hash__1(entry.key), hash(entry.value)));
+        } else {
+            break;
+        };
+    }
+    return h;
 }
 
 pub fn keys_platform_<K: Clone, V: Clone>(map: &crate::std_core_map::Map<K, V>) -> Vec<K> {

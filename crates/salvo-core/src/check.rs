@@ -3507,7 +3507,7 @@ struct LoopWalks {
 /// diagnostics are the loop's, reports what an earlier one did.
 struct ReportMemo {
     first_start: usize,
-    ineligible_keys: HashSet<(Option<DeclId>, String)>,
+    slot_misses: HashSet<(Option<DeclId>, String)>,
     identities: HashSet<(usize, Span)>,
     spare_lends: HashSet<(usize, Span)>,
     copy_warnings: usize,
@@ -3660,7 +3660,7 @@ struct FileIface<'p> {
     fns: HashMap<usize, FnSig>,
     handlers: HashMap<usize, HandlerSig>,
     renames: Vec<RenameBinding<'p>>,
-    reported_ineligible_keys: HashSet<(Option<DeclId>, String)>,
+    reported_slot_misses: HashSet<(Option<DeclId>, String)>,
     /// [cmp-carry] Written identities already refused as ambiguous: a
     /// written type is lowered at every use, and one mistake is one
     /// diagnostic.
@@ -3696,10 +3696,12 @@ struct Checker<'p, 'r> {
     out: &'r mut Checked,
     /// Lexical scope stack of local variables (params + lets + bindings).
     locals: Vec<HashMap<String, LocalVar>>,
-    /// [col-key-eligible] Types already reported as ineligible keys in this
-    /// file, so one mistake produces one diagnostic even when both a written
-    /// annotation and the call it types arrive at the same type.
-    reported_ineligible_keys: HashSet<(Option<DeclId>, String)>,
+    /// [type-slot-resolve] Slots and implicits reported unresolved, per
+    /// declaration, as `"{name} ({param types})"`: another miss of the same
+    /// one in the same declaration (`return Set()` under `-> Set<Double>`,
+    /// or `add(s, x)` after `Mut Set<Bytes>()`) is the same mistake, and is
+    /// not reported again.
+    reported_slot_misses: HashSet<(Option<DeclId>, String)>,
     /// [cmp-carry] Written identities already refused as ambiguous: a written
     /// type is lowered at every use, and one mistake is one diagnostic.
     reported_identities: HashSet<(usize, Span)>,
@@ -3880,6 +3882,10 @@ struct Checker<'p, 'r> {
     /// the intrinsic key bar only — whether the identity exists is the
     /// initializer's business (its constructor resolves it, or says why not).
     let_pattern: bool,
+    /// [type-slot-resolve] Set when `fill_one_implicit` stayed quiet about a
+    /// miss already reported, so the group it belongs to counts as failed
+    /// and its other members are not reported either.
+    silenced_miss: bool,
     /// [test-data] The checker data's `//~ type[T]` annotations, judged at
     /// each `type?` they name (`type_annotation_verdicts`); `None` outside
     /// the data runner.
@@ -4284,7 +4290,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn take_iface(&mut self) -> FileIface<'p> {
         let mut iface = std::mem::take(&mut self.iface);
         iface.renames = std::mem::take(&mut self.renames);
-        iface.reported_ineligible_keys = std::mem::take(&mut self.reported_ineligible_keys);
+        iface.reported_slot_misses = std::mem::take(&mut self.reported_slot_misses);
         iface.reported_identities = std::mem::take(&mut self.reported_identities);
         iface.warned_spare_lends = std::mem::take(&mut self.warned_spare_lends);
         iface.lends_memo = std::mem::take(&mut self.lends_memo);
@@ -4294,7 +4300,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [decl-interface-pass] The other half of `take_iface`.
     fn put_iface(&mut self, mut iface: FileIface<'p>) {
         self.renames = std::mem::take(&mut iface.renames);
-        self.reported_ineligible_keys = std::mem::take(&mut iface.reported_ineligible_keys);
+        self.reported_slot_misses = std::mem::take(&mut iface.reported_slot_misses);
         self.reported_identities = std::mem::take(&mut iface.reported_identities);
         self.warned_spare_lends = std::mem::take(&mut iface.warned_spare_lends);
         self.lends_memo = std::mem::take(&mut iface.lends_memo);
@@ -4325,7 +4331,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         Checker {
             pass: Pass::Interface,
             iface: FileIface::default(),
-            reported_ineligible_keys: HashSet::new(),
+            reported_slot_misses: HashSet::new(),
             reported_identities: HashSet::new(),
             scope,
             resolution,
@@ -4376,6 +4382,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             in_struct_lit_ty: false,
             own_alias_namespace: None,
             let_pattern: false,
+            silenced_miss: false,
             type_annotations: None,
             judging_annotation: false,
             fn_name_clash: fn_name_clash(files, resolution),
@@ -5388,6 +5395,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             // `hash` folds fields its own way (ROADMAP §0j step 7).
             let Some(decl) = key.and_then(|k| self.fn_decl_by_key(k)) else { continue };
             if !decl.intrinsic {
+                return false;
+            }
+            // [platform-check] [type-slot-resolve] Floats are sorted keys by
+            // std's IEEE `cmp(Double)` (`NaN` ties, `-0.0` is `0.0`), which no
+            // host ordering is: the JVM's `compareTo` is a total order, and
+            // Rust's `f64` has no `Ord`.
+            if slot.name == "cmp" && matches!(subject.strip_quals(), Ty::Named { name, .. } if name == "Double" || name == "Float") {
                 return false;
             }
         }
@@ -7534,7 +7548,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let full = self.fn_value_ty(key, decl);
         let generics: HashSet<String> = decl.generics.iter().map(|g| g.name.clone()).collect();
-        self.value_fit(decl, full, generics, want)
+        // [cmp-binder] [implicit-recursive] Binders captured from the
+        // parameters' types are implicits the value's type does not show
+        // (`hash<T>(value: Set<T>(?hash, ?eq))` as `(Set<Int>) -> Long`):
+        // filled where the value is used, as written ones are.
+        let binders = self
+            .out
+            .implicit_params
+            .get(&Key::name_of(key))
+            .is_some_and(|imps| imps.iter().any(|i| i.binder));
+        self.value_fit(decl, full, generics, binders, want)
     }
 
     /// [fn-value] [effect-member-overload] [`Self::fn_value_fit`] for an
@@ -7548,7 +7571,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let (full, _) = self.member_value_ty(m);
         let generics: HashSet<String> = m.decl.generics.iter().map(|g| g.name.clone()).collect();
-        self.value_fit(m.decl, full, generics, want)
+        self.value_fit(m.decl, full, generics, false, want)
     }
 
     /// [effect-member-overload] A member's type as a value at its instance —
@@ -7591,7 +7614,14 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// The fit itself, of a declaration whose value type is `full`.
-    fn value_fit(&mut self, decl: &'p FnDecl, full: Ty, generics: HashSet<String>, want: &Ty) -> Result<FnFit, (u8, String)> {
+    fn value_fit(
+        &mut self,
+        decl: &'p FnDecl,
+        full: Ty,
+        generics: HashSet<String>,
+        binders: bool,
+        want: &Ty,
+    ) -> Result<FnFit, (u8, String)> {
         // [actor-message] A substituted `Message<E>` is its arms.
         let expanded_want = self.expand_message(want.clone());
         let want = &expanded_want;
@@ -7613,7 +7643,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             contract: contract.clone().map(|c| keep.iter().filter_map(|&i| c.get(i).cloned()).collect()),
             effects: effects.clone(),
         };
-        let shapes: Vec<(Ty, bool)> = if has_imps { vec![(explicit, true), (full, false)] } else { vec![(full, false)] };
+        let shapes: Vec<(Ty, bool)> = if has_imps {
+            vec![(explicit, true), (full, false)]
+        } else {
+            vec![(full, binders)]
+        };
         let mut best: Option<(u8, String)> = None;
         let miss = |rank: u8, reason: String, best: &mut Option<(u8, String)>| {
             if best.as_ref().is_none_or(|(r, _)| rank < *r) {
@@ -7874,6 +7908,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // members are not reported again (ROADMAP 0ar: `Set(Q { x: 1 })`
         // reported the missing `hash` and then the missing `eq`).
         let mut failed_groups: HashSet<usize> = HashSet::new();
+        // [type-slot-resolve] The same for a container's binders (`add(s, x)`
+        // over `Set<T>(?hash, ?eq)`): its slots at one key are one identity,
+        // so a key whose `hash` failed is not reported again for its `eq`.
+        let mut failed_binder_keys: HashSet<String> = HashSet::new();
         for imp in implicits {
             if imp.bound.is_some_and(|g| failed_groups.contains(&g)) {
                 continue;
@@ -7881,6 +7919,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             // The type as this call needs it, with the callee's type
             // arguments substituted in.
             let want = substitute_vars(&imp.ty, subst, callee_generics);
+            let binder_key = match want.strip_quals() {
+                Ty::Fn { params, .. } if imp.binder => params.first().map(|p| format!("{}", p.strip_quals())),
+                _ => None,
+            };
+            if binder_key.as_ref().is_some_and(|k| failed_binder_keys.contains(k)) {
+                continue;
+            }
             // [effect-var] A member performing the callee's effect variable
             // (`?Next<It, T, [E]>`'s `next`): the explicit arguments bound
             // what the row holds so far, not all it may, so the position is
@@ -7889,11 +7934,17 @@ impl<'p, 'r> Checker<'p, 'r> {
             let evars = fn_effect_vars(&imp.ty, callee_generics);
             let want = if evars.is_empty() { want } else { keep_effect_vars_open(&imp.ty, want, &evars) };
             let errors_before = self.out.errors.len();
+            self.silenced_miss = false;
             let Some((arg, identity)) =
                 self.fill_one_implicit(imp, callee, &want, named, subst, span)
             else {
-                if let (Some(g), true) = (imp.bound, self.out.errors.len() > errors_before) {
+                let silenced = std::mem::take(&mut self.silenced_miss);
+                let failed = self.out.errors.len() > errors_before || silenced;
+                if let (Some(g), true) = (imp.bound, failed) {
                     failed_groups.insert(g);
+                }
+                if let (Some(k), true) = (binder_key, failed) {
+                    failed_binder_keys.insert(k);
                 }
                 continue;
             };
@@ -8528,19 +8579,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                     ))
                 }
                 Err(why) => {
-                    // [col-key-eligible] [type-unknown-lenient] A keyed
-                    // container's key refused as such already (`Set(1.5)`:
-                    // "`Double` cannot be a key") is one mistake: its missing
-                    // `hash`/`eq`/`cmp` is not a second one.
-                    if matches!(imp.name.as_str(), "hash" | "eq" | "cmp") {
-                        if let Ty::Fn { params, .. } = want.strip_quals() {
-                            if params
-                                .first()
-                                .is_some_and(|p| self.reported_ineligible_keys.contains(&(self.own_fn, format!("{}", p.strip_quals()))))
-                            {
-                                return None;
-                            }
-                        }
+                    // [type-slot-resolve] [type-unknown-lenient] One mistake,
+                    // one diagnostic: a written type of this declaration that
+                    // could not resolve the same slot (`-> Set<Double>` over
+                    // `return Set()`), or an earlier call of it missing the
+                    // same implicit (`Mut Set<Bytes>()`, then `add(s, b)`),
+                    // has said it already.
+                    let miss_key = (self.own_fn, Self::slot_miss_key(&imp.name, &want));
+                    if self.reported_slot_misses.contains(&miss_key) {
+                        self.silenced_miss = true;
+                        return None;
+                    }
+                    if self.resolve_depth == 0 {
+                        self.reported_slot_misses.insert(miss_key);
                     }
                     let remedy = format!(
                         "declare a matching `fn {}`, or pass one here with `{} = ...`",
@@ -14872,32 +14923,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.ty_own_linear_guarded(ty, 0)
     }
 
-    /// [col-key-eligible] Whether a type may be a **key**: a `Set`
-    /// element, or a `Map` key. `None` means eligible; `Some(reason)` is
-    /// the phrase the diagnostic uses.
-    ///
-    /// Hashing and equality are what a hash container needs, and this
-    /// version answers them from the intrinsic types alone: `Int`, `Long`,
-    /// `Str`, `Char` and `Bool` have both on every backend. Two exclusions
-    /// are worth stating rather than discovering:
-    ///
-    /// * `Double`/`Float` are **not** keys. Rust's `f64` implements neither
-    ///   `Eq` nor `Hash` (`NaN != NaN`), so a float-keyed map is not
-    ///   representable there at all, while Kotlin would take it happily —
-    ///   a divergence closed by restriction [backend-parity].
-    /// * a struct is not a key *yet*: `: auto Hashed<self>` is the clause, and it
-    ///   is what the diagnostic points at.
-    ///
-    /// A type *variable* is eligible: a generic fn's `K` is checked where
-    /// it is instantiated, which is the same place [linear-generics] checks
-    /// its own ban. `Unknown` passes for the usual reason
-    /// [type-unknown-lenient] — one mistake, one diagnostic.
-    fn key_ineligible(&self, ty: &Ty, canonical: bool) -> Option<Message> {
-        self.hash_ineligible(ty, 0, canonical).map(|reason| {
-            messages::col_key_eligible_key(&ty, &reason)
-        })
-    }
-
     /// [op-arm-eq] `union == value` / `value == union`: when one operand is a
     /// union and the other is a plain value whose type matches exactly one of
     /// its **value** arms, record the arm test so the IR can lower it to
@@ -15358,162 +15383,17 @@ impl<'p, 'r> Checker<'p, 'r> {
         convert.steps.push(ConvertStep::Promote { to: target.clone() });
     }
 
-    /// [cmp-groups] Whether a **visible** `cmp`/`eq`/`hash` takes this named
-    /// type as its first argument — the "does it have the capability" question,
-    /// asked the way the declaration walk can ask it (before any call is
-    /// resolved). It replaced `canbe hashed`/`canbe ordered`, which asked
-    /// whether the *declaration* said so: a type is orderable now exactly when
-    /// an ordering for it exists, whether hand-written [fn-attached] or
-    /// generated [obligation-by].
-    fn has_member_for(&self, member: &str, name: &str) -> bool {
-        self.scope.fns.get(member).is_some_and(|entries| {
-            entries.iter().any(|e| {
-                e.decl
-                    .params
-                    .first()
-                    .is_some_and(|p| matches!(&p.ty, ast::Type::Named { base, .. }
-                        if self.named(base).key(self.symbols).unwrap_or(&base.name.name) == name))
-            })
-        })
-    }
-
-    /// [col-hashed-ordered] Whether a type can be **hashed** — the
-    /// requirement for a `Set` element or a `Map` key. `None` is eligible.
-    ///
-    /// [col-key-eligible] `canonical` asks for the bar a key meets when its
-    /// identity is **resolved by name**: a struct (or an opaque type) has to
-    /// have its own `hash` and `eq`. Where the identity is written instead —
-    /// `Set<P>(my_hash, my_eq)`, a binder, a `let` annotation that the
-    /// initializer fills — only the intrinsic bar applies: what no identity
-    /// can fix (a float, a function value, a union).
-    fn hash_ineligible(&self, ty: &Ty, depth: usize, canonical: bool) -> Option<String> {
-        if depth > 8 {
-            return None;
-        }
-        match ty.strip_quals() {
-            Ty::Var(_) | Ty::Unknown | Ty::Never => None,
-            Ty::Named { name, args } => match name.as_str() {
-                "Int" | "Long" | "Str" | "Char" | "Bool" => None,
-                "Double" | "Float" => Some(format!(
-                    "`{name}` is not hashable, because floating-point equality \
-                     and hashing disagree between the backends (`NaN` equals \
-                     nothing, not even itself). Equality on a value holding one \
-                     still works — hashing is what cannot"
-                )),
-                // A container hashes when its elements do (Rust's `Vec` and
-                // Kotlin's `List` both hash structurally).
-                "List" | known::SET_TYPE => args
-                    .first()
-                    .and_then(|a| self.hash_ineligible(a, depth + 1, canonical)),
-                known::MAP_TYPE => args
-                    .iter()
-                    .take(2)
-                    .find_map(|a| self.hash_ineligible(a, depth + 1, canonical)),
-                // A struct keyed by a written identity needs nothing of its
-                // own; std's opaque types are what they are (`Bytes` is one
-                // mutable object on one backend, whoever hashes it).
-                _ if !canonical && self.symbols.structs.contains_key(name.as_str()) => None,
-                _ if self.symbols.structs.contains_key(name.as_str()) => {
-                    // [cmp-groups] A key needs both halves: a `hash` to find the
-                    // bucket and an `eq` to compare within it.
-                    if self.has_member_for("hash", name) && self.has_member_for("eq", name) {
-                        None
-                    } else {
-                        Some(format!(
-                            "`{name}` has no `hash`: declare one (with an `eq`) in its \
-                             file, or ask for the structural pair with \
-                             `: Hashed<self> by auto`"
-                        ))
-                    }
-                }
-                // An `intrinsic type` of std's with a canonical `hash`
-                // (`Bytes` has `eq` only, so it is not a key).
-                _ if self.has_member_for("hash", name) && self.has_member_for("eq", name) => None,
-                _ => Some(format!("`{name}` is not hashable")),
-            },
-            Ty::Tuple(elems) => elems
-                .iter()
-                .find_map(|e| self.hash_ineligible(e, depth + 1, canonical)),
-            Ty::Array(elem) => self.hash_ineligible(elem, depth + 1, canonical),
-            Ty::Fn { .. } => Some(
-                "a function value is not hashable: neither backend can \
-                 compare or hash one meaningfully"
-                    .to_string(),
-            ),
-            Ty::Union(_) => Some(
-                "a union is not hashable yet: every arm would have to be, \
-                 which this version does not check"
-                    .to_string(),
-            ),
-            other => Some(format!("`{other}` is not hashable")),
-        }
-    }
-
-    /// [col-hashed-ordered] Whether a type can be **ordered** — the
-    /// requirement for a `SortedSet` element or a `SortedMap` key.
-    fn order_ineligible(&self, ty: &Ty, depth: usize, canonical: bool) -> Option<String> {
-        if depth > 8 {
-            return None;
-        }
-        match ty.strip_quals() {
-            Ty::Var(_) | Ty::Unknown | Ty::Never => None,
-            Ty::Named { name, args } => match name.as_str() {
-                "Int" | "Long" | "Str" | "Char" | "Bool" => None,
-                "Double" | "Float" => Some(format!(
-                    "`{name}` is not orderable, because Rust's `f64` has no \
-                     total order (`NaN` compares less, greater and equal to \
-                     nothing), so a sorted collection of them would not agree \
-                     between the backends"
-                )),
-                // Lists and tuples order lexicographically by their elements
-                // (user decision 2026-09-12).
-                "List" => args
-                    .first()
-                    .and_then(|a| self.order_ineligible(a, depth + 1, canonical)),
-                _ if !canonical && self.symbols.structs.contains_key(name.as_str()) => None,
-                _ if self.symbols.structs.contains_key(name.as_str()) => {
-                    if self.has_member_for("cmp", name) {
-                        None
-                    } else {
-                        Some(format!(
-                            "`{name}` has no `cmp`: declare one in its file, or ask for \
-                             the structural one with `: Ordered<self> by auto`"
-                        ))
-                    }
-                }
-                _ if self.has_member_for("cmp", name) => None,
-                _ => Some(format!("`{name}` is not orderable")),
-            },
-            Ty::Tuple(elems) => elems
-                .iter()
-                .find_map(|e| self.order_ineligible(e, depth + 1, canonical)),
-            Ty::Array(elem) => self.order_ineligible(elem, depth + 1, canonical),
-            Ty::Fn { .. } => Some(
-                "a function value is not orderable: neither backend can \
-                 compare one"
-                    .to_string(),
-            ),
-            Ty::Union(_) => Some(
-                "a union is not orderable: comparing values of different \
-                 types has no obvious meaning (user decision 2026-09-12)"
-                    .to_string(),
-            ),
-            other => Some(format!("`{other}` is not orderable")),
-        }
-    }
-
-    /// [cmp-carry] Resolves and records the identities a written keyed-container
-    /// type carries, so a backend can name the declaration behind each.
+    /// [cmp-carry] Resolves and records the identities a written slotted type
+    /// carries, so a backend can name the declaration behind each.
     ///
     /// Only *named* ones: a binder is filled per call [cmp-binder], and the
     /// emitters read that from the call's implicit arguments instead.
-    fn record_carried_identities(&mut self, base: &TypeRef, arity: usize) {
+    fn record_carried_identities(&mut self, base: &TypeRef) {
         // [test-data] An annotation's identities are no reference of the
         // program, and recording one would hide the program's own.
         if base.value_args.is_empty() || self.judging_annotation {
             return;
         }
-        let _ = arity;
         let empty = HashMap::new();
         let type_args: Vec<Ty> = base
             .args
@@ -15562,168 +15442,106 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [col-key-eligible] Reports an ineligible key in a written
-    /// `Set<T>` / `Map<K, V>`. The *value* side of a map is unrestricted,
-    /// so only the first argument is checked.
-    fn check_key_eligibility(&mut self, base: &TypeRef) {
-        // [col-sorted] The sorted collections need an *orderable* key, the
-        // unordered ones a *hashable* one — different bars, so the container
-        // decides which is checked.
-        let Some((arity, ordered)) = keyed_container(&base.name.name) else {
+    /// [type-slot-resolve] [col-key-eligible] A written type that declares fn
+    /// slots (`Set<T>(?hash, ?eq)`, a user `Ranked<T>(?cmp)`) resolves the
+    /// slots it leaves unwritten **by name, at its type arguments, where it
+    /// is written** — as a call resolves its implicits. That is the whole
+    /// key rule: `Set<P>` is a type exactly when a `hash` and an `eq` for
+    /// `P` are in reach here, and `SortedSet<Double>` is one because std
+    /// declares `cmp(Double)`. Nothing is materialized: an unwritten slot
+    /// stays unwritten in the lowered type, and each operation resolves it
+    /// again by the same name.
+    ///
+    /// Not resolved, because something else says where the identity comes
+    /// from: a slot whose type mentions a type parameter (generics are
+    /// opaque, so `count<T>(s: SortedSet<T>)` takes a set however it is
+    /// keyed, and an operation on it asks for its own), and a `let`
+    /// annotation, whose unwritten slots the initializer fills
+    /// [cmp-carry]. A written identity is checked against its slot
+    /// (`record_carried_identities`).
+    fn check_type_slots(&mut self, base: &TypeRef) {
+        let name = self.written_key_of(base);
+        let Some((_, generics)) = self.slotted_type(&name) else {
             return;
         };
-        // [cmp-carry] A keyed container may **name** the ordering or hash it keeps
-        // its keys by. The identity is resolved *here*, where the type is
-        // written, and recorded for the backends: one of them has to name the
-        // declaration behind the name, and redoing resolution in an emitter is
-        // how the two would come to disagree.
-        self.record_carried_identities(base, arity);
-        if base.args.len() != arity {
+        let slots = self.type_fn_slots(&name);
+        if slots.is_empty() {
             return;
         }
-        // [col-key-eligible] The canonical bar — the key's own `hash`/`eq`
-        // (or `cmp`) — applies only where the identity will be resolved by
-        // name: no identity written, and not a `let` pattern the initializer
-        // fills. `Set<P>(my_hash, my_eq)` and `Set<P>(?hash, ?eq)` say where
-        // the identity comes from, and a key with none of its own is fine
-        // there (found 2026-10-20: the call form was accepted and the
-        // annotation of the same value refused).
-        let canonical = base.value_args.is_empty() && !self.let_pattern;
-        let empty = HashMap::new();
-        let key = self.lower_type_subst(&base.args[0], &empty, 0);
-        let bad = if ordered {
-            self.sorted_key_ineligible(&key, canonical)
-        } else {
-            self.key_ineligible(&key, canonical)
-        };
-        if let Some(reason) = bad {
-            let span = base.args[0].span();
-            // [type-unknown-lenient] Shared with the inferred path's dedup: a
-            // written annotation and the call it types are one mistake.
-            self.reported_ineligible_keys.insert((self.own_fn, format!("{key}")));
-            self.error(span, reason);
-        }
-    }
-
-    /// [col-sorted-list] `Sorted` over a `List<T>` is a claim about the
-    /// element order, so `Sorted List<Double>` is as meaningless as a
-    /// `SortedSet<Double>` and is refused in the same place, by element.
-    fn check_sorted_list_claim(&mut self, qualifiers: &[ast::TypeRef], base: &ast::TypeRef) {
-        if base.name.name != "List" || base.args.len() != 1 {
-            return;
-        }
-        if !qualifiers.iter().any(|q| q.name.name == known::SORTED_QUALIFIER) {
+        // [cmp-carry] A slot **named** in the type is resolved here, where the
+        // type is written, and recorded for the backends: one of them has to
+        // name the declaration behind the name, and redoing resolution in an
+        // emitter is how the two would come to disagree.
+        self.record_carried_identities(base);
+        if base.args.len() != generics.len() || self.let_pattern {
             return;
         }
         let empty = HashMap::new();
-        let elem = self.lower_type_subst(&base.args[0], &empty, 0);
-        if let Some(reason) = self.sorted_list_elem_ineligible(&elem) {
-            self.error(base.args[0].span(), reason);
+        let type_args: Vec<Ty> = base
+            .args
+            .iter()
+            .map(|a| self.lower_type_subst(a, &empty, 0))
+            .collect();
+        let span = base.args.first().map(|a| a.span()).unwrap_or(base.span);
+        let shown = Ty::Named { name: base.name.name.clone(), args: type_args.clone() };
+        for (at, slot) in slots.iter().enumerate().skip(base.value_args.len()) {
+            let Some(want) = self.type_slot_ty(&name, &type_args, at) else {
+                continue;
+            };
+            if crate::types::mentions_var(&want) || mentions_unknown(&want) {
+                continue;
+            }
+            // [type-unknown-lenient] A slot of this type reported already
+            // (by a call before it, or the same type written twice) is the
+            // type's one report.
+            let miss_key = (self.own_fn, Self::slot_miss_key(&slot.name, &want));
+            if self.reported_slot_misses.contains(&miss_key) {
+                break;
+            }
+            // 2. An implicit of the enclosing fn's, as a call would forward it.
+            let fits = |p: &ImplicitParam| is_subtype(&p.ty, &want);
+            if matches!(self.pick_own_implicit(&slot.name, &fits), Ok(Some(_)) | Err(_)) {
+                continue;
+            }
+            // 3. By name and type among the visible fns: a slot is an
+            // identity, which only a top-level fn has [cmp-carry].
+            let why = match self.resolve_implicit_value(&slot.name, &want, false) {
+                Ok(_) => continue,
+                Err(why) => why,
+            };
+            self.reported_slot_misses.insert(miss_key);
+            let message = match why {
+                ImplicitMiss::Unknown => messages::type_slot_resolve_none(&slot.name, &shown, &want),
+                ImplicitMiss::NearMiss(reason) => {
+                    messages::type_slot_resolve_no_fit(&slot.name, &want, &shown, &reason)
+                }
+                ImplicitMiss::Ambiguous(cands) => {
+                    let text = Self::implicit_ambiguity(&slot.name, &cands, None);
+                    messages::fn_overload_ambiguous_implicit(&slot.name, &shown, &want, &text)
+                }
+                ImplicitMiss::Unfilled(u) => {
+                    let text = Self::unfilled_text(&slot.name, &want, &u, false);
+                    messages::implicit_recursive_incomplete(&slot.name, &want, &shown, &text)
+                }
+            };
+            self.error(span, message);
+            // [type-unknown-lenient] One mistake: a type that is no key for
+            // want of its `hash` is not reported again for its `eq`, as a
+            // constructor's group stops at its first miss.
+            break;
         }
     }
 
-    /// [col-sorted-list] The element rule for a `Sorted List<T>` claim.
-    fn sorted_list_elem_ineligible(&self, elem: &Ty) -> Option<Message> {
-        self.order_ineligible(elem, 0, true).map(|reason| {
-            messages::col_sorted_list_element(&elem, &reason)
-        })
-    }
-
-    /// [col-sorted] The key rule for the sorted collections.
-    fn sorted_key_ineligible(&self, ty: &Ty, canonical: bool) -> Option<Message> {
-        self.order_ineligible(ty, 0, canonical).map(|reason| {
-            messages::col_sorted_key(&ty, &reason)
-        })
-    }
-
-    /// [col-key-eligible] The same rule against an already-lowered type,
-    /// for the **inferred** case: `Set(1.5)` writes no type at all, so
-    /// the ineligible key only exists in the substitution the call
-    /// resolved. Walks nested positions so `List<Map<Double, Int>>` is
-    /// caught too.
-    fn check_key_eligibility_ty(&mut self, ty: &Ty, span: Span, depth: usize) {
-        // [type-unknown-lenient] One mistake, one diagnostic: an ineligible key
-        // a *written* type already reported must not be reported again when a
-        // call's substitution arrives at the same type. `fn probe() -> Set<Double>`
-        // with `return Set()` says it once at the declaration — where the fix
-        // goes — and the call inside it learned `T = Double` from that very
-        // annotation (2026-09-26, with the expected-type seeding that made the
-        // call's instantiation known at all).
-
-        if depth > 8 {
-            return;
-        }
-        // [col-sorted-list] An *inferred* `Sorted List<T>` — what `sort` and
-        // `mut_sort` return — carries the claim as a qualifier, so it has to
-        // be read before `strip_quals` throws it away.
-        if ty.quals().iter().any(|q| q.name == known::SORTED_QUALIFIER) {
-            if let Ty::Named { name, args } = ty.strip_quals() {
-                if name == "List" && args.len() == 1 {
-                    if let Some(reason) = self.sorted_list_elem_ineligible(&args[0]) {
-                        self.error(span, reason);
-                        return;
-                    }
-                }
+    /// [type-slot-resolve] How a slot miss is remembered: the slot's name and
+    /// the types it takes, so a written type's `?hash: (Double) -> Long` and a
+    /// constructor's `hash(value: Double) -> Long` are one.
+    fn slot_miss_key(name: &str, want: &Ty) -> String {
+        match want.strip_quals() {
+            Ty::Fn { params, .. } => {
+                let params: Vec<String> = params.iter().map(|p| format!("{}", p.strip_quals())).collect();
+                format!("{name} ({})", params.join(", "))
             }
-        }
-        match ty.strip_quals() {
-            Ty::Named { name, args } => {
-                let (arity, ordered) = match name.as_str() {
-                    known::SET_TYPE => (1, false),
-                    known::MAP_TYPE => (2, false),
-                    known::SORTED_SET_TYPE => (1, true),
-                    known::SORTED_MAP_TYPE => (2, true),
-                    _ => (0, false),
-                };
-                // [cmp-carry] The identities ride after the type arguments
-                // (`Set<P>(my_hash, my_eq)`), so the arity is the type
-                // arguments'. Only the intrinsic bar is checked here: whether
-                // the key has an identity is the constructor's implicit
-                // resolution to say, which runs after this and stays quiet
-                // about a key refused here [type-unknown-lenient].
-                let type_args: Vec<&Ty> = args
-                    .iter()
-                    .filter(|a| !matches!(a, Ty::FnName(_) | Ty::ValueRef { .. } | Ty::Const(_)))
-                    .collect();
-                if arity > 0 && type_args.len() == arity {
-                    let bad = if ordered {
-                        self.sorted_key_ineligible(type_args[0], false)
-                    } else {
-                        self.key_ineligible(type_args[0], false)
-                    };
-                    if let Some(reason) = bad {
-                        // [type-unknown-lenient] One mistake, one diagnostic: an
-                        // ineligible key a *written* type already reported is not
-                        // reported again when a call's substitution arrives at the
-                        // same type. `fn probe() -> Set<Double>` with
-                        // `return Set()` says it at the declaration — where the
-                        // fix goes — and the call learned `T = Double` from that
-                        // very annotation (2026-09-26, with the expected-type
-                        // seeding that made the call's instantiation known).
-                        // Per declaration (ROADMAP 0ar): another fn's
-                        // `Set(2.5)` is a mistake of its own.
-                        if self.reported_ineligible_keys.insert((self.own_fn, format!("{}", type_args[0]))) {
-                            self.error(span, reason);
-                        }
-                        return;
-                    }
-                }
-                for a in args {
-                    self.check_key_eligibility_ty(a, span, depth + 1);
-                }
-            }
-            Ty::Union(arms) => {
-                for a in arms {
-                    self.check_key_eligibility_ty(a, span, depth + 1);
-                }
-            }
-            Ty::Tuple(elems) => {
-                for e in elems {
-                    self.check_key_eligibility_ty(e, span, depth + 1);
-                }
-            }
-            Ty::Array(elem) => self.check_key_eligibility_ty(elem, span, depth + 1),
-            _ => {}
+            other => format!("{name} {other}"),
         }
     }
 
@@ -19650,7 +19468,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn report_memo(&self) -> ReportMemo {
         ReportMemo {
             first_start: self.out.errors.len(),
-            ineligible_keys: self.reported_ineligible_keys.clone(),
+            slot_misses: self.reported_slot_misses.clone(),
             identities: self.reported_identities.clone(),
             spare_lends: self.warned_spare_lends.clone(),
             copy_warnings: self.copy_warnings.len(),
@@ -19696,7 +19514,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         walks.walks += 1;
         walks.last_start = self.out.errors.len();
         walks.copy_last = self.copy_warnings.len();
-        self.reported_ineligible_keys = walks.memo.ineligible_keys.clone();
+        self.reported_slot_misses = walks.memo.slot_misses.clone();
         self.reported_identities = walks.memo.identities.clone();
         self.warned_spare_lends = walks.memo.spare_lends.clone();
         for &(decl, file, lo, hi) in &walks.nodes {
@@ -22439,14 +22257,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.reject_effect_as_data(base);
                 self.reject_group_as_data(base);
                 self.reject_comptime_as_data(base);
-                // [col-key-eligible] `Set<Double>` / `Map<Double, V>` are
-                // refused where they are written, which covers every
-                // declaration site this walk reaches.
-                self.check_key_eligibility(base);
-                // [col-sorted-list] `Sorted List<T>` claims an order over the
-                // elements, so they have to *have* one — the same bar the
-                // sorted containers apply to their keys.
-                self.check_sorted_list_claim(qualifiers, base);
+                // [type-slot-resolve] A type's unwritten slots resolve where
+                // it is written (`Set<Double>` has no `hash`), which covers
+                // every declaration site this walk reaches.
+                self.check_type_slots(base);
                 // [cmp-carry] [qual-value-arg] The `(…)` block's arguments
                 // are **identities** (`SortedSet<Str>(my_cmp)`), checked by
                 // the lowering rather than as types; everything in `<…>` is
@@ -32696,18 +32510,16 @@ struct FnSlotInfo {
     ty: Ty,
 }
 
-/// [col-key-eligible] [cmp-carry] The four **keyed containers**, with how many
-/// type arguments each takes and whether its keys are kept in order. One list,
-/// read by the key-eligibility check and by the lowering that degrades a
-/// not-yet-supported identity, so the two cannot disagree about what a keyed
-/// container is.
-fn keyed_container(name: &str) -> Option<(usize, bool)> {
-    match name {
-        known::SET_TYPE => Some((1, false)),
-        known::MAP_TYPE => Some((2, false)),
-        known::SORTED_SET_TYPE => Some((1, true)),
-        known::SORTED_MAP_TYPE => Some((2, true)),
-        _ => None,
+/// [type-slot-resolve] Whether an un-inferred type occurs anywhere in `t`: a
+/// slot wanted at one is not resolved [type-unknown-lenient].
+fn mentions_unknown(t: &Ty) -> bool {
+    match t {
+        Ty::Unknown => true,
+        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(mentions_unknown),
+        Ty::Qualified { base, .. } => mentions_unknown(base),
+        Ty::Array(e) => mentions_unknown(e),
+        Ty::Fn { params, ret, effects, .. } => params.iter().chain(effects).any(mentions_unknown) || mentions_unknown(ret),
+        _ => false,
     }
 }
 
@@ -35314,29 +35126,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         self.call_fixed_params = fixed_names;
-        // [col-key-eligible] The inferred half of the key rule: a call that
-        // *builds* a keyed collection without the type being written
-        // anywhere (`Set(1.5)`) has its key only in the resolved
-        // substitution, so it is checked here rather than in
-        // `validate_type`. Before the implicits are resolved, so a key refused
-        // here silences its constructor's missing `hash`/`eq` (one mistake).
-        if let Some(ret) = decl.return_type.as_ref() {
-            if !subst.is_empty() {
-                let lowered = self.lower_type_subst(ret, &subst, 0);
-                // [col-sorted-list] A constructor's `as Q` lives beside the
-                // return type, not in it, so `sort`'s `Sorted` claim would
-                // be invisible here — and `sort(List(unorderable))` is
-                // exactly the inferred case this block exists for.
-                let lowered = match &decl.constructs {
-                    Some(cref) => {
-                        let name = self.written_qual_key(cref, Some(&lowered));
-                        lowered.qualify(vec![crate::types::Qual { effect: false, name, args: Vec::new() }])
-                    }
-                    None => lowered,
-                };
-                self.check_key_eligibility_ty(&lowered, span, 0);
-            }
-        }
         self.resolve_implicits(decl, best_key, &mut subst, &callee_generics, named, span);
         self.call_fixed_params = HashSet::new();
         // [linear-generics] An unconstrained generic parameter cannot be
@@ -35999,7 +35788,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [cmp-carry] The call's result, wearing the identities its *position* names
-    /// when the call itself named none. Only for a keyed container, only when the
+    /// when the call itself named none. Only for a slotted type, only when the
     /// element types agree, and only to *add* identities the result lacks — so it
     /// cannot overwrite an ordering a value really carries.
     fn adopt_carried_identity(&mut self, result: Ty, expected: Option<&Ty>) -> Ty {
@@ -36011,9 +35800,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         else {
             return result;
         };
-        let Some((arity, _)) = keyed_container(name) else {
+        let Some((slots, generics)) = self.slotted_type(name) else {
             return result;
         };
+        if slots.is_empty() {
+            return result;
+        }
+        let arity = generics.len();
         if name != en || args.len() > arity || ea.len() <= arity {
             return result;
         }

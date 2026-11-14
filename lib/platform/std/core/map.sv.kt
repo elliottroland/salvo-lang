@@ -78,7 +78,7 @@ fun<K, V> toStr(map: salvo.platform.std.core.map.Map<K, V>, toStr: (K) -> String
                     __pick1__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.map:382:43")
+                    throw AssertionError("salvo: unreachable at std.core.map:384:43")
                 }
             }
         }))
@@ -106,7 +106,7 @@ fun<K, V> eq(a: salvo.platform.std.core.map.Map<K, V>, b: salvo.platform.std.cor
                     __pick2__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.map:409:29")
+                    throw AssertionError("salvo: unreachable at std.core.map:411:29")
                 }
             }
         }, theirs__2_))) {
@@ -114,6 +114,26 @@ fun<K, V> eq(a: salvo.platform.std.core.map.Map<K, V>, b: salvo.platform.std.cor
         }
     }
     return true
+}
+
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
+fun<K, V> hash(value: salvo.platform.std.core.map.Map<K, V>, hash: (V) -> Long, hash__1: (K) -> Long, eq: (K, K) -> Boolean): Long {
+    var h: Long = 0L
+    val __pass__1_: MapEntriesIter<K, V> = salvo.std.core.map.entries(value)
+    while (true) {
+        val __step__2_: salvo.Union2<MapEntry<K, V>, salvo.std.core.iterator.Finished> = salvo.std.core.map.next__MapEntriesIter_(__pass__1_)
+        when {
+            (__step__2_ is salvo.Union2.U1<*, *>) -> {
+                val __emitted__3_: MapEntry<K, V> = ((__step__2_ as salvo.Union2.U1<*, *>).value as MapEntry<K, V>)
+                val entry: MapEntry<K, V> = __emitted__3_
+                h = (h + salvo.std.core.compare.mixHash(hash__1(entry.key), hash(entry.value)))
+            }
+            else -> {
+                break
+            }
+        }
+    }
+    return h
 }
 
 fun<K, V> keysPlatform_(map: salvo.platform.std.core.map.Map<K, V>): List<K> = salvo.platform.std.core.map.keys(map)

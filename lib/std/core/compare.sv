@@ -149,8 +149,7 @@ export fns Hashed<T> => eq with hash {
 //
 // The same value hashes differently on the two backends; what holds
 // everywhere is that equal values hash equal. `Double` and `Float` have no
-// hash: a float is not a total order and `NaN` equals nothing, so a float
-// has no business as a key.
+// hash, so they are no `Set` elements or `Map` keys.
 // @compilerrules [cmp-groups, backend-intrinsic, cmp-hash-values]
 export intrinsic fn hash(value: Int) [] -> Long => value
 export intrinsic fn hash(value: Long) [] -> Long => value
@@ -186,6 +185,60 @@ export fn hash<A, B, C>(
     ?hash: (x: C) -> Long
 ) [] -> Long => value {
     return mix_hash(mix_hash(mix_hash(7L, hash(value.0)), hash(value.1)), hash(value.2))
+}
+
+// The hash of a 4-tuple, from its parts' own hashes.
+export fn hash<A, B, C, D>(
+    value: (A, B, C, D),
+    ?hash: (x: A) -> Long,
+    ?hash: (x: B) -> Long,
+    ?hash: (x: C) -> Long,
+    ?hash: (x: D) -> Long
+) [] -> Long => value {
+    let h = 7L
+    h = mix_hash(h, hash(value.0))
+    h = mix_hash(h, hash(value.1))
+    h = mix_hash(h, hash(value.2))
+    h = mix_hash(h, hash(value.3))
+    return h
+}
+
+// The hash of a 5-tuple, from its parts' own hashes.
+export fn hash<A, B, C, D, E>(
+    value: (A, B, C, D, E),
+    ?hash: (x: A) -> Long,
+    ?hash: (x: B) -> Long,
+    ?hash: (x: C) -> Long,
+    ?hash: (x: D) -> Long,
+    ?hash: (x: E) -> Long
+) [] -> Long => value {
+    let h = 7L
+    h = mix_hash(h, hash(value.0))
+    h = mix_hash(h, hash(value.1))
+    h = mix_hash(h, hash(value.2))
+    h = mix_hash(h, hash(value.3))
+    h = mix_hash(h, hash(value.4))
+    return h
+}
+
+// The hash of a 6-tuple, from its parts' own hashes.
+export fn hash<A, B, C, D, E, F>(
+    value: (A, B, C, D, E, F),
+    ?hash: (x: A) -> Long,
+    ?hash: (x: B) -> Long,
+    ?hash: (x: C) -> Long,
+    ?hash: (x: D) -> Long,
+    ?hash: (x: E) -> Long,
+    ?hash: (x: F) -> Long
+) [] -> Long => value {
+    let h = 7L
+    h = mix_hash(h, hash(value.0))
+    h = mix_hash(h, hash(value.1))
+    h = mix_hash(h, hash(value.2))
+    h = mix_hash(h, hash(value.3))
+    h = mix_hash(h, hash(value.4))
+    h = mix_hash(h, hash(value.5))
+    return h
 }
 
 // Combines a running hash with the next part's hash: `seed * 31 + value`,
