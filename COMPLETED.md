@@ -153,6 +153,116 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-14 — A join of paths is the join of every path's type ([flow-join] [type-union-arm-identity] [loop-do])
+
+**The defect** (ROADMAP §0bk item 1, found building `do` in fd8dc82a): where
+paths met and disagreed on a variable's arm, the checker kept the *first*
+path's narrowing. `join_narrowed` intersected qualifiers over the first
+state's base, which is a join only when every path has that base; so `if c
+{ if v !is Int { return } }` left `v` an `Int` after the `if`, and the program
+crashed when `c` was false (Rust `unreachable!`, Kotlin
+`ClassCastException`). The same after a `while`, a `for`, a `when`
+statement, a loop's `else`, and at a loop's head.
+
+- **Root causes, and every site changed.** (1) `merge_fallthrough` (every
+  variable after an `if`/`elif`/`else`, a `when`, a loop and its `break`s
+  and `continue`s) called `join_narrowed`, first base wins. (2) A loop
+  body's second walk ran in the back edge's state alone (`check_loop_body_in`),
+  not the join of the head's entry and the back edge, so a read on the first
+  turn was typed by what the body proved for later turns: `while k < n &&
+  wants(v) && v is Int { v = true; k++ }` (with `v: Int | Str` on entry)
+  checked and crashed on both backends at the second test; and std's loops
+  read a list they `add` to as `Mut NonEmpty List` at the loop's top. (3) A
+  loop's `else` was checked in the joined state and its end became the state
+  after the loop, so `for … else { if v !is Int { return } }` left `v` an
+  `Int` though the loop that ran never tested it (`join_else_path`). (4)
+  The guard facts (`join_path_facts`), an `||`'s facts and a `when`'s
+  remaining arms joined with `join_union`/`mk_union` in path order, a union
+  of the right arms in the wrong order (`Bool | Int` of an `Int | Str |
+  Bool`). (5) A skipped right side of `&&`/`||` that wrote another arm, and
+  an `if` branch that rewrote the variable its condition narrowed to
+  another base (`with_narrows_in`), put back the pre-branch type without
+  joining what the path left. (6) Found in review (gpu-reviewer): a `try`
+  joined nothing, though every throw in its body lands just after it, so
+  `try { if v !is Int { throw("no") }; 0 }` left `v` an `Int` after the
+  `try` (confirmed: Rust `unreachable!`); each throw site now records the
+  flow state (`TryCtx::states`) and `check_try` joins them with the body's
+  end. A call through a fn value checks its effects before its arguments,
+  so its throw state is retaken after them (`throw_states_after_args`; the
+  second review's find: `g({ v = "s"; 1 })` threw with `v` still an `Int`).
+- **What changed.** One join, `Checker::join_on_paths` over
+  `join_types_on_paths`: agreeing paths give their type, paths over one base
+  `join_narrowed`'s common qualifiers (a claim only as the same fact), a
+  `Never` path adds nothing (the join's bottom: `merge_fallthrough` made
+  any `Never` path `Never`, read as declared, while the guard, `||` and
+  `when` joins dropped it, as `Ty::union_of` does; one join had to pick, and
+  the review asked for the bottom); paths over different bases
+  the union of their arms grouped by the declared arm each is on, in the
+  declared order (a group of one base joined as one, literals of one base
+  a union of them, anything else that declared arm); a whole-qualified
+  union (`proj (A | B)`) or an arm on no declared arm gives the declared
+  type without its dependent claims. Every site above calls it, and the
+  claims are respelled as before (`respell_claims`). `merge_paths` (the
+  `do` loop's, declared type where bases disagree) is gone: the `do` loop
+  joins through `merge_fallthrough` too, so where entry and back edge
+  disagree its body sees the union of the two (the agent's call (6) in
+  ROADMAP §0bk is restated to that). The second walk of a loop body is in
+  `merge_fallthrough(back edge, entry_facts(head))`, the head of a `while`
+  being the state before its condition, which the walk tests again; it is
+  skipped, and the back edge restored, when that join is the head. The IR
+  needed nothing: it reads the checker's type at each read
+  (`narrowed_local`) and narrows the storage to it, and a narrowing binding
+  made inside a branch ends with the branch's scope.
+- **The differential** (a temporary log in the checker, comparing the old
+  and the new join at every site, over the suite's every program, std, the
+  run data and the check data; and `salvo dump --phase type-check
+  --expr-types --all` from the old and the new binary over std, every
+  example, both benches and `modules/aws`). Every read whose type changed
+  in std, the examples, the benches and the module was a loop's second walk
+  no longer typing the first turn by the back edge: `Mut NonEmpty List` → `Mut
+  List` (and `Mut NonEmpty Str`, `Deque`, `Map`, `Set`) at an `add`/`put`/
+  `size`/`contains` in a loop that adds, and `heap.push`'s `i` read `Idx(heap)
+  Int` → `Int` at its `while` test and its `assert!` (the claim is the
+  assert's to make). Same callees, same IR but for no-op `NonEmpty`/`Idx`
+  narrowings dropped. Join-level changes elsewhere: a variable assigned on
+  one path (`args.scan`'s `command`, `net.withdraw`'s `mut_index`,
+  `timers.next_deadline`'s `earliest`, test programs' `max`, `best`,
+  `last_updated`), where `reset_assigned` puts the declared type back
+  after the join, so no read changed; `count_break`/`count_continue`
+  (check data `guard/guard.sv`: `s` an unsound `Str` after the loop, no read
+  there), `flow_tests.rs`' `projection_root_in_arm` (`o` read `List<Str>`
+  after `if c { eatl(o ?: unreachable!()) }`, now `Mut List<Str>?`; `peek` is
+  generic, so the same call), and the arm order of `||` facts over `T?` and
+  `Int?` (`None | T` → `T?`). Nothing in std, the examples or the tests
+  relied on the unsound join; nothing needed rewriting. The review's two
+  follow-ups (the `try` join, `Never` as the bottom) were logged the same
+  way over the whole suite and the run data: no join anywhere met a `Never`
+  path among others, and the only `try` joins that changed were the new
+  tests'.
+- **Tests**: check data `flow/path_joins.sv` (`type?` for each shape: the
+  repro refused, an `else` on either side, an `elif` chain, two paths two
+  arms and one arm, nested branches, an inner guard that completes, an
+  assignment on one path, a field narrowed on one path, a `when` statement,
+  a `when` that leaves, guards in a chain, an `||`, after a `while` and a
+  `for` (refused `v + 1`), a loop's `else` for both loops, a `break` and a
+  `continue`, three `try`s (a throwing guard, a guard after a throwing
+  call, a guard before one), a throw through a fn value after an argument
+  wrote the variable, a loop's head, and the back-edge write refused); `place_tests.rs`'
+  `a_join_keeps_the_declared_arm_order` (the order a `type?` prints, which
+  an annotation does not judge: a chain's guards, a `when` that leaves, an
+  `||`, two branches, a `do` loop's head); run data `control/path_joins.sv`
+  on both backends (the sound versions after an `if`, a `while`, a `for …
+  else`, two paths two arms read where the declared-order union is
+  expected, a `when` that leaves, a loop head that tests again, a throwing
+  guard in a `try`, and a fn value throwing after its argument wrote).
+- **Docs**: [flow-join] new; [var-drop-assign], [qual-depend-field]'s join
+  note and [loop-do] restated; `Data-and-Types.md`'s guard section,
+  `Throwing.md`'s "A throw is a path out of the body".
+- **Checked**: `cargo build` warning-free; 772 tests under `cargo nextest
+  run --no-fail-fast`, all green: 2m42 wall (nextest's 138s, warm after a
+  `salvo-core` rebuild, so every CLI and run-data stamp missed: `run_data`
+  71s, the std test runs 33–65s, a platform test 50s).
+
 ### 2026-11-13 — A pick keeps every arm but the last (user decision, [op-elvis-last] [op-elvis] [op-safe-nav] [expr-safe-pipe] [when-lowered])
 
 **Decided (user, 2026-11-13)**: `?:`, `?.` and `?>` work the same whether
@@ -500,8 +610,9 @@ the flag loop.
   base and intersects qualifiers, so `if c { if v !is Int { return } }`
   leaves `v` an `Int` after the `if`, and the program crashes on both
   backends when `c` is false. The `do` loop's joins use `merge_paths`,
-  which puts such a variable back at its declared type; the defect stays
-  open for `if`/`while`/`for` (ROADMAP §0bk, with the repro).
+  which puts such a variable back at its declared type; the defect stayed
+  open for `if`/`while`/`for` (closed 2026-11-14 by [flow-join]'s one join,
+  which replaced `merge_paths`; that day's entry).
 - **The IR** (`Lower::do_while_stmt`): `bind let __first~n: Bool = true`,
   then a `Loop` with `kind: LoopKind::DoWhile` (the new field on every
   `Loop`, `Plain` elsewhere; dumped `loop#n do-while`) whose body opens with
@@ -44714,6 +44825,18 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A join that keeps one path's type is not a join** (2026-11-14,
+  [flow-join]): a function that answers "the first state, minus what the
+  others lack" is a join only over one base; where paths disagree on an
+  arm it hands one path's narrowing to every path. Every place two flows
+  meet (branches, a guard's facts, an `||`, a `when`'s arms, a loop's exit,
+  its `else`, its head, a `try` and its throw sites) goes through
+  `join_on_paths`; a new join site must
+  too, with the declared type for the arm order. And a loop body's second
+  walk is the last word on its reads' types, so it must start from the join
+  of entry and back edge: from the back edge alone it types the first turn
+  by what only later turns have.
 
 - **`tmp/` fills the disk** (2026-11-13): the scratch directories of
   earlier sessions (worktrees and their `target/`s) had grown to 54 GiB,

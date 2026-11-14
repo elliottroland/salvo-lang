@@ -12,8 +12,9 @@
 //! §0ar): assigning `None` to a narrowed `Str?` field also reports
 //! `var-no-widen:assign-mismatch` ("cannot assign `None` to `Str`"), which
 //! [var-no-widen] says it must not; the test below filters it out. The
-//! last test is about how a join *spells* a claim, which an annotation does
-//! not see (it judges a claim by its value).
+//! last two tests are about how a join *spells* a claim, and the arm order
+//! of a join [flow-join], which an annotation does not see (it judges a
+//! claim by its value, and a union whatever its order).
 
 use std::path::Path;
 
@@ -180,6 +181,48 @@ fn a_join_spells_its_claims_where_it_is() {
             // `str` and `b.str` both name it here: the first path's spelling
             // is kept.
             "type of `r`: Idx(b.str) Int",
+        ],
+        "{shown:#?}"
+    );
+}
+
+/// [flow-join] [type-union-arm-identity] A join of paths that narrowed a
+/// union to different arms is the union of those arms **in the declared
+/// union's order**, whichever path came first: the guards of an `if` chain,
+/// a `when` whose arm leaves, the two sides of an `||`, two branches, and a
+/// `do` loop's back edge. What an annotation does not see, since it judges
+/// a union whatever its arm order (`tests/check/flow/path_joins.sv` has the
+/// joins).
+#[test]
+fn a_join_keeps_the_declared_arm_order() {
+    let src = "fn step(n: Int) [] -> Int | Str | Bool {\n    if n > 1 {\n        return true\n    }\n    return n\n}\n\n\
+               fn f(x: Int | Str | Bool, c: Bool) [] -> None {\n    \
+               let a = x\n    \
+               if a is Bool {\n        let _k = 1\n    } elif a is Int {\n        let _k = 2\n    } else {\n        return\n    }\n    \
+               type?(a)\n    \
+               let b = x\n    \
+               when b {\n        is Bool { let _k = 1 }\n        is Str { let _k = 2 }\n        is Int { return }\n    }\n    \
+               type?(b)\n    \
+               let d = x\n    \
+               if d is Bool || d is Int {\n        type?(d)\n    }\n    \
+               let e = x\n    \
+               if c {\n        if e !is Bool {\n            return\n        }\n    } else {\n        if e !is Int {\n            return\n        }\n    }\n    \
+               type?(e)\n    \
+               let g = x\n    \
+               if g !is Bool {\n        return\n    }\n    \
+               let k = 0\n    \
+               do {\n        type?(g)\n        g = step(k)\n        k++\n    } while g is Int\n}\n\nfn main() {}\n";
+    let out = salvo_testkit::front::check_main(src);
+    let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
+    let shown: Vec<&str> = out.diagnostics().filter(|d| d.file == user).map(|d| d.message.as_str()).collect();
+    assert_eq!(
+        shown,
+        [
+            "type of `a`: Int | Bool",
+            "type of `b`: Str | Bool",
+            "type of `d`: Int | Bool",
+            "type of `e`: Int | Bool",
+            "type of `g`: Int | Bool",
         ],
         "{shown:#?}"
     );

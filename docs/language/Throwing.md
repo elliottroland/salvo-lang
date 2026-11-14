@@ -103,6 +103,20 @@ deliberately *not* reused, because a throw is not an error value.
   through.
 - **A `return` inside a `try` returns from the enclosing function**: the
   delimiter catches throws, not returns.
+- **A throw is a path out of the body.** What follows the `try` is reached
+  from the end of its body and from every place that throws, so a guard
+  that throws narrows the rest of the body, not what follows the `try`:
+  ```salvo
+  let r = try {
+      if v !is Int {
+          throw("not an int")
+      }
+      v + 1                   // `v` is an `Int` here
+  }
+  // `v` is what it was before the `try` here: the throw skipped the guard
+  ```
+  A call throws after its arguments run, so a write in an argument is on
+  the throw's path.
 - **A `try` whose body cannot throw is an error.** Nothing can produce the
   `Thrown` arm, so the `try` is dead scaffolding; the diagnostic says to drop
   it.

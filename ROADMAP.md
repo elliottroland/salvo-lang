@@ -649,36 +649,13 @@ entry of that day).
   when its body returns on every path, and `do { … } while true` is not
   `Never` [loop-never]; (5) the body is walked at most twice, as a
   `while`'s is (no fixpoint beyond the one re-walk); (6) where the entry and
-  the back edge disagree on a variable's base, the body sees its declared
-  type, not a union of the two.
+  the back edge disagree on a variable's base, the body sees the union of
+  the two in the declared union's order, the one join every site uses since
+  2026-11-14 [flow-join] (it was the declared type, `merge_paths`, until
+  then).
 - **Recorded, not scheduled: a `do` loop with a value** (the user's "for
   now", 2026-11-12): its value would be the last body's tail or a `break
   value`, never `None` from not running.
-- **Open defect: a join of paths that disagree on a variable's base keeps
-  the first path's** (`merge_fallthrough` joins qualifiers over one base,
-  `join_narrowed`), so a narrowing one path made survives where another path
-  did not make it, and the program crashes (Rust `unreachable!`, Kotlin
-  `ClassCastException`). Found building the `do` loop's join, which uses
-  `merge_paths` (the declared type where the bases disagree) for its own
-  joins; `if`, `while` and `for` still go through the old join. Repro:
-  ```salvo
-  fn w2(x: Int | Str, c: Bool) [Console] -> None {
-      let v = x
-      if c {
-          if v !is Int {
-              return
-          }
-      }
-      println(v + 1)                  // checks: `v` is `Int` here
-  }
-
-  fn main() [use] -> None {
-      use StdConsole()
-      w2("s", false)
-  }
-  ```
-  The same after `while k < n { k++; if v !is Int { return } }`. The fix is
-  likely `merge_paths`'s check moved into `merge_fallthrough`.
 - **Open defect: two walks of a loop body are not always a fixpoint**, for
   `while` as for `do` (the reviewer's reasoning, confirmed 2026-11-12): a
   narrowing passed down a chain of copies needs one walk per link, so the

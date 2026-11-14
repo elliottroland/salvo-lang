@@ -2116,6 +2116,58 @@ fn join_narrowed(states: &[&Ty]) -> Ty {
     }
 }
 
+/// [flow-join] The join of a variable's (or a place's) types on the paths
+/// that reach a point, before its claims are respelled: see
+/// `Checker::join_on_paths`.
+fn join_types_on_paths(states: &[&Ty], declared: &Ty) -> Ty {
+    // A `Never` path is one the types say cannot happen: it adds nothing.
+    let held: Vec<&Ty> = states.iter().copied().filter(|t| !matches!(t, Ty::Never)).collect();
+    let states: &[&Ty] = if held.is_empty() { states } else { &held };
+    let Some(first) = states.first() else { return declared.clone() };
+    if states.iter().all(|t| *t == *first) {
+        return (*first).clone();
+    }
+    if states.iter().any(|t| t.is_unknown()) {
+        return Ty::Unknown;
+    }
+    if states.iter().all(|t| t.strip_quals() == first.strip_quals()) {
+        return join_narrowed(states);
+    }
+    let whole = strip_dependent_deep(declared);
+    let qualified_union = |t: &Ty| matches!(t, Ty::Qualified { base, .. } if matches!(**base, Ty::Union(_)));
+    if qualified_union(declared) || states.iter().any(|t| qualified_union(t)) {
+        return whole;
+    }
+    let declared_arms = declared.arms();
+    let mut on_arm: Vec<Vec<Ty>> = vec![Vec::new(); declared_arms.len()];
+    for state in states {
+        for arm in state.arms() {
+            let Some(i) = declared_arms.iter().position(|d| is_subtype(arm, d)) else { return whole };
+            if !on_arm[i].contains(arm) {
+                on_arm[i].push(arm.clone());
+            }
+        }
+    }
+    let arms: Vec<Ty> = on_arm
+        .into_iter()
+        .zip(declared_arms)
+        .filter(|(held, _)| !held.is_empty())
+        .map(|(held, declared_arm)| {
+            let held: Vec<&Ty> = held.iter().collect();
+            // A base's literals are one arm at run time, so they stay a
+            // union of literals [type-literal].
+            if held.iter().all(|t| t.strip_quals() == held[0].strip_quals()) {
+                join_narrowed(&held)
+            } else if held.iter().all(|t| matches!(t, Ty::Lit(_))) {
+                Ty::union_of(held.into_iter().cloned().collect())
+            } else {
+                strip_dependent_deep(declared_arm)
+            }
+        })
+        .collect();
+    Ty::union_of(arms)
+}
+
 /// Checks the whole program (resolution must come from the same program).
 ///
 /// Every contract is a function of its signature, known before any body
@@ -3907,6 +3959,9 @@ struct TryCtx {
     /// of those types (user decision 2026-09-04), which is only known once
     /// the body is checked — so each site's wrap is filled in afterwards.
     sites: Vec<(Span, Ty)>,
+    /// [flow-join] The flow state at each site: a throw lands just after the
+    /// `try`, so each is a path into what follows it.
+    states: Vec<NarrowSnapshot>,
 }
 
 /// [fn-lambda-sig] What a lambda wrote between its parameters and `->`.
@@ -16325,6 +16380,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             Some(ctx) => {
                 let _ = ctx.entry_depth;
                 ctx.sites.push((span, message));
+                let state = self.snapshot_narrows();
+                if let Some(ctx) = self.try_stack.last_mut() {
+                    ctx.states.push(state);
+                }
                 // [ir-analyze] The throw-path linear leak check moved to the IR.
             }
             // Outside every `try`: the enclosing fn must declare it.
@@ -18006,6 +18065,24 @@ impl<'p, 'r> Checker<'p, 'r> {
         payload
     }
 
+    /// [flow-join] How many throw states the innermost `try` holds, before
+    /// a call whose effects are checked ahead of its arguments.
+    fn throw_states_mark(&self) -> Option<usize> {
+        self.try_stack.last().map(|c| c.states.len())
+    }
+
+    /// [flow-join] A call throws after its arguments run: the states its
+    /// effects recorded before them, from the first mark to the second
+    /// (`throw_states_mark`), are retaken now; the throws of the arguments
+    /// themselves, recorded after, keep theirs.
+    fn throw_states_after_args(&mut self, mark: Option<(usize, usize)>) {
+        let Some((from, to)) = mark.filter(|(from, to)| to > from) else { return };
+        let state = self.snapshot_narrows();
+        if let Some(ctx) = self.try_stack.last_mut().filter(|c| c.states.len() >= to) {
+            ctx.states.splice(from..to, [state]);
+        }
+    }
+
     fn check_try(&mut self, body: &'p Block, span: Span) -> Ty {
         let (Some(ok_qual), Some(thrown_qual)) = (
             self.core_qualifier(span, OK_QUALIFIER),
@@ -18019,9 +18096,19 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.try_stack.push(TryCtx {
             entry_depth: self.locals.len(),
             sites: Vec::new(),
+            states: Vec::new(),
         });
         let (value_ty, _) = self.check_branch_block(body, Vec::new());
-        let ctx = self.try_stack.pop().expect("try ctx pushed above");
+        let mut ctx = self.try_stack.pop().expect("try ctx pushed above");
+        // [flow-join] What follows is reached from the body's end (unless it
+        // leaves) and from every throw site.
+        let mut paths = std::mem::take(&mut ctx.states);
+        if !self.block_exits(body) {
+            paths.insert(0, self.snapshot_narrows());
+        }
+        if !paths.is_empty() {
+            self.merge_fallthrough(&paths);
+        }
         if ctx.sites.is_empty() {
             self.error(span, messages::throw_try_nothing_throws(&THROW_EFFECT));
             return Ty::Unknown;
@@ -18817,7 +18904,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             if everywhere {
-                let narrowed = self.join_union(tys);
+                let refs: Vec<&Ty> = tys.iter().collect();
+                let narrowed = self.join_on_paths(&refs, &n.declared);
                 // [var-drop-assign] A variable may read below its declared
                 // type (a step or an assignment dropped a claim): a fact
                 // that gives the declared type back is still a fact.
@@ -19149,23 +19237,27 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         for (name, ty) in saved.into_iter().rev() {
-            if let Some(var) = self.lookup_mut(&name) {
-                // [is-narrow-assign-reset] [var-drop-assign] A branch that
-                // assigned or stepped the variable leaves what it stored, not
-                // the fact the condition gave: restoring the pre-branch type
-                // over a stepped `i` would hand the old `Idx` claim on.
-                let applied = narrows.iter().rev().find(|n| n.place.is_root() && n.place.root == name).map(|n| &n.narrowed);
-                if keep_writes && applied.is_some_and(|a| *a != var.narrowed) {
-                    // Over the same base, what the branch left is the
-                    // variable's state on this path. Over another (the
-                    // condition picked an arm), the pre-branch type comes
-                    // back without the claims the branch may have broken.
-                    if var.narrowed.strip_quals() != ty.strip_quals() {
-                        var.narrowed = strip_dependent_deep(&ty);
-                    }
+            let Some(var) = self.lookup(&name) else { continue };
+            // [is-narrow-assign-reset] [var-drop-assign] A branch that
+            // assigned or stepped the variable leaves what it stored, not
+            // the fact the condition gave: restoring the pre-branch type
+            // over a stepped `i` would hand the old `Idx` claim on.
+            let applied = narrows.iter().rev().find(|n| n.place.is_root() && n.place.root == name).map(|n| &n.narrowed);
+            let restored = if keep_writes && applied.is_some_and(|a| *a != var.narrowed) {
+                // Over the same base, what the branch left is the
+                // variable's state on this path. Over another (the
+                // condition picked an arm), the join of the pre-branch
+                // type, without the claims the branch may have broken,
+                // and what the branch left [flow-join].
+                if var.narrowed.strip_quals() == ty.strip_quals() {
                     continue;
                 }
-                var.narrowed = ty;
+                self.join_on_paths(&[&strip_dependent_deep(&ty), &var.narrowed], &var.declared)
+            } else {
+                ty
+            };
+            if let Some(var) = self.lookup_mut(&name) {
+                var.narrowed = restored;
             }
         }
         for (place, applied, displaced) in saved_places.into_iter().rev() {
@@ -19287,7 +19379,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         narrows: &[Narrow],
         bindings: Vec<Binding>,
         keep_writes: bool,
-        cond: Option<&'p Expr>,
+        cond: Option<(&'p Expr, NarrowSnapshot)>,
     ) -> (Ty, Option<TailInfo>) {
         let entry = self.snapshot_narrows();
         let first_start = self.out.errors.len();
@@ -19296,7 +19388,24 @@ impl<'p, 'r> Checker<'p, 'r> {
             c.join_continue_states();
             r
         });
-        if self.snapshot_narrows() != entry {
+        let back = self.snapshot_narrows();
+        if back != entry {
+            // [flow-join] The loop's head is reached from its entry and from
+            // the back edge: the second walk is in the join of the two (a
+            // `while`'s from before its condition, which is tested again),
+            // with the back edge's fate links and storage views — what the
+            // body leaves is what the next turn starts from [fate-link].
+            let (cond, head) = match cond {
+                Some((cond, head)) => (Some(cond), head),
+                None => (None, entry.clone()),
+            };
+            let facts = self.entry_facts(head.clone());
+            self.merge_fallthrough(&[back.clone(), facts]);
+            // A join that is the head is the first walk again.
+            if self.snapshot_narrows() == head {
+                self.restore_narrows(&back);
+                return result;
+            }
             self.rewalk_loop(first_start, |c| {
                 // [qual-depend-field] A `while`'s condition is tested again in the
                 // back-edge state: what it narrows to there, not what it narrowed
@@ -19352,32 +19461,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         out
     }
 
-    /// [loop-do] `merge_fallthrough`, which joins qualifiers over one base,
-    /// for paths that may disagree on a variable's base (an arm one path
-    /// narrowed and another did not): such a variable is at its declared
-    /// type after them.
-    fn merge_paths(&mut self, paths: &[NarrowSnapshot]) {
-        if paths.len() < 2 {
-            return;
-        }
-        self.merge_fallthrough(paths);
-        for (frame_idx, first) in paths[0].iter().enumerate() {
-            for (name, state) in first {
-                let disagree = paths[1..].iter().any(|p| {
-                    p.get(frame_idx).and_then(|f| f.get(name)).is_some_and(|o| o.narrowed.strip_quals() != state.narrowed.strip_quals())
-                });
-                if !disagree {
-                    continue;
-                }
-                if let Some(var) = self.locals.get_mut(frame_idx).and_then(|f| f.get_mut(name)) {
-                    var.narrowed = strip_dependent_deep(&var.declared);
-                    var.widened = None;
-                    var.place_narrows.clear();
-                }
-            }
-        }
-    }
-
     /// [loop-do] A `do` loop's body and condition. The body is entered from
     /// the loop's entry and from the back edge, where the condition held, so
     /// it is walked in the join of the two: first in the entry state, and
@@ -19399,7 +19482,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.install_narrows(&info.then_narrows);
         let back = self.snapshot_narrows();
         self.restore_narrows(&entry);
-        self.merge_paths(&[entry.clone(), back]);
+        self.merge_fallthrough(&[entry.clone(), back]);
         if self.snapshot_narrows() == entry {
             self.restore_narrows(&tested);
             return info;
@@ -19423,6 +19506,17 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.merge_fallthrough(&states);
     }
 
+    /// [flow-join] After a loop's `else`, which runs only when the loop never
+    /// ran: what follows is reached from the end of the `else` (unless it
+    /// leaves) and from the paths out of a loop that ran, `ran`, so a
+    /// narrowing the `else` made holds only where those paths make it too.
+    fn join_else_path(&mut self, else_block: &Block, mut ran: Vec<NarrowSnapshot>) {
+        if !self.block_exits(else_block) {
+            ran.push(self.snapshot_narrows());
+        }
+        self.merge_fallthrough(&ran);
+    }
+
     /// [is-narrow-assign-reset] A loop's entry state as one more path into
     /// what follows the loop (the loop may run no times), for its **facts**
     /// only: what each variable reads as and its place narrowings join with
@@ -19443,9 +19537,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// Merges the fall-through branch states of a branching construct
-    /// into the current state. For each local: states that all agree win;
-    /// otherwise disagreeing states conservatively keep only the qualifiers
-    /// common to all of them (a `Never` on any path is `Never`). Fate links
+    /// into the current state. For each local still in scope: the join of
+    /// its types on every path [flow-join] (`join_on_paths`). Fate links
     /// union across branches (may-be-linked is linked [fate-link]). An
     /// empty list (every branch exits) leaves the pre-branch state
     /// untouched. Moves and poison are the IR flow pass's
@@ -19464,14 +19557,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                     continue;
                 }
                 let narrowed_states: Vec<&Ty> = states.iter().map(|s| &s.narrowed).collect();
-                let joined = join_narrowed(&narrowed_states);
-                // [qual-depend-field] Spelled as it names its value after
-                // the branches, whose locals have ended (for a variable that
-                // is still there); a claim nothing names then is dropped.
-                let joined = match self.locals.get(frame_idx).is_some_and(|f| f.contains_key(name)) {
-                    true => self.respell_claims(joined, &narrowed_states),
-                    false => joined,
+                // A variable no longer in scope is not written.
+                let Some(declared) = self.locals.get(frame_idx).and_then(|f| f.get(name)).map(|v| v.declared.clone()) else {
+                    continue;
                 };
+                // [flow-join] Its type on every path, joined (the arms of
+                // every path's type, in the declared union's order); the
+                // claims spelled as they name their value after the
+                // branches, whose locals have ended [qual-depend-field].
+                let joined = self.join_on_paths(&narrowed_states, &declared);
                 // Fate links union across branches [fate-link].
                 let mut links: Vec<FateLink> = Vec::new();
                 for s in &states {
@@ -21141,6 +21235,26 @@ impl<'p, 'r> Checker<'p, 'r> {
             false => arms,
         };
         Ty::union_of(join_arms(arms))
+    }
+
+    /// [flow-join] The type a variable or a place has where paths meet:
+    /// the join of its types on the paths that reach the point (a path
+    /// that leaves is not one of them, and a `Never` one adds nothing: the
+    /// types say it cannot happen). Paths that agree give their type,
+    /// and paths over one base keep the qualifiers every path keeps
+    /// (`join_narrowed`). Paths over different bases give the union of what
+    /// they hold, its arms in the order of the `declared` union's
+    /// [type-union-arm-identity], several paths' arms on one declared arm
+    /// joined as one arm (a base's literals as a union of them, other arms
+    /// that differ in base as that declared arm).
+    /// Where the union cannot be built so — an arm on no arm of a plain
+    /// declared union, a declared or a path's union qualified as a whole —
+    /// the join is the declared type without its dependent claims, a
+    /// supertype of every path. Never one path's type alone. [qual-depend-field]
+    /// A claim is spelled as it names its value here (`respell_claims`).
+    fn join_on_paths(&self, states: &[&Ty], declared: &Ty) -> Ty {
+        let joined = join_types_on_paths(states, declared);
+        self.respell_claims(joined, states)
     }
 
     // ================= name resolution =================
@@ -27077,6 +27191,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [is-bind-once] A binding `is` over a non-place subject is the
                 // loop's whole condition or it is refused.
                 self.reject_unhoistable_is(cond, true, "inside a larger condition");
+                let head = self.snapshot_narrows();
                 let info = self.analyze_cond(cond);
                 self.loop_stack.push(LoopCtx {
                     entry_depth: self.locals.len(),
@@ -27088,19 +27203,23 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // `while true` always runs its body.)
                 let before = self.snapshot_narrows();
                 let (body_ty, body_tail) =
-                    self.check_loop_body_in(body, &info.then_narrows.clone(), info.bindings.clone(), true, Some(&**cond));
+                    self.check_loop_body_in(body, &info.then_narrows.clone(), info.bindings.clone(), true, Some((&**cond, head)));
                 let mut ctx = self.loop_stack.pop().expect("loop ctx pushed above");
                 // The code after the loop is reached from the fall-through
                 // exit *and* from every `break`: merge the break-path
                 // states in, so a value consumed on a break path stays
                 // consumed after the loop [deduce-consume].
                 let break_states = std::mem::take(&mut ctx.break_states);
-                let mut states = vec![self.snapshot_narrows()];
-                if !matches!(cond.as_ref(), Expr::Bool { value: true, .. }) {
+                let always = matches!(cond.as_ref(), Expr::Bool { value: true, .. });
+                // [flow-join] The paths out of a loop that ran: the failed
+                // test after the body, and every `break`.
+                let mut ran = vec![self.snapshot_narrows()];
+                ran.extend(break_states);
+                let mut states = ran.clone();
+                if !always {
                     let before = self.entry_facts(before);
                     states.push(before);
                 }
-                states.extend(break_states);
                 if states.len() > 1 {
                     self.merge_fallthrough(&states);
                 }
@@ -27111,6 +27230,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                         let (t, tail) = self.with_narrows(&info.else_narrows.clone(), |c| {
                             c.check_branch_block(b, Vec::new())
                         });
+                        if !always {
+                            self.join_else_path(b, ran);
+                        }
                         (Some(t), tail)
                     }
                     None => (None, None),
@@ -27162,7 +27284,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.install_narrows(&info.else_narrows);
                 let mut states = vec![self.snapshot_narrows()];
                 states.extend(breaks);
-                self.merge_paths(&states);
+                self.merge_fallthrough(&states);
                 self.reset_assigned(body);
                 if only_exit {
                     self.install_narrows(&info.else_narrows);
@@ -27352,12 +27474,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // shared outer frames align) [deduce-consume].
                 let break_states = std::mem::take(&mut ctx.break_states);
                 let before = self.entry_facts(before);
-                let mut states = vec![self.snapshot_narrows(), before];
-                states.extend(break_states);
+                let mut ran = vec![self.snapshot_narrows()];
+                ran.extend(break_states);
+                let mut states = ran.clone();
+                states.push(before);
                 self.merge_fallthrough(&states);
                 let (else_ty, else_tail) = match else_block {
                     Some(b) => {
                         let (t, tail) = self.check_branch_block(b, Vec::new());
+                        self.join_else_path(b, ran);
                         (Some(t), tail)
                     }
                     None => (None, None),
@@ -28425,7 +28550,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         if open_throw {
-            self.try_stack.push(TryCtx { entry_depth: self.locals.len(), sites: Vec::new() });
+            self.try_stack.push(TryCtx { entry_depth: self.locals.len(), sites: Vec::new(), states: Vec::new() });
         }
         self.effect_uses.push(Vec::new());
         // A lambda body is a loop barrier: `break`/`continue` inside it
@@ -29340,15 +29465,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             for (n, left) in narrows.iter().zip(&left) {
                 let Some(left) = left else { continue };
                 if n.place.is_root() {
-                    if let (Some(left), Some(var)) = (left, self.lookup_mut(&n.place.root)) {
-                        // Over another base (the left side picked an arm),
-                        // the join cannot see claims on the arms: the
-                        // state before comes back without its dependent
-                        // claims, as after a branch that wrote it.
-                        var.narrowed = match left.strip_quals() == var.narrowed.strip_quals() {
-                            true => join_narrowed(&[&var.narrowed, left]),
-                            false => strip_dependent_deep(&var.narrowed),
-                        };
+                    let joined = match (left, self.lookup(&n.place.root)) {
+                        // [flow-join] The path that skipped the right side
+                        // and the one through it.
+                        (Some(left), Some(var)) => Some(self.join_on_paths(&[&var.narrowed, left], &var.declared)),
+                        _ => None,
+                    };
+                    if let (Some(joined), Some(var)) = (joined, self.lookup_mut(&n.place.root)) {
+                        var.narrowed = joined;
                     }
                 } else {
                     // A field fact the condition wrote falls back to the
@@ -29459,7 +29583,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // one side narrows is not narrowed [flow-or-not].
                 for ln in &l.then_narrows {
                     if let Some(rn) = r.then_narrows.iter().find(|rn| rn.place == ln.place) {
-                        let joined = self.join_union(vec![ln.narrowed.clone(), rn.narrowed.clone()]);
+                        // [flow-join] In the subject's arm order.
+                        let joined = self.join_on_paths(&[&ln.narrowed, &rn.narrowed], &ln.declared);
                         out.then_narrows.push(Narrow {
                             place: ln.place.clone(),
                             narrowed: joined,
@@ -30714,7 +30839,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // of the arms whose branches fall through (user decision
         // 2026-10-30): a branch that leaves took its arms with it.
         if some_exit && binding.is_none() && !through_arms.is_empty() && !unresolved_check {
-            let narrowed = borrowed(self, through_arms);
+            // [flow-join] In the subject's arm order.
+            let through: Vec<&Ty> = through_arms.iter().collect();
+            let joined = self.join_on_paths(&through, &Ty::union_of(all_arms.clone()));
+            let narrowed = borrowed(self, vec![joined]);
             if narrowed != repr {
                 self.install_narrows(&[Narrow { place: subject_place.clone(), narrowed, declared: repr.clone() }]);
             }
@@ -32667,9 +32795,12 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn check_fn_value_call(&mut self, cty: &Ty, what: &str, args: &'p [Expr], span: Span) -> Ty {
         if let Ty::Fn { params, ret, contract, effects } = cty.strip_quals().clone() {
             // [fn-effects]
+            let before = self.throw_states_mark();
             self.check_fn_value_effects(&effects, span);
+            let mark = before.zip(self.throw_states_mark());
             let arg_refs: Vec<&'p Expr> = args.iter().collect();
             self.check_fn_value_args(what, &arg_refs, &params, contract.as_deref(), None, span);
+            self.throw_states_after_args(mark);
             return *ret;
         }
         // [call-resolve] A known non-fn type is not callable.
@@ -32789,10 +32920,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                     v.used = true;
                 }
                 // [fn-effects] The call supplies the value's effects.
+                let before = self.throw_states_mark();
                 self.check_fn_value_effects(&effects, span);
+                let mark = before.zip(self.throw_states_mark());
                 let typed = implicit_typed.take();
                 let callee_name = format!("`{}`", id.name);
                 self.check_fn_value_args(&callee_name, &all, &params, contract.as_deref(), typed, span);
+                self.throw_states_after_args(mark);
                 // [proj-readonly-return] A fn value whose return is a
                 // **wholesale** projection lends that argument outright
                 // (`?at: (c: C, k: Int) -> ref(c) Mut T?`, or a plain

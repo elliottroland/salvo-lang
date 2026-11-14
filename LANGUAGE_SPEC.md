@@ -1829,7 +1829,8 @@ Conventions:
     `continue`, `join_continue_states`). A reset to the declared type after such a branch does not bring
     the declaration's dependent claims back (`strip_dependent_deep`). A join
     keeps a dependent claim only where every path has
-    the same fact, not only the same name (`join_narrowed`). A
+    the same fact, not only the same name (`join_narrowed`, under
+    [flow-join]'s `join_on_paths`). A
     field or other place keeps its declared type, so a step that cannot
     keep its qualifiers is refused there ([var-no-widen], as `p.pos = p.pos
     + 1`).
@@ -2491,10 +2492,10 @@ Conventions:
     about a value nothing names (above) is dropped from its arm first; one
     union inside a joined type keeps its own arms, except that an arm that
     lost such a claim absorbs the arms of its shape (`join_dropped_arms`).
-    Only a join of paths does this (`join_union`: an `if`/`when`/`?:` or
-    loop value, the facts after a guard, an `||` of tests; a variable's
-    state is `join_narrowed`'s, which already kept only what every path
-    keeps). A union that is not a join keeps its written claims
+    Only a join of values does this (`join_union`: an `if`/`when`/`?:` or
+    loop value; a variable's state, the facts after a guard and an `||` of
+    tests are [flow-join]'s `join_on_paths`, which keeps only what every
+    path keeps). A union that is not a join keeps its written claims
     (`mk_union`): a written type (`x: Idx(a.str) Int | Idx(b.str) Int` is
     two arms), an `is` test's arms, a re-typing's, the messages a body
     throws; a value of either claim is passed to such a parameter. A join
@@ -3729,6 +3730,51 @@ Conventions:
     `next` over a container is written, and requiring an `else` block or a
     two-armed `when` for it was a limitation of the analysis, not a rule
     anybody chose.
+* [flow-join] **A join of paths is the join of every path's type**: where
+  paths meet (after an `if`, `elif` chain or `when`, a guard, a `||`'s
+  sides, a right side of `&&` or `||` that may be skipped, a loop, a
+  loop's `else`, a `try`, which every throw in its body lands after
+  [throw-try], and at a loop's head, entered from before the loop and
+  from the back edge), a variable or place reads as the join of its types
+  on every path that reaches the point; a path that leaves (`return`,
+  `break`, `continue`, a diverging call) is not one of them, and a `break`
+  path joins what follows its loop. Never one path's narrowing (user
+  instruction 2026-11-14; before, a join of paths that disagreed on a
+  variable's arm kept the first path's, so `if c { if v !is Int { return }
+  }` left `v` an `Int` after the `if` and the program crashed when `c` was
+  false).
+  * Paths that agree give their type; paths over one base keep the
+    qualifiers every path keeps, a dependent claim only as the same fact
+    [qual-depend-field]. A path where the variable is `Never` (a test left
+    it no arm) adds nothing, since the types say it cannot happen; every
+    path `Never` is `Never`, which reads as declared.
+  * Paths over different bases give the **union of what they hold, in the
+    declared union's arm order** [type-union-arm-identity], whichever path
+    came first: `Bool` on one path and `Int` on another of an `Int | Str |
+    Bool` is `Int | Bool`. Arms of several paths on one declared arm are one
+    arm: of one base, their common qualifiers; literals of one base, a
+    union of them [type-literal]; otherwise that declared arm.
+  * Where that union cannot be built (a declared type, or a path's, that is
+    a union qualified as a whole such as a borrowed `proj (A | B)`, or an
+    arm on no declared arm), the join is the declared type without its
+    dependent claims, a supertype of every path.
+  * A loop body is walked a second time in the join of its head's entry
+    state and the state its body leaves (for a `while`, the state before
+    its condition, which is tested again), when that join is not the entry
+    state; the walk's fate links and storage views are the back edge's.
+    Its reads are typed by that walk, so no read on the first turn is typed
+    by what the body proves only for a later one.
+  * One function, `Checker::join_on_paths` (`join_types_on_paths`), is
+    every site's: `merge_fallthrough` (each variable after branches, a
+    loop, its `break`s and `continue`s, a `do` loop's head and exit, a
+    `try` and its throw sites, `TryCtx::states`, each the state where the
+    call throws, after its arguments),
+    `join_path_facts` (a guard's facts), the facts of an `||`, a `when`'s
+    remaining arms, a skipped right side, and an `if` branch that rewrote
+    the variable its condition narrowed (`with_narrows_in`). The IR reads
+    the checker's type at each read and narrows the storage to it, so a
+    read after a join reads the storage, or a narrowing to the joined type
+    [ir-narrow].
 * [is-and-chain] **An `is` binding is in scope in the rest of its `&&`
   chain**: `if b is Long known && known == x { … }`. Both backends bind it
   inside the `&&` once the test has passed (Rust `lhs && { let known = …;
@@ -4126,8 +4172,8 @@ Conventions:
     first in the entry state, and again in the join when the back edge changes
     what the walk knows (the second walk's diagnostics deduplicated as for
     `while`, `rewalk_loop`). A variable the two states disagree on the base of
-    (an arm one edge narrowed) enters the body at its declared type
-    (`merge_paths`). The condition is tested in the state the body leaves,
+    (an arm one edge narrowed) enters the body at the join of the two, in the
+    declared union's order [flow-join]. The condition is tested in the state the body leaves,
     its `continue`s joined in, and a prefix step's test narrows as everywhere
     [is-narrow-step]: `do { … } while ++pos is Idx(str)` with `pos: Idx(str)
     Int` on entry keeps the claim in the body. After the loop the condition's

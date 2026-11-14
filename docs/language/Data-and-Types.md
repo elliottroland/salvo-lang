@@ -882,6 +882,36 @@ After a `when`, the subject is one of the arms whose branches fall through. A
 place some path does not narrow is not narrowed below, and when no branch
 leaves, the paths cover every case and nothing changes.
 
+The same holds of a narrowing made *inside* a branch, or inside a loop: below
+the `if`, `when` or loop, a variable is what it is on every path that reaches
+there, and a path that left does not count. A narrowing only one path made
+does not survive, and where two paths narrowed a union to different arms, the
+variable is the union of the two, in the declared union's order:
+
+```salvo
+fn f(x: Int | Str | Bool, c: Bool) -> None {
+    let v = x
+    if c {
+        if v !is Int {
+            return
+        }
+        // `v` is an `Int` here
+    }
+    // `v` is an `Int | Str | Bool` here: when `c` is false, nothing tested it
+    if c {
+        if v !is Bool { return }
+    } else {
+        if v !is Int { return }
+    }
+    // `v` is an `Int | Bool` here
+}
+```
+
+A loop may run no times, so what its body proves does not hold after it, and
+its body is checked in what holds both on entry and when it comes round again.
+A loop's `else` runs only when the loop did not, so what it proves holds after
+the loop only where the loop that ran proves it too.
+
 ### The negative test: `!is`
 
 A guard usually wants the *negative* test, and that is `!is`:
