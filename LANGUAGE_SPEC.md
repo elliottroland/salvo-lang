@@ -864,20 +864,55 @@ Conventions:
   `T?` is the familiar shape: keep `T`, link to `F`, result `F | None`.
   `(A | B | C)?.f()` where `f: (A | B) -> F` is `F | C` (arms collapse when
   `F` equals the pass-through arm).
-  * **Several kept arms are one value** (2026-11-13): the link applies to
-    their union as a field read or dot call on that union would, so it
-    resolves only where the existing rules let it. A field needs a single
-    struct [struct-field-resolve], so a field link on two kept structs is
-    refused; a call resolves as the uniform call `f(kept)` [fn-uniform]
-    does, so it needs a function whose parameter takes the kept union (a
-    function over `A | B`, a named union's own fn when the kept arms are
-    that union, a generic `T`). Overloads per arm are not dispatched. A link
-    that does not resolve keeps its refusal and its id
-    (`struct-field-resolve:not-a-struct`, `call-resolve:no-overload`, …)
-    [diag-id], followed by a sentence saying which arms it was applied to
-    and naming the remedies, a function over their union or a `when`
-    (`messages::op_safe_nav_several_arms`; only a resolution refusal at the
-    link's own spans is reworded).
+  * **Several kept arms are one value when they can be** (2026-11-13):
+    the link applies to their union as a field read or dot call on that
+    union would, when that resolves: a call to a function whose parameter
+    takes the kept union (a function over `A | B`, a named union's own fn
+    when the kept arms are that union, a generic `T`). Such a callee always
+    wins, so what resolved before [op-safe-nav-arms] still means the same.
+  * [op-safe-nav-arms] **Otherwise the link is applied to each kept arm on
+    its own** (user decision 2026-11-14, a language feature: a std-only
+    dispatch through generic implicits cannot name the varying callee).
+    When the union-wide link's resolution is refused (a refusal at the
+    link's own spans with a `struct-field-resolve:`, `call-resolve:`,
+    `fn-uniform:` or `fn-member-call:` id), the checker checks one copy of
+    the link per kept arm, in arm order, the receiver narrowed to that arm:
+    a call resolves by the ordinary overload rules [fn-overload-rank] with
+    the arm as the receiver, its implicits and effects found per arm; a
+    field is read on the arm's struct, whatever its type there.
+    * **Every arm resolves**: the `when` has one arm per kept arm, each its
+      copy of the link, and the last arm passed through: `is A { f(__nav) }
+      is B { f(__nav) } is #{last} { __nav }`. The result is the join of the
+      copies' results in kept-arm order and the last arm, by the union rules
+      (an equal result once, `Int | Str | None` for `f(a: A) -> Int`, `f(b:
+      B) -> Str`), and each copy's other diagnostics are reported once.
+    * **Some arms do not**: one diagnostic at the link naming them: a call's
+      `op-safe-nav-arms:unresolved`, a field's the field's own
+      `struct-field-resolve:no-field`; the link's value is then unknown
+      [type-unknown-lenient].
+    * **No arm does**: the union-wide refusal stands, keeping its id
+      [diag-id], followed by a sentence saying which arms the link was
+      applied to, both ways, and naming the remedies
+      (`messages::op_safe_nav_several_arms`).
+    * **Chains compose**: `x?.f()?.g()`'s second link keeps the first's
+      result but its last arm [op-elvis-last] and dispatches again.
+    * **Ownership, effects and borrowing are each arm's**, as in any `when`:
+      a copy whose call consumes the receiver and one that borrows it are
+      two paths. The subject is evaluated once [when-lowered].
+    * **Only `?.`**: a plain `.` on a union value [fn-member-call] and `?>`
+      [expr-safe-pipe] still apply to the union as one value.
+    * **Built**: the copies are `desugar::nav_arm_copy` of the kept branch,
+      every span marked with its arm (`Span::copy`, from 1; inside another
+      link's copy the two numbers compose, `Span::in_copy`, at most 63 arms
+      and 5 deep, past which the link keeps the union-wide reading), which is part
+      of a span's `==` and of the fact key (`Key::copy`), so each copy's
+      facts and the IR's span-keyed facts are its own. The checker records
+      the dispatch at the kept branch (`Checked::nav_arms`: the count) and
+      each copy's arm test and arm at its block; the IR builder, the
+      deductions' body walk and the typed dump (`#{kept: …, per arm: …}`)
+      make the same copies from the tree. No IR node or backend change: the
+      copies are ordinary switch arms ([ir-switch]), so the backends test
+      exactly the checker's arms [backend-never-wrong].
   It guards
   **one** link — `a?.b.c` is a parse error (the `.c` would read a field of an
   optional union); write `a?.b?.c` — so a chain is nested safe-navs. A
@@ -902,8 +937,9 @@ Conventions:
     arm's `Narrow` carries `Justification::SafeNav`, the hint a backend reads
     to reconstruct a native chain (`a?.b` on Kotlin, `.and_then`/`.map` on
     Rust; `ir::safe_nav::match_safe_nav`). A general union keeps the switch
-    (no native reconstruction). The linear check, narrowing and effects are
-    the `when`'s.
+    (no native reconstruction), and so does a link dispatched per arm
+    [op-safe-nav-arms], whose arms carry the plain `Arm` justification. The
+    linear check, narrowing and effects are the `when`'s.
 * [type-none-unit] **A lambda answering `None` into an optional slot answers
   the slot's type** (2026-10-20): `(v: Int) -> None` passed as a `(v: Int)
   -> Str?` is typed `(Int) -> Str?`, not `(Int) -> None`, which Kotlin

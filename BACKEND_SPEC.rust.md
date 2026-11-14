@@ -237,7 +237,10 @@ Conventions:
   generic block — a `let`, an `if is_none() { None }`, and the link on the
   narrowed receiver in the `else`, lifted with `Some(..)`. Both forms are
   correct on every shape ([backend-never-wrong]); the chain is the idiomatic
-  rendering of the common case.
+  rendering of the common case. A link dispatched arm by arm
+  [op-safe-nav-arms] (a field link included) carries no `SafeNav`
+  justification, so it is the generic `if matches!(..)` chain, one test per
+  kept arm.
 * [expr-safe-pipe] The null-safe pipe `?>` lowers to the same reconstruction
   block as `?.`, but its present arm wraps an arbitrary pipe expression, not a
   `SafeNav`-justified field read, so the combinator-chain matcher never fires:

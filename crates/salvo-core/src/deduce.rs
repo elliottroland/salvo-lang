@@ -185,6 +185,7 @@ pub(crate) fn infer<'p>(
         })
         .collect();
     let expr_ty = &checked.expr_ty;
+    let nav_arms = &checked.nav_arms;
 
     // [deduce-default] The contract of every fn is a function of its
     // signature alone (user decision 2026-10-11): the per-parameter default
@@ -240,6 +241,7 @@ pub(crate) fn infer<'p>(
             &checked.refinements,
             &proj_fields,
             expr_ty,
+            nav_arms,
             decls,
         );
         let contract = &states[&f.key];
@@ -283,6 +285,7 @@ pub(crate) fn infer<'p>(
                     &checked.refinements,
                     &proj_fields,
                     expr_ty,
+                    nav_arms,
                     decls,
                 );
                 validate_contract(file_idx, m, &contract, &inferred, &mut by_file.entry(file_idx).or_default()[2]);
@@ -615,6 +618,7 @@ fn infer_body<'a, 'p>(
     refinements: &'a crate::refine::Refinements,
     proj_fields: &'a HashMap<String, HashSet<String>>,
     expr_ty: &'a crate::check::KeyMap<Ty>,
+    nav_arms: &'a crate::check::KeyMap<u8>,
     decls: &'a crate::decl_id::DeclIndex,
 ) -> Vec<ParamDeduction> {
     let mut walk = Walk {
@@ -634,6 +638,7 @@ fn infer_body<'a, 'p>(
         cond_depth: 0,
         proj_fields,
         expr_ty,
+        nav_arms,
     };
     walk.block(body);
     walk.params
@@ -767,6 +772,9 @@ struct Walk<'a, 'p> {
     /// Checker expression types by span, for a bare `{…}` literal whose
     /// struct is not written.
     expr_ty: &'a crate::check::KeyMap<Ty>,
+    /// [op-safe-nav-arms] The `?.` links dispatched arm by arm: their
+    /// per-arm copies are what runs, so they are what is walked.
+    nav_arms: &'a crate::check::KeyMap<u8>,
 }
 
 /// The parameter an argument passes *itself* (spreads forward the value
@@ -1215,7 +1223,14 @@ impl<'p> Walk<'_, 'p> {
             } => {
                 self.expr(subject);
                 for b in branches {
-                    self.cond_block(&b.body);
+                    match self.nav_arms.get(&self.key(b.span)) {
+                        Some(&k) if b.hole == Some(salvo_syntax::ast::ArmHole::Kept) => {
+                            for n in 1..=k as u32 {
+                                self.cond_block(&salvo_syntax::desugar::nav_arm_copy(&b.body, n));
+                            }
+                        }
+                        _ => self.cond_block(&b.body),
+                    }
                 }
             }
             // [when-condition]

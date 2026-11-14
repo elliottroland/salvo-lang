@@ -3715,8 +3715,10 @@ fn all_occurrences(
             // [node-origin] A copied node is not text of the file it is in.
             for (at, k) in &checked.fn_refs {
                 let (file, span) = (&at.file(), &at.span);
+                // [op-safe-nav-arms] A `?.` link's per-arm copies are the
+                // written link, once.
                 if *k == key && span.is_written() {
-                    sites.push((*file, *span));
+                    sites.push((*file, span.uncopied()));
                 }
             }
         }
@@ -3725,7 +3727,7 @@ fn all_occurrences(
             for (k, s) in checked.refs.iter().filter_map(|(k, r)| Some((k, r.site()?))) {
                 let (file, span) = (&k.file(), &k.span);
                 if s == site && span.is_written() {
-                    sites.push((*file, *span));
+                    sites.push((*file, span.uncopied()));
                 }
             }
         }

@@ -140,7 +140,8 @@ Any member takes the dot call, even one that is not a function. When a
 member hides a function the uniform call would have reached, the member is
 called and the compiler warns, naming both spellings: `(x.name)(…)` for the
 member and `name(x, …)` for the function. `x?.name(args)` follows the same
-rule on the value it narrowed to.
+rule on the value it narrowed to, or on each kept arm when no one function
+takes them all ([`?.`](Data-and-Types.md#reaching-through-)).
 
 ## Generic functions
 

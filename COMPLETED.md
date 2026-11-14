@@ -153,6 +153,93 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-14 — A safe call dispatches over its kept arms one by one (user decision 2026-11-14, [op-safe-nav-arms] [op-safe-nav] [when-lowered] [fn-overload-rank])
+
+**Decided (user, 2026-11-14)**: per-arm dispatch under `?.` is a language
+feature. It closed ROADMAP §0bo. The user first looked for a std-only
+version through generic implicits, but none can work: the function a link
+calls on each arm has to be found by its name, and an implicit cannot
+take a varying name.
+
+- **The rule as built** (the agent's reading of the decision; the
+  sub-choices are in ROADMAP §0br for the user to confirm). `x?.f(args)`
+  and `x?.field` over several kept arms [op-elvis-last] are first checked
+  on the kept union, as before. A callee that takes the union whole (a fn
+  over it, a generic `T`, a named union's fn) wins, so every program that
+  resolved before means the same. Only after a *resolution* refusal at the
+  link (a `struct-field-resolve:`, `call-resolve:`, `fn-uniform:` or
+  `fn-member-call:` id, at the link's spans) is the link checked again,
+  once per kept arm with the receiver narrowed to that arm, by the ordinary
+  overload, implicit and effect rules. If every arm resolves, the `when`
+  gets one arm per kept arm and the results join in kept-arm order. If some
+  arms fail, the checker reports one diagnostic naming them:
+  `op-safe-nav-arms:unresolved` for a call, or the field's own
+  `struct-field-resolve:no-field`. If no arm resolves, the union-wide
+  refusal is kept, now worded for both attempts.
+  Chains compose: `ab?.f()?.g()` with `f(A) -> Int`, `f(B) -> Str`,
+  `g(Int) -> Int` and `g(Str) -> Bool` is `Int | Bool | None`. Each arm
+  owns, consumes and borrows by the ordinary `when` rules. A run-data
+  program whose `A` overload consumes the receiver while the `B` overload
+  borrows it runs on both backends.
+- **How the checker gets a node per arm**: the desugar cannot know the
+  arm count, and every fact is keyed by node, so a re-check of the same
+  link would have overwritten itself. Each arm instead gets a **copy** of
+  the kept branch, `desugar::nav_arm_copy`, with every span marked by
+  `Span::copy` (from 1; a copy made inside another copy composes the two
+  numbers, `Span::in_copy`, so a dispatched link in another's arguments has
+  copies of its own under each outer arm). `copy` is identity, as a comptime
+  copy's `expn` is. It takes part in a span's `==`, `Hash` and `Ord`, so the IR's
+  span-keyed fate tables keep the copies apart, and `Key` carries it, so
+  each copy's checker facts are its own. The copies keep the link's range,
+  so a diagnostic lands where the link is written. The checker records the
+  dispatch at the kept branch (`Checked::nav_arms`, the count, routed per
+  declaration by `partition.rs` like `hole_arms`), and each copy's arm test
+  and arm at the copy's block. The IR builder, the deductions' body walk
+  (`deduce.rs`, whose `When` arm now walks the copies) and the typed dump
+  each rebuild the copies from the tree with the same function. The IR
+  builder decides nothing new: the copies are ordinary switch arms with the
+  plain `Arm` justification (`SafeNav` would ask the backends for a native
+  chain), and the backends did not change. The checker leaks its copies
+  (`Box::leak`; it borrows the tree for the program's lifetime), which is
+  recorded in ROADMAP.
+- **Dumps**: the typed dump's kept mark lists each arm, its callee and its
+  type, `#{kept: A@main | B@main, per arm: A@main f@main: Int, B@main
+  f@main: Str}`. The IR dump shows one `arm#n (arm n)` per kept arm.
+- **Rejected**: building the copies in the desugar (it cannot know how many
+  arms there are); a second whole-program check after rewriting the tree
+  (every driver builds `Program`, `Resolution` and `Symbols` once);
+  re-checking the original link with a key remapped per arm (the IR's
+  span-keyed tables would still collide, and every builder lookup that goes
+  around `key()` would need the same remapping).
+- **Found on the way** (recorded in ROADMAP, "Recorded, not scheduled", not
+  fixed here): destructuring a generic struct (`let { key, value: v } = e`
+  or the same pattern in a `for` over `entries(m)`) fails at rustc and
+  kotlinc. The IR builder's `destructure` re-derives the field types from
+  the declaration, unsubstituted, instead of reading the checker's binding
+  types. The user's wish for a generic `eq<T>(T?, T?)` in std is analysed
+  in the same section. The user removed that attempt from `basic.sv`.
+- Spec and docs: [op-safe-nav] (one value when possible) and the new
+  [op-safe-nav-arms]; [kt-safe-nav], [rs-safe-nav]; `docs/language/`
+  Data-and-Types (`?.`, with an example), Functions (dot calls), Dumps and
+  The-IR.
+- Tests: checker data `elvis/nav_arms.sv` (accepted per-arm overloads with
+  and without arguments, a generic, a named union and its fn; refused: an
+  arm without an overload, a struct without the field, no arm resolving, an
+  argument no overload takes, each reported once) and `flow/nav_arms.sv`
+  (`type?` of per-arm results joined and deduplicated, the union-wide
+  callee preferred, fields of different types, no `None`, two chains, a
+  `Json?`); `flow/picks.sv`'s `several_arms` now reads `ab?.x` per arm;
+  `op_tests.rs` pins the three wordings and ids; run data
+  `operators/safe_nav_per_arm.sv` (per-arm overloads with different
+  results, per-arm fields, a chain, a consuming and a borrowing overload, a
+  `Json?`), both backends; IR golden
+  `the_ir_of_a_per_arm_safe_call_has_an_arm_per_kept_arm` (with the typed
+  dump's `per arm` mark); a nested dispatch (`ab?.h(cd?.f())`) in the flow
+  and run data. The language server's references and rename count a copied
+  site once (`Span::uncopied`; `lsp_tests.rs`
+  `references_count_a_per_arm_link_once`). Suite: 776
+  tests under `cargo nextest`, all green.
+
 ### 2026-11-14 — The union wrappers are `UnionN` again (user decision 2026-11-14, [name-reserved] [kt-runtime-qualified] [kt-union-wrappers] [rs-union-enums])
 
 **The decision** (the user's): the union wrappers keep the names `Union2`,
@@ -45221,6 +45308,16 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A second check of one node needs a node of its own** (2026-11-14,
+  [op-safe-nav-arms]): the checker's facts are keyed by node and the IR's
+  fate tables by span, and a span's `==` reads its range and expansion,
+  not its node. So checking a subtree twice (once per kept arm) needs a
+  copy whose spans differ in what `==` reads: `Span::copy`, which `Key`
+  also carries. Anything that walks the tree after the checker and reads
+  its facts (the IR builder, `deduce.rs`, the typed dump) has to walk the
+  same copies (`desugar::nav_arm_copy`), or it reads the failed union-wide
+  attempt's facts.
 
 - **A loop walk's rows outlive it unless they are forgotten** (2026-11-14,
   [flow-join]): the checker's tables are written as a walk goes and keyed

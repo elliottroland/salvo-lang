@@ -465,6 +465,27 @@ return branch#4 cond#0 true {
 }
 ```
 
+A `?.` whose link is applied to each kept arm on its own (no one function
+takes their union) has one arm per kept arm instead of one for all of them,
+each narrowing the receiver to its arm and calling that arm's overload, with
+the plain `arm` reason; `ab?.f()` over an `A | B | None`:
+
+```text
+value switch#1 read __nav1_ {
+  arm#0 (arm 0) {
+    narrow#3[switch#1.arm#0] __nav1~1: A@main = __nav1_
+    value make_union[Int | Str | None]#0(call f(A)@main(read __nav1~1))
+  }
+  arm#1 (arm 1) {
+    narrow#4[switch#1.arm#1] __nav1~2: B@main = __nav1_
+    value make_union[Int | Str | None]#1(call f(B)@main(read __nav1~2))
+  }
+  arm#2 (else) {
+    value none[None]
+  }
+}
+```
+
 ### Blocks in value position
 
 **`branch … cond#0 true { … }`** is a block in value position: statements

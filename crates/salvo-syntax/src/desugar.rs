@@ -2056,6 +2056,25 @@ impl LowerPicks {
     }
 }
 
+/// [op-safe-nav-arms] The copy of a lowered `?.`'s kept branch body (the
+/// link) for its `n`th kept arm (from 1): the same tree, every span marked
+/// with `n` on top of the copy it is already in (`Span::in_copy`), so its
+/// nodes are keyed apart from the link's, from every other arm's copy, and
+/// from the copies of the same link inside another link's other copies. The
+/// checker, the deductions and the IR builder each make it from the tree
+/// with this one definition.
+pub fn nav_arm_copy(body: &Block, n: u32) -> Block {
+    struct Mark(u32);
+    impl crate::visit_mut::MutVisitor for Mark {
+        fn visit_span(&mut self, span: &mut Span) {
+            *span = span.in_copy(self.0);
+        }
+    }
+    let mut copy = body.clone();
+    crate::visit_mut::walk_block(&mut Mark(n), &mut copy);
+    copy
+}
+
 /// [when-lowered] A subject a lowered pick matches where it is: a variable,
 /// or a field (or tuple element) chain out of one — the places a `when`
 /// narrows.

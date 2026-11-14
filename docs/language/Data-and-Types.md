@@ -1038,12 +1038,50 @@ if they have one, otherwise a function taking them first (see
 [dot calls](Functions.md#dot-calls)).
 
 When it keeps several arms, the link applies to them **as one value**, their
-union, exactly as a `.field` or a dot call on that union would. A field needs a
-single struct, so `(A | B | None)?.x` is refused even when both structs have an
-`x`; a call needs a function whose parameter takes the union, such as
-`fn size(v: A | B) -> Int`, and then `(A | B | None)?.size()` is an `Int?`.
-Overloads written per arm (`size(a: A)`, `size(b: B)`) are not chosen arm by
-arm; write a `when` for that.
+union, when it can, exactly as a `.field` or a dot call on that union would: a
+call to a function whose parameter takes the union, such as `fn size(v: A |
+B) -> Int` (or a generic `T`, or a named union's own function when the kept
+arms are that union), makes `(A | B | None)?.size()` an `Int?`. Such a
+function wins whenever there is one.
+
+Otherwise the link is applied to **each kept arm on its own**: the call
+resolves for each arm's type as the receiver, by the ordinary overload rules
+(implicits and effects included), and the field is read on each struct. So
+with `f(a: A) -> Int` and `f(b: B) -> Str`, `ab?.f()` over an `A | B | None`
+is an `Int | Str | None`, and `ab?.x` is a value of whatever type each
+struct's `x` has. The results join in the order of the kept arms, an equal
+result counted once, and the last arm passes through. It is the `when` you
+would write by hand:
+
+```salvo
+struct A { x: Int }
+struct B { x: Str }
+
+fn f(a: A) -> Int {
+    return a.x
+}
+
+fn f(b: B) -> Str {
+    return b.x.copy()
+}
+
+fn both(ab: A | B | None) -> Int | Str | None {
+    let short = ab?.f()
+    let long = when ab {
+        is A { f(ab) }
+        is B { f(ab) }
+        is None { None }
+    }
+    return short ?: long
+}
+```
+
+If some kept arm has no such function (or its struct no such field), the
+link is refused once, naming those arms; if no arm has one, the refusal is
+the one the union got. A chain composes: `ab?.f()?.g()` keeps the first
+link's result but its last arm (`Int | Str` above), and dispatches again.
+Only `?.` does this: a plain `.` on a union value, and `?>`, still apply to
+the union as one value.
 
 `?.` guards **one** link, so a chain spells every hop:
 `notice.metadata.last_updated?.nanos` is a plain read of a non-optional

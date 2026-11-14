@@ -622,23 +622,50 @@ The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
 
-### 0bo — What keeping every arm but the last left (2026-11-13)
+### 0br — What per-arm `?.` left (2026-11-14)
 
-Built 2026-11-13 ([op-elvis-last]; COMPLETED.md's entry of that day). It
-closed §0bn (a pick over a `Json?` kept `Json.Num` alone).
+Built 2026-11-14 ([op-safe-nav-arms]; COMPLETED.md's entry of that day). It
+closed §0bo (the per-arm dispatch DECISION).
 
-- **DECISION: per-arm dispatch under `?.`**: a `?.` that keeps several arms
-  applies its link to their union as one value, so `(A | B | None)?.f()`
-  needs an `f` over `A | B` (or a generic `T`), and overloads `f(a: A)`,
-  `f(b: B)` are refused (`call-resolve:no-overload`, saying which arms the
-  link was applied to), as is a field read
-  even when every kept struct declares the field. Options: (a) keep it (one
-  call, the existing uniform-call rule); (b) dispatch per arm, lowering
-  the link to one `when` arm per kept arm, the results joined (a field
-  read on structs that all declare it would follow the same way); (c) (b)
-  for fields only. Recommendation: (a) until a program needs (b); (b) is a
-  lowering change with no new rule for calls, but it makes `?.` a fan-out
-  the plain `.` on the same union is not.
+- **The agent's calls inside the rule, to confirm**: (1) a union-wide
+  callee wins whenever the union-wide link resolves; per-arm is tried only
+  after a *resolution* refusal at the link (any other refusal, an argument's
+  type, stands); (2) when no arm resolves either, the union-wide refusal is
+  kept (its id, the sentence naming the kept arms and both remedies) rather
+  than the new id, since "no `f` at all" says more than "no `f` for `A`,
+  `B`"; (3) a partly failing call is `op-safe-nav-arms:unresolved`, a partly
+  failing field keeps `struct-field-resolve:no-field`, each one diagnostic
+  naming the arms, and the link is then `Unknown`; (4) a copy's other
+  diagnostics are reported once each (an argument's mistake once, not per
+  arm).
+- **The language server sees one callee per link**: the copies' rows sit
+  at the written link's range, so references and rename count them once
+  (`Span::uncopied`), but go-to on a dispatched callee lands on whichever
+  per-arm overload it meets first, and hover shows one copy's facts. Showing
+  every per-arm callee is open.
+- **Open defect (pre-existing, found 2026-11-14): a move through a `when`'s
+  bound name is not a move of the parameter for the default deduction.**
+  `fn k(p: A?) -> Str? { return p?.take() }` with `take(a: A) => !a`
+  reports nothing, as `when q = p { is A { take(q) } … }` does not, while
+  `when p { is A { take(p) } … }` reports `deduce-default:kept-by-default-
+  moved`. `deduce.rs`'s walk does not follow a `when` binding back to its
+  subject. A per-arm `?.` behaves the same (the walk reads its copies). A
+  probe ran on Rust with the caller's value still readable after the call,
+  so it looks like a missing report rather than wrong code; the
+  fix is to treat a consuming use of a `when`'s binding as a use of a
+  parameter subject.
+- **Bounds**: a link is copied for at most 63 kept arms, nested at most 5
+  copies deep (`Span::COPY_ARMS`, `COPY_DEPTH`: a copy's number holds every
+  enclosing copy's); past them the link keeps the union-wide reading and
+  its refusal.
+- **The checker's copies are leaked** (`Box::leak`, one per kept arm per
+  check): the checker borrows the tree for the program's lifetime. Small,
+  but a language-server session rechecking such a file grows by a copy of
+  the link per keystroke. A per-program arena would end it.
+- **Recorded, not scheduled: per-arm dispatch for a plain `.` and for
+  `?>`** (user, 2026-11-14: `?.` only for now). `u.f()` on a union value
+  and `u ?> f(_)` still apply to the union as one value; the same copies
+  (`nav_arm_copy`) would serve either.
 
 ### 0bm — What value-position narrowing left (2026-11-13)
 
@@ -2737,6 +2764,41 @@ while the cache stands in for std's check. Not reproduced.
    depending on the program first). Step 3 has landed, so this is unblocked.
 
 ## Recorded, not scheduled
+
+- **A generic `eq` over optionals in std** (user, 2026-11-14: wanted
+  eventually): `export fn eq<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) -> Bool`
+  in `std/core/basic.sv`, so `==` on two `T?` needs only `T`'s `eq`.
+  Adding it today breaks std at `std/core/map.sv:179`: `to_map` builds a
+  `Mut Map()` whose key type and `?eq` implicit are inferred from what is in
+  scope; the new generic is a candidate for that `eq`, and binding its `T?`
+  parameter to the key makes the inferred key `K?` (the candidate fits by
+  reading the key as an optional), which is refused as a key (a union is not
+  hashable) and reported as `Map<K?, V>(?hash, eq@Bool)` against `Map<K, V>(?hash,
+  ?eq)`. So implicit resolution, or the inference behind it, must first stop
+  inferring a type argument of the *expected* type from a generic optional
+  candidate: an implicit slot `(K, K) -> Bool` with `K` still open should be
+  filled with `K` taken from the other constraints, not widened to fit the
+  candidate. Options to weigh then: rank a candidate that binds a slot's
+  open type argument through `T?` below one that binds it exactly
+  [fn-overload-rank]; or fix the slot's type arguments before choosing the
+  implicit [implicit-resolve]. The user's removed attempt is the repro.
+
+- **For-loop destructuring like `let`'s** (user, 2026-11-14: "ultimately
+  `for { key, value: my_value } in map`"): a loop element already
+  destructures with the same `Pattern`, checked by the same code as a `let`
+  ([var-let-destructure]), so the machinery is shared; what is missing:
+  (1) **an open defect in both**: destructuring a *generic* struct binds the
+  declared field types unsubstituted in the IR, so `for { key, value: v } in
+  entries(m)` over a `Map<Str, Int>` (and `let { key, value: v } = e`) fails
+  at rustc (`cannot find type K`) and kotlinc (`val v: V`). The checker
+  types the bindings right; `ir/build/body.rs`'s `destructure` re-derives
+  each field's type from the struct declaration instead of reading the
+  checker's binding type (`ty_of(f.binding.span)`), a builder decision
+  [backend-never-wrong]; (2) **DECISION: `in map`**: iterating a `Map`
+  walks its keys (`iter(map)` is a `MapKeyIter`), so the user's spelling
+  needs either a map's `iter` to yield `MapEntry` (a std API change every
+  key walk would see) or a pattern to select `entries` (no precedent);
+  `in entries(map)` works once (1) is fixed.
 
 - **A join under a written union of claims** (user, 2026-11-11: refused,
   may come back with a good use case): `let y: Idx(a.str) Int | Idx(b.str)

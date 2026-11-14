@@ -66,7 +66,8 @@ impl std::hash::Hasher for KeyHasher {
 }
 
 /// [node-id] A fact's key: the declaration the node is in and the node's id
-/// within it. Identity is `(decl, node)` alone; the file and the span ride
+/// within it (and, for a node of a `?.` link's per-arm copy, which copy
+/// [op-safe-nav-arms]). Identity is `(decl, node, copy)` alone; the file and the span ride
 /// along as the node's origin, for a reader that places the fact (the
 /// language server, a `--rows` dump, a diagnostic) — they take no part in `==`
 /// or `Hash`, so a key does not move when code above its declaration does.
@@ -74,6 +75,10 @@ impl std::hash::Hasher for KeyHasher {
 pub struct Key {
     pub decl: DeclId,
     pub node: crate::decl_id::NodeId,
+    /// [op-safe-nav-arms] The per-arm copy of a `?.` link the node is in
+    /// (`Span::copy`): 0 for a node of the tree. Part of the identity, so a
+    /// copy's facts are its own.
+    pub copy: u32,
     file: u32,
     /// [node-origin] The node's span.
     pub span: Span,
@@ -81,7 +86,7 @@ pub struct Key {
 
 impl Key {
     pub fn new(decl: DeclId, node: crate::decl_id::NodeId, file: usize, span: Span) -> Key {
-        Key { decl, node, file: file as u32, span }
+        Key { decl, node, copy: span.copy, file: file as u32, span }
     }
 
     /// The file the node is in.
@@ -115,7 +120,7 @@ impl Key {
     /// id; it carries no origin (a reader that places a fact iterates the
     /// table's own keys).
     pub fn name_of(id: DeclId) -> Key {
-        Key { decl: id, node: crate::decl_id::NodeId(NAME_NODE), file: 0, span: Span::default() }
+        Key { decl: id, node: crate::decl_id::NodeId(NAME_NODE), copy: 0, file: 0, span: Span::default() }
     }
 
     /// [lsp-check-cache] The same key, its node now in file `file`: what a
@@ -135,7 +140,7 @@ pub const NAME_NODE: u32 = 1;
 
 impl PartialEq for Key {
     fn eq(&self, other: &Self) -> bool {
-        self.decl == other.decl && self.node == other.node
+        self.decl == other.decl && self.node == other.node && self.copy == other.copy
     }
 }
 impl Eq for Key {}
@@ -143,13 +148,14 @@ impl std::hash::Hash for Key {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.decl.hash(state);
         self.node.hash(state);
+        self.copy.hash(state);
     }
 }
-/// By declaration, then node: the same in every run, and consistent with
+/// By declaration, then node, then per-arm copy: the same in every run, and consistent with
 /// `==` (the origin takes no part).
 impl Ord for Key {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        (self.decl, self.node).cmp(&(other.decl, other.node))
+        (self.decl, self.node, self.copy).cmp(&(other.decl, other.node, other.copy))
     }
 }
 impl PartialOrd for Key {
@@ -1259,6 +1265,12 @@ pub struct Checked {
     /// what `#{kept}` and `#{last}` resolved to, which the typed dump
     /// writes in the hole (`#{kept: Int}`).
     pub hole_arms: KeyMap<Ty>,
+    /// [op-safe-nav-arms] For each lowered `?.` whose link is dispatched arm
+    /// by arm (keyed by its kept branch): how many kept arms, each checked
+    /// as its copy of the link (`desugar::nav_arm_copy`, from 1), whose
+    /// facts are keyed by the copy's nodes and whose arm test is at the
+    /// copy's block. Absent where the link is applied to the kept arms as one.
+    pub nav_arms: KeyMap<u8>,
     /// [call-resolve] What each call resolved to, by the call (the pipeline record D2,
     /// calls): one [`Callee`] — a declared fn at its type arguments, an
     /// effect's member, a qualifier's fn, a fn value (a local, a field, a
@@ -1607,28 +1619,78 @@ enum UnfilledWhy {
     Other(String),
 }
 
-/// [op-safe-nav] A `?.` whose link is applied to several kept arms as one
-/// value: the spans a refusal to resolve the link lands at (the link, its
-/// field or callee name), the kept arms' union, and the receiver's type.
+/// [op-safe-nav] [op-safe-nav-arms] A `?.` whose link is applied to several
+/// kept arms: the spans a refusal to resolve the link lands at (the link,
+/// its field or callee name), the arms it is applied to (their union, or the
+/// one arm a per-arm copy is for) and the receiver's type. `refused` is set
+/// by a refusal at those spans; `reword` says whether it is reworded (the
+/// union-wide link's is; a per-arm copy's is replaced by one diagnostic for
+/// the link).
 struct NavSite {
     at: Vec<Span>,
     kept: Ty,
     base: Ty,
+    reword: bool,
+    refused: bool,
 }
 
 impl NavSite {
-    /// A refusal to resolve the link, said of the arms it was applied to;
-    /// any other diagnostic at the link is left as it is.
-    fn reword(&self, span: Span, id: Option<&str>, msg: String) -> String {
+    /// Whether a diagnostic at `span` with `id` is a refusal to resolve the link.
+    fn refuses(&self, span: Span, id: Option<&str>) -> bool {
         let resolving = id.is_some_and(|id| {
             ["struct-field-resolve:", "call-resolve:", "fn-uniform:", "fn-member-call:"].iter().any(|p| id.starts_with(p))
         });
-        if resolving && self.at.contains(&span) {
+        resolving && self.at.contains(&span)
+    }
+
+    /// A refusal to resolve the link, said of the arms it was applied to;
+    /// any other diagnostic at the link is left as it is.
+    fn reword(&self, span: Span, id: Option<&str>, msg: String) -> String {
+        if self.reword && self.refuses(span, id) {
             format!("{msg}. {}", messages::op_safe_nav_several_arms(&self.kept, &self.base))
         } else {
             msg
         }
     }
+}
+
+/// [op-safe-nav] The spans a refusal to resolve a `?.` link lands at: the
+/// link, and its field or callee name.
+fn nav_link_spans(link: &Expr) -> Vec<Span> {
+    let mut at = match link {
+        Expr::Field { field, span, .. } => vec![*span, field.span],
+        Expr::Call { callee, span, .. } => match &**callee {
+            Expr::Field { field, span: fspan, .. } => vec![*span, *fspan, field.span],
+            _ => vec![*span],
+        },
+        _ => Vec::new(),
+    };
+    at.dedup();
+    at
+}
+
+/// [op-safe-nav-arms] The link of a lowered `?.`'s kept branch: its one statement.
+fn nav_link(body: &Block) -> Option<&Expr> {
+    match body.stmts.as_slice() {
+        [Stmt::Expr(link)] => Some(link),
+        _ => None,
+    }
+}
+
+/// [op-safe-nav-arms] One kept arm's copy of a `?.` link, checked: what the
+/// `when`'s loop takes from a branch.
+struct NavArm {
+    ty: Ty,
+    /// The receiver as the copy reads it: the arm, borrowed when the
+    /// receiver is.
+    narrowed: Ty,
+    tail: Option<TailInfo>,
+    end: Option<Ty>,
+    /// The narrowings where the copy ends, when it falls through.
+    through: Option<NarrowSnapshot>,
+    arm: Ty,
+    refused: bool,
+    errors: Vec<FileDiagnostic>,
 }
 
 /// [op-equality] [op-order] A comparison operator being resolved as the call
@@ -4418,8 +4480,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             Some(site) => (if site.at == span { site.loc } else { span }, site.reword(msg)),
             None => (span, msg),
         };
-        let msg = match &self.nav_site {
-            Some(site) => site.reword(span, id, msg),
+        let msg = match &mut self.nav_site {
+            Some(site) => {
+                site.refused |= site.refuses(span, id);
+                site.reword(span, id, msg)
+            }
             None => msg,
         };
         let (file, span, msg, decl) = self.render_origin(span, msg);
@@ -30791,20 +30856,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [op-safe-nav] A link applied to several kept arms resolves on their
         // union, as a dot call or field read on that union would; its
         // refusal says so.
-        let nav = match (origin, strip_proj_union(&subj_ty), branches.first().map(|b| b.body.stmts.as_slice())) {
-            (Some(ast::WhenOrigin::SafeNav), Ty::Union(arms), Some([Stmt::Expr(link)])) if arms.len() > 2 => {
+        let nav = match (origin, strip_proj_union(&subj_ty), branches.first().and_then(|b| nav_link(&b.body))) {
+            (Some(ast::WhenOrigin::SafeNav), Ty::Union(arms), Some(link)) if arms.len() > 2 => {
                 let last = pick_last_arm(arms);
                 let kept: Vec<Ty> = arms.iter().enumerate().filter(|(i, _)| *i != last).map(|(_, a)| a.clone()).collect();
-                let mut at = match link {
-                    Expr::Field { field, span, .. } => vec![*span, field.span],
-                    Expr::Call { callee, span, .. } => match &**callee {
-                        Expr::Field { field, span: fspan, .. } => vec![*span, *fspan, field.span],
-                        _ => vec![*span],
-                    },
-                    _ => Vec::new(),
-                };
-                at.dedup();
-                Some(NavSite { at, kept: self.mk_union(kept), base: subj_ty.clone() })
+                Some(NavSite { at: nav_link_spans(link), kept: self.mk_union(kept), base: subj_ty.clone(), reword: true, refused: false })
             }
             _ => None,
         };
@@ -31009,6 +31065,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             // fall-through branches reach the code after the `when`
             // [deduce-consume].
             let entry = self.snapshot_narrows();
+            // [op-safe-nav-arms] A `?.` link on several kept arms is first
+            // checked on their union; if that does not resolve, on each arm.
+            // Copies are numbered within bounds (`Span::in_copy`); a link
+            // past them keeps the union-wide reading.
+            let probe = branch.hole == Some(ast::ArmHole::Kept)
+                && matched.len() > 1
+                && matched.len() as u32 <= Span::COPY_ARMS
+                && branch.body.span.copy_depth() < Span::COPY_DEPTH
+                && self.nav_site.is_some();
+            let errors_at = self.out.errors.len();
+            if let Some(site) = self.nav_site.as_mut() {
+                site.refused = false;
+            }
             let (ty, tail, end) =
                 self.with_narrows_in(&narrows, true, |c| {
                     c.tail_hint = c.value_expected.clone();
@@ -31023,6 +31092,29 @@ impl<'p, 'r> Checker<'p, 'r> {
                     };
                     (ty, tail, end)
                 });
+            if probe && self.nav_site.as_ref().is_some_and(|s| s.refused) {
+                let after = self.snapshot_narrows();
+                if let Some(arms) = self.nav_arms(branch, &matched, &test_repr, &borrow, subject_place, &repr, &entry, errors_at) {
+                    for arm in arms {
+                        match arm.through {
+                            Some(snap) => {
+                                fallthrough.push(snap);
+                                match arm.end {
+                                    Some(end) if !is_subtype(&end, &arm.narrowed) => through_arms.push(end),
+                                    _ => through_arms.push(arm.arm.clone()),
+                                }
+                            }
+                            None => some_exit = true,
+                        }
+                        branch_tys.push(arm.ty);
+                        tails.push(arm.tail);
+                    }
+                    self.restore_narrows(&entry);
+                    remaining.retain(|arm| !matched.contains(arm));
+                    continue;
+                }
+                self.restore_narrows(&after);
+            }
             if !self.block_exits(&branch.body) {
                 fallthrough.push(self.snapshot_narrows());
                 match end {
@@ -31086,6 +31178,117 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.reset_assigned(&branch.body);
         }
         join
+    }
+
+    /// [op-safe-nav-arms] A `?.` link that did not resolve on the union of the
+    /// arms it keeps, checked on each of them: a copy of the link per arm
+    /// (`desugar::nav_arm_copy`), the receiver narrowed to that arm, its
+    /// test recorded at the copy's block. The union-wide attempt's
+    /// diagnostics (from `errors_at`) are set aside; they come back, and
+    /// `None` is returned, when no arm resolves the link either, so the
+    /// refusal is the union-wide one. When every arm resolves, the dispatch
+    /// is recorded (`Checked::nav_arms`) and each copy's other diagnostics
+    /// are kept, once each; when some do not, one diagnostic names them.
+    #[allow(clippy::too_many_arguments)]
+    fn nav_arms(
+        &mut self,
+        branch: &'p WhenBranch,
+        matched: &[Ty],
+        test_repr: &Ty,
+        borrow: &[Qual],
+        subject_place: &Place,
+        repr: &Ty,
+        entry: &NarrowSnapshot,
+        errors_at: usize,
+    ) -> Option<Vec<NavArm>> {
+        let link = nav_link(&branch.body)?;
+        let base = self.nav_site.as_ref()?.base.clone();
+        let attempt = self.out.errors.split_off(errors_at);
+        let mut arms = Vec::new();
+        for (j, arm) in matched.iter().enumerate() {
+            self.restore_narrows(entry);
+            // The checker reads the tree it checks for the program's
+            // lifetime; a copy is made here, so it is kept for as long.
+            let copy: &'p Block = Box::leak(Box::new(salvo_syntax::desugar::nav_arm_copy(&branch.body, j as u32 + 1)));
+            let pat = CheckPat { quals: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(vec![arm.clone()]) };
+            if let Some(test) = self.union_test_for(test_repr, &pat) {
+                self.out.tests.insert(self.key(copy.span), Test::Arms(test));
+            }
+            let narrowed = if borrow.is_empty() || arm.is_none_ty() { arm.clone() } else { arm.clone().qualify(borrow.to_vec()) };
+            self.out.hole_arms.insert(self.key(copy.span), narrowed.clone());
+            let narrows = vec![Narrow { place: subject_place.clone(), narrowed: narrowed.clone(), declared: repr.clone() }];
+            let at = nav_link(copy).map(nav_link_spans).unwrap_or_default();
+            let saved = self.nav_site.replace(NavSite { at, kept: arm.clone(), base: base.clone(), reword: false, refused: false });
+            let e0 = self.out.errors.len();
+            let (ty, tail, end) = self.with_narrows_in(&narrows, true, |c| {
+                c.tail_hint = c.value_expected.clone();
+                c.value_tail = true;
+                let (ty, tail) = c.check_branch_block(copy, Vec::new());
+                let end = match subject_place {
+                    p if p.is_root() => c.lookup(&p.root).map(|v| v.narrowed.clone()),
+                    p => c.place_narrow(p).cloned(),
+                };
+                (ty, tail, end)
+            });
+            let refused = std::mem::replace(&mut self.nav_site, saved).is_some_and(|s| s.refused);
+            let through = (!self.block_exits(copy)).then(|| self.snapshot_narrows());
+            let errors = self.out.errors.split_off(e0);
+            arms.push(NavArm { ty, tail, end, through, arm: arm.clone(), narrowed, refused, errors });
+        }
+        self.restore_narrows(entry);
+        if arms.iter().all(|a| a.refused) {
+            self.out.errors.extend(attempt);
+            return None;
+        }
+        // Each copy's own diagnostics, once each: the copies of one argument
+        // report alike.
+        let mut seen: Vec<(usize, u32, u32, u32, String)> = Vec::new();
+        for arm in arms.iter_mut().filter(|a| !a.refused) {
+            for d in std::mem::take(&mut arm.errors) {
+                let at = (d.file, d.span.start, d.span.end, d.span.expn, d.message.clone());
+                if !seen.contains(&at) {
+                    seen.push(at);
+                    self.out.errors.push(d);
+                }
+            }
+        }
+        let missing: Vec<&NavArm> = arms.iter().filter(|a| a.refused).collect();
+        if missing.is_empty() {
+            let key = self.key(branch.span);
+            self.out.nav_arms.insert(key, arms.len() as u8);
+            return Some(arms);
+        }
+        let names = missing.iter().map(|a| format!("`{}`", a.arm)).collect::<Vec<_>>().join(", ");
+        let all = self.mk_union(matched.to_vec());
+        // Said of the link as a whole, not reworded as the union's refusal.
+        let site = self.nav_site.take();
+        match link {
+            Expr::Field { field, span, .. } => {
+                // The refusal a missing field always had, its id kept, said
+                // of every arm that lacks the field.
+                let id = missing.iter().flat_map(|a| &a.errors).find_map(|d| d.id.filter(|i| i.starts_with("struct-field-resolve:")));
+                let text = messages::op_safe_nav_arms_no_field(&field.name, &names, missing.len() > 1, &all, &base);
+                self.error(*span, (id.or(Some("struct-field-resolve:no-field")), text));
+            }
+            _ => {
+                let name = match link {
+                    Expr::Call { callee, .. } => match &**callee {
+                        Expr::Field { field, .. } => field.name.clone(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+                self.error(link.span(), messages::op_safe_nav_arms_unresolved(&name, &names, &all, &base));
+            }
+        }
+        self.nav_site = site;
+        // [type-unknown-lenient] One mistake, one diagnostic: the link's
+        // value is unknown on every arm.
+        for arm in arms.iter_mut() {
+            arm.ty = Ty::Unknown;
+            arm.tail = None;
+        }
+        Some(arms)
     }
 
     // ================= coercions =================

@@ -43,14 +43,27 @@ macro_rules! messages {
     };
 }
 
-/// [op-safe-nav] What a refusal to resolve a `?.` link adds when the link
-/// was applied to several kept arms; the refusal keeps its own id [diag-id].
+/// [op-safe-nav] [op-safe-nav-arms] What a refusal to resolve a `?.` link
+/// adds when the link was applied to several kept arms, as one value and
+/// on each arm, and resolved neither way; the refusal keeps its own id
+/// [diag-id].
 pub fn op_safe_nav_several_arms(kept: &dyn std::fmt::Display, base_ty: &dyn std::fmt::Display) -> String {
     format!(
-        "`?.` applies its link once, to every arm it keeps as one value: here `{kept}`, \
-         all of `{base_ty}` but its last arm. A field needs a single struct and a call a \
-         function taking `{kept}`, so declare one, or write a `when` to reach the arms \
-         one by one"
+        "`?.` applies its link to every arm it keeps, here `{kept}`, all of `{base_ty}` \
+         but its last arm: as one value when one function takes `{kept}`, otherwise to \
+         each arm on its own, and the link resolves neither way. Declare a function \
+         taking `{kept}`, or one for each arm (a field on each struct), or write a `when`"
+    )
+}
+
+/// [op-safe-nav-arms] The text of a `?.` field link some kept struct arms
+/// declare and these do not: the refusal keeps the field's own id
+/// (`struct-field-resolve:no-field`) [diag-id].
+pub fn op_safe_nav_arms_no_field(field: &dyn std::fmt::Display, arms: &dyn std::fmt::Display, several: bool, kept: &dyn std::fmt::Display, base_ty: &dyn std::fmt::Display) -> String {
+    let has = if several { "have" } else { "has" };
+    format!(
+        "`?.` reads `{field}` on each arm it keeps of `{base_ty}` (`{kept}`), but {arms} \
+         {has} no field `{field}`: declare it there, or write a `when`"
     )
 }
 
@@ -4494,6 +4507,14 @@ messages! {
     op_safe_nav_single_arm = "op-safe-nav:single-arm" (base_ty: &dyn std::fmt::Display) => format!(
         "`?.` applies its link to every arm of a union but the last, but this receiver \
          is `{base_ty}` — it has only one arm, so write a plain `.`"
+    );
+    /// [op-safe-nav-arms] A `?.` call link no one function takes the kept
+    /// arms' union for, and which some kept arm resolves on its own but not
+    /// these.
+    op_safe_nav_arms_unresolved = "op-safe-nav-arms:unresolved" (name: &dyn std::fmt::Display, arms: &dyn std::fmt::Display, kept: &dyn std::fmt::Display, base_ty: &dyn std::fmt::Display) => format!(
+        "`?.` calls `{name}` on each arm it keeps of `{base_ty}` (`{kept}`), since no one \
+         `{name}` takes their union, but no `{name}` takes {arms}: declare one for each \
+         arm, one taking `{kept}`, or write a `when`"
     );
     /// [when-lowered] A `?.` that reached the checker unlowered.
     op_safe_nav_not_lowered = "op-safe-nav:not-lowered" () =>
