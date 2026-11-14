@@ -692,8 +692,9 @@ entry of that day).
   `None`; only a `do` where an expression starts is `loop-do:value`; (4) a
   `do` loop never ends a path for [fn-must-return] or [expr-dead-code], even
   when its body returns on every path, and `do { … } while true` is not
-  `Never` [loop-never]; (5) the body is walked at most twice, as a
-  `while`'s is (no fixpoint beyond the one re-walk); (6) where the entry and
+  `Never` [loop-never]; (5) the body is walked until what it knows at its
+  head stops changing, as a `while`'s is (since 2026-11-14 [flow-join]; it
+  was at most twice until then); (6) where the entry and
   the back edge disagree on a variable's base, the body sees the union of
   the two in the declared union's order, the one join every site uses since
   2026-11-14 [flow-join] (it was the declared type, `merge_paths`, until
@@ -701,47 +702,6 @@ entry of that day).
 - **Recorded, not scheduled: a `do` loop with a value** (the user's "for
   now", 2026-11-12): its value would be the last body's tail or a `break
   value`, never `None` from not running.
-- **Open defect: two walks of a loop body are not always a fixpoint**, for
-  `while` as for `do` (the reviewer's reasoning, confirmed 2026-11-12): a
-  narrowing passed down a chain of copies needs one walk per link, so the
-  checker accepts a body that reads a narrowing the third turn breaks, and
-  both hosts refuse the output (rustc E0308, kotlinc "argument type
-  mismatch"). Repro (`tmp/twowalk/` held it; the `do` form fails the same):
-  ```salvo
-  fn step(n: Int) -> Int | Str {
-      if n > 0 {
-          return "s"
-      }
-      return n
-  }
-
-  fn w(x: Int | Str, n: Int) [Console] -> None {
-      let a = x
-      let b = x
-      let c = x
-      if a !is Int {
-          return
-      }
-      if b !is Int {
-          return
-      }
-      if c !is Int {
-          return
-      }
-      let t = 0
-      let k = 0
-      while k < n {
-          t = t + c                 // checks, but `c` is a `Str` on the third turn
-          c = copy(b)
-          b = copy(a)
-          a = step(k)
-          k++
-      }
-      println(t)
-  }
-  ```
-  A fix walks the body until the state stops changing (a few walks at
-  most: a narrowing only weakens).
 - The name capture this section listed (a narrowing `v~2` spelled like a
   program's `v_2`) is fixed: COMPLETED.md's [name-reserved] entry of
   2026-11-13.

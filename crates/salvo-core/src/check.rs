@@ -22,7 +22,7 @@
 use std::collections::{HashMap, HashSet};
 
 use salvo_syntax::ast::{self, *};
-use salvo_syntax::diag::{IntoMessage, Severity};
+use salvo_syntax::diag::IntoMessage;
 use salvo_syntax::known;
 use salvo_syntax::messages::{self, Message};
 use salvo_syntax::Span;
@@ -3403,6 +3403,97 @@ impl FateLink {
             path: path.to_vec(),
         };
         as_place(link).overlaps(&as_place(event))
+    }
+}
+
+/// [flow-join] The most walks a loop body is given (`check_loop_body_in`,
+/// `check_do_body`). Every walk after the first starts from a head that is
+/// the join of the one before and a back edge, so the head only widens: a
+/// variable's type rises within its declared type (an arm joins, a
+/// qualifier drops, an arm group becomes the declared arm, the whole
+/// becomes declared or unknown) and a projection narrowing only falls, so
+/// the walks settle in one more than the number of such steps the body
+/// forces, which is one per link of a chain of copies a narrowing travels
+/// down. No loop in std or the test suite takes more than two walks except
+/// the chains written to test this (five at most). 64 is far past any
+/// written chain, and small enough that a join which failed to widen is
+/// reported within a fraction of a second, as an internal error
+/// (`flow-join:loop-unsettled`), never by taking a walk's facts for the
+/// loop's.
+const LOOP_WALK_CAP: usize = 64;
+
+/// [flow-join] A loop's walks so far (`Checker::loop_walks`): where the
+/// first walk's diagnostics start and where the last walk's start (in
+/// `Checked::errors` and in the comptime copies' warnings), the nodes every
+/// walk visits, as `(declaration, file tag, first node, last node)` runs
+/// (`Checked::forget_nodes`), and what the checker remembered reporting
+/// before the first.
+struct LoopWalks {
+    first_start: usize,
+    last_start: usize,
+    copy_first: usize,
+    copy_last: usize,
+    nodes: Vec<(DeclId, u32, u32, u32)>,
+    walks: usize,
+    memo: ReportMemo,
+}
+
+/// [flow-join] The diagnostics a checker reports once per file and
+/// remembers having reported, as they stood before a loop's first walk:
+/// each later walk starts from them again, so the last walk, whose
+/// diagnostics are the loop's, reports what an earlier one did.
+struct ReportMemo {
+    first_start: usize,
+    ineligible_keys: HashSet<(Option<DeclId>, String)>,
+    identities: HashSet<(usize, Span)>,
+    spare_lends: HashSet<(usize, Span)>,
+    copy_warnings: usize,
+}
+
+impl LoopWalks {
+    /// Whether the walks are done: the head the next walk would start from
+    /// is the last walk's. After the first walk the whole state is compared,
+    /// so a back edge that changed only fate links or storage views still
+    /// gets its walk [fate-link]; after that, what the walks know — each
+    /// variable's type and its projection narrowings, the parts that only
+    /// widen — since links and views are the back edge's alone and need
+    /// not settle (ownership across a loop is the IR flow pass's, which
+    /// walks to its own fixpoint [flow-use-after-move]).
+    fn settled(&self, next: &NarrowSnapshot, head: &NarrowSnapshot) -> bool {
+        if self.walks == 1 {
+            return next == head;
+        }
+        next.len() == head.len()
+            && next.iter().zip(head).all(|(a, b)| {
+                a.len() == b.len()
+                    && a.iter().all(|(name, s)| {
+                        b.get(name).is_some_and(|t| t.narrowed == s.narrowed && t.place_narrows == s.place_narrows)
+                    })
+            })
+    }
+}
+
+/// [flow-join] The numbered nodes a loop's walks visit, per file tag: the
+/// first one met (for its declaration) and the lowest and highest ordinal.
+/// A declaration's nodes are numbered in walk order, so a subtree's are
+/// one run [node-id].
+#[derive(Default)]
+struct NodeRun {
+    runs: Vec<(Span, u32, u32)>,
+}
+
+impl salvo_syntax::visit::Visitor for NodeRun {
+    fn visit_span(&mut self, span: &Span) {
+        if !span.is_numbered() {
+            return;
+        }
+        match self.runs.iter_mut().find(|(at, _, _)| at.file == span.file) {
+            Some((_, lo, hi)) => {
+                *lo = (*lo).min(span.node);
+                *hi = (*hi).max(span.node);
+            }
+            None => self.runs.push((*span, span.node, span.node)),
+        }
     }
 }
 
@@ -13984,9 +14075,10 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// by the bound name or the assignment's target, with whether it may
     /// take ownership (judged here, where the binding is) and the `for`
     /// loops its roots are bound by. Written into `Checked::bind_facts` when
-    /// the file's walk ends (`finish_fate`); a loop body's second walk adds
-    /// what it found. Every binding is borrow-mode in the walk: the IR flow
-    /// pass decides which take ownership.
+    /// the file's walk ends (`finish_fate`); each walk of a loop body adds
+    /// what it found, so a link any turn makes is one [fate-link]. Every
+    /// binding is borrow-mode in the walk: the IR flow pass decides which
+    /// take ownership.
     fn record_fate_bind(&mut self, at: Span, links: &[FateLink]) {
         if links.is_empty() {
             return;
@@ -19347,18 +19439,21 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// Checks a loop body; when the body's exit state changed what the walk
-    /// knows — a variable's narrowing weakened (a qualifier a `Mut` call
-    /// removed), a projection narrowing fell, a variable's fate links
-    /// changed — re-checks it once with that exit state as the entry state,
-    /// so back-edge flows surface: an overload resolved against a qualifier
-    /// the previous iteration removed is refused, and a binding made from a
-    /// value the previous iteration re-linked records those links too
-    /// [fate-link]. Consumption is not part of the state (R8 piece 8: the IR
-    /// flow pass owns moves, poison and move-mode, with its own loop
-    /// fixpoint). The re-check's diagnostics are deduplicated against
-    /// already-reported ones (checking is deterministic, so pass one's
-    /// errors re-derive identically); its value results are discarded.
+    /// Checks a loop body until what the walk knows at the loop's head stops
+    /// changing [flow-join]: the head is reached from the loop's entry and
+    /// from the back edge, so each walk after the first is in the join of
+    /// the head the walk before started from and the state that walk left —
+    /// a variable's narrowing weakened (a qualifier a `Mut` call removed, an
+    /// arm a copy brought in), a projection narrowing fell, a variable's
+    /// fate links changed. Back-edge flows surface: an overload resolved
+    /// against a qualifier an earlier iteration removed is refused, a
+    /// narrowing passed down a chain of copies reaches the read the last
+    /// link feeds, and a binding made from a value the previous iteration
+    /// re-linked records those links too [fate-link]. Consumption is not
+    /// part of the state (R8 piece 8: the IR flow pass owns moves, poison
+    /// and move-mode, with its own loop fixpoint). What the walks record is
+    /// the last walk's (`begin_rewalk`, `finish_rewalks`), and so is the
+    /// value returned.
     fn check_loop_body(
         &mut self,
         body: &'p Block,
@@ -19372,122 +19467,217 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// (`keep_writes`, [`Self::with_narrows_in`]): for a `while`, whose body
     /// end is the state the condition is tested in again — and, when that
     /// test fails, the state after the loop, joined with the state the loop
-    /// was entered in (`Expr::While`).
+    /// was entered in (`Expr::While`). A `while` also gives its condition,
+    /// the head (the state before the condition) and what the checker
+    /// started its condition's first test from, which is the first walk's.
     fn check_loop_body_in(
         &mut self,
         body: &'p Block,
         narrows: &[Narrow],
         bindings: Vec<Binding>,
         keep_writes: bool,
-        cond: Option<(&'p Expr, NarrowSnapshot)>,
+        cond: Option<(&'p Expr, NarrowSnapshot, ReportMemo)>,
     ) -> (Ty, Option<TailInfo>) {
         let entry = self.snapshot_narrows();
-        let first_start = self.out.errors.len();
-        let result = self.with_narrows_in(narrows, keep_writes, |c| {
+        let (cond, memo) = match cond {
+            Some((cond, head, memo)) => (Some((cond, head)), memo),
+            None => (None, self.report_memo()),
+        };
+        let mut result = self.with_narrows_in(narrows, keep_writes, |c| {
             let r = c.check_branch_block(body, bindings.clone());
             c.join_continue_states();
             r
         });
-        let back = self.snapshot_narrows();
-        if back != entry {
-            // [flow-join] The loop's head is reached from its entry and from
-            // the back edge: the second walk is in the join of the two (a
-            // `while`'s from before its condition, which is tested again),
-            // with the back edge's fate links and storage views — what the
-            // body leaves is what the next turn starts from [fate-link].
-            let (cond, head) = match cond {
-                Some((cond, head)) => (Some(cond), head),
-                None => (None, entry.clone()),
-            };
+        let mut back = self.snapshot_narrows();
+        if back == entry {
+            return result;
+        }
+        // [flow-join] The head: a `while`'s is the state before its
+        // condition, which every walk tests again.
+        let (cond, mut head) = match cond {
+            Some((cond, head)) => (Some(cond), head),
+            None => (None, entry),
+        };
+        let mut walks = self.loop_walks(memo, body, cond);
+        loop {
+            // The next walk's head: the join of this one's and the state the
+            // walk left, with the back edge's fate links and storage views —
+            // what the body leaves is what the next turn starts from
+            // [fate-link].
             let facts = self.entry_facts(head.clone());
-            self.merge_fallthrough(&[back.clone(), facts]);
-            // A join that is the head is the first walk again.
-            if self.snapshot_narrows() == head {
+            self.merge_fallthrough(&[Self::keep_known(&back, &head), facts]);
+            let joined = self.snapshot_narrows();
+            if walks.settled(&joined, &head) || !self.begin_rewalk(&mut walks, body.span) {
                 self.restore_narrows(&back);
-                return result;
+                break;
             }
-            self.rewalk_loop(first_start, |c| {
-                // [qual-depend-field] A `while`'s condition is tested again in the
-                // back-edge state: what it narrows to there, not what it narrowed
-                // the entry state to (a claim the entry type carried on an arm
-                // and the body stepped away is not given back).
-                let (narrows, bindings) = match cond {
-                    Some(cond) => {
-                        let info = c.analyze_cond(cond);
-                        (info.then_narrows, info.bindings)
-                    }
-                    None => (narrows.to_vec(), bindings),
-                };
-                let _ = c.with_narrows_in(&narrows, keep_writes, |c| {
-                    let r = c.check_branch_block(body, bindings);
-                    c.join_continue_states();
-                    r
-                });
+            head = joined;
+            // [qual-depend-field] A `while`'s condition is tested again in the
+            // head's state: what it narrows to there, not what it narrowed
+            // the entry state to (a claim the entry type carried on an arm
+            // and the body stepped away is not given back).
+            let (narrows, bindings) = match cond {
+                Some(cond) => {
+                    let info = self.analyze_cond(cond);
+                    (info.then_narrows, info.bindings)
+                }
+                None => (narrows.to_vec(), bindings.clone()),
+            };
+            result = self.with_narrows_in(&narrows, keep_writes, |c| {
+                let r = c.check_branch_block(body, bindings);
+                c.join_continue_states();
+                r
             });
+            back = self.snapshot_narrows();
         }
+        self.finish_rewalks(walks);
         result
-    }
-
-    /// A loop's second walk, `walk`, after a first whose diagnostics start
-    /// at `first_start`: the second walk's diagnostics are deduplicated
-    /// against those already reported (checking is deterministic, so the
-    /// first walk's errors re-derive identically).
-    fn rewalk_loop<T>(&mut self, first_start: usize, walk: impl FnOnce(&mut Self) -> T) -> T {
-        let seen: HashSet<(usize, Span, String)> = self
-            .out
-            .errors
-            .iter()
-            .map(|e| (e.file, e.span, e.message.clone()))
-            .collect();
-        let before = self.out.errors.len();
-        let out = walk(self);
-        let second_pass: Vec<FileDiagnostic> = self.out.errors.split_off(before);
-        // [type-query] [type-assert] What reports the walk's state — a
-        // `type?`'s type, a type assertion's verdict — is the last
-        // walk's: the first walk's are dropped, every one the second
-        // makes is kept (a first walk's `type-assert:mismatch` may hold
-        // on the second; a nested loop has already settled its own).
-        // Nothing outside the loop holds an index past `first_start`
-        // that the drop could move: a speculative check that cuts back
-        // cuts below it.
-        let states = |e: &FileDiagnostic| e.severity == Severity::Type || e.id.is_some_and(|id| id.starts_with("type-assert:"));
-        let first: Vec<FileDiagnostic> = self.out.errors.split_off(first_start);
-        self.out.errors.extend(first.into_iter().filter(|e| !states(e)));
-        for e in second_pass {
-            if states(&e) || !seen.contains(&(e.file, e.span, e.message.clone())) {
-                self.out.errors.push(e);
-            }
-        }
-        out
     }
 
     /// [loop-do] A `do` loop's body and condition. The body is entered from
     /// the loop's entry and from the back edge, where the condition held, so
-    /// it is walked in the join of the two: first in the entry state, and
-    /// again in the join when the back edge changes what the walk knows
-    /// (`rewalk_loop`). Each walk ends at the condition, tested in the state
-    /// the body leaves, its `continue`s joined in. Returns what the last
-    /// test of the condition proved; the state is the condition's.
+    /// it is walked until that join stops changing, as a `while`'s is
+    /// (`check_loop_body_in`): first in the entry state, then in the join of
+    /// the head the walk before started from and that walk's back edge. Each
+    /// walk ends at the condition, tested in the state the body leaves, its
+    /// `continue`s joined in. Returns what the last test of the condition
+    /// proved; the state is the condition's.
     fn check_do_body(&mut self, body: &'p Block, cond: &'p Expr) -> CondInfo {
-        let entry = self.snapshot_narrows();
-        let first_start = self.out.errors.len();
+        let mut head = self.snapshot_narrows();
+        let memo = self.report_memo();
         let walk = |c: &mut Self| -> CondInfo {
             let _ = c.check_branch_block(body, Vec::new());
             c.join_continue_states();
             c.analyze_cond(cond)
         };
-        let info = walk(self);
-        let tested = self.snapshot_narrows();
-        // The back edge: the condition's state where it held.
-        self.install_narrows(&info.then_narrows);
-        let back = self.snapshot_narrows();
-        self.restore_narrows(&entry);
-        self.merge_fallthrough(&[entry.clone(), back]);
-        if self.snapshot_narrows() == entry {
-            self.restore_narrows(&tested);
-            return info;
+        let mut info = walk(self);
+        let mut walks = self.loop_walks(memo, body, Some(cond));
+        loop {
+            let tested = self.snapshot_narrows();
+            // The back edge: the condition's state where it held.
+            self.install_narrows(&info.then_narrows);
+            let back = self.snapshot_narrows();
+            self.restore_narrows(&head);
+            self.merge_fallthrough(&[head.clone(), Self::keep_known(&back, &head)]);
+            let joined = self.snapshot_narrows();
+            if walks.settled(&joined, &head) || !self.begin_rewalk(&mut walks, body.span) {
+                self.restore_narrows(&tested);
+                break;
+            }
+            head = joined;
+            info = walk(self);
         }
-        self.rewalk_loop(first_start, walk)
+        self.finish_rewalks(walks);
+        info
+    }
+
+    /// [flow-join] What a loop's first walk starts from, for the walks after
+    /// it: the diagnostics' places and the report memories (`LoopWalks`).
+    fn report_memo(&self) -> ReportMemo {
+        ReportMemo {
+            first_start: self.out.errors.len(),
+            ineligible_keys: self.reported_ineligible_keys.clone(),
+            identities: self.reported_identities.clone(),
+            spare_lends: self.warned_spare_lends.clone(),
+            copy_warnings: self.copy_warnings.len(),
+        }
+    }
+
+    /// [flow-join] What a loop's walks after its first forget of the walk
+    /// before, taken after the first from what it started from (`memo`):
+    /// where its diagnostics start, and the nodes the walks visit again (the
+    /// body, and a `while`'s or a `do`'s condition).
+    fn loop_walks(&self, memo: ReportMemo, body: &Block, cond: Option<&Expr>) -> LoopWalks {
+        let mut nodes = NodeRun::default();
+        salvo_syntax::visit::walk_block(&mut nodes, body);
+        if let Some(cond) = cond {
+            salvo_syntax::visit::walk_expr(&mut nodes, cond);
+        }
+        let nodes = nodes.runs.into_iter().map(|(at, lo, hi)| (self.key(at).decl, at.file, lo, hi)).collect();
+        LoopWalks {
+            first_start: memo.first_start,
+            last_start: self.out.errors.len(),
+            copy_first: memo.copy_warnings,
+            copy_last: self.copy_warnings.len(),
+            nodes,
+            walks: 1,
+            memo,
+        }
+    }
+
+    /// [flow-join] Before a loop body's next walk: what the walk before
+    /// recorded at the nodes the walk visits again is forgotten — its rows
+    /// (`Checked::forget_nodes`) and its `break`s — so the rows left at the
+    /// end are the last walk's, the one in the settled head: the IR and the
+    /// emitters read the facts of the state every turn of the loop is in.
+    /// The memories of what was reported once are put back as they were
+    /// before the first walk, so the last walk reports it again.
+    /// False, with an internal error at `at`, when the walk would be one
+    /// more than [`LOOP_WALK_CAP`].
+    fn begin_rewalk(&mut self, walks: &mut LoopWalks, at: Span) -> bool {
+        if walks.walks >= LOOP_WALK_CAP {
+            self.error(at, messages::flow_join_loop_unsettled(LOOP_WALK_CAP));
+            return false;
+        }
+        walks.walks += 1;
+        walks.last_start = self.out.errors.len();
+        walks.copy_last = self.copy_warnings.len();
+        self.reported_ineligible_keys = walks.memo.ineligible_keys.clone();
+        self.reported_identities = walks.memo.identities.clone();
+        self.warned_spare_lends = walks.memo.spare_lends.clone();
+        for &(decl, file, lo, hi) in &walks.nodes {
+            self.out.forget_nodes(decl, file, lo, hi);
+        }
+        if let Some(ctx) = self.loop_stack.last_mut() {
+            ctx.breaks.clear();
+            ctx.break_states.clear();
+            ctx.continue_states.clear();
+            ctx.may_skip_value = false;
+        }
+        true
+    }
+
+    /// [type-query] [type-assert] After a loop's last walk, the one in the
+    /// settled head: its diagnostics are the loop's, and every earlier
+    /// walk's are dropped, since each was in a state only some turns are in
+    /// — a first turn's `when c` over a `c` the entry narrowed to one arm is
+    /// no error, nor is a `type?` that reports only that turn's type the
+    /// place's (a nested loop has already settled its own). An error an
+    /// earlier walk made in a state the head covers, the last walk makes
+    /// again, since the head does not take the unknown type an error leaves
+    /// (`keep_known`). Nothing outside the loop holds an index past
+    /// `first_start` that the drop could move: a speculative check that
+    /// cuts back cuts below it.
+    fn finish_rewalks(&mut self, walks: LoopWalks) {
+        if walks.walks > 1 {
+            let last: Vec<FileDiagnostic> = self.out.errors.split_off(walks.last_start);
+            let _ = self.out.errors.split_off(walks.first_start);
+            self.out.errors.extend(last);
+            // [comptime-copy-warn] A comptime copy's warnings, held until the
+            // fn ends, are the last walk's too.
+            let last = self.copy_warnings.split_off(walks.copy_last);
+            let _ = self.copy_warnings.split_off(walks.copy_first);
+            self.copy_warnings.extend(last);
+        }
+    }
+
+    /// [type-unknown-lenient] A back edge, for the head's join, with the
+    /// variables whose type a walk could not infer (an error in it left them
+    /// unknown) taken at the head's type: the unknown type absorbs every
+    /// join, so the walk after would read them leniently and lose the error.
+    /// At the head's type the next walk makes the same error again, where it
+    /// is the last walk's.
+    fn keep_known(back: &NarrowSnapshot, head: &NarrowSnapshot) -> NarrowSnapshot {
+        let unknown = |t: &Ty| t.is_unknown() || matches!(t, Ty::Union(arms) if arms.iter().any(Ty::is_unknown));
+        let mut back = back.clone();
+        for (b, h) in back.iter_mut().zip(head) {
+            for (name, state) in b.iter_mut() {
+                if let Some(at_head) = h.get(name).filter(|t| unknown(&state.narrowed) && !unknown(&t.narrowed)) {
+                    state.narrowed = at_head.narrowed.clone();
+                }
+            }
+        }
+        back
     }
 
     /// [is-narrow-assign-reset] Joins the states the loop body's `continue`s
@@ -27192,6 +27382,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // loop's whole condition or it is refused.
                 self.reject_unhoistable_is(cond, true, "inside a larger condition");
                 let head = self.snapshot_narrows();
+                // [flow-join] The condition's first test is the first walk's.
+                let memo = self.report_memo();
                 let info = self.analyze_cond(cond);
                 self.loop_stack.push(LoopCtx {
                     entry_depth: self.locals.len(),
@@ -27203,7 +27395,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // `while true` always runs its body.)
                 let before = self.snapshot_narrows();
                 let (body_ty, body_tail) =
-                    self.check_loop_body_in(body, &info.then_narrows.clone(), info.bindings.clone(), true, Some((&**cond, head)));
+                    self.check_loop_body_in(body, &info.then_narrows.clone(), info.bindings.clone(), true, Some((&**cond, head, memo)));
                 let mut ctx = self.loop_stack.pop().expect("loop ctx pushed above");
                 // The code after the loop is reached from the fall-through
                 // exit *and* from every `break`: merge the break-path
@@ -30575,8 +30767,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.locals.pop();
                     }
                     self.error(span, messages::when_union_subject_not_a_variable());
+                    // [type-unknown-lenient] As for a subject that is no
+                    // union, below: each binding at an unknown type.
                     for b in branches {
-                        self.check_branch_block(&b.body, Vec::new());
+                        let bindings = b.binding.iter().map(|n| (n.clone(), Ty::Unknown, Vec::new(), None)).collect();
+                        self.check_branch_block(&b.body, bindings);
                     }
                     return Ty::Unknown;
                 }
@@ -30697,8 +30892,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     _ => messages::when_union_subject_not_a_union(&subj_ty),
                 };
                 self.error(span, message);
+                // [type-unknown-lenient] A branch's binding is in scope at
+                // a type nothing could infer: one mistake, one diagnostic.
                 for b in branches {
-                    self.check_branch_block(&b.body, Vec::new());
+                    let bindings = b.binding.iter().map(|n| (n.clone(), Ty::Unknown, Vec::new(), None)).collect();
+                    self.check_branch_block(&b.body, bindings);
                 }
                 return Ty::Unknown;
             }

@@ -27,6 +27,36 @@ export fn f(x: Int) -> None {
     }
 }
 
+//--- a_refused_subject_still_binds_its_arms_names
+// [when-union-subject] [type-unknown-lenient] A refused subject is one
+// mistake: each arm's name is bound, at a type nothing could infer, so its
+// reads report nothing more.
+fn step(n: Int) [] -> Int | Str {
+    if n > 0 {
+        return "s"
+    }
+    return n
+}
+
+export fn f(x: Int) -> Int {
+    //~ error[when-union-subject:not-a-union]
+    when x {
+        is Int i {
+            return i
+        }
+    }
+    //~ error[when-union-subject:not-a-variable]
+    when step(x) {
+        is Str s {
+            return size(s)
+        }
+        is Int n {
+            return n
+        }
+    }
+    return 0
+}
+
 //--- when_field_subject_is_rejected
 // [when-union-subject] `when` still requires a plain variable subject.
 export qualifier Ok<T> for T

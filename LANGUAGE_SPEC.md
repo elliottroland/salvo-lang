@@ -607,13 +607,13 @@ Conventions:
     `ExprKind::Unit` as a value and to no statement at all as one, so no
     backend sees the place.
   * **In a loop, the last walk is reported**: the checker walks a loop body
-    again when the first walk changed what it knows (`check_loop_body_in`),
-    and what reports the walk's state — a `type` diagnostic, and a type
-    assertion's verdict [type-assert] — is the second walk's: the first
-    walk's are dropped (a nested loop has settled its own), so a report is
-    made once, and an assertion that holds on the last walk does not fail
-    on the first. The second walk is the checker's final word on the body:
-    there is no third.
+    until what it knows at the loop's head stops changing [flow-join]
+    (`check_loop_body_in`, `check_do_body`), and what reports the walk's
+    state — a `type` diagnostic, and a type assertion's verdict
+    [type-assert] — is the last walk's, the one in the settled head: every
+    earlier walk's are dropped (a nested loop has settled its own), so a
+    report is made once, for every turn of the loop, and an assertion that
+    holds on the last walk does not fail on an earlier one.
 * [type-assert] **`type!(place: T)` checks, when compiling, that a place's
   type is exactly `T`** (user decisions 2026-11-11, B; spelled `type!`
   by a later user decision of the same day, renamed from `assert!(place:
@@ -3758,12 +3758,62 @@ Conventions:
     a union qualified as a whole such as a borrowed `proj (A | B)`, or an
     arm on no declared arm), the join is the declared type without its
     dependent claims, a supertype of every path.
-  * A loop body is walked a second time in the join of its head's entry
-    state and the state its body leaves (for a `while`, the state before
-    its condition, which is tested again), when that join is not the entry
-    state; the walk's fate links and storage views are the back edge's.
-    Its reads are typed by that walk, so no read on the first turn is typed
-    by what the body proves only for a later one.
+  * **A loop body is walked until its head settles** (2026-11-14,
+    replacing at most two walks): the head of a `while` (the state before
+    its condition, which every walk tests again), a `for` or a `do` is
+    reached from the loop's entry and from the back edge, so each walk
+    after the first is in the join of the head the walk before started from
+    and the state that walk left (for a `do`, where its condition held),
+    with that back edge's fate links and storage views; the walks stop when
+    that join is the head again (`Checker::check_loop_body_in`,
+    `check_do_body`). A narrowing passed down a chain of copies (`c =
+    copy(b)`, `b = copy(a)`, `a = step(k)`) weakens one link per turn, so a
+    chain of n links takes n + 1 walks. Every read in the body is typed by
+    the last walk, so no read is typed by what holds only on some turns.
+    * **It terminates**: each head is the join of the one before and a back
+      edge, so the head only widens. A variable's type rises within its
+      declared type (an arm of the declared union joins, a qualifier its
+      narrowing carried drops, an arm group becomes the declared arm, a
+      whole union qualified as a whole becomes the declared type, or the
+      type becomes unknown), and a projection narrowing only falls, so the
+      walks settle once those finite steps are taken. After the first walk
+      only the types and projection narrowings are compared: the fate links
+      and storage views are the latest back edge's and need not settle
+      (ownership across a loop is the IR flow pass's, which walks to its
+      own fixpoint [flow-use-after-move]); the first walk is compared whole,
+      so a back edge that changed only links still gets its walk
+      [fate-link].
+    * **A cap** (`LOOP_WALK_CAP`, 64 walks): a loop still unsettled after
+      it is `flow-join:loop-unsettled`, an internal error, never a walk's
+      facts taken for the loop's. No loop written in std or the test suite
+      takes more than 2 walks but the chains written to test this (at most
+      5); 64 is far past any written chain and small enough that a join
+      which failed to widen is reported in a fraction of a second.
+    * **What the walks record is the last walk's**: before each walk after
+      the first, the rows the walk before wrote at the nodes the walk visits
+      again (the body, and a `while`'s or a `do`'s condition) are forgotten
+      (`Checked::forget_nodes`), and so are its `break`s; the loop's value
+      is the last walk's. So a row an earlier walk wrote and the last did
+      not (a `WrapUnion` on an assignment of a value the head no longer
+      narrows) does not survive into the IR, which reads every fact of the
+      body from the settled head. What a walk finds through fate links (a
+      binding's links, the links at a read, a move, mutation or derived use
+      of a linked value) is kept from every walk: a later
+      walk starts from the back edge's links alone, so the first turn's
+      are only the first walk's [fate-link].
+    * **The diagnostics are the last walk's** [type-query]: an earlier walk
+      was in a state only some turns are in, so what it alone reports (a
+      first turn's `when` over a variable the entry narrowed to one arm,
+      which the turns after may hold another arm of) is not reported. An
+      error an earlier walk made in a state the head covers, the last walk
+      makes again: a back edge's variable that a walk's error left unknown
+      is taken at the head's type for the join (`keep_known`), since the
+      unknown type would absorb it and the last walk would read it
+      leniently [type-unknown-lenient]; and what the checker remembers
+      reporting once per file (an ineligible key, an ambiguous identity, a
+      spare lend) is put back before each walk as it was before the first
+      (`ReportMemo`). A comptime copy's held warnings are the last walk's
+      too.
   * One function, `Checker::join_on_paths` (`join_types_on_paths`), is
     every site's: `merge_fallthrough` (each variable after branches, a
     loop, its `break`s and `continue`s, a `do` loop's head and exit, a
@@ -3856,6 +3906,10 @@ Conventions:
   parse error naming the subject-less form [when-condition]. Field
   subjects stay rejected even though
   they now narrow (user decision 2026-09-03): `if … is` covers them.
+  * **A refused subject is one mistake** [type-unknown-lenient]: the arms
+    are still checked, each arm's name bound at an unknown type, so a read
+    of it reports nothing more (2026-11-14; the arms were checked with no
+    binding, so a read was unresolved, a panic in a debug build).
   * A **qualified union** (`Ok (A | B)`, a `Thrown (Str | Int)` message
     [throw-try]) is a claim *about* a union, so its arms belong to the inner
     type. Reach them by dropping the claim ([qual-retype]: `when v { is Ok
@@ -4169,9 +4223,9 @@ Conventions:
   * **Narrowing** is `while`'s, with the body first. The body is entered from
     the loop's entry and from the back edge, where the condition held, so it
     is checked in the **join** of the two (`Checker::check_do_body`): walked
-    first in the entry state, and again in the join when the back edge changes
-    what the walk knows (the second walk's diagnostics deduplicated as for
-    `while`, `rewalk_loop`). A variable the two states disagree on the base of
+    first in the entry state, then until the join of the head and the back
+    edge stops changing, as a `while` is [flow-join] (its diagnostics, its
+    rows and its `type?` reports the last walk's). A variable the two states disagree on the base of
     (an arm one edge narrowed) enters the body at the join of the two, in the
     declared union's order [flow-join]. The condition is tested in the state the body leaves,
     its `continue`s joined in, and a prefix step's test narrows as everywhere
@@ -11155,9 +11209,10 @@ between endpoints and delivers what arrives into the scheduler.
     state joined with every back edge, so a use early in the body errors
     when a later statement consumed the value in the previous iteration,
     and consume-then-reassign within the body stays clean
-    [flow-use-after-move]. The checker walks a body a second time, from its
-    exit state, only when the first walk weakened a narrowing or changed a
-    variable's fate links (re-derived duplicate diagnostics are dropped):
+    [flow-use-after-move]. The checker walks a body again, from the join of
+    its head and its exit state, until that join stops changing, when the
+    first walk weakened a narrowing or changed a variable's fate links
+    [flow-join]:
     the qualifier a `Mut` call removed fails an overload on the next
     iteration, and a binding made from a value the previous iteration
     re-linked records those links too. Until R8 piece 8 a consumption also

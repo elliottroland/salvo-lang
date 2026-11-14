@@ -843,6 +843,10 @@ fn step(parsing: Mut Parsing) [] -> None => parsing: Mut {
   assertion ([Testing](Testing.md#assertions)), so `assert!(x: Int)` asserts
   the re-typing `x: Int` as a condition, and is refused because an `Int` is
   not a `Bool`.
-- **Inside a loop**, the compiler may walk the body twice, the second time
-  with what the first walk left at the end of the body. `type?` reports what
-  the last walk saw, once, and `type!` is judged on that walk.
+- **Inside a loop**, the compiler walks the body until what it knows at the
+  top of the body stops changing: each walk after the first starts from
+  what every earlier turn could leave there, so a narrowing handed down a
+  chain of copies (`c = copy(b)`, `b = copy(a)`, `a = next()`) takes a walk
+  per link.
+  `type?` reports what the last walk saw, once, and `type!` is judged on
+  that walk: the type the place has on every turn.

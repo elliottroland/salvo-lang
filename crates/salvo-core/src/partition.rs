@@ -441,6 +441,47 @@ impl Checked {
         }
     }
 
+    /// [flow-join] Forgets every row at a node of declaration `decl` whose
+    /// ordinal in file tag `file` is in `lo..=hi`, a synthetic key at such
+    /// a node's included (its origin is the node's): what a loop body's walk
+    /// recorded, before the next walk records it again from a wider head
+    /// (`Checker::begin_rewalk`), so that no row a walk wrote and the last
+    /// did not survives it. Left: the rows of what a walk finds through
+    /// fate links (the moves, the mutations and derived uses of linked
+    /// values, the links at reads and bindings), which every walk adds to — a later walk starts from the back edge's
+    /// links alone, so the first turn's are only the first walk's
+    /// [fate-link] — and the rows placed by no node (the written types, a
+    /// file's carried identities, the program-wide indexes, the parking
+    /// set, the protocol hashes), the walk's `param_mutations`, and the
+    /// diagnostics, which the walks keep their own way. Exhaustive by
+    /// construction, like `route`.
+    pub(crate) fn forget_nodes(&mut self, decl: DeclId, file: u32, lo: u32, hi: u32) {
+        let Checked { decls: _, expr_ty, arm_compares, narrowed_reads, converts, step_writes, tests, when_missing, hole_arms, calls, for_drivers, refinements: _, handles, constructions, parking_handlers: _, protocol_hashes: _, replyto_targets, waitfor_sites, handler_constructs, moves: _, fate_mutations: _, bind_facts: _, derived_uses: _, actor_gates, actor_sends, task_sends, task_mints, written_types: _, effects_taken, effects_passed, effect_packs, effect_slots, effect_adapted, handler_deps, handler_shapes, effect_prereqs, deductions, param_modes, primitives, fn_refs, refs, local_decls, type_ref_span_keys: _, value_span_keys: _, fate_reads: _, interp_union, borrows, fn_lends, param_mutations: _, boundaries, lambda_captures, implicit_params, established_quals, carried_identities: _, implicit_args, fn_values, errors: _, discharges } = self;
+        let inside = |span: &Span| span.is_numbered() && span.file == file && (lo..=hi).contains(&span.node);
+        let at = |k: &crate::check::Key| k.decl == decl && inside(&k.span);
+        macro_rules! keyed {
+            ($($t:ident),* $(,)?) => {$(
+                $t.retain(|k, _| !at(k));
+            )*};
+        }
+        keyed!(
+            expr_ty, arm_compares, narrowed_reads, converts, step_writes, tests, when_missing, hole_arms, calls, for_drivers, handles, constructions,
+            replyto_targets, effects_taken, effects_passed, effect_packs,
+            effect_slots, effect_adapted, handler_deps, handler_shapes, effect_prereqs, deductions, param_modes, primitives,
+            fn_refs, refs, interp_union, borrows, fn_lends, boundaries, lambda_captures,
+            implicit_params, established_quals, implicit_args, fn_values, discharges,
+        );
+        macro_rules! in_order {
+            ($($t:ident),* $(,)?) => {$(
+                $t.retain(|row| !at(row_key(row)));
+            )*};
+        }
+        in_order!(waitfor_sites, handler_constructs, actor_gates, actor_sends, task_sends, task_mints);
+        for locals in local_decls.values_mut() {
+            locals.retain(|l| !inside(&l.span));
+        }
+    }
+
     /// [lsp-check-cache] Moves every row to the files' new places, `map`
     /// answering a file's new index (`None`: the file is gone): the keys'
     /// origins, the definition sites, the locals and carried identities by

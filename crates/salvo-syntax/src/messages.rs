@@ -1175,6 +1175,13 @@ messages! {
     stmt_line_semicolon = "stmt-line:semicolon" () =>
         "Salvo has no `;`: a statement ends at the end of its line, so put the next one on a new \
          line";
+    // [flow-join]
+    /// A loop body whose walks did not settle within the cap (a compiler bug).
+    flow_join_loop_unsettled = "flow-join:loop-unsettled" (cap: usize) => format!(
+        "internal: what this loop's body knows at its head was still changing after {cap} \
+         walks, so the checker cannot tell what the body may assume on every turn: please \
+         report this program"
+    );
     // [loop-do]
     /// A `do` whose body is not followed, on its line, by `while cond`.
     loop_do_missing_while = "loop-do:missing-while" () =>

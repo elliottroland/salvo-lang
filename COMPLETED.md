@@ -153,6 +153,128 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-14 — A loop body is walked until its head settles ([flow-join] [loop-do] [type-query] [type-unknown-lenient] [when-union-subject])
+
+**The defect** (ROADMAP §0bk item 3, found building `do` in fd8dc82a): the
+checker walked a loop body at most twice, and two walks are not a fixpoint.
+A narrowing passed down a chain of copies (`c = copy(b)`, `b = copy(a)`, `a
+= step(k)`, with `a`, `b`, `c` narrowed to `Int` before the loop) weakens one
+link per turn, so the second walk still saw `c` an `Int`, the checker
+accepted `t = t + c`, and rustc (E0308) and kotlinc ("argument type
+mismatch") both refused the output; `while`, `do` and `for` alike. **Root
+cause, two parts**: (1) the head state of the second walk was taken as the
+loop's, though a third would have widened it; (2) the rows a walk wrote
+outlived it: the checker's tables are keyed by node and written as each
+walk goes, and a walk that writes nothing at a node (an assignment that
+needs no `WrapUnion` because the value is already the union) leaves the
+row an earlier walk wrote there, so the IR read a stale walk's facts. With
+the fixpoint and without forgetting, the fixed run data still failed on
+both hosts, from exactly those rows (`b = Union2_.U1<Int, String>(a)` over a
+union `a`); with both, they run.
+
+- **The fixpoint** (`Checker::check_loop_body_in`, `check_do_body`): after
+  each walk the next head is `merge_fallthrough(back edge, entry_facts(head))`
+  (`[head, back edge]` for a `do`, whose back edge is where its condition
+  held), so each head is the join of the one before and a back edge and only
+  widens; the walks stop when that join is the head again. After the first
+  walk the whole state is compared (a back edge that changed only fate
+  links still gets its walk, as before); after that only each variable's
+  type and its projection narrowings (`LoopWalks::settled`), since links and
+  storage views are the latest back edge's and need not settle: a rotation
+  `t = a; a = b; b = t` swaps links every turn forever. Termination: a
+  variable's type rises within its declared type (an arm joins, a qualifier
+  drops, a group becomes the declared arm, the whole becomes declared or
+  unknown), a projection narrowing only falls, so the steps are finite;
+  a chain of n links takes n + 1 walks.
+- **The cap** (`LOOP_WALK_CAP` = 64): one walk past it is
+  `flow-join:loop-unsettled`, an internal error at the body, never a walk's
+  facts taken for the loop's. No loop in std or the suite needs more than 2
+  but the chains written for this (5 at most); 64 is past any written chain
+  and, if a join ever failed to widen, costs a fraction of a second. Not
+  exercised by a test: a monotone join cannot reach it, and a chain of 64
+  copies would be a test of the constant.
+- **What the walks record is the last walk's** (`begin_rewalk`): before each
+  walk after the first, `Checked::forget_nodes` drops every row at the
+  nodes the walk visits again (the body, and a `while`'s or `do`'s
+  condition; a `for`'s subject and pattern are walked once), found as the
+  node ordinals of the subtree, one run per file tag, keyed rows and
+  rows kept in order alike (an exhaustive destructure of `Checked`, as
+  `route` is), and the `LoopCtx`'s breaks; the loop's value is the last
+  walk's (it was the first's). Not forgotten (found in review,
+  gpu-reviewer): what a walk finds through fate links — `moves`,
+  `fate_mutations`, `derived_uses`, `fate_reads`, `bind_facts` —
+  since a later walk starts from the back edge's links alone
+  (`entry_facts`), so the first turn's links are only the first walk's:
+  forgetting them dropped `return w` of a `w = v` the first turn returns
+  and later turns rebind (`fate-derived-readonly:shares-fate`; check data).
+  They are every walk's, as they were; a binding's links (`fate_log`,
+  written at the file walk's end) were already.
+- **The diagnostics are the last walk's** (`finish_rewalks`): every earlier
+  walk's are dropped, since each was in a state only some turns are in (it
+  had been: the first walk's kept but for `type?`/`type!` reports, the
+  second's deduplicated against them). That fixed a second false error: a
+  `when b` over a `b` the entry narrowed to `Int` and the body reassigns was
+  `when-union-subject:not-a-union` from the first walk. **Found building it**:
+  dropping alone loses a real error, because an error leaves its variable
+  `Unknown`, the unknown type absorbs the next join, and the last walk reads
+  it leniently (`t = t + c` errs on the second walk, `t` is unknown at the
+  third, and the third reports nothing). So a back edge's variable a walk
+  left unknown is taken at the head's type for the join (`keep_known`, on a
+  copy: the state after the loop keeps the unknown), and the last walk
+  makes the error again; it is reported once. The review found two more
+  ways to lose one: the checker's once-per-file memories
+  (`reported_ineligible_keys`, `reported_identities`, `warned_spare_lends`)
+  kept the last walk from reporting what the first had, so each walk starts
+  from them as they were before the first (`ReportMemo`; check data: a
+  `Set(1.5)` in a walked body); and a comptime copy's held warnings
+  (`copy_warnings`) are cut to the last walk's as `out.errors` is. And a
+  `while`'s condition is tested once before the loop's first walk, so the
+  memories and the diagnostics' start are taken before that test (the
+  second review's find: a condition's error was reported twice).
+- **Found building it, fixed: a refused `when` subject panicked a debug
+  build** at a binding read in its arms. `when 5 { is Int i { i } }`
+  (`not-a-union`) and `when f() { is Str s { … } }` (`not-a-variable`) checked
+  the arms with no bindings, so `i` was unresolved and `check_value_binding`'s
+  `[name-table]` assertion fired (a cascade in release). Each arm's name is
+  now bound at an unknown type [when-union-subject]; check data
+  `when/subjects.sv`. The fixpoint reached it: the first walk of a valid
+  loop is such a refusal.
+- **Walk counts** (a temporary log, one line per loop, removed): std under
+  `salvo analyze` 377 loops, 370 one walk and 7 two, identical before and
+  after. The suite (`cargo nextest run`, every checker run of every test
+  process): before, 173,290 loops, 169,873 one walk and 3,417 two (176,707
+  walks); after, 173,330 loops (the 40 the new data adds), 169,889 one, 3,417
+  two, 2 three, 17 four, 5 five (176,822 walks). No existing loop needs a
+  third walk; every 3-, 4- and 5-walk loop is a new test's. Nested loops:
+  an inner loop is walked to its own fixpoint on every walk of the outer
+  one, which the counts above include. `cd lib && time ../target/debug/salvo
+  analyze`: 3.19–3.27s before, 3.22–3.27s after the fixpoint (three runs
+  each, the machine less loaded), and the interleaved comparison under
+  **Checked**: no change beyond noise.
+- **Tests**: check data `flow/loop_fixpoint.sv` (`type?` in chains of three
+  and four links in a `while`, a `do` and a `for`, the repro's refused `t + c`
+  reported once, a head that widens twice, `Int` → `Int | Str` → `Int | Str |
+  Bool`, an inner loop under a chained outer one, two first-turn refusals
+  that are not reported, a once-per-file error, a first-turn derived move
+  and an error in a walked `while` condition that are, once each); run data `control/loop_fixpoint.sv` on
+  both backends (the three chains with every turn's value printed, a chain
+  in a comptime-stamped loop, one per field, and one across an outer loop).
+- **Docs**: [flow-join]'s loop bullet rewritten (the walk, termination, the
+  cap, the rows, the diagnostics), [type-query]'s "in a loop" bullet,
+  [loop-do]'s narrowing bullet and the loop paragraph of the deduction rules
+  say the walks settle; [when-union-subject] gains the refused-subject
+  bullet; `docs/language/Control-Flow.md`'s `type?` caveat; ROADMAP §0bk
+  loses the defect and its agent's call (5) is restated.
+- **Checked**: `cargo build` warning-free; 774 tests under `cargo nextest
+  run --no-fail-fast`, all green: nextest's 140s, 2m48 wall (over the ~100s
+  line, after a `salvo-core` rebuild that misses every CLI stamp; the
+  longest were `run_data` 65s and `std_tests_pass_on_kotlin` 63s); the
+  baseline run before the change, also after a rebuild, was 173s. Both
+  backends run the repro's valid variants; the repro itself is refused.
+  `salvo analyze` over std, interleaved with a build of the parent commit
+  under the same load (load average ~25): 3.37–3.42s user before,
+  3.41–3.49s after.
+
 ### 2026-11-14 — A name ending in `_` is the compiler's (user decision 2026-11-13, [name-reserved])
 
 **The defect** (ROADMAP §0bk item 2, found building `do` in fd8dc82a): a name
@@ -44925,6 +45047,26 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **A loop walk's rows outlive it unless they are forgotten** (2026-11-14,
+  [flow-join]): the checker's tables are written as a walk goes and keyed
+  by node, so re-walking a body overwrites only what the new walk writes. A
+  row the walk does not write (a `WrapUnion` an assignment needed only while
+  the value was narrowed) stays from the walk before, and the IR reads it.
+  `begin_rewalk` forgets the rows at the body's nodes before each walk
+  (`Checked::forget_nodes`, exhaustive over `Checked`): a new table must say
+  there whether walks replace its rows or add to them.
+- **Dropping earlier walks' errors needs the last walk to make them again**
+  (2026-11-14, [type-unknown-lenient]): an error leaves `Unknown`, which
+  absorbs every join, so the walk after is lenient and reports nothing
+  (`keep_known` puts the head's type back on such a back edge for the
+  join); and a diagnostic the checker remembers having reported is not
+  reported twice, so a re-walk must start from the memory as it was
+  (`ReportMemo`). A new report-once memory must join `ReportMemo`.
+- **A loop's later walks do not see the entry's fate links** (2026-11-14,
+  [fate-link]): `entry_facts` gives the head the back edge's links, so the
+  first turn's links are the first walk's alone, and the tables of what
+  links find stay every walk's (`forget_nodes` leaves them).
+
 - **A name the compiler makes ends in `_`; check with `is_reserved_name`,
   not `starts_with("__")`** ([name-reserved], 2026-11-14). An effect
   parameter (`console_`) and a desugaring's `as_N_v_` do not start with `__`,
@@ -44950,10 +45092,11 @@ snapshot diffs.
   meet (branches, a guard's facts, an `||`, a `when`'s arms, a loop's exit,
   its `else`, its head, a `try` and its throw sites) goes through
   `join_on_paths`; a new join site must
-  too, with the declared type for the arm order. And a loop body's second
+  too, with the declared type for the arm order. And a loop body's last
   walk is the last word on its reads' types, so it must start from the join
   of entry and back edge: from the back edge alone it types the first turn
-  by what only later turns have.
+  by what only later turns have (and the walks go on until that join
+  settles, 2026-11-14).
 
 - **`tmp/` fills the disk** (2026-11-13): the scratch directories of
   earlier sessions (worktrees and their `target/`s) had grown to 54 GiB,
