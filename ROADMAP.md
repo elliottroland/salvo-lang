@@ -564,6 +564,21 @@ Found building [qual-depend-field] (COMPLETED.md).
   the struct-field form is refused (`qual-depend-field:not-a-sibling`), the
   signature form should be too.
 
+### 0bq — What `_` bindings left (2026-11-14)
+
+Found building [var-discard] (COMPLETED.md's entry of 2026-11-14).
+
+- **A comptime qualifier pattern has no wildcard**: `[if f.type is <_, hi>
+  InRange(_, hi) *]` is refused, since a pattern's arguments are type
+  positions, where `_` is refused. Matching a constant without binding it
+  would be a pattern feature (a wildcard argument), not a binding — the
+  user's call, if wanted. Today a binder that is never read does the job.
+- **`_` in a type position reads as a generated name**: the message is
+  `comptime-hygiene:generated-name` ("`_` is a compiler-generated name and
+  cannot be written"), which is wrong about `_`, the one name ending in `_`
+  the compiler never makes. A plain "expected a type" would be truer.
+  Repro: `fn main() -> None { let x: _ = 1 }`.
+
 ### 0bp — What reserving the trailing `_` left (2026-11-13)
 
 Found building [name-reserved] (COMPLETED.md's entry of 2026-11-13); none

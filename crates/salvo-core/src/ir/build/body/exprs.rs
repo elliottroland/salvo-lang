@@ -8,6 +8,7 @@ use salvo_syntax::ast::{self, BinaryOp, Expr as AExpr, LambdaBody, Pattern, StrE
 use salvo_syntax::messages;
 use salvo_syntax::Span;
 
+use super::super::decls::param_local;
 use super::Lower;
 use crate::ir::build::{apply_convert, unsupported};
 use crate::ir::*;
@@ -2300,8 +2301,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         } else if let Some(b) = binding {
             let from = place.clone().unwrap_or(Place { root: Local("<subject>".into()), steps: Vec::new() });
             let ty = self.ty_of(b.span).or_unknown(arm_ty.clone()).unwrap_or(Ty::Unknown);
-            let local = Local(b.name.clone());
-            self.rebind(&b.name, local.clone(), ty.clone());
+            let local = self.binding_local(&b.name, ty.clone());
             let nid = self.id();
             self.note_narrow_bind(nid, b);
             let from_ty = s.ty.clone();
@@ -2947,9 +2947,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                     });
                     if let Some(name) = name {
                         if br.binding.is_some() {
-                            let local = Local(name.clone());
                             let bty = self.ty_of(br.binding.as_ref().unwrap().span).or_unknown(Some(arm_ty.clone())).unwrap_or(arm_ty.clone());
-                            self.rebind(&name, local.clone(), bty.clone());
+                            let local = self.binding_local(&name, bty.clone());
                             let b = br.binding.as_ref().unwrap();
                             stmts.extend(self.bind_arm(local, bty, place, subj_ty.clone(), Some(arm_ty.clone()), Justification::Arm { switch: id, arm: i }, b));
                         } else {
@@ -3548,7 +3547,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let value_params: Vec<&ast::Param> = decl.params.iter().filter(|p| !p.implicit).collect();
         for (i, a) in args.iter().enumerate() {
             let v = self.expr(a);
-            let pname = value_params.get(i).map(|p| p.name.name.clone()).unwrap_or(format!("__arg{i}_"));
+            let pname = value_params.get(i).map(|p| param_local(&decl.params, p).0).unwrap_or(format!("__arg{i}_"));
             fields.push((pname, v));
         }
         // [fn-param-default] The value parameters the positional arguments
@@ -3588,7 +3587,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                         (None, Some(d)) => self.param_default(p, d, span, default_file),
                         (None, None) => continue, // a required gap — a checker error already
                     };
-                    fields.push((p.name.name.clone(), v));
+                    fields.push((param_local(&decl.params, p).0, v));
                     fields.len() - 1
                 };
                 if last.is_some_and(|l| i <= l) {

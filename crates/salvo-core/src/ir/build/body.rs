@@ -143,13 +143,25 @@ impl<'a, 'p> Lower<'a, 'p> {
         Local(format!("{base}~{}", self.fresh))
     }
 
+    /// Binds an `is` or arm binding `name` at `ty`, as a narrowing alias of
+    /// whatever the name was bound to [ir-narrow]; a `_` gets a fresh local
+    /// and enters no scope, as [`Self::bind_owned`]'s does [var-discard].
+    pub(crate) fn binding_local(&mut self, name: &str, ty: Ty) -> Local {
+        if name == salvo_syntax::DISCARD {
+            return self.fresh("__unused");
+        }
+        let local = Local(name.to_string());
+        self.rebind(name, local.clone(), ty);
+        local
+    }
+
     pub fn bind(&mut self, name: &str, ty: Ty) -> Local {
         self.bind_owned(name, ty, true)
     }
 
     pub fn bind_owned(&mut self, name: &str, ty: Ty, owned: bool) -> Local {
         // `_` binds nothing a program can read: a fresh local of its own.
-        if name == "_" {
+        if name == salvo_syntax::DISCARD {
             return self.fresh("__unused");
         }
         // [comptime-scope] A spliced copy's binding of a name an earlier copy

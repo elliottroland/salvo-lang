@@ -851,16 +851,9 @@ Conventions:
   last arm [op-elvis-last] (the arm `?:` did not keep) [op-elvis]; in a `?>`
   right side it is the kept arms [expr-safe-pipe]. It reads only inside a pick's right-hand side; reading it anywhere
   else is an error, not a silent `Unknown`.
-  * It is not a name: it cannot be declared, shadowed or captured. The word is
-    reserved, and appeared in no `.sv` source when it was.
-  * **A `for` binder may be `_`**: `for _ in range(0, 3) { … }` drives the iterator
-    and binds nothing, which is how a loop that repeats *n* times is written.
-    The element is still produced — the `Finished` arm is what ends the loop —
-    so only the binding goes. Each backend renders that in its own terms: Rust
-    binds the wildcard pattern (`mut _` is not a binding it accepts), and Kotlin
-    drops the `val` line for an iterator loop and names an unreachable local for a
-    native `for`, which has no wildcard form. Two such loops in one function are
-    independent, since neither introduces a name to collide.
+  * It is not a name: it cannot be shadowed or captured, and written where a
+    binding goes it binds nothing [var-discard] — so a `let _` before a pick
+    never changes what the pick's `_` reads.
   * Reading it outside a pick's right-hand side is an **error**, not a silent
     `Unknown`.
 * [op-safe-nav] `base?.field` / `base?.m(args)` is **safe navigation** (user
@@ -1790,6 +1783,40 @@ Conventions:
 
 * [var-no-shadow] Variable shadowing is not allowed: declaring a name that
   is already visible is an error.
+* [var-discard] **`_` binds a value without naming it** (user decision
+  2026-11-14): written where a binding goes, `_` is the program opting out of
+  referring to the value, so it never binds a name, never meets
+  [var-no-shadow] and never draws [var-unused]; any number may appear in one
+  scope. Reading `_` stays the placeholder of a pick's or pipe's right side
+  [expr-placeholder], and an error anywhere else.
+  * **Every binding position takes it**: a `let`, a tuple or struct pattern
+    slot (`let (_, y)`, `let { a: _ }`), a tuple assignment's place
+    [assign-tuple], a `for` binder (`for _ in range(0, 3)` repeats three
+    times; the element is still produced, since `Finished` ends the loop), a
+    parameter of a fn, lambda, handler constructor, handler member, effect
+    member or `iter fn`, an `is` binding (`x is Int _`, as a named binding
+    behaves), a `when` arm binding and the `when _ = subject` binder, a
+    `waitfor` binder, and a comptime `[for _ in T.fields]` binder. A
+    comptime qualifier pattern's constant binders (`<lo, hi>`) do not take
+    it: their arguments are type positions, which have no wildcard.
+  * **The value is held as a named local's is**: evaluated once, in order,
+    and kept to the end of its scope, with the ownership rules unchanged. A
+    `let _ = x` of a local is the same alias a `let t = x` is [fate-link], so
+    `x` keeps its obligations; a fresh linear value bound to `_`, or a `waitfor
+    _` token, can never be named to discharge it, so it is the leak error
+    [linear-obligation], never a silent discharge.
+  * **A `_` parameter is always kept**: the body cannot read it, so nothing
+    consumes it. A bodiless declaration needs no clause for it
+    [deduce-syntax], a clause cannot name it (`var-discard:deduction`), an
+    `iter fn` holds nothing for it [iter-fn], and a handler member's `_` does
+    not clash with the constructor's [name-bare].
+  * **Each one is a name the compiler makes** [name-reserved]: a `_` local is
+    the IR's fresh `__unused~n` (spelled `__unused__n_`), and a `_` parameter
+    `__unused<position>_`, so emitted code never collides. Neither backend
+    spells it `_`: Kotlin refuses `_` as a fn parameter and as a local (`val
+    _` is experimental), and Rust's `_` pattern drops the value at once where
+    a named local holds it to the scope end, which would make drop timing
+    differ from the binding's [backend-never-wrong].
 * [var-no-widen] A variable's type can never widen: assignments must be
   subtypes of the *declared* type (qualifiers/narrowing may vary within
   it), but for the qualifiers [var-drop-assign] lets an assignment drop.
@@ -4886,7 +4913,7 @@ Conventions:
 * [var-unused] A local that is never **read** is a *warning* (user request
   2026-09-11). Assignment is not a read: a variable only ever written to has
   no reader, which is the mistake worth reporting. A leading `_` opts out
-  (`_spare`). Parameters are exempt — a signature often dictates them, and
+  (`_spare`), and `_` alone names nothing to warn about [var-discard]. Parameters are exempt — a signature often dictates them, and
   an effect or handler member implementing a declared interface cannot drop
   one — as are handler state fields and everything in std.
   * Naming a local in `type?(x)` or `type!(x: T)` is not a read either
@@ -5995,7 +6022,8 @@ Conventions:
     (R5 option b). The initializers become the body of the generated
     minter, which is declared `[]` — so "no effects in an initializer" is not a
     rule of its own but an ordinary effect error at the offending call.
-  * **The struct holds every parameter** (user decision 2026-10-20, R5): a Copy
+  * **The struct holds every parameter** but a `_`, which nothing could read
+    [var-discard] (user decision 2026-10-20, R5): a Copy
     scalar owned [copy-scalar-free], anything else **borrowed whole** under its
     own name (`xs: proj List<T>`) [proj-field], so the struct's shape is a
     function of the declaration's header and never of what the step reads.
@@ -13214,8 +13242,9 @@ between endpoints and delivers what arrives into the scheduler.
     overloads ([fn-emit-name], `println__Str_`), platform wrappers
     (`read_platform_`), effect parameters (`console_`, a second one
     `console_1_`) and the IR builder's fixed locals (`ir::Local::generated`:
-    `__a0_`, `__dep0_`, `__handler_`); the IR's numbered locals, `base~n`
-    (a narrowing `v~2`, a loop's `__first~1`), which the backends spell
+    `__a0_`, `__dep0_`, `__handler_`, a `_` parameter's `__unused0_`
+    [var-discard]); the IR's numbered locals, `base~n`
+    (a narrowing `v~2`, a loop's `__first~1`, a `_` binding's `__unused~3`), which the backends spell
     `base__n_`; and the emitters' own names (temporaries, helper types and
     fns: `__Codec_Point_`, `__Stateless_Log_`, `Union2_`), through
     `salvo_backend::names`.

@@ -6888,7 +6888,8 @@ impl<'s> Parser<'s> {
             let TokenKind::Ident(name) = self.kind() else {
                 break;
             };
-            let lowercase = name.chars().next().is_some_and(|c| c.is_lowercase());
+            // [var-discard] `is Int _` is a binding, as `is Int n` is, under no name.
+            let lowercase = name == crate::DISCARD || name.chars().next().is_some_and(|c| c.is_lowercase());
             if lowercase {
                 if refs.is_empty() {
                     // Something like `is x` — still record it as a check so
@@ -7987,12 +7988,12 @@ impl<'s> Parser<'s> {
                 None
             }
             // [expr-placeholder] `_` is the value the enclosing construct left
-            // unnamed — today, the `None` side inside an `?:` right-hand side.
-            // A contextual keyword rather than a lexer token: `_` lexes as an
-            // identifier, it appears in no `.sv` source, and it cannot be
-            // *declared* (the checker refuses that), so reading it here is
-            // never ambiguous with a variable somebody named `_`.
-            TokenKind::Ident(name) if name == "_" => {
+            // unnamed: the elided arm in a pick's right-hand side, the piped
+            // value in a pipe's. A contextual keyword rather than a lexer
+            // token: `_` lexes as an identifier, and written where a binding
+            // goes it binds no name [var-discard], so reading it here is never
+            // ambiguous with a variable somebody named `_`.
+            TokenKind::Ident(name) if name == crate::DISCARD => {
                 let span = self.bump().span;
                 Some(Expr::Placeholder { span })
             }

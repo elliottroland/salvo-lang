@@ -153,6 +153,74 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-14 — `_` binds a value without naming it (user decision 2026-11-14, [var-discard] [expr-placeholder])
+
+**The defect** (an agent probe): `_` bound a real name `_`, so a second
+`let _ = f()` in a scope, a `let (_, y)` after a `let _`, a `for _ in xs`
+and a lambda `(_) -> 1` all reported "`_` is already declared (shadowing is
+not allowed)"; `x is Int _` was read as a type named `_`; two `_` parameters
+of a fn were both emitted `_` (Rust refuses `mut _`, Kotlin refuses `_` as a
+fn parameter), and a handler constructor's `_` was passed by that name.
+
+**The decision** (the user's): `_` is the program opting out of referring to
+a value, so written where a binding goes it never binds a name and never
+meets the shadowing rule; any number may share a scope. Reading `_` stays
+the placeholder of a pick's or pipe's right side, an error anywhere else,
+and a `let _` before a pick never changes what the pick's `_` reads. The
+agent's calls inside it, by the existing rules:
+
+- **The value is held as a named local's is.** Evaluated once, in order,
+  and kept to the scope end, with the ownership rules unchanged: `let _ = x`
+  of a local is the alias `let t = x` is (fate link), so `x` keeps its
+  obligations and its later use; a fresh linear value bound to `_` (or a
+  slot of a destructured tuple, or a `waitfor _` token) can never be named
+  to discharge it, so it is the leak error `ir-linear-check:leak-at-exit`,
+  never a silent discharge. A `Mut` value bound to `_` is a borrow alias,
+  as a named one is.
+- **A `_` parameter is always kept**, since the body cannot read it: a
+  bodiless declaration (an effect member) needs no clause for it, a clause
+  cannot name it (new `var-discard:deduction`), an `iter fn` holds no field
+  for it (and its minter's generated clause does not name it), and a
+  handler member's `_` does not clash with the constructor's
+  (`name-bare:param-clash` skips it).
+- **`x is T _`** behaves as a named `is` binding does; the parser now reads
+  `_` after an `is` check as the binding.
+- **Spellings**: the IR's fresh `__unused~n` for a local (it already was,
+  `Lower::bind_owned`, and now also an `is`/arm binding, `binding_local`),
+  spelled `__unused__n_`; a parameter `__unused<position>_`
+  (`decls::param_local`, also what a handler construction names its
+  argument), so two never collide [name-reserved]. Neither backend spells it
+  `_`: Kotlin refuses it as a fn parameter and as a local, and Rust's `_`
+  pattern drops the value at once where a named local holds it, so the drop
+  timing would differ from the binding's.
+- **Not taken**: a comptime qualifier pattern's constant binder
+  (`[if f.type is <_, hi> InRange(_, hi) *]`). Its arguments are type
+  positions, where `_` is refused; a wildcard there is a pattern feature,
+  not a binding, and is listed in ROADMAP §0bq.
+- **Tests**: check data `names/discard.sv` (every binding position in one
+  scope, reading `_` refused after a `let _`, a `_` parameter and a `for _`,
+  a pick and a pipe after `let _`s, the deduction refusal, and the linear
+  leaks against an alias that is closed); run data
+  `control/discarded_bindings.sv` (side effects once each and in order,
+  tuple and struct slots, `for _`, `for (_, n)`, an `iter fn`'s and
+  handler's `_` parameters, lambdas `(_) -> …` and `(_, k) -> k`, `is`/arm
+  `_`, a pick after `let _`), identical on both backends; emit data
+  `control/discards.sv` on each backend (the held local, the positional
+  parameter names, no `let _ =` / `val _:`).
+- **Docs**: [var-discard] added; [expr-placeholder]'s "cannot be declared"
+  and its `for _` bullet (which described wildcard spellings no backend
+  emits) replaced; [var-unused], [name-reserved] and [iter-fn] say what `_`
+  does there; `Modules.md`'s naming rules gained the paragraph.
+- **Checked**: `cargo build` warning-free; 774 tests under `cargo nextest
+  run --no-fail-fast`, all green, 5m22 wall (nextest's 286s). It ran in a
+  scratch worktree of HEAD plus this change, with its own target and so no
+  stamps (a fresh run in effect: `run_data` 219s,
+  `std_tests_pass_on_kotlin` 191s), because the main tree held an
+  unfinished std edit of the user's that std did not check with. After the
+  review's fixes (IR scope entry for an `is`/arm `_`, comments, a `waitfor _`
+  case) a second, warm run: 774 green, 2m33 wall (nextest's 134s, after a
+  `salvo-core` rebuild).
+
 ### 2026-11-14 — Every bare brace is a block (user decision 2026-11-13, [col-no-literal] [expr-block])
 
 **The decision.** There are no collection literals any more: the

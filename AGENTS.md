@@ -232,6 +232,12 @@ run after a relink.)
   use `env!("CARGO_TARGET_TMPDIR")` (via `salvo_testkit::scratch`), and the
   stamp cache lives in `target/tmp/salvo-e2e-cache` — delete that directory
   to reset it.
+- **Empty `tmp/` after every commit** (user rule, 2026-11-14): each time an
+  item is finished with a commit, delete everything in `tmp/` except
+  `tmp/timelog.txt` (the time log below), then `git worktree prune` if a
+  worktree lived there. Scratch builds and worktrees left behind filled the
+  disk once (54 GiB). Build in `target/`, never in a `tmp/` target
+  directory of your own, unless the task needs a second tree.
 - **When runs drift slow, check the debris as part of the test stage:**
   `find target/debug/deps -name '*.rcgu.o' | wc -l`. macOS keeps a `.o`
   per codegen unit as every binary's debug info and cargo never collects

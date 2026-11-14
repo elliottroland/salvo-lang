@@ -25,8 +25,13 @@ pub use span::Span;
 /// such a name in source, so a name the compiler makes can never be one a
 /// program wrote.
 pub fn is_reserved_name(name: &str) -> bool {
-    name != "_" && name.ends_with('_')
+    name != DISCARD && name.ends_with('_')
 }
+
+/// [var-discard] `_`: written where a binding goes, it binds no name (any
+/// number may appear in one scope); read, it is the placeholder of a pick's
+/// or pipe's right side [expr-placeholder].
+pub const DISCARD: &str = "_";
 
 /// [name-reserved] The name the compiler makes from `base`: `base` with the
 /// trailing `_` no source name may end in. `base` must not end in `_` itself

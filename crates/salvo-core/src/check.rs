@@ -26,6 +26,7 @@ use salvo_syntax::diag::IntoMessage;
 use salvo_syntax::known;
 use salvo_syntax::messages::{self, Message};
 use salvo_syntax::Span;
+use salvo_syntax::DISCARD;
 
 use crate::diag::{FileDiagnostic, TypeVerdict};
 use crate::place::{Place, Step};
@@ -5118,7 +5119,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         for f in h.fns.iter().chain(h.init.iter()) {
-            for p in f.params.iter().filter(|p| !p.implicit) {
+            // [var-discard] A `_` names nothing a body could read.
+            for p in f.params.iter().filter(|p| !p.implicit && p.name.name != DISCARD) {
                 let clash = if h.params.iter().any(|c| c.name.name == p.name.name) {
                     Some("constructor parameter")
                 } else if h.state.iter().any(|s| s.name.name == p.name.name) {
@@ -13111,7 +13113,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(at) = self.in_place_written(name.span) {
             *self.copy_decls.entry((at.start, at.end)).or_default() += 1;
         }
-        if self.lookup(&name.name).is_some() {
+        // [var-discard] `_` binds no name: it meets neither the shadowing
+        // rule nor any later lookup, though its value is held as a named
+        // local's is (the fate facts below).
+        let discard = name.name == DISCARD;
+        if !discard && self.lookup(&name.name).is_some() {
             self.error(
                 name.span,
                 messages::var_no_shadow_already_declared(&name.name),
@@ -13150,6 +13156,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     l.elem_idx = Some(id);
                 }
             }
+        }
+        if discard {
+            return;
         }
         self.locals.last_mut().expect("scope stack").insert(
             name.name.clone(),
@@ -14273,7 +14282,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// (`=> p`), consumed (`=> !p`), or qualified (`=> p: Mut`). Copy
     /// scalars are exempt: an `Int`'s fate is nothing to deduce
     /// [copy-scalar-free]. Implicit and variadic parameters are exempt too
-    /// (an implicit is a fn value the call fills; a variadic tail is owned).
+    /// (an implicit is a fn value the call fills; a variadic tail is owned),
+    /// and so is a `_`, which is kept: nothing could consume it
+    /// [var-discard].
     fn require_full_clause(&mut self, f: &FnDecl, what: &str) {
         let mentioned: Vec<String> = f
             .deductions
@@ -14284,7 +14295,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .collect()
             })
             .unwrap_or_default();
-        for p in f.params.iter().filter(|p| !p.implicit && !p.variadic) {
+        for p in f.params.iter().filter(|p| !p.implicit && !p.variadic && p.name.name != DISCARD) {
             if mentioned.contains(&p.name.name) {
                 continue;
             }

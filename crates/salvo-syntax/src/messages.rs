@@ -5366,6 +5366,11 @@ messages! {
         "`{name}` is already declared (shadowing is not allowed)"
     );
 
+    // [var-discard]
+    /// A deduction clause naming `_`, which binds no parameter.
+    var_discard_deduction = "var-discard:deduction" () =>
+        "a deduction cannot name `_`: a `_` parameter binds no name, and is always kept";
+
     // [var-no-widen]
     /// An assignment of a value that does not fit the variable's type.
     var_no_widen_assign_mismatch = "var-no-widen:assign-mismatch" (value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display) => format!(

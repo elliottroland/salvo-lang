@@ -317,7 +317,7 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
             let mut params: Vec<Param> = Vec::new();
             for p in m.params.iter().filter(|p| !p.implicit) {
                 params.push(Param {
-                    local: Local(p.name.name.clone()),
+                    local: param_local(&m.params, p),
                     ty: ctx.written_ty(file_idx, &p.ty),
                     mode: mode_of(ctx, ctx.checked.decls.member(file_idx, item, i + 1), &m.params, p),
                     variadic: p.variadic,
@@ -389,7 +389,7 @@ fn impl_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, h: &ast::HandlerDecl, s
         .params
         .iter()
         .map(|p| Param {
-            local: Local(p.name.name.clone()),
+            local: param_local(&h.params, p),
             ty: ctx.written_ty(file_idx, &p.ty),
             mode: mode_of(ctx, Some(id), &h.params, p),
             variadic: p.variadic,
@@ -445,7 +445,7 @@ fn impl_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, h: &ast::HandlerDecl, s
             let mut params: Vec<Param> = Vec::new();
             for p in f.params.iter().filter(|p| !p.implicit) {
                 let mode = mode_of(ctx, Some(member), &f.params, p);
-                params.push(Param { local: Local(p.name.name.clone()), ty: ctx.written_ty(file_idx, &p.ty), mode, variadic: p.variadic, check: None, span: p.span });
+                params.push(Param { local: param_local(&f.params, p), ty: ctx.written_ty(file_idx, &p.ty), mode, variadic: p.variadic, check: None, span: p.span });
             }
             for p in &params {
                 lower.bind_owned(&p.local.0, p.ty.clone(), p.mode == PassMode::Moved);
@@ -570,8 +570,9 @@ fn fn_decl(
     for p in f.params.iter().filter(|p| !p.implicit) {
         let mode = mode_of(ctx, Some(id), &f.params, p);
         let ty = ctx.written_ty(file_idx, &p.ty);
-        lower.bind_owned(&p.name.name, ty.clone(), mode == PassMode::Moved && !kept_tails.contains(&p.name.name));
-        params.push(Param { local: Local(p.name.name.clone()), ty, mode, variadic: p.variadic, check: None, span: p.span });
+        let local = param_local(&f.params, p);
+        lower.bind_owned(&local.0, ty.clone(), mode == PassMode::Moved && !kept_tails.contains(&p.name.name));
+        params.push(Param { local, ty, mode, variadic: p.variadic, check: None, span: p.span });
     }
     let mut implicit_params = 0;
     // [implicit-param] At the fn's name, a member's and a qualifier fn's too.
@@ -723,6 +724,16 @@ pub(crate) fn effect_local_name(t: &Ty) -> String {
     }
     let out = out.trim_end_matches('_');
     if out.is_empty() { "effect".to_string() } else { out.to_string() }
+}
+
+/// A parameter's local: its name, or for a `_` a name of its own, by
+/// position, so two of them never collide [var-discard].
+pub(super) fn param_local(params: &[ast::Param], p: &ast::Param) -> Local {
+    if p.name.name != salvo_syntax::DISCARD {
+        return Local(p.name.name.clone());
+    }
+    let at = params.iter().position(|x| std::ptr::eq(x, p)).unwrap_or(0);
+    Local::generated(format!("__unused{at}"))
 }
 
 /// [fn-param-mode] How the declaration `id` takes its written parameter `p`

@@ -153,7 +153,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
     // Names the body may not rebind: the parameters and the state fields all
     // become fields of the iterator struct, and a shadowing local would
     // silently mean something else [iter-fn].
-    let mut reserved: Vec<&Ident> = f.params.iter().map(|p| &p.name).collect();
+    let mut reserved: Vec<&Ident> = f.params.iter().map(|p| &p.name).filter(|n| n.name != crate::DISCARD).collect();
     for (i, field) in f.iter_state.iter().enumerate() {
         if f.params.iter().any(|p| p.name.name == field.name.name) {
             error(messages::iter_fn_state_shadows_param(&field.name.name), field.span);
@@ -251,6 +251,11 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
     // Parameter name -> the hidden field holding it whole (or owned).
     let mut held: BTreeMap<String, String> = BTreeMap::new();
     for (p, hold) in f.params.iter().zip(&holds) {
+        // [var-discard] A `_` parameter is taken and held by nothing: the
+        // step could never read it.
+        if p.name.name == crate::DISCARD {
+            continue;
+        }
         let ty = if matches!(hold, Hold::Owned) {
             p.ty.clone()
         } else {
@@ -463,7 +468,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
             f.params
                 .iter()
                 .zip(&holds)
-                .filter(|(_, h)| !matches!(h, Hold::Owned))
+                .filter(|(p, h)| !matches!(h, Hold::Owned) && p.name.name != crate::DISCARD)
                 .map(|(p, _)| Deduction {
                     target: DeductionTarget::Param { name: p.name.clone(), path: Vec::new() },
                     kind: DeductionKind::KeepAll,

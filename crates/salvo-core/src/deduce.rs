@@ -391,7 +391,10 @@ pub(crate) fn from_written(
             named.extend(sources.iter());
         }
         for n in named {
-            if !decl.params.iter().any(|p| p.name.name == n.name) {
+            if n.name == salvo_syntax::DISCARD {
+                // [var-discard]
+                error(n.span, messages::var_discard_deduction());
+            } else if !decl.params.iter().any(|p| p.name.name == n.name) {
                 error(n.span, messages::deduce_syntax_unknown_param(&n.name));
             }
         }

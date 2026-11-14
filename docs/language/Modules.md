@@ -282,6 +282,34 @@ let _ignored = compute() // no warning
 Parameters are exempt: a signature often dictates them, and a handler member
 implementing an effect cannot drop one.
 
+**`_` binds a value without naming it.** Written where a name is declared,
+`_` says you will never refer to the value: it is evaluated as usual and then
+held, nameless, as an unread variable would be. Because it names nothing, any
+number of them may appear in one scope, none counts as shadowing, and none
+draws the unused warning. That works in every place a name is declared: a
+`let`, a slot of a tuple or struct pattern, a `for` binder, a parameter of a
+function, lambda, handler or effect member, an `is` or `when` binding.
+
+```salvo
+let _ = log_line("start")          // runs, and its result is not wanted
+let _ = log_line("again")          // a second `_` in the same scope is fine
+let (_, second) = pair             // skip a tuple element
+let { name, age: _ } = person      // skip a field
+for _ in range(0, 3) { tick() }    // repeat three times
+let always_one = (_) -> 1          // a lambda that ignores its argument
+fn on_event(_: Event) -> None { }  // a parameter the body does not need
+```
+
+Reading `_` is something else: it is the placeholder of a pick's or pipe's
+right side (`r ?: f(_)`, `x |> f(_)`), and reading it anywhere else is an
+error. A `let _` before a pick never changes what the pick's `_` means. The
+ownership rules treat a `_` binding as they treat a named one, so a linear
+value bound to `_` is a leak: nothing can ever name it to discharge it. A `_`
+parameter is always kept, never consumed, so a deduction clause cannot name
+it and a bodiless declaration does not need to. Rust and Kotlin programmers
+will know `_` from patterns and lambdas; unlike Rust's `let _ = f()`, which
+drops the result at once, Salvo's holds it to the end of the scope.
+
 ## Every name is declared
 
 Salvo takes nothing on trust. Every name a program writes, and every member it
