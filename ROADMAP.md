@@ -2929,22 +2929,6 @@ nor hides this.
 
 ## Recorded, not scheduled
 
-- **For-loop destructuring like `let`'s** (user, 2026-11-14: "ultimately
-  `for { key, value: my_value } in map`"): a loop element destructures
-  with every pattern a `let` takes, through the same parser, checker and
-  IR code ([var-let-destructure]); `for { key, value: v } in map` works
-  (the generic-struct defect was fixed 2026-11-14, and maps iterate their
-  entries since 2026-11-14, COMPLETED.md). What is left is one call for the
-  user:
-  **DECISION: a pattern in a struct field's place**: `let { first,
-  second: (n, _) } = pair` is a parse error, since a struct field binds a
-  name or `_` only (`StructPatternField.binding` is an `Ident`), while a
-  tuple element may be any pattern. Options: (a) leave it (bind the field,
-  then destructure the name); (b) let a field take any pattern after its
-  `:`, the binding becoming a `Pattern` (parser, `pattern_bindings` with the
-  field's links, `destructure_part` already recursing). Recommendation:
-  (b), which is the tuple rule applied to fields and needs no new lowering.
-
 - **A join under a written union of claims** (user, 2026-11-11: refused,
   may come back with a good use case): `let y: Idx(a.str) Int | Idx(b.str)
   Int = if c { a.pos } else { b.pos }` is refused, since a join never reads
@@ -3206,9 +3190,16 @@ several are "revisit only if a customer appears".
   shipped: `[linear-generics]` is checked in `resolve_named_call`, and an effect
   member's own generics are not covered, so a linear value can be smuggled
   through one.
-- **Nested patterns** (`let ((a, b), c) = …`) are refused in a `let` as in a
-  loop, and **struct patterns bind by field name only** (no `..` rest, no nested
-  field pattern, no binding of a projection).
+- **Struct patterns have no `..` rest and bind no projection** (patterns nest
+  both ways since 2026-11-14, COMPLETED.md).
+- **A struct pattern's field label is no reference** (found 2026-11-14,
+  pre-existing): `pattern_bindings` records no field ref for `f.field`, so in
+  `let { from: { x } } = seg` hovering `from` shows the whole pattern's type,
+  go-to-definition on it finds nothing, and renaming `Segment.from` leaves
+  the label behind (which then fails to check). A struct literal's labels
+  are references (`record_field_ref`); a pattern's should be too. Locals
+  have no go-to-definition or rename at all ([lsp-rename] covers
+  declarations), so a pattern's bound names, at any depth, only hover.
 - **A generic `List<T>` cannot be interpolated** [interp-to-str] — waits on
   step 5's lift plus `implicit_args` being keyed by something an interpolation
   has.

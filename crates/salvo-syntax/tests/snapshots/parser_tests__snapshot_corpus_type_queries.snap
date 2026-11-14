@@ -295,10 +295,12 @@ Module {
                                                 name: "str",
                                                 span: 285..288,
                                             },
-                                            binding: Ident {
-                                                name: "str",
-                                                span: 285..288,
-                                            },
+                                            binding: Ident(
+                                                Ident {
+                                                    name: "str",
+                                                    span: 285..288,
+                                                },
+                                            ),
                                             span: 285..288,
                                         },
                                         StructPatternField {
@@ -306,10 +308,12 @@ Module {
                                                 name: "pos",
                                                 span: 290..293,
                                             },
-                                            binding: Ident {
-                                                name: "pos",
-                                                span: 290..293,
-                                            },
+                                            binding: Ident(
+                                                Ident {
+                                                    name: "pos",
+                                                    span: 290..293,
+                                                },
+                                            ),
                                             span: 290..293,
                                         },
                                     ],

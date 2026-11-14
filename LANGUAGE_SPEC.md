@@ -1955,9 +1955,27 @@ Conventions:
   rules**: both parse with one `parse_pattern`, the checker binds both with
   one `pattern_bindings` (the same bindings, types and diagnostics), and the
   IR builder lowers both with one `destructure`.
-  * A tuple element is any pattern: a name, `_` [var-discard], a nested
-    tuple, or a struct. A struct field binds a name or `_`; a nested pattern
-    in a field's place is not part of the grammar.
+  * **Patterns nest both ways** (user decision 2026-11-14): a tuple element
+    is any pattern, and so is what follows a struct field's `:` — a name (a
+    rename, `{ age: their_age }`), `_` [var-discard], a tuple
+    (`{ second: (n, _) }`) or a struct (`{ inner: { a, b } }`). A field
+    written alone (`{ name }`) binds its own name. One parser, checker and IR
+    path serves every depth: `StructPatternField.binding` is a `Pattern`,
+    `pattern_bindings` binds it at the field's type and links as it binds a
+    tuple element, and the IR's `destructure_part` reads the field into a
+    temporary and destructures that.
+  * **A nested part owns what a flat one would**: destructuring an owned
+    value moves its parts out at every depth; a part of a borrowed value
+    (`proj`) shares the value's fate, so it reads but cannot be moved
+    (`fate-derived-readonly:shares-fate`); a linear part bound to `_` at
+    any depth is a leak (`ir-linear-check:leak-at-exit`). A nested pattern
+    is checked against its field's type, so a missing field, an arity
+    mismatch or a struct pattern over a non-struct is reported at depth as
+    at the top.
+  * **Only `let` and `for` heads take patterns**. A `when`'s or an `is`
+    test's binding names the narrowed subject, one name; fn and lambda
+    parameters are typed names; a comptime `[for]` binds one binder. None
+    destructures, so none parses a pattern.
   * Struct destructuring binds the *declared* field types, deliberately
     ignoring predicate-qualifier field overrides (see
     [qual-field-override], which applies to direct accesses only). A generic

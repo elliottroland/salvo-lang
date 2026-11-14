@@ -6204,16 +6204,18 @@ impl<'s> Parser<'s> {
                         self.group_depth -= 1;
                         return None;
                     };
+                    // [var-let-destructure] Any pattern may follow a field's
+                    // `:`; a plain name renames.
                     let binding = if self.eat(&TokenKind::Colon).is_some() {
-                        let Some(b) = self.ident_value("binding") else {
+                        let Some(b) = self.parse_pattern() else {
                             self.group_depth -= 1;
                             return None;
                         };
                         b
                     } else {
-                        field.clone()
+                        Pattern::Ident(field.clone())
                     };
-                    let span = field.span.to(binding.span);
+                    let span = field.span.to(binding.span());
                     fields.push(StructPatternField {
                         field,
                         binding,

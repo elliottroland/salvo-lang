@@ -281,7 +281,7 @@ pub fn walk_pattern<V: MutVisitor>(v: &mut V, p: &mut Pattern) {
             for f in fields {
                 v.visit_span(&mut f.span);
                 v.visit_ident(&mut f.field);
-                v.visit_ident(&mut f.binding);
+                walk_pattern(v, &mut f.binding);
             }
         }
     }

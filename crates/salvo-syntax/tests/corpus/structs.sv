@@ -15,6 +15,7 @@ fn build() -> Person {
     let mutable_person = Mut Person {...person}
     let person3: Person = {name: "Roland", age: 36}
     let {name, age: their_age} = person
+    let {address: {street, number: (n, _)}, age: _} = person
     let (a, b, c) = ("String", -1, true)
     let pair = (1, ("two", 3))
     let one = pair.0

@@ -1152,9 +1152,7 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
             }
             Pattern::Struct { fields, .. } => {
                 for field in fields {
-                    if reserved.iter().any(|r| r.name == field.binding.name) {
-                        out.push((field.binding.name.clone(), field.binding.span));
-                    }
+                    pattern(&field.binding, reserved, out);
                 }
             }
         }

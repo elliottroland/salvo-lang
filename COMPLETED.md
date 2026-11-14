@@ -153,6 +153,74 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-14 — A struct pattern's field takes any pattern (user decision 2026-11-14, [var-let-destructure] [var-discard])
+
+**Decided (user, 2026-11-14)**: any pattern may follow a field's `:` in a
+struct pattern (`{ second: (n, _) }`, `{ inner: { a, b } }`), in a `let`, a
+`for` and every other place patterns are used, through one parser, checker
+and IR path. `{ value: my_value }` stays a rename: the case where the
+pattern after `:` is a name. This settles ROADMAP's "pattern in a struct
+field's place" DECISION as its option (b).
+
+**What it took**:
+- **Syntax**: `StructPatternField.binding` is a `Pattern` (a shorthand
+  field's is `Pattern::Ident` of the field itself, same span:
+  `StructPatternField::is_shorthand`), and `parse_pattern` parses one after
+  the `:`. Every walk over patterns recurses into it: the visitors,
+  `desugar`'s shadowing check, `names::values`, `comptime`'s and `case`'s
+  binding collectors. The printer prints the nested pattern, a shorthand
+  field alone. `Pattern::span` replaces the printer's and the IR's two
+  copies of `pattern_span`.
+- **Checker**: `pattern_bindings` binds a field's pattern at the field's
+  type and links, recursing as a tuple element does; the sibling-claim map
+  (`bound`, [qual-depend-field]) takes only fields bound to a name.
+- **IR**: `destructure` hands the field's pattern to `destructure_part`,
+  which already destructured a nested tuple element from a temporary. No
+  emitter change.
+- **Where patterns go**: only `let` and `for` heads call `parse_pattern`. A
+  `when`'s or an `is` test's binding is one name for the narrowed subject,
+  parameters (fn and lambda) are typed names, a comptime `[for]` binds one
+  binder; none destructures, so nothing else takes the new forms. Tuple
+  elements already took any pattern, so nesting is now uniform both ways.
+- **Ownership** needed nothing new, and the tests pin it: nested parts of
+  an owned value move out (a linear handle two levels down is closed), of a
+  `proj` value share its fate (moving one is
+  `fate-derived-readonly:shares-fate`), and a linear part bound to `_` at
+  depth is `ir-linear-check:leak-at-exit`.
+- **The sweep**: the change only accepts what was a parse error, so no
+  program changes meaning; nothing in the repo needed rewriting.
+- **Tests** (all data): check data `names/patterns.sv` (nested forms both
+  ways in `lets` and `fors` with their types; a missing field, an arity
+  mismatch and a struct pattern over an `Int` at depth, in a `let` and a
+  `for`; a new program `nested_patterns_own_what_flat_ones_do`),
+  `dependent/sibling_fields.sv` (a `Cursor` destructured inside another
+  struct: its `pos` is an `Idx(str) Int` about the `str` beside it, and a
+  `pos` alone names the source's); run data
+  `iteration/nested_patterns.sv` (struct-in-struct, tuple-in-struct and
+  struct-in-tuple in `let` and `for`, a borrowed segment read through,
+  linear handles moved out at depth), identical on both backends; the print
+  fixture `canonical/nested_patterns`; the parser corpus `structs.sv` (its
+  snapshot and `type_queries`' follow the `binding` shape). Test count
+  unchanged (776).
+- **Docs**: [var-let-destructure] (patterns nest both ways, ownership at
+  depth, where patterns go); `Data-and-Types.md` (a nested example under
+  destructuring, the tuple paragraph pointing to it); the wiki.
+
+**What fell out**:
+- **LSP**: a nested pattern's names hover with their types, as flat ones
+  do. Locals have no go-to-definition or rename at any depth
+  ([lsp-rename] is about declarations). A pattern's field *label* is not a
+  reference, so renaming a struct field leaves pattern labels behind:
+  pre-existing, recorded in ROADMAP "Recorded, not scheduled".
+- ROADMAP's stale "nested patterns are refused" entry is now "no `..`
+  rest, no projection binding".
+
+**Checked**: `cargo build` warning-free; warm `cargo nextest run
+--no-fail-fast` 776 green in 2m55 wall (nextest's 145s, after a
+`salvo-syntax` rebuild, a loaded machine; `run_data` 76s,
+`std_tests_pass_on_kotlin` 65s), twice: before and after the review's
+fixes (`Pattern::span`, the nested sibling-claim case).
+
 ### 2026-11-14 — Iterating a map walks its entries (user decision 2026-11-14, [col-map-iter] [col-map-entries] [iter-for-native] [platform-iterable])
 
 **Decided (user, 2026-11-14)**: a `for` over a `Map` or a `SortedMap`
@@ -45772,6 +45840,13 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A shorthand struct pattern field is its binding at the same span**
+  (2026-11-14, [var-let-destructure]): `{ name }` parses to a field whose
+  `binding` is `Pattern::Ident(name)` with the field's span, and
+  `is_shorthand` compares the spans. A `MutVisitor` must keep walking the
+  binding as well as the field (as `walk_pattern` does), or a span shift
+  moves one and not the other and the printer writes `{ name: name }`.
 
 - **An `iterable platform type`'s elements come from the host** (2026-11-14,
   [iter-for-native] [col-map-iter]): a `for` over one never calls std's

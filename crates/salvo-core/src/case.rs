@@ -172,7 +172,7 @@ impl Bindings {
         match p {
             Pattern::Ident(id) => self.0.push(id.clone()),
             Pattern::Tuple { elems, .. } => elems.iter().for_each(|e| self.pattern(e)),
-            Pattern::Struct { fields, .. } => self.0.extend(fields.iter().map(|f| f.binding.clone())),
+            Pattern::Struct { fields, .. } => fields.iter().for_each(|f| self.pattern(&f.binding)),
         }
     }
 }

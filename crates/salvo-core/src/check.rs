@@ -25398,7 +25398,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // field's type is about the sibling of the same value: the
                 // local bound from it when the pattern binds one, else the
                 // source's field.
-                let bound: HashMap<String, String> = fields.iter().map(|f| (f.field.name.clone(), f.binding.name.clone())).collect();
+                // A field destructured further binds no local of its own.
+                let bound: HashMap<String, String> = fields
+                    .iter()
+                    .filter_map(|f| match &f.binding {
+                        Pattern::Ident(b) => Some((f.field.name.clone(), b.name.clone())),
+                        _ => None,
+                    })
+                    .collect();
                 let source_name = links.first().map(|l| {
                     let mut place = Place::root(l.root_name.clone());
                     place.path = l.claim.clone().unwrap_or_default();
@@ -25411,7 +25418,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let mut refused = false;
                 fields
                 .iter()
-                .map(|f| {
+                .flat_map(|f| {
                     // [var-let-destructure] Destructuring reads the declared
                     // field type (qualifier overrides only apply to direct
                     // field accesses, which the backend can cast).
@@ -25458,7 +25465,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     } else {
                         Self::links_into(&links, Step::Field(f.field.name.clone()), the_proj_field(&f.field.name))
                     };
-                    (f.binding.clone(), fty, flinks, for_origin)
+                    // [var-let-destructure] Any pattern may follow a
+                    // field's `:`, bound at the field's type and links as a
+                    // tuple element's is.
+                    self.pattern_bindings(&f.binding, fty, flinks, for_origin)
                 })
                 .collect()
             }

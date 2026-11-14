@@ -431,8 +431,10 @@ A pattern has to match what it destructures: the value must be a tuple, and a
 tuple of exactly that many elements. `let (a, b) = 7` and
 `let (a, b) = (1, 2, 3)` are both errors that say which. An element may be a
 pattern of its own, a tuple or a struct, and `_` skips one:
-`let ((a, _), c) = ((1, 2), 3)`. A loop binding is a pattern too, any
-pattern a `let` takes, checked against the element type:
+`let ((a, _), c) = ((1, 2), 3)`; a struct pattern's field nests the same
+way ([Destructuring and spreading](#destructuring-and-spreading)). A loop
+binding is a pattern too, any pattern a `let` takes, checked against the
+element type:
 
 ```salvo
 for (name, score) in iter(rows) {
@@ -727,6 +729,26 @@ field, the field is mentioned alone; otherwise write `field: variable_name`:
 // `their_age` is type `Int`
 let {name, age: their_age} = person
 ```
+
+Any pattern may follow a field's `:`, so a field holding a struct or a tuple
+is destructured in place, and a tuple element may be a struct pattern in
+turn:
+
+```salvo
+struct Point { x: Int, y: Int }
+struct Segment { from: Point, to: Point, label: Str }
+
+fn describe(seg: Segment, tagged: (Int, Point)) -> Str {
+    // `x0` and `y1` are `Int`s; `to.x` and `from.y` are not bound
+    let {from: {x: x0, y: _}, to: {y: y1}, label} = seg
+    let (tag, {x, y}) = tagged
+    return "${label} ${x0} ${y1} ${tag} ${x} ${y}"
+}
+```
+
+The parts are owned as a flat destructuring owns them: from an owned value
+they are moved out, from a borrowed one they are views of it, and a linear
+part bound to `_` is an error at any depth, as it is at the top.
 
 Each field named must be one the struct declares, and a field may be skipped
 by binding it to `_` or by not naming it. A generic struct's fields have its

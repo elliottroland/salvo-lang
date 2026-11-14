@@ -3167,7 +3167,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let mut subject = if step_call { Expr { ty: Ty::Unknown, span, kind: ExprKind::Unit } } else { self.expr(iterable) };
         let mut elem_ty = match pattern {
             Pattern::Ident(id) => self.ty_of(id.span),
-            other => self.ty_of(pattern_span(other)),
+            other => self.ty_of(other.span()),
         };
         // [fate-move-mode] a body that consumes the loop variable makes the
         // loop iterate by value: the subject is consumed, each element owned.
@@ -3718,13 +3718,6 @@ trait OrUnknown {
 impl OrUnknown for Ty {
     fn or_unknown(self, other: Option<Ty>) -> Option<Ty> {
         if self.is_unknown() { other } else { Some(self) }
-    }
-}
-
-pub(crate) fn pattern_span(p: &Pattern) -> Span {
-    match p {
-        Pattern::Ident(id) => id.span,
-        Pattern::Tuple { span, .. } | Pattern::Struct { span, .. } => *span,
     }
 }
 

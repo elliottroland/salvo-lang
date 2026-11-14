@@ -2176,20 +2176,38 @@ pub enum Pattern {
     Ident(Ident),
     /// `let (a, b, c) = ...`
     Tuple { elems: Vec<Pattern>, span: Span },
-    /// `let {name, age: their_age} = ...`
+    /// `let {name, age: their_age, inner: (a, _)} = ...`
     Struct {
         fields: Vec<StructPatternField>,
         span: Span,
     },
 }
 
+impl Pattern {
+    /// A name's span, or the bracketed pattern's.
+    pub fn span(&self) -> Span {
+        match self {
+            Pattern::Ident(id) => id.span,
+            Pattern::Tuple { span, .. } | Pattern::Struct { span, .. } => *span,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct StructPatternField {
     /// Field name in the struct.
     pub field: Ident,
-    /// Variable to bind it to (same as `field` for shorthand).
-    pub binding: Ident,
+    /// [var-let-destructure] What the field binds: any pattern, a plain
+    /// name (a rename) included; shorthand `{ name }` binds `field` itself.
+    pub binding: Pattern,
     pub span: Span,
+}
+
+impl StructPatternField {
+    /// Whether the field is written alone (`{ name }`), binding its own name.
+    pub fn is_shorthand(&self) -> bool {
+        matches!(&self.binding, Pattern::Ident(b) if b.name == self.field.name && b.span == self.field.span)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

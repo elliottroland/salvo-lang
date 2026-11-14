@@ -707,7 +707,7 @@ impl<'b, 'p> Binder<'b, 'p> {
             }
             Pattern::Struct { fields, .. } => {
                 for f in fields {
-                    self.bind(&f.binding);
+                    self.pattern(&f.binding);
                 }
             }
         }
@@ -723,7 +723,7 @@ impl<'b, 'p> Binder<'b, 'p> {
             }
             Pattern::Struct { fields, .. } => {
                 for f in fields {
-                    out.push((f.binding.name.clone(), f.binding.span));
+                    Self::pattern_names(&f.binding, out);
                 }
             }
         }

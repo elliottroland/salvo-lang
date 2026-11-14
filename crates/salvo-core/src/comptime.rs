@@ -3183,11 +3183,7 @@ fn template_names(f: &FnDecl, names: &FileNames, bound: bool) -> (Vec<Diagnostic
                     self.0.insert(id.name.clone());
                 }
                 Pattern::Tuple { elems, .. } => elems.iter().for_each(|e| self.pattern(e)),
-                Pattern::Struct { fields, .. } => {
-                    for f in fields {
-                        self.0.insert(f.binding.name.clone());
-                    }
-                }
+                Pattern::Struct { fields, .. } => fields.iter().for_each(|f| self.pattern(&f.binding)),
             }
         }
         fn cexpr(&mut self, e: &CompExpr) {

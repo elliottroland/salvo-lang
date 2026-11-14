@@ -10,7 +10,6 @@ use salvo_syntax::messages::{self, Message};
 use salvo_syntax::Span;
 
 use super::{unsupported, Ctx};
-use exprs::pattern_span;
 use crate::ir::*;
 
 mod exprs;
@@ -678,8 +677,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
             Pattern::Struct { fields, .. } => {
                 for f in fields {
-                    let binding = Pattern::Ident(f.binding.clone());
-                    self.destructure_part(&binding, &root, Step::Field(f.field.name.clone()), f.span, span, &mut out);
+                    self.destructure_part(&f.binding, &root, Step::Field(f.field.name.clone()), f.span, span, &mut out);
                 }
             }
         }
@@ -690,7 +688,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// `step` (a read spanning `at`): a name bound to it, or a nested
     /// pattern destructured from a temporary holding it.
     fn destructure_part(&mut self, part: &Pattern, root: &Local, step: Step, at: Span, span: Span, out: &mut Vec<Stmt>) {
-        let ty = self.ty_of(pattern_span(part));
+        let ty = self.ty_of(part.span());
         let value = Expr { ty: ty.clone(), span: at, kind: ExprKind::Read { place: Place { root: root.clone(), steps: vec![step] }, consume: true, moved: false } };
         match part {
             Pattern::Ident(id) => {

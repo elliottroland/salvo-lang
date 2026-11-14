@@ -48,6 +48,27 @@ fn only_the_index_destructured(cursor: Cursor) [] -> Char => cursor {
     return cursor.str.read_char(pos)
 }
 
+// [var-let-destructure] A cursor destructured inside another value: `pos`
+// is about the `str` bound beside it at that depth, which is `held.cur.str`.
+struct Held {
+    cur: Cursor,
+    n: Int
+}
+
+fn a_nested_destructured_field_roots_to_the_sibling_local(held: Held) [] -> Char => held {
+    let { cur: { str, pos }, n: _ } = held
+    //~ type[Idx(str) Int]
+    type?(pos)
+    let _a: Char = held.cur.str.read_char(pos)
+    return str.read_char(pos)
+}
+
+// A nested `pos` destructured alone still names the source's `str`.
+fn only_the_nested_index_destructured(held: Held) [] -> Char => held {
+    let { cur: { pos } } = held
+    return held.cur.str.read_char(pos)
+}
+
 // An index of one cursor's string is not an index of another's: the
 // optional overload takes the call.
 fn another_cursors_string_refuses(a: Cursor, b: Cursor) [] -> Char => a, b {

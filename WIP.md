@@ -12,15 +12,15 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 | W2 | Keys are defined by implicits (no hard-coded key rule) | done | `447e913f` |
 | W3 | std `eq<T>`/`hash<T>` over optionals, plus the inference fix | done | `574f5d38` |
 | W4 | Per-arm dispatch for plain calls; `?.` reuses it | done | `00f3ef80` |
-| W5 | Maps iterate entries; `m.keys()` | done | (this commit) |
-| W6 | Any pattern after a struct pattern field's `:` | not started | |
+| W5 | Maps iterate entries; `m.keys()` | done | `d2be3904` |
+| W6 | Any pattern after a struct pattern field's `:` | done | (this commit) |
 | W7 | `ref`/`proj` place aliases (expression and pattern) | not started | |
 | W8 | Kotlin derived-name collisions are a checker error | not started | |
 | W9 | Editor: Enter/Shift+Enter in comment blocks | not started | |
 | W10 | ROADMAP entries for parked ideas (folded into W1's commit) | done | `877a65dc` |
 | F | Fresh nextest, retire WIP.md | not started | |
 
-**Current step:** W5 done; next W6. The session started at HEAD `f3efb554`.
+**Current step:** W6 done; next W7. The session started at HEAD `f3efb554`.
 
 **Resume steps** (after a context clear, or when a sub-agent dies mid-task):
 1. `git log --oneline -15` and `git status --short`. `demo/demo.sv` is the
@@ -329,3 +329,12 @@ it.** No special case for map key types.
   `into_each` asked of a parameterless platform type. Fixed: Kotlin's
   suffixed `each` (`eachBag§host`). Warm nextest 2m35 wall (over the ~100s
   flag; the first run, before the fix, 3m20).
+- For the final report (from W5): ROADMAP §0bv agent's calls (entries(m) removed; keys() copies; maps no longer native host loops; linear-valued maps cannot walk entries) and pre-existing defects (writes during a walk unrefused, `get` binds `K := proj K`, Rust `to_list` over owned iterators, Rust `into_each`).
+- 2026-11-14: W6 done. `StructPatternField.binding` is a `Pattern`;
+  `pattern_bindings` and `destructure_part` recurse into it, so patterns
+  nest both ways in `let` and `for` (the only places that take patterns:
+  `when`/`is` bind one name, parameters are typed names). Ownership needed
+  nothing new (moves, `proj` reads, `_` leaks at depth, all in check data).
+  No DECISION or agent's call. Found, pre-existing, in ROADMAP "Recorded,
+  not scheduled": a pattern's field label is no LSP reference, so renaming
+  a struct field misses it. Warm nextest 2m55 wall (over the ~100s flag).

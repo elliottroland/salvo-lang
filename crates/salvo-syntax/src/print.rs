@@ -400,14 +400,6 @@ struct Printer<'n> {
 /// [fmt-width] The width a line is broken to fit, in characters.
 pub const WIDTH: usize = 120;
 
-/// A pattern's span: an identifier's, or the bracketed pattern's.
-fn pattern_span(p: &Pattern) -> Span {
-    match p {
-        Pattern::Ident(id) => id.span,
-        Pattern::Tuple { span, .. } | Pattern::Struct { span, .. } => *span,
-    }
-}
-
 /// [fmt-comments] [fmt-author-breaks] The source range `start..end` of a
 /// list, as a span of the file `owner` (the construct holding the list) is
 /// written in.
@@ -2985,7 +2977,7 @@ impl<'n> Printer<'n> {
             Pattern::Ident(id) => self.ident(id),
             Pattern::Tuple { elems, span } => {
                 let s = self.at();
-                self.bracketed(elems, pattern_span, "(", ")", false, Some(span.start), Some(span.end.saturating_sub(1)), *span, |p, e| p.pattern(e));
+                self.bracketed(elems, Pattern::span, "(", ")", false, Some(span.start), Some(span.end.saturating_sub(1)), *span, |p, e| p.pattern(e));
                 let e = self.at();
                 self.record(*span, s, e, s, e);
             }
@@ -2994,9 +2986,9 @@ impl<'n> Printer<'n> {
                 self.bracketed(fields, |f| f.span, "{", "}", true, Some(span.start), Some(span.end.saturating_sub(1)), *span, |p, f| {
                     let s = p.at();
                     p.ident(&f.field);
-                    if f.binding.name != f.field.name || f.binding.span != f.field.span {
+                    if !f.is_shorthand() {
                         p.push(": ");
-                        p.ident(&f.binding);
+                        p.pattern(&f.binding);
                     }
                     let e = p.at();
                     p.record(f.span, s, e, s, e);
