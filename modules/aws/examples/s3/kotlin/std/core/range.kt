@@ -1,7 +1,5 @@
 package salvo.std.core.range
 
-import salvo.*
-
 data class RangeIter(
     var end: Int,
     var step: Int,
@@ -21,13 +19,13 @@ fun range__Int_Int_Int_(start: Int, end: Int, step: Int): RangeIter {
     return RangeIter(end = end, step = step, i = start)
 }
 
-fun next(p: RangeIter): Union2_<Int, salvo.std.core.iterator.Finished> {
+fun next(p: RangeIter): salvo.Union2<Int, salvo.std.core.iterator.Finished> {
     val value: Int = p.i
     if ((((p.step == 0) || ((p.step > 0) && (p.i >= p.end))) || ((p.step < 0) && (p.i <= p.end)))) {
-        return Union2_.U2<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return salvo.Union2.U2<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.i = (p.i + p.step)
-    return Union2_.U1<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(value))
+    return salvo.Union2.U1<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(value))
 }
 
 fun range__Int_Int_(start: Int, end: Int): RangeIter {

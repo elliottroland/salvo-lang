@@ -1,7 +1,5 @@
 package salvo.main
 
-import salvo.*
-
 interface Counter {
     fun bump(n: Int)
     fun total(out: salvo.SalvoReply)

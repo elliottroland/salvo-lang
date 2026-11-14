@@ -1,7 +1,5 @@
 package salvo.main
 
-import salvo.*
-
 fun main() {
     val __use__1_: salvo.std.core.console.__Platform_StdConsole_ = salvo.std.core.console.__Platform_StdConsole_()
     val __handle__2_: salvo.std.core.console.Console = __use__1_

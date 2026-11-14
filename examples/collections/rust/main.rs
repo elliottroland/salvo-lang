@@ -204,9 +204,9 @@ pub fn main() {
     crate::std_core_console::println__Str_(&__handle__2_, &format!("6. distinct {} of {}", crate::std_core_list::to_str::<i32>(&unique, &mut |__a0_: &i32| format!("{}", *__a0_)), crate::count_unique(&unique)));
     let mut __pass__8_: crate::std_core_set::SetIter<String> = crate::std_core_set::iter::<String>(&vowels);
     loop {
-        let mut __step__9_: crate::unions::Union2_<String, crate::std_core_iterator::Finished> = crate::std_core_set::next(&mut __pass__8_);
-        if matches!(__step__9_, crate::unions::Union2_::U1(_)) {
-            let mut __emitted__10_ = match __step__9_ { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
+        let mut __step__9_: crate::unions::Union2<String, crate::std_core_iterator::Finished> = crate::std_core_set::next(&mut __pass__8_);
+        if matches!(__step__9_, crate::unions::Union2::U1(_)) {
+            let mut __emitted__10_ = match __step__9_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
             let mut v: String = __emitted__10_;
             __handle__2_.print(&v);
         } else {
@@ -216,9 +216,9 @@ pub fn main() {
     crate::std_core_console::println__Str_(&__handle__2_, &String::from(""));
     let mut __pass__11_: crate::std_core_map::MapKeyIter<String> = crate::std_core_map::iter::<String, i32>(&ages);
     loop {
-        let mut __step__12_: crate::unions::Union2_<String, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapKeyIter_(&mut __pass__11_);
-        if matches!(__step__12_, crate::unions::Union2_::U1(_)) {
-            let mut __emitted__13_ = match __step__12_ { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
+        let mut __step__12_: crate::unions::Union2<String, crate::std_core_iterator::Finished> = crate::std_core_map::next__MapKeyIter_(&mut __pass__11_);
+        if matches!(__step__12_, crate::unions::Union2::U1(_)) {
+            let mut __emitted__13_ = match __step__12_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
             let mut name: String = __emitted__13_;
             let mut age: Option<i32> = crate::std_core_map::get_platform_::<String, i32>(&ages, &name, &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..])).copied();
             if age.is_some() {

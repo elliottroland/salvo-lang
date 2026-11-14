@@ -233,7 +233,7 @@ pub fn main() {
     let mut standing: Vec<&crate::Fighter> = crate::std_core_seq::filter::<crate::std_core_list::ListIter<'_, crate::Fighter>, &crate::Fighter, ()>(&__tmp2__, &mut pass, &mut |mut __leff0_, mut f| -> bool {
         let f = *f;
         return (f.hp > 10i32);
-    }, &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2_<&crate::Fighter, crate::std_core_iterator::Finished> {
+    }, &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<&crate::Fighter, crate::std_core_iterator::Finished> {
         crate::std_core_list::next__ListIter_(&mut *__a0_)
     });
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. {} of {} still standing", crate::std_core_list::size_platform_(&standing), crate::std_core_list::size_platform_::<crate::Fighter>(&roster)));

@@ -75,8 +75,9 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
         let mut all_imports: BTreeSet<String> = BTreeSet::new();
         all_imports.insert(format!("import {}.*", kotlin_package(&m.path)));
         all_imports.extend(imports);
-        // [kt-platform-host] The union wrappers a fallible member's result
-        // lowers to live in the root `salvo` package.
+        // [kt-platform-host] The signatures name the union wrappers
+        // `salvo.UnionN` [kt-runtime-qualified]; the import lets the code the
+        // host's author adds write `UnionN` bare, as host files do.
         if mentions_root {
             all_imports.insert("import salvo.*".to_string());
         }

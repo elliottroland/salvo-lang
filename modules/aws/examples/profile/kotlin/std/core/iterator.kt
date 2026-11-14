@@ -1,7 +1,5 @@
 package salvo.std.core.iterator
 
-import salvo.*
-
 class Finished
 
 object __Codec_Finished_ : salvo.WireCodec<Finished> {

@@ -12,7 +12,7 @@ struct Holder {
 fn main() [use] -> None {
     use StdConsole
     let h = Holder {result: ok(1)}
-    //~ emits: h.result is Union2_.U1<*, *>
+    //~ emits: h.result is salvo.Union2.U1<*, *>
     if h.result is Ok Int r {
         println("ok ${r}")
     }
@@ -69,7 +69,7 @@ fn main() [use] -> None {
     }
     let h = Holder {result: ok(3)}
     if h.result is Ok {
-        //~ emits: : Int = ((h.result as Union2_.U1<*, *>).value as Int)
+        //~ emits: : Int = ((h.result as salvo.Union2.U1<*, *>).value as Int)
         println("ok ${h.result}")
     }
 }

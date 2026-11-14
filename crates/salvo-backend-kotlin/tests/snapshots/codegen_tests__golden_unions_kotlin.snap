@@ -5,8 +5,6 @@ expression: combined
 // ===== std/core/basic.kt =====
 package salvo.std.core.basic
 
-import salvo.*
-
 fun<A, B> toStr__TupleAB_(value: kotlin.Pair<A, B>, toStr: (A) -> String, toStr__1: (B) -> String): String {
     return "(${toStr(value.first)}, ${toStr__1(value.second)})"
 }
@@ -47,8 +45,6 @@ fun<A, B, C> cmp__TupleABC_TupleABC_(a: kotlin.Triple<A, B, C>, b: kotlin.Triple
 // ===== std/core/checked.kt =====
 package salvo.std.core.checked
 
-import salvo.*
-
 data class Checked<T>(
     val value: T,
 )
@@ -79,8 +75,6 @@ fun<T> toStr(checked: Checked<T>, toStr: (T) -> String): String {
 // ===== std/core/compare.kt =====
 package salvo.std.core.compare
 
-import salvo.*
-
 fun<T> hash__List_(value: List<T>, hash: (T) -> Long): Long {
     var h: Long = 7L
     for (x in salvo.platform.std.core.list.each(value)) {
@@ -104,8 +98,6 @@ fun mixHash(seed: Long, value: Long): Long {
 
 // ===== std/core/console.kt =====
 package salvo.std.core.console
-
-import salvo.*
 
 interface Console {
     fun print(message: String)
@@ -162,8 +154,6 @@ fun<T> println__T_(console_: Console, value: T, toStr: (T) -> String) {
 // ===== std/core/index.kt =====
 package salvo.std.core.index
 
-import salvo.*
-
 fun<C> Idx_qualifies_(index: Int, c: C, size: (C) -> Int): Boolean {
     return ((index >= 0) && (index < size(c)))
 }
@@ -178,13 +168,13 @@ data class IndicesIter<T>(
     var step: Int,
 )
 
-fun<T> next(p: IndicesIter<T>): Union2_<Int, salvo.std.core.iterator.Finished> {
+fun<T> next(p: IndicesIter<T>): salvo.Union2<Int, salvo.std.core.iterator.Finished> {
     if (((p.at < 0) || (p.at >= salvo.std.core.list.sizePlatform_(p.list)))) {
-        return Union2_.U2<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return salvo.Union2.U2<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     val index: Int = p.at
     p.at = (p.at + p.step)
-    return Union2_.U1<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(index))
+    return salvo.Union2.U1<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(index))
 }
 
 fun<T> revIndices(list: List<T>): IndicesIter<T> {
@@ -194,8 +184,6 @@ fun<T> revIndices(list: List<T>): IndicesIter<T> {
 
 // ===== std/core/iterator.kt =====
 package salvo.std.core.iterator
-
-import salvo.*
 
 class Finished
 
@@ -216,8 +204,6 @@ fun finished(): Finished {
 
 // ===== std/core/list.kt =====
 package salvo.std.core.list
-
-import salvo.*
 
 fun<T> List(): List<T> {
     return mutableListOf<T>()
@@ -442,10 +428,10 @@ fun<T> subList(list: List<T>, from: Int, to: Int, copy: (T) -> T): salvo.platfor
 fun<T, E> findFirst(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
     val __pass__1_: salvo.std.core.index.IndicesIter<T> = salvo.std.core.index.indices(list)
     while (true) {
-        val __step__2_: Union2_<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass__1_)
+        val __step__2_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass__1_)
         when {
-            (__step__2_ is Union2_.U1<*, *>) -> {
-                val __emitted__3_: Int = ((__step__2_ as Union2_.U1<*, *>).value as Int)
+            (__step__2_ is salvo.Union2.U1<*, *>) -> {
+                val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
                 val i: Int = __emitted__3_
                 if (pick(e_, salvo.std.core.list.get(list, i))) {
                     return i
@@ -463,10 +449,10 @@ fun<T, E> findFirst(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
 fun<T, E> findLast(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
     val __pass__1_: salvo.std.core.index.IndicesIter<T> = salvo.std.core.index.revIndices(list)
     while (true) {
-        val __step__2_: Union2_<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass__1_)
+        val __step__2_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass__1_)
         when {
-            (__step__2_ is Union2_.U1<*, *>) -> {
-                val __emitted__3_: Int = ((__step__2_ as Union2_.U1<*, *>).value as Int)
+            (__step__2_ is salvo.Union2.U1<*, *>) -> {
+                val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
                 val i: Int = __emitted__3_
                 if (pick(e_, salvo.std.core.list.get(list, i))) {
                     return i
@@ -484,10 +470,10 @@ fun<T, E> findLast(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
 fun<T> indexOf(list: List<T>, elem: T, eq: (T, T) -> Boolean): Int? {
     val __pass__1_: salvo.std.core.index.IndicesIter<T> = salvo.std.core.index.indices(list)
     while (true) {
-        val __step__2_: Union2_<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass__1_)
+        val __step__2_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass__1_)
         when {
-            (__step__2_ is Union2_.U1<*, *>) -> {
-                val __emitted__3_: Int = ((__step__2_ as Union2_.U1<*, *>).value as Int)
+            (__step__2_ is salvo.Union2.U1<*, *>) -> {
+                val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
                 val i: Int = __emitted__3_
                 if (eq(salvo.std.core.list.get(list, i), elem)) {
                     return i
@@ -505,10 +491,10 @@ fun<T> indexOf(list: List<T>, elem: T, eq: (T, T) -> Boolean): Int? {
 fun<T> lastIndexOf(list: List<T>, elem: T, eq: (T, T) -> Boolean): Int? {
     val __pass__1_: salvo.std.core.index.IndicesIter<T> = salvo.std.core.index.revIndices(list)
     while (true) {
-        val __step__2_: Union2_<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass__1_)
+        val __step__2_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.index.next(__pass__1_)
         when {
-            (__step__2_ is Union2_.U1<*, *>) -> {
-                val __emitted__3_: Int = ((__step__2_ as Union2_.U1<*, *>).value as Int)
+            (__step__2_ is salvo.Union2.U1<*, *>) -> {
+                val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
                 val i: Int = __emitted__3_
                 if (eq(salvo.std.core.list.get(list, i), elem)) {
                     return i
@@ -654,14 +640,14 @@ data class ListIter<T>(
     var at: Int,
 )
 
-fun<T> next__ListIter_(p: ListIter<T>): Union2_<T, salvo.std.core.iterator.Finished> {
+fun<T> next__ListIter_(p: ListIter<T>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
     val elem: T? = salvo.std.core.list.getPlatform_(p.items, p.at)
     if ((elem == null)) {
-        return Union2_.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.at = (p.at + 1)
     val elem__1_: T = elem!!
-    return Union2_.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
+    return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
 }
 
 fun<T> reversed(list: List<T>): ListReversedIter<T> {
@@ -673,14 +659,14 @@ data class ListReversedIter<T>(
     var at: Int,
 )
 
-fun<T> next__ListReversedIter_(p: ListReversedIter<T>): Union2_<T, salvo.std.core.iterator.Finished> {
+fun<T> next__ListReversedIter_(p: ListReversedIter<T>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
     val elem: T? = salvo.std.core.list.getPlatform_(p.items, p.at)
     if ((elem == null)) {
-        return Union2_.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.at = (p.at - 1)
     val elem__1_: T = elem!!
-    return Union2_.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
+    return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
 }
 
 data class Enumerated<T>(
@@ -702,15 +688,15 @@ data class ListEnumerateIter<T>(
     var step: Int,
 )
 
-fun<T> next__ListEnumerateIter_(p: ListEnumerateIter<T>): Union2_<Enumerated<T>, salvo.std.core.iterator.Finished> {
+fun<T> next__ListEnumerateIter_(p: ListEnumerateIter<T>): salvo.Union2<Enumerated<T>, salvo.std.core.iterator.Finished> {
     val elem: T? = salvo.std.core.list.getPlatform_(p.items, p.at)
     if ((elem == null)) {
-        return Union2_.U2<Enumerated<T>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return salvo.Union2.U2<Enumerated<T>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     val index: Int = p.at
     p.at = (p.at + p.step)
     val elem__1_: T = elem!!
-    return Union2_.U1<Enumerated<T>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(Enumerated<T>(index = index, elem = elem__1_)))
+    return salvo.Union2.U1<Enumerated<T>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(Enumerated<T>(index = index, elem = elem__1_)))
 }
 
 fun<T> toStr(list: List<T>, toStr: (T) -> String): String {
@@ -771,10 +757,10 @@ fun<T> eq(a: List<T>, b: List<T>, eq: (T, T) -> Boolean): Boolean {
     }
     val __pass__1_: ListEnumerateIter<T> = salvo.std.core.list.enumerate(a)
     while (true) {
-        val __step__2_: Union2_<Enumerated<T>, salvo.std.core.iterator.Finished> = salvo.std.core.list.next__ListEnumerateIter_(__pass__1_)
+        val __step__2_: salvo.Union2<Enumerated<T>, salvo.std.core.iterator.Finished> = salvo.std.core.list.next__ListEnumerateIter_(__pass__1_)
         when {
-            (__step__2_ is Union2_.U1<*, *>) -> {
-                val __emitted__3_: Enumerated<T> = ((__step__2_ as Union2_.U1<*, *>).value as Enumerated<T>)
+            (__step__2_ is salvo.Union2.U1<*, *>) -> {
+                val __emitted__3_: Enumerated<T> = ((__step__2_ as salvo.Union2.U1<*, *>).value as Enumerated<T>)
                 val p: Enumerated<T> = __emitted__3_
                 val j: Int = p.index
                 if (salvo.std.core.index.Idx_qualifies_(j, b, ::sizePlatform_)) {
@@ -795,10 +781,10 @@ fun<T> eq(a: List<T>, b: List<T>, eq: (T, T) -> Boolean): Boolean {
 fun<T> cmp(a: List<T>, b: List<T>, cmp: (T, T) -> Int): Int {
     val __pass__1_: ListEnumerateIter<T> = salvo.std.core.list.enumerate(a)
     while (true) {
-        val __step__2_: Union2_<Enumerated<T>, salvo.std.core.iterator.Finished> = salvo.std.core.list.next__ListEnumerateIter_(__pass__1_)
+        val __step__2_: salvo.Union2<Enumerated<T>, salvo.std.core.iterator.Finished> = salvo.std.core.list.next__ListEnumerateIter_(__pass__1_)
         when {
-            (__step__2_ is Union2_.U1<*, *>) -> {
-                val __emitted__3_: Enumerated<T> = ((__step__2_ as Union2_.U1<*, *>).value as Enumerated<T>)
+            (__step__2_ is salvo.Union2.U1<*, *>) -> {
+                val __emitted__3_: Enumerated<T> = ((__step__2_ as salvo.Union2.U1<*, *>).value as Enumerated<T>)
                 val p: Enumerated<T> = __emitted__3_
                 val j: Int = p.index
                 if (salvo.std.core.index.Idx_qualifies_(j, b, ::sizePlatform_)) {
@@ -825,8 +811,6 @@ fun<T> cmp(a: List<T>, b: List<T>, cmp: (T, T) -> Int): Int {
 // ===== std/core/nonempty.kt =====
 package salvo.std.core.nonempty
 
-import salvo.*
-
 fun<T> NonEmpty_qualifies_(value: T, size: (T) -> Int): Boolean {
     return (size(value) > 0)
 }
@@ -834,8 +818,6 @@ fun<T> NonEmpty_qualifies_(value: T, size: (T) -> Int): Boolean {
 
 // ===== std/core/result.kt =====
 package salvo.std.core.result
-
-import salvo.*
 
 fun<T> ok(value: T): T {
     return value
@@ -863,34 +845,34 @@ fun<T> Errs(value: T): T {
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<A, B, E> both(a: Union2_<A, List<E>>, b: Union2_<B, List<E>>, copy: (E) -> E): Union2_<kotlin.Pair<A, B>, List<E>> {
+fun<A, B, E> both(a: salvo.Union2<A, List<E>>, b: salvo.Union2<B, List<E>>, copy: (E) -> E): salvo.Union2<kotlin.Pair<A, B>, List<E>> {
     return when {
-        (a is Union2_.U1<*, *>) -> {
-            val a__1_: A = ((a as Union2_.U1<*, *>).value as A)
+        (a is salvo.Union2.U1<*, *>) -> {
+            val a__1_: A = ((a as salvo.Union2.U1<*, *>).value as A)
             when {
-                (b is Union2_.U1<*, *>) -> {
-                    val b__2_: B = ((b as Union2_.U1<*, *>).value as B)
-                    return Union2_.U1<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Ok(kotlin.Pair(a__1_, b__2_)))
+                (b is salvo.Union2.U1<*, *>) -> {
+                    val b__2_: B = ((b as salvo.Union2.U1<*, *>).value as B)
+                    return salvo.Union2.U1<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Ok(kotlin.Pair(a__1_, b__2_)))
                 }
-                (b is Union2_.U2<*, *>) -> {
-                    val b__3_: List<E> = ((b as Union2_.U2<*, *>).value as List<E>)
-                    return Union2_.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Errs(b__3_))
+                (b is salvo.Union2.U2<*, *>) -> {
+                    val b__3_: List<E> = ((b as salvo.Union2.U2<*, *>).value as List<E>)
+                    return salvo.Union2.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Errs(b__3_))
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:197:13"))
                 }
             }
         }
-        (a is Union2_.U2<*, *>) -> {
-            val a__4_: List<E> = ((a as Union2_.U2<*, *>).value as List<E>)
+        (a is salvo.Union2.U2<*, *>) -> {
+            val a__4_: List<E> = ((a as salvo.Union2.U2<*, *>).value as List<E>)
             when {
-                (b is Union2_.U1<*, *>) -> {
-                    val b__5_: B = ((b as Union2_.U1<*, *>).value as B)
-                    return Union2_.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Errs(a__4_))
+                (b is salvo.Union2.U1<*, *>) -> {
+                    val b__5_: B = ((b as salvo.Union2.U1<*, *>).value as B)
+                    return salvo.Union2.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Errs(a__4_))
                 }
-                (b is Union2_.U2<*, *>) -> {
-                    val b__6_: List<E> = ((b as Union2_.U2<*, *>).value as List<E>)
-                    return Union2_.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Errs(salvo.std.core.result.joined(a__4_, b__6_, copy)))
+                (b is salvo.Union2.U2<*, *>) -> {
+                    val b__6_: List<E> = ((b as salvo.Union2.U2<*, *>).value as List<E>)
+                    return salvo.Union2.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Errs(salvo.std.core.result.joined(a__4_, b__6_, copy)))
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:207:13"))
@@ -904,34 +886,34 @@ fun<A, B, E> both(a: Union2_<A, List<E>>, b: Union2_<B, List<E>>, copy: (E) -> E
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<A, B, C, E, Fx> map2(fx_: Fx, a: Union2_<A, List<E>>, b: Union2_<B, List<E>>, f: (Fx, A, B) -> C, copy: (E) -> E): Union2_<C, List<E>> {
+fun<A, B, C, E, Fx> map2(fx_: Fx, a: salvo.Union2<A, List<E>>, b: salvo.Union2<B, List<E>>, f: (Fx, A, B) -> C, copy: (E) -> E): salvo.Union2<C, List<E>> {
     return when {
-        (a is Union2_.U1<*, *>) -> {
-            val a__1_: A = ((a as Union2_.U1<*, *>).value as A)
+        (a is salvo.Union2.U1<*, *>) -> {
+            val a__1_: A = ((a as salvo.Union2.U1<*, *>).value as A)
             when {
-                (b is Union2_.U1<*, *>) -> {
-                    val b__2_: B = ((b as Union2_.U1<*, *>).value as B)
-                    return Union2_.U1<C, List<E>>(salvo.std.core.result.Ok(f(fx_, a__1_, b__2_)))
+                (b is salvo.Union2.U1<*, *>) -> {
+                    val b__2_: B = ((b as salvo.Union2.U1<*, *>).value as B)
+                    return salvo.Union2.U1<C, List<E>>(salvo.std.core.result.Ok(f(fx_, a__1_, b__2_)))
                 }
-                (b is Union2_.U2<*, *>) -> {
-                    val b__3_: List<E> = ((b as Union2_.U2<*, *>).value as List<E>)
-                    return Union2_.U2<C, List<E>>(salvo.std.core.result.Errs(b__3_))
+                (b is salvo.Union2.U2<*, *>) -> {
+                    val b__3_: List<E> = ((b as salvo.Union2.U2<*, *>).value as List<E>)
+                    return salvo.Union2.U2<C, List<E>>(salvo.std.core.result.Errs(b__3_))
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:238:13"))
                 }
             }
         }
-        (a is Union2_.U2<*, *>) -> {
-            val a__4_: List<E> = ((a as Union2_.U2<*, *>).value as List<E>)
+        (a is salvo.Union2.U2<*, *>) -> {
+            val a__4_: List<E> = ((a as salvo.Union2.U2<*, *>).value as List<E>)
             when {
-                (b is Union2_.U1<*, *>) -> {
-                    val b__5_: B = ((b as Union2_.U1<*, *>).value as B)
-                    return Union2_.U2<C, List<E>>(salvo.std.core.result.Errs(a__4_))
+                (b is salvo.Union2.U1<*, *>) -> {
+                    val b__5_: B = ((b as salvo.Union2.U1<*, *>).value as B)
+                    return salvo.Union2.U2<C, List<E>>(salvo.std.core.result.Errs(a__4_))
                 }
-                (b is Union2_.U2<*, *>) -> {
-                    val b__6_: List<E> = ((b as Union2_.U2<*, *>).value as List<E>)
-                    return Union2_.U2<C, List<E>>(salvo.std.core.result.Errs(salvo.std.core.result.joined(a__4_, b__6_, copy)))
+                (b is salvo.Union2.U2<*, *>) -> {
+                    val b__6_: List<E> = ((b as salvo.Union2.U2<*, *>).value as List<E>)
+                    return salvo.Union2.U2<C, List<E>>(salvo.std.core.result.Errs(salvo.std.core.result.joined(a__4_, b__6_, copy)))
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:248:13"))
@@ -961,8 +943,6 @@ fun<X> joined(a: List<X>, b: List<X>, copy: (X) -> X): List<X> {
 
 // ===== std/core/string.kt =====
 package salvo.std.core.string
-
-import salvo.*
 
 fun Mut_Str(parts: Array<String>): salvo.platform.std.core.string.MutStr {
     val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.emptyStrPlatform_()
@@ -996,14 +976,14 @@ data class StrIter(
     var at: Int,
 )
 
-fun next(p: StrIter): Union2_<Char, salvo.std.core.iterator.Finished> {
+fun next(p: StrIter): salvo.Union2<Char, salvo.std.core.iterator.Finished> {
     val chr: Char? = salvo.std.core.string.charAtPlatform_(p.text, p.at)
     if ((chr == null)) {
-        return Union2_.U2<Char, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return salvo.Union2.U2<Char, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.at = (p.at + 1)
     val chr__1_: Char = chr!!
-    return Union2_.U1<Char, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(chr__1_))
+    return salvo.Union2.U1<Char, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(chr__1_))
 }
 
 fun splitPlatform_(str: String, sep: String): salvo.platform.std.core.list.MutList<String> = salvo.platform.std.core.string.split(str, sep)
@@ -1223,24 +1203,22 @@ fun splitLast(str: String, sep: String): kotlin.Pair<String, String>? {
 // ===== main.kt =====
 package salvo.main
 
-import salvo.*
-
-fun parseAge(input: Int): Union2_<Int, String> {
+fun parseAge(input: Int): salvo.Union2<Int, String> {
     if ((input >= 0)) {
-        return Union2_.U1<Int, String>(salvo.std.core.result.ok(input))
+        return salvo.Union2.U1<Int, String>(salvo.std.core.result.ok(input))
     }
-    return Union2_.U2<Int, String>(salvo.std.core.result.err("negative age"))
+    return salvo.Union2.U2<Int, String>(salvo.std.core.result.err("negative age"))
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun describe(result: Union2_<Int, String>): String {
+fun describe(result: salvo.Union2<Int, String>): String {
     val msg: String = when {
-        (result is Union2_.U1<*, *>) -> {
-            val result__1_: Int = ((result as Union2_.U1<*, *>).value as Int)
+        (result is salvo.Union2.U1<*, *>) -> {
+            val result__1_: Int = ((result as salvo.Union2.U1<*, *>).value as Int)
             "age ${result__1_}"
         }
-        (result is Union2_.U2<*, *>) -> {
-            val result__2_: String = ((result as Union2_.U2<*, *>).value as String)
+        (result is salvo.Union2.U2<*, *>) -> {
+            val result__2_: String = ((result as salvo.Union2.U2<*, *>).value as String)
             "error: ${result__2_}"
         }
         else -> {
@@ -1254,30 +1232,30 @@ fun describe(result: Union2_<Int, String>): String {
 fun main() {
     val __use__1_: salvo.std.core.console.__Platform_StdConsole_ = salvo.std.core.console.__Platform_StdConsole_()
     val __handle__2_: salvo.std.core.console.Console = __use__1_
-    val good: Union2_<Int, String> = salvo.main.parseAge(36)
+    val good: salvo.Union2<Int, String> = salvo.main.parseAge(36)
     salvo.std.core.console.println__Str_(__handle__2_, salvo.main.describe(good))
-    val bad: Union2_<Int, String> = salvo.main.parseAge((-1))
+    val bad: salvo.Union2<Int, String> = salvo.main.parseAge((-1))
     salvo.std.core.console.println__Str_(__handle__2_, salvo.main.describe(bad))
-    val precise: Union3_<String, String, Boolean> = Union3_.U1<String, String, Boolean>(salvo.std.core.result.ok("yes"))
-    if ((precise is Union3_.U2<*, *, *>)) {
-        val precise__3_: String = ((precise as Union3_.U2<*, *, *>).value as String)
+    val precise: salvo.Union3<String, String, Boolean> = salvo.Union3.U1<String, String, Boolean>(salvo.std.core.result.ok("yes"))
+    if ((precise is salvo.Union3.U2<*, *, *>)) {
+        val precise__3_: String = ((precise as salvo.Union3.U2<*, *, *>).value as String)
         val precise__4_: String = precise__3_
         salvo.std.core.console.println__Str_(__handle__2_, "err str: ${precise__4_}")
-    } else if ((precise is Union3_.U1<*, *, *>)) {
-        val precise__5_: String = ((precise as Union3_.U1<*, *, *>).value as String)
+    } else if ((precise is salvo.Union3.U1<*, *, *>)) {
+        val precise__5_: String = ((precise as salvo.Union3.U1<*, *, *>).value as String)
         val precise__6_: String = precise__5_
         salvo.std.core.console.println__Str_(__handle__2_, "ok: ${precise__6_}")
     } else {
-        val precise__7_: Boolean = ((precise as Union3_.U3<*, *, *>).value as Boolean)
+        val precise__7_: Boolean = ((precise as salvo.Union3.U3<*, *, *>).value as Boolean)
         salvo.std.core.console.println__Str_(__handle__2_, "err bool: ${precise__7_}")
     }
     val value: Int = when {
-        (good is Union2_.U1<*, *>) -> {
-            val good__8_: Int = ((good as Union2_.U1<*, *>).value as Int)
+        (good is salvo.Union2.U1<*, *>) -> {
+            val good__8_: Int = ((good as salvo.Union2.U1<*, *>).value as Int)
             good__8_
         }
-        (good is Union2_.U2<*, *>) -> {
-            val good__9_: String = ((good as Union2_.U2<*, *>).value as String)
+        (good is salvo.Union2.U2<*, *>) -> {
+            val good__9_: String = ((good as salvo.Union2.U2<*, *>).value as String)
             return
         }
         else -> {
@@ -1288,47 +1266,47 @@ fun main() {
 }
 
 
-// ===== unions/Union2_.kt =====
+// ===== unions/Union2.kt =====
 // Generated by the Salvo compiler: sealed wrappers for union types.
 package salvo
 
-sealed interface Union2_<out T1, out T2> {
+sealed interface Union2<out T1, out T2> {
     val value: Any?
-    data class U1<out T1, out T2>(override val value: T1) : Union2_<T1, T2>
-    data class U2<out T1, out T2>(override val value: T2) : Union2_<T1, T2>
+    data class U1<out T1, out T2>(override val value: T1) : Union2<T1, T2>
+    data class U2<out T1, out T2>(override val value: T2) : Union2<T1, T2>
     fun toStr(f1: (T1) -> String, f2: (T2) -> String): String = when (this) {
         is U1 -> f1(this.value)
         is U2 -> f2(this.value)
     }
 }
 
-// ===== unions/Union2Codec_.kt =====
-// Generated by the Salvo compiler: the codec of `Union2_` [kt-wire].
+// ===== unions/Union2Codec.kt =====
+// Generated by the Salvo compiler: the codec of `Union2` [kt-wire].
 package salvo
 
-class Union2Codec_<T1, T2>(private val c1: WireCodec<T1>, private val c2: WireCodec<T2>) : WireCodec<Union2_<T1, T2>> {
-    override fun enc(v: Union2_<T1, T2>, out: WireOut) {
+class Union2Codec<T1, T2>(private val c1: WireCodec<T1>, private val c2: WireCodec<T2>) : WireCodec<Union2<T1, T2>> {
+    override fun enc(v: Union2<T1, T2>, out: WireOut) {
         when (v) {
-            is Union2_.U1 -> { out.u8(0); c1.enc(v.value, out) }
-            is Union2_.U2 -> { out.u8(1); c2.enc(v.value, out) }
+            is Union2.U1 -> { out.u8(0); c1.enc(v.value, out) }
+            is Union2.U2 -> { out.u8(1); c2.enc(v.value, out) }
         }
     }
-    override fun dec(inp: WireIn): Union2_<T1, T2> = when (inp.u8()) {
-            0 -> Union2_.U1(c1.dec(inp))
-            1 -> Union2_.U2(c2.dec(inp))
+    override fun dec(inp: WireIn): Union2<T1, T2> = when (inp.u8()) {
+            0 -> Union2.U1(c1.dec(inp))
+            1 -> Union2.U2(c2.dec(inp))
             else -> throw WireError()
         }
 }
 
-// ===== unions/Union3_.kt =====
+// ===== unions/Union3.kt =====
 // Generated by the Salvo compiler: sealed wrappers for union types.
 package salvo
 
-sealed interface Union3_<out T1, out T2, out T3> {
+sealed interface Union3<out T1, out T2, out T3> {
     val value: Any?
-    data class U1<out T1, out T2, out T3>(override val value: T1) : Union3_<T1, T2, T3>
-    data class U2<out T1, out T2, out T3>(override val value: T2) : Union3_<T1, T2, T3>
-    data class U3<out T1, out T2, out T3>(override val value: T3) : Union3_<T1, T2, T3>
+    data class U1<out T1, out T2, out T3>(override val value: T1) : Union3<T1, T2, T3>
+    data class U2<out T1, out T2, out T3>(override val value: T2) : Union3<T1, T2, T3>
+    data class U3<out T1, out T2, out T3>(override val value: T3) : Union3<T1, T2, T3>
     fun toStr(f1: (T1) -> String, f2: (T2) -> String, f3: (T3) -> String): String = when (this) {
         is U1 -> f1(this.value)
         is U2 -> f2(this.value)
@@ -1336,22 +1314,22 @@ sealed interface Union3_<out T1, out T2, out T3> {
     }
 }
 
-// ===== unions/Union3Codec_.kt =====
-// Generated by the Salvo compiler: the codec of `Union3_` [kt-wire].
+// ===== unions/Union3Codec.kt =====
+// Generated by the Salvo compiler: the codec of `Union3` [kt-wire].
 package salvo
 
-class Union3Codec_<T1, T2, T3>(private val c1: WireCodec<T1>, private val c2: WireCodec<T2>, private val c3: WireCodec<T3>) : WireCodec<Union3_<T1, T2, T3>> {
-    override fun enc(v: Union3_<T1, T2, T3>, out: WireOut) {
+class Union3Codec<T1, T2, T3>(private val c1: WireCodec<T1>, private val c2: WireCodec<T2>, private val c3: WireCodec<T3>) : WireCodec<Union3<T1, T2, T3>> {
+    override fun enc(v: Union3<T1, T2, T3>, out: WireOut) {
         when (v) {
-            is Union3_.U1 -> { out.u8(0); c1.enc(v.value, out) }
-            is Union3_.U2 -> { out.u8(1); c2.enc(v.value, out) }
-            is Union3_.U3 -> { out.u8(2); c3.enc(v.value, out) }
+            is Union3.U1 -> { out.u8(0); c1.enc(v.value, out) }
+            is Union3.U2 -> { out.u8(1); c2.enc(v.value, out) }
+            is Union3.U3 -> { out.u8(2); c3.enc(v.value, out) }
         }
     }
-    override fun dec(inp: WireIn): Union3_<T1, T2, T3> = when (inp.u8()) {
-            0 -> Union3_.U1(c1.dec(inp))
-            1 -> Union3_.U2(c2.dec(inp))
-            2 -> Union3_.U3(c3.dec(inp))
+    override fun dec(inp: WireIn): Union3<T1, T2, T3> = when (inp.u8()) {
+            0 -> Union3.U1(c1.dec(inp))
+            1 -> Union3.U2(c2.dec(inp))
+            2 -> Union3.U3(c3.dec(inp))
             else -> throw WireError()
         }
 }

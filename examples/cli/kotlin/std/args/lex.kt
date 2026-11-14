@@ -1,7 +1,5 @@
 package salvo.std.args.lex
 
-import salvo.*
-
 data class LongToken(
     val name: String,
     val value: String?,
@@ -45,32 +43,32 @@ object __Codec_EndToken_ : salvo.WireCodec<EndToken> {
     override fun dec(inp: salvo.WireIn): EndToken = EndToken()
 }
 
-fun lex(args: List<String>): List<Union4_<LongToken, ShortToken, WordToken, EndToken>> {
-    val out: salvo.platform.std.core.list.MutList<Union4_<LongToken, ShortToken, WordToken, EndToken>> = mutableListOf<Union4_<LongToken, ShortToken, WordToken, EndToken>>()
+fun lex(args: List<String>): List<salvo.Union4<LongToken, ShortToken, WordToken, EndToken>> {
+    val out: salvo.platform.std.core.list.MutList<salvo.Union4<LongToken, ShortToken, WordToken, EndToken>> = mutableListOf<salvo.Union4<LongToken, ShortToken, WordToken, EndToken>>()
     var ended: Boolean = false
     for (arg in salvo.platform.std.core.list.each(args)) {
         val a: String = arg
         if (ended) {
-            salvo.std.core.list.addPlatform_(out, Union4_.U3<LongToken, ShortToken, WordToken, EndToken>(WordToken(value = a)))
+            salvo.std.core.list.addPlatform_(out, salvo.Union4.U3<LongToken, ShortToken, WordToken, EndToken>(WordToken(value = a)))
         } else if (((a) == ("--"))) {
             ended = true
-            salvo.std.core.list.addPlatform_(out, Union4_.U4<LongToken, ShortToken, WordToken, EndToken>(EndToken()))
+            salvo.std.core.list.addPlatform_(out, salvo.Union4.U4<LongToken, ShortToken, WordToken, EndToken>(EndToken()))
         } else if (salvo.std.core.string.startsWithPlatform_(a, "--")) {
             val body: String = salvo.std.core.string.trimPrefixPlatform_(a, "--")
             val parts: kotlin.Pair<String, String>? = salvo.std.core.string.splitOnce(body, "=")
             if ((parts == null)) {
-                salvo.std.core.list.addPlatform_(out, Union4_.U1<LongToken, ShortToken, WordToken, EndToken>(LongToken(name = body, value = null)))
+                salvo.std.core.list.addPlatform_(out, salvo.Union4.U1<LongToken, ShortToken, WordToken, EndToken>(LongToken(name = body, value = null)))
             } else {
                 val parts__1_: kotlin.Pair<String, String> = parts!!
                 val __destructured__2_: kotlin.Pair<String, String> = parts__1_
                 val name: String = __destructured__2_.first
                 val value: String = __destructured__2_.second
-                salvo.std.core.list.addPlatform_(out, Union4_.U1<LongToken, ShortToken, WordToken, EndToken>(LongToken(name = name, value = value)))
+                salvo.std.core.list.addPlatform_(out, salvo.Union4.U1<LongToken, ShortToken, WordToken, EndToken>(LongToken(name = name, value = value)))
             }
         } else if (((salvo.std.core.string.startsWithPlatform_(a, "-") && !(((a) == ("-")))) && !(salvo.std.args.lex.isNumber(a)))) {
-            salvo.std.core.list.addPlatform_(out, Union4_.U2<LongToken, ShortToken, WordToken, EndToken>(ShortToken(letters = salvo.std.core.string.trimPrefixPlatform_(a, "-"))))
+            salvo.std.core.list.addPlatform_(out, salvo.Union4.U2<LongToken, ShortToken, WordToken, EndToken>(ShortToken(letters = salvo.std.core.string.trimPrefixPlatform_(a, "-"))))
         } else {
-            salvo.std.core.list.addPlatform_(out, Union4_.U3<LongToken, ShortToken, WordToken, EndToken>(WordToken(value = a)))
+            salvo.std.core.list.addPlatform_(out, salvo.Union4.U3<LongToken, ShortToken, WordToken, EndToken>(WordToken(value = a)))
         }
     }
     return out

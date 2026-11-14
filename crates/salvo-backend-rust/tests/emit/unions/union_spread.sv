@@ -4,13 +4,13 @@
 // `detach<T, C>(...T | Box2<C>)` meets `Str | Int | Box2<Bool>` with
 // `T = Str | Int` (the `...T` spread captures both), `C = Bool`, and answers
 // the flat `Str | Int | Bool`. The callee is one generic body over the
-// nested `Union2_<T, Box2<C>>`; the call site rewraps the flat argument to
+// nested `Union2<T, Box2<C>>`; the call site rewraps the flat argument to
 // nested and the nested result back to flat. [type-union-spread]
 struct Box2<C> { value: C }
 
 // The callee is a Rust generic over the nested slot (`T` one arm).
 //~ emits: pub fn detach<T
-//~ emits: crate::unions::Union2_<T, crate::Box2<C>>
+//~ emits: crate::unions::Union2<T, crate::Box2<C>>
 fn detach<T, C>(value: ...T | Box2<C>) -> T | C => !value {
     when value {
         is Box2<C> { return value.value }

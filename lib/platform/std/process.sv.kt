@@ -4,8 +4,6 @@
 // salvo-abi 1 9e94894ad5dc164b
 package salvo.std.process
 
-import salvo.*
-
 interface Process {
     fun exit(code: Int): Nothing
 }

@@ -1,7 +1,5 @@
 package salvo.main
 
-import salvo.*
-
 interface Sequencer {
     fun next(out: salvo.SalvoReply)
     data class Next(

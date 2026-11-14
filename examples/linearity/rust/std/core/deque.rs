@@ -180,14 +180,14 @@ pub struct DequeIter<'s_, T> {
     pub at: i32,
 }
 
-pub fn next__DequeIter_<'a_, T: Clone>(p: &mut crate::std_core_deque::DequeIter<'a_, T>) -> crate::unions::Union2_<&'a_ T, crate::std_core_iterator::Finished> {
+pub fn next__DequeIter_<'a_, T: Clone>(p: &mut crate::std_core_deque::DequeIter<'a_, T>) -> crate::unions::Union2<&'a_ T, crate::std_core_iterator::Finished> {
     let mut elem: Option<&T> = crate::std_core_deque::get_platform_::<T>(p.items, p.at);
     if elem.is_none() {
-        return crate::unions::Union2_::U2(crate::std_core_iterator::finished());
+        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
     };
     p.at = i32::wrapping_add(p.at, 1i32);
     let mut elem__1_ = elem.unwrap();
-    return crate::unions::Union2_::U1(crate::std_core_iterator::emitted::<&T>(elem__1_));
+    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<&T>(elem__1_));
 }
 
 pub fn reversed<T: Clone>(d: &std::collections::VecDeque<T>) -> crate::std_core_deque::DequeReversedIter<'_, T> {
@@ -200,12 +200,12 @@ pub struct DequeReversedIter<'s_, T> {
     pub at: i32,
 }
 
-pub fn next__DequeReversedIter_<'a_, T: Clone>(p: &mut crate::std_core_deque::DequeReversedIter<'a_, T>) -> crate::unions::Union2_<&'a_ T, crate::std_core_iterator::Finished> {
+pub fn next__DequeReversedIter_<'a_, T: Clone>(p: &mut crate::std_core_deque::DequeReversedIter<'a_, T>) -> crate::unions::Union2<&'a_ T, crate::std_core_iterator::Finished> {
     let mut elem: Option<&T> = crate::std_core_deque::get_platform_::<T>(p.items, p.at);
     if elem.is_none() {
-        return crate::unions::Union2_::U2(crate::std_core_iterator::finished());
+        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
     };
     p.at = i32::wrapping_sub(p.at, 1i32);
     let mut elem__1_ = elem.unwrap();
-    return crate::unions::Union2_::U1(crate::std_core_iterator::emitted::<&T>(elem__1_));
+    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<&T>(elem__1_));
 }

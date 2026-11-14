@@ -4,8 +4,6 @@
 // salvo-abi 1 9e94894ad5dc164b
 package salvo.std.core.checked
 
-import salvo.*
-
 data class Checked<T>(
     val value: T,
 )

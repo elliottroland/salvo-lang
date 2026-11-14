@@ -4,8 +4,6 @@
 // salvo-abi 1 9e94894ad5dc164b
 package salvo.std.args
 
-import salvo.*
-
 interface Args {
     fun args(): List<String>
 }

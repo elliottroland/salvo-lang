@@ -4,7 +4,5 @@
 // salvo-abi 1 9e94894ad5dc164b
 package salvo.std.time
 
-import salvo.*
-
 fun epochNanosPlatform_(): Long = salvo.platform.std.time.epochNanos()
 

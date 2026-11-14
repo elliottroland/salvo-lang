@@ -4,13 +4,11 @@
 // salvo-abi 1 9e94894ad5dc164b
 package salvo.std.stream
 
-import salvo.*
-
 
 // Factories for the host: one per arm of the union [platform-factory].
 object StreamErrors {
-    fun invalidUtf8(value: InvalidUtf8): Union2_<InvalidUtf8, StreamFailed> = salvo.Union2_.U1(value)
-    fun streamFailed(value: StreamFailed): Union2_<InvalidUtf8, StreamFailed> = salvo.Union2_.U2(value)
+    fun invalidUtf8(value: InvalidUtf8): salvo.Union2<InvalidUtf8, StreamFailed> = salvo.Union2.U1(value)
+    fun streamFailed(value: StreamFailed): salvo.Union2<InvalidUtf8, StreamFailed> = salvo.Union2.U2(value)
 }
 
 data class InvalidUtf8(

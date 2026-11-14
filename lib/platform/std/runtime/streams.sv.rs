@@ -225,8 +225,8 @@ pub trait __Stateless_StreamTable_: Send + Sync {
     fn next_handle(&self) -> i64;
     fn put_in(&self, handle: i64, e: crate::std_runtime_streams::InEntry);
     fn put_out(&self, handle: i64, e: crate::std_runtime_streams::OutEntry);
-    fn take_in(&self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3_<crate::std_runtime_streams::InEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown>;
-    fn take_out(&self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3_<crate::std_runtime_streams::OutEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown>;
+    fn take_in(&self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3<crate::std_runtime_streams::InEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown>;
+    fn take_out(&self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3<crate::std_runtime_streams::OutEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown>;
     fn forget(&self, handle: i64);
     fn add_pending(&self, p: crate::std_runtime_streams::Pending);
     fn take_pending(&self, handle: i64) -> Option<crate::std_runtime_streams::Pending>;
@@ -236,8 +236,8 @@ pub trait __Stateful_StreamTable_: Send {
     fn next_handle(&mut self) -> i64;
     fn put_in(&mut self, handle: i64, e: crate::std_runtime_streams::InEntry);
     fn put_out(&mut self, handle: i64, e: crate::std_runtime_streams::OutEntry);
-    fn take_in(&mut self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3_<crate::std_runtime_streams::InEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown>;
-    fn take_out(&mut self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3_<crate::std_runtime_streams::OutEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown>;
+    fn take_in(&mut self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3<crate::std_runtime_streams::InEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown>;
+    fn take_out(&mut self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3<crate::std_runtime_streams::OutEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown>;
     fn forget(&mut self, handle: i64);
     fn add_pending(&mut self, p: crate::std_runtime_streams::Pending);
     fn take_pending(&mut self, handle: i64) -> Option<crate::std_runtime_streams::Pending>;
@@ -292,13 +292,13 @@ impl StreamTable {
             __Inner_StreamTable_::Locked(h) => h.lock().unwrap().put_out(handle, e),
         }
     }
-    pub fn take_in(&self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3_<crate::std_runtime_streams::InEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> {
+    pub fn take_in(&self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3<crate::std_runtime_streams::InEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> {
         match &self.inner {
             __Inner_StreamTable_::Shared(h) => h.take_in(handle, me),
             __Inner_StreamTable_::Locked(h) => h.lock().unwrap().take_in(handle, me),
         }
     }
-    pub fn take_out(&self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3_<crate::std_runtime_streams::OutEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> {
+    pub fn take_out(&self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3<crate::std_runtime_streams::OutEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> {
         match &self.inner {
             __Inner_StreamTable_::Shared(h) => h.take_out(handle, me),
             __Inner_StreamTable_::Locked(h) => h.lock().unwrap().take_out(handle, me),
@@ -365,12 +365,12 @@ impl crate::std_runtime_streams::__Stateful_StreamTable_ for Streams {
         crate::std_core_list::add_platform_::<i64>(&mut self.out_keys, handle);
         crate::std_core_list::add_platform_::<crate::std_runtime_streams::OutEntry>(&mut self.outs, e);
     }
-    fn take_in(&mut self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3_<crate::std_runtime_streams::InEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> {
+    fn take_in(&mut self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3<crate::std_runtime_streams::InEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> {
         let mut at: i32 = crate::std_runtime_streams::index_in(&self.in_keys, handle);
         if (at >= 0i32) {
             let mut _k: Option<i64> = crate::std_core_list::remove_at_platform_::<i64>(&mut self.in_keys, at);
             crate::std_core_list::add_platform_::<i64>(&mut self.busy, handle);
-            return crate::unions::Union3_::U1({
+            return crate::unions::Union3::U1({
                 let mut __pick1_: Option<crate::std_runtime_streams::InEntry> = crate::std_core_list::remove_at_platform_::<crate::std_runtime_streams::InEntry>(&mut self.ins, at);
                 if __pick1_.is_some() {
                     let mut __pick1__1_ = __pick1_.unwrap();
@@ -382,16 +382,16 @@ impl crate::std_runtime_streams::__Stateful_StreamTable_ for Streams {
         };
         if (crate::std_runtime_streams::index_in(&self.busy, handle) >= 0i32) {
             crate::std_core_list::add_platform_::<crate::std_runtime::Parker>(&mut self.waiting, me);
-            return crate::unions::Union3_::U2(crate::std_runtime_streams::Busy {});
+            return crate::unions::Union3::U2(crate::std_runtime_streams::Busy {});
         };
-        return crate::unions::Union3_::U3(crate::std_runtime_streams::Unknown {});
+        return crate::unions::Union3::U3(crate::std_runtime_streams::Unknown {});
     }
-    fn take_out(&mut self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3_<crate::std_runtime_streams::OutEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> {
+    fn take_out(&mut self, handle: i64, me: crate::std_runtime::Parker) -> crate::unions::Union3<crate::std_runtime_streams::OutEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> {
         let mut at: i32 = crate::std_runtime_streams::index_in(&self.out_keys, handle);
         if (at >= 0i32) {
             let mut _k: Option<i64> = crate::std_core_list::remove_at_platform_::<i64>(&mut self.out_keys, at);
             crate::std_core_list::add_platform_::<i64>(&mut self.busy, handle);
-            return crate::unions::Union3_::U1({
+            return crate::unions::Union3::U1({
                 let mut __pick2_: Option<crate::std_runtime_streams::OutEntry> = crate::std_core_list::remove_at_platform_::<crate::std_runtime_streams::OutEntry>(&mut self.outs, at);
                 if __pick2_.is_some() {
                     let mut __pick2__1_ = __pick2_.unwrap();
@@ -403,9 +403,9 @@ impl crate::std_runtime_streams::__Stateful_StreamTable_ for Streams {
         };
         if (crate::std_runtime_streams::index_in(&self.busy, handle) >= 0i32) {
             crate::std_core_list::add_platform_::<crate::std_runtime::Parker>(&mut self.waiting, me);
-            return crate::unions::Union3_::U2(crate::std_runtime_streams::Busy {});
+            return crate::unions::Union3::U2(crate::std_runtime_streams::Busy {});
         };
-        return crate::unions::Union3_::U3(crate::std_runtime_streams::Unknown {});
+        return crate::unions::Union3::U3(crate::std_runtime_streams::Unknown {});
     }
     fn forget(&mut self, handle: i64) {
         crate::std_runtime_streams::unbusy(&mut self.busy, &mut self.waiting, handle);
@@ -504,13 +504,13 @@ pub fn register_bytes(mut data: crate::std_core_bytes::Bytes) -> i64 {
 
 pub fn checkout_in(mut handle: i64) -> crate::std_runtime_streams::InEntry {
     loop {
-        let mut got: crate::unions::Union3_<crate::std_runtime_streams::InEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> = crate::std_runtime_streams::__module_use0_0_().take_in(handle, crate::std_runtime::this_parker_platform_());
-        if matches!(got, crate::unions::Union3_::U1(_)) {
-            let mut e = match got { crate::unions::Union3_::U1(__v_) => __v_, _ => unreachable!() };
+        let mut got: crate::unions::Union3<crate::std_runtime_streams::InEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> = crate::std_runtime_streams::__module_use0_0_().take_in(handle, crate::std_runtime::this_parker_platform_());
+        if matches!(got, crate::unions::Union3::U1(_)) {
+            let mut e = match got { crate::unions::Union3::U1(__v_) => __v_, _ => unreachable!() };
             return e;
         };
-        if matches!(got, crate::unions::Union3_::U3(_)) {
-            let mut got__1_ = match &got { crate::unions::Union3_::U3(__v_) => __v_, _ => unreachable!() };
+        if matches!(got, crate::unions::Union3::U3(_)) {
+            let mut got__1_ = match &got { crate::unions::Union3::U3(__v_) => __v_, _ => unreachable!() };
             crate::std_runtime_streams::not_ours_platform_(handle);
         };
         crate::std_runtime::park_platform_(&crate::std_runtime::this_parker_platform_());
@@ -521,13 +521,13 @@ pub fn checkout_in(mut handle: i64) -> crate::std_runtime_streams::InEntry {
 
 pub fn checkout_out(mut handle: i64) -> crate::std_runtime_streams::OutEntry {
     loop {
-        let mut got: crate::unions::Union3_<crate::std_runtime_streams::OutEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> = crate::std_runtime_streams::__module_use0_0_().take_out(handle, crate::std_runtime::this_parker_platform_());
-        if matches!(got, crate::unions::Union3_::U1(_)) {
-            let mut e = match got { crate::unions::Union3_::U1(__v_) => __v_, _ => unreachable!() };
+        let mut got: crate::unions::Union3<crate::std_runtime_streams::OutEntry, crate::std_runtime_streams::Busy, crate::std_runtime_streams::Unknown> = crate::std_runtime_streams::__module_use0_0_().take_out(handle, crate::std_runtime::this_parker_platform_());
+        if matches!(got, crate::unions::Union3::U1(_)) {
+            let mut e = match got { crate::unions::Union3::U1(__v_) => __v_, _ => unreachable!() };
             return e;
         };
-        if matches!(got, crate::unions::Union3_::U3(_)) {
-            let mut got__1_ = match &got { crate::unions::Union3_::U3(__v_) => __v_, _ => unreachable!() };
+        if matches!(got, crate::unions::Union3::U3(_)) {
+            let mut got__1_ = match &got { crate::unions::Union3::U3(__v_) => __v_, _ => unreachable!() };
             crate::std_runtime_streams::not_ours_platform_(handle);
         };
         crate::std_runtime::park_platform_(&crate::std_runtime::this_parker_platform_());

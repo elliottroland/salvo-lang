@@ -1,7 +1,5 @@
 package salvo.main
 
-import salvo.*
-
 fun verdict(started: salvo.std.time.Tick, at: salvo.std.time.Tick, budget: salvo.std.time.Duration): String {
     val took: salvo.std.time.Duration = salvo.std.time.between__Tick_Tick_(started, at)
     if ((salvo.std.time.cmp__Duration_Duration_(took, budget) > 0)) {

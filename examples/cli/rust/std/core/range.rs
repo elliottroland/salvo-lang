@@ -29,13 +29,13 @@ pub fn range__Int_Int_Int_(mut start: i32, mut end: i32, mut step: i32) -> crate
     return crate::std_core_range::RangeIter { end: end, step: step, i: start };
 }
 
-pub fn next(p: &mut crate::std_core_range::RangeIter) -> crate::unions::Union2_<i32, crate::std_core_iterator::Finished> {
+pub fn next(p: &mut crate::std_core_range::RangeIter) -> crate::unions::Union2<i32, crate::std_core_iterator::Finished> {
     let mut value: i32 = p.i;
     if (((p.step == 0i32) || ((p.step > 0i32) && (p.i >= p.end))) || ((p.step < 0i32) && (p.i <= p.end))) {
-        return crate::unions::Union2_::U2(crate::std_core_iterator::finished());
+        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
     };
     p.i = i32::wrapping_add(p.i, p.step);
-    return crate::unions::Union2_::U1(crate::std_core_iterator::emitted::<i32>(value));
+    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<i32>(value));
 }
 
 pub fn range__Int_Int_(mut start: i32, mut end: i32) -> crate::std_core_range::RangeIter {

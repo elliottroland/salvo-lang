@@ -1,7 +1,5 @@
 package salvo.std.runtime.timers
 
-import salvo.*
-
 val __module_use0_: Deadlines by kotlin.lazy {
     val __module_use0_: Deadlines = Deadlines()
     __module_use0_

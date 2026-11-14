@@ -4,8 +4,6 @@
 // salvo-abi 1 c8aebb4d62d7f91a
 package salvo.std.core.compare
 
-import salvo.*
-
 fun<T> hash__List_(value: List<T>, hash: (T) -> Long): Long {
     var h: Long = 7L
     for (x in salvo.platform.std.core.list.each(value)) {

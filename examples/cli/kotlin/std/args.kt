@@ -1,7 +1,5 @@
 package salvo.std.args
 
-import salvo.*
-
 interface Args {
     fun args(): List<String>
 }
@@ -158,50 +156,50 @@ object __Codec_HelpRequested_ : salvo.WireCodec<HelpRequested> {
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun message(e: Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>): String {
+fun message(e: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>): String {
     return when {
-        (e is Union11_.U1<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__1_: UnknownOption = ((e as Union11_.U1<*, *, *, *, *, *, *, *, *, *, *>).value as UnknownOption)
+        (e is salvo.Union11.U1<*, *, *, *, *, *, *, *, *, *, *>) -> {
+            val e__1_: UnknownOption = ((e as salvo.Union11.U1<*, *, *, *, *, *, *, *, *, *, *>).value as UnknownOption)
             return "unknown option '${e__1_.option}'"
         }
-        (e is Union11_.U2<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__2_: MissingValue = ((e as Union11_.U2<*, *, *, *, *, *, *, *, *, *, *>).value as MissingValue)
+        (e is salvo.Union11.U2<*, *, *, *, *, *, *, *, *, *, *>) -> {
+            val e__2_: MissingValue = ((e as salvo.Union11.U2<*, *, *, *, *, *, *, *, *, *, *>).value as MissingValue)
             return "option '${e__2_.option}' needs a value"
         }
-        (e is Union11_.U3<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__3_: Missing = ((e as Union11_.U3<*, *, *, *, *, *, *, *, *, *, *>).value as Missing)
+        (e is salvo.Union11.U3<*, *, *, *, *, *, *, *, *, *, *>) -> {
+            val e__3_: Missing = ((e as salvo.Union11.U3<*, *, *, *, *, *, *, *, *, *, *>).value as Missing)
             return "'${e__3_.what}' is required"
         }
-        (e is Union11_.U4<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__4_: Invalid = ((e as Union11_.U4<*, *, *, *, *, *, *, *, *, *, *>).value as Invalid)
+        (e is salvo.Union11.U4<*, *, *, *, *, *, *, *, *, *, *>) -> {
+            val e__4_: Invalid = ((e as salvo.Union11.U4<*, *, *, *, *, *, *, *, *, *, *>).value as Invalid)
             return "invalid value '${e__4_.value}' for '${e__4_.what}': ${e__4_.reason}"
         }
-        (e is Union11_.U5<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__5_: Unexpected = ((e as Union11_.U5<*, *, *, *, *, *, *, *, *, *, *>).value as Unexpected)
+        (e is salvo.Union11.U5<*, *, *, *, *, *, *, *, *, *, *>) -> {
+            val e__5_: Unexpected = ((e as salvo.Union11.U5<*, *, *, *, *, *, *, *, *, *, *>).value as Unexpected)
             return "unexpected argument '${e__5_.value}'"
         }
-        (e is Union11_.U6<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__6_: Repeated = ((e as Union11_.U6<*, *, *, *, *, *, *, *, *, *, *>).value as Repeated)
+        (e is salvo.Union11.U6<*, *, *, *, *, *, *, *, *, *, *>) -> {
+            val e__6_: Repeated = ((e as salvo.Union11.U6<*, *, *, *, *, *, *, *, *, *, *>).value as Repeated)
             return "option '${e__6_.option}' was given more than once"
         }
-        (e is Union11_.U7<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__7_: Requires = ((e as Union11_.U7<*, *, *, *, *, *, *, *, *, *, *>).value as Requires)
+        (e is salvo.Union11.U7<*, *, *, *, *, *, *, *, *, *, *>) -> {
+            val e__7_: Requires = ((e as salvo.Union11.U7<*, *, *, *, *, *, *, *, *, *, *>).value as Requires)
             return "'${e__7_.option}' requires '${e__7_.needs}'"
         }
-        (e is Union11_.U8<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__8_: Conflict = ((e as Union11_.U8<*, *, *, *, *, *, *, *, *, *, *>).value as Conflict)
+        (e is salvo.Union11.U8<*, *, *, *, *, *, *, *, *, *, *>) -> {
+            val e__8_: Conflict = ((e as salvo.Union11.U8<*, *, *, *, *, *, *, *, *, *, *>).value as Conflict)
             return "'${e__8_.option}' cannot be used with '${e__8_.other}'"
         }
-        (e is Union11_.U9<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__9_: MissingOne = ((e as Union11_.U9<*, *, *, *, *, *, *, *, *, *, *>).value as MissingOne)
+        (e is salvo.Union11.U9<*, *, *, *, *, *, *, *, *, *, *>) -> {
+            val e__9_: MissingOne = ((e as salvo.Union11.U9<*, *, *, *, *, *, *, *, *, *, *>).value as MissingOne)
             return "one of '${salvo.std.core.string.joinPlatform_(e__9_.options, "', '")}' is required"
         }
-        (e is Union11_.U10<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__10_: UnknownCommand = ((e as Union11_.U10<*, *, *, *, *, *, *, *, *, *, *>).value as UnknownCommand)
+        (e is salvo.Union11.U10<*, *, *, *, *, *, *, *, *, *, *>) -> {
+            val e__10_: UnknownCommand = ((e as salvo.Union11.U10<*, *, *, *, *, *, *, *, *, *, *>).value as UnknownCommand)
             return "unrecognized command '${e__10_.name}'"
         }
-        (e is Union11_.U11<*, *, *, *, *, *, *, *, *, *, *>) -> {
-            val e__11_: HelpRequested = ((e as Union11_.U11<*, *, *, *, *, *, *, *, *, *, *>).value as HelpRequested)
+        (e is salvo.Union11.U11<*, *, *, *, *, *, *, *, *, *, *>) -> {
+            val e__11_: HelpRequested = ((e as salvo.Union11.U11<*, *, *, *, *, *, *, *, *, *, *>).value as HelpRequested)
             return "help was requested"
         }
         else -> {
@@ -401,7 +399,7 @@ object __Codec_Hit_ : salvo.WireCodec<Hit> {
 
 data class Found(
     val hits: List<Hit>,
-    val errors: List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>,
+    val errors: List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>,
     val help: Boolean,
     val command: String? = null,
     val rest: List<String> = salvo.std.core.list.List(),
@@ -411,20 +409,20 @@ data class Found(
 object __Codec_Found_ : salvo.WireCodec<Found> {
     override fun enc(v: Found, out: salvo.WireOut) {
         salvo.ListCodec(__Codec_Hit_).enc(v.hits, out)
-        salvo.ListCodec(salvo.Union11Codec_(__Codec_UnknownOption_, __Codec_MissingValue_, __Codec_Missing_, __Codec_Invalid_, __Codec_Unexpected_, __Codec_Repeated_, __Codec_Requires_, __Codec_Conflict_, __Codec_MissingOne_, __Codec_UnknownCommand_, __Codec_HelpRequested_)).enc(v.errors, out)
+        salvo.ListCodec(salvo.Union11Codec(__Codec_UnknownOption_, __Codec_MissingValue_, __Codec_Missing_, __Codec_Invalid_, __Codec_Unexpected_, __Codec_Repeated_, __Codec_Requires_, __Codec_Conflict_, __Codec_MissingOne_, __Codec_UnknownCommand_, __Codec_HelpRequested_)).enc(v.errors, out)
         salvo.BoolCodec.enc(v.help, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.command, out)
         salvo.ListCodec(salvo.StrCodec).enc(v.rest, out)
         salvo.StrCodec.enc(v.path, out)
     }
-    override fun dec(inp: salvo.WireIn): Found = Found(salvo.ListCodec(__Codec_Hit_).dec(inp), salvo.ListCodec(salvo.Union11Codec_(__Codec_UnknownOption_, __Codec_MissingValue_, __Codec_Missing_, __Codec_Invalid_, __Codec_Unexpected_, __Codec_Repeated_, __Codec_Requires_, __Codec_Conflict_, __Codec_MissingOne_, __Codec_UnknownCommand_, __Codec_HelpRequested_)).dec(inp), salvo.BoolCodec.dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.ListCodec(salvo.StrCodec).dec(inp), salvo.StrCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): Found = Found(salvo.ListCodec(__Codec_Hit_).dec(inp), salvo.ListCodec(salvo.Union11Codec(__Codec_UnknownOption_, __Codec_MissingValue_, __Codec_Missing_, __Codec_Invalid_, __Codec_Unexpected_, __Codec_Repeated_, __Codec_Requires_, __Codec_Conflict_, __Codec_MissingOne_, __Codec_UnknownCommand_, __Codec_HelpRequested_)).dec(inp), salvo.BoolCodec.dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.ListCodec(salvo.StrCodec).dec(inp), salvo.StrCodec.dec(inp))
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun scan(spec: Spec, args: List<String>): Found {
-    val tokens: List<Union4_<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken>> = salvo.std.args.lex.lex(args)
+    val tokens: List<salvo.Union4<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken>> = salvo.std.args.lex.lex(args)
     val hits: salvo.platform.std.core.list.MutList<Hit> = mutableListOf<Hit>()
-    val errors: salvo.platform.std.core.list.MutList<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = mutableListOf<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>()
+    val errors: salvo.platform.std.core.list.MutList<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = mutableListOf<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>()
     val words: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
     var help: Boolean = false
     var command: String? = null
@@ -436,11 +434,11 @@ fun scan(spec: Spec, args: List<String>): Found {
         if (!((i < n))) {
             break
         }
-        val t: Union4_<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken> = kotlin.run {
-            val __pick1_: Union4_<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken>? = salvo.std.core.list.getPlatform_(tokens, i)
+        val t: salvo.Union4<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken> = kotlin.run {
+            val __pick1_: salvo.Union4<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken>? = salvo.std.core.list.getPlatform_(tokens, i)
             when {
                 (__pick1_ != null) -> {
-                    val __pick1__1_: Union4_<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken> = __pick1_!!
+                    val __pick1__1_: salvo.Union4<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken> = __pick1_!!
                     __pick1__1_
                 }
                 else -> {
@@ -450,11 +448,11 @@ fun scan(spec: Spec, args: List<String>): Found {
         }
         i = (i + 1)
         when {
-            (t is Union4_.U4<*, *, *, *>) -> {
-                val t__2_: salvo.std.args.lex.EndToken = ((t as Union4_.U4<*, *, *, *>).value as salvo.std.args.lex.EndToken)
+            (t is salvo.Union4.U4<*, *, *, *>) -> {
+                val t__2_: salvo.std.args.lex.EndToken = ((t as salvo.Union4.U4<*, *, *, *>).value as salvo.std.args.lex.EndToken)
             }
-            (t is Union4_.U3<*, *, *, *>) -> {
-                val t__3_: salvo.std.args.lex.WordToken = ((t as Union4_.U3<*, *, *, *>).value as salvo.std.args.lex.WordToken)
+            (t is salvo.Union4.U3<*, *, *, *>) -> {
+                val t__3_: salvo.std.args.lex.WordToken = ((t as salvo.Union4.U3<*, *, *, *>).value as salvo.std.args.lex.WordToken)
                 if (((!(salvo.std.core.list.isEmpty(spec.commands)) && (command == null)) && !(failedCommand))) {
                     if (salvo.std.args.hasCommand(spec, t__3_.value)) {
                         command = t__3_.value
@@ -477,7 +475,7 @@ fun scan(spec: Spec, args: List<String>): Found {
                             i = (i + 1)
                         }
                     } else {
-                        salvo.std.core.list.addPlatform_(errors, Union11_.U10<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(UnknownCommand(name = t__3_.value)))
+                        salvo.std.core.list.addPlatform_(errors, salvo.Union11.U10<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(UnknownCommand(name = t__3_.value)))
                         failedCommand = true
                         i = n
                     }
@@ -485,14 +483,14 @@ fun scan(spec: Spec, args: List<String>): Found {
                     salvo.std.core.list.addPlatform_(words, t__3_.value)
                 }
             }
-            (t is Union4_.U1<*, *, *, *>) -> {
-                val t__5_: salvo.std.args.lex.LongToken = ((t as Union4_.U1<*, *, *, *>).value as salvo.std.args.lex.LongToken)
+            (t is salvo.Union4.U1<*, *, *, *>) -> {
+                val t__5_: salvo.std.args.lex.LongToken = ((t as salvo.Union4.U1<*, *, *, *>).value as salvo.std.args.lex.LongToken)
                 if (((t__5_.name) == ("help"))) {
                     help = true
                 } else {
                     val o: OptSpec? = salvo.std.args.longOpt(spec, t__5_.name)
                     if ((o == null)) {
-                        salvo.std.core.list.addPlatform_(errors, Union11_.U1<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(UnknownOption(option = "--${t__5_.name}")))
+                        salvo.std.core.list.addPlatform_(errors, salvo.Union11.U1<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(UnknownOption(option = "--${t__5_.name}")))
                     } else {
                         val o__6_: OptSpec = o!!
                         val flag: String = salvo.std.args.longName(o__6_.field)
@@ -500,7 +498,7 @@ fun scan(spec: Spec, args: List<String>): Found {
                         if ((!(o__6_.takesValue) && (attached == null))) {
                             salvo.std.core.list.addPlatform_(hits, Hit(field = o__6_.field, value = ""))
                         } else if (!(o__6_.takesValue)) {
-                            salvo.std.core.list.addPlatform_(errors, Union11_.U4<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Invalid(what = flag, value = when {
+                            salvo.std.core.list.addPlatform_(errors, salvo.Union11.U4<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Invalid(what = flag, value = when {
                                 (attached != null) -> {
                                     val attached__7_: String = attached!!
                                     attached__7_
@@ -515,7 +513,7 @@ fun scan(spec: Spec, args: List<String>): Found {
                         } else {
                             val v: String? = salvo.std.args.wordAt(tokens, i)
                             if ((v == null)) {
-                                salvo.std.core.list.addPlatform_(errors, Union11_.U2<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(MissingValue(option = flag)))
+                                salvo.std.core.list.addPlatform_(errors, salvo.Union11.U2<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(MissingValue(option = flag)))
                             } else {
                                 val v__9_: String = v!!
                                 salvo.std.core.list.addPlatform_(hits, Hit(field = o__6_.field, value = v__9_))
@@ -525,8 +523,8 @@ fun scan(spec: Spec, args: List<String>): Found {
                     }
                 }
             }
-            (t is Union4_.U2<*, *, *, *>) -> {
-                val t__10_: salvo.std.args.lex.ShortToken = ((t as Union4_.U2<*, *, *, *>).value as salvo.std.args.lex.ShortToken)
+            (t is salvo.Union4.U2<*, *, *, *>) -> {
+                val t__10_: salvo.std.args.lex.ShortToken = ((t as salvo.Union4.U2<*, *, *, *>).value as salvo.std.args.lex.ShortToken)
                 val letters: String = t__10_.letters
                 var k: Int = 0
                 val len: Int = salvo.std.core.string.sizePlatform_(letters)
@@ -552,7 +550,7 @@ fun scan(spec: Spec, args: List<String>): Found {
                     } else {
                         val o: OptSpec? = salvo.std.args.shortOpt(spec, c)
                         if ((o == null)) {
-                            salvo.std.core.list.addPlatform_(errors, Union11_.U1<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(UnknownOption(option = "-${c}")))
+                            salvo.std.core.list.addPlatform_(errors, salvo.Union11.U1<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(UnknownOption(option = "-${c}")))
                         } else {
                             val o__12_: OptSpec = o!!
                             if (!(o__12_.takesValue)) {
@@ -577,7 +575,7 @@ fun scan(spec: Spec, args: List<String>): Found {
                                 } else {
                                     val v: String? = salvo.std.args.wordAt(tokens, i)
                                     if ((v == null)) {
-                                        salvo.std.core.list.addPlatform_(errors, Union11_.U2<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(MissingValue(option = "-${c}")))
+                                        salvo.std.core.list.addPlatform_(errors, salvo.Union11.U2<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(MissingValue(option = "-${c}")))
                                     } else {
                                         val o__16_: OptSpec = o!!
                                         val v__17_: String = v!!
@@ -602,20 +600,20 @@ fun scan(spec: Spec, args: List<String>): Found {
             if (((h.field) == (o.field))) {
                 count = (count + 1)
                 if ((!(salvo.std.core.list.isEmpty(o.choices)) && !(salvo.std.core.list.contains(o.choices, h.value, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })))) {
-                    salvo.std.core.list.addPlatform_(errors, Union11_.U4<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Invalid(what = flag, value = h.value, reason = "expected one of ${salvo.std.core.string.joinPlatform_(o.choices, ", ")}")))
+                    salvo.std.core.list.addPlatform_(errors, salvo.Union11.U4<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Invalid(what = flag, value = h.value, reason = "expected one of ${salvo.std.core.string.joinPlatform_(o.choices, ", ")}")))
                 }
             }
         }
         if (((count > 1) && !(o.repeats))) {
-            salvo.std.core.list.addPlatform_(errors, Union11_.U6<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Repeated(option = flag)))
+            salvo.std.core.list.addPlatform_(errors, salvo.Union11.U6<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Repeated(option = flag)))
         }
         if (((count == 0) && o.required)) {
             val why: String? = salvo.std.args.unmetGroup(spec, hits, o.group)
             if ((why != null)) {
                 val why__18_: String = why!!
-                salvo.std.core.list.addPlatform_(errors, Union11_.U7<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Requires(option = why__18_, needs = flag)))
+                salvo.std.core.list.addPlatform_(errors, salvo.Union11.U7<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Requires(option = why__18_, needs = flag)))
             } else if (salvo.std.args.live(spec, hits, o.group)) {
-                salvo.std.core.list.addPlatform_(errors, Union11_.U3<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Missing(what = flag)))
+                salvo.std.core.list.addPlatform_(errors, salvo.Union11.U3<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Missing(what = flag)))
             } else {
             }
         }
@@ -635,13 +633,13 @@ fun scan(spec: Spec, args: List<String>): Found {
                         } else {
                             val here__20_: String = here!!
                             val first__21_: String = first!!
-                            salvo.std.core.list.addPlatform_(errors, Union11_.U8<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Conflict(option = here__20_, other = first__21_)))
+                            salvo.std.core.list.addPlatform_(errors, salvo.Union11.U8<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Conflict(option = here__20_, other = first__21_)))
                         }
                     }
                 }
             }
             if (((first == null) && g.required)) {
-                salvo.std.core.list.addPlatform_(errors, Union11_.U9<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(MissingOne(options = names)))
+                salvo.std.core.list.addPlatform_(errors, salvo.Union11.U9<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(MissingOne(options = names)))
             }
         }
     }
@@ -650,7 +648,7 @@ fun scan(spec: Spec, args: List<String>): Found {
     for (a in salvo.platform.std.core.list.each(spec.args)) {
         if (a.many) {
             if (((w == nw) && a.required)) {
-                salvo.std.core.list.addPlatform_(errors, Union11_.U3<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Missing(what = salvo.std.args.argName(a.field))))
+                salvo.std.core.list.addPlatform_(errors, salvo.Union11.U3<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Missing(what = salvo.std.args.argName(a.field))))
             }
             while (true) {
                 if (!((w < nw))) {
@@ -686,7 +684,7 @@ fun scan(spec: Spec, args: List<String>): Found {
                 }))
                 w = (w + 1)
             } else if (a.required) {
-                salvo.std.core.list.addPlatform_(errors, Union11_.U3<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Missing(what = salvo.std.args.argName(a.field))))
+                salvo.std.core.list.addPlatform_(errors, salvo.Union11.U3<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Missing(what = salvo.std.args.argName(a.field))))
             } else {
             }
         }
@@ -695,7 +693,7 @@ fun scan(spec: Spec, args: List<String>): Found {
         if (!((w < nw))) {
             break
         }
-        salvo.std.core.list.addPlatform_(errors, Union11_.U5<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Unexpected(value = kotlin.run {
+        salvo.std.core.list.addPlatform_(errors, salvo.Union11.U5<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Unexpected(value = kotlin.run {
             val __pick7_: String? = salvo.std.core.list.getPlatform_(words, w)
             when {
                 (__pick7_ != null) -> {
@@ -710,7 +708,7 @@ fun scan(spec: Spec, args: List<String>): Found {
         w = (w + 1)
     }
     if ((((!(salvo.std.core.list.isEmpty(spec.commands)) && (command == null)) && !(failedCommand)) && spec.commandRequired)) {
-        salvo.std.core.list.addPlatform_(errors, Union11_.U3<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Missing(what = "<command>")))
+        salvo.std.core.list.addPlatform_(errors, salvo.Union11.U3<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Missing(what = "<command>")))
     }
     return Found(hits = hits, errors = errors, help = help, command = command, rest = rest, path = spec.name)
 }
@@ -859,15 +857,15 @@ fun shortOpt(spec: Spec, c: Char): OptSpec? {
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun wordAt(tokens: List<Union4_<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken>>, i: Int): String? {
-    val t: Union4_<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken>? = salvo.std.core.list.getPlatform_(tokens, i)
+fun wordAt(tokens: List<salvo.Union4<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken>>, i: Int): String? {
+    val t: salvo.Union4<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken>? = salvo.std.core.list.getPlatform_(tokens, i)
     if ((t == null)) {
         return null
     }
-    val t__1_: Union4_<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken> = t!!
-    val w: Union4_<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken> = t__1_
-    if ((w is Union4_.U3<*, *, *, *>)) {
-        val w__2_: salvo.std.args.lex.WordToken = ((w as Union4_.U3<*, *, *, *>).value as salvo.std.args.lex.WordToken)
+    val t__1_: salvo.Union4<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken> = t!!
+    val w: salvo.Union4<salvo.std.args.lex.LongToken, salvo.std.args.lex.ShortToken, salvo.std.args.lex.WordToken, salvo.std.args.lex.EndToken> = t__1_
+    if ((w is salvo.Union4.U3<*, *, *, *>)) {
+        val w__2_: salvo.std.args.lex.WordToken = ((w as salvo.Union4.U3<*, *, *, *>).value as salvo.std.args.lex.WordToken)
         return w__2_.value
     }
     return null
@@ -1120,12 +1118,12 @@ fun section(spec: Spec, group: String?): String {
     return ""
 }
 
-fun<T> parseArgs(args: List<String>, argSpec: () -> Spec, fromFound: (Found) -> Union2_<T, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): Union2_<T, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> {
+fun<T> parseArgs(args: List<String>, argSpec: () -> Spec, fromFound: (Found) -> salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> {
     return salvo.std.args.parseNamed(args, null, argSpec, fromFound)
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> parseNamed(args: List<String>, prefix: String?, argSpec: () -> Spec, fromFound: (Found) -> Union2_<T, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): Union2_<T, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> {
+fun<T> parseNamed(args: List<String>, prefix: String?, argSpec: () -> Spec, fromFound: (Found) -> salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> {
     val base: Spec = argSpec()
     salvo.std.args.checkSpec(base)
     val spec: Spec = (if ((prefix == null)) {
@@ -1140,18 +1138,18 @@ fun<T> parseNamed(args: List<String>, prefix: String?, argSpec: () -> Spec, from
     })
     val found: Found = salvo.std.args.scan(spec, args)
     if (found.help) {
-        val help: Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = Union11_.U11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(HelpRequested(text = salvo.std.args.helpText(spec)))
-        return Union2_.U2<T, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.errs(help))
+        val help: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = salvo.Union11.U11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(HelpRequested(text = salvo.std.args.helpText(spec)))
+        return salvo.Union2.U2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.errs(help))
     }
-    val r: Union2_<T, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> = fromFound(found)
-    if ((r is Union2_.U2<*, *>)) {
-        val r__4_: List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((r as Union2_.U2<*, *>).value as List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
+    val r: salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> = fromFound(found)
+    if ((r is salvo.Union2.U2<*, *>)) {
+        val r__4_: List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((r as salvo.Union2.U2<*, *>).value as List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
         for (e in salvo.platform.std.core.list.each(r__4_)) {
-            val one: Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = e
-            if ((one is Union11_.U11<*, *, *, *, *, *, *, *, *, *, *>)) {
-                val one__5_: HelpRequested = ((one as Union11_.U11<*, *, *, *, *, *, *, *, *, *, *>).value as HelpRequested)
-                val help: Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = Union11_.U11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(one__5_)
-                return Union2_.U2<T, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.errs(help))
+            val one: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = e
+            if ((one is salvo.Union11.U11<*, *, *, *, *, *, *, *, *, *, *>)) {
+                val one__5_: HelpRequested = ((one as salvo.Union11.U11<*, *, *, *, *, *, *, *, *, *, *>).value as HelpRequested)
+                val help: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = salvo.Union11.U11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(one__5_)
+                return salvo.Union2.U2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.errs(help))
             }
         }
     }
@@ -1159,15 +1157,15 @@ fun<T> parseNamed(args: List<String>, prefix: String?, argSpec: () -> Spec, from
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> argsOrExit(console_: salvo.std.core.console.Console, process_: salvo.std.process.Process, args: List<String>, argSpec: () -> Spec, fromFound: (Found) -> Union2_<T, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): T {
-    val parsed: Union2_<T, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> = salvo.std.args.parseArgs(args, argSpec, fromFound)
+fun<T> argsOrExit(console_: salvo.std.core.console.Console, process_: salvo.std.process.Process, args: List<String>, argSpec: () -> Spec, fromFound: (Found) -> salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): T {
+    val parsed: salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> = salvo.std.args.parseArgs(args, argSpec, fromFound)
     return when {
-        (parsed is Union2_.U1<*, *>) -> {
-            val parsed__1_: T = ((parsed as Union2_.U1<*, *>).value as T)
+        (parsed is salvo.Union2.U1<*, *>) -> {
+            val parsed__1_: T = ((parsed as salvo.Union2.U1<*, *>).value as T)
             return parsed__1_
         }
-        (parsed is Union2_.U2<*, *>) -> {
-            val parsed__2_: List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((parsed as Union2_.U2<*, *>).value as List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
+        (parsed is salvo.Union2.U2<*, *>) -> {
+            val parsed__2_: List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((parsed as salvo.Union2.U2<*, *>).value as List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
             salvo.std.args.exitWith(console_, process_, parsed__2_, argSpec, fromFound)
         }
         else -> {
@@ -1177,43 +1175,43 @@ fun<T> argsOrExit(console_: salvo.std.core.console.Console, process_: salvo.std.
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T, V> parseValid(args: List<String>, validate: (T) -> V, argSpec: () -> Spec, fromFound: (Found) -> Union2_<T, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): Union2_<V, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> {
-    val parsed: Union2_<T, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> = salvo.std.args.parseArgs(args, argSpec, fromFound)
+fun<T, V> parseValid(args: List<String>, validate: (T) -> V, argSpec: () -> Spec, fromFound: (Found) -> salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): salvo.Union2<V, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> {
+    val parsed: salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> = salvo.std.args.parseArgs(args, argSpec, fromFound)
     return when {
-        (parsed is Union2_.U2<*, *>) -> {
-            val parsed__1_: List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((parsed as Union2_.U2<*, *>).value as List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
-            return Union2_.U2<V, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(parsed__1_)
+        (parsed is salvo.Union2.U2<*, *>) -> {
+            val parsed__1_: List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((parsed as salvo.Union2.U2<*, *>).value as List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
+            return salvo.Union2.U2<V, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(parsed__1_)
         }
-        (parsed is Union2_.U1<*, *>) -> {
-            val parsed__2_: T = ((parsed as Union2_.U1<*, *>).value as T)
-            val checked: Union2_<V, Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = try {
-                Union2_.U1<V, Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(validate(parsed__2_))
-            } catch (__signal_: ThrowSignal) {
+        (parsed is salvo.Union2.U1<*, *>) -> {
+            val parsed__2_: T = ((parsed as salvo.Union2.U1<*, *>).value as T)
+            val checked: salvo.Union2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = try {
+                salvo.Union2.U1<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(validate(parsed__2_))
+            } catch (__signal_: salvo.ThrowSignal) {
                 when (__signal_.tag) {
-                    "UnknownOption" -> Union2_.U2<V, Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(Union11_.U1<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as UnknownOption))
-                    "MissingValue" -> Union2_.U2<V, Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(Union11_.U2<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as MissingValue))
-                    "Missing" -> Union2_.U2<V, Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(Union11_.U3<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Missing))
-                    "Invalid" -> Union2_.U2<V, Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(Union11_.U4<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Invalid))
-                    "Unexpected" -> Union2_.U2<V, Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(Union11_.U5<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Unexpected))
-                    "Repeated" -> Union2_.U2<V, Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(Union11_.U6<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Repeated))
-                    "Requires" -> Union2_.U2<V, Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(Union11_.U7<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Requires))
-                    "Conflict" -> Union2_.U2<V, Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(Union11_.U8<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Conflict))
-                    "MissingOne" -> Union2_.U2<V, Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(Union11_.U9<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as MissingOne))
-                    "UnknownCommand" -> Union2_.U2<V, Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(Union11_.U10<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as UnknownCommand))
-                    "HelpRequested" -> Union2_.U2<V, Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(Union11_.U11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as HelpRequested))
-                    "UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested" -> Union2_.U2<V, Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(__signal_.payload as Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>)
+                    "UnknownOption" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U1<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as UnknownOption))
+                    "MissingValue" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U2<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as MissingValue))
+                    "Missing" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U3<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Missing))
+                    "Invalid" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U4<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Invalid))
+                    "Unexpected" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U5<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Unexpected))
+                    "Repeated" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U6<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Repeated))
+                    "Requires" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U7<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Requires))
+                    "Conflict" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U8<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as Conflict))
+                    "MissingOne" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U9<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as MissingOne))
+                    "UnknownCommand" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U10<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as UnknownCommand))
+                    "HelpRequested" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(salvo.Union11.U11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(__signal_.payload as HelpRequested))
+                    "UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested" -> salvo.Union2.U2<V, salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>(__signal_.payload as salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>)
                     else -> throw __signal_
                 }
             }
             when {
-                (checked is Union2_.U1<*, *>) -> {
-                    val checked__3_: V = ((checked as Union2_.U1<*, *>).value as V)
-                    return Union2_.U1<V, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.Ok(checked__3_))
+                (checked is salvo.Union2.U1<*, *>) -> {
+                    val checked__3_: V = ((checked as salvo.Union2.U1<*, *>).value as V)
+                    return salvo.Union2.U1<V, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.Ok(checked__3_))
                 }
-                (checked is Union2_.U2<*, *>) -> {
-                    val checked__4_: Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = ((checked as Union2_.U2<*, *>).value as Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>)
-                    val e: Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = checked__4_
-                    return Union2_.U2<V, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.errs(e))
+                (checked is salvo.Union2.U2<*, *>) -> {
+                    val checked__4_: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = ((checked as salvo.Union2.U2<*, *>).value as salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>)
+                    val e: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = checked__4_
+                    return salvo.Union2.U2<V, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>(salvo.std.core.result.errs(e))
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.args:1800:13"))
@@ -1227,15 +1225,15 @@ fun<T, V> parseValid(args: List<String>, validate: (T) -> V, argSpec: () -> Spec
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T, V> validArgsOrExit(console_: salvo.std.core.console.Console, process_: salvo.std.process.Process, args: List<String>, validate: (T) -> V, argSpec: () -> Spec, fromFound: (Found) -> Union2_<T, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): V {
-    val parsed: Union2_<V, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> = salvo.std.args.parseValid(args, validate, argSpec, fromFound)
+fun<T, V> validArgsOrExit(console_: salvo.std.core.console.Console, process_: salvo.std.process.Process, args: List<String>, validate: (T) -> V, argSpec: () -> Spec, fromFound: (Found) -> salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): V {
+    val parsed: salvo.Union2<V, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>> = salvo.std.args.parseValid(args, validate, argSpec, fromFound)
     return when {
-        (parsed is Union2_.U1<*, *>) -> {
-            val parsed__1_: V = ((parsed as Union2_.U1<*, *>).value as V)
+        (parsed is salvo.Union2.U1<*, *>) -> {
+            val parsed__1_: V = ((parsed as salvo.Union2.U1<*, *>).value as V)
             return parsed__1_
         }
-        (parsed is Union2_.U2<*, *>) -> {
-            val parsed__2_: List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((parsed as Union2_.U2<*, *>).value as List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
+        (parsed is salvo.Union2.U2<*, *>) -> {
+            val parsed__2_: List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((parsed as salvo.Union2.U2<*, *>).value as List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
             salvo.std.args.exitWith(console_, process_, parsed__2_, argSpec, fromFound)
         }
         else -> {
@@ -1245,11 +1243,11 @@ fun<T, V> validArgsOrExit(console_: salvo.std.core.console.Console, process_: sa
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<T> exitWith(console_: salvo.std.core.console.Console, process_: salvo.std.process.Process, errors: List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>, argSpec: () -> Spec, fromFound: (Found) -> Union2_<T, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): Nothing {
+fun<T> exitWith(console_: salvo.std.core.console.Console, process_: salvo.std.process.Process, errors: List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>, argSpec: () -> Spec, fromFound: (Found) -> salvo.Union2<T, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): Nothing {
     for (e in salvo.platform.std.core.list.each(errors)) {
-        val one: Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = e
-        if ((one is Union11_.U11<*, *, *, *, *, *, *, *, *, *, *>)) {
-            val one__1_: HelpRequested = ((one as Union11_.U11<*, *, *, *, *, *, *, *, *, *, *>).value as HelpRequested)
+        val one: salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested> = e
+        if ((one is salvo.Union11.U11<*, *, *, *, *, *, *, *, *, *, *>)) {
+            val one__1_: HelpRequested = ((one as salvo.Union11.U11<*, *, *, *, *, *, *, *, *, *, *>).value as HelpRequested)
             console_.print(one__1_.text)
             process_.exit(0)
         }
@@ -1386,17 +1384,17 @@ fun<E> readAll(found: Found, field: String, fromStr: (String) -> E?): List<E> {
     return out
 }
 
-fun<B> checkValue(errors: salvo.platform.std.core.list.MutList<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>, found: Found, field: String, shown: String, what: String, test: (B) -> String?, fromStr: (String) -> B?) {
+fun<B> checkValue(errors: salvo.platform.std.core.list.MutList<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>, found: Found, field: String, shown: String, what: String, test: (B) -> String?, fromStr: (String) -> B?) {
     for (s in salvo.platform.std.core.list.each(salvo.std.args.valuesOf(found, field))) {
         val v: B? = fromStr(s)
         if ((v == null)) {
-            salvo.std.core.list.addPlatform_(errors, Union11_.U4<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Invalid(what = shown, value = s, reason = "expected ${what}")))
+            salvo.std.core.list.addPlatform_(errors, salvo.Union11.U4<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Invalid(what = shown, value = s, reason = "expected ${what}")))
         } else {
             val v__1_: B = v!!
             val why: String? = test(v__1_)
             if (!((why == null))) {
                 val why__2_: String = why!!
-                salvo.std.core.list.addPlatform_(errors, Union11_.U4<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Invalid(what = shown, value = s, reason = why__2_)))
+                salvo.std.core.list.addPlatform_(errors, salvo.Union11.U4<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>(Invalid(what = shown, value = s, reason = why__2_)))
             }
         }
     }
@@ -1414,9 +1412,9 @@ fun literalText(name: String): String {
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<C> groupErrors(errors: salvo.platform.std.core.list.MutList<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>, r: Union2_<C, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>, skip: Int) {
-    if ((r is Union2_.U2<*, *>)) {
-        val r__1_: List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((r as Union2_.U2<*, *>).value as List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
+fun<C> groupErrors(errors: salvo.platform.std.core.list.MutList<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>, r: salvo.Union2<C, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>, skip: Int) {
+    if ((r is salvo.Union2.U2<*, *>)) {
+        val r__1_: List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((r as salvo.Union2.U2<*, *>).value as List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
         var i: Int = 0
         for (e in salvo.platform.std.core.list.each(r__1_)) {
             if ((i >= skip)) {
@@ -1428,14 +1426,14 @@ fun<C> groupErrors(errors: salvo.platform.std.core.list.MutList<Union11_<Unknown
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<C> built(r: Union2_<C, List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): C {
+fun<C> built(r: salvo.Union2<C, List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>>): C {
     return when {
-        (r is Union2_.U1<*, *>) -> {
-            val r__1_: C = ((r as Union2_.U1<*, *>).value as C)
+        (r is salvo.Union2.U1<*, *>) -> {
+            val r__1_: C = ((r as salvo.Union2.U1<*, *>).value as C)
             return r__1_
         }
-        (r is Union2_.U2<*, *>) -> {
-            val r__2_: List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((r as Union2_.U2<*, *>).value as List<Union11_<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
+        (r is salvo.Union2.U2<*, *>) -> {
+            val r__2_: List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>> = ((r as salvo.Union2.U2<*, *>).value as List<salvo.Union11<UnknownOption, MissingValue, Missing, Invalid, Unexpected, Repeated, Requires, Conflict, MissingOne, UnknownCommand, HelpRequested>>)
             throw AssertionError(("salvo: " + ("a group failed after its checks passed") + " at std.args:2094:13"))
         }
         else -> {

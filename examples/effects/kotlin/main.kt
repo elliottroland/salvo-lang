@@ -1,7 +1,5 @@
 package salvo.main
 
-import salvo.*
-
 interface Clock {
     fun now(): Int
 }

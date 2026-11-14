@@ -69,32 +69,32 @@ impl crate::wire::__Wire_ for EndToken {
     }
 }
 
-pub fn lex(args: &Vec<String>) -> Vec<crate::unions::Union4_<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>> {
-    let mut out: Vec<crate::unions::Union4_<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>> = vec![];
+pub fn lex(args: &Vec<String>) -> Vec<crate::unions::Union4<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>> {
+    let mut out: Vec<crate::unions::Union4<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>> = vec![];
     let mut ended: bool = false;
     for mut arg in args.iter() {
         let mut a: String = (arg).clone();
         if ended {
-            crate::std_core_list::add_platform_::<crate::unions::Union4_<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>>(&mut out, crate::unions::Union4_::U3(crate::std_args_lex::WordToken { value: a }));
+            crate::std_core_list::add_platform_::<crate::unions::Union4<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>>(&mut out, crate::unions::Union4::U3(crate::std_args_lex::WordToken { value: a }));
         } else if (&a[..] == &String::from("--")[..]) {
             ended = true;
-            crate::std_core_list::add_platform_::<crate::unions::Union4_<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>>(&mut out, crate::unions::Union4_::U4(crate::std_args_lex::EndToken {}));
+            crate::std_core_list::add_platform_::<crate::unions::Union4<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>>(&mut out, crate::unions::Union4::U4(crate::std_args_lex::EndToken {}));
         } else if crate::std_core_string::starts_with_platform_(&a, &String::from("--")) {
             let mut body: String = crate::std_core_string::trim_prefix_platform_(&a, &String::from("--"));
             let mut parts: Option<(String, String)> = crate::std_core_string::split_once(&body, &String::from("="));
             if parts.is_none() {
-                crate::std_core_list::add_platform_::<crate::unions::Union4_<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>>(&mut out, crate::unions::Union4_::U1(crate::std_args_lex::LongToken { name: body, value: None }));
+                crate::std_core_list::add_platform_::<crate::unions::Union4<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>>(&mut out, crate::unions::Union4::U1(crate::std_args_lex::LongToken { name: body, value: None }));
             } else {
                 let mut parts__1_ = parts.unwrap();
                 let mut __destructured__2_: (String, String) = parts__1_;
                 let mut name: String = __destructured__2_.0;
                 let mut value: String = __destructured__2_.1;
-                crate::std_core_list::add_platform_::<crate::unions::Union4_<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>>(&mut out, crate::unions::Union4_::U1(crate::std_args_lex::LongToken { name: name, value: Some(value) }));
+                crate::std_core_list::add_platform_::<crate::unions::Union4<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>>(&mut out, crate::unions::Union4::U1(crate::std_args_lex::LongToken { name: name, value: Some(value) }));
             };
         } else if ((crate::std_core_string::starts_with_platform_(&a, &String::from("-")) && !((&a[..] == &String::from("-")[..]))) && !(crate::std_args_lex::is_number(&a))) {
-            crate::std_core_list::add_platform_::<crate::unions::Union4_<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>>(&mut out, crate::unions::Union4_::U2(crate::std_args_lex::ShortToken { letters: crate::std_core_string::trim_prefix_platform_(&a, &String::from("-")) }));
+            crate::std_core_list::add_platform_::<crate::unions::Union4<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>>(&mut out, crate::unions::Union4::U2(crate::std_args_lex::ShortToken { letters: crate::std_core_string::trim_prefix_platform_(&a, &String::from("-")) }));
         } else {
-            crate::std_core_list::add_platform_::<crate::unions::Union4_<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>>(&mut out, crate::unions::Union4_::U3(crate::std_args_lex::WordToken { value: a }));
+            crate::std_core_list::add_platform_::<crate::unions::Union4<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>>(&mut out, crate::unions::Union4::U3(crate::std_args_lex::WordToken { value: a }));
         };
     }
     return out;

@@ -168,8 +168,12 @@ Conventions:
   view's `'h0_`, where a parameter's `'x` could otherwise meet one), the
   `try` block labels (`'try1_`), and items (`__Stateless_E_`,
   `__Stateful_E_`, `__Msg_E_`, `__Actor_H_`, `__Path_A__B_`, a qualifier's
-  `Small_holds_` and `Small_qualifies_`, the union enums `Union2_`, the
-  runtime's `__Wire_` trait with `__enc_`/`__dec_`). A raw identifier
+  `Small_holds_` and `Small_qualifies_`, the runtime's `__Wire_` trait with
+  `__enc_`/`__dec_`). The union enums are the exception: `Union2`, `Union3`,
+  … keep their names without the `_` (user decision 2026-11-14), since host
+  code writes them, and generated code names them by path,
+  `crate::unions::Union2` [rs-imports], so a program's own `Union2` (a
+  `crate::Union2` or `crate::<module>::Union2`) is a different item. A raw identifier
   (`r#match`) cannot meet a source name either. A keyword that cannot be raw
   (`self`, `Self`, `super`, `crate`) is renamed `__self_`: a name the
   compiler makes, and not `super_`, which an effect `Super`'s parameter is.
@@ -691,7 +695,7 @@ The `proj` rules of LANGUAGE_SPEC.md ([proj-type] [proj-readonly-return]
 are the one place Salvo's source states a borrow, and this backend has
 **one rendering rule**: `proj X` *is* `&X` (2026-09-12, following
 [proj-type]) — at whatever depth the projection sits: a union arm
-(`Union2_<&String, Finished>`), a type argument (`Vec<&String>`), a struct
+(`Union2<&String, Finished>`), a type argument (`Vec<&String>`), a struct
 field, a parameter, a return. Under a named lifetime context it is
 `&'s X` / `&'a X`. Everything below is the machinery that names the
 lifetimes and adapts call sites; nothing here clones. Two exceptions to
@@ -727,7 +731,7 @@ the blanket rule:
     is `proj Str`, [proj-type]). A shared reference is `Copy`, so the call
     copies the outer one out, as it copies a Copy element:
     `get_platform(&vs, 0i32).copied()`, `(*first::<&String>(&vs))`, and a
-    `next` arm by arm (`Union2_::U1(__v_) => Union2_::U1(*__v_)`). The call's
+    `next` arm by arm (`Union2::U1(__v_) => Union2::U1(*__v_)`). The call's
     instantiation is its type arguments, or, where the IR states none (a
     `for` loop's `next`, a forwarding closure's call, a `?Next` adapter),
     what its arguments' types bind the variables to, as rustc infers them
@@ -744,7 +748,7 @@ the blanket rule:
   generic slot (`Idx`'s `c: C`) from binding to the `&mut` itself
   ([col-idx]).
 * [proj-readonly-return] A wholesale projection returns `&T`, `Option<&T>` or
-  `Union2_<&T, Finished>`. One reference parameter: lifetime elision. More:
+  `Union2<&T, Finished>`. One reference parameter: lifetime elision. More:
   `'a` is named on **every** source parameter and the return
   (`pub fn longest<'a>(a: &'a String, b: &'a String) -> &'a String`), and
   only there — a lent parameter the result does not borrow keeps an elided
@@ -823,7 +827,7 @@ the blanket rule:
   (`v.items: proj(other)`) tie a lifetime on the target struct and the
   source parameters, and the assignment renders as a borrow.
 * [rs-proj-arm] A union with a `proj` arm is an ordinary instantiation of
-  the shared enum with a reference arm (`Union2_<&'s T, Finished>`). At a
+  the shared enum with a reference arm (`Union2<&'s T, Finished>`). At a
   call filling `?Next<It, T>` from a borrowing `next`, the element generic
   is **retagged** to `&T` in the turbofish
   (`crate::std_core_seq::filter::<crate::std_core_list::ListIter<'_, crate::Fighter>, &crate::Fighter>(…)`)
@@ -834,7 +838,7 @@ the blanket rule:
   retagged position out where the callee owns it, and `copy` at a retagged
   position is the identity. A concrete Copy element (`?Next<It, Int>`) is
   copied out by a match adapter instead:
-  `&mut |__a0_: &mut crate::std_core_list::ListIter<'_, i32>| (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2_::U1(__v_) => crate::unions::Union2_::U1(*__v_), crate::unions::Union2_::U2(__v_) => crate::unions::Union2_::U2(__v_) })`.
+  `&mut |__a0_: &mut crate::std_core_list::ListIter<'_, i32>| (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(__v_) })`.
   A value of a `proj`-arm union flowing into a position written as the
   owned union is adapted arm by arm the same way for Copy payloads, and is
   a codegen error otherwise (a hidden clone this backend refuses).
@@ -1048,7 +1052,7 @@ the blanket rule:
 * [rs-opt-borrow] **A kept union is a union of borrows** (user decisions
   2026-10-10, with [proj-opt-slot]): a kept parameter of a union type
   renders each non-`Copy` value arm borrowed and takes the union by value —
-  `Option<&String>`, `Union2_<&A, &B>`, `Union2_<i32, &String>` (a `Copy`
+  `Option<&String>`, `Union2<&A, &B>`, `Union2<i32, &String>` (a `Copy`
   arm stays by value) — and a mutated one (`Mut T?`, `Mut A | Mut B`)
   borrows each arm mutably: `Option<&mut Entity>`, `Union2<&mut Vec<i32>,
   &String>`. Nothing needs the `&mut Option<T>`: a parameter is never
@@ -1109,7 +1113,7 @@ the blanket rule:
   *collapses into* (wrap the payload into the inner union first), and no match
   (`unreachable!`). The checker never emits a nested union (`[type-union]`
   flattens), so the nested shape appears only at a generic call boundary,
-  where the callee is monomorphised over `Union2_<T, …>` with `T` one arm.
+  where the callee is monomorphised over `Union2<T, …>` with `T` one arm.
   * **A `None` re-wrapped is the target's `None`** (2026-11-13): a
     `Rewrap` of `MakeNone` into a union with a `None` arm is written
     `None`, not the reshape's `match None { Some(__v_) => … }`, where
@@ -1217,7 +1221,7 @@ the blanket rule:
   * Wrap at boundaries: `crate::unions::UnionN::Ui(code)` — the other type
     parameters come from the annotated `let`, the parameter or the return
     type — wrapped in `Some(...)` when the target union has a `None` arm
-    (`return Some(crate::unions::Union3_::U2(String::from("one")));`).
+    (`return Some(crate::unions::Union3::U2(String::from("one")));`).
   * **A narrowed read binds a local** at the top of the branch, named for the
     subject with a counter, reading the arm out of the storage by a `match`
     — a reference into it, or the value for a Copy payload:
@@ -1232,9 +1236,9 @@ the blanket rule:
     };
     ```
 
-    A nullable repr's pattern carries the `Some` (`Some(crate::unions::Union3_::U1(__v_))`).
+    A nullable repr's pattern carries the `Some` (`Some(crate::unions::Union3::U1(__v_))`).
     A narrowed **field** binds `__narrowed__N_`
-    (`let mut __narrowed__4_ = match &h.result { crate::unions::Union2_::U1(__v_) => *__v_, _ => unreachable!() };`)
+    (`let mut __narrowed__4_ = match &h.result { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };`)
     [flow-place]. Unlike Kotlin, Rust also unwraps a `T?` narrowed to its
     value arm: `let mut n_1 = n.unwrap();` for a Copy scalar,
     `let mut s = o.as_ref().unwrap();` otherwise — there is no smart cast to
@@ -1243,8 +1247,8 @@ the blanket rule:
 * [rs-narrow-mut] A **mutable** use of a narrowed place binds the local
   through the mutable form instead, so it is a `&mut` *into the storage*:
   `let mut p_3 = p.as_mut().unwrap();` for a nullable repr,
-  `let mut q_4 = match &mut q { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };`
-  for a wrapper arm, `match &mut e { Some(crate::unions::Union2_::U1(__v_)) => __v_, … }`
+  `let mut q_4 = match &mut q { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };`
+  for a wrapper arm, `match &mut e { Some(crate::unions::Union2::U1(__v_)) => __v_, … }`
   for the two composed, `__p_.inner.as_mut().unwrap()` for a field. Every
   site that mutates through the narrowing reads that binding: a `&mut`
   argument (`crate::std_core_list::add_platform::<i32>(&mut *a_5, 9i32)`), the
@@ -1269,7 +1273,7 @@ the blanket rule:
     arm** (`pub fn eat(mut o: …)`), or the peel cannot borrow it.
   * **The one refused shape** [backend-never-wrong]: a union-typed parameter
     the frame received **borrowed** (`fn f(o: Ok Mut List<Int> | Err Str)`
-    is `&Union2_<…>`) whose arm is mutated. There is no `&mut` to give and
+    is `&Union2<…>`) whose arm is mutated. There is no `&mut` to give and
     nothing can ask for one — a written `=> o: Mut` is refused, since the
     `Mut` is the arm's claim and not the parameter's — so it is **reported**
     ("read-only here … union arm"), naming the remedy (take the payload as
@@ -1290,7 +1294,7 @@ the blanket rule:
     `subj.is_some()` when nullable, `true` otherwise; `is None` →
     `subj.is_none()`; nullable wrappers test `Some(UnionN::Ui(_))` patterns.
   * Re-wraps between reprs ([var-let-infer]): a `match` mapping arms by type
-    equality — `(match x.clone() { crate::unions::Union2_::U1(__v_) => crate::unions::Union3_::U1(__v_), …, #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") })`
+    equality — `(match x.clone() { crate::unions::Union2::U1(__v_) => crate::unions::Union3::U1(__v_), …, #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") })`
     — with `None => None` when both sides are nullable.
 * [when-union-subject] `when` over a subject lowers to the `if`/`else if`
   chain of its arms' tests, each branch opening with its narrowing binding as
@@ -1365,16 +1369,16 @@ the blanket rule:
   [var-drop-assign] renders the value). Where it *peels a wrapper arm* after
   an arm test (`if nested is Ok { nested := -Ok … }`), the branch opens with
   the test's ordinary narrowing binding of the subject
-  (`let mut nested_7 = match &nested { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };`),
+  (`let mut nested_7 = match &nested { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };`),
   a reference into the storage, so reads of the subject and any nested
-  `when` see the inner value (`if matches!(nested_7, crate::unions::Union2_::U1(_)) { … }`).
+  `when` see the inner value (`if matches!(nested_7, crate::unions::Union2::U1(_)) { … }`).
   * **When the peeled payload is mutated** the binding is the mutable form
-    (`let mut c_9 = match &mut c { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };`),
+    (`let mut c_9 = match &mut c { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };`),
     so a mutation inside the branch reaches the storage and survives the
     branch, as Kotlin's cast of the storage does. [rs-narrow-mut] carries
     the whole set of mutable sites and the one shape still refused.
   * A re-typed *projection* (`h.result := -Ok` after `if h.result is Ok`)
-    tests the field in place (`if matches!(h.result, crate::unions::Union2_::U1(_))`)
+    tests the field in place (`if matches!(h.result, crate::unions::Union2::U1(_))`)
     and binds `__narrowed__N_` (or the re-typing's `__retyped__N_`) where the
     branch reads it [flow-place].
   * Without the narrowing the emitted code would compile and be **wrong**: a
@@ -1448,11 +1452,11 @@ the blanket rule:
   trap; a labelled block captures nothing.
   * Every may-throw call in the body takes the `match` form above with the
     break arm leaving the label with the outcome's thrown arm
-    (`break 'try_1 crate::unions::Union2_::U2(__m_)`, wrapped further when the
+    (`break 'try_1 crate::unions::Union2::U2(__m_)`, wrapped further when the
     thrown arm is itself a union:
-    `break 'try_3 crate::unions::Union2_::U2(crate::unions::Union2_::U1(__m_))`).
+    `break 'try_3 crate::unions::Union2::U2(crate::unions::Union2::U1(__m_))`).
     The body's tail is wrapped into the `Ok` arm (arm 0,
-    `crate::unions::Union2_::U1(…)`); a body that always leaves still needs a
+    `crate::unions::Union2::U1(…)`); a body that always leaves still needs a
     value for the block, which the checker made `Ok None` [throw-try].
   * Nesting needs no token: the label decides where a `break` lands
     (`'try_3` around `'try_4`), so an inner delimiter cannot swallow an

@@ -49,8 +49,8 @@ fn walk(x: Int | Str) [Console] -> None {
         return
     }
     //~ emits: do {
-    //~|         val v__4_: Int = ((v as Union2_.U1<*, *>).value as Int)
-    //~ emits: } while ((v is Union2_.U1<*, *>))
+    //~|         val v__4_: Int = ((v as salvo.Union2.U1<*, *>).value as Int)
+    //~ emits: } while ((v is salvo.Union2.U1<*, *>))
     do {
         println(v)
         v = step(v + 1)
@@ -69,7 +69,7 @@ fn shadowing(x: Int | Str, n: Int) [Console] -> None {
     }
     let v_3 = n
     //~ emits: do {
-    //~|         val v__3_: Int = ((v as Union2_.U1<*, *>).value as Int)
+    //~|         val v__3_: Int = ((v as salvo.Union2.U1<*, *>).value as Int)
     //~ !emits: __first
     do {
         println(v + 1)

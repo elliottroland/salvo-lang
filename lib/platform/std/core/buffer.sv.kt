@@ -4,8 +4,6 @@
 // salvo-abi 1 9e94894ad5dc164b
 package salvo.std.core.buffer
 
-import salvo.*
-
 fun newIntPlatform_(size: Int, fill: Int): salvo.platform.std.core.buffer.MutIntBuffer = salvo.platform.std.core.buffer.newInt(size, fill)
 
 fun intSizePlatform_(buf: salvo.platform.std.core.buffer.IntBuffer): Int = salvo.platform.std.core.buffer.intSize(buf)

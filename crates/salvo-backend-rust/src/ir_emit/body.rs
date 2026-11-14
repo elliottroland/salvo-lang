@@ -1313,7 +1313,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let v = self.value_into(value, &at, indent);
                 let wrapped = if arms.len() >= 2 {
                     self.s.union_sizes.insert(arms.len());
-                    format!("crate::unions::Union{}_::U{}({v})", arms.len(), arm + 1)
+                    format!("crate::unions::Union{}::U{}({v})", arms.len(), arm + 1)
                 } else {
                     v
                 };
@@ -1468,7 +1468,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 self.f.kinds = saved;
                 self.f.tries.pop();
-                out.push_str(&format!("{}crate::unions::Union{n}_::U1({v})\n", Self::pad(indent + 1)));
+                out.push_str(&format!("{}crate::unions::Union{n}::U1({v})\n", Self::pad(indent + 1)));
                 format!("({label}: {{\n{out}{}}})", Self::pad(indent))
             }
             ExprKind::Unsupported(what) => {
@@ -1678,7 +1678,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let pat = |s: &mut Self, arms: &[Ty], i: usize, opt: bool, inner: &str| -> String {
             let p = if arms.len() >= 2 {
                 s.s.union_sizes.insert(arms.len());
-                format!("crate::unions::Union{}_::U{}({inner})", arms.len(), i + 1)
+                format!("crate::unions::Union{}::U{}({inner})", arms.len(), i + 1)
             } else {
                 inner.to_string()
             };
@@ -2013,7 +2013,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let pat = |s: &mut Self, i: usize, inner: &str| -> String {
             let p = if n >= 2 {
                 s.s.union_sizes.insert(n);
-                format!("crate::unions::Union{n}_::U{}({inner})", i + 1)
+                format!("crate::unions::Union{n}::U{}({inner})", i + 1)
             } else {
                 inner.to_string()
             };
@@ -2146,7 +2146,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     return format!("{pad}let mut {n} = {src}{take}.unwrap();\n");
                 }
                 self.s.union_sizes.insert(sarms.len());
-                let mut p = format!("crate::unions::Union{}_::U{}(__v_)", sarms.len(), i + 1);
+                let mut p = format!("crate::unions::Union{}::U{}(__v_)", sarms.len(), i + 1);
                 if sopt {
                     p = format!("Some({p})");
                 }
@@ -2207,10 +2207,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.s.union_sizes.insert(to_arms.len());
                     let mut ms: Vec<String> = Vec::new();
                     for (k, a) in from_arms.iter().enumerate() {
-                        let inner = format!("crate::unions::Union{nn}_::U{}(__v_)", k + 1);
+                        let inner = format!("crate::unions::Union{nn}::U{}(__v_)", k + 1);
                         let lhs = if opt { format!("Some({inner})") } else { inner };
                         match to_arms.iter().position(|b| alike(b, a)) {
-                            Some(j) => ms.push(format!("{lhs} => crate::unions::Union{}_::U{}(__v_.clone())", to_arms.len(), j + 1)),
+                            Some(j) => ms.push(format!("{lhs} => crate::unions::Union{}::U{}(__v_.clone())", to_arms.len(), j + 1)),
                             None => ms.push(format!("{lhs} => unreachable!(\"salvo: unreachable union arm\")")),
                         }
                     }
@@ -2237,7 +2237,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return format!("{pad}let mut {n} = {r};\n");
         }
         let pat = |i: usize, inner: &str| -> String {
-            let p = format!("crate::unions::Union{nn}_::U{}({inner})", i + 1);
+            let p = format!("crate::unions::Union{nn}::U{}({inner})", i + 1);
             if opt { format!("Some({p})") } else { p }
         };
         if nn >= 2 {
@@ -2740,7 +2740,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if let Some(Some(j)) = salvo_core::types::read_arm_map(&value.ty, &Ty::Union(sa.clone())).map(|m| m.iter().position(|(f, _)| f.is_some())) {
                     let v = self.lend_one(value, mutable, indent);
                     self.s.union_sizes.insert(sa.len());
-                    let c = format!("crate::unions::Union{}_::U{}({v})", sa.len(), j + 1);
+                    let c = format!("crate::unions::Union{}::U{}({v})", sa.len(), j + 1);
                     return if slot.has_none_arm() { format!("Some({c})") } else { c };
                 }
             }
@@ -2832,7 +2832,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let wrap = |arms: &[Ty], k: usize, opt: bool, inner: &str, s: &mut Self| {
                 let p = if arms.len() >= 2 {
                     s.s.union_sizes.insert(arms.len());
-                    format!("crate::unions::Union{}_::U{}({inner})", arms.len(), k + 1)
+                    format!("crate::unions::Union{}::U{}({inner})", arms.len(), k + 1)
                 } else {
                     inner.to_string()
                 };
@@ -2892,7 +2892,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let pat = |s: &mut Self, arms: &[Ty], i: usize, opt: bool, inner: &str| -> String {
             let p = if arms.len() >= 2 {
                 s.s.union_sizes.insert(arms.len());
-                format!("crate::unions::Union{}_::U{}({inner})", arms.len(), i + 1)
+                format!("crate::unions::Union{}::U{}({inner})", arms.len(), i + 1)
             } else {
                 inner.to_string()
             };
@@ -3450,9 +3450,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let n = da.len();
         let mut arms = Vec::new();
         for (i, (d, a)) in da.iter().zip(&ia).enumerate() {
-            let p = format!("crate::unions::Union{n}_::U{}(__v_)", i + 1);
+            let p = format!("crate::unions::Union{n}::U{}(__v_)", i + 1);
             let v = if flat(d, a) { "*__v_" } else if is_proj(d) && !is_proj(a) { if is_copy_ty(a) { "*__v_" } else { "__v_.clone()" } } else { "__v_" };
-            let r = format!("crate::unions::Union{n}_::U{}({v})", i + 1);
+            let r = format!("crate::unions::Union{n}::U{}({v})", i + 1);
             if opt {
                 arms.push(format!("Some({p}) => Some({r})"));
             } else {
@@ -3472,7 +3472,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let arms: Vec<Ty> = outcome.strip_quals().value_arms().into_iter().cloned().collect();
             let msg = arms.get(1).cloned().unwrap_or(Ty::Unknown);
             let conv = self.into_union(m, mt, &msg);
-            return format!("break {label} crate::unions::Union{}_::U2({conv})", arms.len().max(2));
+            return format!("break {label} crate::unions::Union{}::U2({conv})", arms.len().max(2));
         }
         match self.f.throws.clone() {
             Some(t) => {
@@ -3499,7 +3499,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         match ta.iter().position(|a| alike(a, from)) {
             Some(i) => {
                 self.s.union_sizes.insert(ta.len());
-                format!("crate::unions::Union{}_::U{}({code})", ta.len(), i + 1)
+                format!("crate::unions::Union{}::U{}({code})", ta.len(), i + 1)
             }
             None => code.to_string(),
         }
@@ -3800,9 +3800,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.s.union_sizes.insert(arms.len());
                 let mut out = Vec::new();
                 for (i, a) in arms.iter().enumerate() {
-                    let p = format!("crate::unions::Union{}_::U{}(__v_)", arms.len(), i + 1);
+                    let p = format!("crate::unions::Union{}::U{}(__v_)", arms.len(), i + 1);
                     let val = if is_proj(a) { "(**__v_).clone()" } else { "(*__v_).clone()" };
-                    let r = format!("crate::unions::Union{}_::U{}({val})", arms.len(), i + 1);
+                    let r = format!("crate::unions::Union{}::U{}({val})", arms.len(), i + 1);
                     out.push(if opt { format!("Some({p}) => Some({r})") } else { format!("{p} => {r}") });
                 }
                 if opt {

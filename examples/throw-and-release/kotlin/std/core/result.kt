@@ -1,7 +1,5 @@
 package salvo.std.core.result
 
-import salvo.*
-
 fun<T> ok(value: T): T {
     return value
 }
@@ -28,34 +26,34 @@ fun<T> Errs(value: T): T {
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<A, B, E> both(a: Union2_<A, List<E>>, b: Union2_<B, List<E>>, copy: (E) -> E): Union2_<kotlin.Pair<A, B>, List<E>> {
+fun<A, B, E> both(a: salvo.Union2<A, List<E>>, b: salvo.Union2<B, List<E>>, copy: (E) -> E): salvo.Union2<kotlin.Pair<A, B>, List<E>> {
     return when {
-        (a is Union2_.U1<*, *>) -> {
-            val a__1_: A = ((a as Union2_.U1<*, *>).value as A)
+        (a is salvo.Union2.U1<*, *>) -> {
+            val a__1_: A = ((a as salvo.Union2.U1<*, *>).value as A)
             when {
-                (b is Union2_.U1<*, *>) -> {
-                    val b__2_: B = ((b as Union2_.U1<*, *>).value as B)
-                    return Union2_.U1<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Ok(kotlin.Pair(a__1_, b__2_)))
+                (b is salvo.Union2.U1<*, *>) -> {
+                    val b__2_: B = ((b as salvo.Union2.U1<*, *>).value as B)
+                    return salvo.Union2.U1<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Ok(kotlin.Pair(a__1_, b__2_)))
                 }
-                (b is Union2_.U2<*, *>) -> {
-                    val b__3_: List<E> = ((b as Union2_.U2<*, *>).value as List<E>)
-                    return Union2_.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Errs(b__3_))
+                (b is salvo.Union2.U2<*, *>) -> {
+                    val b__3_: List<E> = ((b as salvo.Union2.U2<*, *>).value as List<E>)
+                    return salvo.Union2.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Errs(b__3_))
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:197:13"))
                 }
             }
         }
-        (a is Union2_.U2<*, *>) -> {
-            val a__4_: List<E> = ((a as Union2_.U2<*, *>).value as List<E>)
+        (a is salvo.Union2.U2<*, *>) -> {
+            val a__4_: List<E> = ((a as salvo.Union2.U2<*, *>).value as List<E>)
             when {
-                (b is Union2_.U1<*, *>) -> {
-                    val b__5_: B = ((b as Union2_.U1<*, *>).value as B)
-                    return Union2_.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Errs(a__4_))
+                (b is salvo.Union2.U1<*, *>) -> {
+                    val b__5_: B = ((b as salvo.Union2.U1<*, *>).value as B)
+                    return salvo.Union2.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Errs(a__4_))
                 }
-                (b is Union2_.U2<*, *>) -> {
-                    val b__6_: List<E> = ((b as Union2_.U2<*, *>).value as List<E>)
-                    return Union2_.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Errs(salvo.std.core.result.joined(a__4_, b__6_, copy)))
+                (b is salvo.Union2.U2<*, *>) -> {
+                    val b__6_: List<E> = ((b as salvo.Union2.U2<*, *>).value as List<E>)
+                    return salvo.Union2.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Errs(salvo.std.core.result.joined(a__4_, b__6_, copy)))
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:207:13"))
@@ -69,34 +67,34 @@ fun<A, B, E> both(a: Union2_<A, List<E>>, b: Union2_<B, List<E>>, copy: (E) -> E
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun<A, B, C, E, Fx> map2(fx_: Fx, a: Union2_<A, List<E>>, b: Union2_<B, List<E>>, f: (Fx, A, B) -> C, copy: (E) -> E): Union2_<C, List<E>> {
+fun<A, B, C, E, Fx> map2(fx_: Fx, a: salvo.Union2<A, List<E>>, b: salvo.Union2<B, List<E>>, f: (Fx, A, B) -> C, copy: (E) -> E): salvo.Union2<C, List<E>> {
     return when {
-        (a is Union2_.U1<*, *>) -> {
-            val a__1_: A = ((a as Union2_.U1<*, *>).value as A)
+        (a is salvo.Union2.U1<*, *>) -> {
+            val a__1_: A = ((a as salvo.Union2.U1<*, *>).value as A)
             when {
-                (b is Union2_.U1<*, *>) -> {
-                    val b__2_: B = ((b as Union2_.U1<*, *>).value as B)
-                    return Union2_.U1<C, List<E>>(salvo.std.core.result.Ok(f(fx_, a__1_, b__2_)))
+                (b is salvo.Union2.U1<*, *>) -> {
+                    val b__2_: B = ((b as salvo.Union2.U1<*, *>).value as B)
+                    return salvo.Union2.U1<C, List<E>>(salvo.std.core.result.Ok(f(fx_, a__1_, b__2_)))
                 }
-                (b is Union2_.U2<*, *>) -> {
-                    val b__3_: List<E> = ((b as Union2_.U2<*, *>).value as List<E>)
-                    return Union2_.U2<C, List<E>>(salvo.std.core.result.Errs(b__3_))
+                (b is salvo.Union2.U2<*, *>) -> {
+                    val b__3_: List<E> = ((b as salvo.Union2.U2<*, *>).value as List<E>)
+                    return salvo.Union2.U2<C, List<E>>(salvo.std.core.result.Errs(b__3_))
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:238:13"))
                 }
             }
         }
-        (a is Union2_.U2<*, *>) -> {
-            val a__4_: List<E> = ((a as Union2_.U2<*, *>).value as List<E>)
+        (a is salvo.Union2.U2<*, *>) -> {
+            val a__4_: List<E> = ((a as salvo.Union2.U2<*, *>).value as List<E>)
             when {
-                (b is Union2_.U1<*, *>) -> {
-                    val b__5_: B = ((b as Union2_.U1<*, *>).value as B)
-                    return Union2_.U2<C, List<E>>(salvo.std.core.result.Errs(a__4_))
+                (b is salvo.Union2.U1<*, *>) -> {
+                    val b__5_: B = ((b as salvo.Union2.U1<*, *>).value as B)
+                    return salvo.Union2.U2<C, List<E>>(salvo.std.core.result.Errs(a__4_))
                 }
-                (b is Union2_.U2<*, *>) -> {
-                    val b__6_: List<E> = ((b as Union2_.U2<*, *>).value as List<E>)
-                    return Union2_.U2<C, List<E>>(salvo.std.core.result.Errs(salvo.std.core.result.joined(a__4_, b__6_, copy)))
+                (b is salvo.Union2.U2<*, *>) -> {
+                    val b__6_: List<E> = ((b as salvo.Union2.U2<*, *>).value as List<E>)
+                    return salvo.Union2.U2<C, List<E>>(salvo.std.core.result.Errs(salvo.std.core.result.joined(a__4_, b__6_, copy)))
                 }
                 else -> {
                     throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:248:13"))

@@ -212,7 +212,7 @@ fn main() [use] -> None {
     let vs = filter(iter(ws), (s) -> size(s) > 1)
     // The repro (ROADMAP 0z).
     // A `for` loop's `next`, whose instantiation the arguments state.
-    //~ emits: = (match crate::std_core_list::next__ListIter_(&mut __pass__3_) { crate::unions::Union2_::U1(__v_) => crate::unions::Union2_::U1(*__v_), crate::unions::Union2_::U2(__v_) => crate::unions::Union2_::U2(__v_) });
+    //~ emits: = (match crate::std_core_list::next__ListIter_(&mut __pass__3_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(__v_) });
     for v in vs {
         println("list for ${v}")
     }
@@ -232,8 +232,8 @@ fn main() [use] -> None {
         println("first ${first(vs)}")
     }
     // A `?Next` adapter, taking the call's pack first [effect-var].
-    //~ emits: &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2_<&String, crate::std_core_iterator::Finished> {
-    //~|         (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2_::U1(__v_) => crate::unions::Union2_::U1(*__v_),
+    //~ emits: &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<&String, crate::std_core_iterator::Finished> {
+    //~|         (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_),
     let ms = map(iter(vs), (s) -> size(s))
     println("map ${size(ms)} ${get(ms, 1) ?: 0}")
     let fs = filter(iter(vs), (s) -> size(s) > 2)

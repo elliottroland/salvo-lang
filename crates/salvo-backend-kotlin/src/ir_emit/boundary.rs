@@ -73,7 +73,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let kt = self.ty(ty);
                     let body = self.boundary_check(inner, &a, what, indent + 2);
                     out.push_str(&format!(
-                        "{pad}    is salvo.Union{arity}_.U{}<{stars}> -> {{\n{pad}        @Suppress(\"UNCHECKED_CAST\") val {a} = {v}.value as {kt}\n{body}{pad}    }}\n",
+                        "{pad}    is salvo.Union{arity}.U{}<{stars}> -> {{\n{pad}        @Suppress(\"UNCHECKED_CAST\") val {a} = {v}.value as {kt}\n{body}{pad}    }}\n",
                         i + 1
                     ));
                 }
@@ -114,7 +114,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.s.union_sizes.insert(set.arity);
             let ret = self.ty(&set.union);
             for name in &set.dropped {
-                out.push_str(&format!("    // no `{}`: two arms would share the name; build them as `Union{}_.Uk(…)`\n", kt_ident(name), set.arity));
+                out.push_str(&format!("    // no `{}`: two arms would share the name; build them as `salvo.Union{}.Uk(…)`\n", kt_ident(name), set.arity));
             }
             for f in &set.arms {
                 if seen.contains(&f.name) {
@@ -122,7 +122,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 seen.push(f.name.clone());
                 let param = self.ty(&f.param);
-                let build = format!("salvo.Union{}_.U{}(value)", set.arity, f.arm + 1);
+                let build = format!("salvo.Union{}.U{}(value)", set.arity, f.arm + 1);
                 match &f.check {
                     Some(check) => {
                         let what = format!("`{object}.{}`'s argument", kt_ident(&f.name));

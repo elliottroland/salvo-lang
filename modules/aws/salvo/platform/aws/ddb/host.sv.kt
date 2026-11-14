@@ -4,8 +4,6 @@
 // salvo-abi 1 c8aebb4d62d7f91a
 package salvo.aws.ddb.host
 
-import salvo.*
-
 
 class __Platform_HostDdb_(config: salvo.aws.AwsConfig) : salvo.aws.ddb.__Platform_Ddb_(salvo.platform.aws.ddb.host.HostDdb(config))
 

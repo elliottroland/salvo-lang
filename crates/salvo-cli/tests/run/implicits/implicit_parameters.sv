@@ -1116,7 +1116,7 @@ fn main() [use] {
 //= basic true false true true false
 
 // [rs-narrow-mut] [rs-opt-borrow] A union-typed parameter whose arm is `Mut`
-// is lent mutably, arm by arm (`Union2_<&mut Vec<i32>, &String>`), so peeling
+// is lent mutably, arm by arm (`Union2<&mut Vec<i32>, &String>`), so peeling
 // the `Mut` arm out of it and mutating reaches the caller's value — as on
 // Kotlin. (Until 2026-10-10 the frame received it read-only, and this was a
 // reported error.)

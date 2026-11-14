@@ -229,17 +229,17 @@ pub(crate) fn generate_unions_file(sizes: &BTreeSet<usize>, wire: bool) -> Strin
             let mut dec = String::new();
             for i in 1..=n {
                 enc.push_str(&format!(
-                    "            Union{n}_::U{i}(v) => {{\n                out.push({});\n                \
+                    "            Union{n}::U{i}(v) => {{\n                out.push({});\n                \
                      crate::wire::__Wire_::__enc_(v, out);\n            }}\n",
                     i - 1
                 ));
                 dec.push_str(&format!(
-                    "            {} => Some(Union{n}_::U{i}(crate::wire::__Wire_::__dec_(r)?)),\n",
+                    "            {} => Some(Union{n}::U{i}(crate::wire::__Wire_::__dec_(r)?)),\n",
                     i - 1
                 ));
             }
             out.push_str(&format!(
-                "\nimpl<{}> crate::wire::__Wire_ for Union{n}_<{}> {{\n    \
+                "\nimpl<{}> crate::wire::__Wire_ for Union{n}<{}> {{\n    \
                  fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    \
                  fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        \
                  match r.u8()? {{\n{dec}            _ => None,\n        }}\n    }}\n}}\n",
@@ -257,17 +257,17 @@ pub(crate) fn generate_unions_file(sizes: &BTreeSet<usize>, wire: bool) -> Strin
         // comparable types is comparable and one of anything else simply is
         // not — which is what a struct field needs.
         out.push_str(&format!(
-            "\n#[derive(Clone, Copy, Debug, PartialEq)]\npub enum Union{n}_<{params}> {{\n"
+            "\n#[derive(Clone, Copy, Debug, PartialEq)]\npub enum Union{n}<{params}> {{\n"
         ));
         for i in 1..=n {
             out.push_str(&format!("    U{i}(T{i}),\n"));
         }
         out.push_str("}\n");
-        out.push_str(&format!("\nimpl<{params}> Union{n}_<{params}> {{\n"));
+        out.push_str(&format!("\nimpl<{params}> Union{n}<{params}> {{\n"));
         for i in 1..=n {
             out.push_str(&format!(
                 "    pub fn u{i}(&self) -> &T{i} {{\n        match self {{\n            \
-                 Union{n}_::U{i}(v) => v,\n            _ => panic!(\"unreachable union arm\"),\n        \
+                 Union{n}::U{i}(v) => v,\n            _ => panic!(\"unreachable union arm\"),\n        \
                  }}\n    }}\n"
             ));
             // [rs-narrow-mut] The mutable accessor: a value narrowed to this
@@ -276,7 +276,7 @@ pub(crate) fn generate_unions_file(sizes: &BTreeSet<usize>, wire: bool) -> Strin
             // mutation would land on it.
             out.push_str(&format!(
                 "    pub fn u{i}_mut(&mut self) -> &mut T{i} {{\n        match self {{\n            \
-                 Union{n}_::U{i}(v) => v,\n            _ => panic!(\"unreachable union arm\"),\n        \
+                 Union{n}::U{i}(v) => v,\n            _ => panic!(\"unreachable union arm\"),\n        \
                  }}\n    }}\n"
             ));
         }
@@ -284,14 +284,14 @@ pub(crate) fn generate_unions_file(sizes: &BTreeSet<usize>, wire: bool) -> Strin
         // (`as_ref`) or mutated (`as_mut`) union parameter takes.
         let refs: Vec<String> = (1..=n).map(|i| format!("&T{i}")).collect();
         let muts: Vec<String> = (1..=n).map(|i| format!("&mut T{i}")).collect();
-        let arms: Vec<String> = (1..=n).map(|i| format!("            Union{n}_::U{i}(v) => Union{n}_::U{i}(v),\n")).collect();
+        let arms: Vec<String> = (1..=n).map(|i| format!("            Union{n}::U{i}(v) => Union{n}::U{i}(v),\n")).collect();
         out.push_str(&format!(
-            "    pub fn as_ref(&self) -> Union{n}_<{}> {{\n        match self {{\n{}        }}\n    }}\n",
+            "    pub fn as_ref(&self) -> Union{n}<{}> {{\n        match self {{\n{}        }}\n    }}\n",
             refs.join(", "),
             arms.concat()
         ));
         out.push_str(&format!(
-            "    pub fn as_mut(&mut self) -> Union{n}_<{}> {{\n        match self {{\n{}        }}\n    }}\n",
+            "    pub fn as_mut(&mut self) -> Union{n}<{}> {{\n        match self {{\n{}        }}\n    }}\n",
             muts.join(", "),
             arms.concat()
         ));
@@ -299,7 +299,7 @@ pub(crate) fn generate_unions_file(sizes: &BTreeSet<usize>, wire: bool) -> Strin
         let fs: Vec<String> = (1..=n).map(|i| format!("f{i}: &mut dyn FnMut(&T{i}) -> String")).collect();
         out.push_str(&format!("    pub fn to_str(&self, {}) -> String {{\n        match self {{\n", fs.join(", ")));
         for i in 1..=n {
-            out.push_str(&format!("            Union{n}_::U{i}(v) => f{i}(v),\n"));
+            out.push_str(&format!("            Union{n}::U{i}(v) => f{i}(v),\n"));
         }
         out.push_str("        }\n    }\n");
         out.push_str("}\n");
@@ -307,14 +307,14 @@ pub(crate) fn generate_unions_file(sizes: &BTreeSet<usize>, wire: bool) -> Strin
             .map(|i| format!("T{i}: std::fmt::Display"))
             .collect();
         out.push_str(&format!(
-            "\nimpl<{params}> std::fmt::Display for Union{n}_<{params}>\nwhere\n    {},\n{{\n    \
+            "\nimpl<{params}> std::fmt::Display for Union{n}<{params}>\nwhere\n    {},\n{{\n    \
              fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        \
              match self {{\n",
             bounds.join(",\n    ")
         ));
         for i in 1..=n {
             out.push_str(&format!(
-                "            Union{n}_::U{i}(v) => write!(f, \"{{}}\", v),\n"
+                "            Union{n}::U{i}(v) => write!(f, \"{{}}\", v),\n"
             ));
         }
         out.push_str("        }\n    }\n}\n");

@@ -66,7 +66,7 @@ pub struct PutObjectInput {
     pub expected_bucket_owner: Option<String>,
 }
 
-pub fn close__PutObjectInput_(streams_: &crate::std_stream::Streams, mut value: crate::aws_s3::PutObjectInput) -> crate::unions::Union2_<(), crate::std_core_checked::Checked<crate::unions::Union2_<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> {
+pub fn close__PutObjectInput_(streams_: &crate::std_stream::Streams, mut value: crate::aws_s3::PutObjectInput) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> {
     return streams_.close__InStream_(value.body);
 }
 
@@ -274,7 +274,7 @@ pub struct GetObjectOutput {
     pub object_lock_event_hold_duration_years: Option<i32>,
 }
 
-pub fn close__GetObjectOutput_(streams_: &crate::std_stream::Streams, mut value: crate::aws_s3::GetObjectOutput) -> crate::unions::Union2_<(), crate::std_core_checked::Checked<crate::unions::Union2_<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> {
+pub fn close__GetObjectOutput_(streams_: &crate::std_stream::Streams, mut value: crate::aws_s3::GetObjectOutput) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> {
     return streams_.close__InStream_(value.body);
 }
 
@@ -309,15 +309,15 @@ impl crate::wire::__Wire_ for S3Error {
     }
 }
 
-pub type S3Failure = crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>;
+pub type S3Failure = crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>;
 
 /// Factories for the host: one per arm of the union [platform-factory].
 impl S3Failure {
     pub fn s3_error(value: crate::aws_s3::S3Error) -> Self {
-        crate::unions::Union2_::U1(value)
+        crate::unions::Union2::U1(value)
     }
     pub fn aws_error(value: crate::aws::AwsError) -> Self {
-        crate::unions::Union2_::U2(value)
+        crate::unions::Union2::U2(value)
     }
 }
 
@@ -441,20 +441,20 @@ impl crate::aws_s3::__Stateful_S3_ for FakeS3 {
     fn put_object(&mut self, input: crate::aws_s3::PutObjectInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("put_object"));
         let mut r#unsized: bool = input.content_length.is_none();
-        let mut closed: crate::unions::Union2_<(), crate::std_core_checked::Checked<crate::unions::Union2_<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = crate::aws_s3::close__PutObjectInput_(&self.__dep0_, input);
-        if matches!(closed, crate::unions::Union2_::U2(_)) {
-            let mut closed__1_ = match closed { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
-            crate::std_core_checked::ignore::<crate::unions::Union2_<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(closed__1_);
+        let mut closed: crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = crate::aws_s3::close__PutObjectInput_(&self.__dep0_, input);
+        if matches!(closed, crate::unions::Union2::U2(_)) {
+            let mut closed__1_ = match closed { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
+            crate::std_core_checked::ignore::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(closed__1_);
         };
         if r#unsized {
-            crate::scheduler::salvo_reply_wire::<crate::unions::Union2_<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>>>(reply, crate::unions::Union2_::U2(crate::std_core_result::err::<crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>>(crate::std_core_checked::checked::<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>(crate::unions::Union2_::U2(crate::aws::AwsError { code: String::from("MissingContentLength"), message: String::from("S3 PutObject streams its body, so the input needs content_length: the body's length in bytes") })))));
+            crate::scheduler::salvo_reply_wire::<crate::unions::Union2<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U2(crate::std_core_result::err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>(crate::unions::Union2::U2(crate::aws::AwsError { code: String::from("MissingContentLength"), message: String::from("S3 PutObject streams its body, so the input needs content_length: the body's length in bytes") })))));
             return;
         };
-        crate::scheduler::salvo_reply_wire::<crate::unions::Union2_<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>>>(reply, crate::unions::Union2_::U1(crate::std_core_result::ok::<crate::aws_s3::PutObjectOutput>(crate::aws_s3::PutObjectOutput { expiration: None, e_tag: None, checksum_crc32: None, checksum_crc32_c: None, checksum_crc64_nvme: None, checksum_sha1: None, checksum_sha256: None, checksum_sha512: None, checksum_md5: None, checksum_xxhash64: None, checksum_xxhash3: None, checksum_xxhash128: None, checksum_type: None, server_side_encryption: None, version_id: None, sse_customer_algorithm: None, sse_customer_key_md5: None, ssekms_key_id: None, ssekms_encryption_context: None, bucket_key_enabled: None, size: None, request_charged: None })));
+        crate::scheduler::salvo_reply_wire::<crate::unions::Union2<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U1(crate::std_core_result::ok::<crate::aws_s3::PutObjectOutput>(crate::aws_s3::PutObjectOutput { expiration: None, e_tag: None, checksum_crc32: None, checksum_crc32_c: None, checksum_crc64_nvme: None, checksum_sha1: None, checksum_sha256: None, checksum_sha512: None, checksum_md5: None, checksum_xxhash64: None, checksum_xxhash3: None, checksum_xxhash128: None, checksum_type: None, server_side_encryption: None, version_id: None, sse_customer_algorithm: None, sse_customer_key_md5: None, ssekms_key_id: None, ssekms_encryption_context: None, bucket_key_enabled: None, size: None, request_charged: None })));
     }
     fn get_object(&mut self, input: crate::aws_s3::GetObjectInput, reply: crate::scheduler::SalvoReply) {
         crate::std_core_list::add_platform_::<String>(&mut self.recorded, String::from("get_object"));
-        (reply).send(std::boxed::Box::<crate::unions::Union2_<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2_<crate::aws_s3::S3Error, crate::aws::AwsError>>>>::new(crate::unions::Union2_::U1(crate::std_core_result::ok::<crate::aws_s3::GetObjectOutput>(crate::aws_s3::GetObjectOutput { body: self.__dep0_.from_bytes(crate::std_core_bytes::bytes_of(vec![])), delete_marker: None, accept_ranges: None, expiration: None, restore: None, last_modified: None, content_length: None, e_tag: None, checksum_crc32: None, checksum_crc32_c: None, checksum_crc64_nvme: None, checksum_sha1: None, checksum_sha256: None, checksum_sha512: None, checksum_md5: None, checksum_xxhash64: None, checksum_xxhash3: None, checksum_xxhash128: None, checksum_type: None, missing_meta: None, version_id: None, cache_control: None, content_disposition: None, content_encoding: None, content_language: None, content_range: None, content_type: None, website_redirect_location: None, server_side_encryption: None, metadata: None, sse_customer_algorithm: None, sse_customer_key_md5: None, ssekms_key_id: None, bucket_key_enabled: None, storage_class: None, request_charged: None, replication_status: None, parts_count: None, tag_count: None, object_lock_mode: None, object_lock_retain_until_date: None, object_lock_legal_hold_status: None, object_lock_event_hold: None, object_lock_event_hold_duration_days: None, object_lock_event_hold_duration_years: None }))));
+        (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>>::new(crate::unions::Union2::U1(crate::std_core_result::ok::<crate::aws_s3::GetObjectOutput>(crate::aws_s3::GetObjectOutput { body: self.__dep0_.from_bytes(crate::std_core_bytes::bytes_of(vec![])), delete_marker: None, accept_ranges: None, expiration: None, restore: None, last_modified: None, content_length: None, e_tag: None, checksum_crc32: None, checksum_crc32_c: None, checksum_crc64_nvme: None, checksum_sha1: None, checksum_sha256: None, checksum_sha512: None, checksum_md5: None, checksum_xxhash64: None, checksum_xxhash3: None, checksum_xxhash128: None, checksum_type: None, missing_meta: None, version_id: None, cache_control: None, content_disposition: None, content_encoding: None, content_language: None, content_range: None, content_type: None, website_redirect_location: None, server_side_encryption: None, metadata: None, sse_customer_algorithm: None, sse_customer_key_md5: None, ssekms_key_id: None, bucket_key_enabled: None, storage_class: None, request_charged: None, replication_status: None, parts_count: None, tag_count: None, object_lock_mode: None, object_lock_retain_until_date: None, object_lock_legal_hold_status: None, object_lock_event_hold: None, object_lock_event_hold_duration_days: None, object_lock_event_hold_duration_years: None }))));
     }
 }
 

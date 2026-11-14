@@ -4,8 +4,6 @@
 // salvo-abi 1 c8aebb4d62d7f91a
 package salvo.aws.s3
 
-import salvo.*
-
 data class PutObjectInput(
     val acl: String? = null,
     val body: salvo.std.stream.InStream,
@@ -233,8 +231,8 @@ object __Codec_S3Error_ : salvo.WireCodec<S3Error> {
 
 // Factories for the host: one per arm of the union [platform-factory].
 object S3Failures {
-    fun s3Error(value: S3Error): Union2_<S3Error, salvo.aws.AwsError> = salvo.Union2_.U1(value)
-    fun awsError(value: salvo.aws.AwsError): Union2_<S3Error, salvo.aws.AwsError> = salvo.Union2_.U2(value)
+    fun s3Error(value: S3Error): salvo.Union2<S3Error, salvo.aws.AwsError> = salvo.Union2.U1(value)
+    fun awsError(value: salvo.aws.AwsError): salvo.Union2<S3Error, salvo.aws.AwsError> = salvo.Union2.U2(value)
 }
 
 interface S3 {
@@ -270,13 +268,13 @@ open class __Platform_S3_(private val impl: S3Platform) : S3 {
 
 // Factories for the host: one per arm of the union [platform-factory].
 object PutObject {
-    fun ok(value: PutObjectOutput): Union2_<PutObjectOutput, salvo.std.core.checked.Checked<Union2_<S3Error, salvo.aws.AwsError>>> = salvo.Union2_.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<Union2_<S3Error, salvo.aws.AwsError>>): Union2_<PutObjectOutput, salvo.std.core.checked.Checked<Union2_<S3Error, salvo.aws.AwsError>>> = salvo.Union2_.U2(value)
+    fun ok(value: PutObjectOutput): salvo.Union2<PutObjectOutput, salvo.std.core.checked.Checked<salvo.Union2<S3Error, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
+    fun err(value: salvo.std.core.checked.Checked<salvo.Union2<S3Error, salvo.aws.AwsError>>): salvo.Union2<PutObjectOutput, salvo.std.core.checked.Checked<salvo.Union2<S3Error, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
 }
 
 // Factories for the host: one per arm of the union [platform-factory].
 object GetObject {
-    fun ok(value: GetObjectOutput): Union2_<GetObjectOutput, salvo.std.core.checked.Checked<Union2_<S3Error, salvo.aws.AwsError>>> = salvo.Union2_.U1(value)
-    fun err(value: salvo.std.core.checked.Checked<Union2_<S3Error, salvo.aws.AwsError>>): Union2_<GetObjectOutput, salvo.std.core.checked.Checked<Union2_<S3Error, salvo.aws.AwsError>>> = salvo.Union2_.U2(value)
+    fun ok(value: GetObjectOutput): salvo.Union2<GetObjectOutput, salvo.std.core.checked.Checked<salvo.Union2<S3Error, salvo.aws.AwsError>>> = salvo.Union2.U1(value)
+    fun err(value: salvo.std.core.checked.Checked<salvo.Union2<S3Error, salvo.aws.AwsError>>): salvo.Union2<GetObjectOutput, salvo.std.core.checked.Checked<salvo.Union2<S3Error, salvo.aws.AwsError>>> = salvo.Union2.U2(value)
 }
 

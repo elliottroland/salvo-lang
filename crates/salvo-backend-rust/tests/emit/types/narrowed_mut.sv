@@ -75,7 +75,7 @@ fn main() [use] {
     let qs = List(7, 8)
     let q: Mut ListIter<Int> | Int = iter(qs)
     // The union arm.
-    //~ emits: let mut q__4_ = match &mut q { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
+    //~ emits: let mut q__4_ = match &mut q { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
     if q is Mut ListIter<Int> {
         show(next(q))
         show(next(q))
@@ -141,7 +141,7 @@ handler Holder for Bag {
 
     fn stash(n: Int) -> None {
         // A handler state field peels through `self`.
-        //~ emits: let mut held__1_ = match &mut self.held { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
+        //~ emits: let mut held__1_ = match &mut self.held { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
         if held is Ok {
             held := -Ok
             add(held, n)
@@ -188,7 +188,7 @@ fn main() [use] {
 
     let c: Ok Mut List<Int> | Err Str = ok(Mut List(1))
     // The arm's shadow: a borrow into the storage.
-    //~ emits: let mut c__9_ = match &mut c { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
+    //~ emits: let mut c__9_ = match &mut c { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
     //~ !emits: .u1().clone().push(
     //~ !emits: let mut c = c.u1().clone();
     if c is Ok {
@@ -202,7 +202,7 @@ fn main() [use] {
 
     let d: Ok Mut List<Int> | Err Str = ok(Mut List(1))
     // A wrapper arm, narrowed by `when`/`is`.
-    //~ emits: let mut d__11_ = match &mut d { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
+    //~ emits: let mut d__11_ = match &mut d { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
     when d { is Ok { add(d, 9) } is Err { } }
     if d is Ok {
         d := -Ok
@@ -210,7 +210,7 @@ fn main() [use] {
     }
 
     let e: Ok Mut List<Int> | Err Str | None = ok(Mut List(1))
-    //~ emits: let mut e__14_ = match &mut e { Some(crate::unions::Union2_::U1(__v_)) => __v_, _ => unreachable!() };
+    //~ emits: let mut e__14_ = match &mut e { Some(crate::unions::Union2::U1(__v_)) => __v_, _ => unreachable!() };
     if e is Ok {
         e := -Ok
         add(e, 9)
@@ -227,11 +227,11 @@ fn main() [use] {
 
 //--- peeling_a_mut_arm_out_of_a_borrowed_parameter
 // [rs-narrow-mut] [rs-opt-borrow] A union-typed parameter whose arm is `Mut`
-// is lent mutably, arm by arm (`Union2_<&mut Vec<i32>, &String>`), so peeling
+// is lent mutably, arm by arm (`Union2<&mut Vec<i32>, &String>`), so peeling
 // the `Mut` arm out of it and mutating reaches the caller's value — as on
 // Kotlin. (Until 2026-10-10 the frame received it read-only, and this was a
 // reported error.)
-//~ emits: o: crate::unions::Union2_<&mut Vec<i32>, &String>
+//~ emits: o: crate::unions::Union2<&mut Vec<i32>, &String>
 fn bump(o: Ok Mut List<Int> | Err Str) [] -> None {
     if o is Ok {
         o := -Ok

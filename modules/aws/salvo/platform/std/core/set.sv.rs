@@ -120,12 +120,12 @@ impl<T: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for SetIter
     }
 }
 
-pub fn next<T: Clone>(p: &mut crate::std_core_set::SetIter<T>) -> crate::unions::Union2_<T, crate::std_core_iterator::Finished> {
+pub fn next<T: Clone>(p: &mut crate::std_core_set::SetIter<T>) -> crate::unions::Union2<T, crate::std_core_iterator::Finished> {
     let mut elem: Option<T> = p.items.get((p.at) as i64 as usize).cloned();
     if elem.is_none() {
-        return crate::unions::Union2_::U2(crate::std_core_iterator::finished());
+        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
     };
     p.at = i32::wrapping_add(p.at, 1i32);
     let mut elem__1_ = elem.unwrap();
-    return crate::unions::Union2_::U1(crate::std_core_iterator::emitted::<T>(elem__1_));
+    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<T>(elem__1_));
 }

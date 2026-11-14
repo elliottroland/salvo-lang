@@ -4,8 +4,6 @@
 // salvo-abi 1 9e94894ad5dc164b
 package salvo.std.env
 
-import salvo.*
-
 interface Env {
     fun env(name: String): String?
 }

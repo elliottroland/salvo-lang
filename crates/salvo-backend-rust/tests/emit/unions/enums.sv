@@ -3,26 +3,26 @@
 //--- unions_emit_enums
 // [rs-union-enums] [type-union-arm-identity]
 // One file per arity under `unions/mod.rs` [rs-union-enums].
-//~ emits(unions/union2.rs): pub enum Union2_<T1, T2>
-//~ emits(unions/union3.rs): pub enum Union3_<T1, T2, T3>
-//~ emits(unions/union2.rs): impl<T1, T2> std::fmt::Display for Union2_<T1, T2>
+//~ emits(unions/union2.rs): pub enum Union2<T1, T2>
+//~ emits(unions/union3.rs): pub enum Union3<T1, T2, T3>
+//~ emits(unions/union2.rs): impl<T1, T2> std::fmt::Display for Union2<T1, T2>
 fn parse_age(input: Int) -> Ok Int | Err Str {
     if input >= 0 {
         // Wrap at return boundaries, positional arm identity.
-        //~ emits: return crate::unions::Union2_::U1(crate::std_core_result::ok::<i32>(input));
+        //~ emits: return crate::unions::Union2::U1(crate::std_core_result::ok::<i32>(input));
         return ok(input)
     }
-    //~ emits: return crate::unions::Union2_::U2(crate::std_core_result::err::<String>(String::from("negative age")));
+    //~ emits: return crate::unions::Union2::U2(crate::std_core_result::err::<String>(String::from("negative age")));
     return err("negative age")
 }
 
 // `when` lowers to an arm test per branch, each with its narrowed read
 // peeled out of the union of borrows the kept parameter is
 // [rs-opt-borrow].
-//~ emits: pub fn describe(mut result: crate::unions::Union2_<i32, &String>) -> String
+//~ emits: pub fn describe(mut result: crate::unions::Union2<i32, &String>) -> String
 fn describe(result: Ok Int | Err Str) -> Str {
-    //~ emits: if matches!(result, crate::unions::Union2_::U1(_))
-    //~ emits: match result { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() }
+    //~ emits: if matches!(result, crate::unions::Union2::U1(_))
+    //~ emits: match result { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() }
     let msg = when result {
         is Ok {
             "age ${result}"
@@ -43,10 +43,10 @@ fn main() [use] -> None {
 
     let precise: Ok Str | Err Str | Err Bool = ok("yes")
     // Precise `is Err Str` tests a single arm.
-    //~ emits: matches!(precise, crate::unions::Union3_::U2(_))
+    //~ emits: matches!(precise, crate::unions::Union3::U2(_))
     if precise is Err Str {
         println("err str: ${precise}")
-    //~ emits: matches!(precise, crate::unions::Union3_::U1(_))
+    //~ emits: matches!(precise, crate::unions::Union3::U1(_))
     } elif precise is Ok {
         println("ok: ${precise}")
     } else {
@@ -96,21 +96,21 @@ fn main() [use] -> None {
     // [col-no-literal] A variadic constructor does not yet coerce
     // differently-armed arguments into an explicit union `T`, so the second
     // arm is coerced at its own binding.
-    //~ emits: crate::unions::Union2_::U2(crate::tag_err::<String>(String::from("a")))
+    //~ emits: crate::unions::Union2::U2(crate::tag_err::<String>(String::from("a")))
     let second: Result = tag_err("a")
-    //~ emits: crate::unions::Union2_::U1(crate::tag_ok::<i32>(1i32))
+    //~ emits: crate::unions::Union2::U1(crate::tag_ok::<i32>(1i32))
     let arr: List<Result> = List<Result>(tag_ok(1), second)
     for x in arr {
         println(describe(copy(x)))
     }
-    //~ emits: crate::unions::Union2_::U1(crate::tag_ok::<i32>(2i32))
+    //~ emits: crate::unions::Union2::U1(crate::tag_ok::<i32>(2i32))
     let tup: (Str, Result) = ("t", tag_ok(2))
     let (label, r) = tup
     println(describe(r))
     // The fn-type let annotation is dropped.
     //~ emits: let mut make = 
     let make: (flag: Bool) -> Result = (flag: Bool) -> {
-        //~ emits: crate::unions::Union2_::U1(crate::tag_ok::<i32>(3i32))
+        //~ emits: crate::unions::Union2::U1(crate::tag_ok::<i32>(3i32))
         return if flag { tag_ok(3) } else { tag_err("b") }
     }
     println(describe(make(true)))
@@ -128,7 +128,7 @@ struct Holder {
 fn main() [use] -> None {
     use StdConsole
     let h = Holder {result: ok(1)}
-    //~ emits: matches!(h.result, crate::unions::Union2_::U1(_))
+    //~ emits: matches!(h.result, crate::unions::Union2::U1(_))
     if h.result is Ok Int r {
         println("ok ${r}")
     }

@@ -4,8 +4,6 @@
 // salvo-abi 1 c8aebb4d62d7f91a
 package salvo.aws.s3.host
 
-import salvo.*
-
 
 class __Platform_HostS3_(config: salvo.aws.AwsConfig) : salvo.aws.s3.__Platform_S3_(salvo.platform.aws.s3.host.HostS3(config))
 

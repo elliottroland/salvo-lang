@@ -200,14 +200,14 @@ impl<K: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for MapKeyI
     }
 }
 
-pub fn next__MapKeyIter_<K: Clone>(p: &mut crate::std_core_map::MapKeyIter<K>) -> crate::unions::Union2_<K, crate::std_core_iterator::Finished> {
+pub fn next__MapKeyIter_<K: Clone>(p: &mut crate::std_core_map::MapKeyIter<K>) -> crate::unions::Union2<K, crate::std_core_iterator::Finished> {
     let mut key: Option<K> = p.items.get((p.at) as i64 as usize).cloned();
     if key.is_none() {
-        return crate::unions::Union2_::U2(crate::std_core_iterator::finished());
+        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
     };
     p.at = i32::wrapping_add(p.at, 1i32);
     let mut key__1_ = key.unwrap();
-    return crate::unions::Union2_::U1(crate::std_core_iterator::emitted::<K>(key__1_));
+    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<K>(key__1_));
 }
 
 pub fn slot_count_platform_<K: Clone, V: Clone>(map: &crate::std_core_map::Map<K, V>) -> i32 {
@@ -238,7 +238,7 @@ pub struct MapEntriesIter<'s_, K, V> {
     pub at: i32,
 }
 
-pub fn next__MapEntriesIter_<'a_, K: Clone, V: Clone>(p: &mut crate::std_core_map::MapEntriesIter<'a_, K, V>) -> crate::unions::Union2_<crate::std_core_map::MapEntry<'a_, K, V>, crate::std_core_iterator::Finished> {
+pub fn next__MapEntriesIter_<'a_, K: Clone, V: Clone>(p: &mut crate::std_core_map::MapEntriesIter<'a_, K, V>) -> crate::unions::Union2<crate::std_core_map::MapEntry<'a_, K, V>, crate::std_core_iterator::Finished> {
     loop {
         if !((p.at < crate::std_core_map::slot_count_platform_::<K, V>(p.map))) {
             break;
@@ -249,10 +249,10 @@ pub fn next__MapEntriesIter_<'a_, K: Clone, V: Clone>(p: &mut crate::std_core_ma
         if !(key.is_none()) {
             let mut value: &V = crate::std_core_map::value_at_platform_::<K, V>(p.map, here);
             let mut key__1_ = key.unwrap();
-            return crate::unions::Union2_::U1(crate::std_core_iterator::emitted::<crate::std_core_map::MapEntry<'_, K, V>>(crate::std_core_map::MapEntry { key: key__1_, value: value }));
+            return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<crate::std_core_map::MapEntry<'_, K, V>>(crate::std_core_map::MapEntry { key: key__1_, value: value }));
         };
     }
-    return crate::unions::Union2_::U2(crate::std_core_iterator::finished());
+    return crate::unions::Union2::U2(crate::std_core_iterator::finished());
 }
 
 pub fn values<K: Clone, V: Clone>(map: &crate::std_core_map::Map<K, V>) -> crate::std_core_map::MapValuesIter<'_, K, V> {
@@ -265,7 +265,7 @@ pub struct MapValuesIter<'s_, K, V> {
     pub at: i32,
 }
 
-pub fn next__MapValuesIter_<'a_, K: Clone, V: Clone>(p: &mut crate::std_core_map::MapValuesIter<'a_, K, V>) -> crate::unions::Union2_<&'a_ V, crate::std_core_iterator::Finished> {
+pub fn next__MapValuesIter_<'a_, K: Clone, V: Clone>(p: &mut crate::std_core_map::MapValuesIter<'a_, K, V>) -> crate::unions::Union2<&'a_ V, crate::std_core_iterator::Finished> {
     loop {
         if !((p.at < crate::std_core_map::slot_count_platform_::<K, V>(p.map))) {
             break;
@@ -274,8 +274,8 @@ pub fn next__MapValuesIter_<'a_, K: Clone, V: Clone>(p: &mut crate::std_core_map
         p.at = i32::wrapping_add(p.at, 1i32);
         if !((crate::std_core_map::key_at_platform_::<K, V>(p.map, here)).is_none()) {
             let mut value: &V = crate::std_core_map::value_at_platform_::<K, V>(p.map, here);
-            return crate::unions::Union2_::U1(crate::std_core_iterator::emitted::<&V>(value));
+            return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<&V>(value));
         };
     }
-    return crate::unions::Union2_::U2(crate::std_core_iterator::finished());
+    return crate::unions::Union2::U2(crate::std_core_iterator::finished());
 }

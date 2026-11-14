@@ -4,8 +4,6 @@
 // salvo-abi 1 c8aebb4d62d7f91a
 package salvo.std.core.iterator
 
-import salvo.*
-
 class Finished
 
 object __Codec_Finished_ : salvo.WireCodec<Finished> {

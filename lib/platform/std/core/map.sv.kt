@@ -4,8 +4,6 @@
 // salvo-abi 1 9e94894ad5dc164b
 package salvo.std.core.map
 
-import salvo.*
-
 fun<K, V> Map_platform_(entries: Array<kotlin.Pair<K, V>>, hash: (K) -> Long, eq: (K, K) -> Boolean): salvo.platform.std.core.map.Map<K, V> = salvo.platform.std.core.map.Map(entries, hash, eq)
 
 fun<K, V> Mut_Map_platform_(entries: Array<kotlin.Pair<K, V>>, hash: (K) -> Long, eq: (K, K) -> Boolean): salvo.platform.std.core.map.MutMap<K, V> = salvo.platform.std.core.map.Mut_Map(entries, hash, eq)
@@ -137,14 +135,14 @@ class __Codec_MapKeyIter_<K>(private val __c_K_: salvo.WireCodec<K>) : salvo.Wir
     override fun dec(inp: salvo.WireIn): MapKeyIter<K> = MapKeyIter(salvo.ListCodec(__c_K_).dec(inp), salvo.IntCodec.dec(inp))
 }
 
-fun<K> next__MapKeyIter_(p: MapKeyIter<K>): Union2_<K, salvo.std.core.iterator.Finished> {
+fun<K> next__MapKeyIter_(p: MapKeyIter<K>): salvo.Union2<K, salvo.std.core.iterator.Finished> {
     val key: K? = p.items.getOrNull(p.at)
     if ((key == null)) {
-        return Union2_.U2<K, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return salvo.Union2.U2<K, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.at = (p.at + 1)
     val key__1_: K = key!!
-    return Union2_.U1<K, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(key__1_))
+    return salvo.Union2.U1<K, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(key__1_))
 }
 
 fun<K, V> slotCountPlatform_(map: salvo.platform.std.core.map.Map<K, V>): Int = salvo.platform.std.core.map.slotCount(map)
@@ -167,7 +165,7 @@ data class MapEntriesIter<K, V>(
     var at: Int,
 )
 
-fun<K, V> next__MapEntriesIter_(p: MapEntriesIter<K, V>): Union2_<MapEntry<K, V>, salvo.std.core.iterator.Finished> {
+fun<K, V> next__MapEntriesIter_(p: MapEntriesIter<K, V>): salvo.Union2<MapEntry<K, V>, salvo.std.core.iterator.Finished> {
     while (true) {
         if (!((p.at < salvo.std.core.map.slotCountPlatform_(p.map)))) {
             break
@@ -178,10 +176,10 @@ fun<K, V> next__MapEntriesIter_(p: MapEntriesIter<K, V>): Union2_<MapEntry<K, V>
         if (!((key == null))) {
             val value: V = salvo.std.core.map.valueAtPlatform_(p.map, here)
             val key__1_: K = key!!
-            return Union2_.U1<MapEntry<K, V>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(MapEntry<K, V>(key = key__1_, value = value)))
+            return salvo.Union2.U1<MapEntry<K, V>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(MapEntry<K, V>(key = key__1_, value = value)))
         }
     }
-    return Union2_.U2<MapEntry<K, V>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+    return salvo.Union2.U2<MapEntry<K, V>, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
 }
 
 fun<K, V> values(map: salvo.platform.std.core.map.Map<K, V>): MapValuesIter<K, V> {
@@ -193,7 +191,7 @@ data class MapValuesIter<K, V>(
     var at: Int,
 )
 
-fun<K, V> next__MapValuesIter_(p: MapValuesIter<K, V>): Union2_<V, salvo.std.core.iterator.Finished> {
+fun<K, V> next__MapValuesIter_(p: MapValuesIter<K, V>): salvo.Union2<V, salvo.std.core.iterator.Finished> {
     while (true) {
         if (!((p.at < salvo.std.core.map.slotCountPlatform_(p.map)))) {
             break
@@ -202,9 +200,9 @@ fun<K, V> next__MapValuesIter_(p: MapValuesIter<K, V>): Union2_<V, salvo.std.cor
         p.at = (p.at + 1)
         if (!((salvo.std.core.map.keyAtPlatform_(p.map, here) == null))) {
             val value: V = salvo.std.core.map.valueAtPlatform_(p.map, here)
-            return Union2_.U1<V, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(value))
+            return salvo.Union2.U1<V, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(value))
         }
     }
-    return Union2_.U2<V, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+    return salvo.Union2.U2<V, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
 }
 

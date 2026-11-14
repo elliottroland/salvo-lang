@@ -19,13 +19,13 @@ pub struct IndicesIter<'s_, T> {
     pub step: i32,
 }
 
-pub fn next<T: Clone>(p: &mut crate::std_core_index::IndicesIter<'_, T>) -> crate::unions::Union2_<i32, crate::std_core_iterator::Finished> {
+pub fn next<T: Clone>(p: &mut crate::std_core_index::IndicesIter<'_, T>) -> crate::unions::Union2<i32, crate::std_core_iterator::Finished> {
     if ((p.at < 0i32) || (p.at >= crate::std_core_list::size_platform_::<T>(p.list))) {
-        return crate::unions::Union2_::U2(crate::std_core_iterator::finished());
+        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
     };
     let mut index: i32 = p.at;
     p.at = i32::wrapping_add(p.at, p.step);
-    return crate::unions::Union2_::U1(crate::std_core_iterator::emitted::<i32>(index));
+    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<i32>(index));
 }
 
 pub fn rev_indices<T: Clone>(list: &Vec<T>) -> crate::std_core_index::IndicesIter<'_, T> {

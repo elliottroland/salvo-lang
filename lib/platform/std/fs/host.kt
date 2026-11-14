@@ -24,14 +24,14 @@ import java.nio.file.StandardCopyOption
  * `Streaming` arm is never the host's to report — a stream failure surfaces
  * through `stream.host`).
  */
-private typealias Kind = Union7_<NotFound, PermissionDenied, AlreadyExists, NotADirectory,
+private typealias Kind = Union7<NotFound, PermissionDenied, AlreadyExists, NotADirectory,
     PathEscapes, IoError, Streaming>
 
-private fun notFound(path: String): Kind = Union7_.U1(NotFound(path))
-private fun permissionDenied(path: String): Kind = Union7_.U2(PermissionDenied(path))
-private fun alreadyExists(path: String): Kind = Union7_.U3(AlreadyExists(path))
-private fun notADirectory(path: String): Kind = Union7_.U4(NotADirectory(path))
-private fun ioError(path: String, message: String): Kind = Union7_.U6(IoError(path, message))
+private fun notFound(path: String): Kind = Union7.U1(NotFound(path))
+private fun permissionDenied(path: String): Kind = Union7.U2(PermissionDenied(path))
+private fun alreadyExists(path: String): Kind = Union7.U3(AlreadyExists(path))
+private fun notADirectory(path: String): Kind = Union7.U4(NotADirectory(path))
+private fun ioError(path: String, message: String): Kind = Union7.U6(IoError(path, message))
 
 /**
  * The one place a JVM exception becomes a Salvo kind. The JVM reports a
@@ -72,82 +72,82 @@ private fun kindOf(path: String, e: Exception): Kind {
 // into the runtime's stream table [stream-table], where `stream.host`'s
 // `HostRawStreams` reads it.
 class HostRawFs : RawFsPlatform {
-    override fun rawOpenRead(path: String): Union2_<Long, Kind> {
+    override fun rawOpenRead(path: String): Union2<Long, Kind> {
         return try {
-            Union2_.U1(SalvoStreams.registerIn(path, BufferedInputStream(FileInputStream(path)), 0))
+            Union2.U1(SalvoStreams.registerIn(path, BufferedInputStream(FileInputStream(path)), 0))
         } catch (e: Exception) {
-            Union2_.U2(kindOf(path, e))
+            Union2.U2(kindOf(path, e))
         }
     }
 
-    override fun rawOpenReadAt(path: String, offset: Long): Union2_<Long, Kind> {
+    override fun rawOpenReadAt(path: String, offset: Long): Union2<Long, Kind> {
         return try {
             val input = FileInputStream(path)
             input.channel.position(if (offset < 0) 0 else offset)
-            Union2_.U1(SalvoStreams.registerIn(path, BufferedInputStream(input), if (offset < 0) 0 else offset))
+            Union2.U1(SalvoStreams.registerIn(path, BufferedInputStream(input), if (offset < 0) 0 else offset))
         } catch (e: Exception) {
-            Union2_.U2(kindOf(path, e))
+            Union2.U2(kindOf(path, e))
         }
     }
 
-    override fun rawOpenWrite(path: String): Union2_<Long, Kind> {
+    override fun rawOpenWrite(path: String): Union2<Long, Kind> {
         return try {
-            Union2_.U1(SalvoStreams.registerOut(path, BufferedOutputStream(FileOutputStream(path, false)), 0))
+            Union2.U1(SalvoStreams.registerOut(path, BufferedOutputStream(FileOutputStream(path, false)), 0))
         } catch (e: Exception) {
-            Union2_.U2(kindOf(path, e))
+            Union2.U2(kindOf(path, e))
         }
     }
 
-    override fun rawOpenAppend(path: String): Union2_<Long, Kind> {
+    override fun rawOpenAppend(path: String): Union2<Long, Kind> {
         return try {
             val existing = File(path).let { if (it.exists()) it.length() else 0L }
-            Union2_.U1(SalvoStreams.registerOut(path, BufferedOutputStream(FileOutputStream(path, true)), existing))
+            Union2.U1(SalvoStreams.registerOut(path, BufferedOutputStream(FileOutputStream(path, true)), existing))
         } catch (e: Exception) {
-            Union2_.U2(kindOf(path, e))
+            Union2.U2(kindOf(path, e))
         }
     }
 
     override fun rawExists(path: String): Boolean = File(path).exists()
 
-    override fun rawMetadata(path: String): Union2_<FileInfo, Kind> {
+    override fun rawMetadata(path: String): Union2<FileInfo, Kind> {
         val file = File(path)
-        if (!file.exists()) return Union2_.U2(notFound(path))
-        return Union2_.U1(FileInfo(file.length(), file.isDirectory))
+        if (!file.exists()) return Union2.U2(notFound(path))
+        return Union2.U1(FileInfo(file.length(), file.isDirectory))
     }
 
-    override fun rawListDir(path: String): Union2_<List<String>, Kind> {
+    override fun rawListDir(path: String): Union2<List<String>, Kind> {
         val file = File(path)
-        if (!file.exists()) return Union2_.U2(notFound(path))
-        if (!file.isDirectory) return Union2_.U2(notADirectory(path))
-        val names = file.list() ?: return Union2_.U2(permissionDenied(path))
+        if (!file.exists()) return Union2.U2(notFound(path))
+        if (!file.isDirectory) return Union2.U2(notADirectory(path))
+        val names = file.list() ?: return Union2.U2(permissionDenied(path))
         // Directory order is the host's; sorting makes the two backends agree.
-        return Union2_.U1(names.sorted())
+        return Union2.U1(names.sorted())
     }
 
-    override fun rawCreateDirs(path: String): Union2_<Unit, Kind> {
+    override fun rawCreateDirs(path: String): Union2<Unit, Kind> {
         return try {
             Files.createDirectories(Paths.get(path))
-            Union2_.U1(Unit)
+            Union2.U1(Unit)
         } catch (e: Exception) {
-            Union2_.U2(kindOf(path, e))
+            Union2.U2(kindOf(path, e))
         }
     }
 
-    override fun rawDelete(path: String): Union2_<Unit, Kind> {
+    override fun rawDelete(path: String): Union2<Unit, Kind> {
         return try {
             Files.delete(Paths.get(path))
-            Union2_.U1(Unit)
+            Union2.U1(Unit)
         } catch (e: Exception) {
-            Union2_.U2(kindOf(path, e))
+            Union2.U2(kindOf(path, e))
         }
     }
 
-    override fun rawRenamePath(from: String, to: String): Union2_<Unit, Kind> {
+    override fun rawRenamePath(from: String, to: String): Union2<Unit, Kind> {
         return try {
             Files.move(Paths.get(from), Paths.get(to), StandardCopyOption.REPLACE_EXISTING)
-            Union2_.U1(Unit)
+            Union2.U1(Unit)
         } catch (e: Exception) {
-            Union2_.U2(kindOf(from, e))
+            Union2.U2(kindOf(from, e))
         }
     }
 }

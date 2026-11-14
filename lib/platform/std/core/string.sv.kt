@@ -4,8 +4,6 @@
 // salvo-abi 1 9e94894ad5dc164b
 package salvo.std.core.string
 
-import salvo.*
-
 fun Mut_Str(parts: Array<String>): salvo.platform.std.core.string.MutStr {
     val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.emptyStrPlatform_()
     for (part in parts) {
@@ -38,14 +36,14 @@ data class StrIter(
     var at: Int,
 )
 
-fun next(p: StrIter): Union2_<Char, salvo.std.core.iterator.Finished> {
+fun next(p: StrIter): salvo.Union2<Char, salvo.std.core.iterator.Finished> {
     val chr: Char? = salvo.std.core.string.charAtPlatform_(p.text, p.at)
     if ((chr == null)) {
-        return Union2_.U2<Char, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return salvo.Union2.U2<Char, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.at = (p.at + 1)
     val chr__1_: Char = chr!!
-    return Union2_.U1<Char, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(chr__1_))
+    return salvo.Union2.U1<Char, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(chr__1_))
 }
 
 fun splitPlatform_(str: String, sep: String): salvo.platform.std.core.list.MutList<String> = salvo.platform.std.core.string.split(str, sep)

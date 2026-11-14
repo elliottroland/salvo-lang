@@ -4,8 +4,6 @@
 // salvo-abi 1 9e94894ad5dc164b
 package salvo.std.core.console
 
-import salvo.*
-
 interface Console {
     fun print(message: String)
     fun printerr(message: String)

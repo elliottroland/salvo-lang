@@ -153,6 +153,72 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-14 — The union wrappers are `UnionN` again (user decision 2026-11-14, [name-reserved] [kt-runtime-qualified] [kt-union-wrappers] [rs-union-enums])
+
+**The decision** (the user's): the union wrappers keep the names `Union2`,
+`Union3`, … without the trailing `_` on both backends, since host code
+names them when it implements a platform fn and they are deterministic;
+they are the stated exception to [name-reserved]'s "every name the compiler
+makes ends in `_`". A program's own `Union2` is kept apart by qualifying the
+runtime in emitted code, which also closes ROADMAP §0bp's star-import item
+for every runtime type.
+
+- **Renamed back**: Kotlin's `Union2_`/`Union2Codec_` (files
+  `unions/Union2.kt`, `unions/Union2Codec.kt`) and Rust's `Union2_` enums
+  are `Union2`/`Union2Codec` and `Union2`.
+- **How the runtime is qualified.** Kotlin: emitted program files no longer
+  `import salvo.*`; every runtime name is `salvo.X`. Most already were
+  (`salvo.WireCodec`, `salvo.SalvoBytes`, `salvo.SalvoSched`, the codecs);
+  what was bare and is now qualified: the union wrappers and their arms
+  (`salvo.Union2.U1<…>`), the tuple classes (`salvo.Tuple4`),
+  `salvo.ThrowSignal` and `salvo.salvoIx`. Dropping the import is what makes
+  kotlinc check the qualification is complete. The runtime's own files
+  (`package salvo`) name each other bare. A host skeleton from `salvo
+  platform generate` spells its signatures the same way and still imports
+  `salvo.*` when one mentions a union, so the code its author adds can write
+  `Union2` bare.
+  Rust needed no change: generated code already named every runtime item by
+  path (`crate::unions::Union2`, `crate::wire::__Wire_`), and the only
+  `use` items it emits are for host files.
+- **Found in review** (gpu-reviewer): a handler's state field named
+  `salvo` was declared `var salvo` while its reads were spelled
+  `__l_salvo_` (the rename of a local named like a package root), so
+  kotlinc refused the handler (confirmed: "unresolved reference
+  '__l_salvo_'"), and a field `salvo` would also have captured the
+  `salvo.` the emitted code qualifies through. The field is declared through
+  the same spelling now.
+- **Hand-written hosts** keep writing `Union2` through their own imports
+  (`import salvo.*`, `use crate::unions::*`): `lib/platform/std/{net,fs/host}`,
+  the run data's platform files (`platform/boundary.sv`,
+  `platform/host_values.sv`), `modules/aws`'s generator (two
+  `"Union" + n + "_"` sites as well as its literals) and the glue it writes.
+- **Regenerated** (mechanical, checked by a script that normalises the
+  renames away: what was left was `import salvo.*` and its blank line, 326
+  emitted files and 53 snapshot modules): `lib/platform`, every example's
+  `rust/` and `kotlin/`, `modules/aws` (generator output, examples, host
+  project), the ten golden snapshots, both backends' emit data, `wiki/`.
+- **Tests**: run data `types/runtime_names.sv` on both backends (a program
+  declaring `Union2`, `Union2Codec`, `WireCodec`, `SalvoBytes`, `Tuple4`
+  and `ThrowSignal` beside two-arm unions, a 4-tuple, a union through
+  `encode`/`decode`, a `try`, a fn `salvo_ix` (Kotlin's `salvoIx`, the
+  runtime's index check: a bare call under the star import would have
+  picked the program's) beside an array subscript, and a handler whose
+  state is named `salvo` returning a union); the platform run data's host files name
+  `Union2`; `modules_get_packages_and_generated_imports` asserts an emitted
+  file imports nothing.
+- **Docs**: [name-reserved] states the exception; Kotlin's new
+  [kt-runtime-qualified], [kt-imports] and the naming bullet; Rust's
+  [name-reserved] bullet; `Backends.md`'s "Unions in host code"; every
+  `Union2_` in the specs, TOUR.md and `docs/language/` respelled.
+- **Checked**: `cargo build` warning-free; `cargo nextest run
+  --no-fail-fast`: 774 tests, 773 passed and `the_wiki_is_current_when_present`
+  failed (wiki not regenerated); after `salvo docs`, `docs_tests` 8/8.
+  Nextest's 222s, 4m05 wall: over the ~100s line, the emitter change missing
+  every toolchain stamp (`every_program_runs` alone ran past 120s).
+  After the review's fixes, a second run: 774/774 passed, nextest's 126s,
+  2m11 wall (over the line too; the Kotlin emitter rebuilt again).
+  `modules/aws/check.sh` green.
+
 ### 2026-11-14 — `_` binds a value without naming it (user decision 2026-11-14, [var-discard] [expr-placeholder])
 
 **The defect** (an agent probe): `_` bound a real name `_`, so a second
@@ -437,7 +503,9 @@ harness's own module, now `__salvo_test_main_`.
   `__e0_`/`__k0_`/`__a0_1_`, a qualifier's fn `Q_f_` and `Q_qualifies_`,
   and the union wrappers `Union2_`/`Union2Codec_` (a program's `Union2` in
   the same package beat the runtime's star import: kotlinc refused
-  `Union2<Int, String>`, checked). Rust: the same families, the lifetimes
+  `Union2<Int, String>`, checked; named `Union2` again the same day, with
+  the runtime qualified instead: the entry "The union wrappers are `UnionN`
+  again" above). Rust: the same families, the lifetimes
   `'a_`, `'s_`, `'h0_` (a parameter `a` was the lifetime `'a`), the `try`
   labels `'try1_`, `__Path_A__B_`, `__Stateless_E_`, `__Inner_E_`, the
   qualifier fns, `Union2_`. The runtimes (`__Wire_`, `__enc_`, `__dec_`,

@@ -1,7 +1,5 @@
 package salvo.main
 
-import salvo.*
-
 data class Ticket(
     val id: Int,
     val seat: String,

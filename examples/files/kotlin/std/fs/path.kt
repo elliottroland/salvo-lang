@@ -1,7 +1,5 @@
 package salvo.std.fs.path
 
-import salvo.*
-
 data class Path(
     val value: String,
 )

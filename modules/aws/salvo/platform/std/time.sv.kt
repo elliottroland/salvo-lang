@@ -4,8 +4,6 @@
 // salvo-abi 1 c8aebb4d62d7f91a
 package salvo.std.time
 
-import salvo.*
-
 data class Instant(
     val nanos: Long,
 )

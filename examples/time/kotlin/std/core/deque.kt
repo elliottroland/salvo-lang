@@ -1,7 +1,5 @@
 package salvo.std.core.deque
 
-import salvo.*
-
 fun<T> emptyDequePlatform_(): salvo.platform.std.core.deque.MutDeque<T> = salvo.platform.std.core.deque.emptyDeque()
 
 fun<T> dequeFromPlatform_(first: T, rest: Array<T>): salvo.platform.std.core.deque.MutDeque<T> = salvo.platform.std.core.deque.dequeFrom(first, rest)
@@ -138,14 +136,14 @@ data class DequeIter<T>(
     var at: Int,
 )
 
-fun<T> next__DequeIter_(p: DequeIter<T>): Union2_<T, salvo.std.core.iterator.Finished> {
+fun<T> next__DequeIter_(p: DequeIter<T>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
     val elem: T? = salvo.std.core.deque.getPlatform_(p.items, p.at)
     if ((elem == null)) {
-        return Union2_.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.at = (p.at + 1)
     val elem__1_: T = elem!!
-    return Union2_.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
+    return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
 }
 
 fun<T> reversed(d: kotlin.collections.ArrayDeque<T>): DequeReversedIter<T> {
@@ -157,13 +155,13 @@ data class DequeReversedIter<T>(
     var at: Int,
 )
 
-fun<T> next__DequeReversedIter_(p: DequeReversedIter<T>): Union2_<T, salvo.std.core.iterator.Finished> {
+fun<T> next__DequeReversedIter_(p: DequeReversedIter<T>): salvo.Union2<T, salvo.std.core.iterator.Finished> {
     val elem: T? = salvo.std.core.deque.getPlatform_(p.items, p.at)
     if ((elem == null)) {
-        return Union2_.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.at = (p.at - 1)
     val elem__1_: T = elem!!
-    return Union2_.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
+    return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(elem__1_))
 }
 

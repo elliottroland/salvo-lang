@@ -651,8 +651,9 @@ fn modules_get_packages_and_generated_imports() {
         .find(|f| f.rel_path.to_string_lossy() == "geometry.kt")
         .unwrap();
     assert!(geometry.content.starts_with("package salvo.geometry\n"));
+    // [kt-runtime-qualified] The runtime is named `salvo.X`, never imported.
     let imports: Vec<&str> = geometry.content.lines().filter(|l| l.starts_with("import ")).collect();
-    assert_eq!(imports, vec!["import salvo.*"], "{}", geometry.content);
+    assert!(imports.is_empty(), "{}", geometry.content);
 }
 
 // [var-let-destructure] Two struct destructures in one block get unique temps.

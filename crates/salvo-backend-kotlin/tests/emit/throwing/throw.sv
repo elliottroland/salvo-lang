@@ -41,7 +41,7 @@ fn parse(line: Str) [Throw<Str>, Console] -> Int => !line {
     if size(line) == 0 {
         // `throw` throws; the message is *not* wrapped at the throw (the
         // throwing frame cannot know which `try` will catch it).
-        //~ emits: throw ThrowSignal("empty line", "Str")
+        //~ emits: throw salvo.ThrowSignal("empty line", "Str")
         throw("empty line")
     }
     return size(line)
@@ -66,7 +66,7 @@ fn total(lines: Str[]) [Throw<Str>, Console] -> Int => !lines {
     let sum = 0
     for line in lines {
         // The delimiter picks the arm at the catch, by tag.
-        //~ emits: catch (__signal_: ThrowSignal)
+        //~ emits: catch (__signal_: salvo.ThrowSignal)
         //~ emits: when (__signal_.tag)
         //~ emits: else -> throw __signal_
         let inner = try {

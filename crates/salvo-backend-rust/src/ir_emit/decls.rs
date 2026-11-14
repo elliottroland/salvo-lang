@@ -171,7 +171,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     n => {
                         self.s.union_sizes.insert(n);
                         let a: Vec<String> = arms.iter().map(|x| self.ty(x)).collect();
-                        format!("crate::unions::Union{n}_<{}>", a.join(", "))
+                        format!("crate::unions::Union{n}<{}>", a.join(", "))
                     }
                 };
                 if t.has_none_arm() { format!("Option<{inner}>") } else { inner }
@@ -680,7 +680,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.s.union_sizes.insert(set.arity);
             let ret = if ret.is_empty() { self.ty(&set.union) } else { ret.to_string() };
             for name in &set.dropped {
-                out.push_str(&format!("    // no `{}`: two arms would share the name; build them as `Union{}_::Uk(…)`\n", rs_ident(name), set.arity));
+                out.push_str(&format!("    // no `{}`: two arms would share the name; build them as `Union{}::Uk(…)`\n", rs_ident(name), set.arity));
             }
             for f in &set.arms {
                 if seen.contains(&f.name) {
@@ -688,7 +688,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 seen.push(f.name.clone());
                 let param = self.ty(&f.param);
-                let mut build = format!("crate::unions::Union{}_::U{}(value)", set.arity, f.arm + 1);
+                let mut build = format!("crate::unions::Union{}::U{}(value)", set.arity, f.arm + 1);
                 if set.nullable {
                     build = format!("Some({build})");
                 }
@@ -1504,7 +1504,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 for (i, _, inner) in arms {
                     let a = format!("__a{d}_{i}_");
                     let body = self.boundary_check(inner, &a, what, indent + 1);
-                    out.push_str(&format!("{pad}if let crate::unions::Union{arity}_::U{}({a}) = {v} {{\n{body}{pad}}}\n", i + 1));
+                    out.push_str(&format!("{pad}if let crate::unions::Union{arity}::U{}({a}) = {v} {{\n{body}{pad}}}\n", i + 1));
                 }
                 out
             }

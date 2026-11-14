@@ -30,10 +30,10 @@ pub fn make(text: &String) -> Greeting {
     Greeting { text: text.clone(), loud: true }
 }
 
-pub fn parse(s: &String) -> Union2_<i32, String> {
+pub fn parse(s: &String) -> Union2<i32, String> {
     match s.parse::<i32>() {
-        Ok(n) => Union2_::U1(n),
-        Err(_) => Union2_::U2(format!("not a number: {s}")),
+        Ok(n) => Union2::U1(n),
+        Err(_) => Union2::U2(format!("not a number: {s}")),
     }
 }
 
@@ -71,9 +71,9 @@ fun shout(g: Greeting): String = if (g.loud) g.text.uppercase() + "!" else g.tex
 
 fun make(text: String): Greeting = Greeting(text = text, loud = true)
 
-fun parse(s: String): Union2_<Int, String> {
-    val n = s.toIntOrNull() ?: return Union2_.U2("not a number: $s")
-    return Union2_.U1(n)
+fun parse(s: String): Union2<Int, String> {
+    val n = s.toIntOrNull() ?: return Union2.U2("not a number: $s")
+    return Union2.U1(n)
 }
 
 fun describeAttrs(attrs: List<Attr>): String =

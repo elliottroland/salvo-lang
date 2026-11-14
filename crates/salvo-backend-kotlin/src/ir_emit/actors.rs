@@ -53,7 +53,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     1 => self.codec(&arms[0]),
                     n => {
                         let cs: Vec<String> = arms.iter().map(|a| self.codec(a)).collect();
-                        format!("salvo.Union{n}Codec_({})", cs.join(", "))
+                        format!("salvo.Union{n}Codec({})", cs.join(", "))
                     }
                 };
                 if ty.has_none_arm() { format!("salvo.OptCodec({inner})") } else { inner }

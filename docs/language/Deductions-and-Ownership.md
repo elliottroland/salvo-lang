@@ -585,7 +585,7 @@ caller's variable at `v` becomes linked to `other` from the call on.
 
 ### What Rust makes of it
 
-A projected value is `&T` (or `Option<&T>`, `Union2_<&T, Finished>`); a view
+A projected value is `&T` (or `Option<&T>`, `Union2<&T, Finished>`); a view
 struct carries a lifetime (`ListIter<'s, T>`), and a lent parameter ties it
 (`iter<'a, T>(list: &'a Vec<T>) -> ListIter<'a, T>` when elision cannot);
 `List<proj T>` is `Vec<&T>`. Kotlin, where everything is a reference already,

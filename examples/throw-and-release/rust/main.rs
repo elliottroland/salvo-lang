@@ -103,27 +103,27 @@ pub fn port_from_file(console_: &crate::std_core_console::Console, mut name: Str
     return std::ops::ControlFlow::Continue((match crate::parse_port(text) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => return std::ops::ControlFlow::Break(__m_) }));
 }
 
-pub fn strict_port(text: &String) -> std::ops::ControlFlow<crate::unions::Union2_<String, i32>, i32> {
+pub fn strict_port(text: &String) -> std::ops::ControlFlow<crate::unions::Union2<String, i32>, i32> {
     if (crate::std_core_string::size_platform_(text) == 0i32) {
-        return std::ops::ControlFlow::Break(crate::unions::Union2_::U1(String::from("empty")));
+        return std::ops::ControlFlow::Break(crate::unions::Union2::U1(String::from("empty")));
     };
     let mut n: Option<i32> = crate::std_core_string::parse_int_platform_(text);
     if n.is_none() {
-        return std::ops::ControlFlow::Break(crate::unions::Union2_::U2(crate::std_core_string::size_platform_(text)));
+        return std::ops::ControlFlow::Break(crate::unions::Union2::U2(crate::std_core_string::size_platform_(text)));
     };
     let mut n__1_ = n.unwrap();
     return std::ops::ControlFlow::Continue(n__1_);
 }
 
 pub fn report(console_: &crate::std_core_console::Console, label: &String, config: &String) {
-    let mut outcome: crate::unions::Union2_<i32, String> = ('try1_: {
-        crate::unions::Union2_::U1((match crate::port_of(config) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => break 'try1_ crate::unions::Union2_::U2(__m_) }))
+    let mut outcome: crate::unions::Union2<i32, String> = ('try1_: {
+        crate::unions::Union2::U1((match crate::port_of(config) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => break 'try1_ crate::unions::Union2::U2(__m_) }))
     });
-    if matches!(outcome, crate::unions::Union2_::U1(_)) {
-        let mut outcome__1_ = match &outcome { crate::unions::Union2_::U1(__v_) => *__v_, _ => unreachable!() };
+    if matches!(outcome, crate::unions::Union2::U1(_)) {
+        let mut outcome__1_ = match &outcome { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(console_, &format!("3. {}: port {}", label, outcome__1_));
-    } else if matches!(outcome, crate::unions::Union2_::U2(_)) {
-        let mut outcome__2_ = match &outcome { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(outcome, crate::unions::Union2::U2(_)) {
+        let mut outcome__2_ = match &outcome { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(console_, &format!("3. {}: rejected — {}", label, outcome__2_));
     } else {
         panic!("salvo: unhandled union arm at main:115:5");
@@ -139,32 +139,32 @@ pub fn main() {
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. read {}", clamped));
     crate::report(&__handle__2_, &String::from("good"), &String::from("8080"));
     crate::report(&__handle__2_, &String::from("bad"), &String::from("http"));
-    let mut guarded: crate::unions::Union2_<i32, String> = ('try1_: {
-        crate::unions::Union2_::U1((match crate::port_from_file(&__handle__2_, String::from("ports.txt"), &String::from("-1")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => break 'try1_ crate::unions::Union2_::U2(__m_) }))
+    let mut guarded: crate::unions::Union2<i32, String> = ('try1_: {
+        crate::unions::Union2::U1((match crate::port_from_file(&__handle__2_, String::from("ports.txt"), &String::from("-1")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => break 'try1_ crate::unions::Union2::U2(__m_) }))
     });
-    if matches!(guarded, crate::unions::Union2_::U1(_)) {
-        let mut guarded__3_ = match &guarded { crate::unions::Union2_::U1(__v_) => *__v_, _ => unreachable!() };
+    if matches!(guarded, crate::unions::Union2::U1(_)) {
+        let mut guarded__3_ = match &guarded { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(&__handle__2_, &format!("3. guarded: {}", guarded__3_));
-    } else if matches!(guarded, crate::unions::Union2_::U2(_)) {
-        let mut guarded__4_ = match &guarded { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(guarded, crate::unions::Union2::U2(_)) {
+        let mut guarded__4_ = match &guarded { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(&__handle__2_, &format!("3. guarded: rejected — {}", guarded__4_));
     } else {
         panic!("salvo: unhandled union arm at main:142:5");
     };
-    let mut mixed: crate::unions::Union2_<i32, crate::unions::Union2_<String, i32>> = ('try2_: {
-        crate::unions::Union2_::U1((match crate::strict_port(&String::from("")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => break 'try2_ crate::unions::Union2_::U2(__m_) }))
+    let mut mixed: crate::unions::Union2<i32, crate::unions::Union2<String, i32>> = ('try2_: {
+        crate::unions::Union2::U1((match crate::strict_port(&String::from("")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => break 'try2_ crate::unions::Union2::U2(__m_) }))
     });
-    if matches!(mixed, crate::unions::Union2_::U1(_)) {
-        let mut mixed__5_ = match &mixed { crate::unions::Union2_::U1(__v_) => *__v_, _ => unreachable!() };
+    if matches!(mixed, crate::unions::Union2::U1(_)) {
+        let mut mixed__5_ = match &mixed { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(&__handle__2_, &format!("3. mixed: {}", mixed__5_));
-    } else if matches!(mixed, crate::unions::Union2_::U2(_)) {
-        let mut mixed__6_ = match &mixed { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(mixed, crate::unions::Union2::U2(_)) {
+        let mut mixed__6_ = match &mixed { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
         let mut why = mixed__6_;
-        if matches!(why, crate::unions::Union2_::U1(_)) {
-            let mut why__7_ = match &why { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
+        if matches!(why, crate::unions::Union2::U1(_)) {
+            let mut why__7_ = match &why { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
             crate::std_core_console::println__Str_(&__handle__2_, &format!("3. mixed: message {}", why__7_));
-        } else if matches!(why, crate::unions::Union2_::U2(_)) {
-            let mut why__8_ = match &why { crate::unions::Union2_::U2(__v_) => *__v_, _ => unreachable!() };
+        } else if matches!(why, crate::unions::Union2::U2(_)) {
+            let mut why__8_ = match &why { crate::unions::Union2::U2(__v_) => *__v_, _ => unreachable!() };
             crate::std_core_console::println__Str_(&__handle__2_, &format!("3. mixed: length {}", why__8_));
         } else {
             panic!("salvo: unhandled union arm at main:162:13");
@@ -172,27 +172,27 @@ pub fn main() {
     } else {
         panic!("salvo: unhandled union arm at main:156:5");
     };
-    let mut outer: crate::unions::Union2_<i32, String> = ('try3_: {
-        let mut inner: crate::unions::Union2_<i32, String> = ('try4_: {
-            crate::unions::Union2_::U1((match crate::parse_port(&String::from("nope")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => break 'try4_ crate::unions::Union2_::U2(__m_) }))
+    let mut outer: crate::unions::Union2<i32, String> = ('try3_: {
+        let mut inner: crate::unions::Union2<i32, String> = ('try4_: {
+            crate::unions::Union2::U1((match crate::parse_port(&String::from("nope")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => break 'try4_ crate::unions::Union2::U2(__m_) }))
         });
-        crate::unions::Union2_::U1(if matches!(inner, crate::unions::Union2_::U1(_)) {
-            let mut inner__9_ = match &inner { crate::unions::Union2_::U1(__v_) => *__v_, _ => unreachable!() };
+        crate::unions::Union2::U1(if matches!(inner, crate::unions::Union2::U1(_)) {
+            let mut inner__9_ = match &inner { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
             let mut got: i32 = inner__9_;
             got
-        } else if matches!(inner, crate::unions::Union2_::U2(_)) {
-            let mut inner__10_ = match &inner { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
+        } else if matches!(inner, crate::unions::Union2::U2(_)) {
+            let mut inner__10_ = match &inner { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
             crate::std_core_console::println__Str_(&__handle__2_, &format!("3. inner caught: {}", inner__10_));
-            (match crate::parse_port(&String::from("also nope")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => break 'try3_ crate::unions::Union2_::U2(__m_) })
+            (match crate::parse_port(&String::from("also nope")) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => break 'try3_ crate::unions::Union2::U2(__m_) })
         } else {
             panic!("salvo: unhandled union arm at main:179:9");
         })
     });
-    if matches!(outer, crate::unions::Union2_::U1(_)) {
-        let mut outer__11_ = match &outer { crate::unions::Union2_::U1(__v_) => *__v_, _ => unreachable!() };
+    if matches!(outer, crate::unions::Union2::U1(_)) {
+        let mut outer__11_ = match &outer { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(&__handle__2_, &format!("3. outer: {}", outer__11_));
-    } else if matches!(outer, crate::unions::Union2_::U2(_)) {
-        let mut outer__12_ = match &outer { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
+    } else if matches!(outer, crate::unions::Union2::U2(_)) {
+        let mut outer__12_ = match &outer { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(&__handle__2_, &format!("3. outer caught: {}", outer__12_));
     } else {
         panic!("salvo: unhandled union arm at main:190:5");

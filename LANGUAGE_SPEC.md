@@ -1540,7 +1540,7 @@ Conventions:
     and always applies.
   * **Lowering** is representation-only (`[backend-core-layers]`: a backend's spelling
     of a flat fact). The callee is one generic body over the *nested* slot
-    (`Union2_<T, Box2<C>>`, `T` one arm); the caller rewraps the flat argument
+    (`Union2<T, Box2<C>>`, `T` one arm); the caller rewraps the flat argument
     to that nested shape and the nested result back to flat, through the one
     union-conversion primitive [rs-union-convert] [kt-union-convert]. No
     per-arity monomorphisation of the body. The `...` marker is a
@@ -5141,10 +5141,10 @@ Conventions:
   * **Lowering** (both backends, phase I2c): the subject is moved into a
     local — driving consumes an iterator, so nothing else is looking at
     it — and each turn calls `next` on a mutable place.
-    * Rust: `while let Union2_::U1(mut n) = next(&mut __loop1_pass_) {`. A
+    * Rust: `while let Union2::U1(mut n) = next(&mut __loop1_pass_) {`. A
       `while let` re-evaluates its condition per turn, so `Finished` needs
       no arm of its own.
-    * Kotlin: `while (true)` plus `if (step !is Union2_.U1<…>) { break }`, since
+    * Kotlin: `while (true)` plus `if (step !is Union2.U1<…>) { break }`, since
       Kotlin has no pattern-matching loop condition. The arm is spelled with
       its *real* type arguments when `next` is non-generic, which keeps the
       element read free of an unchecked cast (star projection leaves `value`
@@ -6134,7 +6134,7 @@ Conventions:
     is an error: a union is not iterable, and only a call can be re-invoked.
   * Recorded as `PassDriver { step_call: true, .. }` keyed by the subject's
     span, with nothing at `Key::FOR_NEXT` (the call node is the call); both emitters render the call as written inside the loop header
-    (Rust `while let Union2_::U1(i) = skip(&mut z) {`; Kotlin re-invokes into
+    (Rust `while let Union2::U1(i) = skip(&mut z) {`; Kotlin re-invokes into
     the step local), so argument modes follow the ordinary call rules
     [rs-borrows].
 
@@ -11971,7 +11971,7 @@ between endpoints and delivers what arrives into the scheduler.
     error with the `copy` remedy). The result's *type* carries the
     projection ([proj-type]), which is also what overloading sees.
   * Backends: Kotlin unchanged (the result is the alias). Rust returns
-    `&T` / `Option<&T>` / `Union2_<&T, …>`: lifetime elision covers a single
+    `&T` / `Option<&T>` / `Union2<&T, …>`: lifetime elision covers a single
     reference parameter; with more, a `'a` is generated onto every source
     parameter and the return — the first deliberate exception to the
     no-lifetimes invariant. std's `first`, `get` and `next` are clone-free.
@@ -13222,7 +13222,8 @@ between endpoints and delivers what arrives into the scheduler.
   * Enforced at declaration sites in the parser (`ident_type` /
     `ident_value`); module paths in `resolve`.
 * [name-reserved] **A name ending in `_` is the compiler's** (user decision
-  2026-11-13): every name the compiler makes ends in `_`, and a name ending
+  2026-11-13): every name the compiler makes ends in `_` (but for the
+  backends' runtime types, below), and a name ending
   in `_` written in source is an error, `name-reserved:trailing-underscore`,
   wherever it is written (a declaration of any kind, a use, an import path,
   a file name), naming the fix. `_` alone, the placeholder, is not a name and
@@ -13246,8 +13247,17 @@ between endpoints and delivers what arrives into the scheduler.
     [var-discard]); the IR's numbered locals, `base~n`
     (a narrowing `v~2`, a loop's `__first~1`, a `_` binding's `__unused~3`), which the backends spell
     `base__n_`; and the emitters' own names (temporaries, helper types and
-    fns: `__Codec_Point_`, `__Stateless_Log_`, `Union2_`), through
+    fns: `__Codec_Point_`, `__Stateless_Log_`), through
     `salvo_backend::names`.
+  * **The exception: the backends' runtime types** (user decision
+    2026-11-14). The union wrappers keep the names `Union2`, `Union3`, …
+    (and Kotlin's codecs `Union2Codec`, its tuple classes `Tuple4`), with no
+    `_`: host code names them when it implements a platform fn, and they
+    are deterministic. They are kept apart from a program's own `Union2` by
+    where they live, not by spelling: every backend names its runtime by a
+    path the program's declarations never have (Kotlin `salvo.Union2` with
+    no star import, Rust `crate::unions::Union2`; each backend spec says
+    how).
   * **No two of them spell alike**: a fixed name is `base_` with a base that
     ends in neither `_` nor `__` and a number; a numbered IR local is
     `base__n_`; an emitter temporary is `__{word}{n}__` with a lowercase

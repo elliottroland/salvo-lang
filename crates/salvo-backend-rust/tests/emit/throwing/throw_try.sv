@@ -76,7 +76,7 @@ fn measure(line: Str) [Throw<Str>, Console] -> Int => !line {
 fn total(lines: Str[]) [Throw<Str>, Console] -> Int => !lines {
     let sum = 0
     for line in lines {
-        //~ emits(main.rs): break 'try1_ crate::unions::Union2_::U2(__m_)
+        //~ emits(main.rs): break 'try1_ crate::unions::Union2::U2(__m_)
         let inner = try {
             limit(size(line))
         }
@@ -112,8 +112,8 @@ fn main() [use] -> None {
     report_text(try { measure("") })
     // Two message types meeting at one delimiter wrap into the message
     // union's arms [type-union-arm-identity]; a single type stays bare.
-    //~ emits(main.rs): break 'try3_ crate::unions::Union2_::U2(crate::unions::Union2_::U1(__m_))
-    //~ emits(main.rs): break 'try3_ crate::unions::Union2_::U2(crate::unions::Union2_::U2(__m_))
+    //~ emits(main.rs): break 'try3_ crate::unions::Union2::U2(crate::unions::Union2::U1(__m_))
+    //~ emits(main.rs): break 'try3_ crate::unions::Union2::U2(crate::unions::Union2::U2(__m_))
     let mixed = try {
         let n = measure("longer line")
         limit(n)

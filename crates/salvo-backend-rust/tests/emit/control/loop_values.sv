@@ -86,7 +86,7 @@ fn main() [use] -> None {
 
     let n = 0
     // A union-typed loop value re-wraps to the declared arm order.
-    //~ emits: } { crate::unions::Union2_::U1(__v_) => crate::unions::Union2_::U2(__v_), crate::unions::Union2_::U2(__v_) => crate::unions::Union2_::U1(__v_),
+    //~ emits: } { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U2(__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U1(__v_),
     let verdict: Ok Int | Err Str = while n < 3 {
         if n == 2 {
             break ok(n)

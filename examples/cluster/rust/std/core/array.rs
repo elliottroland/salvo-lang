@@ -14,14 +14,14 @@ pub struct ArrayIter<'s_, T> {
     pub at: i32,
 }
 
-pub fn next<'a_, T: Clone>(p: &mut crate::std_core_array::ArrayIter<'a_, T>) -> crate::unions::Union2_<&'a_ T, crate::std_core_iterator::Finished> {
+pub fn next<'a_, T: Clone>(p: &mut crate::std_core_array::ArrayIter<'a_, T>) -> crate::unions::Union2<&'a_ T, crate::std_core_iterator::Finished> {
     let mut elem: Option<&T> = p.items.get((p.at) as i64 as usize);
     if elem.is_none() {
-        return crate::unions::Union2_::U2(crate::std_core_iterator::finished());
+        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
     };
     p.at = i32::wrapping_add(p.at, 1i32);
     let mut elem__1_ = elem.unwrap();
-    return crate::unions::Union2_::U1(crate::std_core_iterator::emitted::<&T>(elem__1_));
+    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<&T>(elem__1_));
 }
 
 pub fn drain<T, E: Clone>(e_: &E, mut items: Vec<T>, each: &mut dyn FnMut(&E, T)) {

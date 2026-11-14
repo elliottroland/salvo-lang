@@ -4,8 +4,6 @@
 // salvo-abi 1 c8aebb4d62d7f91a
 package salvo.std.core.basic
 
-import salvo.*
-
 fun<A, B> toStr__TupleAB_(value: kotlin.Pair<A, B>, toStr: (A) -> String, toStr__1: (B) -> String): String {
     return "(${toStr(value.first)}, ${toStr__1(value.second)})"
 }

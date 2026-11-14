@@ -1,7 +1,5 @@
 package salvo.std.time
 
-import salvo.*
-
 data class Duration(
     val nanos: Long,
 )

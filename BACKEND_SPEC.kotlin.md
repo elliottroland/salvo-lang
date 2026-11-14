@@ -53,8 +53,8 @@ Conventions:
   actor classes and codecs — and every fact it renders (which declaration a
   reference names, which arm a narrowing reads, what a value's type is, what a
   boundary checks) is the IR's.
-* [kt-imports] **References are fully qualified**, so a file imports only the
-  runtime package (`import salvo.*`): a fn is `salvo.<module>.<fn>` — its
+* [kt-imports] **References are fully qualified**, so a file imports
+  nothing [kt-runtime-qualified]: a fn is `salvo.<module>.<fn>` — its
   own module's too [kt-decl-call-qualified] — a foreign type
   `salvo.<module>.<Type>`, and an aliased Salvo import leaves
   no trace (the reference is the declaration's own). A fn value of another
@@ -140,7 +140,7 @@ Conventions:
   branch and `rhs` in the `else` [op-elvis-last]. On a `T?` the
   representation is a Kotlin nullable, so the test is a plain null check;
   on an `A | B | None` it is an `is` test of each kept wrapper arm
-  (`x is Union2_.U1<*, *> || x is Union2_.U2<*, *>`), which a `null` fails. A `return` on the right is
+  (`x is Union2.U1<*, *> || x is Union2.U2<*, *>`), which a `null` fails. A `return` on the right is
   legal there for the same reason it is in Salvo [expr-escape].
 * [op-safe-nav] [kt-safe-nav] A field-only `?.` chain renders as a **native Kotlin
   optional chain**: the lowered `when`'s `Switch` ([op-safe-nav], [when-lowered]) is
@@ -236,7 +236,7 @@ Conventions:
     `List<Mut Str>` handed kotlinc a `StringBuilder?`).
   * `copy` of an optional copies its present arm, `(v)?.let { __c_ -> … }`,
     or is the value itself when the arm copies as itself; of a wrapper
-    union, arm by arm (`v.let { when (it) { is Union2_.U1<*, *> -> … } }`)
+    union, arm by arm (`v.let { when (it) { is Union2.U1<*, *> -> … } }`)
     [proj-opt-slot].
   * A `BorrowAs` [proj-opt-slot] is the value itself — objects alias —
     except an arm whose `Mut` drop is a conversion (`Mut Str`), which
@@ -357,11 +357,25 @@ Conventions:
   `__Stub_E_` and its `addr_`, `__lock_x_`, `__l_salvo_` for a local named
   like a package root, a codec of a message enum `__Codec___Msg_E__`, a
   qualifier's fn `Small_holds_` and its `Small_qualifies_`). The union
-  wrappers are `Union2_` … with `Union2Codec_`, in `unions/Union2_.kt`:
-  the files import `salvo.*`, and a program's own `Union2` would otherwise
-  capture the runtime's (a declaration in the file's package beats a star
-  import). Hand-written host code names them so (`Union2_<A, B>`,
-  `Union2_.U1(x)`).
+  wrappers are the exception: `Union2` … with `Union2Codec`, in
+  `unions/Union2.kt`, without the `_` (user decision 2026-11-14), since host
+  code writes them and they are deterministic. Hand-written host code names
+  them so, with its own `import salvo.*` (`Union2<A, B>`, `Union2.U1(x)`);
+  emitted code writes `salvo.Union2` [kt-runtime-qualified].
+* [kt-runtime-qualified] **Emitted code names the runtime by its package**:
+  every type, object and fn of the `salvo` package — the union wrappers and
+  their codecs, the tuple classes `salvo.Tuple4`, `salvo.WireCodec` and the
+  other codecs, `salvo.SalvoBytes`, `salvo.ThrowSignal`, `salvo.salvoIx`,
+  the scheduler's `salvo.SalvoSched` — is written `salvo.X`, and no emitted
+  file has `import salvo.*`. A declaration in the file's package beats a
+  star import in Kotlin, so with the import a program's own `Union2` or
+  `WireCodec` captured the runtime's and kotlinc refused the file; written
+  `salvo.X`, the runtime's is a different name from any the program
+  declares (its packages are `salvo.<module>`, never `salvo`). A local or a
+  handler's state field named `salvo` is spelled `__l_salvo_` (before
+  2026-11-14 the field kept its name while its reads were renamed, which
+  kotlinc refused), so `salvo.` always names the root package. The runtime's own files are in `package salvo` and name each
+  other bare.
 
 * [struct-decl] Structs emit as `data class` with `val` fields (`var`
   under `Mut`, defaults as `= expr`, optional nullable defaults `= null`).
@@ -445,15 +459,15 @@ Conventions:
   whoever compiles it [kt-std-library]): `sealed interface UnionN<out T1..TN> { val value: Any? }`
   with the arms **nested** in it, `data class Ui<out T1..TN>(override val
   value: Ti) : UnionN<T1..TN>`, generated for every size the program uses.
-  An arm is named `UnionN.Ui` — `Union2_.U1(x)` — as Rust's is `Union2_::U1`
+  An arm is named `UnionN.Ui` — `Union2.U1(x)` — as Rust's is `Union2::U1`
   (user decision 2026-10-01, ABI D5; until then arms were top-level
   `UN_i`). Each arm keeps the union's full parameter list, so a site that
   spelled the arguments out still does.
 * [type-union-arm-identity] Arm indices from the checker map 1:1 onto the
   `UnionN.Ui` wrapper variants (positional over the runtime union's non-`None`
   arms, qualifiers erased; literals collapse [type-literal]).
-  * Wrap at boundaries: `Union2_.U1<Int, String>(expr)`; re-wrap between union
-    reprs via a `let { when (it) { is Union3_.U2<*,*,*> -> Union2_.U1<...>(...) } }`
+  * Wrap at boundaries: `Union2.U1<Int, String>(expr)`; re-wrap between union
+    reprs via a `let { when (it) { is Union3.U2<*,*,*> -> Union2.U1<...>(...) } }`
     chain (unmatched source arms are unreachable at runtime).
   * Narrowed place reads unwrap in place — `(x.value as Int)` for a
     variable, `(h.result.value as Int)` for a field [flow-place]. The cast
@@ -461,7 +475,7 @@ Conventions:
     `elif` exclusion (no Kotlin smart cast), and `value` is typed `Any?`
     on the sealed interface. `is` tests, `is` bindings and `when`
     subjects read the storage, so they never see this unwrap.
-  * `is` lowering: single arm → `x is Union3_.U2<*, *, *>` (star projections
+  * `is` lowering: single arm → `x is Union3.U2<*, *, *>` (star projections
     required — kotlinc rejects bare generic classes in `is`), multi-arm →
     `||` chain, all arms / `is None` → null tests. Interpolating a
     still-union value appends `.value`.
@@ -479,14 +493,14 @@ Conventions:
   [rs-union-convert]; both backends emit the same shape so a span generic
   runs identically.
 * [kt-union-nullable] A `None` arm becomes outer nullability
-  (`Union2_<..>?`); exactly one non-`None` arm stays plain `T?` (no
+  (`Union2<..>?`); exactly one non-`None` arm stays plain `T?` (no
   wrapper).
   * A `T?`-subject `when` lowers to a subject-less Kotlin `when` whose
     last branch becomes `else` (kotlinc demands one on expression `when`;
     sound because the checker proved exhaustiveness).
 * [kt-narrow-field-assert] A narrowing ([ir-narrow]) is a typed `val`
   binding where the test held: `val n: Int = x!!` for a `T?`, the arm's
-  payload for a wrapper union (`((x as Union2_.U1<*, *>).value as Int)`). One
+  payload for a wrapper union (`((x as Union2.U1<*, *>).value as Int)`). One
   shape for locals, `val` and `var` properties and projections alike, so no
   read relies on a Kotlin smart cast (which a property refuses — "could be
   mutated concurrently"). The `!!` can never fire: the checker proved
@@ -531,7 +545,7 @@ Conventions:
   `toString`, which prints `Person(name=ann)` and so would disagree with
   Rust.
 * [kt-suppress-cast] A union payload read through a **star-projected** arm
-  (`is Union2_.U1<*, *>` leaves `value` at `Any?`) casts back to the arm's type;
+  (`is Union2.U1<*, *>` leaves `value` at `Any?`) casts back to the arm's type;
   when that target is a *generic parameter* (erased at run time) or a
   *parameterized type* (whose arguments are), kotlinc reports an unchecked
   cast — in code the author cannot edit. And where the target *is* concrete,
@@ -613,7 +627,7 @@ Conventions:
 * [qual-retype] [kt-widen-shadow] A re-typing emits nothing of its own. Where
   it peels a wrapper arm (`when nested { is Ok { nested := -Ok … } }`), the
   arm test has already bound the subject to a **shadowing `val`** at the top
-  of the branch (`val nested = nested.value as Union2_<Int, String>`), so reads
+  of the branch (`val nested = nested.value as Union2<Int, String>`), so reads
   of the subject and any nested `when` see the inner value; where it did not
   (a value the flow narrowed per read), the IR rebinds the place at the
   re-typing and the shadow is emitted there. Kotlin warns about the
@@ -891,7 +905,7 @@ nothing but the monitor.
     are separate parameters by the time the emitter sees them.
   * A member's **union** result renders as the wrapper encoding like any other
     union [union-repr]: `fns Next`'s `next` is
-    `(It) -> Union2_<T, Finished>`. The `Ty`-to-Kotlin renderer used for
+    `(It) -> Union2<T, Finished>`. The `Ty`-to-Kotlin renderer used for
     implicit positions had no union case and fell back to printing the *Salvo*
     type text into the source (invalid Kotlin, fixed 2026-09-09) — no member
     returned a union before `Next`'s [backend-never-wrong].
@@ -906,7 +920,7 @@ nothing but the monitor.
 * [kt-iter-pass] Iteration is **passes all the way down** [iter-protocol]:
   no `Sequence`, no `iterator { … }` builder, no runtime support class. A pass is
   a data class, `next` is a function, and a `for` over one is
-  `while (true) { val step = next(p); if (step !is Union2_.U1<…>) break; … }` — the
+  `while (true) { val step = next(p); if (step !is Union2.U1<…>) break; … }` — the
   guard-and-cast shape Kotlin needs because it has no pattern-matching loop
   condition.
   * [iter-fn] An `iter fn` is desugared before emission into that same shape, so
@@ -1174,11 +1188,14 @@ nothing but the monitor.
     naming `salvo platform generate` [backend-never-wrong]; std's companion
     is shipped in `lib/platform/std/` rather than generated [platform-tree].
   * The skeleton imports the **packages its own signatures need**: the
-    declaring module's, the effect's when that lives elsewhere, and the root
-    `salvo` package when a member's result is a union wrapper. Missed until
-    `HostRawFs` (2026-09-14), whose members return `Union2_<Long, Union8_<…>>`
+    declaring module's and the effect's when that lives elsewhere. Its
+    signatures are spelled as emitted code is, so a union wrapper is
+    `salvo.Union2<…>` [kt-runtime-qualified]; when one appears the skeleton
+    also imports the root `salvo` package, so the code its author adds can
+    write `Union2` bare as hand-written host files do. (Missed until
+    `HostRawFs` (2026-09-14), whose members return `Union2<Long, Union8<…>>`
     — a skeleton that does not compile is a skeleton that fails at its one
-    job.
+    job — when the wrappers were still spelled bare.)
   * **Sharing follows the declared contract** [platform-threadsafe]
     [kt-handle]: an undeclared platform handler's `use` wraps the host in
     the effect's monitor — `__Mon_E_(salvo.platform.M.H(args))` — so a host

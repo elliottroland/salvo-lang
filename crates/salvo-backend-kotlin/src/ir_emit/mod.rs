@@ -137,12 +137,12 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
     };
     for &n in &shared.union_sizes {
         files.push(EmittedFile {
-            rel_path: std::path::PathBuf::from(format!("unions/Union{n}_.kt")),
+            rel_path: std::path::PathBuf::from(format!("unions/Union{n}.kt")),
             content: crate::emit::generate_unions_file(&BTreeSet::from([n]), false),
         });
         if features.wire {
             files.push(EmittedFile {
-                rel_path: std::path::PathBuf::from(format!("unions/Union{n}Codec_.kt")),
+                rel_path: std::path::PathBuf::from(format!("unions/Union{n}Codec.kt")),
                 content: crate::emit::generate_union_codec_file(n),
             });
         }
@@ -412,7 +412,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let plain = salvo_core::typekey::plain(&name).replace('.', "_");
             body.push_str(&format!("\nfun __copy{}_{plain}_(__v_: {kt}): {kt} = {code}\n", if mutable { "Mut" } else { "" }));
         }
-        let mut out = format!("package {}\n\nimport salvo.*\n\n", kotlin_package(&self.module.path));
+        // [kt-runtime-qualified] No `import salvo.*`: every runtime name is
+        // written `salvo.X`, so a program's own `Union2` or `WireCodec` in
+        // this package is a different name.
+        let mut out = format!("package {}\n\n", kotlin_package(&self.module.path));
         out.push_str(&body);
         out
     }
@@ -572,7 +575,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     1 => format!("{}{suffix}", values[0]),
                     n => {
                         self.s.union_sizes.insert(n);
-                        format!("Union{n}_<{}>{suffix}", values.join(", "))
+                        format!("salvo.Union{n}<{}>{suffix}", values.join(", "))
                     }
                 }
             }
@@ -585,7 +588,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     3 => format!("kotlin.Triple<{}, {}, {}>", strs[0], strs[1], strs[2]),
                     n => {
                         self.s.tuple_sizes.insert(n);
-                        format!("Tuple{n}<{}>", strs.join(", "))
+                        format!("salvo.Tuple{n}<{}>", strs.join(", "))
                     }
                 }
             }
@@ -616,7 +619,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         self.s.union_sizes.insert(n);
         let args: Vec<String> = values.iter().map(|a| self.ty(a)).collect();
-        Some((format!("Union{n}_.U{}<{}>", arm + 1, args.join(", ")), n))
+        Some((format!("salvo.Union{n}.U{}<{}>", arm + 1, args.join(", ")), n))
     }
 
     // ------------------------------------------------------------- decls --
@@ -1048,7 +1051,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 Some(e) => self.expr(e, 1),
                 None => "kotlin.TODO()".to_string(),
             };
-            self.out.push_str(&format!("    var {}: {ty} = {init}\n", kt_ident(&f.name)));
+            // A state field is read in the members as a local is, so it is
+            // spelled as one (`salvo` is `__l_salvo_`, apart from the package).
+            self.out.push_str(&format!("    var {}: {ty} = {init}\n", kt_local(&Local(f.name.clone()))));
         }
         if let Some(init) = &h.init {
             if is_actor || mixed {
@@ -1328,7 +1333,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         let n = from_ty.strip_quals().value_arms().len();
                         let stars = vec!["*"; n].join(", ");
                         let t = self.ty(ty);
-                        format!("(({src} as Union{n}_.U{}<{stars}>).value as {t})", i + 1)
+                        format!("(({src} as salvo.Union{n}.U{}<{stars}>).value as {t})", i + 1)
                     }
                     _ => self.narrow_code(&src, from_ty, ty),
                 };
@@ -1392,7 +1397,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if let Some(i) = from_arms.iter().position(|a| erase_eq(a, ty)) {
                 let stars = vec!["*"; n].join(", ");
                 let t = self.ty(ty);
-                return format!("(({src} as Union{n}_.U{}<{stars}>).value as {t})", i + 1);
+                return format!("(({src} as salvo.Union{n}.U{}<{stars}>).value as {t})", i + 1);
             }
             return self.rewrap(src, from_ty, ty);
         }
@@ -1431,7 +1436,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let i = self.expr(e, indent);
                     let at = self.module_file().map(|f| salvo_core::ir::trap_location(self.s.program, f, e.span)).unwrap_or_else(|| self.module.path.to_string());
                     self.s.needs_index = true;
-                    out = format!("{out}[salvoIx({i}, {out}.size, {at:?})]");
+                    out = format!("{out}[salvo.salvoIx({i}, {out}.size, {at:?})]");
                 }
             }
         }
@@ -1624,7 +1629,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     3 => format!("kotlin.Triple({}, {}, {})", a[0], a[1], a[2]),
                     n => {
                         self.s.tuple_sizes.insert(n);
-                        format!("Tuple{n}({})", a.join(", "))
+                        format!("salvo.Tuple{n}({})", a.join(", "))
                     }
                 }
             }
@@ -1761,14 +1766,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         if let Some((ctor, _)) = self.union_arm(&message.ty, i) {
                             let wild = vec!["*"; arms.len()].join(", ");
                             let class = ctor.split('<').next().unwrap_or(&ctor).to_string();
-                            cases.push(format!("is {class}<{wild}> -> ThrowSignal(__t_.value, \"{}\")", escape_string(&a.strip_quals().to_string())));
+                            cases.push(format!("is {class}<{wild}> -> salvo.ThrowSignal(__t_.value, \"{}\")", escape_string(&a.strip_quals().to_string())));
                         }
                     }
                     if cases.len() == arms.len() {
-                        return format!("throw (when (val __t_ = {m}) {{ {}; else -> ThrowSignal(__t_, \"{}\") }})", cases.join("; "), escape_string(&tag));
+                        return format!("throw (when (val __t_ = {m}) {{ {}; else -> salvo.ThrowSignal(__t_, \"{}\") }})", cases.join("; "), escape_string(&tag));
                     }
                 }
-                format!("throw ThrowSignal({m}, \"{}\")", escape_string(&tag))
+                format!("throw salvo.ThrowSignal({m}, \"{}\")", escape_string(&tag))
             }
             ExprKind::Assert { cond, message, at } => {
                 // [assert-trap] [kt-assert-trap] Salvo's failure, naming the
@@ -1908,7 +1913,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             None => "throw __signal_".to_string(),
         };
-        format!("try {{\n{body_code}{pad}}} catch (__signal_: ThrowSignal) {{\n{inner}{thrown}\n{pad}}}")
+        format!("try {{\n{body_code}{pad}}} catch (__signal_: salvo.ThrowSignal) {{\n{inner}{thrown}\n{pad}}}")
     }
 
     fn construct_ty(&mut self, ty: &Ty) -> String {
@@ -2078,7 +2083,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         let at = self.ty(a);
                         let inner = self.render_copy(&plan, &format!("(it.value as {at})"));
                         match self.union_arm(&e.ty, i) {
-                            Some((ctor, _)) => out.push(format!("is Union{n}_.U{}<{stars}> -> {ctor}({inner})", i + 1)),
+                            Some((ctor, _)) => out.push(format!("is salvo.Union{n}.U{}<{stars}> -> {ctor}({inner})", i + 1)),
                             None => identity = true,
                         }
                     }
@@ -2344,7 +2349,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // wrapper — the value is the non-null case itself.
         let select = |i: usize| -> (String, String) {
             if n >= 2 {
-                (format!("is Union{n}_.U{}<{stars}>", i + 1), "it.value".to_string())
+                (format!("is salvo.Union{n}.U{}<{stars}>", i + 1), "it.value".to_string())
             } else {
                 ("else".to_string(), "it".to_string())
             }
@@ -2446,7 +2451,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let Some((ctor, _)) = self.union_arm(to, j) else { continue };
             let at = self.ty(f);
             let sfx = suffix(f, &a.to).unwrap_or("");
-            let pat = if n >= 2 { format!("is Union{n}_.U{}<{stars}>", i + 1) } else { "else".to_string() };
+            let pat = if n >= 2 { format!("is salvo.Union{n}.U{}<{stars}>", i + 1) } else { "else".to_string() };
             let val = if n >= 2 { format!("(it.value as {at}){sfx}") } else { format!("(it as {at}){sfx}") };
             out.push(format!("{pat} -> {ctor}({val})"));
         }
@@ -2476,12 +2481,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     format!("({subject} != null)")
                 } else {
                     let stars = vec!["*"; n].join(", ");
-                    format!("({subject} is Union{n}_.U{}<{stars}>)", a + 1)
+                    format!("({subject} is salvo.Union{n}.U{}<{stars}>)", a + 1)
                 }
             }
             ArmTest::Arms(arms) => {
                 let stars = vec!["*"; n].join(", ");
-                let parts: Vec<String> = arms.iter().map(|a| format!("{subject} is Union{n}_.U{}<{stars}>", a + 1)).collect();
+                let parts: Vec<String> = arms.iter().map(|a| format!("{subject} is salvo.Union{n}.U{}<{stars}>", a + 1)).collect();
                 format!("({})", parts.join(" || "))
             }
             ArmTest::Lit(arms) => {
@@ -2498,7 +2503,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mut parts: Vec<String> = Vec::new();
                 for a in arms {
                     let (is_arm, value) = if wrapped {
-                        (format!("{subject} is Union{n}_.U{}<{stars}>", a.arm + 1), format!("({subject} as Union{n}_.U{}<{stars}>).value", a.arm + 1))
+                        (format!("{subject} is salvo.Union{n}.U{}<{stars}>", a.arm + 1), format!("({subject} as salvo.Union{n}.U{}<{stars}>).value", a.arm + 1))
                     } else if nullable {
                         (format!("{subject} != null"), subject.to_string())
                     } else {

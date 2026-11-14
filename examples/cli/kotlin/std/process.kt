@@ -1,7 +1,5 @@
 package salvo.std.process
 
-import salvo.*
-
 interface Process {
     fun exit(code: Int): Nothing
 }

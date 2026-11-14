@@ -617,12 +617,10 @@ closed.
   they were made. A fix marks the builder's bases (`fresh` of a fixed
   base, `__cmp_~1`, which changes every emitted temporary's spelling) or
   keeps a set of the locals the builder made beside the body.
-- **Recorded, not scheduled: Kotlin reaches its runtime by a star import.**
-  The emitted files `import salvo.*` and name the runtime's types bare
-  (`WireCodec`, `SalvoBytes`, `WireIn`): a program type of the same name in
-  the file's package is preferred by Kotlin and fails at kotlinc (the union
-  wrappers were renamed `Union2_` for exactly this). Qualifying them
-  (`salvo.WireCodec`) would close it; Rust names its runtime by path.
+
+The star-import item (Kotlin naming its runtime bare under `import
+salvo.*`) was closed 2026-11-14 by qualifying every runtime name
+(COMPLETED.md, "The union wrappers are `UnionN` again").
 
 ### 0bo — What keeping every arm but the last left (2026-11-13)
 

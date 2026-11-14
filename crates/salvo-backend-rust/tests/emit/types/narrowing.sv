@@ -44,7 +44,7 @@ fn main() [use] -> None {
     let h = Holder {result: ok(3)}
     if h.result is Ok {
         // The narrowed wrapper-union field read uses the arm accessor.
-        //~ emits: let mut __narrowed__4_ = match &h.result { crate::unions::Union2_::U1(__v_) => *__v_, _ => unreachable!() };
+        //~ emits: let mut __narrowed__4_ = match &h.result { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
         println("ok ${h.result}")
     }
 }

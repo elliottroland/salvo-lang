@@ -4,8 +4,6 @@
 // salvo-abi 1 9e94894ad5dc164b
 package salvo.std.runtime.streams
 
-import salvo.*
-
 val __module_use0_: Streams by kotlin.lazy {
     val __module_use0_: Streams = Streams()
     __module_use0_
@@ -132,8 +130,8 @@ interface StreamTable {
     fun nextHandle(): Long
     fun putIn(handle: Long, e: InEntry)
     fun putOut(handle: Long, e: OutEntry)
-    fun takeIn(handle: Long, me: salvo.platform.std.runtime.Parker): Union3_<InEntry, Busy, Unknown>
-    fun takeOut(handle: Long, me: salvo.platform.std.runtime.Parker): Union3_<OutEntry, Busy, Unknown>
+    fun takeIn(handle: Long, me: salvo.platform.std.runtime.Parker): salvo.Union3<InEntry, Busy, Unknown>
+    fun takeOut(handle: Long, me: salvo.platform.std.runtime.Parker): salvo.Union3<OutEntry, Busy, Unknown>
     fun forget(handle: Long)
     fun addPending(p: Pending)
     fun takePending(handle: Long): Pending?
@@ -158,12 +156,12 @@ class __Mon_StreamTable_(
         lock.lock()
         try { inner.putOut(handle, e) } finally { lock.unlock() }
     }
-    override fun takeIn(handle: Long, me: salvo.platform.std.runtime.Parker): Union3_<InEntry, Busy, Unknown> {
+    override fun takeIn(handle: Long, me: salvo.platform.std.runtime.Parker): salvo.Union3<InEntry, Busy, Unknown> {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
         lock.lock()
         try { return inner.takeIn(handle, me) } finally { lock.unlock() }
     }
-    override fun takeOut(handle: Long, me: salvo.platform.std.runtime.Parker): Union3_<OutEntry, Busy, Unknown> {
+    override fun takeOut(handle: Long, me: salvo.platform.std.runtime.Parker): salvo.Union3<OutEntry, Busy, Unknown> {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
         lock.lock()
         try { return inner.takeOut(handle, me) } finally { lock.unlock() }
@@ -208,12 +206,12 @@ class Streams : StreamTable {
         salvo.std.core.list.addPlatform_(outKeys, handle)
         salvo.std.core.list.addPlatform_(outs, e)
     }
-    override fun takeIn(handle: Long, me: salvo.platform.std.runtime.Parker): Union3_<InEntry, Busy, Unknown> {
+    override fun takeIn(handle: Long, me: salvo.platform.std.runtime.Parker): salvo.Union3<InEntry, Busy, Unknown> {
         val at: Int = salvo.std.runtime.streams.indexIn(inKeys, handle)
         if ((at >= 0)) {
             val _k: Long? = salvo.std.core.list.removeAtPlatform_(inKeys, at)
             salvo.std.core.list.addPlatform_(busy, handle)
-            return Union3_.U1<InEntry, Busy, Unknown>(kotlin.run {
+            return salvo.Union3.U1<InEntry, Busy, Unknown>(kotlin.run {
                 val __pick1_: InEntry? = salvo.std.core.list.removeAtPlatform_(ins, at)
                 when {
                     (__pick1_ != null) -> {
@@ -228,16 +226,16 @@ class Streams : StreamTable {
         }
         if ((salvo.std.runtime.streams.indexIn(busy, handle) >= 0)) {
             salvo.std.core.list.addPlatform_(waiting, me)
-            return Union3_.U2<InEntry, Busy, Unknown>(Busy())
+            return salvo.Union3.U2<InEntry, Busy, Unknown>(Busy())
         }
-        return Union3_.U3<InEntry, Busy, Unknown>(Unknown())
+        return salvo.Union3.U3<InEntry, Busy, Unknown>(Unknown())
     }
-    override fun takeOut(handle: Long, me: salvo.platform.std.runtime.Parker): Union3_<OutEntry, Busy, Unknown> {
+    override fun takeOut(handle: Long, me: salvo.platform.std.runtime.Parker): salvo.Union3<OutEntry, Busy, Unknown> {
         val at: Int = salvo.std.runtime.streams.indexIn(outKeys, handle)
         if ((at >= 0)) {
             val _k: Long? = salvo.std.core.list.removeAtPlatform_(outKeys, at)
             salvo.std.core.list.addPlatform_(busy, handle)
-            return Union3_.U1<OutEntry, Busy, Unknown>(kotlin.run {
+            return salvo.Union3.U1<OutEntry, Busy, Unknown>(kotlin.run {
                 val __pick2_: OutEntry? = salvo.std.core.list.removeAtPlatform_(outs, at)
                 when {
                     (__pick2_ != null) -> {
@@ -252,9 +250,9 @@ class Streams : StreamTable {
         }
         if ((salvo.std.runtime.streams.indexIn(busy, handle) >= 0)) {
             salvo.std.core.list.addPlatform_(waiting, me)
-            return Union3_.U2<OutEntry, Busy, Unknown>(Busy())
+            return salvo.Union3.U2<OutEntry, Busy, Unknown>(Busy())
         }
-        return Union3_.U3<OutEntry, Busy, Unknown>(Unknown())
+        return salvo.Union3.U3<OutEntry, Busy, Unknown>(Unknown())
     }
     override fun forget(handle: Long) {
         salvo.std.runtime.streams.unbusy(busy, waiting, handle)
@@ -363,13 +361,13 @@ fun registerBytes(data: salvo.platform.std.core.bytes.Bytes): Long {
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun checkoutIn(handle: Long): InEntry {
     while (true) {
-        val got: Union3_<InEntry, Busy, Unknown> = __module_use0_0_.takeIn(handle, salvo.std.runtime.thisParkerPlatform_())
-        if ((got is Union3_.U1<*, *, *>)) {
-            val e: InEntry = ((got as Union3_.U1<*, *, *>).value as InEntry)
+        val got: salvo.Union3<InEntry, Busy, Unknown> = __module_use0_0_.takeIn(handle, salvo.std.runtime.thisParkerPlatform_())
+        if ((got is salvo.Union3.U1<*, *, *>)) {
+            val e: InEntry = ((got as salvo.Union3.U1<*, *, *>).value as InEntry)
             return e
         }
-        if ((got is Union3_.U3<*, *, *>)) {
-            val got__1_: Unknown = ((got as Union3_.U3<*, *, *>).value as Unknown)
+        if ((got is salvo.Union3.U3<*, *, *>)) {
+            val got__1_: Unknown = ((got as salvo.Union3.U3<*, *, *>).value as Unknown)
             salvo.std.runtime.streams.notOursPlatform_(handle)
         }
         salvo.std.runtime.parkPlatform_(salvo.std.runtime.thisParkerPlatform_())
@@ -381,13 +379,13 @@ fun checkoutIn(handle: Long): InEntry {
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun checkoutOut(handle: Long): OutEntry {
     while (true) {
-        val got: Union3_<OutEntry, Busy, Unknown> = __module_use0_0_.takeOut(handle, salvo.std.runtime.thisParkerPlatform_())
-        if ((got is Union3_.U1<*, *, *>)) {
-            val e: OutEntry = ((got as Union3_.U1<*, *, *>).value as OutEntry)
+        val got: salvo.Union3<OutEntry, Busy, Unknown> = __module_use0_0_.takeOut(handle, salvo.std.runtime.thisParkerPlatform_())
+        if ((got is salvo.Union3.U1<*, *, *>)) {
+            val e: OutEntry = ((got as salvo.Union3.U1<*, *, *>).value as OutEntry)
             return e
         }
-        if ((got is Union3_.U3<*, *, *>)) {
-            val got__1_: Unknown = ((got as Union3_.U3<*, *, *>).value as Unknown)
+        if ((got is salvo.Union3.U3<*, *, *>)) {
+            val got__1_: Unknown = ((got as salvo.Union3.U3<*, *, *>).value as Unknown)
             salvo.std.runtime.streams.notOursPlatform_(handle)
         }
         salvo.std.runtime.parkPlatform_(salvo.std.runtime.thisParkerPlatform_())

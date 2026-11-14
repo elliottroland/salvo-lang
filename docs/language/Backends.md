@@ -210,9 +210,13 @@ promised would not come.
 
 ### Unions in host code
 
-Unions keep their positional representation (`Union2_.U1(x)` in Kotlin,
-`Union2_::U1(x)` in Rust), and the compiler adds **factories** so host code
-need not count arms. A named union gets one per arm
+Unions keep their positional representation (`Union2.U1(x)` in Kotlin,
+`Union2::U1(x)` in Rust), and the compiler adds **factories** so host code
+need not count arms. The wrapper types are named `Union2`, `Union3`, … on
+both backends; a host file reaches them through its own imports (`import
+salvo.*` in Kotlin, `use crate::unions::*` in Rust). The generated code
+names them by their full path (`salvo.Union2`, `crate::unions::Union2`), so
+a program may declare its own `Union2` without meeting them. A named union gets one per arm
 (`FsErrors.notFound(NotFound(path))` in Kotlin, `FsError::not_found(…)` in
 Rust), and the union a platform fn or member returns or replies with gets an
 object named after it: `ReadToStr.err(FsErrors.notFound(NotFound(path)))`. A
@@ -476,7 +480,7 @@ full rules.
 * When `None` is the only return type of a function, the return type is
   omitted (`()`).
 * `T?` maps to a physical `Option<T>`; union types map to generated enums
-  (`Union2_<T1, T2>` with one variant per non-`None` arm).
+  (`Union2<T1, T2>` with one variant per non-`None` arm).
 * Deductions determine ownership ([Deductions and
   ownership](Deductions-and-Ownership.md)): a parameter that appears in a
   function's deductions is passed by reference (`&T`, or `&mut T` when its

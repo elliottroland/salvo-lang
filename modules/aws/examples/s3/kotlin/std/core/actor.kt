@@ -1,7 +1,5 @@
 package salvo.std.core.actor
 
-import salvo.*
-
 fun eq(a: Int, b: Int): Boolean {
     return salvo.std.runtime.routing.sameActor((a), (b))
 }

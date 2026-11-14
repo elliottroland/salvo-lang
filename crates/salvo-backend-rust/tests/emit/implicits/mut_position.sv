@@ -22,7 +22,7 @@ fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
 }
 
 // The spread position is a `&mut`-taking, union-returning fn.
-//~ emits(main.rs): next: &mut dyn FnMut(&mut It) -> crate::unions::Union2_<T, crate::std_core_iterator::Finished>
+//~ emits(main.rs): next: &mut dyn FnMut(&mut It) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>
 fn map2<It, T, U>(it: Mut It, mapper: (T) -> U, ?Next<It, T>) -> Mut List<U> => it: Mut, mapper {
     let out = Mut List<U>()
     let going = true

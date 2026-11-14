@@ -43,8 +43,8 @@ fn main() [use] -> None {
     use StdConsole
     // [type-tuple] Past three elements Kotlin has no tuple type of its own,
     // so the backend generates one; Rust's are native at any arity.
-    //~ emits: Tuple5(1, "two", true, 4, "five")
-    //~ emits: Tuple5<Int, String, Boolean, Int, String>
+    //~ emits: salvo.Tuple5(1, "two", true, 4, "five")
+    //~ emits: salvo.Tuple5<Int, String, Boolean, Int, String>
     let q: (Int, Str, Bool, Int, Str) = (1, "two", true, 4, "five")
     //~ emits: ${q.third} ${q.v3} ${q.v4}
     println("${q.0} ${q.1} ${q.2} ${q.3} ${q.4}")

@@ -28,7 +28,7 @@ fn sign(n: Int) -> Int {
 fn describe(value: Str | Int) [Console] -> None => !value {
     when {
         // An `is` head still declares its binding at the top of the arm.
-        //~ emits: val s: String = ((value as Union2_.U1<*, *>).value as String)
+        //~ emits: val s: String = ((value as salvo.Union2.U1<*, *>).value as String)
         value is Str s { println("str ${s}") }
         else { println("int ${value}") }
     }

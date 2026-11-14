@@ -28,26 +28,26 @@ pub fn Errs<T>(mut value: T) -> T {
     return value;
 }
 
-pub fn both<A: Clone, B: Clone, E: Clone>(mut a: crate::unions::Union2_<A, Vec<E>>, mut b: crate::unions::Union2_<B, Vec<E>>, copy: &mut dyn FnMut(&E) -> E) -> crate::unions::Union2_<(A, B), Vec<E>> {
-    return if matches!(a, crate::unions::Union2_::U1(_)) {
-        let mut a__1_ = match a { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
-        if matches!(b, crate::unions::Union2_::U1(_)) {
-            let mut b__2_ = match b { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2_::U1(crate::std_core_result::Ok::<(A, B)>((a__1_, b__2_)));
-        } else if matches!(b, crate::unions::Union2_::U2(_)) {
-            let mut b__3_ = match b { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2_::U2(crate::std_core_result::Errs::<Vec<E>>(b__3_));
+pub fn both<A: Clone, B: Clone, E: Clone>(mut a: crate::unions::Union2<A, Vec<E>>, mut b: crate::unions::Union2<B, Vec<E>>, copy: &mut dyn FnMut(&E) -> E) -> crate::unions::Union2<(A, B), Vec<E>> {
+    return if matches!(a, crate::unions::Union2::U1(_)) {
+        let mut a__1_ = match a { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+        if matches!(b, crate::unions::Union2::U1(_)) {
+            let mut b__2_ = match b { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+            return crate::unions::Union2::U1(crate::std_core_result::Ok::<(A, B)>((a__1_, b__2_)));
+        } else if matches!(b, crate::unions::Union2::U2(_)) {
+            let mut b__3_ = match b { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
+            return crate::unions::Union2::U2(crate::std_core_result::Errs::<Vec<E>>(b__3_));
         } else {
             panic!("salvo: unhandled union arm at std.core.result:197:13");
         }
-    } else if matches!(a, crate::unions::Union2_::U2(_)) {
-        let mut a__4_ = match a { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
-        if matches!(b, crate::unions::Union2_::U1(_)) {
-            let mut b__5_ = match &b { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2_::U2(crate::std_core_result::Errs::<Vec<E>>(a__4_));
-        } else if matches!(b, crate::unions::Union2_::U2(_)) {
-            let mut b__6_ = match b { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2_::U2(crate::std_core_result::Errs::<Vec<E>>(crate::std_core_result::joined::<E>(a__4_, b__6_, &mut *copy)));
+    } else if matches!(a, crate::unions::Union2::U2(_)) {
+        let mut a__4_ = match a { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
+        if matches!(b, crate::unions::Union2::U1(_)) {
+            let mut b__5_ = match &b { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+            return crate::unions::Union2::U2(crate::std_core_result::Errs::<Vec<E>>(a__4_));
+        } else if matches!(b, crate::unions::Union2::U2(_)) {
+            let mut b__6_ = match b { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
+            return crate::unions::Union2::U2(crate::std_core_result::Errs::<Vec<E>>(crate::std_core_result::joined::<E>(a__4_, b__6_, &mut *copy)));
         } else {
             panic!("salvo: unhandled union arm at std.core.result:207:13");
         }
@@ -56,26 +56,26 @@ pub fn both<A: Clone, B: Clone, E: Clone>(mut a: crate::unions::Union2_<A, Vec<E
     };
 }
 
-pub fn map2<A: Clone, B: Clone, C: Clone, E: Clone, Fx: Clone>(fx_: &Fx, mut a: crate::unions::Union2_<A, Vec<E>>, mut b: crate::unions::Union2_<B, Vec<E>>, f: &mut dyn FnMut(&Fx, A, B) -> C, copy: &mut dyn FnMut(&E) -> E) -> crate::unions::Union2_<C, Vec<E>> {
-    return if matches!(a, crate::unions::Union2_::U1(_)) {
-        let mut a__1_ = match a { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
-        if matches!(b, crate::unions::Union2_::U1(_)) {
-            let mut b__2_ = match b { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2_::U1(crate::std_core_result::Ok::<C>(f(fx_, a__1_, b__2_)));
-        } else if matches!(b, crate::unions::Union2_::U2(_)) {
-            let mut b__3_ = match b { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2_::U2(crate::std_core_result::Errs::<Vec<E>>(b__3_));
+pub fn map2<A: Clone, B: Clone, C: Clone, E: Clone, Fx: Clone>(fx_: &Fx, mut a: crate::unions::Union2<A, Vec<E>>, mut b: crate::unions::Union2<B, Vec<E>>, f: &mut dyn FnMut(&Fx, A, B) -> C, copy: &mut dyn FnMut(&E) -> E) -> crate::unions::Union2<C, Vec<E>> {
+    return if matches!(a, crate::unions::Union2::U1(_)) {
+        let mut a__1_ = match a { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+        if matches!(b, crate::unions::Union2::U1(_)) {
+            let mut b__2_ = match b { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+            return crate::unions::Union2::U1(crate::std_core_result::Ok::<C>(f(fx_, a__1_, b__2_)));
+        } else if matches!(b, crate::unions::Union2::U2(_)) {
+            let mut b__3_ = match b { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
+            return crate::unions::Union2::U2(crate::std_core_result::Errs::<Vec<E>>(b__3_));
         } else {
             panic!("salvo: unhandled union arm at std.core.result:238:13");
         }
-    } else if matches!(a, crate::unions::Union2_::U2(_)) {
-        let mut a__4_ = match a { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
-        if matches!(b, crate::unions::Union2_::U1(_)) {
-            let mut b__5_ = match &b { crate::unions::Union2_::U1(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2_::U2(crate::std_core_result::Errs::<Vec<E>>(a__4_));
-        } else if matches!(b, crate::unions::Union2_::U2(_)) {
-            let mut b__6_ = match b { crate::unions::Union2_::U2(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2_::U2(crate::std_core_result::Errs::<Vec<E>>(crate::std_core_result::joined::<E>(a__4_, b__6_, &mut *copy)));
+    } else if matches!(a, crate::unions::Union2::U2(_)) {
+        let mut a__4_ = match a { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
+        if matches!(b, crate::unions::Union2::U1(_)) {
+            let mut b__5_ = match &b { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+            return crate::unions::Union2::U2(crate::std_core_result::Errs::<Vec<E>>(a__4_));
+        } else if matches!(b, crate::unions::Union2::U2(_)) {
+            let mut b__6_ = match b { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
+            return crate::unions::Union2::U2(crate::std_core_result::Errs::<Vec<E>>(crate::std_core_result::joined::<E>(a__4_, b__6_, &mut *copy)));
         } else {
             panic!("salvo: unhandled union arm at std.core.result:248:13");
         }

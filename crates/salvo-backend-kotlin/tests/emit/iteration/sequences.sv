@@ -64,7 +64,7 @@ fn main() [use] {
     // its implicit argument, adapted to take the call's pack first: the
     // spread is `?Next<It, T, [E]>` [effect-var].
     //~ emits: salvo.std.core.seq.map__It_Fn_(Unit, salvo.std.core.array.iter(arr), fun(__leff0_: Unit, n: Int): Int {
-    //~ emits: fun(__fx0_: Unit, __a0_: salvo.std.core.array.ArrayIter<Int>): Union2_<Int, salvo.std.core.iterator.Finished> {
+    //~ emits: fun(__fx0_: Unit, __a0_: salvo.std.core.array.ArrayIter<Int>): salvo.Union2<Int, salvo.std.core.iterator.Finished> {
     //~|         return salvo.std.core.array.next(__a0_)
     let arr_mapped = map(iter(arr), (n) -> n + 1)
     println("array: ${arr_sum} ${size(arr_mapped)}")

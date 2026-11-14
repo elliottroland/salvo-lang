@@ -1,7 +1,5 @@
 package salvo.std.core.bytes
 
-import salvo.*
-
 fun bytesOf(elems: Array<UByte>): salvo.platform.std.core.bytes.Bytes {
     val out: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.emptyBytesPlatform_()
     for (b in elems) {
@@ -55,13 +53,13 @@ data class BytesIter(
     var at: Int,
 )
 
-fun next(p: BytesIter): Union2_<UByte, salvo.std.core.iterator.Finished> {
+fun next(p: BytesIter): salvo.Union2<UByte, salvo.std.core.iterator.Finished> {
     val b: UByte? = salvo.std.core.bytes.getPlatform_(p.data, p.at)
     if ((b == null)) {
-        return Union2_.U2<UByte, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return salvo.Union2.U2<UByte, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     p.at = (p.at + 1)
     val b__1_: UByte = b!!
-    return Union2_.U1<UByte, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(b__1_))
+    return salvo.Union2.U1<UByte, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(b__1_))
 }
 

@@ -1,7 +1,5 @@
 package salvo.main
 
-import salvo.*
-
 data class Fighter(
     var name: String,
     var hp: Int,
@@ -171,7 +169,7 @@ fun main() {
     val pass: salvo.std.core.list.ListIter<Fighter> = salvo.std.core.list.iter(roster)
     val standing: salvo.platform.std.core.list.MutList<Fighter> = salvo.std.core.seq.filter(Unit, pass, fun(__leff0_: Unit, f: Fighter): Boolean {
         return (f.hp > 10)
-    }, fun(__fx0_: Unit, __a0_: salvo.std.core.list.ListIter<Fighter>): Union2_<Fighter, salvo.std.core.iterator.Finished> {
+    }, fun(__fx0_: Unit, __a0_: salvo.std.core.list.ListIter<Fighter>): salvo.Union2<Fighter, salvo.std.core.iterator.Finished> {
         return salvo.std.core.list.next__ListIter_(__a0_)
     })
     salvo.std.core.console.println__Str_(__handle__2_, "1. ${salvo.std.core.list.sizePlatform_(standing)} of ${salvo.std.core.list.sizePlatform_(roster)} still standing")

@@ -86,7 +86,7 @@ fn main() [use] {
     let nested: Ok (Ok Str | Err Int) | Err Bool = ok(inner)
     if nested is Ok {
         // A qualified union group is physically the inner union.
-        //~ emits: val back: Union2_<String, Int> = nested_
+        //~ emits: val back: salvo.Union2<String, Int> = nested_
         let back: Ok Str | Err Int = nested
         if back is Ok {
             println("inner ok: ${back}")
@@ -155,7 +155,7 @@ fn limit(n: Int) [Throw<Int>] -> Int {
 fn describe(n: Int) [Console] -> None {
     let nested = try { wrapped(n) }
     when nested {
-        //~ emits: : Union2_<Int, String> = ((nested as Union2_.U1<*, *>).value as Union2_<Int, String>)
+        //~ emits: : salvo.Union2<Int, String> = ((nested as salvo.Union2.U1<*, *>).value as salvo.Union2<Int, String>)
         is Ok {
             nested := -Ok
             when nested {

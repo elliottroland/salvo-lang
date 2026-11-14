@@ -1,7 +1,5 @@
 package salvo.std.core.buffer
 
-import salvo.*
-
 fun intBuffer(size: Int, fill: Int): salvo.platform.std.core.buffer.MutIntBuffer {
     return salvo.std.core.buffer.newIntPlatform_(size, fill)
 }
@@ -65,13 +63,13 @@ data class IntBufferIter(
     var at: Int,
 )
 
-fun next__IntBufferIter_(p: IntBufferIter): Union2_<Int, salvo.std.core.iterator.Finished> {
+fun next__IntBufferIter_(p: IntBufferIter): salvo.Union2<Int, salvo.std.core.iterator.Finished> {
     if ((p.at >= salvo.std.core.buffer.intSizePlatform_(p.buf))) {
-        return Union2_.U2<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return salvo.Union2.U2<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     val value: Int = salvo.std.core.buffer.intGetPlatform_(p.buf, p.at)
     p.at = (p.at + 1)
-    return Union2_.U1<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(value))
+    return salvo.Union2.U1<Int, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(value))
 }
 
 fun iter__LongBuffer_(buf: salvo.platform.std.core.buffer.LongBuffer): LongBufferIter {
@@ -83,13 +81,13 @@ data class LongBufferIter(
     var at: Int,
 )
 
-fun next__LongBufferIter_(p: LongBufferIter): Union2_<Long, salvo.std.core.iterator.Finished> {
+fun next__LongBufferIter_(p: LongBufferIter): salvo.Union2<Long, salvo.std.core.iterator.Finished> {
     if ((p.at >= salvo.std.core.buffer.longSizePlatform_(p.buf))) {
-        return Union2_.U2<Long, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
+        return salvo.Union2.U2<Long, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
     }
     val value: Long = salvo.std.core.buffer.longGetPlatform_(p.buf, p.at)
     p.at = (p.at + 1)
-    return Union2_.U1<Long, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(value))
+    return salvo.Union2.U1<Long, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(value))
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -97,10 +95,10 @@ fun toStr__IntBuffer_(buf: salvo.platform.std.core.buffer.IntBuffer): String {
     val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>("["))
     val __pass__1_: salvo.std.core.range.RangeIter = salvo.std.core.range.range__Int_(salvo.std.core.buffer.size__IntBuffer_(buf))
     while (true) {
-        val __step__2_: Union2_<Int, salvo.std.core.iterator.Finished> = salvo.std.core.range.next(__pass__1_)
+        val __step__2_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.range.next(__pass__1_)
         when {
-            (__step__2_ is Union2_.U1<*, *>) -> {
-                val __emitted__3_: Int = ((__step__2_ as Union2_.U1<*, *>).value as Int)
+            (__step__2_ is salvo.Union2.U1<*, *>) -> {
+                val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
                 val i: Int = __emitted__3_
                 if ((i > 0)) {
                     salvo.std.core.string.appendPlatform_(out, ", ")
@@ -121,10 +119,10 @@ fun toStr__LongBuffer_(buf: salvo.platform.std.core.buffer.LongBuffer): String {
     val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>("["))
     val __pass__1_: salvo.std.core.range.RangeIter = salvo.std.core.range.range__Int_(salvo.std.core.buffer.size__LongBuffer_(buf))
     while (true) {
-        val __step__2_: Union2_<Int, salvo.std.core.iterator.Finished> = salvo.std.core.range.next(__pass__1_)
+        val __step__2_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.range.next(__pass__1_)
         when {
-            (__step__2_ is Union2_.U1<*, *>) -> {
-                val __emitted__3_: Int = ((__step__2_ as Union2_.U1<*, *>).value as Int)
+            (__step__2_ is salvo.Union2.U1<*, *>) -> {
+                val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
                 val i: Int = __emitted__3_
                 if ((i > 0)) {
                     salvo.std.core.string.appendPlatform_(out, ", ")

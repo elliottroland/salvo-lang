@@ -94,12 +94,12 @@ pub struct BytesIter<'s_> {
     pub at: i32,
 }
 
-pub fn next(p: &mut crate::std_core_bytes::BytesIter<'_>) -> crate::unions::Union2_<u8, crate::std_core_iterator::Finished> {
+pub fn next(p: &mut crate::std_core_bytes::BytesIter<'_>) -> crate::unions::Union2<u8, crate::std_core_iterator::Finished> {
     let mut b: Option<u8> = crate::std_core_bytes::get_platform_(p.data, p.at);
     if b.is_none() {
-        return crate::unions::Union2_::U2(crate::std_core_iterator::finished());
+        return crate::unions::Union2::U2(crate::std_core_iterator::finished());
     };
     p.at = i32::wrapping_add(p.at, 1i32);
     let mut b__1_ = b.unwrap();
-    return crate::unions::Union2_::U1(crate::std_core_iterator::emitted::<u8>(b__1_));
+    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<u8>(b__1_));
 }

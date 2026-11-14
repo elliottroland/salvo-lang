@@ -4,8 +4,6 @@
 // salvo-abi 1 9e94894ad5dc164b
 package salvo.std.runtime
 
-import salvo.*
-
 val __module_use0_: __Platform_HostRuntime_ by kotlin.lazy {
     val __module_use0_: __Platform_HostRuntime_ = __Platform_HostRuntime_()
     __module_use0_
@@ -193,12 +191,12 @@ fun dropAnswered(a: Answered) {
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun dropEntry(e: Union3_<Delivered, Answered, Reported>) {
-    if ((e is Union3_.U1<*, *, *>)) {
-        val d: Delivered = ((e as Union3_.U1<*, *, *>).value as Delivered)
+fun dropEntry(e: salvo.Union3<Delivered, Answered, Reported>) {
+    if ((e is salvo.Union3.U1<*, *, *>)) {
+        val d: Delivered = ((e as salvo.Union3.U1<*, *, *>).value as Delivered)
         salvo.std.runtime.dropDelivered(d)
-    } else if ((e is Union3_.U2<*, *, *>)) {
-        val a: Answered = ((e as Union3_.U2<*, *, *>).value as Answered)
+    } else if ((e is salvo.Union3.U2<*, *, *>)) {
+        val a: Answered = ((e as salvo.Union3.U2<*, *, *>).value as Answered)
         salvo.std.runtime.dropAnswered(a)
     } else {
     }
@@ -208,7 +206,7 @@ data class ActorRec(
     var body: salvo.platform.std.runtime.Slot<salvo.platform.std.runtime.Body>,
     var pool: Int,
     var bound: Int,
-    var queue: salvo.platform.std.core.deque.MutDeque<Union3_<Delivered, Answered, Reported>>,
+    var queue: salvo.platform.std.core.deque.MutDeque<salvo.Union3<Delivered, Answered, Reported>>,
     var slots: salvo.platform.std.core.deque.MutDeque<Long>,
     var userLen: Int,
     var gate: Long?,
@@ -228,7 +226,7 @@ fun dropActorRec(a: ActorRec) {
     val body: salvo.platform.std.runtime.Slot<salvo.platform.std.runtime.Body> = __destructured__1_.body
     val pool: Int = __destructured__1_.pool
     val bound: Int = __destructured__1_.bound
-    val queue: salvo.platform.std.core.deque.MutDeque<Union3_<Delivered, Answered, Reported>> = (__destructured__1_.queue as salvo.platform.std.core.deque.MutDeque<Union3_<Delivered, Answered, Reported>>)
+    val queue: salvo.platform.std.core.deque.MutDeque<salvo.Union3<Delivered, Answered, Reported>> = (__destructured__1_.queue as salvo.platform.std.core.deque.MutDeque<salvo.Union3<Delivered, Answered, Reported>>)
     val slots: salvo.platform.std.core.deque.MutDeque<Long> = (__destructured__1_.slots as salvo.platform.std.core.deque.MutDeque<Long>)
     val userLen: Int = __destructured__1_.userLen
     val gate: Long? = __destructured__1_.gate
@@ -241,7 +239,7 @@ fun dropActorRec(a: ActorRec) {
     val ready: Boolean = __destructured__1_.ready
     val proxy: Boolean = __destructured__1_.proxy
     salvo.std.runtime.dropSlotPlatform_(body)
-    salvo.std.core.deque.drain(Unit, queue, fun(__leff0_: Unit, e: Union3_<Delivered, Answered, Reported>) {
+    salvo.std.core.deque.drain(Unit, queue, fun(__leff0_: Unit, e: salvo.Union3<Delivered, Answered, Reported>) {
         return salvo.std.runtime.dropEntry(e)
     })
     salvo.std.core.list.drain(Unit, watchers, fun(__leff0_: Unit, t: Token) {
@@ -344,7 +342,7 @@ fun dropToTask(t: ToTask) {
 }
 
 data class Token(
-    val target: Union3_<ToActor, ToWaiter, ToTask>,
+    val target: salvo.Union3<ToActor, ToWaiter, ToTask>,
     val slot: Long,
     val tracked: Boolean,
 )
@@ -497,7 +495,7 @@ fun dropGot(g: Got) {
 interface SchedTable {
     fun newPool(sink: Int, dedicated: Boolean): Int
     fun newActor(pool: Int, bound: Int, body: salvo.platform.std.runtime.Body): Int
-    fun enqueue(addr: Int, msg: salvo.platform.std.runtime.Dyn, waiter: salvo.platform.std.runtime.Parker): Union4_<Sent, Dead, Full, Remote>
+    fun enqueue(addr: Int, msg: salvo.platform.std.runtime.Dyn, waiter: salvo.platform.std.runtime.Parker): salvo.Union4<Sent, Dead, Full, Remote>
     fun setProxy(addr: Int)
     fun enqueueRemote(addr: Int, msg: salvo.platform.std.runtime.Dyn, from: Long): Boolean
     fun kill(addr: Int, reason: String)
@@ -507,10 +505,10 @@ interface SchedTable {
     fun deliver(t: Token, value: salvo.platform.std.runtime.Dyn)
     fun watchActor(addr: Int, t: Token)
     fun idleHook(pool: Int, t: Token)
-    fun nextWork(pool: Int, idle: salvo.platform.std.runtime.Parker): Union3_<RunActor, RunTask, Retire>?
+    fun nextWork(pool: Int, idle: salvo.platform.std.runtime.Parker): salvo.Union3<RunActor, RunTask, Retire>?
     fun retiredWorkers(): Int
     fun waiterRecords(): Int
-    fun waitStep(wid: Int, pool: Int, own: Int, frame: Int, me: salvo.platform.std.runtime.Parker): Union6_<Got, RunActor, RunTask, Sleep, Again, Stuck>
+    fun waitStep(wid: Int, pool: Int, own: Int, frame: Int, me: salvo.platform.std.runtime.Parker): salvo.Union6<Got, RunActor, RunTask, Sleep, Again, Stuck>
     fun finish(addr: Int, body: salvo.platform.std.runtime.Body, fault: String?)
     fun taskDone(pool: Int, fault: String?)
     fun poolOfActor(addr: Int): Int
@@ -526,7 +524,7 @@ interface SchedTable {
     fun randomBits(): Long
     fun randomUnit(): Double
     fun clockHook(t: Token)
-    fun virtualWork(own: Int): Union2_<RunActor, RunTask>?
+    fun virtualWork(own: Int): salvo.Union2<RunActor, RunTask>?
 }
 
 class __Mon_SchedTable_(
@@ -543,7 +541,7 @@ class __Mon_SchedTable_(
         lock.lock()
         try { return inner.newActor(pool, bound, body) } finally { lock.unlock() }
     }
-    override fun enqueue(addr: Int, msg: salvo.platform.std.runtime.Dyn, waiter: salvo.platform.std.runtime.Parker): Union4_<Sent, Dead, Full, Remote> {
+    override fun enqueue(addr: Int, msg: salvo.platform.std.runtime.Dyn, waiter: salvo.platform.std.runtime.Parker): salvo.Union4<Sent, Dead, Full, Remote> {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
         lock.lock()
         try { return inner.enqueue(addr, msg, waiter) } finally { lock.unlock() }
@@ -593,7 +591,7 @@ class __Mon_SchedTable_(
         lock.lock()
         try { inner.idleHook(pool, t) } finally { lock.unlock() }
     }
-    override fun nextWork(pool: Int, idle: salvo.platform.std.runtime.Parker): Union3_<RunActor, RunTask, Retire>? {
+    override fun nextWork(pool: Int, idle: salvo.platform.std.runtime.Parker): salvo.Union3<RunActor, RunTask, Retire>? {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
         lock.lock()
         try { return inner.nextWork(pool, idle) } finally { lock.unlock() }
@@ -608,7 +606,7 @@ class __Mon_SchedTable_(
         lock.lock()
         try { return inner.waiterRecords() } finally { lock.unlock() }
     }
-    override fun waitStep(wid: Int, pool: Int, own: Int, frame: Int, me: salvo.platform.std.runtime.Parker): Union6_<Got, RunActor, RunTask, Sleep, Again, Stuck> {
+    override fun waitStep(wid: Int, pool: Int, own: Int, frame: Int, me: salvo.platform.std.runtime.Parker): salvo.Union6<Got, RunActor, RunTask, Sleep, Again, Stuck> {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
         lock.lock()
         try { return inner.waitStep(wid, pool, own, frame, me) } finally { lock.unlock() }
@@ -688,7 +686,7 @@ class __Mon_SchedTable_(
         lock.lock()
         try { inner.clockHook(t) } finally { lock.unlock() }
     }
-    override fun virtualWork(own: Int): Union2_<RunActor, RunTask>? {
+    override fun virtualWork(own: Int): salvo.Union2<RunActor, RunTask>? {
         kotlin.check(!lock.isHeldByCurrentThread) { "salvo: a handler's lock was entered again through its own handle, which on Rust would deadlock [actor-monitor-handler]" }
         lock.lock()
         try { return inner.virtualWork(own) } finally { lock.unlock() }
@@ -724,10 +722,10 @@ class Scheduler : SchedTable {
         return (salvo.std.core.list.sizePlatform_(actors) - 1)
     }
     @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-    override fun enqueue(addr: Int, msg: salvo.platform.std.runtime.Dyn, waiter: salvo.platform.std.runtime.Parker): Union4_<Sent, Dead, Full, Remote> {
+    override fun enqueue(addr: Int, msg: salvo.platform.std.runtime.Dyn, waiter: salvo.platform.std.runtime.Parker): salvo.Union4<Sent, Dead, Full, Remote> {
         if (((addr < 0) || (addr >= salvo.std.core.list.sizePlatform_(actors)))) {
             salvo.std.runtime.dropDynPlatform_(msg)
-            return Union4_.U2<Sent, Dead, Full, Remote>(Dead())
+            return salvo.Union4.U2<Sent, Dead, Full, Remote>(Dead())
         }
         var a: ActorRec = kotlin.run {
             val __pick1_: ActorRec? = salvo.std.core.list.atPlatform_(actors, addr)
@@ -743,24 +741,24 @@ class Scheduler : SchedTable {
         }
         if (a.dead) {
             salvo.std.runtime.dropDynPlatform_(msg)
-            return Union4_.U2<Sent, Dead, Full, Remote>(Dead())
+            return salvo.Union4.U2<Sent, Dead, Full, Remote>(Dead())
         }
         if (a.proxy) {
-            return Union4_.U4<Sent, Dead, Full, Remote>(Remote(msg = msg))
+            return salvo.Union4.U4<Sent, Dead, Full, Remote>(Remote(msg = msg))
         }
         if ((a.userLen >= a.bound)) {
             salvo.std.core.list.addPlatform_((a.blocked as salvo.platform.std.core.list.MutList<salvo.platform.std.runtime.Parker>), waiter)
-            return Union4_.U3<Sent, Dead, Full, Remote>(Full(msg = msg))
+            return salvo.Union4.U3<Sent, Dead, Full, Remote>(Full(msg = msg))
         }
-        val e: Union3_<Delivered, Answered, Reported> = Union3_.U1<Delivered, Answered, Reported>(Delivered(msg = msg, from = ((-1)).toLong()))
-        salvo.std.core.deque.addLastPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<Union3_<Delivered, Answered, Reported>>), e)
+        val e: salvo.Union3<Delivered, Answered, Reported> = salvo.Union3.U1<Delivered, Answered, Reported>(Delivered(msg = msg, from = ((-1)).toLong()))
+        salvo.std.core.deque.addLastPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<salvo.Union3<Delivered, Answered, Reported>>), e)
         salvo.std.core.deque.addLastPlatform_((a.slots as salvo.platform.std.core.deque.MutDeque<Long>), ((-1)).toLong())
         a.userLen = (a.userLen + 1)
         if (salvo.std.runtime.markReady(a, pools, addr)) {
             val pool: Int = a.pool
             salvo.std.runtime.wakePool(pools, pool)
         }
-        return Union4_.U1<Sent, Dead, Full, Remote>(Sent())
+        return salvo.Union4.U1<Sent, Dead, Full, Remote>(Sent())
     }
     @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
     override fun enqueueRemote(addr: Int, msg: salvo.platform.std.runtime.Dyn, from: Long): Boolean {
@@ -784,8 +782,8 @@ class Scheduler : SchedTable {
             salvo.std.runtime.dropDynPlatform_(msg)
             return false
         }
-        val e: Union3_<Delivered, Answered, Reported> = Union3_.U1<Delivered, Answered, Reported>(Delivered(msg = msg, from = from))
-        salvo.std.core.deque.addLastPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<Union3_<Delivered, Answered, Reported>>), e)
+        val e: salvo.Union3<Delivered, Answered, Reported> = salvo.Union3.U1<Delivered, Answered, Reported>(Delivered(msg = msg, from = from))
+        salvo.std.core.deque.addLastPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<salvo.Union3<Delivered, Answered, Reported>>), e)
         salvo.std.core.deque.addLastPlatform_((a.slots as salvo.platform.std.core.deque.MutDeque<Long>), ((-1)).toLong())
         a.userLen = (a.userLen + 1)
         if (salvo.std.runtime.markReady(a, pools, addr)) {
@@ -861,7 +859,7 @@ class Scheduler : SchedTable {
             a.gate = slot
         }
         a.owed = (a.owed + 1)
-        return Token(target = Union3_.U1<ToActor, ToWaiter, ToTask>(ToActor(addr = addr)), slot = slot, tracked = true)
+        return Token(target = salvo.Union3.U1<ToActor, ToWaiter, ToTask>(ToActor(addr = addr)), slot = slot, tracked = true)
     }
     override fun mintTask(pool: Int, body: salvo.platform.std.runtime.Body): Token {
         nextSlot = (nextSlot + 1L)
@@ -878,7 +876,7 @@ class Scheduler : SchedTable {
             }
         }
         p.owed = (p.owed + 1)
-        return Token(target = Union3_.U3<ToActor, ToWaiter, ToTask>(ToTask(pool = pool, body = body)), slot = nextSlot, tracked = true)
+        return Token(target = salvo.Union3.U3<ToActor, ToWaiter, ToTask>(ToTask(pool = pool, body = body)), slot = nextSlot, tracked = true)
     }
     override fun mintWaiter(pool: Int): WaiterMint {
         var p: PoolRec = kotlin.run {
@@ -896,7 +894,7 @@ class Scheduler : SchedTable {
         p.owed = (p.owed + 1)
         nextSlot = (nextSlot + 1L)
         val wid: Int = salvo.std.runtime.reuseWaiter(waiters, freeWaiters, pool, nextSlot)
-        val t: Token = Token(target = Union3_.U2<ToActor, ToWaiter, ToTask>(ToWaiter(wid = wid)), slot = nextSlot, tracked = true)
+        val t: Token = Token(target = salvo.Union3.U2<ToActor, ToWaiter, ToTask>(ToWaiter(wid = wid)), slot = nextSlot, tracked = true)
         return WaiterMint(token = t, wid = wid)
     }
     override fun deliver(t: Token, value: salvo.platform.std.runtime.Dyn) {
@@ -933,7 +931,7 @@ class Scheduler : SchedTable {
         return salvo.std.core.list.sizePlatform_(waiters)
     }
     @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-    override fun nextWork(pool: Int, idle: salvo.platform.std.runtime.Parker): Union3_<RunActor, RunTask, Retire>? {
+    override fun nextWork(pool: Int, idle: salvo.platform.std.runtime.Parker): salvo.Union3<RunActor, RunTask, Retire>? {
         if (kotlin.run {
             val __proj__2_: PoolRec = kotlin.run {
                 val __pick8_: PoolRec? = salvo.std.core.list.getPlatform_(pools, pool)
@@ -950,18 +948,18 @@ class Scheduler : SchedTable {
             __proj__2_.retired
         }) {
             retired = (retired + 1)
-            return Union3_.U3<RunActor, RunTask, Retire>(Retire())
+            return salvo.Union3.U3<RunActor, RunTask, Retire>(Retire())
         }
-        val w: Union2_<RunActor, RunTask>? = salvo.std.runtime.takeWork(actors, pools, pool, (-1))
-        if ((w is Union2_.U1<*, *>)) {
-            val ra: RunActor = ((w as Union2_.U1<*, *>).value as RunActor)
+        val w: salvo.Union2<RunActor, RunTask>? = salvo.std.runtime.takeWork(actors, pools, pool, (-1))
+        if ((w is salvo.Union2.U1<*, *>)) {
+            val ra: RunActor = ((w as salvo.Union2.U1<*, *>).value as RunActor)
             active = (active + 1)
-            return Union3_.U1<RunActor, RunTask, Retire>(ra)
+            return salvo.Union3.U1<RunActor, RunTask, Retire>(ra)
         }
-        if ((w is Union2_.U2<*, *>)) {
-            val rt: RunTask = ((w as Union2_.U2<*, *>).value as RunTask)
+        if ((w is salvo.Union2.U2<*, *>)) {
+            val rt: RunTask = ((w as salvo.Union2.U2<*, *>).value as RunTask)
             active = (active + 1)
-            return Union3_.U2<RunActor, RunTask, Retire>(rt)
+            return salvo.Union3.U2<RunActor, RunTask, Retire>(rt)
         }
         val p: PoolRec = kotlin.run {
             val __pick9_: PoolRec? = salvo.std.core.list.atPlatform_(pools, pool)
@@ -988,7 +986,7 @@ class Scheduler : SchedTable {
         return retired
     }
     @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-    override fun waitStep(wid: Int, pool: Int, own: Int, frame: Int, me: salvo.platform.std.runtime.Parker): Union6_<Got, RunActor, RunTask, Sleep, Again, Stuck> {
+    override fun waitStep(wid: Int, pool: Int, own: Int, frame: Int, me: salvo.platform.std.runtime.Parker): salvo.Union6<Got, RunActor, RunTask, Sleep, Again, Stuck> {
         var w: WaiterRec = kotlin.run {
             val __pick10_: WaiterRec? = salvo.std.core.list.atPlatform_(waiters, wid)
             when {
@@ -1024,30 +1022,30 @@ class Scheduler : SchedTable {
             w.waitingActor = (-1)
             salvo.std.core.list.addPlatform_(freeWaiters, wid)
             salvo.std.runtime.wakePool(pools, pool)
-            return Union6_.U1<Got, RunActor, RunTask, Sleep, Again, Stuck>(Got(value = v))
+            return salvo.Union6.U1<Got, RunActor, RunTask, Sleep, Again, Stuck>(Got(value = v))
         }
-        val work: Union2_<RunActor, RunTask>? = salvo.std.runtime.takeFor(actors, pools, pool, own, virtualMode)
-        if ((work is Union2_.U1<*, *>)) {
-            val ra: RunActor = ((work as Union2_.U1<*, *>).value as RunActor)
+        val work: salvo.Union2<RunActor, RunTask>? = salvo.std.runtime.takeFor(actors, pools, pool, own, virtualMode)
+        if ((work is salvo.Union2.U1<*, *>)) {
+            val ra: RunActor = ((work as salvo.Union2.U1<*, *>).value as RunActor)
             active = (active + 1)
-            return Union6_.U2<Got, RunActor, RunTask, Sleep, Again, Stuck>(ra)
+            return salvo.Union6.U2<Got, RunActor, RunTask, Sleep, Again, Stuck>(ra)
         }
-        if ((work is Union2_.U2<*, *>)) {
-            val rt: RunTask = ((work as Union2_.U2<*, *>).value as RunTask)
+        if ((work is salvo.Union2.U2<*, *>)) {
+            val rt: RunTask = ((work as salvo.Union2.U2<*, *>).value as RunTask)
             active = (active + 1)
-            return Union6_.U3<Got, RunActor, RunTask, Sleep, Again, Stuck>(rt)
+            return salvo.Union6.U3<Got, RunActor, RunTask, Sleep, Again, Stuck>(rt)
         }
         val q: Boolean = salvo.std.runtime.quiet(actors, waiters, pools, externals)
         if (((virtualMode && (salvo.std.core.list.sizePlatform_(clockHooks) > 0)) && q)) {
             salvo.std.runtime.fireClock(actors, waiters, pools, clockHooks)
-            return Union6_.U5<Got, RunActor, RunTask, Sleep, Again, Stuck>(Again())
+            return salvo.Union6.U5<Got, RunActor, RunTask, Sleep, Again, Stuck>(Again())
         }
         if (((!((salvo.std.core.list.sizePlatform_(idleHooks) == 0)) && (active == 0)) && q)) {
             salvo.std.runtime.fireIdle(actors, waiters, pools, idleHooks)
-            return Union6_.U5<Got, RunActor, RunTask, Sleep, Again, Stuck>(Again())
+            return salvo.Union6.U5<Got, RunActor, RunTask, Sleep, Again, Stuck>(Again())
         }
         if ((virtualMode || (((active == parkedFrames) && (mainWaits > 0)) && q))) {
-            return Union6_.U6<Got, RunActor, RunTask, Sleep, Again, Stuck>(Stuck(report = salvo.std.runtime.deadlockReport(actors, waiters, own)))
+            return salvo.Union6.U6<Got, RunActor, RunTask, Sleep, Again, Stuck>(Stuck(report = salvo.std.runtime.deadlockReport(actors, waiters, own)))
         }
         var parked: WaiterRec = kotlin.run {
             val __pick11_: WaiterRec? = salvo.std.core.list.atPlatform_(waiters, wid)
@@ -1075,7 +1073,7 @@ class Scheduler : SchedTable {
             }
         }
         salvo.std.core.list.addPlatform_((p.idle as salvo.platform.std.core.list.MutList<salvo.platform.std.runtime.Parker>), me)
-        return Union6_.U4<Got, RunActor, RunTask, Sleep, Again, Stuck>(Sleep())
+        return salvo.Union6.U4<Got, RunActor, RunTask, Sleep, Again, Stuck>(Sleep())
     }
     @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
     override fun finish(addr: Int, body: salvo.platform.std.runtime.Body, fault: String?) {
@@ -1106,12 +1104,12 @@ class Scheduler : SchedTable {
         a.gate = null
         a.userLen = 0
         while (true) {
-            if (!((salvo.std.core.deque.sizePlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<Union3_<Delivered, Answered, Reported>>)) > 0))) {
+            if (!((salvo.std.core.deque.sizePlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<salvo.Union3<Delivered, Answered, Reported>>)) > 0))) {
                 break
             }
-            val entry: Union3_<Delivered, Answered, Reported>? = salvo.std.core.deque.removeFirstPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<Union3_<Delivered, Answered, Reported>>))
+            val entry: salvo.Union3<Delivered, Answered, Reported>? = salvo.std.core.deque.removeFirstPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<salvo.Union3<Delivered, Answered, Reported>>))
             (if (!(!((entry == null)))) throw AssertionError("salvo: assertion failed at std.runtime:1120:13") else Unit)
-            val entry__3_: Union3_<Delivered, Answered, Reported> = entry!!
+            val entry__3_: salvo.Union3<Delivered, Answered, Reported> = entry!!
             salvo.std.runtime.dropEntry(entry__3_)
         }
         while (true) {
@@ -1311,17 +1309,17 @@ class Scheduler : SchedTable {
         salvo.std.core.list.addPlatform_(clockHooks, hook)
     }
     @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-    override fun virtualWork(own: Int): Union2_<RunActor, RunTask>? {
-        val w: Union2_<RunActor, RunTask>? = salvo.std.runtime.takeFor(actors, pools, 0, own, true)
-        if ((w is Union2_.U1<*, *>)) {
-            val ra: RunActor = ((w as Union2_.U1<*, *>).value as RunActor)
+    override fun virtualWork(own: Int): salvo.Union2<RunActor, RunTask>? {
+        val w: salvo.Union2<RunActor, RunTask>? = salvo.std.runtime.takeFor(actors, pools, 0, own, true)
+        if ((w is salvo.Union2.U1<*, *>)) {
+            val ra: RunActor = ((w as salvo.Union2.U1<*, *>).value as RunActor)
             active = (active + 1)
-            return Union2_.U1<RunActor, RunTask>(ra)
+            return salvo.Union2.U1<RunActor, RunTask>(ra)
         }
-        if ((w is Union2_.U2<*, *>)) {
-            val rt: RunTask = ((w as Union2_.U2<*, *>).value as RunTask)
+        if ((w is salvo.Union2.U2<*, *>)) {
+            val rt: RunTask = ((w as salvo.Union2.U2<*, *>).value as RunTask)
             active = (active + 1)
-            return Union2_.U2<RunActor, RunTask>(rt)
+            return salvo.Union2.U2<RunActor, RunTask>(rt)
         }
         return null
     }
@@ -1366,12 +1364,12 @@ fun resetAll(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salv
         a.userLen = 0
         a.owed = 0
         while (true) {
-            if (!((salvo.std.core.deque.sizePlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<Union3_<Delivered, Answered, Reported>>)) > 0))) {
+            if (!((salvo.std.core.deque.sizePlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<salvo.Union3<Delivered, Answered, Reported>>)) > 0))) {
                 break
             }
-            val entry: Union3_<Delivered, Answered, Reported>? = salvo.std.core.deque.removeFirstPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<Union3_<Delivered, Answered, Reported>>))
+            val entry: salvo.Union3<Delivered, Answered, Reported>? = salvo.std.core.deque.removeFirstPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<salvo.Union3<Delivered, Answered, Reported>>))
             (if (!(!((entry == null)))) throw AssertionError("salvo: assertion failed at std.runtime:1295:13") else Unit)
-            val entry__2_: Union3_<Delivered, Answered, Reported> = entry!!
+            val entry__2_: salvo.Union3<Delivered, Answered, Reported> = entry!!
             salvo.std.runtime.dropEntry(entry__2_)
         }
         while (true) {
@@ -1461,7 +1459,7 @@ fun fireClock(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: s
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun takeFor(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salvo.platform.std.core.list.MutList<PoolRec>, pool: Int, exclude: Int, any: Boolean): Union2_<RunActor, RunTask>? {
+fun takeFor(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salvo.platform.std.core.list.MutList<PoolRec>, pool: Int, exclude: Int, any: Boolean): salvo.Union2<RunActor, RunTask>? {
     if (!(any)) {
         return salvo.std.runtime.takeWork(actors, pools, pool, exclude)
     }
@@ -1470,14 +1468,14 @@ fun takeFor(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salvo
         if (!((i < salvo.std.core.list.sizePlatform_(pools)))) {
             break
         }
-        val w: Union2_<RunActor, RunTask>? = salvo.std.runtime.takeWork(actors, pools, i, exclude)
-        if ((w is Union2_.U1<*, *>)) {
-            val ra: RunActor = ((w as Union2_.U1<*, *>).value as RunActor)
-            return Union2_.U1<RunActor, RunTask>(ra)
+        val w: salvo.Union2<RunActor, RunTask>? = salvo.std.runtime.takeWork(actors, pools, i, exclude)
+        if ((w is salvo.Union2.U1<*, *>)) {
+            val ra: RunActor = ((w as salvo.Union2.U1<*, *>).value as RunActor)
+            return salvo.Union2.U1<RunActor, RunTask>(ra)
         }
-        if ((w is Union2_.U2<*, *>)) {
-            val rt: RunTask = ((w as Union2_.U2<*, *>).value as RunTask)
-            return Union2_.U2<RunActor, RunTask>(rt)
+        if ((w is salvo.Union2.U2<*, *>)) {
+            val rt: RunTask = ((w as salvo.Union2.U2<*, *>).value as RunTask)
+            return salvo.Union2.U2<RunActor, RunTask>(rt)
         }
         i = (i + 1)
     }
@@ -1486,7 +1484,7 @@ fun takeFor(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salvo
 
 fun untrack(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: salvo.platform.std.core.list.MutList<WaiterRec>, pools: salvo.platform.std.core.list.MutList<PoolRec>, t: Token): Token {
     val __destructured__1_: Token = t
-    val target: Union3_<ToActor, ToWaiter, ToTask> = __destructured__1_.target
+    val target: salvo.Union3<ToActor, ToWaiter, ToTask> = __destructured__1_.target
     val slot: Long = __destructured__1_.slot
     val tracked: Boolean = __destructured__1_.tracked
     if (tracked) {
@@ -1496,9 +1494,9 @@ fun untrack(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: sal
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun release(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: salvo.platform.std.core.list.MutList<WaiterRec>, pools: salvo.platform.std.core.list.MutList<PoolRec>, target: Union3_<ToActor, ToWaiter, ToTask>) {
-    if ((target is Union3_.U1<*, *, *>)) {
-        val to: ToActor = ((target as Union3_.U1<*, *, *>).value as ToActor)
+fun release(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: salvo.platform.std.core.list.MutList<WaiterRec>, pools: salvo.platform.std.core.list.MutList<PoolRec>, target: salvo.Union3<ToActor, ToWaiter, ToTask>) {
+    if ((target is salvo.Union3.U1<*, *, *>)) {
+        val to: ToActor = ((target as salvo.Union3.U1<*, *, *>).value as ToActor)
         var a: ActorRec = kotlin.run {
             val __pick22_: ActorRec? = salvo.std.core.list.atPlatform_(actors, to.addr)
             when {
@@ -1514,8 +1512,8 @@ fun release(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: sal
         if ((a.owed > 0)) {
             a.owed = (a.owed - 1)
         }
-    } else if ((target is Union3_.U2<*, *, *>)) {
-        val tw: ToWaiter = ((target as Union3_.U2<*, *, *>).value as ToWaiter)
+    } else if ((target is salvo.Union3.U2<*, *, *>)) {
+        val tw: ToWaiter = ((target as salvo.Union3.U2<*, *, *>).value as ToWaiter)
         val pool: Int = kotlin.run {
             val __proj__3_: WaiterRec = kotlin.run {
                 val __pick23_: WaiterRec? = salvo.std.core.list.getPlatform_(waiters, tw.wid)
@@ -1547,7 +1545,7 @@ fun release(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: sal
             p.owed = (p.owed - 1)
         }
     } else {
-        val target__5_: ToTask = ((target as Union3_.U3<*, *, *>).value as ToTask)
+        val target__5_: ToTask = ((target as salvo.Union3.U3<*, *, *>).value as ToTask)
         var p: PoolRec = kotlin.run {
             val __pick25_: PoolRec? = salvo.std.core.list.atPlatform_(pools, target__5_.pool)
             when {
@@ -1597,14 +1595,14 @@ fun reuseWaiter(waiters: salvo.platform.std.core.list.MutList<WaiterRec>, free: 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun deliverTo(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: salvo.platform.std.core.list.MutList<WaiterRec>, pools: salvo.platform.std.core.list.MutList<PoolRec>, t: Token, value: salvo.platform.std.runtime.Dyn) {
     val __destructured__1_: Token = t
-    val target: Union3_<ToActor, ToWaiter, ToTask> = __destructured__1_.target
+    val target: salvo.Union3<ToActor, ToWaiter, ToTask> = __destructured__1_.target
     val slot: Long = __destructured__1_.slot
     val tracked: Boolean = __destructured__1_.tracked
     if (tracked) {
         salvo.std.runtime.release(actors, waiters, pools, target)
     }
-    if ((target is Union3_.U1<*, *, *>)) {
-        val to: ToActor = ((target as Union3_.U1<*, *, *>).value as ToActor)
+    if ((target is salvo.Union3.U1<*, *, *>)) {
+        val to: ToActor = ((target as salvo.Union3.U1<*, *, *>).value as ToActor)
         val a: ActorRec = kotlin.run {
             val __pick27_: ActorRec? = salvo.std.core.list.atPlatform_(actors, to.addr)
             when {
@@ -1622,14 +1620,14 @@ fun deliverTo(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: s
             return
         }
         salvo.std.core.deque.addLastPlatform_((a.slots as salvo.platform.std.core.deque.MutDeque<Long>), slot)
-        val e: Union3_<Delivered, Answered, Reported> = Union3_.U2<Delivered, Answered, Reported>(Answered(slot = slot, value = value))
-        salvo.std.core.deque.addLastPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<Union3_<Delivered, Answered, Reported>>), e)
+        val e: salvo.Union3<Delivered, Answered, Reported> = salvo.Union3.U2<Delivered, Answered, Reported>(Answered(slot = slot, value = value))
+        salvo.std.core.deque.addLastPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<salvo.Union3<Delivered, Answered, Reported>>), e)
         if (salvo.std.runtime.markReady(a, pools, to.addr)) {
             val pool: Int = a.pool
             salvo.std.runtime.wakePool(pools, pool)
         }
-    } else if ((target is Union3_.U2<*, *, *>)) {
-        val tw: ToWaiter = ((target as Union3_.U2<*, *, *>).value as ToWaiter)
+    } else if ((target is salvo.Union3.U2<*, *, *>)) {
+        val tw: ToWaiter = ((target as salvo.Union3.U2<*, *, *>).value as ToWaiter)
         var w: WaiterRec = kotlin.run {
             val __pick28_: WaiterRec? = salvo.std.core.list.atPlatform_(waiters, tw.wid)
             when {
@@ -1653,7 +1651,7 @@ fun deliverTo(actors: salvo.platform.std.core.list.MutList<ActorRec>, waiters: s
             salvo.std.runtime.unparkPlatform_(p)
         }
     } else {
-        val target__4_: ToTask = ((target as Union3_.U3<*, *, *>).value as ToTask)
+        val target__4_: ToTask = ((target as salvo.Union3.U3<*, *, *>).value as ToTask)
         val __destructured__5_: ToTask = target__4_
         val pool: Int = __destructured__5_.pool
         val body: salvo.platform.std.runtime.Body = __destructured__5_.body
@@ -1705,8 +1703,8 @@ fun reportFault(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: s
             }
         }
         if (!(s.dead)) {
-            val e: Union3_<Delivered, Answered, Reported> = Union3_.U3<Delivered, Answered, Reported>(Reported(reason = reason))
-            salvo.std.core.deque.addLastPlatform_((s.queue as salvo.platform.std.core.deque.MutDeque<Union3_<Delivered, Answered, Reported>>), e)
+            val e: salvo.Union3<Delivered, Answered, Reported> = salvo.Union3.U3<Delivered, Answered, Reported>(Reported(reason = reason))
+            salvo.std.core.deque.addLastPlatform_((s.queue as salvo.platform.std.core.deque.MutDeque<salvo.Union3<Delivered, Answered, Reported>>), e)
             salvo.std.core.deque.addLastPlatform_((s.slots as salvo.platform.std.core.deque.MutDeque<Long>), ((-1)).toLong())
             if (salvo.std.runtime.markReady(s, pools, sink)) {
                 val sinkPool: Int = s.pool
@@ -1815,7 +1813,7 @@ fun deadlockReport(actors: salvo.platform.std.core.list.MutList<ActorRec>, waite
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun takeWork(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salvo.platform.std.core.list.MutList<PoolRec>, pool: Int, exclude: Int): Union2_<RunActor, RunTask>? {
+fun takeWork(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salvo.platform.std.core.list.MutList<PoolRec>, pool: Int, exclude: Int): salvo.Union2<RunActor, RunTask>? {
     val p: PoolRec = kotlin.run {
         val __pick33_: PoolRec? = salvo.std.core.list.atPlatform_(pools, pool)
         when {
@@ -1834,7 +1832,7 @@ fun takeWork(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salv
         val __destructured__2_: TaskRun = t
         val body: salvo.platform.std.runtime.Body = __destructured__2_.body
         val value: salvo.platform.std.runtime.Dyn = __destructured__2_.value
-        return Union2_.U2<RunActor, RunTask>(RunTask(pool = pool, body = body, value = value))
+        return salvo.Union2.U2<RunActor, RunTask>(RunTask(pool = pool, body = body, value = value))
     }
     while (true) {
         val __subject__3_: Int? = salvo.std.core.deque.removeFirstPlatform_((p.ready as salvo.platform.std.core.deque.MutDeque<Int>))
@@ -1860,7 +1858,7 @@ fun takeWork(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salv
             if ((at != null)) {
                 val k: Int = at!!
                 val _slot: Long? = salvo.std.core.deque.removeAtPlatform_((a.slots as salvo.platform.std.core.deque.MutDeque<Long>), k)
-                val e: Union3_<Delivered, Answered, Reported>? = salvo.std.core.deque.removeAtPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<Union3_<Delivered, Answered, Reported>>), k)
+                val e: salvo.Union3<Delivered, Answered, Reported>? = salvo.std.core.deque.removeAtPlatform_((a.queue as salvo.platform.std.core.deque.MutDeque<salvo.Union3<Delivered, Answered, Reported>>), k)
                 (if (!(!((e == null)))) throw AssertionError("salvo: assertion failed at std.runtime:1630:17") else Unit)
                 a.running = true
                 val body: salvo.platform.std.runtime.Body = kotlin.run {
@@ -1875,7 +1873,7 @@ fun takeWork(actors: salvo.platform.std.core.list.MutList<ActorRec>, pools: salv
                         }
                     }
                 }
-                val e__6_: Union3_<Delivered, Answered, Reported> = e!!
+                val e__6_: salvo.Union3<Delivered, Answered, Reported> = e!!
                 return salvo.std.runtime.workOf(a, i, e__6_, body)
             }
         }
@@ -1909,9 +1907,9 @@ fun markReady(a: ActorRec, pools: salvo.platform.std.core.list.MutList<PoolRec>,
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
-fun workOf(a: ActorRec, addr: Int, e: Union3_<Delivered, Answered, Reported>, body: salvo.platform.std.runtime.Body): Union2_<RunActor, RunTask>? {
-    if ((e is Union3_.U1<*, *, *>)) {
-        val d: Delivered = ((e as Union3_.U1<*, *, *>).value as Delivered)
+fun workOf(a: ActorRec, addr: Int, e: salvo.Union3<Delivered, Answered, Reported>, body: salvo.platform.std.runtime.Body): salvo.Union2<RunActor, RunTask>? {
+    if ((e is salvo.Union3.U1<*, *, *>)) {
+        val d: Delivered = ((e as salvo.Union3.U1<*, *, *>).value as Delivered)
         a.userLen = (a.userLen - 1)
         val woken: salvo.platform.std.runtime.Parker? = salvo.std.core.list.removeFirstPlatform_((a.blocked as salvo.platform.std.core.list.MutList<salvo.platform.std.runtime.Parker>))
         if ((woken != null)) {
@@ -1924,13 +1922,13 @@ fun workOf(a: ActorRec, addr: Int, e: Union3_<Delivered, Answered, Reported>, bo
         if ((from >= 0L)) {
             salvo.std.runtime.grantedPlatform_(addr, a.pool, from)
         }
-        return Union2_.U1<RunActor, RunTask>(RunActor(addr = addr, pool = a.pool, kind = 0, slot = 0L, value = msg, body = body))
+        return salvo.Union2.U1<RunActor, RunTask>(RunActor(addr = addr, pool = a.pool, kind = 0, slot = 0L, value = msg, body = body))
     }
-    if ((e is Union3_.U3<*, *, *>)) {
-        val r: Reported = ((e as Union3_.U3<*, *, *>).value as Reported)
-        return Union2_.U1<RunActor, RunTask>(RunActor(addr = addr, pool = a.pool, kind = 2, slot = 0L, value = salvo.std.runtime.erasePlatform_(r.reason), body = body))
+    if ((e is salvo.Union3.U3<*, *, *>)) {
+        val r: Reported = ((e as salvo.Union3.U3<*, *, *>).value as Reported)
+        return salvo.Union2.U1<RunActor, RunTask>(RunActor(addr = addr, pool = a.pool, kind = 2, slot = 0L, value = salvo.std.runtime.erasePlatform_(r.reason), body = body))
     }
-    val e__2_: Answered = ((e as Union3_.U2<*, *, *>).value as Answered)
+    val e__2_: Answered = ((e as salvo.Union3.U2<*, *, *>).value as Answered)
     val __destructured__3_: Answered = e__2_
     val slot: Long = __destructured__3_.slot
     val value: salvo.platform.std.runtime.Dyn = __destructured__3_.value
@@ -1942,7 +1940,7 @@ fun workOf(a: ActorRec, addr: Int, e: Union3_<Delivered, Answered, Reported>, bo
     if (opens) {
         a.gate = null
     }
-    return Union2_.U1<RunActor, RunTask>(RunActor(addr = addr, pool = a.pool, kind = 1, slot = slot, value = value, body = body))
+    return salvo.Union2.U1<RunActor, RunTask>(RunActor(addr = addr, pool = a.pool, kind = 1, slot = slot, value = value, body = body))
 }
 
 fun deliverable(slots: kotlin.collections.ArrayDeque<Long>, gate: Long?): Int? {
@@ -2116,12 +2114,12 @@ fun sendDyn(addr: Int, msg: salvo.platform.std.runtime.Dyn) {
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun sendOrBack(addr: Int, msg: salvo.platform.std.runtime.Dyn): salvo.platform.std.runtime.Dyn? {
-    var r: Union4_<Sent, Dead, Full, Remote> = __module_use1_0_.enqueue(addr, msg, salvo.std.runtime.thisParkerPlatform_())
+    var r: salvo.Union4<Sent, Dead, Full, Remote> = __module_use1_0_.enqueue(addr, msg, salvo.std.runtime.thisParkerPlatform_())
     while (true) {
-        if (!((r is Union4_.U3<*, *, *, *>))) {
+        if (!((r is salvo.Union4.U3<*, *, *, *>))) {
             break
         }
-        val full: Full = ((r as Union4_.U3<*, *, *, *>).value as Full)
+        val full: Full = ((r as salvo.Union4.U3<*, *, *, *>).value as Full)
         if (__module_use1_0_.isVirtual()) {
             salvo.std.runtime.makeRoom(addr)
             val __destructured__1_: Full = full
@@ -2138,13 +2136,13 @@ fun sendOrBack(addr: Int, msg: salvo.platform.std.runtime.Dyn): salvo.platform.s
         val back: salvo.platform.std.runtime.Dyn = __destructured__2_.msg
         r = __module_use1_0_.enqueue(addr, back, salvo.std.runtime.thisParkerPlatform_())
     }
-    if ((r is Union4_.U3<*, *, *, *>)) {
-        val full: Full = ((r as Union4_.U3<*, *, *, *>).value as Full)
+    if ((r is salvo.Union4.U3<*, *, *, *>)) {
+        val full: Full = ((r as salvo.Union4.U3<*, *, *, *>).value as Full)
         salvo.std.runtime.dropFull(full)
         return null
     }
-    if ((r is Union4_.U4<*, *, *, *>)) {
-        val remote: Remote = ((r as Union4_.U4<*, *, *, *>).value as Remote)
+    if ((r is salvo.Union4.U4<*, *, *, *>)) {
+        val remote: Remote = ((r as salvo.Union4.U4<*, *, *, *>).value as Remote)
         val __destructured__3_: Remote = remote
         val back: salvo.platform.std.runtime.Dyn = __destructured__3_.msg
         return back
@@ -2154,14 +2152,14 @@ fun sendOrBack(addr: Int, msg: salvo.platform.std.runtime.Dyn): salvo.platform.s
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun makeRoom(addr: Int) {
-    val w: Union2_<RunActor, RunTask>? = __module_use1_0_.virtualWork(salvo.std.runtime.hereActorPlatform_())
-    if ((w is Union2_.U1<*, *>)) {
-        val ra: RunActor = ((w as Union2_.U1<*, *>).value as RunActor)
+    val w: salvo.Union2<RunActor, RunTask>? = __module_use1_0_.virtualWork(salvo.std.runtime.hereActorPlatform_())
+    if ((w is salvo.Union2.U1<*, *>)) {
+        val ra: RunActor = ((w as salvo.Union2.U1<*, *>).value as RunActor)
         salvo.std.runtime.runActor(ra)
         return
     }
-    if ((w is Union2_.U2<*, *>)) {
-        val rt: RunTask = ((w as Union2_.U2<*, *>).value as RunTask)
+    if ((w is salvo.Union2.U2<*, *>)) {
+        val rt: RunTask = ((w as salvo.Union2.U2<*, *>).value as RunTask)
         salvo.std.runtime.runTask(rt)
         return
     }
@@ -2239,25 +2237,25 @@ fun awaitAnswer(wid: Int): salvo.platform.std.runtime.Dyn {
         1
     })
     while (true) {
-        val step: Union6_<Got, RunActor, RunTask, Sleep, Again, Stuck> = __module_use1_0_.waitStep(wid, pool, own, frame, salvo.std.runtime.thisParkerPlatform_())
-        if ((step is Union6_.U1<*, *, *, *, *, *>)) {
-            val g: Got = ((step as Union6_.U1<*, *, *, *, *, *>).value as Got)
+        val step: salvo.Union6<Got, RunActor, RunTask, Sleep, Again, Stuck> = __module_use1_0_.waitStep(wid, pool, own, frame, salvo.std.runtime.thisParkerPlatform_())
+        if ((step is salvo.Union6.U1<*, *, *, *, *, *>)) {
+            val g: Got = ((step as salvo.Union6.U1<*, *, *, *, *, *>).value as Got)
             val __destructured__1_: Got = g
             val value: salvo.platform.std.runtime.Dyn = __destructured__1_.value
             return value
         }
-        if ((step is Union6_.U2<*, *, *, *, *, *>)) {
-            val ra: RunActor = ((step as Union6_.U2<*, *, *, *, *, *>).value as RunActor)
+        if ((step is salvo.Union6.U2<*, *, *, *, *, *>)) {
+            val ra: RunActor = ((step as salvo.Union6.U2<*, *, *, *, *, *>).value as RunActor)
             salvo.std.runtime.runActor(ra)
-        } else if ((step is Union6_.U3<*, *, *, *, *, *>)) {
-            val rt: RunTask = ((step as Union6_.U3<*, *, *, *, *, *>).value as RunTask)
+        } else if ((step is salvo.Union6.U3<*, *, *, *, *, *>)) {
+            val rt: RunTask = ((step as salvo.Union6.U3<*, *, *, *, *, *>).value as RunTask)
             salvo.std.runtime.runTask(rt)
-        } else if ((step is Union6_.U6<*, *, *, *, *, *>)) {
-            val s: Stuck = ((step as Union6_.U6<*, *, *, *, *, *>).value as Stuck)
+        } else if ((step is salvo.Union6.U6<*, *, *, *, *, *>)) {
+            val s: Stuck = ((step as salvo.Union6.U6<*, *, *, *, *, *>).value as Stuck)
             __module_use0_0_.report(s.report)
             salvo.std.runtime.exitProcessPlatform_(1)
-        } else if ((step is Union6_.U4<*, *, *, *, *, *>)) {
-            val step__2_: Sleep = ((step as Union6_.U4<*, *, *, *, *, *>).value as Sleep)
+        } else if ((step is salvo.Union6.U4<*, *, *, *, *, *>)) {
+            val step__2_: Sleep = ((step as salvo.Union6.U4<*, *, *, *, *, *>).value as Sleep)
             salvo.std.runtime.parkPlatform_(salvo.std.runtime.thisParkerPlatform_())
         }
     }
@@ -2306,15 +2304,15 @@ fun runTask(rt: RunTask) {
 fun servePool(pool: Int) {
     salvo.std.runtime.setHerePlatform_(pool, salvo.std.runtime.noFrame())
     while (true) {
-        val w: Union3_<RunActor, RunTask, Retire>? = __module_use1_0_.nextWork(pool, salvo.std.runtime.thisParkerPlatform_())
-        if ((w is Union3_.U1<*, *, *>)) {
-            val ra: RunActor = ((w as Union3_.U1<*, *, *>).value as RunActor)
+        val w: salvo.Union3<RunActor, RunTask, Retire>? = __module_use1_0_.nextWork(pool, salvo.std.runtime.thisParkerPlatform_())
+        if ((w is salvo.Union3.U1<*, *, *>)) {
+            val ra: RunActor = ((w as salvo.Union3.U1<*, *, *>).value as RunActor)
             salvo.std.runtime.runActor(ra)
-        } else if ((w is Union3_.U2<*, *, *>)) {
-            val rt: RunTask = ((w as Union3_.U2<*, *, *>).value as RunTask)
+        } else if ((w is salvo.Union3.U2<*, *, *>)) {
+            val rt: RunTask = ((w as salvo.Union3.U2<*, *, *>).value as RunTask)
             salvo.std.runtime.runTask(rt)
-        } else if ((w is Union3_.U3<*, *, *>)) {
-            val w__1_: Retire = ((w as Union3_.U3<*, *, *>).value as Retire)
+        } else if ((w is salvo.Union3.U3<*, *, *>)) {
+            val w__1_: Retire = ((w as salvo.Union3.U3<*, *, *>).value as Retire)
             return
         } else {
             salvo.std.runtime.parkPlatform_(salvo.std.runtime.thisParkerPlatform_())
@@ -2324,11 +2322,11 @@ fun servePool(pool: Int) {
 }
 
 fun tokenToActor(addr: Int, slot: Long): Token {
-    return Token(target = Union3_.U1<ToActor, ToWaiter, ToTask>(ToActor(addr = addr)), slot = slot, tracked = false)
+    return Token(target = salvo.Union3.U1<ToActor, ToWaiter, ToTask>(ToActor(addr = addr)), slot = slot, tracked = false)
 }
 
 fun tokenToWaiter(wid: Int, slot: Long): Token {
-    return Token(target = Union3_.U2<ToActor, ToWaiter, ToTask>(ToWaiter(wid = wid)), slot = slot, tracked = false)
+    return Token(target = salvo.Union3.U2<ToActor, ToWaiter, ToTask>(ToWaiter(wid = wid)), slot = slot, tracked = false)
 }
 
 data class Exported(
@@ -2341,11 +2339,11 @@ data class Exported(
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun exportToken(t: Token): Exported {
     val __destructured__1_: Token = t
-    val target: Union3_<ToActor, ToWaiter, ToTask> = __destructured__1_.target
+    val target: salvo.Union3<ToActor, ToWaiter, ToTask> = __destructured__1_.target
     val slot: Long = __destructured__1_.slot
     val tracked: Boolean = __destructured__1_.tracked
-    if ((target is Union3_.U3<*, *, *>)) {
-        val tt: ToTask = ((target as Union3_.U3<*, *, *>).value as ToTask)
+    if ((target is salvo.Union3.U3<*, *, *>)) {
+        val tt: ToTask = ((target as salvo.Union3.U3<*, *, *>).value as ToTask)
         val __destructured__2_: ToTask = tt
         val pool: Int = __destructured__2_.pool
         val body: salvo.platform.std.runtime.Body = __destructured__2_.body
@@ -2353,11 +2351,11 @@ fun exportToken(t: Token): Exported {
     }
     var kind: Int = 0
     var id: Int = 0
-    if ((target is Union3_.U1<*, *, *>)) {
-        val to: ToActor = ((target as Union3_.U1<*, *, *>).value as ToActor)
+    if ((target is salvo.Union3.U1<*, *, *>)) {
+        val to: ToActor = ((target as salvo.Union3.U1<*, *, *>).value as ToActor)
         id = to.addr
-    } else if ((target is Union3_.U2<*, *, *>)) {
-        val tw: ToWaiter = ((target as Union3_.U2<*, *, *>).value as ToWaiter)
+    } else if ((target is salvo.Union3.U2<*, *, *>)) {
+        val tw: ToWaiter = ((target as salvo.Union3.U2<*, *, *>).value as ToWaiter)
         kind = 1
         id = tw.wid
     }

@@ -1,7 +1,5 @@
 package salvo.std.core.console
 
-import salvo.*
-
 interface Console {
     fun print(message: String)
     fun printerr(message: String)

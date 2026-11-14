@@ -491,10 +491,10 @@ pub struct Countdown { pub from: i32, pub at: i32 }
 pub fn countdown(from: i32) -> Countdown {
     return Countdown { from: from, at: from };     // the "minter"
 }
-pub fn next(__p_: &mut Countdown) -> Union2_<i32, Finished> {   // your body
-    if __p_.at <= 0 { return Union2_::<i32, Finished>::U2(finished()); }
+pub fn next(__p_: &mut Countdown) -> Union2<i32, Finished> {   // your body
+    if __p_.at <= 0 { return Union2::<i32, Finished>::U2(finished()); }
     __p_.at = i32::wrapping_sub(__p_.at, 1);
-    return Union2_::<i32, Finished>::U1(emitted(i32::wrapping_add(__p_.at, 1)));
+    return Union2::<i32, Finished>::U1(emitted(i32::wrapping_add(__p_.at, 1)));
 }
 ```
 
@@ -506,7 +506,7 @@ subject (`Key::FOR_NEXT`/`FOR_ITER`), with what the loop needs beyond them in
 
 ```rust
 let mut __loop1_pass_ = countdown(3);
-while let Union2_::U1(mut x) = next(&mut __loop1_pass_) {
+while let Union2::U1(mut x) = next(&mut __loop1_pass_) {
     println(&console, &(format!("4. {}", x)));
 }
 ```
@@ -515,7 +515,7 @@ while let Union2_::U1(mut x) = next(&mut __loop1_pass_) {
 var __loop1_pass_ = countdown(3)
 while (true) {
     val __loop1_step_ = next(__loop1_pass_)
-    if (__loop1_step_ !is Union2_.U1<Int, Finished>) { break }
+    if (__loop1_step_ !is Union2.U1<Int, Finished>) { break }
     val x = __loop1_step_.value
     …
 }
@@ -630,7 +630,7 @@ Applying it to every decision that is still in an emitter:
 | what `copy` duplicates | ✔ (`CopyPlan`) | the spelling | core + Kotlin render |
 | call → declaration, member, dot call | ✔ (tables) | the syntax of the call | core |
 | this read consumes / takes / moves a projection | ✔ (`moves`; a binding's mode, `ir::Decision`) | `mem::take`, move, `.unwrap()` | core tables, IR flow pass |
-| a call's result borrows from its arguments (`proj`) | ✔ (`borrows`) | `Option<&T>`, `Union2_<&T, …>` | core + Rust |
+| a call's result borrows from its arguments (`proj`) | ✔ (`borrows`) | `Option<&T>`, `Union2<&T, …>` | core + Rust |
 | **a `let` binds a borrow instead of a clone** | ✘ | an optimization: Salvo says a read is a copy | Rust `emit_let` |
 | **the kind of a local (`BindKind`)** | ✘ | what Rust type the local has | Rust `bindings` |
 | **a read is moved, cloned, dereferenced or borrowed** | partly | which of those a *position* needs | Rust `ValueMode` + `BindKind` |

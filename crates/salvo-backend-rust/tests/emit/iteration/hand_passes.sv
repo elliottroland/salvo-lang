@@ -111,7 +111,7 @@ fn main() [use] {
     use StdConsole()
     //~ emits: let mut __pass__3_: crate::Countdown = crate::countdown(3i32);
     //~ emits: crate::next__Countdown_(&mut __pass__3_);
-    //~|         if matches!(__step__4_, crate::unions::Union2_::U1(_)) {
+    //~|         if matches!(__step__4_, crate::unions::Union2::U1(_)) {
     //~ !emits: for mut n in countdown
     for n in countdown(3) {
         println("n ${n}")
@@ -152,10 +152,10 @@ fn next(r: Mut Reader) -> Emitted (Ok Str | Err Str) | Finished => r: Mut {
     if line is Str {
         r.at = r.at + 1
         if line == "boom" {
-            //~ emits: crate::unions::Union2_::U1(crate::unions::Union2_::U2(crate::std_core_iterator::emitted::<String>(
+            //~ emits: crate::unions::Union2::U1(crate::unions::Union2::U2(crate::std_core_iterator::emitted::<String>(
             return emitted(err("bad line at ${r.at}"))
         }
-        //~ emits: crate::unions::Union2_::U1(crate::unions::Union2_::U1(crate::std_core_iterator::emitted::<String>(
+        //~ emits: crate::unions::Union2::U1(crate::unions::Union2::U1(crate::std_core_iterator::emitted::<String>(
         return emitted(ok(copy(line)))
     }
     return finished()

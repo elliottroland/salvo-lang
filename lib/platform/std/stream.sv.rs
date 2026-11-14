@@ -3,15 +3,15 @@
 // by every build — do not edit; the build never reads this file.
 // salvo-abi 1 9e94894ad5dc164b
 
-pub type StreamError = crate::unions::Union2_<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>;
+pub type StreamError = crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>;
 
 /// Factories for the host: one per arm of the union [platform-factory].
 impl StreamError {
     pub fn invalid_utf8(value: crate::std_stream::InvalidUtf8) -> Self {
-        crate::unions::Union2_::U1(value)
+        crate::unions::Union2::U1(value)
     }
     pub fn stream_failed(value: crate::std_stream::StreamFailed) -> Self {
-        crate::unions::Union2_::U2(value)
+        crate::unions::Union2::U2(value)
     }
 }
 

@@ -1,7 +1,5 @@
 package salvo.main
 
-import salvo.*
-
 fun<T> NonEmpty_qualifies_(list: List<T>): Boolean {
     return (salvo.std.core.list.sizePlatform_(list) > 0)
 }

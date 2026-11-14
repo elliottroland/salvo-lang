@@ -6,30 +6,30 @@ use crate::std_stream::InvalidUtf8;
 use crate::std_stream::StreamFailed;
 
 
-pub type FsError = crate::unions::Union7_<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>;
+pub type FsError = crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>;
 
 /// Factories for the host: one per arm of the union [platform-factory].
 impl FsError {
     pub fn not_found(value: crate::std_fs::NotFound) -> Self {
-        crate::unions::Union7_::U1(value)
+        crate::unions::Union7::U1(value)
     }
     pub fn permission_denied(value: crate::std_fs::PermissionDenied) -> Self {
-        crate::unions::Union7_::U2(value)
+        crate::unions::Union7::U2(value)
     }
     pub fn already_exists(value: crate::std_fs::AlreadyExists) -> Self {
-        crate::unions::Union7_::U3(value)
+        crate::unions::Union7::U3(value)
     }
     pub fn not_a_directory(value: crate::std_fs::NotADirectory) -> Self {
-        crate::unions::Union7_::U4(value)
+        crate::unions::Union7::U4(value)
     }
     pub fn path_escapes(value: crate::std_fs::PathEscapes) -> Self {
-        crate::unions::Union7_::U5(value)
+        crate::unions::Union7::U5(value)
     }
     pub fn io_error(value: crate::std_fs::IoError) -> Self {
-        crate::unions::Union7_::U6(value)
+        crate::unions::Union7::U6(value)
     }
     pub fn streaming(value: crate::std_fs::Streaming) -> Self {
-        crate::unions::Union7_::U7(value)
+        crate::unions::Union7::U7(value)
     }
 }
 
@@ -134,7 +134,7 @@ impl crate::wire::__Wire_ for IoError {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Streaming {
-    pub error: crate::unions::Union2_<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>,
+    pub error: crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>,
 }
 
 impl crate::wire::__Wire_ for Streaming {
