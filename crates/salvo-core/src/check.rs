@@ -13086,28 +13086,23 @@ impl<'p, 'r> Checker<'p, 'r> {
         row.linear |= m.linear;
     }
 
-    /// [op-no-none] Rejects a possibly-`None` operand of an arithmetic or
-    /// comparison operator (user decision 2026-09-02). Nullability is
-    /// tested with `is None`, so an optional reaching an operator is
-    /// always a missing narrowing — and the backends disagree about it
-    /// (Kotlin compares/prints `null`, Rust rejects the `Option`), which
-    /// makes leniency a parity hole. `Unknown`/`Never` stay lenient.
-    fn reject_optional_operand(&mut self, op: BinaryOp, operand: &Expr, ty: &Ty) -> bool {
-        if ty.is_unknown() || matches!(ty, Ty::Never) {
-            return false;
+    /// [op-optional-operand] The remedy an operator's refused call names
+    /// when an operand can be `None` (user decision 2026-11-14): an operator
+    /// is its call, so an optional operand is legal exactly when a function
+    /// takes it, and when none does the likely mistake is a missing
+    /// narrowing, not a missing function. `None` itself is tested with `is
+    /// None`. `Unknown`/`Never` operands never get here
+    /// [type-unknown-lenient].
+    fn optional_operand_remedy(operands: &[&Ty]) -> Option<String> {
+        let mut optional = false;
+        for ty in operands {
+            let stripped = ty.strip_quals();
+            if stripped.is_none_ty() {
+                return Some(messages::op_optional_operand_hint(true));
+            }
+            optional |= stripped.has_none_arm();
         }
-        let stripped = ty.strip_quals();
-        if !(stripped.has_none_arm() || stripped.is_none_ty()) {
-            return false;
-        }
-        let symbol = op_symbol(op);
-        let message = if stripped.is_none_ty() {
-            messages::op_no_none_none_operand(&symbol)
-        } else {
-            messages::op_no_none_optional_operand(&symbol, &ty)
-        };
-        self.error(operand.span(), message);
-        true
+        optional.then(|| messages::op_optional_operand_hint(false))
     }
 
     fn lookup_mut(&mut self, name: &str) -> Option<&mut LocalVar> {
@@ -14992,9 +14987,10 @@ impl<'p, 'r> Checker<'p, 'r> {
     ///
     /// Whether the backends spell it natively is read off the selected
     /// declaration (std's intrinsic `eq`/`cmp` at a basic type), not the
-    /// operand types [backend-core-layers]. A possibly-`None` operand was refused by
-    /// the caller, which then skips this (one mistake, one diagnostic);
-    /// `Unknown` and `Never` stay lenient [type-unknown-lenient].
+    /// operand types [backend-core-layers]. A possibly-`None` operand is an
+    /// operand like any other [op-optional-operand]: legal when a function
+    /// takes it, and otherwise refused with a hint to narrow it; `Unknown` and
+    /// `Never` stay lenient [type-unknown-lenient].
     fn check_comparison_operands(
         &mut self,
         op: ast::BinaryOp,
@@ -15068,7 +15064,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         // 2. The call: visible fns and the available effects' members.
-        let remedy = self.compare_remedy(lt.strip_quals(), member);
+        let remedy = Self::optional_operand_remedy(&[&lt, &rt]).unwrap_or_else(|| self.compare_remedy(lt.strip_quals(), member));
         let saved = self.operator_site.replace(OperatorSite { sym, member, lhs: lt.clone(), rhs: Some(rt.clone()), remedy });
         self.pending_arg_tys = Some(tys);
         let args: [&'p Expr; 2] = [lhs, rhs];
@@ -15243,7 +15239,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         // 2. The call: visible fns and the available effects' members.
-        let remedy = self.arith_remedy(op, &lt, &rt);
+        let remedy = Self::optional_operand_remedy(&[&lt, &rt]).unwrap_or_else(|| self.arith_remedy(op, &lt, &rt));
         let saved = self.operator_site.replace(OperatorSite { sym, member, lhs: lt.clone(), rhs: Some(rt.clone()), remedy });
         self.pending_arg_tys = Some(tys);
         let args: [&'p Expr; 2] = [lhs, rhs];
@@ -15282,7 +15278,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         let is = |n: &str| matches!(&tb, Ty::Named { name, .. } if name == n);
-        let remedy = if is("Byte") {
+        let remedy = if let Some(hint) = Self::optional_operand_remedy(&[&tw]) {
+            hint
+        } else if is("Byte") {
             " — a `Byte` is an octet, not a number: compute with `to_int` and come back with `to_byte`".to_string()
         } else {
             match &tb {
@@ -26680,21 +26678,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Add | Sub | Mul | Div | Rem | Pow => {
                         let l = self.check_expr(lhs, None);
                         let r = self.check_expr(rhs, None);
-                        // [op-no-none] Arithmetic never operates on a
-                        // possibly-absent value.
-                        let refused = self.reject_optional_operand(*op, lhs, &l);
-                        let refused = self.reject_optional_operand(*op, rhs, &r) || refused;
                         // [str-drop-mut] An operator works on plain values.
                         self.drop_mut_operand(lhs, &l);
                         self.drop_mut_operand(rhs, &r);
-                        if refused {
-                            // One mistake, one diagnostic: the call would only
-                            // repeat the refusal.
-                            Ty::Unknown
-                        } else {
-                            // [op-arith] [op-pow] The call the operator names.
-                            self.check_arith_call(*op, expr.span(), lhs, rhs, &l, &r)
-                        }
+                        // [op-arith] [op-pow] The call the operator names,
+                        // optional operands included [op-optional-operand].
+                        self.check_arith_call(*op, expr.span(), lhs, rhs, &l, &r)
                     }
                     And | Or => {
                         // [op-bool] Both sides are truth values, and
@@ -26716,22 +26705,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                         if self.try_arm_compare(*op, expr.span(), lhs, rhs, &l, &r) {
                             return Ty::named("Bool");
                         }
-                        // [op-no-none] Comparison (ordering and equality)
-                        // likewise: nullability is tested with `is None`.
-                        let refused = self.reject_optional_operand(*op, lhs, &l);
-                        let refused = self.reject_optional_operand(*op, rhs, &r) || refused;
                         // [str-drop-mut] Equality especially: a builder
                         // compares by identity where a string compares by
                         // content.
                         self.drop_mut_operand(lhs, &l);
                         self.drop_mut_operand(rhs, &r);
                         // [op-equality] [op-order] The operator is the call
-                        // it names — unless an operand was just refused, whose
-                        // call would only repeat the refusal (one mistake, one
-                        // diagnostic).
-                        if !refused {
-                            self.check_comparison_operands(*op, expr.span(), lhs, rhs, &l, &r);
-                        }
+                        // it names, optional operands included
+                        // [op-optional-operand].
+                        self.check_comparison_operands(*op, expr.span(), lhs, rhs, &l, &r);
                         Ty::named("Bool")
                     }
                 }
@@ -31516,9 +31498,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// where a builder is its own type the two are not comparable at all
     /// (Kotlin's `StringBuilder == String` is `false`, and `sb1 == sb2` is
     /// *reference* equality against Rust's structural `String == String`).
-    /// Rejecting `Mut` operands the way [op-no-none] rejects optionals was
-    /// declined: `Mut List` is accepted everywhere else, so a rejection
-    /// here would surprise.
+    /// Rejecting `Mut` operands outright was declined: `Mut List` is
+    /// accepted everywhere else, so a rejection here would surprise.
     fn drop_mut_operand(&mut self, expr: &'p Expr, ty: &Ty) {
         // [qual-retype] A read of a place re-typed `-Mut` is a plain value
         // stored as a builder: the storage is what is dropped.
@@ -36846,7 +36827,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 /// hits a `return`, `break`, or `continue` — so its state never reaches
 /// the code *after* a branching construct [deduce-consume]. Same shape as
 /// [fn-must-return]'s walker, with loop exits counted too.
-/// The source symbol of a binary operator, for diagnostics [op-no-none].
+/// The source symbol of a binary operator, for diagnostics [op-equality].
 pub(crate) fn op_symbol(op: BinaryOp) -> &'static str {
     // [ast-print] The one spelling of an operator, the printer's.
     salvo_syntax::print::binary_symbol(op)

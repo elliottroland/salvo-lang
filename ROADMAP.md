@@ -2782,6 +2782,9 @@ while the cache stands in for std's check. Not reproduced.
   open type argument through `T?` below one that binds it exactly
   [fn-overload-rank]; or fix the slot's type arguments before choosing the
   implicit [implicit-resolve]. The user's removed attempt is the repro.
+  Since 2026-11-14 operators take optional operands when a function does
+  [op-optional-operand], so once this `eq` exists `a == b` on two `T?`s
+  (and the demo's `"false" == str.substr(pos, pos + 5)`) calls it.
 
 - **For-loop destructuring like `let`'s** (user, 2026-11-14: "ultimately
   `for { key, value: my_value } in map`"): a loop element destructures
@@ -3194,3 +3197,20 @@ several are "revisit only if a customer appears".
   (a shared-runtime batch or precompiled `libcore`), and running the batched
   Kotlin programs in one JVM instead of one `kotlin` launch each. Past those the
   floor is the matrix size itself.
+- **Generic `is`/`!is` constraints** (parked idea, user 2026-11-14): bounds
+  on a type parameter such as `K !is Union | None` and `canbe linear & Mut`,
+  over kinds (`Struct`, `Union`, `Tuple`, `Opaque`, `FnType`) plus `None`.
+  Defaults allow everything, `!is` excludes, and `canbe` stays for the
+  off-by-default permissions. At most one `is`/`!is` test (a `|` list) and
+  one `canbe` list (`&`) per parameter. Not needed now that keys are to be
+  defined by implicits (a type is a key when its container's `?hash`/`?eq`
+  or `?cmp` slots resolve at it).
+- **Kotlin `Bytes` as two cases** (user 2026-11-14): a mutable and an
+  immutable `Bytes` on Kotlin, so a `Bytes` key cannot change under a map
+  once std declares `hash(Bytes)`.
+- **The container-name sites that are not about keys** (user 2026-11-14):
+  the host boundary (`boundary_plan`, the canonical maps), copy plans
+  (`copyplan.rs`), the wire format (`wire.rs`), the explanations in
+  `linear_position_reason`, the IR's builtin list (`ir/build/erased.rs`) and
+  the Rust path step (`ir_emit/paths.rs`) name std's containers for their
+  runtime shape. Make them declarative in std some day, as keys are to be.

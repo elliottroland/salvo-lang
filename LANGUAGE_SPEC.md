@@ -2160,7 +2160,7 @@ Conventions:
     rather than rejected: Kotlin's `StringBuilder == String` is `false` and
     `sb1 == sb2` is *reference* equality, against Rust's structural
     `String == String` — a live parity divergence — and rejecting `Mut` at
-    operators the way [op-no-none] rejects optionals would surprise, since
+    operators outright would surprise, since
     `Mut List` is accepted everywhere else.
   * A drop **keeps** whatever representation change the site would have
     recorded anyway (a union wrap, say) as the record's continuation: one
@@ -3316,32 +3316,50 @@ Conventions:
   every diverging form is caught uniformly with no per-form special case. One
   warning per run of dead code (the first statement), and std is exempt, like
   the unused-local warning.
-* [op-no-none] Arithmetic (`+ - * / %`) and comparison (`< > <= >=`,
-  `== !=`) reject a possibly-`None` operand, and `None` itself, as an
-  error (user decision 2026-09-02): nullability is tested with `is None`,
-  so an optional reaching an operator is a missing narrowing. Remedy:
-  narrow (`is` / `when`) or assert with `!`.
-  * Same parity motivation as [interp-no-none]: Kotlin compares against
-    `null` happily while Rust rejects the `Option`.
-  * `Unknown`/`Never` operands stay lenient [type-unknown-lenient].
-  * **Exception — equality against a matching arm** [op-arm-eq]: `== !=`
-    (not ordering) are allowed when one operand is a union and the other is
-    a plain value whose type matches **exactly one** of its value arms. The
-    checker reduces `union == value` to `union is arm && arm == value`, so
-    `x == -1L` on a `Long?` means "present and equal to -1" and a `None` (or
-    any non-matching arm) compares unequal rather than being a missing
-    narrowing (user decision 2026-10-12 — "the case when we can determine
-    which arm to compare based on the other type"). The arm must be a
-    **basic** type (its `==` is the host's own; a struct arm would need its
-    `eq` resolved at a span this fused form does not have, so it falls back
-    to the ordinary error). Zero matching arms, or ordering, stay refused.
-    `!=` negates the reduced test; the IR builds the `is`-test-and-compare
-    directly, so no backend rule is needed. **Both operands are evaluated,
-    in written order, before the test** (user decision 2026-10-30): `f() ==
-    x` calls `f` first, and calls it when `x` is `None` too — the reduction
-    says what the comparison *means*, not that the value side may be
-    skipped. A value side is held in a temporary unless nothing could tell:
-    a literal, or a read when the subject is a read too.
+* [op-optional-operand] **An optional operand is an argument like any other**
+  (user decision 2026-11-14): an operator is its call ([op-equality],
+  [op-order], [op-arith]), so `w == maybe` with `maybe: Str?` is `eq(w,
+  maybe)`, legal exactly when an `eq` taking a `Str?` there resolves — at
+  every operator, `None` itself included. There is no operator-level
+  refusal of a possibly-`None` operand any more.
+  * **With no function, the refusal is the call's**
+    (`call-resolve:no-overload`, said of the operator), and when an operand
+    can be `None` its remedy is the narrowing one in place of "declare a
+    function": "narrow it first (`is` / `when`), or default it with `?:`", or,
+    for an operand that is `None`, "test for it with `is None`".
+  * **No program changed meaning**: what the old rule refused is now either
+    refused (no function takes the optional) or a call to a function that
+    exists. Under [op-unique-shape] such a function lives with its first
+    operand's type, so `"x" == maybe` (`eq(Str, Str?)`) needs one in std.
+  * **The backends call what the call resolved to**: the host's own
+    operator only for std's intrinsic at a basic type (`Checked::primitives`
+    [backend-core-layers]), so an optional operand never reaches a native
+    operator.
+  * Before (2026-09-02 to 2026-11-14) the rule was `op-no-none`: every
+    arithmetic and comparison operator refused a possibly-`None` operand
+    before resolving its call, for parity (Kotlin compares against `null`,
+    Rust rejects the `Option`). Under operators-as-calls a call to a
+    declared function has no parity hole, and the refusal blocked operators
+    whose function exists.
+* [op-arm-eq] **Equality against a matching arm**: `== !=`
+  (not ordering) are allowed when one operand is a union and the other is
+  a plain value whose type matches **exactly one** of its value arms. The
+  checker reduces `union == value` to `union is arm && arm == value`, so
+  `x == -1L` on a `Long?` means "present and equal to -1" and a `None` (or
+  any non-matching arm) compares unequal rather than being a missing
+  narrowing (user decision 2026-10-12 — "the case when we can determine
+  which arm to compare based on the other type"). The arm must be a
+  **basic** type (its `==` is the host's own; a struct arm would need its
+  `eq` resolved at a span this fused form does not have, so it falls back
+  to the call). Zero matching arms, or ordering, are the call
+  [op-optional-operand].
+  `!=` negates the reduced test; the IR builds the `is`-test-and-compare
+  directly, so no backend rule is needed. **Both operands are evaluated,
+  in written order, before the test** (user decision 2026-10-30): `f() ==
+  x` calls `f` first, and calls it when `x` is `None` too — the reduction
+  says what the comparison *means*, not that the value side may be
+  skipped. A value side is held in a temporary unless nothing could tell:
+  a literal, or a read when the subject is a read too.
 * [op-arith] **Arithmetic operators are the calls they name** (B3.3e,
   2026-10-28; the operator record O1, the pipeline record §3 R10): `a + b` is
   `plus(a, b)`, `a - b` `minus(a, b)`, `a * b` `times(a, b)`, `a / b`
@@ -3385,8 +3403,8 @@ Conventions:
     `Int`: `+` is `plus(V, Int)`, and no `plus` in scope takes `(V, Int)` —
     declare a `plus` taking `(V, Int)` in `V`'s own file"; `Str + Str` adds
     "`+` does not concatenate strings: build the text with interpolation",
-    `Byte + Byte` the conversion pair. A possibly-absent operand is refused
-    once [op-no-none] and its call not resolved.
+    `Byte + Byte` the conversion pair. With a possibly-absent operand the
+    refusal names the narrowing instead [op-optional-operand].
   * **At a generic `T`** the only candidate is an enclosing implicit
     [implicit-forward] (`?plus: (a: T, b: T) -> T`), and the refusal names
     it. Before B3.3e an unconstrained generic operand was lenient (a
@@ -3537,8 +3555,9 @@ Conventions:
   * **At a generic `T`** the only candidate is an enclosing implicit parameter
     [implicit-forward], so a comparison in generic code publishes the
     capability in the signature (`?Ordered<T>`), and the refusal says so.
-  * A possibly-absent operand is refused once [op-no-none]: its call is not
-    resolved, since it could only repeat the refusal.
+  * A possibly-absent operand is an argument like any other
+    [op-optional-operand]: the call resolves when a `cmp` takes it, and the
+    refusal names the narrowing when none does.
   * The checker records the operator as the call (`calls`: `Callee::Fn`,
     `Local` through an implicit, `Member` for a member; and `implicit_args`,
     at the comparison's node); the IR lowers it
@@ -3553,7 +3572,7 @@ Conventions:
     included, IEEE: `NaN` equals nothing). At a basic type the backends
     write the host's `==`; `Str`'s is the intrinsic each backend renders as
     its host's string equality. An enclosing `?eq` on either is a call (D1).
-  * A **possibly-absent** operand is still refused [op-no-none], numeric
+  * A **possibly-absent** operand is an argument [op-optional-operand], numeric
     widths still mix by widening first [op-promote], and a union compared
     with a value matching one arm is a test before the call [op-arm-eq].
   * **Each type has one**: an `eq` (or `cmp`) on a type is declared only in
@@ -3580,7 +3599,7 @@ Conventions:
     binding's scope in a value position is open (ROADMAP §0bm).
   * Before, a value-position `&&`/`||` checked both sides as plain values,
     so only a condition narrowed, and the right side's read was refused
-    (`op-no-none:optional-operand` at `a == b`).
+    (then an operator-level refusal of the optional at `a == b`).
 * [expr-cond-bool] Conditions are boolean expressions: `if`/`elif`, `while`,
   and a subject-less `when`'s branch heads [when-condition] accept `Bool`
   and nothing else. There is no truthiness — no rule could turn an `Int`,

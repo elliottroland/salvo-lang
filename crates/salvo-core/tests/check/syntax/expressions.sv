@@ -117,7 +117,7 @@ handler Working() for Work {
 // [assert-op] The postfix `!` assertion is gone (2026-10-20): `first(xs)!`
 // is a parse error that names the replacements.
 fn f(xs: List<Int>) -> None {
-    //~ error[op-no-none:optional-operand]
+    //~ error[call-resolve:no-overload]
     //~ error[assert-op:postfix-bang]
     let _x = first(xs)! + 1
 }

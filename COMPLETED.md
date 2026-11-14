@@ -153,6 +153,51 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-14 — Operators take optional operands when a function does ([op-optional-operand], was `op-no-none`)
+
+**Decided by the user** (2026-11-14, from the demo's `"false" ==
+str.substr(pos, pos + 5)`, where `substr` returns `Str?` and only the
+`.eq()` spelling resolved): an operator is its call, so the operator-level
+refusal of a possibly-`None` operand goes, for every operator. `a == b` with
+`b: Str?` is `eq(a, b)`, legal when an `eq` takes the `Str?`; with none, the
+ordinary `call-resolve:no-overload` fires, and the "narrow it first (`is` /
+`when`), or default it with `?:`" hint moves onto it.
+
+**What it took**: `reject_optional_operand` and its two messages
+(`op-no-none:optional-operand`, `op-no-none:none-operand`) are gone, so
+arithmetic and comparisons always resolve their call. When an operand can
+be `None`, `optional_operand_remedy` swaps the operator's remedy (the
+"declare a `cmp` for it" text, or arithmetic's) for
+`messages::op_optional_operand_hint`, a fragment the refusal appends under
+its own id; an operand that is `None` itself gets "test for it with `is
+None`". Unary `-` gets the same hint (it had no optional refusal before).
+The refusal now lands on the whole operator expression rather than on the
+operand, and reports once where an expression with two bad operands
+reported twice (`a !is None || a == b`). [op-arm-eq] is its own rule now
+(it was the exception under the old one) and still runs before the call.
+
+**What fell out**: no emitter change was needed. Whether a backend writes
+its host's operator is read off the selected declaration
+(`Checked::primitives`), so an `eq(Word, Str?)` is called as the call on
+both backends (checked in the generated Kotlin and Rust). No program changed
+meaning: a refusal became either the call's refusal or a call to a function
+that exists. The demo's line still needs a function: under [op-unique-shape]
+an `eq(Str, Str?)` lives in `Str`'s file, so it waits for std's generic `eq`
+over optionals (W3). `[op-no-none]` is gone from the code, the tests and the
+spec (the rule's history is a bullet under [op-optional-operand]).
+
+- **Tests**: check data `diagnostics/optionals.sv` (every operator on an
+  optional or `None`, unary `-` and `x == None` included, now
+  `call-resolve:no-overload`; a `Word` whose own `eq`/`plus` take an
+  optional makes `w == s`, `w != s`, `w + None` and `w + n` legal), and the
+  new ids in `compare/operators.sv`, `syntax/expressions.sv` and
+  `flow/narrowing.sv`; run data `operators/optional_operands_are_calls.sv`
+  (`==`, `!=`, `<`, `>`, `<=` and `+` on a `Word` against a `Str?`, both
+  backends). Test count unchanged (data files).
+- **ROADMAP**: three parked ideas recorded (generic `is`/`!is` constraints,
+  Kotlin `Bytes` in two cases, the container-name sites that are not about
+  keys).
+
 ### 2026-11-14 — A generic struct destructures at its type arguments, in a `let` and a `for` alike ([var-let-destructure] [struct-field-resolve] [var-discard])
 
 **The defect** (recorded by the previous commit, from the user's request for

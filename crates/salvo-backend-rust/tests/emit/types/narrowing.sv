@@ -50,8 +50,8 @@ fn main() [use] -> None {
 }
 
 //--- narrowed_field_operand_unwraps
-// [flow-place] [op-no-none] A narrowed field is usable as an *operand*,
-// which the optional-strictness rules used to reject outright.
+// [flow-place] A narrowed field is usable as an *operand* at its narrowed
+// type, which the optional-strictness rules used to reject outright.
 // [flow-place] [rs-option] The operand read unwraps the `Option`; Rust has
 // no smart cast to lean on, so this is the same lowering everywhere.
 struct Reading {

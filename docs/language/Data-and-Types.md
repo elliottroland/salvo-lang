@@ -1113,4 +1113,5 @@ An optional (or any union) may also be compared with `==` and `!=` against a
 value whose type matches one of its arms: `x == -1L` on a `Long?` asks "is `x`
 present and equal to -1", with `None`, or any other arm, comparing unequal. The
 value's type picks the arm, so this works for any union, not just optionals.
-It is `==` and `!=` only: ordering still needs the value narrowed first.
+It is `==` and `!=` only: `x < 1L` is the call `cmp(x, 1L)`, which std does
+not declare for a `Long?`, so ordering needs the value narrowed first.

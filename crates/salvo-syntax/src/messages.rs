@@ -56,6 +56,20 @@ pub fn op_safe_nav_several_arms(kept: &dyn std::fmt::Display, base_ty: &dyn std:
     )
 }
 
+/// [op-optional-operand] What an operator's refused call adds when an
+/// operand can be `None` (`none` when an operand *is* `None`), in place of
+/// the remedy that names a missing function; the refusal keeps its own id
+/// [diag-id].
+pub fn op_optional_operand_hint(none: bool) -> String {
+    if none {
+        " — an operand is `None`: test for it with `is None`".to_string()
+    } else {
+        " — an operand may be `None`: narrow it first (`is` / `when`), or default it \
+         with `?:`"
+            .to_string()
+    }
+}
+
 /// [op-safe-nav-arms] The text of a `?.` field link some kept struct arms
 /// declare and these do not: the refusal keeps the field's own id
 /// (`struct-field-resolve:no-field`) [diag-id].
@@ -4475,17 +4489,6 @@ messages! {
         "`?:` on `{subj_ty}` keeps its only arm and leaves nothing for the right-hand \
          side: `?:` keeps every arm of a union but the last (the same dead \
          scaffolding a throw-free `try` is refused for)"
-    );
-
-    // [op-no-none]
-    /// `None` as an operand.
-    op_no_none_none_operand = "op-no-none:none-operand" (symbol: &dyn std::fmt::Display) => format!(
-        "`None` is not a valid operand of `{symbol}`"
-    );
-    /// An operand that may be `None`.
-    op_no_none_optional_operand = "op-no-none:optional-operand" (symbol: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
-        "operand of `{symbol}` may be `None` (its type is `{ty}`): narrow it first (`is` \
-         / `when`), or default it with `?:`"
     );
 
     // [op-order]

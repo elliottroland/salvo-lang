@@ -179,8 +179,7 @@ fn a_value_and_narrows_its_right_side(a: Int?, b: Int?, ?eq: (Int, Int) -> Bool)
 // its left side failed: below, `a` is `None` there, and `b` is not narrowed.
 fn a_generic_optional<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) [] -> Bool {
     let both = (a is None && b is None) || (a !is None && b !is None && a == b)
-    //~ error[op-no-none:none-operand]
-    //~ error[op-no-none:optional-operand]
+    //~ error[call-resolve:no-overload]
     let _wrong = a !is None || a == b
     return both
 }

@@ -1,0 +1,269 @@
+# WIP — the 2026-11-14 batch (working doc, resumable)
+
+A live progress log for an unattended run. Read this first after any context
+clearing, then AGENTS.md. Update the status table and the current step after
+every sub-step. Retire this file as the run's last commit (see "Finishing").
+
+## Status
+
+| # | piece | status | commit |
+|---|---|---|---|
+| W1 | Operators are calls: drop `op-no-none` everywhere | done | (this commit) |
+| W2 | Keys are defined by implicits (no hard-coded key rule) | not started | |
+| W3 | std `eq<T>`/`hash<T>` over optionals, plus the inference fix | not started | |
+| W4 | Per-arm dispatch for plain calls; `?.` reuses it | not started | |
+| W5 | Maps iterate entries; `m.keys()` | not started | |
+| W6 | Any pattern after a struct pattern field's `:` | not started | |
+| W7 | `ref`/`proj` place aliases (expression and pattern) | not started | |
+| W8 | Kotlin derived-name collisions are a checker error | not started | |
+| W9 | Editor: Enter/Shift+Enter in comment blocks | not started | |
+| W10 | ROADMAP entries for parked ideas (folded into W1's commit) | done | (this commit) |
+| F | Fresh nextest, retire WIP.md | not started | |
+
+**Current step:** W1 (+W10) done; next W2. The session started at HEAD `f3efb554`.
+
+**Resume steps** (after a context clear, or when a sub-agent dies mid-task):
+1. `git log --oneline -15` and `git status --short`. `demo/demo.sv` is the
+   user's uncommitted work and is always modified: ignore it.
+2. Find the first piece in the table that is not `done`. If `git status`
+   shows uncommitted edits besides `demo/demo.sv`, a run was interrupted:
+   re-delegate the piece with a RESUME NOTICE that lists the modified files
+   and asks the sub-agent to review them, keep, finish, fix or drop them, and
+   report which.
+3. `df -h .`: under ~10 GiB free, empty `tmp/` (keep `tmp/timelog.txt`) and
+   `git worktree prune` first.
+
+## Standing rules for this run
+
+- **Delegate each piece to `gpu-coder`**, one commit per piece, with a
+  self-contained prompt: AGENTS.md, the decisions below verbatim, the files
+  and rules to read, and the tests to add. Sub-agent calls fail on the network
+  quite often: check `git status` and resume (above). Never re-run one blind.
+- **Never touch** `demo/` (read it or copy it for probes only), `.vscode/`,
+  `SLICES.md`, `DATA_STACKS.md`. Never push.
+- **Commits**: explicit paths only (no `git add -A`, no stash), a short
+  imperative message, one per piece after a warm `cargo nextest run
+  --no-fail-fast`. Fix every failure before re-running. Include this file,
+  updated, in each piece's commit.
+- **After every commit, empty `tmp/`** except `tmp/timelog.txt`, then `git
+  worktree prune` (AGENTS.md). Build in `target/`, not in a scratch target
+  under `tmp/`.
+- **Language changes**: rewrite every affected example (std, tests, examples,
+  modules, docs fences, spec snippets) and regenerate what is derived, as
+  AGENTS.md says. Never emit silently wrong code. Sweep for meaning changes by
+  comparing old and new behaviour over the repo (old/new parser or checker,
+  as earlier commits did) wherever a rule change can change a program's
+  meaning.
+- **A new language call that comes up** goes into ROADMAP as a DECISION with
+  options and a recommendation, unbuilt, and the run carries on with the rest.
+  If it blocks a piece and cannot wait, take the recommendation, mark it
+  "agent's call, to confirm" in ROADMAP, and list it in the final report.
+- **Pieces may be reordered** as the work shows (user, 2026-11-14).
+- **Flag suite times** over ~100s warm in the report. Recent runs are 2–3 min
+  after a `salvo-core`/`salvo-syntax` rebuild on a loaded machine.
+- **Prefer data tests** (check, flow, run, emit, canonical print fixtures) to
+  new Rust `#[test]`s. The user cut test counts on 2026-11-12.
+
+## The pieces, with the user's decisions
+
+### W1 — Operators are calls (user, 2026-11-14)
+- Drop the `op-no-none:optional-operand` rule for **every** operator. An
+  operator is its call (`==` is `eq`, `<` is `cmp`, `+` is `plus`, …), so an
+  `eq` that takes optionals makes `a == b` with `b: Str?` legal. With none, the
+  ordinary no-overload error fires, and the "narrow it first (`is`/`when`), or
+  default it with `?:`" hint moves onto that error when an operand can be
+  `None`.
+- Motivation: the demo's `"false" == str.substr(pos, pos + 5)`
+  (`substr` returns `Str?`). The `.eq()` form only resolved through the user's
+  `eq<T>(T?, T?)`.
+- Sweep: programs that relied on the refusal (check data asserting the id)
+  get the new id. No program changes meaning, since a refusal becomes either
+  a refusal or a call to an `eq` that exists.
+
+### W2 — Keys are defined by implicits (user, 2026-11-14)
+The user's principle: in Salvo, the functions that exist define what can be
+done with a type, and generics are opaque. **A type is a key exactly when its
+container's slots (`?hash`/`?eq`, or `?cmp` for the sorted ones) resolve at
+it.** No special case for map key types.
+- Remove the trigger by container name (`keyed_container` in
+  `crates/salvo-core/src/check.rs`, matching `known::SET_TYPE`/`MAP_TYPE`/
+  `SORTED_*`) and the hard-coded list in `key_ineligible`/`hash_ineligible`
+  (`Int`/`Long`/`Str`/`Char`/`Bool` allowed, `Double`/`Float`, fn values,
+  unions and `Bytes` refused, containers recursing).
+- **Generalise slot resolution**: any type that declares fn slots
+  (`Map<K, V>(?hash, ?eq)`, a user `Ranked<T>(?cmp)`) resolves its unwritten
+  slots by name at its type arguments where it is written, as a call resolves
+  its implicits. The "canonical bar" (a struct named as a key with no identity
+  written needs its own `hash`/`eq`) falls out of this. Constructors already
+  ask for `?Hashed<K>`, so they need nothing.
+- **Sorted containers of `Double`/`Float` become legal**, because std
+  declares `cmp(Double)` and `cmp(Float)`. User decision.
+- **Keep today's keys working** by adding to std: `hash` for `Set` and `Map`,
+  `eq` for `Set`, and tuple `hash`/`eq` (and `cmp`, for sorted keys) up to 6
+  elements. std has them up to 3 today.
+- **Messages**: the plain "no `hash` for `Double`" is enough (user). Drop the
+  NaN explanation.
+- Stays refused naturally: `Double`/`Float` in hash containers (no `hash`), fn
+  values (neither), `Bytes` (no `hash`), anonymous unions (none; optionals
+  until W3). Newly allowed: named unions with `: Hashed<self> by auto`.
+- The backends already key by the passed identity (Kotlin
+  `SalvoMap.store(k, v, hash, eq)`, Rust `Map::find_by(digest, same)`), so
+  runtime needs nothing. Check the host boundary, though: `canonical_map` /
+  `canonicalMap` hash natively for maps built in host code, and
+  `boundary_plan` refuses a custom-keyed container crossing to the host. That
+  refusal stays.
+- Out of scope (W10 records them): the other places that name the containers
+  for their runtime shape, namely the host boundary, copy plans
+  (`copyplan.rs`), the wire format (`wire.rs`), the explanations in
+  `linear_position_reason`, the IR's builtin list (`ir/build/erased.rs`) and
+  the Rust path step (`ir_emit/paths.rs`).
+
+### W3 — `eq`/`hash` over optionals in std (user, 2026-11-14)
+- Add the user's function to `lib/std/core/basic.sv`:
+  `export fn eq<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) -> Bool => a, b, eq {
+  return (a is None && b is None) || (a !is None && b !is None && a == b) }`.
+  It needs W1 and `0f5ab0b1`'s `&&` narrowing, so `a == b` resolves to `?eq`.
+  Write its doc to AGENTS.md's std standard.
+- Add `hash<T>(value: T?, ?hash: (T) -> Long) -> Long`: `None` hashes to a
+  fixed constant (0), a present value to `hash(value)`. A collision with a
+  value hashing to the same constant is harmless, since `eq` decides. With W2,
+  this pair makes optional keys legal.
+- **First fix the inference defect it exposed**: `to_map`
+  (`lib/std/core/map.sv:179`) builds `Mut Map()`. Inference took the generic
+  `eq<T>(T?, T?)` as the `?eq` candidate and solved the key as `K := K?`,
+  where `K` is already the enclosing function's type parameter. A candidate
+  for an implicit must never decide a type argument that other evidence fixes
+  (the user's "what is written wins", see the `inference-written-wins`
+  memory). The ROADMAP "Recorded, not scheduled" entry from `3a27546d` has
+  the analysis. Then check overload ranking: `eq(Int, Int)` keeps the
+  intrinsic, and `eq(Str, Str?)` takes the generic.
+- Sweep std, examples and test data for calls whose resolution changes.
+
+### W4 — Per-arm dispatch for plain calls, one machinery (user, 2026-11-14)
+- A plain call (`f(u)`, `u.f()`) where no callee takes the union as a whole
+  and **exactly one** argument is a union dispatches over that argument's arms
+  (all of them, since there is no pick). It is lowered to a `when` with one
+  arm per union arm, each calling its own resolution, and the result is the
+  join. Two union arguments: refuse rather than try every combination.
+- **`?.` must reuse it** (user): `x?.f()` lowers to the pick's `when` over the
+  kept arms and then an ordinary call `f(…)` on them, and that call does the
+  per-arm dispatch. No `?.`-specific dispatch code is left: remove
+  `nav_arm_copy`/`nav_arms` from `3a27546d` or fold them into the general
+  call path. The `None` handling stays in the pick's lowering.
+- Rules from `3a27546d` that carry over (user confirmed §0br): the union-wide
+  callee wins; per-arm runs only after a resolution failure; when no arm
+  resolves, the original error stays; one error names the arms that fail;
+  fields dispatch the same way through `?.`. Decide whether plain field reads
+  on a union (`u.x` with `x` on every arm) dispatch too. Recommend yes, for
+  consistency; if not built, record it.
+
+### W5 — Maps iterate entries (user, 2026-11-14)
+- Iterating a `Map` (and a `SortedMap`) yields its entries (`MapEntry<K,
+  V>`), so `for { key, value: my_value } in map` works. `m.keys()` gives
+  key-only iteration, and `m.values()` stays. Rewrite every `for k in some_map`
+  in the repo, plus the docs and std doc examples.
+- `f3efb554` made `for`/`let` share one pattern path and fixed generic-struct
+  destructuring, so `for { key, value } in entries(m)` already runs.
+
+### W6 — Patterns inside struct pattern fields (user, 2026-11-14)
+- Any pattern may follow a field's `:` in a struct pattern (`{ second: (n, _)
+  }`, `{ inner: { a, b } }`), in `let`, `for` and every other place patterns
+  are used. One parser, checker and IR path (see `f3efb554`).
+
+### W7 — `ref` and `proj` place aliases (user, 2026-11-14)
+- Expression form `let pos = ref parsing.pos` and pattern form
+  `let { str, ref pos } = parsing`. Both make `pos` an **alias of the place**:
+  every read and write of `pos` is one of `parsing.pos`. The same for `proj`,
+  read-only: `let s = proj parsing.name`, `let { proj name } = p`.
+- **The annotation is only a check** (user): `let pos: ref Int = ref
+  parsing.pos` is accepted; `let pos: ref Int = parsing.pos` is refused (the
+  value is no `ref`); `let pos: Int = ref parsing.pos` is refused. Using `pos`
+  where an `Int` is expected (`f(pos)`, `pos + 1`) reads the place. This
+  replaces today's defect, where `let pos: ref(p.pos) Int = p.pos` and `let
+  pos: ref Int = p.pos` are accepted and the `ref` is silently dropped
+  (`pos++` leaves the field at 0 on both backends; probed 2026-11-14).
+- Agent's reading (the user asked for confirmation; built as recommended
+  unless they changed it):
+  - `ref` needs write access to the place (a `Mut` base).
+  - While the alias lives, the base cannot be moved or reassigned.
+  - An `is` test on the alias narrows the place.
+  - Only places are allowed: a temporary or a call result is refused.
+  - `ref` in a `for` head pattern only where the element is a place;
+    otherwise refuse and record it.
+- **Lowering**: the IR uses the place wherever the alias is used, so Kotlin
+  needs no references. Checker and emitters agree.
+- Spacing: `ref(p.pos) Int` (touching `(`) is the qualifier with arguments in
+  a type. `ref p.pos` in an expression is the prefix form.
+- Motivation: the demo writes `parsing.(str, pos) = (str, pos)` at every exit
+  to check values back in.
+
+### W8 — Kotlin derived-name collisions (user, 2026-11-14)
+- A checker error naming both declarations wherever two Salvo names would
+  spell alike once a backend derives a name from them: Kotlin's
+  `<Effect>Platform` interface against a program type of that name, Kotlin's
+  `<File>Kt` class against a type of that name, and test or comptime fn names
+  that join module paths with `_` (modules `a.b` and `a_b`). ROADMAP §0bp.
+  Backend-specific rules may be needed: keep backend-prefixed labels in the
+  backend crate and its spec.
+
+### W9 — Editor comment blocks (no language call)
+- Enter on a line that holds only `//` (plus spaces) removes that line's `//`
+  and ends the comment block. Shift+Enter inside a comment block inserts a new
+  `// ` line, for a blank line within the comment. VS Code's `onEnterRules`
+  (`action.removeText`) plus a Shift+Enter keybinding for Salvo in
+  `vscode/package.json`. The server's on-Enter formatting (`004fc4b4`,
+  `[lsp-enter-indent]`) must agree. The `.vsix` is rebuilt by hand (vscode
+  README); say so in the report.
+
+### W10 — ROADMAP entries (fold into W1's commit)
+- **Generic `is`/`!is` constraints** (parked idea): `K !is Union | None`,
+  `canbe linear & Mut`, kinds (`Struct`, `Union`, `Tuple`, `Opaque`,
+  `FnType`) plus `None`. Defaults allow everything, `!is` excludes, `canbe`
+  stays for off-by-default permissions. At most one `is`/`!is` test (a `|`
+  list) and one `canbe` list (`&`) per parameter. Not needed now that keys are
+  defined by implicits (W2).
+- **Kotlin `Bytes`**: a mutable and an immutable case, so a `Bytes` key
+  cannot change under a map once `hash(Bytes)` exists.
+- **The container-name sites that are not about keys** (W2's out-of-scope
+  list): make them declarative in std some day.
+
+### Demo TODOs and their status
+- Line 65 (assigning a `[when]` value): already possible since `9032fac8`
+  (`let json_value = [when field.type.kind] { … }`). Tell the user; do not
+  edit the demo.
+- Line 116 (`ref` from an annotation): W7.
+- Line 125 (Enter in a comment block): W9.
+- Line 193 (`.eq()` vs `==`): W1 and W3.
+
+## Finishing (F)
+1. `SALVO_E2E_FRESH=1 cargo nextest run --no-fail-fast` before handing over.
+2. Copy `demo/` to a scratch directory, run `salvo analyze` and `salvo run
+   --backend rust|kotlin`, and report.
+3. Retire this file as the last commit: its record goes to COMPLETED.md (a
+   "Design record" or decision-log entry), its rules to LANGUAGE_SPEC.md, and
+   anything still open to ROADMAP.md. Then delete WIP.md.
+4. Final report: what landed (commits), every DECISION raised and every
+   "agent's call, to confirm", flagged suite times, and anything the user
+   must do by hand (rebuilding the `.vsix`).
+
+## Notes for a fresh context
+- Recent history the pieces build on: `612cae4c` (picks keep all arms but the
+  last), `a4945a13` (sound joins), `f9852277` (generated names end in `_`),
+  `b8575112` (loop fixpoint), `e007cd5f` (bare `{` is a block), `54ec7620`
+  (`_` discards), `6e2348d4` (`UnionN` names, qualified runtime types),
+  `3a27546d` (per-arm `?.`), `f3efb554` (shared `let`/`for` patterns).
+- AGENTS.md is the operating manual: the docs map, test speeds, commits, the
+  invariants.
+- The user's earlier, still-unconfirmed agent's calls are in ROADMAP §0bj
+  (blocks), §0bk (`do`), §0bl (tuple assignment) and §0bq (`_`). Leave them
+  alone.
+
+## Progress log
+- 2026-11-14: doc written; decisions as above. Nothing built yet.
+- 2026-11-14: W1+W10 done. `op-no-none` is gone; the rule is now
+  [op-optional-operand] (the hint rides on `call-resolve:no-overload`).
+  Finding: [op-unique-shape] means a user cannot declare `eq(Str, Str?)` or
+  `eq<T>(T?, T?)` outside std (`op-unique-shape:outside-home`), so the
+  demo's `"false" == str.substr(…)` needs W3's std `eq`; the run data uses a
+  user `Word` with its own `eq`/`cmp`/`plus` over `Str?`. No emitter change
+  was needed (`Checked::primitives` already picks the call).

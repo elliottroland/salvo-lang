@@ -389,6 +389,13 @@ the written one would be, with nothing special about the operator:
   two sides need not be one type: with `eq(a: Meters, b: Feet)` declared
   (with `Meters`, in its file), `m == f` is that call. With no `eq` taking the
   pair, the operator says so: "no `eq` for `==` on `Meters` and `Feet`".
+* **An optional operand is an argument like any other.** `w == maybe` with
+  `maybe: Str?` is `eq(w, maybe)`, legal when an `eq` takes a `Str?` there
+  (declared with `w`'s type, in its file). With none, the refusal is the
+  missing call's, and it says to narrow the operand first (`is` / `when`) or
+  default it with `?:`; an operand that *is* `None` is tested with `is None`
+  instead. The same holds for `<` and for arithmetic: `+` on an `Int?` is
+  `plus(Int?, Int)`, which std does not declare.
 
 **Before the call.** Two things happen first. Numbers of one class but
 different widths are widened: `i < l` with an `Int` and a `Long` compares at

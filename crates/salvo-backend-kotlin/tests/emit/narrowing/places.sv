@@ -79,8 +79,8 @@ fn main() [use] -> None {
 // properties: a field of a struct without `canbe Mut` emits as `val`,
 // which kotlinc smart-casts — asserting there would produce an
 // "unnecessary non-null assertion" warning.
-// [flow-place] [op-no-none] A narrowed field is usable as an *operand*,
-// which the optional-strictness rules used to reject outright.
+// [flow-place] A narrowed field is usable as an *operand* at its narrowed
+// type, which the optional-strictness rules used to reject outright.
 // (`PLACE_OPERAND_DEMO` in codegen_tests.rs.)
 struct Reading {
     label: Str,
