@@ -3138,6 +3138,67 @@ fn go(line: Str) -> Str {
     lsp.child.wait().expect("failed to wait for salvo lsp");
 }
 
+/// [lsp-comment-end] Enter on a line that is only `//` ends the comment
+/// block: the `//` line goes and the cursor's line takes the code's
+/// indentation, whether the client left indentation (the extension's rule)
+/// or a static `// ` (an older one). A Shift+Enter line (`    // `, the
+/// extension's blank comment line) ends the block the same way, a comment
+/// line typed after it continues as usual, and text after the cursor keeps
+/// the comment going.
+#[test]
+fn on_type_formatting_ends_a_comment_block_after_an_empty_line() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_on_type_format_comment_end");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let enter = |lsp: &mut Lsp, id: i64, line: u32, character: u32| -> Value {
+        send(
+            &mut lsp.stdin,
+            json!({"jsonrpc": "2.0", "id": id, "method": "textDocument/onTypeFormatting",
+                   "params": {"textDocument": {"uri": uri}, "position": {"line": line, "character": character},
+                              "ch": "\n", "options": {"tabSize": 4, "insertSpaces": true}}}),
+        );
+        expect_response(&lsp.rx, id)["result"].clone()
+    };
+    let ended = "fn go() -> None {\n    // A note.\n    \n}\n";
+    // (version, text right after Enter, the cursor's line and column, case)
+    for (version, text, line, character, at) in [
+        (1, "fn go() -> None {\n    // A note.\n    //\n    \n}\n", 3, 4, "the extension's indentation"),
+        (2, "fn go() -> None {\n    // A note.\n    //\n    // \n}\n", 3, 7, "an older client's `// `"),
+        (3, "fn go() -> None {\n    // A note.\n    // \n    \n}\n", 3, 4, "a Shift+Enter line"),
+    ] {
+        set_text(&mut lsp, &uri, version, text);
+        let result = enter(&mut lsp, 10 + version, line, character);
+        let edits = result.as_array().unwrap_or_else(|| panic!("{at}: an edit: {result}"));
+        assert_eq!(edits.len(), 1, "{at}: {edits:?}");
+        assert_eq!(edits[0]["range"], json!({"start": {"line": 2, "character": 0}, "end": {"line": line, "character": character}}), "{at}");
+        assert_eq!(apply_edits(text, edits), ended, "{at}");
+    }
+    // At the top of a body, the indentation is the body's.
+    let text = "fn go() -> None {\n//\n\n}\n";
+    set_text(&mut lsp, &uri, 4, text);
+    let edits = enter(&mut lsp, 20, 2, 0);
+    assert_eq!(apply_edits(text, edits.as_array().unwrap()), "fn go() -> None {\n    \n}\n", "a comment at column 0 in a body");
+    // A comment line after a Shift+Enter blank continues as ever.
+    let text = "fn go() -> None {\n    // A note.\n    //\n    // more\n    // \n}\n";
+    set_text(&mut lsp, &uri, 5, text);
+    assert_eq!(enter(&mut lsp, 21, 4, 7), json!(null), "after text following a blank comment line");
+    // Enter between `//` and its text: the comment goes on.
+    let text = "fn go() -> None {\n    //\n    //  more\n}\n";
+    set_text(&mut lsp, &uri, 6, text);
+    assert_eq!(enter(&mut lsp, 22, 2, 7), json!(null), "text after the cursor");
+    // An empty line inside a block ends it there too: the block splits.
+    let text = "fn go() -> None {\n    // One.\n    //\n    \n    // Two.\n}\n";
+    set_text(&mut lsp, &uri, 7, text);
+    let edits = enter(&mut lsp, 23, 3, 4);
+    assert_eq!(apply_edits(text, edits.as_array().unwrap()), "fn go() -> None {\n    // One.\n    \n    // Two.\n}\n", "inside a block");
+    send(&mut lsp.stdin, json!({"jsonrpc": "2.0", "id": 99, "method": "shutdown", "params": null}));
+    expect_response(&lsp.rx, 99);
+    send(&mut lsp.stdin, json!({"jsonrpc": "2.0", "method": "exit", "params": null}));
+    lsp.child.wait().expect("failed to wait for salvo lsp");
+}
+
 /// [lsp-completion] Overloads of one name collapse to a single bare-prefix
 /// entry; a `//` comment offers no code completion, except inside a `[…]`
 /// reference where it offers code symbols; and the assertion builtins appear

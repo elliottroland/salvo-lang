@@ -29,6 +29,11 @@
   },
   "onEnterRules": [
     {
+      "beforeText": "^\\s*//\\s*$",
+      "afterText": "^\\s*$",
+      "action": { "indent": "none" }
+    },
+    {
       "beforeText": "^\\s*//.*",
       "action": { "indent": "none", "appendText": "// " }
     }

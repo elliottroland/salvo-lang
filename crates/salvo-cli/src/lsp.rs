@@ -2027,6 +2027,10 @@ impl Server<'_> {
     /// its scope by the rule the VS Code extension's language configuration
     /// states as patterns (`enter_indent`), and an edit is returned only
     /// where the client put something else.
+    ///
+    /// [lsp-comment-end] After a line that is only `//`, that line is
+    /// removed and the new one takes the code's indentation, which ends the
+    /// comment block (the extension's Shift+Enter keeps it going instead).
     fn on_type_format(&self, params: &DocumentOnTypeFormattingParams) -> Option<Vec<TextEdit>> {
         if params.ch != "\n" {
             return None;
@@ -2040,10 +2044,28 @@ impl Server<'_> {
         let new_line_idx = doc.position.line as usize;
         let lines: Vec<&str> = text.split('\n').collect();
         let prev = *lines.get(new_line_idx.checked_sub(1)?)?;
+        let unit = if params.options.insert_spaces { " ".repeat(params.options.tab_size as usize) } else { "\t".to_string() };
+        // [lsp-comment-end] Enter on a line that is only `//` ends the
+        // comment block: that line goes, and the cursor's line takes the
+        // code's indentation. Whatever the client put before the cursor
+        // (the extension's rule leaves indentation; an older one, `// `) is
+        // replaced; text after the cursor means the comment goes on.
+        if prev.trim() == "//" {
+            let line = *lines.get(new_line_idx)?;
+            let cursor = (doc.position.character as usize).min(line.len());
+            let (typed, rest) = (line.get(..cursor)?, line.get(cursor..)?);
+            let typed = typed.trim();
+            if (typed.is_empty() || typed == "//") && rest.trim().is_empty() {
+                let mut without: Vec<&str> = lines.clone();
+                without.remove(new_line_idx - 1);
+                let want = enter_indent(&without, new_line_idx - 1, &unit).unwrap_or_default();
+                let start = Position { line: doc.position.line - 1, character: 0 };
+                return Some(vec![TextEdit { range: Range { start, end: doc.position }, new_text: want }]);
+            }
+        }
         // Only a line that is all comment continues as one, as the
         // extension's `onEnterRules` read it: a comment after code does not.
         let Some(comment_at) = comment_start(prev).filter(|at| prev[..*at].trim().is_empty()) else {
-            let unit = if params.options.insert_spaces { " ".repeat(params.options.tab_size as usize) } else { "\t".to_string() };
             let want = enter_indent(&lines, new_line_idx, &unit)?;
             let line = *lines.get(new_line_idx)?;
             let typed = line.get(..(doc.position.character as usize).min(line.len()))?;
@@ -5046,6 +5068,13 @@ mod enter_tests {
         let increase = r#""increaseIndentPattern": "^((?!//).)*(\\{[^}\"']*|\\([^)\"']*|\\[[^\\]\"']*)(//.*)?$""#;
         assert!(config.contains(increase), "vscode/language-configuration.json changed its increaseIndentPattern: update `line_opens` and this test together");
         assert!(config.contains(r#""decreaseIndentPattern": "^\\s*[}\\])]""#), "decreaseIndentPattern changed");
+        // [lsp-comment-end] The client half of ending a comment block: Enter
+        // on a `//`-only line adds no `// `, ahead of the continuing rule.
+        let ends = r#""beforeText": "^\\s*//\\s*$",
+      "afterText": "^\\s*$",
+      "action": { "indent": "none" }"#;
+        let at = config.find(ends).expect("vscode/language-configuration.json lost the rule ending a comment block on an empty `//` line");
+        assert!(at < config.find(r#""appendText": "// ""#).unwrap(), "the empty-comment rule must come before the continuing one");
     }
 }
 

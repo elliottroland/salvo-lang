@@ -69,6 +69,25 @@
       {
         "command": "salvo.restartServer",
         "title": "Salvo: Restart Language Server"
+      },
+      {
+        "command": "salvo.shiftEnter",
+        "title": "Salvo: Shift+Enter (Blank Comment Line)"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "salvo.shiftEnter",
+          "when": "false"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "salvo.shiftEnter",
+        "key": "shift+enter",
+        "when": "editorTextFocus && editorLangId == salvo && !editorReadonly && !suggestWidgetVisible && !inlineSuggestionVisible"
       }
     ]
   },

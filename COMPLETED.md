@@ -153,6 +153,41 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-15 — Enter on an empty comment line ends the block ([lsp-comment-end] [lsp-enter-indent] [lsp-comment-continuation])
+
+**Fixed from the user's demo TODO** ("when pressing enter on an otherwise
+blank comment line, it should end the comment block and remove that line.
+Shift+Enter should allow for a blank line within the comments"). No
+language call. Before, every Enter on a comment-only line continued it, so
+a comment block ended only by deleting the `// ` by hand.
+
+- **Enter on a `//`-only line removes it**: `    //|` becomes `    |`, no
+  blank line left, the way editors end a Markdown list (the agent's choice
+  between removing the line and leaving it blank; the TODO says "remove").
+  The extension's new first `onEnterRules` entry (`^\s*//\s*$` before the
+  cursor, nothing after) adds no `// `; `onEnterRules` can only change the
+  new line, so the server removes the old one: `on_type_format` replaces the
+  `//` line through the cursor with the indentation [lsp-enter-indent]
+  computes with that line gone (the code's, so a column-0 `//` in a body
+  ends at the body's level). It accepts an older client's `// ` there too,
+  and leaves the comment going when text follows the cursor. An empty `//`
+  line with comment lines below it splits the block the same way (the
+  line is read alone; the reviewer asked whether a separator inside a block
+  should keep it going instead — the agent's call, Shift+Enter is the way
+  to add a blank comment line there).
+- **Shift+Enter** is the extension's `salvo.shiftEnter` (keybinding for
+  Salvo, off while the suggest widget or an inline suggestion shows): on an
+  empty `//` line, with every cursor there, it writes `\n<indent>// ` by
+  edit (which fires no on-type formatting) and trims the old line's
+  trailing space; elsewhere it runs `type "\n"`, so it is Enter, alignment
+  and indentation included. The `.vsix` is rebuilt by hand
+  (`vscode/README.md`); `npm run compile` checked `extension.ts`.
+- Tests: `on_type_formatting_ends_a_comment_block_after_an_empty_line` (the
+  extension's and an older client's new line, a Shift+Enter line, a column-0
+  comment in a body, a comment typed after a blank comment line, text after
+  the cursor) and `enter_tests` pinning the new rule ahead of the continuing
+  one. The command is hidden from the palette (`menus.commandPalette`).
+
 ### 2026-11-14 — Names a backend derives are refused where they meet the program's (user decision 2026-11-14, [backend-derived-names] [kt-derived-names] [rs-derived-names] [test-run])
 
 **The decision** (the user's, ROADMAP §0bp's DECISION): a compile error
@@ -46044,6 +46079,14 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **`onEnterRules` cannot touch the line Enter leaves** (2026-11-15,
+  [lsp-comment-end]): `removeText` trims the *new* line's indentation, and
+  `appendText` is a fixed string, so removing the `//` line Enter was
+  pressed on falls to the server's on-type formatting, whose edit may start
+  on the previous line. An edit made with `editor.edit` (the Shift+Enter
+  command) fires no on-type formatting; only typing does, which is why the
+  command uses `type "\n"` wherever it should behave as Enter.
 
 - **A backend refusal is text, so locate it yourself** (2026-11-14,
   [backend-derived-names]): `self.error(…)` in either emitter renders

@@ -15,12 +15,12 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 | W5 | Maps iterate entries; `m.keys()` | done | `d2be3904` |
 | W6 | Any pattern after a struct pattern field's `:` | done | `9855b5eb` |
 | W7 | `ref`/`proj` place aliases (expression and pattern) | done | `4c8b8637` |
-| W8 | Backend derived-name collisions are refused at emission | done | (this commit) |
-| W9 | Editor: Enter/Shift+Enter in comment blocks | not started | |
+| W8 | Backend derived-name collisions are refused at emission | done | `f62f0fa8` |
+| W9 | Editor: Enter/Shift+Enter in comment blocks | done | (this commit) |
 | W10 | ROADMAP entries for parked ideas (folded into W1's commit) | done | `877a65dc` |
 | F | Fresh nextest, retire WIP.md | not started | |
 
-**Current step:** W8 done; next W9. The session started at HEAD `f3efb554`.
+**Current step:** W9 done; next F. The session started at HEAD `f3efb554`.
 
 **Resume steps** (after a context clear, or when a sub-agent dies mid-task):
 1. `git log --oneline -15` and `git status --short`. `demo/demo.sv` is the
@@ -374,3 +374,11 @@ it.** No special case for map key types.
   qualified instead of refused; every type declaration counts, the facade
   whether or not it has members; a module meets a runtime file only when
   that file ships) and the analyze/LSP limitation.
+- For the final report (from W8): ROADMAP §0bp agent's calls (test fns not refused: harness now calls `f@module`; every type decl counts; runtime-file collision only for shipped files). Backend refusals do not show in `salvo analyze`/LSP.
+- 2026-11-15: W9 done. [lsp-comment-end]: Enter on a `//`-only line removes
+  it and the cursor takes the code's indentation (the agent's choice: the
+  line goes, no blank left, as the TODO says). Client: a first
+  `onEnterRules` entry adds no `// `; server: `on_type_format` replaces the
+  `//` line through the cursor. Shift+Enter is `salvo.shiftEnter` (a new
+  `// ` line on an empty `//` line, else `type "\n"`). For the final
+  report: rebuild and reinstall the `.vsix` by hand to get it.

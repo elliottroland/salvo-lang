@@ -16639,6 +16639,23 @@ replaced the working document TESTING.md).
   right. Only a line that is all comment continues (2026-11-13), as the
   extension's `onEnterRules` read it: Enter after `let y = x // TODO: a`
   used to start a comment line aligned under `a`.
+* [lsp-comment-end] **Enter on an empty comment line ends the block; Shift+Enter
+  keeps it going** (2026-11-15, the demo's TODO): Enter on a line that is
+  only `//` (spaces around it allowed, nothing after the cursor) removes that
+  line, and the cursor's line takes the code's indentation by
+  [lsp-enter-indent], so `    //|` becomes `    |` with no line left behind.
+  Two halves: the extension's first `onEnterRules` entry adds no `// ` there
+  (`vscode/language-configuration.json`, pinned by `enter_tests`), and the
+  server's `textDocument/onTypeFormatting` on `\n` replaces the `//` line
+  and whatever the client put before the cursor (indentation, or an older
+  client's `// `) with the indentation. Without the server (no
+  `editor.formatOnType`), the `//` line stays and the comment still ends.
+  The same holds on an empty `//` line inside a block, with comment lines
+  below it: Enter there splits the block in two at the cursor's line, as
+  the line is read alone.
+  Shift+Enter (the extension's `salvo.shiftEnter`) on such a line starts a
+  new `// ` line instead, a blank line inside the comment; anywhere else it
+  types Enter, continuation and indentation included.
 * [lsp-enter-indent] **Enter indents the new line to its scope** (2026-11-13,
   the demo's TODO): the indentation of the nearest non-blank line above, one
   unit more when that line opens a bracket it does not close (outside its
