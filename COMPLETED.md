@@ -153,6 +153,27 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-15 — The 2026-11-14 batch, run unattended (WIP.md retired)
+
+**The user's batch of 2026-11-14** (nine pieces from the JSON demo's TODOs
+and the discussion after `f3efb554`), built unattended from the working
+doc WIP.md, one commit per piece; each piece's own entry below holds its
+decisions, what it took and what fell out: operators take optional operands
+(`877a65dc`, with the parked ideas recorded in ROADMAP), keys are what their
+container's slots resolve at (`447e913f`), std compares and hashes
+optionals (`574f5d38`), a call over a union runs per arm and `?.` reuses it
+(`00f3ef80`), maps iterate their entries (`d2be3904`), struct pattern
+fields take any pattern (`9855b5eb`), `ref`/`proj` place aliases
+(`4c8b8637`), backend-derived name collisions are refused (`f62f0fa8`), and
+Enter ends a comment block (`313c9ad1`). The agent's calls the run took
+are marked "agent's call, to confirm" in ROADMAP §0bp, §0bs, §0bu, §0bv
+and §0bw, with the one new DECISION in §0bs (a `Set<Int>` parameter
+accepting a set built with another identity) and one in §0bu (dispatching
+after operands that compute). Final checks: a fresh nextest, 778 tests,
+4m09 wall; `modules/aws/check.sh` all green. Every warm run of the batch
+took 2m20–3m20 wall, over the ~100s flag, each after a `salvo-core` or
+`salvo-syntax` rebuild on a loaded machine.
+
 ### 2026-11-15 — Enter on an empty comment line ends the block ([lsp-comment-end] [lsp-enter-indent] [lsp-comment-continuation])
 
 **Fixed from the user's demo TODO** ("when pressing enter on an otherwise
