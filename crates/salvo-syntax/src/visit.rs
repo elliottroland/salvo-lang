@@ -958,6 +958,10 @@ pub fn walk_expr<V: Visitor>(v: &mut V, e: &Expr) {
             }
             walk_block(v, body);
         }
+        Expr::PlaceAlias { place, span, .. } => {
+            v.visit_span(span);
+            walk_expr(v, place);
+        }
         Expr::FieldDefault { owner, field, ty, span } => {
             v.visit_span(span);
             walk_type(v, owner);

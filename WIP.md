@@ -13,14 +13,14 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 | W3 | std `eq<T>`/`hash<T>` over optionals, plus the inference fix | done | `574f5d38` |
 | W4 | Per-arm dispatch for plain calls; `?.` reuses it | done | `00f3ef80` |
 | W5 | Maps iterate entries; `m.keys()` | done | `d2be3904` |
-| W6 | Any pattern after a struct pattern field's `:` | done | (this commit) |
-| W7 | `ref`/`proj` place aliases (expression and pattern) | not started | |
+| W6 | Any pattern after a struct pattern field's `:` | done | `9855b5eb` |
+| W7 | `ref`/`proj` place aliases (expression and pattern) | done | (this commit) |
 | W8 | Kotlin derived-name collisions are a checker error | not started | |
 | W9 | Editor: Enter/Shift+Enter in comment blocks | not started | |
 | W10 | ROADMAP entries for parked ideas (folded into W1's commit) | done | `877a65dc` |
 | F | Fresh nextest, retire WIP.md | not started | |
 
-**Current step:** W6 done; next W7. The session started at HEAD `f3efb554`.
+**Current step:** W7 done; next W8. The session started at HEAD `f3efb554`.
 
 **Resume steps** (after a context clear, or when a sub-agent dies mid-task):
 1. `git log --oneline -15` and `git status --short`. `demo/demo.sv` is the
@@ -338,3 +338,20 @@ it.** No special case for map key types.
   No DECISION or agent's call. Found, pre-existing, in ROADMAP "Recorded,
   not scheduled": a pattern's field label is no LSP reference, so renaming
   a struct field misses it. Warm nextest 2m55 wall (over the ~100s flag).
+- 2026-11-14: W7 done. [let-alias]: `desugar::lower_aliases` splits alias
+  pattern fields into alias `let`s (a `for` head binds `__elemN_` and
+  destructures it in the body) and replaces every later use with a copy of
+  the place, so the checker, IR and both backends see only the place; the
+  alias `let` stays for `check_alias_let` (place, `Mut` base, the
+  annotation's spelling, the name kept for [var-no-shadow] and for refusing
+  a reassignment of its base) and lowers to nothing. `proj` uses are
+  refused as write targets and read as borrows to the checker. Sweep over
+  1385 programs (old vs new type-check dumps): only the new programs
+  differ, no `ref` annotation existed in the repo. Demo pattern
+  (`let { str, ref pos } = parsing`, no check-in) runs on both backends.
+- For the final report (from W7): ROADMAP §0bw agent's calls 1–8 (notably:
+  a move of the base is refused at the alias's next use, not at the move;
+  places only, no index or bare local; `for` heads through an element
+  binding; `{ ref pos: at }` spelling; a `proj` annotation over a plain read
+  stays a projection binding) and leftovers (`ref(c)` lists, LSP rename).
+

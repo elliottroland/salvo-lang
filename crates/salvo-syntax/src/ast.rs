@@ -2200,6 +2200,36 @@ pub struct StructPatternField {
     /// [var-let-destructure] What the field binds: any pattern, a plain
     /// name (a rename) included; shorthand `{ name }` binds `field` itself.
     pub binding: Pattern,
+    /// [let-alias] `{ ref pos }`, `{ proj name: n }`: the binding is an
+    /// alias of the field's place, not a value read out of it. The binding is
+    /// then a plain name. Lowered before resolution (`desugar::lower_aliases`)
+    /// into an alias `let` of its own.
+    pub alias: Option<AliasMark>,
+    pub span: Span,
+}
+
+/// [let-alias] Which alias a `ref`/`proj` place binding makes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AliasKind {
+    /// `ref`: reads and writes of the alias are the place's.
+    Ref,
+    /// `proj`: reads only.
+    Proj,
+}
+
+impl AliasKind {
+    pub fn keyword(self) -> &'static str {
+        match self {
+            AliasKind::Ref => "ref",
+            AliasKind::Proj => "proj",
+        }
+    }
+}
+
+/// [let-alias] The written `ref`/`proj` before a struct pattern field.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AliasMark {
+    pub kind: AliasKind,
     pub span: Span,
 }
 
@@ -2709,6 +2739,21 @@ pub enum Expr {
     /// declared and lowered in that file's scope, as every applied default is
     /// [struct-defaults].
     FieldDefault { owner: Type, field: Ident, ty: Type, span: Span },
+    /// [let-alias] `ref parsing.pos` / `proj parsing.name`, as a `let`'s
+    /// value and nowhere else: the binding is an alias of the place, a field
+    /// path off a local. The expansion (`desugar::lower_aliases`) replaces
+    /// every later use of the alias's name with the place, so the checker
+    /// checks the `let` itself (the place, the annotation) and nothing after
+    /// it meets the alias; the IR builder lowers the `let` to nothing.
+    PlaceAlias {
+        kind: AliasKind,
+        place: Box<Expr>,
+        /// [let-alias] The spans of the places the expansion wrote for the
+        /// alias's uses (their outermost node's), so the checker can tell a
+        /// `proj` alias's reads apart from the place's own. Empty as parsed.
+        uses: Vec<Span>,
+        span: Span,
+    },
     /// [syntax-lowered] A piece of surface syntax as written, which the
     /// parser keeps so a printer can write it back (`salvo fmt`), and which
     /// `desugar::lower_sugar` lowers to the constructs it stands for before
@@ -3015,6 +3060,7 @@ impl Expr {
             | Expr::WaitFor { span, .. }
             | Expr::Spread { span, .. }
             | Expr::FieldDefault { span, .. }
+            | Expr::PlaceAlias { span, .. }
             | Expr::Error { span } => *span,
             Expr::Ident(ident) => ident.span,
             Expr::Sugar(s) => s.span(),
@@ -3075,6 +3121,7 @@ impl Expr {
             | Expr::ReplyTo { span, .. }
             | Expr::WaitFor { span, .. }
             | Expr::Spread { span, .. }
+            | Expr::PlaceAlias { span, .. }
             | Expr::FieldDefault { span, .. }
             | Expr::Error { span } => span,
             Expr::Ident(ident) => &mut ident.span,

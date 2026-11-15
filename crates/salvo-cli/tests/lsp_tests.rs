@@ -1125,7 +1125,7 @@ fn hover_reaches_fields_and_members() {
     std::fs::create_dir_all(&root).unwrap();
     // Line numbers matter below; keep this source in sync with them.
     let source = "\
-struct Person {
+struct Person canbe Mut {
     // Their given name.
     //
     // Never absent: a [Person] without one cannot be built.
@@ -1154,6 +1154,17 @@ handler StdLog for Log {
 
 fn f(p: Person) [Log] {
     write(p.name)
+}
+
+fn g(p: Mut Person) -> None => p: Mut {
+    let { ref age } = p
+    age++
+}
+
+fn h(people: List<Mut Person>) -> None {
+    for { ref age } in people {
+        age++
+    }
 }
 ";
     std::fs::write(root.join("main.sv"), source).unwrap();
@@ -1236,6 +1247,17 @@ fn f(p: Person) [Log] {
     let location = definition(&mut lsp, 37, &uri, 28, 12);
     assert_eq!(location["range"]["start"]["line"], json!(4));
     assert_eq!(location["range"]["start"]["character"], json!(4));
+
+    // [let-alias] A `ref` alias, at its declaration and at a use (which the
+    // expansion wrote as the place).
+    let alias = hover(&mut lsp, 38, &uri, 32, 14);
+    assert!(
+        alias.starts_with("```salvo\nage: ref Int\n```") && alias.contains("An alias of `p.age`"),
+        "unexpected alias hover: {alias}"
+    );
+    assert_eq!(hover(&mut lsp, 39, &uri, 33, 4), alias, "alias use hover differs");
+    let each = hover(&mut lsp, 40, &uri, 37, 14);
+    assert!(each.contains("An alias of each element's `age`"), "unexpected `for` head alias hover: {each}");
 
     send(
         &mut lsp.stdin,

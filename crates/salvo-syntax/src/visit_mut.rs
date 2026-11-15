@@ -949,6 +949,15 @@ pub fn walk_expr<V: MutVisitor>(v: &mut V, e: &mut Expr) {
             }
             walk_block(v, body);
         }
+        Expr::PlaceAlias { place, uses, span, .. } => {
+            v.visit_span(span);
+            walk_expr(v, place);
+            // [let-alias] The uses' spans move with the nodes they are the
+            // spans of (a comptime stamp's copy).
+            for u in uses {
+                v.visit_span(u);
+            }
+        }
         Expr::FieldDefault { owner, field, ty, span } => {
             v.visit_span(span);
             walk_type(v, owner);

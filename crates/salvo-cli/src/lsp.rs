@@ -1083,6 +1083,29 @@ impl Server<'_> {
             ));
         }
 
+        // [let-alias] A `ref`/`proj` alias, at its declaration or at a use
+        // (which the expansion wrote as the place): what it names.
+        for local in checked.local_decls.get(&file_idx).into_iter().flatten() {
+            let Some(alias) = &local.alias else { continue };
+            let at = std::iter::once(local.span).chain(alias.uses.iter().copied()).find(|s| s.holds(offset));
+            if let Some(span) = at {
+                let detail = format!(
+                    "An alias of {}: every read{} of `{}` is one of the place.",
+                    alias.place,
+                    if alias.kind == "ref" { " and write" } else { "" },
+                    local.name
+                );
+                // A borrowed Copy scalar is the scalar [copy-scalar-free]:
+                // the alias's word goes on in front.
+                let ty = local.ty.to_string();
+                let ty = if ty.starts_with(alias.kind) { ty } else { format!("{} {ty}", alias.kind) };
+                return Some(markdown_hover(
+                    docs::hover_markdown(&format!("{}: {ty}", local.name), &[Some(detail)]),
+                    view.range(span),
+                ));
+            }
+        }
+
         // A fn name under the cursor hovers as the full signature,
         // including inferred deductions [fn-ref-table].
         let mut best_ref: Option<(Span, DeclId)> = None;

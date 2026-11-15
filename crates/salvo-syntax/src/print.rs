@@ -2985,6 +2985,11 @@ impl<'n> Printer<'n> {
                 let s = self.at();
                 self.bracketed(fields, |f| f.span, "{", "}", true, Some(span.start), Some(span.end.saturating_sub(1)), *span, |p, f| {
                     let s = p.at();
+                    // [let-alias]
+                    if let Some(mark) = &f.alias {
+                        p.push(mark.kind.keyword());
+                        p.push(" ");
+                    }
                     p.ident(&f.field);
                     if !f.is_shorthand() {
                         p.push(": ");
@@ -3101,6 +3106,7 @@ impl<'n> Printer<'n> {
             Expr::Return { value: Some(_), .. } | Expr::Break { value: Some(_), .. } => 1,
             // Spawn, use and replyto read their trailing clauses greedily.
             Expr::Spawn { .. } | Expr::Use { .. } | Expr::ReplyTo { .. } => 1,
+            Expr::PlaceAlias { .. } => 1,
             Expr::Field { .. }
             | Expr::TupleIndex { .. }
             | Expr::Scoped { .. }
@@ -3624,6 +3630,12 @@ impl<'n> Printer<'n> {
             Expr::Spread { operand, .. } => {
                 self.push("...");
                 self.expr(operand, PREFIX);
+            }
+            // [let-alias]
+            Expr::PlaceAlias { kind, place, .. } => {
+                self.push(kind.keyword());
+                self.push(" ");
+                self.expr(place, PREFIX);
             }
             Expr::SelfScoped { name, .. } => {
                 self.ident(name);

@@ -662,6 +662,8 @@ impl<'a, 'p> Lower<'a, 'p> {
             AExpr::Error { .. } => unsupported(Ty::Unknown, span, "parse error"),
             // [syntax-lowered] Lowered before resolution.
             AExpr::Sugar(_) => unsupported(Ty::Unknown, span, "unlowered syntax"),
+            // [let-alias] Lowered by its `let`, to nothing.
+            AExpr::PlaceAlias { .. } => unsupported(Ty::Unknown, span, "a place alias outside its `let`"),
         }
     }
 

@@ -6151,6 +6151,22 @@ impl<'s> Parser<'s> {
             None
         };
         self.expect(&TokenKind::Eq)?;
+        // [let-alias] `let pos = ref p.pos`: the value is an alias of a place.
+        let alias = match self.kind() {
+            TokenKind::KwRef => Some(AliasKind::Ref),
+            TokenKind::KwProj => Some(AliasKind::Proj),
+            _ => None,
+        };
+        if let Some(kind) = alias {
+            let kw = self.bump().span;
+            let place = self.sub_expr(|p| p.parse_expr())?;
+            if !is_alias_place(&place) {
+                self.error(messages::let_alias_not_a_place(&kind.keyword()), place.span());
+            }
+            let span = start.to(place.span());
+            let value = Expr::PlaceAlias { kind, place: Box::new(place), uses: Vec::new(), span: kw.to(span) };
+            return Some(Stmt::Let { pattern, ty, value, span });
+        }
         // [expr-terminal-scope] A `let` value is a sub-expression: no terminal `...`.
         let value = self.sub_expr(|p| p.parse_expr())?;
         let span = start.to(value.span());
@@ -6200,6 +6216,13 @@ impl<'s> Parser<'s> {
                 self.group_depth += 1;
                 let mut fields = Vec::new();
                 while !self.at(&TokenKind::RBrace) && !self.at_eof() {
+                    // [let-alias] `{ ref pos }`, `{ proj name: n }`.
+                    let alias = match self.kind() {
+                        TokenKind::KwRef => Some(AliasKind::Ref),
+                        TokenKind::KwProj => Some(AliasKind::Proj),
+                        _ => None,
+                    }
+                    .map(|kind| AliasMark { kind, span: self.bump().span });
                     let Some(field) = self.ident_value("field") else {
                         self.group_depth -= 1;
                         return None;
@@ -6215,10 +6238,14 @@ impl<'s> Parser<'s> {
                     } else {
                         Pattern::Ident(field.clone())
                     };
-                    let span = field.span.to(binding.span());
+                    if let (Some(mark), false) = (alias, matches!(binding, Pattern::Ident(_))) {
+                        self.error(messages::let_alias_pattern_nested(&mark.kind.keyword()), binding.span());
+                    }
+                    let span = alias.map(|m| m.span).unwrap_or(field.span).to(binding.span());
                     fields.push(StructPatternField {
                         field,
                         binding,
+                        alias,
                         span,
                     });
                     if self.eat(&TokenKind::Comma).is_none() {
@@ -9357,4 +9384,22 @@ fn fill_terminal_lambda(stmt: &mut Stmt, body: Block) {
     }
     let mut fill = Fill { body: Some(body) };
     visit_mut::walk_stmt(&mut fill, stmt);
+}
+
+/// [let-alias] Whether `e` is what `ref`/`proj` can alias: a field path, at
+/// least one field long, off a name.
+pub fn is_alias_place(e: &Expr) -> bool {
+    match e {
+        Expr::Field { base, grouped: false, .. } => {
+            let mut at = &**base;
+            loop {
+                match at {
+                    Expr::Ident(_) => return true,
+                    Expr::Field { base, grouped: false, .. } => at = base,
+                    _ => return false,
+                }
+            }
+        }
+        _ => false,
+    }
 }

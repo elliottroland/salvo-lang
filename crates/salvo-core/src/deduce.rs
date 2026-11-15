@@ -1202,6 +1202,7 @@ impl<'p> Walk<'_, 'p> {
             }
             Expr::Unary { operand, .. }
             | Expr::IncDec { operand, .. }
+            | Expr::PlaceAlias { place: operand, .. }
             | Expr::Spread { operand, .. } => self.expr(operand),
             Expr::Binary { lhs, rhs, .. } => {
                 self.expr(lhs);

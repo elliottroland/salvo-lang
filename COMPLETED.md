@@ -153,6 +153,110 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-14 — `ref` and `proj` alias a place (user decision 2026-11-14, [let-alias] [var-no-shadow] [flow-place] [ref-handle] [copy-scalar-free])
+
+**Decided (user, 2026-11-14)**: `let pos = ref parsing.pos` and the pattern
+form `let { str, ref pos } = parsing` make `pos` an alias of the place, so
+every read and write of `pos` is one of `parsing.pos`; `proj` is the
+read-only alias (`let s = proj p.name`, `{ proj name }`). The annotation
+only checks: `let pos: ref Int = ref p.pos` is accepted, `let pos: Int =
+ref p.pos` and `let pos: ref Int = p.pos` are refused. This closes the
+defect where `let pos: ref Int = p.pos` (and `ref(p.pos) Int`) was accepted
+with the `ref` dropped, so `pos++` left the field at 0 on both backends.
+The motivation is the demo's cursor functions, which wrote `parsing.(str,
+pos) = (str, pos)` at every exit to check the values back in. The
+agent's readings the user asked to confirm (`Mut` base, the base stays
+put, `is` narrows the place, places only, `for` heads) are built as
+recommended and listed in ROADMAP §0bw with the other calls.
+
+**What it took**:
+- **Syntax**: `Expr::PlaceAlias { kind, place, uses, span }` (a `let`'s
+  value only: `parse_let` takes `ref`/`proj` before a place, refusing
+  anything but a field path off a name, `let-alias:not-a-place`), and
+  `StructPatternField.alias: Option<AliasMark>` (`{ ref pos }`, `{ ref pos:
+  at }`). The printer writes both back; a canonical print fixture and the
+  parser corpus carry them.
+- **Expansion** (`desugar::lower_aliases`, after the sugar, before the
+  `iter fn`s): a destructuring `let` with alias fields splits into what is
+  left of its pattern and one alias `let` per field (nested struct patterns
+  extend the path); a `for` head with alias fields binds the element to
+  `__elemN_` and destructures it as the body's first statement; then every
+  use of an alias after its `let`, to the end of the block, becomes a copy
+  of the place, its outermost node at the use's span (the inner nodes keep
+  the place's written spans, as `p.(a, b)`'s copies do), a call of it a
+  grouped field call, and a qualifier's value argument naming it the
+  place's path. Name-based and before resolution, which [var-no-shadow]
+  makes sound. The `let` stays, holding the copies' spans.
+- **Checker** (`check_alias_let`, `refuse_alias_writes`): the place goes
+  through `check_place_target` (no union dispatch: a union field is
+  `union-field`); a `ref` needs a `Mut` base; the annotation's *spelling*
+  is compared, since `ref Int` lowers to `Int` [copy-scalar-free]; the name
+  is declared (taken, unread, unused only when it has no uses) and its kind,
+  root id and path kept, so an assignment to the root or a field the place
+  goes through, while a local of the alias is in scope, is
+  `base-reassigned`. A `proj` alias's uses are kept by file and span: a
+  write through one is `proj-write`, and `check_expr` returns its type as a
+  borrow (each non-scalar arm `proj`) while recording the place's own type,
+  so a `Mut` position refuses it as it refuses a `get` result; a `ref` of a
+  field of one is `ref-through-proj`. A dot call that reaches a fn-typed
+  alias by name (`1.cmp(2)`) is `called-by-name`, since the IR binds no
+  alias. A use's field name is written at the use and recorded as no field
+  reference. A plain `let` with a `ref` annotation over a value that is no
+  `ref` is `annotation-not-alias`.
+- **IR**: an alias `let` lowers to nothing; the uses are places already, so
+  the flow pass and both emitters needed nothing (Kotlin has no reference to
+  make, and both re-read the path, which is what keeps them agreeing where
+  the abandoned "virtual place" of 2026-09-24 did not: that was a *value*
+  binding re-read on Rust and held on Kotlin).
+- **LSP**: `LocalDecl.alias` (the kind, the place, the uses' spans); a hover
+  on the alias's name or a use shows `pos: ref Int` and the place.
+- **The sweep**: old (HEAD, `target/base`) vs new `salvo dump --phase
+  type-check --expr-types` over 1385 programs (every check, run and emit
+  data case, the parser corpus, the examples): only the seven new programs
+  differ. No `let` in the repo had a `ref` annotation, so no program
+  changed meaning and nothing needed rewriting; the `proj` annotations
+  (`let _p: proj (xs) Int? = get(xs, 0)`, unions of `proj` arms) keep their
+  meaning. The demo's cursor functions, copied to `tmp/` and rewritten with
+  `let { str, ref pos } = parsing` and no check-in, report only the demo's
+  existing errors; a copy of the pattern runs alike on both backends.
+- **Tests** (all data but one assertion): check data `places/place_alias.sv`
+  (accepted forms with `type?` through the alias, every refusal, a move of
+  the base, `for` heads, and a program of the parse and expansion
+  refusals); run data `handles/place_aliases.sv` (writes by `++`, `+=`, `=`,
+  reads in calls and arithmetic, the cursor with `++pos is Idx(str)`, `is`
+  narrowing, a struct-field alias passed to `Mut`, a `for` head, a `proj`
+  alias reading the current value, a mixed pattern over an owned local, a
+  `proj` alias of a list bound again, walked and passed on, `proj` of a base
+  that is not `Mut`), identical on both backends; print
+  fixture `canonical/place_aliases`; parser corpus `structs.sv`; the LSP
+  hover test `hover_reaches_fields_and_members` gained the alias. Test count
+  unchanged (776).
+- **Docs**: [let-alias] in LANGUAGE_SPEC.md; `Data-and-Types.md` ("Aliasing
+  a field: `ref` and `proj`"), `Mutable-Handles.md` (a position from a place
+  names the alias); the wiki.
+
+**Review** (gpu-reviewer, pre-commit): found the dot call reaching a
+fn-typed alias by name (an unknown local in the IR: now `called-by-name`),
+`ref` through a `proj` alias accepted at the `let`, a dead message, and
+asked for the mixed-pattern and `proj`-list run cases; all fixed or added.
+The second pass found the alias records kept by local id across
+declarations, whose ids restart: an alias in one fn made a plain `a = 2`
+in a later one `base-reassigned` (cleared where the ids restart, with a
+check-data case that fails without it).
+
+**What fell out**:
+- A `proj`-typed expression in `expr_ty` makes the Rust emitter take the
+  read for a reference and drop its `&` (rustc E0308), so the read-only
+  typing of a `proj` alias's use is the checker's only (a gotcha below).
+- ROADMAP §0bw: the agent's calls, and what is left (an alias in a type's
+  `ref(c)` list, LSP references and rename, a `for` head's generated name in
+  messages).
+
+**Checked**: `cargo build` warning-free; warm `cargo nextest run
+--no-fail-fast` 776 green three times: 3m00 wall before the first review's
+fixes, 2m47 after them, and 2m42 (nextest 145s) after the second's (after
+`salvo-syntax`/`salvo-core` rebuilds, a loaded machine).
+
 ### 2026-11-14 — A struct pattern's field takes any pattern (user decision 2026-11-14, [var-let-destructure] [var-discard])
 
 **Decided (user, 2026-11-14)**: any pattern may follow a field's `:` in a
@@ -45840,6 +45944,24 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **Checker local ids restart in every declaration** (2026-11-14,
+  [let-alias]): `next_var_id` is reset per fn body and handler, so a side
+  table keyed by a local's id must be cleared there too, or a later
+  declaration's unrelated locals inherit its entries (an alias record made
+  a plain `a = 2` "reassign an alias's base" two fns later).
+
+- **`ref Int` is `Int`** (2026-11-14, [let-alias] [copy-scalar-free]):
+  `Ty::qualify` erases `proj`/`ref` on a Copy scalar, so a check about what
+  an annotation *says* (`let pos: ref Int = …`) must read the written
+  `ast::Type`, never the lowered `Ty` (`written_borrow_flavour`). That
+  erasure is how `let pos: ref Int = p.pos` dropped its `ref` unnoticed.
+
+- **Don't record a borrow type the emitters will believe** (2026-11-14,
+  [let-alias]): typing a `proj` alias's use `proj Str` in `expr_ty` made the
+  Rust emitter treat `p.name` as already a reference and pass it without
+  `&`. A type that exists only for a checker rule (read-only here) is
+  returned by `check_expr`, not recorded.
 
 - **A shorthand struct pattern field is its binding at the same span**
   (2026-11-14, [var-let-destructure]): `{ name }` parses to a field whose

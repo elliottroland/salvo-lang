@@ -1988,6 +1988,79 @@ Conventions:
     its first field (`not-a-struct`, or `type-param` for a `T`). Until then
     both bound `Unknown` silently, and the emitters wrote a field read
     neither target could build.
+* [let-alias] **`ref` and `proj` place aliases** (user decision 2026-11-14):
+  `let pos = ref parsing.pos`, and in a struct pattern `let { str, ref pos }
+  = parsing` (a rename after the field, `{ ref pos: at }`), make `pos` an
+  alias of the place: every read and write of `pos` is one of `parsing.pos`.
+  `proj` is the read-only alias (`let s = proj p.name`, `{ proj name }`).
+  * **Lowered by substitution, before resolution**
+    (`desugar::lower_aliases`, after the sugar): a destructuring `let` with
+    alias fields becomes the `let` of what is left of its pattern (none when
+    nothing is) and one alias `let` per field; then every use of an alias's
+    name after its `let`, to the end of its block, is replaced by a copy of
+    the place whose outermost node and its field's name take the use's span
+    (so a diagnostic about the read lands on the use, and each use is a node
+    of its own; the field name there is no reference to the field, so a
+    field rename leaves it alone). Sound by name because no local is shadowed
+    [var-no-shadow]. An alias of an alias's field is a path off the first's
+    root. A qualifier's value argument naming an alias (`Idx(str)`) names
+    the place too.
+  * **A call of an alias calls the field's value** (agent's call, to
+    confirm), as `(p.f)(a)` does [fn-member-call]: an alias of an `Int`
+    named `size` makes `size(xs)` `fn-member-call:not-callable`, where a
+    plain local of that name would fall through to the fn `size`. A dot call
+    that reaches a fn-typed alias by name (`x.cmp(y)`, [fn-uniform]) is
+    `let-alias:called-by-name`: the IR binds no alias, so that call would
+    have nothing to call.
+  * **What stays**: the alias `let`, its value an `Expr::PlaceAlias` holding
+    the spans of the copies written for its uses. The checker checks it
+    (`check_alias_let`) and declares the name (read by nothing, unused
+    only when it has no uses [var-unused], and taken for [var-no-shadow]); the IR builder lowers it to
+    nothing. So the IR, the flow pass and both backends see only the place:
+    Kotlin needs no reference, and the two agree because both re-read the
+    path.
+  * **Only a place** (agent's call, to confirm): a field path, at least one
+    field long, off a local or a parameter. A call, an index, a tuple
+    element, a bare local (`ref p`) or any other expression is a parse error
+    (`let-alias:not-a-place`); a root that names no local is
+    `root-not-local`; a field read off a union (dispatched over its arms
+    [call-union-arms]) is `union-field`. A destructuring `let` with alias
+    fields needs a place as its value (`pattern-not-a-place`), takes no
+    annotation (`pattern-annotated`), and an alias field inside a tuple
+    pattern has no path (`pattern-in-tuple`). An alias binds a name, not a
+    pattern (`pattern-nested`). Since every part is a name or a field, no
+    part of a place is evaluated twice.
+  * **`ref` needs a `Mut` base** (agent's call, to confirm): the base of the
+    place's last field must be a `Mut` struct value (`ref-immutable`), and
+    no part of the place a `proj` alias (`ref-through-proj`).
+  * **The base stays put while the alias is in scope** (agent's call, to
+    confirm): assigning the place's root, or a field path it goes through,
+    is `base-reassigned` while a local of the alias is in scope; a write to
+    the place itself or below it is not. A move of the base is refused
+    where the alias is next used, as any read of a moved place is
+    (`flow-use-after-move:consumed`); a move after its last use is accepted.
+  * **An `is` test on an alias narrows the place** (agent's call, to
+    confirm), since the test is one of the place [flow-place].
+  * **`proj` only reads**: an assignment or a step through a `proj` alias
+    (or through a field of one) is `proj-write`, and a use reads its place
+    as a borrow to the checker (each non-scalar arm `proj`, the read the
+    place's in the tables), so a `Mut` position refuses it as it refuses a
+    `get` result [ref-handle] and a consuming one as any projection.
+  * **The annotation only checks** (user decision 2026-11-14): `let pos: ref
+    Int = ref p.pos` and `let pos: ref(p) Int = ref p.pos` are accepted (a
+    `ref(c)`/`ref(c.f)` argument must be the place or a place it is in);
+    `let pos: Int = ref p.pos` and `let pos: proj Int = ref p.pos` are
+    `annotation-kind`. A `ref` annotation over a value that is no `ref`
+    (`let pos: ref Int = p.pos`, which used to be accepted with the `ref`
+    dropped, so `pos++` left the field alone) is `annotation-not-alias`. The
+    spelling decides, since `ref Int` is `Int` [copy-scalar-free]. A `proj`
+    annotation over a plain read stays what it was: a projection binding
+    (agent's call, to confirm).
+  * **In a `for` head** (agent's call, to confirm): the element is the place.
+    `for { ref hp } in squad { … }` binds the element to a name of the
+    compiler's (`__elemN_`) and destructures it as the body's first
+    statement, so a `List<Mut Entity>`'s elements are written in place and a
+    non-`Mut` element refuses `ref` as any base does.
   * **The IR reads the checker's types** (2026-11-14): every binding a
     pattern makes, and every nested pattern's temporary, is typed by what
     the checker recorded at its span (the binding's name, or the nested

@@ -909,6 +909,7 @@ impl Rewrite {
             | Expr::TupleIndex { base, .. }
             | Expr::IncDec { operand: base, .. }
             | Expr::Spread { operand: base, .. }
+            | Expr::PlaceAlias { place: base, .. }
             | Expr::Unary { operand: base, .. } => self.expr(base),
             Expr::SafeNav { base, access, .. } => {
                 self.expr(base);
@@ -1321,6 +1322,7 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
             | Expr::IncDec { operand: base, .. }
             | Expr::Spread { operand: base, .. }
             | Expr::Unary { operand: base, .. }
+            | Expr::PlaceAlias { place: base, .. }
             | Expr::Retype { subject: base, .. } => walk_expr(base, reserved, out),
             Expr::SafeNav { base, access, .. } => {
                 walk_expr(base, reserved, out);
@@ -1523,6 +1525,9 @@ pub fn lower_module(module: &mut Module) -> Vec<Diagnostic> {
     let mut diags = flatten_namespaces(module);
     // Before every expansion after it, so they read only the code it stands for.
     lower_sugar(module);
+    // [let-alias] Before the `iter fn` expansion, which rewrites the state
+    // names the substituted places may hold.
+    diags.extend(lower_aliases(module));
     diags.extend(expand_iter_fns(module));
     lower_picks(module);
     module.trivia.lowered = true;
@@ -2230,5 +2235,275 @@ fn set_root_span(e: &mut Expr, span: Span) {
         Expr::Ident(id) => id.span = span,
         Expr::Field { span: s, .. } | Expr::TupleIndex { span: s, .. } => *s = span,
         _ => {}
+    }
+}
+
+// ===== [let-alias] place aliases =====
+
+/// [let-alias] Lowers `ref`/`proj` place aliases, over every block of the
+/// file. A destructuring `let` with `ref`/`proj` fields becomes an alias `let`
+/// per field (`let pos = ref parsing.pos`) beside what is left of the pattern;
+/// then every use of an alias's name after its `let`, to the end of its block,
+/// is replaced by the place itself, so a read or a write of `pos` *is* one of
+/// `parsing.pos`, a narrowing of it narrows the place, and no phase after
+/// this one meets an alias's name. Name-based and before resolution, which is
+/// sound because a local is never shadowed [var-no-shadow]: within the
+/// alias's scope its name and its place's root mean what they meant at the
+/// `let`. The alias `let` itself stays (its value an `Expr::PlaceAlias`
+/// holding the spans of the places written for its uses): the checker
+/// checks the place, the annotation and the base's writes there, and the IR
+/// builder lowers it to nothing.
+///
+/// Each place written for a use is a copy of the alias's place whose
+/// outermost node takes the use's span, so a diagnostic about the read lands
+/// on the use and every use is a node of its own; the inner nodes keep the
+/// spans the place was written with, as `p.(a, b)`'s copies of `p` do.
+pub fn lower_aliases(module: &mut Module) -> Vec<Diagnostic> {
+    let mut lower = LowerAliases { diags: Vec::new(), elems: 0 };
+    crate::node_id::walk_module(&mut lower, module);
+    lower.diags
+}
+
+struct LowerAliases {
+    diags: Vec<Diagnostic>,
+    /// The `for` elements named so far.
+    elems: u32,
+}
+
+impl crate::visit_mut::MutVisitor for LowerAliases {
+    fn visit_block(&mut self, block: &mut Block) {
+        // Split destructuring lets with alias fields into alias lets.
+        if block.stmts.iter().any(|s| matches!(s, Stmt::Let { pattern, .. } if pattern_has_alias(pattern))) {
+            let mut out = Vec::with_capacity(block.stmts.len());
+            for stmt in std::mem::take(&mut block.stmts) {
+                match stmt {
+                    Stmt::Let { pattern, ty, value, span } if pattern_has_alias(&pattern) => {
+                        out.extend(split_alias_pattern(pattern, ty, value, span, &mut self.diags));
+                    }
+                    other => out.push(other),
+                }
+            }
+            block.stmts = out;
+        }
+        // Substitute each alias's uses in the statements after it, in order,
+        // so an alias of an alias's field is a path off the first's root.
+        for i in 0..block.stmts.len() {
+            let (head, rest) = block.stmts.split_at_mut(i + 1);
+            let Stmt::Let { pattern, value: Expr::PlaceAlias { kind, place, uses, .. }, .. } = &mut head[i] else { continue };
+            let Pattern::Ident(name) = pattern else {
+                self.diags.push(Diagnostic::error(messages::let_alias_pattern_nested(&kind.keyword()), pattern.span()));
+                continue;
+            };
+            if !crate::parser::is_alias_place(place) {
+                continue;
+            }
+            let mut subst = SubstAlias { name: &name.name, place, written: place.span(), path: place_path(place), uses: Vec::new() };
+            for stmt in rest.iter_mut() {
+                crate::visit_mut::walk_stmt(&mut subst, stmt);
+            }
+            *uses = subst.uses;
+        }
+    }
+
+    fn visit_expr(&mut self, expr: &mut Expr) {
+        // [let-alias] In a `for` head the element is the place: `for { ref hp
+        // } in squad { … }` binds the element to a name of the compiler's and
+        // destructures it as the body's first statement, which this pass's
+        // walk then lowers like any `let` (the body is visited after this).
+        if let Expr::For { pattern, body, .. } = expr {
+            if pattern_has_alias(pattern) {
+                let at = pattern.span();
+                let elem = Ident { name: format!("__elem{}_", self.elems), span: at };
+                self.elems += 1;
+                let written = std::mem::replace(pattern, Pattern::Ident(elem.clone()));
+                body.stmts.insert(0, Stmt::Let { pattern: written, ty: None, value: Expr::Ident(elem), span: at });
+            }
+        }
+    }
+}
+
+/// [let-alias] The dotted spelling of an alias place (`parsing.inner.n`).
+fn place_path(place: &Expr) -> String {
+    match place {
+        Expr::Ident(id) => id.name.clone(),
+        Expr::Field { base, field, .. } => format!("{}.{}", place_path(base), field.name),
+        _ => String::new(),
+    }
+}
+
+fn pattern_has_alias(pattern: &Pattern) -> bool {
+    match pattern {
+        Pattern::Ident(_) => false,
+        Pattern::Tuple { elems, .. } => elems.iter().any(pattern_has_alias),
+        Pattern::Struct { fields, .. } => fields.iter().any(|f| f.alias.is_some() || pattern_has_alias(&f.binding)),
+    }
+}
+
+/// Removes every alias mark under `pattern`, reporting each.
+fn strip_alias_marks(pattern: &mut Pattern, report: &mut dyn FnMut(AliasKind, Span)) {
+    match pattern {
+        Pattern::Ident(_) => {}
+        Pattern::Tuple { elems, .. } => elems.iter_mut().for_each(|p| strip_alias_marks(p, report)),
+        Pattern::Struct { fields, .. } => {
+            for f in fields {
+                if let Some(mark) = f.alias.take() {
+                    report(mark.kind, mark.span);
+                }
+                strip_alias_marks(&mut f.binding, report);
+            }
+        }
+    }
+}
+
+/// [let-alias] A destructuring `let` with `ref`/`proj` fields, as the `let`
+/// of what is left of its pattern (none when nothing is) followed by an alias
+/// `let` per field, its place the value's path extended by the fields that
+/// lead to it.
+fn split_alias_pattern(mut pattern: Pattern, ty: Option<Type>, value: Expr, span: Span, diags: &mut Vec<Diagnostic>) -> Vec<Stmt> {
+    let base_place = matches!(value, Expr::Ident(_)) || crate::parser::is_alias_place(&value);
+    let refuse = |pattern: &mut Pattern, diags: &mut Vec<Diagnostic>, what: &dyn Fn(AliasKind) -> messages::Message, at: Option<Span>| {
+        let mut first = true;
+        strip_alias_marks(pattern, &mut |kind, mark| {
+            if first {
+                diags.push(Diagnostic::error(what(kind), at.unwrap_or(mark)));
+                first = false;
+            }
+        });
+    };
+    if let Some(t) = &ty {
+        refuse(&mut pattern, diags, &|_| messages::let_alias_pattern_annotated(), Some(t.span()));
+        return vec![Stmt::Let { pattern, ty, value, span }];
+    }
+    if !base_place {
+        let at = value.span();
+        refuse(&mut pattern, diags, &|k| messages::let_alias_pattern_not_a_place(&k.keyword()), Some(at));
+        return vec![Stmt::Let { pattern, ty, value, span }];
+    }
+    let mut aliases = Vec::new();
+    let keep = take_aliases(&mut pattern, &value, false, &mut aliases, diags);
+    let mut out = Vec::new();
+    if keep {
+        out.push(Stmt::Let { pattern, ty, value, span });
+    }
+    out.extend(aliases);
+    out
+}
+
+/// Moves the alias fields out of `pattern` (a part of a value whose place is
+/// `place`) into alias lets, answering whether the pattern still binds
+/// anything.
+fn take_aliases(pattern: &mut Pattern, place: &Expr, in_tuple: bool, out: &mut Vec<Stmt>, diags: &mut Vec<Diagnostic>) -> bool {
+    match pattern {
+        Pattern::Ident(_) => true,
+        Pattern::Tuple { elems, .. } => {
+            let mut any = false;
+            for e in elems.iter_mut() {
+                // A tuple's elements are no fields: a place inside one has no path.
+                any |= take_aliases(e, place, true, out, diags);
+            }
+            any || elems.is_empty()
+        }
+        Pattern::Struct { fields, .. } => {
+            let mut kept = Vec::new();
+            for mut f in std::mem::take(fields) {
+                let here = Expr::Field { base: Box::new(place.clone()), field: f.field.clone(), span: f.field.span, grouped: false };
+                match f.alias.take() {
+                    Some(mark) if in_tuple => {
+                        diags.push(Diagnostic::error(messages::let_alias_pattern_in_tuple(&mark.kind.keyword()), mark.span));
+                        kept.push(f);
+                    }
+                    Some(mark) => match f.binding {
+                        Pattern::Ident(name) => {
+                            let value = Expr::PlaceAlias { kind: mark.kind, place: Box::new(here), uses: Vec::new(), span: f.span };
+                            out.push(Stmt::Let { pattern: Pattern::Ident(name), ty: None, value, span: f.span });
+                        }
+                        // Reported by the parser.
+                        _ => kept.push(f),
+                    },
+                    None => {
+                        if take_aliases(&mut f.binding, &here, in_tuple, out, diags) {
+                            kept.push(f);
+                        }
+                    }
+                }
+            }
+            let any = !kept.is_empty();
+            *fields = kept;
+            any
+        }
+    }
+}
+
+/// [let-alias] Replaces every use of one alias with its place.
+struct SubstAlias<'a> {
+    name: &'a str,
+    place: &'a Expr,
+    /// The place as written at the alias's `let`: an identifier inside it is
+    /// the copy's own root, never a use.
+    written: Span,
+    /// The place's dotted spelling, for a qualifier's value argument.
+    path: String,
+    uses: Vec<Span>,
+}
+
+impl SubstAlias<'_> {
+    fn is_use(&self, id: &Ident) -> bool {
+        id.name == self.name && !(self.written.start <= id.span.start && id.span.end <= self.written.end && self.written.expn == id.span.expn)
+    }
+
+    fn copy_at(&mut self, at: Span, grouped: bool) -> Expr {
+        let mut copy = self.place.clone();
+        // The outermost node, and its field's name, are written at the use:
+        // a diagnostic about the read, or about the field it names, lands
+        // there.
+        if let Expr::Field { span, field, grouped: g, .. } = &mut copy {
+            *span = at;
+            field.span = Span { parens: 0, ..at };
+            *g = grouped;
+        }
+        self.uses.push(at);
+        copy
+    }
+}
+
+impl crate::visit_mut::MutVisitor for SubstAlias<'_> {
+    fn visit_expr(&mut self, expr: &mut Expr) {
+        match expr {
+            Expr::Ident(id) if self.is_use(id) => {
+                let at = id.span;
+                *expr = self.copy_at(at, false);
+            }
+            // A call of the alias calls the field's value, as `(p.f)(a)`
+            // does [fn-member-call], never the uniform `f(p, a)`.
+            Expr::Call { callee, .. } => {
+                if let Expr::Ident(id) = &**callee {
+                    if self.is_use(id) {
+                        let at = id.span;
+                        **callee = self.copy_at(at, true);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // [qual-depend] A place in a qualifier's value arguments (`Idx(str)`)
+    // names the alias's place too.
+    fn visit_type_ref(&mut self, ty: &mut TypeRef) {
+        for arg in &mut ty.value_args {
+            if let Type::Named { qualifiers, base } = arg {
+                if !qualifiers.is_empty() || base.binder || !base.args.is_empty() || !base.value_args.is_empty() {
+                    continue;
+                }
+                let name = &base.name.name;
+                let rest = match name.strip_prefix(self.name) {
+                    Some("") => "",
+                    Some(r) if r.starts_with('.') => r,
+                    _ => continue,
+                };
+                base.name.name = format!("{}{rest}", self.path);
+                self.uses.push(base.name.span);
+            }
+        }
     }
 }
