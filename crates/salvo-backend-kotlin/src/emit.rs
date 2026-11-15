@@ -56,6 +56,13 @@ fn kt_package_part(name: &str) -> String {
     }
 }
 
+/// [kt-platform-handler] The interface a host implements for an effect's
+/// platform handlers, `EPlatform`: what the emitter declares, the skeleton
+/// implements, and [kt-derived-names] keeps the program's types apart from.
+pub(crate) fn platform_interface_name(effect: &str) -> String {
+    format!("{effect}Platform")
+}
+
 pub(crate) fn kotlin_package(module: &ModulePath) -> String {
     let mut out = String::from("salvo");
     for part in &module.0 {

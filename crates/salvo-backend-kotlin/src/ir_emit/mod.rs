@@ -22,6 +22,7 @@ use crate::EmittedFile;
 
 mod actors;
 mod boundary;
+mod derived_names;
 pub mod skeletons;
 
 pub fn emit_program_ir(program: &Program, abi: bool) -> Result<(Vec<EmittedFile>, Vec<String>), Vec<String>> {
@@ -91,6 +92,10 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
             }
         }
     }
+    // [kt-derived-names] Kotlin's derived class names against the program's
+    // types, before any module is emitted.
+    let clashes = derived_names::clashes(&shared, &ir);
+    shared.errors.extend(clashes);
     // [platform-handler] [platform-fn] [platform-tree] A module whose
     // platform declarations are emitted needs its host implementation file.
     for m in &ir.modules {
@@ -204,6 +209,12 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
         }
         files.push(EmittedFile { rel_path: comp.rel_path.clone(), content: comp.content.clone() });
     }
+    // [backend-derived-names] A module emitted where a runtime file is
+    // (module `wire`, `wire.kt`): refused rather than overwritten.
+    if !abi {
+        let clashes = salvo_backend::derived_names::module_file_clashes(program, &files, ir.modules.iter().map(|m| &m.path), "kt");
+        shared.errors.extend(clashes);
+    }
     if abi {
         // [platform-abi] The runtime lives under `salvo/` in the root, beside
         // the module declaration files, every file as `.sv.kt`.
@@ -221,6 +232,8 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
     if !shared.errors.is_empty() {
         return Err(shared.errors);
     }
+    // [backend-companion] Any other two files at one path, as on Rust.
+    salvo_backend::emit_util::no_duplicate_paths(&files)?;
     Ok((files, warnings))
 }
 
@@ -924,14 +937,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [platform-abi] The host-facing interface and adapter, when a
         // platform impl implements this interface.
         if let Some(impls) = self.s.platform_impls.get(self.s.symbols.key_of_id(i.id).unwrap_or(&i.name)).cloned() {
-            self.out.push_str(&format!("\ninterface {}Platform{tps} {{\n", i.name));
+            let iface = crate::emit::platform_interface_name(&i.name);
+            self.out.push_str(&format!("\ninterface {iface}{tps} {{\n"));
             for m in &i.members {
                 let ps = self.params(&m.params);
                 let ret = self.ret_ty(&m.ret);
                 self.out.push_str(&format!("    fun {}({ps}){ret}\n", kt_ident(&m.emitted_name)));
             }
             self.out.push_str("}\n");
-            self.out.push_str(&format!("\nopen class __Platform_{0}_{tps}(private val impl: {0}Platform{tps}) : {0}{tps} {{\n", i.name));
+            self.out.push_str(&format!("\nopen class __Platform_{0}_{tps}(private val impl: {iface}{tps}) : {0}{tps} {{\n", i.name));
             for m in &i.members {
                 let ps = self.params(&m.params);
                 let ret = self.ret_ty(&m.ret);

@@ -294,7 +294,8 @@ fn the_report_and_its_output_read_the_same_on_both_backends() {
     stamp.verified();
 }
 
-/// A run where everything passes succeeds, and says so.
+/// A run where everything passes succeeds, and says so. [test-run] Modules
+/// `a.b` and `a_b` make run fns of one name, and each test still runs its own.
 #[test]
 fn a_green_run_succeeds() {
     if !have("rustc") {
@@ -302,12 +303,19 @@ fn a_green_run_succeeds() {
         return;
     }
     let dir = calc_dir("green");
+    fs::create_dir_all(dir.join("a")).unwrap();
+    fs::write(dir.join("a/b.sv"), "fn one() -> Int {\n    return 1\n}\n").unwrap();
+    fs::write(dir.join("a/b.test.sv"), "test \"doubling a.b\" {\n    expect_eq(one(), 1)\n}\n").unwrap();
+    fs::write(dir.join("a_b.sv"), "fn two() -> Int {\n    return 2\n}\n").unwrap();
+    fs::write(dir.join("a_b.test.sv"), "test \"doubling a_b\" {\n    expect_eq(two(), 2)\n}\n").unwrap();
     let out = salvo_in(&dir, &["test", "--src", ".", "doubling"]);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{stderr}");
     assert_eq!(
         normalize_ms(&String::from_utf8_lossy(&out.stdout)),
-        "test calc :: doubling works ... ok (N ms)\n\n1 test: 1 passed\n"
+        "test a.b :: doubling a.b ... ok (N ms)\n\
+         test a_b :: doubling a_b ... ok (N ms)\n\
+         test calc :: doubling works ... ok (N ms)\n\n3 tests: 3 passed\n"
     );
 }
 

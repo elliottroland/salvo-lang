@@ -2090,6 +2090,21 @@ effects" keeps the history).
   a call as an escape, so a fn ending in one emits no `return`. The crate
   allows `unreachable_code`, which the `unreachable!()` after a host `!` would
   otherwise warn about.
+* [rs-derived-names] [backend-derived-names] **The trait names Rust derives,
+  against the program's types** (user decision 2026-11-14): a struct, union,
+  effect, handler or platform type of module `M` named like a host trait of
+  an effect `E` of `M` [rs-platform-handler] (`EPlatform` when a serialized
+  platform handler implements `E`, `EPlatformSync` when a `threadsafe` one
+  does) is `rs-derived-names:platform-trait` (rustc reported the name defined
+  twice). Names compare as Rust spells them, so a namespace's members, which
+  Rust flattens [name-dot], take part: `struct EnvCounterPlatform` meets
+  effect `Env.Counter`'s trait. Refused before any module is emitted (`ir_emit/derived_names.rs`),
+  at the type, with a note at the effect. A module emitted as a runtime file
+  (`wire.rs`) is the shared `backend-derived-names:runtime-file` (before, the
+  generic `backend-companion:duplicate-path`, which still catches two
+  runtime files). Skeletons are not checked, as on Kotlin. Mounted module names are deconflicted by appending `_`,
+  and generated names end in `_` [name-reserved], so neither can meet a
+  program's.
 * [rs-platform-factory] [platform-factory] A named union gets `pub type FsError =
   Union7<…>;` (Rust otherwise spells union aliases out) and `impl FsError {
   pub fn not_found(value: NotFound) -> Self { crate::unions::Union7::U1(value)

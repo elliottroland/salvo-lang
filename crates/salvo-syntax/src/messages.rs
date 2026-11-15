@@ -5879,6 +5879,17 @@ messages! {
          rename the runtime file"
     );
 
+    // [backend-derived-names]
+    /// A module emitted at the path of a runtime file.
+    backend_derived_names_runtime_file = "backend-derived-names:runtime-file" (module: &dyn std::fmt::Display, path: &dyn std::fmt::Display) => format!(
+        "module `{module}` would be emitted as `{path}`, a file the backend's runtime ships, and one would \
+         overwrite the other: rename the module"
+    );
+    /// The note at the declaration a backend derived a name from.
+    backend_derived_names_declared_here = "backend-derived-names:declared-here" (what: &dyn std::fmt::Display, name: &dyn std::fmt::Display) => format!(
+        "{what} `{name}` is declared here"
+    );
+
     // [backend-host-tool]
     /// A host build tool that is not there; `place` says where it was looked for.
     backend_host_tool_not_found = "backend-host-tool:not-found" (place: &dyn std::fmt::Display, key: &str) => format!(

@@ -4691,8 +4691,8 @@ Conventions:
   * Its implementation is a function with the **real name** in the module's
     implementation file under the platform root [platform-tree]
     (`salvo.platform.<m>.shout` / `crate::platform_<m>::shout`). The program
-    calls a generated **wrapper**, `shoutPlatform` (Kotlin) /
-    `shout_platform` (Rust), which calls the implementation (user decision
+    calls a generated **wrapper**, `shoutPlatform_` (Kotlin) /
+    `shout_platform_` (Rust), which calls the implementation (user decision
     2026-10-01, the ABI decisions); the wrapper is where boundary validation goes. A
     program reaching a platform fn whose implementation file is missing is a
     codegen error naming `salvo platform generate`.
@@ -14779,7 +14779,7 @@ replaced the working document TESTING.md).
     `List<Double>` prints through `?to_str` [platform-value-type].
 * [test-run] A `test` block is expanded **before resolution**
   (`desugar::expand_tests`, run from `salvo_core::expand`) into an exported,
-  parameterless fn named `__salvo_test_<module_mangled>_<index>` declaring
+  parameterless fn named `__salvo_test_<module_mangled>_<index>_` declaring
   `[use, Throw<Failure>]` with the block as its body. Nothing downstream knows
   the form exists: resolution, the checker, the deduction pass, both emitters
   and the LSP see an ordinary function.
@@ -14789,6 +14789,14 @@ replaced the working document TESTING.md).
     off it. It is compiled and run exactly as `salvo run` compiles and runs a
     program (user decision 2026-09-23, TF-4(a)), so **no emitter has a line of
     test-shaped code** and the two backends agree by construction.
+  * The harness calls each test's run fn **through its annex**
+    (`__salvo_test_a_b_test_0_@a.b.test(config)`): the name joins the module
+    path with `_`, so modules `a.b` and `a_b` make the same one, and only the
+    module tells them apart in the harness's scope (2026-11-14; before, the
+    harness's call was ambiguous). Each fn lives in its own module, where its
+    number makes it unique, so the names never meet anywhere else. A comptime
+    call's hidden fn (`__salvo_comptime_<module>_<name>_<n>_`) is the same
+    case: it is called as `name@module` and numbered within its module.
   * The harness prints a **protocol** — `##salvo-test begin <id>`,
     `##salvo-test ok`, `##salvo-test fail <message>` — and the runner renders
     the report. Two reasons: the report is coloured, and a Salvo string literal
@@ -15658,6 +15666,27 @@ replaced the working document TESTING.md).
 * [backend-never-wrong] A backend must never emit silently wrong code:
   unsupported constructs are codegen/checker errors. Each backend spec
   lists its current deliberate cuts.
+* [backend-derived-names] **A name a backend derives from a Salvo name never
+  meets another of the program's names** (user decision 2026-11-14): where
+  it would, emission is refused, before the target compiler sees the
+  generated code, with a diagnostic at the declaration to rename and a note
+  at the one the name was derived from. Each backend lists its derived
+  names in its spec ([kt-derived-names], [rs-derived-names]); the shared
+  family is a module's emitted file, whose path is its module path:
+  a module emitted at the path of a runtime file the backend ships (module
+  `wire`, `wire.kt` / `wire.rs`; `unions.union2` meets `unions/Union2.kt`,
+  since paths compare without case) is `backend-derived-names:runtime-file`.
+  Only a runtime file the program ships counts: a module `wire` compiles
+  until the program needs the codec runtime. A declaration that writes no
+  name is reported at its module's file. The helpers are
+  `salvo_backend::derived_names`.
+  * Refused by the backend, not the checker: the names are the backend's
+    ([backend-core-layers]), so `salvo analyze` and the language server,
+    which run no backend, do not report them; `salvo compile`, `run`,
+    `build` and `test` do.
+  * Names that spell alike but never share a scope are not a meeting: a
+    test's run fn and a comptime call's hidden fn join their module path
+    with `_`, and each is called through its module [test-run].
 * [backend-parity] **A program means the same on every backend**: the same
   output, the same order of iteration, the same values at the edges (a
   `Byte` is 0..255, a float prints alike) and the same failures. Where the

@@ -583,26 +583,52 @@ Found building [var-discard] (COMPLETED.md's entry of 2026-11-14).
 
 Found building [name-reserved] (COMPLETED.md's entry of 2026-11-13); none
 is a capture of a program's name by one the compiler made, which the rule
-closed.
+closed. The derived-name collisions this section recorded were closed
+2026-11-14 by [backend-derived-names] (COMPLETED.md's entry "Names a backend
+derives are refused where they meet the program's"); what that left is here.
 
-- **DECISION: names a backend derives from two source names can meet.** By
-  reading the emitters, not run: (1) Kotlin's platform interface
-  `<Effect>Platform` (`ConsolePlatform`, which host files implement) meets a
-  program's own type of that name in the same package; (2) Kotlin's file
-  facade `<File>Kt` (`MainKt`) meets a type `MainKt`; (3) a test's fn
-  `__salvo_test_<module>_<n>_` and a comptime call's hidden fn
-  `__salvo_comptime_<module>_<name>_<n>_` join the module path with `_`, so
-  modules `a.b` and `a_b` spell alike. They are host ABI (1) or JVM
-  conventions (2), so the trailing `_` was not added; the options are a
-  checker error naming both (as [name-camel] does for camel case), a
-  spelling with the `_` (`ConsolePlatform_`, which every host file would
-  write), or a separator no module path has.
-- **Open defect: a module named like a Kotlin runtime file fails at
-  kotlinc.** A top-level module `wire` (`tmp/wm/`: `wire.sv` exporting
-  `hi()`, `main.sv` importing it): Rust refuses it (`two emitted files claim
-  \`wire.rs\``), Kotlin emits `salvo.wire.hi()` and kotlinc reports an
-  unresolved reference. Not silent, but the refusal belongs to the emitter,
-  as Rust's does.
+- **Agent's call, to confirm: test run fns are told apart by their module,
+  not refused.** The user asked for an error naming both declarations
+  wherever names spell alike once derived. A test's run fn
+  `__salvo_test_<module>_<n>_` (modules `a.b` and `a_b` both make
+  `__salvo_test_a_b_test_0_`) met only in the generated harness, as an
+  ambiguous call; the harness now calls `f@a.b.test(…)`, so both programs
+  run and nothing is refused (each fn lives in its own module, where its
+  number makes it unique). A comptime call's hidden fn already worked that
+  way (`__salvo_comptime_a_b_to_json_0_@a.b`, probed on both backends). The
+  alternative is a refusal of two modules whose `_`-joined paths are equal,
+  which would refuse programs that run.
+- **Agent's call, to confirm: what counts as meeting a derived name.**
+  Every type declaration of the module (struct, union, effect, handler,
+  platform type) on both backends, even one a backend emits no class for (a
+  Kotlin named union), and the Kotlin facade `<File>Kt` whether or not the
+  file has top-level functions, so the rule is one sentence and a program's
+  validity does not hang on what a module happens to emit. Functions are
+  left out: a Kotlin `fun` and a class may share a name, and Rust keeps
+  values and types apart.
+- **Agent's call, to confirm: a module meets a runtime file only when the
+  program ships it.** A module `wire` compiles until the program first needs
+  the codec runtime (`wire.kt` / `wire.rs`), and is refused from then on.
+  The alternative, refusing every runtime file name whether shipped or not,
+  needs each backend's fixed list of runtime paths, which changes when a
+  runtime file is added; the durable fix is a directory of the runtime's own
+  (the comment on `no_duplicate_paths` says so too).
+- **`salvo analyze` and the language server do not report a backend's
+  refusals**, these included: they run no backend. A "check for backend"
+  pass (a backend's refusals without emitting) would let the editor show
+  them; today they surface at `compile`/`run`/`build`/`test`.
+- **Not probed: a Rust library's crate root.** With no module declaring
+  `main`, the crate root is `lib.rs`, and a program module `lib` is emitted
+  at that path; the root's header is prepended to the module's file rather
+  than a second file written, so neither path check sees it.
+- **Not tested: a type `TestKt` in a test annex** (`heap.test.sv`, facade
+  `TestKt`). The check covers it (`module_file` takes annexes); emit data
+  has no annexes, so a test would be a CLI one.
+- **Not probed: a Salvo module `platform.<m>` on Kotlin.** Host files live
+  in package `salvo.platform.<m>`, which is also the package a program's
+  module `platform.<m>` would get, when the platform root is not named
+  `platform/`. Rust mounts host files as `platform_<m>`, deconflicted with
+  `_`.
 - **Open defect (pre-existing): a program's `__raw` gets no move or leak
   reports.** The IR checks take any local whose written name starts with
   `__` for a compiler temporary: `ir/flow.rs`'s `report_use`,

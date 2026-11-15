@@ -266,6 +266,13 @@ salvo_syntax::messages! {
         "internal: qualifier `{qualifier}` of module `{module}` not found"
     );
 
+    // [rs-derived-names]
+    /// A type named like a host trait of an effect of its module.
+    rs_derived_names_platform_trait = "rs-derived-names:platform-trait" (ty: &dyn std::fmt::Display, effect: &dyn std::fmt::Display) => format!(
+        "`{ty}` is the name of the trait Rust generates for the host to implement effect `{effect}`'s \
+         platform handlers, in the same module: rename the type"
+    );
+
     // [rs-platform-factory]
     /// A union's factories named like a type of its module.
     rs_platform_factory_named_like_type = "rs-platform-factory:named-like-type" (target: &dyn std::fmt::Display) => format!(

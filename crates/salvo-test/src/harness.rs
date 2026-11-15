@@ -115,11 +115,15 @@ pub fn harness_source(tests: &[TestCase], config: &HarnessConfig) -> String {
     // [test-kind] One uniform arm: the test's run answers its verdict, which
     // a std fn prints as the protocol. What the kind does around the body
     // (catching a trap, entering a runtime, shrinking) is the kind's.
+    // [test-run] Each run fn is called through its annex (`f@a.b.test`):
+    // its name joins the module path with `_`, so modules `a.b` and `a_b`
+    // make the same one, and only the module tells the two apart here.
     for test in tests {
         out.push_str(&format!(
-            "\n    println(\"{BEGIN}{}\")\n    print_verdict({}(config))\n",
+            "\n    println(\"{BEGIN}{}\")\n    print_verdict({}@{}.test(config))\n",
             escape(&test.id()),
             test.fn_name,
+            test.tested,
         ));
     }
     out.push_str("}\n");
@@ -162,7 +166,7 @@ mod tests {
     fn synthesizes_one_arm_per_test() {
         let src = harness_source(&[case("pops in order", "__salvo_test_heap_test_0", "threaded")], &HarnessConfig::default());
         assert!(src.contains("import heap.test\n"), "{src}");
-        assert!(src.contains("print_verdict(__salvo_test_heap_test_0(config))"), "{src}");
+        assert!(src.contains("print_verdict(__salvo_test_heap_test_0@heap.test(config))"), "{src}");
         assert!(src.contains("println(\"##salvo-test begin heap :: pops in order\")"), "{src}");
         assert!(src.contains("fn main() [use] {"), "{src}");
         assert_eq!(src.matches("import heap.test").count(), 1);

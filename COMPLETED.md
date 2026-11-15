@@ -153,6 +153,106 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-14 — Names a backend derives are refused where they meet the program's (user decision 2026-11-14, [backend-derived-names] [kt-derived-names] [rs-derived-names] [test-run])
+
+**The decision** (the user's, ROADMAP §0bp's DECISION): a compile error
+naming both declarations wherever two Salvo names would spell alike once a
+backend derives a name from them. Per [backend-core-layers] the names are
+the backends', so each backend refuses at emission, before its compiler
+runs; the shared plumbing (a declaration's name site, the rendering with a
+note, the module-file check) is `salvo_backend::derived_names`.
+
+**Today's behaviour, reproduced first** (both backends, `tmp/` probes):
+- A type `StopPlatform` beside an effect `Stop` with a platform handler:
+  kotlinc "redeclaration" (interface vs data class) and rustc E0428 (trait
+  vs struct), in generated code.
+- A type `MainKt` in `main.sv`: kotlinc "duplicate JVM class name
+  'salvo/main/MainKt'"; Rust ran it.
+- A module `wire`: kotlinc "unresolved reference 'wire'" (the module's
+  `wire.kt` overwritten by the runtime's); Rust refused it as
+  `backend-companion:duplicate-path`, telling the user to rename the
+  *runtime* file.
+- Test modules `a.b` and `a_b`: both annexes export
+  `__salvo_test_a_b_test_0_`, and the generated harness's call was an
+  ambiguous-call error at `__salvo_test_main_.sv` on both backends.
+- A comptime call's hidden fn in modules `a.b` and `a_b`: both
+  `__salvo_comptime_a_b_to_json_0_`, and it ran correctly on both, since
+  each is called as `name@module` and lives in its own module.
+
+**What was built**:
+- `kt-derived-names:platform-interface` and `kt-derived-names:file-facade`
+  (`salvo-backend-kotlin/src/ir_emit/derived_names.rs`), and
+  `rs-derived-names:platform-trait` (`EPlatform`/`EPlatformSync`, by which
+  handlers exist; `salvo-backend-rust/src/ir_emit/derived_names.rs`): a
+  struct, union, effect, handler or platform type of the module named like
+  the derived name is refused at its name, with a note at the effect.
+- `backend-derived-names:runtime-file`, both backends: a module emitted at
+  a runtime file's path, refused at its file, telling the user to rename the
+  module. Rust's generic duplicate-path refusal stays behind it for two
+  runtime files.
+- **Agent's call, to confirm (ROADMAP §0bp)**: the test collision is not
+  refused. The harness calls each run fn through its annex
+  (`f@a.b.test(config)`), so both programs run; the names never meet
+  anywhere else. Refusing two modules whose `_`-joined paths are equal would
+  refuse programs that run. Also agent's calls: every type declaration
+  counts, on both backends, and the facade counts whether or not it has
+  members (one sentence of rule); a module meets a runtime file only when
+  the program ships that file.
+- Diagnostics have one span, so the note is rendered into the refusal's
+  text (`note: effect `Stop` is declared here --> main.sv:1:8` and its
+  caret); a structured note on `FileDiagnostic` was not needed for a
+  backend refusal, which leaves as text anyway.
+
+**Found in review** (gpu-reviewer): the facade check skipped test annexes
+(`heap.test` compiles to `heap/test.kt`, facade `TestKt`); the interface
+name was spelled twice in the Kotlin crate (now
+`emit::platform_interface_name`, which the emitter and skeleton use too);
+paths compared with case, so `unions.union2` met the runtime's
+`unions/Union2.kt` unnoticed on macOS (now compared without case, and the
+Kotlin backend runs `no_duplicate_paths` after it, as Rust does); a
+declaration with no written name would have dropped its refusal (now
+reported at its module's file); Rust also checked `salvo platform
+generate` (now emission only on both); and no test said where the refusal
+points (one codegen test asserts both locations). The second pass: Rust
+compared its trait names unflattened, so a namespaced effect's
+`EnvCounterPlatform` was missed (names now compare as `rs_ident` spells
+them, namespace members included), and `runtime-file` could blame the
+runtime for two modules differing only in case (now only a file that is no
+module's file counts). Recorded, not built: Rust's `lib.rs` crate root and
+an annex's `TestKt` (ROADMAP §0bp).
+
+**What fell out**:
+- `salvo analyze` and the language server do not show these: they run no
+  backend (ROADMAP §0bp). `compile`, `run`, `build` and `test` do.
+- Spec bugs fixed: the platform fn wrapper is `shoutPlatform_` /
+  `shout_platform_` (LANGUAGE_SPEC [platform-fn], Backends.md, a run-data
+  comment said `shoutPlatform` / `shout_platform`), and a test's fn is
+  `__salvo_test_<module>_<n>_` in [test-run].
+- Not probed, recorded: a module `platform.<m>` would share Kotlin's host
+  package `salvo.platform.<m>`.
+
+**Tests**: emit data `names/derived_names.sv` (Kotlin) and
+`platform/derived_names.sv` (Rust), one program per refusal (the
+threadsafe trait through a named union, a namespaced effect's trait on
+Rust, `unions.union2` against `unions/Union2.kt` on Kotlin); run data
+`platform/derived_names.sv` on both backends, the near misses (the same
+names in another module, a module `wires`, with a platform
+handler, and `CounterPlatformSync` beside a serialized handler);
+`a_green_run_succeeds` gains modules `a.b` and `a_b` with a test each; the
+harness unit test asserts the qualified call; Kotlin's codegen test
+`a_derived_name_refusal_locates_both_declarations` asserts the refusal's
+location and its note's (777 tests under nextest).
+
+**Docs**: [backend-derived-names] (LANGUAGE_SPEC), [kt-derived-names],
+[rs-derived-names], [test-run]'s harness bullet, Backends.md's "Specific
+backend details" paragraph.
+
+**Checked**: `cargo build` warning-free; warm `cargo nextest run
+--no-fail-fast` 776 green, 2m46 wall (nextest 147s), before the review's
+fixes, 777 green, 2m23 wall (nextest 137s), after the first review's, and
+777 green, 2m26 wall (nextest 137s), after the second's (over the ~100s
+line: emitter rebuilds miss every toolchain stamp).
+
 ### 2026-11-14 — `ref` and `proj` alias a place (user decision 2026-11-14, [let-alias] [var-no-shadow] [flow-place] [ref-handle] [copy-scalar-free])
 
 **Decided (user, 2026-11-14)**: `let pos = ref parsing.pos` and the pattern
@@ -45944,6 +46044,15 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A backend refusal is text, so locate it yourself** (2026-11-14,
+  [backend-derived-names]): `self.error(…)` in either emitter renders
+  `<file>: <message>` with no line, and `BackendError::Codegen` carries
+  strings. To point at a declaration, render a `FileDiagnostic` against
+  `program.files` (`salvo_backend::derived_names::refusal`, which also
+  appends a located `note:`); the emit data reads the id from the first
+  `[id]` either way. And a backend refusal never reaches `salvo analyze` or
+  the editor, which run no backend.
 
 - **Checker local ids restart in every declaration** (2026-11-14,
   [let-alias]): `next_var_id` is reset per fn body and handler, so a side

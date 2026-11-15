@@ -117,6 +117,17 @@ salvo_syntax::messages! {
          supported yet"
     );
 
+    // [kt-derived-names]
+    /// A type named like the host interface of an effect of its module.
+    kt_derived_names_platform_interface = "kt-derived-names:platform-interface" (ty: &dyn std::fmt::Display, effect: &dyn std::fmt::Display) => format!(
+        "`{ty}` is the name of the interface Kotlin generates for the host to implement effect \
+         `{effect}`'s platform handlers, in the same package: rename the type"
+    );
+    /// A type named like its file's facade class.
+    kt_derived_names_file_facade = "kt-derived-names:file-facade" (ty: &dyn std::fmt::Display, file: &dyn std::fmt::Display) => format!(
+        "`{ty}` is the name of the class Kotlin compiles `{file}`'s top-level functions into: rename the type"
+    );
+
     // [kt-platform-factory]
     /// A union's factory object named like a type of its module.
     kt_platform_factory_named_like_type = "kt-platform-factory:named-like-type" (object: &dyn std::fmt::Display) => format!(

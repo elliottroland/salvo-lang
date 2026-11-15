@@ -9,7 +9,7 @@
 // field read, a struct built from host values, a union answered through its
 // arm, a list of structs) and a platform handler with constructor
 // parameters whose class keeps its own state. The program calls each fn's
-// wrapper (`shoutPlatform` / `shout_platform`), which calls the
+// wrapper (`shoutPlatform_` / `shout_platform_`), which calls the
 // implementation by its real name.
 //--- platform_fns_and_handlers
 // FILE: salvo.toml

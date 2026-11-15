@@ -1157,6 +1157,27 @@ nothing but the monitor.
   `__salvoCanonicalSorted_(…)` copying only when needed (`@JvmName` keeps the
   `Mutable…` overloads apart); one inside another value is refused, naming the
   constructor. A reply's check answers the value to deliver.
+* [kt-derived-names] [backend-derived-names] **The class names Kotlin
+  derives, against the program's types** (user decision 2026-11-14): a
+  struct, union, effect, handler or platform type of module `M` named like
+  `EPlatform`, the host interface of an effect `E` of `M` some platform
+  handler implements [kt-platform-handler], is
+  `kt-derived-names:platform-interface` (kotlinc reported a redeclaration);
+  one named like `M`'s file facade, `<File>Kt` (`MainKt` in `main.sv`), is
+  `kt-derived-names:file-facade` (kotlinc reported a duplicate JVM class),
+  whether or not the facade has members, a test annex's included (`heap.test`
+  is `heap/test.kt`, facade `TestKt`). The same names in another module
+  are another package's and compile. Refused before any module is emitted
+  (`ir_emit/derived_names.rs`), at the type, with a note at the effect. A
+  module emitted as a runtime file (`wire.kt`) is the shared
+  `backend-derived-names:runtime-file` (kotlinc reported an unresolved
+  reference, the module's file overwritten); any other two files at one
+  path are `backend-companion:duplicate-path`, as on Rust. Skeletons
+  (`salvo platform generate`) are not checked: they name no program type.
+  The other derived names cannot
+  meet a program's: generated names end in `_` [name-reserved], union
+  factories are [kt-platform-factory]'s refusal, camel case is
+  [name-camel]'s, and packages are module paths.
 * [kt-platform-factory] [platform-factory] `object FsErrors { fun notFound(value:
   NotFound): Union7<…> = salvo.Union7.U1(value) … }` beside the named union's
   module code (Kotlin emits no alias, so the object is the union's only

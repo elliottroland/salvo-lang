@@ -180,7 +180,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     h.name
                 )
             };
-            self.out.push_str(&format!("{contract}class {}{ctor} : {}Platform {{\n", kt_ident(&h.name), iface.name));
+            self.out.push_str(&format!("{contract}class {}{ctor} : {} {{\n", kt_ident(&h.name), crate::emit::platform_interface_name(&iface.name)));
             let effect_ast = self.s.symbols.effects.get(face_key.as_str()).copied();
             for (i, mem) in iface.members.iter().enumerate() {
                 let mtps = self.type_params(&mem.type_params);

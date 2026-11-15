@@ -397,7 +397,7 @@ pub fn shout(g: &Greeting) -> String {
 }
 ```
 
-The program calls a generated wrapper (`shoutPlatform` / `shout_platform`),
+The program calls a generated wrapper (`shoutPlatform_` / `shout_platform_`),
 which calls the implementation; the wrapper is where the boundary checks run
 ([What the boundary checks](#what-the-boundary-checks)).
 
@@ -441,6 +441,17 @@ collections are declared this way.
 How each backend spells Salvo's constructs. The backend specifications
 (`BACKEND_SPEC.kotlin.md`, `BACKEND_SPEC.rust.md` in the repository) have the
 full rules.
+
+Some names the backends write are derived from yours: the interface or trait
+a host implements for an effect `Clock` is `ClockPlatform` (Rust adds
+`ClockPlatformSync` for a `threadsafe` handler), Kotlin compiles the top-level
+functions of `main.sv` into a class `MainKt`, and a module's file is named
+after its path. When one of these would meet a name of yours, the build stops
+with an error at your declaration, before the target's compiler runs: a type
+`ClockPlatform` in the module that declares `Clock`, a type `MainKt` in
+`main.sv` (on Kotlin), or a module named like a file the runtime ships
+(`wire`). Rename yours. `salvo analyze` and the editor do not report these,
+since they run no backend.
 
 ### Kotlin
 

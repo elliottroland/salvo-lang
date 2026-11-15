@@ -77,6 +77,24 @@ fn main() [use] -> None {
 }
 "#;
 
+/// [backend-derived-names] [kt-derived-names] A derived-name refusal points
+/// at the type to rename and carries a located note at the effect the name
+/// was derived from (what the emit data's ids cannot say).
+#[test]
+fn a_derived_name_refusal_locates_both_declarations() {
+    let program = build_program(&[(
+        "main.sv",
+        "effect Counter {\n    fn next(step: Int) -> Int => step\n}\n\n\
+         platform handler HostCounter(start: Int) for Counter\n\n\
+         struct CounterPlatform {\n    n: Int\n}\n\n\
+         fn main() [use] {\n    use HostCounter(1)\n    let c = CounterPlatform { n: next(1) }\n}\n",
+    )]);
+    let errors = emit(&program).err().expect("refused");
+    let clash = errors.iter().find(|e| e.contains("--> main.sv:7:8")).unwrap_or_else(|| panic!("no refusal at the struct: {errors:#?}"));
+    let (_, note) = clash.split_once("\n  note: ").unwrap_or_else(|| panic!("no note: {clash}"));
+    assert!(note.contains("--> main.sv:1:8"), "the note is at the effect: {clash}");
+}
+
 /// [platform-handler] std's own route: a `platform handler` declared in a
 /// *std* module, implemented by a host companion std ships
 /// (`lib/platform/std/core/…`) rather than one `salvo platform generate` writes.

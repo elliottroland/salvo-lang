@@ -6,6 +6,7 @@
 pub mod driver;
 pub mod do_while;
 pub mod emit_util;
+pub mod derived_names;
 pub mod names;
 
 use std::collections::BTreeMap;

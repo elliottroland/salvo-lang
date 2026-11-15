@@ -24,6 +24,7 @@ use salvo_syntax::messages::Message;
 mod actors;
 mod body;
 mod decls;
+mod derived_names;
 mod paths;
 mod repoint;
 mod send;
@@ -121,6 +122,12 @@ fn run(
                 shared.statics.entry(m.path.clone()).or_default().insert(st.local.0.clone());
             }
         }
+    }
+    // [rs-derived-names] The host traits' names against the program's
+    // types; emission only, as on Kotlin (a skeleton names no type).
+    if !skeletons {
+        let clashes = derived_names::clashes(&shared, &ir);
+        shared.errors.extend(clashes);
     }
     // [rs-proj-struct] A struct holding a `proj` field (or a struct that
     // does) carries its source's lifetime.
@@ -407,6 +414,12 @@ fn run(
         }
     }
     if errors.is_empty() {
+        // [backend-derived-names] A module emitted where a runtime file is
+        // names the module; any other clash is the compiler's own.
+        let clashes = salvo_backend::derived_names::module_file_clashes(program, &files, ir.modules.iter().map(|m| &m.path), "rs");
+        if !clashes.is_empty() {
+            return Err(clashes);
+        }
         salvo_backend::emit_util::no_duplicate_paths(&files)?;
         Ok((files, warnings))
     } else {
