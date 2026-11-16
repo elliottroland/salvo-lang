@@ -720,6 +720,28 @@ messages! {
         "only one `(…) -> ...` terminal lambda per statement: the rest of the block \
          cannot be two bodies — write `{ … }` on all but one";
 
+    // [expr-scope]
+    /// A `scope` over something that is neither a place nor a namespace.
+    expr_scope_not_a_place = "expr-scope:not-a-place" () =>
+        "a `scope` names a place (a local, a parameter, or a field path off one) or a \
+         namespace, and this is neither: bind the value first with `let`, then scope \
+         the name";
+    /// A namespace scope over a name that is no namespace.
+    expr_scope_unknown_namespace = "expr-scope:unknown-namespace" (ns: &dyn std::fmt::Display) => format!(
+        "`scope {ns}` names no namespace visible here, so its `.Thing` names cannot be \
+         looked up in it: check the spelling, or import the namespace"
+    );
+    /// A `scope` whose body writes no `.name`.
+    expr_scope_unused = "expr-scope:unused" (subject: &dyn std::fmt::Display) => format!(
+        "this `scope {subject}` is never used: its body writes no `.name`, so the scope \
+         does nothing. Remove it, or read the subject's members as `.name`"
+    );
+    /// A leading-dot `.name` outside every `scope`.
+    expr_scope_dot_outside = "expr-scope:dot-outside" () =>
+        "`.name` reads a member of the subject of an enclosing `scope`, and no `scope` \
+         encloses it here: write the value before the dot, or put the code inside \
+         `scope x { … }`";
+
     // [expr-terminal-scope]
     /// A terminal `...` body where a value or nested expression is required.
     expr_terminal_scope_nested_body = "expr-terminal-scope:nested-body" (what: &str) => format!(
@@ -4207,79 +4229,6 @@ messages! {
          must say so: `: {obligation}<self, proj T>`"
     );
 
-    // [let-alias]
-    /// `ref`/`proj` before something that is not a field path off a name.
-    let_alias_not_a_place = "let-alias:not-a-place" (kind: &dyn std::fmt::Display) => format!(
-        "`{kind}` names a place, and this is not one: write a field path off a local \
-         or a parameter (`{kind} p.pos`, `{kind} p.inner.n`). A call, an index or a \
-         temporary answers a value, which has no place to alias"
-    );
-    /// A `ref`/`proj` alias bound to a pattern rather than a name.
-    let_alias_pattern_nested = "let-alias:pattern-nested" (kind: &dyn std::fmt::Display) => format!(
-        "a `{kind}` alias binds one name, not a pattern: write `let name = {kind} p.f`, or \
-         `{{ {kind} field }}` / `{{ {kind} field: name }}` in a struct pattern"
-    );
-    /// A destructuring `let` with alias fields whose value is no place.
-    let_alias_pattern_not_a_place = "let-alias:pattern-not-a-place" (kind: &dyn std::fmt::Display) => format!(
-        "this pattern has a `{kind}` field, so the value it destructures has to be a place \
-         (a local, a parameter, or a field path off one): an alias names storage, and a \
-         temporary has none. Bind the value first"
-    );
-    /// A destructuring `let` with alias fields and an annotation.
-    let_alias_pattern_annotated = "let-alias:pattern-annotated" () =>
-        "a pattern with `ref`/`proj` fields takes no annotation: the fields alias the \
-         place, which has its type already";
-    /// An alias field inside a tuple pattern, which has no field path.
-    let_alias_pattern_in_tuple = "let-alias:pattern-in-tuple" (kind: &dyn std::fmt::Display) => format!(
-        "a `{kind}` field inside a tuple pattern has no place to alias: a tuple's elements \
-         are values, not fields"
-    );
-    /// A `ref` alias of a field of a `proj` alias.
-    let_alias_ref_through_proj = "let-alias:ref-through-proj" (place: &dyn std::fmt::Display, alias: &dyn std::fmt::Display) => format!(
-        "`ref {place}` writes through to the place, and `{alias}` is a `proj` alias, which \
-         only reads: alias the field with `proj`, or declare `{alias}` `ref`"
-    );
-    /// A fn-typed alias reached by name, by a dot call.
-    let_alias_called_by_name = "let-alias:called-by-name" (alias: &dyn std::fmt::Display, place: &dyn std::fmt::Display) => format!(
-        "`{alias}` is an alias of `{place}`, which a dot call cannot reach by name: \
-         call it as `{alias}(…)`, with the receiver as the first argument"
-    );
-    /// The root of an alias's place is not a local.
-    let_alias_root_not_local = "let-alias:root-not-local" (kind: &dyn std::fmt::Display, root: &dyn std::fmt::Display) => format!(
-        "`{kind}` names a place, and `{root}` is no local or parameter: an alias is a field \
-         path off a variable in scope"
-    );
-    /// A field read of a union, which is not a place.
-    let_alias_union_field = "let-alias:union-field" (kind: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
-        "`{kind}` names a place, and this field is read off a union (`{ty}`): a field each \
-         arm declares is a value, not one place. Narrow it first"
-    );
-    /// A `ref` alias of a place that cannot be written.
-    let_alias_ref_immutable = "let-alias:ref-immutable" (place: &dyn std::fmt::Display, base_ty: &dyn std::fmt::Display) => format!(
-        "`ref {place}` writes through to the place, and its base is not mutable (`{base_ty}`): \
-         a `ref` needs a `Mut` base. Use `proj` for a read-only alias"
-    );
-    /// An alias annotated without its own `ref`/`proj`, or with the other one.
-    let_alias_annotation_kind = "let-alias:annotation-kind" (kind: &dyn std::fmt::Display, ann: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
-        "this `let` binds a `{kind}` alias, and its annotation `{ann}` does not say so: \
-         write `{kind} {ty}`"
-    );
-    /// A `ref` annotation over a value that is no handle.
-    let_alias_annotation_not_alias = "let-alias:annotation-not-alias" (ann: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, hint: &dyn std::fmt::Display) => format!(
-        "the annotation is `{ann}`, and the value is no `ref` (`{value_ty}`): an annotation \
-         only checks what the value is{hint}"
-    );
-    /// A write to an alias's base while the alias is in scope.
-    let_alias_base_reassigned = "let-alias:base-reassigned" (base: &dyn std::fmt::Display, alias: &dyn std::fmt::Display, place: &dyn std::fmt::Display) => format!(
-        "`{base}` cannot be reassigned here: `{alias}` aliases `{place}`, which this \
-         replaces, for the rest of its scope"
-    );
-    /// A write through a `proj` alias.
-    let_alias_proj_write = "let-alias:proj-write" (alias: &dyn std::fmt::Display) => format!(
-        "`{alias}` is a `proj` alias, which only reads its place: declare it `ref` to \
-         write through it"
-    );
-
     // [linear-composite]
     /// A linear type in a component that cannot hold it.
     linear_composite_position = "linear-composite:position" (linear: &dyn std::fmt::Display, reason: &dyn std::fmt::Display) => format!(
@@ -5197,6 +5146,12 @@ messages! {
          a mutable element handle is written `ref(c)`, not a bare `proj` — `proj Mut` is \
          read-only. Mint a handle with `at(...)` instead of projecting, or pass \
          `copy(...)` for a value of your own"
+    );
+    /// A `ref` annotation over a value that is no handle.
+    ref_handle_annotation_not_ref = "ref-handle:annotation-not-ref" (ann: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
+        "the annotation is `{ann}`, and the value is no `ref` (`{value_ty}`): an annotation \
+         only checks what the value is, so this binding would be a copy. Mint a handle \
+         with `at(...)`, or annotate the value's own type"
     );
 
     // [runtime-layers]

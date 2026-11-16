@@ -1083,29 +1083,6 @@ impl Server<'_> {
             ));
         }
 
-        // [let-alias] A `ref`/`proj` alias, at its declaration or at a use
-        // (which the expansion wrote as the place): what it names.
-        for local in checked.local_decls.get(&file_idx).into_iter().flatten() {
-            let Some(alias) = &local.alias else { continue };
-            let at = std::iter::once(local.span).chain(alias.uses.iter().copied()).find(|s| s.holds(offset));
-            if let Some(span) = at {
-                let detail = format!(
-                    "An alias of {}: every read{} of `{}` is one of the place.",
-                    alias.place,
-                    if alias.kind == "ref" { " and write" } else { "" },
-                    local.name
-                );
-                // A borrowed Copy scalar is the scalar [copy-scalar-free]:
-                // the alias's word goes on in front.
-                let ty = local.ty.to_string();
-                let ty = if ty.starts_with(alias.kind) { ty } else { format!("{} {ty}", alias.kind) };
-                return Some(markdown_hover(
-                    docs::hover_markdown(&format!("{}: {ty}", local.name), &[Some(detail)]),
-                    view.range(span),
-                ));
-            }
-        }
-
         // A fn name under the cursor hovers as the full signature,
         // including inferred deductions [fn-ref-table].
         let mut best_ref: Option<(Span, DeclId)> = None;
@@ -1199,6 +1176,12 @@ impl Server<'_> {
                     view.range(span),
                 ));
             }
+        }
+
+        // [expr-scope] `.pos` inside a `scope`: the place it reads, and
+        // its type, before the field's own hover.
+        if let Some(hover) = scoped_dot_hover(analysis, checked, view, offset) {
+            return Some(hover);
         }
 
         // Any other declared name: the declaration under the cursor, or
@@ -4003,6 +3986,49 @@ fn decl_name_span_at(items: &[Item], hit: &dyn Fn(Span) -> bool) -> Option<Span>
         DeclAt::Field { decl, .. } => decl.name.span,
         DeclAt::Member { decl, .. } => decl.name.span,
     })
+}
+
+/// [expr-scope] The hover on a `.name` a `scope` wrote its subject in front
+/// of: `parsing.pos: Int`. The expansion gave the subject's copy the span of
+/// the `.` alone, which is how such a read is told from a written
+/// `parsing.pos`, whose base ends where its dot begins.
+fn scoped_dot_hover(analysis: &Analysis, checked: &Checked, view: &DocView<'_>, offset: u32) -> Option<Hover> {
+    use salvo_syntax::ast::Expr;
+    use salvo_syntax::visit::{walk_fn, Visitor};
+    struct Finder<'s> {
+        offset: u32,
+        source: &'s str,
+        best: Option<(Span, String)>,
+    }
+    fn path(e: &Expr) -> Option<String> {
+        match e {
+            Expr::Ident(id) => Some(id.name.clone()),
+            Expr::Field { base, field, .. } => Some(format!("{}.{}", path(base)?, field.name)),
+            _ => None,
+        }
+    }
+    impl Visitor for Finder<'_> {
+        fn visit_expr(&mut self, expr: &Expr) {
+            let Expr::Field { base, field, span, .. } = expr else { return };
+            let b = base.span();
+            let dot = b.start == span.start && b.end == b.start + 1 && b.end == field.span.start;
+            if dot && span.is_written() && span.holds(self.offset) && self.source.get(b.start as usize..b.end as usize) == Some(".") {
+                if let Some(text) = path(expr) {
+                    self.best = Some((*span, text));
+                }
+            }
+        }
+    }
+    let module = analysis.program.modules.get(view.file)?;
+    let mut finder = Finder { offset, source: view.content, best: None };
+    for item in &module.items {
+        if let Item::Fn(f) = item {
+            walk_fn(&mut finder, f);
+        }
+    }
+    let (span, text) = finder.best?;
+    let ty = checked.ty_of(view.file, span)?;
+    Some(markdown_hover(docs::hover_markdown(&format!("{text}: {ty}"), &[]), view.range(span)))
 }
 
 /// A hover whose contents are markdown [doc-markdown].

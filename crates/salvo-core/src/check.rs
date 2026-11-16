@@ -1946,21 +1946,6 @@ pub struct LocalDecl {
     /// after its declaration, so the completion filter requires the cursor to
     /// be past it.
     pub always_in_scope: bool,
-    /// [let-alias] The place this binding aliases, when it is a `ref`/`proj`
-    /// alias: what a hover on it, or on one of its uses, shows.
-    pub alias: Option<AliasDecl>,
-}
-
-/// [let-alias] A `ref`/`proj` alias, for tooling.
-#[derive(Clone, Debug, PartialEq)]
-pub struct AliasDecl {
-    /// `ref` or `proj`.
-    pub kind: &'static str,
-    /// The place, for a reader: dotted and quoted (`` `parsing.pos` ``), or
-    /// a `for` head's "each element's `hp`".
-    pub place: String,
-    /// The spans of the places the expansion wrote for its uses.
-    pub uses: Vec<Span>,
 }
 /// One fate link of a derived variable, exposed for tooling [fate-link]:
 /// the root variable's name and the binding that created the link, by its
@@ -4073,18 +4058,6 @@ struct Checker<'p, 'r> {
     /// node is not dispatched again (two union operands are not tried in
     /// combination).
     no_dispatch: HashSet<Span>,
-    /// [let-alias] The aliases declared so far, by the alias local's id: its
-    /// kind, its place's root (by the root local's id) and the place's field
-    /// path, and the place spelled. An alias is live while a local of its id
-    /// is in scope.
-    aliases: HashMap<u32, (AliasKind, u32, Vec<String>, String)>,
-    /// [let-alias] The places the expansion wrote for a `proj` alias's uses,
-    /// by file and span: each reads its place read-only. The alias's name.
-    proj_alias_uses: HashMap<(usize, Span), String>,
-    /// [let-alias] The places written for every alias's uses, by file and
-    /// span: their field name is the alias's, written at the use, so it is
-    /// no reference to the field (a rename of the field must not rewrite it).
-    alias_use_spans: HashSet<(usize, Span)>,
     /// [call-union-arms] Where a refusal to resolve a name was reported, as
     /// the checker reported it (before a stamp's origin moved it): what a
     /// dispatch reads to tell whether its node, or one arm's copy, resolved.
@@ -4471,9 +4444,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             for_site: None,
             nav_site: None,
             no_dispatch: HashSet::new(),
-            aliases: HashMap::new(),
-            proj_alias_uses: HashMap::new(),
-            alias_use_spans: HashSet::new(),
             refusals: Vec::new(),
             pending_typed_only: false,
             at_needed: HashSet::new(),
@@ -4796,8 +4766,6 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn check_handler(&mut self, h: &'p ast::HandlerDecl) {
         // [node-id] Variable ids are per declaration (`check_fn_body`).
         self.next_var_id = 0;
-        // [let-alias] Alias records are by local id, which restarts here.
-        self.aliases.clear();
         let saved = self.enter_generics(&h.generics);
         let (iface, body) = (self.pass.interface(), self.pass.body());
         let addr = h as *const ast::HandlerDecl as usize;
@@ -11296,8 +11264,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         // carry of them (`FateLink::elem_idx`) does not
         // move when another declaration of the file changes.
         self.next_var_id = 0;
-        // [let-alias] Alias records are by local id, which restarts here.
-        self.aliases.clear();
         // [lsp-completion] Record locals of this body (params below, `let`/
         // binding locals in `declare_var`) against the body span.
         self.cur_fn_body = Some(body.span);
@@ -13314,7 +13280,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 span: name.span,
                 fn_body,
                 always_in_scope,
-                alias: None,
             });
     }
 
@@ -18405,7 +18370,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             | Expr::Spread { .. }
             | Expr::Scoped { .. }
             | Expr::EffectScoped { .. }
-            | Expr::PlaceAlias { .. }
             | Expr::FieldDefault { .. } | Expr::Error { .. } => false,
             // [syntax-lowered] Lowered before resolution.
             Expr::Sugar(_) => false,
@@ -18512,7 +18476,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             | Expr::Spread { .. }
             | Expr::Scoped { .. }
             | Expr::EffectScoped { .. }
-            | Expr::PlaceAlias { .. }
             | Expr::FieldDefault { .. } | Expr::Error { .. } => false,
             // [syntax-lowered] Lowered before resolution.
             Expr::Sugar(_) => false,
@@ -21485,6 +21448,20 @@ impl<'p, 'r> Checker<'p, 'r> {
             || self.scope.effects.contains_key(name)
     }
 
+    /// [expr-scope] Whether some visible declaration is named under `ns.`:
+    /// what makes `ns` a namespace, which leaves no other trace once its
+    /// members are flattened into dotted names [mod-namespace].
+    fn namespace_exists(&self, ns: &str) -> bool {
+        let prefix = format!("{ns}.");
+        let under = |k: &&str| k.starts_with(&prefix);
+        self.scope.structs.keys().any(under)
+            || self.scope.opaque_types.keys().any(under)
+            || self.scope.type_aliases.keys().any(under)
+            || self.scope.effects.keys().any(under)
+            || self.scope.fns.keys().any(under)
+            || self.scope.qualifiers.keys().any(under)
+    }
+
     /// Whether `name` is usable as a written *qualifier* name
     /// [name-resolve]: a declared qualifier, or one of the compiler's
     /// intrinsic ones (which have no declaration to find — their
@@ -21512,6 +21489,25 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// * a **single namespaced type** `Foo.Bar` exposes `Foo` — a sibling
     ///   lookup, `.Baz` → `Foo.Baz`, last segment replaced (D4a).
     fn resolve_dot_ref(&self, written: &str, expected: Option<&Ty>) -> Result<(String, Option<Ty>), Message> {
+        // [expr-scope] Inside `scope Json`, `.Thing` is `Json.Thing` when
+        // that names a type or qualifier; otherwise the expected type's
+        // rule below, as outside every scope.
+        let (written, scoped) = salvo_syntax::ast::scoped_dot_parts(written);
+        if let Some(ns) = scoped {
+            // A scope over a name that is no namespace would fall back
+            // silently, maybe onto another namespace's member.
+            if !self.namespace_exists(ns) {
+                return Err(messages::expr_scope_unknown_namespace(&ns));
+            }
+            let full = format!("{ns}.{}", written.trim_start_matches('.'));
+            if self.type_name_exists(&full) || self.qual_name_exists(&full) {
+                let arm = match expected.map(Ty::strip_quals) {
+                    Some(Ty::Union(arms)) => arms.iter().find(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if self.base_name(name) == full)).cloned(),
+                    _ => None,
+                };
+                return Ok((full, arm));
+            }
+        }
         // `written` is a leading-dot *suffix* of a namespaced name: `.Thing`,
         // `.C.Thing`, `.B.C.Thing` … The suffix is everything after the
         // leading dot. A candidate full name matches when it equals the suffix
@@ -24538,7 +24534,6 @@ fn collect_assigned_expr(expr: &Expr, out: &mut HashSet<String>) {
             }
         }
         Expr::Unary { operand, .. }
-        | Expr::PlaceAlias { place: operand, .. }
         | Expr::Spread { operand, .. } => collect_assigned_expr(operand, out),
         Expr::Is { subject, .. } | Expr::Retype { subject, .. } => {
             collect_assigned_expr(subject, out)
@@ -24644,7 +24639,6 @@ pub(crate) fn expr_mentions(expr: &Expr, name: &str) -> bool {
         }),
         Expr::Unary { operand, .. }
         | Expr::IncDec { operand, .. }
-        | Expr::PlaceAlias { place: operand, .. }
         | Expr::Spread { operand, .. } => expr_mentions(operand, name),
         Expr::Binary { lhs, rhs, .. } => expr_mentions(lhs, name) || expr_mentions(rhs, name),
         Expr::Is { subject, .. } | Expr::Retype { subject, .. } => expr_mentions(subject, name),
@@ -25128,12 +25122,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(*span, messages::syntax_lowered_not_lowered());
                 Ty::none()
             }
-            // [let-alias] `let pos = ref parsing.pos`: an alias of the place,
-            // whose uses the expansion replaced with the place itself.
-            Stmt::Let { pattern, ty, value: Expr::PlaceAlias { kind, place, uses, .. }, .. } => {
-                self.check_alias_let(pattern, ty.as_ref(), *kind, place, uses);
-                Ty::none()
-            }
             Stmt::Let {
                 pattern,
                 ty,
@@ -25158,25 +25146,20 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let annotated = annotated.map(|a| if Self::ty_has_value_ref(&a) { self.root_annotation(&a) } else { a });
                 let ann_refused = self.out.errors.len() > errors_before;
                 let value_ty = self.check_expr(value, annotated.as_ref());
-                // [let-alias] An annotation only checks: a `ref` one over a
+                // [ref-handle] An annotation only checks: a `ref` one over a
                 // value that is no handle (`let pos: ref Int = p.pos`) would
-                // read as an alias and bind a copy.
+                // bind a copy, and a write to it would leave the field alone.
                 // The written spelling decides, since `ref Int` is `Int`
                 // [copy-scalar-free].
                 let not_ref = !ann_refused
-                    && ty.as_ref().and_then(written_borrow_flavour).is_some_and(|(k, _)| k == "ref")
+                    && ty.as_ref().is_some_and(written_ref)
                     && !value_ty.is_ref()
                     && !value_ty.is_unknown()
                     && !value_ty.is_none_ty()
                     && !matches!(value_ty, Ty::Never);
                 if not_ref {
                     let written = ty.as_ref().map(|t| t.to_string()).unwrap_or_default();
-                    let hint = if salvo_syntax::parser::is_alias_place(value) {
-                        format!(". To alias the place, write `ref {}`", place_text(value))
-                    } else {
-                        String::new()
-                    };
-                    self.error(value.span(), messages::let_alias_annotation_not_alias(&written, &value_ty, &hint));
+                    self.error(value.span(), messages::ref_handle_annotation_not_ref(&written, &value_ty));
                 }
                 if let Some(ann) = annotated.as_ref().filter(|_| !ann_refused && !not_ref) {
                     // [type-literal] A value outside a literal union's list
@@ -25228,16 +25211,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 value,
                 span,
             } => {
-                // [let-alias] A write through a `proj` alias, or one that
-                // replaces what a live alias names.
-                let mut refused = false;
-                for (_, leaf) in ast::assign_leaves(target) {
-                    refused |= self.refuse_alias_writes(leaf);
-                }
-                if refused {
-                    self.check_expr(value, None);
-                    return Ty::none();
-                }
                 if let Expr::Tuple { .. } = target {
                     self.check_tuple_assign(target, value, *span);
                     return Ty::none();
@@ -25388,163 +25361,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 ty
             }
         }
-    }
-
-    /// [let-alias] Checks an alias `let`: the place (a field path off a
-    /// local, which a `ref` must be able to write), the annotation, which
-    /// only checks (`ref Int` over a `ref` alias of an `Int` place), and then
-    /// declares the alias's name, which nothing reads (its uses are the
-    /// place's) but which keeps its name taken [var-no-shadow], and its base
-    /// from being replaced while it is in scope.
-    fn check_alias_let(&mut self, pattern: &Pattern, written: Option<&'p ast::Type>, kind: AliasKind, place: &'p Expr, uses: &[Span]) {
-        let Pattern::Ident(name) = pattern else { return };
-        let mut path = Vec::new();
-        let mut at = place;
-        while let Expr::Field { base, field, .. } = at {
-            path.push(field.name.clone());
-            at = base;
-        }
-        path.reverse();
-        let declare_unknown = |me: &mut Self| {
-            me.declare_with_links(name, Ty::Unknown, Vec::new());
-            if let Some(var) = me.lookup_mut(&name.name) {
-                var.used = true;
-            }
-        };
-        let Expr::Ident(root) = at else {
-            // Refused by the parser.
-            declare_unknown(self);
-            return;
-        };
-        let Some(root_id) = self.lookup(&root.name).map(|v| v.id) else {
-            self.error(root.span, messages::let_alias_root_not_local(&kind.keyword(), &root.name));
-            declare_unknown(self);
-            return;
-        };
-        let errors_before = self.out.errors.len();
-        let place_ty = self.check_place_target(place);
-        let mut place_ok = self.out.errors.len() == errors_before;
-        let spelled = place_text(place);
-        // A field of a `proj` alias is read-only like the alias.
-        if kind == AliasKind::Ref && place_ok && !self.proj_alias_uses.is_empty() {
-            let mut at = place;
-            while let Expr::Field { base, .. } = at {
-                if let Some(name) = self.proj_alias_uses.get(&(self.file_idx, base.span())).cloned() {
-                    self.error(place.span(), messages::let_alias_ref_through_proj(&spelled, &name));
-                    place_ok = false;
-                    break;
-                }
-                at = base;
-            }
-        }
-        if place_ok {
-            if let Expr::Field { base, field, .. } = place {
-                let base_ty = self.out.ty_of(self.file_idx, base.span()).cloned().unwrap_or(Ty::Unknown);
-                let is_struct = matches!(base_ty.strip_quals(), Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()));
-                if matches!(base_ty.strip_quals(), Ty::Union(_)) {
-                    self.error(field.span, messages::let_alias_union_field(&kind.keyword(), &base_ty));
-                } else if kind == AliasKind::Ref && is_struct && !base_ty.quals().iter().any(|q| q.name == "Mut") {
-                    // A `for` head's element is named by the expansion: the
-                    // field path is what was written.
-                    let generated = root.name.starts_with("__elem") && root.name.ends_with('_');
-                    let shown = if generated { path.join(".") } else { spelled.clone() };
-                    self.error(place.span(), messages::let_alias_ref_immutable(&shown, &base_ty));
-                }
-            }
-        }
-        if let Some(t) = written {
-            let errors_before = self.out.errors.len();
-            let saved = std::mem::replace(&mut self.let_pattern, true);
-            self.validate_type(t);
-            self.let_pattern = saved;
-            let ann = self.lower_type(t);
-            let refused = self.out.errors.len() > errors_before;
-            // The written spelling decides, since `ref Int` is `Int`
-            // [copy-scalar-free].
-            match written_borrow_flavour(t) {
-                _ if refused || ann.is_unknown() || place_ty.is_unknown() => {}
-                Some((k, q)) if k == kind.keyword() => {
-                    // `ref(p)`, `ref(p.pos)`: what it names is the place or
-                    // a place it is in.
-                    let names = q.from.iter().map(|f| f.name.clone()).chain(q.value_args.iter().filter_map(|a| match a {
-                        ast::Type::Named { base, .. } => Some(base.name.name.clone()),
-                        _ => None,
-                    }));
-                    let names_place = names.into_iter().collect::<Vec<_>>().iter().all(|path| spelled == *path || spelled.starts_with(&format!("{path}.")));
-                    let inner = ann.clone().remove_quals(&crate::types::proj_names());
-                    if !names_place || !is_subtype(&place_ty, &inner) {
-                        self.error(t.span(), messages::var_let_infer_annotation_mismatch(&t, &format!("{} {place_ty}", kind.keyword()), &""));
-                    }
-                }
-                _ => {
-                    self.error(t.span(), messages::let_alias_annotation_kind(&kind.keyword(), &t, &place_ty));
-                }
-            }
-        }
-        let declared = if place_ty.is_unknown() {
-            Ty::Unknown
-        } else {
-            place_ty.qualify(vec![Qual { effect: false, name: kind.keyword().to_string(), args: Vec::new() }])
-        };
-        self.declare_with_links(name, declared, Vec::new());
-        // Its uses are reads of the place, never of the name: one that has
-        // none is unused [var-unused].
-        if let Some(var) = self.lookup_mut(&name.name) {
-            var.used = !uses.is_empty();
-            let id = var.id;
-            self.aliases.insert(id, (kind, root_id, path.clone(), spelled.clone()));
-        }
-        for u in uses {
-            self.alias_use_spans.insert((self.file_idx, *u));
-            if kind == AliasKind::Proj {
-                self.proj_alias_uses.insert((self.file_idx, *u), name.name.clone());
-            }
-        }
-        // [lsp-completion] The tooling's record of it.
-        let file = self.file_idx;
-        let generated = root.name.starts_with("__elem") && root.name.ends_with('_');
-        let place = if generated { format!("each element's `{}`", path.join(".")) } else { format!("`{spelled}`") };
-        if let Some(decl) = self.out.local_decls.get_mut(&file).and_then(|ds| ds.iter_mut().rev().find(|d| d.span == name.span && d.name == name.name)) {
-            decl.alias = Some(crate::check::AliasDecl { kind: kind.keyword(), place, uses: uses.to_vec() });
-        }
-    }
-
-    /// [let-alias] Refuses a write to `target` (an assignment's place, a
-    /// step's operand) through a `proj` alias, or one replacing what a live
-    /// alias names: its root, or a field path its place goes through.
-    fn refuse_alias_writes(&mut self, target: &Expr) -> bool {
-        if !self.proj_alias_uses.is_empty() {
-            let mut at = target;
-            loop {
-                if let Some(name) = self.proj_alias_uses.get(&(self.file_idx, at.span())).cloned() {
-                    self.error(at.span(), messages::let_alias_proj_write(&name));
-                    return true;
-                }
-                match at {
-                    Expr::Field { base, .. } | Expr::TupleIndex { base, .. } | Expr::Index { base, .. } => at = base,
-                    _ => break,
-                }
-            }
-        }
-        if self.aliases.is_empty() {
-            return false;
-        }
-        let mut path = Vec::new();
-        let mut at = target;
-        while let Expr::Field { base, field, .. } = at {
-            path.push(field.name.clone());
-            at = base;
-        }
-        path.reverse();
-        let Expr::Ident(root) = at else { return false };
-        let Some(root_id) = self.lookup(&root.name).map(|v| v.id) else { return false };
-        let live = self.locals.iter().flat_map(|scope| scope.iter()).find_map(|(alias, v)| {
-            let (_, r, apath, place) = self.aliases.get(&v.id)?;
-            (*r == root_id && path.len() < apath.len() && apath.starts_with(&path)).then(|| (alias.clone(), place.clone()))
-        });
-        let Some((alias, place)) = live else { return false };
-        self.error(target.span(), messages::let_alias_base_reassigned(&place_text(target), &alias, &place));
-        true
     }
 
     fn declare_pattern(&mut self, pattern: &Pattern, ty: Ty, links: Vec<FateLink>) {
@@ -26421,12 +26237,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             let repr = self.repr_of(expr, &ty);
             self.maybe_coerce(expr.span(), &ty, &repr, exp);
         }
-        // [let-alias] A `proj` alias's use reads its place as a borrow, to
-        // the checker: what makes it read-only where a `Mut` is asked for, or
-        // a move. The read itself is the place's, which is what the IR sees.
-        if !self.proj_alias_uses.is_empty() && self.proj_alias_uses.contains_key(&(self.file_idx, expr.span())) {
-            return as_projection(ty);
-        }
         ty
     }
 
@@ -26686,9 +26496,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if self.refuse_opaque(&base_ty, &format!("reading its field `{}`", field.name), *span) {
                     return Ty::Unknown;
                 }
-                if self.alias_use_spans.is_empty() || !self.alias_use_spans.contains(&(self.file_idx, *span)) {
-                    self.record_field_ref(&base_ty, field);
-                }
+                self.record_field_ref(&base_ty, field);
                 if let Some(override_ty) = self.field_override_ty(&base_ty, &field.name) {
                     if let Some(stored) = self.declared_field_ty(&base_ty, &field.name).filter(|d| *d != override_ty) {
                         self.out.narrowed_reads.insert(self.key(*span), NarrowedRead { stored, by: NarrowBy::Claim });
@@ -26958,10 +26766,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 prefix,
                 span,
             } => {
-                // [let-alias]
-                if self.refuse_alias_writes(operand) {
-                    return self.check_expr(operand, None);
-                }
                 let ty = self.check_place_target(operand);
                 // [ir-narrow] The type the place is stored at, when it reads
                 // narrowed: the step writes its new value back there.
@@ -27942,12 +27746,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             // the lowering, which every driver runs.
             Expr::Sugar(sugar) => {
                 self.error(sugar.span(), messages::syntax_lowered_not_lowered());
-                Ty::Unknown
-            }
-            // [let-alias] Only a `let`'s value, which `check_stmt` checks as
-            // the alias it declares; the parser writes it nowhere else.
-            Expr::PlaceAlias { kind, span, .. } => {
-                self.error(*span, messages::let_alias_not_a_place(&kind.keyword()));
                 Ty::Unknown
             }
         }
@@ -33428,10 +33226,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if let Some(callee) = callee {
                         self.out.expr_ty.insert(self.key(callee.span()), fty.clone());
                     }
-                    // [let-alias] An alias's call names the alias, not the field.
-                    if !callee.is_some_and(|c| self.alias_use_spans.contains(&(self.file_idx, c.span()))) {
-                        self.record_field_ref(recv, field);
-                    }
+                    self.record_field_ref(recv, field);
                     self.check_fn_value_call(&fty, &format!("`{}`", field.name), args, span)
                 };
                 self.record_field_packs(recv, &field.name, span);
@@ -33592,19 +33387,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     implicit_typed = Some(tys);
                 }
-            }
-        }
-        // [let-alias] An alias is never a local the IR binds: a dot call
-        // that reaches one by name (`x.cmp(y)` with `cmp` an alias of a
-        // fn-typed field) would call nothing.
-        if let Some(var) = self.lookup(&lname) {
-            if let (Some(alias), Ty::Fn { .. }) = (self.aliases.get(&var.id), var.narrowed.strip_quals()) {
-                let place = alias.3.clone();
-                self.error(id.span, messages::let_alias_called_by_name(&id.name, &place));
-                for a in &all {
-                    self.check_expr(a, None);
-                }
-                return Some(Ty::Unknown);
             }
         }
         // A local holding a callable (lambda parameter etc.).
@@ -37984,33 +37766,17 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 }
 
-/// [ref-handle] The mint's `proj → ref` promotion: every `proj` qualifier at
-/// the top level or in a union arm becomes `ref`.
-/// [let-alias] The borrow a written type leads with, `ref` or `proj`, and
-/// the qualifier as written (`ref(p.pos) Int`): read off the spelling, since
-/// a borrowed Copy scalar is the scalar [copy-scalar-free].
-fn written_borrow_flavour(t: &ast::Type) -> Option<(&'static str, &TypeRef)> {
-    let quals = match t {
-        ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } => qualifiers,
-        _ => return None,
-    };
-    quals.iter().find_map(|q| match q.name.name.as_str() {
-        "ref" => Some(("ref", q)),
-        "proj" => Some(("proj", q)),
-        _ => None,
-    })
-}
-
-/// [let-alias] A read of a `proj` alias's place: each arm a borrow, unless
-/// it is one already, a Copy scalar (a value of its own) or `None`.
-fn as_projection(ty: Ty) -> Ty {
-    match ty {
-        Ty::Union(arms) => Ty::Union(arms.into_iter().map(as_projection).collect()),
-        t if t.is_unknown() || t.is_proj() || t.is_none_ty() || matches!(t, Ty::Never) || crate::types::is_copy_scalar(t.strip_quals()) => t,
-        t => t.qualify(vec![Qual { effect: false, name: "proj".to_string(), args: Vec::new() }]),
+/// [ref-handle] Whether a written type leads with `ref`: read off the
+/// spelling, since a borrowed Copy scalar is the scalar [copy-scalar-free].
+fn written_ref(t: &ast::Type) -> bool {
+    match t {
+        ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } => qualifiers.iter().any(|q| q.name.name == "ref"),
+        _ => false,
     }
 }
 
+/// [ref-handle] The mint's `proj → ref` promotion: every `proj` qualifier at
+/// the top level or in a union arm becomes `ref`.
 fn promote_proj_to_ref(ty: Ty) -> Ty {
     match ty {
         Ty::Union(arms) => Ty::Union(arms.into_iter().map(promote_proj_to_ref).collect()),

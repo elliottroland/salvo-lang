@@ -153,6 +153,92 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-15 — `scope` blocks name a subject once, and the place aliases are retired (user decisions 2026-11-15, [expr-scope] [mod-namespace] [ref-handle] [syntax-lowered] [expr-wrap])
+
+**P1 of SCOPES_AND_REFS.md.** **Decided (user, 2026-11-15, Q4 (a) and
+Q5)**: inside `scope x { … }`, `.name` is `x.name`, written in by the
+per-file expansion before the checker, so there is no binding and no alias
+lifetime (`.pos++` is checked as `parsing.pos++`); `.f(a)` is `x.f(a)`, and
+`Json.f(a)` in a namespace scope. What may be scoped: a place (a local or a
+parameter, or a field path off one) or a namespace; an expression is an
+error naming `let`. The innermost scope alone gives `.name` its meaning.
+`scope` is a contextual keyword at statement position. `scope x ...`
+scopes the rest of the block. Patterns are untouched. Inside a namespace
+scope `.Thing` is the namespace's member first, the expected type's
+[mod-namespace] otherwise; outside every scope nothing changes. And W7's
+place aliases (`let pos = ref p.pos`, `{ ref pos }`, `proj` likewise) are
+removed with no compatibility, keeping only the annotation check that
+closed the old defect.
+
+**What it took.** The parser keeps the spelling (`Sugar::Scope`,
+`Sugar::ScopeDot`, a terminal body as `Block::terminal`); `scope_follows`
+reads the word when its subject follows on its line, `parse_scope` refuses a
+subject that is no place or namespace path (`expr-scope:not-a-place`), and a
+lowercase `.name` in operand position is a `ScopeDot` (outside every scope
+`expr-scope:dot-outside`). A qualifier's value argument takes `.str`
+(`Idx(.str)`), kept as the dotted name `.str`. `desugar::lower_scopes`, the
+lowering's second step after the namespaces, lowers the innermost scope
+first: it writes the subject in front of every `.name` of the body, the
+subject's path in front of every `.str` value argument, and marks every
+leading-dot type name with the scoped namespace (`ast::SCOPED_DOT_MARK`,
+empty in a place scope), which `Checker::resolve_dot_ref` tries before the
+expected type. A braced scope becomes the block it holds, a terminal one its
+statements. Each copy of the subject has its outermost node at the span of
+the `.` it stands for; the language server reads that shape
+(`scoped_dot_hover`) to hover `.pos` as `parsing.pos: Int`. The printer
+writes both forms back; `salvo lang tm-grammar` colours `scope` before its
+subject. W7's code came out by reversing its commit's code diff, which still
+applied cleanly; the annotation check stays in `check_stmt` as
+`ref-handle:annotation-not-ref` (`written_ref` reads the spelling, since
+`ref Int` is `Int` [copy-scalar-free]), and `let pos: Int = ref p.pos` is now
+a plain parse error.
+
+**Agent's calls** (ROADMAP §0bx lists them, to confirm): inside a scope a
+newline-leading `.` at the statement's own column, or left of it, begins a
+statement (`.pos += 4`) and one indented further continues the line
+[expr-wrap], since statements must be able to start with `.` and a wrapped
+chain must keep working; a place scope keeps the expected-type rule for
+`.Thing` and hides an enclosing namespace scope; an uncalled `.x` in a
+namespace scope is `Json.x`, whatever that path means; a scope that uses
+none of its subject's members is a warning, not an error; a scope's subject
+may be a `.name` of the enclosing scope (`scope .cursor { … }`).
+
+**What fell out.** `.End {}`, a fieldless leading-dot literal with braces,
+did not parse anywhere: the `{}` read as an empty block, so `return .End
+{}` was two statements on a line. Fixed in the leading-dot primary where a
+struct literal may stand (`no_struct` off), so `if s is .End {}` keeps its
+empty body. The subject of a scope reaches the checker only through the
+copies its uses hold, so the review (gpu-reviewer) found a misspelt subject
+unchecked when nothing used it, and a misspelt namespace silently falling
+back to the expected type: a scope with no use is now the warning
+`expr-scope:unused`, and a namespace scope over a name nothing is declared
+under is `expr-scope:unknown-namespace`. A leading-dot type-named call
+`.S(…)` resolves nowhere, in a scope or not (`name-resolve:unknown-type`;
+ROADMAP §0bx). An interpolation inside a scope is parsed by a
+parser of its own, which now inherits the scope depth (`${.pos}`). The demo
+checks with its cursor functions rewritten under `scope parsing ...` and no
+`parsing.(str, pos) = (str, pos)` check-ins (a copy in `tmp/`; its
+`json_value` and `entries` errors are its own, as before). LSP completion
+after a lone `.` inside a scope is not built (ROADMAP §0bx says what it
+needs).
+
+**Tests**: check data `places/scope.sv` (reads, writes, steps, `is`
+narrowing with `type?`, `.f(a)`, a continuation line, nested and terminal
+scopes, a namespace scope's literal and `when`/`is` arms with the
+namespace-first precedence and the fallback, `scope` as a name, the
+annotation check, the refusals, an unused and a misspelt subject, a place
+scope hiding a namespace scope, the column rule left of the statement and
+inside a lambda, and `scope` as a name) replaces `places/place_alias.sv`;
+run data `control/scope_blocks.sv` (a cursor tokenizer modelled on the
+demo's, nested scopes, a scoped handle, a lambda in a scope) replaces
+`handles/place_aliases.sv`; the canonical print fixture `scopes` replaces
+`place_aliases`; the parser corpus `control_flow.sv` gains the forms and
+`structs.sv` drops W7's; the LSP hover test hovers `.age`. Warm `cargo
+nextest run --no-fail-fast`: 778 green, 3m03 wall (nextest's 151s) before
+the reviews' fixes and 778 green, 2m47 wall (nextest's 148s) after them;
+over the ~100s line because every parser rebuild misses every CLI and
+run-data stamp (`run_data` alone 73s).
+
 ### 2026-11-15 — The Rust path trait is `Proj`, and the fn that answers a handle is a locator (user decision 2026-11-15, [place] [rs-path] [rs-loc] [ref-handle] [flow-place])
 
 **P0 of SCOPES_AND_REFS.md**, the vocabulary the user set for the
@@ -332,6 +418,10 @@ fixes, 777 green, 2m23 wall (nextest 137s), after the first review's, and
 line: emitter rebuilds miss every toolchain stamp).
 
 ### 2026-11-14 — `ref` and `proj` alias a place (user decision 2026-11-14, [let-alias] [var-no-shadow] [flow-place] [ref-handle] [copy-scalar-free])
+
+**Retired by `scope`, 2026-11-15** (the entry above it of that day): the
+forms and the `[let-alias]` rule are gone; the annotation check stays as
+`ref-handle:annotation-not-ref`.
 
 **Decided (user, 2026-11-14)**: `let pos = ref parsing.pos` and the pattern
 form `let { str, ref pos } = parsing` make `pos` an alias of the place, so
@@ -46122,6 +46212,18 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A statement may start with `.` only inside a `scope`** (2026-11-15,
+  [expr-scope] [expr-wrap]): everywhere else a newline-leading `.`
+  continues the expression before it, so a rewrite that moves code into a
+  scope must keep a wrapped chain indented past its statement. The parser
+  compares columns (`column_of`), offset by `span_base` and clamped to a
+  char boundary, since an interpolation's parser holds only its fragment.
+
+- **A sub-parser does not inherit context unless told** (2026-11-15,
+  [expr-scope]): `${.pos}` inside a scope reported `dot-outside` until
+  `parse_interpolated_expr` took the scope depth, as it takes `in_compfn`.
+
 
 - **`onEnterRules` cannot touch the line Enter leaves** (2026-11-15,
   [lsp-comment-end]): `removeText` trims the *new* line's indentation, and

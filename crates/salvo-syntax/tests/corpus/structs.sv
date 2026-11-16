@@ -26,9 +26,6 @@ fn build() -> Person {
 
 fn mutate(person: Mut Person) {
     person.name = "Someone else"
-    let age = ref person.age
-    let {proj name, ref surname: last} = person
-    age++
 }
 
 fn interpolate(person: Person) -> Str {

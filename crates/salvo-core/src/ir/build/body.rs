@@ -608,10 +608,6 @@ impl<'a, 'p> Lower<'a, 'p> {
     }
 
     fn let_stmt(&mut self, pattern: &Pattern, written: Option<&ast::Type>, value: &AExpr, span: Span) -> Vec<Stmt> {
-        // [let-alias] An alias binds nothing: its uses are the place.
-        if let AExpr::PlaceAlias { .. } = value {
-            return Vec::new();
-        }
         let v = self.expr(value);
         // The binding's type is the written one when there is one: `let x:
         // Int? = None` holds an `Int?`, whatever the initializer's type.

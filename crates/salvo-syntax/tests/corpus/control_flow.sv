@@ -122,3 +122,27 @@ fn digits(text: Str) -> Int {
     do ... while ++n is Idx(text)
     n--
 }
+
+// [expr-scope] `.name` inside a scope is its subject's; the terminal form
+// scopes the rest of the block, and a namespace scope's `.Thing` is its own.
+fn scan(cursor: Mut Cursor) -> Int {
+    scope cursor {
+        while ++.pos is Idx(.str) {
+            .count += 1
+        }
+        .reset(0)
+    }
+    scope cursor ...
+    return .count
+}
+
+fn token() -> Token {
+    scope Token {
+        return .End {}
+    }
+}
+
+fn scope_is_a_name() -> Int {
+    let scope = 1
+    return scope
+}

@@ -909,7 +909,6 @@ impl Rewrite {
             | Expr::TupleIndex { base, .. }
             | Expr::IncDec { operand: base, .. }
             | Expr::Spread { operand: base, .. }
-            | Expr::PlaceAlias { place: base, .. }
             | Expr::Unary { operand: base, .. } => self.expr(base),
             Expr::SafeNav { base, access, .. } => {
                 self.expr(base);
@@ -1322,7 +1321,6 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
             | Expr::IncDec { operand: base, .. }
             | Expr::Spread { operand: base, .. }
             | Expr::Unary { operand: base, .. }
-            | Expr::PlaceAlias { place: base, .. }
             | Expr::Retype { subject: base, .. } => walk_expr(base, reserved, out),
             Expr::SafeNav { base, access, .. } => {
                 walk_expr(base, reserved, out);
@@ -1523,11 +1521,10 @@ pub fn lower_module(module: &mut Module) -> Vec<Diagnostic> {
     // (the struct-fn hoist, the `iter fn` expansion, resolve, check, the
     // emitters) sees the module.
     let mut diags = flatten_namespaces(module);
+    // [expr-scope] Before the other sugar, which a scope's body may hold.
+    diags.extend(lower_scopes(module));
     // Before every expansion after it, so they read only the code it stands for.
     lower_sugar(module);
-    // [let-alias] Before the `iter fn` expansion, which rewrites the state
-    // names the substituted places may hold.
-    diags.extend(lower_aliases(module));
     diags.extend(expand_iter_fns(module));
     lower_picks(module);
     module.trivia.lowered = true;
@@ -1773,6 +1770,10 @@ impl crate::visit_mut::MutVisitor for LowerSugar {
 /// [syntax-lowered] What one piece of sugar stands for.
 fn lower_one(sugar: Sugar) -> Expr {
     match sugar {
+        // [expr-scope] Lowered by `lower_scopes`, which met every scope a
+        // block holds; a `.name` outside one was refused by the parser.
+        Sugar::Scope { body, span, .. } => Expr::Block { body, comptime: false, span },
+        Sugar::ScopeDot { span, .. } => Expr::Error { span },
         Sugar::AsQual { subject, check, trap, op, mark, span } => lower_as_qual(subject, check, trap, op, mark, span),
         Sugar::Is { subject, checks, binding, not, head, span } => lower_is(subject, checks, binding, not, head, span),
         // [col-pairs] The 2-tuple, spanning the key and the value only: a
@@ -2238,272 +2239,175 @@ fn set_root_span(e: &mut Expr, span: Span) {
     }
 }
 
-// ===== [let-alias] place aliases =====
+// ===== [expr-scope] `scope` blocks =====
 
-/// [let-alias] Lowers `ref`/`proj` place aliases, over every block of the
-/// file. A destructuring `let` with `ref`/`proj` fields becomes an alias `let`
-/// per field (`let pos = ref parsing.pos`) beside what is left of the pattern;
-/// then every use of an alias's name after its `let`, to the end of its block,
-/// is replaced by the place itself, so a read or a write of `pos` *is* one of
-/// `parsing.pos`, a narrowing of it narrows the place, and no phase after
-/// this one meets an alias's name. Name-based and before resolution, which is
-/// sound because a local is never shadowed [var-no-shadow]: within the
-/// alias's scope its name and its place's root mean what they meant at the
-/// `let`. The alias `let` itself stays (its value an `Expr::PlaceAlias`
-/// holding the spans of the places written for its uses): the checker
-/// checks the place, the annotation and the base's writes there, and the IR
-/// builder lowers it to nothing.
-///
-/// Each place written for a use is a copy of the alias's place whose
-/// outermost node takes the use's span, so a diagnostic about the read lands
-/// on the use and every use is a node of its own; the inner nodes keep the
-/// spans the place was written with, as `p.(a, b)`'s copies of `p` do.
-pub fn lower_aliases(module: &mut Module) -> Vec<Diagnostic> {
-    let mut lower = LowerAliases { diags: Vec::new(), elems: 0 };
+/// [expr-scope] Lowers every `scope x { … }` of the file: inside the body, a
+/// leading-dot `.name` becomes `x.name`, a value argument `.str` becomes
+/// `x.str` (`Idx(.str)`), and a leading-dot type name `.Thing` is marked with
+/// the scoped namespace (`SCOPED_DOT_MARK`), which the checker tries before
+/// the expected type [mod-namespace]. A braced scope becomes the block it
+/// holds; a terminal one, the statements it holds. Innermost first, so a
+/// `.name` means the innermost scope's subject and no other: an inner scope
+/// rewrites its own, and the outer then rewrites what is left, which is the
+/// inner scope's subject (`scope .cursor { … }`) wherever the inner copied it.
+/// No binding is made: `.pos++` is `parsing.pos++`, checked as written.
+/// A scope whose body writes no `.name` of its subject is a warning: nothing
+/// would then reach the checker to resolve the subject.
+pub fn lower_scopes(module: &mut Module) -> Vec<Diagnostic> {
+    let mut lower = LowerScopes { diags: Vec::new(), subject_uses: 0 };
     crate::node_id::walk_module(&mut lower, module);
     lower.diags
 }
 
-struct LowerAliases {
+struct LowerScopes {
     diags: Vec<Diagnostic>,
-    /// The `for` elements named so far.
-    elems: u32,
+    /// The `.name` subjects of unused inner scopes lowered in the body being
+    /// walked: uses of the enclosing scope's subject that no copy holds, so
+    /// one unused inner scope is one warning.
+    subject_uses: u32,
 }
 
-impl crate::visit_mut::MutVisitor for LowerAliases {
+/// [expr-scope] Whether a scope's subject is rooted at an enclosing scope's
+/// `.name` (`scope .cursor { … }`).
+fn subject_is_dot(e: &Expr) -> bool {
+    match e {
+        Expr::Sugar(s) => matches!(**s, Sugar::ScopeDot { .. }),
+        Expr::Field { base, .. } => subject_is_dot(base),
+        _ => false,
+    }
+}
+
+fn is_scope_stmt(stmt: &Stmt) -> bool {
+    matches!(stmt, Stmt::Expr(Expr::Sugar(s)) if matches!(**s, Sugar::Scope { .. }))
+}
+
+impl crate::visit_mut::MutVisitor for LowerScopes {
     fn visit_block(&mut self, block: &mut Block) {
-        // Split destructuring lets with alias fields into alias lets.
-        if block.stmts.iter().any(|s| matches!(s, Stmt::Let { pattern, .. } if pattern_has_alias(pattern))) {
+        // A terminal scope's statements join this block, and may hold a
+        // scope of their own: again until none is left at this level.
+        while block.stmts.iter().any(is_scope_stmt) {
             let mut out = Vec::with_capacity(block.stmts.len());
             for stmt in std::mem::take(&mut block.stmts) {
-                match stmt {
-                    Stmt::Let { pattern, ty, value, span } if pattern_has_alias(&pattern) => {
-                        out.extend(split_alias_pattern(pattern, ty, value, span, &mut self.diags));
+                let Stmt::Expr(Expr::Sugar(sugar)) = stmt else {
+                    out.push(stmt);
+                    continue;
+                };
+                let Sugar::Scope { subject, mut body, span } = *sugar else {
+                    out.push(Stmt::Expr(Expr::Sugar(sugar)));
+                    continue;
+                };
+                let outer = std::mem::take(&mut self.subject_uses);
+                crate::visit_mut::walk_block(self, &mut body);
+                let inner = std::mem::replace(&mut self.subject_uses, outer);
+                let mut subst = ScopeSubst::new(&subject);
+                for s in &mut body.stmts {
+                    crate::visit_mut::walk_stmt(&mut subst, s);
+                }
+                if subst.uses + inner == 0 {
+                    self.diags.push(Diagnostic::warning(messages::expr_scope_unused(&subst.path), subject.span()));
+                    if subject_is_dot(&subject) {
+                        self.subject_uses += 1;
                     }
-                    other => out.push(other),
+                }
+                if body.terminal {
+                    out.extend(body.stmts);
+                } else {
+                    out.push(Stmt::Expr(Expr::Block { body, comptime: false, span }));
                 }
             }
             block.stmts = out;
         }
-        // Substitute each alias's uses in the statements after it, in order,
-        // so an alias of an alias's field is a path off the first's root.
-        for i in 0..block.stmts.len() {
-            let (head, rest) = block.stmts.split_at_mut(i + 1);
-            let Stmt::Let { pattern, value: Expr::PlaceAlias { kind, place, uses, .. }, .. } = &mut head[i] else { continue };
-            let Pattern::Ident(name) = pattern else {
-                self.diags.push(Diagnostic::error(messages::let_alias_pattern_nested(&kind.keyword()), pattern.span()));
-                continue;
-            };
-            if !crate::parser::is_alias_place(place) {
-                continue;
-            }
-            let mut subst = SubstAlias { name: &name.name, place, written: place.span(), path: place_path(place), uses: Vec::new() };
-            for stmt in rest.iter_mut() {
-                crate::visit_mut::walk_stmt(&mut subst, stmt);
-            }
-            *uses = subst.uses;
-        }
-    }
-
-    fn visit_expr(&mut self, expr: &mut Expr) {
-        // [let-alias] In a `for` head the element is the place: `for { ref hp
-        // } in squad { … }` binds the element to a name of the compiler's and
-        // destructures it as the body's first statement, which this pass's
-        // walk then lowers like any `let` (the body is visited after this).
-        if let Expr::For { pattern, body, .. } = expr {
-            if pattern_has_alias(pattern) {
-                let at = pattern.span();
-                let elem = Ident { name: format!("__elem{}_", self.elems), span: at };
-                self.elems += 1;
-                let written = std::mem::replace(pattern, Pattern::Ident(elem.clone()));
-                body.stmts.insert(0, Stmt::Let { pattern: written, ty: None, value: Expr::Ident(elem), span: at });
-            }
-        }
     }
 }
 
-/// [let-alias] The dotted spelling of an alias place (`parsing.inner.n`).
-fn place_path(place: &Expr) -> String {
-    match place {
+/// [expr-scope] The dotted spelling of a scope's subject: `parsing`,
+/// `p.inner`, `Outer.Inner`, or `.cursor` for a member of an enclosing scope.
+fn scope_subject_path(e: &Expr) -> String {
+    match e {
         Expr::Ident(id) => id.name.clone(),
-        Expr::Field { base, field, .. } => format!("{}.{}", place_path(base), field.name),
+        Expr::Field { base, field, .. } => format!("{}.{}", scope_subject_path(base), field.name),
+        Expr::Sugar(s) => match &**s {
+            Sugar::ScopeDot { name, .. } => format!(".{}", name.name),
+            _ => String::new(),
+        },
         _ => String::new(),
     }
 }
 
-fn pattern_has_alias(pattern: &Pattern) -> bool {
-    match pattern {
-        Pattern::Ident(_) => false,
-        Pattern::Tuple { elems, .. } => elems.iter().any(pattern_has_alias),
-        Pattern::Struct { fields, .. } => fields.iter().any(|f| f.alias.is_some() || pattern_has_alias(&f.binding)),
+/// [expr-scope] A namespace path is capitalized from its root [name-casing];
+/// anything else scoped is a place.
+fn is_namespace_path(e: &Expr) -> bool {
+    match e {
+        Expr::Ident(id) => id.name.starts_with(|c: char| c.is_uppercase()),
+        Expr::Field { base, field, .. } => field.name.starts_with(|c: char| c.is_uppercase()) && is_namespace_path(base),
+        _ => false,
     }
 }
 
-/// Removes every alias mark under `pattern`, reporting each.
-fn strip_alias_marks(pattern: &mut Pattern, report: &mut dyn FnMut(AliasKind, Span)) {
-    match pattern {
-        Pattern::Ident(_) => {}
-        Pattern::Tuple { elems, .. } => elems.iter_mut().for_each(|p| strip_alias_marks(p, report)),
-        Pattern::Struct { fields, .. } => {
-            for f in fields {
-                if let Some(mark) = f.alias.take() {
-                    report(mark.kind, mark.span);
-                }
-                strip_alias_marks(&mut f.binding, report);
-            }
-        }
-    }
-}
-
-/// [let-alias] A destructuring `let` with `ref`/`proj` fields, as the `let`
-/// of what is left of its pattern (none when nothing is) followed by an alias
-/// `let` per field, its place the value's path extended by the fields that
-/// lead to it.
-fn split_alias_pattern(mut pattern: Pattern, ty: Option<Type>, value: Expr, span: Span, diags: &mut Vec<Diagnostic>) -> Vec<Stmt> {
-    let base_place = matches!(value, Expr::Ident(_)) || crate::parser::is_alias_place(&value);
-    let refuse = |pattern: &mut Pattern, diags: &mut Vec<Diagnostic>, what: &dyn Fn(AliasKind) -> messages::Message, at: Option<Span>| {
-        let mut first = true;
-        strip_alias_marks(pattern, &mut |kind, mark| {
-            if first {
-                diags.push(Diagnostic::error(what(kind), at.unwrap_or(mark)));
-                first = false;
-            }
-        });
-    };
-    if let Some(t) = &ty {
-        refuse(&mut pattern, diags, &|_| messages::let_alias_pattern_annotated(), Some(t.span()));
-        return vec![Stmt::Let { pattern, ty, value, span }];
-    }
-    if !base_place {
-        let at = value.span();
-        refuse(&mut pattern, diags, &|k| messages::let_alias_pattern_not_a_place(&k.keyword()), Some(at));
-        return vec![Stmt::Let { pattern, ty, value, span }];
-    }
-    let mut aliases = Vec::new();
-    let keep = take_aliases(&mut pattern, &value, false, &mut aliases, diags);
-    let mut out = Vec::new();
-    if keep {
-        out.push(Stmt::Let { pattern, ty, value, span });
-    }
-    out.extend(aliases);
-    out
-}
-
-/// Moves the alias fields out of `pattern` (a part of a value whose place is
-/// `place`) into alias lets, answering whether the pattern still binds
-/// anything.
-fn take_aliases(pattern: &mut Pattern, place: &Expr, in_tuple: bool, out: &mut Vec<Stmt>, diags: &mut Vec<Diagnostic>) -> bool {
-    match pattern {
-        Pattern::Ident(_) => true,
-        Pattern::Tuple { elems, .. } => {
-            let mut any = false;
-            for e in elems.iter_mut() {
-                // A tuple's elements are no fields: a place inside one has no path.
-                any |= take_aliases(e, place, true, out, diags);
-            }
-            any || elems.is_empty()
-        }
-        Pattern::Struct { fields, .. } => {
-            let mut kept = Vec::new();
-            for mut f in std::mem::take(fields) {
-                let here = Expr::Field { base: Box::new(place.clone()), field: f.field.clone(), span: f.field.span, grouped: false };
-                match f.alias.take() {
-                    Some(mark) if in_tuple => {
-                        diags.push(Diagnostic::error(messages::let_alias_pattern_in_tuple(&mark.kind.keyword()), mark.span));
-                        kept.push(f);
-                    }
-                    Some(mark) => match f.binding {
-                        Pattern::Ident(name) => {
-                            let value = Expr::PlaceAlias { kind: mark.kind, place: Box::new(here), uses: Vec::new(), span: f.span };
-                            out.push(Stmt::Let { pattern: Pattern::Ident(name), ty: None, value, span: f.span });
-                        }
-                        // Reported by the parser.
-                        _ => kept.push(f),
-                    },
-                    None => {
-                        if take_aliases(&mut f.binding, &here, in_tuple, out, diags) {
-                            kept.push(f);
-                        }
-                    }
-                }
-            }
-            let any = !kept.is_empty();
-            *fields = kept;
-            any
-        }
-    }
-}
-
-/// [let-alias] Replaces every use of one alias with its place.
-struct SubstAlias<'a> {
-    name: &'a str,
-    place: &'a Expr,
-    /// The place as written at the alias's `let`: an identifier inside it is
-    /// the copy's own root, never a use.
-    written: Span,
-    /// The place's dotted spelling, for a qualifier's value argument.
+/// [expr-scope] Rewrites one scope's leading dots in its body (whose inner
+/// scopes are lowered already).
+struct ScopeSubst<'a> {
+    subject: &'a Expr,
+    /// The subject spelled with dots.
     path: String,
-    uses: Vec<Span>,
+    /// Whether the subject is a namespace.
+    namespace: bool,
+    /// The `.name`s written in: the subject's uses.
+    uses: u32,
 }
 
-impl SubstAlias<'_> {
-    fn is_use(&self, id: &Ident) -> bool {
-        id.name == self.name && !(self.written.start <= id.span.start && id.span.end <= self.written.end && self.written.expn == id.span.expn)
+impl<'a> ScopeSubst<'a> {
+    fn new(subject: &'a Expr) -> Self {
+        ScopeSubst { subject, path: scope_subject_path(subject), namespace: is_namespace_path(subject), uses: 0 }
     }
 
-    fn copy_at(&mut self, at: Span, grouped: bool) -> Expr {
-        let mut copy = self.place.clone();
-        // The outermost node, and its field's name, are written at the use:
-        // a diagnostic about the read, or about the field it names, lands
-        // there.
-        if let Expr::Field { span, field, grouped: g, .. } = &mut copy {
-            *span = at;
-            field.span = Span { parens: 0, ..at };
-            *g = grouped;
+    /// The subject, its outermost node at `dot`, the span of the `.` it
+    /// stands for, so each copy is a node of its own; the nodes inside it
+    /// keep the spans the scope's head was written with, as `p.(a, b)`'s
+    /// copies of `p` do.
+    fn subject_at(&self, dot: Span) -> Expr {
+        let mut copy = self.subject.clone();
+        match &mut copy {
+            Expr::Ident(id) => id.span = dot,
+            Expr::Field { span, .. } => *span = dot,
+            _ => {}
         }
-        self.uses.push(at);
         copy
     }
 }
 
-impl crate::visit_mut::MutVisitor for SubstAlias<'_> {
+impl crate::visit_mut::MutVisitor for ScopeSubst<'_> {
     fn visit_expr(&mut self, expr: &mut Expr) {
-        match expr {
-            Expr::Ident(id) if self.is_use(id) => {
-                let at = id.span;
-                *expr = self.copy_at(at, false);
-            }
-            // A call of the alias calls the field's value, as `(p.f)(a)`
-            // does [fn-member-call], never the uniform `f(p, a)`.
-            Expr::Call { callee, .. } => {
-                if let Expr::Ident(id) = &**callee {
-                    if self.is_use(id) {
-                        let at = id.span;
-                        **callee = self.copy_at(at, true);
-                    }
-                }
-            }
-            _ => {}
+        let Expr::Sugar(s) = expr else { return };
+        let Sugar::ScopeDot { name, span } = &**s else { return };
+        // The subject's own `.cursor` (an enclosing scope's), in a copy of
+        // it: the enclosing scope's to rewrite.
+        let head = self.subject.span();
+        if span.expn == head.expn && head.start <= span.start && span.end <= head.end {
+            return;
         }
+        let (name, span) = (name.clone(), *span);
+        let dot = Span { end: name.span.start, ..span };
+        self.uses += 1;
+        *expr = Expr::Field { base: Box::new(self.subject_at(dot)), field: name, span, grouped: false };
     }
 
-    // [qual-depend] A place in a qualifier's value arguments (`Idx(str)`)
-    // names the alias's place too.
     fn visit_type_ref(&mut self, ty: &mut TypeRef) {
+        // A place in a qualifier's value arguments (`Idx(.str)`).
         for arg in &mut ty.value_args {
-            if let Type::Named { qualifiers, base } = arg {
-                if !qualifiers.is_empty() || base.binder || !base.args.is_empty() || !base.value_args.is_empty() {
-                    continue;
+            if let Type::Named { base, .. } = arg {
+                if base.name.name.starts_with('.') && base.name.name[1..].starts_with(|c: char| c.is_lowercase()) {
+                    base.name.name = format!("{}{}", self.path, base.name.name);
+                    self.uses += 1;
                 }
-                let name = &base.name.name;
-                let rest = match name.strip_prefix(self.name) {
-                    Some("") => "",
-                    Some(r) if r.starts_with('.') => r,
-                    _ => continue,
-                };
-                base.name.name = format!("{}{rest}", self.path);
-                self.uses.push(base.name.span);
             }
+        }
+        // A leading-dot type name, which the checker resolves.
+        let name = &ty.name.name;
+        if name.starts_with('.') && !name.contains(SCOPED_DOT_MARK) && name[1..].starts_with(|c: char| c.is_uppercase()) {
+            let ns = if self.namespace { self.path.as_str() } else { "" };
+            ty.name.name = format!("{name}{SCOPED_DOT_MARK}{ns}");
+            self.uses += u32::from(self.namespace);
         }
     }
 }

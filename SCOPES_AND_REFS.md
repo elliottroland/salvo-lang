@@ -14,8 +14,8 @@ in the plan's order unless a piece shows a better order.
 
 | # | piece | status | commit |
 |---|---|---|---|
-| P0 | Rust renames, "locator", place definition in spec | done | (this commit) |
-| P1 | `scope` blocks; retire W7 aliases | not started | |
+| P0 | Rust renames, "locator", place definition in spec | done | `bc922bc9` |
+| P1 | `scope` blocks; retire W7 aliases | done | (this commit) |
 | P2a | `Array<T>` spelling; `NotSame`→`Disjoint` | not started | |
 | P3 | `ref`→`proj`, `proj Mut` writable, `get` the locator, root rule, one face, checked local roots | not started | |
 | P2b | range step, std `array.sv`, slices, `substr` as a slice, `Disjoint` on slices | not started | |
@@ -24,7 +24,7 @@ in the plan's order unless a piece shows a better order.
 | P5 | writable views (`()` roots, `proj Mut` fields, `Disjoint` per type, literal claim check) | not started | |
 | P6 | docs/spec consolidation; retire this file | not started | |
 
-**Current step:** P1 next. P0's commit took the three new files (this
+**Current step:** P2a next. P0's commit took the three new files (this
 one, `docs/language/Projections.md`, `docs/compiler/Projection-Rendering.md`)
 and the AGENTS.md docs-map line.
 
@@ -33,6 +33,12 @@ and the AGENTS.md docs-map line.
   `resolve_split`, `__Path_`→`__Proj_` on Rust; "mint"→"locator" in
   BACKEND_SPEC.rust.md, LANGUAGE_SPEC.md and Mutable-Handles.md; `[place]`
   added to LANGUAGE_SPEC.md and cited by `[flow-place]`/`[ref-handle]`.
+- 2026-11-15 P1 done: `scope x { … }` / `scope X { … }` / `scope x ...`
+  ([expr-scope], `desugar::lower_scopes`), namespace-first `.Thing`, the
+  `.pos` hover; W7's aliases and `[let-alias]` removed, the annotation check
+  kept as `ref-handle:annotation-not-ref`; ROADMAP §0bw deleted, §0bx holds
+  the agent's calls (statement-leading `.` by column, the unused-scope
+  warning) and the unbuilt completion after `.`.
 
 **Resume steps:** `git log --oneline -12`, `git status --short`
 (`demo/demo.sv`, `.vscode/`, `SLICES.md`, `DATA_STACKS.md`, `tmp-clean.log`
@@ -91,7 +97,7 @@ before handing over; the standing rules of the 2026-11-14 batch apply.
 | # | piece | depends on | meaning sweep | status |
 |---|---|---|---|---|
 | P0 | Rust renames (`Walk`→`Proj`, `walk*`→`resolve*`/`resolve_split`, `__Path_`→`__Proj_`); spec prose "mint"→"locator"; place definition into LANGUAGE_SPEC | — | none | done |
-| P1 | `scope x { .f }` / `scope X { .Thing }` / terminal `scope x ...`; retire W7 aliases (`[let-alias]`, `desugar::lower_aliases`, `Expr::PlaceAlias`, pattern `ref`/`proj` fields), keep the annotation check; LSP hover/completion after `.`; voids ROADMAP §0bw | Q4, Q5 | the W7 run/check data; demo pattern | not started |
+| P1 | `scope x { .f }` / `scope X { .Thing }` / terminal `scope x ...`; retire W7 aliases (`[let-alias]`, `desugar::lower_aliases`, `Expr::PlaceAlias`, pattern `ref`/`proj` fields), keep the annotation check; LSP hover/completion after `.`; voids ROADMAP §0bw | Q4, Q5 | the W7 run/check data; demo pattern | done (completion after `.`: ROADMAP §0bx) |
 | P2a | `Array<T>` spelling, retire postfix `T[]`; `NotSame`→`Disjoint` in std and spec | — | every `T[]` (variadics, `array_of`, `array_by`), every `NotSame` | not started |
 | P3 | **The word and the locator.** `ref(c) Mut T`→`proj(c) Mut T`, `ref` retired; `proj Mut X` means writable; `get` is the locator, `at` retired; root rule (read-only optional, writable inferred with one candidate, required with more, `proj(a, b) Mut` refused); refined one-face rendering; checked roots on locals (D) + hover | P2a, Q1, Q2 | every `ref`, `at`, `proj Mut`; std, examples, modules/aws, tests, docs | not started |
 | P2b | Range step `arr[a..b]` as a place; std `array.sv` (`slice`, `split_at`/`Split`, `sort`, `reverse`, `fill`, `binary_search` over `Array<T>`), `List` slicing through its host array, `substr -> proj(s) Str?`; `Disjoint` on array slices as an intrinsic | P3, Q6 | `sub_list`, `substr` callers | not started |
@@ -211,15 +217,15 @@ p.pos` silently dropped the `ref`; it is refused now and stays refused).
 
 | point | recommendation | status |
 |---|---|---|
-| What may be scoped | a place (a local or parameter, or a field path off one) or a namespace. Not an expression: `scope parse(s) { … }` would need a hidden binding, and `let` does that | open |
-| Nesting | `.x` refers to the innermost scope only; no search through enclosing scopes. One rule, and an inner scope hides the outer rather than merging | open |
-| The existing leading-dot shorthand | today `.Thing` resolves against the *expected type* by path suffix ([mod-namespace]: `is .S`, `return .S { … }`). Inside `scope Json`, `.UnexpectedValue` resolves against the namespace. Either a precedence (scope first, expected type second) or let `scope` replace the expected-type form. Agent: replace over time; the expected-type rule is the more magical of the two. A meaning change for `when` arms either way | **DECISION** |
-| Calls | `.f(a)` in a struct scope is `parsing.f(a)`, i.e. `f(parsing, a)` [fn-member-call]; in a namespace scope it is `Json.f(a)`. Falls out of the rewrite | open |
-| Terminal form | `scope x ...` for the rest of the enclosing block, like `namespace X ...` and the other [expr-terminal-scope] forms | open |
-| Patterns | untouched: a struct pattern cannot contain `.pos`; W7's pattern form goes with the aliases | open |
-| A scoped handle | a bound handle is a place, so `let h = at(xs, 0)!; scope h { .hp -= 10 }` works; `scope at(xs, 0)! { … }` does not (not a place) | open |
-| LSP | hover on `.pos` shows `parsing.pos: Int`; completion after a lone `.` inside a scope offers the scoped struct's fields or the namespace's members | open |
-| Keyword | `scope` as a contextual keyword at statement position, like `namespace` at item position: `scope` stays an ordinary identifier elsewhere | open |
+| What may be scoped | a place (a local or parameter, or a field path off one) or a namespace. Not an expression: `scope parse(s) { … }` would need a hidden binding, and `let` does that | built |
+| Nesting | `.x` refers to the innermost scope only; no search through enclosing scopes. One rule, and an inner scope hides the outer rather than merging | built |
+| The existing leading-dot shorthand | today `.Thing` resolves against the *expected type* by path suffix ([mod-namespace]: `is .S`, `return .S { … }`). Inside `scope Json`, `.UnexpectedValue` resolves against the namespace. Either a precedence (scope first, expected type second) or let `scope` replace the expected-type form. Agent: replace over time; the expected-type rule is the more magical of the two. A meaning change for `when` arms either way | built: precedence (Q4 (a)); a place scope keeps the expected-type rule (agent's call) |
+| Calls | `.f(a)` in a struct scope is `parsing.f(a)`, i.e. `f(parsing, a)` [fn-member-call]; in a namespace scope it is `Json.f(a)`. Falls out of the rewrite | built |
+| Terminal form | `scope x ...` for the rest of the enclosing block, like `namespace X ...` and the other [expr-terminal-scope] forms | built |
+| Patterns | untouched: a struct pattern cannot contain `.pos`; W7's pattern form goes with the aliases | built (untouched) |
+| A scoped handle | a bound handle is a place, so `let h = at(xs, 0)!; scope h { .hp -= 10 }` works; `scope at(xs, 0)! { … }` does not (not a place) | built |
+| LSP | hover on `.pos` shows `parsing.pos: Int`; completion after a lone `.` inside a scope offers the scoped struct's fields or the namespace's members | hover built; completion after `.` is ROADMAP §0bx |
+| Keyword | `scope` as a contextual keyword at statement position, like `namespace` at item position: `scope` stays an ordinary identifier elsewhere | built |
 
 Things to sweep when building: the demo (`parsing.(str, pos) = (str, pos)`
 check-ins become unnecessary under `scope parsing`), the W7 run/check data

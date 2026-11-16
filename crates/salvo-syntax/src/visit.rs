@@ -958,10 +958,6 @@ pub fn walk_expr<V: Visitor>(v: &mut V, e: &Expr) {
             }
             walk_block(v, body);
         }
-        Expr::PlaceAlias { place, span, .. } => {
-            v.visit_span(span);
-            walk_expr(v, place);
-        }
         Expr::FieldDefault { owner, field, ty, span } => {
             v.visit_span(span);
             walk_type(v, owner);
@@ -1023,6 +1019,15 @@ pub fn walk_sugar<V: Visitor>(v: &mut V, sugar: &Sugar) {
             for f in fields {
                 v.visit_ident(f);
             }
+        }
+        Sugar::Scope { subject, body, span } => {
+            v.visit_span(span);
+            walk_expr(v, subject);
+            walk_block(v, body);
+        }
+        Sugar::ScopeDot { name, span } => {
+            v.visit_span(span);
+            v.visit_ident(name);
         }
     }
 }

@@ -301,7 +301,6 @@ Module {
                                                     span: 285..288,
                                                 },
                                             ),
-                                            alias: None,
                                             span: 285..288,
                                         },
                                         StructPatternField {
@@ -315,7 +314,6 @@ Module {
                                                     span: 290..293,
                                                 },
                                             ),
-                                            alias: None,
                                             span: 290..293,
                                         },
                                     ],

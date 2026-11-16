@@ -2751,6 +2751,9 @@ impl<'n> Printer<'n> {
             match type_splice_text(&r.name.name) {
                 // [comptime-inline] `[field.type]`, a ref named `field.type`.
                 Some(splice) => self.ident_as(&r.name, &splice),
+                // [expr-scope] A leading-dot name a `scope` marked prints as
+                // it was written.
+                None if r.name.name.contains(SCOPED_DOT_MARK) => self.ident_as(&r.name, scoped_dot_parts(&r.name.name).0),
                 None => self.ident(&r.name),
             }
             if let Some(alias) = &r.alias {
@@ -2985,11 +2988,6 @@ impl<'n> Printer<'n> {
                 let s = self.at();
                 self.bracketed(fields, |f| f.span, "{", "}", true, Some(span.start), Some(span.end.saturating_sub(1)), *span, |p, f| {
                     let s = p.at();
-                    // [let-alias]
-                    if let Some(mark) = &f.alias {
-                        p.push(mark.kind.keyword());
-                        p.push(" ");
-                    }
                     p.ident(&f.field);
                     if !f.is_shorthand() {
                         p.push(": ");
@@ -3095,6 +3093,8 @@ impl<'n> Printer<'n> {
                 // As a spawn or a mint: its clauses read greedily.
                 Sugar::UseOn { .. } | Sugar::TrailingReply { .. } => 1,
                 Sugar::Fields { .. } => POSTFIX,
+                Sugar::ScopeDot { .. } => PRIMARY,
+                Sugar::Scope { .. } => POWER,
             },
             Expr::Elvis { .. } => ELVIS,
             Expr::When { origin: Some(WhenOrigin::Pick), .. } if self.reading == Reading::Source => ELVIS,
@@ -3106,7 +3106,6 @@ impl<'n> Printer<'n> {
             Expr::Return { value: Some(_), .. } | Expr::Break { value: Some(_), .. } => 1,
             // Spawn, use and replyto read their trailing clauses greedily.
             Expr::Spawn { .. } | Expr::Use { .. } | Expr::ReplyTo { .. } => 1,
-            Expr::PlaceAlias { .. } => 1,
             Expr::Field { .. }
             | Expr::TupleIndex { .. }
             | Expr::Scoped { .. }
@@ -3631,12 +3630,6 @@ impl<'n> Printer<'n> {
                 self.push("...");
                 self.expr(operand, PREFIX);
             }
-            // [let-alias]
-            Expr::PlaceAlias { kind, place, .. } => {
-                self.push(kind.keyword());
-                self.push(" ");
-                self.expr(place, PREFIX);
-            }
             Expr::SelfScoped { name, .. } => {
                 self.ident(name);
                 self.push("@self");
@@ -3751,6 +3744,18 @@ impl<'n> Printer<'n> {
                 self.push(".(");
                 self.list(fields, ", ", |p, f| p.ident(f));
                 self.push(")");
+            }
+            // [expr-scope] As written; a terminal body prints `...` here and
+            // its statements after the statement.
+            Sugar::Scope { subject, body, .. } => {
+                self.push("scope ");
+                self.condition(subject);
+                self.push(" ");
+                self.block(body);
+            }
+            Sugar::ScopeDot { name, .. } => {
+                self.push(".");
+                self.ident(name);
             }
             Sugar::TrailingReply { base, reply, .. } => {
                 // A mint in the base would take the `replyto` as its own.

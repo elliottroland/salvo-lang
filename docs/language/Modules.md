@@ -447,6 +447,11 @@ namespace:
 fn s(v: Str) -> AttributeValue => !v { return .S { value: v } }
 ```
 
+Inside a `scope` over the namespace, `scope AttributeValue { … }`, `.S`
+names the namespace's own member first, and falls back to the expected type
+when the namespace has none of that name
+([Control flow](Control-Flow.md#the-scope-block)).
+
 **Inside the alias itself**, there is no outer expected type to resolve
 against (the declaration is naming itself), so the shorthand instead resolves
 against the alias's *own* enclosing namespace:

@@ -845,7 +845,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                     }
                 }
             }
-            Expr::Unary { operand, .. } | Expr::IncDec { operand, .. } | Expr::Spread { operand, .. } | Expr::PlaceAlias { place: operand, .. } => self.expr(operand),
+            Expr::Unary { operand, .. } | Expr::IncDec { operand, .. } | Expr::Spread { operand, .. } => self.expr(operand),
             Expr::Binary { lhs, rhs, .. }
             | Expr::Elvis { subject: lhs, rhs, .. }
             | Expr::Pipe { lhs, rhs, .. }

@@ -197,10 +197,9 @@ is a **locator**: it answers a handle.
 
 * A position comes from a place (a field path, a search loop's element, a
   handle you were given) or from another locator: std's `at` for a list, a deque
-  and a map are the primitives. To name a field's place in a body, alias it:
-  `let hp = ref e.hp` (see
-  [Data and types](Data-and-Types.md#aliasing-a-field-ref-and-proj)), and
-  `hp += 1` writes the field.
+  and a map are the primitives. To write a handle's fields many times
+  without spelling it, scope it: `scope e { .hp += 1 }` writes `e.hp` (see
+  [Control flow](Control-Flow.md#the-scope-block)).
 * A `ref` is never made from a reader's result. `get` answers a borrow that
   has forgotten where the element is, so `return get(list, index)` under a
   `-> ref(list) Mut T?` signature is an error; declare the reader

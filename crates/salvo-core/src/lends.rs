@@ -445,8 +445,7 @@ impl<'p> Walk<'_, '_, 'p> {
                 }
                 Some(out)
             }
-            // [let-alias] An alias is no value: it lends nothing.
-            Expr::PlaceAlias { .. } | Expr::Scoped { .. } | Expr::EffectScoped { .. } | Expr::FieldDefault { .. } | Expr::Error { .. } => None,
+            Expr::Scoped { .. } | Expr::EffectScoped { .. } | Expr::FieldDefault { .. } | Expr::Error { .. } => None,
             // [syntax-lowered] Lowered before resolution.
             Expr::Sugar(_) => None,
         }

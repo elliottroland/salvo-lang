@@ -949,15 +949,6 @@ pub fn walk_expr<V: MutVisitor>(v: &mut V, e: &mut Expr) {
             }
             walk_block(v, body);
         }
-        Expr::PlaceAlias { place, uses, span, .. } => {
-            v.visit_span(span);
-            walk_expr(v, place);
-            // [let-alias] The uses' spans move with the nodes they are the
-            // spans of (a comptime stamp's copy).
-            for u in uses {
-                v.visit_span(u);
-            }
-        }
         Expr::FieldDefault { owner, field, ty, span } => {
             v.visit_span(span);
             walk_type(v, owner);
@@ -1019,6 +1010,15 @@ pub fn walk_sugar<V: MutVisitor>(v: &mut V, sugar: &mut Sugar) {
             for f in fields {
                 v.visit_ident(f);
             }
+        }
+        Sugar::Scope { subject, body, span } => {
+            v.visit_span(span);
+            walk_expr(v, subject);
+            walk_block(v, body);
+        }
+        Sugar::ScopeDot { name, span } => {
+            v.visit_span(span);
+            v.visit_ident(name);
         }
     }
 }

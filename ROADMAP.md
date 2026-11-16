@@ -648,59 +648,50 @@ The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
 
-### 0bw — What `ref`/`proj` place aliases left (2026-11-14)
+### 0bx — What `scope` blocks left (2026-11-15)
 
-Found building [let-alias] (COMPLETED.md's entry of 2026-11-14). The user
-asked to confirm the readings below; each is built as recommended.
+Built 2026-11-15 ([expr-scope]; COMPLETED.md's entry of that day). It voids
+the old §0bw (the place aliases it retired).
 
 - **Agent's calls, to confirm**:
-  1. `ref` needs a `Mut` base (`let-alias:ref-immutable`); `proj` takes any.
-  2. While an alias is in scope its base is not reassigned: assigning the
-     root or a field the place goes through is `let-alias:base-reassigned`
-     (a write to the place, or below it, is fine). A **move** of the base is
-     refused where the alias is next used (a read of a moved place,
-     `flow-use-after-move:consumed`), not at the move: a move after the
-     alias's last use is accepted, as for any local's last read. The
-     alternative, refusing every move while the alias is in scope, is a
-     small change in `refuse_alias_writes` plus the move events.
-  3. An `is` test on an alias narrows the place.
-  4. Only places: a field path, at least one field long, off a local or a
-     parameter. A bare local (`ref p`), a tuple element, an index (`ref
-     xs[i].pos`) and a call are refused, so nothing in a place is evaluated
-     twice and no index needs binding once. Recommended to keep: an index
-     would be a handle (a mint), which `at` already is.
-  5. `ref`/`proj` in a `for` head: the element is the place (`for { ref hp }
-     in squad`), lowered as an element binding the body destructures; a
-     non-`Mut` element refuses `ref` as any base does.
-  6. Spelling of a renamed alias field: `{ ref pos: at }` (the word marks the
-     field; what follows `:` must be a name). `{ pos: ref at }` was the
-     alternative, compositional with W6's "any pattern after `:`".
-  7. An alias's annotation must say its own word: `let x: proj Int = ref
-     p.pos` is refused (`annotation-kind`) rather than read as a read-only
-     alias. A `proj` annotation over a plain read (`let s: proj Str =
-     p.name`) stays what it was, a projection binding (a borrow poisoned by
-     a write), not an alias; only `ref` over a non-`ref` value is refused.
-  8. A destructuring `let` with alias fields takes no annotation
-     (`pattern-annotated`), and an alias field inside a tuple pattern is
-     refused (`pattern-in-tuple`).
-  9. A call of an alias always calls the field's value: `let size = proj
-     p.size; size(xs)` is `fn-member-call:not-callable` where a plain local
-     `size: Int` would fall through to the fn `size`, and a dot call reaching
-     a fn-typed alias by name (`1.cmp(2)`) is `let-alias:called-by-name`.
-     The alternative (an alias that is no fn falls through as a local does)
-     needs the call resolved as a named call after the substitution wrote a
-     field call.
-- **An alias in a type's `ref(c)` source list is not substituted**: `ref(c)`
-  takes plain names (`TypeRef.from`), so `let h: ref(inner) Mut T = …` with
-  `inner` an alias names the alias, which no parameter is. A qualifier's
-  value argument (`Idx(str)`) is substituted.
-- **LSP**: an alias hovers at its declaration and its uses, but has no
-  references or rename (no local has, [lsp-rename]); a use is the place's
-  node, so go-to-definition goes nowhere.
-- **A `for` head's generated element name shows in other diagnostics**:
-  `for { ref x } in List(1, 2)` reports "`Int` has no field `x`" (fine), but
-  a refusal that names the base spells `__elem0_` (only `ref-immutable`
-  prints the field path instead).
+  1. Inside a scope a newline-leading `.` at the statement's own column (or
+     left of it) begins a statement; one indented further continues the
+     line before it [expr-wrap]. The parser compares columns
+     (`Parser::column_of`), so this is the one place a layout decision
+     rests on indentation. The alternatives: every newline-leading `.` in a
+     scope begins a statement (a wrapped chain then needs brackets), or
+     none does (`.pos += 4` could not start a line).
+  2. Inside a scope over a *place*, `.Thing` keeps the expected-type rule
+     and hides an enclosing namespace scope's members.
+  3. `.name` in a namespace scope that is not called (`.x` with `x` a fn)
+     is written `Json.x` and means whatever that path means; nothing refuses
+     it.
+  4. A scope whose body uses none of its subject's members is a warning
+     (`expr-scope:unused`), not an error, as an unused local is; it is what
+     makes a misspelt, unused subject visible at all.
+  5. A scope's subject may be a `.name` of the enclosing scope (`scope
+     .cursor { … }`): a field path off the outer subject, so a place.
+     SCOPES_AND_REFS.md's design table did not say either way.
+- **LSP completion after a lone `.` inside a scope** is not built. Today
+  the leading-dot completion offers namespaced type names there (the
+  `.Thing` shorthand's). What it needs: find the innermost enclosing `scope`
+  in the text before the cursor (brace-matched, skipping strings and
+  comments), patch the probe with the subject in the dot's place, and offer
+  the subject's fields (the receiver branch) or, over a namespace, its
+  members (`namespace_member_items`).
+- **A leading-dot type-named call `.S(…)` resolves nowhere** (found
+  2026-11-15, not new): `return .Circle(2)` with a `fn Circle` in `namespace
+  Shape` and an expected `Shape.Circle` is `name-resolve:unknown-type`
+  ("unknown qualifier `.Circle`"), in a scope or not. The parser writes the
+  callee as an `Ident` named by `type_fn_key`, which neither the
+  expected-type rule nor a scope's namespace mark reaches.
+- **The `.pos` hover** reads fn bodies only (`scoped_dot_hover` walks
+  `Item::Fn`): a scope in a handler member or an effect's default body
+  hovers as the field.
+- **A scope's subject is copied per use with the head's inner spans**: for
+  `scope p.inner { … }` every `.n` holds a `p.inner` whose inner nodes share
+  the head's spans, so a rename of field `inner` may see the head once per
+  use. Not seen to matter yet.
 
 ### 0bv — What maps iterating their entries left (2026-11-14)
 

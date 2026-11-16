@@ -40,6 +40,9 @@ A few things work differently from the languages you may know:
 * **One statement per line.** There is no `;`: a statement ends at the end
   of its line, and the next one starts on a new line
   ([Statements and lines](#statements-and-lines)).
+* **`scope x { … }` names a subject once.** Inside it `.pos` is `x.pos`, so a
+  function that works on one struct's fields need not spell it at every use
+  ([The `scope` block](#the-scope-block)).
 * **A bare `{ … }` is a block.** It runs its statements in a scope of its
   own and has the value of its last line, so a value that takes several
   steps is computed without its working names staying in scope
@@ -547,6 +550,93 @@ rest of the block the loop body (and take no `else`). So do `try ...` and
 condition on the `do` line, after the `...`, as a terminal `if` writes its
 `else`: `do ... while i < n`, then the body on the lines below. A `when` does
 not take `...`: it has several arms, and the rest of the block is one body.
+
+## The `scope` block
+
+A function that works on one value's fields writes that value at every use:
+`parsing.pos`, `parsing.str`, `parsing.pos` again. A `scope` names the
+subject once. Inside its body a leading-dot `.name` is the subject's member:
+
+```salvo
+struct Cursor canbe Mut {
+    str: proj Str
+    pos: Int
+}
+
+fn skip_spaces(cursor: Mut Cursor) -> None {
+    scope cursor {
+        while .pos is Idx(.str) && .str.char_at(.pos) == ' ' {
+            .pos++                          // steps `cursor.pos`
+        }
+    }
+}
+```
+
+`.pos` is `cursor.pos`, written in by the compiler before anything checks
+it, so a scope binds nothing: `.pos++` writes the field, an `is` test on
+`.pos` narrows the field, and the subject stays usable in full around and
+inside the scope. This is the job JavaScript's and Pascal's `with` does,
+with the dot kept: a bare `pos` is always a local, and `.pos` always the
+subject's. Kotlin's `with(cursor) { … }` and `apply` take a lambda and leave
+the receiver implicit; Rust has no form for it.
+
+A scope's subject is a **place**: a local or a parameter, or a field path off
+one (`scope parsing.cursor`). `scope parse(s) { … }` is an error, since a
+call's result has no place; bind it first with `let`.
+
+Over a **namespace** a scope reaches the namespace's members, so a function
+that builds or tests many of a union's arms need not repeat its name:
+
+```salvo
+namespace Shape {
+    struct Circle {
+        r: Int
+    }
+    struct Square {
+        side: Int
+    }
+}
+
+type Shape = Shape.Circle | Shape.Square
+
+fn area(s: Shape) -> Int {
+    scope Shape {
+        when s {
+            is .Circle { return 3 * s.r * s.r }
+            is .Square { return s.side * s.side }
+        }
+    }
+}
+```
+
+Inside `scope Shape`, `.Circle` is `Shape.Circle` when the namespace has a
+member of that name, and otherwise means what the leading-dot shorthand
+means everywhere: a name the expected type resolves
+([Modules](Modules.md#the-leading-dot-shorthand)). `.make(a)` calls the
+namespace's `Shape.make(a)`.
+
+The details:
+
+* **`.f(a)` is a member call**: in `scope cursor`, `.advance(1)` is
+  `cursor.advance(1)`, which is `advance(cursor, 1)`.
+* **The innermost scope decides.** In nested scopes `.name` is the innermost
+  subject's, and an inner scope hides the outer one. An inner subject may be
+  a member of the outer: `scope parsing { scope .cursor { .pos++ } }` steps
+  `parsing.cursor.pos`.
+* **`.name` works where a place or a value does**: a read, a write
+  (`.pos = 0`, `.pos += 2`), a step (`++.pos`), a call, the head of a longer
+  path (`.inner.n`), and a qualifier's argument (`Idx(.str)`). A pattern
+  never holds one, and `.name` outside every scope is an error.
+* **A statement may start with `.`** inside a scope. A line that begins with
+  `.` at the statement's own indentation is a new statement; one indented
+  further continues the line before it, as a wrapped method chain does.
+* **The terminal form** `scope x ...` makes the rest of the enclosing block
+  the scope, as the other [terminal `...` scopes](#terminal--scopes) do.
+* **`scope` is a word only there**: at the start of a statement, followed by
+  its subject. A variable or a field named `scope` is still fine.
+* **A scope must be used.** One whose body reads no `.name` of its subject
+  is a warning, and over a namespace, a name under which nothing is
+  declared is an error rather than a silent fall back to the expected type.
 
 ## Terminal lambda arguments
 

@@ -202,6 +202,11 @@
           "match": "\\bnamespace(?=\\s+[A-Z])"
         },
         {
+          "comment": "the scope block — a keyword by position, not a reserved word",
+          "name": "keyword.control.salvo",
+          "match": "\\bscope(?=\\s+\\.?[A-Za-z_])"
+        },
+        {
           "comment": "the effect-alias grouping — a keyword by position, not a reserved word",
           "name": "keyword.declaration.salvo",
           "match": "\\beffects(?=\\s+[A-Z])"

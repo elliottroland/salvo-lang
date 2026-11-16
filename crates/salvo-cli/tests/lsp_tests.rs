@@ -1125,7 +1125,7 @@ fn hover_reaches_fields_and_members() {
     std::fs::create_dir_all(&root).unwrap();
     // Line numbers matter below; keep this source in sync with them.
     let source = "\
-struct Person canbe Mut {
+struct Person {
     // Their given name.
     //
     // Never absent: a [Person] without one cannot be built.
@@ -1156,14 +1156,9 @@ fn f(p: Person) [Log] {
     write(p.name)
 }
 
-fn g(p: Mut Person) -> None => p: Mut {
-    let { ref age } = p
-    age++
-}
-
-fn h(people: List<Mut Person>) -> None {
-    for { ref age } in people {
-        age++
+fn g(p: Person) -> Int {
+    scope p {
+        return .age
     }
 }
 ";
@@ -1248,16 +1243,9 @@ fn h(people: List<Mut Person>) -> None {
     assert_eq!(location["range"]["start"]["line"], json!(4));
     assert_eq!(location["range"]["start"]["character"], json!(4));
 
-    // [let-alias] A `ref` alias, at its declaration and at a use (which the
-    // expansion wrote as the place).
-    let alias = hover(&mut lsp, 38, &uri, 32, 14);
-    assert!(
-        alias.starts_with("```salvo\nage: ref Int\n```") && alias.contains("An alias of `p.age`"),
-        "unexpected alias hover: {alias}"
-    );
-    assert_eq!(hover(&mut lsp, 39, &uri, 33, 4), alias, "alias use hover differs");
-    let each = hover(&mut lsp, 40, &uri, 37, 14);
-    assert!(each.contains("An alias of each element's `age`"), "unexpected `for` head alias hover: {each}");
+    // [expr-scope] `.age` inside `scope p`: the place it reads, and its type.
+    let scoped = hover(&mut lsp, 38, &uri, 33, 16);
+    assert!(scoped.starts_with("```salvo\np.age: Int\n```"), "unexpected scope hover: {scoped}");
 
     send(
         &mut lsp.stdin,

@@ -756,60 +756,11 @@ type arguments: walking a `Map<Str, Int>`'s entries,
 `for {key, value: age} in ages` binds the key, a `proj Str` (a view of the
 map's key), and an `Int` age.
 
-### Aliasing a field: `ref` and `proj`
-
 A destructured field is a value read out of the struct: writing to the local
-afterwards changes the local, not the struct. To work on the field itself,
-alias it. `ref` before a field (or before a field path in a `let`) makes the
-name **the place**: every read and every write of it is one of the field.
-
-```salvo
-struct Cursor canbe Mut {
-    str: proj Str
-    pos: Int
-}
-
-fn skip_spaces(cursor: Mut Cursor) -> None {
-    let {str, ref pos} = cursor           // `pos` is `cursor.pos`
-    while pos is Idx(str) && str.char_at(pos) == ' ' {
-        pos++                              // writes `cursor.pos`
-    }
-}
-```
-
-There is no copy to write back at the end: `pos++` moves the cursor. The
-same alias is written `let pos = ref cursor.pos`, and a pattern field takes
-a name of its own after its `:` (`{ref pos: at}`). `proj` makes a read-only
-alias: `let name = proj person.name`, or `{proj name}`, reads the field's
-current value at each use and cannot be written through, nor passed where a
-`Mut` is asked for. In a `for` head the element is the place, so `for {ref
-hp} in squad { hp += 1 }` changes each element of a `List<Mut Entity>`.
-
-Rust would write `let pos = &mut cursor.pos` and Kotlin has no way to name
-a field's storage at all; in Salvo the alias is only a name for the place, so
-nothing is borrowed, and the rest of the struct stays usable around it.
-
-The rules:
-
-* **Only a place can be aliased**: a field path off a local or a parameter
-  (`p.pos`, `p.inner.n`). A call's result, an index or a temporary has no
-  place, and is refused. So is a field read off a union, which is a value of
-  each arm rather than one place.
-* **`ref` needs a mutable base**: `ref p.pos` with `p` not `Mut` is refused.
-  Use `proj`.
-* **An `is` test on an alias narrows the field**, and a write to it ends the
-  narrowing, as for the field itself.
-* **The base stays put while the alias is in scope**: reassigning the base
-  (`p = …`), or a field the alias goes through (`p.inner = …` under `ref
-  p.inner.n`), is refused. A write to the field itself, or below it, is
-  fine. Moving the base leaves the alias reading a moved place, which is
-  refused where it is next used.
-* **An annotation only checks**: `let pos: ref Int = ref p.pos` is accepted
-  and means the same as without it. `let pos: Int = ref p.pos` is refused,
-  since the value is a `ref` alias, and so is `let pos: ref Int = p.pos`,
-  since the value is a plain `Int` read, not an alias.
-* An alias field binds a name, not a pattern, and has no place inside a tuple
-  pattern; a destructuring `let` with alias fields takes no annotation.
+afterwards changes the local, not the struct. To work on the fields
+themselves without spelling the struct at every use, write a `scope`:
+inside `scope cursor { … }`, `.pos++` steps `cursor.pos`
+([Control flow](Control-Flow.md#the-scope-block)).
 
 A struct can be built from another with the spread operator `...`, which
 re-uses the other's values and overrides the ones written after it:

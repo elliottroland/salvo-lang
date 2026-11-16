@@ -124,6 +124,15 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
         "keyword.declaration.salvo",
         "the namespace grouping",
     ),
+    // [expr-scope] `scope parsing { … }` / `scope Json ...` / `scope .inner`:
+    // a contextual keyword, recognised only before its subject, so `scope`
+    // stays an ordinary identifier (a variable, a field) everywhere else,
+    // mirroring the parser's statement-start lookahead.
+    (
+        "\\\\bscope(?=\\\\s+\\\\.?[A-Za-z_])",
+        "keyword.control.salvo",
+        "the scope block",
+    ),
     // [effect-alias] `effects IO = [ … ]`: a contextual keyword, recognised
     // only before a capitalized name — so `effects` stays an ordinary
     // identifier everywhere else, mirroring the parser's own lookahead.
@@ -674,6 +683,7 @@ mod tests {
             salvo_syntax::parser::COMPTIME_WORD,
             salvo_syntax::parser::BY_WORD,
             salvo_syntax::parser::REFUSE_FORM,
+            salvo_syntax::parser::SCOPE_WORD,
         ] {
             assert!(
                 CONTEXTUAL_PATTERNS.iter().any(|(regex, _, _)| regex.contains(word)),

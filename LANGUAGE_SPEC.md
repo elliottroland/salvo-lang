@@ -711,7 +711,8 @@ Conventions:
   * **[expr-wrap] A postfix `.member`/`.method(…)` on a continuation line
     brackets the whole expression so far on its left** (user decision
     2026-10-12), the same bracket-left rule as [elvis-wrap] and unambiguous
-    for the same reason (nothing starts a statement with `.`). So the pick's
+    for the same reason (nothing starts a statement with `.`, but inside a
+    `scope`, where one at the statement's own column does [expr-scope]). So the pick's
     *result* can be used on the next line: `read()\n    ?: return done()\n
     .emit()` is `(read() ?: return done()).emit()` — the `.emit()` applies to
     the elvis, not to the escape's `done()`, because an escape right side
@@ -1988,79 +1989,6 @@ Conventions:
     its first field (`not-a-struct`, or `type-param` for a `T`). Until then
     both bound `Unknown` silently, and the emitters wrote a field read
     neither target could build.
-* [let-alias] **`ref` and `proj` place aliases** (user decision 2026-11-14):
-  `let pos = ref parsing.pos`, and in a struct pattern `let { str, ref pos }
-  = parsing` (a rename after the field, `{ ref pos: at }`), make `pos` an
-  alias of the place: every read and write of `pos` is one of `parsing.pos`.
-  `proj` is the read-only alias (`let s = proj p.name`, `{ proj name }`).
-  * **Lowered by substitution, before resolution**
-    (`desugar::lower_aliases`, after the sugar): a destructuring `let` with
-    alias fields becomes the `let` of what is left of its pattern (none when
-    nothing is) and one alias `let` per field; then every use of an alias's
-    name after its `let`, to the end of its block, is replaced by a copy of
-    the place whose outermost node and its field's name take the use's span
-    (so a diagnostic about the read lands on the use, and each use is a node
-    of its own; the field name there is no reference to the field, so a
-    field rename leaves it alone). Sound by name because no local is shadowed
-    [var-no-shadow]. An alias of an alias's field is a path off the first's
-    root. A qualifier's value argument naming an alias (`Idx(str)`) names
-    the place too.
-  * **A call of an alias calls the field's value** (agent's call, to
-    confirm), as `(p.f)(a)` does [fn-member-call]: an alias of an `Int`
-    named `size` makes `size(xs)` `fn-member-call:not-callable`, where a
-    plain local of that name would fall through to the fn `size`. A dot call
-    that reaches a fn-typed alias by name (`x.cmp(y)`, [fn-uniform]) is
-    `let-alias:called-by-name`: the IR binds no alias, so that call would
-    have nothing to call.
-  * **What stays**: the alias `let`, its value an `Expr::PlaceAlias` holding
-    the spans of the copies written for its uses. The checker checks it
-    (`check_alias_let`) and declares the name (read by nothing, unused
-    only when it has no uses [var-unused], and taken for [var-no-shadow]); the IR builder lowers it to
-    nothing. So the IR, the flow pass and both backends see only the place:
-    Kotlin needs no reference, and the two agree because both re-read the
-    path.
-  * **Only a place** (agent's call, to confirm): a field path, at least one
-    field long, off a local or a parameter. A call, an index, a tuple
-    element, a bare local (`ref p`) or any other expression is a parse error
-    (`let-alias:not-a-place`); a root that names no local is
-    `root-not-local`; a field read off a union (dispatched over its arms
-    [call-union-arms]) is `union-field`. A destructuring `let` with alias
-    fields needs a place as its value (`pattern-not-a-place`), takes no
-    annotation (`pattern-annotated`), and an alias field inside a tuple
-    pattern has no path (`pattern-in-tuple`). An alias binds a name, not a
-    pattern (`pattern-nested`). Since every part is a name or a field, no
-    part of a place is evaluated twice.
-  * **`ref` needs a `Mut` base** (agent's call, to confirm): the base of the
-    place's last field must be a `Mut` struct value (`ref-immutable`), and
-    no part of the place a `proj` alias (`ref-through-proj`).
-  * **The base stays put while the alias is in scope** (agent's call, to
-    confirm): assigning the place's root, or a field path it goes through,
-    is `base-reassigned` while a local of the alias is in scope; a write to
-    the place itself or below it is not. A move of the base is refused
-    where the alias is next used, as any read of a moved place is
-    (`flow-use-after-move:consumed`); a move after its last use is accepted.
-  * **An `is` test on an alias narrows the place** (agent's call, to
-    confirm), since the test is one of the place [flow-place].
-  * **`proj` only reads**: an assignment or a step through a `proj` alias
-    (or through a field of one) is `proj-write`, and a use reads its place
-    as a borrow to the checker (each non-scalar arm `proj`, the read the
-    place's in the tables), so a `Mut` position refuses it as it refuses a
-    `get` result [ref-handle] and a consuming one as any projection.
-  * **The annotation only checks** (user decision 2026-11-14): `let pos: ref
-    Int = ref p.pos` and `let pos: ref(p) Int = ref p.pos` are accepted (a
-    `ref(c)`/`ref(c.f)` argument must be the place or a place it is in);
-    `let pos: Int = ref p.pos` and `let pos: proj Int = ref p.pos` are
-    `annotation-kind`. A `ref` annotation over a value that is no `ref`
-    (`let pos: ref Int = p.pos`, which used to be accepted with the `ref`
-    dropped, so `pos++` left the field alone) is `annotation-not-alias`. The
-    spelling decides, since `ref Int` is `Int` [copy-scalar-free]. A `proj`
-    annotation over a plain read stays what it was: a projection binding
-    (agent's call, to confirm).
-  * **In a `for` head** (agent's call, to confirm): the element is the place.
-    `for { ref hp } in squad { … }` binds the element to a name of the
-    compiler's (`__elemN_`) and destructures it as the body's first
-    statement, so a `List<Mut Entity>`'s elements are written in place and a
-    non-`Mut` element refuses `ref` as any base does.
   * **The IR reads the checker's types** (2026-11-14): every binding a
     pattern makes, and every nested pattern's temporary, is typed by what
     the checker recorded at its span (the binding's name, or the nested
@@ -3854,6 +3782,71 @@ Conventions:
     `[expr-terminal-scope]`) and rewrites the placeholder to an ordinary
     `LambdaBody::Block` — so the checker, IR and both emitters never see it.
 
+* [expr-scope] **`scope x { … }` names a subject once** (user decisions
+  2026-11-15, SCOPES_AND_REFS.md Q4 and Q5): inside the body a leading-dot
+  `.name` is `x.name`, so `while ++.pos is Idx(.str)` is `while
+  ++parsing.pos is Idx(parsing.str)`, and inside `scope Json { … }`,
+  `return .UnexpectedValue { … }` is `Json.UnexpectedValue`'s literal.
+  * **A rewrite, not a binding**: the per-file expansion
+    (`desugar::lower_scopes`, after the namespaces and before the other
+    sugar [syntax-lowered]) writes the subject in front of every `.name`, so
+    no phase after it meets a scope: `.pos++` is checked, narrowed and
+    emitted as `parsing.pos++`. There is no lifetime to check and nothing
+    the subject cannot do while the scope is open. A braced scope becomes the
+    block it holds (its declarations do not escape [var-block-scope]); a
+    terminal one, the statements it holds.
+  * **What may be scoped**: a place [place] (a local or a parameter, or a
+    field path off one, a `.name` of an enclosing scope included: `scope
+    .cursor { … }`) or a namespace path (`Json`, `Outer.Inner`), told apart
+    by casing [name-casing]. Anything else is `expr-scope:not-a-place`,
+    naming `let` as the remedy, since a hidden binding is what `let` is for.
+  * **The subject must resolve** ("Salvo assumes it can see everything"):
+    it reaches the checker only through the copies the uses hold, so a
+    scope whose body writes no `.name` of its subject is the warning
+    `expr-scope:unused` (in a place scope a `.Thing` is no use of the
+    place), and a `.Thing` in a scope over a name under which nothing
+    visible is declared is `expr-scope:unknown-namespace` rather than a
+    silent fall back to the expected type (`Checker::namespace_exists`). A
+    misspelt place with uses is the unresolved name it holds
+    (`name-ident-resolve:unknown`).
+  * **Which `.name`**: the innermost scope's subject's, and no other's; an
+    inner scope hides the outer rather than merging with it. The expansion
+    lowers the innermost scope first and the outer one then rewrites what is
+    left, which is the inner subject wherever the inner copied it. A `.name`
+    outside every scope is `expr-scope:dot-outside`.
+  * **What `.name` may be**: a field read, a write or a step's place
+    (`.pos = 0`, `.pos += 2`, `++.pos`), a call (`.f(a)` is `x.f(a)`, so
+    `f(x, a)` [fn-member-call]; in a namespace scope `Json.f(a)`), the head
+    of a path (`.inner.n`), and a qualifier's value argument (`Idx(.str)`).
+    Patterns are untouched: a `let` or `for` pattern never holds `.name`.
+  * **The leading-dot type shorthand** (Q4, option (a)): inside a scope over
+    a namespace, `.Thing` (a struct literal, an `is` test, a `when` arm)
+    names the namespace's member first, and when the namespace has none of
+    that name, the expected type's as [mod-namespace] says. The expansion
+    marks the name with the namespace (`ast::SCOPED_DOT_MARK`), which
+    `resolve_dot_ref` reads. Inside a scope over a place, `.Thing` keeps the
+    expected-type rule (agent's call, 2026-11-15: a place has no type
+    members) and hides an enclosing namespace scope. Outside every scope
+    nothing changes.
+  * **A contextual keyword** at a statement's start, recognised when its
+    subject follows on its line (a name, or inside a scope a `.name` set
+    apart from the word), as `namespace` is at item position: `scope` stays
+    an ordinary name everywhere else (`let scope = 3`, a field `scope`).
+  * **The terminal form** `scope x ...` scopes the rest of the enclosing
+    block, as the other [expr-terminal-scope] forms do.
+  * **A statement may start with `.`** inside a scope (agent's call,
+    2026-11-15): a newline-leading `.` at the statement's own column, or
+    left of it, begins a statement (`.pos += 4`); one indented further
+    continues the line before it [expr-wrap]. Outside every scope a
+    newline-leading `.` always continues.
+  * **Spans**: each copy of the subject is a node of its own, its outermost
+    node at the span of the `.` it stands for (the nodes inside keep the
+    head's spans, as `p.(a, b)`'s copies of `p` do); the field takes the
+    written name's span, so a diagnostic about `.missing` lands on it and a
+    field rename rewrites it. The language server hovers `.pos` as
+    `parsing.pos: Int`, telling such a read by its base spanning exactly the
+    `.`. The printer writes the scope back as written [ast-print].
+
 * [is-narrowing] `is` checks flow-narrow their subject *place*
   [flow-place]: matched type in the then-branch, remaining arms in the
   else-branch; `elif` chains accumulate exclusions; `&&`/`||`/`!`
@@ -4309,6 +4302,9 @@ Conventions:
     `namespace X { … }` an `Item::Namespace`, and `flatten_namespaces`, the
     lowering's first step, makes its members dotted top-level declarations
     (`Module::namespaces` records the paths).
+  * `scope x { … }` and `.name` [expr-scope] (`Sugar::Scope`,
+    `Sugar::ScopeDot`): `x.name` for every `.name` of the body, by
+    `lower_scopes`, the lowering's second step.
   * Not lowered, since the tree keeps the spelling: the struct-literal
     shorthand `{ x }` [struct-lit-shorthand] (as a struct pattern's `{ x }`
     is), a plural `with` subject `a|b with h` [implicit-with] (one entry per
@@ -12378,6 +12374,13 @@ between endpoints and delivers what arrives into the scheduler.
   the container handle's**: container `Mut` is *structural* permission
   (`add`/`remove`/`set`/`swap`), while `List<Mut T>` elements hand out
   in-place-mutable handles. The rules:
+  * **An annotation only checks** (2026-11-14, kept when `scope` retired
+    the place aliases 2026-11-15): `let pos: ref Int = p.pos`, whose value is
+    no `ref`, is `ref-handle:annotation-not-ref`. It used to be accepted
+    with the `ref` dropped, so `pos++` left the field alone on both backends.
+    The written spelling decides (`written_ref`), since `ref Int` is `Int`
+    [copy-scalar-free]. `ref` before an expression (`let pos: Int = ref
+    p.pos`) is no Salvo: a plain parse error.
   * **`get` reads, `at` handles.** `get(list, i)` always answers a
     read-only `proj(list) T` — on a `List<Mut X>` that is `proj(list) Mut
     X`, whose `Mut` only rides along as part of the element type and
@@ -13771,7 +13774,12 @@ between endpoints and delivers what arrives into the scheduler.
     anywhere an expected type is in view — an `is`/`when` arm, a typed value,
     a call argument, and a **value or struct-literal in return position**
     (`fn s(v: Str) -> AttributeValue => !v { return .S { value: v } }`, user
-    refinement 2026-10-17).
+    refinement 2026-10-17). Inside `scope X { … }` over a namespace, `X`'s own member of
+    that name comes first [expr-scope]. A fieldless literal may take its
+    braces, `.End {}`, where a struct literal may stand (2026-11-15: the
+    `{}` used to read as a block, so `return .End {}` was two statements);
+    in a condition the `{}` is the body (`if s is .End {}`). A leading-dot
+    type-named call `.S(…)` resolves nowhere yet (ROADMAP §0bx).
   * **A `type` alias's own union-arm list is the one exception**: there is no
     outer expected type there, only the declaration naming itself — so
     `.Thing` resolves against the alias's **own enclosing namespace** instead
