@@ -27,7 +27,7 @@ fn main() [use] -> None {
     let xs: List<Mut A> = List(Mut A { n: 1 })
     let b = B { s: "b" }
     let n = one(get(xs, 0) ?: unreachable!())
-    bump(at(xs, 0) ?: unreachable!())
+    bump(get(xs, 0) ?: unreachable!())
     let v = if n > 0 { get(xs, 0) ?: unreachable!() } else { b }
     let m = either(v)
 }
@@ -44,7 +44,7 @@ fn dump(src: &str) -> String {
 #[test]
 fn a_borrow_at_a_kept_position_is_a_borrow_as_arm_by_arm() {
     let ir = dump(SRC);
-    assert!(ir.contains("borrow_as[proj Mut A@main -> A@main]("), "{ir}");
-    assert!(ir.contains("borrow_as[ref<List<Mut A@main>> Mut A@main -> Mut A@main]("), "{ir}");
+    assert!(ir.contains("borrow_as[proj<List<Mut A@main>> Mut A@main -> A@main]("), "{ir}");
+    assert!(ir.contains("borrow_as[proj<List<Mut A@main>> Mut A@main -> Mut A@main]("), "{ir}");
     assert!(ir.contains("borrow_as[proj Mut A@main -> A@main, B@main -> B@main]("), "{ir}");
 }

@@ -40,14 +40,15 @@
 // be keyed by functions you name, `Mut Map(hash = my_hash, eq = my_eq)`;
 // they become part of its type, so two maps keyed differently do not mix.
 //
-// **Reads borrow, writes move.** [get] answers a read-only view of the value
-// in the map, so reading copies nothing; write `copy(get(m, k))` to keep one
-// of your own, and use [at] to change a value in place. [put] and [replace]
+// **Reads project, writes move.** [get] answers a projection of the value in
+// the map, so reading copies nothing, and a value of type `Mut X` may be
+// changed in place through it; write `copy(get(m, k))` to keep one of your
+// own. [put] and [replace]
 // move the key and value into the map; [remove] moves the value back out,
 // and only reads the key you pass.
 //
 // **Proven keys.** `k is KeyOf(m)` tests that a key is present in one
-// particular map; with the claim in its type, [get] and [at] answer the value
+// particular map; with the claim in its type, [get] answers the value
 // itself. [put] keeps the claim, since writing never removes a key; any other
 // change to the map gives it up.
 //
@@ -192,27 +193,18 @@ export fn to_map<T, K, V, [E]>(items: List<T>, entry: (T) [E] -> (K, V), ?Hashed
 
 // The value stored under a key, or `None` when the key is absent.
 //
-// The value is borrowed: a read-only view of the map's own value, so
-// reading copies nothing. Write `copy(get(m, k))` to keep one of your own,
-// and use [at] to change it in place. The key is only read. A key proven
-// present (`k is KeyOf(m)`) picks the overload below, which answers the
-// value itself.
+// The value is the map's own: a projection of its place, so reading copies
+// nothing, and when the value type is `Mut X` assigning through it changes
+// the value in place. Write `copy(get(m, k))` to keep one of your own. The
+// key is only read. Adding or removing an entry ends the projection. A key
+// proven present (`k is KeyOf(m)`) picks the overload below, which answers
+// the value itself.
 //
 // ```
 // let ages = Map("ada": 36)
 // let ada = get(ages, "ada") ?: 0          // 36
 // let bob = get(ages, "bob")               // None
 // ```
-// @compilerrules [copy-opt-in]
-// @compilerknown
-export platform fn get<K, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> (proj(map) V)? => map, key
-
-// A handle to the value stored under a key, through which it can be changed
-// in place, or `None` when the key is absent.
-//
-// [get] reads and `at` handles. A handle is a position in the map: a write
-// through it moves nothing, while adding or removing an entry ends it. The
-// handle is writable when the value type is `Mut X`.
 //
 // ```
 // struct Item canbe Mut {
@@ -220,13 +212,13 @@ export platform fn get<K, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> (proj(map
 // }
 //
 // fn restock(stock: Map<Str, Mut Item>) -> None {
-//     let item = at(stock, "pear") ?: return
+//     let item = get(stock, "pear") ?: return
 //     item.qty = item.qty + 10             // the map's own item changes
 // }
 // ```
-// @compilerrules [col-locate, ref-handle, fate-poison]
+// @compilerrules [copy-opt-in, col-locate, ref-handle, fate-poison]
 // @compilerknown
-export platform fn at<K, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> ref(map) V? => map, key
+export platform fn get<K, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> (proj(map) V)? => map, key
 
 // Stores a value under a key, replacing any value already there.
 //
@@ -285,7 +277,7 @@ export platform fn contains_key<K, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> 
 //
 // `k is KeyOf(m)` tests it, by [contains_key]. The claim is about `m`
 // itself: `KeyOf(m) Str` and `KeyOf(m2) Str` are different facts. With it,
-// [get] and [at] answer the value itself. Writing with [put] keeps every
+// [get] answers the value itself. Writing with [put] keeps every
 // `KeyOf` claim on the map, since it never removes a key; any other change
 // to the map gives them up. See the Dependent Qualifiers topic.
 //
@@ -310,7 +302,7 @@ export qualifier KeyOf<K, V>(map: Map<K, V>) for K {
     refn put(map: Mut Map<K, V>, key: K, value: V) => map: preserve KeyOf
 }
 
-// The lowering behind the total [get]: a presence the claim already proved.
+// The locator behind the total [get]: a presence the claim already proved.
 // Private — the claim is the only door.
 // @compilerknown
 platform fn get_present<K, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> proj(map) V => map, key
@@ -322,18 +314,6 @@ platform fn get_present<K, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> proj(map
 export fn get<K, V>(map: Map<K, V>(?hash, ?eq), key: KeyOf(map) K) [] -> proj(map) V => map, key {
     return get_present(map, key)
 }
-
-// [at] at a key proven present: answers the handle itself, with no `None`
-// to handle.
-// @compilerrules [qual-depend, ref-handle]
-// @compilerknown
-export fn at<K, V>(map: Map<K, V>(?hash, ?eq), key: KeyOf(map) K) [] -> ref(map) V => map, key {
-    return at_present(map, key)
-}
-
-// The mint behind the total [at]: a presence the claim already proved.
-// @compilerknown
-platform fn at_present<K, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> ref(map) V => map, key
 
 // The number of entries in the map.
 export platform fn size<K, V canbe linear>(map: Map<K, V>) [] -> Int => map

@@ -3570,8 +3570,8 @@ messages! {
     // [fate-elem-distinct]
     /// Two mutable handles into one container in one call.
     fate_elem_distinct_two_handles = "fate-elem-distinct:two-handles" (root: &dyn std::fmt::Display) => format!(
-        "a mutable element handle of `{root}` cannot be passed here: an earlier argument \
-         of this call is already a mutable handle into `{root}`, and the two may be the \
+        "a writable projection of `{root}` cannot be passed here: an earlier argument \
+         of this call is already a writable projection into `{root}`, and the two may be the \
          same element; bind both and prove them apart first (`b is Disjoint(a)`), or \
          mutate through one handle at a time"
     );
@@ -4717,8 +4717,22 @@ messages! {
          holds proj(p)`";
     /// A `proj` return type naming no source.
     proj_infer_return_no_source = "proj-infer:return-no-source" () =>
-        "`proj` in a return type must name its source: `proj(param)`";
-    /// A `proj(…)` or `ref(…)` naming no parameter.
+        "this projection has no root: the function keeps no parameter it could borrow \
+         from (a Copy scalar is copied in, and a consumed parameter is gone). Name the \
+         root, `proj(param)`, or answer an owned value";
+
+    // [proj-root]
+    /// A writable result whose root could be any of several parameters.
+    proj_root_ambiguous = "proj-root:ambiguous" (candidates: &dyn std::fmt::Display) => format!(
+        "a writable projection must name its root: this function keeps {candidates}, \
+         and writing through the result needs to know which one the place is in. \
+         Write `proj(param) Mut …`"
+    );
+    /// A writable result naming several roots.
+    proj_root_several = "proj-root:several" () =>
+        "a writable projection has one root: `proj(a, b)` may only be read. Name the \
+         one container the place is in, or drop the `Mut` for a read-only result";
+    /// A `proj(…)` naming no parameter.
     proj_infer_not_a_param = "proj-infer:not-a-param" (kind: &dyn std::fmt::Display, source: &dyn std::fmt::Display) => format!(
         "`{kind}({source})` names no parameter of this function"
     );
@@ -4769,15 +4783,6 @@ messages! {
          is declared, `let {name} = copy(…)`"
     );
 
-    // [proj-readonly]
-    /// A parameter written `proj Mut`.
-    proj_readonly_proj_mut_param = "proj-readonly:proj-mut-param" (param: &dyn std::fmt::Display) => format!(
-        "parameter `{param}` cannot be written `proj Mut`: a `proj` value can only be \
-         read, whatever its `Mut` says, so no projection could ever be passed here and \
-         the body could never mutate it. Drop the `Mut` (a `proj` position accepts `proj \
-         Mut` arguments), or drop the `proj` to mutate an owned value in place"
-    );
-
     // [proj-readonly-return]
     /// A returned value not derived from the projected source.
     proj_readonly_return_not_derived = "proj-readonly-return:not-derived" (shown: &dyn std::fmt::Display) => format!(
@@ -4785,13 +4790,15 @@ messages! {
          from `{shown}` (a projection, element, or alias) or be `None`"
     );
 
-    // [proj-type]
-    /// A projection passed where the callee consumes.
-    proj_type_projection_consumed = "proj-type:projection-consumed" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display) => format!(
-        "{what} is a projection (`{arg_shown}`), and `{callee}` consumes `{pname}`: a \
-         borrowed value cannot be given away. Pass `copy(...)`, or keep the parameter \
-         (`=> {pname}`)"
+    // [proj-consume]
+    /// A projection given away: moved, returned as an owned value, stored by
+    /// move, or passed where the callee consumes.
+    proj_consume_moved = "proj-consume:moved" (what: &dyn std::fmt::Display) => format!(
+        "{what}: a projection is a view of a place that stays where it is, so it cannot \
+         be given away. Use `copy(…)` for a value of your own"
     );
+
+    // [proj-type]
     /// A borrowed value passed where the callee expects an owned one.
     proj_type_nested_borrow = "proj-type:nested-borrow" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display) => format!(
         "{what} holds a borrowed value (`{arg_shown}`) where `{callee}` expects an owned \
@@ -5112,56 +5119,93 @@ messages! {
     );
 
     // [ref-anchor]
-    /// A `ref(…)` naming no other parameter.
+    /// A `proj(…)` parameter naming no other parameter.
     ref_anchor_not_a_param = "ref-anchor:not-a-param" (source: &dyn std::fmt::Display) => format!(
-        "`ref({source})` names no other parameter of this function: a handle parameter \
-         names the container parameter it is a position in"
+        "`proj({source})` names no other parameter of this function: a projection \
+         parameter names the container parameter it is a place in"
     );
-    /// An argument for a `ref(…)` parameter that is not a handle into its container.
+    /// An argument for an anchored `proj(…)` parameter that is not a projection into its container.
     ref_anchor_not_a_handle = "ref-anchor:not-a-handle" () =>
-        "this argument must be a handle into the container passed for its `ref(…)` \
-         parameter — the callee reads and writes it at a position of that container; \
-         mint it from that container with `at(…)`";
+        "this argument must be a projection into the container passed for its `proj(…)` \
+         parameter: the callee reads and writes it at a place in that container. Get it \
+         from that container with its locator (`get(…)`)";
 
     // [ref-handle]
     /// A platform handler of a member returning a `ref` handle.
     ref_handle_platform_handler = "ref-handle:platform-handler" (handler: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
         "`platform handler {handler}` cannot implement `{member}`, whose result is a \
-         `ref` handle: a handle is a path into the caller's container, which host code \
-         does not answer — return the element's value, or handle the effect in Salvo"
+         writable projection: its place is a path into the caller's container, which host \
+         code does not answer. Return the element's value, or handle the effect in Salvo"
     );
-    /// A plain projection where a function value mutates.
+    /// A projection that is not a position where a function value writes through it.
     ref_handle_plain_projection = "ref-handle:plain-projection" (t: &dyn std::fmt::Display) => format!(
-        "this argument is a plain projection (`{t}`), and the function value mutates it: \
-         a mutable element handle is written `ref(c)`, not a bare `proj` — `proj Mut` is \
-         read-only. Mint a handle with `at(...)` instead of projecting, or pass \
-         `copy(...)` for a value of your own"
+        "this argument is a projection with no known place (`{t}`), and the function value \
+         writes through it: only a place, or a locator's result (a function declared \
+         `-> proj(c) Mut …` whose body answers a place), may be written through. Get it \
+         with the container's locator (`get(…)`), or pass `copy(...)` for a value of your own"
     );
-    /// A `ref` result from a function that answers a borrow.
+    /// A writable result built from a function that answers a borrow.
     ref_handle_from_reader = "ref-handle:from-reader" (name: &dyn std::fmt::Display) => format!(
-        "a `ref` result cannot come from a reader: `{name}` answers a borrow, not a \
-         position, and a handle is never recovered from a borrow. Declare `{name}` to \
-         return `ref(…)` (a position preserved), or return a place — a field path, a \
-         search loop's element, or a mint's result"
+        "a writable projection cannot come from a reader: `{name}` answers a borrow with \
+         no known place, and a place is never recovered from a borrow. Declare `{name}` to \
+         return a writable `proj(…)` (a locator), or return a place — a field path, a \
+         search loop's element, or a locator's result"
     );
     /// A read-only projection passed where the callee mutates.
     ref_handle_read_only_projection = "ref-handle:read-only-projection" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display) => format!(
         "{what} is a read-only projection (`{arg_shown}`), and `{callee}` mutates \
-         `{pname}` — a mutable handle needs a `Mut` element type (`List<Mut T>`). Use \
+         `{pname}` — a writable projection needs a `Mut` element type (`List<Mut T>`). Use \
          `copy(...)` for a value of your own"
     );
-    /// A plain projection passed where the callee mutates.
+    /// A projection that is not a position passed where the callee mutates.
     ref_handle_plain_projection_mutated = "ref-handle:plain-projection-mutated" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display) => format!(
-        "{what} is a plain projection (`{arg_shown}`), and `{callee}` mutates `{pname}`: \
-         a mutable element handle is written `ref(c)`, not a bare `proj` — `proj Mut` is \
-         read-only. Mint a handle with `at(...)` instead of projecting, or pass \
-         `copy(...)` for a value of your own"
+        "{what} is a projection with no known place (`{arg_shown}`), and `{callee}` \
+         mutates `{pname}`: only a place, or a locator's result (a function declared \
+         `-> proj(c) Mut …` whose body answers a place), may be written through. Get it \
+         with the container's locator (`get(…)`), or pass `copy(...)` for a value of your own"
     );
-    /// A `ref` annotation over a value that is no handle.
+    /// A writable-projection annotation over a value that has no place.
     ref_handle_annotation_not_ref = "ref-handle:annotation-not-ref" (ann: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
-        "the annotation is `{ann}`, and the value is no `ref` (`{value_ty}`): an annotation \
-         only checks what the value is, so this binding would be a copy. Mint a handle \
-         with `at(...)`, or annotate the value's own type"
+        "the annotation is `{ann}`, and the value has no place to write through \
+         (`{value_ty}`): an annotation only checks what the value is, so this binding would \
+         be a copy. Get a writable projection from the container's locator (`get(…)`), or \
+         annotate the value's own type"
+    );
+    /// A field written through a projection that is read-only.
+    proj_readonly_field_write = "proj-readonly:field-write" (field: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "cannot assign to field `{field}` through `{ty}`: this projection is read-only. If \
+         the container's elements are meant to change in place, declare its element type \
+         `Mut` (`List<Mut T>`); for a value of your own, `copy(…)` it"
+    );
+    /// A field written through a `proj Mut` that has no known place.
+    ref_handle_no_place_write = "ref-handle:no-place-write" (field: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "cannot assign to field `{field}` through `{ty}`: this projection has no known \
+         place (it came from an iterator, a lambda, or a host reader), so it can only be \
+         read, whatever its `Mut` says. Get the element from its container's locator \
+         (`get(…)`, or a function declared `-> proj(c) Mut …` whose body answers a place), \
+         or `copy(…)` it for a value of your own"
+    );
+
+    /// A field written through a position over a union element, narrowed.
+    ref_handle_narrowed_union_write = "ref-handle:narrowed-union-write" (what: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "cannot write through {what} here: the value is a projection of a union \
+         element (`{ty}`) narrowed to one arm, and writing through a narrowed union \
+         projection is not supported yet. Replace the element (`replace`), or copy it, \
+         change the copy and put it back"
+    );
+
+    // [proj-local]
+    /// A local whose written root is not where its value is.
+    proj_local_root_mismatch = "proj-local:root-mismatch" (written: &dyn std::fmt::Display, actual: &dyn std::fmt::Display) => format!(
+        "the annotation says this projects `{written}`, and the value is {actual}: a \
+         written root is checked, not assumed. Name the value it is in, or leave the root \
+         off to have it inferred"
+    );
+    /// An owned annotation over a projection.
+    proj_local_owned_annotation = "proj-local:owned-annotation" (ann: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
+        "the annotation is an owned `{ann}`, and the value is a projection (`{value_ty}`): a \
+         projection never silently becomes an owned value. Write `copy(…)` for a value of \
+         your own, or annotate it `proj {ann}`"
     );
 
     // [runtime-layers]
@@ -5696,8 +5740,8 @@ messages! {
     proj_readonly_projection_use = "proj-readonly:projection-use" (action: &str, name: &dyn std::fmt::Display, root: &dyn std::fmt::Display) => {
         let why = if action == "mutate" {
             " — a read-only projection never satisfies a `Mut` position \
-             (a mutable handle is minted with `at(...)` from a container of `Mut` \
-             elements, `List<Mut T>`)"
+             (a writable one comes from a container of `Mut` elements, \
+             `List<Mut T>`, through its locator)"
         } else {
             ""
         };

@@ -52,16 +52,16 @@ fun wounded(squad: List<Fighter>): Fighter? {
     return null
 }
 
-fun<L> rallyAt(squad: List<Fighter>, l: L, at: (List<Fighter>, L) -> Fighter?) {
+fun<L> rallyAt(squad: List<Fighter>, l: L, get: (List<Fighter>, L) -> Fighter?) {
     salvo.main.heal(kotlin.run {
-        val __pick1_: Fighter? = at(squad, l)
+        val __pick1_: Fighter? = get(squad, l)
         when {
             (__pick1_ != null) -> {
                 val __pick1__1_: Fighter = __pick1_!!
                 __pick1__1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:102:26")
+                throw AssertionError("salvo: unreachable at main:103:27")
             }
         }
     })
@@ -141,7 +141,7 @@ fun main() {
                 __pick2__3_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:192:39")
+                throw AssertionError("salvo: unreachable at main:193:39")
             }
         }
     }
@@ -160,7 +160,7 @@ fun main() {
                     __pick3__4_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:206:50")
+                    throw AssertionError("salvo: unreachable at main:207:50")
                 }
             }
         }
@@ -184,7 +184,7 @@ fun main() {
                     __pick4__6_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:223:65")
+                    throw AssertionError("salvo: unreachable at main:224:65")
                 }
             }
         }
@@ -192,14 +192,14 @@ fun main() {
     }} (a reading, not a handle)")
     val squad: List<Fighter> = salvo.std.core.list.List__T_TArray_(Fighter(name = "Ada", hp = 30, energy = 4), arrayOf<Fighter>(Fighter(name = "Bo", hp = 8, energy = 9)))
     var boss: Fighter = kotlin.run {
-        val __pick5_: Fighter? = salvo.std.core.list.atPlatform_(squad, 0)
+        val __pick5_: Fighter? = salvo.std.core.list.getPlatform_(squad, 0)
         when {
             (__pick5_ != null) -> {
                 val __pick5__8_: Fighter = __pick5_!!
                 __pick5__8_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:235:32")
+                throw AssertionError("salvo: unreachable at main:236:33")
             }
         }
     }
@@ -215,7 +215,7 @@ fun main() {
                     __pick6__9_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:239:37")
+                    throw AssertionError("salvo: unreachable at main:240:37")
                 }
             }
         }
@@ -229,7 +229,7 @@ fun main() {
                     __pick7__11_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:239:82")
+                    throw AssertionError("salvo: unreachable at main:240:82")
                 }
             }
         }
@@ -243,11 +243,11 @@ fun main() {
                 __pick8__13_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:242:28")
+                throw AssertionError("salvo: unreachable at main:243:28")
             }
         }
     })
-    salvo.main.rallyAt(squad, 1, { __a0_, __a1_ -> salvo.std.core.list.atPlatform_(__a0_, __a1_) })
+    salvo.main.rallyAt(squad, 1, { __a0_, __a1_ -> salvo.std.core.list.getPlatform_(__a0_, __a1_) })
     salvo.std.core.console.println__Str_(__handle__2_, "2. after the searches: ${kotlin.run {
         val __proj__15_: Fighter = kotlin.run {
             val __pick9_: Fighter? = salvo.std.core.list.getPlatform_(squad, 0)
@@ -257,7 +257,7 @@ fun main() {
                     __pick9__14_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:247:57")
+                    throw AssertionError("salvo: unreachable at main:248:57")
                 }
             }
         }
@@ -271,7 +271,7 @@ fun main() {
                     __pick10__16_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:247:97")
+                    throw AssertionError("salvo: unreachable at main:248:97")
                 }
             }
         }
@@ -280,26 +280,26 @@ fun main() {
     val i: Int = 0
     val j: Int = 1
     var a: Fighter = kotlin.run {
-        val __pick11_: Fighter? = salvo.std.core.list.atPlatform_(squad, i)
+        val __pick11_: Fighter? = salvo.std.core.list.getPlatform_(squad, i)
         when {
             (__pick11_ != null) -> {
                 val __pick11__18_: Fighter = __pick11_!!
                 __pick11__18_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:263:29")
+                throw AssertionError("salvo: unreachable at main:264:30")
             }
         }
     }
     var d: Fighter = kotlin.run {
-        val __pick12_: Fighter? = salvo.std.core.list.atPlatform_(squad, j)
+        val __pick12_: Fighter? = salvo.std.core.list.getPlatform_(squad, j)
         when {
             (__pick12_ != null) -> {
                 val __pick12__19_: Fighter = __pick12_!!
                 __pick12__19_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:264:29")
+                throw AssertionError("salvo: unreachable at main:265:30")
             }
         }
     }
@@ -325,48 +325,48 @@ fun main() {
         }
     }
     salvo.main.strike(squad, kotlin.run {
-        val __pick13_: Fighter? = salvo.std.core.list.atPlatform_(squad, i)
+        val __pick13_: Fighter? = salvo.std.core.list.getPlatform_(squad, i)
         when {
             (__pick13_ != null) -> {
                 val __pick13__22_: Fighter = __pick13_!!
                 __pick13__22_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:288:35")
+                throw AssertionError("salvo: unreachable at main:289:36")
             }
         }
     }, kotlin.run {
-        val __pick14_: Fighter? = salvo.std.core.list.atPlatform_(squad, j)
+        val __pick14_: Fighter? = salvo.std.core.list.getPlatform_(squad, j)
         when {
             (__pick14_ != null) -> {
                 val __pick14__23_: Fighter = __pick14_!!
                 __pick14__23_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:288:67")
+                throw AssertionError("salvo: unreachable at main:289:69")
             }
         }
     })
     salvo.main.strike(squad, kotlin.run {
-        val __pick15_: Fighter? = salvo.std.core.list.atPlatform_(squad, i)
+        val __pick15_: Fighter? = salvo.std.core.list.getPlatform_(squad, i)
         when {
             (__pick15_ != null) -> {
                 val __pick15__24_: Fighter = __pick15_!!
                 __pick15__24_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:291:35")
+                throw AssertionError("salvo: unreachable at main:292:36")
             }
         }
     }, kotlin.run {
-        val __pick16_: Fighter? = salvo.std.core.list.atPlatform_(squad, i)
+        val __pick16_: Fighter? = salvo.std.core.list.getPlatform_(squad, i)
         when {
             (__pick16_ != null) -> {
                 val __pick16__25_: Fighter = __pick16_!!
                 __pick16__25_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:291:67")
+                throw AssertionError("salvo: unreachable at main:292:69")
             }
         }
     })
@@ -379,7 +379,7 @@ fun main() {
                     __pick17__26_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:292:37")
+                    throw AssertionError("salvo: unreachable at main:293:37")
                 }
             }
         }
@@ -393,7 +393,7 @@ fun main() {
                     __pick18__28_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:292:82")
+                    throw AssertionError("salvo: unreachable at main:293:82")
                 }
             }
         }
@@ -401,25 +401,25 @@ fun main() {
     }} energy after striking itself")
     val team: Squad = Squad(banner = "Red", members = salvo.std.core.list.List__T_TArray_(Fighter(name = "Cy", hp = 12, energy = 2), arrayOf<Fighter>(Fighter(name = "Dee", hp = 6, energy = 7))))
     salvo.main.rotate(team.members, kotlin.run {
-        val __pick19_: Fighter? = salvo.std.core.list.atPlatform_(team.members, i)
+        val __pick19_: Fighter? = salvo.std.core.list.getPlatform_(team.members, i)
         when {
             (__pick19_ != null) -> {
                 val __pick19__30_: Fighter = __pick19_!!
                 __pick19__30_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:300:49")
+                throw AssertionError("salvo: unreachable at main:301:50")
             }
         }
     }, kotlin.run {
-        val __pick20_: Fighter? = salvo.std.core.list.atPlatform_(team.members, j)
+        val __pick20_: Fighter? = salvo.std.core.list.getPlatform_(team.members, j)
         when {
             (__pick20_ != null) -> {
                 val __pick20__31_: Fighter = __pick20_!!
                 __pick20__31_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:300:88")
+                throw AssertionError("salvo: unreachable at main:301:90")
             }
         }
     })
@@ -432,7 +432,7 @@ fun main() {
                     __pick21__32_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:301:60")
+                    throw AssertionError("salvo: unreachable at main:302:60")
                 }
             }
         }
@@ -446,7 +446,7 @@ fun main() {
                     __pick22__34_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:301:111")
+                    throw AssertionError("salvo: unreachable at main:302:111")
                 }
             }
         }

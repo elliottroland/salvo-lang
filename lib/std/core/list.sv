@@ -22,14 +22,16 @@
 // [remove_first] and the other mutators accept. Whether the *elements* can be
 // changed in place is a separate question, answered by the element type: a
 // `List<Mut Counter>` has a fixed length, but each counter can be changed
-// through [at] or [update].
+// through [get] or [update].
 //
-// **Reads borrow, writes move.** [get], [first], [last] and a `for` loop
-// answer the list's own element as a read-only view: nothing is copied, and
-// the view can live no longer than the list. Write `copy(get(xs, i))` to
-// keep a value of your own. Putting an element in ([add], [insert_at], the
-// constructors) moves it into the list, and taking one out ([remove_first],
-// [remove_at], [remove_range]) moves it back out to you.
+// **Reads project, writes move.** [get], [first], [last] and a `for` loop
+// answer the list's own element as a projection: nothing is copied, the
+// projection can live no longer than the list keeps its shape, and it may be
+// written through exactly when the element type is `Mut X`. Write
+// `copy(get(xs, i))` to keep a value of your own. Putting an element in
+// ([add], [insert_at], the constructors) moves it into the list, and taking
+// one out ([remove_first], [remove_at], [remove_range]) moves it back out to
+// you.
 //
 // **Indices answer rather than fail.** Indices count from 0, and a negative
 // index is out of range rather than counted from the back. Out of range, a
@@ -44,7 +46,7 @@
 //   is known non-empty, and [first] then answers the element itself.
 //   `xs is NonEmpty` tests it; removing an element gives it up.
 // - `Idx(xs) Int`: an index proven in range for `xs`, by `i is Idx(xs)` or by
-//   walking `indices(xs)`. With one, [get] and [at] answer the element
+//   walking `indices(xs)`. With one, [get] answers the element
 //   itself, and [swap], [replace] and [update] cannot miss. Adding,
 //   swapping and writing in place keep the proof; removing gives it up.
 // - [Sorted]: established by [sort] and [mut_sort], kept by [add_sorted],
@@ -256,17 +258,32 @@ export fn mut_list_by<T, [E]>(size: Int, init: (Int) [E] -> T) -> Mut List<T>
 
 // The element at an index, or `None` when the index is out of range.
 //
-// The element is borrowed: a read-only view of the list's own element, so
-// nothing is copied. Write `copy(get(xs, i))` to keep a value of your own,
-// and use [at] to change the element in place. An index proven in range
-// (`i is Idx(xs)`) picks the overload below, which answers the element
-// itself.
+// The element is the list's own, not a copy: the result is a projection of
+// the place `list[index]`. Reading it reads the list's element; when the
+// element type is `Mut X` (a `List<Mut Counter>`), assigning through it
+// changes the element in place. Write `copy(get(xs, i))` to keep a value of
+// your own. Reshaping the list (`add`, `remove`, `sort`, …) ends the
+// projection; see the Projections topic for using two at once. An index
+// proven in range (`i is Idx(xs)`) picks the overload below, which answers
+// the element itself.
 //
 // ```
 // let xs = List(10, 20, 30)
-// let second = get(xs, 1)                  // 10, as an Int?
+// let second = get(xs, 1)                  // 20, as an Int?
 // let n = get(xs, 7) ?: 0                  // 0: out of range
 // ```
+//
+// ```
+// struct Counter canbe Mut {
+//     n: Int
+// }
+//
+// fn bump_second(counters: List<Mut Counter>) -> None {
+//     let c = get(counters, 1) ?: return
+//     c.n = c.n + 1                        // the list's own counter changes
+// }
+// ```
+// @compilerrules [col-locate, ref-handle, rs-path]
 // @compilerknown
 export platform fn get<T canbe linear>(list: List<T>, index: Int) [] -> (proj(list) T)? => list, index
 
@@ -292,13 +309,13 @@ export platform fn get<T canbe linear>(list: List<T>, index: Int) [] -> (proj(li
 // @compilerknown
 export fn get<T canbe linear>(list: List<T>, index: Idx(list) Int) [] -> proj(list) T
 => list, index {
-    // The host's read answers the element itself: going through the optional
+    // The host's position is the element itself: going through the optional
     // [get] and `!` would read a stored `None` of a `List<T?>` as absence on a
     // backend that flattens `T??` (the JVM), and trap.
     return get_at(list, index + 0)
 }
 
-// The host's read; the proven index is in range.
+// The host's locator; the proven index is in range.
 // @compilerknown
 platform fn get_at<T canbe linear>(list: List<T>, index: Int) [] -> proj(list) T => list, index
 
@@ -350,80 +367,42 @@ export fn swap<T>(list: Mut List<T>, i: Idx(list) Int, j: Idx(list) Int) [] -> N
 export platform fn replace<T canbe linear>(list: Mut List<T>, index: Idx(list) Int, value: T) [] -> T
 => list: Mut, index, !value
 
-// A locator is what the Rust backend renders `Ref` as: position data
+// A locator is what the Rust backend renders `Locator` as: position data
 // crossing the closure boundary, materialized at the use site, which is why
-// a generic algorithm may hand out mutable handles at all.
+// a generic algorithm may hand out writable projections at all.
 // @compilerrules [rs-loc]
 
-// The accessor a generic algorithm needs to change an element in place:
-// given a container and a position, a handle to the element there.
+// The accessor a generic algorithm needs to reach an element in place:
+// given a container and a position, a projection of the element there.
 //
-// A function that asks for `?Ref<C, L, T>` stays generic over what a
+// A function that asks for `?Locator<C, L, T>` stays generic over what a
 // position is (an index for a list, a key for a map, a cursor for a
 // structure of your own), and the caller, which knows the concrete
-// container, supplies `at`. The [Next] group does the same for elements;
-// this one does it for places.
+// container, supplies `get`. The projection is writable when `T` is a `Mut`
+// type. The [Next] group does the same for elements; this one does it for
+// places.
 //
 // ```
 // struct Counter canbe Mut {
 //     n: Int
 // }
 //
-// fn bump_at<C, L>(c: C, l: L, ?Ref<C, L, Counter>) -> None {
-//     let counter = at(c, l) ?: return
+// fn bump_at<C, L>(c: C, l: L, ?Locator<C, L, Mut Counter>) -> None {
+//     let counter = get(c, l) ?: return
 //     counter.n = counter.n + 1
 // }
 //
 // fn bump_first(counters: List<Mut Counter>) -> None {
-//     bump_at(counters, 0)                 // `at` is the list's
+//     bump_at(counters, 0)                 // `get` is the list's
 // }
 // ```
 // @compilerrules [col-locate, implicit-group, ref-handle]
-export fns Ref<C, L, T> {
-    fn at(c: C, l: L) -> ref(c) Mut T?
+export fns Locator<C, L, T> {
+    fn get(c: C, l: L) -> proj(c) T?
 }
 
-// A handle to the element at an index, through which it can be changed in
-// place, or `None` when the index is out of range.
-//
-// [get] reads and `at` handles: a handle is a position in the list, and
-// assigning to its fields changes the element where it is, with nothing
-// copied out or put back. The handle is writable when the element type is
-// `Mut X`, as in a `List<Mut Counter>`. Changing an element through it moves
-// nothing; reshaping the list (adding or removing) ends the handle. See the
-// Mutable Handles topic for using two handles at once.
-//
-// ```
-// struct Counter canbe Mut {
-//     n: Int
-// }
-//
-// fn bump_second(counters: List<Mut Counter>) -> None {
-//     let c = at(counters, 1) ?: return
-//     c.n = c.n + 1                        // the list's own counter changes
-// }
-// ```
-// @compilerrules [col-locate, ref-handle, cmp-groups, rs-path]
-// @compilerknown
-export platform fn at<T canbe linear>(list: List<T>, index: Int) [] -> ref(list) T?
-=> list, index
-
-// [at] at an index proven in range: answers the handle itself, with no
-// `None` to handle.
-// @compilerrules [col-idx, ref-handle, fn-overload-rank]
-// @compilerknown
-export fn at<T canbe linear>(list: List<T>, index: Idx(list) Int) [] -> ref(list) T
-=> list, index {
-    return at_proven(list, index + 0)
-}
-
-// The host's mint; the proven index is in range.
-// @compilerknown
-platform fn at_proven<T canbe linear>(list: List<T>, index: Int) [] -> ref(list) T
-=> list, index
-
-// Changes the element at an index proven in range, in place, by handing its
-// handle to a function.
+// Changes the element at an index proven in range, in place, by handing a
+// writable projection of it to a function.
 //
 // Nothing is copied, moved out or put back. A write in place moves no
 // boundary, so every `Idx` claim on the list survives, and a run of updates
@@ -443,11 +422,11 @@ platform fn at_proven<T canbe linear>(list: List<T>, index: Int) [] -> ref(list)
 // ```
 //
 // @param index  the position, proven in range by `Idx(list)`
-// @param f      receives the element's handle and changes it
+// @param f      receives a writable projection of the element and changes it
 // @compilerrules [col-update, ref-handle, qual-preserve]
 export fn update<T, [E]>(list: List<Mut T>, index: Idx(list) Int, f: (elem: Mut T) [E] -> None) -> None
 => list: preserve Idx, index, f {
-    f(at(list, index))
+    f(get(list, index))
     return None
 }
 
@@ -638,7 +617,9 @@ export platform fn remove_last<T canbe linear>(list: Mut List<T>) [] -> T? => li
 // let ys = List(1, 2)
 // let one = first(ys)                      // 1, an Int
 // ```
-export platform fn first<T canbe linear>(list: List<T>) [] -> proj(list) T? => list
+export fn first<T canbe linear>(list: List<T>) [] -> proj(list) T? => list {
+    return get(list, 0)
+}
 
 // [first] of a list known non-empty: answers the element itself.
 // @compilerrules [col-nonempty, fn-overload-rank]
@@ -1115,7 +1096,7 @@ export fn next<T>(p: Mut ListEnumerateIter<T>) [] -> Emitted Enumerated<T> | Fin
     if elem is None {
         return finished()
     }
-    // Copied, not linked: the emitted index must survive `at`'s step below.
+    // Copied, not linked: the emitted index must survive `get`'s step below.
     let index = p.at.copy()
     p.at = p.at + p.step
     return emitted(Enumerated<T> { index: index, elem: elem })

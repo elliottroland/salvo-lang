@@ -152,13 +152,11 @@ pub const SET_TYPE: &str = "Set";
 pub const MAP_TYPE: &str = "Map";
 pub const SORTED_SET_TYPE: &str = "SortedSet";
 pub const SORTED_MAP_TYPE: &str = "SortedMap";
-/// [ref-handle] The reads and handle mints a borrow path is lowered to.
+/// [col-locate] [ref-handle] std's platform locators: `get`, and the total
+/// forms' host positions behind it.
 pub const GET_FN: &str = "get";
 pub const GET_AT_FN: &str = "get_at";
-pub const AT_PROVEN_FN: &str = "at_proven";
-pub const AT_FN: &str = "at";
 pub const GET_PRESENT_FN: &str = "get_present";
-pub const AT_PRESENT_FN: &str = "at_present";
 
 // ===== modules =====
 
@@ -232,11 +230,5 @@ pub const ALL: &[Known] = &[
     func("std.core.map", GET_FN),
     func("std.core.list", GET_AT_FN),
     func("std.core.deque", GET_AT_FN),
-    func("std.core.list", AT_PROVEN_FN),
-    func("std.core.deque", AT_PROVEN_FN),
-    func("std.core.list", AT_FN),
-    func("std.core.deque", AT_FN),
-    func("std.core.map", AT_FN),
     func("std.core.map", GET_PRESENT_FN),
-    func("std.core.map", AT_PRESENT_FN),
 ];

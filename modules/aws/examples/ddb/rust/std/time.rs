@@ -565,7 +565,7 @@ impl crate::std_time::__Stateful_TimerCtl_ for ManualTime {
             };
             let mut at = __subject__1_.unwrap();
             let mut deadline: i64 = {
-                let mut __pick1_: Option<i64> = crate::std_core_list::get_platform_::<i64>(&self.deadlines, at).copied();
+                let mut __pick1_: Option<i64> = { match crate::std_core_list::get_platform_(&self.deadlines, at) { Some(__l1__) => Some(self.deadlines[__l1__]), None => None } };
                 if __pick1_.is_some() {
                     let mut __pick1__2_ = __pick1_.unwrap();
                     __pick1__2_
@@ -649,7 +649,7 @@ pub fn earliest_due(deadlines: &Vec<i64>, mut target: i64) -> Option<i32> {
             break;
         };
         let mut at: i64 = {
-            let mut __pick2_: Option<i64> = crate::std_core_list::get_platform_::<i64>(deadlines, i).copied();
+            let mut __pick2_: Option<i64> = { match crate::std_core_list::get_platform_(deadlines, i) { Some(__l1__) => Some(deadlines[__l1__]), None => None } };
             if __pick2_.is_some() {
                 let mut __pick2__1_ = __pick2_.unwrap();
                 __pick2__1_

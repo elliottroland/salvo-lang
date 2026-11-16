@@ -420,7 +420,7 @@ fn diagnostics_hover_and_shutdown() {
         .as_str()
         .unwrap_or_else(|| panic!("hover contents not markdown: {response}"));
     assert!(
-        value.starts_with("```salvo\nproj Str\n```"),
+        value.starts_with("```salvo\nproj(xs) Str\n```"),
         "unexpected hover type line: {value}"
     );
     assert!(
@@ -523,10 +523,10 @@ fn diagnostics_hover_and_shutdown() {
         .as_str()
         .unwrap_or_else(|| panic!("hover contents not markdown: {response}"));
     assert!(
-        value.starts_with("```salvo\nproj Str?\n```"),
-        "the borrow should be stated once: {value}"
+        value.starts_with("```salvo\nproj(xs) Str?\n```"),
+        "the borrow should be stated once, with its root: {value}"
     );
-    // …and the link is still named, which is the part the type does not carry.
+    // …and the link's binding site is still named.
     assert!(
         value.contains("shares fate with `xs`"),
         "hover should still carry the fate link: {value}"

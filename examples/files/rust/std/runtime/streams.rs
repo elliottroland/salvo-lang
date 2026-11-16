@@ -417,7 +417,7 @@ impl crate::std_runtime_streams::__Stateful_StreamTable_ for Streams {
             };
             if ({
                 let mut __proj__2_: &crate::std_runtime_streams::Pending = {
-                    let mut __pick3_: Option<&crate::std_runtime_streams::Pending> = crate::std_core_list::get_platform_::<crate::std_runtime_streams::Pending>(&self.pending, i);
+                    let mut __pick3_: Option<&crate::std_runtime_streams::Pending> = { match crate::std_core_list::get_platform_(&self.pending, i) { Some(__l1__) => Some(&self.pending[__l1__]), None => None } };
                     if __pick3_.is_some() {
                         let mut __pick3__1_ = __pick3_.unwrap();
                         __pick3__1_
@@ -442,7 +442,7 @@ pub fn index_in(keys: &Vec<i64>, mut handle: i64) -> i32 {
             break;
         };
         if ({
-            let mut __pick4_: Option<i64> = crate::std_core_list::get_platform_::<i64>(keys, i).copied();
+            let mut __pick4_: Option<i64> = { match crate::std_core_list::get_platform_(keys, i) { Some(__l1__) => Some(keys[__l1__]), None => None } };
             if __pick4_.is_some() {
                 let mut __pick4__1_ = __pick4_.unwrap();
                 __pick4__1_

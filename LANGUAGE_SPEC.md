@@ -589,7 +589,7 @@ Conventions:
   * **What it reports**: a diagnostic of its own kind, `Severity::Type`, id
     `type-query:type`, text `` type of `place`: T `` where `T` is the
     place's type as a read of it gives it (`check_expr`), every qualifier
-    included in canonical order — `Ty`'s display: a borrow (`proj`/`ref`)
+    included in canonical order — `Ty`'s display: a borrow (`proj`)
     first, the rest sorted by name as `Ty::qualify` keeps them — and a
     claim spelled as the place was read (`Idx(parsing.str) Int`). It is
     **shown as a warning** everywhere it is rendered (`severity_label`, the
@@ -1247,9 +1247,8 @@ Conventions:
 * [col-idx] `std.core.index` declares `qualifier Idx<C canbe linear>(c: C) for
   Int` [qual-depend] — `0 <= index < size(c)`, about one particular
   container — with **total overloads** consuming it: `get(list, index:
-  Idx(list) Int) -> proj(list) T` (no `None` arm), its handle twin `at(list,
-  index: Idx(list) Int) -> ref(list) Mut T` [ref-handle] (user request
-  2026-10-10), `swap(list, i: Idx(list)
+  Idx(list) Int) -> proj(list) T` (no `None` arm; the locator, so writable
+  when `T` is a `Mut` type [col-locate]), `swap(list, i: Idx(list)
   Int, j: Idx(list) Int) -> None` (no `Bool` — the claims did the checking
   [col-bounds]), `replace` [col-replace], and the same `get`/`replace` on a
   `Deque` and the buffers [col-buffer]. Ranked above their plain siblings
@@ -1303,7 +1302,7 @@ Conventions:
   a different element — the proof that two bound mutable handles cannot
   alias [fate-elem-distinct] (user decision 2026-10-10, retiring
   `std.core.index`'s `NotEq` on indices: a proof about the *handles* holds
-  whatever their container's `at` does, where `i != j` only meant distinct
+  whatever their container's locator does, where `i != j` only meant distinct
   elements for list indexing; renamed from `NotSame` 2026-11-15, user
   decision, since the claim means non-overlap for ranges too).
   * **The test is a qualifier implicit**, `?disjoint: (T, T) -> Bool` on
@@ -1330,26 +1329,34 @@ Conventions:
 * [col-update] `std.core.list`'s **in-place update** (step ③ of the
   group-borrowing ladder, user decisions 2026-09-24): `update(list:
   List<Mut T>, index: Idx(list) Int, f: (elem: Mut T) -> None)` hands the
-  callback the mutable element handle [ref-handle] — nothing copied, moved
-  out, or put back — located by the total `at`. It promises `preserve Idx`
+  callback the writable projection of the element [ref-handle] — nothing
+  copied, moved out, or put back — located by the total `get`. It promises
+  `preserve Idx`
   [qual-preserve]: an in-place write moves no boundary, so sequential
   updates stay total. **Ordinary Salvo, not an intrinsic.** (Its two-element
   sibling `update2` was retired with `NotEq`, 2026-10-10: the caller writes
   `if b is Disjoint(a) { f(a, b) }` [ref-disjoint].) Note the parameters carry no container `Mut`: element
   mutability is the element type's [ref-handle].
-* [col-locate] `std.core.list` declares `fns Ref<C, L, T> { fn at(c: C,
-  l: L) -> ref(c) Mut T? }` (user decision 2026-09-24, ④a slice 3′; renamed
-  from `Locate` with the `ref(c)` rework, 2026-10-08): what a
-  **position-based** algorithm needs, as a fns group [implicit-group] —
-  one function turning a container and a position into the element's
-  mutable handle, so the algorithm stays generic over *what a position is*
-  (an index for a list, a key for a map, a cursor of your own) while the
-  caller, which knows the shape, fills it. The `Next` pattern for places
-  rather than elements, and the idiom that pierces generic opacity for
-  mutable lends. std ships the canonical `at` for a list (by index, with a
-  total overload at an `Idx` [col-idx]) and for a map (by key): `at` is **the** locator of a mutable handle [ref-handle].
-  Rust renders such a position as a **path** [rs-path] — an index for a
-  list, the entry's slot for a map.
+* [col-locate] **`get` is the locator** (user decision Q11, 2026-11-15,
+  retiring `at`): `get(list, i)` / `get(list, i: Idx(list) Int)`,
+  `get(deque, …)` and `get(map, key)` / `get(map, key: KeyOf(map) K)` answer
+  `proj(c) T?` / `proj(c) T`, a projection of the element's place, writable
+  exactly when `T` is a `Mut` type [ref-handle]. They are std's platform
+  locators (Q7): host primitives whose position each backend writes itself
+  (`positions::is_platform_locator`; Kotlin's is the host `get`). `first`
+  and `last` on a list and a deque are Salvo locators delegating to `get`.
+  * `std.core.list` declares `fns Locator<C, L, T> { fn get(c: C, l: L) ->
+    proj(c) T? }` (user decision 2026-09-24, ④a slice 3′; renamed from
+    `Locate`, then `Ref`, and given `get` for `at` with P3, 2026-11-16, the
+    agent's call recorded in COMPLETED.md): what a **position-based**
+    algorithm needs, as a fns group [implicit-group] — one function turning
+    a container and a position into a projection of the element, so the
+    algorithm stays generic over *what a position is* (an index for a list,
+    a key for a map, a cursor of your own) while the caller, which knows the
+    shape, fills it. The projection is writable when `T` is a `Mut` type, so
+    an algorithm that writes asks for `?Locator<C, L, Mut X>`.
+  * Rust renders such a position as a **path** [rs-path] — an index for a
+    list, the entry's slot for a map.
 * [col-salvo] **Most of the list surface is Salvo** (2026-10-03, user
   request): over the intrinsics `get`, `size`, `add`, `swap`, and two new
   ones, `std.core.list` writes `last`, `is_empty`, `remove_front(list, n)` /
@@ -1985,9 +1992,10 @@ Conventions:
     type at the `let` boundary (coercion recorded by the checker).
 * [iter-for-elem-write] **A `for` body may write a field of its element** (user
   decision 2026-10-04): `for a in xs { a.dead = true }` over a `Mut List<Mut
-  T>` changes the list's elements. Since the `ref(c)` rework the element of
-  an in-place walk over `Mut` elements is a handle, `ref(xs) Mut T`
-  [ref-handle], where the read-only `proj(xs) Mut T` would refuse the write.
+  T>` changes the list's elements. The element of an in-place walk over a
+  place is a position, `proj(xs) Mut T` [ref-handle]; the element of a walk
+  over an iterator (`for p in iter(xs)`) has no known place, and a write
+  through it is refused (`ref-handle:no-place-write`).
   Rust iterates `iter_mut()` when the body assigns through the element;
   Kotlin needed nothing.
 * [var-let-destructure] `let (a, b) = ...` and `let {field, field: name} = ...`
@@ -2670,7 +2678,7 @@ Conventions:
     `Int`, as is the same with both branches' `s`, and a later `s` is not
     taken for either. It goes wherever it sits — an optional's arm, a type
     argument, a tuple element (`(Idx(s) Int)?` is `Int?`, a `List<Idx(s)
-    Int>` is `List<Int>`) — and a borrow (`proj`, `ref`) or an effect is
+    Int>` is `List<Int>`) — and a borrow (`proj`) or an effect is
     never dropped. A claim whose root a local in scope still is, or holds a
     fate link to, is kept under its old spelling, since a path the
     respelling does not build may reach it.
@@ -3344,7 +3352,7 @@ Conventions:
     the same `_` an elvis right side binds [expr-placeholder], extended to the
     pipe. A right side that never reads `_` is refused (dead scaffolding, as
     a `?:` on a one-arm subject is). It may read `_` **more than once** exactly
-    when an ordinary local could — a copyable value, a `ref`/`proj` borrow —
+    when an ordinary local could — a copyable value, a `proj` borrow —
     since the lowering binds `_` to a plain local and the ownership rules
     then apply unchanged.
   * **Loosest precedence, left-associative**: `a + b |> f(_)` is
@@ -4177,7 +4185,7 @@ Conventions:
   * **Never adds a qualifier**: naming one the value does not carry is
     `qual-retype:not-carried` (test for it with `is`); a base other than the
     value's is `qual-retype:base-mismatch`. The `qual_drop_block` list —
-    `once`, `Linear`, `proj`, `ref` — may not be dropped
+    `once`, `Linear`, `proj` — may not be dropped
     (`qual-retype:cannot-remove`), the same list `Qual T <: T` reads.
   * **On a union** every value arm must carry what is named
     (`qual-retype:arm-not-carried`, whose remedy is the `is` that leaves the
@@ -4258,7 +4266,7 @@ Conventions:
     (`proj (A?)`, an element of a `List<A?>`) go through the same path: the
     rest arm reads as `None` ([ir-narrow]).
   * **Only a read-only `proj` reads through**: a handle to a union (`ref
-    (Mut A | Mut B)`, what `at` answers over a `List<Mut A | Mut B>`), or a
+    (Mut A | Mut B)`, what `get` answers over a `List<Mut A | Mut B>`), or a
     borrow carrying `Mut`, is refused with `when-proj-subject:mutable` —
     narrowing a mutable borrow to its arms is the open question of
     ROADMAP §8, and on Rust a handle's arms are positions, not references.
@@ -6213,7 +6221,7 @@ Conventions:
   * **Erased** is every declared qualifier, a claim (`NonEmpty`,
     `Sorted(cmp)`, `Idx(c)`) or a provenance qualifier (`Ok`, `Other`)
     [qual-erasure]; **not** the compiler's own, which choose a
-    representation or a convention: `Mut`, `proj` and `ref`, `once`,
+    representation or a convention: `Mut`, `proj`, `once`,
     `linear`, and an effect claim (`types::is_erased_qual`).
   * At the parameter's **top level, on a non-union base** only: inside a
     type argument it is the variance question (ROADMAP §7), and a union's
@@ -6254,7 +6262,7 @@ Conventions:
     [fn-erased-variance]; it composes with it (an owned `List<Int>` reads a
     `proj NonEmpty List<Int>`). Everything rendered stays invariant: no
     `Mut` on either side (a `peek(xs: List<Str>)` does not read a `proj Mut
-    List<Str>`), no `ref` handle, no `once`, `linear` or effect claim, and
+    List<Str>`), no writable projection, no `once`, `linear` or effect claim, and
     not inside a type argument (`(List<Str>) -> …` does not read a
     `List<proj Str>`). Only this direction: a value over `proj Str` does not
     fit a slot passing an owned `Str` by this rule.
@@ -6692,7 +6700,7 @@ Conventions:
     `eff[E]` is how you name its handle instead.
 * [effect-eff-handle] **A first-class effect handle is `eff[A, B, …]`** (user decision
   2026-10-18): the type of a value that carries handles to a flat set of
-  effects. A lowercase bracketed type former, like `proj`/`iter`/`ref` and
+  effects. A lowercase bracketed type former, like `proj`/`iter` and
   reusing the effect-list bracket; `eff` is contextual (a type former only
   before `[`, an ordinary name elsewhere). The set is **flat and
   alias-expanding** — `eff[IO]` ⟺ `eff[Console, Fs, Streams]`, order-normalised
@@ -12323,10 +12331,21 @@ between endpoints and delivers what arrives into the scheduler.
     0))`. `X <: proj X` still lets an owned value *stand* where a borrow is
     read — an argument to a `proj` parameter needs nothing — but a variable
     has to be one or the other, and `copy` is the operation that turns the
-    general type into the specific one. Only a top-level borrow (`proj`/`ref`,
+    general type into the specific one. Only a top-level borrow (`proj`,
     or a union with such an arm) counts; `None` may be assigned (it borrows
     nothing). A variable fate-linked to a parameter is not a projection
     (`let k = key` is a `Str?`), and reassigning it is fine [fate-poison].
+    * **A local's root is checked when written** (option D, user decision
+      2026-11-15; Projections.md "Checking a local's root"): `let s: proj(xs)
+      Str = get(xs, 0) ?: unreachable!()` is accepted, and every borrowed
+      link of the value must be rooted in a written name;
+      `let t: proj(ys) Str = get(xs, 0) …` is `proj-local:root-mismatch`, as
+      is an owned value under a written root. An owned annotation over a
+      projection (`let u: Str = get(xs, 0) …`) is
+      `proj-local:owned-annotation`, naming `copy`. Unwritten, the root is
+      inferred from the fate links, and hover shows it in the type line
+      (`proj(xs) Str`). Implementation: `local_written_roots` and the `Let`
+      arm of `check_stmt`.
   * Unification treats `proj` in a *pattern* as optional (like `once`): a
     parameter written `proj T` accepts an owned argument (binding `T` to
     it whole) and a projected one (binding `T` to the base minus the
@@ -12387,121 +12406,161 @@ between endpoints and delivers what arrives into the scheduler.
     bind a view of a temporary"). Rust exposed it (E0716); the rule keeps
     the backends in agreement. A possible later automation (hoisting the
     temporary) is recorded in ROADMAP.
-* [proj-readonly] A `proj` value **without `Mut` is read-only** (user
-  decision 2026-09-11; narrowed 2026-09-24 by [ref-handle], which is P-3 of
-  the group-borrowing ladder): a plain projection never satisfies a `Mut`
-  position; passing it where `Mut` is required, or mutating it, reports the
-  projection and the `copy` remedy (and, since [ref-handle], the
-  `List<Mut T>` route). `copy` is the way out and yields an owned `Mut X`.
-  Moving a wholesale projection is refused the same way — `Mut`-carrying or
-  not — except a Copy scalar [copy-scalar-free].
-  * A **parameter** written with a top-level `proj Mut` is an error at the
-    *declaration* (user decision 2026-09-12): the `proj` promises to accept
-    borrowed values, but the `Mut` makes the position one no projection can
-    satisfy, and the body could never use the permission either. The
-    diagnostic names both remedies (drop the `Mut` — a `proj` position
-    accepts `proj Mut` arguments — or drop the `proj`). Nested occurrences
-    (`Mut List<proj Mut Str>`) and non-parameter positions (locals, fields,
-    returns) keep the type legal.
-* [ref-handle] **A `ref(c)` carrying `Mut` is a mutable element handle**
-  (user decisions 2026-09-24 — P-3 and P-9 of COMPLETED.md's log, the
-  group-borrowing ladder — re-spelled 2026-10-08: `ref(c)` replaces
-  `proj Mut`, COMPLETED.md's "Design record: group borrowing"). `ref(c)` is a provenance
-  qualifier naming the container `c` the handle is a position in; its
-  permission is a separate qualifier on top (`ref(c) Mut T` mutable,
-  `ref(c) T` read-only). Element mutability is the **element type's, not
-  the container handle's**: container `Mut` is *structural* permission
-  (`add`/`remove`/`set`/`swap`), while `List<Mut T>` elements hand out
-  in-place-mutable handles. The rules:
+* [proj-readonly] A projection **may be written through exactly when its
+  element type carries `Mut` and it is a position** [ref-handle] (user
+  decision 2026-09-11; option C of SCOPES_AND_REFS.md, 2026-11-15): `proj(c)
+  X` is read-only, and a write through it (`a.hp = 1`) is
+  `proj-readonly:field-write`, naming the two ways out (a `Mut` element type,
+  `List<Mut T>`, or `copy`); passing it where `Mut` is required reports the
+  projection and the same remedies. `copy` yields an owned `Mut X`.
+  * **Parameters** (user decisions Q9, Q12): `p: Player` (kept) and `p: proj
+    Player` mean the same, and so do a kept `p: Mut Player` and `p: proj Mut
+    Player`: a writable projection the caller hands in, or an owned `Mut
+    Player`. The declaration-site refusal of a top-level `proj Mut`
+    parameter (2026-09-12) is gone: it described the meaning P3 retired.
+* [proj-consume] **A projection is never given away** (user decision Q9,
+  2026-11-15): passing a wholesale projection to a consuming position,
+  returning it from a fn whose result is owned, or storing it by move is
+  `proj-consume:moved`, with `copy` as the remedy, `Mut`-carrying or not;
+  a Copy scalar is exempt [copy-scalar-free]. One diagnostic per mistake: a
+  return the result type refuses is not reported again by the move check
+  ([fate-derived-readonly] keeps the *mutate* case of a derived view).
+  Implementation: `ProjBlock::Consumes` at a call, the `return` check in
+  `check_expr_inner`, `fate_move`'s moved-view branch, and the flow pass's
+  `derived_message`.
+* [ref-handle] **A position is a projection that may be written through**
+  (user decisions 2026-09-24, P-3 and P-9 of COMPLETED.md's group-borrowing
+  log; re-spelled 2026-10-08 as `ref(c)`; one word again with P3, 2026-11-16:
+  `ref` is retired and `proj(c) Mut T` is the writable spelling,
+  SCOPES_AND_REFS.md option C). Whether a projection is a **position** is a
+  checker fact, not a spelling: a place [place], a locator's result, a
+  locator fn value's result, or an anchored parameter [ref-anchor]. The
+  checker keeps it as an internal qualifier (`ref`, `positions::POSITION`,
+  printed `proj` everywhere a type is shown; an IR dump shows a position's
+  container, `proj<List<Mut A>> Mut A`). Element mutability is the
+  **element type's, not the container handle's**: container `Mut` is
+  *structural* permission (`add`/`remove`/`set`/`swap`), while `List<Mut T>`
+  elements hand out projections that may be written in place. The rules:
+  * **Which projections are positions is read off declared types**
+    (`salvo_syntax::positions`, run by `expand` after the desugarings): a
+    fn result `proj(c) Mut X`, or `proj(c) T` over a type parameter, on the
+    result or the present arm of an optional, makes the fn a **locator**
+    (Q2: one face by declared type); a fn type with such a result is a
+    locator's type; a parameter `a: proj(c) …` naming another parameter
+    [ref-anchor] or `p: proj Mut X`; a local annotated `proj Mut X`. Host
+    code answers borrows, except std's platform locators [col-locate].
+  * **At a call**, a position over a type parameter whose instantiation can
+    never be written (no `Mut` on it or its arms, no type variable left) is
+    a plain borrow (`demotes_position`): `get(names, 0)` on a `List<Str>` is
+    read, materialized where it is used [rs-loc].
+  * **A join of several values is no place**: `if c { get(xs, 0) ?: … }
+    else { b }` answers a borrow (`join_union` demotes the positions), as
+    Projections.md's place grammar says (a branch that yields values
+    computes a value).
+  * **A write through a `proj Mut X` with no known place** — an iterator's
+    element, a host reader's result, a value whose type lost its position —
+    is refused at the write: `ref-handle:no-place-write` for a field
+    assignment, `ref-handle:plain-projection-mutated` /
+    `ref-handle:plain-projection` at a `Mut` position of a named callee or a
+    fn value, each naming the locator as the remedy.
   * **An annotation only checks** (2026-11-14, kept when `scope` retired
-    the place aliases 2026-11-15): `let pos: ref Int = p.pos`, whose value is
-    no `ref`, is `ref-handle:annotation-not-ref`. It used to be accepted
-    with the `ref` dropped, so `pos++` left the field alone on both backends.
-    The written spelling decides (`written_ref`), since `ref Int` is `Int`
-    [copy-scalar-free]. `ref` before an expression (`let pos: Int = ref
-    p.pos`) is no Salvo: a plain parse error.
-  * **`get` reads, `at` handles.** `get(list, i)` always answers a
-    read-only `proj(list) T` — on a `List<Mut X>` that is `proj(list) Mut
-    X`, whose `Mut` only rides along as part of the element type and
-    satisfies no `Mut` position. `at(list, i)` (and `at(deque, i)`, `at(map, key)`)
-    answers `ref(list) Mut T?`, the handle [col-locate]. A plain `proj`
-    passed to a kept `Mut` position — of a named callee or a fn value —
-    is refused naming `at` as the remedy.
+    the place aliases 2026-11-15): `let q: proj Mut Inner = Mut Inner { … }`,
+    whose value has no place, is `ref-handle:annotation-not-ref`; it would
+    otherwise bind a copy and a write to it would change nothing the program
+    can see. The written spelling decides (`written_ref`). A read-only
+    `proj Int` annotation over a field is the number [copy-scalar-free].
+    `proj` before an expression is no Salvo: a plain parse error.
   * **The locator** (user decision 2026-10-10; the word replaced "mint"
-    2026-11-15). A `ref(c) T` is a *position*
-    in `c`; `ref(c) T <: proj T` is free, and **`proj → ref` does not
-    exist**: a borrow has forgotten where its element is, and a position is
-    never recovered. A fn declared `-> ref(c) …` — a **locator** — returns a position: a
-    place [place] (another locator's result is one) or `None`. Returning a reader's result
-    (`return get(list, i)`), directly or through a local, is an error naming
-    `-> ref(…)` on the reader as the remedy. std's `at` for `List`, `Deque`
-    and `Map` are host primitives, not readers plus a conversion. A `ref`
-    return is a derived return like `proj(c)` [proj-readonly-return]: its source
-    is `c`, which is lent mutably.
+    2026-11-15). A position is never recovered from a borrow: **`proj →
+    position` does not exist**, since a borrow has forgotten where its
+    element is. A locator's body answers a place [place] (another locator's
+    result is one, possibly through a local and a pick) or `None`;
+    returning a reader's result (`return pick(xs)` where `pick` answers a
+    concrete read-only `proj(xs) X`), directly or through a local, is
+    `ref-handle:from-reader`, naming a writable `proj(…)` result on the
+    reader as the remedy. A locator's result is a derived return like any
+    projection [proj-readonly-return]: its root is lent mutably where the
+    element is `Mut`.
   * **A locator may delegate** (user decision 2026-10-10): its body may return
-    another locator's handle of `c` (`return at(t.members, i)`, `return
-    pick(t, i)`), a fn value's, or an effect member's; the handle is the
+    another locator's projection of `c` (`return get(t.members, i)`, `return
+    pick(t, i)`), a fn value's, or an effect member's; the position is the
     callee's, rooted at `c`.
   * **Locators over generic containers** (user decision 2026-10-10): a locator,
-    an anchored parameter, or a handle may sit in a container whose type is
-    a type parameter (`fn bump<C>(c: C, a: ref(c) Mut Player)`,
-    `fn borrow_via<C, L>(c: C, l: L, ?Ref<C, L, Player>) [] -> ref(c) Mut
-    Player? => c, l`); the handle is still a path from `c`, and a backend resolves it without
-    knowing `C` [rs-path].
-  * **Effect members may be locators**: a member declared `-> ref(c) Mut T`
-    is a locator its handlers implement. A `platform handler` cannot implement one
-    — the handle is a path into the caller's container, which host code
-    does not answer — and an `actor effect`'s members cannot return one,
-    as they cannot return any projection (user decision 2026-10-10).
-  * `ref(c) Mut X` **satisfies a kept `Mut X` position** (dropping `ref`
-    forgets which container, which only loses aliasing permission —
-    [qual-erasure]). Consuming positions refuse it, as every projection.
-  * **A handle reads as a borrow**: `ref(c) T <: proj T`, inside a union
-    arm too, so an optional handle passes to a `(proj X)?` slot, and
-    `copy(value: proj T)` binds `T` to the element, not the handle
-    (2026-10-10, found from the user's `demo/`), and an optional handle or
-    borrow passes to an owned `X?` slot too [proj-opt-slot].
-  * **Mutating through the handle is legal** — a projection assignment,
-    `++`, a `Mut` argument position — and is a mutation event on the
-    handle's *roots* at the linked paths [fate-poison]: sibling derivations
-    of the container fall (a computed index may-aliases every element
-    [fate-field-disjoint] — unless a live `Disjoint` claim proves the two
-    apart [fate-elem-distinct]), the acting handle itself survives (its storage
-    did not move), and a parameter root is recorded as mutated so its
-    inferred contract takes the exhaustive form [deduce-syntax].
+    an anchored parameter, or a position may sit in a container whose type is
+    a type parameter (`fn bump<C>(c: C, a: proj(c) Mut Player)`,
+    `fn borrow_via<C, L>(c: C, l: L, ?Locator<C, L, Mut Player>) [] ->
+    proj(c) Mut Player? => c, l`); the position is still a path from `c`, and
+    a backend resolves it without knowing `C` [rs-path].
+  * **Effect members may be locators**: a member declared `-> proj(c) Mut T`
+    is a locator its handlers implement. A `platform handler` cannot
+    implement one — its place is a path into the caller's container, which
+    host code does not answer — and an `actor effect`'s members cannot
+    return one, as they cannot return any projection (user decision
+    2026-10-10).
+  * A writable `proj(c) Mut X` **satisfies a kept `Mut X` position**
+    (dropping the root forgets which container, which only loses aliasing
+    permission — [qual-erasure]). Consuming positions refuse it, as every
+    projection [proj-consume].
+  * **A position reads as a borrow**, inside a union arm too, so an
+    optional position passes to a `(proj X)?` slot, `copy(value: proj T)`
+    binds `T` to the element (2026-10-10, found from the user's `demo/`),
+    and an optional position or borrow passes to an owned `X?` slot too
+    [proj-opt-slot].
+  * **Writing through a position is a mutation event** — a projection
+    assignment, `++`, a `Mut` argument position — on the position's *roots*
+    at the linked paths [fate-poison]: sibling derivations of the container
+    fall (a computed index may-aliases every element [fate-field-disjoint]
+    — unless a live `Disjoint` claim proves the two apart
+    [fate-elem-distinct]), the acting projection itself survives (its
+    storage did not move), and a parameter root is recorded as mutated so
+    its inferred contract takes the exhaustive form [deduce-syntax].
+  * **Every shape change of a root poisons the projections into it, `add`
+    included** (user decision Q1, docs/compiler/Projection-Rendering.md);
+    `preserve Idx` keeps index claims across a write, never projections, and
+    there is no `preserve proj`.
   * **Mode is inferred per binding** (P-9, the [fate-move-mode] pattern):
-    a handle some downstream use mutates is a mutation event on its root
-    (`fate_mutations`), and the Rust backend renders a handle by its type,
-    as a position [rs-elem-mut]; handles only read keep the borrow
-    renderings, so any number coexist. (A table of mutated handles at their
-    bind events, `handle_muts`, had no reader; it went on 2026-10-30.)
-  * **Declaration-site refusals stand**: a parameter written top-level
-    `proj Mut` is still an error ([proj-readonly]'s declaration half);
-    `ref(c) Mut` is the legal spelling. Destruction under a live handle
-    needs no new rule — any structural `Mut` use of the container poisons
-    the handles it lent.
-  * Implementation: `arg_fits_param` (the acceptance, `ProjBlock::NotHandle`
-    the refusal), `has_ref_arm`/`promote_proj_to_ref` (the locator),
-    `fate_mutation_at` (the mutation event, with the acting handle exempted
-    from its own poison). The projection
+    a position some downstream use mutates is a mutation event on its root
+    (`fate_mutations`), and the Rust backend renders a position by its type,
+    as a path [rs-elem-mut]; positions only read are materialized as borrows
+    where they are used, so any number coexist.
+  * Implementation: `salvo_syntax::positions` (which projections are
+    positions, and the roots [proj-root]), `arg_fits_param` (the acceptance,
+    `ProjBlock::NotHandle` the refusal), `has_ref_arm`/`promote_proj_to_ref`
+    (the locator's return), `demotes_position`/`demote_positions`,
+    `write_through_no_place`, `fate_mutation_at` (the mutation event, with
+    the acting projection exempted from its own poison). The projection
     lives in the lowered type ([proj-type]) *and* on the fate link —
     `FateLink.borrowed && !held` is a wholesale projection, `held` a borrow
     an owned object carries [proj-infer].
+* [proj-root] **The root of a projection result** (user decisions
+  2026-11-15, Projections.md "Naming the root", SCOPES_AND_REFS.md §2.6):
+  on a **read-only** result, `proj T` with no root borrows from every kept
+  non-Copy-scalar, non-implicit parameter ([proj-infer]'s default, filled in
+  by `salvo_syntax::positions`), and `proj(p) T` narrows; `proj(a, b) X` is
+  "from either". On a **writable** result (`proj Mut X`, or `proj T` over a
+  type parameter), the root is inferred when the fn keeps exactly one such
+  parameter, and required when it keeps more (`proj-root:ambiguous`);
+  `proj(a, b) Mut X` is refused (`proj-root:several`: a position has one
+  root). A result with no possible root at all is
+  `proj-infer:return-no-source`. The two root errors are reported by the
+  expansion, so they stop the checking of their program, as a parse error
+  does.
 * [proj-opt-slot] **A union of borrows fits a kept owned union, arm by
   arm** (user decisions 2026-10-10): an argument whose arms are borrows —
-  `get`'s `(proj T)?`, an optional handle `ref(c) Mut T?`, a `proj Mut A |
+  `get`'s `(proj T)?` (an optional position on `Mut` elements), a `proj Mut A |
   B` from a branch — fits a kept parameter of the owned union when each of
   its value arms fits the parameter's arm it lands on, by the single-value
   rule ([proj-type], [ref-handle]), and `None` is `None`. So
-  `maybe_print(s: Str?)` takes `get(xs, 0)` and `at(a, i)` as written, and
+  `maybe_print(s: Str?)` takes `get(xs, 0)` as written, and
   `describe(x: A | B)` takes `if c { get(xs, 0) ?: unreachable!() } else { b }`.
-  * **Where an arm lands**: on the target arm whose type, with `proj`/`ref`
+  * **Where an arm lands**: on the target arm whose type, with `proj`
     and `Mut` dropped, is its own — the arm identity of
     [type-union-arm-identity], wrapper tags (`Ok`, `Err`) kept.
     `salvo_core::types::read_arm_map` is the one definition.
-  * **A `Mut` position** takes, per arm, a `ref … Mut` handle or an owned
-    `Mut` value: `heal(e: Mut Entity?)` takes `at(es, i)` and a bound
-    optional handle, any number of times; a read-only `get` is refused. A
+  * **A `Mut` position** takes, per arm, a writable position or an owned
+    `Mut` value: `heal(e: Mut Entity?)` takes `get(es, i)` on a `List<Mut
+    Entity>` and a bound optional position, any number of times; a read-only
+    projection, or one with no place, is refused. A
     union parameter with a `Mut` arm (`Mut A | Mut B`, `Ok Mut List<Int> |
     Err Str`) is lent mutably, as a `Mut T?` is.
   * **A type variable** binds to the argument's own arm, borrow included,
@@ -12525,35 +12584,35 @@ between endpoints and delivers what arrives into the scheduler.
     `union_proj_fits`), shared by fn and member calls; `unify`'s union arm
     for `copy`; `maybe_coerce` for the coercion. Rust renders the kept
     union as a union of borrows [rs-opt-borrow].
-* [ref-anchor] **`ref(c)` parameters share a container** (user decision
-  2026-10-08, retiring `canbe`): a parameter typed `ref(c) Mut T`, where
+* [ref-anchor] **Anchored `proj(c)` parameters share a container** (user decision
+  2026-10-08, retiring `canbe`): a parameter typed `proj(c) Mut T`, where
   `c` names another parameter, is a handle into the container passed as
-  `c` — `fn strike(c: List<Mut T>, a: ref(c) Mut T, d: ref(c) Mut T)`.
+  `c` — `fn strike(c: List<Mut T>, a: proj(c) Mut T, d: proj(c) Mut T)`.
   * **Two handles anchored at one container may alias**: the same-call
     pair rule [fate-elem-distinct] stands down for them, self-strike (`i == j`)
     included — no proof needed, because both are positions in one
     container. Any number of parameters may name one container.
   * **The caller must hand in a handle into that container**: each
-    anchored argument is a `ref` handle one of whose links is the container
+    anchored argument is a position one of whose links is the container
     argument's own (root and path); a handle into another container, an
     owned value, or a read-only `proj` is refused. The container may be a
-    field path at the call (`rotate(team.members, at(team.members, i)!,
+    field path at the call (`rotate(team.members, get(team.members, i) ?: unreachable!(),
     …)`).
   * **Anywhere inside the container** (user decision 2026-10-10): the
-    handle may be a position at any depth of `c` — `ref(lib) Mut Track`
-    takes `at((at(lib.albums, i) ?: unreachable!()).tracks, j) ?: unreachable!()`, `at(al.tracks, j) ?: unreachable!()` of a
-    bound `al = at(lib.albums, i) ?: unreachable!()`, or a locator answering `ref(lib)`. Its
+    handle may be a position at any depth of `c` — `proj(lib) Mut Track`
+    takes `get((get(lib.albums, i) ?: unreachable!()).tracks, j) ?: unreachable!()`, `get(al.tracks, j) ?: unreachable!()` of a
+    bound `al = get(lib.albums, i) ?: unreachable!()`, or a locator answering `proj(lib)`. Its
     link to `c` need only extend `c`'s own path. (A field of a view a call
-    handed back is part of what it views, so `(at(lib.albums, i) ?: unreachable!()).tracks`
+    handed back is part of what it views, so `(get(lib.albums, i) ?: unreachable!()).tracks`
     is not a temporary.)
-  * **Anchored at another handle** (user decision 2026-10-10): `ref(c)`
+  * **Anchored at another handle** (user decision 2026-10-10): `proj(c)`
     may name a parameter that is itself a handle — `fn swap_in(lib:
-    Library, al: ref(lib) Mut Album, a: ref(al) Mut Track, b: ref(al) Mut
+    Library, al: proj(lib) Mut Album, a: proj(al) Mut Track, b: proj(al) Mut
     Track)` — and `a` is then a position in `al`, which is a position in
     `lib`. Every handle of one chain is a position in its root container,
     so any two of them may alias with nothing to prove, as two anchored at
     one container do.
-  * `ref(c)` must name **another parameter**; anything else is an error at
+  * `proj(c)` on a parameter must name **another parameter**; anything else is an error at
     the declaration. The container a handle parameter names is lent
     mutably when the handle carries `Mut`.
   * Implementation: `check_elem_handle_pairs`'s `anchors`, `ref_anchor_of`;
@@ -13113,7 +13172,7 @@ between endpoints and delivers what arrives into the scheduler.
       `remove_at(list, i) -> T?`, `remove(map, k) -> V?`. The `T?` shape is
       the whole absence story: the `None` arm owes nothing, so the emptiness
       check *is* the union narrow [linear-union-arm].
-    * [proj-linear] **reading in place**: `get`, `at`, `first` (and a deque's
+    * [proj-linear] **reading in place**: `get`, `first` (and a deque's
       `get`/`first`/`last`) accept linear elements and answer a projection
       (user decision 2026-10-02; closed until then). A projection may be read
       and, through `Mut`, mutated, but it carries no obligation and cannot
@@ -13218,7 +13277,7 @@ between endpoints and delivers what arrives into the scheduler.
     audit opts in `List`, `Mut List`, `add`, `size` and — since
     2026-09-16 — the take-by-move and terminal surface (`remove_first`,
     `remove_at`, `drain`; `remove`, `replace`, `drain` on a map) and, since
-    2026-10-02, the borrowing reads (`get`, `at`, `first` [proj-linear]),
+    2026-10-02, the borrowing reads (`get`, `first` [proj-linear]),
     while `put` stays out (it drops what it overwrites) and `copy` refuses with a dedicated
     message (duplicating an obligation is meaningless). Since
     [linear-container] the opt-ins are permissions to **store** as well: the
@@ -15954,7 +16013,7 @@ replaced the working document TESTING.md).
   release before the gain and a leak at the exit — invisible until a loop
   could own linear elements). A linear struct
   is settled by **decomposition** — moving out all its linear fields; a borrow
-  (`ref`/`proj`, and a lent parameter) owes nothing. The dump shows the ledger,
+  (`proj`, and a lent parameter) owes nothing. The dump shows the ledger,
   which is what makes the reasoning auditable.
 * [ir-linear-check] The IR-level linear check (`salvo_core::ir::check`) is a
   **per-path balance** over the ledger and the `Branch`/`Switch` control flow
@@ -15973,7 +16032,7 @@ replaced the working document TESTING.md).
     `else`) is always taken, so an else-less branch with one adds no "skipped
     every arm" skip path — the arm's own releases stand.
   * **What never owes.** A borrow carries no obligation: a lent/kept parameter
-    (only `Moved` linear params gain), a `proj`/`ref` value, and **binding a
+    (only `Moved` linear params gain), a `proj` value, and **binding a
     linear field of a borrowed struct** (`let r = h.res` where `h` is lent is a
     borrow of `h.res`, not a move, so `r` owes nothing). A binding owes only
     when its value is an owned linear value — a call result, a construction, or

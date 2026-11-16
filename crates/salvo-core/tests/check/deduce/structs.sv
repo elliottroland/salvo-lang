@@ -1,9 +1,9 @@
 // [ref-anchor] Handle parameters anchored at a container parameter —
-// `ref(c)` on each — are accepted, and may be mutated in the body: the
+// `proj(c)` on each — are accepted, and may be mutated in the body: the
 // replacement for the removed `canbe` aliasing clause.
 struct Entity canbe Mut { hp: Int }
 
-fn fine(c: List<Mut Entity>, one: ref(c) Mut Entity, other: ref(c) Mut Entity) -> None {
+fn fine(c: List<Mut Entity>, one: proj(c) Mut Entity, other: proj(c) Mut Entity) -> None {
     one.hp = one.hp - 1
     other.hp = other.hp + 1
     return None
@@ -59,9 +59,8 @@ fn head(list: NonEmpty List<Int>) -> Int => list {
 
 // [copy-scalar-free] The same read of a *non*-scalar element stays a view:
 // the exemption is the scalar's freedom, not a hole in the rule. (The return
-// type's mismatch is reported beside it, as it was over the old prelude.)
+// type refuses giving the projection away, once.)
 fn head_str(list: NonEmpty List<Str>) -> Str => list {
-    //~ error[fn-syntax:return-mismatch]
-    //~ error[fate-derived-readonly:view-moved]
+    //~ error[proj-consume:moved]
     return first(list)
 }

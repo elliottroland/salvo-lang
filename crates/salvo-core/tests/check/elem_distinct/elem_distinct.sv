@@ -4,8 +4,8 @@
 // call may take two handles only when they are proven apart — which
 // statement-scoped mints never are.
 //
-// Over std's `std.core.list`: `at(es, i)` with a plain `Int` is the optional
-// mint (`ref(es) T?`, picked with `?: unreachable!()`); with an `Idx(es) Int`
+// Over std's `std.core.list`: `get(es, i)` with a plain `Int` is the optional
+// mint (`proj(es) T?`, picked with `?: unreachable!()`); with an `Idx(es) Int`
 // it is the total one, and so is `get`.
 
 struct Entity canbe Mut { hp: Int }
@@ -21,8 +21,8 @@ fn attack(a: Mut Entity, d: Mut Entity) [] -> None => a: Mut, d: Mut {
 // storage, so the poison spares it — and a write *through* a handle leaves the
 // claim standing, so the second round of writes is accepted too.
 fn two_proven_distinct_handles_coexist_across_mutation(es: List<Mut Entity>, i: Int, j: Int) [] -> None {
-    let a = at(es, i) ?: unreachable!()
-    let d = at(es, j) ?: unreachable!()
+    let a = get(es, i) ?: unreachable!()
+    let d = get(es, j) ?: unreachable!()
     if d is Disjoint(a) {
         a.hp = a.hp + 1
         d.hp = d.hp + 1
@@ -36,8 +36,8 @@ fn two_proven_distinct_handles_coexist_across_mutation(es: List<Mut Entity>, i: 
 // computed index may alias every element [fate-field-disjoint], so the mutation
 // through one handle poisons the sibling [fate-poison].
 fn without_a_claim_the_sibling_handle_poisons(es: List<Mut Entity>, i: Int, j: Int) [] -> None => es, i, j {
-    let a = at(es, i) ?: unreachable!()
-    let d = at(es, j) ?: unreachable!()
+    let a = get(es, i) ?: unreachable!()
+    let d = get(es, j) ?: unreachable!()
     a.hp = a.hp + 1
     // Both uses of the poisoned `d` report: the target and the operand.
     //~ error[fate-poison:shared-root]
@@ -50,10 +50,10 @@ fn without_a_claim_the_sibling_handle_poisons(es: List<Mut Entity>, i: Int, j: I
 // handle a name holds *now*: rebinding `d` to another mint strips it, and the
 // conservative poison returns — even though both names still exist.
 fn rebinding_a_handle_strips_the_claim(es: List<Mut Entity>, i: Int, j: Int) [] -> None => es, i, j {
-    let a = at(es, i) ?: unreachable!()
-    let d = at(es, j) ?: unreachable!()
+    let a = get(es, i) ?: unreachable!()
+    let d = get(es, j) ?: unreachable!()
     if d is Disjoint(a) {
-        d = at(es, i) ?: unreachable!()
+        d = get(es, i) ?: unreachable!()
         a.hp = a.hp + 1
         //~ error[fate-poison:shared-root]
         //~ error[fate-poison:shared-root]
@@ -67,8 +67,8 @@ fn rebinding_a_handle_strips_the_claim(es: List<Mut Entity>, i: Int, j: Int) [] 
 // such a pair apart is a run-time test that answers false — the
 // compile-and-run cases on both backends cover it.)
 fn the_same_index_without_a_proof_still_poisons(es: List<Mut Entity>, i: Int) [] -> None => es, i {
-    let a = at(es, i) ?: unreachable!()
-    let d = at(es, i) ?: unreachable!()
+    let a = get(es, i) ?: unreachable!()
+    let d = get(es, i) ?: unreachable!()
     a.hp = a.hp + 1
     //~ error[fate-poison:shared-root]
     //~ error[fate-poison:shared-root]
@@ -81,11 +81,11 @@ fn the_same_index_without_a_proof_still_poisons(es: List<Mut Entity>, i: Int) []
 // are refused even inside a `Disjoint` block over other handles of the same
 // elements, naming the remedy (`b is Disjoint(a)`).
 fn statement_scoped_mints_cannot_carry_the_proof(es: List<Mut Entity>, i: Int, j: Int) [] -> None => es, i, j {
-    let a = at(es, i) ?: unreachable!()
-    let d = at(es, j) ?: unreachable!()
+    let a = get(es, i) ?: unreachable!()
+    let d = get(es, j) ?: unreachable!()
     if d is Disjoint(a) {
         //~ error[fate-elem-distinct:two-handles]
-        attack(at(es, i) ?: unreachable!(), at(es, j) ?: unreachable!())
+        attack(get(es, i) ?: unreachable!(), get(es, j) ?: unreachable!())
     }
     return None
 }
@@ -95,7 +95,7 @@ fn statement_scoped_mints_cannot_carry_the_proof(es: List<Mut Entity>, i: Int, j
 // (E0499), a checker/emitter disagreement closed with this rule.
 fn an_unproven_pair_in_one_call_is_refused(es: List<Mut Entity>, i: Int, j: Int) [] -> None => es, i, j {
     //~ error[fate-elem-distinct:two-handles]
-    attack(at(es, i) ?: unreachable!(), at(es, j) ?: unreachable!())
+    attack(get(es, i) ?: unreachable!(), get(es, j) ?: unreachable!())
     return None
 }
 
@@ -103,8 +103,8 @@ fn an_unproven_pair_in_one_call_is_refused(es: List<Mut Entity>, i: Int, j: Int)
 // one call — the shape the Rust backend renders through `salvo_pair_mut` — and
 // both survive it: writes through either afterwards are accepted.
 fn a_proven_bound_pair_may_land_in_one_call(es: List<Mut Entity>, i: Int, j: Int) [] -> None {
-    let a = at(es, i) ?: unreachable!()
-    let d = at(es, j) ?: unreachable!()
+    let a = get(es, i) ?: unreachable!()
+    let d = get(es, j) ?: unreachable!()
     if d is Disjoint(a) {
         attack(a, d)
         a.hp = a.hp + 1
@@ -117,8 +117,8 @@ fn a_proven_bound_pair_may_land_in_one_call(es: List<Mut Entity>, i: Int, j: Int
 // [fate-elem-distinct] …and the same bound pair *without* the proof is refused
 // at the call.
 fn an_unproven_bound_pair_in_one_call_is_refused(es: List<Mut Entity>, i: Int, j: Int) [] -> None => es, i, j {
-    let a = at(es, i) ?: unreachable!()
-    let d = at(es, j) ?: unreachable!()
+    let a = get(es, i) ?: unreachable!()
+    let d = get(es, j) ?: unreachable!()
     //~ error[fate-elem-distinct:two-handles]
     attack(a, d)
     return None
@@ -138,7 +138,7 @@ fn a_declared_claim_serves_the_total_overload_in_the_body(es: List<Mut Entity>, 
 fn touch2_unproven(es: List<Mut Entity>, i: Idx(es) Int, j: Idx(es) Int,
                    f: (a: Mut Entity, b: Mut Entity) -> None) [] -> None {
     //~ error[fate-elem-distinct:two-handles]
-    f(at(es, i), at(es, j))
+    f(get(es, i), get(es, j))
     return None
 }
 
@@ -146,8 +146,8 @@ fn touch2_unproven(es: List<Mut Entity>, i: Idx(es) Int, j: Idx(es) Int,
 // handles legalizes it, ordinary Salvo end to end.
 fn touch2_proven(es: List<Mut Entity>, i: Idx(es) Int, j: Idx(es) Int,
                  f: (a: Mut Entity, b: Mut Entity) -> None) [] -> None {
-    let a = at(es, i)
-    let d = at(es, j)
+    let a = get(es, i)
+    let d = get(es, j)
     if d is Disjoint(a) {
         f(a, d)
     }
@@ -155,20 +155,20 @@ fn touch2_proven(es: List<Mut Entity>, i: Idx(es) Int, j: Idx(es) Int,
 }
 
 // A callee taking two handles anchored at one container parameter
-// [ref-anchor]: `ref(c)` on both says they may be the same element.
-fn duel(c: List<Mut Entity>, a: ref(c) Mut Entity, d: ref(c) Mut Entity) [] -> None {
+// [ref-anchor]: `proj(c)` on both says they may be the same element.
+fn duel(c: List<Mut Entity>, a: proj(c) Mut Entity, d: proj(c) Mut Entity) [] -> None {
     a.hp = a.hp - 1
     d.hp = d.hp - 2
     return None
 }
 
-// [ref-anchor] ④b — a callee whose two handle parameters are both `ref(c)`
+// [ref-anchor] ④b — a callee whose two handle parameters are both `proj(c)`
 // takes two element handles of one container with **no disjointness proof**:
 // the same-call rule stands down exactly for the pair anchored at one
 // container parameter — including the self-strike.
 fn a_covered_pair_needs_no_proof(es: List<Mut Entity>, i: Idx(es) Int, j: Idx(es) Int) [] -> None {
-    duel(es, at(es, i), at(es, j))
-    duel(es, at(es, i), at(es, i))
+    duel(es, get(es, i), get(es, j))
+    duel(es, get(es, i), get(es, i))
     return None
 }
 
@@ -182,18 +182,18 @@ fn duel_uncovered(a: Mut Entity, d: Mut Entity) [] -> None => a: Mut, d: Mut {
 
 fn an_uncovered_callee_still_refuses_the_pair(es: List<Mut Entity>, i: Idx(es) Int, j: Idx(es) Int) [] -> None {
     //~ error[fate-elem-distinct:two-handles]
-    duel_uncovered(at(es, i), at(es, j))
+    duel_uncovered(get(es, i), get(es, j))
     return None
 }
 
-// [GB-fix-1b] [ref-anchor] A `ref(c)` pair drawn from **two different
+// [GB-fix-1b] [ref-anchor] A `proj(c)` pair drawn from **two different
 // containers** is refused at the call: each handle must come from the very
-// container passed for its `ref(…)` parameter. (The `canbe` shape this
+// container passed for its `proj(…)` parameter. (The `canbe` shape this
 // replaces used to compile and silently miscompile on Rust — one list's handle
 // redirected onto the other — a backend-parity break.)
 fn a_covered_pair_from_two_containers_is_refused(es: List<Mut Entity>, fs: List<Mut Entity>, i: Idx(es) Int, j: Idx(fs) Int) [] -> None {
     //~ error[ref-anchor:not-a-handle]
-    duel(es, at(es, i), at(fs, j))
+    duel(es, get(es, i), get(fs, j))
     return None
 }
 
@@ -201,21 +201,23 @@ fn a_covered_pair_from_two_containers_is_refused(es: List<Mut Entity>, fs: List<
 // accepted — the refusal is only for the different-container case, nothing
 // else.
 fn a_covered_pair_from_one_container_is_accepted(es: List<Mut Entity>, i: Idx(es) Int, j: Idx(es) Int) [] -> None {
-    duel(es, at(es, i), at(es, j))
+    duel(es, get(es, i), get(es, j))
     return None
 }
 
-// [ref-handle] A plain `get` is read-only even through a fn value: a `Mut`
-// position of the fn type refuses it, as a named callee does.
-fn a_read_only_projection_does_not_fit_a_fn_values_mut_position(es: List<Mut Entity>, i: Idx(es) Int, f: (a: Mut Entity) -> None) [] -> None {
-    //~ error[ref-handle:plain-projection]
+// [ref-handle] A projection with no known place (an intrinsic's borrow) is
+// read-only even through a fn value: a `Mut` position of the fn type refuses
+// it, as a named callee does. A list's `get` is a locator, and fits.
+fn a_projection_with_no_place_does_not_fit_a_fn_values_mut_position(es: List<Mut Entity>, arr: Array<Mut Entity>, i: Idx(es) Int, f: (a: Mut Entity) -> None) [] -> None {
     f(get(es, i))
+    //~ error[ref-handle:plain-projection]
+    f(get(arr, 0) ?: unreachable!())
     return None
 }
 
 // [ref-anchor] A handle parameter's container must be another parameter.
 //~ error[ref-anchor:not-a-param]
-fn bad(c: List<Mut Entity>, a: ref(nosuch) Mut Entity) [] -> None {
+fn bad(c: List<Mut Entity>, a: proj(nosuch) Mut Entity) [] -> None {
     a.hp = a.hp - 1
     return None
 }
@@ -235,12 +237,12 @@ effect Reader {
 }
 
 fn a_borrowed_optional_fits_a_kept_owned_optional(es: List<Mut Entity>) [Reader] -> Int => es {
-    let h = at(es, 0)
-    return hp_of(get(es, 0)) + hp_of(at(es, 1)) + hp_of(h) + read(get(es, 2)) + read(h)
+    let h = get(es, 0)
+    return hp_of(get(es, 0)) + hp_of(get(es, 1)) + hp_of(h) + read(get(es, 2)) + read(h)
 }
 
-// [proj-opt-slot] A `Mut` optional position still needs the owned value: the
-// lift is for reading positions only.
+// [proj-opt-slot] A `Mut` optional position needs a writable projection (a
+// locator's) or the owned value: a borrow with no place is for reading only.
 fn heal(e: Mut Entity?) [] -> None => e: Mut {
     if e is Entity {
         e.hp = e.hp + 1
@@ -248,9 +250,10 @@ fn heal(e: Mut Entity?) [] -> None => e: Mut {
     return None
 }
 
-fn a_borrowed_optional_does_not_fit_a_mut_optional(es: List<Mut Entity>) [] -> None => es {
-    //~ error[ref-handle:plain-projection-mutated]
+fn a_borrowed_optional_does_not_fit_a_mut_optional(es: List<Mut Entity>, arr: Array<Mut Entity>) [] -> None => es, arr {
     heal(get(es, 0))
+    //~ error[ref-handle:plain-projection-mutated]
+    heal(get(arr, 0))
     return None
 }
 
@@ -262,29 +265,29 @@ struct Album canbe Mut { tracks: List<Mut Track> }
 
 struct Library canbe Mut { albums: List<Mut Album> }
 
-fn swap_in(lib: Library, al: ref(lib) Mut Album, a: ref(al) Mut Track, b: ref(al) Mut Track) [] -> None {
+fn swap_in(lib: Library, al: proj(lib) Mut Album, a: proj(al) Mut Track, b: proj(al) Mut Track) [] -> None {
     let p = a.plays
     a.plays = b.plays
     b.plays = p
     return None
 }
 
-// [ref-anchor] A handle anywhere inside the container fits, and a `ref(c)` may
+// [ref-anchor] A handle anywhere inside the container fits, and a `proj(c)` may
 // name another handle parameter: the handles of one chain are positions in one
 // container, so they may alias with nothing to prove (user decisions
 // 2026-10-10).
 fn handles_into_an_element_container_chain_need_no_proof(lib: Library) [] -> None => lib: None {
-    let al = at(lib.albums, 0) ?: unreachable!()
-    swap_in(lib, al, at(al.tracks, 0) ?: unreachable!(), at(al.tracks, 0) ?: unreachable!())
-    swap_in(lib, at(lib.albums, 1) ?: unreachable!(), at((at(lib.albums, 1) ?: unreachable!()).tracks, 0) ?: unreachable!(), at((at(lib.albums, 1) ?: unreachable!()).tracks, 1) ?: unreachable!())
+    let al = get(lib.albums, 0) ?: unreachable!()
+    swap_in(lib, al, get(al.tracks, 0) ?: unreachable!(), get(al.tracks, 0) ?: unreachable!())
+    swap_in(lib, get(lib.albums, 1) ?: unreachable!(), get((get(lib.albums, 1) ?: unreachable!()).tracks, 0) ?: unreachable!(), get((get(lib.albums, 1) ?: unreachable!()).tracks, 1) ?: unreachable!())
     return None
 }
 
 // [ref-anchor] …but a handle into *another* album than the one passed for its
 // anchor is refused: the callee would read it as a position in `al`.
 fn a_handle_outside_its_anchor_is_refused(lib: Library, other: Album) [] -> None => lib, other {
-    let al = at(lib.albums, 0) ?: unreachable!()
+    let al = get(lib.albums, 0) ?: unreachable!()
     //~ error[ref-anchor:not-a-handle]
-    swap_in(lib, al, at(other.tracks, 0) ?: unreachable!(), at(al.tracks, 0) ?: unreachable!())
+    swap_in(lib, al, get(other.tracks, 0) ?: unreachable!(), get(al.tracks, 0) ?: unreachable!())
     return None
 }

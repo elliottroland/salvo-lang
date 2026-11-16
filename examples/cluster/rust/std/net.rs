@@ -952,7 +952,7 @@ impl crate::std_net::__Stateful_NodeGroup_ for StaticNodeGroup {
             if matches!(__step__2_, crate::unions::Union2::U1(_)) {
                 let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
                 let mut id: crate::std_net::NodeId = __emitted__3_;
-                let mut n: Option<&crate::std_net::Node> = crate::std_core_map::get_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&self.known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_));
+                let mut n: Option<&crate::std_net::Node> = { match crate::std_core_map::get_platform_(&self.known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)) { Some(__l1__) => Some(&self.known[__l1__]), None => None } };
                 if !(n.is_none()) {
                     let mut n__4_ = n.unwrap();
                     crate::scheduler::salvo_send_wire(w, crate::std_net::__Msg_NodeGroupWatcher_::Joined((n__4_).clone()), crate::std_net::__PROTO_NodeGroupWatcher_);
@@ -1030,7 +1030,7 @@ pub fn known_nodes(known: &crate::std_core_map::Map<crate::std_net::NodeId, crat
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
             let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
             let mut id: crate::std_net::NodeId = __emitted__3_;
-            let mut n: Option<&crate::std_net::Node> = crate::std_core_map::get_platform_::<crate::std_net::NodeId, crate::std_net::Node>(known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_));
+            let mut n: Option<&crate::std_net::Node> = { match crate::std_core_map::get_platform_(known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)) { Some(__l1__) => Some(&known[__l1__]), None => None } };
             if !(n.is_none()) {
                 let mut n__4_ = n.unwrap();
                 crate::std_core_list::add_platform_::<crate::std_net::Node>(&mut all_known, (n__4_).clone());
@@ -1090,7 +1090,7 @@ impl GossipNodeGroup {
                 if matches!(__step__3_, crate::unions::Union2::U1(_)) {
                     let mut __emitted__4_ = match __step__3_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
                     let mut id: crate::std_net::NodeId = __emitted__4_;
-                    let mut n: Option<&crate::std_net::Node> = crate::std_core_map::get_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&self.known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_));
+                    let mut n: Option<&crate::std_net::Node> = { match crate::std_core_map::get_platform_(&self.known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)) { Some(__l1__) => Some(&self.known[__l1__]), None => None } };
                     if !(n.is_none()) {
                         let mut n__5_ = n.unwrap();
                         crate::std_core_list::add_platform_::<crate::std_net::NodeEndpoint>(&mut others, (n__5_.at).clone());
@@ -1140,7 +1140,7 @@ impl crate::std_net::__Stateful_NodeGroup_ for GossipNodeGroup {
             if matches!(__step__2_, crate::unions::Union2::U1(_)) {
                 let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
                 let mut id: crate::std_net::NodeId = __emitted__3_;
-                let mut n: Option<&crate::std_net::Node> = crate::std_core_map::get_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&self.known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_));
+                let mut n: Option<&crate::std_net::Node> = { match crate::std_core_map::get_platform_(&self.known, &id, &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)) { Some(__l1__) => Some(&self.known[__l1__]), None => None } };
                 if !(n.is_none()) {
                     let mut n__4_ = n.unwrap();
                     crate::scheduler::salvo_send_wire(w, crate::std_net::__Msg_NodeGroupWatcher_::Joined((n__4_).clone()), crate::std_net::__PROTO_NodeGroupWatcher_);
@@ -1994,7 +1994,7 @@ impl crate::std_net::__Stateful_MemNet_ for MemNetwork {
             crate::scheduler::salvo_reply_wire::<Option<usize>>(out, None);
             return;
         };
-        let mut sink: Option<usize> = crate::std_core_map::get_platform_::<crate::std_net::NodeEndpoint, usize>(&self.listeners, &to, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_)).copied();
+        let mut sink: Option<usize> = { match crate::std_core_map::get_platform_(&self.listeners, &to, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_)) { Some(__l1__) => Some(self.listeners[__l1__]), None => None } };
         if sink.is_none() {
             crate::scheduler::salvo_reply_wire::<Option<usize>>(out, None);
             return;

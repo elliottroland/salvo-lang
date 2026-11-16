@@ -259,12 +259,13 @@ After the return type, a function signature may list:
 * **`throws M`**: the function may throw a message of type `M`
   ([Throwing](Throwing.md)). A `[Throw<Str>]` in the effect list is not an
   effect parameter in the IR; it becomes `throws Str`.
-* **`anchors a in c, d in c`**: parameters typed `ref(c)`, handles into
+* **`anchors a in c, d in c`**: parameters typed `proj(c)`, handles into
   the container parameter `c`, which may therefore name the same element
-  (`FnDecl::ref_anchors`; [Mutable Handles](Mutable-Handles.md)). A handle
-  parameter's own type dumps as `ref<C> Mut T`, naming its container's type
-  (what a backend builds the handle's storage path from):
-  `fn strike@main(lent_mut c: List<Mut Fighter@main>, lent_mut a: ref<List<Mut Fighter@main>> Mut Fighter@main, lent_mut d: ref<List<Mut Fighter@main>> Mut Fighter@main) -> None anchors a in c, d in c`.
+  (`FnDecl::ref_anchors`; [Mutable Handles](Mutable-Handles.md)). A
+  position's type dumps as `proj<C> Mut T`, naming its container's type
+  (what a backend builds the handle's storage path from); a plain borrow is
+  `proj Mut T`, with no container:
+  `fn strike@main(lent_mut c: List<Mut Fighter@main>, lent_mut a: proj<List<Mut Fighter@main>> Mut Fighter@main, lent_mut d: proj<List<Mut Fighter@main>> Mut Fighter@main) -> None anchors a in c, d in c`.
 
 ## Statements
 

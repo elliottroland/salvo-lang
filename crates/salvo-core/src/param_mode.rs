@@ -152,7 +152,7 @@ impl<'a, 'p> Modes<'a, 'p> {
             return PassMode::Moved;
         }
         // [ref-handle] A container the fn hands a mutable handle into — the
-        // source of a `-> ref(c) Mut T` mint, or the container a `ref(c)
+        // source of a `-> proj(c) Mut T` mint, or the container a `proj(c)
         // Mut` parameter is anchored at [ref-anchor] — is lent mutably,
         // whatever container it is.
         if let Some(decl) = key.and_then(|k| self.fn_by_key(k)) {

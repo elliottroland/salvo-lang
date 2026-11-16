@@ -626,9 +626,9 @@ impl<'p> Shared<'p> {
         }
     }
 
-    /// [rs-path] Whether a fn mints a handle: its result has a `ref` arm,
+    /// [rs-path] Whether a fn is a locator: its result has a position arm,
     /// `Mut` or not (a handle's permission follows its element's kind).
-    pub fn is_mint(&self, f: &FnDecl) -> bool {
+    pub fn is_locator(&self, f: &FnDecl) -> bool {
         salvo_core::ir::build::refs::has_ref(&f.ret)
     }
 
@@ -868,6 +868,12 @@ pub(crate) fn borrowed_arms(t: &Ty, mutable: bool) -> Ty {
 
 pub(crate) fn is_mut(t: &Ty) -> bool {
     t.quals().iter().any(|q| q.name == "Mut")
+}
+
+/// [rs-elem-mut] Whether a projection's element carries `Mut`, on the value
+/// itself or on a value arm of an optional one: what may be written through.
+pub(crate) fn elem_mut(t: &Ty) -> bool {
+    is_mut(t) || salvo_core::types::spread_union_quals(t).value_arms().iter().any(|a| is_mut(a))
 }
 
 /// [ref-handle] Whether a borrow of `t` is a **mutable** borrow: `t`

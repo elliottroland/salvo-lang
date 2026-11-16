@@ -80,7 +80,7 @@ pub enum TokenKind {
     /// positions and deduction entries (`proj(p)`).
     KwProj,
     /// [ref-handle] `ref` — a handle into a named container, in type
-    /// positions (`ref(c) Mut T`). The mutable-element-handle flavour of a
+    /// positions (`proj(c) Mut T`). The mutable-element-handle flavour of a
     /// projection; `proj` is the read-only flavour.
     KwRef,
     /// [obligation-spelling] `once` — the at-most-once obligation.

@@ -1585,6 +1585,11 @@ fn dedupe_links(ls: &mut Vec<FlowLink>) {
 fn derived_message(action: &str, name: &str, links: &[FlowLink]) -> Message {
     let root = written_name(&links[0].root);
     if links.iter().any(|l| l.borrowed && !l.held) {
+        // [proj-consume] Giving a projection away is its own error; a write
+        // through a read-only one is [proj-readonly]'s.
+        if action != "mutate" {
+            return messages::proj_consume_moved(&format!("cannot {action} `{name}`, a projection of `{root}`"));
+        }
         return messages::proj_readonly_projection_use(action, &name, &root);
     }
     messages::fate_derived_readonly_shares_fate(&action, &name, &root)

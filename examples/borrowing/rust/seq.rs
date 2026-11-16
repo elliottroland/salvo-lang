@@ -21,7 +21,7 @@ pub fn salvo_pair_mut<T>(xs: &mut [T], i: usize, j: usize) -> Option<(&mut T, &m
 }
 
 /// [rs-path] A projection into a container `C` yielding an element `E`:
-/// what `ref(c)` *is* on Rust. A path type implements it once per
+/// what `proj(c)` *is* on Rust. A path type implements it once per
 /// (container, element) pair, so code generic over the container resolves
 /// a handle it knows only as `P: Proj<C, E>`.
 pub trait Proj<C: ?Sized, E: ?Sized> {

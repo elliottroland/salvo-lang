@@ -514,7 +514,7 @@ export platform fn epoch_nanos() [] -> Long
 // rather than an [Instant] because a deadline that moved when the wall
 // clock was adjusted would not be a deadline. It is the time the timer
 // fired, not the time the reply is handled: the reply waits in the
-// receiver's mailbox like any message, so a busy actor reads an `at`
+// receiver's mailbox like any message, so a busy actor reads an `get`
 // slightly older than its own `tick` would say.
 // @compilerrules [time-timer]
 export struct Fired {

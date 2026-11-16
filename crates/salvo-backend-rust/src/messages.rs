@@ -39,9 +39,9 @@ salvo_syntax::messages! {
     );
 
     // [ref-anchor]
-    /// A `ref(c)` argument that is not a handle into the argument passed as `c`.
+    /// A `proj(c)` argument that is not a handle into the argument passed as `c`.
     ref_anchor_not_into_anchor = "ref-anchor:not-into-anchor" () =>
-        "a `ref(c)` argument that is not a handle into the argument passed as `c`";
+        "a `proj(c)` argument that is not a projection into the argument passed as `c`";
 
     // [rs-actor]
     /// The IR met an addr instance whose type is not a named one.

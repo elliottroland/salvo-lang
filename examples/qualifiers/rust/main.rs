@@ -42,7 +42,7 @@ pub fn NonEmpty__List_qualifies_<T: Clone>(list: &Vec<T>) -> bool {
 }
 
 pub fn head(list: &Vec<i32>) -> i32 {
-    let mut first: Option<i32> = crate::std_core_list::get_platform_::<i32>(list, 0i32).copied();
+    let mut first: Option<i32> = { match crate::std_core_list::get_platform_(list, 0i32) { Some(__l1__) => Some(list[__l1__]), None => None } };
     return if first.is_some() {
         let mut first__1_ = first.unwrap();
         first__1_

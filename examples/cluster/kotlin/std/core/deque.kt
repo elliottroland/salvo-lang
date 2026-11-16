@@ -59,19 +59,15 @@ fun<T> get(d: kotlin.collections.ArrayDeque<T>, index: Int): T {
 
 fun<T> getAtPlatform_(d: kotlin.collections.ArrayDeque<T>, index: Int): T = salvo.platform.std.core.deque.getAt(d, index)
 
-fun<T> atPlatform_(d: kotlin.collections.ArrayDeque<T>, index: Int): T? = salvo.platform.std.core.deque.at(d, index)
-
-fun<T> at(d: kotlin.collections.ArrayDeque<T>, index: Int): T {
-    return salvo.std.core.deque.atProvenPlatform_(d, (index + 0))
-}
-
-fun<T> atProvenPlatform_(d: kotlin.collections.ArrayDeque<T>, index: Int): T = salvo.platform.std.core.deque.atProven(d, index)
-
 fun<T> replacePlatform_(d: salvo.platform.std.core.deque.MutDeque<T>, index: Int, value: T): T = salvo.platform.std.core.deque.replace(d, index, value)
 
-fun<T> firstPlatform_(d: kotlin.collections.ArrayDeque<T>): T? = salvo.platform.std.core.deque.first(d)
+fun<T> first(d: kotlin.collections.ArrayDeque<T>): T? {
+    return salvo.std.core.deque.getPlatform_(d, 0)
+}
 
-fun<T> lastPlatform_(d: kotlin.collections.ArrayDeque<T>): T? = salvo.platform.std.core.deque.last(d)
+fun<T> last(d: kotlin.collections.ArrayDeque<T>): T? {
+    return salvo.std.core.deque.getPlatform_(d, (salvo.std.core.deque.sizePlatform_(d) - 1))
+}
 
 fun<T> sizePlatform_(d: kotlin.collections.ArrayDeque<T>): Int = salvo.platform.std.core.deque.size(d)
 
@@ -89,7 +85,7 @@ fun<T, E> drain(e_: E, d: kotlin.collections.ArrayDeque<T>, each: (E, T) -> Unit
                     __pick1__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.deque:291:33")
+                    throw AssertionError("salvo: unreachable at std.core.deque:277:33")
                 }
             }
         })

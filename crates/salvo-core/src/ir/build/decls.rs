@@ -678,7 +678,7 @@ fn fn_decl(
 
 pub(crate) fn _unused(_: &HashMap<String, Ty>) {}
 
-/// The names every `proj(…)`/`ref(…)` in a written type borrows from.
+/// The names every `proj(…)`/`proj(…)` in a written type borrows from.
 fn proj_from(t: &ast::Type, out: &mut Vec<String>) {
     fn in_ref(r: &ast::TypeRef, out: &mut Vec<String>) {
         if is_proj_name(&r.name.name) {

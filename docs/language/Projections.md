@@ -18,7 +18,7 @@ fn main() [use] {
 
     let first = get(squad, 0) ?: unreachable!()   // first: proj(squad) Mut Player
     first.hp = first.hp + 5                        // writes squad's own element
-    println(get(squad, 0)!.hp)                     // 15
+    println((get(squad, 0) ?: unreachable!()).hp)  // 15
 }
 ```
 
@@ -264,7 +264,7 @@ fn newest(team: Team) -> proj(team) Mut Player {
 }
 
 fn first_by(xs: List<Mut Player>, pick: (Player) -> Player) -> proj(xs) Mut Player {
-    return pick(get(xs, 0)!)                   // error: a lambda's result is not a place in `xs`
+    return pick(get(xs, 0) ?: unreachable!())  // error: a lambda's result is not a place in `xs`
 }
 ```
 
@@ -432,7 +432,7 @@ fn strike(squad: List<Mut Player>, a: proj(squad) Mut Player, d: proj(squad) Mut
     d.hp = d.hp - 2                 // fine even when a and d are one element
 }
 
-strike(squad, get(squad, i)!, get(squad, j)!)
+strike(squad, get(squad, i) ?: unreachable!(), get(squad, j) ?: unreachable!())
 ```
 
 A `proj(c)` parameter where `c` is another parameter is a projection

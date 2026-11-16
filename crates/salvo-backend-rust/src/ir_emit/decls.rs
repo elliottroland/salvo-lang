@@ -44,7 +44,7 @@ pub(crate) fn fn_ty_param_mode(t: &Ty, i: usize) -> PassMode {
     }
 }
 
-/// The names a `proj(...)`/`ref(...)` qualifier says a type borrows from.
+/// The names a `proj(...)`/`proj(...)` qualifier says a type borrows from.
 pub(crate) fn proj_sources(t: &Ty, out: &mut Vec<String>) {
     match t {
         Ty::Qualified { quals, base } => {
@@ -147,7 +147,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // [ref-handle] A `ref` handle's *bound* use is a `usize`
                 // position, re-materialized at every use [rs-elem-mut] —
                 // never spelled here. This fallback only fires where no
-                // mint site applies (e.g. a bare type annotation this
+                // locator site applies (e.g. a bare type annotation this
                 // emitter has not routed through the locator path yet);
                 // until the real-borrow machinery for generic/custom
                 // containers lands (v2), it is rendered as the reference
@@ -1121,9 +1121,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// A fn declaration; `recv` is a member's receiver.
     pub fn fn_decl(&mut self, f: &FnDecl, recv: Option<&str>, indent: usize) -> String {
-        // [rs-path] A mint renders as its path, under its own name: there is
+        // [rs-path] A locator renders as its path, under its own name: there is
         // no `&mut`-answering face beside it.
-        if self.s.is_mint(f) && f.kind != FnKind::Intrinsic && (f.body.is_some() || f.kind == FnKind::Platform) {
+        if self.s.is_locator(f) && f.kind != FnKind::Intrinsic && (f.body.is_some() || f.kind == FnKind::Platform) {
             return self.fn_decl_mode(f, recv, indent, true);
         }
         self.fn_decl_mode(f, recv, indent, false)
@@ -1203,7 +1203,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.f.loc = Some((params[a].local.0.clone(), opt));
             self.f.loc_pt = self.loc_path_ty(f, a);
         }
-        // [ref-anchor] A handle parameter `a: ref(c) Mut T` is a position in
+        // [ref-anchor] A handle parameter `a: proj(c) Mut T` is a position in
         // its container parameter, which the callee already takes: the
         // container is passed once and every handle into it indexes it, so
         // two handles may coincide.
@@ -1219,7 +1219,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 ps.push(format!("{c}: {pt_text}"));
                 let steps = self.steps_of_value(&pt, &c);
                 // [ref-anchor] An anchor that is itself a handle parameter
-                // (`a: ref(al)`, `al: ref(lib)`): the handle is a path in
+                // (`a: proj(al)`, `al: proj(lib)`): the handle is a path in
                 // the anchor's own container, through the anchor's path.
                 let handle = match self.handle_of(&params[k].local.0) {
                     Some(super::paths::HandleBinding::Total(h)) => {
@@ -1417,21 +1417,21 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let args: Vec<String> = f.params.iter().skip(f.effect_params).map(|p| rs_ident(&p.local.0)).collect();
         let anchor = self.f.loc.as_ref().map(|(a, _)| rs_ident(a)).unwrap_or_default();
         let list = matches!(module.0.as_slice(), [s, a, b] if s == "std" && a == "core" && (b == "list" || b == "deque"));
-        // [ref-handle] std's mints `at` / `at_proven` are host primitives
+        // [ref-handle] std's locators `get` / `get_at` are host primitives
         // whose position is the backend's own: the index, bounds-checked or
         // proven; the entry's slot.
-        if list && (f.name == known::GET_FN || f.name == known::AT_FN) && args.len() == 2 {
+        if list && f.name == known::GET_FN && args.len() == 2 {
             return format!("{pad}if {i} >= 0 && ({i} as usize) < {anchor}.len() {{ Some({i} as usize) }} else {{ None }}\n", i = args[1]);
         }
-        if list && (f.name == known::GET_AT_FN || f.name == known::AT_PROVEN_FN) && args.len() == 2 {
+        if list && f.name == known::GET_AT_FN && args.len() == 2 {
             return format!("{pad}{} as usize\n", args[1]);
         }
         // [ref-handle] A map's position is its entry's slot.
-        if matches!(module.0.as_slice(), [s, a, b] if s == "std" && a == "core" && b == "map") && (f.name == known::GET_FN || f.name == known::AT_FN) {
+        if matches!(module.0.as_slice(), [s, a, b] if s == "std" && a == "core" && b == "map") && f.name == known::GET_FN {
             return format!("{pad}crate::{}::slot_of({})\n", host_mod_name(&module), args.join(", "));
         }
         // The total read's lowering: the key's presence is proved.
-        if matches!(module.0.as_slice(), [s, a, b] if s == "std" && a == "core" && b == "map") && (f.name == known::GET_PRESENT_FN || f.name == known::AT_PRESENT_FN) {
+        if matches!(module.0.as_slice(), [s, a, b] if s == "std" && a == "core" && b == "map") && f.name == known::GET_PRESENT_FN {
             return format!("{pad}crate::{}::slot_of({}).expect(\"salvo: a `KeyOf` key is present\")\n", host_mod_name(&module), args.join(", "));
         }
         let call = format!("crate::{}::{}({})", host_mod_name(&module), rs_ident(&f.name), args.join(", "));

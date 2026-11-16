@@ -1,0 +1,357 @@
+//! [proj-root] [ref-handle] Which projections are **positions**.
+//!
+//! A projection `proj(c) T` is spelled one way, and the checker tells two
+//! kinds apart: a *position* (a place in `c` that may be written through
+//! when its element is `Mut`, which a locator answers) and a plain *borrow*
+//! (readable only). Which one a declaration means is decided by its declared
+//! type alone, never by a call site (user decisions 2026-11-15, Q2):
+//!
+//! * a fn result `proj(c) Mut X`, or `proj(c) T` over a type parameter `T`
+//!   (which a call may instantiate at a `Mut` type), on the result itself or
+//!   on the present arm of an optional, makes the fn a **locator**: its
+//!   result is a position, and its body must answer a place;
+//! * any other projection in a result is a borrow (a concrete read-only
+//!   `proj(c) X`, or one wrapped in another arm such as an iterator's
+//!   `Emitted (proj(p) T) | Finished`);
+//! * a parameter `a: proj(c) …` naming another parameter is a position
+//!   anchored in `c` [ref-anchor], and `p: proj Mut X` is a position the
+//!   caller materializes (the same as a kept `p: Mut X`);
+//! * a local annotated `proj … Mut X` is a position;
+//! * host code answers borrows, never positions: a `platform` or
+//!   `intrinsic` fn's result is a borrow, except std's own platform
+//!   locators, whose position the backends write ([`is_platform_locator`]).
+//!
+//! The pass marks a position by renaming its `proj` qualifier to
+//! [`POSITION`], a name no program can write (`ref` is a reserved word with
+//! no grammar), which every later phase reads as "a position". It also
+//! fills in the root a result leaves unwritten [proj-root]: every kept
+//! non-scalar parameter for a read-only projection, the one candidate for a
+//! writable one, and an error where a writable result's root is ambiguous or
+//! several (a result with no root at all is [proj-infer]'s to report).
+
+use crate::ast::*;
+use crate::diag::Diagnostic;
+use crate::messages;
+use crate::visit_mut::{self, MutVisitor};
+
+/// The internal name of a position's qualifier: a `proj` the checker may
+/// write through. Printed as `proj` everywhere a type is shown.
+pub const POSITION: &str = "ref";
+
+/// Whether a qualifier name is a projection, either kind.
+pub fn is_projection(name: &str) -> bool {
+    name == "proj" || name == POSITION
+}
+
+/// [rs-loc] std's platform locators: host primitives whose position each
+/// backend writes itself (the index under a bounds test, a map entry's
+/// slot), so their results are positions though host code answers them.
+pub fn is_platform_locator(module: &str, name: &str) -> bool {
+    use crate::known::{GET_AT_FN, GET_FN, GET_PRESENT_FN};
+    match module {
+        "std.core.list" | "std.core.deque" => name == GET_FN || name == GET_AT_FN,
+        "std.core.map" => name == GET_FN || name == GET_PRESENT_FN,
+        _ => false,
+    }
+}
+
+/// Marks every position in `module` (the file of module `path`) and fills
+/// in the roots its results leave unwritten.
+pub fn lower(module: &mut Module, path: &str) -> Vec<Diagnostic> {
+    let mut diags = Vec::new();
+    let struct_generics: Vec<(String, Vec<String>)> = module
+        .items
+        .iter()
+        .filter_map(|it| match it {
+            Item::Struct(s) => Some((s.name.name.clone(), names(&s.generics))),
+            Item::Type(t) => Some((t.name.name.clone(), Vec::new())),
+            _ => None,
+        })
+        .collect();
+    for item in &mut module.items {
+        match item {
+            Item::Fn(f) => {
+                let mut generics = names(&f.generics);
+                if let Some(owner) = &f.scoped_to {
+                    if let Some((_, gs)) = struct_generics.iter().find(|(n, _)| *n == owner.name) {
+                        generics.extend(gs.iter().cloned());
+                    }
+                }
+                let host = (f.platform || f.intrinsic) && !is_platform_locator(path, &f.name.name);
+                lower_fn(f, &generics, host, &mut diags);
+            }
+            Item::Effect(e) => {
+                let outer = names(&e.generics);
+                for m in &mut e.fns {
+                    let mut generics = outer.clone();
+                    generics.extend(names(&m.generics));
+                    lower_fn(m, &generics, false, &mut diags);
+                }
+            }
+            Item::Handler(h) => {
+                let outer = names(&h.generics);
+                for m in &mut h.fns {
+                    let mut generics = outer.clone();
+                    generics.extend(names(&m.generics));
+                    lower_fn(m, &generics, false, &mut diags);
+                }
+            }
+            Item::Fns(g) => {
+                let outer = names(&g.generics);
+                for m in &mut g.fns {
+                    let mut generics = outer.clone();
+                    generics.extend(names(&m.generics));
+                    lower_fn(m, &generics, false, &mut diags);
+                }
+            }
+            Item::Qualifier(q) => {
+                let outer = names(&q.generics);
+                for m in &mut q.fns {
+                    let mut generics = outer.clone();
+                    generics.extend(names(&m.generics));
+                    lower_fn(m, &generics, false, &mut diags);
+                }
+            }
+            _ => {}
+        }
+    }
+    diags
+}
+
+fn names(ids: &[Ident]) -> Vec<String> {
+    ids.iter().map(|i| i.name.clone()).collect()
+}
+
+fn lower_fn(f: &mut FnDecl, generics: &[String], host: bool, diags: &mut Vec<Diagnostic>) {
+    for p in &mut f.params {
+        lower_param(&mut p.ty);
+        lower_fn_types(&mut p.ty, generics);
+    }
+    let moved: Vec<String> = f
+        .deductions
+        .iter()
+        .flatten()
+        .filter(|d| matches!(d.kind, DeductionKind::Moved | DeductionKind::Deferred))
+        .filter_map(|d| d.param_name().map(|n| n.name.clone()))
+        .collect();
+    // [proj-root] The parameters a result may be rooted in when it names
+    // none: every kept one that is not a Copy scalar (a scalar is copied in,
+    // never borrowed [copy-scalar-free]) and not an implicit.
+    let candidates: Vec<Ident> = f
+        .params
+        .iter()
+        .filter(|p| !p.implicit && !moved.contains(&p.name.name) && !crate::is_copy_scalar_type(&p.ty) && !scalar_under_quals(&p.ty))
+        .map(|p| p.name.clone())
+        .collect();
+    if let Some(rt) = &mut f.return_type {
+        let fill = lower_result(rt, generics, host, &candidates, diags);
+        if f.derived_return.is_none() {
+            f.derived_return = fill.or_else(|| crate::parser::first_proj_source(rt));
+        }
+        lower_fn_types(rt, generics);
+    }
+    if let Some(body) = &mut f.body {
+        let mut v = Locals { generics };
+        visit_mut::walk_block(&mut v, body);
+    }
+}
+
+/// A scalar under value qualifiers (`Idx(xs) Int`, `Pos Int`) is still a
+/// scalar for the root rule.
+fn scalar_under_quals(ty: &Type) -> bool {
+    match ty {
+        Type::Named { qualifiers, base } => {
+            base.args.is_empty()
+                && crate::is_copy_scalar_name(&base.name.name)
+                && qualifiers.iter().all(|q| !is_projection(&q.name.name) && q.name.name != "Mut")
+        }
+        _ => false,
+    }
+}
+
+/// A parameter's own projection: anchored (`proj(c) …` naming another
+/// parameter) or writable (`proj Mut X`) is a position.
+fn lower_param(ty: &mut Type) {
+    let Some((quals, _)) = top_quals(ty) else { return };
+    let Some(i) = quals.iter().position(|q| q.name.name == "proj") else { return };
+    // An anchor naming no other parameter is the checker's to report.
+    let anchored = !quals[i].from.is_empty();
+    let writable = quals.iter().any(|q| q.name.name == "Mut");
+    if anchored || writable {
+        quals[i].name.name = POSITION.to_string();
+    }
+}
+
+/// The qualifiers on a type's top level, and its base when it is a named
+/// type.
+fn top_quals(ty: &mut Type) -> Option<(&mut Vec<TypeRef>, Option<&TypeRef>)> {
+    match ty {
+        Type::Named { qualifiers, base } => Some((qualifiers, Some(&*base))),
+        Type::QualifiedGroup { qualifiers, .. } => Some((qualifiers, None)),
+        _ => None,
+    }
+}
+
+/// [proj-root] A result's projections: the position arm (if the result is
+/// a locator's) and the roots left unwritten. Answers the root it filled in
+/// first, for the derived-return summary.
+fn lower_result(rt: &mut Type, generics: &[String], host: bool, candidates: &[Ident], diags: &mut Vec<Diagnostic>) -> Option<Ident> {
+    let mut filled = None;
+    if let Some(arm) = position_arm(rt) {
+        if !host && writable(arm, generics) {
+            let (quals, _) = top_quals(arm).expect("a position arm is qualified");
+            let q = quals.iter_mut().find(|q| q.name.name == "proj").expect("a position arm has a proj");
+            match q.from.len() {
+                0 => match candidates {
+                    [one] => q.from = vec![Ident { name: one.name.clone(), span: q.span }],
+                    // No root at all is the checker's to report [proj-infer].
+                    [] => {}
+                    many => diags.push(Diagnostic::error(
+                        messages::proj_root_ambiguous(&many.iter().map(|c| format!("`{}`", c.name)).collect::<Vec<_>>().join(", ")),
+                        q.span,
+                    )),
+                },
+                1 => {}
+                _ => diags.push(Diagnostic::error(messages::proj_root_several(), q.span)),
+            }
+            q.name.name = POSITION.to_string();
+            filled = q.from.first().cloned();
+        }
+    }
+    // [proj-root] A read-only projection with no root borrows from every
+    // kept non-scalar parameter.
+    if !candidates.is_empty() {
+        fill_roots(rt, candidates, &mut filled);
+    }
+    filled
+}
+
+/// The type a result's position would sit on: the result itself, or the
+/// present arm of an optional (`proj(c) T?`, `(proj(c) T)?`).
+fn position_arm(rt: &mut Type) -> Option<&mut Type> {
+    fn is_proj_top(t: &Type) -> bool {
+        match t {
+            Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } => qualifiers.iter().any(|q| q.name.name == "proj"),
+            _ => false,
+        }
+    }
+    fn is_none(t: &Type) -> bool {
+        matches!(t, Type::Named { qualifiers, base } if qualifiers.is_empty() && base.name.name == "None" && base.args.is_empty())
+    }
+    if is_proj_top(rt) {
+        return Some(rt);
+    }
+    match rt {
+        Type::Nullable { inner, .. } if is_proj_top(inner) => Some(inner),
+        Type::Union { arms, .. } if arms.iter().filter(|a| !is_none(a)).count() == 1 && arms.iter().any(is_none) => {
+            arms.iter_mut().find(|a| !is_none(a)).filter(|a| is_proj_top(a))
+        }
+        _ => None,
+    }
+}
+
+/// Whether a projected arm may be written through: its element carries
+/// `Mut`, or is a bare type parameter (a call may instantiate it at a `Mut`
+/// type). A nullable inside the arm (`proj(c) T?`) is looked through.
+fn writable(arm: &Type, generics: &[String]) -> bool {
+    match arm {
+        Type::Named { qualifiers, base } => {
+            qualifiers.iter().any(|q| q.name.name == "Mut")
+                || (base.args.is_empty() && generics.contains(&base.name.name) && !qualifiers.iter().any(|q| !is_projection(&q.name.name)))
+        }
+        Type::QualifiedGroup { qualifiers, base, .. } => {
+            qualifiers.iter().any(|q| q.name.name == "Mut") || writable_inner(base, generics)
+        }
+        _ => false,
+    }
+}
+
+fn writable_inner(t: &Type, generics: &[String]) -> bool {
+    match t {
+        Type::Nullable { inner, .. } => writable_inner(inner, generics),
+        Type::Named { qualifiers, base } => {
+            qualifiers.iter().any(|q| q.name.name == "Mut") || (qualifiers.is_empty() && base.args.is_empty() && generics.contains(&base.name.name))
+        }
+        _ => false,
+    }
+}
+
+/// Fills `from` on every wholesale projection of `ty` that names no root.
+fn fill_roots(ty: &mut Type, candidates: &[Ident], first: &mut Option<Ident>) {
+    let mut fill = |q: &mut TypeRef| {
+        if is_projection(&q.name.name) && q.from.is_empty() {
+            q.from = candidates.iter().map(|c| Ident { name: c.name.clone(), span: q.span }).collect();
+            if first.is_none() {
+                *first = q.from.first().cloned();
+            }
+        }
+    };
+    match ty {
+        Type::Named { qualifiers, .. } => qualifiers.iter_mut().for_each(&mut fill),
+        Type::QualifiedGroup { qualifiers, base, .. } => {
+            qualifiers.iter_mut().for_each(&mut fill);
+            fill_roots(base, candidates, first);
+        }
+        Type::Nullable { inner, .. } => fill_roots(inner, candidates, first),
+        Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
+            for a in arms {
+                fill_roots(a, candidates, first);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// [ref-handle] A fn type whose result is a writable projection is a
+/// locator's type: its value answers a position (a locator closure).
+fn lower_fn_types(ty: &mut Type, generics: &[String]) {
+    let mut v = FnTypes { generics };
+    visit_mut::walk_type(&mut v, ty);
+}
+
+struct FnTypes<'g> {
+    generics: &'g [String],
+}
+
+impl MutVisitor for FnTypes<'_> {
+    fn visit_type(&mut self, ty: &mut Type) {
+        if let Type::Fn { ret, .. } = ty {
+            if let Some(arm) = position_arm(ret) {
+                if writable(arm, self.generics) {
+                    if let Some((quals, _)) = top_quals(arm) {
+                        if let Some(q) = quals.iter_mut().find(|q| q.name.name == "proj") {
+                            q.name.name = POSITION.to_string();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A local annotated with a writable projection is a position: `let h:
+/// proj Mut Counter = get(xs, 0) ?: return`.
+struct Locals<'g> {
+    generics: &'g [String],
+}
+
+impl MutVisitor for Locals<'_> {
+    fn visit_stmt(&mut self, stmt: &mut Stmt) {
+        if let Stmt::Let { ty: Some(t), .. } = stmt {
+            if let Some(arm) = position_arm(t) {
+                let explicit_mut = match arm {
+                    Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } => qualifiers.iter().any(|q| q.name.name == "Mut"),
+                    _ => false,
+                };
+                if explicit_mut {
+                    if let Some((quals, _)) = top_quals(arm) {
+                        if let Some(q) = quals.iter_mut().find(|q| q.name.name == "proj") {
+                            q.name.name = POSITION.to_string();
+                        }
+                    }
+                }
+            }
+            lower_fn_types(t, self.generics);
+        }
+    }
+}

@@ -1,6 +1,6 @@
-//! [rs-path] A `ref(c)` handle on Rust is a **storage path** from its
+//! [rs-path] A `proj(c)` handle on Rust is a **storage path** from its
 //! container: field steps, tuple steps, list indices and map slots, computed
-//! once when the handle is minted and walked at every use (COMPLETED.md's
+//! once when the locator answers it and walked at every use (COMPLETED.md's
 //! "Design record: group borrowing"). The path's type belongs to the (container type, element type)
 //! pair and is read off the type definitions, so handles from any accessor of
 //! one container compare and split:
@@ -220,16 +220,35 @@ impl<'p> Shared<'p> {
                     if let Some(b) = &f.body {
                         let mut from_stmts: Vec<(Ty, Ty)> = Vec::new();
                         let mut from_exprs: Vec<(Ty, Ty)> = Vec::new();
+                        let mut loc_calls: Vec<(salvo_core::ir::DeclId, Vec<Ty>, Ty)> = Vec::new();
                         super::body::walk_block(
                             b,
                             &mut |s| match s {
                                 salvo_core::ir::Stmt::Let { ty, .. } | salvo_core::ir::Stmt::ForEach { ty, .. } | salvo_core::ir::Stmt::Narrow { ty, .. } => collect_handles(ty, &mut from_stmts),
                                 _ => {}
                             },
-                            &mut |e| collect_handles(&e.ty, &mut from_exprs),
+                            &mut |e| {
+                                collect_handles(&e.ty, &mut from_exprs);
+                                if let salvo_core::ir::ExprKind::Call { target: salvo_core::ir::FnRef::Decl(id), args, .. } = &e.kind {
+                                    loc_calls.push((id.clone(), args.iter().map(|a| a.ty.clone()).collect(), e.ty.clone()));
+                                }
+                            },
                         );
                         pairs.extend(from_stmts);
                         pairs.extend(from_exprs);
+                        // [rs-path] A locator generic over its container whose
+                        // result the call reads as a borrow (its element can
+                        // never be written there) still answers a path, which
+                        // the concrete pair resolves.
+                        for (id, arg_tys, ty) in loc_calls {
+                            let Some(callee) = self.fn_decl(&id) else { continue };
+                            if !self.is_locator(callee) || ModuleEmitter::generic_path_pairs(callee).is_empty() || salvo_core::ir::build::refs::has_ref(&ty) {
+                                continue;
+                            }
+                            let Some(c) = self.lend_param(callee).and_then(|k| arg_tys.get(k)) else { continue };
+                            let elem = ty.without_none();
+                            pairs.push((c.clone(), storage(&elem)));
+                        }
                     }
                 }
             }
@@ -479,7 +498,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     /// A handle's steps with the container's own steps taken off the
-    /// front (a `ref(c)` argument is a path in the argument passed as `c`).
+    /// front (a `proj(c)` argument is a path in the argument passed as `c`).
     pub fn strip_prefix(&mut self, h: &Handle, container: &Handle) -> Option<Vec<SStep>> {
         if h.root != container.root || h.steps.len() < container.steps.len() {
             return None;
@@ -619,11 +638,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 }
 
-/// A mint seen at its use: what it is a handle into, and the code that
+/// A locator call seen at its use: what it is a handle into, and the code that
 /// answers its path.
 #[derive(Clone, Debug)]
-pub struct Mint {
-    /// Statements to run first (a nested mint's path, bound).
+pub struct LocatorUse {
+    /// Statements to run first (a nested locator's path, bound).
     pub pre: Vec<String>,
     /// The handle of the container the callee is lent.
     pub prefix: Handle,
@@ -636,7 +655,7 @@ pub struct Mint {
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// The handle a container argument is: a place (through a handle local
-    /// or not), or a nested mint, its path bound in `pre`.
+    /// or not), or a nested locator, its path bound in `pre`.
     pub fn anchor_handle(&mut self, a: &salvo_core::ir::Expr, indent: usize, pre: &mut Vec<String>) -> Option<Handle> {
         use salvo_core::ir::{ExprKind, Place, Step};
         match &a.kind {
@@ -686,7 +705,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 Some(Handle { root: h.root, steps })
             }
             _ => {
-                let m = self.mint(a, indent)?;
+                let m = self.locator(a, indent)?;
                 pre.extend(m.pre.iter().cloned());
                 let q = self.fresh("q");
                 let code = if m.opt { format!("{}.expect(\"salvo: value is absent\")", m.code) } else { m.code.clone() };
@@ -698,15 +717,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
-    /// The mint `e` is, when it is one: a call to a fn answering a handle
+    /// The locator call `e` is, when it is one: a call to a fn answering a handle
     /// (a path fn), a reader used as a handle (its locator), a lending
     /// member or callback, or `x!` of one.
-    pub fn mint(&mut self, e: &salvo_core::ir::Expr, indent: usize) -> Option<Mint> {
+    pub fn locator(&mut self, e: &salvo_core::ir::Expr, indent: usize) -> Option<LocatorUse> {
         use salvo_core::ir::{ExprKind, FnRef, PassMode, Stmt};
         match &e.kind {
             // Inside a locator, a forwarded call answers its own locator's
             // path whatever its type says (a reader forwarding a reader).
-            ExprKind::Call { target: FnRef::Decl(id), args, .. }
+            ExprKind::Call { target: FnRef::Decl(id), args, type_args, .. }
                 if self.lends_loc(e) =>
             {
                 let f = self.s.fn_decl(id)?;
@@ -724,8 +743,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                     }
                 };
-                let code = self.loc_call(id, f, args, indent);
-                Some(Mint { pre, prefix, pt, code, opt: e.ty.strip_quals().has_none_arm() })
+                let code = self.loc_call(id, f, type_args, args, indent);
+                // Optional where the locator's declared result is: an element
+                // type that is itself optional (`List<Str?>`) is not.
+                let opt = f.ret.strip_quals().has_none_arm();
+                Some(LocatorUse { pre, prefix, pt, code, opt })
             }
             ExprKind::Call { target: FnRef::Decl(id), args, .. } => {
                 // An intrinsic with a locator form (a list's `get`).
@@ -746,7 +768,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         return None;
                     }
                 };
-                Some(Mint { pre, prefix, pt, code, opt: e.ty.strip_quals().has_none_arm() })
+                Some(LocatorUse { pre, prefix, pt, code, opt: e.ty.strip_quals().has_none_arm() })
             }
             ExprKind::Call { target: target @ FnRef::Local(l), type_args, args, .. } => {
                 let ty = self.s.unalias(&self.f.tys.get(&l.0).cloned().unwrap_or(Ty::Unknown));
@@ -759,7 +781,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let saved = std::mem::replace(&mut self.f.want_path, true);
                 let code = self.call(e, target, type_args, args, indent);
                 self.f.want_path = saved;
-                Some(Mint { pre, prefix, pt, code, opt: e.ty.strip_quals().has_none_arm() })
+                let opt = match ty.strip_quals() {
+                    Ty::Fn { ret, .. } => ret.strip_quals().has_none_arm(),
+                    _ => e.ty.strip_quals().has_none_arm(),
+                };
+                Some(LocatorUse { pre, prefix, pt, code, opt })
             }
             ExprKind::MemberCall { instance, member, args, .. } => {
                 let m = self.member_decl(member)?;
@@ -776,7 +802,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 ps[k].mode = PassMode::Lent;
                 let a = self.args(&ps, args, super::decls::FnPos::DynParam, indent);
                 let code = format!("{inst}.{}({})", rs_ident(&m.emitted_name), a.join(", "));
-                Some(Mint { pre, prefix, pt, code, opt: e.ty.strip_quals().has_none_arm() })
+                let opt = m.ret.strip_quals().has_none_arm();
+                Some(LocatorUse { pre, prefix, pt, code, opt })
             }
             // `x ?: unreachable!()`: the path, or the trap. The pick binds its
             // subject, tests the kept arms and traps on the last
@@ -812,7 +839,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                     _ => return None,
                 };
-                let mut m = self.mint(value, indent)?;
+                let mut m = self.locator(value, indent)?;
                 if m.opt {
                     m.code = format!("{}.expect(\"salvo: value is absent at {at}\")", m.code);
                     m.opt = false;
@@ -820,7 +847,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 Some(m)
             }
             ExprKind::Present { value } => {
-                let mut m = self.mint(value, indent)?;
+                let mut m = self.locator(value, indent)?;
                 if m.opt {
                     m.code = format!("{}.expect(\"salvo: value is absent\")", m.code);
                     m.opt = false;
@@ -831,18 +858,26 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
-    /// A mint used as a value: its element borrowed `&mut` (or the
-    /// optional of it), the path walked once.
-    pub fn materialize(&mut self, m: Mint) -> String {
+    /// A locator's result used as a value: its element borrowed (or the
+    /// optional of it), the path walked once. `&mut` exactly where the
+    /// element carries `Mut`, the only projection that may be written
+    /// through; any other is read, and its root may be a shared borrow.
+    pub fn materialize(&mut self, m: LocatorUse, ty: &Ty) -> String {
+        let mutable = super::elem_mut(ty);
+        // [copy-scalar-free] A projection of a Copy scalar is the number:
+        // read out, never borrowed.
+        let arms = salvo_core::types::spread_union_quals(ty);
+        let scalar = !mutable && !arms.value_arms().is_empty() && arms.value_arms().iter().all(|a| super::is_copy_ty(a));
         let x = self.fresh("l");
         let mut steps = m.prefix.steps.clone();
         steps.extend(self.steps_of_value(&m.pt, &x));
-        let place = self.render_path(&m.prefix.root, &steps, true);
+        let place = self.render_path(&m.prefix.root, &steps, mutable);
+        let r = if mutable { "&mut " } else if scalar { "" } else { "&" };
         let pre = if m.pre.is_empty() { String::new() } else { format!("{} ", m.pre.join(" ")) };
         if m.opt {
-            format!("{{ {pre}match {} {{ Some({x}) => Some(&mut {place}), None => None }} }}", m.code)
+            format!("{{ {pre}match {} {{ Some({x}) => Some({r}{place}), None => None }} }}", m.code)
         } else {
-            format!("{{ {pre}let {x} = {}; &mut {place} }}", m.code)
+            format!("{{ {pre}let {x} = {}; {r}{place} }}", m.code)
         }
     }
 }

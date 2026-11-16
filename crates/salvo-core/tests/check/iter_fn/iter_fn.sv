@@ -94,7 +94,7 @@ iter fn iter(s: S2) -> Emitted Int | Finished {
     state S2Iter {
         at: Int = 0
     }
-    //~ error[struct-mut:immutable-field-assign]
+    //~ error[proj-readonly:field-write]
     s.n = 5
     return finished()
 }

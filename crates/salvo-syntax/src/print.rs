@@ -2764,6 +2764,8 @@ impl<'n> Printer<'n> {
                 // [expr-scope] A leading-dot name a `scope` marked prints as
                 // it was written.
                 None if r.name.name.contains(SCOPED_DOT_MARK) => self.ident_as(&r.name, scoped_dot_parts(&r.name.name).0),
+                // [proj-type] A position is written `proj`.
+                None if r.name.name == crate::positions::POSITION => self.ident_as(&r.name, "proj"),
                 None => self.ident(&r.name),
             }
             if let Some(alias) = &r.alias {

@@ -14,7 +14,7 @@ qualifier Filled<T> for List<T> {
 
 fn take_head<T>(list: Filled Mut List<T>) -> T => list: Mut {
     // `get` answers a projection, which a `-> T` cannot return [proj-type].
-    //~ error[fn-syntax:return-mismatch]
+    //~ error[proj-consume:moved]
     return list.get(0) ?: unreachable!()
 }
 
@@ -42,7 +42,7 @@ fn weaken<T>(list: Filled List<T>) -> None => list: None {
 
 fn head<T>(list: Filled List<T>) -> T {
     // `get` answers a projection, which a `-> T` cannot return [proj-type].
-    //~ error[fn-syntax:return-mismatch]
+    //~ error[proj-consume:moved]
     return list.get(0) ?: unreachable!()
 }
 
@@ -69,7 +69,7 @@ qualifier Filled<T> for List<T> {
 
 fn take_head<T>(list: Filled Mut List<T>) -> T => list: Mut {
     // `get` answers a projection, which a `-> T` cannot return [proj-type].
-    //~ error[fn-syntax:return-mismatch]
+    //~ error[proj-consume:moved]
     return list.get(0) ?: unreachable!()
 }
 

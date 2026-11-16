@@ -147,6 +147,9 @@ fn expanded_tree_differences(program: &salvo_core::Program, wanted: impl Fn(&sal
         let printed = salvo_core::printed::print_file_expanded_source(program, i).text;
         inline_field_defaults(program, &mut module);
         let (mut again, diags) = lowered_expanded(&printed);
+        // [proj-root] A position prints as the `proj` it was written as, so
+        // the parse back is marked again, as the expansion marked it.
+        salvo_syntax::positions::lower(&mut again, &f.module.0.join("."));
         if let Some(d) = diags.iter().find(|d| d.is_error()) {
             let (line, _) = salvo_syntax::span::line_col(&printed, d.span.start);
             failures.push(format!("{}: printed, it does not parse: {} at\n    {}", f.name, d.message, printed.lines().nth(line as usize - 1).unwrap_or("")));

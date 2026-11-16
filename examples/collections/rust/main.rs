@@ -57,7 +57,7 @@ use crate::std_core_set::Set_platform_;
 use crate::std_core_sorted::SortedSet;
 use crate::std_core_list::add_sorted;
 use crate::std_core_list::binary_search;
-use crate::std_core_list::first;
+use crate::std_core_list::first__NonEmptyList_;
 use crate::std_core_map::get_platform_;
 use crate::std_core_list::list_by;
 use crate::std_core_sorted::min_platform_;
@@ -149,7 +149,7 @@ pub fn main() {
     let mut labels: crate::std_core_map::Map<crate::Point, String> = crate::std_core_map::Mut_Map_platform_::<crate::Point, String>(vec![], &mut |__a0_: &crate::Point| crate::hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::eq__Point_Point_(__a0_, __a1_));
     crate::std_core_map::put_platform_::<crate::Point, String>(&mut labels, crate::Point { x: 1i32, y: 1i32 }, String::from("diagonal"), &mut |__a0_: &crate::Point| crate::hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::eq__Point_Point_(__a0_, __a1_));
     let mut __tmp1__ = crate::Point { x: 1i32, y: 1i32 };
-    let mut found: Option<&String> = crate::std_core_map::get_platform_::<crate::Point, String>(&labels, &__tmp1__, &mut |__a0_: &crate::Point| crate::hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::eq__Point_Point_(__a0_, __a1_));
+    let mut found: Option<&String> = { match crate::std_core_map::get_platform_(&labels, &__tmp1__, &mut |__a0_: &crate::Point| crate::hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::eq__Point_Point_(__a0_, __a1_)) { Some(__l2__) => Some(&labels[__l2__]), None => None } };
     if found.is_some() {
         let mut found__4_ = found.unwrap();
         crate::std_core_console::println__Str_(&__handle__2_, &format!("3. looked up by value {}", found__4_));
@@ -179,10 +179,10 @@ pub fn main() {
     }, &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]));
     crate::std_core_console::println__Str_(&__handle__2_, &format!("5. to_map with a rule {}", crate::std_core_map::to_str::<String, i32>(&lengths, &mut |__a0_: &String| format!("{}", __a0_), &mut |__a0_: &i32| format!("{}", *__a0_), &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]))));
     let mut filled: Vec<String> = crate::std_core_list::List__T_TArray_::<String>(String::from("ada"), vec![String::from("grace")]);
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("6. first is {}, no optional", crate::std_core_list::first::<String>(&filled)));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("6. first is {}, no optional", { let __l3__ = crate::std_core_list::first__NonEmptyList_(&filled); &filled[__l3__] }));
     let mut growing: Vec<i32> = vec![];
     crate::std_core_list::add_platform_::<i32>(&mut growing, 7i32);
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("6. after add, first is {}", (*crate::std_core_list::first::<i32>(&growing))));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("6. after add, first is {}", { let __l4__ = crate::std_core_list::first__NonEmptyList_(&growing); growing[__l4__] }));
     let mut ordered: Vec<i32> = crate::std_core_list::sort::<i32>(&crate::std_core_list::List__T_TArray_::<i32>(40i32, vec![10i32, 30i32, 20i32]), &mut |__a0_: &i32, __a1_: &i32| (Ord::cmp(&(*__a0_), &(*__a1_)) as i32));
     crate::std_core_console::println__Str_(&__handle__2_, &format!("6. sorted {}", crate::std_core_list::to_str::<i32>(&ordered, &mut |__a0_: &i32| format!("{}", *__a0_))));
     let mut __subject__6_: Option<i32> = crate::std_core_list::binary_search::<i32>(&ordered, &30i32, &mut |__a0_: &i32, __a1_: &i32| (Ord::cmp(&(*__a0_), &(*__a1_)) as i32));

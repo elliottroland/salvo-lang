@@ -375,16 +375,8 @@ fun<T> swap__MutList_IdxInt_IdxInt_(list: salvo.platform.std.core.list.MutList<T
 
 fun<T> replacePlatform_(list: salvo.platform.std.core.list.MutList<T>, index: Int, value: T): T = salvo.platform.std.core.list.replace(list, index, value)
 
-fun<T> atPlatform_(list: List<T>, index: Int): T? = salvo.platform.std.core.list.at(list, index)
-
-fun<T> at(list: List<T>, index: Int): T {
-    return salvo.std.core.list.atProvenPlatform_(list, (index + 0))
-}
-
-fun<T> atProvenPlatform_(list: List<T>, index: Int): T = salvo.platform.std.core.list.atProven(list, index)
-
 fun<T, E> update(e_: E, list: List<T>, index: Int, f: (E, T) -> Unit) {
-    f(e_, salvo.std.core.list.at(list, index))
+    f(e_, salvo.std.core.list.get(list, index))
     null
     return
 }
@@ -420,7 +412,7 @@ fun<T, E> drain(e_: E, list: List<T>, each: (E, T) -> Unit) {
                     __pick1__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:607:32")
+                    throw AssertionError("salvo: unreachable at std.core.list:586:32")
                 }
             }
         })
@@ -434,9 +426,11 @@ fun<T> endEmptyPlatform_(list: salvo.platform.std.core.list.MutList<T>) = salvo.
 
 fun<T> removeLastPlatform_(list: salvo.platform.std.core.list.MutList<T>): T? = salvo.platform.std.core.list.removeLast(list)
 
-fun<T> firstPlatform_(list: List<T>): T? = salvo.platform.std.core.list.first(list)
+fun<T> first__List_(list: List<T>): T? {
+    return salvo.std.core.list.getPlatform_(list, 0)
+}
 
-fun<T> first(list: List<T>): T {
+fun<T> first__NonEmptyList_(list: List<T>): T {
     return kotlin.run {
         val __pick2_: T? = salvo.std.core.list.getPlatform_(list, 0)
         when {
@@ -445,7 +439,7 @@ fun<T> first(list: List<T>): T {
                 __pick2__1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.list:650:28")
+                throw AssertionError("salvo: unreachable at std.core.list:631:28")
             }
         }
     }
@@ -484,7 +478,7 @@ fun<T, E> removeFrontWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>,
                     __pick3__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:720:50")
+                    throw AssertionError("salvo: unreachable at std.core.list:701:50")
                 }
             }
         })))) {
@@ -506,7 +500,7 @@ fun<T, E> removeBackWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>, 
                     __pick4__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:739:47")
+                    throw AssertionError("salvo: unreachable at std.core.list:720:47")
                 }
             }
         })))) {
@@ -535,7 +529,7 @@ fun<T> subList(list: List<T>, from: Int, to: Int, copy: (T) -> T): salvo.platfor
                     __pick5__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:769:39")
+                    throw AssertionError("salvo: unreachable at std.core.list:750:39")
                 }
             }
         }))
@@ -642,7 +636,7 @@ fun<T> contains(list: List<T>, elem: T, eq: (T, T) -> Boolean): Boolean {
                     __pick6__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:854:31")
+                    throw AssertionError("salvo: unreachable at std.core.list:835:31")
                 }
             }
         }, elem)) {
@@ -671,7 +665,7 @@ fun<T, E> all(e_: E, list: List<T>, pick: (E, T) -> Boolean): Boolean {
                     __pick7__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:882:34")
+                    throw AssertionError("salvo: unreachable at std.core.list:863:34")
                 }
             }
         }))) {
@@ -697,7 +691,7 @@ fun<T, E> count(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int {
                     __pick8__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:901:33")
+                    throw AssertionError("salvo: unreachable at std.core.list:882:33")
                 }
             }
         })) {
@@ -724,7 +718,7 @@ fun<T, E> partition(e_: E, list: List<T>, pick: (E, T) -> Boolean, copy: (T) -> 
                     __pick9__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:926:33")
+                    throw AssertionError("salvo: unreachable at std.core.list:907:33")
                 }
             }
         }
@@ -2013,14 +2007,6 @@ fun <T> get(list: List<T>, index: Int): T? = list.getOrNull(index)
 // [col-idx] The total read: the index was proven in range, and the element is
 // answered as it is, so a stored `null` stays a value.
 fun <T> getAt(list: List<T>, index: Int): T = list[index]
-
-// [ref-handle] The mints: a handle is the element itself on Kotlin, so `at`
-// is its `get` (and the proven one its `getAt`).
-fun <T> at(list: List<T>, index: Int): T? = list.getOrNull(index)
-
-fun <T> atProven(list: List<T>, index: Int): T = list[index]
-
-fun <T> first(list: List<T>): T? = list.firstOrNull()
 
 fun <T> size(list: List<T>): Int = list.size
 

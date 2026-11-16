@@ -1,5 +1,5 @@
 // Handles on Rust: distinct-pair splits, locator-specialized lending (path
-// fns, locator closures, lending effect members), the total `at`, handles
+// fns, locator closures, lending effect members), the total `get`, handles
 // into generic containers, and `Disjoint` through custom accessors.
 
 //--- a_distinct_pair_call_splits_the_container_once
@@ -30,8 +30,8 @@ fn main() [use] {
         Mut Entity { hp: 20, energy: 8 })
     let i = 0
     let j = 1
-    let a = at(es, i) ?: unreachable!()
-    let d = at(es, j) ?: unreachable!()
+    let a = get(es, i) ?: unreachable!()
+    let d = get(es, j) ?: unreachable!()
     //~ emits: crate::std_core_ref::Disjoint_qualifies_::<crate::Entity>(&es[__h2__], &es[__h1__], &mut |__a0_: &crate::Entity, __a1_: &crate::Entity| crate::std_core_ref::disjoint(__a0_, __a1_))
     if d is Disjoint(a) {
         // One preamble per pair call.
@@ -63,8 +63,8 @@ struct Entity canbe Mut { hp: Int }
 //~ emits: pub fn front(es: &Vec<crate::Entity>) -> Option<usize>
 //~ !emits: Option<&mut crate::Entity>
 //~ !emits: __loc
-fn front(es: List<Mut Entity>) -> (ref(es) Mut Entity)? {
-    return at(es, 0)
+fn front(es: List<Mut Entity>) -> (proj(es) Mut Entity)? {
+    return get(es, 0)
 }
 
 fn heal(e: Mut Entity) -> None => e: Mut {
@@ -93,8 +93,8 @@ fn main() [use] {
 // shape a bound `&mut` could never survive (E0502).
 struct Entity canbe Mut { hp: Int }
 
-fn front(es: List<Mut Entity>) -> (ref(es) Mut Entity)? {
-    return at(es, 0)
+fn front(es: List<Mut Entity>) -> (proj(es) Mut Entity)? {
+    return get(es, 0)
 }
 
 fn main() [use] {
@@ -123,10 +123,10 @@ fn heal(e: Mut Entity) -> None => e: Mut {
 
 //~ emits: -> Option<usize>
 fn bump_at(es: List<Mut Entity>, i: Int,
-           at: (c: List<Mut Entity>, k: Int) -> ref(c) Mut Entity?) -> None {
-    //~ emits: let __h1__: Option<usize> = at(&*es, i);
+           locate: (c: List<Mut Entity>, k: Int) -> proj(c) Mut Entity?) -> None {
+    //~ emits: let __h1__: Option<usize> = locate(&*es, i);
     //~ emits: &mut es[__h2__]
-    heal(at(es, i) ?: unreachable!())
+    heal(locate(es, i) ?: unreachable!())
     return None
 }
 
@@ -134,15 +134,15 @@ fn main() [use] {
     use StdConsole()
     let es: List<Mut Entity> = List(Mut Entity { hp: 5 }, Mut Entity { hp: 7 })
     //~ emits: &mut |mut c, mut k| -> Option<usize> {
-    //~|         crate::std_core_list::at_platform_(c, k)
+    //~|         crate::std_core_list::get_platform_(c, k)
     //~|
-    bump_at(es, 1, (c: List<Mut Entity>, k: Int) -> at(c, k))
+    bump_at(es, 1, (c: List<Mut Entity>, k: Int) -> get(c, k))
     println("${(get(es, 0) ?: unreachable!()).hp} ${(get(es, 1) ?: unreachable!()).hp}")
 }
 
 //--- a_locate_implicit_renders_as_a_locator_closure
 // [col-locate] [rs-loc] ④a slice 3′ — std's `Ref` bundle: a generic
-// algorithm hands out mutable handles because the caller supplies `at`,
+// algorithm hands out mutable handles because the caller supplies `get`,
 // and the implicit renders as a **locator** closure (position data out,
 // read-mode parameters) with the handle materialized at the use site.
 struct Entity canbe Mut { hp: Int }
@@ -151,16 +151,16 @@ fn heal(e: Mut Entity) -> None => e: Mut {
     e.hp = e.hp + 10
 }
 
-//~ emits: at: &mut dyn FnMut(&Vec<crate::Entity>, &L) -> Option<usize>
-fn heal_at<L>(c: List<Mut Entity>, l: L, ?Ref<List<Mut Entity>, L, Entity>) -> None {
-    heal(at(c, l) ?: unreachable!())
+//~ emits: get: &mut dyn FnMut(&Vec<crate::Entity>, &L) -> Option<usize>
+fn heal_at<L>(c: List<Mut Entity>, l: L, ?Locator<List<Mut Entity>, L, Mut Entity>) -> None {
+    heal(get(c, l) ?: unreachable!())
     return None
 }
 
 fn main() [use] {
     use StdConsole()
     let es: List<Mut Entity> = List(Mut Entity { hp: 5 }, Mut Entity { hp: 7 })
-    //~ emits: crate::std_core_list::at_platform_(__a0_, *__a1_)
+    //~ emits: crate::std_core_list::get_platform_(__a0_, *__a1_)
     heal_at(es, 1)
     println("${(get(es, 0) ?: unreachable!()).hp} ${(get(es, 1) ?: unreachable!()).hp}")
 }
@@ -181,12 +181,12 @@ fn heal(e: Mut Entity) -> None => e: Mut {
 effect Lender {
     //~ emits: fn lease(&mut self, es: &Vec<crate::Entity>) -> Option<usize>;
     //~ !emits: lease_loc
-    fn lease(es: List<Mut Entity>) -> (ref(es) Mut Entity)? => es
+    fn lease(es: List<Mut Entity>) -> (proj(es) Mut Entity)? => es
 }
 
 handler FirstLender for Lender {
-    fn lease(es: List<Mut Entity>) -> (ref(es) Mut Entity)? => es {
-        return at(es, 0)
+    fn lease(es: List<Mut Entity>) -> (proj(es) Mut Entity)? => es {
+        return get(es, 0)
     }
 }
 
@@ -220,8 +220,8 @@ fn main() [use] {
     let es: List<Mut Entity> = List(Mut Entity { hp: 1 }, Mut Entity { hp: 2 })
     let i = 0
     let j = 1
-    let a = at(es, i) ?: unreachable!()
-    let d = at(es, j) ?: unreachable!()
+    let a = get(es, i) ?: unreachable!()
+    let d = get(es, j) ?: unreachable!()
     if d is Disjoint(a) {
         //~ emits: let mut x: i32 = { let (__pm5__, __pm6__) = if __h1__ != __h2__ { 
         //~ emits: crate::seq::salvo_pair_mut(&mut es[..], __h1__, __h2__)
@@ -239,17 +239,17 @@ fn main() [use] {
 struct Entity canbe Mut { hp: Int }
 struct Team canbe Mut { name: Str, members: List<Mut Entity> }
 
-fn pick(t: Team, i: Int) -> (ref(t) Mut Entity)? => t {
-    return at(t.members, i)
+fn pick(t: Team, i: Int) -> (proj(t) Mut Entity)? => t {
+    return get(t.members, i)
 }
 
 effect Roster {
     //~ emits: fn member(&self, t: &crate::Team, i: i32) -> Option<usize>;
-    fn member(t: Team, i: Int) -> (ref(t) Mut Entity)? => t
+    fn member(t: Team, i: Int) -> (proj(t) Mut Entity)? => t
 }
 
 handler Plain for Roster {
-    fn member(t: Team, i: Int) -> (ref(t) Mut Entity)? => t {
+    fn member(t: Team, i: Int) -> (proj(t) Mut Entity)? => t {
         return pick(t, i)
     }
 }
@@ -282,7 +282,7 @@ fn main() [use] {
 //--- handles_into_generic_containers
 // [rs-path] Handles into a container that is a type parameter: the
 // handle's path is the fn's own type parameter `P: Proj<C, E>`, resolved at
-// each use — `ref(c)` parameters, a pair proven apart and split by
+// each use — `proj(c)` parameters, a pair proven apart and split by
 // `resolve_split`, a handle located through `?Ref`, and a delegating locator.
 struct Player canbe Mut { name: Str, goals: Int }
 struct Team canbe Mut { coach: Str, roster: List<Mut Player> }
@@ -292,37 +292,37 @@ struct League canbe Mut {
 }
 
 //~ emits: impl crate::seq::Proj<crate::League, crate::Player> for crate::__Proj_League__Player_
-fn at(l: League, team: Str, n: Int) [] -> ref(l) Mut Player? => l, team, n {
+fn get(l: League, team: Str, n: Int) [] -> proj(l) Mut Player? => l, team, n {
     if n < 0 {
-        return at(l.bench, -n - 1)
+        return get(l.bench, -n - 1)
     }
-    let t = at(l.teams, team)
+    let t = get(l.teams, team)
     if t is None {
         return None
     }
-    return at(t.roster, n)
+    return get(t.roster, n)
 }
 
 // Generic over the container: the handle's path is opaque here.
 //~ emits: pub fn bump<C: Clone, __P0_: crate::seq::Proj<C, crate::Player> + Copy + PartialEq>(c: &mut C, __c1_: __P0_)
-fn bump<C>(c: C, a: ref(c) Mut Player) -> None {
+fn bump<C>(c: C, a: proj(c) Mut Player) -> None {
     //~ emits: (*__c1_.resolve(&mut *c)).goals
     a.goals = a.goals + 1
 }
 
-fn swap_goals<C>(c: C, a: ref(c) Mut Player, b: ref(c) Mut Player) -> None {
+fn swap_goals<C>(c: C, a: proj(c) Mut Player, b: proj(c) Mut Player) -> None {
     let g = a.goals
     a.goals = b.goals
     b.goals = g
 }
 
 // A delegating mint: the accessor comes in through `?Ref`.
-fn borrow_via<C, L>(c: C, l: L, ?Ref<C, L, Player>) [] -> ref(c) Mut Player? => c, l {
-    return at(c, l)
+fn borrow_via<C, L>(c: C, l: L, ?Locator<C, L, Mut Player>) [] -> proj(c) Mut Player? => c, l {
+    return get(c, l)
 }
 
-fn bump_at<C, L>(c: C, l: L, ?Ref<C, L, Player>) -> None {
-    let h = at(c, l) ?: unreachable!()
+fn bump_at<C, L>(c: C, l: L, ?Locator<C, L, Mut Player>) -> None {
+    let h = get(c, l) ?: unreachable!()
     h.goals = h.goals + 10
     h.goals = h.goals + 1
 }
@@ -333,7 +333,7 @@ fn score(a: Mut Player, b: Mut Player) -> None => a: Mut, b: Mut {
 }
 
 // Two handles into a generic container, proven apart: one split, resolved.
-fn score_both<C>(c: C, a: ref(c) Mut Player, b: ref(c) Mut Player) -> None {
+fn score_both<C>(c: C, a: proj(c) Mut Player, b: proj(c) Mut Player) -> None {
     if b is Disjoint(a) {
         //~ emits: .resolve_split(&
         score(a, b)
@@ -347,22 +347,22 @@ export fn main() [use] -> None {
     let league = Mut League { teams: teams, bench: List(Mut Player { name: "Flo", goals: 9 }) }
     let squad: List<Mut Player> = List(Mut Player { name: "Ed", goals: 2 }, Mut Player { name: "Di", goals: 3 })
 
-    bump(league, at(league, "red", 1) ?: unreachable!())
-    bump(squad, at(squad, 0) ?: unreachable!())
-    swap_goals(league, at(league, "red", 0) ?: unreachable!(), at(league, "", -1) ?: unreachable!())
-    swap_goals(squad, at(squad, 0) ?: unreachable!(), at(squad, 1) ?: unreachable!())
+    bump(league, get(league, "red", 1) ?: unreachable!())
+    bump(squad, get(squad, 0) ?: unreachable!())
+    swap_goals(league, get(league, "red", 0) ?: unreachable!(), get(league, "", -1) ?: unreachable!())
+    swap_goals(squad, get(squad, 0) ?: unreachable!(), get(squad, 1) ?: unreachable!())
     let h = borrow_via(squad, 1) ?: unreachable!()
     h.goals = h.goals + 100
     bump_at(squad, 0)
-    score_both(league, at(league, "red", 0) ?: unreachable!(), at(league, "", -1) ?: unreachable!())
-    score_both(squad, at(squad, 0) ?: unreachable!(), at(squad, 0) ?: unreachable!())
+    score_both(league, get(league, "red", 0) ?: unreachable!(), get(league, "", -1) ?: unreachable!())
+    score_both(squad, get(squad, 0) ?: unreachable!(), get(squad, 0) ?: unreachable!())
     let red = get(league.teams, "red") ?: unreachable!()
     println("${(get(red.roster, 0) ?: unreachable!()).goals} ${(get(red.roster, 1) ?: unreachable!()).goals} ${(get(league.bench, 0) ?: unreachable!()).goals}")
     println("${(get(squad, 0) ?: unreachable!()).goals} ${(get(squad, 1) ?: unreachable!()).goals}")
 }
 
 //--- the_total_at
-// [col-idx] [ref-handle] The total `at`: at an `Idx` the mint answers the
+// [col-idx] [ref-handle] The total `get`: at an `Idx` the mint answers the
 // handle itself, so a bound handle is a bare position, `update` materializes
 // it with no `Option` match, and two bound total handles proven apart by
 // `Disjoint` [ref-disjoint] split through their two paths.
@@ -372,7 +372,7 @@ fn bump(e: Mut E) -> None => e: Mut {
     e.hp = e.hp + 1
 }
 
-fn hit(c: List<Mut E>, a: ref(c) Mut E, b: ref(c) Mut E) -> None {
+fn hit(c: List<Mut E>, a: proj(c) Mut E, b: proj(c) Mut E) -> None {
     a.hp = a.hp - 1
     b.hp = b.hp - 2
 }
@@ -388,18 +388,18 @@ export fn main() [use] -> None {
     let j = 1
     if i is Idx(xs) {
         if j is Idx(xs) {
-            //~ emits: let __h1__: usize = crate::std_core_list::at(&xs, i);
-            let a = at(xs, i)
+            //~ emits: let __h1__: usize = crate::std_core_list::get(&xs, i);
+            let a = get(xs, i)
             a.hp = a.hp + 5
-            //~ emits: crate::bump({ let __l2__ = crate::std_core_list::at(&xs, j); &mut xs[__l2__] });
-            bump(at(xs, j))
-            hit(xs, at(xs, i), at(xs, i))
+            //~ emits: crate::bump({ let __l2__ = crate::std_core_list::get(&xs, j); &mut xs[__l2__] });
+            bump(get(xs, j))
+            hit(xs, get(xs, i), get(xs, i))
             // `update` materializes the total handle with no `Option` match.
-            //~ emits(std/core/list.rs): f(e_, { let __l1__ = crate::std_core_list::at(&*list, index); &mut list[__l1__] });
+            //~ emits(std/core/list.rs): f(e_, { let __l1__ = crate::std_core_list::get(&*list, index); &mut list[__l1__] });
             update(xs, i, (e: Mut E) -> { e.hp = e.hp * 2 })
-            let p = at(xs, i)
-            //~ emits: let __h8__: usize = crate::std_core_list::at(&xs, j);
-            let q = at(xs, j)
+            let p = get(xs, i)
+            //~ emits: let __h8__: usize = crate::std_core_list::get(&xs, j);
+            let q = get(xs, j)
             if q is Disjoint(p) {
                 //~ emits: crate::seq::salvo_pair_mut(&mut xs[..], __h7__, __h8__)
                 //~ emits: crate::merge(__pm11__, __pm12__)
@@ -428,18 +428,18 @@ struct League canbe Mut {
 
 // A custom container's own accessor: the handle's path runs through a map
 // slot, or through a field.
-fn at(l: League, team: Str, n: Int) [] -> ref(l) Mut Player? => l, team, n {
+fn get(l: League, team: Str, n: Int) [] -> proj(l) Mut Player? => l, team, n {
     if n < 0 {
-        return at(l.bench, -n - 1)
+        return get(l.bench, -n - 1)
     }
-    let t = at(l.teams, team)
+    let t = get(l.teams, team)
     if t is None {
         return None
     }
-    return at(t.roster, n)
+    return get(t.roster, n)
 }
 
-fn trade(l: League, a: ref(l) Mut Player, b: ref(l) Mut Player) -> None {
+fn trade(l: League, a: proj(l) Mut Player, b: proj(l) Mut Player) -> None {
     let g = copy(a.goals)
     a.goals = b.goals
     b.goals = g
@@ -463,8 +463,8 @@ struct Cell canbe Mut { v: Int }
 struct Inner canbe Mut { c: List<Mut Cell> }
 struct Outer canbe Mut { tag: Str, b: Inner }
 
-fn at(a: Outer, index: Int) [] -> ref(a) Mut Cell? => a, index {
-    return at(a.b.c, index)
+fn get(a: Outer, index: Int) [] -> proj(a) Mut Cell? => a, index {
+    return get(a.b.c, index)
 }
 
 fn bump(x: Mut Cell, y: Mut Cell) -> None => x: Mut, y: Mut {
@@ -474,23 +474,23 @@ fn bump(x: Mut Cell, y: Mut Cell) -> None => x: Mut, y: Mut {
 
 fn shared_container() [Console] -> None {
     let l = league()
-    let star = at(l, "red", 1) ?: unreachable!()
+    let star = get(l, "red", 1) ?: unreachable!()
     star.goals = star.goals + 1
     println("bench ${size(l.bench)}")
     star.goals = star.goals + 1
-    trade(l, at(l, "red", 0) ?: unreachable!(), at(l, "blue", 0) ?: unreachable!())
+    trade(l, get(l, "red", 0) ?: unreachable!(), get(l, "blue", 0) ?: unreachable!())
     //~ emits: panic!("salvo: two handles to one element")
     trade(l, star, star)
     println("${star.name} ${star.goals}")
     // The bench and a roster: the paths diverge at the first field.
-    let sub = at(l, "", -1) ?: unreachable!()
+    let sub = get(l, "", -1) ?: unreachable!()
     if sub is Disjoint(star) {
         score(star, sub)
         star.goals = star.goals + 10
         sub.goals = sub.goals + 100
     }
     // Two handles to one element: the test answers false at run time.
-    let same_one = at(l, "red", 1) ?: unreachable!()
+    let same_one = get(l, "red", 1) ?: unreachable!()
     //~ emits(std/core/ref.rs): std::ptr::eq(a, b)
     if same_one is Disjoint(star) {
         println("wrongly distinct")
@@ -503,19 +503,19 @@ fn shared_container() [Console] -> None {
 fn map_slots() [Console] -> None {
     let l = league()
     // Two map slots: the paths diverge at the slot.
-    let a = at(l, "red", 0) ?: unreachable!()
-    let b = at(l, "blue", 0) ?: unreachable!()
+    let a = get(l, "red", 0) ?: unreachable!()
+    let b = get(l, "blue", 0) ?: unreachable!()
     if b is Disjoint(a) {
         //~ emits: l.teams.pair_mut(
         score(a, b)
         println("${a.goals} ${b.goals}")
     }
     // One slot, two positions in its roster.
-    let c = at(l, "red", 1) ?: unreachable!()
+    let c = get(l, "red", 1) ?: unreachable!()
     if c is Disjoint(a) {
         score(a, c)
     }
-    let d = at(l, "", -1) ?: unreachable!()
+    let d = get(l, "", -1) ?: unreachable!()
     if d is Disjoint(c) {
         score(c, d)
     }
@@ -524,15 +524,15 @@ fn map_slots() [Console] -> None {
 
 fn nested() [Console] -> None {
     let a = Mut Outer { tag: "t", b: Inner { c: List(Mut Cell { v: 1 }, Mut Cell { v: 2 }) } }
-    let p = at(a, 0) ?: unreachable!()
-    let q = at(a, 1) ?: unreachable!()
+    let p = get(a, 0) ?: unreachable!()
+    let q = get(a, 1) ?: unreachable!()
     if q is Disjoint(p) {
         //~ emits: crate::seq::salvo_pair_mut(&mut a.b.c[..], __h1__, __h2__)
         bump(p, q)
         p.v = p.v + 100
         q.v = q.v + 200
     }
-    let r = at(a, 0) ?: unreachable!()
+    let r = get(a, 0) ?: unreachable!()
     if r is Disjoint(p) {
         println("wrongly distinct")
     } else {
@@ -551,18 +551,18 @@ fn main() [use] {
 //--- handle_reads
 // [ref-handle] [rs-path] A handle read where a value is expected: unwrapped
 // into a kept owned slot, passed whole (optional) to a borrowed optional
-// slot (`ref(c) T <: proj T`, the optional walked if present), and copied
+// slot (`proj(c) T <: proj T`, the optional walked if present), and copied
 // (`copy` binds `T` to the element, not the handle) — the copy is a value
 // of its own, so a later write through the handle leaves it alone.
 struct Word canbe Mut { text: Str }
 struct B canbe Mut { c: List<Mut Word> }
 struct A canbe Mut { b: B, d: List<Mut Word> }
 
-fn at(a: A, index: Int) [] -> ref(a) Mut Word? => a, index {
+fn get(a: A, index: Int) [] -> proj(a) Mut Word? => a, index {
     if index < 0 {
-        return a.d.at(-index)
+        return a.d.get(-index)
     }
-    return a.b.c.at(index)
+    return a.b.c.get(index)
 }
 
 fn print_one(w: Word) [Console] => w {
@@ -582,9 +582,9 @@ fn keep(w: Word) [] -> Word => !w {
 export fn main() [use] -> None {
     use StdConsole()
     let a = A { b: B { c: List(Mut Word { text: "something" }) }, d: List(Mut Word { text: "one" }, Mut Word { text: "two" }) }
-    let x = at(a, -1)
-    let y = at(a, 0)
-    let z = at(a, 5)
+    let x = get(a, -1)
+    let y = get(a, 0)
+    let z = get(a, 5)
     print_one(y ?: unreachable!())
     // The optional handle is walked when present.
     //~ emits: .map(|__x
@@ -606,24 +606,24 @@ struct Counter canbe Mut { n: Int }
 // The path function only: no borrow-answering face beside it.
 //~ !emits: __loc
 //~ emits: -> Option<usize>
-fn head_of<T>(xs: List<T>) -> ref(xs) T? => xs {
-    return at(xs, 0)
+fn head_of<T>(xs: List<T>) -> proj(xs) T? => xs {
+    return get(xs, 0)
 }
 
 fns Pick<C, L, T> {
-    fn pick(c: C, l: L) -> ref(c) T?
+    fn pick(c: C, l: L) -> proj(c) T?
 }
 
-fn pick_via<C, L, T>(c: C, l: L, ?Pick<C, L, T>) -> ref(c) T? => c, l {
+fn pick_via<C, L, T>(c: C, l: L, ?Pick<C, L, T>) -> proj(c) T? => c, l {
     return pick(c, l)
 }
 
-fn pick2<C, L, T>(c: C, l: L, ?Pick<C, L, T>) -> ref(c) T? => c, l {
+fn pick2<C, L, T>(c: C, l: L, ?Pick<C, L, T>) -> proj(c) T? => c, l {
     return pick_via(c, l)
 }
 
-fn pick<T>(c: List<T>, l: Int) -> ref(c) T? => c, l {
-    return at(c, l)
+fn pick<T>(c: List<T>, l: Int) -> proj(c) T? => c, l {
+    return get(c, l)
 }
 
 fn bump(c: Mut Counter) -> None => c: Mut {

@@ -366,7 +366,7 @@ const CASES: &[(&str, &str)] = &[
     // (R8 piece 8; the checker read the target's base until piece 2, and
     // the pass did not, so these passed and the first failed rustc, E0382).
     ("write_into_moved", "fn f() [] -> Int {\n    let p = mkrec()\n    takep(p)\n    p.name = mk()\n    return 0\n}\n"),
-    ("write_into_poisoned_handle", "fn f(xs: List<Mut Rec>, i: Int, j: Int) [] -> Int => xs, i, j {\n    let a = at(xs, i) ?: unreachable!()\n    let d = at(xs, j) ?: unreachable!()\n    a.name = mk()\n    d.name = mk()\n    return 0\n}\n"),
+    ("write_into_poisoned_handle", "fn f(xs: List<Mut Rec>, i: Int, j: Int) [] -> Int => xs, i, j {\n    let a = get(xs, i) ?: unreachable!()\n    let d = get(xs, j) ?: unreachable!()\n    a.name = mk()\n    d.name = mk()\n    return 0\n}\n"),
     ("write_into_moved_part", "fn f(n: Mut MNest) [] -> Int => !n {\n    takep(n.r)\n    n.r.name = mk()\n    return 0\n}\n"),
     ("write_puts_moved_part_back", "fn f(n: Mut MNest) [] -> Int => !n {\n    takep(n.r)\n    n.r = mkrec()\n    n.r.name = mk()\n    return 0\n}\n"),
     // [fate-derived-readonly] [fate-move-mode] The IR decides the modes and

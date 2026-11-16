@@ -17,9 +17,9 @@
 // println("${jobs}")                       // [b]
 // ```
 //
-// **Like a list.** Reads borrow: [get], [first] and [last] answer a
-// read-only view of the deque's own element, and [at] a handle to change it
-// in place. Writes move: elements go in and come out by move. An index
+// **Like a list.** Reads project: [get], [first] and [last] answer the
+// deque's own element, which may be written through in place when the
+// element type is `Mut X`. Writes move: elements go in and come out by move. An index
 // counts from the front and answers `None` when out of range; with
 // `i is Idx(d)` proven, [get] answers the element itself and [replace] writes in
 // place. `for x in d` and [reversed] walk it front to back and back to
@@ -183,16 +183,20 @@ export platform fn remove_last<T canbe linear>(d: Mut Deque<T>) [] -> T? => d: M
 export platform fn remove_at<T canbe linear>(d: Mut Deque<T>, index: Int) [] -> T?
 => d: Mut, index
 
-// The element at an index from the front, borrowed, or `None` when the index
-// is out of range.
+// The element at an index from the front, or `None` when the index is out
+// of range.
 //
-// O(1). An index proven in range (`i is Idx(d)`) picks the overload below,
-// which answers the element itself.
+// O(1). The element is the deque's own: a projection of its place, written
+// through in place when the element type is `Mut X`. A write through it
+// moves nothing, while adding or removing an element ends it. An index
+// proven in range (`i is Idx(d)`) picks the overload below, which answers
+// the element itself.
 //
 // ```
 // let d = deque_of(10, 20)
 // let second = get(d, 1)                   // 20, as an Int?
 // ```
+// @compilerrules [col-locate, ref-handle, fate-poison]
 // @compilerknown
 export platform fn get<T canbe linear>(d: Deque<T>, index: Int) [] -> (proj(d) T)? => d, index
 
@@ -212,31 +216,9 @@ export fn get<T canbe linear>(d: Deque<T>, index: Idx(d) Int) [] -> proj(d) T =>
     return get_at(d, index + 0)
 }
 
-// The host's read; the proven index is in range.
+// The host's locator; the proven index is in range.
 // @compilerknown
 platform fn get_at<T canbe linear>(d: Deque<T>, index: Int) [] -> proj(d) T => d, index
-
-// A handle to the element at an index from the front, through which it can
-// be changed in place, or `None` when the index is out of range.
-//
-// [get] reads and `at` handles, as on a list. A write through the handle
-// moves nothing, while adding or removing an element ends it. The handle is
-// writable when the element type is `Mut X`.
-// @compilerrules [col-locate, ref-handle, fate-poison]
-// @compilerknown
-export platform fn at<T canbe linear>(d: Deque<T>, index: Int) [] -> ref(d) T? => d, index
-
-// [at] at an index proven in range: answers the handle itself, with no
-// `None` to handle.
-// @compilerrules [col-idx, ref-handle]
-// @compilerknown
-export fn at<T canbe linear>(d: Deque<T>, index: Idx(d) Int) [] -> ref(d) T => d, index {
-    return at_proven(d, index + 0)
-}
-
-// The host's mint; the proven index is in range.
-// @compilerknown
-platform fn at_proven<T canbe linear>(d: Deque<T>, index: Int) [] -> ref(d) T => d, index
 
 // Writes a value at an index proven in range and answers the element it
 // displaced.
@@ -255,11 +237,15 @@ platform fn at_proven<T canbe linear>(d: Deque<T>, index: Int) [] -> ref(d) T =>
 export platform fn replace<T canbe linear>(d: Mut Deque<T>, index: Idx(d) Int, value: T) [] -> T
 => d: Mut, index, !value
 
-// The front element, borrowed, or `None` when the deque is empty.
-export platform fn first<T canbe linear>(d: Deque<T>) [] -> proj(d) T? => d
+// The front element, or `None` when the deque is empty.
+export fn first<T canbe linear>(d: Deque<T>) [] -> proj(d) T? => d {
+    return get(d, 0)
+}
 
-// The back element, borrowed, or `None` when the deque is empty.
-export platform fn last<T canbe linear>(d: Deque<T>) [] -> proj(d) T? => d
+// The back element, or `None` when the deque is empty.
+export fn last<T canbe linear>(d: Deque<T>) [] -> proj(d) T? => d {
+    return get(d, size(d) - 1)
+}
 
 // The number of elements in the deque.
 export platform fn size<T canbe linear>(d: Deque<T>) [] -> Int => d

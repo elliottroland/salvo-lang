@@ -73,14 +73,6 @@ pub fn replace<T>(d: &mut Deque<T>, index: i32, value: T) -> T {
     std::mem::replace(&mut d[index as usize], value)
 }
 
-pub fn first<T>(d: &Deque<T>) -> Option<&T> {
-    d.front()
-}
-
-pub fn last<T>(d: &Deque<T>) -> Option<&T> {
-    d.back()
-}
-
 pub fn size<T>(d: &Deque<T>) -> i32 {
     d.len() as i32
 }

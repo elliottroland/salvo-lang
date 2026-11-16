@@ -1240,12 +1240,20 @@ impl Server<'_> {
             // with a `proj` — a `get` result is `(proj(list) T)?`, and
             // the fate link and the declared borrow are the same claim, so
             // prefixing one anyway read `proj proj T?` (the heap demo's item 3,
-            // fixed 2026-09-22). The detail line still names the roots, which
-            // is the part the type does not carry.
+            // fixed 2026-09-22). The detail line names the binding sites.
+            // [proj-local] The type line names the roots, as a written
+            // `proj(xs) T` would: the root is part of what the type says.
+            let mut root_names: Vec<&str> = Vec::new();
+            for r in reads {
+                if !root_names.contains(&r.root.as_str()) {
+                    root_names.push(r.root.as_str());
+                }
+            }
+            let rooted = format!("proj({})", root_names.join(", "));
             let line = if ty.presents_proj() {
-                ty.to_string()
+                ty.to_string().replacen("proj", &rooted, 1)
             } else {
-                format!("proj {ty}")
+                format!("{rooted} {ty}")
             };
             return Some(markdown_hover(
                 docs::hover_markdown(&line, &[Some(detail)]),

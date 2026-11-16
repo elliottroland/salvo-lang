@@ -16,15 +16,15 @@ in the plan's order unless a piece shows a better order.
 |---|---|---|---|
 | P0 | Rust renames, "locator", place definition in spec | done | `bc922bc9` |
 | P1 | `scope` blocks; retire W7 aliases | done | `77a7e6cb` |
-| P2a | `Array<T>` spelling; `NotSame`→`Disjoint` | done | (this commit) |
-| P3 | `ref`→`proj`, `proj Mut` writable, `get` the locator, root rule, one face, checked local roots | not started | |
+| P2a | `Array<T>` spelling; `NotSame`→`Disjoint` | done | `4b34eee7` |
+| P3 | `ref`→`proj`, `proj Mut` writable, `get` the locator, root rule, one face, checked local roots | done (P3a + P3b in one commit) | see `git log` ("Make proj the one word for projections") |
 | P2b | range step, std `array.sv`, slices, `substr` as a slice, `Disjoint` on slices | not started | |
 | P4a | user-written locators (index/range steps on a field, loops over handles, `Proj` impls for user pairs) | not started | |
 | P4b | roots on nested positions, retire `holds`, lists of positions, sibling rule | not started | |
 | P5 | writable views (`()` roots, `proj Mut` fields, `Disjoint` per type, literal claim check) | not started | |
 | P6 | docs/spec consolidation; retire this file | not started | |
 
-**Current step:** P2a done; next P3. P0's commit took the three new files (this
+**Current step:** P2b (P3 done 2026-11-16). P0's commit took the three new files (this
 one, `docs/language/Projections.md`, `docs/compiler/Projection-Rendering.md`)
 and the AGENTS.md docs-map line.
 
@@ -48,6 +48,30 @@ and the AGENTS.md docs-map line.
   not shadowable; the implicit on `qualifies` not the header; `Mut
   Array<T>` refused until P2b).
 - For the final report (from P1): ROADMAP §0bx agent's calls 1–5 (indentation decides whether a leading-`.` line starts a statement; `.Thing` in a place scope keeps the expected-type rule; an uncalled `.x` in a namespace scope is `Json.x`; an unused scope warns; `scope .cursor` nests). Left: LSP completion after `.` in a scope; `.S(…)` type-named calls never resolve (pre-existing); hover in handler members. P0 left: Rust backend identifiers still say `mint` (`paths::Mint`, `ModuleEmitter::mint()`), `TOUR.md:193` (fold into P3).
+
+- For the final report (from P2a): ROADMAP §0by agent's calls (`Array` reserved, not shadowable, namespace members exempt; `Disjoint`'s implicit on `qualifies`, not the header; `Mut Array<T>` still refused until P2b) and DECISIONs (a user `disjoint` overload may replace std's identity test, recommend an overlap trap on Kotlin too; `Disjoint` over a scalar, recommend refusing).
+
+- 2026-11-16 P3: the first sub-agent run was **cancelled** mid-piece, leaving ~165 uncommitted files (parser drops `ref`; std `at` merged into `get`; `proj Mut` parameter refusal removed; `proj-consume` id; `demotes_position` in check.rs; Rust `paths.rs` edits; regenerated `lib/platform` and `modules/aws/salvo/platform`). Its last nextest (`tmp/t1.log`, 5m57) failed 4: `flow_tests the_gate_reports_what_the_flow_pass_finds`, `print_tests every_expanded_module_prints_to_its_own_tree`, `parser_tests snapshot_std_list`, `run_data every_program_runs`. A scratch worktree `tmp/head` and `target/base` exist for the sweep. Re-delegated with a RESUME NOTICE.
+- 2026-11-16 P3 done, P3a and P3b as one commit: kept the cancelled run's
+  `positions` pass (positions are read off declared types and marked with
+  the internal `ref` qualifier; `KwRef` stays reserved), std's `get`
+  locators, `proj-consume:moved`; fixed its two fn-value tests that a blind
+  `at(` rewrite broke, and the joined-union `&mut` rendering. Added: writes
+  through a `proj Mut` with no place refused (`ref-handle:no-place-write`,
+  closing `for p in iter(xs) { p.hp = 3 }`, which rustc refused),
+  `proj-readonly:field-write`, `ref-handle:narrowed-union-write`, checked
+  local roots (`proj-local:root-mismatch` / `:owned-annotation`), roots in
+  the hover's type line, `[proj-root]`/`[proj-consume]` in LANGUAGE_SPEC.md,
+  `Mint`→`LocatorUse`. Meaning sweep over 1736 programs: no run output
+  changed. ROADMAP §0bz holds the agent's calls and leftovers.
+- For the final report (from P3): ROADMAP §0bz agent's calls (`fns
+  Locator` with `get`; positions marked by a syntactic pass whose root
+  errors stop the program's checking; `first`/`last` as Salvo locators; a
+  join demotes positions; an owned value under a written root refused; a
+  narrowed union position read-only) and the defects found (`get` writes
+  inside `for i in indices(xs)` are E0502 on Rust; a read-only `get` on a
+  `List<Mut X>` parameter lends it mutably on Rust). Projections.md's three
+  postfix-`!` fences were fixed.
 
 **Resume steps:** `git log --oneline -12`, `git status --short`
 (`demo/demo.sv`, `.vscode/`, `SLICES.md`, `DATA_STACKS.md`, `tmp-clean.log`
@@ -108,7 +132,7 @@ before handing over; the standing rules of the 2026-11-14 batch apply.
 | P0 | Rust renames (`Walk`→`Proj`, `walk*`→`resolve*`/`resolve_split`, `__Path_`→`__Proj_`); spec prose "mint"→"locator"; place definition into LANGUAGE_SPEC | — | none | done |
 | P1 | `scope x { .f }` / `scope X { .Thing }` / terminal `scope x ...`; retire W7 aliases (`[let-alias]`, `desugar::lower_aliases`, `Expr::PlaceAlias`, pattern `ref`/`proj` fields), keep the annotation check; LSP hover/completion after `.`; voids ROADMAP §0bw | Q4, Q5 | the W7 run/check data; demo pattern | done (completion after `.`: ROADMAP §0bx) |
 | P2a | `Array<T>` spelling, retire postfix `T[]`; `NotSame`→`Disjoint` in std and spec | — | every `T[]` (variadics, `array_of`, `array_by`), every `NotSame` | done |
-| P3 | **The word and the locator.** `ref(c) Mut T`→`proj(c) Mut T`, `ref` retired; `proj Mut X` means writable; `get` is the locator, `at` retired; root rule (read-only optional, writable inferred with one candidate, required with more, `proj(a, b) Mut` refused); refined one-face rendering; checked roots on locals (D) + hover | P2a, Q1, Q2 | every `ref`, `at`, `proj Mut`; std, examples, modules/aws, tests, docs | not started |
+| P3 | **The word and the locator.** `ref(c) Mut T`→`proj(c) Mut T`, `ref` retired; `proj Mut X` means writable; `get` is the locator, `at` retired; root rule (read-only optional, writable inferred with one candidate, required with more, `proj(a, b) Mut` refused); refined one-face rendering; checked roots on locals (D) + hover | P2a, Q1, Q2 | every `ref`, `at`, `proj Mut`; std, examples, modules/aws, tests, docs | done |
 | P2b | Range step `arr[a..b]` as a place; std `array.sv` (`slice`, `split_at`/`Split`, `sort`, `reverse`, `fill`, `binary_search` over `Array<T>`), `List` slicing through its host array, `substr -> proj(s) Str?`; `Disjoint` on array slices as an intrinsic | P3, Q6 | `sub_list`, `substr` callers | not started |
 | P4a | User-written locators: index/range step on an array field in a locator body, loops over bound handles as search loops, `Proj` impls for user `(container, element)` pairs, locator closures for `proj Mut` fn types | P3 | none | not started |
 | P4b | Roots on nested positions: `List<proj(c) T>`, `(proj(xs) T, proj(ys) U)`; retire `holds`; `List<proj(xs) Mut X>` as positions; sibling-aliasing rule for projections in one value | P4a | every `holds`; `filter`, `zip`, iterators | not started |

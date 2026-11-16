@@ -196,7 +196,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         // neither can turn a borrow into a move, so descending is safe.
         // (`Present`/`MakeUnion` are deliberately *not* here: an optional or
         // union-arm wrapper also sits over a *borrow* being returned as a
-        // borrow — e.g. `return present(read f)` for a `ref(..)` element — and
+        // borrow — e.g. `return present(read f)` for a `proj(..)` element — and
         // marking that read consuming would move a reference.)
         match &mut e.kind {
             ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Rewrap { value, .. } => {

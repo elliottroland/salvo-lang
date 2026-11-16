@@ -539,7 +539,7 @@ impl crate::__Stateless_Fragile_ for Breaking {
     fn crash(&self) {
         let mut empty: Vec<i32> = crate::std_core_list::List::<i32>();
         let mut boom: i32 = {
-            let mut __pick1_: Option<i32> = crate::std_core_list::get_platform_::<i32>(&empty, 7i32).copied();
+            let mut __pick1_: Option<i32> = { match crate::std_core_list::get_platform_(&empty, 7i32) { Some(__l1__) => Some(empty[__l1__]), None => None } };
             if __pick1_.is_some() {
                 let mut __pick1__1_ = __pick1_.unwrap();
                 __pick1__1_

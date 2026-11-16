@@ -1915,7 +1915,12 @@ impl fmt::Display for TypeRef {
         if self.name.name == "Message" && !self.binder && self.at.is_none() && self.args.len() == 1 {
             return write!(f, "message[{}]", self.args[0]);
         }
-        write!(f, "{}", self.name.name)?;
+        // [proj-type] A position reads as the `proj` it was written as.
+        if self.name.name == crate::positions::POSITION {
+            write!(f, "proj")?;
+        } else {
+            write!(f, "{}", self.name.name)?;
+        }
         if let Some(alias) = &self.alias {
             write!(f, ": {}", alias.name)?;
         }

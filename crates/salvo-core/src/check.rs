@@ -6583,7 +6583,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     messages::actor_sendable_borrowed_return(
                         &f.name.name,
                         &e.name.name,
-                        &(if first_ref_span(rt) == Some(span) { "a `ref` handle" } else { "a `proj` view" }),
+                        &(if first_ref_span(rt) == Some(span) { "a writable projection" } else { "a `proj` view" }),
                     ),
                 );
             }
@@ -10234,9 +10234,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 && arg.is_proj()
                 && is_subtype(&arg.strip_top_proj(), param)
                 // [ref-handle] A `Mut` position needs mutation permission,
-                // which a projection has exactly when it is a `ref(c)`
+                // which a projection has exactly when it is a `proj(c)`
                 // handle that carries `Mut` — a mutable element handle
-                // (`get` over `List<Mut T>`, which now returns `ref(list)
+                // (`get` over `List<Mut T>`, which now returns `proj(list)
                 // Mut T`). A plain `proj` carrying `Mut` is not a handle
                 // and never fits a `Mut` position; a read-only projection
                 // (of either flavour) still fits a kept non-`Mut` position
@@ -10806,19 +10806,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         for p in &f.params {
             self.validate_type(&p.ty);
-            // [proj-readonly] A parameter written with a *top-level*
-            // `proj Mut` is self-contradictory, caught here at the
-            // declaration (user decision 2026-09-12): the `proj` promises
-            // to accept borrowed values, but the `Mut` makes this a `Mut`
-            // position, which a `proj` value never satisfies — so every
-            // projection argument would be refused, and the body could
-            // never use the permission either (the parameter is a
-            // projection to it). Nested occurrences (`Mut List<proj Mut
-            // Str>`) stay legal: there the `Mut` belongs to the element
-            // type a view really holds.
-            if let Some(mut_ref) = top_level_proj_mut(&p.ty) {
-                self.error(mut_ref.span, messages::proj_readonly_proj_mut_param(&p.name.name));
-            }
         }
         // [implicit-param] [deduce-reapply] [fn-effects] The facts step one
         // recorded for every fn (`check_signature_facts`).
@@ -11016,7 +11003,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
-        // [ref-anchor] A `ref(c)` parameter names another parameter as its
+        // [ref-anchor] A `proj(c)` parameter names another parameter as its
         // container.
         for p in &f.params {
             let quals = match &p.ty {
@@ -13924,7 +13911,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// such pair per call; anything less is refused, naming the remedy.
     ///
     /// [ref-anchor] `anchors[i]` is `Some(k)` when the callee's parameter
-    /// `i` is a `ref(c) Mut` handle naming parameter `k` as its container:
+    /// `i` is a `proj(c) Mut` handle naming parameter `k` as its container:
     /// the argument must then be a handle into the argument passed at `k`
     /// (the callee indexes *that* container with it), and two such
     /// arguments anchored at the same `k` may alias — two positions into
@@ -14002,8 +13989,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 };
                 // [ref-anchor] Two handles anchored at one container
                 // parameter may alias: accepted, nothing to prove. An
-                // anchor that is itself a handle parameter (`a: ref(al)`,
-                // `al: ref(lib)`) chains to the container it is in: every
+                // anchor that is itself a handle parameter (`a: proj(al)`,
+                // `al: proj(lib)`) chains to the container it is in: every
                 // handle of the chain is a position in that one container.
                 let prev_param = *prev_param;
                 let root_anchor = |mut j: usize| -> Option<usize> {
@@ -21398,6 +21385,11 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// type: under `let y: Idx(a.str) Int | Idx(b.str) Int = …` that join is
     /// still `Int`, and the annotation refuses it.
     fn join_union(&mut self, arms: Vec<Ty>) -> Ty {
+        // [ref-handle] A join of several values is not a place, even when
+        // each is one (`if c { get(xs, 0) ?: … } else { b }`): what it
+        // answers is a borrow, readable, never written through.
+        let values = arms.iter().filter(|a| !a.is_none_ty() && !matches!(a, Ty::Never)).count();
+        let arms: Vec<Ty> = if values > 1 && arms.iter().any(has_ref_arm) { arms.iter().map(demote_positions).collect() } else { arms };
         if !arms.iter().any(has_droppable_claim) {
             return Ty::union_of(arms);
         }
@@ -22604,7 +22596,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // cannot take.
             let slotless = match decl {
                 Some(d) => d.fn_slots.is_empty() && d.value_slots.is_empty(),
-                // `proj(c)` and `ref(c)` carry their sources apart.
+                // `proj(c)` and `proj(c)` carry their sources apart.
                 None => is_intrinsic_qualifier(&q.name.name) && !matches!(q.name.name.as_str(), "proj" | "ref"),
             };
             if slotless && !q.value_args.is_empty() {
@@ -25172,10 +25164,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                             _ => "this fn value".to_string(),
                         };
                         let why = consumed_borrow_hint(&value_ty, ann, &what).map(|h| format!(": {h}")).unwrap_or_default();
-                        self.error(
-                            value.span(),
-                            messages::var_let_infer_annotation_mismatch(&ann, &value_ty, &why),
-                        );
+                        // [proj-local] An owned annotation over a projection
+                        // would be a silent copy: `copy` is the operation.
+                        let msg = if value_ty.presents_proj() && is_subtype(&strip_all_proj(&value_ty), ann) {
+                            messages::proj_local_owned_annotation(&ann, &value_ty)
+                        } else {
+                            messages::var_let_infer_annotation_mismatch(&ann, &value_ty, &why)
+                        };
+                        self.error(value.span(), msg);
                     }
                 }
                 let declared = annotated
@@ -25194,6 +25190,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // new variable(s) to the source: they share fate
                 // [fate-link].
                 let links = self.links_for_value(value, *span);
+                // [proj-local] A written root is checked: every borrow the
+                // value carries must be rooted in one of the names written.
+                if let Some((written, at)) = ty.as_ref().filter(|_| !ann_refused).and_then(local_written_roots) {
+                    let roots: Vec<&str> = links.iter().filter(|l| l.borrowed && !l.held).map(|l| l.root_name.as_str()).collect();
+                    let stray = roots.iter().find(|r| !written.iter().any(|w| w == *r));
+                    let shown = written.join(", ");
+                    if let Some(r) = stray {
+                        self.error(at, messages::proj_local_root_mismatch(&shown, &format!("a projection of `{r}`")));
+                    } else if roots.is_empty() && !value_ty.is_unknown() && !value_ty.is_none_ty() && !matches!(value_ty, Ty::Never) && !crate::types::is_copy_scalar(value_ty.strip_quals()) {
+                        self.error(at, messages::proj_local_root_mismatch(&shown, &"an owned value, not a projection"));
+                    }
+                }
                 // [ref-handle] Remember a local bound from a reader's
                 // borrow: a mint returning it would be recovering a position.
                 if let Pattern::Ident(id) = pattern {
@@ -25611,6 +25619,33 @@ impl<'p, 'r> Checker<'p, 'r> {
         go(fty, decl, drop_unknown, sibling).unwrap_or_else(|| fty.clone())
     }
 
+    /// [ref-handle] The type of the first base on a written place's path
+    /// that is a projection carrying `Mut` but no place (a `proj`, not a
+    /// position): a borrow from an iterator, a lambda, or a host reader.
+    fn write_through_no_place(&self, base: &Expr) -> Option<(Ty, bool)> {
+        let mut e = base;
+        loop {
+            let ty = self.out.ty_of(self.file_idx, e.span()).cloned().unwrap_or(Ty::Unknown);
+            let quals = ty.quals();
+            if quals.iter().any(|q| q.name == "proj") && quals.iter().any(|q| q.name == "Mut") {
+                return Some((ty, false));
+            }
+            match e {
+                Expr::Field { base, .. } | Expr::Index { base, .. } => e = base,
+                // A position over a union element, narrowed to one arm, is
+                // read through the arm; its path does not say which arm it
+                // holds, so a write through it has no place either (the
+                // `is` half of `when-proj-subject:mutable`).
+                Expr::Ident(id) => {
+                    let declared = self.lookup(&id.name).map(|v| v.declared.clone())?;
+                    let narrowed_arm = declared.is_ref() && declared.strip_quals().value_arms().len() >= 2 && ty.strip_quals().value_arms().len() == 1;
+                    return narrowed_arm.then_some((declared, true));
+                }
+                _ => return None,
+            }
+        }
+    }
+
     /// [op-assign] The type a write to the place `other` (anything but a bare
     /// name) must fit, with the place rules checked: a place at all, `Mut`
     /// for a field, no tuple element, no sibling another field's claim is
@@ -25658,8 +25693,21 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if self.symbols.structs.contains_key(name.as_str())
             );
             let has_mut = base_ty.quals().iter().any(|q| q.name == "Mut");
-            if is_struct && !has_mut {
+            if is_struct && !has_mut && base_ty.presents_proj() {
+                // [proj-readonly] A read-only projection's element: the two
+                // ways out are a `Mut` element type and a copy.
+                self.error(field.span, messages::proj_readonly_field_write(&field.name, &base_ty));
+            } else if is_struct && !has_mut {
                 self.error(field.span, messages::struct_mut_immutable_field_assign(&field.name, &base_ty));
+            } else if let Some((no_place, union)) = self.write_through_no_place(base) {
+                // [ref-handle] A `proj Mut` with no known place may be read,
+                // never written: only a position has somewhere to write.
+                let msg = if union {
+                    messages::ref_handle_narrowed_union_write(&format!("field `{}`", field.name), &no_place)
+                } else {
+                    messages::ref_handle_no_place_write(&field.name, &no_place)
+                };
+                self.error(field.span, msg);
             } else if is_struct {
                 self.check_depended_field_assign(other, tuple.map(|t| t.fields.as_slice()).unwrap_or(&[]));
             }
@@ -26093,10 +26141,21 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if action == "return" && self.own_derived_sources.iter().any(|s| s == &root) {
                         return;
                     }
-                    self.error(
-                        inner.span(),
-                        messages::fate_derived_readonly_view_moved(&action, &root),
-                    );
+                    // [proj-consume] Giving a projection away (a move, a
+                    // return as an owned value, a store) is the one error,
+                    // reported once: a return the result's type already
+                    // refused for it says it.
+                    if action != "mutate"
+                        && self.out.errors.iter().any(|e| e.file == self.file_idx && e.span == inner.span() && e.id == Some("proj-consume:moved"))
+                    {
+                        return;
+                    }
+                    let msg = if action == "mutate" {
+                        messages::fate_derived_readonly_view_moved(&action, &root)
+                    } else {
+                        messages::proj_consume_moved(&format!("cannot {action} this value, a projection of `{root}`"))
+                    };
+                    self.error(inner.span(), msg);
                     return;
                 }
             }
@@ -27006,7 +27065,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // the `proj → ref` promotion at the designated
                         // locator. A plain `proj` body for a `proj` return is
                         // unaffected; only a `ref` *return type* promotes.
-                        // The handle is usually optional (`ref(c) Mut T?`),
+                        // The handle is usually optional (`proj(c) Mut T?`),
                         // so the promotion distributes over union arms.
                         let ref_mint = has_ref_arm(&expected)
                             && !has_ref_arm(&vty)
@@ -27048,10 +27107,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                                     .infer_provenance_arm(&vty, &expected.value_arms())
                                     .is_some())
                         {
-                            self.error(
-                                v.span(),
-                                messages::fn_syntax_return_mismatch(&expected, &vty),
-                            );
+                            // [proj-consume] An owned result answered by a
+                            // projection gives the projection away.
+                            let msg = if vty.presents_proj() && is_subtype(&strip_all_proj(&vty), &expected) {
+                                messages::proj_consume_moved(&format!("this function answers an owned `{expected}`, and the value is a projection (`{vty}`)"))
+                            } else {
+                                messages::fn_syntax_return_mismatch(&expected, &vty)
+                            };
+                            self.error(v.span(), msg);
                         }
                         // [proj-readonly-return] A derived-return fn
                         // *borrows* its result out: the value must be
@@ -32602,6 +32665,23 @@ fn ty_mentions_unknown(ty: &Ty) -> bool {
 /// `Unknown` — which is what lets a partially known pattern still bind
 /// something (`(List<Int>) -> Iter<T>` teaches `T`; `(?) -> ?` teaches
 /// nothing).
+/// [ref-handle] [proj-root] A position over a type parameter (`proj(c) T`
+/// in a locator's result) whose instantiation can never be written through
+/// — no `Mut` on it or its arms, and no type parameter left that a caller
+/// could instantiate at one — is a plain borrow at the call: the caller
+/// reads it, materialized where it is used, as a reader's result is.
+fn demotes_position(base: &Ty, new_base: &Ty, callee_generics: &HashSet<String>) -> bool {
+    if !matches!(base, Ty::Var(g) if callee_generics.contains(g)) {
+        return false;
+    }
+    let has_mut = |t: &Ty| t.quals().iter().any(|q| q.name == "Mut");
+    let writable = has_mut(new_base)
+        || crate::types::spread_union_quals(new_base).arms().iter().any(has_mut)
+        || crate::types::mentions_var(new_base)
+        || matches!(new_base, Ty::Unknown);
+    !writable
+}
+
 fn substitute_known(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashSet<String>) -> Ty {
     match ty {
         Ty::Var(g) if callee_generics.contains(g) => {
@@ -32616,12 +32696,13 @@ fn substitute_known(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &Hash
         },
         Ty::Qualified { quals, base } => {
             let new_base = substitute_known(base, subst, callee_generics);
+            let readonly = demotes_position(base, &new_base, callee_generics);
             new_base.qualify(
                 quals
                     .iter()
                     .map(|q| Qual {
                         effect: q.effect,
-                        name: q.name.clone(),
+                        name: if readonly && q.name == "ref" { "proj".to_string() } else { q.name.clone() },
                         args: q
                             .args
                             .iter()
@@ -32942,12 +33023,13 @@ fn substitute_vars(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashS
             // Re-normalize through `qualify`: the substituted base may
             // itself be qualified (e.g. `Ok T` with `T = Ok Str`).
             let new_base = substitute_vars(base, subst, callee_generics);
+            let readonly = demotes_position(base, &new_base, callee_generics);
             new_base.qualify(
                 quals
                     .iter()
                     .map(|q| Qual {
                         effect: q.effect,
-                        name: q.name.clone(),
+                        name: if readonly && q.name == "ref" { "proj".to_string() } else { q.name.clone() },
                         args: q
                             .args
                             .iter()
@@ -33426,7 +33508,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.throw_states_after_args(mark);
                 // [proj-readonly-return] A fn value whose return is a
                 // **wholesale** projection lends that argument outright
-                // (`?at: (c: C, k: Int) -> ref(c) Mut T?`, or a plain
+                // (`?at: (c: C, k: Int) -> proj(c) Mut T?`, or a plain
                 // read-only `proj`): record it like any derived-return
                 // call, so the result links to the argument [fate-link]
                 // and the backends know which one it borrows. Both
@@ -34909,7 +34991,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             .unwrap_or_else(|| format!("argument {}", i + 1));
                         // `fits` already failed, so an arg landing in a kept
                         // `Mut` position here lacks what [`arg_fits_param`]
-                        // requires: either it is not a `ref(c)` handle at
+                        // requires: either it is not a `proj(c)` handle at
                         // all (`NotHandle` — a plain `proj`, including
                         // `proj Mut`, is read-only [ref-handle]), or it is a
                         // `ref` that itself does not carry `Mut`
@@ -35034,7 +35116,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         &callee,
                         &pname,
                     ),
-                    ProjBlock::Consumes => messages::proj_type_projection_consumed(&what, &arg_shown, &callee, &pname),
+                    ProjBlock::Consumes => messages::proj_consume_moved(&format!("{what} (`{arg_shown}`) cannot be passed where `{callee}` consumes `{pname}`")),
                     ProjBlock::Nested => messages::proj_type_nested_borrow(&what, &arg_shown, &callee, &pname),
                 };
                 self.error(span, msg);
@@ -35652,6 +35734,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     continue;
                 };
+                // [ref-handle] A position over a union element narrowed to
+                // one arm has no place for its arm: a `Mut` position may not
+                // take it (`ref-handle:narrowed-union-write`).
+                if d.kept && crate::deduce::declared_quals(&param.ty).iter().any(|q| q == "Mut") {
+                    if let Some(v) = self.lookup(&id.name) {
+                        if v.declared.is_ref() && v.declared.strip_quals().value_arms().len() >= 2 && v.narrowed.strip_quals().value_arms().len() == 1 {
+                            let declared = v.declared.clone();
+                            self.error(id.span, messages::ref_handle_narrowed_union_write(&format!("`{}`", id.name), &declared));
+                            continue;
+                        }
+                    }
+                }
                 // [fn-once] A `once` fn value escapes when passed as an
                 // argument: fn-value ownership is otherwise untracked,
                 // so the pass consumes it regardless of the callee's
@@ -37214,7 +37308,7 @@ enum ProjBlock {
     Mutates,
     /// A top-level projection into a consumed position.
     Consumes,
-    /// A plain `proj` (not a `ref(c)` handle) into a kept `Mut` position:
+    /// A plain `proj` (not a `proj(c)` handle) into a kept `Mut` position:
     /// read-only, so it fits the kept half but not the mutation permission
     /// [ref-handle].
     NotHandle,
@@ -37247,22 +37341,18 @@ fn strip_all_proj(ty: &Ty) -> Ty {
     }
 }
 
-/// [proj-readonly] The `Mut` qualifier of a parameter type written with a
-/// *top-level* `proj Mut` — the self-contradictory spelling refused at the
-/// declaration site. Only the parameter's own qualifier list counts:
-/// `proj Mut` nested in a type argument (`Mut List<proj Mut Str>`) is the
-/// element type a view really holds, and a nullable/union of the pair
-/// (`(proj Mut Str)?`) is not a `Mut` position at the call boundary.
-fn top_level_proj_mut(ty: &ast::Type) -> Option<&TypeRef> {
-    let quals = match ty {
-        ast::Type::Named { qualifiers, .. } => qualifiers,
-        ast::Type::QualifiedGroup { qualifiers, .. } => qualifiers,
-        _ => return None,
-    };
-    if quals.iter().any(|q| q.name.name == "proj") {
-        quals.iter().find(|q| q.name.name == "Mut")
-    } else {
-        None
+/// [proj-local] The roots written on a local's own projection (`proj(xs)
+/// Str`, `(proj(xs) Str)?`), and where: the value itself or a union arm,
+/// never a type argument.
+fn local_written_roots(ty: &ast::Type) -> Option<(Vec<String>, Span)> {
+    match ty {
+        ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } => qualifiers
+            .iter()
+            .find(|q| crate::types::is_proj_name(&q.name.name) && !q.from.is_empty())
+            .map(|q| (q.from.iter().map(|i| i.name.clone()).collect(), q.span)),
+        ast::Type::Nullable { inner, .. } => local_written_roots(inner),
+        ast::Type::Union { arms, .. } => arms.iter().find_map(local_written_roots),
+        _ => None,
     }
 }
 
@@ -37719,8 +37809,8 @@ fn with_identity(preserve: &[String]) -> Vec<String> {
     p
 }
 
-/// [ref-anchor] The container a parameter's `ref(c)` names, when its written
-/// type is a top-level `ref(c)` handle (`a: ref(c) Mut T`).
+/// [ref-anchor] The container a parameter's `proj(c)` names, when its written
+/// type is a top-level `proj(c)` handle (`a: proj(c) Mut T`).
 pub fn ref_anchor_of(ty: &ast::Type) -> Option<&Ident> {
     let quals = match ty {
         ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } => qualifiers,
@@ -37734,7 +37824,7 @@ pub fn ref_anchor_of(ty: &ast::Type) -> Option<&Ident> {
 }
 
 /// [ref-handle] Whether a type is a `ref` handle at its top level or in any
-/// union arm (an optional handle is `ref(c) Mut T?`).
+/// union arm (an optional handle is `proj(c) Mut T?`).
 fn has_ref_arm(ty: &Ty) -> bool {
     match ty {
         Ty::Union(arms) => arms.iter().any(has_ref_arm),
@@ -37793,6 +37883,23 @@ fn promote_proj_to_ref(ty: Ty) -> Ty {
             base: Box::new(promote_proj_to_ref(*base)),
         },
         other => other,
+    }
+}
+
+/// [ref-handle] The reverse of [`promote_proj_to_ref`], for a value that is
+/// no place: every position at the top level or in a union arm becomes a
+/// plain borrow.
+fn demote_positions(ty: &Ty) -> Ty {
+    match ty {
+        Ty::Union(arms) => Ty::Union(arms.iter().map(demote_positions).collect()),
+        Ty::Qualified { quals, base } => Ty::Qualified {
+            quals: quals
+                .iter()
+                .map(|q| if q.name == "ref" { Qual { name: "proj".to_string(), args: Vec::new(), ..q.clone() } } else { q.clone() })
+                .collect(),
+            base: Box::new(demote_positions(base)),
+        },
+        other => other.clone(),
     }
 }
 

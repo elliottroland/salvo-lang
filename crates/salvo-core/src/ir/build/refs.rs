@@ -1,7 +1,7 @@
 //! [ref-handle] [ir-types] Which container a `ref` handle is a position in,
 //! kept on the type: every `ref` qualifier in the IR carries the
-//! **container's storage type** as its one argument (`ref(League) Mut
-//! Player`). The checker's types drop the source (a `ref(c)`'s `c` is a fact
+//! **container's storage type** as its one argument (`proj(League) Mut
+//! Player`). The checker's types drop the source (a `proj(c)`'s `c` is a fact
 //! about the value, carried by its fate links); the IR states it so a
 //! backend that renders a handle as a path into its container can name the
 //! path's type without chasing the mint. A garbage-collected backend ignores
@@ -10,7 +10,7 @@
 //! The pass runs after the program is built: a handle's container is the
 //! storage type of
 //! - a mint's lent parameter, for a fn's result (`FnDecl::borrows`);
-//! - the named container parameter, for a `ref(c)` parameter
+//! - the named container parameter, for a `proj(c)` parameter
 //!   (`FnDecl::ref_anchors`);
 //! - the lent argument, for a call's result;
 //! - the walked container, for a `for` element;

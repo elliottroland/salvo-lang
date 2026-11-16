@@ -364,8 +364,8 @@ index of neither the list nor another element.
 
 | Claim | Says | Consumed by |
 |---|---|---|
-| [`Idx<C>(c)`](../../lib/std/core/index.sv#qualifier-idx) | a valid index of *this* container | total `get`, `at`, `swap`, `replace`, `update` |
-| [`KeyOf<K, V>(map)`](../../lib/std/core/map.sv#qualifier-keyof) | this key is present in *this* map | total `get`, `at` |
+| [`Idx<C>(c)`](../../lib/std/core/index.sv#qualifier-idx) | a valid index of *this* container | total `get`, `swap`, `replace`, `update` |
+| [`KeyOf<K, V>(map)`](../../lib/std/core/map.sv#qualifier-keyof) | this key is present in *this* map | total `get` |
 | [`Disjoint(a)`](../../lib/std/core/ref.sv#qualifier-disjoint) | this handle names a different element from *that* one | two live handles, two-handle calls |
 | [`SpanOf(str)`](../../lib/std/core/string.sv#qualifier-spanof) | `0 <= start <= end <= size(str)` | total `substr` |
 | [`InRange(lo, hi)`](../../lib/std/core/range.sv#qualifier-inrange) | within a constant range | your own signatures |

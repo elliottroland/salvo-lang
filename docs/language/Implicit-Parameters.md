@@ -141,7 +141,7 @@ never a value; it exists only to keep a signature short.
 [`Eq<T>`](../../lib/std/core/compare.sv#fns-eq) (`eq`),
 [`Hashed<T>`](../../lib/std/core/compare.sv#fns-hashed) (`hash` and `eq`
 together), [`Next<It, T, [E]>`](../../lib/std/core/iterator.sv#fns-next)
-(`next`) and [`Ref<C, L, T>`](../../lib/std/core/list.sv#fns-ref) (`at`). A
+(`next`) and [`Locator<C, L, T>`](../../lib/std/core/list.sv#fns-locator) (`get`). A
 type joins any of them by declaring the function; there is nothing to
 register.
 

@@ -42,7 +42,7 @@ and field narrowing, deductions with refinements, the iterator reduction to
 `next` (with any-name `iter fn` naming its state struct and `Iter` for
 sources), the collections, the filesystem, actors (spawn, send, park, watch,
 bridge), time, free concurrency, shareable-by-default handlers, refinement types,
-group borrowing (`ref(c)` handles), the testing framework, the comparison/hashing capabilities,
+group borrowing (writable projections, `proj(c) Mut T`), the testing framework, the comparison/hashing capabilities,
 actors across machines (`net`, the whole network sequence), one shape for
 effects on both backends (every binding a handle, no fusion, no `local`), and
 the first comptime slice (`comptime fn` and `by auto`, replacing `auto`: the
@@ -245,11 +245,11 @@ Genuinely the host's, for contrast: `Dyn`'s erasure and downcast, `Parker`,
 ### 0f — Slices: `proj List<T>` and `proj Mut List<T>` (user, 2026-10-04, not built)
 
 A slice is a view of a contiguous range of a list: `proj List<T>` to read,
-`proj Mut List<T>` to write through. (**DECISION**, raised by the `ref(c)`
-rework, 2026-10-10: a plain `proj` is now read-only whatever its `Mut` says
-[ref-handle], so a writable slice would be spelled `ref(list) Mut List<T>`
-— a handle whose element is the range — or slices get a qualifier of their
-own. The user's call before this is built.) In Salvo it is the existing projection
+`proj Mut List<T>` to write through. (The spelling is settled by the
+accepted design, docs/language/Projections.md "Slices": a slice is a
+projection of an array, `proj(xs) Array<T>` / `proj(xs) Mut Array<T>`, and
+P2b of SCOPES_AND_REFS.md builds it; this entry's `proj List<T>` is the
+older sketch.) In Salvo it is the existing projection
 of the list with a range attached, so it is borrowed from the list, lives no
 longer than it, and copies nothing; on Rust it lowers to `&[T]` / `&mut [T]`,
 on Kotlin to `subList` (a view there too). What it needs: a slice type the
@@ -647,6 +647,49 @@ derives are refused where they meet the program's"); what that left is here.
 The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
+
+### 0bz — What P3 left (2026-11-16)
+
+Built 2026-11-16 ([ref-handle], [col-locate], [proj-root], [proj-consume],
+[proj-local], [proj-readonly]; COMPLETED.md's entry of that day,
+SCOPES_AND_REFS.md P3). The agent's calls, to confirm:
+
+- **`fns Ref` is `fns Locator<C, L, T> { fn get(c: C, l: L) -> proj(c) T? }`.**
+  The member is `get` (Q11), the group is named for what it supplies, and
+  `T` is the element type as written, so an algorithm that writes asks for
+  `?Locator<C, L, Mut Counter>` where it wrote `?Ref<C, L, Counter>`.
+- **Positions are marked by a syntactic pass** (`salvo_syntax::positions`,
+  run by `expand` after the desugarings), which renames a position's `proj`
+  to the internal `ref` and fills in unwritten roots. Its two diagnostics
+  (`proj-root:ambiguous`, `proj-root:several`) are expansion diagnostics, so
+  they stop the checking of their program as a parse error does. Moving them
+  into the checker would report them beside everything else.
+- **`first` and `last` on a list and a deque are Salvo locators** delegating
+  to `get`, no longer platform fns, so they answer positions too.
+- **A join of several values is no place**: `if c { get(xs, 0) ?: … } else
+  { b }` answers a borrow, readable only (`join_union`).
+- **An owned value under a written local root** (`let s: proj(xs) Str =
+  "x"`) is `proj-local:root-mismatch`, as a projection of another value is.
+- **Writing through a union element's position narrowed by `is`** is
+  refused (`ref-handle:narrowed-union-write`); reading works. The entry
+  "Writing through a union element's projection narrowed by `is`" below
+  says what building it takes.
+
+Found, not fixed:
+
+- **Open defect (predates P3): a write through `get` inside `for i in
+  indices(xs)` is E0502 on Rust.** `for i in indices(squad) { let h =
+  get(squad, i); h.hp = 0 }`: the `IndicesIter` borrows `squad` for the
+  loop and the write takes `&mut squad[h]`. Kotlin runs it. The same with
+  HEAD's `at`. Iterating `indices` by value (a range) would fix it.
+- **A read-only use of `get` on a `List<Mut X>` parameter lends the list
+  mutably on Rust** (`lent_mut`, as `at` did): the locator's root is lent
+  mutably wherever its element is `Mut`, whether or not the caller writes.
+  Per-binding mode inference ([rs-elem-mut]) could lend it `&` when no
+  write follows. More programs reach it now that `get` is the locator.
+- **[rs-cmp-deref] has lost its producer**: the total `get` was the lending
+  call whose scalar result needed a deref; as a locator its scalar is read
+  through its position. The rule stays for any other lending call.
 
 ### 0by — What `Array<T>` and `Disjoint` left (2026-11-15)
 
@@ -2769,25 +2812,21 @@ with the observation that `proj` is the degenerate group (a read-only member of 
 singleton group under maximal invalidation sensitivity), so the two are points on
 one dial rather than two features.
 
-### 15 — `ref(c)`: what is left
+### 15 — Writable projections: what is left
 
-The `ref(c)` handle design is built through to element containers and
+The handle design (`ref(c)` until P3, now writable `proj(c) Mut T`) is built through to element containers and
 unions of borrows (2026-10-10, COMPLETED.md's "Handles are storage paths"
 entries and its "Design record: group borrowing", which retired
 GROUP_BORROWING.md; [rs-path], [ref-anchor], [ref-disjoint],
 [fate-elem-distinct], [proj-opt-slot], [rs-opt-borrow]). What is left:
 
-0. **Follow-ups to "positions are preserved, never recovered"** (landed
+0. **Follow-up to "positions are preserved, never recovered"** (landed
    2026-10-10, COMPLETED.md's entry of that name; to discuss, not scheduled):
-   (a) *the two-function choice* — a direct-borrow face for read-only uses of
-   a `ref`-returning function on Rust, as a backend optimization once
-   measured (today a read-only use re-walks the path); (b) whether `ref`
-   merges into `proj Mut` now that the relation is one-way and permission
-   follows the kind; (c) an opt-in slot-map container if recursive types or
-   performance ever need O(1) handles (no region over ordinary containers:
-   see the entry for why). Std's `at` was widened from `List<Mut T>` to any
-   element (permission follows `T`'s kind); the user confirmed the API
-   shape.
+   an opt-in slot-map container if recursive types or performance ever need
+   O(1) handles (no region over ordinary containers: see the entry for
+   why). The two other follow-ups were settled by P3 (2026-11-16): `ref`
+   merged into `proj Mut`, and the face is one per fn, by declared type
+   (docs/compiler/Projection-Rendering.md).
 1. **Recursive containers** (a type holding its own element type) have no
    finite path: refused, and waiting on the recursive-types work (item 17).
 2. **Open defect: a read through a field of a nested `get` fails rustc**
@@ -2798,7 +2837,7 @@ GROUP_BORROWING.md; [rs-path], [ref-anchor], [ref-disjoint],
    struct Track { plays: Int }
    struct Album { tracks: List<Track> }
    let albums: List<Album> = List(Album { tracks: List(Track { plays: 1 }) })
-   println("${get(get(albums, 0)!.tracks, 0)!.plays}")   // rustc: `__tmp1` does not live long enough
+   println("${(get((get(albums, 0) ?: unreachable!()).tracks, 0) ?: unreachable!()).plays}")   // rustc: `__tmp1` does not live long enough
    ```
 
    Binding the outer `get` first works. The fix is a borrow of the field
@@ -2811,11 +2850,11 @@ GROUP_BORROWING.md; [rs-path], [ref-anchor], [ref-disjoint],
    the union a second time. Writing `=> x: None` works. `Mut T?` and the
    `Ok Mut X | Err E` shape need no workaround.
 4. **Type arguments are not inferred from an in-scope implicit** (found
-   2026-10-10). Inside `fn bump_at<C, L>(c: C, l: L, ?Ref<C, L, Counter>)`,
-   calling `fn outer_at<C, L, T>(c: C, l: L, ?Ref<C, L, T>) -> ref(c) Mut T?`
+   2026-10-10). Inside `fn bump_at<C, L>(c: C, l: L, ?Locator<C, L, Mut Counter>)`,
+   calling `fn outer_at<C, L, T>(c: C, l: L, ?Locator<C, L, T>) -> proj(c) T?`
    as `outer_at(c, l)` reports "cannot infer type argument `T`": `T`
    appears only in the implicit and the return type, and the in-scope
-   `?Ref<C, L, Counter>` that fills it is not consulted.
+   `?Locator<C, L, Mut Counter>` that fills it is not consulted.
    `outer_at<C, L, Counter>(c, l)` works. Inferring from the implicit that
    fills the group would remove the annotation.
 5. **Overload ranking prefers a wrap over an exact fit** (found 2026-10-10).
@@ -2837,7 +2876,7 @@ GROUP_BORROWING.md; [rs-path], [ref-anchor], [ref-disjoint],
    }   // rustc E0596: `for mut p in (&mut l.bench).iter_mut()` over `&League`
    ```
 
-   The loop element is typed as a handle (`ref … Mut`), so `vec_iter` picks
+   The loop element is typed as a position (`proj … Mut`), so `vec_iter` picks
    `iter_mut`; whether it is written should come from per-binding mutation
    inference ([rs-elem-mut]).
 7. **Latent defect: `resolve_split` over a `VecDeque`** (found 2026-10-10): the
@@ -3203,17 +3242,20 @@ several are "revisit only if a customer appears".
   `Mut`-typed field of it; settle that first (it applies to `proj A → A` on
   structs today).
 
-- **Open defect: an `is` test on a handle to a union emits wrong Rust**
-  (found 2026-11-10, [when-proj-subject] round, not fixed). Repro: `struct A
-  canbe Mut { x: Int }` `struct B canbe Mut {}`, then `let xs = Mut List<Mut
-  A | Mut B>()`, `xs.add(Mut A { x: 1 })`, `let h = at(xs, 0) ?:
-  unreachable!()`, `if h is A { println("${h.x}") }` — Kotlin prints `1`,
-  rustc: "no field `x` on type `Union2<A, B>`" (`xs[__h1].x`: the handle's
-  path is read without the arm's match). `when` over the same handle is
-  refused (`when-proj-subject:mutable`) for this reason; the `is` path
-  should be refused the same way, or the arm walked [rs-path], with ROADMAP
-  §8. Related: a `List<Mut AB>` over an alias `type AB = A | B` is refused
-  ("`Mut` does not apply to `A | B`").
+- **Writing through a union element's projection narrowed by `is`**
+  (found 2026-11-10 as an open defect, [when-proj-subject] round; narrowed
+  2026-11-16 by P3). Reading works on both backends: `let h = get(xs, 0) ?:
+  unreachable!()` over a `List<Mut A | Mut B>`, then `if h is A {
+  println("${h.x}") }` (Rust matches the arm out of the place, `match
+  &xs[__h1__] { Union2::U1(__v_) => __v_, … }`). A **write** through the
+  narrowed name (`h.x = 5`, `bump(h)` to a `Mut A`) is refused,
+  `ref-handle:narrowed-union-write`, since a Rust path says nothing about
+  the arm and a `&mut` match held across the block conflicts with reads of
+  `xs`. `when` over the same position is refused
+  (`when-proj-subject:mutable`) for the same reason. To build: a path step
+  for "this arm" in [rs-path], with ROADMAP §8. Related: a `List<Mut AB>`
+  over an alias `type AB = A | B` is refused ("`Mut` does not apply to `A |
+  B`").
 
 - **Lock-free scope-local bindings** (2026-09-28, the one item left of the
   lock-free pass the one-shape decision deferred; the stateless half landed

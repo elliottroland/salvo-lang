@@ -149,7 +149,7 @@ struct Entity canbe Mut {
 fn main() [use] -> None {
     use StdConsole()
     let squad = Mut List<Mut Entity>(Mut Entity { hp: 50 }, Mut Entity { hp: 20 })
-    let h = at(squad, 0) ?: unreachable!()
+    let h = get(squad, 0) ?: unreachable!()
     scope h {
         .hp -= 10
     }

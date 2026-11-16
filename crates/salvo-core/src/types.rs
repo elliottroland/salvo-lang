@@ -592,7 +592,7 @@ impl Ty {
     /// — the container-named projection that may carry `Mut` and be a
     /// mutable element handle. A plain `proj` is a read-only view's borrow
     /// and never a handle; only `ref` is. (The category split that
-    /// [ref-handle] draws: `proj` = read-only borrow, `ref(c)` = handle into
+    /// [ref-handle] draws: `proj` = read-only borrow, `proj(c)` = handle into
     /// `c`.)
     pub fn is_ref(&self) -> bool {
         self.quals().iter().any(|q| q.name == "ref")
@@ -1024,7 +1024,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         {
             is_subtype(a, &b.clone().remove_quals(&proj_names()))
         }
-        // [ref-handle] `ref(c) T <: proj T`: a handle read where a borrow is
+        // [ref-handle] `proj(c) T <: proj T`: a handle read where a borrow is
         // expected forgets which container it is a position in — reading
         // through it is reading a borrow.
         (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, .. })
@@ -1679,6 +1679,12 @@ pub fn most_specific(candidates: &[RankedCandidate]) -> Option<usize> {
 
 impl fmt::Display for Qual {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // [proj-type] A position is a `proj` the checker may write through:
+        // spelled `proj`, as it was written.
+        if self.name == salvo_syntax::positions::POSITION {
+            write!(f, "proj")?;
+            return fmt_args(f, &self.args);
+        }
         // [qual-identity] A key is shown as the name it was written as; in a
         // dump, with its module [dump-spelling].
         match crate::typekey::module_of(&self.name) {

@@ -138,12 +138,12 @@ fn main() [use] {
     use StdConsole()
     let xs: List<Mut Counter> = List(Mut Counter { n: 1 })
     let ys = copy(xs)
-    let e = at(xs, 0) ?: unreachable!()
+    let e = get(xs, 0) ?: unreachable!()
     e.n = 5
     println("${(get(xs, 0) ?: unreachable!()).n} ${(get(ys, 0) ?: unreachable!()).n}")
     let ls = Mut List(Mut List(1))
     let ms = copy(ls)
-    add(at(ls, 0) ?: unreachable!(), 2)
+    add(get(ls, 0) ?: unreachable!(), 2)
     println("${size(get(ls, 0) ?: unreachable!())} ${size(get(ms, 0) ?: unreachable!())}")
 }
 //= stdout

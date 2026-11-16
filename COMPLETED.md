@@ -153,6 +153,92 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-16 — `proj` is the one word: `ref` and `at` are retired, `get` is the locator, and `proj Mut` is writable (user decisions 2026-11-15, [ref-handle] [col-locate] [proj-readonly] [proj-root] [proj-consume] [proj-local] [ref-anchor] [rs-loc] [rs-path])
+
+**P3 of SCOPES_AND_REFS.md**, one commit (P3a and P3b together). **Decided
+(user, 2026-11-15, Q1, Q2, Q9, Q11, Q12 and option C/D of §2.4)**: `ref(c)
+T` is spelled `proj(c) T`, and `ref` stops being Salvo; a `proj(c) Mut X`
+may be written through, stepped and passed where a `Mut X` is expected when
+it is a **position** (a place, a locator's result, a locator fn value's), and
+one that is not (an iterator's element, a host reader's) is read-only; the
+old read-only borrow of a `Mut X` has no spelling any more. `get` is the
+locator of a list, a deque and a map (optional and total), and `at` is gone.
+A writable result's root is inferred from its one kept non-scalar parameter
+and required with more; `proj(a, b) Mut X` is refused. One face per fn by
+declared type: a locator renders as a path fn on Rust, a concrete read-only
+result as a borrow. A `proj Mut` parameter means a kept `Mut` one. Consuming
+a projection is one error naming `copy`. A root written on a local is
+checked, and hover shows it. Every shape change poisons, `add` included
+(unchanged: nothing preserves projections, `preserve Idx` is untouched).
+
+**Resumed from a cancelled run.** The first sub-agent left ~165
+uncommitted files; kept: the parser dropping `ref` from types (`KwRef`
+stays a reserved word with no grammar, so the internal name stays
+unwritable), the `positions` pass, std's `at`s merged into `get` and
+`first`/`last` as Salvo locators, the `proj Mut` parameter refusal removed,
+`proj-consume:moved`, `demotes_position`, the Rust `materialize` by element
+`Mut` and the generic-locator path pairs, the regenerated host projects.
+Fixed: a blind `at(` → `get(` rewrite had turned two tests' calls of a fn
+*parameter* named `at` into calls of std's `get` (now `locate`), and
+comments read "`first`, `get`, `get`"; a join of a position with an owned
+value rendered `Union2<&mut A, B>` and failed rustc. Dropped: nothing.
+
+**What it took.** `salvo_syntax::positions` (run by `expand` after the
+desugarings) decides from declared types which `proj`s are positions and
+renames them to the internal `ref` qualifier, which every later phase
+already read as a handle; it fills unwritten roots and reports
+`proj-root:ambiguous` / `proj-root:several`. `Qual`'s and `TypeRef`'s
+`Display` and the printer spell a position `proj`; the IR dump shows its
+container, `proj<List<Mut A>> Mut A`. In the checker: at a call, a position
+over a type parameter whose instantiation cannot be written is a borrow
+(`demotes_position`); a join of several values demotes positions
+(`join_union`); a field write through a `proj Mut` with no place is
+`ref-handle:no-place-write`, through a read-only projection
+`proj-readonly:field-write` (naming `List<Mut T>` and `copy`), through a
+union position narrowed by `is` `ref-handle:narrowed-union-write` (reading
+it works; Rust matches the arm out of the place); an owned result answered
+by a projection is `proj-consume:moved`, reported once; a local's written
+root is checked (`proj-local:root-mismatch`, `proj-local:owned-annotation`).
+The LSP hover's type line names the roots (`proj(xs) Str`). Rust:
+`paths::Mint` is `LocatorUse`, `mint()` is `locator()`, `is_mint` is
+`is_locator`; a locator's result used as a value is materialized `&mut`
+only where its element is `Mut`, the element itself for a Copy scalar.
+std's `fns Ref` is `fns Locator<C, L, T> { fn get(c: C, l: L) -> proj(c)
+T? }` (the agent's call, ROADMAP §0bz).
+
+**What fell out.** A pre-existing hole closed: `for p in iter(xs) { p.hp =
+3 }` over `List<Mut X>` was accepted and failed rustc (E0594); it is now
+`ref-handle:no-place-write`. Found and recorded, not fixed (§0bz): a write
+through `get` inside `for i in indices(xs)` is E0502 on Rust (as `at` was);
+a read-only use of `get` on a `List<Mut X>` parameter lends it mutably on
+Rust. Projections.md used the retired postfix `!` in three fences; fixed to
+`?: unreachable!()`.
+
+**Meaning sweep**: old (HEAD, `target/base`) vs new `salvo dump --phase
+type-check --expr-types` over 1736 programs (run data, check data, corpus,
+emit data, examples, the aws examples, std), old output respelled (`at` →
+`get`, `ref` → `proj`, `?Ref` → `?Locator`). 1699 identical; the 37 that
+differ are respellings (a fn named `at` the respelling over-renamed, the
+`?Locator` implicit now named `get`), the new diagnostic ids and messages
+(`proj-consume:moved` for `fn-syntax:return-mismatch` on an owned return of a
+projection, once where it was two; `proj-readonly:field-write`), the test
+edits above, and std's own `get`/`first`/`last` bodies. No run output
+changed: every run-data program and example prints what it did.
+
+**Tests**: check data `places/projections.sv` (writing through `get` on `Mut`
+and plain elements, an iterator's element, a host reader's, a locator fn
+value; a `proj Mut` parameter; consuming refused; the root inferred,
+required, several, absent; a local's root, three ways; the narrowed union),
+run data `handles/writable_projections.sv` on both backends (`get` on a list,
+deque and map, optional and total; user locators delegating and searching;
+anchored parameters with two handles; `Disjoint` over two `get`s; `?Locator`
+and a locator lambda; a narrowed union element read). The handle data,
+goldens and snapshots rewritten from `at`/`ref` keep their outputs; the
+emit expectations follow the one face (`get` answers a position everywhere).
+Warm `cargo nextest run --no-fail-fast`: 778 green, 3m10 wall (nextest's
+164s), over the ~100s line because an emitter and std change misses every
+toolchain stamp.
+
 ### 2026-11-15 — Arrays are spelled `Array<T>`, and `NotSame` is `Disjoint` with its test as an implicit (user decisions 2026-11-15, [type-array] [ref-disjoint] [fate-elem-distinct] [qual-depend] [fn-variadic])
 
 **P2a of SCOPES_AND_REFS.md.** **Decided (user, 2026-11-15)**: the
@@ -46279,6 +46365,20 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A call-name respelling catches a fn value of that name** (2026-11-16,
+  P3): rewriting every `at(` as `get(` turned `heal(at(es, i) …)` inside
+  `fn bump_at(…, at: (c, k) -> …)` into a call of std's `get`, so the test
+  silently stopped exercising the fn value it was about, and still passed.
+  Before a respelling of a callee, grep for parameters, locals and fns of
+  that name (`at:`, `fn at(`) and rename those by hand.
+
+- **Dumps print a position as `proj`** (2026-11-16, [ref-handle]): `Ty`'s
+  and `TypeRef`'s `Display` spell the internal `ref` qualifier `proj`, so a
+  type-check dump or a diagnostic cannot tell a position from a borrow; only
+  the IR dump can (`proj<List<Mut A>> Mut A`, the container the refs pass
+  wrote). A meaning sweep over type-check dumps therefore cannot see a
+  `get` result turn writable; probe writes, or read the IR.
 
 - **A reserved type name meets namespace members** (2026-11-15,
   [type-array]): reserving `Array` broke `namespace Json { struct Array }`

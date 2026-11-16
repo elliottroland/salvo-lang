@@ -190,7 +190,7 @@ answer for itself.
 | `reach.rs` | which modules does the program use? which fn does each call resolve to (`resolved_fn_keys`)? |
 | `features.rs` | does the program need the scheduler / the wire codecs? |
 | `param_mode.rs` | is a parameter moved in, lent, or lent mutably? |
-| `mut_lends.rs` | does a written return type mint a mutable handle into an argument? |
+| `mut_lends.rs` | does a written return type answer a writable projection (a position) into an argument? |
 | `copyplan.rs` | what does `copy(x)` duplicate, for a value of this type? |
 | `naming.rs`, `effects.rs` | the emitted name of an overloaded fn or effect member |
 | `abi.rs`, `platform.rs` | what a host project must see; platform handlers/fns/types |

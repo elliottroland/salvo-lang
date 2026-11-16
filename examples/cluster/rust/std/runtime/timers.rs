@@ -170,7 +170,7 @@ impl crate::std_runtime_timers::__Stateful_DeadlineTable_ for Deadlines {
                 break;
             };
             if ({
-                let mut __pick1_: Option<i64> = crate::std_core_list::get_platform_::<i64>(&self.ats, i).copied();
+                let mut __pick1_: Option<i64> = { match crate::std_core_list::get_platform_(&self.ats, i) { Some(__l1__) => Some(self.ats[__l1__]), None => None } };
                 if __pick1_.is_some() {
                     let mut __pick1__1_ = __pick1_.unwrap();
                     __pick1__1_

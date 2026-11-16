@@ -760,7 +760,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     return String::new();
                 }
             }
-            if let Some(m) = self.mint(value, indent) {
+            if let Some(m) = self.locator(value, indent) {
                 let p = self.fresh("h");
                 let pt_text = self.path_rust(&m.pt);
                 let mut out: String = m.pre.iter().map(|l| format!("{pad}{l}\n")).collect();
@@ -1286,8 +1286,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 // [rs-path] A lending member used as a value: its path, walked once.
                 if self.s.interface_by_id(&member.interface).is_some_and(|i| self.s.member_lends_mut(i, m)) {
-                    if let Some(mint) = self.mint(e, indent) {
-                        return self.materialize(mint);
+                    if let Some(loc) = self.locator(e, indent) {
+                        return self.materialize(loc, &e.ty);
                     }
                     self.error(messages::rs_path_lending_member_not_place());
                 }
@@ -2086,6 +2086,22 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.bind_handle(&local.0, super::paths::HandleBinding::Total(super::paths::Handle { root: prefix.root, steps }));
                     return format!("{pad}let {p} = {var}.expect(\"salvo: value is absent\");\n");
                 }
+                Some(super::paths::HandleBinding::Total(h))
+                    if from_ty.strip_quals().value_arms().len() >= 2 && ty.strip_quals().value_arms().len() == 1 && !ty.strip_quals().has_none_arm() =>
+                {
+                    // [rs-path] Narrowing a handle to one arm of a union
+                    // element: the place, matched to the arm it holds.
+                    let arms = from_ty.strip_quals().value_arms().len();
+                    let i = arm_of(from_ty, ty).unwrap_or(0);
+                    // Read only: the checker refuses a write through it
+                    // (`ref-handle:narrowed-union-write`).
+                    let mutable = false;
+                    let place = self.render_path(&h.root, &h.steps, mutable);
+                    self.s.union_sizes.insert(arms);
+                    let r = if mutable { "&mut " } else { "&" };
+                    self.f.kinds.insert(local.0.clone(), if mutable { Kind::RefMut } else { Kind::Ref });
+                    return format!("{pad}let mut {n} = match {r}{place} {{ crate::unions::Union{arms}::U{}(__v_) => __v_, _ => unreachable!() }};\n", i + 1);
+                }
                 Some(b) => {
                     self.bind_handle(&local.0, b);
                     return String::new();
@@ -2610,7 +2626,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// [ref-anchor] [rs-loc] A call to a fn with handle parameters: each
     /// handle argument is a position in its container, computed first (a
-    /// bound handle's own position, or the mint's locator), so the container
+    /// bound handle's own position, or the locator), so the container
     /// argument's `&mut` is the only borrow the call takes.
     fn anchored_args(&mut self, f: &salvo_core::ir::FnDecl, params: &[Param], args: &[Expr], indent: usize) -> (Vec<String>, Vec<String>) {
         // Call arguments align with the IR params (effects first).
@@ -3358,7 +3374,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // [rs-loc] The callee's locator.
             let ExprKind::Call { args, .. } = &call.kind else { unreachable!() };
             match self.s.fn_decl(id) {
-                Some(f) => self.loc_call(id, f, args, indent),
+                Some(f) => self.loc_call(id, f, &[], args, indent),
                 None => "0".to_string(),
             }
         } else if slot_throws.is_some() {
@@ -3557,7 +3573,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             },
             _ => {
-                let Some(m) = self.mint(e, indent) else {
+                let Some(m) = self.locator(e, indent) else {
                     self.error(messages::rs_loc_returns_non_anchor_handle());
                     return "None".to_string();
                 };
@@ -3585,28 +3601,35 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
-    /// [rs-path] Whether `e` is a call to a mint, which renders as a
+    /// [rs-path] Whether `e` is a call to a locator, which renders as a
     /// position (its path fn).
     pub(crate) fn lends_loc(&self, e: &Expr) -> bool {
-        matches!(&e.kind, ExprKind::Call { target: FnRef::Decl(id), .. } if self.s.fn_decl(id).is_some_and(|f| self.s.is_mint(f)))
+        matches!(&e.kind, ExprKind::Call { target: FnRef::Decl(id), .. } if self.s.fn_decl(id).is_some_and(|f| self.s.is_locator(f)))
     }
 
-    /// A mint's call as its path fn: the anchor argument read.
-    pub(crate) fn loc_call(&mut self, id: &salvo_core::ir::DeclId, f: &salvo_core::ir::FnDecl, args: &[Expr], indent: usize) -> String {
+    /// A locator call as its path fn: the anchor argument read.
+    pub(crate) fn loc_call(&mut self, id: &salvo_core::ir::DeclId, f: &salvo_core::ir::FnDecl, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
         let mut ps = self.s.unalias_params(&f.params);
         if let Some(a) = self.s.lend_param(f) {
             ps[a].mode = PassMode::Lent;
         }
+        // The arguments at the call's instantiation, as a reader's are: a
+        // key of a `Map<proj Str, V>` is lent twice.
+        let saved_subst = std::mem::take(&mut self.f.call_subst);
+        if type_args.len() == f.type_params.len() {
+            self.f.call_subst = f.type_params.iter().map(|t| t.name.clone()).zip(type_args.iter().cloned()).collect();
+        }
         let a = self.args(&ps, args, FnPos::Param, indent);
-        // [rs-path] A mint is its path fn, under its own name.
+        self.f.call_subst = saved_subst;
+        // [rs-path] A locator is its path fn, under its own name.
         format!("{}({})", self.fn_path(id), a.join(", "))
     }
 
     pub(crate) fn call(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
-        // [rs-path] A mint used as a value — a path fn: the path, walked once.
-        if matches!(target, FnRef::Decl(id) if self.s.fn_decl(id).is_some_and(|f| self.s.is_mint(f))) {
-            if let Some(m) = self.mint(e, indent) {
-                return self.materialize(m);
+        // [rs-path] A locator used as a value — a path fn: the path, walked once.
+        if matches!(target, FnRef::Decl(id) if self.s.fn_decl(id).is_some_and(|f| self.s.is_locator(f))) {
+            if let Some(m) = self.locator(e, indent) {
+                return self.materialize(m, &e.ty);
             }
         }
         match target {
@@ -3671,8 +3694,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.error(messages::rs_loc_lending_callback_not_place());
                     return code;
                 };
-                let m = super::paths::Mint { pre, prefix: anchor, pt, code, opt: e.ty.strip_quals().has_none_arm() };
-                self.materialize(m)
+                let m = super::paths::LocatorUse { pre, prefix: anchor, pt, code, opt: e.ty.strip_quals().has_none_arm() };
+                self.materialize(m, &e.ty)
             }
             FnRef::Decl(id) => {
                 if let Some(af) = self.s.ast_fn(id) {

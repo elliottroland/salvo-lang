@@ -13,7 +13,7 @@ struct Counter canbe Mut {
 }
 
 let counters: List<Mut Counter> = List(Mut Counter {n: 1}, Mut Counter {n: 2})
-let c = at(counters, 0) ?: unreachable!()     // a handle to the first counter
+let c = get(counters, 0) ?: unreachable!()     // a handle to the first counter
 c.n = c.n + 1                                  // changes the counter inside the list
 ```
 
@@ -45,10 +45,10 @@ handle. The two are different permissions:
 * `List<Mut T>`: a container of mutable *elements*. Its shape is fixed, but
   each element can be changed in place.
 
-Two accessors reach an element, and the choice between them says what you
-mean to do with it: **`get` reads, `at` handles**
-([`get`](../../lib/std/core/list.sv#fn-get),
-[`at`](../../lib/std/core/list.sv#fn-at)).
+One accessor reaches an element, [`get`](../../lib/std/core/list.sv#fn-get),
+and what you may do with the result is in its type: a projection of a `Mut`
+element may be written through, a projection of any other may only be read
+(see [Projections](Projections.md)).
 
 ```salvo
 struct Counter canbe Mut {
@@ -63,9 +63,9 @@ fn main() [use] {
     use StdConsole()
     let counters: List<Mut Counter> = List(Mut Counter {n: 1}, Mut Counter {n: 2})
 
-    bump(at(counters, 0) ?: unreachable!())             // a handle, used where it is located
+    bump(get(counters, 0) ?: unreachable!())             // a handle, used where it is located
 
-    let second = at(counters, 1) ?: unreachable!()      // …or bound and used across statements
+    let second = get(counters, 1) ?: unreachable!()      // …or bound and used across statements
     second.n = second.n + 10
     bump(second)
 
@@ -73,47 +73,46 @@ fn main() [use] {
 }
 ```
 
-`at(counters, i)` answers `ref(counters) Mut Counter?`. `ref(counters)` is a
-qualifier naming the container the value is a position in, and the `Mut` on
-top of it is the permission to write through it; together they make the
-value a **handle**. `get(counters, i)` answers `proj(counters) Mut Counter?`,
-a read-only *projection*: its `Mut` is only part of the element type, so it
-fits no `Mut` position. Passing a `get` result to `bump` is an error that
-names `at` as the remedy, and assigning through one is refused as a write to
-a read-only projection. `copy` is still how you get a value of your own.
+`get(counters, i)` answers `proj(counters) Mut Counter?`. `proj(counters)`
+names the container the value is a place in, and the `Mut` is the element's:
+together they make the value a **handle**, a projection that may be written
+through. Over a `List<Counter>`, the same `get` answers `proj(counters)
+Counter?`, which may only be read: passing it to `bump` or assigning through
+it is an error naming the two ways out (a `Mut` element type, or `copy`).
+`copy` is still how you get a value of your own.
 
 ### Total handles
 
-Like `get`, `at` has a **total** overload: with an index proven in range
-(`i is Idx(counters)`, see [Dependent qualifiers](Dependent-Qualifiers.md)),
-`at(counters, i)` answers `ref(counters) Mut Counter` itself, with no `None`
-arm and nothing to `!`.
+`get` has a **total** overload: with an index proven in range (`i is
+Idx(counters)`, see [Dependent qualifiers](Dependent-Qualifiers.md)),
+`get(counters, i)` answers `proj(counters) Mut Counter` itself, with no
+`None` arm to handle.
 
 ```salvo
 if i is Idx(counters) {
-    bump(at(counters, i))
+    bump(get(counters, i))
 }
 ```
 
-A [`Deque`](../../lib/std/core/deque.sv#fn-at) has the same pair, by index
-from the front. Maps work the same way: [`at(m, key)`](../../lib/std/core/map.sv#fn-at)
-answers `ref(m) Mut V?`, and at a key proven present (`k is KeyOf(m)`) the
-total `at(m, k)` answers `ref(m) Mut V`. A handle chains through a map
+A [`Deque`](../../lib/std/core/deque.sv#fn-get) has the same pair, by index
+from the front. Maps work the same way: [`get(m, key)`](../../lib/std/core/map.sv#fn-get)
+answers `proj(m) Mut V?` over `Mut` values, and at a key proven present
+(`k is KeyOf(m)`) the total `get(m, k)` answers `proj(m) Mut V`. A handle chains through a map
 exactly as through a list:
 
 ```salvo
 let m: Mut Map<Str, Mut List<Mut Item>> = Mut Map()
 put(m, "a", Mut List(Mut Item {tag: "x"}, Mut Item {tag: "y"}))
-let it = at(at(m, "a") ?: unreachable!(), 1) ?: unreachable!()           // the list at "a", then its element 1
+let it = get(get(m, "a") ?: unreachable!(), 1) ?: unreachable!()           // the list at "a", then its element 1
 it.tag = "z"
 ```
 
 ### Reading through a handle
 
-A handle, or a `get` result, can be **read** wherever a value can, with no
+A handle, or any projection, can be **read** wherever a value can, with no
 `copy`: the position only reads it. That holds for optionals too. A
-parameter `s: Str?` that the function only reads takes `get(xs, 0)` or an
-optional handle as it is, and its `None` stays `None`:
+parameter `c: Counter?` that the function only reads takes `get(counters, 0)`
+as it is, and its `None` stays `None`:
 
 ```salvo
 fn maybe_print(c: Counter?) [Console] {
@@ -122,8 +121,8 @@ fn maybe_print(c: Counter?) [Console] {
     }
 }
 
-maybe_print(get(counters, 0))      // a read-only projection
-maybe_print(at(counters, 5))       // an optional handle; prints nothing
+maybe_print(get(counters, 0))      // read through the projection
+maybe_print(get(counters, 5))      // `None`; prints nothing
 let mine = copy(get(counters, 1))  // `Counter?`, a value of your own
 ```
 
@@ -141,8 +140,8 @@ fn heal(e: Mut Counter?) -> None => e: Mut {
     }
 }
 
-heal(at(counters, 0))              // the element, healed in place
-heal(get(counters, 0))             // error: `get` reads, `at` handles
+heal(get(counters, 0))             // the element, healed in place
+heal(get(fixed, 0))                // error: `fixed` is a `List<Counter>`, read-only
 ```
 
 ### Reads coexist; a write invalidates the rest
@@ -150,8 +149,8 @@ heal(get(counters, 0))             // error: `get` reads, `at` handles
 Handles that are only **read** impose nothing, so any number coexist:
 
 ```salvo
-let a = at(counters, 0) ?: unreachable!()
-let b = at(counters, 1) ?: unreachable!()
+let a = get(counters, 0) ?: unreachable!()
+let b = get(counters, 1) ?: unreachable!()
 println("${a.n} ${b.n}")          // two live handles, both read: fine
 ```
 
@@ -170,7 +169,7 @@ struct Entity canbe Mut {
 }
 
 // Searches, and lends back what it found.
-fn wounded(es: List<Mut Entity>) -> (ref(es) Mut Entity)? {
+fn wounded(es: List<Mut Entity>) -> (proj(es) Mut Entity)? {
     for e in es {
         if e.hp < 10 {
             return e
@@ -192,18 +191,20 @@ fn main() [use] {
 ```
 
 The body returns `e`, the element the loop produced from `es`: a *position*
-in `es`. A function declared `-> ref(c) Mut T` that returns a position in `c`
-is a **locator**: it answers a handle.
+in `es`. A function declared `-> proj(c) Mut T` that returns a position in `c`
+is a **locator**: it answers a handle (see
+[Projections](Projections.md#locators-functions-that-answer-a-projection)).
 
 * A position comes from a place (a field path, a search loop's element, a
-  handle you were given) or from another locator: std's `at` for a list, a deque
-  and a map are the primitives. To write a handle's fields many times
+  handle you were given) or from another locator: std's `get` for a list, a
+  deque and a map are the primitives. To write a handle's fields many times
   without spelling it, scope it: `scope e { .hp += 1 }` writes `e.hp` (see
   [Control flow](Control-Flow.md#the-scope-block)).
-* A `ref` is never made from a reader's result. `get` answers a borrow that
-  has forgotten where the element is, so `return get(list, index)` under a
-  `-> ref(list) Mut T?` signature is an error; declare the reader
-  `-> ref(…)` or return a place.
+* A handle is never made from a reader's result. A function declared with a
+  concrete read-only result (`-> proj(xs) Player`) answers a borrow that has
+  forgotten where the element is, so returning its result under a `->
+  proj(xs) Mut Player?` signature is an error; declare the reader's result
+  writable, or return a place.
 
 The handle may be used where it is located, bound across statements, or, as
 here, **found by a loop**, where the position is never written down.
@@ -216,51 +217,51 @@ lookup between two writes through the handle is E0502. Salvo accepts that,
 and the Rust backend renders the handle by handing back the *path* to the
 element rather than a reference (see [What the backends do](#what-the-backends-do)).
 
-### Generic lending: `fns Ref`
+### Generic lending: `fns Locator`
 
 A generic function can lend too, if the caller supplies the accessor. That
-is what [`fns Ref`](../../lib/std/core/list.sv#fns-ref) is for: the bundle
+is what [`fns Locator`](../../lib/std/core/list.sv#fns-locator) is for: the bundle
 pattern of [Implicit parameters](Implicit-Parameters.md), applied to
 positions.
 
 ```salvo
 // std.core.list
-fns Ref<C, L, T> {
-    fn at(c: C, l: L) -> ref(c) Mut T?
+fns Locator<C, L, T> {
+    fn get(c: C, l: L) -> proj(c) T?
 }
 
-// Generic over what a *position* is; the caller fills `at`.
-fn heal_at<L>(c: List<Mut Entity>, l: L, ?Ref<List<Mut Entity>, L, Entity>) -> None {
-    heal(at(c, l) ?: unreachable!())
+// Generic over what a *position* is; the caller fills `get`.
+fn heal_at<L>(c: List<Mut Entity>, l: L, ?Locator<List<Mut Entity>, L, Mut Entity>) -> None {
+    heal(get(c, l) ?: unreachable!())
 }
 
-heal_at(squad, 1)                  // `at` resolves to the list accessor
+heal_at(squad, 1)                  // `get` resolves to the list accessor
 ```
 
 The container may be generic too. A handle into a `c: C` is still a
 position in `c`, whatever `C` turns out to be, so a function generic over
 the container takes handles into it and passes them on, and a function
-that locates through `?Ref` may itself be a locator, **delegating** to the
+that locates through `?Locator` may itself be a locator, **delegating** to the
 accessor the caller supplied:
 
 ```salvo
 struct Player canbe Mut { goals: Int }
 
-fn bump<C>(c: C, a: ref(c) Mut Player) -> None {
+fn bump<C>(c: C, a: proj(c) Mut Player) -> None {
     a.goals = a.goals + 1
 }
 
-fn borrow_via<C, L>(c: C, l: L, ?Ref<C, L, Player>) [] -> ref(c) Mut Player? => c, l {
-    return at(c, l)
+fn borrow_via<C, L>(c: C, l: L, ?Locator<C, L, Mut Player>) [] -> proj(c) Mut Player? => c, l {
+    return get(c, l)
 }
 
-bump(squad, at(squad, 0) ?: unreachable!())         // C is List<Mut Player>
-bump(squad, borrow_via(squad, 1) ?: unreachable!())  // the caller's `at` fills `?Ref`
+bump(squad, get(squad, 0) ?: unreachable!())         // C is List<Mut Player>
+bump(squad, borrow_via(squad, 1) ?: unreachable!())  // the caller's `get` fills `?Locator`
 ```
 
 ### Lending from an effect
 
-Effect members can lend the same way: a member declared `-> ref(c) Mut T` is
+Effect members can lend the same way: a member declared `-> proj(c) Mut T` is
 a locator each handler implements, and a handle bound from it behaves like any
 other. A `platform handler` cannot implement such a member (host code has no
 way to answer a path into the caller's container), and an `actor effect`'s
@@ -273,8 +274,8 @@ once one of them writes. Two handles from computed indices may name the
 same element, so a write through one invalidates the other:
 
 ```salvo
-let a = at(squad, i) ?: unreachable!()
-let b = at(squad, j) ?: unreachable!()
+let a = get(squad, i) ?: unreachable!()
+let b = get(squad, j) ?: unreachable!()
 a.hp = a.hp + 1
 b.hp = b.hp + 1                    // error: `squad` was mutated (through `a`) after `b` was bound
 ```
@@ -285,7 +286,7 @@ ways forward, which are to prove them apart, or to mutate through one at a
 time.
 
 ```salvo
-duel(at(squad, i) ?: unreachable!(), at(squad, j) ?: unreachable!())     // error at the second argument
+duel(get(squad, i) ?: unreachable!(), get(squad, j) ?: unreachable!())     // error at the second argument
 ```
 
 ## Proving two handles apart: `Disjoint`
@@ -331,8 +332,8 @@ fn duel(a: Mut Entity, d: Mut Entity) -> None => a: Mut, d: Mut {
     d.hp = d.hp - 2
 }
 
-let a = at(squad, i) ?: unreachable!()
-let d = at(squad, j) ?: unreachable!()
+let a = get(squad, i) ?: unreachable!()
+let d = get(squad, j) ?: unreachable!()
 if d is Disjoint(a) {
     a.hp = a.hp + 1
     d.hp = d.hp - 1                // `a` is untouched by this
@@ -347,10 +348,10 @@ handles' identity:
   is still the same element;
 * **rebinding** either handle strips it, like any dependent claim;
 * a handle located inside a statement
-  (`duel(at(squad, i) ?: unreachable!(), at(squad, j) ?: unreachable!())`)
+  (`duel(get(squad, i) ?: unreachable!(), get(squad, j) ?: unreachable!())`)
   has no name to prove anything about, so **bind the handles first**.
 
-Because the claim is about handles, it holds whatever the container's `at`
+Because the claim is about handles, it holds whatever the container's `get`
 does: an index into a list, a key into a map, or a search through your own
 struct.
 
@@ -379,14 +380,14 @@ conservative default, and `preserve Idx` on a signature is how a function
 opts out of it (see
 [Dependent qualifiers](Dependent-Qualifiers.md#keeping-a-claim-across-a-mutation-preserve)).
 
-## Handles that share a container: `ref(c)` parameters
+## Handles that share a container: anchored `proj(c)` parameters
 
 Sometimes the aliasing is the point. A function that means to accept two
 handles which might be one element says so by typing them as handles into
 a container it also takes:
 
 ```salvo
-fn strike(c: List<Mut Entity>, a: ref(c) Mut Entity, d: ref(c) Mut Entity) -> None {
+fn strike(c: List<Mut Entity>, a: proj(c) Mut Entity, d: proj(c) Mut Entity) -> None {
     a.energy = a.energy - 1
     d.hp = d.hp - 2
 }
@@ -396,19 +397,19 @@ fn strike(c: List<Mut Entity>, a: ref(c) Mut Entity, d: ref(c) Mut Entity) -> No
 and the caller needs no proof at all, self-strike included:
 
 ```salvo
-strike(squad, at(squad, i) ?: unreachable!(), at(squad, j) ?: unreachable!())     // i and j unknown: fine
-strike(squad, at(squad, i) ?: unreachable!(), at(squad, i) ?: unreachable!())     // the same entity, twice: also fine
+strike(squad, get(squad, i) ?: unreachable!(), get(squad, j) ?: unreachable!())     // i and j unknown: fine
+strike(squad, get(squad, i) ?: unreachable!(), get(squad, i) ?: unreachable!())     // the same entity, twice: also fine
 ```
 
 The rules are few:
 
-* `ref(c)` must name **another parameter** of the same function; anything
+* `proj(c)` must name **another parameter** of the same function; anything
   else is an error at the declaration.
-* Any number of parameters may name one container. Each one says `ref(c)`
+* Any number of parameters may name one container. Each one says `proj(c)`
   once; there is no relation to write per pair.
 * The caller must pass handles **located in that very container**. A
-  handle into a different list, an owned value, or a read-only `get` result
-  is refused, and the diagnostic names `at`.
+  handle into a different list, an owned value, or a read-only projection
+  is refused, and the diagnostic names `get`.
 
 Whether two handles may alias is **written, never inferred**: it changes
 what a caller may pass, so it stays visible in the signature.
@@ -424,44 +425,44 @@ struct Library canbe Mut {
     tracks: List<Mut Track>
 }
 
-fn shuffle(tracks: List<Mut Track>, track: ref(tracks) Mut Track, other: ref(tracks) Mut Track) -> None {
+fn shuffle(tracks: List<Mut Track>, track: proj(tracks) Mut Track, other: proj(tracks) Mut Track) -> None {
     track.plays = track.plays + 1
     other.plays = other.plays - 1
 }
 
-shuffle(lib.tracks, at(lib.tracks, i) ?: unreachable!(), at(lib.tracks, j) ?: unreachable!())
+shuffle(lib.tracks, get(lib.tracks, i) ?: unreachable!(), get(lib.tracks, j) ?: unreachable!())
 ```
 
-A `ref(c)` handle may sit **anywhere inside** `c`, however deep, so a
+A `proj(c)` handle may sit **anywhere inside** `c`, however deep, so a
 function can take the whole library and handles into its albums' tracks:
 
 ```salvo
 struct Album canbe Mut { name: Str, tracks: List<Mut Track> }
 struct Library canbe Mut { albums: List<Mut Album> }
 
-fn swap_plays(lib: Library, a: ref(lib) Mut Track, b: ref(lib) Mut Track) -> None {
+fn swap_plays(lib: Library, a: proj(lib) Mut Track, b: proj(lib) Mut Track) -> None {
     let p = a.plays
     a.plays = b.plays
     b.plays = p
 }
 
-swap_plays(lib, at((at(lib.albums, 0) ?: unreachable!()).tracks, 1) ?: unreachable!(), at((at(lib.albums, 1) ?: unreachable!()).tracks, 0) ?: unreachable!())
+swap_plays(lib, get((get(lib.albums, 0) ?: unreachable!()).tracks, 1) ?: unreachable!(), get((get(lib.albums, 1) ?: unreachable!()).tracks, 0) ?: unreachable!())
 ```
 
-And the container may itself be a handle parameter: `a: ref(al)` is a
+And the container may itself be a handle parameter: `a: proj(al)` is a
 position in `al`, which is a position in `lib`. All of them are positions in
 the one library, so they may alias each other with nothing to prove:
 
 ```salvo
-fn swap_in(lib: Library, al: ref(lib) Mut Album, a: ref(al) Mut Track, b: ref(al) Mut Track) -> None {
+fn swap_in(lib: Library, al: proj(lib) Mut Album, a: proj(al) Mut Track, b: proj(al) Mut Track) -> None {
     let p = a.plays
     a.plays = b.plays
     b.plays = p
     al.name = "${al.name}*"
 }
 
-let al = at(lib.albums, 0) ?: unreachable!()
-swap_in(lib, al, at(al.tracks, 0) ?: unreachable!(), at(al.tracks, 1) ?: unreachable!())
+let al = get(lib.albums, 0) ?: unreachable!()
+swap_in(lib, al, get(al.tracks, 0) ?: unreachable!(), get(al.tracks, 1) ?: unreachable!())
 ```
 
 ## Which field a call touches
@@ -531,7 +532,7 @@ running the locator's body, and every use resolves it again.
 
 ```text
 Salvo                                         Rust
-let boss = at(squad, i) ?: unreachable!()     let __h1__: usize = at_platform(&squad, i).expect(…);
+let boss = get(squad, i) ?: unreachable!()    let __h1__: usize = get_platform_(&squad, i).expect(…);
 boss.hp = boss.hp + 5                         squad[__h1__].hp = squad[__h1__].hp + 5;
 let n = size(squad)                           let n = squad.len();          // legal: no live borrow
 boss.hp = boss.hp + n                         squad[__h1__].hp = squad[__h1__].hp + n;
@@ -539,28 +540,28 @@ boss.hp = boss.hp + n                         squad[__h1__].hp = squad[__h1__].h
 
 A locator renders as the function answering its path, under its own name,
 and nothing else:
-std's `at` overloads become `at_platform` (the optional form, a platform
-primitive) and `at`, which answer a position, and there is no
+std's `get` overloads become `get_platform_` (the optional form, a platform
+primitive) and `get`, which answer a position, and there is no
 `&mut`-returning version beside them. Since the path is read off the types
-and the locator's body, it exists for any container's `at`, and what you can do
-with a handle never depends on how `at` is written. A container needs no `at`
+and the locator's body, it exists for any container's `get`, and what you can do
+with a handle never depends on how `get` is written. A container needs no `get`
 of its own for the structs a path passes through:
 
 ```salvo
 struct A canbe Mut { b: B }
 struct B canbe Mut { c: List<Mut Str> }
 
-fn at(a: A, index: Int) -> ref(a) Mut Str? {
-    return at(a.b.c, index)           // answers `Option<usize>` on Rust
+fn get(a: A, index: Int) -> proj(a) Mut Str? {
+    return get(a.b.c, index)          // answers `Option<usize>` on Rust
 }
 
-let s = at(a, 1) ?: unreachable!()                     // used as `a.b.c[__h1]`
+let s = get(a, 1) ?: unreachable!()                    // used as `a.b.c[__h1]`
 ```
 
 When there is one way from container to element, the path is just its
 positions: `squad[__h1__]` above, `a.b.c[__h1__]` here. When an accessor can
 answer from different fields, the path is a generated enum with one variant
-per way, and each use resolves it with a `match`. A league whose `at` reaches
+per way, and each use resolves it with a `match`. A league whose `get` reaches
 a player either through a team in a map or on the bench:
 
 ```salvo
@@ -571,25 +572,25 @@ struct League canbe Mut {
     bench: List<Mut Player>
 }
 
-fn at(l: League, team: Str, n: Int) [] -> ref(l) Mut Player? => l, team, n {
+fn get(l: League, team: Str, n: Int) [] -> proj(l) Mut Player? => l, team, n {
     if n < 0 {
-        return at(l.bench, -n - 1)          // .bench[i]
+        return get(l.bench, -n - 1)          // .bench[i]
     }
-    let t = at(l.teams, team)               // .teams{slot}
+    let t = get(l.teams, team)               // .teams{slot}
     if t is None {
         return None
     }
-    return at(t.roster, n)                  // .teams{slot}.roster[i]
+    return get(t.roster, n)                  // .teams{slot}.roster[i]
 }
 
-let star = at(league, "red", 1) ?: unreachable!()
-let sub = at(league, "", -1) ?: unreachable!()
+let star = get(league, "red", 1) ?: unreachable!()
+let sub = get(league, "", -1) ?: unreachable!()
 if sub is Disjoint(star) {
     score(star, sub)
 }
 ```
 
-On Rust `at` answers `Option<__Proj_League__Player_>`, an enum of
+On Rust `get` answers `Option<__Proj_League__Player_>`, an enum of
 `V0(usize, usize)` (a map slot and a roster index) and `V1(usize)` (a bench
 index), and `star.goals` reads
 `match __h1__ { V0(s, i) => &league.teams[s].roster[i].goals, V1(i) => &league.bench[i].goals }`.
@@ -606,10 +607,10 @@ could not survive:
 * **A search that lends what it found** returns a path, so there is no
   borrow to keep alive past the loop, and the caller may go on reading the
   container it searched.
-* **A handle across a closure or trait boundary** (`fns Ref`'s `at`, an
+* **A handle across a closure or trait boundary** (`fns Locator`'s `get`, an
   effect member that lends) travels as data, so the borrow is created on
   the far side of the boundary instead of crossing it.
-* **Handles that share a container** (`ref(c)` parameters) render as the
+* **Handles that share a container** (anchored `proj(c)` parameters) render as the
   container, borrowed once, plus a path per handle:
   `pub fn strike(c: &mut Vec<Entity>, __c1_: usize, __c2_: usize)`, indexing
   `c[__c1_]` and `c[__c2_]`. When the two coincide they index the same
@@ -631,12 +632,13 @@ could not survive:
   Rust splits borrows by field *within* a function, never across a call,
   so the hand translation is E0502.
 
-A container that is a type parameter (`ref(c)` with `c: C`) has no path
-yet, and the Rust backend refuses it with an error naming it.
+A container that is a type parameter (`proj(c)` with `c: C`) resolves its
+path through the runtime's `Proj<C, E>` trait, which every concrete
+container and element pair implements.
 
 ### The cost
 
 The cost is honest: a path is resolved per use, where a `&mut` is free, and
-the bounds check is paid unless a claim has removed it. Reads keep the
-zero-cost path: a `get` result is a read-only projection, and a read-only
-projection *is* `&T`.
+the bounds check is paid unless a claim has removed it. A `get` read
+resolves its position once, where it is used (`&squad[__h1__]`); a function
+whose result is a concrete read-only projection answers a plain `&T`.

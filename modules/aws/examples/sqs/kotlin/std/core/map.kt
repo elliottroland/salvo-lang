@@ -23,8 +23,6 @@ fun<T, K, V, E> toMap(e_: E, items: List<T>, entry: (E, T) -> kotlin.Pair<K, V>,
 
 fun<K, V> getPlatform_(map: salvo.platform.std.core.map.Map<K, V>, key: K, hash: (K) -> Long, eq: (K, K) -> Boolean): V? = salvo.platform.std.core.map.get(map, key, hash, eq)
 
-fun<K, V> atPlatform_(map: salvo.platform.std.core.map.Map<K, V>, key: K, hash: (K) -> Long, eq: (K, K) -> Boolean): V? = salvo.platform.std.core.map.at(map, key, hash, eq)
-
 fun<K, V> putPlatform_(map: salvo.platform.std.core.map.MutMap<K, V>, key: K, value: V, hash: (K) -> Long, eq: (K, K) -> Boolean) = salvo.platform.std.core.map.put(map, key, value, hash, eq)
 
 fun<K, V> replacePlatform_(map: salvo.platform.std.core.map.MutMap<K, V>, key: K, value: V, hash: (K) -> Long, eq: (K, K) -> Boolean): V? = salvo.platform.std.core.map.replace(map, key, value, hash, eq)
@@ -42,12 +40,6 @@ fun<K, V> getPresentPlatform_(map: salvo.platform.std.core.map.Map<K, V>, key: K
 fun<K, V> get(map: salvo.platform.std.core.map.Map<K, V>, key: K, hash: (K) -> Long, eq: (K, K) -> Boolean): V {
     return salvo.std.core.map.getPresentPlatform_(map, key, hash, eq)
 }
-
-fun<K, V> at(map: salvo.platform.std.core.map.Map<K, V>, key: K, hash: (K) -> Long, eq: (K, K) -> Boolean): V {
-    return salvo.std.core.map.atPresentPlatform_(map, key, hash, eq)
-}
-
-fun<K, V> atPresentPlatform_(map: salvo.platform.std.core.map.Map<K, V>, key: K, hash: (K) -> Long, eq: (K, K) -> Boolean): V = salvo.platform.std.core.map.atPresent(map, key, hash, eq)
 
 fun<K, V> sizePlatform_(map: salvo.platform.std.core.map.Map<K, V>): Int = salvo.platform.std.core.map.size(map)
 

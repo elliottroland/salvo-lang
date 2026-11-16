@@ -739,7 +739,7 @@ the blanket rule:
     `for` loop's `next`, a forwarding closure's call, a `?Next` adapter),
     what its arguments' types bind the variables to, as rustc infers them
     (`Mut ListIter<T>` at `Mut ListIter<proj Str>`: `T = proj Str`). A
-    `ref` instantiation is not flattened. Before, every such read of a view
+    position's instantiation is not flattened. Before, every such read of a view
     list's element was E0308 on Rust (Kotlin has no references to nest).
 
 * [rs-qualified-scalar] A **qualified scalar** parameter (`index: Idx(list)
@@ -877,15 +877,15 @@ the blanket rule:
     resolved implicits already had.
 * [rs-elem-mut] [ref-handle] **Mutable element handles** (P-3 + P-9, user
   decisions 2026-09-24) are **positions**, never a bound `&mut`:
-  * A **statement-scoped** handle — `bump(at(es, 0) ?: unreachable!())` in a `&mut`
+  * A **statement-scoped** handle — `bump(get(es, 0) ?: unreachable!())` in a `&mut`
     position — materializes the element for that one call: the locator's path
     is bound, then resolved into a borrow,
-    `{ let __h1__: Option<usize> = crate::std_core_list::at_platform(&es, 0i32); … &mut es[__h2__] }`
+    `{ let __h1__: Option<usize> = crate::std_core_list::get_platform_(&es, 0i32); … &mut es[__h2__] }`
     inside the `!` block [rs-assert-trap]. The read borrow of the search
     ends before the write borrow begins, and the `&mut` lives exactly as
     long as the call.
   * A **bound** handle is its path [rs-path]:
-    `let __h2__: usize = crate::std_core_list::at_platform(&squad, 0i32).expect("salvo: value is absent at main:231:16");`
+    `let __h2__: usize = crate::std_core_list::get_platform_(&squad, 0i32).expect("salvo: value is absent at main:231:16");`
     — the presence check traps at the locator, matching Kotlin's `!!` timing —
     and every use re-materializes the place: `squad[__h2__].hp = …`,
     `crate::bump(&mut xs[__h1__]);`, `squad[__h3__].name.clone()` in a value
@@ -895,7 +895,7 @@ the blanket rule:
     between two writes through `__h2__`), which a live `&mut` binding would make
     E0502 — the same alignment argument as [rs-borrow-locals], resolved the
     other way. The total locator answers `usize` directly
-    (`let __h11__: usize = crate::std_core_list::at(&squad, i);`).
+    (`let __h11__: usize = crate::std_core_list::get(&squad, i);`).
   * A kept parameter whose **elements** carry `Mut` (`List<Mut T>`,
     `Array<Mut T>`) renders `&mut Vec<T>`: the container lends mutable handles, so
     the write must reach the caller's storage through it even though no
@@ -917,18 +917,17 @@ the blanket rule:
 * [rs-cmp-deref] **A borrowed Copy scalar is copied out where an operator
   takes it**: Rust implements neither `&i32 == i32` nor `&i32 < i32`
   (E0277), and `i32::wrapping_add(&i32, …)` has no impl either, so a lending
-  call's scalar result (the total `get` at an `Idx`/`KeyOf` claim,
-  `first(NonEmpty)`) is dereferenced as an operand:
-  `if (((*crate::std_core_list::get::<i32>(&xs, i))) == (20i32))`,
-  `i32::wrapping_add((*crate::std_core_list::get::<i32>(&xs, i)), 1i32)`.
+  call's scalar result is dereferenced as an operand. Since `get` is a
+  locator (P3), its scalar is read through its position, which is a copy
+  already: `if ({ let __l1__ = crate::std_core_list::get(&xs, i); xs[__l1__] } == 20i32)`.
   Non-Copy operands are not touched (a deref there would move out of a
   borrow). Kotlin has no references and needs nothing.
 * [rs-path] **A handle is a storage path** (user decisions 2026-10-10,
-  COMPLETED.md's "Design record: group borrowing"; `ir_emit/paths.rs`): a `ref(c)` handle is the
-  path from its container — field and tuple steps, list/deque/array
+  COMPLETED.md's "Design record: group borrowing"; `ir_emit/paths.rs`): a position (a writable
+  `proj(c)`, [ref-handle]) is the path from its container — field and tuple steps, list/deque/array
   indices, map *slots* — computed once at the locator by running the locator's
   body, and resolved at every use. The IR names each handle's container type
-  on its `ref` qualifier ([ref-handle], `salvo_core::ir::build::refs`), and the
+  on its position qualifier (dumped `proj<C>`; [ref-handle], `salvo_core::ir::build::refs`), and the
   path's type belongs to the (container type, element type) pair, read off
   the type definitions:
   * **one way** from container to element: the tuple of its dynamic
@@ -950,12 +949,12 @@ the blanket rule:
     `impl Proj<crate::Team, crate::Entity> for usize`. Concrete code still
     renders the resolution inline (the place above); code **generic over
     the container** resolves through the trait. In Rust, a
-    `ref(c)` *is* the path into `C`;
+    position `proj(c)` *is* the path into `C`;
   * **generic containers**: a fn whose handle sits in a type-parameter
-    container (`fn bump<C>(c: C, a: ref(c) Mut Player)`) takes the path as
+    container (`fn bump<C>(c: C, a: proj(c) Mut Player)`) takes the path as
     a type parameter of its own, `__Pk: crate::seq::Proj<C, Player> + Copy +
     PartialEq`, and its handle parameter as `__c1: __Pk`; a locator over one
-    (`borrow_via<C, L>(…, ?Ref<C, L, Player>)`) answers `Option<__Pk_>`.
+    (`borrow_via<C, L>(…, ?Locator<C, L, Mut Player>)`) answers `Option<__Pk_>`.
     A call site's turbofish spells `_` for each path parameter, which the
     argument's concrete path type fills. A type-parameter container param
     the body mutates is lent mutably;
@@ -963,26 +962,36 @@ the blanket rule:
     has no finite path: a loud error naming it (ROADMAP, item 17).
 * [rs-loc] **Locators render as their path** (④a, 2026-09-24; re-based on
   [rs-path] and finished 2026-10-10 — "positions are preserved, never
-  recovered"): a **locator** — a fn whose result has a `ref(c)` arm, `Mut`
-  or not (a handle's permission follows its element's kind) — renders
-  **only** as the fn answering its path, under its own name: no borrow-answering face
-  beside it, no per-call-site choice, and no `__loc_` twin of a reader
-  (`pub fn wounded(squad: &Vec<crate::Fighter>) -> Option<usize>`; std's
-  platform `at`s are `at_platform` for the optional form and `at` for the
-  total one). A reader (a `proj`-returning fn, e.g. `get`) is never turned
-  into a handle: the checker refuses a `ref` result built from one
-  [ref-handle], so no analysis has to recover a position from a borrow.
+  recovered"; refined by the user's Q2, 2026-11-15, docs/compiler/Projection-Rendering.md):
+  **one face per fn, chosen by the declared result type**. A **locator** —
+  a fn whose declared result is `proj(c) Mut X`, or `proj(c) T` over a type
+  parameter (which a call may instantiate at a `Mut` type) — renders
+  **only** as the fn answering its path, under its own name: no
+  borrow-answering face beside it, no per-call-site choice, and no `__loc_`
+  twin (`pub fn wounded(squad: &Vec<crate::Fighter>) -> Option<usize>`;
+  std's `get`s are `get_platform_` for the optional form and `get` for the
+  total one). A fn whose declared result is a concrete read-only `proj(c)
+  X` is a **reader** and answers a borrow. A reader is never turned into a
+  locator: the checker refuses a position built from one [ref-handle], so
+  no analysis has to recover a position from a borrow.
+  * **A locator's result used as a borrow** — read in a value position,
+    bound read-only, stored, passed to a reader — is materialized at the
+    use: `&c[h]` (or `resolve_ref` through a generic path), `&mut` only
+    where the element carries `Mut`, the bare element for a Copy scalar
+    (`materialize`). A read of `get(names, 0)` on a `List<Str>` is `{ match
+    crate::std_core_list::get_platform_(&names, 0i32) { Some(__l1__) =>
+    Some(&names[__l1__]), None => None } }`.
   * A locator answers **position data** — the path type [rs-path], optional
     exactly where the result is, so `!` keeps its message and timing. Its
     lent parameters drop to *read* mode (the search borrows nothing
     mutably), and it carries **no lifetimes** — its answer is owned data,
-    which is what lets it pass through closures. std's `at` locators are
+    which is what lets it pass through closures. std's `get` locators are
     **platform primitives** whose position the backend writes
-    (`platform_loc_body`): `List`/`Deque`'s optional `at` is the index under
-    a bounds test, the proven `at_proven` is the index, and `Map`'s `at` is
-    the entry's slot (`at_present`, the slot the `KeyOf` claim proved
-    present). On Kotlin the same primitives are the host's `get`: a handle
-    is the element.
+    (`platform_loc_body`): `List`/`Deque`'s optional `get` is the index under
+    a bounds test, the proven `get_at` is the index, and `Map`'s `get` is
+    the entry's slot (`get_present`, the slot the `KeyOf` claim proved
+    present). On Kotlin the same primitives are the host's `get`: a
+    projection is the element.
   * Body transform: return-path forwards take their callees' locators; an
     intrinsic without a locator form, or a return shape beyond the plain and
     optional element lend, is a reported error, never a silent read lowering
@@ -991,20 +1000,20 @@ the blanket rule:
     lowers to an *indexed* loop whose element binding is a borrow of the
     indexed place, so `return e` answers the found **position**:
     `for __li1__ in 0..squad.len() { let f = &squad[__li1__]; if (f.hp < 10i32) { return Some(__li1__); }; }`.
-  * **Fn values**: a fn type whose return has a `ref` arm
+  * **Fn values**: a fn type whose return is a writable projection
     renders as a **locator closure** —
-    `at: &mut dyn FnMut(&Vec<crate::Entity>, &L) -> Option<usize>`,
+    `get: &mut dyn FnMut(&Vec<crate::Entity>, &L) -> Option<usize>`,
     read-mode parameters — and a lambda filling such a position emits in
-    locator mode (`&mut |mut c, mut k| -> Option<usize> { crate::std_core_list::at_platform(c, k) }`),
+    locator mode (`&mut |mut c, mut k| -> Option<usize> { crate::std_core_list::get_platform_(c, k) }`),
     a named locator as itself
-    (`&mut |__a0_: &Vec<crate::Fighter>, __a1_: &i32| crate::std_core_list::at_platform(__a0_, *__a1_)`).
+    (`&mut |__a0_: &Vec<crate::Fighter>, __a1_: &i32| crate::std_core_list::get_platform_(__a0_, *__a1_)`).
     The call materializes the borrow:
-    `match at(&*squad, l) { Some(__l1__) => Some(&mut squad[__l1__]), None => None }`.
+    `match get(&*squad, l) { Some(__l1__) => Some(&mut squad[__l1__]), None => None }`.
     This is what lets a mutable handle cross a closure boundary at all; a
     `&mut`-returning `FnMut` would tie the borrow to the closure. The
-    `?at`/`Ref` idiom [col-locate] rides it, with implicit positions
+    `?Locator` idiom [col-locate] rides it, with implicit positions
     rendered the same way.
-  * **Effect members** whose result has a `ref` arm are locators too, and render the same
+  * **Effect members** whose result is a writable projection are locators too, and render the same
     way (2026-10-10): **only** the path face, under the member's own name,
     on both traits and the handle —
     `fn lease(&mut self, es: &Vec<crate::Entity>) -> Option<usize>;` —
@@ -1015,25 +1024,25 @@ the blanket rule:
     (`let e = lease(es) ?: unreachable!()`) is the path `lender.lease(&*es)`, resolved at each
     use, and a call in a value position resolves it once. A handler body
     delegating to a locator (`return pick(t, i)`) answers that locator's path. A
-    `platform handler` cannot implement a member returning a `ref` (a
+    `platform handler` cannot implement a member returning a position (a
     checker error, [ref-handle]); an actor's members cannot return one.
   * **Anchor chains** (2026-10-10): a handle parameter anchored at another
-    handle parameter (`a: ref(al)`, `al: ref(lib)`) is a path in the root
+    handle parameter (`a: proj(al)`, `al: proj(lib)`) is a path in the root
     container through the anchor's path; a call computes it relative to
     the anchor's handle. An argument handle anywhere inside its container
     is a longer path of the container's path type, and `anchor_handle`
-    reads one through a field of an inline handle (`at(lib.albums,
-    i)!.tracks`).
+    reads one through a field of an inline handle (`(get(lib.albums,
+    i) ?: unreachable!()).tracks`).
   * **Anchored handle parameters** ([ref-anchor], 2026-10-08, replacing
-    `canbe`'s covered positions): a parameter `a: ref(c) Mut T` renders as a
+    `canbe`'s covered positions): a parameter `a: proj(c) Mut T` renders as a
     **`usize` position in its container parameter**, which the callee
     already takes —
     `pub fn strike(c: &mut Vec<crate::Fighter>, __c1_: usize, __c2_: usize)`
     — and the body indexes `c[__cN_]`. The call site computes the positions
     first (a bound handle's own path, or the locator's) and passes
     the container `&mut` once:
-    `{ let __q7__ = crate::std_core_list::at_platform(&squad, i).expect(…); let __c8__ = __q7__; …; crate::strike(&mut squad, __c8__, __c10__) };`.
-    The parameter's type is the path type [rs-path] (`a: ref(l) Mut Player`
+    `{ let __q7__ = crate::std_core_list::get_platform_(&squad, i).expect(…); let __c8__ = __q7__; …; crate::strike(&mut squad, __c8__, __c10__) };`.
+    The parameter's type is the path type [rs-path] (`a: proj(l) Mut Player`
     over a `League` takes `__c1_: crate::__Proj_League__Player_`), and an
     argument's path is taken relative to the container argument.
     Two `&mut` into one container cannot coexist, which is why sharing a
@@ -1043,12 +1052,12 @@ the blanket rule:
     the same element. The container may be a field path at the call:
     `crate::rotate(&mut team.members, __c11__, __c12__)`. Reported, loudly: an
     anchored argument whose position cannot be computed.
-  * **Maps** (2026-10-08): `std.core.map`'s `at` is the by-key locator (a platform primitive), and a map
+  * **Maps** (2026-10-08): `std.core.map`'s `get` is the by-key locator (a platform primitive), and a map
     position is its entry's **slot** in the insertion-ordered slab
     (`platform_std_core_map::slot_of`; `Map` implements `Index<usize>` /
-    `IndexMut<usize>` over slots), so `at`'s position is
+    `IndexMut<usize>` over slots), so `get`'s position is
     `slot_of(map, key, hash, eq)` and every list rendering above applies
-    unchanged — a handle chains through a map (`at(at(m, k) ?: unreachable!(), i) ?: unreachable!()`).
+    unchanged — a handle chains through a map (`get(get(m, k) ?: unreachable!(), i) ?: unreachable!()`).
     Slots are stable until an entry is added or removed, which poisons the
     handles [fate-poison].
   * **What remains cut, loud**: a lend whose anchor is not a plain place

@@ -1727,8 +1727,10 @@ Reported as codegen errors, never silent wrong code:
   its element is a `canbe Mut` object, never a boxed scalar, and ownership
   means two slots never hold one object.
 * [ref-handle] The Rust backend's storage paths have no Kotlin counterpart: a
-  handle is the element reference, and the IR's container type on a `ref`
-  qualifier is ignored.
+  writable projection is the element reference, and the IR's container type
+  on a position (`proj<C>` in a dump) is ignored. A scalar has no `Mut`, so
+  no writable projection of a scalar exists and Kotlin never needs a path
+  (docs/compiler/Projection-Rendering.md).
 
 * [kt-message-arms] **An actor effect's message arms nest in its
   interface** [actor-message]: `interface Inventory { fun reserve(…); class

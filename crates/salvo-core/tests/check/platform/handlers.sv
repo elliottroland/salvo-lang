@@ -119,7 +119,7 @@ platform handler LoggedClock [Logger] for Clock
 struct Entity canbe Mut { hp: Int }
 
 effect Lender {
-    fn lease(es: List<Mut Entity>) -> (ref(es) Mut Entity)? => es
+    fn lease(es: List<Mut Entity>) -> (proj(es) Mut Entity)? => es
 }
 
 //~ error[ref-handle:platform-handler]

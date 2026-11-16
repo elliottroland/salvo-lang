@@ -7,7 +7,7 @@ use salvo_syntax::ast::*;
 use crate::types::is_proj_name;
 
 /// [ref-handle] Whether a fn type's return is a **wholesale mutable lend** —
-/// `-> ref(c) Mut T` or its optional: the fn mints a mutable handle into
+/// `-> proj(c) Mut T` or its optional: the fn mints a mutable handle into
 /// its argument, so that argument is lent mutably. The held form
 /// (`-> T holds proj(c)`) is an owned value carrying borrows and is not
 /// this case.

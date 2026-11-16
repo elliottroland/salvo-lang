@@ -110,9 +110,9 @@ fn moves(v: proj AB) [] -> None {
         is A {
             //~ error[call-resolve:no-overload]
             bump(v)
-            //~ error[struct-mut:immutable-field-assign]
+            //~ error[proj-readonly:field-write]
             v.x = 2
-            //~ error[proj-type:projection-consumed]
+            //~ error[proj-consume:moved]
             keep(v)
         }
         is B { }
@@ -135,7 +135,7 @@ fn claim(v: Ok (A | B)) [] -> Int {
 }
 
 //--- a_handle_to_a_union_is_not_matched_yet
-// A handle to a union (`at` over a `List<Mut A | Mut B>`) is refused with its
+// A handle to a union (`get` over a `List<Mut A | Mut B>`) is refused with its
 // own diagnostic: it is not a claim, so dropping it is no remedy, and
 // narrowing a handle to its arms is ROADMAP §8's open question.
 struct A canbe Mut { x: Int }
@@ -144,7 +144,7 @@ struct B canbe Mut {}
 fn walk() [] -> Int {
     let xs = Mut List<Mut A | Mut B>()
     xs.add(Mut A { x: 1 })
-    let h = at(xs, 0) ?: unreachable!()
+    let h = get(xs, 0) ?: unreachable!()
     //~ error[when-proj-subject:mutable]
     return when h {
         is A { 1 }

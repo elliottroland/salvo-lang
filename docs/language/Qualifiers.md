@@ -639,7 +639,7 @@ own equality, usable as a distinct map key), use a one-field struct instead.
 A `Str` wrapped in a provenance qualifier stays a string, which is usually
 what you want for ids.
 
-`Mut`, `Linear`, `once`, `proj` and `ref` are also claims about a handle
+`Mut`, `Linear`, `once` and `proj` are also claims about a handle
 rather than its contents, but they are compiler intrinsics rather than
 qualifiers you can declare: each one changes how code is generated, or how
 the ownership analysis treats a value. The rule of thumb is that a

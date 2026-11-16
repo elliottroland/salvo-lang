@@ -31,7 +31,9 @@ const OTHER_KEYWORDS: &[&str] = &[
     "as", "with", "canbe", "is", "use",
     // [obligation-spelling] The obligation keywords.
     "proj", "once", "linear",
-    // [ref-handle] The container-named handle (`ref(c) Mut T`).
+    // [ref-handle] Reserved, with no grammar: the checker's internal name
+    // for a position (`salvo_syntax::positions::POSITION`), which a program
+    // can therefore never write.
     "ref",
     // [proj-infer] The opaque projection, after the type it is about
     // (`-> T holds proj(a)`).

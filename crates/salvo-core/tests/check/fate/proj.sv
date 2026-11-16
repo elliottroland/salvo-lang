@@ -51,7 +51,7 @@ fn escape_borrowed() {
     let people = List(Person {name: "Ada", age: 36})
     let head = first(people)
     if head is Person h {
-        //~ error[proj-type:projection-consumed]
+        //~ error[proj-consume:moved]
         take(h)
     }
 }

@@ -18,18 +18,18 @@ struct League canbe Mut {
 
 // A custom container's own accessor: the handle's path runs through a map
 // slot, or through a field.
-fn at(l: League, team: Str, n: Int) [] -> ref(l) Mut Player? => l, team, n {
+fn get(l: League, team: Str, n: Int) [] -> proj(l) Mut Player? => l, team, n {
     if n < 0 {
-        return at(l.bench, -n - 1)
+        return get(l.bench, -n - 1)
     }
-    let t = at(l.teams, team)
+    let t = get(l.teams, team)
     if t is None {
         return None
     }
-    return at(t.roster, n)
+    return get(t.roster, n)
 }
 
-fn trade(l: League, a: ref(l) Mut Player, b: ref(l) Mut Player) -> None {
+fn trade(l: League, a: proj(l) Mut Player, b: proj(l) Mut Player) -> None {
     let g = copy(a.goals)
     a.goals = b.goals
     b.goals = g
@@ -53,8 +53,8 @@ struct Cell canbe Mut { v: Int }
 struct Inner canbe Mut { c: List<Mut Cell> }
 struct Outer canbe Mut { tag: Str, b: Inner }
 
-fn at(a: Outer, index: Int) [] -> ref(a) Mut Cell? => a, index {
-    return at(a.b.c, index)
+fn get(a: Outer, index: Int) [] -> proj(a) Mut Cell? => a, index {
+    return get(a.b.c, index)
 }
 
 fn bump(x: Mut Cell, y: Mut Cell) -> None => x: Mut, y: Mut {
@@ -64,22 +64,22 @@ fn bump(x: Mut Cell, y: Mut Cell) -> None => x: Mut, y: Mut {
 
 fn shared_container() [Console] -> None {
     let l = league()
-    let star = at(l, "red", 1) ?: unreachable!()
+    let star = get(l, "red", 1) ?: unreachable!()
     star.goals = star.goals + 1
     println("bench ${size(l.bench)}")
     star.goals = star.goals + 1
-    trade(l, at(l, "red", 0) ?: unreachable!(), at(l, "blue", 0) ?: unreachable!())
+    trade(l, get(l, "red", 0) ?: unreachable!(), get(l, "blue", 0) ?: unreachable!())
     trade(l, star, star)
     println("${star.name} ${star.goals}")
     // The bench and a roster: the paths diverge at the first field.
-    let sub = at(l, "", -1) ?: unreachable!()
+    let sub = get(l, "", -1) ?: unreachable!()
     if sub is Disjoint(star) {
         score(star, sub)
         star.goals = star.goals + 10
         sub.goals = sub.goals + 100
     }
     // Two handles to one element: the test answers false at run time.
-    let same_one = at(l, "red", 1) ?: unreachable!()
+    let same_one = get(l, "red", 1) ?: unreachable!()
     if same_one is Disjoint(star) {
         println("wrongly distinct")
     } else {
@@ -91,18 +91,18 @@ fn shared_container() [Console] -> None {
 fn map_slots() [Console] -> None {
     let l = league()
     // Two map slots: the paths diverge at the slot.
-    let a = at(l, "red", 0) ?: unreachable!()
-    let b = at(l, "blue", 0) ?: unreachable!()
+    let a = get(l, "red", 0) ?: unreachable!()
+    let b = get(l, "blue", 0) ?: unreachable!()
     if b is Disjoint(a) {
         score(a, b)
         println("${a.goals} ${b.goals}")
     }
     // One slot, two positions in its roster.
-    let c = at(l, "red", 1) ?: unreachable!()
+    let c = get(l, "red", 1) ?: unreachable!()
     if c is Disjoint(a) {
         score(a, c)
     }
-    let d = at(l, "", -1) ?: unreachable!()
+    let d = get(l, "", -1) ?: unreachable!()
     if d is Disjoint(c) {
         score(c, d)
     }
@@ -111,14 +111,14 @@ fn map_slots() [Console] -> None {
 
 fn nested() [Console] -> None {
     let a = Mut Outer { tag: "t", b: Inner { c: List(Mut Cell { v: 1 }, Mut Cell { v: 2 }) } }
-    let p = at(a, 0) ?: unreachable!()
-    let q = at(a, 1) ?: unreachable!()
+    let p = get(a, 0) ?: unreachable!()
+    let q = get(a, 1) ?: unreachable!()
     if q is Disjoint(p) {
         bump(p, q)
         p.v = p.v + 100
         q.v = q.v + 200
     }
-    let r = at(a, 0) ?: unreachable!()
+    let r = get(a, 0) ?: unreachable!()
     if r is Disjoint(p) {
         println("wrongly distinct")
     } else {

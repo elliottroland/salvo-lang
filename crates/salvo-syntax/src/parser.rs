@@ -3811,8 +3811,8 @@ impl<'s> Parser<'s> {
             });
         }
         let kind = if self.eat(&TokenKind::Colon).is_some() {
-            // `: proj(…)` / `: ref(…)`
-            if matches!(&self.peek().kind, TokenKind::KwProj | TokenKind::KwRef) {
+            // `: proj(…)`
+            if matches!(&self.peek().kind, TokenKind::KwProj) {
                 let r = self.parse_type_ref()?;
                 if r.from.is_empty() {
                     self.error(messages::deduce_syntax_projection_without_sources(), r.span);
@@ -4392,7 +4392,7 @@ impl<'s> Parser<'s> {
                 && !((self.at_ident()
                     || matches!(
                         self.kind(),
-                        TokenKind::KwProj | TokenKind::KwRef | TokenKind::KwOnce | TokenKind::KwLinear
+                        TokenKind::KwProj | TokenKind::KwOnce | TokenKind::KwLinear
                     ))
                     && self.same_line())
             {
@@ -4624,10 +4624,6 @@ impl<'s> Parser<'s> {
                 let span = self.bump().span;
                 return Some(Ident { name: "proj".to_string(), span });
             }
-            TokenKind::KwRef => {
-                let span = self.bump().span;
-                return Some(Ident { name: "ref".to_string(), span });
-            }
             TokenKind::KwOnce => {
                 let span = self.bump().span;
                 return Some(Ident { name: "once".to_string(), span });
@@ -4748,17 +4744,15 @@ impl<'s> Parser<'s> {
             end = sel.span;
             at = Some(sel);
         }
-        // [proj-anywhere] [ref-handle] `proj(param)` / `ref(param)`: the
-        // borrow's source, written on the obligation itself so it can sit
-        // anywhere a type does — a union arm, a type argument, a tuple
-        // element — and so a type borrowing from two parameters names each
-        // (`proj(a, b)`). `proj` is a read-only view's borrow; `ref` is a
-        // handle into the named container (mutable when it carries `Mut`).
-        // Both read a paren this way; the sources are value names (lowercase,
-        // by [name-casing]), which is what tells them from a qualified group
-        // (`proj (Ok Str | Err Int)` — a type inside).
+        // [proj-anywhere] [proj-root] `proj(param)`: the projection's root,
+        // written on the qualifier itself so it can sit anywhere a type does
+        // — a union arm, a type argument, a tuple element — and so a type
+        // borrowing from two parameters names each (`proj(a, b)`). The roots
+        // are value names (lowercase, by [name-casing]), which is what tells
+        // them from a qualified group (`proj (Ok Str | Err Int)` — a type
+        // inside).
         let mut from = Vec::new();
-        if (name.name == "proj" || name.name == "ref")
+        if name.name == "proj"
             && self.at(&TokenKind::LParen)
             && self.same_line()
             && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()))
@@ -5038,7 +5032,6 @@ impl<'s> Parser<'s> {
                 self.kind(),
                 TokenKind::Ident(_)
                     | TokenKind::KwProj
-                    | TokenKind::KwRef
                     | TokenKind::KwOnce
                     | TokenKind::KwLinear
                     | TokenKind::LParen
@@ -6367,7 +6360,7 @@ impl<'s> Parser<'s> {
                 None
             };
             let opens_ref = self.at_type_name()
-                || matches!(self.kind(), TokenKind::KwOnce | TokenKind::KwLinear | TokenKind::KwProj | TokenKind::KwRef);
+                || matches!(self.kind(), TokenKind::KwOnce | TokenKind::KwLinear | TokenKind::KwProj);
             if !opens_ref {
                 if sign.is_some() {
                     let span = self.peek().span;

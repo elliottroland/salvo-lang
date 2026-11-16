@@ -3,7 +3,7 @@
 // `(proj(xs) T)?`; an array's element is bracketed, `Array<Q T>`.
 platform fn qualified(a: NonEmpty List<Int>?, b: Mut Str?, c: Array<Q T>, d: Mut Str | Int) -> proj(xs) T? => xs
 
-platform fn nested(a: Mut NonEmpty List<T>?, b: ref(c) Mut T?, c: Array<Heap<T>(?cmp) Mut List<T>>, d: Array<T?>) -> None
+platform fn nested(a: Mut NonEmpty List<T>?, b: proj(c) Mut T?, c: Array<Heap<T>(?cmp) Mut List<T>>, d: Array<T?>) -> None
 
 // Written parentheses are kept: here they change the reading.
 platform fn grouped(a: NonEmpty (List<Int>?), b: (Mut Str)?) -> (proj(xs) T)?
@@ -43,8 +43,8 @@ platform fn tuples(a: Ok (A,B), b: Ok ((A, B)), c: InRange(0, 5) (A, B)) -> None
 
 platform fn literals(d: Ok (1, 2), e: Ok(1, 2) Int, f: Ok ((1, 2))) -> None
 
-// After `ref(c)` a qualifier still reads value arguments touching it; a fn type
+// After `proj(c)` a qualifier still reads value arguments touching it; a fn type
 // whose first parameter is a literal type stands after the space as it is.
-platform fn value_args(a: ref(c) (1, 2), b: Ok (1) -> R, c: proj (A, B), d: Heap<T>(?cmp) Mut List<T>) -> None
+platform fn value_args(a: proj(c) (1, 2), b: Ok (1) -> R, c: proj (A, B), d: Heap<T>(?cmp) Mut List<T>) -> None
 
 platform fn unions(a: Ok (Ok Str | Err Int), b: List<Ok A | Err B>, c: Map<Str, Int | Str>) -> Ok (A, B) | Errs E

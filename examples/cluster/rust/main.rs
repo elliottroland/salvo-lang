@@ -1156,7 +1156,7 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
         };
         let mut parts: Vec<String> = crate::std_core_string::split_platform_(&answer, &String::from(":"));
         crate::std_core_list::add_platform_::<String>(&mut shards, {
-            let mut __pick1_: Option<&String> = crate::std_core_list::get_platform_::<String>(&parts, 0i32);
+            let mut __pick1_: Option<&String> = { match crate::std_core_list::get_platform_(&parts, 0i32) { Some(__l1__) => Some(&parts[__l1__]), None => None } };
             if __pick1_.is_some() {
                 let mut __pick1__1_ = __pick1_.unwrap();
                 (__pick1__1_).clone()
@@ -1165,7 +1165,7 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
             }
         });
         crate::std_core_console::println__Str_(console_, &format!("  {}: {} reserved on its shard so far", sku, {
-            let mut __pick2_: Option<&String> = crate::std_core_list::get_platform_::<String>(&parts, 1i32);
+            let mut __pick2_: Option<&String> = { match crate::std_core_list::get_platform_(&parts, 1i32) { Some(__l2__) => Some(&parts[__l2__]), None => None } };
             if __pick2_.is_some() {
                 let mut __pick2__2_ = __pick2_.unwrap();
                 __pick2__2_
@@ -1175,7 +1175,7 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
         }));
     }
     crate::std_core_console::println__Str_(console_, &format!("  apple and apple on one shard: {}", (&{
-        let mut __pick3_: Option<&String> = crate::std_core_list::get_platform_::<String>(&shards, 0i32);
+        let mut __pick3_: Option<&String> = { match crate::std_core_list::get_platform_(&shards, 0i32) { Some(__l3__) => Some(&shards[__l3__]), None => None } };
         if __pick3_.is_some() {
             let mut __pick3__3_ = __pick3_.unwrap();
             __pick3__3_
@@ -1183,7 +1183,7 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
             panic!("salvo: unreachable at main:250:69")
         }
     }[..] == &{
-        let mut __pick4_: Option<&String> = crate::std_core_list::get_platform_::<String>(&shards, 2i32);
+        let mut __pick4_: Option<&String> = { match crate::std_core_list::get_platform_(&shards, 2i32) { Some(__l4__) => Some(&shards[__l4__]), None => None } };
         if __pick4_.is_some() {
             let mut __pick4__4_ = __pick4_.unwrap();
             __pick4__4_
@@ -1192,7 +1192,7 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
         }
     }[..])));
     crate::std_core_console::println__Str_(console_, &format!("  apple and fig on one shard: {}", (&{
-        let mut __pick5_: Option<&String> = crate::std_core_list::get_platform_::<String>(&shards, 0i32);
+        let mut __pick5_: Option<&String> = { match crate::std_core_list::get_platform_(&shards, 0i32) { Some(__l5__) => Some(&shards[__l5__]), None => None } };
         if __pick5_.is_some() {
             let mut __pick5__5_ = __pick5_.unwrap();
             __pick5__5_
@@ -1200,7 +1200,7 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
             panic!("salvo: unreachable at main:251:67")
         }
     }[..] == &{
-        let mut __pick6_: Option<&String> = crate::std_core_list::get_platform_::<String>(&shards, 3i32);
+        let mut __pick6_: Option<&String> = { match crate::std_core_list::get_platform_(&shards, 3i32) { Some(__l6__) => Some(&shards[__l6__]), None => None } };
         if __pick6_.is_some() {
             let mut __pick6__6_ = __pick6_.unwrap();
             __pick6__6_
@@ -1209,7 +1209,7 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
         }
     }[..])));
     crate::std_core_console::println__Str_(console_, &format!("  apple and pear on one shard: {}", (&{
-        let mut __pick7_: Option<&String> = crate::std_core_list::get_platform_::<String>(&shards, 0i32);
+        let mut __pick7_: Option<&String> = { match crate::std_core_list::get_platform_(&shards, 0i32) { Some(__l7__) => Some(&shards[__l7__]), None => None } };
         if __pick7_.is_some() {
             let mut __pick7__7_ = __pick7_.unwrap();
             __pick7__7_
@@ -1217,7 +1217,7 @@ pub fn checkout(inventory_: &crate::Inventory, console_: &crate::std_core_consol
             panic!("salvo: unreachable at main:252:68")
         }
     }[..] == &{
-        let mut __pick8_: Option<&String> = crate::std_core_list::get_platform_::<String>(&shards, 1i32);
+        let mut __pick8_: Option<&String> = { match crate::std_core_list::get_platform_(&shards, 1i32) { Some(__l8__) => Some(&shards[__l8__]), None => None } };
         if __pick8_.is_some() {
             let mut __pick8__8_ = __pick8_.unwrap();
             __pick8__8_
@@ -1846,16 +1846,8 @@ impl crate::__Stateful_Inventory_ for Sharded__Inventory_ {
             let mut view: crate::std_net::RouteView = crate::std_net::route_view(self.group);
             let mut n: i32 = crate::std_core_list::size_platform_::<crate::std_net::RouteMember>(&view.members);
             if (n > 0i32) {
-                let mut picked: &crate::std_net::RouteMember = {
-                    let mut __pick2_: Option<&crate::std_net::RouteMember> = crate::std_core_list::get_platform_::<crate::std_net::RouteMember>(&view.members, ((i64::wrapping_rem(magnitude, ((n) as i64))) as i32));
-                    if __pick2_.is_some() {
-                        let mut __pick2__2_ = __pick2_.unwrap();
-                        __pick2__2_
-                    } else {
-                        panic!("salvo: unreachable at std.net:1793:83")
-                    }
-                };
-                let mut __fwd_to__m1_: usize = picked.addr;
+                let __h1__: usize = crate::std_core_list::get_platform_(&view.members, ((i64::wrapping_rem(magnitude, ((n) as i64))) as i32)).expect("salvo: value is absent at std.net:1793:83");
+                let mut __fwd_to__m1_: usize = view.members[__h1__].addr;
                 let mut __fwd_msg__m2_: crate::InventoryReserve = m;
                 crate::scheduler::salvo_send_wire(__fwd_to__m1_, crate::__Msg_Inventory_::Reserve(__fwd_msg__m2_.sku, __fwd_msg__m2_.qty, __fwd_msg__m2_.out), crate::__PROTO_Inventory_);
                 return;

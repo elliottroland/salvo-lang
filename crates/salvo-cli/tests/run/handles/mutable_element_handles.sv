@@ -114,7 +114,7 @@ fn bump(c: Mut Counter) -> None => c: Mut {
 }
 
 fn poke(xs: List<Mut Counter>) -> None {
-    let h = at(xs, 1) ?: unreachable!()
+    let h = get(xs, 1) ?: unreachable!()
     h.n = h.n + 10
     bump(h)
 }
@@ -122,7 +122,7 @@ fn poke(xs: List<Mut Counter>) -> None {
 fn main() [use] {
     use StdConsole()
     let xs: List<Mut Counter> = List(Mut Counter { n: 1 }, Mut Counter { n: 2 })
-    bump(at(xs, 0) ?: unreachable!())
+    bump(get(xs, 0) ?: unreachable!())
     poke(xs)
     let a = get(xs, 0) ?: unreachable!()
     let b = get(xs, 1) ?: unreachable!()
@@ -376,8 +376,8 @@ struct A canbe Mut {
     b: B
 }
 
-fn at(a: A, index: Int) -> (ref(a) Mut Entity)? {
-    return a.b.c.at(index)
+fn get(a: A, index: Int) -> (proj(a) Mut Entity)? {
+    return a.b.c.get(index)
 }
 
 fn heal(e: Mut Entity) -> None => e: Mut {
@@ -387,8 +387,8 @@ fn heal(e: Mut Entity) -> None => e: Mut {
 fn main() [use] {
     use StdConsole()
     let a = Mut A { b: Mut B { c: List(Mut Entity { hp: 1 }, Mut Entity { hp: 2 }) } }
-    heal(at(a, 1) ?: unreachable!())
-    let h = at(a, 0) ?: unreachable!()
+    heal(get(a, 1) ?: unreachable!())
+    let h = get(a, 0) ?: unreachable!()
     h.hp = h.hp + 100
     println("${(get(a.b.c, 0) ?: unreachable!()).hp} ${(get(a.b.c, 1) ?: unreachable!()).hp}")
 }
@@ -399,7 +399,7 @@ fn main() [use] {
 
 struct Entity canbe Mut { hp: Int, energy: Int }
 
-fn attack(c: List<Mut Entity>, a: ref(c) Mut Entity, d: ref(c) Mut Entity) -> None {
+fn attack(c: List<Mut Entity>, a: proj(c) Mut Entity, d: proj(c) Mut Entity) -> None {
     a.energy = a.energy - 1
     d.hp = d.hp - 2
     return None
@@ -412,10 +412,10 @@ fn main() [use] {
         Mut Entity { hp: 20, energy: 8 })
     let i = 0
     let j = 1
-    attack(es, at(es, i) ?: unreachable!(), at(es, j) ?: unreachable!())
-    // …and the aliasing case `ref(c)` exists for: one element, both
+    attack(es, get(es, i) ?: unreachable!(), get(es, j) ?: unreachable!())
+    // …and the aliasing case `proj(c)` exists for: one element, both
     // handles.
-    attack(es, at(es, i) ?: unreachable!(), at(es, i) ?: unreachable!())
+    attack(es, get(es, i) ?: unreachable!(), get(es, i) ?: unreachable!())
     println("${(get(es, 0) ?: unreachable!()).hp} ${(get(es, 0) ?: unreachable!()).energy} ${(get(es, 1) ?: unreachable!()).hp}")
 }
 //= stdout
@@ -429,7 +429,7 @@ fn heal(e: Mut Entity) -> None => e: Mut {
     e.hp = e.hp + 10
 }
 
-fn wounded(es: List<Mut Entity>) -> (ref(es) Mut Entity)? {
+fn wounded(es: List<Mut Entity>) -> (proj(es) Mut Entity)? {
     for e in es {
         if e.hp < 10 {
             return e

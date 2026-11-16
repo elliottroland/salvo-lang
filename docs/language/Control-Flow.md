@@ -255,9 +255,9 @@ value is consumed or mutated, needs `copy(json)` first. A borrow of a union is
 a borrow of whichever arm it holds, so `proj (A | B)` is usable as `(proj A) |
 (proj B)`.
 
-Only a read-only borrow reads through to the arms this way. A mutable handle
-to a union (what `at` gives over a `List<Mut A | Mut B>`) cannot be matched
-arm by arm yet. Any other qualifier on a union is a claim *about* the union,
+Only a read-only borrow reads through to the arms this way. A writable
+projection of a union (what `get` gives over a `List<Mut A | Mut B>`) cannot
+be matched arm by arm yet. Any other qualifier on a union is a claim *about* the union,
 and `when` refuses it: for `Ok (A | B)`, drop the claim first (`v := -Ok`)
 and match the `A | B` it leaves.
 

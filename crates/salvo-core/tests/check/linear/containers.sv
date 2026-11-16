@@ -109,7 +109,7 @@ fn a_projection_of_an_obligation_cannot_be_consumed() [] -> None {
     add(queue, mint(1))
     let peek = get(queue, 0)
     if !(peek is None) {
-        //~ error[proj-type:projection-consumed]
+        //~ error[proj-consume:moved]
         spend(peek)
     }
     drain(queue, spend)

@@ -428,16 +428,16 @@ fn either(a: List<Int>, b: List<Int>, flag: Bool) -> proj(a, b) List<Int> {
 
 These rules follow from "it is a borrow":
 
-- **It is read-only, whatever its `Mut` says.** `proj Mut X` is a legal type
-  (the value came out of a mutable slot), but a `proj` value never satisfies a
-  `Mut` position: `Mut X` is usable where `proj Mut X` is expected, not the
-  reverse. `copy(x)` is the way out, and yields a `Mut X` of your own; a value
-  you can write through in place is a *handle*, `ref(c) Mut X`, located by `at`
-  ([Mutable handles](Mutable-Handles.md)). For the same reason a *parameter*
-  cannot be written `proj Mut X` (the `proj` promises to accept borrows and
-  the `Mut` refuses every one of them), and the compiler says so at the
-  declaration; write `proj X` (which accepts `proj Mut X` arguments) or
-  `Mut X`.
+- **It is read-only unless its element is `Mut` and it has a place.**
+  `proj(c) X` may only be read. `proj(c) Mut X` may be written through and
+  passed where a `Mut X` is expected when it is a *position*: it came from a
+  place, or from a locator such as `get` over a `List<Mut X>`
+  ([Projections](Projections.md), [Mutable handles](Mutable-Handles.md)). One
+  that has no known place (an iterator's element, a host reader's result) is
+  read-only whatever its `Mut` says. `copy(x)` is the way to a value of your
+  own, and yields a `Mut X`. A parameter written `p: proj Mut X` means what a
+  kept `p: Mut X` means: a writable projection or an owned value, written
+  through by the body.
 - **It shares fate with its source.** The caller's result is linked to the
   argument: mutating or moving the source poisons the projection, and moving
   the projection itself needs `copy`. A Copy scalar is excepted: an `Int` read

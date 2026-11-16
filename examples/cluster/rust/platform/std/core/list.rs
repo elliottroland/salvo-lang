@@ -27,10 +27,6 @@ pub fn get_at<T>(list: &List<T>, index: i32) -> &T {
     &list[index as usize]
 }
 
-pub fn first<T>(list: &List<T>) -> Option<&T> {
-    list.first()
-}
-
 pub fn size<T>(list: &List<T>) -> i32 {
     list.len() as i32
 }
