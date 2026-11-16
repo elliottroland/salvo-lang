@@ -153,6 +153,74 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-15 — Arrays are spelled `Array<T>`, and `NotSame` is `Disjoint` with its test as an implicit (user decisions 2026-11-15, [type-array] [ref-disjoint] [fate-elem-distinct] [qual-depend] [fn-variadic])
+
+**P2a of SCOPES_AND_REFS.md.** **Decided (user, 2026-11-15)**: the
+postfix array type `T[]` is retired with no compatibility, and an array is
+written `Array<T>` like every other container, so `Array<Mut Player>` (an
+array of mutable players) and `Mut Array<Player>` (the array's own `Mut`)
+need no parentheses; `?` keeps its precedence. And `std.core.ref`'s
+`NotSame` is renamed `Disjoint` (non-overlap, which covers the range claims
+of P2b too), taking its test the standard way, as a qualifier implicit
+(Q3): `fn qualifies(b: T, a: T, ?disjoint: (T, T) -> Bool)`, with std's
+element overload `disjoint<T>(a, b) = !same(a, b)` over the existing
+private intrinsic. Every program using `NotSame` behaves as before.
+
+**What it took.** The parser reads `Array<…>` at the end of a type atom
+(`Parser::array_type`) into the old `Type::Array` node, the qualifiers before
+it as a `QualifiedGroup` around the node, so every syntactic walk over
+`Type::Array` and the checker's `Ty::Array` are untouched; `[]` after a
+type is now whatever the parser says next (`syntax-expected:token`). The
+name is compiler-known (`salvo_syntax::known::ARRAY_TYPE`, not a std
+declaration): exactly one type argument (`type-array:arity`), and a
+declaration may not take it (`type-array:reserved-name`) unless it is a
+namespace's member, which is always named through its namespace — the
+user's demo and two run-data programs declare `Json.Array`. `Ty`'s and
+`Type`'s `Display`, the printer, comptime's and the refinements' normalized
+spellings, the IR dump and every diagnostic print `Array<T>`; both
+backends' output is unchanged (generated names keep `…Array`). The rename is
+mechanical across `known.rs` (`DISJOINT_QUALIFIER`), `check.rs`,
+`ir/flow.rs`, messages, tests, docs and specs, with `[ref-notsame]` now
+`[ref-disjoint]`; the flow pass still finds the claim by that name. The
+qualifier's test now goes through the implicit, so its `qualifies` takes a
+third argument on both backends (`Disjoint_qualifies_(d, a, { … disjoint …
+})`; on Rust the closure forwards the two `&T` unchanged, so `ptr::eq` sees
+the original references).
+
+**Agent's calls** (ROADMAP §0by, to confirm): `Array` is reserved rather
+than shadowable as `List` is — the parser has no scope to shadow it in, and
+a user `struct Array` already broke Kotlin before this (it shadows
+`kotlin.Array`, which every variadic emits); a namespace member may take the
+name. `Disjoint`'s implicit is on `qualifies`, as `Idx`'s `?size` is, not in
+the header Q3 sketched: a header holds one kind of slot [qual-depend].
+`Mut Array<T>` stays refused (`struct-mut:not-canbe-mut`), as `Mut (T[])`
+was; what an array's own `Mut` grants comes with P2b.
+
+**What fell out.** The `Ty` display's array ambiguity is gone: `(Int |
+Str)[]` used to print `Int | Str[]` (ROADMAP's open "checked type's text"
+defect loses its array half). The `[]` operator-spacing cases of
+`syntax/spacing.sv` went with the operator. **Meaning sweep**: old (HEAD)
+vs new `salvo dump --phase type-check` over the 12 examples and every case
+of the 45 rewritten test data files, 215 programs, old output respelled:
+the 9 that differ differ only in spans and offsets shifted by the longer
+spelling (and the comment placement that follows a desugared iterator
+struct's spans), none in a type, callee or diagnostic.
+
+**Tests**: check data `types/arrays.sv` (the spellings with `type?`, the
+postfix parse error, the arity and reserved-name refusals, a namespace's
+`Array`); the canonical print fixture `type_parens` drops the `[]` cases and
+gains `Array<A | () -> B>`; the Rust emit expectation of the distinct-pair
+call names the implicit; IR and parser snapshots follow the spelling and
+spans; a qualified-array printer case (`Mut Array<T>`, `Mut Array<T>?`,
+`Mut (Array<T>?)`, `proj Array<T>`) and a type parameter named `Array`
+inside a namespace (refused) came from the review (gpu-reviewer), whose
+two language questions are ROADMAP §0by's DECISIONs (what may replace the
+element test; `Disjoint` over a scalar, unchanged by the rename). Test count
+unchanged (778, data files). Warm `cargo nextest run --no-fail-fast`: 778
+green, 3m00 wall (nextest's 156s); over the ~100s line because a parser
+rebuild misses every CLI and run-data stamp (`run_data` alone 75s,
+`std_tests_pass_on_kotlin` 68s).
+
 ### 2026-11-15 — `scope` blocks name a subject once, and the place aliases are retired (user decisions 2026-11-15, [expr-scope] [mod-namespace] [ref-handle] [syntax-lowered] [expr-wrap])
 
 **P1 of SCOPES_AND_REFS.md.** **Decided (user, 2026-11-15, Q4 (a) and
@@ -2451,8 +2519,7 @@ with the pair).
   type reaches one; an effect list holds effects, not unions.
 - **Found** (ROADMAP §0av, open defect): a checked type's text in a
   diagnostic or a hover is `Ty`'s `Display`, not the printer, and groups
-  nothing: `(() -> Int) | Int` reports as `() -> Int | Int`, `(Int |
-  Str)[]` as `Int | Str[]`.
+  nothing: `(() -> Int) | Int` reports as `() -> Int | Int`.
 - **Nothing to reformat**: `salvo fmt --check` over stage H's scope
   (`lib/std`, `examples/*/salvo`, `bench/*/salvo`, `modules/aws`'s
   `salvo/aws.sv`, examples and demos: 92 files) reports nothing, so nothing
@@ -2895,8 +2962,8 @@ prints without brackets.
 - **The type grammar, read from `parser.rs`** (`parse_type_postfix`,
   `parse_type_atom`, `parse_paren_type`, `parse_type_ref_opts`) and checked
   with `salvo dump --phase parse-ast`: an atom is a run of refs (the
-  qualifiers and a base), and `?`/`[]` apply to the whole atom, so
-  `NonEmpty List<Int>?`, `proj(xs) T?`, `ref(c) Mut T?` and `Q T[]` need
+  qualifiers and a base), and `?` applies to the whole atom, so
+  `NonEmpty List<Int>?`, `proj(xs) T?` and `ref(c) Mut T?` need
   nothing; a `(` after the refs on the same line makes a qualified group of
   the paren type (`Ok (A, B)`, `once () -> R`, whose return type takes
   whatever follows, so `once () -> R?` returns `R?`); a qualifier's value
@@ -2958,7 +3025,7 @@ prints without brackets.
   passes whole (examples, host, glue) with nothing to regenerate; no std
   line moved, and no generated line names a column the edits shifted.
 - **Tests**: canonical fixtures `type_parens` (each reading above, the
-  written pairs that change a reading kept: `NonEmpty (List<Int>?)`, `(T[])?`,
+  written pairs that change a reading kept: `NonEmpty (List<Int>?)`,
   `(once () -> Q)?`, `Ok ((1, 2))` against `Ok(1, 2)`, `ref(c) ((1, 2))`,
   `Ok ((1) -> R)`, a spread's fn type; `Ok(A,B)` printing
   `Ok (A, B)`), `deduction_deltas` and `handler_brackets`, in
@@ -6566,7 +6633,7 @@ record.
     its callee (`FateFacts::kept_tails`): passed as an owned array, owing
     nothing.
   - **Arrays are conditional linear containers**: `ty_own_linear` sees
-    through `Ty::Array`, `ast_type_own_linear` too, a written `Tok[]` is no
+    through `Ty::Array`, `ast_type_own_linear` too, a written `Array<Tok>` is no
     longer a refused composite, and `var_in_composite` treats an array as the
     opted container it now is.
   - **The ledger's loop bug**: a `for`'s element was gained *after* the loop,
@@ -6577,9 +6644,9 @@ record.
     (`ir-linear-check:array-for`, from the ledger walk: the body gains its
     binding and the iterable is an array) — the reason a list's terminal is
     a callback (D7-a, 2026-09-16) applies unchanged.
-  - **std**: `append<T canbe linear>(list: Mut List<T>, items: T[]) => list:
+  - **std**: `append<T canbe linear>(list: Mut List<T>, items: Array<T>) => list:
     Mut, !items` (a host fn: `extend`/`addAll`, with refinements keeping
-    `NonEmpty` and preserving `Idx`), `drain<T canbe linear>(items: T[],
+    `NonEmpty` and preserving `Idx`), `drain<T canbe linear>(items: Array<T>,
     each)` written over it, the list and deque constructors collapsed back to
     one `<T canbe linear>(first, ...rest) => !first, !rest` pair each
     (`add_all` and the one-element overloads gone), and `!elems`/`!entries`
@@ -6974,8 +7041,8 @@ record.
   variadic tail's (each element against the tail's element type, a spread
   against the array). The IR fills `MemberCall.type_args` from them and
   `args_for` substitutes the tail's array type with them. Before, a generic
-  variadic member (`fn count<T>(...xs: T[]) -> Int` in an effect) bound no
-  `T`, the tail lowered as `array[T[]]`, and kotlinc refused the
+  variadic member (`fn count<T>(...xs: Array<T>) -> Int` in an effect) bound no
+  `T`, the tail lowered as `array[Array<T>]`, and kotlinc refused the
   `as Array<T>` the Kotlin backend wrote. Rust still refuses a member with
   generics of its own, with its diagnostic. Run data
   `effects/a_generic_variadic_member.sv` (Kotlin only, saying why).
@@ -7432,7 +7499,7 @@ record.
 - **Decided (user, 2026-10-30)**: the placement criterion is what a fact is
   *about*, not who reads it (every checker fact is for the IR in the end).
   The checker owns facts about values and operations: types and claims,
-  fate links, call contracts, mutation events, `NotSame` proofs, and
+  fate links, call contracts, mutation events, `Disjoint` proofs, and
   narrowing, `is` bindings included ("type information about `a`"). The
   flow pass owns path questions: moved, poisoned, ownership, virtual places,
   by-value loops, derived uses and the S1 error. So D3.5(b) was redefined:
@@ -8501,7 +8568,7 @@ record.
   in a body with no type-decided availability: it agreed across the suite on
   the first run, and was confirmed to run by tracing the alias case.
 - **Two C2 bugs, found by dumping every example, fixed**: a value block's
-  place (`Idx(squad)`, `NotSame(a)`) was marked as an unknown type, now
+  place (`Idx(squad)`, `Disjoint(a)`) was marked as an unknown type, now
   bound as a variable read (in signatures, `let` annotations, `is` checks,
   lambda parameters); a char constant in a value block (`Short('v')`) was
   marked as a name, now skipped with every `Const`.
@@ -11285,7 +11352,7 @@ dropped and another could win (the near miss).
   lib/std` on a copy of the tree at `7e460b54^` with this change applied)
   ran past 120 s and was killed under the old rule, and finishes in 0.67 s
   under the new one (264 errors: std twice is ambiguous everywhere, nearly
-  all as *calls* — "ambiguous call to `get(proj T[], Int)`: … from
+  all as *calls* — "ambiguous call to `get(Array<proj T>, Int)`: … from
   `core.array`, … from `std.core.array`"). The user's recipe for the test (a
   copy of `lib/std` with its own `std = true` manifest inside it) turned out
   not to double std — its files are `core.*`, which is not implicitly
@@ -12435,7 +12502,7 @@ The over-strict rules. Each fix was checked for emission with `salvo run
   partial move followed by `&n.a.name`.
 
 Found: moving a field out of an indexed element (`eatl(xs[0].tags)` with an
-owned `xs: Rec[]`) checks clean and fails rustc with E0507. The same is
+owned `xs: Array<Rec>`) checks clean and fails rustc with E0507. The same is
 true of a whole element, `eatl(xs[0])`. This is older than this change and
 is now ROADMAP 0q. The new sibling rule lets `xs[1].name` through after
 such a move, but the move itself is what rustc refuses. Also fixed: a spec
@@ -12548,7 +12615,7 @@ the links a move-mode binding took ownership through. The IR does not always
 read that root as a move: `let m = o ?: unreachable!()` lowers the unwrap to
 a block. `Checked::fate_mutations` holds every mutation event
 `poison_derived_full` saw, with what it spares: the acting handle, the
-contents-mutation spare, and the handles a `NotSame` claim proves apart. The
+contents-mutation spare, and the handles a `Disjoint` claim proves apart. The
 builder carries these facts on a new, flow-only `FnDecl::fate` (`FateFacts`):
 by the binding statement's `NodeId`, by an assignment's value span, or by
 the span of the expression a mutation happens at. Emitted code did not
@@ -16183,7 +16250,7 @@ QUALIFIERS.md). Three pieces landed this stretch, each its own commit:
   lib/std/core/result.sv gained `Ok`/`Err` alongside lowercase `ok`/`err`.
 
 - **Key-value pair arguments** [col-pairs]: `k: v` at a call parses to a
-  2-tuple filling a `(K, V)[]` variadic (`Map("a": 1)`), all-or-nothing with
+  2-tuple filling an `Array<(K, V)>` variadic (`Map("a": 1)`), all-or-nothing with
   no positional/named mixing. Pure parser change — the checker/IR see ordinary
   `Expr::Tuple` args.
 
@@ -16200,7 +16267,7 @@ QUALIFIERS.md). Three pieces landed this stretch, each its own commit:
 - **Option explored and rejected (superseded)**: the first landing made the
   constructors **resolution-time aliases** of lowercase `*_of` std fns
   (`core_collection_type_fn_key` in resolve.rs). Rejected a Salvo-level
-  wrapper because spreading a `...rest: T[]` of a `canbe linear` T from a fn
+  wrapper because spreading a `...rest: Array<T>` of a `canbe linear` T from a fn
   *body* fails `[linear-container]`. The correction below removed the alias
   entirely by making the type-named decl bodyless itself.
 
@@ -16253,7 +16320,7 @@ aliases. Landed as one commit.
   (seq.sv `filter`/`to_list`, net.sv `view_members`), or build empty + `add`
   (list.test.sv optional-list tests). A richer type-fn-call type-argument
   grammar is possible future work; it was not needed to land this.
-- **Diagnostic display**: the `[linear-composite]` "stored in the `T[]` of
+- **Diagnostic display**: the `[linear-composite]` "stored in the `Array<T>` of
   `…`" message shows a type-named ctor by its `type_name` (`Mut List<T>`), not
   its key (`Mut_List`).
 - **Swept**: all std `.sv` + host `.rs`/`.kt`, 14 examples (regenerated both
@@ -17502,12 +17569,12 @@ for sign-off ("Proceed"). [rs-path], [rs-loc], [ref-handle],
   docs/language/Mutable-Handles.md and the wiki, ROADMAP item 15 cut to what
   is left. No example changed. **1741 tests.**
 
-### 2026-10-10 — Handles are storage paths, `NotSame` replaces `NotEq` (built)
+### 2026-10-10 — Handles are storage paths, `Disjoint` (then `NotSame`) replaces `NotEq` (built)
 
 The design recorded in the entry below, built in four committed steps, with
-the user's further calls: `NotEq` and `update2` retired, `NotSame` in a new
+the user's further calls: `NotEq` and `update2` retired, `Disjoint` in a new
 module `std.core.ref` with an intrinsic identity predicate, the container's
-type kept on the `ref` qualifier in the IR. [rs-path], [ref-notsame],
+type kept on the `ref` qualifier in the IR. [rs-path], [ref-disjoint],
 [fate-elem-distinct] (re-based), [col-update].
 - **IR** (`salvo_ir::build::refs`): a pass after the build gives every `ref`
   qualifier its container's storage type as its argument (`ref<League> Mut
@@ -17529,7 +17596,7 @@ type kept on the `ref` qualifier in the IR. [rs-path], [ref-notsame],
   path through their fields (the user's `a.b.c.get(i)` case).
 - **Checker**: a bound handle's links carry its own identity (stamped in
   `declare_var`; the index-identity mint recognition is deleted);
-  `NotSame` binds the other handle's own id, survives calls and writes
+  `Disjoint` binds the other handle's own id, survives calls and writes
   through either handle (identity, not contents: `survives_calls`,
   `with_identity`), and is stripped by rebinding. Two side fixes the work
   needed: a write through a handle no longer strips its container's claims
@@ -17542,14 +17609,14 @@ type kept on the `ref` qualifier in the IR. [rs-path], [ref-notsame],
   out-of-scope `__h5`); a generic-container refusal reports once.
 - **`same` is private** to `std.core.ref`: exported, it made a user's own
   `same<T>` an ambiguous call. Two codegen tests had such a fn (renamed).
-- Sweep: `examples/borrowing` §3 rewritten on `NotSame` (output
+- Sweep: `examples/borrowing` §3 rewritten on `Disjoint` (output
   byte-identical), every example and both host projects regenerated,
   LANGUAGE_SPEC.md / both BACKEND_SPECs / `docs/language/` / wiki, the
   test inventory converted (elem_distinct re-based on handles, a
   League/map-slot/nested compile-and-run case on both backends). **1735
   tests.**
 
-### 2026-10-10 — Handles are storage paths; `NotSame`; no `?at` (user decisions, design only)
+### 2026-10-10 — Handles are storage paths; `Disjoint` (then `NotSame`); no `?at` (user decisions, design only)
 
 Worked through with the user after the total `at` landed. Probing a
 `Grid`'s own `at` showed a bare `usize` handle is not enough even for a
@@ -17564,7 +17631,7 @@ meaningless without the path it indexes. Options weighed:
 - **Chosen: a storage path** computed once at the mint, typed by the
   (container type, element type) pair and walked per use. It exists for
   every `at`, so what a handle can do does not depend on how `at` is
-  written (the user's requirement). The user also decided `NotSame` (a
+  written (the user's requirement). The user also decided `Disjoint` (then named `NotSame`; a
   proof about handles), the removal of `?at` from `ref(c)`, and that a
   `ref`-returning fn renders under its own name (no `at__path`). Recorded
   in the group-borrowing design's Part 7 (its design record, below) and Part 9; the work is ROADMAP item 15. The
@@ -18762,7 +18829,7 @@ plan is ROADMAP §0j.
     settled answers in §0j step 6c, including that a comptime fn outside the
     module sees one as kind `opaque`); a total `replace(list, i: Idx(list) Int,
     v) -> T`; Kotlin deep copy of structs; an `IntBuffer` platform type
-    (specializing `Int[]` to `IntArray`, decision M7, revisited later);
+    (specializing `Array<Int>` to `IntArray`, decision M7, revisited later);
     bitwise operators and wrapping arithmetic; a sorted structure; an
     entries-list wire form.
   - A platform fn may keep a fn value only if it is named, top-level,
@@ -22489,7 +22556,7 @@ identity actually has.
   partial fill is a language call.
 
 **A keyed container's identity is a capability its constructor asks for
-(2026-09-26, user decision — landed).** `Set<T>(...elems: T[], ?Hashed<T>)
+(2026-09-26, user decision — landed).** `Set<T>(...elems: Array<T>, ?Hashed<T>)
 -> Set<T>(?hash, ?eq)`, and the same across the five families' fifteen
 constructors [col-keyed-slots]. The type declared the slots, `fns Hashed<T>`
 existed and both runtimes could already take a pair as values; nothing *filled*
@@ -23498,7 +23565,7 @@ Rust [rs-elem-mut]: statement-scoped handles splice `get_mut`; bound
 handles are **virtual** (captured index + presence check at the mint,
 place re-materialized per use — a bound `&mut` would E0502 against
 checker-legal container reads between uses, the [rs-borrow-locals]
-alignment argument resolved the other way); `List<Mut T>`/`Mut T[]` kept
+alignment argument resolved the other way); `List<Mut T>`/`Array<Mut T>` kept
 parameters render `&mut Vec<T>` (`type_has_elem_mut`). Kotlin: nothing —
 objects alias natively; the e2e case pins output parity (`2 13` on both).
 The v1 cut, reported loudly: bound mints only from a direct
@@ -24335,8 +24402,8 @@ What building the two turned up — and this is the part worth reading, because
 most of it is *cost*:
 
 - **A spread may not fill a required parameter** [fn-variadic]. Before the rule,
-  `List(...xs)` against `List(first: T, ...rest: T[])` unified the *array*
-  with `T`, so it built a `List<Int[]>` and claimed `NonEmpty` for a spread
+  `List(...xs)` against `List(first: T, ...rest: Array<T>)` unified the *array*
+  with `T`, so it built a `List<Array<Int>>` and claimed `NonEmpty` for a spread
   whose length nobody knows. Now it does not match, with a diagnostic that says
   why. The cost: an array no longer becomes a list in one call (`map_to`, or a
   loop with `add`). Kept deliberately — a silently mis-typed list with a false
@@ -24931,7 +24998,7 @@ wall worth knowing about (2026-09-22).**
   what keeps std's thirty-odd keyed signatures generic over the ordering without
   a binder in each. `unify` got the matching arm.
 - **The route that does not work, and why**: making the keyed *constructors*
-  demand the capability (`SortedSet<T>(...elems: T[], ?Ordered<T>) ->
+  demand the capability (`SortedSet<T>(...elems: Array<T>, ?Ordered<T>) ->
   SortedSet<T>(?cmp)`) is the obvious way to give the emitter an identity to
   lower. It fails immediately on `SortedSet((2, 0), (1, 9))`: a **tuple has no
   Salvo `cmp`**, and cannot be given one, because `cmp<A, B>(a: (A, B), b: (A,
@@ -29877,7 +29944,7 @@ out of (D) for free and is order-insensitive on both backends for Set and Map
 — the one C-10 item that had been punted to the operator-typing decision.
 
 **Bugs fixed on the way, all pre-existing.** (1) A tuple-array type
-`(Str, Int)[]` failed to parse — "expected `->` after effect list in function
+(then spelled with a postfix `[]` after `(Str, Int)`) failed to parse — "expected `->` after effect list in function
 type", the parser having taken `[]` for an effect list. (2) An **effect member
 hijacked a same-named fn-typed local**: the emitters resolved calls through
 the program-wide `symbols.effect_of_fn`, so `lib/std/core/seq.sv` reported "no
@@ -29967,7 +30034,7 @@ both backends, deliberately, as the future hook for precision-specified
 comparison; float fields bar hashing, revisit later); collection literals
 `[…]`/`{…}`/`{k: v}` as sugar for the `*_of` constructors, array literals
 removed, empty literals typed by expectation or error, `Mut` prefixing like
-struct literals; `Mut T[]` (element-assignable arrays) added; the
+struct literals; `Array<Mut T>` (element-assignable arrays) added; the
 `*_of`/`mut_*`/`*_by`/`to_*` conventions with `list`→`List`,
 `mutable_list`→`Mut List`, `mutable_str`→`mut_str` renames; duplicate
 keys last-wins. This settles the `==`/`!=` slice of the operator-typing
@@ -30184,7 +30251,7 @@ generic bindings show it (`map` over a container pass is a
 return holding `proj` with no inferable lend links the result to every
 kept argument, held. std: `copy<T>(value: proj T) -> T` (un-projects one
 level, keeps the rest — `copy` of a `proj Mut Str` is a `Mut Str`);
-`ArrayIter.items: proj (T[])`. **Rust emitter**: one rendering rule —
+`ArrayIter.items: proj Array<T>`. **Rust emitter**: one rendering rule —
 `proj X` is `&X` at any depth, under the named lifetime when one is in
 scope (`'s` in borrowing structs and their `next`, `'a` on tied returns)
 — with one carve-out found by the e2e suite: `proj T` over a *bare
@@ -33278,8 +33345,8 @@ that still shape the code, and where to look for the mechanics.
   packages + generated imports [kt-package] [kt-imports]; interop coverage
   checked upfront for `std.core.*` and at reference sites (the `define` era's
   rule, since deleted); backend-native companion files copy verbatim
-  [backend-companion]. Decision under [type-array]: `T[]` stays
-  `Array<T>` in Kotlin (no primitive-array specialization without
+  [backend-companion]. Decision under [type-array]: `Array<T>` stays
+  Kotlin's `Array<T>` (no primitive-array specialization without
   profiling data).
 - **M8 — Rust backend.** The point of the design: deductions drive
   ownership [rs-borrows] — omitted parameter = moved (by value), kept =
@@ -33471,7 +33538,7 @@ that still shape the code, and where to look for the mechanics.
   `[type-array]`. Arrays already had literals, indexing, and native
   `for` iteration on both backends; only functions were missing, which
   is why the language docs' `CyclicRandom` example (`values.size()` on a
-  `T[]`) did not compile. New `std.core.array` module mirrors `std.core.list`
+  `Array<T>`) did not compile. New `std.core.array` module mirrors `std.core.list`
   minus construction (literals are the constructor) and mutation
   (fixed size): `size`, `get`, `first`, `iter`, with the same
   `<T canbe linear>` opt-in pattern (measuring/iterating a linear array
@@ -36265,7 +36332,7 @@ and every way of putting one into a container is an error where it is written.
   `size(list)`. Reading a container of `T` is not storing one. The rule that
   holds: the callee must take a **bare** `T` parameter *and* mention `T` inside
   a composite (`add(list: Mut List<T>, elem: T)`). `size`, `iter` and `get`
-  read; `add` and a `-> List<T>` return store. Variadic `list(...elems: T[])`
+  read; `add` and a `-> List<T>` return store. Variadic `list(...elems: Array<T>)`
   is already covered by the older variadic refusal.
 - **Std needed no change**: an opted `<T canbe linear>` signature is not a
   store, so `add`'s declaration stays legal and the refusal lands on the *call*
@@ -38956,7 +39023,7 @@ See the entry at the top of this file for what the drop coercion turned out
 to need. The surface as built, all in `lib/std/core/string.sv` with lowerings in
 each backend's `intrinsics.rs`:
 
-- `intrinsic type Str canbe Mut`; `intrinsic fn mutable_str(...parts: Str[])
+- `intrinsic type Str canbe Mut`; `intrinsic fn mutable_str(...parts: Array<Str>)
   [] -> Mut Str => parts` (the parts are *kept*, since they are read rather
   than stored — which is what makes the Rust lowering borrow them).
 - On `Str`: `size`, `char_at`, `iter` (→ `Iter<Char>`, which is what makes
@@ -40769,7 +40836,7 @@ the user allowed.
 
 The document that took mutable aliasing from two defects to `ref(c)`
 (2026-10-06 to 2026-10-10). What it decided is in LANGUAGE_SPEC.md
-([ref-handle], [ref-anchor], [ref-notsame], [fate-elem-distinct],
+([ref-handle], [ref-anchor], [ref-disjoint], [fate-elem-distinct],
 [proj-opt-slot]) and BACKEND_SPEC.rust.md ([rs-path], [rs-loc],
 [rs-opt-borrow]); what it built is the decision-log entries from "Group-
 borrowing plan, Step 0" to "Handles are storage paths, part three". This is
@@ -40831,9 +40898,9 @@ an accessor, so handles from different accessors compare and split.
 Container-chosen position types were rejected (two functions per
 container author). Paths are the Rust backend's own declarations, not IR
 enums: an IR enum is a Salvo union, a path is how one backend spells
-`ref(c)` [backend-core-layers]. `NotSame` replaced `NotEq` (a proof about handles,
+`ref(c)` [backend-core-layers]. `Disjoint` (then `NotSame`) replaced `NotEq` (a proof about handles,
 independent of the accessor; `NotEq`'s only extra was a proof before any
-handle exists, which `NotSame` on two `ref(list)` parameters says equally
+handle exists, which `Disjoint` on two `ref(list)` parameters says equally
 well). Recursive containers need a recursive path and wait on item 17.
 
 **The last sequence** (user decisions 2026-10-10): path types carry a
@@ -42526,7 +42593,7 @@ Outcomes of the 2026-10-27 round first; what is still open says so.
     emit as its native interpolation ([backend-core-layers]: core states the call,
     the backend spells it). **The shape, decided (user, 2026-10-28,
     option (a)):** `"a ${x} b"` lowers to `concat("a ", to_str(x), " b")`,
-    a std intrinsic `concat(...parts: Str[]) -> Str`; each part becomes
+    a std intrinsic `concat(...parts: Array<Str>) -> Str`; each part becomes
     text **at the call site**, through an ordinary `to_str(part)` call
     resolved as a written one (so an enclosing `?to_str`, a member or the
     module's own fn takes it, D1 and D3), and a `Str` part too (an enclosing
@@ -44581,7 +44648,7 @@ concrete type.
     scope (PIPELINE.md §II.10 P4); with D-3's return type, the CLI test's
     `effect Counter { fn next(step: Int) -> Int }` does not match `next`'s
     shape and stays legal.
-  - **D-5. Structural types get a std home.** Tuples, arrays `T[]`, fn
+  - **D-5. Structural types get a std home.** Tuples, arrays `Array<T>`, fn
     types, anonymous unions and built-in address types (`eff[E]`) each
     have a home module std names (which one is decided when it is built;
     tuples and fn types in `std.core.basic`, arrays in `std.core.array`
@@ -46212,6 +46279,19 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A reserved type name meets namespace members** (2026-11-15,
+  [type-array]): reserving `Array` broke `namespace Json { struct Array }`
+  (the user's demo, two run-data programs), whose member is always named
+  `Json.Array` or `.Array`. A name the parser claims needs the namespace
+  exemption (`Parser::namespace_depth`); grep `demo/` and the run data for
+  the name before reserving another.
+
+- **A mechanical respelling of `T[]` catches prose that is about the old
+  spelling** (2026-11-15): history entries quoting the postfix form (`(Int
+  | Str)[]` printing `Int | Str[]`, a tuple-array parse bug) and a test's
+  debug strings (`Exhaustive[]`, a deduction kind) read as nonsense once
+  respelled. Review every hit in COMPLETED/ROADMAP and in Rust strings.
 
 - **A statement may start with `.` only inside a `scope`** (2026-11-15,
   [expr-scope] [expr-wrap]): everywhere else a newline-leading `.`

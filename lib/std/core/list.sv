@@ -146,7 +146,7 @@ export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIt
 
     // Appending to a non-empty list keeps it non-empty (the array may be
     // empty, so it establishes nothing).
-    refn append(list: NonEmpty Mut List<T>, items: T[]) => list: +NonEmpty
+    refn append(list: NonEmpty Mut List<T>, items: Array<T>) => list: +NonEmpty
 }
 
 // Builds a list of the elements written, in order; with none, an empty list.
@@ -177,7 +177,7 @@ export fn List<T canbe linear>() [] -> List<T> {
 }
 
 // [List] with at least one element: the answer is known non-empty.
-export fn List<T canbe linear>(first: T, ...rest: T[]) [] -> NonEmpty List<T> => !first, !rest {
+export fn List<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty List<T> => !first, !rest {
     // Nothing tests the claim at the call: `add` establishes it, by `List`'s
     // own refinement above, and `append` keeps it.
     return Mut List(first, ...rest)
@@ -201,7 +201,7 @@ export fn List<T canbe linear>(first: T, ...rest: T[]) [] -> NonEmpty List<T> =>
 export intrinsic fn Mut List<T canbe linear>() [] -> Mut List<T>
 
 // `Mut List` with at least one element: the answer is known non-empty.
-export fn Mut List<T canbe linear>(first: T, ...rest: T[]) [] -> NonEmpty Mut List<T> => !first, !rest {
+export fn Mut List<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty Mut List<T> => !first, !rest {
     let list = Mut List<T>()
     list.add(first)
     list.append(rest)
@@ -224,7 +224,7 @@ export fn Mut List<T canbe linear>(first: T, ...rest: T[]) [] -> NonEmpty Mut Li
 // @param list   the list to extend
 // @param items  the array whose elements are moved onto the end
 // @compilerrules [linear-container]
-export platform fn append<T canbe linear>(list: Mut List<T>, items: T[]) [] -> None => list: Mut, !items
+export platform fn append<T canbe linear>(list: Mut List<T>, items: Array<T>) [] -> None => list: Mut, !items
 
 // Builds a list of a given size, each element computed from its index.
 //

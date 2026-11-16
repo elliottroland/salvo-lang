@@ -40,7 +40,7 @@ fn groups(a: Bool, b: Bool, c: Bool, x: Int, p: Point, xs: List<Int>) -> Int {
     return (y)
 }
 
-fn types(a: (Int | Str), b: ((Int)), c: (Idx(xs) Int)?, d: ((Int) -> Int)?, e: ((A | B))[]) -> (Int) {
+fn types(a: (Int | Str), b: ((Int)), c: (Idx(xs) Int)?, d: ((Int) -> Int)?, e: Array<((A | B))>) -> (Int) {
     let f: List<(Int)> = List()
     let g: Ok (A | B) = a
     let h: Ok ((A | B)) = a

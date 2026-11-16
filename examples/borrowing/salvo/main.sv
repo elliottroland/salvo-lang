@@ -253,7 +253,7 @@ fn main() [use] {
 
     // Say nothing and one handle lives at a time: `at(squad, i)` and
     // `at(squad, j)` may be the same element for all the compiler knows, so
-    // a write through one ends the other. `NotSame` is the proof — `d` is a
+    // a write through one ends the other. `Disjoint` is the proof — `d` is a
     // different element from `a` — and with it the two handles coexist, a
     // write through one leaves the other standing, and one call may take
     // both.
@@ -262,7 +262,7 @@ fn main() [use] {
     // exactly what this lowers to.
     let a = at(squad, i) ?: unreachable!()
     let d = at(squad, j) ?: unreachable!()
-    if d is NotSame(a) {
+    if d is Disjoint(a) {
         a.hp = a.hp + 1
         d.hp = d.hp + 1
         duel(a, d)

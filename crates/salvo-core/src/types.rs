@@ -1794,7 +1794,7 @@ impl fmt::Display for Ty {
                 }
                 write!(f, ")")
             }
-            Ty::Array(elem) => write!(f, "{elem}[]"),
+            Ty::Array(elem) => write!(f, "Array<{elem}>"),
             Ty::Fn {
                 params,
                 ret,

@@ -67,7 +67,7 @@ export iterable platform type Deque<T canbe linear> canbe Mut : Iter<self, Deque
 
 // The host's primitives, from which the constructors below are built.
 platform fn empty_deque<T canbe linear>() [] -> Mut Deque<T>
-platform fn deque_from<T canbe linear>(first: T, rest: T[]) [] -> Mut Deque<T> => !first, !rest
+platform fn deque_from<T canbe linear>(first: T, rest: Array<T>) [] -> Mut Deque<T> => !first, !rest
 // A deque as one to empty, and the end of an emptied one:
 // what [drain] is written with. Ending one that still holds elements traps.
 // @compilerrules [linear-container]
@@ -93,7 +93,7 @@ export fn deque_of<T canbe linear>() [] -> Deque<T> {
 }
 
 // [deque_of] with at least one element: the answer is known non-empty.
-export fn deque_of<T canbe linear>(first: T, ...rest: T[]) [] -> +NonEmpty Deque<T> => !first, !rest {
+export fn deque_of<T canbe linear>(first: T, ...rest: Array<T>) [] -> +NonEmpty Deque<T> => !first, !rest {
     // The host's `deque_from` is trusted with the claim here, in the file
     // that declares `Deque`.
     return deque_from(first, rest)
@@ -111,7 +111,7 @@ export fn mut_deque_of<T canbe linear>() [] -> Mut Deque<T> {
 }
 
 // [mut_deque_of] with at least one element: the answer is known non-empty.
-export fn mut_deque_of<T canbe linear>(first: T, ...rest: T[]) [] -> +NonEmpty Mut Deque<T> => !first, !rest {
+export fn mut_deque_of<T canbe linear>(first: T, ...rest: Array<T>) [] -> +NonEmpty Mut Deque<T> => !first, !rest {
     return deque_from(first, rest)
 }
 

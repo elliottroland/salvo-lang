@@ -15,8 +15,8 @@ in the plan's order unless a piece shows a better order.
 | # | piece | status | commit |
 |---|---|---|---|
 | P0 | Rust renames, "locator", place definition in spec | done | `bc922bc9` |
-| P1 | `scope` blocks; retire W7 aliases | done | (this commit) |
-| P2a | `Array<T>` spelling; `NotSame`→`Disjoint` | not started | |
+| P1 | `scope` blocks; retire W7 aliases | done | `77a7e6cb` |
+| P2a | `Array<T>` spelling; `NotSame`→`Disjoint` | done | (this commit) |
 | P3 | `ref`→`proj`, `proj Mut` writable, `get` the locator, root rule, one face, checked local roots | not started | |
 | P2b | range step, std `array.sv`, slices, `substr` as a slice, `Disjoint` on slices | not started | |
 | P4a | user-written locators (index/range steps on a field, loops over handles, `Proj` impls for user pairs) | not started | |
@@ -24,7 +24,7 @@ in the plan's order unless a piece shows a better order.
 | P5 | writable views (`()` roots, `proj Mut` fields, `Disjoint` per type, literal claim check) | not started | |
 | P6 | docs/spec consolidation; retire this file | not started | |
 
-**Current step:** P2a next. P0's commit took the three new files (this
+**Current step:** P2a done; next P3. P0's commit took the three new files (this
 one, `docs/language/Projections.md`, `docs/compiler/Projection-Rendering.md`)
 and the AGENTS.md docs-map line.
 
@@ -39,6 +39,15 @@ and the AGENTS.md docs-map line.
   kept as `ref-handle:annotation-not-ref`; ROADMAP §0bw deleted, §0bx holds
   the agent's calls (statement-leading `.` by column, the unused-scope
   warning) and the unbuilt completion after `.`.
+- 2026-11-15 P2a done: `Array<T>` replaces `T[]` (parser maps it to
+  `Type::Array`; `Array` compiler-known, `type-array:arity`,
+  `type-array:reserved-name` except namespace members such as the demo's
+  `Json.Array`); `NotSame`→`Disjoint` with `?disjoint` on `qualifies` and
+  std's `disjoint = !same`, `[ref-notsame]`→`[ref-disjoint]`; meaning sweep
+  over 215 programs clean. ROADMAP §0by holds the agent's calls (reserved
+  not shadowable; the implicit on `qualifies` not the header; `Mut
+  Array<T>` refused until P2b).
+- For the final report (from P1): ROADMAP §0bx agent's calls 1–5 (indentation decides whether a leading-`.` line starts a statement; `.Thing` in a place scope keeps the expected-type rule; an uncalled `.x` in a namespace scope is `Json.x`; an unused scope warns; `scope .cursor` nests). Left: LSP completion after `.` in a scope; `.S(…)` type-named calls never resolve (pre-existing); hover in handler members. P0 left: Rust backend identifiers still say `mint` (`paths::Mint`, `ModuleEmitter::mint()`), `TOUR.md:193` (fold into P3).
 
 **Resume steps:** `git log --oneline -12`, `git status --short`
 (`demo/demo.sv`, `.vscode/`, `SLICES.md`, `DATA_STACKS.md`, `tmp-clean.log`
@@ -98,7 +107,7 @@ before handing over; the standing rules of the 2026-11-14 batch apply.
 |---|---|---|---|---|
 | P0 | Rust renames (`Walk`→`Proj`, `walk*`→`resolve*`/`resolve_split`, `__Path_`→`__Proj_`); spec prose "mint"→"locator"; place definition into LANGUAGE_SPEC | — | none | done |
 | P1 | `scope x { .f }` / `scope X { .Thing }` / terminal `scope x ...`; retire W7 aliases (`[let-alias]`, `desugar::lower_aliases`, `Expr::PlaceAlias`, pattern `ref`/`proj` fields), keep the annotation check; LSP hover/completion after `.`; voids ROADMAP §0bw | Q4, Q5 | the W7 run/check data; demo pattern | done (completion after `.`: ROADMAP §0bx) |
-| P2a | `Array<T>` spelling, retire postfix `T[]`; `NotSame`→`Disjoint` in std and spec | — | every `T[]` (variadics, `array_of`, `array_by`), every `NotSame` | not started |
+| P2a | `Array<T>` spelling, retire postfix `T[]`; `NotSame`→`Disjoint` in std and spec | — | every `T[]` (variadics, `array_of`, `array_by`), every `NotSame` | done |
 | P3 | **The word and the locator.** `ref(c) Mut T`→`proj(c) Mut T`, `ref` retired; `proj Mut X` means writable; `get` is the locator, `at` retired; root rule (read-only optional, writable inferred with one candidate, required with more, `proj(a, b) Mut` refused); refined one-face rendering; checked roots on locals (D) + hover | P2a, Q1, Q2 | every `ref`, `at`, `proj Mut`; std, examples, modules/aws, tests, docs | not started |
 | P2b | Range step `arr[a..b]` as a place; std `array.sv` (`slice`, `split_at`/`Split`, `sort`, `reverse`, `fill`, `binary_search` over `Array<T>`), `List` slicing through its host array, `substr -> proj(s) Str?`; `Disjoint` on array slices as an intrinsic | P3, Q6 | `sub_list`, `substr` callers | not started |
 | P4a | User-written locators: index/range step on an array field in a locator body, loops over bound handles as search loops, `Proj` impls for user `(container, element)` pairs, locator closures for `proj Mut` fn types | P3 | none | not started |
@@ -350,7 +359,7 @@ free: any expression that borrows may produce one.
     `ref X` renders as a borrow, as readers do today. One face per fn,
     chosen by the declared result type, never per call site.
 - Two writable refs from one container at once is today's `at` problem,
-  solved by `NotSame` [ref-notsame]. Nothing new, but more programs reach
+  solved by `Disjoint` (then `NotSame`) [ref-disjoint]. Nothing new, but more programs reach
   it once `get` hands out writable refs.
 - `Idx`-total overloads, `update`, and the host `at` primitives re-home
   onto `get`.
@@ -368,7 +377,7 @@ direction stays inferred. Small under any of A–C. The user leans here too.
 
 ### 2.5 Handing out refs in pure Salvo (the user's first question)
 
-Supposing std had a Salvo-written array list over `T[]`, and a Salvo-written
+Supposing std had a Salvo-written array list over `Array<T>`, and a Salvo-written
 hash map over buckets. What does a mint look like, and what does the
 language need for it?
 
@@ -376,7 +385,7 @@ language need for it?
 
 ```salvo
 struct ArrayList<T> canbe Mut {
-  items: Mut T[]
+  items: Array<Mut T>
   len: Int
 }
 
@@ -442,7 +451,7 @@ host-written.
    duplication C removes.
 4. Generic containers: a path type per `(container, element)` pair is read
    off type definitions [rs-path]; a Salvo struct is such a definition, so
-   nothing new, but `T[]` inside a generic struct must give a path step the
+   nothing new, but `Array<T>` inside a generic struct must give a path step the
    backend can type (`usize`).
 5. Kotlin scalar paths (2.4 C's last bullet).
 6. The `Idx(list)` claim for a user container: `Idx<C>(c: C)` already takes
@@ -497,7 +506,7 @@ these are the ones the agent can see, with today's answer where one exists.
 
 | # | case | today | question under C |
 |---|---|---|---|
-| 1 | Two writable refs from one container (`let a = get(xs, 0)!; let b = get(xs, 1)!`) | `at` + `NotSame` claim [ref-notsame] [fate-elem-distinct] | same; reaches more programs |
+| 1 | Two writable refs from one container (`let a = get(xs, 0)!; let b = get(xs, 1)!`) | `at` + `Disjoint` claim [ref-disjoint] [fate-elem-distinct] | same; reaches more programs |
 | 2 | A ref into a ref (`get(get(teams, i)!.roster, j)`) | path composition [rs-path]; `E0597` on Rust is ROADMAP item 15.2 | same |
 | 3 | A ref stored in a struct field | `proj` fields only [proj-field]; no writable ref fields | can a struct hold `ref Mut T`? Agent: no, unless the struct also names the root (reserved "link parameters" [proj-infer]); a view over a mutable path is where Rust itself needs lifetimes |
 | 4 | A ref crossing a lambda | locator closures [rs-loc] | same; `ref Mut` in a fn type's result makes it a locator |
@@ -973,7 +982,7 @@ commit before anything else, or with the first implementation commit.
   read them before changing the mint rule.
 - Rules to grep: [proj-type] [proj-readonly] [proj-readonly-return]
   [proj-infer] [proj-field] [proj-opt-slot] [ref-handle] [ref-anchor]
-  [ref-notsame] [col-locate] [col-idx] [fate-link] [fate-poison]
+  [ref-disjoint] [col-locate] [col-idx] [fate-link] [fate-poison]
   [fate-derived-readonly] [copy-scalar-free] [iter-yield-proj]
   [mod-namespace] [expr-terminal-scope]; Rust [rs-path] [rs-loc]
   [rs-elem-mut] [rs-proj-arm].

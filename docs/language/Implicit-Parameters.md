@@ -297,7 +297,7 @@ A struct can state that its type parameter must come with a bundle, using a
 // std.core.array: the iterator an array is walked by. `: Next<self, proj T>` is the
 // obligation: this struct comes with a `next`, and `self` names the struct.
 export struct ArrayIter<T> : Next<self, proj T> canbe Mut {
-    items: proj (T[]),
+    items: proj Array<T>,
     at: Int
 }
 ```
@@ -395,7 +395,7 @@ export fn heap_of<T>(?Ordered<T>) -> +Heap<T>(?cmp) Mut List<T> {
     return Mut List()
 }
 
-export fn heap_of<T>(first: T, ...elems: T[], ?Ordered<T>)
+export fn heap_of<T>(first: T, ...elems: Array<T>, ?Ordered<T>)
 -> Heap<T>(?cmp) NonEmpty Mut List<T> => !first, !elems {
     let list = Mut List(first, ...elems)
     heapify(list)

@@ -45,7 +45,7 @@ fn to_str(x: Int | Str) [] -> Str => x { return "u" }
 //~ error[op-unique-shape:outside-home]
 fn to_str(x: Bool?) [] -> Str => x { return "o" }
 //~ error[op-unique-shape:outside-home]
-fn to_str(xs: Int[]) [] -> Str => xs { return "a" }
+fn to_str(xs: Array<Int>) [] -> Str => xs { return "a" }
 //~ error[op-unique-shape:outside-home]
 fn to_str(c: eff[Console]) [] -> Str => c { return "h" }
 //~ error[op-unique-shape:outside-home]

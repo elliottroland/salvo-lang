@@ -260,7 +260,7 @@ pub fn type_has_mut(ty: &Type) -> bool {
 }
 
 /// Whether a container type's **elements** carry `Mut` —
-/// `List<Mut T>`, `Mut T[]` — which makes the container lend mutable handles
+/// `List<Mut T>`, `Array<Mut T>` — which makes the container lend mutable handles
 /// [ref-handle]. Element depth only.
 pub fn type_has_elem_mut(ty: &Type) -> bool {
     match ty {

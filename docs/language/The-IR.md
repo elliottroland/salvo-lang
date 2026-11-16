@@ -151,7 +151,7 @@ fn main@main() -> None {
   bind#2 let __handle~2: Console = read __use~1
   bind#3 let b: Mut Box@main = construct Mut Box@main { n: 1, tag: "t" }
   call println(Str)@std.core.console(read __handle~2, concat(call to_str(Int)@std.core.basic(call bumped@main(read b)), " ", read b.tag))
-  bind#4 let xs: List<Int> = call List(T, T[])@std.core.list<Int>(3, array[Int[]](2, 1))
+  bind#4 let xs: List<Int> = call List(T, Array<T>)@std.core.list<Int>(3, array[Array<Int>](2, 1))
   call println(Str)@std.core.console(read __handle~2, concat(call to_str(Int)@std.core.basic(call total@main(!read xs))))
 }
 ```
@@ -160,7 +160,7 @@ The things to notice:
 
 * **References are `name@module`**, Salvo's own selector, with the parameter
   types added when the module overloads the name: `to_str(Int)@std.core.basic`,
-  and `List(T, T[])@std.core.list`, std's variadic `List`, whose trailing
+  and `List(T, Array<T>)@std.core.list`, std's variadic `List`, whose trailing
   arguments arrive as an array. An effect member is `member@Effect`
   (`now@Clock`). A type another module could also declare carries its module
   (`Box@main`); std's own names stay bare. A declaration with no recorded

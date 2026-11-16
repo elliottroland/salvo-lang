@@ -71,6 +71,10 @@ pub struct Parser<'s> {
     /// Depth of explicit grouping (parens/brackets); newlines are ignored
     /// inside groups.
     group_depth: u32,
+    /// [type-array] How many `namespace` bodies enclose the item being
+    /// parsed: a member is always named through its namespace (`Json.Array`),
+    /// so it may take a name a bare type cannot.
+    namespace_depth: u32,
     /// When true, do not speculate struct literals / trailing braces
     /// (condition position).
     no_struct: bool,
@@ -325,6 +329,7 @@ impl<'s> Parser<'s> {
             line_starts,
             pending_deductions: Vec::new(),
             group_depth: 0,
+            namespace_depth: 0,
             no_struct: false,
             pair_depth: None,
             in_compfn: false,
@@ -500,6 +505,23 @@ impl<'s> Parser<'s> {
         let id = self.ident()?;
         if !id.name.starts_with(|c: char| c.is_uppercase()) {
             self.error(messages::name_casing_type_name_lowercase(what), id.span);
+        } else if id.name == crate::known::ARRAY_TYPE && self.namespace_depth == 0 {
+            // [type-array] The name is the array type's wherever a type is
+            // written, so nothing declared under it could be named; a
+            // namespace's member is named through its namespace
+            // (`Json.Array`, `.Array`), so it may take it.
+            self.error(messages::type_array_reserved_name(what), id.span);
+        }
+        Some(id)
+    }
+
+    /// [type-array] A type *parameter*'s name (a generic, an effect
+    /// variable): named bare wherever it is in scope, a namespace's body
+    /// included, so it may never take the array type's name.
+    fn ident_type_param(&mut self, what: &str) -> Option<Ident> {
+        let id = self.ident_type(what)?;
+        if id.name == crate::known::ARRAY_TYPE && self.namespace_depth > 0 {
+            self.error(messages::type_array_reserved_name(what), id.span);
         }
         Some(id)
     }
@@ -644,7 +666,7 @@ impl<'s> Parser<'s> {
 
     /// [syntax-space] At the second token of an operator the lexer leaves as
     /// two and the parser reads as one (`?:`, `?.`, `?>`, `!is`, `as!`,
-    /// `as?`, a type's `[]`): the operator is one, so a space or a line break
+    /// `as?`): the operator is one, so a space or a line break
     /// inside it is refused, and it is read all the same.
     fn op_touch(&mut self, op: &str) {
         if self.pos > 0 && !self.touches_prev() {
@@ -1009,6 +1031,7 @@ impl<'s> Parser<'s> {
         let mut items = Vec::new();
         // [stmt-line] As in the module's own list.
         let mut joined: Option<Joined> = None;
+        self.namespace_depth += 1;
         loop {
             if terminal {
                 // Runs to the end of the enclosing item list: EOF at the top
@@ -1039,6 +1062,7 @@ impl<'s> Parser<'s> {
                 self.bump();
             }
         }
+        self.namespace_depth -= 1;
         let end = self.tokens[self.pos.saturating_sub(1)].span;
         let span = start.to(end);
         Some(NamespaceDecl {
@@ -1780,7 +1804,7 @@ impl<'s> Parser<'s> {
                 // effects. Kept in `generics` at its written position.
                 if self.at(&TokenKind::LBracket) {
                     self.bump();
-                    match self.ident_type("effect variable") {
+                    match self.ident_type_param("effect variable") {
                         Some(id) => {
                             if self.expect(&TokenKind::RBracket).is_none() {
                                 break;
@@ -1839,7 +1863,7 @@ impl<'s> Parser<'s> {
                     }
                     continue;
                 }
-                match self.ident_type("generic parameter") {
+                match self.ident_type_param("generic parameter") {
                     Some(id) => {
                         if !slots.is_empty() {
                             // [cmp-carry] Slots trail the type parameters, as
@@ -2198,7 +2222,7 @@ impl<'s> Parser<'s> {
             // `std.core.comptime`'s `Kind`, spelled as the narrowing it is — the
             // same `is` a `[when field.type]` arm tests (user decision
             // 2026-09-29).
-            let param = self.ident_type("type parameter")?;
+            let param = self.ident_type_param("type parameter")?;
             if self.expect(&TokenKind::KwIs).is_none() {
                 self.group_depth -= 1;
                 return None;
@@ -3999,22 +4023,11 @@ impl<'s> Parser<'s> {
         Some(Type::Literal { value, span: start.to(end) })
     }
 
-    /// A type atom followed by `[]` / `?` postfixes.
+    /// A type atom followed by `?` postfixes.
     fn parse_type_postfix(&mut self) -> Option<Type> {
         let mut ty = self.parse_type_atom()?;
         loop {
-            if self.at(&TokenKind::LBracket)
-                && matches!(self.peek_at(1).kind, TokenKind::RBracket)
-            {
-                self.bump();
-                self.op_touch("[]");
-                let end = self.bump().span;
-                let span = ty.span().to(end);
-                ty = Type::Array {
-                    elem: Box::new(ty),
-                    span,
-                };
-            } else if self.at(&TokenKind::Question) {
+            if self.at(&TokenKind::Question) {
                 let end = self.bump().span;
                 let span = ty.span().to(end);
                 ty = Type::Nullable {
@@ -4448,10 +4461,39 @@ impl<'s> Parser<'s> {
             }
         }
         let base = refs.pop().unwrap();
+        if base.name.name == crate::known::ARRAY_TYPE {
+            return Some(self.array_type(refs, base));
+        }
         Some(Type::Named {
             qualifiers: refs,
             base,
         })
+    }
+
+    /// [type-array] `Array<T>`, the compiler-known array type: the element
+    /// type is the one type argument, and the qualifiers written before
+    /// `Array` are the array's own (`Mut Array<T>`, a group over the array),
+    /// as the element's are inside the brackets (`Array<Mut T>`).
+    fn array_type(&mut self, qualifiers: Vec<TypeRef>, base: TypeRef) -> Type {
+        let span = base.span;
+        let well_formed = base.args.len() == 1
+            && base.value_args.is_empty()
+            && base.from.is_empty()
+            && base.at.is_none()
+            && !base.binder
+            && !base.established;
+        if !well_formed {
+            self.error(messages::type_array_arity(), span);
+        }
+        let elem = base.args.into_iter().next().unwrap_or(Type::Tuple { elems: Vec::new(), span });
+        let array = Type::Array { elem: Box::new(elem), span };
+        match qualifiers.first() {
+            None => array,
+            Some(first) => {
+                let span = first.span.to(span);
+                Type::QualifiedGroup { qualifiers, base: Box::new(array), span }
+            }
+        }
     }
 
     /// `(A, B) -> R`, `(A) [E] -> R`, `(A, B, C)` tuple, or `(T)` grouping.
@@ -4485,12 +4527,10 @@ impl<'s> Parser<'s> {
         let end = self.expect(&TokenKind::RParen)?.span;
 
         let effects = if self.at(&TokenKind::LBracket) && self.same_line() {
-            // [type-tuple] A `[` here is ambiguous: it opens a fn type's
-            // effect list (`(Int) [] -> Str`) *or* it is the array suffix on
-            // a tuple type (`(Str, Int)[]`). Only a fn type continues with
-            // `->`, so speculate and roll back — otherwise the suffix is
-            // eaten as an empty effect list and a tuple array is rejected
-            // with a misleading "expected `->` after effect list".
+            // [type-tuple] A `[` here opens a fn type's effect list
+            // (`(Int) [] -> Str`) only when `->` follows; otherwise it is
+            // left for the caller (a tuple type followed by something else),
+            // so speculate and roll back.
             let snap = self.snapshot();
             match self.parse_effect_list() {
                 Some(list) if self.at(&TokenKind::Arrow) && self.same_line() => Some(list),
@@ -7599,7 +7639,7 @@ impl<'s> Parser<'s> {
         let mut args = Vec::new();
         let mut named: Vec<NamedArg> = Vec::new();
         // [col-pairs] Whether this call uses the `k: v` pair sugar. Each pair
-        // is a 2-tuple `(k, v)` filling a `...pairs: (K, V)[]` variadic
+        // is a 2-tuple `(k, v)` filling a `...pairs: Array<(K, V)>` variadic
         // (so `Map("a": 1)` is `Map(("a", 1))`). Pairs are all-or-nothing
         // in one call (user decision 2026-10-12, Q6): no mixing with
         // positional or `=`-named arguments.

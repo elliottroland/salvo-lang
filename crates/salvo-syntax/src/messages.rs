@@ -1430,6 +1430,16 @@ messages! {
     type_literal_float = "type-literal:float" () =>
         "a float cannot be a literal type: equality on floats does not name a value";
 
+    // [type-array]
+    /// `Array` written with other than one type argument.
+    type_array_arity = "type-array:arity" () =>
+        "an array type takes exactly one type argument, its element type: `Array<T>`";
+    /// A declaration named `Array`.
+    type_array_reserved_name = "type-array:reserved-name" (what: &str) => format!(
+        "a {what} cannot be named `Array`: the name is the array type's, `Array<T>`, \
+         wherever a type is written"
+    );
+
     // [waitfor-effect]
     /// `waitfor` in an effect list.
     waitfor_effect_declared = "waitfor-effect:declared" () =>
@@ -3562,7 +3572,7 @@ messages! {
     fate_elem_distinct_two_handles = "fate-elem-distinct:two-handles" (root: &dyn std::fmt::Display) => format!(
         "a mutable element handle of `{root}` cannot be passed here: an earlier argument \
          of this call is already a mutable handle into `{root}`, and the two may be the \
-         same element; bind both and prove them apart first (`b is NotSame(a)`), or \
+         same element; bind both and prove them apart first (`b is Disjoint(a)`), or \
          mutate through one handle at a time"
     );
 

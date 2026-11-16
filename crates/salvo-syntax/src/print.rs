@@ -2673,10 +2673,20 @@ impl<'n> Printer<'n> {
                 self.bracketed(elems, Type::span, "(", ")", false, Some(span.start), Some(span.end.saturating_sub(1)), *span, |p, e| p.ty(e));
                 self.group -= 1;
             }
-            Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } => {
-                // [ast-print] A prefix qualifier binds tighter than `?` and
-                // `[]` (`Mut Str?` is `(Mut Str)?`), so only a union, a
-                // spread and a type ending in a fn type's return need them.
+            Type::Array { elem, .. } => {
+                // [type-array] The element is a type argument: bracketed, so
+                // it never needs parentheses of its own.
+                self.push(crate::known::ARRAY_TYPE);
+                self.push("<");
+                self.group += 1;
+                self.ty(elem);
+                self.group -= 1;
+                self.push(">");
+            }
+            Type::Nullable { inner: elem, .. } => {
+                // [ast-print] A prefix qualifier binds tighter than `?`
+                // (`Mut Str?` is `(Mut Str)?`), so only a union, a spread and
+                // a type ending in a fn type's return need them.
                 let paren = elem.parens() == 0 && (matches!(**elem, Type::Union { .. } | Type::Spread { .. }) || ends_in_fn(elem));
                 if paren {
                     self.push("(");
@@ -2685,7 +2695,7 @@ impl<'n> Printer<'n> {
                 if paren {
                     self.push(")");
                 }
-                self.push(if matches!(t, Type::Array { .. }) { "[]" } else { "?" });
+                self.push("?");
             }
             Type::Fn { params, param_names, effects, deductions, ret, .. } => {
                 self.push("(");
@@ -4433,7 +4443,7 @@ fn type_text_starts_with_dot(t: &Type) -> bool {
 }
 
 /// [ast-print] Whether `t`, printed with no parentheses around it, ends in a
-/// fn type's return type, which would take a `?`, `[]` or `|` after it as its
+/// fn type's return type, which would take a `?` or `|` after it as its
 /// own: a fn type, or qualifiers over one (`once () -> R`).
 fn ends_in_fn(t: &Type) -> bool {
     t.parens() == 0
@@ -4451,7 +4461,7 @@ fn ends_in_fn(t: &Type) -> bool {
 /// qualifier `Ok` with two constants [syntax-space]); anything else is
 /// grouped (`Ok (Ok Str | Err Int)`).
 fn group_base_needs_parens(base: &Type) -> bool {
-    base.parens() == 0 && !matches!(base, Type::Tuple { .. } | Type::Fn { .. } | Type::Literal { .. })
+    base.parens() == 0 && !matches!(base, Type::Tuple { .. } | Type::Fn { .. } | Type::Literal { .. } | Type::Array { .. })
 }
 
 /// [fmt-blank-lines] An element of a module's (or a namespace's) run.

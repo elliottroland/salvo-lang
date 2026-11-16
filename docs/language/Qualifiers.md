@@ -425,7 +425,7 @@ qualifier NonEmpty<T> for List<T> {
 }
 
 // Requiring a first element guarantees the predicate by construction.
-fn one_of<T>(first: T, ...rest: T[]) -> +NonEmpty List<T> => !first, !rest {
+fn one_of<T>(first: T, ...rest: Array<T>) -> +NonEmpty List<T> => !first, !rest {
     return List(first, ...rest)
 }
 ```

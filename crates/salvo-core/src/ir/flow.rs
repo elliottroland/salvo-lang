@@ -54,7 +54,7 @@
 //! argument, applied after the call; an assignment through a projection,
 //! before its value), with what it spares — the acting handle, a handle to
 //! the mutated thing itself under a contents mutation [deduce-field], the
-//! handles a live `NotSame` claim proves apart [fate-elem-distinct]. A poisoned
+//! handles a live `Disjoint` claim proves apart [fate-elem-distinct]. A poisoned
 //! local is gone like a moved one (it replaces a move as the reason; a
 //! join keeps the first path's poison over a plain move); a read of it
 //! names the root and the event. A move-mode binding (`FateFacts::bound`:

@@ -107,7 +107,7 @@ fn a_prefix_projection_is_poisoned_by_a_deeper_mutation() -> None {
 // ([`proj::Element`]'s may-alias rule) — precision stops where the analysis
 // cannot tell two places apart.
 fn a_dynamic_index_stays_conservative() -> None {
-    let arr: Mut List<Str>[] = array_of(Mut List<Str>(), Mut List<Str>())
+    let arr: Array<Mut List<Str>> = array_of(Mut List<Str>(), Mut List<Str>())
     let one = arr[0]
     add_tag(arr[1], "z")
     //~ error[fate-poison:shared-root]

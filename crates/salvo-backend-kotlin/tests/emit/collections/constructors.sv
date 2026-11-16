@@ -20,12 +20,12 @@ export fn main() [use] -> None {
 // [type-array] Arrays get the `std.core.list` function surface minus
 // construction and mutation: `size`, `get`, `first`, `iter` (user
 // decision 2026-09-02 — the docs/language/ `CyclicRandom` example calls
-// `values.size()` on a `T[]`). (`ARRAY_STD_DEMO` in codegen_tests.rs.)
+// `values.size()` on an `Array<T>`). (`ARRAY_STD_DEMO` in codegen_tests.rs.)
 effect Random<T> {
     fn next_random() -> T
 }
 
-handler CyclicRandom<T>(values: T[]) for Random<T> {
+handler CyclicRandom<T>(values: Array<T>) for Random<T> {
     state {
         i: Int = 0
     }
@@ -40,7 +40,7 @@ handler CyclicRandom<T>(values: T[]) for Random<T> {
 fn main() [use] -> None {
     use StdConsole
     use CyclicRandom(array_of(1, 2, 3, 4))
-    let nums: Int[] = array_of(3, 4, 5)
+    let nums: Array<Int> = array_of(3, 4, 5)
     //~ emits: nums.size
     //~ emits: nums.getOrNull(2)
     //~ emits: nums.firstOrNull()

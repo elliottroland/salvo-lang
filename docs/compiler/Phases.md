@@ -32,7 +32,7 @@ says nothing about where it belongs (user decision, 2026-10-30).
 - **The checker** answers questions about *values and operations*. What type
   is this value, and what does it claim? What was it derived from (its fate
   links)? What does this call resolve to, and what does it do to its
-  arguments (its contract, the paths it mutates, the handles a `NotSame`
+  arguments (its contract, the paths it mutates, the handles a `Disjoint`
   claim proves apart)? A narrowing and an `is` binding's type are facts
   about a value, so they are the checker's, however the IR lowers them.
 - **The flow pass** answers questions about *one path through the code*.

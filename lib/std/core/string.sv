@@ -100,7 +100,7 @@ export iterable platform type Str canbe Mut : Iter<self, StrIter, Char> {
 // append(greeting, "!")
 // println(greeting)                                      // Hello, world!
 // ```
-export fn Mut Str(...parts: Str[]) [] -> Mut Str => parts {
+export fn Mut Str(...parts: Array<Str>) [] -> Mut Str => parts {
     let out = empty_str()
     for part in parts {
         append(out, part)

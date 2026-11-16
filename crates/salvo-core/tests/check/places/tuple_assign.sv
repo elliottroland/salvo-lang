@@ -49,7 +49,7 @@ fn a_variable_drops_qualifiers(s: Str) [] -> None => s {
 // A subscript may read a field of a value the assignment writes another
 // field of.
 struct Buf canbe Mut {
-    items: Int[]
+    items: Array<Int>
     at: Int
     count: Int
 }
@@ -141,7 +141,7 @@ fn g() [] -> Mut P {
     return Mut P { a: 1, b: 2 }
 }
 
-fn f(p: Mut P, xs: P[], k: Int) [] -> None => p: Mut, xs, k {
+fn f(p: Mut P, xs: Array<P>, k: Int) [] -> None => p: Mut, xs, k {
     let a = 1
     //~ error[assign-tuple:compound]
     (a, p.a) += (1, 2)

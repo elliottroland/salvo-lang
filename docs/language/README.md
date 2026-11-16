@@ -150,7 +150,7 @@ Start at the top; each page stands on its own, so jumping in is fine too.
 | [Data and Types](Data-and-Types.md) | primitives, strings, tuples, unions, structs, and optional values without `null` |
 | [Collections](Collections.md) | `List`, `Set`, `Map` and their sorted kin, deques, buffers, arrays, `Any` and `Never` |
 | [Qualifiers](Qualifiers.md) | claims in a type: `Mut`, predicates, constructive qualifiers, state versus provenance, refinements |
-| [Dependent Qualifiers](Dependent-Qualifiers.md) | claims about one value's relation to another (`Idx`, `KeyOf`, `NotSame`), and the total operations that consume them |
+| [Dependent Qualifiers](Dependent-Qualifiers.md) | claims about one value's relation to another (`Idx`, `KeyOf`, `Disjoint`), and the total operations that consume them |
 | [Generics and Aliases](Generics-and-Aliases.md) | generic types and type aliases |
 | [Control Flow](Control-Flow.md) | `if`, `when`, `while`, `for`, dropping a qualifier with `x: -Q`, and finding out a type with `type?` and `type!` |
 
@@ -171,7 +171,7 @@ Start at the top; each page stands on its own, so jumping in is fine too.
 | Page | What it covers |
 |---|---|
 | [Deductions and Ownership](Deductions-and-Ownership.md) | the deduction clause, moves, projections, shared fate and `copy` |
-| [Mutable Handles](Mutable-Handles.md) | handles into storage you do not own: mutable elements, lending, proven-distinct pairs (`NotSame`), and handles that share a container (`ref(c)`) |
+| [Mutable Handles](Mutable-Handles.md) | handles into storage you do not own: mutable elements, lending, proven-distinct pairs (`Disjoint`), and handles that share a container (`ref(c)`) |
 | [Projections](Projections.md) | the design in progress for views of a place (`proj`), which will replace Mutable Handles and the projections half of Deductions and Ownership |
 | [Linear Types](Linear-Types.md) | values that must be used |
 | [Throwing](Throwing.md) | leaving early with a message, and `try` |

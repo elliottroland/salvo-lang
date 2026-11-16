@@ -3812,7 +3812,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             return format!("({v}).clone()");
         }
-        // [ref-notsame] Same storage: the same address. Both sides borrowed,
+        // [ref-disjoint] Same storage: the same address. Both sides borrowed,
         // so a handle and a parameter reference compare alike.
         if name == "same" && args.len() == 2 {
             let a = self.borrow(&args[0], indent);

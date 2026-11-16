@@ -181,7 +181,7 @@ A tuple of places is an assignment's left side too, and takes a value of a
 tuple type of the same shape:
 
 ```salvo
-fn rotate(p: Mut Point, xs: Int[]) -> None {
+fn rotate(p: Mut Point, xs: Array<Int>) -> None {
     let a = 1
     let b = 2
     (a, b) = (b, a)                  // a swap: no temporary of your own
@@ -796,7 +796,7 @@ is written. A `List` holds any number of them, including none:
 ```salvo
 struct Tree {
     value: Int,
-    kids: List<Tree>     // fine, and so is `Tree[]`
+    kids: List<Tree>     // fine, and so is `Array<Tree>`
 }
 ```
 

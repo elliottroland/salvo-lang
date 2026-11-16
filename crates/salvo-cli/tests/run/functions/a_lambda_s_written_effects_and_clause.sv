@@ -17,7 +17,7 @@ fn apply(f: (b: Box) -> Str, b: Box) -> Str => f {
     return f(b)
 }
 
-fn first(...ns: Int[]) -> Int => ns {
+fn first(...ns: Array<Int>) -> Int => ns {
     return (ns)[0]
 }
 

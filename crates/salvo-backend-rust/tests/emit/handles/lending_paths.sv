@@ -1,10 +1,10 @@
 // Handles on Rust: distinct-pair splits, locator-specialized lending (path
 // fns, locator closures, lending effect members), the total `at`, handles
-// into generic containers, and `NotSame` through custom accessors.
+// into generic containers, and `Disjoint` through custom accessors.
 
 //--- a_distinct_pair_call_splits_the_container_once
-// [fate-elem-distinct] [ref-notsame] [rs-elem-mut] The distinct-pair shapes: a
-// `NotSame`-proven pair of bound handles in one call, interleaved mutation
+// [fate-elem-distinct] [ref-disjoint] [rs-elem-mut] The distinct-pair shapes: a
+// `Disjoint`-proven pair of bound handles in one call, interleaved mutation
 // through both, and the pair in a call again — the checker spares the
 // sibling, the emitter splits the container once per pair call.
 //
@@ -32,8 +32,8 @@ fn main() [use] {
     let j = 1
     let a = at(es, i) ?: unreachable!()
     let d = at(es, j) ?: unreachable!()
-    //~ emits: crate::std_core_ref::NotSame_qualifies_::<crate::Entity>(&es[__h2__], &es[__h1__])
-    if d is NotSame(a) {
+    //~ emits: crate::std_core_ref::Disjoint_qualifies_::<crate::Entity>(&es[__h2__], &es[__h1__], &mut |__a0_: &crate::Entity, __a1_: &crate::Entity| crate::std_core_ref::disjoint(__a0_, __a1_))
+    if d is Disjoint(a) {
         // One preamble per pair call.
         //~ emits 2: salvo_pair_mut(&mut es[..],
         //~ emits: if __h1__ != __h2__ { let (__u3__, __w4__) = crate::seq::salvo_pair_mut(&mut es[..], __h1__, __h2__)
@@ -222,7 +222,7 @@ fn main() [use] {
     let j = 1
     let a = at(es, i) ?: unreachable!()
     let d = at(es, j) ?: unreachable!()
-    if d is NotSame(a) {
+    if d is Disjoint(a) {
         //~ emits: let mut x: i32 = { let (__pm5__, __pm6__) = if __h1__ != __h2__ { 
         //~ emits: crate::seq::salvo_pair_mut(&mut es[..], __h1__, __h2__)
         //~ emits: crate::poke(__pm5__, __pm6__) };
@@ -263,7 +263,7 @@ fn run(t: Mut Team) [Roster] -> None => t: Mut {
     let a = member(t, 0) ?: unreachable!()
     let b = member(t, 1) ?: unreachable!()
     t.name = "renamed"
-    if b is NotSame(a) {
+    if b is Disjoint(a) {
         a.hp = a.hp + b.hp
         heal(b, 100)
     }
@@ -334,7 +334,7 @@ fn score(a: Mut Player, b: Mut Player) -> None => a: Mut, b: Mut {
 
 // Two handles into a generic container, proven apart: one split, resolved.
 fn score_both<C>(c: C, a: ref(c) Mut Player, b: ref(c) Mut Player) -> None {
-    if b is NotSame(a) {
+    if b is Disjoint(a) {
         //~ emits: .resolve_split(&
         score(a, b)
     }
@@ -365,7 +365,7 @@ export fn main() [use] -> None {
 // [col-idx] [ref-handle] The total `at`: at an `Idx` the mint answers the
 // handle itself, so a bound handle is a bare position, `update` materializes
 // it with no `Option` match, and two bound total handles proven apart by
-// `NotSame` [ref-notsame] split through their two paths.
+// `Disjoint` [ref-disjoint] split through their two paths.
 struct E canbe Mut { hp: Int }
 
 fn bump(e: Mut E) -> None => e: Mut {
@@ -400,7 +400,7 @@ export fn main() [use] -> None {
             let p = at(xs, i)
             //~ emits: let __h8__: usize = crate::std_core_list::at(&xs, j);
             let q = at(xs, j)
-            if q is NotSame(p) {
+            if q is Disjoint(p) {
                 //~ emits: crate::seq::salvo_pair_mut(&mut xs[..], __h7__, __h8__)
                 //~ emits: crate::merge(__pm11__, __pm12__)
                 merge(p, q)
@@ -409,15 +409,15 @@ export fn main() [use] -> None {
     }
     println("${(get(xs, i) ?: unreachable!()).hp} ${(get(xs, j) ?: unreachable!()).hp}")
 }
-//--- notsame_handles
-// [ref-notsame] [fate-elem-distinct] [rs-path] Two handles proven apart by
-// `NotSame`, through a custom container's own accessor: the split lands
+//--- disjoint_handles
+// [ref-disjoint] [fate-elem-distinct] [rs-path] Two handles proven apart by
+// `Disjoint`, through a custom container's own accessor: the split lands
 // where the handles' paths diverge — two map slots (`pair_mut` on the map),
 // two positions of one slot's roster, a roster and the bench (different
 // fields) — and through nested structs with no accessor of their own
 // (`a.b.c`). Two handles to one element make the test false at run time
 // (`std::ptr::eq`). Source and expected stdout are verbatim the Kotlin
-// backend's `kotlinc_compiles_and_runs_notsame_handles`.
+// backend's `kotlinc_compiles_and_runs_disjoint_handles`.
 // A player lives on a team's roster (a map slot's list) or on the bench.
 struct Player canbe Mut { name: Str, goals: Int }
 struct Team canbe Mut { coach: Str, roster: List<Mut Player> }
@@ -484,7 +484,7 @@ fn shared_container() [Console] -> None {
     println("${star.name} ${star.goals}")
     // The bench and a roster: the paths diverge at the first field.
     let sub = at(l, "", -1) ?: unreachable!()
-    if sub is NotSame(star) {
+    if sub is Disjoint(star) {
         score(star, sub)
         star.goals = star.goals + 10
         sub.goals = sub.goals + 100
@@ -492,7 +492,7 @@ fn shared_container() [Console] -> None {
     // Two handles to one element: the test answers false at run time.
     let same_one = at(l, "red", 1) ?: unreachable!()
     //~ emits(std/core/ref.rs): std::ptr::eq(a, b)
-    if same_one is NotSame(star) {
+    if same_one is Disjoint(star) {
         println("wrongly distinct")
     } else {
         println("same element")
@@ -505,18 +505,18 @@ fn map_slots() [Console] -> None {
     // Two map slots: the paths diverge at the slot.
     let a = at(l, "red", 0) ?: unreachable!()
     let b = at(l, "blue", 0) ?: unreachable!()
-    if b is NotSame(a) {
+    if b is Disjoint(a) {
         //~ emits: l.teams.pair_mut(
         score(a, b)
         println("${a.goals} ${b.goals}")
     }
     // One slot, two positions in its roster.
     let c = at(l, "red", 1) ?: unreachable!()
-    if c is NotSame(a) {
+    if c is Disjoint(a) {
         score(a, c)
     }
     let d = at(l, "", -1) ?: unreachable!()
-    if d is NotSame(c) {
+    if d is Disjoint(c) {
         score(c, d)
     }
     println("${c.goals} ${d.goals}")
@@ -526,14 +526,14 @@ fn nested() [Console] -> None {
     let a = Mut Outer { tag: "t", b: Inner { c: List(Mut Cell { v: 1 }, Mut Cell { v: 2 }) } }
     let p = at(a, 0) ?: unreachable!()
     let q = at(a, 1) ?: unreachable!()
-    if q is NotSame(p) {
+    if q is Disjoint(p) {
         //~ emits: crate::seq::salvo_pair_mut(&mut a.b.c[..], __h1__, __h2__)
         bump(p, q)
         p.v = p.v + 100
         q.v = q.v + 200
     }
     let r = at(a, 0) ?: unreachable!()
-    if r is NotSame(p) {
+    if r is Disjoint(p) {
         println("wrongly distinct")
     } else {
         println("same cell")

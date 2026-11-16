@@ -73,7 +73,7 @@ fn names_required_parameters() -> None {
 // default — each already fills itself its own way. Parser-level, so each is
 // a program of its own.
 //~ error[fn-param-default:variadic-default]
-fn f(...xs: Int[] = 5) -> Int {
+fn f(...xs: Array<Int> = 5) -> Int {
     return 0
 }
 

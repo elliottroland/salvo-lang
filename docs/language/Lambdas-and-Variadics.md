@@ -46,7 +46,7 @@ function generic over *which* effects its callback performs uses an
 **effect variable**, `[E]`. Both are explained below
 ([Effects on function types](#effects-on-function-types),
 [Effect variables](#effect-variables-e)). The page ends with
-**variadic arguments**, `...xs: T[]`, which collect the remaining arguments
+**variadic arguments**, `...xs: Array<T>`, which collect the remaining arguments
 of a call into an array ([Variadic arguments](#variadic-arguments)).
 
 ## Lambdas
@@ -323,11 +323,11 @@ logs.
 ## Variadic arguments
 
 A function can take a variable number of arguments. The variadic parameter
-is written `...name: T[]`, and inside the function it is an array of the
+is written `...name: Array<T>`, and inside the function it is an array of the
 remaining arguments:
 
 ```salvo
-fn max(...ints: Int[]) -> Int? {
+fn max(...ints: Array<Int>) -> Int? {
     let max: Int? = None
     for i in ints {
         if max is None || i > max {
@@ -344,7 +344,7 @@ for the above function:
 
 ```salvo
 // Guaranteed to have a maximum, because the first argument is given
-fn max(first: Int, ...rest: Int[]) -> Int {
+fn max(first: Int, ...rest: Array<Int>) -> Int {
     // `...rest` spreads the array into the call. A spread can only supply a
     // variadic tail, never the required `first`, so this calls the overload above.
     let rest_max: Int? = max(...rest)

@@ -30,8 +30,8 @@ describe_container(List<Int>) -> None@main
   25:5    `println("1. string: ${lett…`  None  -> std.core.console::println(Str)  [passes Console (param)]
   25:13   `"1. string: ${letters}"`      Str
   25:27   `letters`                      Mut Str #{as Str}
-  27:9    `arr`                          Int[]
-  27:15   `array_of(10, 20, 30)`         Int[]  -> std.core.array::array_of
+  27:9    `arr`                          Array<Int>
+  27:15   `array_of(10, 20, 30)`         Array<Int>  -> std.core.array::array_of
   27:24   `10`                           Int
   27:28   `20`                           Int
   27:32   `30`                           Int
@@ -39,7 +39,7 @@ describe_container(List<Int>) -> None@main
   28:22   `0`                            Int
   29:5    `for n in arr {…`              None
   29:9    `n`                            Int
-  29:14   `arr`                          Int[]
+  29:14   `arr`                          Array<Int>
   30:22   `from_array + n`               Int  -> std.core.basic::plus(Int, Int)
   30:22   `from_array`                   Int
   30:35   `n`                            Int
@@ -264,7 +264,7 @@ first(Mut #0) -> Int@main
   202:13  `1`                            Int
 main() -> None@main
   208:9   `xs`                           NonEmpty List<Int>
-  208:14  `List(1, 2, 3, 4)`             NonEmpty List<Int>  -> std.core.list::List(T, T[])
+  208:14  `List(1, 2, 3, 4)`             NonEmpty List<Int>  -> std.core.list::List(T, Array<T>)
   208:19  `1`                            Int
   208:22  `2`                            Int
   208:25  `3`                            Int
@@ -311,7 +311,7 @@ main() -> None@main
   228:57  `halving_from_ten()`           Mut Halving  -> main::halving_from_ten
   232:9   `bag`                          Bag
   232:15  `Bag { items: List(7, 8) }`    Bag
-  232:28  `List(7, 8)`                   NonEmpty List<Int>  -> std.core.list::List(T, T[])
+  232:28  `List(7, 8)`                   NonEmpty List<Int>  -> std.core.list::List(T, Array<T>)
   232:33  `7`                            Int
   232:36  `8`                            Int
   233:5   `for n in bag {…`              None
@@ -381,7 +381,7 @@ main() -> None@main
   261:56  `odd`                          Mut List<Int> #{as List<Int>}
   261:75  `total`                        Int
   263:9   `words`                        NonEmpty List<Str>
-  263:17  `List("ann", "bo", "carol")`   NonEmpty List<Str>  -> std.core.list::List(T, T[])
+  263:17  `List("ann", "bo", "carol")`   NonEmpty List<Str>  -> std.core.list::List(T, Array<T>)
   263:22  `"ann"`                        Str
   263:29  `"bo"`                         Str
   263:35  `"carol"`                      Str

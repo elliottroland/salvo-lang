@@ -290,7 +290,7 @@ fn an_addr_place_of_any_shape_is_a_receiver() [use, spawn] {
     let counter = spawn Counting() with Printing() on pool(1)
     let r = Registry { counter: counter }
     r.counter.bump(1)
-    let many: eff[Counter][] = array_of(r.counter)
+    let many: Array<eff[Counter]> = array_of(r.counter)
     many[0].bump(2)
 }
 

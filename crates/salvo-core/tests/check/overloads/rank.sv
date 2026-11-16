@@ -123,7 +123,7 @@ fn single_qualifiers_tie() -> None {
 // list beats a variadic one — which is what lets an "empty" case be an
 // overload rather than a special form.
 fn make() [] -> Str { return "empty" }
-fn make(...rest: Int[]) [] -> Bool { return true }
+fn make(...rest: Array<Int>) [] -> Bool { return true }
 
 fn fixed_beats_variadic() -> None {
     let _picked: Str = make()

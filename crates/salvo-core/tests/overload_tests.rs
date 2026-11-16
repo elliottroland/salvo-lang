@@ -16,7 +16,7 @@ use salvo_syntax::diag::Severity;
 /// loaded as *std* files (only std may write `intrinsic`), one per `std.core`
 /// module so the tests can name them with `@`.
 const STD_LIST: &str = concat!(
-    "export intrinsic type Int\nexport intrinsic type Str\nexport intrinsic type Bool\nexport intrinsic type Char\nexport intrinsic type Any\nexport intrinsic type List<T> canbe Mut\nexport intrinsic fn of_list<T>(...elems: T[]) [] -> Mut List<T>\nexport intrinsic fn size<T>(list: List<T>) [] -> Int => list\n",
+    "export intrinsic type Int\nexport intrinsic type Str\nexport intrinsic type Bool\nexport intrinsic type Char\nexport intrinsic type Any\nexport intrinsic type List<T> canbe Mut\nexport intrinsic fn of_list<T>(...elems: Array<T>) [] -> Mut List<T>\nexport intrinsic fn size<T>(list: List<T>) [] -> Int => list\n",
     // [op-equality] [op-order] What the comparison operators call.
     "export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b\n",
     "export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b\n",

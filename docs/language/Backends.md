@@ -103,7 +103,7 @@ A backend that does not implement an intrinsic fn, or cannot lower it for a
 particular argument type, reports a compile-time error, never wrong code.
 
 What stays intrinsic is what a host function cannot express: `copy`, the
-operations on arrays (`size`, `get` and `first` on a `T[]`), the arithmetic of
+operations on arrays (`size`, `get` and `first` on an `Array<T>`), the arithmetic of
 the scalar types, and the lowering of list literals and spreads. The
 standard library's collections and strings (`List`, `Str`, `Bytes`, `Map`,
 `Set`, …) are `platform type`s instead, and their operations (`add`, `get`,

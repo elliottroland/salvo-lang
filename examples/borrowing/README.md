@@ -7,7 +7,7 @@ mutable when it carries `Mut` — and three answers to the question a mutable
 borrow raises:
 
 1. say nothing, and hold **one handle at a time**;
-2. **prove** two handles name different storage (`NotSame`), and use both;
+2. **prove** two handles name different storage (`Disjoint`), and use both;
 3. **name the container** two handles share (`ref(c)`), and let the callee
    cope with their being the same element.
 
@@ -50,7 +50,7 @@ cargo run -- run --backend kotlin --src examples/borrowing/salvo
    from a *generic* function whose accessor the caller supplies (`rally_at`,
    over `fns Ref`).
 3. **Two handles, proven apart.** `duel` mutates both parameters and says
-   nothing about them coinciding, so a caller owes a proof: `d is NotSame(a)` —
+   nothing about them coinciding, so a caller owes a proof: `d is Disjoint(a)` —
    `d` is a different element from `a`, a claim about the two handles
    themselves (`std.core.ref`). With it, two handles into one list coexist, a
    write through one leaves the other standing, and one call may take both.

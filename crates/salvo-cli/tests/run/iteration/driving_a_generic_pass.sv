@@ -86,7 +86,7 @@ effect Random<T> {
     fn next_random() -> T
 }
 
-handler CyclicRandom<T>(values: T[]) for Random<T> {
+handler CyclicRandom<T>(values: Array<T>) for Random<T> {
     state {
         i: Int = 0
     }

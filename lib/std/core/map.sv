@@ -116,7 +116,7 @@ export platform type Map<K, V canbe linear>(?hash: (K) -> Long, ?eq: (K, K) -> B
 // let twice = Map("a": 1, "b": 2, "a": 3)  // {a: 3, b: 2}
 // ```
 // @compilerrules [deduce-syntax, fn-type-named, col-duplicate-keys]
-export platform fn Map<K, V canbe linear>(...entries: (K, V)[], ?Hashed<K>) [] -> Map<K, V>(?hash, ?eq) => !entries
+export platform fn Map<K, V canbe linear>(...entries: Array<(K, V)>, ?Hashed<K>) [] -> Map<K, V>(?hash, ?eq) => !entries
 
 // The constructor **is** the type-named function: `Map(...)` resolves to
 // this declaration (canonical key `Map`; `Mut_Map` for the mutable pair),
@@ -129,7 +129,7 @@ export platform fn Map<K, V canbe linear>(...entries: (K, V)[], ?Hashed<K>) [] -
 // put(seen, "a", 1)
 // ```
 export platform fn Mut Map<K, V canbe linear>(
-    ...entries: (K, V)[],
+    ...entries: Array<(K, V)>,
     ?Hashed<K>
 ) [] -> Mut Map<K, V>(?hash, ?eq) => !entries
 

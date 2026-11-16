@@ -14,7 +14,7 @@ import:
 | `SortedSet<T>`, `SortedMap<K, V>` | a set and a map kept in order | [std.core.sorted](../../lib/std/core/sorted.sv) |
 | `Deque<T>` | a queue with two ends | [std.core.deque](../../lib/std/core/deque.sv) |
 | `IntBuffer`, `LongBuffer` | fixed-length runs of numbers | [std.core.buffer](../../lib/std/core/buffer.sv) |
-| `T[]` | an array, the fixed-size sequence a variadic parameter receives | [std.core.array](../../lib/std/core/array.sv) |
+| `Array<T>` | an array, the fixed-size sequence a variadic parameter receives | [std.core.array](../../lib/std/core/array.sv) |
 
 `List`, `Set` and `Map` are the everyday ones. Each is built by a constructor
 named after its type, is immutable unless it is asked for as `Mut`, and is
@@ -78,7 +78,7 @@ with `Mut List`, `Mut Set` and `Mut Map` for the mutable forms):
 which is the one and only constructor. There is no separate lowercase builder.
 
 A map's entries are written as `key: value` *arguments*: the same `k: v` pair
-sugar any `(K, V)[]` variadic accepts. A `key: value` with an *identifier* key
+sugar any `Array<(K, V)>` variadic accepts. A `key: value` with an *identifier* key
 is fine here too, since there is no struct-literal ambiguity inside a call.
 
 An **empty** collection is the constructor with no arguments. It has nothing to
@@ -487,20 +487,20 @@ form: it stays on its node.
 
 ## Arrays
 
-An array (`T[]`) is a fixed-size sequence, and it exists mostly for the
-*variadic* boundary: `...elems: T[]` is what a variadic parameter receives
+An array (`Array<T>`) is a fixed-size sequence, and it exists mostly for the
+*variadic* boundary: `...elems: Array<T>` is what a variadic parameter receives
 ([Lambdas and variadics](Lambdas-and-Variadics.md)). Arrays have no literal
 syntax, and `List(1, 2)` builds a list, not an array, so arrays are constructed
-by function ([std.core.array](../../lib/std/core/array.sv)). The `[]` of the
-type is one operator, written whole: `Int[ ]` is an error (an empty effect
-list, `fn f() [ ] -> Int`, is a list and may hold a space):
+by function ([std.core.array](../../lib/std/core/array.sv)). The type is
+written like any other container's: `Array<Mut Player>` is an array of
+mutable players, and `Array<Int>?` an optional array.
 
 ```salvo
 // From its elements
-let numbers: Int[] = array_of(1, 2, 3)
+let numbers: Array<Int> = array_of(1, 2, 3)
 
 // Generate one, size given first
-let zeros: Int[] = array_by(5, (i) -> 0)
+let zeros: Array<Int> = array_by(5, (i) -> 0)
 ```
 
 The array's size can be fetched with `numbers.size()` (see

@@ -1,6 +1,6 @@
 ---
 source: crates/salvo-syntax/tests/parser_tests.rs
-expression: "parse_clean(&corpus(\"imports.sv\"))"
+expression: "parse_clean(&corpus(&format!(\"{name}.sv\")))"
 ---
 Module {
     docs: [],
@@ -255,12 +255,12 @@ Module {
                             target: Param {
                                 name: Ident {
                                     name: "str",
-                                    span: 346..349,
+                                    span: 351..354,
                                 },
                                 path: [],
                             },
                             kind: KeepAll,
-                            span: 346..349,
+                            span: 351..354,
                         },
                     ],
                 ),
@@ -271,7 +271,7 @@ Module {
                             base: TypeRef {
                                 name: Ident {
                                     name: "Char",
-                                    span: 336..340,
+                                    span: 342..346,
                                 },
                                 args: [],
                                 value_args: [],
@@ -280,10 +280,10 @@ Module {
                                 binder: false,
                                 established: false,
                                 alias: None,
-                                span: 336..340,
+                                span: 342..346,
                             },
                         },
-                        span: 336..342,
+                        span: 336..347,
                     },
                 ),
                 response: None,
@@ -298,7 +298,7 @@ Module {
                                             callee: Ident(
                                                 Ident {
                                                     name: "array_of",
-                                                    span: 363..371,
+                                                    span: 368..376,
                                                 },
                                             ),
                                             type_args: [
@@ -307,7 +307,7 @@ Module {
                                                     base: TypeRef {
                                                         name: Ident {
                                                             name: "Char",
-                                                            span: 372..376,
+                                                            span: 377..381,
                                                         },
                                                         args: [],
                                                         value_args: [],
@@ -316,24 +316,24 @@ Module {
                                                         binder: false,
                                                         established: false,
                                                         alias: None,
-                                                        span: 372..376,
+                                                        span: 377..381,
                                                     },
                                                 },
                                             ],
                                             args: [],
                                             named: [],
-                                            span: 363..379,
+                                            span: 368..384,
                                         },
                                     ),
-                                    span: 356..379,
+                                    span: 361..384,
                                 },
                             ),
                         ],
-                        span: 350..381,
+                        span: 355..386,
                         terminal: false,
                     },
                 ),
-                span: 311..381,
+                span: 311..386,
             },
         ),
         Fn(
@@ -348,7 +348,7 @@ Module {
                 is_send: false,
                 name: Ident {
                     name: "complicated_func",
-                    span: 386..402,
+                    span: 391..407,
                 },
                 type_name: None,
                 scoped_to: None,
@@ -358,7 +358,7 @@ Module {
                 generics: [
                     Ident {
                         name: "T",
-                        span: 403..404,
+                        span: 408..409,
                     },
                 ],
                 generic_canbe: [],
@@ -369,14 +369,14 @@ Module {
                         annotations: [],
                         name: Ident {
                             name: "list",
-                            span: 406..410,
+                            span: 411..415,
                         },
                         ty: Named {
                             qualifiers: [],
                             base: TypeRef {
                                 name: Ident {
                                     name: "List",
-                                    span: 412..416,
+                                    span: 417..421,
                                 },
                                 args: [
                                     Named {
@@ -384,7 +384,7 @@ Module {
                                         base: TypeRef {
                                             name: Ident {
                                                 name: "T",
-                                                span: 417..418,
+                                                span: 422..423,
                                             },
                                             args: [],
                                             value_args: [],
@@ -393,7 +393,7 @@ Module {
                                             binder: false,
                                             established: false,
                                             alias: None,
-                                            span: 417..418,
+                                            span: 422..423,
                                         },
                                     },
                                 ],
@@ -403,13 +403,13 @@ Module {
                                 binder: false,
                                 established: false,
                                 alias: None,
-                                span: 412..419,
+                                span: 417..424,
                             },
                         },
                         variadic: false,
                         implicit: false,
                         default: None,
-                        span: 406..419,
+                        span: 411..424,
                     },
                 ],
                 implicit_groups: [],
@@ -422,12 +422,12 @@ Module {
                             target: Param {
                                 name: Ident {
                                     name: "list",
-                                    span: 434..438,
+                                    span: 439..443,
                                 },
                                 path: [],
                             },
                             kind: KeepAll,
-                            span: 434..438,
+                            span: 439..443,
                         },
                     ],
                 ),
@@ -437,7 +437,7 @@ Module {
                         base: TypeRef {
                             name: Ident {
                                 name: "Str",
-                                span: 427..430,
+                                span: 432..435,
                             },
                             args: [],
                             value_args: [],
@@ -446,7 +446,7 @@ Module {
                             binder: false,
                             established: false,
                             alias: None,
-                            span: 427..430,
+                            span: 432..435,
                         },
                     },
                 ),
@@ -465,18 +465,18 @@ Module {
                                                     spelling: None,
                                                 },
                                             ],
-                                            span: 452..454,
+                                            span: 457..459,
                                         },
                                     ),
-                                    span: 445..454,
+                                    span: 450..459,
                                 },
                             ),
                         ],
-                        span: 439..456,
+                        span: 444..461,
                         terminal: false,
                     },
                 ),
-                span: 383..456,
+                span: 388..461,
             },
         ),
     ],

@@ -38,14 +38,15 @@ pub mod platform_std_core_seq;
 #[path = "platform/std/core/string.rs"]
 pub mod platform_std_core_string;
 
+use crate::std_core_ref::Disjoint_qualifies_;
 use crate::std_core_iterator::Finished;
 use crate::std_core_index::Idx__Int_qualifies_;
 use crate::std_core_list::ListIter;
 use crate::std_core_list::List__T_TArray_;
 use crate::std_core_list::Mut_List;
-use crate::std_core_ref::NotSame_qualifies_;
 use crate::std_core_list::add_platform_;
 use crate::std_core_list::at_platform_;
+use crate::std_core_ref::disjoint;
 use crate::std_core_seq::filter;
 use crate::std_core_list::get;
 use crate::std_core_list::get_platform_;
@@ -316,7 +317,7 @@ pub fn main() {
     let mut j: i32 = 1i32;
     let __h6__: usize = crate::std_core_list::at_platform_(&squad, i).expect("salvo: value is absent at main:263:29");
     let __h7__: usize = crate::std_core_list::at_platform_(&squad, j).expect("salvo: value is absent at main:264:29");
-    if crate::std_core_ref::NotSame_qualifies_::<crate::Fighter>(&squad[__h7__], &squad[__h6__]) {
+    if crate::std_core_ref::Disjoint_qualifies_::<crate::Fighter>(&squad[__h7__], &squad[__h6__], &mut |__a0_: &crate::Fighter, __a1_: &crate::Fighter| crate::std_core_ref::disjoint(__a0_, __a1_)) {
         squad[__h6__].hp = i32::wrapping_add(squad[__h6__].hp, 1i32);
         squad[__h7__].hp = i32::wrapping_add(squad[__h7__].hp, 1i32);
         { let (__pm10__, __pm11__) = if __h6__ != __h7__ { let (__u8__, __w9__) = crate::seq::salvo_pair_mut(&mut squad[..], __h6__, __h7__).expect("salvo: value is absent"); (&mut (*__u8__), &mut (*__w9__)) } else { panic!("salvo: two handles to one element") }; crate::duel(__pm10__, __pm11__) };

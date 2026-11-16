@@ -59,7 +59,7 @@ effect Audit {
     fn note(message: Str) -> None => message
 }
 
-handler CyclicRandom<T>(values: T[]) for Random<T> {
+handler CyclicRandom<T>(values: Array<T>) for Random<T> {
     state {
         i: Int = 0
     }

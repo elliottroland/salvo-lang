@@ -100,6 +100,11 @@ pub const COMPTIME_INDEX: &str = "Index";
 /// Not a declared type: the name in that position is the marker.
 pub const CLAIM_SUBJECT: &str = "Effect";
 
+/// [type-array] The array type, `Array<T>`: primitive, so not a std
+/// declaration; the parser reads the name as the array type wherever a type
+/// is written, and a declaration may not take it.
+pub const ARRAY_TYPE: &str = "Array";
+
 // ===== std.core.actor =====
 
 /// [actor-mailbox] An actor's mailbox settings.
@@ -141,8 +146,8 @@ pub const HOST_ARGS_HANDLER: &str = "HostArgs";
 pub const HEAP_QUALIFIER: &str = "Heap";
 /// [col-sorted-list] The sorted-list claim.
 pub const SORTED_QUALIFIER: &str = "Sorted";
-/// [ref-notsame] The claim that two handles are different elements.
-pub const NOT_SAME_QUALIFIER: &str = "NotSame";
+/// [ref-disjoint] The claim that two handles are different elements.
+pub const DISJOINT_QUALIFIER: &str = "Disjoint";
 pub const SET_TYPE: &str = "Set";
 pub const MAP_TYPE: &str = "Map";
 pub const SORTED_SET_TYPE: &str = "SortedSet";
@@ -217,7 +222,7 @@ pub const ALL: &[Known] = &[
     ty("std.args", HOST_ARGS_HANDLER),
     ty("std.heap", HEAP_QUALIFIER),
     ty("std.core.list", SORTED_QUALIFIER),
-    ty("std.core.ref", NOT_SAME_QUALIFIER),
+    ty("std.core.ref", DISJOINT_QUALIFIER),
     ty("std.core.set", SET_TYPE),
     ty("std.core.map", MAP_TYPE),
     ty("std.core.sorted", SORTED_SET_TYPE),

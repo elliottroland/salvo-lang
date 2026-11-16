@@ -145,7 +145,7 @@ The steps, in order. Each says what it absorbs from elsewhere in this file.
      §0d's `take(place: Mut T?) -> T?`, the same gap at a field.
    - e. **Deep copy of structs on Kotlin** [kt-copy], left: a *generic*
      struct that contains itself, which is still refused.
-   - g. **`IntBuffer` and `LongBuffer`** [col-buffer], left: specializing `Int[]` to `IntArray` (M7) stays a
+   - g. **`IntBuffer` and `LongBuffer`** [col-buffer], left: specializing `Array<Int>` to `IntArray` (M7) stays a
      later, separate question; left out until needed: a fallible `set`, a
      wire form.
    - h. **Platform fns keep named fns** [platform-fn-value], left, a
@@ -338,7 +338,7 @@ list to be complete.
 
 ### 0q — Open defect: moving a field out of an indexed element fails rustc (found 2026-10-20)
 
-`eatl(xs[0].tags)` with an owned `xs: Rec[]` (`=> !xs`) checks clean and the
+`eatl(xs[0].tags)` with an owned `xs: Array<Rec>` (`=> !xs`) checks clean and the
 Rust output is `crate::eatl(xs[(0i32) as usize].tags)`: E0507, "cannot move
 out of index of `Vec<Rec>`". Kotlin runs it. A [backend-never-wrong]
 violation, older than R8 piece 5 (the flow pass records the move as the
@@ -358,7 +358,7 @@ struct Rec {
 fn eatl(xs: Mut List<Str>) -> Int => !xs {
     return size(xs)
 }
-fn idx(xs: Rec[]) -> Int => !xs {
+fn idx(xs: Array<Rec>) -> Int => !xs {
     return eatl(xs[0].tags)
 }
 ```
@@ -647,6 +647,59 @@ derives are refused where they meet the program's"); what that left is here.
 The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
+
+### 0by — What `Array<T>` and `Disjoint` left (2026-11-15)
+
+Built 2026-11-15 ([type-array], [ref-disjoint]; COMPLETED.md's entry of
+that day, SCOPES_AND_REFS.md P2a).
+
+- **Agent's call, to confirm: `Array` is reserved, not shadowable.** The
+  parser reads every type written `Array` as the array type and refuses a
+  declaration of that name (`type-array:reserved-name`), except a
+  namespace's member (`Json.Array`, which the user's demo declares), always
+  named through its namespace; a bare `Array` inside that namespace's body
+  is the array type, not the member. The prompt asked to
+  match what `List` does, and a user `struct List` shadows std's; but
+  `Array` is compiler-known rather than a std declaration, the parser has no
+  scope to shadow it in, and a user `struct Array` already broke Kotlin
+  before this change (it shadows `kotlin.Array`, which every variadic
+  emits). The alternative: keep the name a `Type::Named` through the parser
+  and map it to the array type in the checker unless a declaration named
+  `Array` is visible, plus a Kotlin derived-name refusal for that
+  declaration.
+- **Agent's call, to confirm: `Disjoint`'s implicit lives on `qualifies`,
+  not in the header.** Q3's
+  sketch was `qualifier Disjoint<T>(a: T, ?disjoint: (T, T) -> Bool)`; a
+  qualifier's header holds one kind of slot [qual-depend], so the implicit
+  is `qualifies`'s, as `Idx`'s `?size` is. Nothing about it is written in a
+  type either way.
+- **DECISION: what may replace the element test.** `?disjoint` resolves
+  where the claim is tested, so a user's more specific `fn disjoint(a:
+  Player, b: Player)` replaces std's identity test for plain element
+  handles, not only for the view types Q3 meant (P5's `W<T>`). The flow pass
+  trusts the claim whatever the test, so a wrong overload makes a pair call
+  over two handles to one element: Rust traps in the emitted split
+  (`panic!("salvo: two handles to one element")`), Kotlin runs it on the
+  aliased object — a divergence from a logic error of the user's, the class
+  of a wrong `eq`. Options: (a) as built, plus the same overlap trap on
+  Kotlin, which Projection-Rendering.md already plans for P5's
+  `resolve_split` (agent recommends: the trap makes every wrong `disjoint`
+  fail identically, and keeps Q3's one mechanism); (b) refuse a user
+  `disjoint` over a type that is not a view (needs P5's notion of a view);
+  (c) keep the element test fixed (identity) and consult the implicit only
+  for views.
+- **DECISION: `Disjoint` over a scalar.** `NotSame` already accepted any
+  `T`, so `n is Disjoint(m)` on `Int`s checks and runs `===`/`ptr::eq` on
+  boxed or temporary values, whose answer is not specified on either backend
+  (a Kotlin small-int cache, Rust temporaries); `disjoint` being public now
+  exposes the same as a call, `disjoint(5, 5)`. Unchanged by this rename.
+  Options: refuse `Disjoint` and std's `disjoint` at a Copy scalar
+  (`ref-disjoint:scalar`, agent recommends: a scalar has no storage to
+  overlap), or leave it.
+- **Agent's call, to confirm: `Mut Array<T>` stays refused**
+  (`struct-mut:not-canbe-mut`) as `Mut
+  (T[])` was: what an array's own `Mut` grants (replace and rearrange) comes
+  with P2b's slices.
 
 ### 0bx — What `scope` blocks left (2026-11-15)
 
@@ -1499,11 +1552,11 @@ the pipeline record B4 built [round-trip] over the examples and the corpus (P5 (
   * **Open defect: a checked type's text groups no fn type arm** (found
     2026-11-12 closing the fn-arm decision, COMPLETED.md): diagnostics and
     hovers print a `Ty` through its `Display` (`types.rs`), not the printer,
-    and it writes a union's arms bare and an array's element bare, so
+    and it writes a union's arms bare (an array's element is bracketed,
+    `Array<…>`), so
     `y: (() -> Int) | Int` assigned to a `Str` reports "found `() -> Int |
     Int`", which reads as a fn returning `Int | Int`, and `x: Int | () ->
-    Int` reports "found `Int | () -> Int`"; `(Int | Str)[]` reports `Int |
-    Str[]`, `(() -> Int)[]` reports `() -> Int[]`, and `(() -> Int)?`
+    Int` reports "found `Int | () -> Int`", and `(() -> Int)?`
     reports `() -> Int?` (`T | None` prints as `T?`), a fn returning `Int?`.
     Repro, under `salvo analyze`:
     ```salvo
@@ -1514,7 +1567,7 @@ the pipeline record B4 built [round-trip] over the examples and the corpus (P5 (
     ```
     The printer's rule
     ([ast-print]) is the fix: a fn type arm, and a union or a fn type under
-    `[]` or `?`, in parentheses.
+    `?`, in parentheses.
   * **DECISION: an order the printer does not keep** (found by stage H; the
     tree does not record it, so the output check passes): a fn's
     deduction clause prints before an implicit's (`=>[add] dest: Mut, !elem
@@ -1747,9 +1800,9 @@ left three follow-ups the user has asked for, in this order.
   2. **Building an array in a generic body fails on Kotlin**: `array_of(a,
      b)` and `array_by(n, f)` with element type `T` emit `arrayOf<T>(…)` /
      `Array<T>(n) { … }`, and kotlinc refuses both ("cannot use 'T' as
-     reified type parameter"). Repro: `fn pair<T>(a: T, b: T) -> T[] => !a,
+     reified type parameter"). Repro: `fn pair<T>(a: T, b: T) -> Array<T> => !a,
      !b { return array_of(a, b) }`, or `fn mk<T, [E]>(n: Int, f: (x: Int)
-     [E] -> T) -> T[] => f { return array_by(n, f) }`, called at `Int`;
+     [E] -> T) -> Array<T> => f { return array_by(n, f) }`, called at `Int`;
      Rust runs both. Erasing (`arrayOf<Any?>(…) as Array<T>`) compiles but
      throws `ClassCastException` at a concrete caller, so the fix is a
      Salvo diagnostic (an array built at an opaque element type) — or the
@@ -2721,7 +2774,7 @@ one dial rather than two features.
 The `ref(c)` handle design is built through to element containers and
 unions of borrows (2026-10-10, COMPLETED.md's "Handles are storage paths"
 entries and its "Design record: group borrowing", which retired
-GROUP_BORROWING.md; [rs-path], [ref-anchor], [ref-notsame],
+GROUP_BORROWING.md; [rs-path], [ref-anchor], [ref-disjoint],
 [fate-elem-distinct], [proj-opt-slot], [rs-opt-borrow]). What is left:
 
 0. **Follow-ups to "positions are preserved, never recovered"** (landed
@@ -3083,7 +3136,7 @@ several are "revisit only if a customer appears".
 - **A mixed-element collection constructor that infers a union element**
   (found 2026-10-12, while retiring collection literals). The old literal
   `[1, "a"]` inferred `List<Int | Str>` via bespoke `mk_union` checker logic.
-  The replacement constructor `List(1, "a")` goes through the `...rest: T[]`
+  The replacement constructor `List(1, "a")` goes through the `...rest: Array<T>`
   variadic, which unifies `T` against each argument and does not widen to a
   union, so it fails overload resolution even with an explicit
   `List<Int | Str>` annotation. Build such a collection element-by-element

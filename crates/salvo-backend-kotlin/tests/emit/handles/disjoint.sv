@@ -1,12 +1,12 @@
 // Handles: what a `ref` handle's identity tests lower to.
 
-//--- notsame_handles
-// [ref-notsame] [fate-elem-distinct] Two handles proven apart by `NotSame`
+//--- disjoint_handles
+// [ref-disjoint] [fate-elem-distinct] Two handles proven apart by `Disjoint`
 // through a custom container's accessor (map slots, one slot's roster, the
 // bench) and through nested structs with no accessor of their own; two
 // handles to one element make the test false at run time (`===`). Source
 // and expected stdout are verbatim the Rust backend's
-// `rustc_compiles_and_runs_notsame_handles` — the parity is the assertion.
+// `rustc_compiles_and_runs_disjoint_handles` — the parity is the assertion.
 //~ emits(std/core/ref.kt): ===
 // A player lives on a team's roster (a map slot's list) or on the bench.
 struct Player canbe Mut { name: Str, goals: Int }
@@ -73,14 +73,14 @@ fn shared_container() [Console] -> None {
     println("${star.name} ${star.goals}")
     // The bench and a roster: the paths diverge at the first field.
     let sub = at(l, "", -1) ?: unreachable!()
-    if sub is NotSame(star) {
+    if sub is Disjoint(star) {
         score(star, sub)
         star.goals = star.goals + 10
         sub.goals = sub.goals + 100
     }
     // Two handles to one element: the test answers false at run time.
     let same_one = at(l, "red", 1) ?: unreachable!()
-    if same_one is NotSame(star) {
+    if same_one is Disjoint(star) {
         println("wrongly distinct")
     } else {
         println("same element")
@@ -93,17 +93,17 @@ fn map_slots() [Console] -> None {
     // Two map slots: the paths diverge at the slot.
     let a = at(l, "red", 0) ?: unreachable!()
     let b = at(l, "blue", 0) ?: unreachable!()
-    if b is NotSame(a) {
+    if b is Disjoint(a) {
         score(a, b)
         println("${a.goals} ${b.goals}")
     }
     // One slot, two positions in its roster.
     let c = at(l, "red", 1) ?: unreachable!()
-    if c is NotSame(a) {
+    if c is Disjoint(a) {
         score(a, c)
     }
     let d = at(l, "", -1) ?: unreachable!()
-    if d is NotSame(c) {
+    if d is Disjoint(c) {
         score(c, d)
     }
     println("${c.goals} ${d.goals}")
@@ -113,13 +113,13 @@ fn nested() [Console] -> None {
     let a = Mut Outer { tag: "t", b: Inner { c: List(Mut Cell { v: 1 }, Mut Cell { v: 2 }) } }
     let p = at(a, 0) ?: unreachable!()
     let q = at(a, 1) ?: unreachable!()
-    if q is NotSame(p) {
+    if q is Disjoint(p) {
         bump(p, q)
         p.v = p.v + 100
         q.v = q.v + 200
     }
     let r = at(a, 0) ?: unreachable!()
-    if r is NotSame(p) {
+    if r is Disjoint(p) {
         println("wrongly distinct")
     } else {
         println("same cell")

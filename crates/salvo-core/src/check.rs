@@ -2037,7 +2037,7 @@ pub struct DerivedUse {
 /// value linked to `root` at an overlapping path [fate-field-disjoint],
 /// except the acting handle (`exempt` [ref-handle]), a handle to the
 /// mutated thing itself under a contents mutation (`contents_only`
-/// [deduce-field]), and the handles a live `NotSame` claim proves apart
+/// [deduce-field]), and the handles a live `Disjoint` claim proves apart
 /// (`spared` [fate-elem-distinct], a typing fact the checker settles).
 #[derive(Clone, Debug, PartialEq)]
 pub struct FlowMutation {
@@ -3446,8 +3446,8 @@ struct FateLink {
     crosses: bool,
     /// [fate-elem-distinct] The **identity of the minting index** of an element
     /// handle: the id of the bound handle itself, stamped when it is
-    /// declared [ref-notsame]. Two handle links into the same root at the
-    /// same path whose identities are proven apart by a live `NotSame`
+    /// declared [ref-disjoint]. Two handle links into the same root at the
+    /// same path whose identities are proven apart by a live `Disjoint`
     /// claim name disjoint storage, so mutation through one spares the
     /// other from poison. Erased (eagerly, at the event) when the handle
     /// is rebound. `None` for every other
@@ -13352,8 +13352,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let id = self.next_var_id;
         self.next_var_id += 1;
-        // [fate-elem-distinct] [ref-notsame] A bound handle's links carry its own
-        // identity: what a `NotSame` claim between two handles relates.
+        // [fate-elem-distinct] [ref-disjoint] A bound handle's links carry its own
+        // identity: what a `Disjoint` claim between two handles relates.
         let mut links = links;
         if has_ref_arm(&ty) {
             for l in &mut links {
@@ -14046,9 +14046,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
 
-    /// [fate-elem-distinct] [ref-notsame] Every pair of handle identities
-    /// currently proven apart by a live `NotSame` claim, both orientations:
-    /// a handle whose narrowed type carries `NotSame(a)` relates its own
+    /// [fate-elem-distinct] [ref-disjoint] Every pair of handle identities
+    /// currently proven apart by a live `Disjoint` claim, both orientations:
+    /// a handle whose narrowed type carries `Disjoint(a)` relates its own
     /// identity to `a`'s. Claims are matched by the qualifier's name, the
     /// posture every std claim takes (`Sorted`, `Mut`); [qual-depend]'s
     /// stripping keeps a live claim honest.
@@ -14060,7 +14060,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let Ty::Qualified { quals, .. } = &var.narrowed else {
                     continue;
                 };
-                for q in quals.iter().filter(|q| q.name == NOT_SAME) {
+                for q in quals.iter().filter(|q| q.name == DISJOINT) {
                     for a in &q.args {
                         if let Ty::ValueRef { roots, .. } = a {
                             if let [other] = roots.as_slice() {
@@ -14099,7 +14099,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// with what the walk knows it spares: the acting handle (`exempt`
     /// [ref-handle]: a mutation *through* a mutable element handle must not
     /// kill the handle itself, its storage did not move), and the handles a
-    /// live `NotSame` claim proves apart (`acting_elem` is the acting
+    /// live `Disjoint` claim proves apart (`acting_elem` is the acting
     /// handle's identity [fate-elem-distinct]: a sibling link into the same root
     /// **at the same path** whose identity is proven apart names disjoint
     /// storage; anything short of the full proof poisons). A **contents**
@@ -14122,7 +14122,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             None => HashSet::new(),
         };
         // [fate-poison] For the IR flow pass: the variables the element
-        // rule spares (a typing fact, the live `NotSame` claims), and the
+        // rule spares (a typing fact, the live `Disjoint` claims), and the
         // acting handle by name.
         let mut elem_spared: Vec<String> = Vec::new();
         let mut exempt_name: Option<String> = None;
@@ -18768,7 +18768,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn fate_mutation_root(&mut self, name: &str, span: Span) {
         self.fate_mutation(name, span);
         self.invalidate_place_narrows(&Place::root(name));
-        self.strip_dependent_claims(name, &[NOT_SAME.to_string()]);
+        self.strip_dependent_claims(name, &[DISJOINT.to_string()]);
     }
 
     /// [deduce-field] The **field paths** a callee declares it mutates for
@@ -22870,11 +22870,11 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `intrinsic type List<T> canbe Mut` [type-canbe-mut].
     /// Whether `name` is a *provenance* qualifier [qual-subject]: a claim
     /// about where the handle came from, which no call can invalidate.
-    /// [qual-subject] [ref-notsame] Whether a qualifier survives a call that
+    /// [qual-subject] [ref-disjoint] Whether a qualifier survives a call that
     /// does not keep it: provenance, a borrow's own flavour (`proj`/`ref`
-    /// say what the value *is*), and `NotSame` (identity, not contents).
+    /// say what the value *is*), and `Disjoint` (identity, not contents).
     fn survives_calls(&self, name: &str) -> bool {
-        self.is_provenance_qual(name) || crate::types::is_proj_name(name) || name == NOT_SAME
+        self.is_provenance_qual(name) || crate::types::is_proj_name(name) || name == DISJOINT
     }
 
     fn is_provenance_qual(&self, name: &str) -> bool {
@@ -29966,10 +29966,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.error(*pspan, messages::qual_depend_not_a_value(&path));
                     continue;
                 };
-                // [ref-notsame] A `NotSame` claim is about the handle itself,
+                // [ref-disjoint] A `Disjoint` claim is about the handle itself,
                 // not the container it shares fate with: it binds the
                 // handle's own identity.
-                let place_roots = if q == NOT_SAME {
+                let place_roots = if q == DISJOINT {
                     let base = path.split('.').next().unwrap_or(path);
                     self.lookup(base).map(|v| (vec![v.id], vec![String::new()])).unwrap_or(place_roots)
                 } else {
@@ -34773,7 +34773,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // for a required parameter. Before this rule (2026-09-23) a spread
             // in a fixed position unified the array with that parameter's type,
             // which silently bound a type parameter to the array —
-            // `List(...xs)` built a `List<Int[]>` and claimed `NonEmpty` for
+            // `List(...xs)` built a `List<Array<Int>>` and claimed `NonEmpty` for
             // a possibly empty spread [backend-never-wrong].
             if args
                 .iter()
@@ -35529,7 +35529,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // one call — `attack(at(es, i)!, at(es, j)!)`, or two bound
         // handles — are the two-`&mut` shape the Rust rendering cannot
         // express unless the elements are provably different. A pair of
-        // bound handles a live `NotSame` claim proves apart is accepted;
+        // bound handles a live `Disjoint` claim proves apart is accepted;
         // anything short
         // of the proof is refused here, naming the remedy. (Before this
         // rule the shape passed the checker and died at rustc — a
@@ -36729,7 +36729,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         // [call-type-args] [fn-variadic] A variadic tail's arguments bind its
         // element type too (a `...xs` spread binds the array), so a member's
-        // own `T` in `...xs: T[]` is known (ROADMAP 0at: it was not, and the
+        // own `T` in `...xs: Array<T>` is known (ROADMAP 0at: it was not, and the
         // tail lowered at the bare `T`).
         if let Some(vi) = member.params.iter().position(|p| p.variadic) {
             let elem = match &member_params[vi] {
@@ -37708,14 +37708,14 @@ fn pick_last_arm(arms: &[Ty]) -> usize {
     arms.iter().position(Ty::is_none_ty).unwrap_or(arms.len().saturating_sub(1))
 }
 
-/// [ref-notsame] The handle-identity claim's name: it is about which element
+/// [ref-disjoint] The handle-identity claim's name: it is about which element
 /// a handle is, so a write *through* a handle leaves it standing; only
 /// rebinding strips it.
-const NOT_SAME: &str = salvo_syntax::known::NOT_SAME_QUALIFIER;
+const DISJOINT: &str = salvo_syntax::known::DISJOINT_QUALIFIER;
 
 fn with_identity(preserve: &[String]) -> Vec<String> {
     let mut p = preserve.to_vec();
-    p.push(NOT_SAME.to_string());
+    p.push(DISJOINT.to_string());
     p
 }
 

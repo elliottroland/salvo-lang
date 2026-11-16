@@ -8,7 +8,7 @@ effect Random<T> {
     fn next_random() -> T
 }
 
-handler CyclicRandom<T>(values: T[]) for Random<T> {
+handler CyclicRandom<T>(values: Array<T>) for Random<T> {
     state {
         i: Int = 0
     }
@@ -22,7 +22,7 @@ handler CyclicRandom<T>(values: T[]) for Random<T> {
 fn main() [use] -> None {
     use StdConsole
     use CyclicRandom(array_of(1, 2, 3, 4))
-    let nums: Int[] = array_of(3, 4, 5)
+    let nums: Array<Int> = array_of(3, 4, 5)
     println("size ${nums.size()} get ${nums.get(2) ?: unreachable!()} first ${nums.first() ?: unreachable!()}")
     for n in nums.iter() {
         println("iter ${n}")

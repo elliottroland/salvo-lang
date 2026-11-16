@@ -62,7 +62,7 @@ fn measure(line: Str) [Throw<Str>, Console] -> Int => !line {
     return n + fd
 }
 
-fn total(lines: Str[]) [Throw<Str>, Console] -> Int => !lines {
+fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
     let sum = 0
     for line in lines {
         // The delimiter picks the arm at the catch, by tag.

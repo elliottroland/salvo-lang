@@ -25,7 +25,7 @@ use salvo_core::{check_program, resolve, FileDiagnostic, Program, SourceSet, Sym
 /// the backends walk natively when these are the calls.
 const STD_ARRAY: &str = "export qualifier Emitted<T> for T\nexport struct Finished {}\n\
      export struct ArrayIter<T> canbe Mut {\n    at: Int\n}\n\
-     export intrinsic fn iter<T>(array: T[]) [] -> Mut ArrayIter<T> => array\n\
+     export intrinsic fn iter<T>(array: Array<T>) [] -> Mut ArrayIter<T> => array\n\
      export intrinsic fn next<T>(p: Mut ArrayIter<T>) [] -> Emitted T | Finished => p: Mut\n";
 
 const STD_PRELUDE: &str = concat!(
@@ -36,7 +36,7 @@ const STD_PRELUDE: &str = concat!(
     "export intrinsic type Opaque\n",
     // [col-no-literal] Arrays lost their literal syntax, so a test that wants
     // one builds it with the constructor.
-    "export intrinsic fn array_of<T>(...elems: T[]) [] -> T[]\n",
+    "export intrinsic fn array_of<T>(...elems: Array<T>) [] -> Array<T>\n",
     // [actor-spawn-expr] Std's process handle, whose type argument is an
     // *effect* — the one sanctioned exception to [effect-not-data], and the
     // checker keys on this declaration to grant it.

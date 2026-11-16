@@ -327,7 +327,7 @@ fn main() [use] {
     let j = 1
     let a = at(es, i) ?: unreachable!()
     let d = at(es, j) ?: unreachable!()
-    if d is NotSame(a) {
+    if d is Disjoint(a) {
         attack(a, d)
         a.hp = a.hp + 1
         d.hp = d.hp + 1
@@ -727,7 +727,7 @@ fn score(a: Mut Player, b: Mut Player) -> None => a: Mut, b: Mut {
 
 // Two handles into a generic container, proven apart: one split, walked.
 fn score_both<C>(c: C, a: ref(c) Mut Player, b: ref(c) Mut Player) -> None {
-    if b is NotSame(a) {
+    if b is Disjoint(a) {
         score(a, b)
     }
 }
@@ -1136,7 +1136,7 @@ fn run(t: Mut Team) [Roster] -> None => t: Mut {
     let a = member(t, 0) ?: unreachable!()
     let b = member(t, 1) ?: unreachable!()
     t.name = "renamed"
-    if b is NotSame(a) {
+    if b is Disjoint(a) {
         a.hp = a.hp + b.hp
         heal(b, 100)
     }
@@ -1437,7 +1437,7 @@ fn main() [use] {
 //= zero: none
 //= one: value
 
-//--- notsame_handles
+//--- disjoint_handles
 
 // A player lives on a team's roster (a map slot's list) or on the bench.
 struct Player canbe Mut { name: Str, goals: Int }
@@ -1504,14 +1504,14 @@ fn shared_container() [Console] -> None {
     println("${star.name} ${star.goals}")
     // The bench and a roster: the paths diverge at the first field.
     let sub = at(l, "", -1) ?: unreachable!()
-    if sub is NotSame(star) {
+    if sub is Disjoint(star) {
         score(star, sub)
         star.goals = star.goals + 10
         sub.goals = sub.goals + 100
     }
     // Two handles to one element: the test answers false at run time.
     let same_one = at(l, "red", 1) ?: unreachable!()
-    if same_one is NotSame(star) {
+    if same_one is Disjoint(star) {
         println("wrongly distinct")
     } else {
         println("same element")
@@ -1524,17 +1524,17 @@ fn map_slots() [Console] -> None {
     // Two map slots: the paths diverge at the slot.
     let a = at(l, "red", 0) ?: unreachable!()
     let b = at(l, "blue", 0) ?: unreachable!()
-    if b is NotSame(a) {
+    if b is Disjoint(a) {
         score(a, b)
         println("${a.goals} ${b.goals}")
     }
     // One slot, two positions in its roster.
     let c = at(l, "red", 1) ?: unreachable!()
-    if c is NotSame(a) {
+    if c is Disjoint(a) {
         score(a, c)
     }
     let d = at(l, "", -1) ?: unreachable!()
-    if d is NotSame(c) {
+    if d is Disjoint(c) {
         score(c, d)
     }
     println("${c.goals} ${d.goals}")
@@ -1544,13 +1544,13 @@ fn nested() [Console] -> None {
     let a = Mut Outer { tag: "t", b: Inner { c: List(Mut Cell { v: 1 }, Mut Cell { v: 2 }) } }
     let p = at(a, 0) ?: unreachable!()
     let q = at(a, 1) ?: unreachable!()
-    if q is NotSame(p) {
+    if q is Disjoint(p) {
         bump(p, q)
         p.v = p.v + 100
         q.v = q.v + 200
     }
     let r = at(a, 0) ?: unreachable!()
-    if r is NotSame(p) {
+    if r is Disjoint(p) {
         println("wrongly distinct")
     } else {
         println("same cell")
@@ -1705,7 +1705,7 @@ fn main() [use] {
     let j = 1
     let a = at(es, i) ?: unreachable!()
     let d = at(es, j) ?: unreachable!()
-    if d is NotSame(a) {
+    if d is Disjoint(a) {
         let x = poke(a, d)
         println("${x}")
     }
@@ -2015,7 +2015,7 @@ export fn main() [use] -> None {
             update(xs, i, (e: Mut E) -> { e.hp = e.hp * 2 })
             let p = at(xs, i)
             let q = at(xs, j)
-            if q is NotSame(p) {
+            if q is Disjoint(p) {
                 merge(p, q)
             }
         }
@@ -2202,7 +2202,7 @@ fn main() [use] {
             update(es, i, (e: Mut Entity) -> { e.hp = e.hp + 1 })
             let a = at(es, i)
             let b = at(es, j)
-            if b is NotSame(a) {
+            if b is Disjoint(a) {
                 a.hp = a.hp + 100
                 b.hp = b.hp + 200
             }

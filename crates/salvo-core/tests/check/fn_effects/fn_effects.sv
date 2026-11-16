@@ -201,7 +201,7 @@ fn on_a_fn_type(g: Logger (Int) -> Int) -> None => !g {
 
 // The restriction is on *producing*, not consuming: a `for` loop sits in an
 // ordinary fn and may perform whatever that fn declares.
-fn report(xs: Int[]) [Logger] -> None => xs {
+fn report(xs: Array<Int>) [Logger] -> None => xs {
     for _v in xs {
         log("one")
     }

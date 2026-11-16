@@ -668,7 +668,7 @@ Here is the discipline at work, together with the deduction contract. With a
 *written* entry that keeps `persons`, moving a derived value out is an error:
 
 ```salvo
-fn longest_name(persons: Person[]) -> Str => persons {
+fn longest_name(persons: Array<Person>) -> Str => persons {
     let longest = ""
     for person in persons {                       // `person` derived from `persons`
         if longest.size() < person.name.size() {
@@ -694,7 +694,7 @@ the argument moves in, the loop iterates by value, the field moves out, the
 result moves up):
 
 ```salvo
-fn longest_name(persons: Person[]) -> Str => !persons {   // persons is moved
+fn longest_name(persons: Array<Person>) -> Str => !persons {   // persons is moved
     let longest = ""
     for person in persons {
         if longest.size() < person.name.size() {

@@ -292,12 +292,12 @@ Conventions:
     ([kt-narrow-field-assert]): `Pair`/`Triple` components are `val`s, but
     kotlinc only smart-casts properties declared in the module being
     compiled, and these come from the stdlib.
-* [type-array] `T[]` emits as `Array<T>` — always, including `Int[]` /
-  `Double[]`. Decision (M7): no `IntArray`/`DoubleArray` specialization.
+* [type-array] `Array<T>` emits as Kotlin's `Array<T>` — always, including `Array<Int>` /
+  `Array<Double>`. Decision (M7): no `IntArray`/`DoubleArray` specialization.
   Kotlin's specialized arrays are *unrelated types* to `Array<T>`, which
   would fracture generics, varargs/spread, and interop pass-through;
   boxing cost is accepted until profiling says otherwise (revisit with
-  the Rust backend, where `T[]` maps to native arrays anyway).
+  the Rust backend, where `Array<T>` maps to native arrays anyway).
 * [kt-iter-native] A `for` over **data** — a `List<T>`, an `Array<T>` or a
   `String` — is Kotlin's own `for`, which accepts all three [iter-for-native].
   Everything else is a **pass**, driven by the `next` the checker resolved
@@ -326,7 +326,7 @@ Conventions:
 * [implicit-intrinsic] An `intrinsic fn` filling an implicit parameter
   cannot be `::name`d — there is no Kotlin function — so it is passed as an
   adapter lambda whose body is the intrinsic's lowering
-  (`{ __i0_ -> __i0_.getOrNull(__i1_) }` for `get(T[], Int)`). A lowering that needs
+  (`{ __i0_ -> __i0_.getOrNull(__i1_) }` for `get(Array<T>, Int)`). A lowering that needs
   the call's *type arguments* has none as a value, so it is a codegen error
   rather than a guess [backend-never-wrong].
 * [type-alias] Aliases expand structurally in the emitter too
@@ -893,7 +893,7 @@ nothing but the monitor.
 
 ## Functions
 
-* [fn-variadic] `...xs: T[]` emits `vararg xs: T`; a spread argument
+* [fn-variadic] `...xs: Array<T>` emits `vararg xs: T`; a spread argument
   `...xs` emits `*xs`.
 * [implicit-param] [implicit-resolve] An implicit parameter emits as an
   ordinary trailing parameter of function type, and the call site passes what
@@ -963,7 +963,7 @@ nothing but the monitor.
 * [platform-intrinsic-fn] Every std lowering lives in this crate's `intrinsics.rs`
   (`fn_call`), keyed by the checker-resolved declaration (name + first
   parameter's base type name, so `size(Str)` / `size(List<T>)` /
-  `size(T[])` are three entries). `copy` [kt-copy] is the exception: it
+  `size(Array<T>)` are three entries). `copy` [kt-copy] is the exception: it
   dispatches on the argument's own type, so `emit_intrinsic_call` handles
   it before consulting the table. An
   intrinsic with no entry is a codegen error naming it.
@@ -1260,7 +1260,7 @@ nothing but the monitor.
     struct) [struct-field-canbe-mut]. With no such field it is the shallow
     `.copy()`. A struct reached again inside its own copy (a list of itself)
     is refused rather than recursed on;
-  * `T[]` with immutable `T` → `.copyOf()` (arrays are index-assignable
+  * `Array<T>` with immutable `T` → `.copyOf()` (arrays are index-assignable
     without `Mut`);
   * anything else — a map's mutable values, generic `T`, `Iter`, unknown
     interop types — is a codegen error [backend-never-wrong].
@@ -1397,7 +1397,7 @@ nothing but the monitor.
     cannot be `arrayOf(…)` (it wants a reified `T`), so it is
     `arrayOf<Any?>(…) as Array<T>` — what an erased `Array<T>` is at run time;
     over a class of type variables (`Pair<K, V>`) the element type is spelled
-    (`arrayOf<Pair<K, V>>(…)`), since that array is a `Pair[]`.
+    (`arrayOf<Pair<K, V>>(…)`), since that array is an `Array<Pair>`.
 * [kt-mailbox] [actor-mailbox] **The mailbox bound is a generated property**,
   `internal val __mailboxCapacity_: Int`, initialised from the slot's expression
   where a constructor parameter is in scope for free. The spawn reads it off the
@@ -1721,8 +1721,9 @@ Reported as codegen errors, never silent wrong code:
 * `copy` of a type with nested mutability or an unknown/generic type
   [kt-copy].
 
-* [ref-notsame] `NotSame`'s predicate, `std.core.ref`'s private intrinsic
-  `same(a, b)`, is reference identity: `(a === b)`. Exact for a handle:
+* [ref-disjoint] `Disjoint`'s test for an element, std's `disjoint(a, b)`,
+  is `!same(a, b)` over `std.core.ref`'s private intrinsic `same`, which is
+  reference identity: `(a === b)`. Exact for a handle:
   its element is a `canbe Mut` object, never a boxed scalar, and ownership
   means two slots never hold one object.
 * [ref-handle] The Rust backend's storage paths have no Kotlin counterpart: a

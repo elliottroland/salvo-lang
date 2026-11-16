@@ -81,7 +81,7 @@ export iterable platform type Set<T>(?hash: (T) -> Long, ?eq: (T, T) -> Bool) ca
 // let names = Set("ada", "grace", "ada")   // {ada, grace}
 // ```
 // @compilerrules [deduce-syntax, fn-type-named, col-duplicate-keys]
-export platform fn Set<T>(...elems: T[], ?Hashed<T>) [] -> Set<T>(?hash, ?eq) => !elems
+export platform fn Set<T>(...elems: Array<T>, ?Hashed<T>) [] -> Set<T>(?hash, ?eq) => !elems
 
 // The constructor **is** the type-named function: `Set(...)` resolves to
 // this declaration (canonical key `Set`; `Mut_Set` for the mutable pair),
@@ -93,7 +93,7 @@ export platform fn Set<T>(...elems: T[], ?Hashed<T>) [] -> Set<T>(?hash, ?eq) =>
 // let seen: Mut Set<Str> = Mut Set()
 // add(seen, "ada")
 // ```
-export platform fn Mut Set<T>(...elems: T[], ?Hashed<T>) [] -> Mut Set<T>(?hash, ?eq) => !elems
+export platform fn Mut Set<T>(...elems: Array<T>, ?Hashed<T>) [] -> Mut Set<T>(?hash, ?eq) => !elems
 
 // Builds a set from a given number of elements, each computed from its
 // index.

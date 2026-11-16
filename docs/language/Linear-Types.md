@@ -192,7 +192,7 @@ That is what lets a map of obligations be built in one call, since its
 entries are pairs: `Map("a": reply_a, "b": reply_b)`.
 
 **Arrays.** An array holds obligations the same way, and needs no opt-in:
-`FileHandle[]` owes exactly when its element does. A move out of an array is
+`Array<FileHandle>` owes exactly when its element does. A move out of an array is
 always the whole array: pass it on, `append(list, items)` its elements onto
 a list, or `drain(items, each)` them into a callback. A `for` may read a
 linear array but not move its elements out, since a loop can stop early and
@@ -202,7 +202,7 @@ the elements it did not reach would be owed by nobody.
 of obligations is built in one call:
 
 ```salvo
-fn close_all(...hs: FileHandle[]) [] -> None => !hs {
+fn close_all(...hs: Array<FileHandle>) [] -> None => !hs {
     drain(hs, close)
 }
 

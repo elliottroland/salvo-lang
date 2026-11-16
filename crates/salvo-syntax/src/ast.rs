@@ -1158,7 +1158,7 @@ pub struct EffectDecl {
     pub span: Span,
 }
 
-/// `handler CyclicRandom<T>(values: T[]) for Random<T> { state fns }`,
+/// `handler CyclicRandom<T>(values: Array<T>) for Random<T> { state fns }`,
 /// `threadsafe platform handler StdConsole() for Console`, or `platform
 /// handler HostRawFs for RawFs` [platform-handler].
 #[derive(Clone, Debug, PartialEq)]
@@ -1201,7 +1201,7 @@ pub struct HandlerDecl {
     pub threadsafe: bool,
     pub name: Ident,
     pub generics: Vec<Ident>,
-    /// Constructor parameters, e.g. `(values: T[])`.
+    /// Constructor parameters, e.g. `(values: Array<T>)`.
     pub params: Vec<Param>,
     /// The effects this handler *depends on*, written like a fn's
     /// ([effect-handler-deps]): `handler Stamped [Logger, Clock] for Logger`.
@@ -1410,7 +1410,7 @@ pub struct Param {
     pub annotations: Vec<TypeRef>,
     pub name: Ident,
     pub ty: Type,
-    /// True for `...args: T[]`.
+    /// True for `...args: Array<T>`.
     pub variadic: bool,
     /// True for `?cmp: (T, T) -> Int` [implicit-param]: the caller need not
     /// pass it. A call site fills it by resolving the parameter's *name* at
@@ -1688,7 +1688,9 @@ pub enum Type {
     Literal { value: TypeLit, span: Span },
     /// `(A, B, C)`
     Tuple { elems: Vec<Type>, span: Span },
-    /// `T[]`
+    /// [type-array] `Array<T>`. Qualifiers written before `Array` are the
+    /// array's, carried by a `QualifiedGroup` around this node (`Mut
+    /// Array<T>`); the element's are its own (`Array<Mut T>`).
     Array { elem: Box<Type>, span: Span },
     /// `T?` — sugar for `T | None`.
     Nullable { inner: Box<Type>, span: Span },
@@ -1951,7 +1953,11 @@ impl fmt::Display for Type {
                 for q in qualifiers {
                     write!(f, "{q} ")?;
                 }
-                write!(f, "({base})")
+                // [type-array] `Mut Array<T>` needs no group.
+                match base.as_ref() {
+                    Type::Array { .. } => write!(f, "{base}"),
+                    _ => write!(f, "({base})"),
+                }
             }
             Type::Union { arms, .. } => {
                 // [actor-message] A union of protocols' messages reads as the
@@ -1973,7 +1979,7 @@ impl fmt::Display for Type {
                 let elems: Vec<String> = elems.iter().map(|e| e.to_string()).collect();
                 write!(f, "({})", elems.join(", "))
             }
-            Type::Array { elem, .. } => write!(f, "{elem}[]"),
+            Type::Array { elem, .. } => write!(f, "Array<{elem}>"),
             Type::Nullable { inner, .. } => write!(f, "{inner}?"),
             Type::Spread { inner, .. } => write!(f, "...{inner}"),
             Type::Fn {
@@ -2755,7 +2761,7 @@ pub enum Sugar {
     /// B)`; `span` runs from the subject.
     Is { subject: Expr, checks: Vec<Vec<TypeRef>>, binding: Option<Ident>, not: Option<Span>, head: Span, span: Span },
     /// [col-pairs] A `key: value` call argument (`Map("a": 1)`): the 2-tuple
-    /// `(key, value)` filling a `...pairs: (K, V)[]` variadic.
+    /// `(key, value)` filling a `...pairs: Array<(K, V)>` variadic.
     Pair { key: Expr, value: Expr, span: Span },
     /// [actor-use-addr] The handler of `use H(args) with D on POOL` (a `use`
     /// statement, expression or module-level `use`), as written: `H(args)

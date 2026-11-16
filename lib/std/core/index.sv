@@ -76,7 +76,7 @@ export qualifier Idx<C canbe linear>(c: C) for Int {
     // keeps it.
     // @compilerrules [qual-preserve, qual-refn-scope]
     refn add<T>(list: Mut List<T>, elem: T) => list: preserve Idx
-    refn append<T>(list: Mut List<T>, items: T[]) => list: preserve Idx
+    refn append<T>(list: Mut List<T>, items: Array<T>) => list: preserve Idx
     refn swap<T>(list: Mut List<T>, i: Int, j: Int) => list: preserve Idx
     // The total write keeps them too.
     // @compilerrules [col-replace]

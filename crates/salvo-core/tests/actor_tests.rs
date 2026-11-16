@@ -30,7 +30,7 @@ export intrinsic type Eff<E>
 export struct Mailbox { capacity: Int }
 export linear intrinsic type Reply<T>
 export intrinsic fn send<T>(reply: Reply<T>, value: T) [] -> None => !reply, !value
-export intrinsic fn array_of<T>(...elems: T[]) [] -> T[]
+export intrinsic fn array_of<T>(...elems: Array<T>) [] -> Array<T>
 export intrinsic type Pool
 export intrinsic fn pool(size: Int) [spawn] -> Pool => size
 export provenance qualifier Dedicated for Pool

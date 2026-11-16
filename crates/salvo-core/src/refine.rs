@@ -1109,7 +1109,7 @@ fn normalize(ty: &Type, generics: &[&str]) -> String {
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
-        Type::Array { elem, .. } => format!("{}[]", normalize(elem, generics)),
+        Type::Array { elem, .. } => format!("Array<{}>", normalize(elem, generics)),
         Type::Nullable { inner, .. } => format!("{}?", normalize(inner, generics)),
         Type::Spread { inner, .. } => format!("...{}", normalize(inner, generics)),
         Type::Fn {

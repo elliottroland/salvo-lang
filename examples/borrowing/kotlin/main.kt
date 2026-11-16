@@ -303,7 +303,7 @@ fun main() {
             }
         }
     }
-    if (salvo.std.core.ref.NotSame_qualifies_(d, a)) {
+    if (salvo.std.core.ref.Disjoint_qualifies_(d, a, { __a0_, __a1_ -> salvo.std.core.ref.disjoint(__a0_, __a1_) })) {
         a.hp = (a.hp + 1)
         d.hp = (d.hp + 1)
         salvo.main.duel(a, d)

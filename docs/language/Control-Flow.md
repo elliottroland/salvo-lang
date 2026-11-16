@@ -385,7 +385,7 @@ is built by its constructor, `Set(1, 2)` or `Map("a": 1)` (see
   works like the `else` of an `if`: its last expression is the value.
 
 ```salvo
-let numbers: Int[] = get_numbers()
+let numbers: Array<Int> = get_numbers()
 let i = -1
 let last = while ++i < numbers.size() { // ++ and -- work in both fixities
     numbers[i] // the last number evaluated will be the value of the while loop

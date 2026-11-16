@@ -2044,7 +2044,7 @@ Module {
                                 base: TypeRef {
                                     name: Ident {
                                         name: "Int",
-                                        span: 1515..1518,
+                                        span: 1521..1524,
                                     },
                                     args: [],
                                     value_args: [],
@@ -2053,15 +2053,15 @@ Module {
                                     binder: false,
                                     established: false,
                                     alias: None,
-                                    span: 1515..1518,
+                                    span: 1521..1524,
                                 },
                             },
-                            span: 1515..1520,
+                            span: 1515..1525,
                         },
                         variadic: false,
                         implicit: false,
                         default: None,
-                        span: 1511..1520,
+                        span: 1511..1525,
                     },
                 ],
                 implicit_groups: [],
@@ -2072,7 +2072,7 @@ Module {
                             target: Param {
                                 name: Ident {
                                     name: "s",
-                                    span: 1525..1526,
+                                    span: 1530..1531,
                                 },
                                 path: [],
                             },
@@ -2081,7 +2081,7 @@ Module {
                                     TypeRef {
                                         name: Ident {
                                             name: "Mut",
-                                            span: 1528..1531,
+                                            span: 1533..1536,
                                         },
                                         args: [],
                                         value_args: [],
@@ -2090,12 +2090,12 @@ Module {
                                         binder: false,
                                         established: false,
                                         alias: None,
-                                        span: 1528..1531,
+                                        span: 1533..1536,
                                     },
                                 ],
                                 reapplied: [],
                             },
-                            span: 1525..1531,
+                            span: 1530..1536,
                         },
                     ],
                 ),
@@ -2112,32 +2112,32 @@ Module {
                                             base: Ident(
                                                 Ident {
                                                     name: "s",
-                                                    span: 1539..1540,
+                                                    span: 1544..1545,
                                                 },
                                             ),
                                             field: Ident {
                                                 name: "start",
-                                                span: 1541..1546,
+                                                span: 1546..1551,
                                             },
-                                            span: 1539..1546,
+                                            span: 1544..1551,
                                             grouped: false,
                                         },
                                         Field {
                                             base: Ident(
                                                 Ident {
                                                     name: "s",
-                                                    span: 1548..1549,
+                                                    span: 1553..1554,
                                                 },
                                             ),
                                             field: Ident {
                                                 name: "end",
-                                                span: 1550..1553,
+                                                span: 1555..1558,
                                             },
-                                            span: 1548..1553,
+                                            span: 1553..1558,
                                             grouped: false,
                                         },
                                     ],
-                                    span: 1538..1554,
+                                    span: 1543..1559,
                                 },
                                 value: Tuple {
                                     elems: [
@@ -2145,34 +2145,34 @@ Module {
                                             base: Ident(
                                                 Ident {
                                                     name: "s",
-                                                    span: 1558..1559,
+                                                    span: 1563..1564,
                                                 },
                                             ),
                                             field: Ident {
                                                 name: "end",
-                                                span: 1560..1563,
+                                                span: 1565..1568,
                                             },
-                                            span: 1558..1563,
+                                            span: 1563..1568,
                                             grouped: false,
                                         },
                                         Field {
                                             base: Ident(
                                                 Ident {
                                                     name: "s",
-                                                    span: 1565..1566,
+                                                    span: 1570..1571,
                                                 },
                                             ),
                                             field: Ident {
                                                 name: "start",
-                                                span: 1567..1572,
+                                                span: 1572..1577,
                                             },
-                                            span: 1565..1572,
+                                            span: 1570..1577,
                                             grouped: false,
                                         },
                                     ],
-                                    span: 1557..1573,
+                                    span: 1562..1578,
                                 },
-                                span: 1538..1573,
+                                span: 1543..1578,
                             },
                             Assign {
                                 target: Sugar(
@@ -2180,20 +2180,20 @@ Module {
                                         base: Ident(
                                             Ident {
                                                 name: "s",
-                                                span: 1578..1579,
+                                                span: 1583..1584,
                                             },
                                         ),
                                         fields: [
                                             Ident {
                                                 name: "start",
-                                                span: 1581..1586,
+                                                span: 1586..1591,
                                             },
                                             Ident {
                                                 name: "end",
-                                                span: 1588..1591,
+                                                span: 1593..1596,
                                             },
                                         ],
-                                        span: 1578..1592,
+                                        span: 1583..1597,
                                     },
                                 ),
                                 value: Tuple {
@@ -2202,18 +2202,18 @@ Module {
                                             value: 0,
                                             long: false,
                                             spelling: None,
-                                            span: 1596..1597,
+                                            span: 1601..1602,
                                         },
                                         Int {
                                             value: 1,
                                             long: false,
                                             spelling: None,
-                                            span: 1599..1600,
+                                            span: 1604..1605,
                                         },
                                     ],
-                                    span: 1595..1601,
+                                    span: 1600..1606,
                                 },
-                                span: 1578..1601,
+                                span: 1583..1606,
                             },
                             Assign {
                                 target: Tuple {
@@ -2224,39 +2224,39 @@ Module {
                                                     base: Ident(
                                                         Ident {
                                                             name: "s",
-                                                            span: 1608..1609,
+                                                            span: 1613..1614,
                                                         },
                                                     ),
                                                     field: Ident {
                                                         name: "start",
-                                                        span: 1610..1615,
+                                                        span: 1615..1620,
                                                     },
-                                                    span: 1608..1615,
+                                                    span: 1613..1620,
                                                     grouped: false,
                                                 },
                                                 Placeholder {
-                                                    span: 1617..1618,
+                                                    span: 1622..1623,
                                                 },
                                             ],
-                                            span: 1607..1619,
+                                            span: 1612..1624,
                                         },
                                         Index {
                                             base: Ident(
                                                 Ident {
                                                     name: "xs",
-                                                    span: 1621..1623,
+                                                    span: 1626..1628,
                                                 },
                                             ),
                                             index: Int {
                                                 value: 0,
                                                 long: false,
                                                 spelling: None,
-                                                span: 1624..1625,
+                                                span: 1629..1630,
                                             },
-                                            span: 1621..1626,
+                                            span: 1626..1631,
                                         },
                                     ],
-                                    span: 1606..1627,
+                                    span: 1611..1632,
                                 },
                                 value: Tuple {
                                     elems: [
@@ -2266,34 +2266,34 @@ Module {
                                                     value: 2,
                                                     long: false,
                                                     spelling: None,
-                                                    span: 1632..1633,
+                                                    span: 1637..1638,
                                                 },
                                                 Int {
                                                     value: 3,
                                                     long: false,
                                                     spelling: None,
-                                                    span: 1635..1636,
+                                                    span: 1640..1641,
                                                 },
                                             ],
-                                            span: 1631..1637,
+                                            span: 1636..1642,
                                         },
                                         Int {
                                             value: 4,
                                             long: false,
                                             spelling: None,
-                                            span: 1639..1640,
+                                            span: 1644..1645,
                                         },
                                     ],
-                                    span: 1630..1641,
+                                    span: 1635..1646,
                                 },
-                                span: 1606..1641,
+                                span: 1611..1646,
                             },
                         ],
-                        span: 1532..1643,
+                        span: 1537..1648,
                         terminal: false,
                     },
                 ),
-                span: 1490..1643,
+                span: 1490..1648,
             },
         ),
     ],

@@ -67,7 +67,7 @@ handler ListKeeper for Note {
 // Written type positions: an array or a tuple of linear values is linear
 // itself [linear-container], so taking one and dropping it is a leak.
 //~ error[ir-linear-check:leak-at-exit]
-fn take_array(x: Lines[]) -> None => !x {}
+fn take_array(x: Array<Lines>) -> None => !x {}
 
 //~ error[ir-linear-check:leak-at-exit]
 fn take_tuple(x: (Lines, Int)) -> None => !x {}

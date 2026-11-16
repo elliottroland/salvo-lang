@@ -103,7 +103,7 @@ export iterable platform type SortedSet<T>(?cmp: (T, T) -> Int) canbe Mut : Iter
 // let empty: SortedSet<Str> = SortedSet()
 // ```
 // @compilerrules [fn-type-named, col-duplicate-keys]
-export platform fn SortedSet<T>(...elems: T[], ?Ordered<T>) [] -> SortedSet<T>(?cmp) => !elems
+export platform fn SortedSet<T>(...elems: Array<T>, ?Ordered<T>) [] -> SortedSet<T>(?cmp) => !elems
 
 // The constructor **is** the type-named function: `SortedSet(...)` resolves
 // to this declaration (canonical key `SortedSet`; `Mut_SortedSet` for the
@@ -112,7 +112,7 @@ export platform fn SortedSet<T>(...elems: T[], ?Ordered<T>) [] -> SortedSet<T>(?
 
 // [SortedSet], answering a mutable set: `Mut SortedSet()` is an empty set to
 // fill.
-export platform fn Mut SortedSet<T>(...elems: T[], ?Ordered<T>) [] -> Mut SortedSet<T>(?cmp) => !elems
+export platform fn Mut SortedSet<T>(...elems: Array<T>, ?Ordered<T>) [] -> Mut SortedSet<T>(?cmp) => !elems
 
 // Adds an element to the set, answering whether it was new.
 //
@@ -243,7 +243,7 @@ export platform type SortedMap<K, V>(?cmp: (K, K) -> Int) canbe Mut : Iter<
 // let prices = SortedMap("pear": 3, "apple": 2, "pear": 4)   // {apple: 2, pear: 4}
 // ```
 // @compilerrules [fn-type-named]
-export platform fn SortedMap<K, V>(...entries: (K, V)[], ?Ordered<K>) [] -> SortedMap<K, V>(?cmp) => !entries
+export platform fn SortedMap<K, V>(...entries: Array<(K, V)>, ?Ordered<K>) [] -> SortedMap<K, V>(?cmp) => !entries
 
 // The constructor **is** the type-named function: `SortedMap(...)` resolves
 // to this declaration (canonical key `SortedMap`; `Mut_SortedMap` for the
@@ -252,7 +252,7 @@ export platform fn SortedMap<K, V>(...entries: (K, V)[], ?Ordered<K>) [] -> Sort
 
 // [SortedMap], answering a mutable map: `Mut SortedMap()` is an empty map
 // to fill.
-export platform fn Mut SortedMap<K, V>(...entries: (K, V)[], ?Ordered<K>) [] -> Mut SortedMap<K, V>(?cmp) => !entries
+export platform fn Mut SortedMap<K, V>(...entries: Array<(K, V)>, ?Ordered<K>) [] -> Mut SortedMap<K, V>(?cmp) => !entries
 
 // The value stored under a key, borrowed, or `None` when the key is absent.
 //

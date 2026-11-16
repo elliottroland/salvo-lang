@@ -98,7 +98,7 @@ fn main() [use] -> None {
         return
     }
     println(describe(back))
-    let arr: Int[] = array_of(10, 20, 30)
+    let arr: Array<Int> = array_of(10, 20, 30)
     println("${arr[2]} ${salvo_ix(2, 3, "here")}")
     use Counting()
     println("tally ${describe(add(2))}")

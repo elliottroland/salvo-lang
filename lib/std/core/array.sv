@@ -1,9 +1,9 @@
-// Arrays: fixed-size sequences, written `T[]`.
+// Arrays: fixed-size sequences, written `Array<T>`.
 //
 // An array is built once, with [array_of] or [array_by], and never grows or
 // shrinks; its elements are read with `arr[i]` (from `0`) and walked with
 // `for`, both built into the language. Arrays exist mainly for variadic parameters: a
-// function declared `fn sum(...xs: Int[])` receives its arguments as an
+// function declared `fn sum(...xs: Array<Int>)` receives its arguments as an
 // array, and `sum(...arr)` passes one on. For an ordinary sequence, use a
 // `List`, which also has the larger library.
 //
@@ -38,7 +38,7 @@
 // let primes = array_of(2, 3, 5, 7)
 // ```
 // @compilerrules [fn-variadic, col-no-literal]
-export intrinsic fn array_of<T canbe linear>(...elems: T[]) [] -> T[] => !elems
+export intrinsic fn array_of<T canbe linear>(...elems: Array<T>) [] -> Array<T> => !elems
 
 // Builds an array of [size] elements, each made from its index by a
 // function, which is called once per index, in order from `0`.
@@ -50,20 +50,20 @@ export intrinsic fn array_of<T canbe linear>(...elems: T[]) [] -> T[] => !elems
 // @param size  how many elements
 // @param init  makes the element at an index; its effects are the call's
 // @compilerrules [col-by]
-export intrinsic fn array_by<T, [E]>(size: Int, init: (Int) [E] -> T) [E] -> T[] => size, init
+export intrinsic fn array_by<T, [E]>(size: Int, init: (Int) [E] -> T) [E] -> Array<T> => size, init
 
 // The number of elements in an array.
-export intrinsic fn size<T canbe linear>(array: T[]) [] -> Int => array
+export intrinsic fn size<T canbe linear>(array: Array<T>) [] -> Int => array
 
 // The element at [index], or `None` when the index is out of range
 // (negative, or not less than the size).
 //
 // The element is borrowed from the array, not copied.
-export intrinsic fn get<T>(array: T[], index: Int) [] -> (proj(array) T)? => array, index
+export intrinsic fn get<T>(array: Array<T>, index: Int) [] -> (proj(array) T)? => array, index
 
 // The first element of an array, borrowed from it, or `None` when it is
 // empty.
-export intrinsic fn first<T>(array: T[]) [] -> proj(array) T? => array
+export intrinsic fn first<T>(array: Array<T>) [] -> proj(array) T? => array
 
 // A new iterator over an array's elements, front to back. The array is
 // borrowed, not moved, and each element is borrowed from it.
@@ -76,7 +76,7 @@ export intrinsic fn first<T>(array: T[]) [] -> proj(array) T? => array
 // let big = count(filtering(iter(xs), (x) -> x > 2))   // 2
 // ```
 // @compilerrules [iter-mint, proj-field, proj-infer]
-export fn iter<T>(array: T[]) [] -> Mut ArrayIter<T> => array {
+export fn iter<T>(array: Array<T>) [] -> Mut ArrayIter<T> => array {
     return Mut ArrayIter<T> { items: array, at: 0 }
 }
 
@@ -88,7 +88,7 @@ export fn iter<T>(array: T[]) [] -> Mut ArrayIter<T> => array {
 export struct ArrayIter<T> : Next<self, proj T> canbe Mut {
     // The array being walked, borrowed.
     // @compilerrules [proj-field]
-    items: proj (T[])
+    items: proj Array<T>
     // The index of the next element to emit.
     at: Int
 }
@@ -115,7 +115,7 @@ export fn next<T>(p: Mut ArrayIter<T>) [] -> Emitted (proj(p) T) | Finished => p
 // always reaches all of them.
 //
 // ```
-// fn print_all(...xs: Int[]) [Console] -> None => !xs {
+// fn print_all(...xs: Array<Int>) [Console] -> None => !xs {
 //     drain(xs, (x: Int) -> println("${x}"))
 // }
 // ```
@@ -123,7 +123,7 @@ export fn next<T>(p: Mut ArrayIter<T>) [] -> Emitted (proj(p) T) | Finished => p
 // @param items  the array, moved into the call
 // @param each   consumes one element; its effects are the call's
 // @compilerrules [linear-container, fn-effects]
-export fn drain<T canbe linear, [E]>(items: T[], each: (x: T) [E] -> None) -> None
+export fn drain<T canbe linear, [E]>(items: Array<T>, each: (x: T) [E] -> None) -> None
 => !items, each =>[each] !x {
     let list = Mut List<T>()
     list.append(items)

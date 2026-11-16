@@ -4,7 +4,7 @@
 
 //--- mixed_spread
 
-fn join_all(sep: Str, ...parts: Str[]) [Console] -> None => sep, parts {
+fn join_all(sep: Str, ...parts: Array<Str>) [Console] -> None => sep, parts {
     let out = Mut Str(...parts)
     println("${sep} ${out}")
 }
@@ -44,11 +44,11 @@ fn main() [use] {
     println("${join_size(...parts)} ${join_size(...parts)}")
 }
 
-fn all_parts() -> Str[] {
+fn all_parts() -> Array<Str> {
     return array_of("x", "y")
 }
 
-fn join_size(...parts: Str[]) -> Int => parts {
+fn join_size(...parts: Array<Str>) -> Int => parts {
     return size(parts)
 }
 //= stdout

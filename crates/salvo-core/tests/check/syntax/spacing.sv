@@ -447,7 +447,7 @@ comptime fn kinds(p: P) [] -> Int => p {
     return 0
 }
 
-fn whole(a: Int?, p: P?, n: Int, xs: Int[]) -> Int {
+fn whole(a: Int?, p: P?, n: Int, xs: Array<Int>) -> Int {
     let b = a ?: 0
     //~ type[Int]
     type?(b)
@@ -507,8 +507,7 @@ comptime fn kinds(p: P) [] -> Int => p {
     return 0
 }
 
-//~ error[syntax-space:inside-operator]
-fn spaced(a: Int?, p: P?, n: Int, _xs: Int[ ]) -> Int {
+fn spaced(a: Int?, p: P?, n: Int) -> Int {
     //~ error[syntax-space:inside-operator]
     let b = a ? : 0
     //~ type[Int]
@@ -563,11 +562,4 @@ fn spaced(a: Int?, p: P?, n: Int, _xs: Int[ ]) -> Int {
         //~ error[syntax-space:inside-operator]
         ! is InRange(0, 5)
     return b + c + h + (d ?: 0) + (e ?: 0) + (i ?: 0) + (j ?: 0) + k + (l ?: 0) + (m ?: 0)
-}
-
-fn broken(
-    _xs: Int[
-        //~ error[syntax-space:inside-operator]
-        ],
-) -> None {
 }

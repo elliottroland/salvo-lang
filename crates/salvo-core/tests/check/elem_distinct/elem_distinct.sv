@@ -1,6 +1,6 @@
 // [fate-elem-distinct] Distinct awareness for mutable element handles: poison
-// consults a live `NotSame` claim between two bound handles before killing the
-// sibling [ref-notsame], the claim dies when either handle is rebound, and one
+// consults a live `Disjoint` claim between two bound handles before killing the
+// sibling [ref-disjoint], the claim dies when either handle is rebound, and one
 // call may take two handles only when they are proven apart — which
 // statement-scoped mints never are.
 //
@@ -16,14 +16,14 @@ fn attack(a: Mut Entity, d: Mut Entity) [] -> None => a: Mut, d: Mut {
     return None
 }
 
-// [fate-elem-distinct] [ref-notsame] Two bound handles a live `NotSame` claim
+// [fate-elem-distinct] [ref-disjoint] Two bound handles a live `Disjoint` claim
 // proves apart survive each other's mutations: the sibling names disjoint
 // storage, so the poison spares it — and a write *through* a handle leaves the
 // claim standing, so the second round of writes is accepted too.
 fn two_proven_distinct_handles_coexist_across_mutation(es: List<Mut Entity>, i: Int, j: Int) [] -> None {
     let a = at(es, i) ?: unreachable!()
     let d = at(es, j) ?: unreachable!()
-    if d is NotSame(a) {
+    if d is Disjoint(a) {
         a.hp = a.hp + 1
         d.hp = d.hp + 1
         a.hp = a.hp + 1
@@ -46,13 +46,13 @@ fn without_a_claim_the_sibling_handle_poisons(es: List<Mut Entity>, i: Int, j: I
     return None
 }
 
-// [fate-elem-distinct] [ref-notsame] [qual-depend] The claim is about the
+// [fate-elem-distinct] [ref-disjoint] [qual-depend] The claim is about the
 // handle a name holds *now*: rebinding `d` to another mint strips it, and the
 // conservative poison returns — even though both names still exist.
 fn rebinding_a_handle_strips_the_claim(es: List<Mut Entity>, i: Int, j: Int) [] -> None => es, i, j {
     let a = at(es, i) ?: unreachable!()
     let d = at(es, j) ?: unreachable!()
-    if d is NotSame(a) {
+    if d is Disjoint(a) {
         d = at(es, i) ?: unreachable!()
         a.hp = a.hp + 1
         //~ error[fate-poison:shared-root]
@@ -76,14 +76,14 @@ fn the_same_index_without_a_proof_still_poisons(es: List<Mut Entity>, i: Int) []
     return None
 }
 
-// [fate-elem-distinct] [ref-notsame] Statement-scoped mints cannot carry the
+// [fate-elem-distinct] [ref-disjoint] Statement-scoped mints cannot carry the
 // proof — a claim is about two *bound* handles — so two of them in one call
-// are refused even inside a `NotSame` block over other handles of the same
-// elements, naming the remedy (`b is NotSame(a)`).
+// are refused even inside a `Disjoint` block over other handles of the same
+// elements, naming the remedy (`b is Disjoint(a)`).
 fn statement_scoped_mints_cannot_carry_the_proof(es: List<Mut Entity>, i: Int, j: Int) [] -> None => es, i, j {
     let a = at(es, i) ?: unreachable!()
     let d = at(es, j) ?: unreachable!()
-    if d is NotSame(a) {
+    if d is Disjoint(a) {
         //~ error[fate-elem-distinct:two-handles]
         attack(at(es, i) ?: unreachable!(), at(es, j) ?: unreachable!())
     }
@@ -99,13 +99,13 @@ fn an_unproven_pair_in_one_call_is_refused(es: List<Mut Entity>, i: Int, j: Int)
     return None
 }
 
-// [fate-elem-distinct] [ref-notsame] Two *bound* handles proven apart land in
+// [fate-elem-distinct] [ref-disjoint] Two *bound* handles proven apart land in
 // one call — the shape the Rust backend renders through `salvo_pair_mut` — and
 // both survive it: writes through either afterwards are accepted.
 fn a_proven_bound_pair_may_land_in_one_call(es: List<Mut Entity>, i: Int, j: Int) [] -> None {
     let a = at(es, i) ?: unreachable!()
     let d = at(es, j) ?: unreachable!()
-    if d is NotSame(a) {
+    if d is Disjoint(a) {
         attack(a, d)
         a.hp = a.hp + 1
         d.hp = d.hp + 1
@@ -142,13 +142,13 @@ fn touch2_unproven(es: List<Mut Entity>, i: Idx(es) Int, j: Idx(es) Int,
     return None
 }
 
-// [fate-elem-distinct] [ref-notsame] …and a `NotSame` proof over two bound
+// [fate-elem-distinct] [ref-disjoint] …and a `Disjoint` proof over two bound
 // handles legalizes it, ordinary Salvo end to end.
 fn touch2_proven(es: List<Mut Entity>, i: Idx(es) Int, j: Idx(es) Int,
                  f: (a: Mut Entity, b: Mut Entity) -> None) [] -> None {
     let a = at(es, i)
     let d = at(es, j)
-    if d is NotSame(a) {
+    if d is Disjoint(a) {
         f(a, d)
     }
     return None

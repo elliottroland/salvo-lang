@@ -69,7 +69,7 @@ export iterable platform type Bytes canbe Mut : Iter<self, BytesIter, Byte>
 // println(to_hex(magic))                       // 7f454c46
 // ```
 // @compilerrules [col-no-literal]
-export fn bytes_of(...elems: Byte[]) [] -> Bytes => elems {
+export fn bytes_of(...elems: Array<Byte>) [] -> Bytes => elems {
     let out = empty_bytes()
     for b in elems {
         add(out, b)
@@ -86,7 +86,7 @@ export fn bytes_of(...elems: Byte[]) [] -> Bytes => elems {
 // append(buf, to_bytes("ok"))
 // println("${buf}")                                      // [10, 111, 107]
 // ```
-export fn mut_bytes(...parts: Bytes[]) [] -> Mut Bytes => parts {
+export fn mut_bytes(...parts: Array<Bytes>) [] -> Mut Bytes => parts {
     let out = empty_bytes()
     for part in parts {
         append(out, part)

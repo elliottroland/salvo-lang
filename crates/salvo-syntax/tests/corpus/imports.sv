@@ -8,7 +8,7 @@ import std.core.Str
 // name.
 intrinsic fn copy<T>(value: T) [] -> T => value
 
-fn chars(str: Str) [] -> Char[] => str {
+fn chars(str: Str) [] -> Array<Char> => str {
     return array_of<Char>()
 }
 

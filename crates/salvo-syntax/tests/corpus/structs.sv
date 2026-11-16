@@ -64,7 +64,7 @@ struct Span canbe Mut {
     end: Int
 }
 
-fn flip(s: Mut Span, xs: Int[]) => s: Mut {
+fn flip(s: Mut Span, xs: Array<Int>) => s: Mut {
     (s.start, s.end) = (s.end, s.start)
     s.(start, end) = (0, 1)
     ((s.start, _), xs[0]) = ((2, 3), 4)

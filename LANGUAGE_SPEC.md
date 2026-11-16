@@ -946,11 +946,34 @@ Conventions:
     shape is a `?.` call answering `None` (`m?.shout()`), whose absent arm
     reads the base narrowed to `None`; Rust was handed `if … { shout() }
     else { None }` and refused it (E0282).
-* [type-array] `T[]` is an array; `arr[i]` is 0-indexed; size via
+* [type-array] `Array<T>` is an array; `arr[i]` is 0-indexed; size via
   `size()`. It has **no literal syntax and no generator syntax** since
   2026-09-13 — a list is `List(...)` [col-no-literal] — so `array_of(...)`
   and `array_by(n, init)` [col-by] are how one is built, and an array's
-  remaining reason to exist is the variadic boundary (`...elems: T[]`).
+  remaining reason to exist is the variadic boundary (`...elems: Array<T>`).
+  * **Spelled `Array<T>`, like every other container** (user decision
+    2026-11-15, retiring the postfix `T[]`, which is now a plain parse
+    error): the qualifiers written before `Array` are the array's
+    (`Mut Array<T>`, a `QualifiedGroup` over the `Type::Array` node), and
+    the element's are inside the brackets (`Array<Mut Player>`), so neither
+    needs parentheses. The postfix form made `Mut Player[]` read
+    `(Mut Player)[]` and needed `Mut (Player[])` for the array's own; `?`
+    keeps its precedence (`Array<T>?` is an optional array).
+  * **`Array` is compiler-known, not a std declaration**
+    (`salvo_syntax::known::ARRAY_TYPE`): the parser reads the name as the
+    array type wherever a type is written, with exactly one type argument
+    (`type-array:arity` otherwise), and a declaration may not take the name
+    (`type-array:reserved-name`, struct, type, qualifier, effect, handler or
+    generic parameter alike) — except a namespace's member, which is always
+    named through its namespace (`Json.Array`, `.Array`) and so never meets
+    the array type. An agent's call, to confirm (ROADMAP §0by):
+    `List` is a std declaration a user type shadows, but a user `Array`
+    shadowing the primitive already broke Kotlin (it shadows `kotlin.Array`,
+    which the variadics emit).
+  * `Mut` on the array itself is refused today as on any type without
+    `canbe Mut` (`struct-mut:not-canbe-mut`): an array's elements are
+    replaced without it. What an array-level `Mut` grants is P2b's (the
+    slices of SCOPES_AND_REFS.md).
   * The `Int[5] { i: Int -> 0 }` generator *form* was deleted with its
     `ArrayInit` node (user decision 2026-09-13): it had been silently
     broken on the Rust backend since before the collections work — the
@@ -1058,7 +1081,7 @@ Conventions:
   ```
   export intrinsic fn Mut List<T canbe linear>() [] -> Mut List<T>
 
-  export fn Mut List<T canbe linear>(first: T, ...rest: T[]) [] -> NonEmpty Mut List<T> => !first, !rest {
+  export fn Mut List<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty Mut List<T> => !first, !rest {
       let list = Mut List<T>()
       list.add(first)
       list.append(rest)
@@ -1275,16 +1298,32 @@ Conventions:
   (Kotlin `copyOf`); `noremote` like every platform type; no `==`. The
   operations are Salvo over private `int_*`/`long_*` platform fns, since two
   platform fns of one module may not overload.
-* [ref-notsame] `std.core.ref` declares `qualifier NotSame<T>(a: T) for T`
-  [qual-depend] — `b` is a different element from `a` — the proof that two
-  bound mutable handles cannot alias [fate-elem-distinct] (user decision
-  2026-10-10, retiring `std.core.index`'s `NotEq` on indices: a proof about the
-  *handles* holds whatever their container's `at` does, where `i != j` only
-  meant distinct elements for list indexing). Its predicate is the private
-  intrinsic `same(a, b)` — reference identity, `===` on Kotlin,
-  `std::ptr::eq` on the materialized references on Rust — exact for a
-  handle, whose element is never a scalar. Established by the filled test
-  (`b is NotSame(a)`), bound to `a`'s **own identity** (not the container's
+* [ref-disjoint] `std.core.ref` declares `qualifier Disjoint<T>(a: T) for T`
+  [qual-depend] — `b` does not overlap `a`; for handles to elements, `b` is
+  a different element — the proof that two bound mutable handles cannot
+  alias [fate-elem-distinct] (user decision 2026-10-10, retiring
+  `std.core.index`'s `NotEq` on indices: a proof about the *handles* holds
+  whatever their container's `at` does, where `i != j` only meant distinct
+  elements for list indexing; renamed from `NotSame` 2026-11-15, user
+  decision, since the claim means non-overlap for ranges too).
+  * **The test is a qualifier implicit**, `?disjoint: (T, T) -> Bool` on
+    `qualifies` (mechanism: user decision Q3, 2026-11-15; its placement on
+    `qualifies`: an agent's call, ROADMAP §0by), resolved where the claim is
+    tested at the subject's type, as `Idx`'s `?size` is [col-idx], so it is
+    never written in a type: `Disjoint(a) T` is the whole claim. (The user's
+    sketch put it in the header, `Disjoint<T>(a: T, ?disjoint: …)`; a
+    header holds one kind of slot [qual-depend], and the `qualifies`
+    implicit is that header form's standard spelling.)
+  * std's overload for elements is `disjoint<T>(a: T, b: T) -> Bool`,
+    `!same(a, b)` over the private intrinsic `same` — reference identity,
+    `===` on Kotlin, `std::ptr::eq` on the materialized references on Rust
+    — exact for a handle, whose element is never a scalar. Array ranges
+    (P2b) and a view type's own `disjoint` (P5) are further overloads; a
+    more specific user overload wins [fn-overload-rank].
+  * The flow pass recognises the claim by its compiler-known name
+    (`salvo_syntax::known::DISJOINT_QUALIFIER`), whatever the test.
+  * Established by the filled test
+  (`b is Disjoint(a)`), bound to `a`'s **own identity** (not the container's
   roots); a write *through* either handle leaves it standing (identity, not
   contents: it survives calls like provenance does), rebinding either
   strips it.
@@ -1296,7 +1335,7 @@ Conventions:
   [qual-preserve]: an in-place write moves no boundary, so sequential
   updates stay total. **Ordinary Salvo, not an intrinsic.** (Its two-element
   sibling `update2` was retired with `NotEq`, 2026-10-10: the caller writes
-  `if b is NotSame(a) { f(a, b) }` [ref-notsame].) Note the parameters carry no container `Mut`: element
+  `if b is Disjoint(a) { f(a, b) }` [ref-disjoint].) Note the parameters carry no container `Mut`: element
   mutability is the element type's [ref-handle].
 * [col-locate] `std.core.list` declares `fns Ref<C, L, T> { fn at(c: C,
   l: L) -> ref(c) Mut T? }` (user decision 2026-09-24, ④a slice 3′; renamed
@@ -1515,7 +1554,7 @@ Conventions:
   `Set<T>(?hash: (T) -> Long, ?eq: (T, T) -> Bool)`,
   `Map<K, V>(?hash: (K) -> Long, ?eq: (K, K) -> Bool)`.
   * **The constructors ask for the identity as a capability** (user decision
-    2026-09-26): `Set<T>(...elems: T[], ?Hashed<T>) -> Set<T>(?hash, ?eq)`,
+    2026-09-26): `Set<T>(...elems: Array<T>, ?Hashed<T>) -> Set<T>(?hash, ?eq)`,
     and the same for the other four families' constructors — so what a container
     is keyed by is decided where it is *built*, and a hand-written `hash`/`eq`
     is honoured instead of ignored. Before this nothing filled the slots, and
@@ -1745,7 +1784,7 @@ Conventions:
   (user decision 2026-10-12, removing the earlier resolution-time alias):
   * `List(1, 2, 3)` / `Mut List(1, 2, 3)` for a list, `Set("a", "b")` /
     `Mut Set(…)` for a set, `Map("a": 1, "b": 2)` / `Mut Map(…)` for a map
-    (the `k: v` pair-argument sugar [col-pairs] fills the `(K, V)[]`
+    (the `k: v` pair-argument sugar [col-pairs] fills the `Array<(K, V)>`
     variadic), and the `SortedSet` / `SortedMap` pair for the ordered
     containers. Each names a `std` declaration whose canonical key is the
     type-fn key (`Mut_Map`, `SortedSet`, …), carried verbatim to the
@@ -1778,7 +1817,7 @@ Conventions:
     `qual-retype:missing-qualifiers`. One error per slip: the parser
     recovers and parses the statements after it, and, as after any parse
     error, the file is not type-checked.
-  * An **array** (`T[]`, the variadic boundary) is still built with
+  * An **array** (`Array<T>`, the variadic boundary) is still built with
     `array_of(…)`; only the collection *literals* are gone.
 * [type-any-never] `Any` is the top type; `Never` is the bottom type
   (the type of `return`/`break`/`continue`), subtype of everything.
@@ -4618,7 +4657,7 @@ Conventions:
 ## Functions
 
 * [fn-type-named] **A function may be named after a type** (user decision
-  2026-10-12): `fn Mut List<T>(first: T, ...elems: T[]) -> Mut List<T>`,
+  2026-10-12): `fn Mut List<T>(first: T, ...elems: Array<T>) -> Mut List<T>`,
   `fn List<T>(...)`, `fn Heap List<T>(...)`, `fn Ok<T>(t: T) -> +Ok T`. The
   name is a type — qualifiers, a base, generics, whitespace — and it names
   the function that *constructs* that type, so a caller need not know a
@@ -4649,7 +4688,7 @@ Conventions:
   * **No dot-notation**: a type-fn is never called `x.Mut List(…)`.
 * [col-pairs] **Key-value pair arguments** (user decision 2026-10-12): a
   `k: v` argument at a call site is sugar for the 2-tuple `(k, v)`, so
-  `Map("a": 1, "b": 2)` fills a `...pairs: (K, V)[]` variadic as
+  `Map("a": 1, "b": 2)` fills a `...pairs: Array<(K, V)>` variadic as
   `(("a", 1), ("b", 2))`. The sugar is general to any function with such a
   variadic, not special to `Map`. Pairs are **all-or-nothing** in one call:
   a `k: v` argument may not be mixed with a positional or `=`-named argument
@@ -5067,7 +5106,7 @@ Conventions:
 * [call-type-args] A generic call's type arguments must be **determined**.
   In order: an explicit list (`Mut List<Int>()`) pins them; otherwise
   the arguments bind them by unification (a variadic tail's included: an
-  effect member's own `T` in `...xs: T[]` is bound by its tail and recorded
+  effect member's own `T` in `...xs: Array<T>` is bound by its tail and recorded
   as the call's, `Callee::Member::type_args`, since 2026-10-30, ROADMAP
   0at); otherwise the **expected type**
   at the call does — a `let` annotation, the enclosing fn's return type, or
@@ -5565,7 +5604,7 @@ Conventions:
   * Each also has an `intrinsic` **`List` fast path**, which
     [fn-overload-rank] selects when the subject really is a list; the
     generic Salvo body is what every other subject reaches.
-* [fn-variadic] `...xs: T[]` collects remaining arguments as an array;
+* [fn-variadic] `...xs: Array<T>` collects remaining arguments as an array;
   a spread argument `...xs` forwards an array whole; variadics bind after
   fixed params.
   * A spread may only supply the **variadic tail** (2026-09-23): a call whose
@@ -5574,7 +5613,7 @@ Conventions:
     cannot stand in for a parameter that must be there. Before the rule, such a
     call unified the *array* with the parameter's type, which silently bound a
     type parameter to it: `List(...xs)` against
-    `List(first: T, ...rest: T[])` built a `List<Int[]>` and claimed
+    `List(first: T, ...rest: Array<T>)` built a `List<Array<Int>>` and claimed
     `NonEmpty` for a possibly empty spread [backend-never-wrong]
     [col-of-nonempty].
   * A spread into a **variadic intrinsic** is passed on as the collection,
@@ -7308,7 +7347,7 @@ Conventions:
     checked). The last exemption and the qualifier fns' coverage are readings
     to confirm (P10, ROADMAP 0ah).
   * **Structural types have a std home (D-5)**: tuples, fn types and
-    anonymous unions (`T?` included) `std.core.basic`; arrays `T[]`
+    anonymous unions (`T?` included) `std.core.basic`; arrays `Array<T>`
     `std.core.array`; an `eff[E]` handle is the type `Eff`, whose home is
     `std.core.actor`, where it is declared. These were the doc's obvious
     candidates; the anonymous unions' home was not named and is
@@ -11916,7 +11955,7 @@ between endpoints and delivers what arrives into the scheduler.
     move** of the field (the consuming projection read's rendering), and
     a revival emits as rustc's reinitialization of a moved field; both are
     accepted by borrowck [rs-borrows]. Not through an index: `eatl(xs[0].tags)`
-    of an owned `xs: Rec[]` emits a move out of an index, E0507 (an open
+    of an owned `xs: Array<Rec>` emits a move out of an index, E0507 (an open
     defect, ROADMAP 0q).
 * [fate-lambda] Lambdas are ordinary values under shared fate (decision
   L4a, 2026-09-02): a lambda's relationship to the variables it
@@ -12426,7 +12465,7 @@ between endpoints and delivers what arrives into the scheduler.
     `++`, a `Mut` argument position — and is a mutation event on the
     handle's *roots* at the linked paths [fate-poison]: sibling derivations
     of the container fall (a computed index may-aliases every element
-    [fate-field-disjoint] — unless a live `NotSame` claim proves the two
+    [fate-field-disjoint] — unless a live `Disjoint` claim proves the two
     apart [fate-elem-distinct]), the acting handle itself survives (its storage
     did not move), and a parameter root is recorded as mutated so its
     inferred contract takes the exhaustive form [deduce-syntax].
@@ -12612,7 +12651,7 @@ between endpoints and delivers what arrives into the scheduler.
 * [fate-elem-distinct] **Distinct awareness** (user decisions 2026-09-24 —
   step ② of COMPLETED.md's log, the group-borrowing ladder — re-based on
   handle identity 2026-10-10): two bound mutable handles of one container
-  a live `NotSame` claim proves apart [ref-notsame] name **disjoint
+  a live `Disjoint` claim proves apart [ref-disjoint] name **disjoint
   storage**, and the analysis knows it — the refinement of
   [fate-field-disjoint]'s may-alias-all rule for computed positions. The
   rules:
@@ -12624,10 +12663,10 @@ between endpoints and delivers what arrives into the scheduler.
     from every link, eagerly at the event.
   * **Poison consults the claim**: mutation through a handle spares a
     sibling link iff both identities are present, different, the link
-    paths are equal, and a live `NotSame` claim relates the two handles
+    paths are equal, and a live `Disjoint` claim relates the two handles
     (either orientation). Anything short of the full proof poisons as
     before [fate-poison].
-  * **One call may take two proven handles** — `if d is NotSame(a) {
+  * **One call may take two proven handles** — `if d is Disjoint(a) {
     attack(a, d) }`, one proven pair per call. An **unproven** pair is
     refused at the second argument, naming the remedy.
   * **A write through a handle keeps its container's claims**: an `Idx(xs)`
@@ -13040,7 +13079,7 @@ between endpoints and delivers what arrives into the scheduler.
     `List<Mut List<Token>>` owe while `List<Int>` is an ordinary list.
     Depth-guarded, and mutually recursive containers terminate
     conservatively.
-  * **Arrays** too (user decision 2026-10-30): `T[]` is linear when `T` is,
+  * **Arrays** too (user decision 2026-10-30): `Array<T>` is linear when `T` is,
     with no opt-in to write, since an array is built only by `array_of` and a
     variadic call. It is ended whole — `drain(items, each)` hands every
     element to a consuming callback, `append(list, items)` moves them onto a
@@ -15066,7 +15105,7 @@ replaced the working document TESTING.md).
     self-enforcing.
   * Dispatch is on the **checker-resolved declaration** — the declaration
     name plus the base type name of its first parameter — which is what
-    separates std's overloads (`size(Str)`, `size(List<T>)`, `size(T[])`)
+    separates std's overloads (`size(Str)`, `size(List<T>)`, `size(Array<T>)`)
     without the arity guessing the older per-backend template scheme
     needed.
 * [platform-intrinsic-std-only] `intrinsic` is the compiler's own modifier, so only
@@ -15235,7 +15274,7 @@ replaced the working document TESTING.md).
     `platform fn add<T>(set: Mut Set<T>(?hash, ?eq), elem: T)` — and the
     wrapper hands them to the host as trailing fn parameters, lent for the
     call [platform-fn-value]; a constructor takes them as implicits
-    (`Set<T>(...elems: T[], ?Hashed<T>)`). The value stores no fn, so the
+    (`Set<T>(...elems: Array<T>, ?Hashed<T>)`). The value stores no fn, so the
     host keeps one representation for every identity: std's `Set`/`Map` are
     an insertion-ordered slab (entries, tombstones, the digest each was filed
     under, a bucket index), the sorted pair a sorted list searched by

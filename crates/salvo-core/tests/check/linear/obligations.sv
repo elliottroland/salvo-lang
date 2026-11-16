@@ -234,7 +234,7 @@ fn bad_clause<T canbe Mut>(value: T) -> T
 
 // [linear-generics] A variadic tail the callee consumes takes linear values;
 // one it keeps refuses them, since the array would be handed back owing.
-fn kept_tail(...hs: FileHandle[]) -> Int => hs {
+fn kept_tail(...hs: Array<FileHandle>) -> Int => hs {
     return size(hs)
 }
 

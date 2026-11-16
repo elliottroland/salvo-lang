@@ -22,7 +22,7 @@
 /// first parameter ([`crate::emit::type_base_name`] conventions, so an
 /// array is `[]`) — together they identify the declaration the checker
 /// resolved, which is what distinguishes std's overloads: `size(Str)`,
-/// `size(List<T>)` and `size(T[])` are three different lowerings.
+/// `size(List<T>)` and `size(Array<T>)` are three different lowerings.
 ///
 /// `None` means this backend has no lowering, which the caller reports.
 /// `copy` is absent deliberately: it dispatches on the
@@ -42,7 +42,7 @@ pub fn fn_call(
         // agrees with Rust's `as` case by case: float→int truncates toward
         // zero and saturates (NaN → 0), Long→Int keeps the low 32 bits,
         // Double→Float rounds.
-        // [ref-notsame] Same storage: the same object.
+        // [ref-disjoint] Same storage: the same object.
         ("same", _) => format!("({} === {})", a(0), a(1)),
         ("to_int", Some("Long" | "Double" | "Float")) => format!("({}).toInt()", a(0)),
         ("to_long", Some("Int" | "Double" | "Float")) => format!("({}).toLong()", a(0)),
@@ -239,7 +239,7 @@ pub fn fn_call(
         ("array_of", Some("[]")) => {
             format!("arrayOf<{}>({})", elem(), args.join(", "))
         }
-        // `T[]` maps to `Array<T>`, which is *not* `Iterable`, hence the
+        // `Array<T>` maps to Kotlin's `Array<T>`, which is *not* `Iterable`, hence the
         // `asIterable()` the list case does not need [type-array].
         ("get", Some("[]")) => format!("{}.getOrNull({})", a(0), a(1)),
         ("first", Some("[]")) => format!("{}.firstOrNull()", a(0)),

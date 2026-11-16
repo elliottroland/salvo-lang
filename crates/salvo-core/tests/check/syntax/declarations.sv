@@ -45,7 +45,7 @@ iterable platform fn f() [] -> Int
 // [platform-fn] [decl-body] A bodiless top-level fn is a `platform fn`:
 // without the modifier the missing body is an error naming it.
 //~ error[platform-fn:missing-body]
-fn chars(s: Str) [] -> Char[] => s
+fn chars(s: Str) [] -> Array<Char> => s
 
 //--- a_platform_fn_has_no_body
 // [platform-fn] [decl-body] With the modifier, a body is an error (user
@@ -79,7 +79,7 @@ type List<T> canbe Mut
 // leading identifier is not a valid item.
 //~ error[syntax-expected:item]
 //~ error[platform-fn:missing-body]
-external fn chars(str: Str) [] -> Char[] => str
+external fn chars(str: Str) [] -> Array<Char> => str
 
 //--- external_type
 //~ error[syntax-expected:item]
@@ -97,7 +97,7 @@ external handler StdConsole for Console
 // `define` is gone too: the same identifier-at-item-position parse error.
 //~ error[syntax-expected:item]
 //~ error[fn-must-return:missing-return]
-define fn List<T>(...elems: T[]) -> List<T> {
+define fn List<T>(...elems: Array<T>) -> List<T> {
 }
 
 //--- define_type

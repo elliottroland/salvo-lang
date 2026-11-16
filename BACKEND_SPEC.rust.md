@@ -359,7 +359,7 @@ Conventions:
   `.is_none()`, `x ?: unreachable!()`→ the test-and-unwrap block [rs-assert-trap]. Optionals
   are *physical* in Rust, so the checker's `WrapOption` coercion emits
   `Some(code)` [type-nullable] (Kotlin ignores the same coercion).
-* [type-array] `T[]` maps to `Vec<T>`; `array_of` emits `vec![...]` and
+* [type-array] `Array<T>` maps to `Vec<T>`; `array_of` emits `vec![...]` and
   `array_by(n, f)` an iterator-map-collect over a block binding the pack, the
   size and the callback
   (`{ let __e_ = &(()); let __n_ = 3i32; let mut __f_ = |__e0_: &(), mut k: i32| -> i32 { … }; (0..(__n_)).map(|__i_| __f_(__e_, __i_)).collect::<Vec<_>>() }`,
@@ -897,11 +897,11 @@ the blanket rule:
     other way. The total locator answers `usize` directly
     (`let __h11__: usize = crate::std_core_list::at(&squad, i);`).
   * A kept parameter whose **elements** carry `Mut` (`List<Mut T>`,
-    `Mut T[]`) renders `&mut Vec<T>`: the container lends mutable handles, so
+    `Array<Mut T>`) renders `&mut Vec<T>`: the container lends mutable handles, so
     the write must reach the caller's storage through it even though no
     structural mutation is permitted.
   * A **proven-distinct pair in one call** ([fate-elem-distinct], two bound
-    handles under a `NotSame` claim [ref-notsame]) splits where the two
+    handles under a `Disjoint` claim [ref-disjoint]) splits where the two
     paths diverge [rs-path] and the call takes the two `&mut` halves: one
     `crate::seq::salvo_pair_mut` (a `split_at_mut`, [rs-runtime-source]) at a
     list position, `Map::pair_mut` at a map slot, plain disjoint `&mut`s at
@@ -909,8 +909,9 @@ the blanket rule:
     `{ let (__pm9__, __pm10__) = if __h5__ != __h6__ { let (__u7__, __w8__) = crate::seq::salvo_pair_mut(&mut squad[..], __h5__, __h6__).expect("salvo: value is absent"); (&mut (*__u7__), &mut (*__w8__)) } else { panic!("salvo: two handles to one element") }; crate::duel(__pm9__, __pm10__) };`.
     The form is a block expression, so it stands in a value position as
     well as a statement.
-  * `NotSame`'s predicate `same(a, b)` is `std::ptr::eq` on the two
-    materialized references.
+  * `Disjoint`'s test for an element, std's `disjoint(a, b)`, is `!same(a,
+    b)`, and `same` is `std::ptr::eq` on the two materialized references
+    (passed through `disjoint`'s `&T` parameters unchanged).
   * Kotlin needs none of this — objects alias natively, so the handle is the
     element reference.
 * [rs-cmp-deref] **A borrowed Copy scalar is copied out where an operator
@@ -1849,7 +1850,7 @@ effects" keeps the history).
 * [platform-intrinsic-fn] Every std lowering lives in this crate's `intrinsics.rs`
   (`fn_call`), keyed by the checker-resolved declaration (name + first
   parameter's base type name, so `size(Str)` / `size(List<T>)` /
-  `size(T[])` are distinct entries). It is the one place the emitter reads
+  `size(Array<T>)` are distinct entries). It is the one place the emitter reads
   the AST [rs-ir]. `copy` [rs-copy] is the exception: it dispatches on the
   argument's type, so the emitter lowers it itself. An intrinsic with no entry is a codegen error naming it.
   Most of std's surface is not intrinsic at all but **platform fns**,

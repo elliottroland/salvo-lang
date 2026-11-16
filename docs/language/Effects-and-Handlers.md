@@ -16,7 +16,7 @@ effect Random<T> {
 }
 
 // A handler which returns successive values in an array, and loops back when done.
-handler CyclicRandom<T>(values: T[]) for Random<T> {
+handler CyclicRandom<T>(values: Array<T>) for Random<T> {
     state {
         i = 0
     }

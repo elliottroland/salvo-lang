@@ -1161,7 +1161,7 @@ fn a_plain_handler_is_not_a_platform_handler() {
 /// 2026-10-01, ABI D1): checker data, `salvo-core/tests/check/syntax/`.
 #[test]
 fn platform_fn_parses_with_the_flag() {
-    let (module, diagnostics) = salvo_syntax::parse_module("export platform fn chars(s: Str) [] -> Char[] => s\n");
+    let (module, diagnostics) = salvo_syntax::parse_module("export platform fn chars(s: Str) [] -> Array<Char> => s\n");
     assert!(!diagnostics.iter().any(|d| d.is_error()), "{diagnostics:?}");
     let salvo_syntax::ast::Item::Fn(f) = &module.items[0] else { panic!("expected a fn") };
     assert!(f.platform && f.exported && f.body.is_none(), "{f:?}");
@@ -1250,7 +1250,7 @@ fn a_named_argument_parses() {
 }
 
 /// [col-pairs] `k: v` arguments at a call site each become a 2-tuple `(k,
-/// v)`, filling a `...pairs: (K, V)[]` variadic — the sugar behind `Map("a":
+/// v)`, filling a `...pairs: Array<(K, V)>` variadic — the sugar behind `Map("a":
 /// 1)`. Kept as written by the parser [syntax-lowered].
 #[test]
 fn key_value_pair_arguments_parse_as_tuples() {
@@ -3455,8 +3455,8 @@ fn a_qualifier_may_stand_before_a_literal_type() {
 
 /// [comptime-inline] [comptime-fields] A binder's type spliced into a type
 /// position is bracketed, `[field.type]` (the CLI design record §13 (B), user decision
-/// 2026-10-20): in a `let`, a call's and a type's arguments, under `?` and
-/// `[]`, after a qualifier, and as a struct literal's head. Each is the ref
+/// 2026-10-20): in a `let`, a call's and a type's arguments, as an array's
+/// element, after a qualifier, and as a struct literal's head. Each is the ref
 /// named `field.type` the expansion substitutes, its span covering the
 /// brackets.
 #[test]
@@ -3467,7 +3467,7 @@ fn a_binder_type_is_spliced_in_brackets() {
                   let a: [field.type] = v.[field]\n        \
                   let b = take<[field.type]>(a)\n        \
                   let c: List<[field.type]?> = List()\n        \
-                  let d: Mut [field.type][] = make()\n        \
+                  let d: Array<Mut [field.type]> = make()\n        \
                   let e = [field.type] { x: 1 }\n    \
                   }\n    \
                   return 0\n}\n";

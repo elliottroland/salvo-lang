@@ -57,7 +57,7 @@ fn describe(value: Str | Int) [Console] -> None {
     }
 }
 
-fn last_number(numbers: Int[]) -> Int {
+fn last_number(numbers: Array<Int>) -> Int {
     let i = 0
     let last = while i++ < numbers.size() {
         numbers[i]

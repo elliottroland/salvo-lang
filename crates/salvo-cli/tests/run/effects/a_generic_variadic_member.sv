@@ -1,6 +1,6 @@
 // [call-type-args] [fn-variadic] [effect-member-generics] A member's own type
 // parameter bound by a variadic tail is known at the call: `count(1, 2, 3)`
-// is `count<Int>`, and its tail an `Int[]` (ROADMAP 0at: the tail lowered at
+// is `count<Int>`, and its tail an `Array<Int>` (ROADMAP 0at: the tail lowered at
 // the bare `T`, which kotlinc refused).
 //
 // Compile-and-run data ([test-run-data]).
@@ -10,11 +10,11 @@
 // (The Rust backend refuses a member with generics of its own: it cannot
 // dispatch one dynamically yet.)
 effect Bag {
-    fn count<T>(...xs: T[]) -> Int => xs
+    fn count<T>(...xs: Array<T>) -> Int => xs
 }
 
 handler Counting() for Bag {
-    fn count<T>(...xs: T[]) -> Int => xs {
+    fn count<T>(...xs: Array<T>) -> Int => xs {
         return size(xs)
     }
 }

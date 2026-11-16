@@ -1,12 +1,16 @@
-// A prefix qualifier binds tighter than `?`, `[]` and `|`, so none of these
-// needs parentheses: `(NonEmpty List<Int>)?`, `(Mut Str)?`, `(Q T)[]`,
-// `(Mut Str) | Int`, `(proj(xs) T)?`.
-platform fn qualified(a: NonEmpty List<Int>?, b: Mut Str?, c: Q T[], d: Mut Str | Int) -> proj(xs) T? => xs
+// A prefix qualifier binds tighter than `?` and `|`, so none of these needs
+// parentheses: `(NonEmpty List<Int>)?`, `(Mut Str)?`, `(Mut Str) | Int`,
+// `(proj(xs) T)?`; an array's element is bracketed, `Array<Q T>`.
+platform fn qualified(a: NonEmpty List<Int>?, b: Mut Str?, c: Array<Q T>, d: Mut Str | Int) -> proj(xs) T? => xs
 
-platform fn nested(a: Mut NonEmpty List<T>?, b: ref(c) Mut T?, c: Heap<T>(?cmp) Mut List<T>[], d: T?[]) -> None
+platform fn nested(a: Mut NonEmpty List<T>?, b: ref(c) Mut T?, c: Array<Heap<T>(?cmp) Mut List<T>>, d: Array<T?>) -> None
 
 // Written parentheses are kept: here they change the reading.
-platform fn grouped(a: NonEmpty (List<Int>?), b: (T[])?, c: (Mut Str)?) -> (proj(xs) T)?
+platform fn grouped(a: NonEmpty (List<Int>?), b: (Mut Str)?) -> (proj(xs) T)?
+
+// The array's own qualifiers stand before `Array`, a `?` after it is the
+// whole qualified array's, and a written pair keeps the other reading.
+platform fn arrays(a: Mut Array<T>, b: Mut Array<T>?, c: Mut (Array<T>?), d: proj Array<T>) -> None
 
 // A fn type after a qualifier needs none; under `?` and in a union it does.
 platform fn fn_types(f: once () -> Q, g: once (t: T) [Console] -> None, h: (() -> Q)?, i: A | (() -> B) | C) -> None
@@ -24,9 +28,9 @@ platform fn fn_arm_middle(a: A | ((x: Int) -> B) | C, b: A | (once () [Console] 
 platform fn fn_arm_last(a: A | () -> B, b: A | B | (x: Int) [Console] -> C, c: A | once () -> B) -> A | () -> B
 
 // The same in a type argument, after a qualifier, inside a union under `?`
-// and `[]`, and in an effect's type argument; an arm `(() -> A)?` is a
-// nullable, whose fn type is grouped once, for the `?`.
-platform fn fn_arm_nested(a: List<A | () -> B>, b: Ok (A | () -> B), c: (A | () -> B)?, d: (A | () -> B)[], e: B | (() -> A)?, f: () [Throws<A | () -> B>] -> None) -> None
+// and as an array's element, and in an effect's type argument; an arm
+// `(() -> A)?` is a nullable, whose fn type is grouped once, for the `?`.
+platform fn fn_arm_nested(a: List<A | () -> B>, b: Ok (A | () -> B), c: (A | () -> B)?, d: Array<A | () -> B>, e: B | (() -> A)?, f: () [Throws<A | () -> B>] -> None) -> None
 
 // A spread's fn type is grouped too, before another arm, and a spread under `?`.
 platform fn spreads(a: ...(() -> R) | B, b: (...T)?) -> None

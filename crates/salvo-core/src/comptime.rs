@@ -2724,7 +2724,7 @@ impl<'a> World<'a> {
                 let elems: Vec<String> = elems.iter().map(|e| self.normalized(e)).collect();
                 format!("({})", elems.join(", "))
             }
-            Type::Array { elem, .. } => format!("{}[]", self.normalized(elem)),
+            Type::Array { elem, .. } => format!("Array<{}>", self.normalized(elem)),
             Type::Fn { .. } => ty.to_string(),
         }
     }

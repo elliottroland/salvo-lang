@@ -41,7 +41,7 @@ pub enum Spread {
 /// first parameter (`type_base_name` conventions, so an array is `[]`) —
 /// together they identify the declaration the checker resolved, which is
 /// what distinguishes std's overloads: `size(Str)`, `size(List<T>)` and
-/// `size(T[])` are three different lowerings.
+/// `size(Array<T>)` are three different lowerings.
 ///
 /// `None` means this backend has no lowering, which the caller reports.
 /// `copy` is absent deliberately: it dispatches on the

@@ -206,7 +206,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation release [bin~18]
       bind#49 let w: OutStream = !read bin~18
       obligation gain [w]
-      bind#50 let data: Bytes = call bytes_of@std.core.bytes(array[Byte[]](call to_byte@std.core.basic(0), call to_byte@std.core.basic(255), call to_byte@std.core.basic(200)))
+      bind#50 let data: Bytes = call bytes_of@std.core.bytes(array[Array<Byte>](call to_byte@std.core.basic(0), call to_byte@std.core.basic(255), call to_byte@std.core.basic(200)))
       bind#51 let n: Long = member write_bytes@Streams(read streams_, read w, read data)
       bind#52 let m: Long = member write@Streams(read streams_, read w, "hé")
       call println(Str)@std.core.console(read console_, concat("wrote ", call to_str(Long)@std.core.basic(read n), " raw bytes and ", call to_str(Long)@std.core.basic(read m), " encoded"))
@@ -373,7 +373,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation release [held~34]
       bind#91 let s: InStream = !read held~34
       obligation gain [s]
-      bind#92 let buf: Mut Bytes = call mut_bytes@std.core.bytes(array[Bytes[]]())
+      bind#92 let buf: Mut Bytes = call mut_bytes@std.core.bytes(array[Array<Bytes>]())
       bind#93 let steps: Int = 0
       bind#94 let moved: Int = 0
       bind#95 let reading: Bool = true
@@ -442,7 +442,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       obligation release [lined~39]
       bind#112 let s: InStream = !read lined~39
       obligation gain [s]
-      bind#113 let line: Mut Str = call Mut_Str@std.core.string(array[Str[]]())
+      bind#113 let line: Mut Str = call Mut_Str@std.core.string(array[Array<Str>]())
       bind#114 let longest: Int = 0
       bind#115 let reading: Bool = true
       loop#116 {
@@ -609,7 +609,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
   foreach#157 kind: proj (NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming) in read failures {
     call println(Str)@std.core.console(read console_, concat("  ", call kind_name(FsError)@main(call copy@std.core.basic<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(read kind))))
   }
-  foreach#158 name: Str in call List(T, T[])@std.core.list<Str>("notes.txt", array[Str[]]("notes-copy.txt", "raw.bin")) {
+  foreach#158 name: Str in call List(T, Array<T>)@std.core.list<Str>("notes.txt", array[Array<Str>]("notes-copy.txt", "raw.bin")) {
     bind#159 let gone: Ok None | Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming> = member delete@Fs(read fs_, call path@std.fs.path(read name))
     obligation gain [gone.arms{1}]
     branch#160 cond#0 check#161 (read gone is arm 1) {

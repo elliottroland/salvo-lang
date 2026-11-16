@@ -288,24 +288,34 @@ time.
 duel(at(squad, i) ?: unreachable!(), at(squad, j) ?: unreachable!())     // error at the second argument
 ```
 
-## Proving two handles apart: `NotSame`
+## Proving two handles apart: `Disjoint`
 
 [`std.core.ref`](../../lib/std/core/ref.sv) declares a qualifier for exactly
 this. It is a claim about the **handles**, not about how they were found:
-`d is NotSame(a)` says that `d` names a different element from `a`.
+`d is Disjoint(a)` says that `d` does not overlap `a`: for two handles to
+elements, that `d` names a different element.
 
 ```salvo
-export qualifier NotSame<T>(a: T) for T {
-    fn qualifies(b: T, a: T) -> Bool {
-        return !same(a, b)
+export qualifier Disjoint<T>(a: T) for T {
+    fn qualifies(b: T, a: T, ?disjoint: (T, T) -> Bool) -> Bool {
+        return disjoint(a, b)
     }
+}
+
+export fn disjoint<T>(a: T, b: T) [] -> Bool => a, b {
+    return !same(a, b)
 }
 ```
 
-`same` is an identity comparison, which Salvo has no syntax for, so each
-backend answers it: Kotlin by reference (`===`), Rust by address. It is
-exact for a handle, since `Mut` never applies to a scalar. Two handles of
-the same element test false.
+The test is an implicit, found where the claim is tested, so it is never
+written in the type: `Disjoint(a) Entity` is the whole claim. For a handle
+to an element it is std's
+[`disjoint`](../../lib/std/core/ref.sv#fn-disjoint), over `same`, an
+identity comparison, which Salvo has no syntax for, so each backend answers
+it: Kotlin by reference (`===`), Rust by address. It is exact for a handle,
+since `Mut` never applies to a scalar. Two handles of the same element test
+false. A type whose values can overlap in another way declares its own
+`disjoint(a, b)`, and the test finds that one instead.
 
 Test it and both handles live at once, a write through one leaves the
 other standing, and one call may take both:
@@ -323,7 +333,7 @@ fn duel(a: Mut Entity, d: Mut Entity) -> None => a: Mut, d: Mut {
 
 let a = at(squad, i) ?: unreachable!()
 let d = at(squad, j) ?: unreachable!()
-if d is NotSame(a) {
+if d is Disjoint(a) {
     a.hp = a.hp + 1
     d.hp = d.hp - 1                // `a` is untouched by this
     duel(a, d)                     // …and one call may take both
@@ -574,7 +584,7 @@ fn at(l: League, team: Str, n: Int) [] -> ref(l) Mut Player? => l, team, n {
 
 let star = at(league, "red", 1) ?: unreachable!()
 let sub = at(league, "", -1) ?: unreachable!()
-if sub is NotSame(star) {
+if sub is Disjoint(star) {
     score(star, sub)
 }
 ```
@@ -608,13 +618,13 @@ could not survive:
   (E0499). At the call the paths are computed first, so the container's
   `&mut` is the only borrow: `strike(&mut squad, __c1_, __c2_)`, or
   `shuffle(&mut lib.tracks, …)` for a field path.
-* **Proven-distinct handles** (`NotSame`) split where their paths diverge:
+* **Proven-distinct handles** (`Disjoint`) split where their paths diverge:
   `salvo_pair_mut` (a `split_at_mut`) at a list position, `Map::pair_mut`
   at a map slot, and plain disjoint borrows at different fields. For two
   handles into one list that is the pattern a Rust programmer writes by
   hand, and the one rustc's own E0499 suggests:
   `if __h5__ != __h6__ { let (a, d) = salvo_pair_mut(&mut squad[..], __h5__, __h6__)…; duel(a, d) } else { panic!(…) }`.
-  The `NotSame` test itself compares the two materialized references by
+  The `Disjoint` test itself compares the two materialized references by
   address.
 * **A handle across a disjoint mutation** resolves its path again, which
   agrees with Kotlin precisely because the field it names was untouched.

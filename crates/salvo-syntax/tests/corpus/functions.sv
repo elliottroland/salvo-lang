@@ -1,4 +1,4 @@
-fn max(...ints: Int[]) -> Int? {
+fn max(...ints: Array<Int>) -> Int? {
     let max: Int? = None
     for i in ints {
         if max is None || i > max {
@@ -8,7 +8,7 @@ fn max(...ints: Int[]) -> Int? {
     return max
 }
 
-fn max(first: Int, ...rest: Int[]) -> Int {
+fn max(first: Int, ...rest: Array<Int>) -> Int {
     let rest_max: Int? = max(rest)
     if rest_max is Int && rest_max > first {
         return rest_max
@@ -69,8 +69,8 @@ fn next(p: Mut Countdown) -> Emitted Int | Finished => p: Mut {
 }
 
 fn arrays() {
-    let numbers: Int[] = array_of(1, 2, 3)
-    let generated: Int[] = array_by(5, (i) -> 0)
+    let numbers: Array<Int> = array_of(1, 2, 3)
+    let generated: Array<Int> = array_by(5, (i) -> 0)
     let size = numbers.size()
     let first = numbers[0]
 }

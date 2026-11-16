@@ -44,8 +44,8 @@ struct File { parent: List<Dir> }
 struct Bag<T> { items: List<T> }
 struct N { b: Bag<N> }
 
-struct Row { cells: Cell[] }
-struct Cell { row: Row[] }
+struct Row { cells: Array<Cell> }
+struct Cell { row: Array<Row> }
 
 // [copy-scalar-free] A call handing back a borrowed **copy scalar** borrows
 // nothing: `proj Int` *is* `Int` on both backends, which `Ty::qualify`

@@ -94,7 +94,7 @@ struct Person {
 }
 
 // The loop assignment links `longest` through `person` to `persons`.
-fn longest_name(persons: Person[]) -> Str => persons {
+fn longest_name(persons: Array<Person>) -> Str => persons {
     let longest = ""
     for person in persons {
         if size(longest) < size(person.name) {
@@ -128,7 +128,7 @@ struct Person {
     name: Str
 }
 
-fn longest_name(persons: Person[]) -> Str => persons {
+fn longest_name(persons: Array<Person>) -> Str => persons {
     let longest = ""
     for person in persons {
         if size(longest) < size(person.name) {

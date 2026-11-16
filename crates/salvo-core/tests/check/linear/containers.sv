@@ -183,7 +183,7 @@ fn a_map_key_cannot_be_an_obligation(m: Mut Map<Ticket, Int>) [] -> None => !m {
 
 // [linear-container] An array holds obligations as a list does (user decision
 // 2026-10-30): it is linear when its element is, and `drain`/`append` end it.
-fn an_array_is_drained(x: Token[]) [] -> None => !x {
+fn an_array_is_drained(x: Array<Token>) [] -> None => !x {
     drain(x, spend)
 }
 

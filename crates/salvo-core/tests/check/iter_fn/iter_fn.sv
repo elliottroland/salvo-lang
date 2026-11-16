@@ -481,7 +481,7 @@ iter fn upto(n: Int) -> Emitted Int | Finished {
 //--- a variadic parameter
 // [iter-fn] A variadic parameter has no field to be held in.
 //~ error[iter-fn:variadic-param]
-iter fn each(...xs: Int[]) -> Emitted Int | Finished {
+iter fn each(...xs: Array<Int>) -> Emitted Int | Finished {
     state Each {}
     return finished()
 }
@@ -546,7 +546,7 @@ iter fn iter(s: S) -> Emitted Int | Finished {
 // The generated struct is named after the subject, so the subject needs a
 // name: an array, tuple or union has to be wrapped.
 //~ error[iter-fn:unnamed-param-type]
-iter fn iter(items: Int[]) -> Emitted Int | Finished {
+iter fn iter(items: Array<Int>) -> Emitted Int | Finished {
     state ItemsIter {}
     return finished()
 }
