@@ -77,7 +77,7 @@ object __Codec_AwsError_ : salvo.WireCodec<AwsError> {
 }
 
 fun toStr(value: ProfileCredentials): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>("ProfileCredentials {"))
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>("ProfileCredentials {"))
     salvo.std.core.string.appendPlatform_(out, " ")
     salvo.std.core.string.appendPlatform_(out, "profile: ${value.profile}")
     salvo.std.core.string.appendPlatform_(out, ", ")

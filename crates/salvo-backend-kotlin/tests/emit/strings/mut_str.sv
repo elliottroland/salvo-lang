@@ -16,7 +16,7 @@ fn main() [use] {
     // A builder, and the drop that lets it reach the `Str` surface.
     // Construction is asked for; the parts are joined, which is also what
     // makes a `...spread` work [fn-variadic].
-    //~ emits: = salvo.std.core.string.Mut_Str(arrayOf<String>("he", "llo"))
+    //~ emits: = salvo.std.core.string.Mut_Str(mutableListOf<String>("he", "llo"))
     let b = Mut Str("he", "llo")
     append(b, " world")
     // `setCharAt` throws out of range, so `set` guards — and binds its

@@ -31,9 +31,9 @@ object __Codec_MemWrite_ : salvo.WireCodec<MemWrite> {
 }
 
 class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
-    var files: salvo.platform.std.core.map.MutMap<String, salvo.platform.std.core.bytes.Bytes> = salvo.std.core.map.Mut_Map_platform_(arrayOf<kotlin.Pair<String, salvo.platform.std.core.bytes.Bytes>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    var reads: salvo.platform.std.core.map.MutMap<Long, MemRead> = salvo.std.core.map.Mut_Map_platform_(arrayOf<kotlin.Pair<Long, MemRead>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    var writes: salvo.platform.std.core.map.MutMap<Long, MemWrite> = salvo.std.core.map.Mut_Map_platform_(arrayOf<kotlin.Pair<Long, MemWrite>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var files: salvo.platform.std.core.map.MutMap<String, salvo.platform.std.core.bytes.Bytes> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<String, salvo.platform.std.core.bytes.Bytes>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var reads: salvo.platform.std.core.map.MutMap<Long, MemRead> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<Long, MemRead>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var writes: salvo.platform.std.core.map.MutMap<Long, MemWrite> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<Long, MemWrite>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     override fun openRead(path: salvo.std.fs.path.Path): salvo.Union2<salvo.std.stream.InStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
         val content: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.map.getPlatform_(files, pathText, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
@@ -67,14 +67,14 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
     override fun openWrite(path: salvo.std.fs.path.Path): salvo.Union2<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
         val handle: Long = salvo.std.stream.freshHandle()
-        val empty: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(arrayOf<salvo.platform.std.core.bytes.Bytes>())
+        val empty: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(mutableListOf<salvo.platform.std.core.bytes.Bytes>())
         salvo.std.core.map.putPlatform_(writes, handle, MemWrite(path = pathText, buffer = empty), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         return salvo.Union2.U1<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.ok(salvo.std.stream.OutStream(handle = handle)))
     }
     override fun openAppend(path: salvo.std.fs.path.Path): salvo.Union2<salvo.std.stream.OutStream, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>> {
         val pathText: String = salvo.std.fs.path.toStr(path)
         val existing: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.map.getPlatform_(files, pathText, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-        val start: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(arrayOf<salvo.platform.std.core.bytes.Bytes>())
+        val start: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(mutableListOf<salvo.platform.std.core.bytes.Bytes>())
         if ((existing == null)) {
         } else {
             val existing__1_: salvo.platform.std.core.bytes.Bytes = existing!!
@@ -112,7 +112,7 @@ class MemFs : salvo.std.fs.Fs, salvo.std.stream.Streams {
         if (!(salvo.std.fs.mem.fsHasChildren(files, pathText))) {
             return salvo.Union2.U2<List<String>, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>>(salvo.std.core.result.err(salvo.std.core.checked.checked(salvo.Union7.U1<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>(salvo.std.fs.NotFound(path = pathText)))))
         }
-        val names: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Mut_Set_platform_(arrayOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+        val names: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Mut_Set_platform_(mutableListOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         val prefix: String = "${pathText}/"
         val __pass__1_: salvo.std.core.map.MapEntriesIter<String, salvo.platform.std.core.bytes.Bytes> = salvo.std.core.map.iter(files)
         while (true) {
@@ -344,7 +344,7 @@ fun memFindNewline(data: salvo.platform.std.core.bytes.Bytes, from: Int): Int {
 
 fun memAppend(writes: salvo.platform.std.core.map.MutMap<Long, MemWrite>, handle: Long, data: salvo.platform.std.core.bytes.Bytes): Long {
     val open: MemWrite = salvo.std.fs.mem.memWriteState(writes, handle)
-    val grown: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(arrayOf<salvo.platform.std.core.bytes.Bytes>(open.buffer))
+    val grown: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(mutableListOf<salvo.platform.std.core.bytes.Bytes>(open.buffer))
     salvo.std.core.bytes.appendPlatform_(grown, data)
     val buffer: salvo.platform.std.core.bytes.Bytes = grown
     salvo.std.core.map.putPlatform_(writes, handle, MemWrite(path = open.path, buffer = buffer), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })

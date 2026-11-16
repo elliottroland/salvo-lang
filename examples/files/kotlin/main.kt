@@ -151,7 +151,7 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
         (bin is salvo.Union2.U1<*, *>) -> {
             val bin__18_: salvo.std.stream.OutStream = ((bin as salvo.Union2.U1<*, *>).value as salvo.std.stream.OutStream)
             val w: salvo.std.stream.OutStream = bin__18_
-            val data: salvo.platform.std.core.bytes.Bytes = salvo.std.core.bytes.bytesOf(arrayOf<UByte>((0).toUByte(), (255).toUByte(), (200).toUByte()))
+            val data: salvo.platform.std.core.bytes.Bytes = salvo.std.core.bytes.bytesOf(mutableListOf<UByte>((0).toUByte(), (255).toUByte(), (200).toUByte()))
             val n: Long = streams_.writeBytes(w, data)
             val m: Long = streams_.write(w, "hé")
             salvo.std.core.console.println__Str_(console_, "wrote ${n} raw bytes and ${m} encoded")
@@ -263,7 +263,7 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
         (held is salvo.Union2.U1<*, *>) -> {
             val held__34_: salvo.std.stream.InStream = ((held as salvo.Union2.U1<*, *>).value as salvo.std.stream.InStream)
             val s: salvo.std.stream.InStream = held__34_
-            val buf: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(arrayOf<salvo.platform.std.core.bytes.Bytes>())
+            val buf: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(mutableListOf<salvo.platform.std.core.bytes.Bytes>())
             var steps: Int = 0
             var moved: Int = 0
             var reading: Boolean = true
@@ -314,7 +314,7 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
         (lined is salvo.Union2.U1<*, *>) -> {
             val lined__39_: salvo.std.stream.InStream = ((lined as salvo.Union2.U1<*, *>).value as salvo.std.stream.InStream)
             val s: salvo.std.stream.InStream = lined__39_
-            val line: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>())
+            val line: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>())
             var longest: Int = 0
             var reading: Boolean = true
             while (true) {
@@ -440,7 +440,7 @@ fun workflow(fs_: salvo.std.fs.Fs, console_: salvo.std.core.console.Console, str
     for (kind in salvo.platform.std.core.list.each(failures)) {
         salvo.std.core.console.println__Str_(console_, "  ${salvo.main.kindName__FsError_(kind)}")
     }
-    for (name in salvo.platform.std.core.list.each(salvo.std.core.list.List__T_TArray_("notes.txt", arrayOf<String>("notes-copy.txt", "raw.bin")))) {
+    for (name in salvo.platform.std.core.list.each(salvo.std.core.list.List__T_TArray_("notes.txt", mutableListOf<String>("notes-copy.txt", "raw.bin")))) {
         val gone: salvo.Union2<Unit, salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>> = fs_.delete(salvo.std.fs.path.path(name))
         if ((gone is salvo.Union2.U2<*, *>)) {
             val gone__56_: salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>> = ((gone as salvo.Union2.U2<*, *>).value as salvo.std.core.checked.Checked<salvo.Union7<salvo.std.fs.NotFound, salvo.std.fs.PermissionDenied, salvo.std.fs.AlreadyExists, salvo.std.fs.NotADirectory, salvo.std.fs.PathEscapes, salvo.std.fs.IoError, salvo.std.fs.Streaming>>)

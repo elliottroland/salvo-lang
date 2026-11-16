@@ -723,34 +723,49 @@ export fn remove_back_while<T canbe linear, [E]>(list: Mut List<T>, keep: (x: T)
     return remove_range(list, at, size(list))
 }
 
-// A copy of the elements from one index up to (not including) another, as
-// a new list.
+// A slice of a list: the elements from one index up to (not including)
+// another, viewed in place as an array.
 //
-// The range is clamped to the list, so a bound out of range copies what
-// there is, and an empty range copies nothing. Each element is copied with
-// its type's `copy`, found at the call site.
+// Nothing is copied: element `i` of the slice is the list's element
+// `from + i`. A slice is an `Array`, so it has a fixed size and every
+// function over arrays takes it; it lives until the list changes shape.
+// Bounds outside `0 <= from <= to <= size` trap. A copy of its own is
+// `copy(slice(xs, from, to))`.
 //
 // ```
 // let xs = List(1, 2, 3, 4)
-// let mid = sub_list(xs, 1, 3)             // [2, 3]
-// let all = sub_list(xs, -2, 99)           // [1, 2, 3, 4]
+// let mid = slice(xs, 1, 3)                // [2, 3]
+// println(size(mid))                       // 2
 // ```
-// @compilerrules [col-salvo]
-export fn sub_list<T>(list: List<T>, from: Int, to: Int, ?copy: (v: T) -> T) [] -> Mut List<T>
-=> list, from, to {
-    // A copy rather than a view: a list of borrows cannot be answered from a
-    // generic fn on the Rust backend yet, and a slice type, which is what a
-    // view would really be, does not exist.
-    let out = Mut List<T>()
-    let i = from
-    if i < 0 {
-        i = 0
-    }
-    while i < to && i < size(list) {
-        add(out, copy(get(list, i) ?: unreachable!()))
-        i = i + 1
-    }
-    return out
+// @compilerrules [col-slice, col-locate, col-index-trap]
+export intrinsic fn slice<T>(list: List<T>, from: Int, to: Int) [] -> proj(list) Array<T> => list, from, to
+
+// [slice] of a `Mut` list: the slice may be written through, and its
+// elements replaced and rearranged ([std.core.array]'s [swap], [sort],
+// [reverse], [fill]), which changes the list; it can never be resized.
+//
+// ```
+// let xs = Mut List(4, 3, 2, 1)
+// sort(slice(xs, 0, 2))                    // xs: [3, 4, 2, 1]
+// ```
+// @compilerrules [col-slice, col-locate, col-index-trap]
+export intrinsic fn slice<T>(list: Mut List<T>, from: Int, to: Int) [] -> proj(list) Mut Array<T> => list, from, to
+
+// The whole list as a slice: how a function written over `Array<T>` is
+// handed a list, at no cost.
+//
+// ```
+// let xs = Mut List(3, 1, 2)
+// sort(slice(xs))                          // xs: [1, 2, 3]
+// ```
+// @compilerrules [col-slice]
+export fn slice<T>(list: List<T>) [] -> proj(list) Array<T> => list {
+    return slice(list, 0, size(list))
+}
+
+// [slice] of the whole of a `Mut` list, which may be written through.
+export fn slice<T>(list: Mut List<T>) [] -> proj(list) Mut Array<T> => list {
+    return slice(list, 0, size(list))
 }
 
 // The index of the first element a predicate accepts, or `None`.

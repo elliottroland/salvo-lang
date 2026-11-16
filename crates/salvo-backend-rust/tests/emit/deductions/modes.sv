@@ -63,7 +63,7 @@ fn main() [use] -> None {
     q.name = "b"
     println("${p.name} ${q.name}")
     let arr = array_of(1, 2)
-    //~ emits: let mut brr: Vec<i32> = (arr).clone();
+    //~ emits: let mut brr: Vec<i32> = (arr).to_vec();
     let brr = copy(arr)
     brr[0] = 9
     println("${arr[0]} ${brr[0]}")

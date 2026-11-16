@@ -3341,11 +3341,15 @@ impl<'n> Printer<'n> {
                 let from = self.after_type_args(type_args, callee.span().end);
                 self.args_in(args, named, Some(region_of(e.span(), from, e.span().end)));
             }
-            Expr::Index { base, index, .. } => {
+            Expr::Index { base, index, to, .. } => {
                 self.expr(base, POSTFIX);
                 self.push("[");
                 self.group += 1;
                 self.expr(index, 0);
+                if let Some(to) = to {
+                    self.push("..");
+                    self.expr(to, 0);
+                }
                 self.group -= 1;
                 self.push("]");
             }

@@ -23,7 +23,7 @@ fun <T> add(list: MutList<T>, elem: T) {
 
 // [linear-container] An array's elements moved onto the end, in order: the
 // array is spent.
-fun <T> append(list: MutList<T>, items: Array<T>) {
+fun <T> append(list: MutList<T>, items: List<T>) {
     list.addAll(items)
 }
 

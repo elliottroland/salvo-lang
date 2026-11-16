@@ -131,7 +131,7 @@ fun noQueue(url: String): salvo.aws.sqs.SqsError {
 }
 
 class MemSqs : salvo.aws.sqs.Sqs {
-    var queues: salvo.platform.std.core.map.MutMap<String, List<String>> = salvo.std.core.map.Mut_Map_platform_(arrayOf<kotlin.Pair<String, List<String>>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var queues: salvo.platform.std.core.map.MutMap<String, List<String>> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<String, List<String>>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     override fun createQueue(input: salvo.aws.sqs.CreateQueueInput, reply: salvo.SalvoReply) {
         val url: String = "mem://${input.queueName}"
         if (!(salvo.std.core.map.containsKeyPlatform_(queues, url, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }))) {

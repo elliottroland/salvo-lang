@@ -970,10 +970,16 @@ Conventions:
     `List` is a std declaration a user type shadows, but a user `Array`
     shadowing the primitive already broke Kotlin (it shadows `kotlin.Array`,
     which the variadics emit).
-  * `Mut` on the array itself is refused today as on any type without
-    `canbe Mut` (`struct-mut:not-canbe-mut`): an array's elements are
-    replaced without it. What an array-level `Mut` grants is P2b's (the
-    slices of SCOPES_AND_REFS.md).
+  * **`Mut Array<T>`** (user decision 2026-11-15, built 2026-11-16 with the
+    slices [col-slice]): an array whose elements may be replaced and
+    rearranged (`arr[i] = v`, `swap`, `sort`, `fill`, `reverse`) but never
+    resized; an array has no `add` and no `remove`. `Array<Mut T>` stays an
+    array of mutable elements. `arr[i] = v` on an array that is not `Mut` is
+    `type-array:immutable-write` (before, any array could be written, and a
+    kept `Array<T>` parameter written through failed rustc). `array_of` and
+    `array_by` answer `Mut Array<T>`, a new array being the caller's own (an
+    agent's call, to confirm, ROADMAP §0ca: `Array<Array<Int>>` from nested
+    `array_of`s is then `Array<Mut Array<Int>>`).
   * The `Int[5] { i: Int -> 0 }` generator *form* was deleted with its
     `ArrayInit` node (user decision 2026-09-13): it had been silently
     broken on the Rust backend since before the collections work — the
@@ -1316,9 +1322,14 @@ Conventions:
   * std's overload for elements is `disjoint<T>(a: T, b: T) -> Bool`,
     `!same(a, b)` over the private intrinsic `same` — reference identity,
     `===` on Kotlin, `std::ptr::eq` on the materialized references on Rust
-    — exact for a handle, whose element is never a scalar. Array ranges
-    (P2b) and a view type's own `disjoint` (P5) are further overloads; a
-    more specific user overload wins [fn-overload-rank].
+    — exact for a handle, whose element is never a scalar. Array slices
+    have their own overload, `std.core.array`'s intrinsic `disjoint(a:
+    Array<T>, b: Array<T>)` [col-slice]: an empty slice overlaps nothing,
+    slices of different roots never overlap, and otherwise the runs must
+    not share an element (Rust compares the slices' address ranges, Kotlin
+    the backing list's identity and the bounds). A view type's own
+    `disjoint` (P5) is a further overload; a more specific user overload
+    wins [fn-overload-rank].
   * The flow pass recognises the claim by its compiler-known name
     (`salvo_syntax::known::DISJOINT_QUALIFIER`), whatever the test.
   * Established by the filled test
@@ -1337,6 +1348,38 @@ Conventions:
   sibling `update2` was retired with `NotEq`, 2026-10-10: the caller writes
   `if b is Disjoint(a) { f(a, b) }` [ref-disjoint].) Note the parameters carry no container `Mut`: element
   mutability is the element type's [ref-handle].
+* [col-slice] **A slice is a projection of a run of an array** (user
+  decisions 2026-11-15, SCOPES_AND_REFS.md §2.12 S2; built 2026-11-16):
+  `Array<T>` is the slice type. The **range step** `arr[a..b]` is a place
+  [place] of an array, lowered by the expansion to std's locator
+  `range_step(arr, a, b)` (`desugar::LowerSugar`,
+  `salvo_syntax::known::RANGE_STEP_FN`), so it is "another locator's
+  result" wherever a body answers a place, a user locator's
+  `return list.items[from..to]` included. It answers `proj(arr)
+  Array<T>` from an `Array<T>` and `proj(arr) Mut Array<T>` from a `Mut
+  Array<T>`; the element type is unchanged. A range step on anything but an
+  array is a subscript of a non-array [col-index-resolve].
+  * **Bounds** outside `0 <= a <= b <= size` trap with the subscript's
+    message, `salvo: index out of range at <module>:<line>:<col>`
+    [col-index-trap], `a > b` included (an agent's call, as Rust's slicing
+    traps; ROADMAP §0ca).
+  * std: `std.core.array`'s `slice(a, from, to)` and `slice(a)` (both
+    permissions, Salvo over the range step), `swap` (intrinsic, traps out
+    of range), `sort` (stable, in place, over a private intrinsic),
+    `reverse` and `fill` (Salvo; `fill` copies its value per element),
+    `to_str`, and the `disjoint` overload for arrays [ref-disjoint];
+    `std.core.list`'s `slice(xs, from, to)` (platform locators, Q7) and
+    `slice(xs)`. `sub_list`, which copied, is retired: `copy(slice(xs, a,
+    b))` is the copy.
+  * A slice is a projection like any other: poisoned by a shape change of
+    its root [fate-poison], two slices into one root are assumed to overlap
+    until `Disjoint` proves them apart [fate-elem-distinct], and a locator
+    answering a writable position in a `Mut` parameter **lends** the
+    parameter rather than mutating it (`check::locates_in`): the writes are
+    the position's.
+  * The platform locators are `std.core.array`'s `range_step` and
+    `std.core.list`'s `slice` (`positions::is_platform_locator`); each
+    backend writes the run itself ([rs-path]'s range step, [kt-array]).
 * [col-locate] **`get` is the locator** (user decision Q11, 2026-11-15,
   retiring `at`): `get(list, i)` / `get(list, i: Idx(list) Int)`,
   `get(deque, …)` and `get(map, key)` / `get(map, key: KeyOf(map) K)` answer
@@ -1362,9 +1405,9 @@ Conventions:
   ones, `std.core.list` writes `last`, `is_empty`, `remove_front(list, n)` /
   `remove_back(list, n)` and `remove_front_while(list, keep)` /
   `remove_back_while(list, keep)` (each answering the removed elements as a
-  `Mut List<T>`, in list order, and `canbe linear`), `sub_list(list, from, to)`
-  (a clamped copy, by `?copy`: a list of borrows cannot be answered from a
-  generic fn on Rust yet, and there is no slice type), `find_first` /
+  `Mut List<T>`, in list order, and `canbe linear`), `slice(list)` (the
+  whole list as a slice [col-slice]; `sub_list`, a clamped copy, was retired
+  for `slice` 2026-11-16), `find_first` /
   `find_last` (an index carrying `Idx(list)`), `index_of` / `last_index_of` /
   `contains` (by `?Eq<T>`), `any`, `all`, `count(list, pick)`, `partition`
   (two copied lists, since a tuple cannot hold borrows) and `reverse` (in
@@ -2069,8 +2112,8 @@ Conventions:
   computing a value** (user decision 2026-11-15, the vocabulary of
   `docs/language/Projections.md`'s "Places"): a *root* (a local or a
   parameter) followed by *steps* — a field `.name`, a constant tuple index
-  `.0`, an index `[i]` into an array or list, a key into a map (a range
-  `[a..b]` of an array is planned, P2b).
+  `.0`, an index `[i]` into an array or list, a key into a map, a range
+  `[a..b]` of an array [col-slice].
   * A name bound to a place is that place (`let h = get(xs, i) ?: unreachable!()`
     makes `h` the place `xs[i]`); so is the element of a `for` over a place; so is a
     pick whose kept arms are places and whose fallback never returns

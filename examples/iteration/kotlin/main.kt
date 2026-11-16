@@ -6,12 +6,12 @@ fun describeContainer(console_: salvo.std.core.console.Console, xs: List<Int>) {
         sum = (sum + n)
     }
     salvo.std.core.console.println__Str_(console_, "1. list of ${salvo.std.core.list.sizePlatform_(xs)} sums to ${sum}")
-    val letters: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>())
+    val letters: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>())
     for (c in salvo.platform.std.core.string.each("salvo")) {
         salvo.std.core.string.appendPlatform_(letters, "${c}.")
     }
     salvo.std.core.console.println__Str_(console_, "1. string: ${letters.toString()}")
-    val arr: Array<Int> = arrayOf<Int>(10, 20, 30)
+    val arr: MutableList<Int> = mutableListOf<Int>(10, 20, 30)
     var fromArray: Int = 0
     for (n in arr) {
         fromArray = (fromArray + n)
@@ -252,7 +252,7 @@ fun<It> first(it: It, next: (It) -> salvo.Union2<Int, salvo.std.core.iterator.Fi
 fun main() {
     val __use__1_: salvo.std.core.console.__Platform_StdConsole_ = salvo.std.core.console.__Platform_StdConsole_()
     val __handle__2_: salvo.std.core.console.Console = __use__1_
-    val xs: List<Int> = salvo.std.core.list.List__T_TArray_(1, arrayOf<Int>(2, 3, 4))
+    val xs: List<Int> = salvo.std.core.list.List__T_TArray_(1, mutableListOf<Int>(2, 3, 4))
     salvo.main.describeContainer(__handle__2_, xs)
     val p: Countdown = salvo.main.countdown(5)
     salvo.main.take(__handle__2_, p, 2)
@@ -288,7 +288,7 @@ fun main() {
     val hp: Halving = salvo.main.halving(20)
     salvo.std.core.console.println__Str_(__handle__2_, "2b. summed from a held iterator: ${salvo.main.sumOf(hp, ::next__Halving_)}")
     salvo.std.core.console.println__Str_(__handle__2_, "2b. first from a fn returning one: ${salvo.main.first(salvo.main.halvingFromTen(), ::next__Halving_)}")
-    val bag: Bag = Bag(items = salvo.std.core.list.List__T_TArray_(7, arrayOf<Int>(8)))
+    val bag: Bag = Bag(items = salvo.std.core.list.List__T_TArray_(7, mutableListOf<Int>(8)))
     val __pass__9_: BagIter = salvo.main.iter(bag)
     while (true) {
         val __step__10_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.main.next__BagIter_(__pass__9_)
@@ -345,7 +345,7 @@ fun main() {
         return (acc + n)
     })
     salvo.std.core.console.println__Str_(__handle__2_, "5. list: ${salvo.std.core.list.sizePlatform_(doubled)} doubled, ${salvo.std.core.list.sizePlatform_(odd)} odd, total ${total}")
-    val words: List<String> = salvo.std.core.list.List__T_TArray_("ann", arrayOf<String>("bo", "carol"))
+    val words: List<String> = salvo.std.core.list.List__T_TArray_("ann", mutableListOf<String>("bo", "carol"))
     val lengths: salvo.platform.std.core.list.MutList<Int> = salvo.std.core.seq.map__It_Fn_(Unit, salvo.std.core.list.iter(words), fun(__leff0_: Unit, w: String): Int {
         return salvo.std.core.string.sizePlatform_(w)
     }, fun(__fx0_: Unit, __a0_: salvo.std.core.list.ListIter<String>): salvo.Union2<String, salvo.std.core.iterator.Finished> {
@@ -372,7 +372,7 @@ fun main() {
         return (n * 10)
     }, { __a0_, __a1_ -> salvo.std.core.list.addPlatform_(__a0_, __a1_) }, ::next__Countdown_)
     salvo.std.core.console.println__Str_(__handle__2_, "6. collected ${salvo.std.core.list.sizePlatform_(collected)}")
-    val evens: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>())
+    val evens: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>())
     val __pass__18_: salvo.std.core.range.RangeIter = salvo.std.core.range.range__Int_Int_Int_(0, 10, 2)
     while (true) {
         val __step__19_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.range.next(__pass__18_)

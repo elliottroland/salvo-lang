@@ -13,7 +13,7 @@ struct Slice<T> : Next<self, proj T> canbe Mut {
     at: Int
 }
 
-fn slice<T>(items: List<T>) -> Mut Slice<T> => items {
+fn slice_of<T>(items: List<T>) -> Mut Slice<T> => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
@@ -82,7 +82,7 @@ fn main() [use] {
     use StdConsole()
     use CyclicRandom(array_of(7, 8, 9))
     let xs = List(1, 2, 3, 4)
-    let p = slice(xs)
+    let p = slice_of(xs)
     println("first ${take(p, 2)}")
     println("rest ${take(p, 9)}")
     for v in rolls(3) {
@@ -102,7 +102,7 @@ struct Slice<T> : Next<self, proj T> canbe Mut {
     at: Int
 }
 
-fn slice<T>(items: List<T>) -> Mut Slice<T> => items {
+fn slice_of<T>(items: List<T>) -> Mut Slice<T> => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
@@ -147,10 +147,10 @@ fn sum_ints<It>(it: Mut It, ?Next<It, Int>) [] -> Int => it: Mut {
 fn main() [use] {
     use StdConsole()
     let xs = List(1, 2, 3)
-    let p = slice(xs)
+    let p = slice_of(xs)
     println("count ${count_all(p)}")
     let ys = List(4, 5)
-    let q = slice(ys)
+    let q = slice_of(ys)
     println("sum ${sum_ints(q)}")
 }
 

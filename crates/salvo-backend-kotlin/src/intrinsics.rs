@@ -28,6 +28,12 @@
 /// `copy` is absent deliberately: it dispatches on the
 /// argument's *type* rather than the declaration, so the emitter lowers
 /// it itself ([kt-copy]).
+/// [col-index-trap] The intrinsics that trap at a bound out of range: the
+/// emitter appends the call's location (`module:line:col`) last.
+pub fn takes_location(name: &str, recv: Option<&str>) -> bool {
+    matches!((name, recv), ("range_step", Some("[]")) | ("slice", Some("List")) | ("swap", Some("[]")))
+}
+
 pub fn fn_call(
     name: &str,
     recv: Option<&str>,
@@ -218,7 +224,7 @@ pub fn fn_call(
         // once, in order.
         ("array_by", Some("Int")) => {
             format!(
-                "run {{ val __e_ = {}; val __n_ = {}; val __f_ = {}; Array<{}>(__n_) {{ __i_ -> __f_(__e_, __i_) }} }}",
+                "run {{ val __e_ = {}; val __n_ = {}; val __f_ = {}; MutableList<{}>(__n_) {{ __i_ -> __f_(__e_, __i_) }} }}",
                 a(0),
                 a(1),
                 a(2),
@@ -237,8 +243,25 @@ pub fn fn_call(
         // arrives as `*arr`, which `arrayOf` re-wraps into an array of the
         // same elements.
         ("array_of", Some("[]")) => {
-            format!("arrayOf<{}>({})", elem(), args.join(", "))
+            if args.iter().any(|x| x.starts_with("*(")) {
+                let parts: Vec<String> = args
+                    .iter()
+                    .map(|x| match x.strip_prefix("*(").and_then(|r| r.strip_suffix(')')) {
+                        Some(inner) => format!("addAll({inner})"),
+                        None => format!("add({x})"),
+                    })
+                    .collect();
+                format!("mutableListOf<{}>().apply {{ {} }}", elem(), parts.join("; "))
+            } else {
+                format!("mutableListOf<{}>({})", elem(), args.join(", "))
+            }
         }
+        // [col-slice] The range step and a list's slice: a `SalvoSlice`
+        // view of the run, the location last for the trap.
+        ("range_step", Some("[]")) | ("slice", Some("List")) => format!("salvo.salvoSlice({}, {}, {}, {})", a(0), a(1), a(2), a(3)),
+        ("disjoint", Some("[]")) => format!("salvo.salvoDisjoint({}, {})", a(0), a(1)),
+        ("swap", Some("[]")) => format!("salvo.salvoSwap({}, {}, {}, {})", a(0), a(1), a(2), a(3)),
+        ("sort_in_place", Some("[]")) => format!("({}).sortWith {{ __x_, __y_ -> ({})(__x_, __y_) }}", a(0), a(1)),
         // `Array<T>` maps to Kotlin's `Array<T>`, which is *not* `Iterable`, hence the
         // `asIterable()` the list case does not need [type-array].
         ("get", Some("[]")) => format!("{}.getOrNull({})", a(0), a(1)),

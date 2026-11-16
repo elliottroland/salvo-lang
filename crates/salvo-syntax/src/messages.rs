@@ -2955,6 +2955,12 @@ messages! {
         "`{other}` cannot be indexed with `[]`: only arrays can, and other collections \
          expose element access as functions (e.g. `get(collection, index)`)"
     );
+    // [type-array]
+    /// `arr[i] = v` on an array that is not `Mut`.
+    type_array_immutable_write = "type-array:immutable-write" (base_ty: &dyn std::fmt::Display) => format!(
+        "cannot replace an element of `{base_ty}`: only a `Mut Array` may have its \
+         elements replaced; declare it `Mut Array<…>`, or `copy` it into one"
+    );
 
     // [comptime-fields]
     /// A compile-time type in an ordinary type position.

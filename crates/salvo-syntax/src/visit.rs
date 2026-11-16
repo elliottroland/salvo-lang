@@ -628,10 +628,13 @@ pub fn walk_expr<V: Visitor>(v: &mut V, e: &Expr) {
                 walk_expr(v, &n.value);
             }
         }
-        Expr::Index { base, index, span } => {
+        Expr::Index { base, index, to, span } => {
             v.visit_span(span);
             walk_expr(v, base);
             walk_expr(v, index);
+            if let Some(to) = to {
+                walk_expr(v, to);
+            }
         }
         Expr::Tuple { elems, span } => {
             v.visit_span(span);

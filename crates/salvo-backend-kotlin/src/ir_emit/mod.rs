@@ -605,7 +605,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 }
             }
-            Ty::Array(e) => format!("Array<{}>", self.ty(e)),
+            // [kt-array] A `MutableList`: what a slice of one, or of a list,
+            // is too (`salvo.SalvoSlice`), so one type takes both.
+            Ty::Array(e) => format!("MutableList<{}>", self.ty(e)),
             Ty::Fn { params, ret, effects, .. } => {
                 // [fn-effects] the effects a fn value performs are its leading
                 // parameters — a throw excepted, which is a signal to the
@@ -1658,19 +1660,24 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 format!("{f}<{elem}>({})", a.join(", "))
             }
             ExprKind::Array(es) => {
-                let a = self.exprs(es, indent);
                 let elem_ty = match e.ty.strip_quals() {
                     Ty::Array(el) => (**el).clone(),
                     _ => Ty::Unknown,
                 };
                 let elem = if elem_ty.is_unknown() { "Any".to_string() } else { self.ty(&elem_ty) };
-                // [kt-variadic] `arrayOf` wants a reified element: over a bare
-                // type variable the elements go into an `Array<Any?>`, which is
-                // what an erased `Array<T>` is at run time.
-                if matches!(elem_ty.strip_quals(), Ty::Var(_)) {
-                    return format!("@Suppress(\"UNCHECKED_CAST\") (arrayOf<Any?>({}) as Array<{elem}>)", a.join(", "));
+                // [kt-array] A spread's elements join the others in order.
+                if es.iter().any(|x| matches!(x.kind, ExprKind::Spread { .. })) {
+                    let mut parts = Vec::new();
+                    for x in es {
+                        match &x.kind {
+                            ExprKind::Spread { value } => parts.push(format!("addAll({})", self.expr(value, indent))),
+                            _ => parts.push(format!("add({})", self.expr(x, indent))),
+                        }
+                    }
+                    return format!("mutableListOf<{elem}>().apply {{ {} }}", parts.join("; "));
                 }
-                format!("arrayOf<{elem}>({})", a.join(", "))
+                let a = self.exprs(es, indent);
+                format!("mutableListOf<{elem}>({})", a.join(", "))
             }
             ExprKind::Concat(parts) => {
                 // [interp-to-str] a Kotlin string template: literal text as
@@ -2235,6 +2242,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
         }
+        // [col-index-trap] The intrinsics that trap at a bound out of range
+        // take the call's location last.
+        if crate::intrinsics::takes_location(name, recv) {
+            let at = self.module_file().map(|f| salvo_core::ir::trap_location(self.s.program, f, e.span)).unwrap_or_else(|| self.module.path.to_string());
+            a.push(format!("{at:?}"));
+        }
+        if matches!((name, recv), ("range_step" | "swap" | "disjoint", Some("[]")) | ("slice", Some("List"))) {
+            self.s.needs_index = true;
+        }
         let tas: Vec<String> = type_args.iter().map(|t| self.ty(t)).collect();
         match crate::intrinsics::fn_call(name, recv, &a, &tas) {
             Some(code) => code,
@@ -2299,7 +2315,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 inner if inner == "__c_" => format!("{code}.copy()"),
                 inner => format!("{code}.copy {{ __c_ -> {inner} }}"),
             },
-            CopyPlan::Array => format!("{code}.copyOf()"),
+            CopyPlan::Array => format!("{code}.toMutableList()"),
             CopyPlan::Recur { name, mutable } => {
                 // [kt-copy] the struct's own copy fn, generated at module end.
                 self.s.recursive_copies.insert((name.clone(), *mutable));

@@ -259,7 +259,7 @@ struct Slice<T> : Next<self, proj T> canbe Mut {
     at: Int
 }
 
-fn slice<T>(items: List<T>) -> Mut Slice<T> => items {
+fn slice_of<T>(items: List<T>) -> Mut Slice<T> => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
@@ -298,7 +298,7 @@ fn double(n: Int) -> Int {
 fn main() [use] {
     use StdConsole()
     let xs = List(1, 2, 3)
-    let doubled = map2(slice(xs), double)
+    let doubled = map2(slice_of(xs), double)
     for d in doubled {
         println("d ${d}")
     }

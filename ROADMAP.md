@@ -242,38 +242,15 @@ decision 2026-10-02), to be revisited once the port lands. First candidates:
 Genuinely the host's, for contrast: `Dyn`'s erasure and downcast, `Parker`,
 `start_thread`, `guarded`, `secure_bits`, the clock.
 
-### 0f — Slices: `proj List<T>` and `proj Mut List<T>` (user, 2026-10-04, not built)
+### 0f — Slices (built 2026-11-16 as P2b-1; what is left is §0ca)
 
-A slice is a view of a contiguous range of a list: `proj List<T>` to read,
-`proj Mut List<T>` to write through. (The spelling is settled by the
-accepted design, docs/language/Projections.md "Slices": a slice is a
-projection of an array, `proj(xs) Array<T>` / `proj(xs) Mut Array<T>`, and
-P2b of SCOPES_AND_REFS.md builds it; this entry's `proj List<T>` is the
-older sketch.) In Salvo it is the existing projection
-of the list with a range attached, so it is borrowed from the list, lives no
-longer than it, and copies nothing; on Rust it lowers to `&[T]` / `&mut [T]`,
-on Kotlin to `subList` (a view there too). What it needs: a slice type the
-checker treats as a `List<T>` for reading (`get`, `size`, `iter`, `for`),
-`sub_list` answering one, and lifetime emission on Rust for a slice
-returned from a generic fn (the gap that made `sub_list` copy).
-
-Functions that would change once slices exist:
-
-- `sub_list(list, from, to)` → answers `proj List<T>` (today a copy, by
-  `?copy`); a `Mut List` argument answers `proj Mut List<T>`.
-- `partition(list, pick)` → stays a copy (a partition is not contiguous),
-  but `split_at(list, i) -> (proj List<T>, proj List<T>)` becomes possible.
-- `remove_front`/`remove_back` and the `_while` forms → unchanged (they move
-  elements out), but read-only twins `front(list, n)` / `back(list, n)` /
-  `front_while` / `back_while` become slices instead of copies.
-- `find_first`/`find_last`, `index_of`, `contains`, `any`, `all`, `count`,
-  `reverse` → take a slice wherever they take a list, so they work on a range
-  without copying it (a slice *is* a list for reading, so this may come
-  free).
-- `Bytes`'s `slice` and `Str`'s `substr` → the same idea for their own
-  types; decide whether they become `proj Bytes` / `proj Str` views too.
-- `Deque` → has no contiguous storage on Kotlin (`ArrayDeque` is a ring), so
-  it gets no slices.
+Array and list slices are built ([col-slice], COMPLETED.md's entry of
+2026-11-16): a slice is a projection of an array, `proj(xs) Array<T>` /
+`proj(xs) Mut Array<T>`, and `sub_list` is retired. Still open from this
+entry's list: read-only `front(list, n)` / `back(list, n)` twins of the
+`remove_front`/`remove_back` family as slices; `Bytes`'s `slice` and
+`Str`'s `substr` as views (`substr` is P2b-2, §0ca); `Deque` has no
+contiguous storage on Kotlin and gets no slices.
 
 ### 0h — Test speed: prune per declaration (user: "eventually", 2026-10-05)
 
@@ -648,6 +625,105 @@ The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
 
+### 0ca — What P2b left (2026-11-16)
+
+P2b-1 (array slices) is built ([col-slice], [type-array], [place],
+[ref-disjoint], [rs-path], [kt-array]; COMPLETED.md's entry of that day,
+SCOPES_AND_REFS.md P2b-1). P2b-2 (strings) is not started: see the last
+item.
+
+Agent's calls, to confirm:
+
+- **The range step lowers to a std locator**, `std.core.array`'s public
+  `range_step(arr, a, b)`, in the expansion (`desugar::LowerSugar`); the
+  checker reports a range step on a non-array as `col-index-resolve`. A
+  user may call `range_step` by name. The alternative is an IR node of its
+  own, which every phase and both emitters would have had to learn; as a
+  locator call it is "another locator's result", so a user locator's
+  `return list.items[from..to]` needs nothing more (P4a's index step on a
+  field is still P4a's).
+- **`a > b` traps**, with the subscript's message, as Rust's slicing does.
+- **`array_of` and `array_by` answer `Mut Array<T>`**: a new array is the
+  caller's own, and there is no other way to get a `Mut` one (no
+  `Mut array_of(…)` form; `let a: Mut Array<Int> = array_of(…)` is refused,
+  as for every non-`Mut` value). Nested, `array_of(array_of(1))` is an
+  `Array<Mut Array<Int>>`, so an annotation `Array<Array<Int>>` no longer
+  fits (one check-data case changed). The alternative is a `Mut` variant of
+  the constructors.
+- **`arr[i] = v` needs a `Mut Array`** (`type-array:immutable-write`):
+  before, every array could be written, and a write through a kept
+  `Array<T>` parameter was rustc's E0596. Four test sites declared the
+  array `Mut` (or relied on `array_of`'s `Mut` result).
+- **A locator lends a `Mut` parameter rather than mutating it**
+  (`check::locates_in`): taking `slice(xs, 0, 2)` of a `Mut List` is no
+  write to `xs`; writes through the slice are.
+- **Kotlin arrays are `MutableList<T>`** ([kt-array]), slices
+  `salvo.SalvoSlice` (the backing list with a start and an end), not
+  `subList`: `subList` hides its offset, which `Disjoint` needs. Host
+  functions that took `Array<T>` take `List<T>`.
+- **Rust borrows every array as `&[T]` / `&mut [T]`**, so a whole `Vec` and
+  a run of one pass alike; an owned copy is `.to_vec()`.
+- **The trap location of `slice(arr, …)` on an array is std's** (it is
+  Salvo over the range step), while `arr[a..b]` and `slice(list, …)` name
+  the user's line.
+
+Not built, and why:
+
+- **`split_at` and `Split<T>(a)`** (Projections.md "Two slices at once")
+  need P5: the `(a)` root slot on a struct, writable `proj(a) Mut` fields,
+  and the struct literal checking a sibling claim on a field; a tuple of
+  two positions is P4b's. Today the halves are two range steps and a proof:
+  `let left = xs[0..mid]; let right = xs[mid..size(xs)];
+  assert!(right is Disjoint(left))` — verified: `assert!(x is Q)`
+  establishes `Q` for the rest of the block, and both halves may then be
+  written in turn (check data `collections/slices.sv`, run data
+  `collections/slices.sv`'s merge sort). **What P5 must do for `Split`**:
+  declare `struct Split<T>(a) { left: proj(a) Mut Array<T>, right:
+  Disjoint(left) proj(a) Mut Array<T> }` and `split_at` in `array.sv` as
+  the design writes them; check `right`'s claim at the literal; keep the
+  claim between the names a destructuring binds; on Rust, render a `Split`
+  as its two `(usize, usize)` runs resolved against the root passed
+  alongside (two `&mut` at one call is `salvo_split_ranges`, which already
+  exists); on Kotlin, two `SalvoSlice`s.
+- **`binary_search` over a `Sorted Array<T>`**: the in-place `sort` answers
+  `None` and establishes no `Sorted` claim (a deduction `=> array: +Sorted`
+  on an in-place sort is the open question), so nothing could call it.
+
+Found, not fixed:
+
+- **A slice passed to a generic `T` parameter is a rustc type mismatch.**
+  `fn show<T>(x: T) …; show(slice(xs))`: `T` is `Vec<i32>`, the argument
+  `&[i32]`. Kotlin runs it. A borrowed array parameter is now `&[T]` too,
+  so `fn f(a: Array<Int>) { show(a) }` meets the same. `b is Disjoint(a)`
+  over slices is special-cased (`salvo_disjoint`); the general fix is open
+  (copying would make identity tests wrong).
+- **Binding a local to an array element and writing through it is lost on
+  Rust** (predates P2b): `let a: Array<Mut P> = array_of(Mut P { hp: 1 },
+  Mut P { hp: 2 }); let h = a[1]; h.hp = 5; println(a[1].hp)` emits
+  `let mut h = a[…].clone()` on Rust (prints 2) where Kotlin writes the
+  element (5): silently divergent. An index step bound to a name should be
+  a position, as `get`'s result is.
+- **`Disjoint` over arrays of a zero-sized element type diverges**: Rust
+  compares addresses, which a zero-sized element does not have, so two
+  overlapping non-empty runs of an `Array<Empty>` (an empty struct) are
+  "disjoint" on Rust and not on Kotlin.
+- **A `type?` annotation cannot state a writable position**: `//~
+  type[proj(xs) Mut Array<Int>]` is "held by no annotation" for a slice of
+  a `Mut List` (the position's internal qualifier is not the written
+  `proj`). The check data tests writability by a write instead.
+- **A user's generic `disjoint` over arrays tests identity**: `fn
+  g<T>(a: T, b: T) -> Bool { return disjoint(a, b) }` resolves std's
+  identity overload inside `g`, so two overlapping slices are "disjoint"
+  (two `SalvoSlice`s are different objects). Part of §0by's DECISION on what
+  may replace the element test.
+- **P2b-2 (strings) not started**: `substr(s, a, b) -> proj(s) Str?` and
+  the total `substr(s, at: SpanOf(s) Span) -> proj(s) Str`, `proj Str` as
+  `&str` on Rust (Q6, decided), the Kotlin rendering (a `String` is
+  immutable, so `substring` is observationally a view; to record), the
+  sweep of every `substr` caller (11 `.sv` files, `grep -rn 'substr('`)
+  with `copy(…)` where an owned string is needed, and the meaning sweep
+  (`salvo dump --phase type-check --expr-types`, old vs new) over them.
+
 ### 0bz — What P3 left (2026-11-16)
 
 Built 2026-11-16 ([ref-handle], [col-locate], [proj-root], [proj-consume],
@@ -739,10 +815,6 @@ that day, SCOPES_AND_REFS.md P2a).
   Options: refuse `Disjoint` and std's `disjoint` at a Copy scalar
   (`ref-disjoint:scalar`, agent recommends: a scalar has no storage to
   overlap), or leave it.
-- **Agent's call, to confirm: `Mut Array<T>` stays refused**
-  (`struct-mut:not-canbe-mut`) as `Mut
-  (T[])` was: what an array's own `Mut` grants (replace and rearrange) comes
-  with P2b's slices.
 
 ### 0bx — What `scope` blocks left (2026-11-15)
 

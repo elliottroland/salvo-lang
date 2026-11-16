@@ -104,6 +104,11 @@ pub const CLAIM_SUBJECT: &str = "Effect";
 /// declaration; the parser reads the name as the array type wherever a type
 /// is written, and a declaration may not take it.
 pub const ARRAY_TYPE: &str = "Array";
+/// [place] std's locator the range step `arr[a..b]` stands for
+/// (`desugar::LowerSugar`): `std.core.array`'s `range_step`.
+pub const RANGE_STEP_FN: &str = "range_step";
+/// [col-slice] A list's slice locator, `std.core.list`'s `slice`.
+pub const SLICE_FN: &str = "slice";
 
 // ===== std.core.actor =====
 

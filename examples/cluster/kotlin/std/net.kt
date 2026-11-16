@@ -627,7 +627,7 @@ class StaticNodeGroup(private val name: String, private val all: List<NodeEndpoi
     val __mailboxCapacity_: Int = 64
     var __addr_: Int? = null
     val __parked_: MutableMap<Long, __Cont_StaticNodeGroup_> = kotlin.collections.mutableMapOf()
-    var known: salvo.platform.std.core.map.MutMap<NodeId, Node> = salvo.std.core.map.Mut_Map_platform_(arrayOf<kotlin.Pair<NodeId, Node>>(), { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+    var known: salvo.platform.std.core.map.MutMap<NodeId, Node> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<NodeId, Node>>(), { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
     var watchers: salvo.platform.std.core.list.MutList<Int> = mutableListOf<Int>()
     fun init() {
         val me: NodeEndpoint = __dep0_.localEndpoint()
@@ -774,8 +774,8 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
     val __mailboxCapacity_: Int = 64
     var __addr_: Int? = null
     val __parked_: MutableMap<Long, __Cont_GossipNodeGroup_> = kotlin.collections.mutableMapOf()
-    var known: salvo.platform.std.core.map.MutMap<NodeId, Node> = salvo.std.core.map.Mut_Map_platform_(arrayOf<kotlin.Pair<NodeId, Node>>(), { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
-    var dialed: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Mut_Set_platform_(arrayOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var known: salvo.platform.std.core.map.MutMap<NodeId, Node> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<NodeId, Node>>(), { __a0_ -> salvo.std.net.hash__NodeId_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeId_NodeId_(__a0_, __a1_) })
+    var dialed: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Mut_Set_platform_(mutableListOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     var watchers: salvo.platform.std.core.list.MutList<Int> = mutableListOf<Int>()
     fun init() {
         val me: NodeEndpoint = __dep0_.localEndpoint()
@@ -835,7 +835,7 @@ class GossipNodeGroup(private val name: String, private val seeds: List<NodeEndp
                                 val n__5_: Node = n!!
                                 salvo.std.core.list.addPlatform_(others, n__5_.at)
                             }
-                            salvo.std.net.introduce(id, salvo.std.core.list.List__T_TArray_(event__1_.at, arrayOf<NodeEndpoint>()))
+                            salvo.std.net.introduce(id, salvo.std.core.list.List__T_TArray_(event__1_.at, mutableListOf<NodeEndpoint>()))
                         }
                         else -> {
                             break
@@ -1048,7 +1048,7 @@ class ActorGrouping(private val name: String, private val proto: Protocol) : Act
             salvo.SalvoSched.sendWire(w, __Msg_ActorGroupWatcher_.Joined(member), __PROTO_ActorGroupWatcher_, __Codec___Msg_ActorGroupWatcher__)
         }
         for (p in salvo.platform.std.core.list.each(peers)) {
-            salvo.std.net.shareMembers(name, proto.hash, p, salvo.std.core.list.List__T_TArray_(member, arrayOf<Int>()))
+            salvo.std.net.shareMembers(name, proto.hash, p, salvo.std.core.list.List__T_TArray_(member, mutableListOf<Int>()))
         }
     }
     override fun leave(member: Int) {
@@ -1522,9 +1522,9 @@ class MemNetwork : MemNet {
     val __mailboxCapacity_: Int = 64
     var __addr_: Int? = null
     val __parked_: MutableMap<Long, __Cont_MemNetwork_> = kotlin.collections.mutableMapOf()
-    var listeners: salvo.platform.std.core.map.MutMap<NodeEndpoint, Int> = salvo.std.core.map.Mut_Map_platform_(arrayOf<kotlin.Pair<NodeEndpoint, Int>>(), { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
-    var cuts: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Mut_Set_platform_(arrayOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    var dead: salvo.platform.std.core.set.MutSet<NodeEndpoint> = salvo.std.core.set.Mut_Set_platform_(arrayOf<NodeEndpoint>(), { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
+    var listeners: salvo.platform.std.core.map.MutMap<NodeEndpoint, Int> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<NodeEndpoint, Int>>(), { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
+    var cuts: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Mut_Set_platform_(mutableListOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var dead: salvo.platform.std.core.set.MutSet<NodeEndpoint> = salvo.std.core.set.Mut_Set_platform_(mutableListOf<NodeEndpoint>(), { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })
     var count: Int = 0
     override fun attach(at: NodeEndpoint, sink: Int) {
         salvo.std.core.set.removePlatform_(dead, at, { __a0_ -> salvo.std.net.hash__NodeEndpoint_(__a0_) }, { __a0_, __a1_ -> salvo.std.net.eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_) })

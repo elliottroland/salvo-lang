@@ -36,7 +36,7 @@ fn main() [use] -> None {
     println("${p.name} ${q.name}")
     let arr = array_of(1, 2)
     // Arrays are index-assignable without `Mut`, so they copy for real.
-    //~ emits: : Array<Int> = arr.copyOf()
+    //~ emits: : MutableList<Int> = arr.toMutableList()
     let brr = copy(arr)
     brr[0] = 9
     println("${arr[0]} ${brr[0]}")

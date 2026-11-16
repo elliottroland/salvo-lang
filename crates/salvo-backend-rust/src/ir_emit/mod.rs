@@ -735,7 +735,7 @@ fn host_imports(body: &str) -> String {
             continue;
         }
         let (m, name) = (parts[0], parts[1]);
-        if name.is_empty() || name.starts_with("__") || m.starts_with("__") || m.starts_with("platform_") || matches!(m, "unions" | "scheduler" | "wire" | "seq" | "strings" | "hosttime" | "hoststreams") {
+        if name.is_empty() || name.starts_with("__") || m.starts_with("__") || m.starts_with("platform_") || matches!(m, "unions" | "scheduler" | "wire" | "seq" | "strings" | "index" | "hosttime" | "hoststreams") {
             continue;
         }
         if !name.chars().next().is_some_and(|c| c.is_alphabetic()) {

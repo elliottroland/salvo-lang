@@ -1341,6 +1341,20 @@ nothing but the monitor.
     so the choice only picks the launch class (unlike Rust's crate root
     [rs-crate]).
 
+* [kt-array] [type-array] [col-slice] **An array is a `MutableList<T>`**
+  (2026-11-16, replacing `kotlin.Array<T>`): a slice must pass wherever an
+  array does, and the JVM has no view of an array range, so the one type is
+  the list interface, built by `mutableListOf` (`array_of`, a variadic
+  tail, a spread joining others via `addAll`) or `MutableList(n) { … }`
+  (`array_by`), copied by `toMutableList()`, coded by `MutListCodec`. A
+  slice is `salvo.SalvoSlice` (`runtime/index.kt`): the backing list with a
+  start and an end, an `AbstractMutableList` whose reads and writes go to
+  the backing list and whose size is fixed; `salvoSlice` checks the bounds
+  (the subscript's trap) and flattens a slice of a slice onto one backing
+  list, so `salvoDisjoint` compares that list's identity and the bounds.
+  `swap` is `salvoSwap`, `sort` Kotlin's stable `sortWith`. Host functions
+  that took an `Array<T>` (std's variadic constructors) take a `List<T>`.
+  Nothing is copied.
 * [kt-variadic] [fn-variadic] A **variadic parameter is an ordinary
   `Array<T>` parameter**, not a `vararg` (2026-09-13). Kotlin's `vararg` of a
   *primitive* element type is an `IntArray`/`DoubleArray`/…, not an

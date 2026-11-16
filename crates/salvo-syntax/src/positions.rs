@@ -49,8 +49,12 @@ pub fn is_projection(name: &str) -> bool {
 pub fn is_platform_locator(module: &str, name: &str) -> bool {
     use crate::known::{GET_AT_FN, GET_FN, GET_PRESENT_FN};
     match module {
-        "std.core.list" | "std.core.deque" => name == GET_FN || name == GET_AT_FN,
+        "std.core.list" => name == GET_FN || name == GET_AT_FN || name == crate::known::SLICE_FN,
+        "std.core.deque" => name == GET_FN || name == GET_AT_FN,
         "std.core.map" => name == GET_FN || name == GET_PRESENT_FN,
+        // [col-slice] The range step and a list's slice: a run of the
+        // root's elements, which each backend writes as its own range.
+        "std.core.array" => name == crate::known::RANGE_STEP_FN,
         _ => false,
     }
 }

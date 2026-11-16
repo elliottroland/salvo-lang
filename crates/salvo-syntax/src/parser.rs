@@ -7463,14 +7463,24 @@ impl<'s> Parser<'s> {
                     let start = self.bump().span;
                     self.group_depth += 1;
                     let index = self.parse_expr();
+                    // [place] The range step `arr[a..b]`.
+                    let to = match index {
+                        Some(_) if self.eat(&TokenKind::DotDot).is_some() => Some(self.parse_expr()),
+                        _ => None,
+                    };
                     self.group_depth -= 1;
                     let index = index?;
+                    let to = match to {
+                        Some(t) => Some(Box::new(t?)),
+                        None => None,
+                    };
                     let end = self.expect(&TokenKind::RBracket)?.span;
                     let span = expr.span().to(end);
                     let _ = start;
                     expr = Expr::Index {
                         base: Box::new(expr),
                         index: Box::new(index),
+                        to,
                         span,
                     };
                 }

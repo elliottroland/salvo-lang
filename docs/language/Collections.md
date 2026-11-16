@@ -161,8 +161,10 @@ A list also has the searches you would expect. `find_first(list, pick)` and
 `find_last(list, pick)` answer the index of the first or last element `pick`
 accepts; `index_of`, `last_index_of` and `contains` compare by `==`; and
 `any`, `all` and `count` ask a predicate about the elements. `partition(list,
-pick)` splits a list in two, `sub_list(list, from, to)` copies a range, and
-`reverse(list)` reverses a `Mut List` in place. All of these are ordinary
+pick)` splits a list in two, `slice(list, from, to)` views a range of it in
+place as an array (see [Projections](Projections.md#slices-projecting-a-range);
+`copy(slice(list, from, to))` is a copy of its own), and `reverse(list)`
+reverses a `Mut List` in place. All of these are ordinary
 Salvo in std, written over a handful of primitives.
 
 ### Indexes answer rather than fail

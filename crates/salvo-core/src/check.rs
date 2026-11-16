@@ -23283,6 +23283,11 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     fn has_auto_mut(&self, base: &Ty) -> bool {
+        // [type-array] A `Mut Array<T>` may have its elements replaced and
+        // rearranged, never resized.
+        if let Ty::Array(_) = base.strip_quals() {
+            return true;
+        }
         let Ty::Named { name, .. } = base.strip_quals() else {
             return false;
         };
@@ -25712,6 +25717,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.check_depended_field_assign(other, tuple.map(|t| t.fields.as_slice()).unwrap_or(&[]));
             }
         }
+        // [type-array] Only a `Mut Array` may have an element replaced: a
+        // plain array, and a read-only slice of a list, are fixed.
+        if let Expr::Index { base, .. } = other {
+            let base_ty = self.out.ty_of(self.file_idx, base.span()).cloned().unwrap_or(Ty::Unknown);
+            if matches!(base_ty.strip_quals(), Ty::Array(_)) && !base_ty.quals().iter().any(|q| q.name == "Mut") {
+                self.error(other.span(), messages::type_array_immutable_write(&base_ty));
+            }
+        }
         // [expr-tuple-index] A tuple element is never
         // assignable: qualifiers — `Mut` among them —
         // cannot apply to a tuple [qual-union-arm], so no
@@ -26603,6 +26616,21 @@ impl<'p, 'r> Checker<'p, 'r> {
                 named,
                 span,
             } => {
+                // [place] [col-index-resolve] A range step `xs[a..b]`, lowered
+                // to `range_step(xs, a, b)`, over a base that is no array:
+                // the subscript's error, not an overload miss.
+                if let (Expr::Ident(id), [base, from, to]) = (&**callee, args.as_slice()) {
+                    if id.name == salvo_syntax::known::RANGE_STEP_FN {
+                        if let Some(bt) = self.peek_place_ty(base) {
+                            if !matches!(bt.strip_quals(), Ty::Array(_) | Ty::Unknown | Ty::Never | Ty::Var(_)) {
+                                self.error(*span, messages::col_index_resolve_not_indexable(&bt.strip_quals().clone()));
+                                self.check_expr(from, Some(&Ty::named("Int")));
+                                self.check_expr(to, Some(&Ty::named("Int")));
+                                return Ty::Unknown;
+                            }
+                        }
+                    }
+                }
                 // [fn-overload-return] A position with no expected type of its
                 // own (`!`'s operand, `?:`'s subject, a value branch's tail) may
                 // still say where the value goes: for choosing among return-type
@@ -26611,7 +26639,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let exp = expected.cloned().or(hint);
                 self.check_call(callee, type_args, args, named, exp.as_ref(), *span)
             }
-            Expr::Index { base, index, span } => {
+            Expr::Index { base, index, span, .. } => {
                 let base_ty = self.check_expr(base, None);
                 self.check_expr(index, Some(&Ty::named("Int")));
                 match base_ty.strip_quals() {
@@ -35809,6 +35837,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // cannot mutate, so narrowings survive it (user decision
                 // P1b).
                 let declared_q = crate::deduce::declared_quals(&param.ty);
+                // [col-slice] [ref-handle] A locator answering a writable
+                // position in this parameter lends it, it does not write it:
+                // the writes are the position's, and they are checked where
+                // they are made.
+                if declared_q.iter().any(|q| q == "Mut") && locates_in(decl, &param.name.name) {
+                    continue;
+                }
                 if declared_q.iter().any(|q| q == "Mut") {
                     let name = id.name.clone();
                     // [qual-preserve] What this call keeps alive on other
@@ -38073,4 +38108,24 @@ pub fn expand_message_in(symbols: &Symbols, ty: Ty) -> Ty {
         },
         other => other,
     }
+}
+
+/// [col-slice] [ref-handle] Whether `decl` is a locator whose result is a
+/// writable position in its parameter `param`: its result carries the
+/// position qualifier naming `param` as its root.
+fn locates_in(decl: &ast::FnDecl, param: &str) -> bool {
+    fn names(t: &ast::Type, param: &str) -> bool {
+        match t {
+            ast::Type::Named { qualifiers, .. } => qualifiers
+                .iter()
+                .any(|q| q.name.name == salvo_syntax::positions::POSITION && q.from.iter().any(|f| f.name == param)),
+            ast::Type::QualifiedGroup { qualifiers, base, .. } => {
+                qualifiers.iter().any(|q| q.name.name == salvo_syntax::positions::POSITION && q.from.iter().any(|f| f.name == param)) || names(base, param)
+            }
+            ast::Type::Union { arms, .. } => arms.iter().any(|a| names(a, param)),
+            ast::Type::Nullable { inner, .. } => names(inner, param),
+            _ => false,
+        }
+    }
+    decl.return_type.as_ref().is_some_and(|t| names(t, param))
 }

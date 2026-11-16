@@ -4,7 +4,7 @@
 // salvo-abi 1 76d53bfcce68e5f4
 package salvo.std.core.string
 
-fun Mut_Str(parts: Array<String>): salvo.platform.std.core.string.MutStr {
+fun Mut_Str(parts: MutableList<String>): salvo.platform.std.core.string.MutStr {
     val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.emptyStrPlatform_()
     for (part in parts) {
         salvo.std.core.string.appendPlatform_(out, part)
@@ -169,7 +169,7 @@ fun isEmpty(str: String): Boolean {
 }
 
 fun repeat(str: String, n: Int): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>())
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>())
     var i: Int = 0
     while (true) {
         if (!((i < n))) {

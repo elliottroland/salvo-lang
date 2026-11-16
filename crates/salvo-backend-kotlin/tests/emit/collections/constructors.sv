@@ -20,7 +20,7 @@ export fn main() [use] -> None {
 // [type-array] Arrays get the `std.core.list` function surface minus
 // construction and mutation: `size`, `get`, `first`, `iter` (user
 // decision 2026-09-02 — the docs/language/ `CyclicRandom` example calls
-// `values.size()` on an `Array<T>`). (`ARRAY_STD_DEMO` in codegen_tests.rs.)
+// `values.size()` on an `MutableList<T>`). (`ARRAY_STD_DEMO` in codegen_tests.rs.)
 effect Random<T> {
     fn next_random() -> T
 }

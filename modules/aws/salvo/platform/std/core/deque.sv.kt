@@ -6,7 +6,7 @@ package salvo.std.core.deque
 
 fun<T> emptyDequePlatform_(): salvo.platform.std.core.deque.MutDeque<T> = salvo.platform.std.core.deque.emptyDeque()
 
-fun<T> dequeFromPlatform_(first: T, rest: Array<T>): salvo.platform.std.core.deque.MutDeque<T> = salvo.platform.std.core.deque.dequeFrom(first, rest)
+fun<T> dequeFromPlatform_(first: T, rest: MutableList<T>): salvo.platform.std.core.deque.MutDeque<T> = salvo.platform.std.core.deque.dequeFrom(first, rest)
 
 fun<T> intoMutPlatform_(d: kotlin.collections.ArrayDeque<T>): salvo.platform.std.core.deque.MutDeque<T> = salvo.platform.std.core.deque.intoMut(d)
 
@@ -16,7 +16,7 @@ fun<T> dequeOf(): kotlin.collections.ArrayDeque<T> {
     return salvo.std.core.deque.emptyDequePlatform_()
 }
 
-fun<T> dequeOf__T_TArray_(first: T, rest: Array<T>): kotlin.collections.ArrayDeque<T> {
+fun<T> dequeOf__T_TArray_(first: T, rest: MutableList<T>): kotlin.collections.ArrayDeque<T> {
     return salvo.std.core.deque.dequeFromPlatform_(first, rest)
 }
 
@@ -24,7 +24,7 @@ fun<T> mutDequeOf(): salvo.platform.std.core.deque.MutDeque<T> {
     return salvo.std.core.deque.emptyDequePlatform_()
 }
 
-fun<T> mutDequeOf__T_TArray_(first: T, rest: Array<T>): salvo.platform.std.core.deque.MutDeque<T> {
+fun<T> mutDequeOf__T_TArray_(first: T, rest: MutableList<T>): salvo.platform.std.core.deque.MutDeque<T> {
     return salvo.std.core.deque.dequeFromPlatform_(first, rest)
 }
 
@@ -98,7 +98,7 @@ fun<T, E> drain(e_: E, d: kotlin.collections.ArrayDeque<T>, each: (E, T) -> Unit
 }
 
 fun<T> toStr(d: kotlin.collections.ArrayDeque<T>, toStr: (T) -> String): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>("["))
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>("["))
     var i: Int = 0
     for (x in salvo.platform.std.core.deque.each(d)) {
         if ((i > 0)) {

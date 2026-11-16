@@ -327,7 +327,7 @@ fun fillFrom(streams_: Streams, s: InStream, buf: salvo.platform.std.core.bytes.
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun copyStream(streams_: Streams, s: InStream, w: OutStream): salvo.Union2<Long, salvo.std.core.checked.Checked<salvo.Union2<InvalidUtf8, StreamFailed>>> {
-    val buf: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(arrayOf<salvo.platform.std.core.bytes.Bytes>())
+    val buf: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(mutableListOf<salvo.platform.std.core.bytes.Bytes>())
     var total: Long = 0L
     var copying: Boolean = true
     while (true) {
@@ -423,7 +423,7 @@ fun<T> readValue(streams_: Streams, s: InStream, decode: (salvo.platform.std.cor
 }
 
 fun fixedBytes(v: Long, width: Int): salvo.platform.std.core.bytes.Bytes {
-    val out: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(arrayOf<salvo.platform.std.core.bytes.Bytes>())
+    val out: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(mutableListOf<salvo.platform.std.core.bytes.Bytes>())
     var rest: Long = v
     var i: Int = 0
     while (true) {
@@ -438,7 +438,7 @@ fun fixedBytes(v: Long, width: Int): salvo.platform.std.core.bytes.Bytes {
         rest = ((rest - low) / 256L)
         i = (i + 1)
     }
-    val back: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(arrayOf<salvo.platform.std.core.bytes.Bytes>())
+    val back: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(mutableListOf<salvo.platform.std.core.bytes.Bytes>())
     var j: Int = (width - 1)
     while (true) {
         if (!((j >= 0))) {

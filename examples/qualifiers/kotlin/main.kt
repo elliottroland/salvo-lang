@@ -83,7 +83,7 @@ fun main() {
     val xs: salvo.platform.std.core.list.MutList<Int> = mutableListOf<Int>()
     salvo.std.core.list.addPlatform_(xs, 3)
     salvo.std.core.console.println__Str_(__handle__2_, "1. head after add: ${salvo.main.head(xs)}")
-    val maybeEmpty: List<Int> = salvo.std.core.list.List__T_TArray_(7, arrayOf<Int>(8))
+    val maybeEmpty: List<Int> = salvo.std.core.list.List__T_TArray_(7, mutableListOf<Int>(8))
     if (salvo.main.NonEmpty_qualifies_(maybeEmpty)) {
         salvo.std.core.console.println__Str_(__handle__2_, "2. checked at run time, head is ${salvo.main.head(maybeEmpty)}")
     }

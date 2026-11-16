@@ -9,12 +9,14 @@ fn count(...names: Array<Str>) -> Int => names {
     return size(names)
 }
 
-// The array's own `Mut` reads as written, and is refused as `Mut` on any
-// type that is not `canbe Mut`: an array's elements are replaced without it.
-//~ error[struct-mut:not-canbe-mut]
+// The array's own `Mut` reads as written: a `Mut Array` may have its
+// elements replaced and rearranged, an `Array<Mut Player>` its elements
+// written through.
 fn players(team: Array<Mut Player>, whole: Mut Array<Player>) -> None => team, whole {
     //~ type[Array<Mut Player>]
     type?(team)
+    //~ type[Mut Array<Player>]
+    type?(whole)
 }
 
 fn main() -> None {
@@ -24,8 +26,8 @@ fn main() -> None {
     let _maybe: Array<Int>? = None
     //~ type[Array<Int>?]
     type?(_maybe)
-    let _nested: Array<Array<Int>> = array_of(array_of(1))
-    //~ type[Array<Array<Int>>]
+    let _nested: Array<Mut Array<Int>> = array_of(array_of(1))
+    //~ type[Array<Mut Array<Int>>]
     type?(_nested)
     let _n = count("a", "b")
 }

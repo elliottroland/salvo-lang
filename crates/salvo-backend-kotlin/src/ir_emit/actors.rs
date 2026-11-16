@@ -34,7 +34,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.codec(base)
             }
             Ty::Var(name) => format!("__c_{name}_"),
-            Ty::Array(elem) => format!("salvo.ListCodec({})", self.codec(elem)),
+            Ty::Array(elem) => format!("salvo.MutListCodec({})", self.codec(elem)),
             Ty::Tuple(elems) => {
                 let cs: Vec<String> = elems.iter().map(|e| self.codec(e)).collect();
                 match cs.len() {

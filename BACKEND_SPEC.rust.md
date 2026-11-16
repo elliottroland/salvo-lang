@@ -933,6 +933,21 @@ the blanket rule:
   * **one way** from container to element: the tuple of its dynamic
     positions — `usize` for a list or a map (slot), `()` for none — and a
     use is a plain place (`squad[__h2__]`, `a.b.c[__h1__]`, `l.teams[__h3__].roster[__q4__]`);
+  * **a range step** [col-slice] (2026-11-16): an `Array<E>` held in a
+    `List<E>` or an `Array<E>` is a run of it, `PStep::Range`, a
+    `(usize, usize)` of the run's bounds, used as `xs[__h1__.0..__h1__.1]`
+    (`&mut` for a write, `&` for a read). The bounds are computed and
+    checked once, at the locator (`crate::index::salvo_range`, the
+    subscript's trap); a slice of a slice composes into one run of the root
+    (`paths::compose_ranges`); two runs written at once split with
+    `crate::index::salvo_split_ranges`, trapping where they overlap. A
+    read-only slice is a borrow, `&[E]`, as any concrete read-only result
+    is. **A borrowed array is `&[E]` / `&mut [E]`** wherever an array is
+    borrowed (a kept parameter, a `proj Array<E>`, a fn type's parameter;
+    `decls::unsized_ty`), so a whole `Vec` and a run of one pass alike, and
+    an owned copy of one is `.to_vec()`. `b is Disjoint(a)` over arrays
+    calls `crate::index::salvo_disjoint` on both, borrowed shared, rather
+    than the generic `qualifies`, which would take each as a `&Vec`.
   * **several ways** (an accessor that may answer from different fields): a
     generated `#[derive(Clone, Copy, PartialEq)] enum __Proj_<C>__<E>`, one
     variant per way holding its positions, declared in the container's

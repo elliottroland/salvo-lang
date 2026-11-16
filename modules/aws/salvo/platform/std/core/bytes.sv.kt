@@ -4,7 +4,7 @@
 // salvo-abi 1 c8aebb4d62d7f91a
 package salvo.std.core.bytes
 
-fun bytesOf(elems: Array<UByte>): salvo.platform.std.core.bytes.Bytes {
+fun bytesOf(elems: MutableList<UByte>): salvo.platform.std.core.bytes.Bytes {
     val out: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.emptyBytesPlatform_()
     for (b in elems) {
         salvo.std.core.bytes.addPlatform_(out, b)
@@ -12,7 +12,7 @@ fun bytesOf(elems: Array<UByte>): salvo.platform.std.core.bytes.Bytes {
     return out
 }
 
-fun mutBytes(parts: Array<salvo.platform.std.core.bytes.Bytes>): salvo.platform.std.core.bytes.MutBytes {
+fun mutBytes(parts: MutableList<salvo.platform.std.core.bytes.Bytes>): salvo.platform.std.core.bytes.MutBytes {
     val out: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.emptyBytesPlatform_()
     for (part in parts) {
         salvo.std.core.bytes.appendPlatform_(out, part)

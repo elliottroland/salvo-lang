@@ -49,7 +49,7 @@ fn a_variable_drops_qualifiers(s: Str) [] -> None => s {
 // A subscript may read a field of a value the assignment writes another
 // field of.
 struct Buf canbe Mut {
-    items: Array<Int>
+    items: Mut Array<Int>
     at: Int
     count: Int
 }

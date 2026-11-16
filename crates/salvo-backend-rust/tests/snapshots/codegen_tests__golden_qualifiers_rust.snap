@@ -590,28 +590,12 @@ pub fn remove_back_while<T, E: Clone>(e_: &E, list: &mut Vec<T>, keep: &mut dyn 
     return { let __arg3__ = crate::std_core_list::size_platform_::<T>(&*list); crate::std_core_list::remove_range_platform_::<T>(&mut *list, at, __arg3__) };
 }
 
-pub fn sub_list<T: Clone>(list: &Vec<T>, mut from: i32, mut to: i32, copy: &mut dyn FnMut(&T) -> T) -> Vec<T> {
-    let mut out: Vec<T> = vec![];
-    let mut i: i32 = from;
-    if (i < 0i32) {
-        i = 0i32;
-    };
-    loop {
-        if !(((i < to) && (i < crate::std_core_list::size_platform_::<T>(list)))) {
-            break;
-        };
-        crate::std_core_list::add_platform_::<T>(&mut out, copy({
-            let __h1__: Option<usize> = crate::std_core_list::get_platform_(list, i);
-            if __h1__.map(|__x_| &list[__x_]).is_some() {
-                let __h2__ = __h1__.expect("salvo: value is absent");
-                &list[__h2__]
-            } else {
-                panic!("salvo: unreachable at std.core.list:750:39")
-            }
-        }));
-        i = i32::wrapping_add(i, 1i32);
-    }
-    return out;
+pub fn slice__List_<T: Clone>(list: &Vec<T>) -> &[T] {
+    return { let __r_ = crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std.core.list:763:12"); &(list)[__r_.0..__r_.1] };
+}
+
+pub fn slice__MutList_<T: Clone>(list: &Vec<T>) -> (usize, usize) {
+    return crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std.core.list:768:12");
 }
 
 pub fn find_first<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool) -> Option<i32> {
@@ -694,7 +678,7 @@ pub fn contains<T: Clone>(list: &Vec<T>, elem: &T, eq: &mut dyn FnMut(&T, &T) ->
                 let __h2__ = __h1__.expect("salvo: value is absent");
                 &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:835:31")
+                panic!("salvo: unreachable at std.core.list:850:31")
             }
         }, elem) {
             return true;
@@ -720,7 +704,7 @@ pub fn all<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &
                 let __h2__ = __h1__.expect("salvo: value is absent");
                 &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:863:34")
+                panic!("salvo: unreachable at std.core.list:878:34")
             }
         })) {
             return false;
@@ -743,7 +727,7 @@ pub fn count<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E,
                 let __h2__ = __h1__.expect("salvo: value is absent");
                 &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:882:33")
+                panic!("salvo: unreachable at std.core.list:897:33")
             }
         }) {
             n = i32::wrapping_add(n, 1i32);
@@ -761,7 +745,7 @@ pub fn partition<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut
         if !((i < crate::std_core_list::size_platform_::<T>(list))) {
             break;
         };
-        let __h1__: usize = crate::std_core_list::get_platform_(list, i).expect("salvo: value is absent at std.core.list:907:33");
+        let __h1__: usize = crate::std_core_list::get_platform_(list, i).expect("salvo: value is absent at std.core.list:922:33");
         if pick(e_, &list[__h1__]) {
             crate::std_core_list::add_platform_::<T>(&mut yes, copy(&list[__h1__]));
         } else {
@@ -900,10 +884,10 @@ pub fn add_sorted<T: Clone>(list: &mut Vec<T>, mut elem: T, cmp: &mut dyn FnMut(
 
 pub fn binary_search<T: Clone>(list: &Vec<T>, elem: &T, cmp: &mut dyn FnMut(&T, &T) -> i32) -> Option<i32> {
     let mut found: i32 = {
-        let mut __pick10_: Option<i32> = crate::std_core_list::search_sorted_by_platform_::<T>(list, elem, &mut *cmp);
-        if __pick10_.is_some() {
-            let mut __pick10__1_ = __pick10_.unwrap();
-            __pick10__1_
+        let mut __pick9_: Option<i32> = crate::std_core_list::search_sorted_by_platform_::<T>(list, elem, &mut *cmp);
+        if __pick9_.is_some() {
+            let mut __pick9__1_ = __pick9_.unwrap();
+            __pick9__1_
         } else {
             return None;
         }
@@ -1390,6 +1374,8 @@ pub fn split_last(str: &String, sep: &String) -> Option<(String, String)> {
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "index.rs"]
+pub mod index;
 #[path = "hosttime.rs"]
 pub mod hosttime;
 #[path = "wire.rs"]
@@ -1842,6 +1828,165 @@ __wire_tuple_!(A 0, B 1, C 2, D 3, E 4);
 __wire_tuple_!(A 0, B 1, C 2, D 3, E 4, F 5);
 __wire_tuple_!(A 0, B 1, C 2, D 3, E 4, F 5, G 6);
 __wire_tuple_!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7);
+
+// ===== index.rs =====
+// Generated by the Salvo compiler: the array subscript.
+
+/// [col-index-trap] [rs-index-trap] A subscript out of range is Salvo's
+/// trap, not the host's: `xs[i]` on an array (a `Vec`) indexes by
+/// `SalvoIx(i, at)`, which checks the position and panics with
+/// `salvo: index out of range at <module>:<line>:<col>`, the text Kotlin's
+/// `salvoIx` throws [assert-trap]. A negative index is converted to a huge
+/// position first, so it is out of range too.
+///
+/// `Vec`'s own `Index` impl is generic over `SliceIndex`, which `SalvoIx`
+/// does not implement, so coherence lets this one stand beside it; a
+/// `&Vec` and a `&mut Vec` reach it by auto-deref.
+#[derive(Clone, Copy, Debug)]
+pub struct SalvoIx(pub usize, pub &'static str);
+
+/// Two subscripts are one position when their indices are (a split borrow
+/// compares them), wherever they were written.
+impl PartialEq for SalvoIx {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl From<SalvoIx> for usize {
+    fn from(i: SalvoIx) -> usize {
+        i.0
+    }
+}
+
+impl<T> std::ops::Index<SalvoIx> for Vec<T> {
+    type Output = T;
+    fn index(&self, i: SalvoIx) -> &T {
+        match self.get(i.0) {
+            Some(x) => x,
+            None => panic!("salvo: index out of range at {}", i.1),
+        }
+    }
+}
+
+impl<T> std::ops::IndexMut<SalvoIx> for Vec<T> {
+    fn index_mut(&mut self, i: SalvoIx) -> &mut T {
+        let at = i.1;
+        match self.get_mut(i.0) {
+            Some(x) => x,
+            None => panic!("salvo: index out of range at {at}"),
+        }
+    }
+}
+
+/// [col-slice] A slice indexes as the `Vec` it views does.
+impl<T> std::ops::Index<SalvoIx> for [T] {
+    type Output = T;
+    fn index(&self, i: SalvoIx) -> &T {
+        match self.get(i.0) {
+            Some(x) => x,
+            None => panic!("salvo: index out of range at {}", i.1),
+        }
+    }
+}
+
+impl<T> std::ops::IndexMut<SalvoIx> for [T] {
+    fn index_mut(&mut self, i: SalvoIx) -> &mut T {
+        let at = i.1;
+        match self.get_mut(i.0) {
+            Some(x) => x,
+            None => panic!("salvo: index out of range at {at}"),
+        }
+    }
+}
+
+/// [col-slice] [col-index-trap] The run `from..to` of a container of `len`
+/// elements, as its bounds: `0 <= from <= to <= len`, or the subscript's
+/// trap, the text Kotlin's `salvoSlice` throws.
+pub fn salvo_range(from: i32, to: i32, len: usize, at: &'static str) -> (usize, usize) {
+    if from < 0 || to < from || to as usize > len {
+        panic!("salvo: index out of range at {at}");
+    }
+    (from as usize, to as usize)
+}
+
+/// [col-slice] [ref-disjoint] Whether two slices share no element: an empty
+/// one shares none, and otherwise their address ranges must not overlap
+/// (slices of different allocations never do). Kotlin compares the backing
+/// list's identity and the bounds, which agrees for every element type with
+/// a size; a zero-sized element has no addresses to compare.
+pub fn salvo_disjoint<T>(a: &[T], b: &[T]) -> bool {
+    if a.is_empty() || b.is_empty() {
+        return true;
+    }
+    let (ra, rb) = (a.as_ptr_range(), b.as_ptr_range());
+    ra.end <= rb.start || rb.end <= ra.start
+}
+
+/// [col-slice] Two runs of one container, both writable: split where they
+/// part. Overlapping runs are what a `Disjoint` proof ruled out, so they trap.
+pub fn salvo_split_ranges<T>(xs: &mut [T], a: (usize, usize), b: (usize, usize)) -> (&mut [T], &mut [T]) {
+    if a.0 == a.1 {
+        return (&mut [], &mut xs[b.0..b.1]);
+    }
+    if b.0 == b.1 {
+        return (&mut xs[a.0..a.1], &mut []);
+    }
+    if a.1 <= b.0 {
+        let (l, r) = xs.split_at_mut(b.0);
+        (&mut l[a.0..a.1], &mut r[..b.1 - b.0])
+    } else if b.1 <= a.0 {
+        let (l, r) = xs.split_at_mut(a.0);
+        (&mut r[..a.1 - a.0], &mut l[b.0..b.1])
+    } else {
+        panic!("salvo: two handles to one element")
+    }
+}
+
+/// [col-slice] Exchanges two elements, each index checked as a subscript is.
+pub fn salvo_swap<T>(xs: &mut [T], i: i32, j: i32, at: &'static str) {
+    let n = xs.len();
+    if i < 0 || j < 0 || i as usize >= n || j as usize >= n {
+        panic!("salvo: index out of range at {at}");
+    }
+    xs.swap(i as usize, j as usize);
+}
+
+/// [col-slice] A stable sort in place by a Salvo comparator. A merge sort
+/// of its own rather than `sort_by`, which may panic on a comparator that is
+/// not a total order; this one, like Kotlin's `sortWith`, only reorders.
+pub fn salvo_sort_by<T: Clone>(items: &mut [T], cmp: &mut dyn FnMut(&T, &T) -> i32) {
+    let n = items.len();
+    if n < 2 {
+        return;
+    }
+    let mid = n / 2;
+    salvo_sort_by(&mut items[..mid], cmp);
+    salvo_sort_by(&mut items[mid..], cmp);
+    let left: Vec<T> = items[..mid].to_vec();
+    let right: Vec<T> = items[mid..].to_vec();
+    let (mut i, mut j, mut k) = (0, 0, 0);
+    while i < left.len() && j < right.len() {
+        if cmp(&right[j], &left[i]) < 0 {
+            items[k] = Clone::clone(&right[j]);
+            j += 1;
+        } else {
+            items[k] = Clone::clone(&left[i]);
+            i += 1;
+        }
+        k += 1;
+    }
+    while i < left.len() {
+        items[k] = Clone::clone(&left[i]);
+        i += 1;
+        k += 1;
+    }
+    while j < right.len() {
+        items[k] = Clone::clone(&right[j]);
+        j += 1;
+        k += 1;
+    }
+}
 
 // ===== hosttime.rs =====
 // Generated by the Salvo compiler: the two clock readings std's `time`

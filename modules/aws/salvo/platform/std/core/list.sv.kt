@@ -8,18 +8,18 @@ fun<T> List(): List<T> {
     return mutableListOf<T>()
 }
 
-fun<T> List__T_TArray_(first: T, rest: Array<T>): List<T> {
+fun<T> List__T_TArray_(first: T, rest: MutableList<T>): List<T> {
     return salvo.std.core.list.Mut_List(first, rest)
 }
 
-fun<T> Mut_List(first: T, rest: Array<T>): salvo.platform.std.core.list.MutList<T> {
+fun<T> Mut_List(first: T, rest: MutableList<T>): salvo.platform.std.core.list.MutList<T> {
     val list: salvo.platform.std.core.list.MutList<T> = mutableListOf<T>()
     salvo.std.core.list.addPlatform_(list, first)
     salvo.std.core.list.appendPlatform_(list, rest)
     return list
 }
 
-fun<T> appendPlatform_(list: salvo.platform.std.core.list.MutList<T>, items: Array<T>) = salvo.platform.std.core.list.append(list, items)
+fun<T> appendPlatform_(list: salvo.platform.std.core.list.MutList<T>, items: MutableList<T>) = salvo.platform.std.core.list.append(list, items)
 
 fun<T, E> listBy(e_: E, size: Int, init: (E, Int) -> T): List<T> {
     return salvo.std.core.list.mutListBy(e_, size, init)
@@ -190,31 +190,12 @@ fun<T, E> removeBackWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>, 
     return salvo.std.core.list.removeRangePlatform_(list, at, salvo.std.core.list.sizePlatform_(list))
 }
 
-fun<T> subList(list: List<T>, from: Int, to: Int, copy: (T) -> T): salvo.platform.std.core.list.MutList<T> {
-    val out: salvo.platform.std.core.list.MutList<T> = mutableListOf<T>()
-    var i: Int = from
-    if ((i < 0)) {
-        i = 0
-    }
-    while (true) {
-        if (!(((i < to) && (i < salvo.std.core.list.sizePlatform_(list))))) {
-            break
-        }
-        salvo.std.core.list.addPlatform_(out, copy(kotlin.run {
-            val __pick5_: T? = salvo.std.core.list.getPlatform_(list, i)
-            when {
-                (__pick5_ != null) -> {
-                    val __pick5__1_: T = __pick5_!!
-                    __pick5__1_
-                }
-                else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:750:39")
-                }
-            }
-        }))
-        i = (i + 1)
-    }
-    return out
+fun<T> slice__List_(list: List<T>): MutableList<T> {
+    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std.core.list:763:12")
+}
+
+fun<T> slice__MutList_(list: salvo.platform.std.core.list.MutList<T>): MutableList<T> {
+    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std.core.list:768:12")
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -308,14 +289,14 @@ fun<T> contains(list: List<T>, elem: T, eq: (T, T) -> Boolean): Boolean {
             break
         }
         if (eq(kotlin.run {
-            val __pick6_: T? = salvo.std.core.list.getPlatform_(list, i)
+            val __pick5_: T? = salvo.std.core.list.getPlatform_(list, i)
             when {
-                (__pick6_ != null) -> {
-                    val __pick6__1_: T = __pick6_!!
-                    __pick6__1_
+                (__pick5_ != null) -> {
+                    val __pick5__1_: T = __pick5_!!
+                    __pick5__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:835:31")
+                    throw AssertionError("salvo: unreachable at std.core.list:850:31")
                 }
             }
         }, elem)) {
@@ -337,14 +318,14 @@ fun<T, E> all(e_: E, list: List<T>, pick: (E, T) -> Boolean): Boolean {
             break
         }
         if (!(pick(e_, kotlin.run {
-            val __pick7_: T? = salvo.std.core.list.getPlatform_(list, i)
+            val __pick6_: T? = salvo.std.core.list.getPlatform_(list, i)
             when {
-                (__pick7_ != null) -> {
-                    val __pick7__1_: T = __pick7_!!
-                    __pick7__1_
+                (__pick6_ != null) -> {
+                    val __pick6__1_: T = __pick6_!!
+                    __pick6__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:863:34")
+                    throw AssertionError("salvo: unreachable at std.core.list:878:34")
                 }
             }
         }))) {
@@ -363,14 +344,14 @@ fun<T, E> count(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int {
             break
         }
         if (pick(e_, kotlin.run {
-            val __pick8_: T? = salvo.std.core.list.getPlatform_(list, i)
+            val __pick7_: T? = salvo.std.core.list.getPlatform_(list, i)
             when {
-                (__pick8_ != null) -> {
-                    val __pick8__1_: T = __pick8_!!
-                    __pick8__1_
+                (__pick7_ != null) -> {
+                    val __pick7__1_: T = __pick7_!!
+                    __pick7__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:882:33")
+                    throw AssertionError("salvo: unreachable at std.core.list:897:33")
                 }
             }
         })) {
@@ -390,14 +371,14 @@ fun<T, E> partition(e_: E, list: List<T>, pick: (E, T) -> Boolean, copy: (T) -> 
             break
         }
         val x: T = kotlin.run {
-            val __pick9_: T? = salvo.std.core.list.getPlatform_(list, i)
+            val __pick8_: T? = salvo.std.core.list.getPlatform_(list, i)
             when {
-                (__pick9_ != null) -> {
-                    val __pick9__1_: T = __pick9_!!
-                    __pick9__1_
+                (__pick8_ != null) -> {
+                    val __pick8__1_: T = __pick8_!!
+                    __pick8__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:907:33")
+                    throw AssertionError("salvo: unreachable at std.core.list:922:33")
                 }
             }
         }
@@ -493,7 +474,7 @@ fun<T> next__ListEnumerateIter_(p: ListEnumerateIter<T>): salvo.Union2<Enumerate
 }
 
 fun<T> toStr(list: List<T>, toStr: (T) -> String): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>("["))
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>("["))
     var i: Int = 0
     for (x in salvo.platform.std.core.list.each(list)) {
         if ((i > 0)) {
@@ -526,11 +507,11 @@ fun<T> addSorted(list: salvo.platform.std.core.list.MutList<T>, elem: T, cmp: (T
 
 fun<T> binarySearch(list: List<T>, elem: T, cmp: (T, T) -> Int): Int? {
     val found: Int = kotlin.run {
-        val __pick10_: Int? = salvo.std.core.list.searchSortedByPlatform_(list, elem, cmp)
+        val __pick9_: Int? = salvo.std.core.list.searchSortedByPlatform_(list, elem, cmp)
         when {
-            (__pick10_ != null) -> {
-                val __pick10__1_: Int = __pick10_!!
-                __pick10__1_
+            (__pick9_ != null) -> {
+                val __pick9__1_: Int = __pick9_!!
+                __pick9__1_
             }
             else -> {
                 return null

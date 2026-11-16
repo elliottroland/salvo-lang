@@ -3,6 +3,8 @@
 pub mod unions;
 #[path = "seq.rs"]
 pub mod seq;
+#[path = "index.rs"]
+pub mod index;
 #[path = "hosttime.rs"]
 pub mod hosttime;
 #[path = "wire.rs"]

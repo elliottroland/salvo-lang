@@ -4,9 +4,9 @@
 // salvo-abi 1 c8aebb4d62d7f91a
 package salvo.std.core.set
 
-fun<T> Set_platform_(elems: Array<T>, hash: (T) -> Long, eq: (T, T) -> Boolean): salvo.platform.std.core.set.Set<T> = salvo.platform.std.core.set.Set(elems, hash, eq)
+fun<T> Set_platform_(elems: MutableList<T>, hash: (T) -> Long, eq: (T, T) -> Boolean): salvo.platform.std.core.set.Set<T> = salvo.platform.std.core.set.Set(elems, hash, eq)
 
-fun<T> Mut_Set_platform_(elems: Array<T>, hash: (T) -> Long, eq: (T, T) -> Boolean): salvo.platform.std.core.set.MutSet<T> = salvo.platform.std.core.set.Mut_Set(elems, hash, eq)
+fun<T> Mut_Set_platform_(elems: MutableList<T>, hash: (T) -> Long, eq: (T, T) -> Boolean): salvo.platform.std.core.set.MutSet<T> = salvo.platform.std.core.set.Mut_Set(elems, hash, eq)
 
 fun<T, E> setByPlatform_(e_: E, size: Int, init: (E, Int) -> T, hash: (T) -> Long, eq: (T, T) -> Boolean): salvo.platform.std.core.set.Set<T> = salvo.platform.std.core.set.setBy(size, { __x0_ -> init(e_, __x0_) }, hash, eq)
 
@@ -23,7 +23,7 @@ fun<T> containsPlatform_(set: salvo.platform.std.core.set.Set<T>, elem: T, hash:
 fun<T> sizePlatform_(set: salvo.platform.std.core.set.Set<T>): Int = salvo.platform.std.core.set.size(set)
 
 fun<T> toStr(set: salvo.platform.std.core.set.Set<T>, toStr: (T) -> String): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>("{"))
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>("{"))
     var i: Int = 0
     for (x in salvo.platform.std.core.set.each(set)) {
         if ((i > 0)) {

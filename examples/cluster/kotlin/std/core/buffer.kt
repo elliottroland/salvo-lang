@@ -92,7 +92,7 @@ fun next__LongBufferIter_(p: LongBufferIter): salvo.Union2<Long, salvo.std.core.
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun toStr__IntBuffer_(buf: salvo.platform.std.core.buffer.IntBuffer): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>("["))
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>("["))
     val __pass__1_: salvo.std.core.range.RangeIter = salvo.std.core.range.range__Int_(salvo.std.core.buffer.size__IntBuffer_(buf))
     while (true) {
         val __step__2_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.range.next(__pass__1_)
@@ -116,7 +116,7 @@ fun toStr__IntBuffer_(buf: salvo.platform.std.core.buffer.IntBuffer): String {
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun toStr__LongBuffer_(buf: salvo.platform.std.core.buffer.LongBuffer): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>("["))
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>("["))
     val __pass__1_: salvo.std.core.range.RangeIter = salvo.std.core.range.range__Int_(salvo.std.core.buffer.size__LongBuffer_(buf))
     while (true) {
         val __step__2_: salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.std.core.range.next(__pass__1_)

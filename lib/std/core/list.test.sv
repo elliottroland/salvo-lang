@@ -236,11 +236,14 @@ test "insert_at shifts up, and hands the element back out of range" {
     expect(back is Str, "out of range comes back")
 }
 
-test "sub_list views a clamped range" {
-    let xs = List(1, 2, 3, 4)
-    expect_eq(to_str(sub_list(xs, 1, 3)), "[2, 3]")
-    expect_eq(to_str(sub_list(xs, -2, 99)), "[1, 2, 3, 4]")
-    expect_eq(size(sub_list(xs, 3, 1)), 0)
+test "slice views a range of a list without copying it" {
+    let xs = Mut List(1, 2, 3, 4)
+    expect_eq(to_str(slice(xs, 1, 3)), "[2, 3]")
+    expect_eq(size(slice(xs, 2, 2)), 0)
+    let tail = slice(xs, 2, 4)
+    tail[0] = 9
+    expect_eq(to_str(xs), "[1, 2, 9, 4]")
+    expect_eq(to_str(copy(slice(xs))), "[1, 2, 9, 4]")
 }
 
 test "find_first and find_last answer indices" {

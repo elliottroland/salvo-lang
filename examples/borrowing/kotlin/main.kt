@@ -132,7 +132,7 @@ fun hoist(camp: Camp, banner: String) {
 fun main() {
     val __use__1_: salvo.std.core.console.__Platform_StdConsole_ = salvo.std.core.console.__Platform_StdConsole_()
     val __handle__2_: salvo.std.core.console.Console = __use__1_
-    val roster: List<Fighter> = salvo.std.core.list.List__T_TArray_(Fighter(name = "Ada", hp = 30, energy = 4), arrayOf<Fighter>(Fighter(name = "Bo", hp = 8, energy = 9)))
+    val roster: List<Fighter> = salvo.std.core.list.List__T_TArray_(Fighter(name = "Ada", hp = 30, energy = 4), mutableListOf<Fighter>(Fighter(name = "Bo", hp = 8, energy = 9)))
     val ada: Fighter = kotlin.run {
         val __pick2_: Fighter? = salvo.main.named(roster, "Ada")
         when {
@@ -173,7 +173,7 @@ fun main() {
         return salvo.std.core.list.next__ListIter_(__a0_)
     })
     salvo.std.core.console.println__Str_(__handle__2_, "1. ${salvo.std.core.list.sizePlatform_(standing)} of ${salvo.std.core.list.sizePlatform_(roster)} still standing")
-    val bench: salvo.platform.std.core.list.MutList<Fighter> = salvo.std.core.list.Mut_List(Fighter(name = "Cy", hp = 12, energy = 2), arrayOf<Fighter>())
+    val bench: salvo.platform.std.core.list.MutList<Fighter> = salvo.std.core.list.Mut_List(Fighter(name = "Cy", hp = 12, energy = 2), mutableListOf<Fighter>())
     salvo.std.core.list.addPlatform_(bench, Fighter(name = "Dee", hp = 6, energy = 7))
     salvo.std.core.console.println__Str_(__handle__2_, "2. bench ${salvo.std.core.list.sizePlatform_(bench)}, front ${kotlin.run {
         val __proj__7_: Fighter = kotlin.run {
@@ -190,7 +190,7 @@ fun main() {
         }
         __proj__7_.name
     }} (a reading, not a handle)")
-    val squad: List<Fighter> = salvo.std.core.list.List__T_TArray_(Fighter(name = "Ada", hp = 30, energy = 4), arrayOf<Fighter>(Fighter(name = "Bo", hp = 8, energy = 9)))
+    val squad: List<Fighter> = salvo.std.core.list.List__T_TArray_(Fighter(name = "Ada", hp = 30, energy = 4), mutableListOf<Fighter>(Fighter(name = "Bo", hp = 8, energy = 9)))
     var boss: Fighter = kotlin.run {
         val __pick5_: Fighter? = salvo.std.core.list.getPlatform_(squad, 0)
         when {
@@ -399,7 +399,7 @@ fun main() {
         }
         __proj__29_.energy
     }} energy after striking itself")
-    val team: Squad = Squad(banner = "Red", members = salvo.std.core.list.List__T_TArray_(Fighter(name = "Cy", hp = 12, energy = 2), arrayOf<Fighter>(Fighter(name = "Dee", hp = 6, energy = 7))))
+    val team: Squad = Squad(banner = "Red", members = salvo.std.core.list.List__T_TArray_(Fighter(name = "Cy", hp = 12, energy = 2), mutableListOf<Fighter>(Fighter(name = "Dee", hp = 6, energy = 7))))
     salvo.main.rotate(team.members, kotlin.run {
         val __pick19_: Fighter? = salvo.std.core.list.getPlatform_(team.members, i)
         when {
@@ -452,7 +452,7 @@ fun main() {
         }
         __proj__35_.energy
     }}")
-    val camp: Camp = Camp(supplies = 10, banners = salvo.std.core.list.Mut_List("red", arrayOf<String>()))
+    val camp: Camp = Camp(supplies = 10, banners = salvo.std.core.list.Mut_List("red", mutableListOf<String>()))
     val banners: salvo.platform.std.core.list.MutList<String> = camp.banners
     salvo.main.spend(camp, 3)
     salvo.main.hoist(camp, "blue")

@@ -523,6 +523,10 @@ impl<'s> Lexer<'s> {
                 self.bump();
                 TokenKind::Ellipsis
             }
+            ('.', Some('.')) => {
+                self.bump();
+                TokenKind::DotDot
+            }
             ('|', Some('|')) => {
                 self.bump();
                 TokenKind::PipePipe

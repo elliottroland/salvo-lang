@@ -33,6 +33,9 @@ pub enum PStep {
     Index,
     /// A map entry's slot.
     Slot,
+    /// [col-slice] A run of a list's or an array's elements, `[from..to]`:
+    /// a `(usize, usize)` pair, the run's bounds in the container.
+    Range,
 }
 
 /// The path type of one (container type, element type) pair.
@@ -48,7 +51,34 @@ pub struct PathTy {
 }
 
 fn dyn_count(shape: &[PStep]) -> usize {
-    shape.iter().filter(|s| matches!(s, PStep::Index | PStep::Slot)).count()
+    shape.iter().filter(|s| matches!(s, PStep::Index | PStep::Slot | PStep::Range)).count()
+}
+
+/// [col-slice] The element type of a container a slice may view: a list's
+/// or an array's (a deque is a ring, with no contiguous run to view).
+fn seq_elem(c: &Ty) -> Option<&Ty> {
+    match c {
+        Ty::Named { name, args } if name == "List" && args.len() == 1 => Some(&args[0]),
+        Ty::Array(x) => Some(x),
+        _ => None,
+    }
+}
+
+/// [col-slice] A slice of a slice is one run of the root: adjacent range
+/// steps compose, the inner bounds offset by the outer start (each was
+/// checked against its own container when it was made).
+pub fn compose_ranges(steps: &[SStep]) -> Vec<SStep> {
+    let mut out: Vec<SStep> = Vec::new();
+    for st in steps {
+        if let (SStep::Dyn(PStep::Range, q), Some(SStep::Dyn(PStep::Range, p))) = (st, out.last()) {
+            let p = p.clone();
+            out.pop();
+            out.push(SStep::Dyn(PStep::Range, format!("({p}.0 + {q}.0, {p}.0 + {q}.1)")));
+            continue;
+        }
+        out.push(st.clone());
+    }
+    out
 }
 
 /// A step of a path whose positions are known as code.
@@ -90,6 +120,16 @@ impl<'p> Shared<'p> {
     fn shapes(&self, c: &Ty, e: &Ty, prefix: &mut Vec<PStep>, stack: &mut Vec<String>, out: &mut Vec<Vec<PStep>>) -> Result<(), Message> {
         let c = storage(&self.unalias(c));
         let e = storage(e);
+        // [col-slice] An array of the container's own elements is a run of
+        // them, a slice: a range, not the container itself.
+        if let (Ty::Array(x), Some(ce)) = (&e, seq_elem(&c)) {
+            if storage(ce) == storage(x) {
+                prefix.push(PStep::Range);
+                out.push(prefix.clone());
+                prefix.pop();
+                return Ok(());
+            }
+        }
         if c == e {
             out.push(prefix.clone());
             // The element holding more of itself would make the paths
@@ -352,10 +392,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let prefix = pt.home.as_ref().map(|m| self.s.prefix(m)).unwrap_or_else(|| "crate::".to_string());
             return format!("{prefix}{n}");
         }
-        match dyn_count(&pt.shapes[0]) {
+        let tys: Vec<&str> = pt.shapes[0]
+            .iter()
+            .filter_map(|s| match s {
+                PStep::Index | PStep::Slot => Some("usize"),
+                PStep::Range => Some("(usize, usize)"),
+                _ => None,
+            })
+            .collect();
+        match tys.len() {
             0 => "()".to_string(),
-            1 => "usize".to_string(),
-            n => format!("({})", vec!["usize"; n].join(", ")),
+            1 => tys[0].to_string(),
+            _ => format!("({})", tys.join(", ")),
         }
     }
 
@@ -409,6 +457,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// is walked by a `match`, borrowing `&mut` when `mutable` (a write) and
     /// `&` otherwise.
     pub fn render_path(&mut self, root: &str, steps: &[SStep], mutable: bool) -> String {
+        let steps = &compose_ranges(steps)[..];
         let mut out = root.to_string();
         for (i, s) in steps.iter().enumerate() {
             match s {
@@ -417,6 +466,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     out.push_str(&rs_ident(f));
                 }
                 SStep::Tuple(t) => out.push_str(&format!(".{t}")),
+                SStep::Dyn(PStep::Range, c) => out.push_str(&format!("[{c}.0..{c}.1]")),
                 SStep::Dyn(_, c) => out.push_str(&format!("[{c}]")),
                 SStep::Proj(code) => {
                     let arg = self.proj_root(&out, mutable);
@@ -443,6 +493,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// The value of path type `pt` the steps stand for, as code.
     pub fn path_value(&mut self, steps: &[SStep], pt: &PathTy) -> Option<String> {
+        let steps = &compose_ranges(steps)[..];
         if let [SStep::Proj(code)] = steps {
             if pt.generic.is_some() {
                 return Some(code.clone());
@@ -586,6 +637,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         let pos = |c: &String| if c.starts_with("crate::index::SalvoIx(") { format!("usize::from({c})") } else { c.clone() };
                         let (k, cx, cy) = (k.clone(), pos(cx), pos(cy));
                         let (u, w) = (self.fresh("u"), self.fresh("w"));
+                        // [col-slice] Two runs of one container: split
+                        // where they part, a trap where they overlap.
+                        if k == PStep::Range {
+                            self.s.needs_index = true;
+                            let pa = self.render_path(&format!("(*{u})"), &a[1..], true);
+                            let pb = self.render_path(&format!("(*{w})"), &b[1..], true);
+                            return format!("{{ let ({u}, {w}) = crate::index::salvo_split_ranges(&mut {root}[..], {cx}, {cy}); (&mut {pa}, &mut {pb}) }}");
+                        }
                         let split = match k {
                             PStep::Slot => format!("{root}.pair_mut({cx}, {cy})"),
                             _ => {
@@ -726,7 +785,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // Inside a locator, a forwarded call answers its own locator's
             // path whatever its type says (a reader forwarding a reader).
             ExprKind::Call { target: FnRef::Decl(id), args, type_args, .. }
-                if self.lends_loc(e) =>
+                if self.lends_loc(e) && !self.s.ast_fn(id).is_some_and(|af| af.intrinsic) =>
             {
                 let f = self.s.fn_decl(id)?;
                 let k = self.s.lend_param(f)?;
@@ -757,7 +816,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 let name = af.name.name.clone();
                 let recv = af.params.first().and_then(|p| salvo_backend::emit_util::type_base_name(&p.ty));
-                let raw: Vec<String> = args.iter().map(|x| self.raw(x, indent)).collect();
+                let mut raw: Vec<String> = args.iter().map(|x| self.raw(x, indent)).collect();
+                if crate::intrinsics::takes_location(&name, recv) {
+                    self.s.needs_index = true;
+                    raw.push(format!("{:?}", self.location(e.span)));
+                }
                 let code = crate::intrinsics::fn_call(&name, recv, &raw, crate::intrinsics::Spread::None, true)?;
                 let mut pre = Vec::new();
                 let prefix = self.anchor_handle(args.first()?, indent, &mut pre)?;
@@ -864,6 +927,32 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// through; any other is read, and its root may be a shared borrow.
     pub fn materialize(&mut self, m: LocatorUse, ty: &Ty) -> String {
         let mutable = super::elem_mut(ty);
+        self.materialize_as(m, ty, mutable)
+    }
+
+    /// [col-slice] A projection borrowed for reading only, whatever its
+    /// permission: what a test over two writable ones takes, so both may
+    /// be borrowed at once.
+    pub fn borrow_shared(&mut self, e: &salvo_core::ir::Expr, indent: usize) -> String {
+        use salvo_core::ir::ExprKind;
+        if let ExprKind::DropMut { value } = &e.kind {
+            return self.borrow_shared(value, indent);
+        }
+        if let ExprKind::Read { place, .. } = &e.kind {
+            if place.steps.is_empty() {
+                if let Some(HandleBinding::Total(h)) = self.handle_of(&place.root.0) {
+                    let p = self.render_path(&h.root, &h.steps, false);
+                    return format!("&{p}");
+                }
+            }
+        }
+        if let Some(m) = self.locator(e, indent) {
+            return self.materialize_as(m, &e.ty, false);
+        }
+        self.borrow(e, indent)
+    }
+
+    fn materialize_as(&mut self, m: LocatorUse, ty: &Ty, mutable: bool) -> String {
         // [copy-scalar-free] A projection of a Copy scalar is the number:
         // read out, never borrowed.
         let arms = salvo_core::types::spread_union_quals(ty);

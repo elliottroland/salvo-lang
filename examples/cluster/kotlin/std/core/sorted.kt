@@ -1,8 +1,8 @@
 package salvo.std.core.sorted
 
-fun<T> SortedSet_platform_(elems: Array<T>, cmp: (T, T) -> Int): salvo.platform.std.core.sorted.SortedSet<T> = salvo.platform.std.core.sorted.SortedSet(elems, cmp)
+fun<T> SortedSet_platform_(elems: MutableList<T>, cmp: (T, T) -> Int): salvo.platform.std.core.sorted.SortedSet<T> = salvo.platform.std.core.sorted.SortedSet(elems, cmp)
 
-fun<T> Mut_SortedSet_platform_(elems: Array<T>, cmp: (T, T) -> Int): salvo.platform.std.core.sorted.MutSortedSet<T> = salvo.platform.std.core.sorted.Mut_SortedSet(elems, cmp)
+fun<T> Mut_SortedSet_platform_(elems: MutableList<T>, cmp: (T, T) -> Int): salvo.platform.std.core.sorted.MutSortedSet<T> = salvo.platform.std.core.sorted.Mut_SortedSet(elems, cmp)
 
 fun<T> addPlatform_(set: salvo.platform.std.core.sorted.MutSortedSet<T>, elem: T, cmp: (T, T) -> Int): Boolean = salvo.platform.std.core.sorted.add(set, elem, cmp)
 
@@ -31,7 +31,7 @@ fun<T> maxPlatform_(set: salvo.platform.std.core.sorted.SortedSet<T>): T? = salv
 fun<T> toListPlatform_(set: salvo.platform.std.core.sorted.SortedSet<T>): List<T> = salvo.platform.std.core.sorted.toList(set)
 
 fun<T> toStr__SortedSet_(set: salvo.platform.std.core.sorted.SortedSet<T>, toStr: (T) -> String): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>("{"))
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>("{"))
     var i: Int = 0
     for (x in salvo.platform.std.core.sorted.each(set)) {
         if ((i > 0)) {
@@ -48,9 +48,9 @@ fun<T> iter__SortedSet_(set: salvo.platform.std.core.sorted.SortedSet<T>): salvo
     return salvo.std.core.set.SetIter<T>(items = salvo.std.core.sorted.toListPlatform_(set), at = 0)
 }
 
-fun<K, V> SortedMap_platform_(entries: Array<kotlin.Pair<K, V>>, cmp: (K, K) -> Int): salvo.platform.std.core.sorted.SortedMap<K, V> = salvo.platform.std.core.sorted.SortedMap(entries, cmp)
+fun<K, V> SortedMap_platform_(entries: MutableList<kotlin.Pair<K, V>>, cmp: (K, K) -> Int): salvo.platform.std.core.sorted.SortedMap<K, V> = salvo.platform.std.core.sorted.SortedMap(entries, cmp)
 
-fun<K, V> Mut_SortedMap_platform_(entries: Array<kotlin.Pair<K, V>>, cmp: (K, K) -> Int): salvo.platform.std.core.sorted.MutSortedMap<K, V> = salvo.platform.std.core.sorted.Mut_SortedMap(entries, cmp)
+fun<K, V> Mut_SortedMap_platform_(entries: MutableList<kotlin.Pair<K, V>>, cmp: (K, K) -> Int): salvo.platform.std.core.sorted.MutSortedMap<K, V> = salvo.platform.std.core.sorted.Mut_SortedMap(entries, cmp)
 
 fun<K, V> getPlatform_(map: salvo.platform.std.core.sorted.SortedMap<K, V>, key: K, cmp: (K, K) -> Int): V? = salvo.platform.std.core.sorted.get(map, key, cmp)
 
@@ -82,7 +82,7 @@ fun<K, V> valueAtPlatform_(map: salvo.platform.std.core.sorted.SortedMap<K, V>, 
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<K, V> toStr__SortedMap_(map: salvo.platform.std.core.sorted.SortedMap<K, V>, toStr: (K) -> String, toStr__1: (V) -> String, cmp: (K, K) -> Int): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>("{"))
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>("{"))
     var i: Int = 0
     val __pass__1_: SortedMapEntriesIter<K, V> = salvo.std.core.sorted.iter__SortedMap_(map)
     while (true) {

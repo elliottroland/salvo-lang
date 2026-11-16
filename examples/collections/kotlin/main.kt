@@ -36,33 +36,33 @@ fun countUnique(xs: List<Int>): Int {
 fun main() {
     val __use__1_: salvo.std.core.console.__Platform_StdConsole_ = salvo.std.core.console.__Platform_StdConsole_()
     val __handle__2_: salvo.std.core.console.Console = __use__1_
-    val primes: List<Int> = salvo.std.core.list.List__T_TArray_(2, arrayOf<Int>(3, 5, 7))
-    val vowels: salvo.platform.std.core.set.Set<String> = salvo.std.core.set.Set_platform_(arrayOf<String>("a", "e", "i", "o", "u"), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
-    val ages: salvo.platform.std.core.map.Map<String, Int> = salvo.std.core.map.Map_platform_(arrayOf<kotlin.Pair<String, Int>>(kotlin.Pair("ada", 36), kotlin.Pair("grace", 45)), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    val primes: List<Int> = salvo.std.core.list.List__T_TArray_(2, mutableListOf<Int>(3, 5, 7))
+    val vowels: salvo.platform.std.core.set.Set<String> = salvo.std.core.set.Set_platform_(mutableListOf<String>("a", "e", "i", "o", "u"), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    val ages: salvo.platform.std.core.map.Map<String, Int> = salvo.std.core.map.Map_platform_(mutableListOf<kotlin.Pair<String, Int>>(kotlin.Pair("ada", 36), kotlin.Pair("grace", 45)), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     salvo.std.core.console.println__Str_(__handle__2_, "1. list ${salvo.std.core.list.toStr(primes, { __a0_ -> (__a0_).toString() })}")
     salvo.std.core.console.println__Str_(__handle__2_, "1. set ${salvo.std.core.set.toStr(vowels, { __a0_ -> __a0_ })} of ${salvo.std.core.set.sizePlatform_(vowels)}")
     salvo.std.core.console.println__Str_(__handle__2_, "1. map ${salvo.std.core.map.toStr(ages, { __a0_ -> __a0_ }, { __a0_ -> (__a0_).toString() }, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })}")
     val note: Note = Note(text = "still a struct literal")
     salvo.std.core.console.println__Str_(__handle__2_, "1. struct ${note.text}")
-    val seen: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Mut_Set_platform_(arrayOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    val seen: salvo.platform.std.core.set.MutSet<String> = salvo.std.core.set.Mut_Set_platform_(mutableListOf<String>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     salvo.std.core.set.addPlatform_(seen, "first", { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     salvo.std.core.console.println__Str_(__handle__2_, "1. empty then filled ${salvo.std.core.set.toStr(seen, { __a0_ -> __a0_ })}")
-    val tally: salvo.platform.std.core.map.MutMap<String, Int> = salvo.std.core.map.Mut_Map_platform_(arrayOf<kotlin.Pair<String, Int>>(kotlin.Pair("pear", 1), kotlin.Pair("apple", 2)), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    val tally: salvo.platform.std.core.map.MutMap<String, Int> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<String, Int>>(kotlin.Pair("pear", 1), kotlin.Pair("apple", 2)), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     salvo.std.core.map.putPlatform_(tally, "fig", 3, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     salvo.std.core.map.putPlatform_(tally, "pear", 99, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     salvo.std.core.console.println__Str_(__handle__2_, "2. insertion order kept ${salvo.std.core.map.toStr(tally, { __a0_ -> __a0_ }, { __a0_ -> (__a0_).toString() }, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })}")
-    val ranked: salvo.platform.std.core.sorted.MutSortedSet<String> = salvo.std.core.sorted.Mut_SortedSet_platform_(arrayOf<String>("pear", "apple", "fig"), { __a0_, __a1_ -> salvo.__salvoCompare_(__a0_, __a1_) })
+    val ranked: salvo.platform.std.core.sorted.MutSortedSet<String> = salvo.std.core.sorted.Mut_SortedSet_platform_(mutableListOf<String>("pear", "apple", "fig"), { __a0_, __a1_ -> salvo.__salvoCompare_(__a0_, __a1_) })
     salvo.std.core.console.println__Str_(__handle__2_, "2. key order ${salvo.std.core.sorted.toStr__SortedSet_(ranked, { __a0_ -> __a0_ })}")
     val smallest: String? = salvo.std.core.sorted.minPlatform_(ranked)
     if ((smallest != null)) {
         val smallest__3_: String = smallest!!
         salvo.std.core.console.println__Str_(__handle__2_, "2. min is cheap here ${smallest__3_}")
     }
-    val corners: salvo.platform.std.core.set.MutSet<Point> = salvo.std.core.set.Mut_Set_platform_(arrayOf<Point>(), ::hash, ::eq__Point_Point_)
+    val corners: salvo.platform.std.core.set.MutSet<Point> = salvo.std.core.set.Mut_Set_platform_(mutableListOf<Point>(), ::hash, ::eq__Point_Point_)
     salvo.std.core.set.addPlatform_(corners, Point(x = 0, y = 0), ::hash, ::eq__Point_Point_)
     val again: Boolean = salvo.std.core.set.addPlatform_(corners, Point(x = 0, y = 0), ::hash, ::eq__Point_Point_)
     salvo.std.core.console.println__Str_(__handle__2_, "3. struct key: size ${salvo.std.core.set.sizePlatform_(corners)}, second add ${again}")
-    val labels: salvo.platform.std.core.map.MutMap<Point, String> = salvo.std.core.map.Mut_Map_platform_(arrayOf<kotlin.Pair<Point, String>>(), ::hash, ::eq__Point_Point_)
+    val labels: salvo.platform.std.core.map.MutMap<Point, String> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<Point, String>>(), ::hash, ::eq__Point_Point_)
     salvo.std.core.map.putPlatform_(labels, Point(x = 1, y = 1), "diagonal", ::hash, ::eq__Point_Point_)
     val found: String? = salvo.std.core.map.getPlatform_(labels, Point(x = 1, y = 1), ::hash, ::eq__Point_Point_)
     if ((found != null)) {
@@ -85,7 +85,7 @@ fun main() {
     salvo.std.core.console.println__Str_(__handle__2_, "5. generated ${salvo.std.core.list.toStr(squares, { __a0_ -> (__a0_).toString() })}")
     val deduped: salvo.platform.std.core.set.Set<Int> = salvo.std.core.set.toSetPlatform_(primes, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     salvo.std.core.console.println__Str_(__handle__2_, "5. to_set ${salvo.std.core.set.toStr(deduped, { __a0_ -> (__a0_).toString() })}")
-    val words: List<String> = salvo.std.core.list.List__T_TArray_("alpha", arrayOf<String>("be"))
+    val words: List<String> = salvo.std.core.list.List__T_TArray_("alpha", mutableListOf<String>("be"))
     val lengths: salvo.platform.std.core.map.Map<String, Int> = salvo.std.core.map.toMap(Unit, words, fun(__leff0_: Unit, w: String): kotlin.Pair<String, Int> {
         return kotlin.run {
             val __part__5_: Int = salvo.std.core.string.sizePlatform_(w)
@@ -93,23 +93,23 @@ fun main() {
         }
     }, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     salvo.std.core.console.println__Str_(__handle__2_, "5. to_map with a rule ${salvo.std.core.map.toStr(lengths, { __a0_ -> __a0_ }, { __a0_ -> (__a0_).toString() }, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })}")
-    val filled: List<String> = salvo.std.core.list.List__T_TArray_("ada", arrayOf<String>("grace"))
+    val filled: List<String> = salvo.std.core.list.List__T_TArray_("ada", mutableListOf<String>("grace"))
     salvo.std.core.console.println__Str_(__handle__2_, "6. first is ${salvo.std.core.list.first__NonEmptyList_(filled)}, no optional")
     val growing: salvo.platform.std.core.list.MutList<Int> = mutableListOf<Int>()
     salvo.std.core.list.addPlatform_(growing, 7)
     salvo.std.core.console.println__Str_(__handle__2_, "6. after add, first is ${salvo.std.core.list.first__NonEmptyList_(growing)}")
-    val ordered: List<Int> = salvo.std.core.list.sort(salvo.std.core.list.List__T_TArray_(40, arrayOf<Int>(10, 30, 20)), { __a0_, __a1_ -> (__a0_).compareTo(__a1_) })
+    val ordered: List<Int> = salvo.std.core.list.sort(salvo.std.core.list.List__T_TArray_(40, mutableListOf<Int>(10, 30, 20)), { __a0_, __a1_ -> (__a0_).compareTo(__a1_) })
     salvo.std.core.console.println__Str_(__handle__2_, "6. sorted ${salvo.std.core.list.toStr(ordered, { __a0_ -> (__a0_).toString() })}")
     val __subject__6_: Int? = salvo.std.core.list.binarySearch(ordered, 30, { __a0_, __a1_ -> (__a0_).compareTo(__a1_) })
     if ((__subject__6_ != null)) {
         val at: Int = __subject__6_!!
         salvo.std.core.console.println__Str_(__handle__2_, "6. found 30 at ${at}")
     }
-    val live: salvo.platform.std.core.list.MutList<Int> = salvo.std.core.list.mutSort(salvo.std.core.list.List__T_TArray_(10, arrayOf<Int>(30)), { __a0_, __a1_ -> (__a0_).compareTo(__a1_) })
+    val live: salvo.platform.std.core.list.MutList<Int> = salvo.std.core.list.mutSort(salvo.std.core.list.List__T_TArray_(10, mutableListOf<Int>(30)), { __a0_, __a1_ -> (__a0_).compareTo(__a1_) })
     salvo.std.core.list.addSorted(live, 20, { __a0_, __a1_ -> (__a0_).compareTo(__a1_) })
     salvo.std.core.list.addSorted(live, 5, { __a0_, __a1_ -> (__a0_).compareTo(__a1_) })
     salvo.std.core.console.println__Str_(__handle__2_, "6. still sorted ${salvo.std.core.list.toStr(live, { __a0_ -> (__a0_).toString() })}")
-    val bylen: List<String> = salvo.std.core.list.sort(salvo.std.core.list.List__T_TArray_("alpha", arrayOf<String>("be", "z")), ::byLen)
+    val bylen: List<String> = salvo.std.core.list.sort(salvo.std.core.list.List__T_TArray_("alpha", mutableListOf<String>("be", "z")), ::byLen)
     salvo.std.core.console.println__Str_(__handle__2_, "6. by length ${salvo.std.core.list.toStr(bylen, { __a0_ -> __a0_ })}")
     val __subject__7_: Int? = salvo.std.core.list.binarySearch(bylen, "hi", ::byLen)
     if ((__subject__7_ != null)) {

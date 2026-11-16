@@ -15,7 +15,7 @@ fun <T> each(d: Deque<T>): Iterable<T> = d
 
 fun <T> emptyDeque(): MutDeque<T> = kotlin.collections.ArrayDeque()
 
-fun <T> dequeFrom(first: T, rest: Array<T>): MutDeque<T> {
+fun <T> dequeFrom(first: T, rest: List<T>): MutDeque<T> {
     val d = kotlin.collections.ArrayDeque<T>(rest.size + 1)
     d.addLast(first)
     d.addAll(rest)

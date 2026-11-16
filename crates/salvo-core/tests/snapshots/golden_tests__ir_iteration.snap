@@ -15,7 +15,7 @@ fn describe_container@main(lent console_: Console; lent xs: List<Int>) -> None {
     call append(Mut Str, Str)@std.core.string(read letters, concat(call to_str(Char)@std.core.basic(read c), "."))
   }
   call println(Str)@std.core.console(read console_, concat("1. string: ", drop_mut(read letters)))
-  bind#5 let arr: Array<Int> = call array_of@std.core.array<Int>(array[Array<Int>](10, 20, 30))
+  bind#5 let arr: Mut Array<Int> = call array_of@std.core.array<Int>(array[Array<Int>](10, 20, 30))
   bind#6 let from_array: Int = 0
   foreach#7 n: Int in read arr {
     assign from_array = (read from_array + read n)

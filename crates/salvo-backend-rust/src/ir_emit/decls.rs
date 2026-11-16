@@ -140,7 +140,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if quals.iter().any(|q| q.name == "proj") && !is_copy_ty(base) {
                     let lt = self.f.lt.clone().map(|l| format!("{l} ")).unwrap_or_default();
                     let saved = self.f.lt.take();
-                    let inner = self.ty(base);
+                    let inner = self.unsized_ty(base);
                     self.f.lt = saved;
                     return format!("&{lt}{inner}");
                 }
@@ -157,7 +157,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let lt = self.f.lt.clone().map(|l| format!("{l} ")).unwrap_or_default();
                     let m = if quals.iter().any(|q| q.name == "Mut") { "mut " } else { "" };
                     let saved = self.f.lt.take();
-                    let inner = self.ty(base);
+                    let inner = self.unsized_ty(base);
                     self.f.lt = saved;
                     return format!("&{lt}{m}{inner}");
                 }
@@ -199,6 +199,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
+    /// [col-slice] What a borrow of `t` points at: a slice `[T]` for an
+    /// array, whose borrow then takes a whole `Vec` and a run of one alike;
+    /// `t` itself otherwise.
+    pub fn unsized_ty(&mut self, t: &Ty) -> String {
+        match t.strip_quals() {
+            Ty::Array(e) => format!("[{}]", self.ty(e)),
+            _ => self.ty(t),
+        }
+    }
+
     /// A value slot's type, borrowed per `mode`: what a parameter is spelled.
     pub fn param_ty(&mut self, p: &Param, pos: FnPos) -> String {
         if matches!(p.ty.strip_quals(), Ty::Fn { .. }) {
@@ -214,8 +224,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let lt = if self.s.holds_proj(&p.ty) { String::new() } else { tie.or_else(|| self.f.lt.clone()).map(|l| format!("{l} ")).unwrap_or_default() };
         match p.mode {
             PassMode::Moved => t,
-            PassMode::Lent => format!("&{lt}{t}"),
-            PassMode::LentMut => format!("&{lt}mut {t}"),
+            PassMode::Lent => format!("&{lt}{}", self.unsized_ty(&p.ty)),
+            PassMode::LentMut => format!("&{lt}mut {}", self.unsized_ty(&p.ty)),
         }
     }
 
@@ -245,6 +255,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 continue;
             }
             let tie = self.f.tie.iter().find(|(t, _)| *t == super::body::strip_all_pub(p)).map(|(_, l)| format!("{l} ")).unwrap_or_default();
+            let inner = if matches!(p.strip_quals(), Ty::Array(_)) && mode != PassMode::Moved { self.unsized_ty(p) } else { inner };
             ps.push(match mode {
                 PassMode::Moved => inner,
                 PassMode::Lent => format!("&{tie}{inner}"),

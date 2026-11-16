@@ -47,6 +47,13 @@ pub enum Spread {
 /// `copy` is absent deliberately: it dispatches on the
 /// argument's *type* rather than the declaration, so the emitter lowers
 /// it itself ([rs-copy]).
+/// [col-index-trap] The intrinsics that trap at a bound out of range: the
+/// emitter appends the call's location (`module:line:col`) as their last
+/// argument.
+pub fn takes_location(name: &str, recv: Option<&str>) -> bool {
+    matches!((name, recv), ("range_step", Some("[]")) | ("slice", Some("List")) | ("swap", Some("[]")))
+}
+
 pub fn fn_call(
     name: &str,
     recv: Option<&str>,
@@ -59,7 +66,7 @@ pub fn fn_call(
     // [backend-never-wrong].
     loc_lend: bool,
 ) -> Option<String> {
-    if loc_lend && !matches!((name, recv), ("get", Some("List")) | ("get", Some("[]"))) {
+    if loc_lend && !matches!((name, recv), ("get", Some("List")) | ("get", Some("[]")) | ("range_step", Some("[]")) | ("slice", Some("List"))) {
         // [rs-loc] No locator form for this intrinsic yet: `None` makes
         // the reference site report it, never a silently-read lowering.
         return None;
@@ -319,6 +326,23 @@ pub fn fn_call(
         // is its argument: a `...spread` arrives as the whole thing (cloned,
         // since a variadic position is untracked and the source stays
         // usable), and a literal list of arguments builds one.
+        // [col-slice] The range step and a list's slice; the last argument
+        // is the step's location, for the trap. The locator form answers
+        // the run's bounds, a position; the reader borrows the run.
+        ("range_step", Some("[]")) | ("slice", Some("List")) => {
+            let range = format!("crate::index::salvo_range({}, {}, ({}).len(), {})", a(1), a(2), a(0), a(3));
+            if loc_lend {
+                range
+            } else {
+                format!("{{ let __r_ = {range}; &({})[__r_.0..__r_.1] }}", a(0))
+            }
+        }
+        ("swap", Some("[]")) => format!("crate::index::salvo_swap(&mut ({})[..], {}, {}, {})", a(0), a(1), a(2), a(3)),
+        ("sort_in_place", Some("[]")) => format!(
+            "{{ let mut __f_ = {}; crate::index::salvo_sort_by(&mut ({})[..], &mut |__x_, __y_| __f_(__x_, __y_)) }}",
+            a(1),
+            a(0)
+        ),
         ("array_of", Some("[]")) if spread_any => owned_vec(),
         ("array_of", Some("[]")) => format!("vec![{}]", args.join(", ")),
 

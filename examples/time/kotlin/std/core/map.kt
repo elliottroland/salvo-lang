@@ -1,8 +1,8 @@
 package salvo.std.core.map
 
-fun<K, V> Map_platform_(entries: Array<kotlin.Pair<K, V>>, hash: (K) -> Long, eq: (K, K) -> Boolean): salvo.platform.std.core.map.Map<K, V> = salvo.platform.std.core.map.Map(entries, hash, eq)
+fun<K, V> Map_platform_(entries: MutableList<kotlin.Pair<K, V>>, hash: (K) -> Long, eq: (K, K) -> Boolean): salvo.platform.std.core.map.Map<K, V> = salvo.platform.std.core.map.Map(entries, hash, eq)
 
-fun<K, V> Mut_Map_platform_(entries: Array<kotlin.Pair<K, V>>, hash: (K) -> Long, eq: (K, K) -> Boolean): salvo.platform.std.core.map.MutMap<K, V> = salvo.platform.std.core.map.Mut_Map(entries, hash, eq)
+fun<K, V> Mut_Map_platform_(entries: MutableList<kotlin.Pair<K, V>>, hash: (K) -> Long, eq: (K, K) -> Boolean): salvo.platform.std.core.map.MutMap<K, V> = salvo.platform.std.core.map.Mut_Map(entries, hash, eq)
 
 fun<K, V, E> mapByPlatform_(e_: E, size: Int, init: (E, Int) -> kotlin.Pair<K, V>, hash: (K) -> Long, eq: (K, K) -> Boolean): salvo.platform.std.core.map.Map<K, V> = salvo.platform.std.core.map.mapBy(size, { __x0_ -> init(e_, __x0_) }, hash, eq)
 
@@ -11,7 +11,7 @@ fun<K, V, E> mutMapByPlatform_(e_: E, size: Int, init: (E, Int) -> kotlin.Pair<K
 fun<K, V> toMapPlatform_(pairs: List<kotlin.Pair<K, V>>, hash: (K) -> Long, eq: (K, K) -> Boolean): salvo.platform.std.core.map.Map<K, V> = salvo.platform.std.core.map.toMap(pairs, hash, eq)
 
 fun<T, K, V, E> toMap(e_: E, items: List<T>, entry: (E, T) -> kotlin.Pair<K, V>, hash: (K) -> Long, eq: (K, K) -> Boolean): salvo.platform.std.core.map.Map<K, V> {
-    val map: salvo.platform.std.core.map.MutMap<K, V> = salvo.std.core.map.Mut_Map_platform_(arrayOf<kotlin.Pair<K, V>>(), hash, eq)
+    val map: salvo.platform.std.core.map.MutMap<K, V> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<K, V>>(), hash, eq)
     for (x in salvo.platform.std.core.list.each(items)) {
         val __destructured__1_: kotlin.Pair<K, V> = entry(e_, x)
         val k: K = __destructured__1_.first
@@ -51,7 +51,7 @@ fun<K, V> intoValuesPlatform_(map: salvo.platform.std.core.map.Map<K, V>): List<
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun<K, V> toStr(map: salvo.platform.std.core.map.Map<K, V>, toStr: (K) -> String, toStr__1: (V) -> String, hash: (K) -> Long, eq: (K, K) -> Boolean): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>("{"))
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>("{"))
     var i: Int = 0
     val __pass__1_: MapEntriesIter<K, V> = salvo.std.core.map.iter(map)
     while (true) {

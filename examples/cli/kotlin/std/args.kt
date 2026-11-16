@@ -371,7 +371,7 @@ fun commandName(typeName: String): String {
         val tail: String = __destructured__2_.second
         last = tail
     }
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>(""))
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>(""))
     var first: Boolean = true
     for (c in salvo.platform.std.core.string.each(last)) {
         val lower: String = salvo.std.core.string.toLowerPlatform_("${c}")
@@ -900,7 +900,7 @@ fun valuesOf(found: Found, field: String): List<String> {
 }
 
 fun usage(spec: Spec): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>("Usage: ${spec.name}"))
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>("Usage: ${spec.name}"))
     if (!(salvo.std.core.list.isEmpty(spec.opts))) {
         salvo.std.core.string.appendPlatform_(out, " [OPTIONS]")
     }
@@ -938,7 +938,7 @@ fun valueName(field: String): String {
 }
 
 fun helpText(spec: Spec): String {
-    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>(""))
+    val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>(""))
     if (!((spec.about == null))) {
         val __narrowed__1_: String = spec.about!!
         salvo.std.core.string.appendPlatform_(out, "${__narrowed__1_}\n\n")
@@ -970,7 +970,7 @@ fun helpText(spec: Spec): String {
         salvo.std.core.list.addPlatform_(sectionOf, heading)
     }
     for (o in salvo.platform.std.core.list.each(spec.opts)) {
-        val left: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>((if ((o.short == null)) {
+        val left: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>((if ((o.short == null)) {
             "    "
         } else {
             val __narrowed__2_: Char = o.short!!
@@ -981,7 +981,7 @@ fun helpText(spec: Spec): String {
             salvo.std.core.string.appendPlatform_(left, " <${salvo.std.args.valueName(o.field)}>")
         }
         salvo.std.core.list.addPlatform_(lefts, StringBuilder(left).toString())
-        val right: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(arrayOf<String>(salvo.std.args.oneLine(o.help)))
+        val right: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>(salvo.std.args.oneLine(o.help)))
         if (!(salvo.std.core.list.isEmpty(o.choices))) {
             salvo.std.core.string.appendPlatform_(right, " [possible values: ${salvo.std.core.string.joinPlatform_(o.choices, ", ")}]")
         }

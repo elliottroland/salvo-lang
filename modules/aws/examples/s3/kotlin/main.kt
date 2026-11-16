@@ -155,14 +155,14 @@ fun roundTrip(s3_: salvo.aws.s3.S3, fs_: salvo.std.fs.Fs, console_: salvo.std.co
 }
 
 class MemS3(private val __dep0_: salvo.std.stream.Streams) : salvo.aws.s3.S3 {
-    var objects: salvo.platform.std.core.map.MutMap<String, salvo.platform.std.core.bytes.Bytes> = salvo.std.core.map.Mut_Map_platform_(arrayOf<kotlin.Pair<String, salvo.platform.std.core.bytes.Bytes>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
+    var objects: salvo.platform.std.core.map.MutMap<String, salvo.platform.std.core.bytes.Bytes> = salvo.std.core.map.Mut_Map_platform_(mutableListOf<kotlin.Pair<String, salvo.platform.std.core.bytes.Bytes>>(), { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
     @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
     override fun putObject(input: salvo.aws.s3.PutObjectInput, reply: salvo.SalvoReply) {
         val __destructured__1_: salvo.aws.s3.PutObjectInput = input
         val bucket: String = __destructured__1_.bucket
         val key: String = __destructured__1_.key
         val body: salvo.std.stream.InStream = __destructured__1_.body
-        val buf: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(arrayOf<salvo.platform.std.core.bytes.Bytes>())
+        val buf: salvo.platform.std.core.bytes.MutBytes = salvo.std.core.bytes.mutBytes(mutableListOf<salvo.platform.std.core.bytes.Bytes>())
         val filled: salvo.Union2<Long, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>> = salvo.std.stream.fillFrom(__dep0_, body, buf)
         val closed: salvo.Union2<Unit, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>> = __dep0_.close__InStream_(body)
         if ((closed is salvo.Union2.U2<*, *>)) {

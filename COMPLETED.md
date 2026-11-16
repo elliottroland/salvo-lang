@@ -153,6 +153,56 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-16 — Arrays slice: the range step `arr[a..b]`, `Mut Array<T>`, and `slice` over arrays and lists (user decisions 2026-11-15, [col-slice] [type-array] [place] [ref-disjoint] [rs-path] [kt-array])
+
+**P2b-1 of SCOPES_AND_REFS.md** (strings, P2b-2, not started: ROADMAP
+§0ca). **Decided (user, 2026-11-15, §2.12 S2)**: the slice type is the
+array. Built as designed in `docs/language/Projections.md` "Slices":
+
+- **`Mut Array<T>` is legal**: replace and rearrange, never resize.
+  `arr[i] = v` on a non-`Mut` array is now `type-array:immutable-write`;
+  before, any array could be written, and rustc refused a write through a
+  kept `Array<T>` parameter. `array_of` / `array_by` answer `Mut Array<T>`.
+- **The range step** `arr[a..b]` (`TokenKind::DotDot`, `Expr::Index`'s
+  new `to`) is lowered by the expansion to std's locator
+  `range_step(arr, a, b)`, two overloads (`proj(arr) Array<T>`, `proj(arr)
+  Mut Array<T>`), platform locators whose run each backend writes. Bounds
+  outside `0 <= a <= b <= size` trap with the subscript's message.
+- **std**: `array.sv` gains `slice` (four overloads, Salvo), `swap`,
+  `sort` (stable, in place), `reverse`, `fill` (a copy per element),
+  `to_str` and the `disjoint` overload for arrays; `list.sv` gains
+  `slice(xs, from, to)` (platform locators) and `slice(xs)`, and loses
+  `sub_list` (it had no caller but its own test).
+- **The checker**: a locator whose result is a writable position in a `Mut`
+  parameter lends it rather than mutating it (`check::locates_in`); without
+  this, taking the second half of an array poisoned the first.
+- **Rust**: a held writable slice is a position, `PStep::Range`, a
+  `(usize, usize)` resolved as `xs[h.0..h.1]` at each use; a slice of a
+  slice composes into one run; two runs written at once split
+  (`index::salvo_split_ranges`); every borrowed array is `&[T]`/`&mut [T]`
+  so a whole `Vec` and a run pass alike; `copy` of an array is `.to_vec()`;
+  `index.rs` (now used by std) is shared by a batch's programs in the
+  run-data harness. **Kotlin**: arrays are `MutableList<T>`, slices
+  `salvo.SalvoSlice` (backing list, start, end); host constructors that
+  took `Array<T>` take `List<T>`.
+
+`split_at`/`Split` and `binary_search` over arrays are not built (P5, and a
+`Sorted` claim from an in-place sort; ROADMAP §0ca says what each needs);
+the halves of a merge sort are two range steps proven apart by
+`assert!(right is Disjoint(left))`, which establishes the claim for the
+rest of the block (verified). Found while building, recorded in §0ca: a
+slice or borrowed array passed to a generic `T` is a rustc mismatch;
+`let h = a[1]; h.hp = 5` over `Array<Mut P>` is lost on Rust (prints 2,
+Kotlin 5), predating this; `Disjoint` over zero-sized elements diverges.
+User test programs that declared their own `slice` were renamed
+`slice_of` (std's now collides). Tests: check data
+`collections/slices.sv` (4 cases), run data `collections/slices.sv` (3
+programs, both backends), std's `list.test.sv` slice test; 778 tests (data
+files). Warm `cargo nextest run --no-fail-fast`: 4m47 on the first run
+(35 failures: goldens, the batched `crate::index`, two user `slice`s),
+2m29 on the second (one stale host file, regenerated), 2m18 and 778 green
+on the last.
+
 ### 2026-11-16 — `proj` is the one word: `ref` and `at` are retired, `get` is the locator, and `proj Mut` is writable (user decisions 2026-11-15, [ref-handle] [col-locate] [proj-readonly] [proj-root] [proj-consume] [proj-local] [ref-anchor] [rs-loc] [rs-path])
 
 **P3 of SCOPES_AND_REFS.md**, one commit (P3a and P3b together). **Decided

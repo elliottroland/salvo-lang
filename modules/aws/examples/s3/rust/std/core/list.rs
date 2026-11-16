@@ -210,28 +210,12 @@ pub fn remove_back_while<T, E: Clone>(e_: &E, list: &mut Vec<T>, keep: &mut dyn 
     return { let __arg3__ = crate::std_core_list::size_platform_::<T>(&*list); crate::std_core_list::remove_range_platform_::<T>(&mut *list, at, __arg3__) };
 }
 
-pub fn sub_list<T: Clone>(list: &Vec<T>, mut from: i32, mut to: i32, copy: &mut dyn FnMut(&T) -> T) -> Vec<T> {
-    let mut out: Vec<T> = vec![];
-    let mut i: i32 = from;
-    if (i < 0i32) {
-        i = 0i32;
-    };
-    loop {
-        if !(((i < to) && (i < crate::std_core_list::size_platform_::<T>(list)))) {
-            break;
-        };
-        crate::std_core_list::add_platform_::<T>(&mut out, copy({
-            let __h1__: Option<usize> = crate::std_core_list::get_platform_(list, i);
-            if __h1__.map(|__x_| &list[__x_]).is_some() {
-                let __h2__ = __h1__.expect("salvo: value is absent");
-                &list[__h2__]
-            } else {
-                panic!("salvo: unreachable at std.core.list:750:39")
-            }
-        }));
-        i = i32::wrapping_add(i, 1i32);
-    }
-    return out;
+pub fn slice__List_<T: Clone>(list: &Vec<T>) -> &[T] {
+    return { let __r_ = crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std.core.list:763:12"); &(list)[__r_.0..__r_.1] };
+}
+
+pub fn slice__MutList_<T: Clone>(list: &Vec<T>) -> (usize, usize) {
+    return crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std.core.list:768:12");
 }
 
 pub fn find_first<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool) -> Option<i32> {
@@ -314,7 +298,7 @@ pub fn contains<T: Clone>(list: &Vec<T>, elem: &T, eq: &mut dyn FnMut(&T, &T) ->
                 let __h2__ = __h1__.expect("salvo: value is absent");
                 &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:835:31")
+                panic!("salvo: unreachable at std.core.list:850:31")
             }
         }, elem) {
             return true;
@@ -340,7 +324,7 @@ pub fn all<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &
                 let __h2__ = __h1__.expect("salvo: value is absent");
                 &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:863:34")
+                panic!("salvo: unreachable at std.core.list:878:34")
             }
         })) {
             return false;
@@ -363,7 +347,7 @@ pub fn count<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E,
                 let __h2__ = __h1__.expect("salvo: value is absent");
                 &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:882:33")
+                panic!("salvo: unreachable at std.core.list:897:33")
             }
         }) {
             n = i32::wrapping_add(n, 1i32);
@@ -381,7 +365,7 @@ pub fn partition<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut
         if !((i < crate::std_core_list::size_platform_::<T>(list))) {
             break;
         };
-        let __h1__: usize = crate::std_core_list::get_platform_(list, i).expect("salvo: value is absent at std.core.list:907:33");
+        let __h1__: usize = crate::std_core_list::get_platform_(list, i).expect("salvo: value is absent at std.core.list:922:33");
         if pick(e_, &list[__h1__]) {
             crate::std_core_list::add_platform_::<T>(&mut yes, copy(&list[__h1__]));
         } else {
@@ -520,10 +504,10 @@ pub fn add_sorted<T: Clone>(list: &mut Vec<T>, mut elem: T, cmp: &mut dyn FnMut(
 
 pub fn binary_search<T: Clone>(list: &Vec<T>, elem: &T, cmp: &mut dyn FnMut(&T, &T) -> i32) -> Option<i32> {
     let mut found: i32 = {
-        let mut __pick10_: Option<i32> = crate::std_core_list::search_sorted_by_platform_::<T>(list, elem, &mut *cmp);
-        if __pick10_.is_some() {
-            let mut __pick10__1_ = __pick10_.unwrap();
-            __pick10__1_
+        let mut __pick9_: Option<i32> = crate::std_core_list::search_sorted_by_platform_::<T>(list, elem, &mut *cmp);
+        if __pick9_.is_some() {
+            let mut __pick9__1_ = __pick9_.unwrap();
+            __pick9__1_
         } else {
             return None;
         }

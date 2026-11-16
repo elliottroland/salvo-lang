@@ -29,7 +29,7 @@ fn describe_container(xs: List<Int>) [Console] -> None => xs {
     }
     println@std.core.console("1. string: ${to_str@std.core.string(letters#{as Str})}")
 
-    let arr: Array<Int> = array_of@std.core.array<Int>(10, 20, 30)
+    let arr: Mut Array<Int> = array_of@std.core.array<Int>(10, 20, 30)
     let from_array: Int = 0
     for n in arr {
         from_array = plus@std.core.basic(from_array, n)

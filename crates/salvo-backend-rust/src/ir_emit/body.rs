@@ -1373,7 +1373,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             // [fn-variadic] A spread the callee consumes moves its
                             // array in; one it keeps is copied, the caller's array
                             // staying usable.
-                            ExprKind::Spread { value } if matches!(value.kind, ExprKind::Read { consume: true, .. }) => {
+                            ExprKind::Spread { value } if consumed_read(value) => {
                                 let v = self.value(value, indent);
                                 parts.push_str(&format!("__v_.extend({v}); "));
                             }
@@ -3626,6 +3626,22 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     pub(crate) fn call(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
+        // [col-slice] [ref-disjoint] `b is Disjoint(a)` over arrays tests the
+        // runs directly: the generic `qualifies` would take each slice as a
+        // `&Vec`, which a run of one is not.
+        if let FnRef::Decl(id) = target {
+            let is_disjoint_test = id.name() == "qualifies"
+                && id.path().first().is_some_and(|q| q == salvo_syntax::known::DISJOINT_QUALIFIER)
+                && id.module().to_string() == "std.core.ref"
+                && args.len() >= 2
+                && matches!(salvo_core::ir::build::refs::storage(&args[0].ty), Ty::Array(_));
+            if is_disjoint_test {
+                self.s.needs_index = true;
+                let b = self.borrow_shared(&args[0], indent);
+                let a = self.borrow_shared(&args[1], indent);
+                return format!("crate::index::salvo_disjoint({a}, {b})");
+            }
+        }
         // [rs-path] A locator used as a value — a path fn: the path, walked once.
         if matches!(target, FnRef::Decl(id) if self.s.fn_decl(id).is_some_and(|f| self.s.is_locator(f))) {
             if let Some(m) = self.locator(e, indent) {
@@ -3810,6 +3826,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if is_copy_ty(&args[0].ty) {
                 return v;
             }
+            // [col-slice] An array may be borrowed as a slice (`&[T]`), whose
+            // owned copy is a `Vec`.
+            if matches!(salvo_core::ir::build::refs::storage(&args[0].ty), Ty::Array(_)) {
+                return format!("({v}).to_vec()");
+            }
             // [proj-opt-slot] A union of borrows copies into an owned one,
             // arm by arm.
             let st = self.storage_ty(&args[0]);
@@ -3837,6 +3858,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         // [ref-disjoint] Same storage: the same address. Both sides borrowed,
         // so a handle and a parameter reference compare alike.
+        // [col-slice] Two slices are disjoint when their runs share no
+        // element: compared by address range, both borrowed.
+        if name == "disjoint" && recv == Some("[]") && args.len() == 2 {
+            self.s.needs_index = true;
+            let a = self.borrow_shared(&args[0], indent);
+            let b = self.borrow_shared(&args[1], indent);
+            return format!("crate::index::salvo_disjoint({a}, {b})");
+        }
         if name == "same" && args.len() == 2 {
             let a = self.borrow(&args[0], indent);
             let b = self.borrow(&args[1], indent);
@@ -3864,7 +3893,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     ExprKind::Array(es) if es.len() == 1 => {
                         if let ExprKind::Spread { value } = &es[0].kind {
                             // [fn-variadic] A consumed spread is the callee's.
-                            if matches!(value.kind, ExprKind::Read { consume: true, .. }) {
+                            if consumed_read(value) {
                                 a.push(self.value(value, indent));
                                 spread = Spread::Owned;
                             } else {
@@ -3900,6 +3929,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             };
             a.push(code);
         }
+        if crate::intrinsics::takes_location(name, recv) {
+            self.s.needs_index = true;
+            a.push(format!("{:?}", self.location(e.span)));
+        }
         match crate::intrinsics::fn_call(name, recv, &a, spread, false) {
             Some(code) => match self.s.fn_decl(id) {
                 Some(f) => {
@@ -3915,6 +3948,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 "()".to_string()
             }
         }
+    }
+}
+
+/// [fn-variadic] A read that moves its value, under any dropped `Mut` (a
+/// `Mut Array` spread into a tail of `Array<T>`).
+fn consumed_read(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Read { consume, .. } => *consume,
+        ExprKind::DropMut { value } => consumed_read(value),
+        _ => false,
     }
 }
 

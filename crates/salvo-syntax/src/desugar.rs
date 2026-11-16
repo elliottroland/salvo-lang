@@ -1746,6 +1746,28 @@ impl crate::visit_mut::MutVisitor for LowerSugar {
             };
             *expr = lower_one(*sugar);
         }
+        // [place] The range step `arr[a..b]` is std's `range_step(arr, a,
+        // b)`, the locator that projects the run: its overloads take an
+        // array only, and the checker reports any other base as a
+        // subscript of a non-array [col-index-resolve]. The callee's span
+        // is the text between the bounds (the `..`), which no other node
+        // holds.
+        if let Expr::Index { to: Some(_), .. } = expr {
+            let Expr::Index { base, index, to: Some(to), span } = std::mem::replace(expr, Expr::Placeholder { span: Span::default() }) else {
+                unreachable!()
+            };
+            let mut at = index.span();
+            at.start = at.end;
+            at.end = to.span().start.max(at.start);
+            at.node = crate::span::NO_NODE;
+            *expr = Expr::Call {
+                callee: Box::new(Expr::Ident(Ident { name: crate::known::RANGE_STEP_FN.to_string(), span: at })),
+                type_args: Vec::new(),
+                args: vec![*base, *index, *to],
+                named: Vec::new(),
+                span,
+            };
+        }
     }
 
     fn visit_stmt(&mut self, stmt: &mut Stmt) {

@@ -2300,10 +2300,14 @@ pub enum Expr {
         named: Vec<NamedArg>,
         span: Span,
     },
-    /// `expr[index]`
+    /// `expr[index]`, or the range step `expr[index..to]` [place]: a
+    /// projection of the run `index..to` of an array, which the expansion
+    /// lowers to std's `range_step` (`desugar::lower_range_steps`), so
+    /// `to` is `None` everywhere after it.
     Index {
         base: Box<Expr>,
         index: Box<Expr>,
+        to: Option<Box<Expr>>,
         span: Span,
     },
     /// `(a, b, c)` — tuple literal (a single-element paren is just grouping).

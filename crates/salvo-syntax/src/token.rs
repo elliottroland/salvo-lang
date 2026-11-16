@@ -106,6 +106,8 @@ pub enum TokenKind {
     Colon,
     Dot,
     Ellipsis, // ...
+    /// `..`: the range step of a subscript, `arr[a..b]` [place].
+    DotDot,
     Arrow,    // ->
     FatArrow, // =>
     Pipe,     // |
@@ -249,6 +251,7 @@ impl TokenKind {
             TokenKind::Colon => ":",
             TokenKind::Dot => ".",
             TokenKind::Ellipsis => "...",
+            TokenKind::DotDot => "..",
             TokenKind::Arrow => "->",
             TokenKind::FatArrow => "=>",
             TokenKind::Pipe => "|",

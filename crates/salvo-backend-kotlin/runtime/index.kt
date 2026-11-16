@@ -11,3 +11,47 @@ fun salvoIx(i: Int, size: Int, at: String): Int {
     if (i < 0 || i >= size) throw AssertionError("salvo: index out of range at $at")
     return i
 }
+
+// [col-slice] [kt-array] A slice: the run `from..to` of a list (an array is
+// a `MutableList` here, and so is a Salvo list), seen in place. Reads and
+// writes go to the backing list; its size is fixed, as an array's is. The
+// JVM has no view of an array range, so this is the backing list with a start
+// and an end; a slice of a slice views the same backing list, so `Disjoint`
+// compares one list's bounds.
+class SalvoSlice<T>(@JvmField val backing: List<T>, @JvmField val from: Int, @JvmField val to: Int) : AbstractMutableList<T>(), RandomAccess {
+    override val size: Int get() = to - from
+    override fun get(index: Int): T {
+        if (index < 0 || index >= size) throw IndexOutOfBoundsException("Index $index out of bounds for length $size")
+        return backing[from + index]
+    }
+    override fun set(index: Int, element: T): T {
+        if (index < 0 || index >= size) throw IndexOutOfBoundsException("Index $index out of bounds for length $size")
+        return (backing as MutableList<T>).set(from + index, element)
+    }
+    override fun add(index: Int, element: T) = throw UnsupportedOperationException("salvo: a slice has a fixed size")
+    override fun removeAt(index: Int): T = throw UnsupportedOperationException("salvo: a slice has a fixed size")
+}
+
+// [col-slice] [col-index-trap] The run `from..to` of `xs`: `0 <= from <= to
+// <= size`, or the subscript's trap, the text Rust's `salvo_range` panics with.
+fun <T> salvoSlice(xs: List<T>, from: Int, to: Int, at: String): MutableList<T> {
+    if (from < 0 || to < from || to > xs.size) throw AssertionError("salvo: index out of range at $at")
+    return if (xs is SalvoSlice<T>) SalvoSlice(xs.backing, xs.from + from, xs.from + to) else SalvoSlice(xs, from, to)
+}
+
+// [col-slice] [ref-disjoint] Whether two slices share no element: an empty
+// one shares none; otherwise they must view different lists, or runs of one
+// that do not overlap. Rust compares address ranges, which agrees.
+fun salvoDisjoint(a: List<*>, b: List<*>): Boolean {
+    if (a.isEmpty() || b.isEmpty()) return true
+    val (ba, fa) = if (a is SalvoSlice<*>) Pair(a.backing, a.from) else Pair(a, 0)
+    val (bb, fb) = if (b is SalvoSlice<*>) Pair(b.backing, b.from) else Pair(b, 0)
+    if (ba !== bb) return true
+    return fa + a.size <= fb || fb + b.size <= fa
+}
+
+// [col-slice] Exchanges two elements, each index checked as a subscript is.
+fun <T> salvoSwap(xs: MutableList<T>, i: Int, j: Int, at: String) {
+    if (i < 0 || j < 0 || i >= xs.size || j >= xs.size) throw AssertionError("salvo: index out of range at $at")
+    java.util.Collections.swap(xs, i, j)
+}
