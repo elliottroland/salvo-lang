@@ -1291,7 +1291,7 @@ Conventions:
   group-borrowing ladder, user decisions 2026-09-24): `update(list:
   List<Mut T>, index: Idx(list) Int, f: (elem: Mut T) -> None)` hands the
   callback the mutable element handle [ref-handle] — nothing copied, moved
-  out, or put back — minted by the total `at`. It promises `preserve Idx`
+  out, or put back — located by the total `at`. It promises `preserve Idx`
   [qual-preserve]: an in-place write moves no boundary, so sequential
   updates stay total. **Ordinary Salvo, not an intrinsic.** (Its two-element
   sibling `update2` was retired with `NotEq`, 2026-10-10: the caller writes
@@ -1307,8 +1307,8 @@ Conventions:
   caller, which knows the shape, fills it. The `Next` pattern for places
   rather than elements, and the idiom that pierces generic opacity for
   mutable lends. std ships the canonical `at` for a list (by index, with a
-  total overload at an `Idx` [col-idx]) and for a map (by key): `at` is **the** mint of a mutable handle [ref-handle].
-  Rust renders such a position as a **locator** [rs-loc] — an index for a
+  total overload at an `Idx` [col-idx]) and for a map (by key): `at` is **the** locator of a mutable handle [ref-handle].
+  Rust renders such a position as a **path** [rs-path] — an index for a
   list, the entry's slot for a map.
 * [col-salvo] **Most of the list surface is Salvo** (2026-10-03, user
   request): over the intrinsics `get`, `size`, `add`, `swap`, and two new
@@ -2090,12 +2090,29 @@ Conventions:
       borrow.
     * **Nested patterns** nest in a loop as in a `let`: `for (i, {first,
       second: _}) in iter(indexed)`.
-* [flow-place] Flow facts are keyed by *place*, not by variable name: a
-  place is a local root plus a projection path (`h`, `h.field`, `h.a.b`,
-  `h.pair.0`). Narrowing applies to every step that names one location
-  statically — **fields and constant tuple indices**, in any combination
-  (user decision P1a, 2026-09-03). An array element (`arr[i]`) is carried
-  by the place type but never narrows: an unknown index may alias any
+* [place] **A place is an expression that names storage rather than
+  computing a value** (user decision 2026-11-15, the vocabulary of
+  `docs/language/Projections.md`'s "Places"): a *root* (a local or a
+  parameter) followed by *steps* — a field `.name`, a constant tuple index
+  `.0`, an index `[i]` into an array or list, a key into a map (a range
+  `[a..b]` of an array is planned, P2b).
+  * A name bound to a place is that place (`let h = get(xs, i) ?: unreachable!()`
+    makes `h` the place `xs[i]`); so is the element of a `for` over a place; so is a
+    pick whose kept arms are places and whose fallback never returns
+    (`get(xs, i) ?: unreachable!()`).
+  * Everything else computes a value: a literal, a call that is not a
+    locator, an operator, `copy(…)`, a struct literal, a branch yielding
+    values.
+  * Steps are **static** (fields, constant tuple indices: they name one
+    location, so they narrow [flow-place]) or **dynamic** (an index, a key:
+    they need a runtime value, may alias, and do not narrow).
+  * A place can be read, projected, written if its permission allows, and
+    poisoned by a structural change above it [fate-poison].
+* [flow-place] Flow facts are keyed by *place* [place], not by variable
+  name (`h`, `h.field`, `h.a.b`, `h.pair.0`). Narrowing applies to every
+  static step — **fields and constant tuple indices**, in any combination
+  (user decision P1a, 2026-09-03). A dynamic step (`arr[i]`) is carried by
+  the place type but never narrows: an unknown index may alias any
   element.
   * A read of a narrowed place has the narrowed type; its storage keeps
     the *declared* type, so both backends unwrap at the use site exactly
@@ -12368,29 +12385,29 @@ between endpoints and delivers what arrives into the scheduler.
     answers `ref(list) Mut T?`, the handle [col-locate]. A plain `proj`
     passed to a kept `Mut` position — of a named callee or a fn value —
     is refused naming `at` as the remedy.
-  * **The mint** (user decision 2026-10-10). A `ref(c) T` is a *position*
+  * **The locator** (user decision 2026-10-10; the word replaced "mint"
+    2026-11-15). A `ref(c) T` is a *position*
     in `c`; `ref(c) T <: proj T` is free, and **`proj → ref` does not
     exist**: a borrow has forgotten where its element is, and a position is
-    never recovered. A fn declared `-> ref(c) …` returns a position: a
-    place (a field path, a search loop's element, a bound handle), another
-    mint's result, `None`, or `x ?: unreachable!()` of those. Returning a reader's result
+    never recovered. A fn declared `-> ref(c) …` — a **locator** — returns a position: a
+    place [place] (another locator's result is one) or `None`. Returning a reader's result
     (`return get(list, i)`), directly or through a local, is an error naming
     `-> ref(…)` on the reader as the remedy. std's `at` for `List`, `Deque`
     and `Map` are host primitives, not readers plus a conversion. A `ref`
     return is a derived return like `proj(c)` [proj-readonly-return]: its source
     is `c`, which is lent mutably.
-  * **A mint may delegate** (user decision 2026-10-10): its body may return
-    another mint's handle of `c` (`return at(t.members, i)`, `return
+  * **A locator may delegate** (user decision 2026-10-10): its body may return
+    another locator's handle of `c` (`return at(t.members, i)`, `return
     pick(t, i)`), a fn value's, or an effect member's; the handle is the
     callee's, rooted at `c`.
-  * **Mints over generic containers** (user decision 2026-10-10): a mint,
+  * **Locators over generic containers** (user decision 2026-10-10): a locator,
     an anchored parameter, or a handle may sit in a container whose type is
     a type parameter (`fn bump<C>(c: C, a: ref(c) Mut Player)`,
     `fn borrow_via<C, L>(c: C, l: L, ?Ref<C, L, Player>) [] -> ref(c) Mut
-    Player? => c, l`); the handle is still a path from `c`, and a backend walks it without
+    Player? => c, l`); the handle is still a path from `c`, and a backend resolves it without
     knowing `C` [rs-path].
-  * **Effect members may mint**: a member declared `-> ref(c) Mut T` is a
-    mint its handlers implement. A `platform handler` cannot implement one
+  * **Effect members may be locators**: a member declared `-> ref(c) Mut T`
+    is a locator its handlers implement. A `platform handler` cannot implement one
     — the handle is a path into the caller's container, which host code
     does not answer — and an `actor effect`'s members cannot return one,
     as they cannot return any projection (user decision 2026-10-10).
@@ -12422,7 +12439,7 @@ between endpoints and delivers what arrives into the scheduler.
     needs no new rule — any structural `Mut` use of the container poisons
     the handles it lent.
   * Implementation: `arg_fits_param` (the acceptance, `ProjBlock::NotHandle`
-    the refusal), `has_ref_arm`/`promote_proj_to_ref` (the mint),
+    the refusal), `has_ref_arm`/`promote_proj_to_ref` (the locator),
     `fate_mutation_at` (the mutation event, with the acting handle exempted
     from its own poison). The projection
     lives in the lowered type ([proj-type]) *and* on the fate link —
@@ -12483,7 +12500,7 @@ between endpoints and delivers what arrives into the scheduler.
   * **Anywhere inside the container** (user decision 2026-10-10): the
     handle may be a position at any depth of `c` — `ref(lib) Mut Track`
     takes `at((at(lib.albums, i) ?: unreachable!()).tracks, j) ?: unreachable!()`, `at(al.tracks, j) ?: unreachable!()` of a
-    bound `al = at(lib.albums, i) ?: unreachable!()`, or a mint answering `ref(lib)`. Its
+    bound `al = at(lib.albums, i) ?: unreachable!()`, or a locator answering `ref(lib)`. Its
     link to `c` need only extend `c`'s own path. (A field of a view a call
     handed back is part of what it views, so `(at(lib.albums, i) ?: unreachable!()).tracks`
     is not a temporary.)
@@ -12598,7 +12615,7 @@ between endpoints and delivers what arrives into the scheduler.
   rules:
   * **A bound handle's links carry its own identity**: declaring a `let`
     whose type is a `ref` handle stamps the variable's id on its borrowed
-    links. Statement-scoped mints carry none, so they can never be proven
+    links. Handles from statement-scoped locator calls carry none, so they can never be proven
     apart.
   * **The identity dies with the binding**: rebinding the handle erases it
     from every link, eagerly at the event.
@@ -16616,7 +16633,7 @@ replaced the working document TESTING.md).
   names** (user decisions 2026-10-30): renaming or reshaping it would break
   the compiler, which refers to it by name — the throw effect, the iterator
   protocol's groups, the comptime type model, the actor runtime's types, the
-  containers and handle mints the backends lower. Bare, or followed by a
+  containers and handle locators the backends lower. Bare, or followed by a
   note on what depends on it; **hover leaves it out**, like
   `@compilerrules`. A compiler-known *module* carries it in its own doc
   comment [doc-module] (`std.throw`, `std.test`, `std.runtime`).

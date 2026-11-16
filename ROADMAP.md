@@ -2796,8 +2796,8 @@ GROUP_BORROWING.md; [rs-path], [ref-anchor], [ref-notsame],
    The loop element is typed as a handle (`ref … Mut`), so `vec_iter` picks
    `iter_mut`; whether it is written should come from per-binding mutation
    inference ([rs-elem-mut]).
-7. **Latent defect: `walk_pair` over a `VecDeque`** (found 2026-10-10): the
-   generated `Walk` impls split with `salvo_pair_mut(&mut c[..], …)`, which
+7. **Latent defect: `resolve_split` over a `VecDeque`** (found 2026-10-10): the
+   generated `Proj` impls split with `salvo_pair_mut(&mut c[..], …)`, which
    a `VecDeque` cannot take; rustc errors once a program has `Deque` handles
    and a fn generic over a handle's container. `make_contiguous()` (indices
    are what paths hold) would fix it.

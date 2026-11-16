@@ -432,7 +432,7 @@ These rules follow from "it is a borrow":
   (the value came out of a mutable slot), but a `proj` value never satisfies a
   `Mut` position: `Mut X` is usable where `proj Mut X` is expected, not the
   reverse. `copy(x)` is the way out, and yields a `Mut X` of your own; a value
-  you can write through in place is a *handle*, `ref(c) Mut X`, minted by `at`
+  you can write through in place is a *handle*, `ref(c) Mut X`, located by `at`
   ([Mutable handles](Mutable-Handles.md)). For the same reason a *parameter*
   cannot be written `proj Mut X` (the `proj` promises to accept borrows and
   the `Mut` refuses every one of them), and the compiler says so at the

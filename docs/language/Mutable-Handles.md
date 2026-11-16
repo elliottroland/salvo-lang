@@ -63,7 +63,7 @@ fn main() [use] {
     use StdConsole()
     let counters: List<Mut Counter> = List(Mut Counter {n: 1}, Mut Counter {n: 2})
 
-    bump(at(counters, 0) ?: unreachable!())             // a handle, used where it is minted
+    bump(at(counters, 0) ?: unreachable!())             // a handle, used where it is located
 
     let second = at(counters, 1) ?: unreachable!()      // …or bound and used across statements
     second.n = second.n + 10
@@ -193,10 +193,10 @@ fn main() [use] {
 
 The body returns `e`, the element the loop produced from `es`: a *position*
 in `es`. A function declared `-> ref(c) Mut T` that returns a position in `c`
-is **minting** a handle.
+is a **locator**: it answers a handle.
 
 * A position comes from a place (a field path, a search loop's element, a
-  handle you were given) or from another mint: std's `at` for a list, a deque
+  handle you were given) or from another locator: std's `at` for a list, a deque
   and a map are the primitives. To name a field's place in a body, alias it:
   `let hp = ref e.hp` (see
   [Data and types](Data-and-Types.md#aliasing-a-field-ref-and-proj)), and
@@ -206,7 +206,7 @@ is **minting** a handle.
   `-> ref(list) Mut T?` signature is an error; declare the reader
   `-> ref(…)` or return a place.
 
-The handle may be used where it is minted, bound across statements, or, as
+The handle may be used where it is located, bound across statements, or, as
 here, **found by a loop**, where the position is never written down.
 
 That shape is worth pausing on. Rust can write the *function* (with
@@ -241,7 +241,7 @@ heal_at(squad, 1)                  // `at` resolves to the list accessor
 The container may be generic too. A handle into a `c: C` is still a
 position in `c`, whatever `C` turns out to be, so a function generic over
 the container takes handles into it and passes them on, and a function
-that mints through `?Ref` may itself be a mint, **delegating** to the
+that locates through `?Ref` may itself be a locator, **delegating** to the
 accessor the caller supplied:
 
 ```salvo
@@ -262,7 +262,7 @@ bump(squad, borrow_via(squad, 1) ?: unreachable!())  // the caller's `at` fills 
 ### Lending from an effect
 
 Effect members can lend the same way: a member declared `-> ref(c) Mut T` is
-a mint each handler implements, and a handle bound from it behaves like any
+a locator each handler implements, and a handle bound from it behaves like any
 other. A `platform handler` cannot implement such a member (host code has no
 way to answer a path into the caller's container), and an `actor effect`'s
 members cannot return one. See [Effects and handlers](Effects-and-Handlers.md).
@@ -337,7 +337,7 @@ handles' identity:
 * a write **through** either handle keeps it, since the element changed but
   is still the same element;
 * **rebinding** either handle strips it, like any dependent claim;
-* a handle minted inside a statement
+* a handle located inside a statement
   (`duel(at(squad, i) ?: unreachable!(), at(squad, j) ?: unreachable!())`)
   has no name to prove anything about, so **bind the handles first**.
 
@@ -397,7 +397,7 @@ The rules are few:
   else is an error at the declaration.
 * Any number of parameters may name one container. Each one says `ref(c)`
   once; there is no relation to write per pair.
-* The caller must pass handles **minted from that very container**. A
+* The caller must pass handles **located in that very container**. A
   handle into a different list, an owned value, or a read-only `get` result
   is refused, and the diagnostic names `at`.
 
@@ -517,8 +517,8 @@ same thing, which is the property all of it exists to protect.
 
 On the Rust side a mutable handle is not a `&mut`. It is a **storage path**
 from its container: the field steps, list indices and map slots that lead
-from the container to the element. The path is computed once, at the mint, by
-running the mint's body, and every use walks it again.
+from the container to the element. The path is computed once, at the locator, by
+running the locator's body, and every use resolves it again.
 
 ```text
 Salvo                                         Rust
@@ -528,11 +528,12 @@ let n = size(squad)                           let n = squad.len();          // l
 boss.hp = boss.hp + n                         squad[__h1__].hp = squad[__h1__].hp + n;
 ```
 
-A mint renders as its path function under its own name, and nothing else:
+A locator renders as the function answering its path, under its own name,
+and nothing else:
 std's `at` overloads become `at_platform` (the optional form, a platform
 primitive) and `at`, which answer a position, and there is no
 `&mut`-returning version beside them. Since the path is read off the types
-and the mint's body, it exists for any container's `at`, and what you can do
+and the locator's body, it exists for any container's `at`, and what you can do
 with a handle never depends on how `at` is written. A container needs no `at`
 of its own for the structs a path passes through:
 
@@ -550,7 +551,7 @@ let s = at(a, 1) ?: unreachable!()                     // used as `a.b.c[__h1]`
 When there is one way from container to element, the path is just its
 positions: `squad[__h1__]` above, `a.b.c[__h1__]` here. When an accessor can
 answer from different fields, the path is a generated enum with one variant
-per way, and each use walks it with a `match`. A league whose `at` reaches
+per way, and each use resolves it with a `match`. A league whose `at` reaches
 a player either through a team in a map or on the bench:
 
 ```salvo
@@ -579,7 +580,7 @@ if sub is NotSame(star) {
 }
 ```
 
-On Rust `at` answers `Option<__Path_League__Player_>`, an enum of
+On Rust `at` answers `Option<__Proj_League__Player_>`, an enum of
 `V0(usize, usize)` (a map slot and a roster index) and `V1(usize)` (a bench
 index), and `star.goals` reads
 `match __h1__ { V0(s, i) => &league.teams[s].roster[i].goals, V1(i) => &league.bench[i].goals }`.
@@ -616,7 +617,7 @@ could not survive:
   `if __h5__ != __h6__ { let (a, d) = salvo_pair_mut(&mut squad[..], __h5__, __h6__)…; duel(a, d) } else { panic!(…) }`.
   The `NotSame` test itself compares the two materialized references by
   address.
-* **A handle across a disjoint mutation** walks its path again, which
+* **A handle across a disjoint mutation** resolves its path again, which
   agrees with Kotlin precisely because the field it names was untouched.
   Rust splits borrows by field *within* a function, never across a call,
   so the hand translation is E0502.
@@ -626,7 +627,7 @@ yet, and the Rust backend refuses it with an error naming it.
 
 ### The cost
 
-The cost is honest: a path is walked per use, where a `&mut` is free, and
+The cost is honest: a path is resolved per use, where a `&mut` is free, and
 the bounds check is paid unless a claim has removed it. Reads keep the
 zero-cost path: a `get` result is a read-only projection, and a read-only
 projection *is* `&T`.

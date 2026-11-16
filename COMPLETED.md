@@ -153,6 +153,28 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-15 — The Rust path trait is `Proj`, and the fn that answers a handle is a locator (user decision 2026-11-15, [place] [rs-path] [rs-loc] [ref-handle] [flow-place])
+
+**P0 of SCOPES_AND_REFS.md**, the vocabulary the user set for the
+projections design (`docs/language/Projections.md`, which lands in this
+commit with SCOPES_AND_REFS.md and `docs/compiler/Projection-Rendering.md`).
+Mechanical; no language change. On Rust the runtime trait `seq::Walk<C, E>`
+is `seq::Proj<C, E>` — a projection into a `C` yielding an `E` — with
+`resolve` (`&mut E`), `resolve_ref` (`&E`) and `resolve_split` (two distinct
+places, `None` when they are one); the several-ways enum is
+`__Proj_<C>__<E>_`, and the emitter's helpers follow (`proj_impls`,
+`proj_root`, `SStep::Proj`, `needs_proj`). In the specs and
+`docs/language/Mutable-Handles.md`, "mint" in the `ref(c)` sense became
+**locator** ("located by `at`"); the replyto, task, iterator and qualifier
+senses of "mint" are untouched, and no rule label changed. LANGUAGE_SPEC.md
+gains `[place]`, the one definition of a place (root plus static or dynamic
+steps, a name bound to a place, a `for` element over one, a pick whose
+fallback never returns), which `[flow-place]` and `[ref-handle]` now cite
+instead of restating; it is a definition only, with no code or diagnostic
+behind it yet. The emit golden `handles/lending_paths.sv` and
+`examples/borrowing/rust/seq.rs` follow; the language README indexes
+Projections.md as the design in progress.
+
 ### 2026-11-15 — The 2026-11-14 batch, run unattended (WIP.md retired)
 
 **The user's batch of 2026-11-14** (nine pieces from the JSON demo's TODOs
@@ -1386,7 +1408,7 @@ harness's own module, now `__salvo_test_main_`.
   the runtime qualified instead: the entry "The union wrappers are `UnionN`
   again" above). Rust: the same families, the lifetimes
   `'a_`, `'s_`, `'h0_` (a parameter `a` was the lifetime `'a`), the `try`
-  labels `'try1_`, `__Path_A__B_`, `__Stateless_E_`, `__Inner_E_`, the
+  labels `'try1_`, `__Proj_A__B_`, `__Stateless_E_`, `__Inner_E_`, the
   qualifier fns, `Union2_`. The runtimes (`__Wire_`, `__enc_`, `__dec_`,
   `__Reader_`, `__wire_tuple_`, `__salvoCompare_`) and the hand-written
   hosts that name them (`__Stub_Inbound_`, `Union2_` in `std/net`,
@@ -17349,16 +17371,16 @@ for sign-off ("Proceed"). [rs-path], [rs-loc], [ref-handle],
   T <: proj T`, inside union arms too; `copy`'s `proj T` binds `T` to the
   element, not the handle; an optional handle used as a value walks its
   path when present (`var.map(|__x| &…)`).
-- **Path types carry `Walk`** (user: "in Rust `ref(c)` _is_ the way to talk
-  about the path into C"): `crate::seq::Walk<C, E>` with `walk`,
-  `walk_ref`, `walk_pair`, implemented per concrete pair in the root
+- **Path types carry `Proj`** (user: "in Rust `ref(c)` _is_ the way to talk
+  about the path into C"; named `Walk` until 2026-11-15): `crate::seq::Proj<C, E>` with `resolve`,
+  `resolve_ref`, `resolve_split`, implemented per concrete pair in the root
   module. **Deviation from the recorded plan**: no newtype around a
   one-position path — the trait's `C` parameter already disambiguates
-  `impl Walk<Vec<T>, T> for usize` from `impl Walk<crate::Team,
+  `impl Proj<Vec<T>, T> for usize` from `impl Proj<crate::Team,
   crate::Entity> for usize`, so a newtype would only add wrapping.
-  Concrete code still renders the walk inline.
+  Concrete code still renders the resolution inline.
 - **Generic containers**: a handle into `c: C` is a type parameter
-  `__Pk: Walk<C, E> + Copy + PartialEq` of the fn; `subst_ty` substitutes
+  `__Pk: Proj<C, E> + Copy + PartialEq` of the fn; `subst_ty` substitutes
   `ref` qualifier arguments; a type-parameter container the body mutates
   is lent mutably (restricted to type parameters: applied to every param
   it broke `peeling_a_mut_arm_out_of_a_borrowed_parameter_is_reported`);
@@ -17385,7 +17407,7 @@ for sign-off ("Proceed"). [rs-path], [rs-loc], [ref-handle],
   stays in ROADMAP's "Recorded, not scheduled".
 - Sweep: LANGUAGE_SPEC.md ([ref-handle] bullets for delegating mints,
   generic containers and effect members; the new [proj-opt-slot]),
-  BACKEND_SPEC.rust.md ([rs-path]'s `Walk` and generic bullets, [rs-loc]'s
+  BACKEND_SPEC.rust.md ([rs-path]'s `Proj` (then `Walk`) and generic bullets, [rs-loc]'s
   effect members, the new [rs-opt-borrow]), BACKEND_SPEC.kotlin.md,
   docs/language/Mutable-Handles.md and the wiki, ROADMAP item 15 cut to what
   is left. No example changed. **1741 tests.**
@@ -17404,7 +17426,7 @@ type kept on the `ref` qualifier in the IR. [rs-path], [ref-notsame],
   binding, narrowing, read or `!`.
 - **Rust** (`ir_emit/paths.rs`): a path type per (container, element),
   enumerated from the type definitions — positions only when there is one
-  way, a generated `__Path_<C>__<E>` enum otherwise. Handles are
+  way, a generated `__Proj_<C>__<E>` enum otherwise. Handles are
   `(root, steps)`; a mint's body runs once in its path fn, composing the
   anchor argument's place (fields, a handle local's own path, a nested
   mint) with the callee's path; uses render the place or a `match`; pairs
@@ -40725,7 +40747,7 @@ handle exists, which `NotSame` on two `ref(list)` parameters says equally
 well). Recursive containers need a recursive path and wait on item 17.
 
 **The last sequence** (user decisions 2026-10-10): path types carry a
-`Walk` trait (no newtype — the trait's container parameter tells impls
+`Proj` trait (then named `Walk`; no newtype — the trait's container parameter tells impls
 apart), so generic containers take the path as a type parameter; lending
 effect members render only their path face; a platform handler cannot
 implement a `ref` result; a union of borrows fits a kept owned union arm

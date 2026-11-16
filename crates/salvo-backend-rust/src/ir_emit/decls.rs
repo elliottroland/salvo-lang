@@ -1157,11 +1157,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.generics = f.type_params.iter().map(|t| t.name.clone()).collect();
         self.f.effect_vars = f.type_params.iter().filter(|t| t.effect).map(|t| t.name.clone()).collect();
         // [rs-path] A handle into a container that is a type parameter is a
-        // path type parameter of its own, walked through `Walk`.
+        // path type parameter of its own, resolved through `Proj`.
         for (k, (c, e)) in Self::generic_path_pairs(f).into_iter().enumerate() {
             let name = format!("__P{k}_");
             let (ct, et) = (self.ty(&salvo_core::ir::build::refs::storage(&c)), self.ty(&e));
-            tps.push(format!("{name}: crate::seq::Walk<{ct}, {et}> + Copy + PartialEq"));
+            tps.push(format!("{name}: crate::seq::Proj<{ct}, {et}> + Copy + PartialEq"));
             self.f.gen_paths.push((super::paths::path_key(&c, &e), name));
         }
         self.f.plain_vars = self.s.plain_proj_vars(&f.type_params, &f.params, &f.borrows);

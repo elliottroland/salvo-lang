@@ -56,6 +56,7 @@ which rules are in play and where they live in the code*.
 | `ROADMAP.md` | What is left, as one sequence: steps, open defects, decisions, and the parked tail | Always |
 | `COMPLETED.md` | The record: decision log, milestone history, abandoned options, closed defects, test inventory, gotchas | Always |
 | `docs/compiler/Phases.md` | What each compiler phase is for, and the criteria for which phase a piece of work belongs in (the checker owns facts, the flow pass owns paths; the builder lowers, it does not decide) | Before adding a fact, an analysis or a diagnostic whose phase is not obvious |
+| `docs/compiler/Projection-Rendering.md` | Why read-only held projections are borrows and writable ones are positions on Rust, why every shape change (`add` included) poisons a projection, and why a type's own `disjoint` is safe | Before changing how `proj` renders, proposing that an operation preserve projections, or adding `preserve proj` |
 | `TOUR.md` | A guided tour of the compiler with snippets: the pipeline, a map of `salvo-core`, the `Checked` tables, both emitters, and what the IR work would change | When you need to find where a decision is made, or before design work on ownership and lowering |
 | `AGENTS.md` | This file — how to work on the repo | Always |
 | `examples/README.md` | The worked examples: layout, how to regenerate them, and the conventions they must keep | When adding or touching an example, or when a language change invalidates one |

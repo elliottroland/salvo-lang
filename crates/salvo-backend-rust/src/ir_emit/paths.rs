@@ -43,7 +43,7 @@ pub struct PathTy {
     pub enum_name: Option<String>,
     pub home: Option<ModulePath>,
     /// A handle into a container that is a type parameter: the Rust type
-    /// parameter standing for its path, walked through `Walk`.
+    /// parameter standing for its path, resolved through `Proj`.
     pub generic: Option<String>,
 }
 
@@ -60,8 +60,8 @@ pub enum SStep {
     Dyn(PStep, String),
     /// A value of an enum path type: its shape is only known at run time.
     Opaque(PathTy, String),
-    /// A value of a generic path type: walked through `Walk`.
-    Walk(String),
+    /// A value of a generic path type: resolved through `Proj`.
+    Proj(String),
 }
 
 /// A handle: the container's root place, and the path from it.
@@ -179,7 +179,7 @@ impl<'p> Shared<'p> {
             return Err(messages::rs_path_not_declared_ahead(&cs, &storage(e)));
         }
         let san = |t: &Ty| -> String { format!("{t}").chars().map(|ch| if ch.is_alphanumeric() { ch } else { '_' }).collect() };
-        let name = format!("__Path_{}__{}_", san(&cs), san(&storage(e)));
+        let name = format!("__Proj_{}__{}_", san(&cs), san(&storage(e)));
         // Declared with the container's type, else the element's.
         let home = [&cs, &storage(e)].into_iter().find_map(|t| match t {
             Ty::Named { name, .. } => self.symbols.key_modules.get(name.as_str()).map(|m| (*m).clone()),
@@ -210,7 +210,7 @@ impl<'p> Shared<'p> {
                 };
                 for f in fns {
                     if !ModuleEmitter::generic_path_pairs(f).is_empty() {
-                        self.needs_walk = true;
+                        self.needs_proj = true;
                         self.needs_seq = true;
                     }
                     seen_ty(&f.ret, &mut pairs);
@@ -343,7 +343,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// The steps a value `code` of path type `pt` stands for.
     pub fn steps_of_value(&self, pt: &PathTy, code: &str) -> Vec<SStep> {
         if pt.generic.is_some() {
-            return vec![SStep::Walk(code.to_string())];
+            return vec![SStep::Proj(code.to_string())];
         }
         if pt.enum_name.is_some() {
             return vec![SStep::Opaque(pt.clone(), code.to_string())];
@@ -399,9 +399,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 SStep::Tuple(t) => out.push_str(&format!(".{t}")),
                 SStep::Dyn(_, c) => out.push_str(&format!("[{c}]")),
-                SStep::Walk(code) => {
-                    let arg = self.walk_root(&out, mutable);
-                    out = if mutable { format!("(*{code}.walk({arg}))") } else { format!("(*{code}.walk_ref({arg}))") };
+                SStep::Proj(code) => {
+                    let arg = self.proj_root(&out, mutable);
+                    out = if mutable { format!("(*{code}.resolve({arg}))") } else { format!("(*{code}.resolve_ref({arg}))") };
                 }
                 SStep::Opaque(pt, code) => {
                     let pt = pt.clone();
@@ -424,12 +424,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// The value of path type `pt` the steps stand for, as code.
     pub fn path_value(&mut self, steps: &[SStep], pt: &PathTy) -> Option<String> {
-        if let [SStep::Walk(code)] = steps {
+        if let [SStep::Proj(code)] = steps {
             if pt.generic.is_some() {
                 return Some(code.clone());
             }
         }
-        if steps.iter().any(|s| matches!(s, SStep::Walk(_))) || pt.generic.is_some() {
+        if steps.iter().any(|s| matches!(s, SStep::Proj(_))) || pt.generic.is_some() {
             self.error(messages::rs_path_generic_where_other_expected());
             return None;
         }
@@ -459,7 +459,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 SStep::Field(f) => PStep::Field(f.clone()),
                 SStep::Tuple(t) => PStep::Tuple(*t),
                 SStep::Dyn(d, _) => d.clone(),
-                SStep::Opaque(..) | SStep::Walk(_) => unreachable!(),
+                SStep::Opaque(..) | SStep::Proj(_) => unreachable!(),
             })
             .collect();
         let codes: Vec<String> = steps.iter().filter_map(|s| if let SStep::Dyn(_, c) = s { Some(c.clone()) } else { None }).collect();
@@ -489,7 +489,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 (SStep::Field(x), SStep::Field(y)) => x == y,
                 (SStep::Tuple(x), SStep::Tuple(y)) => x == y,
                 (SStep::Dyn(k, x), SStep::Dyn(l, y)) => k == l && x == y,
-                (SStep::Walk(x), SStep::Walk(y)) => x == y,
+                (SStep::Proj(x), SStep::Proj(y)) => x == y,
                 _ => false,
             };
             if !same {
@@ -503,12 +503,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// an expression of type `(&mut E, &mut E)`. Paths that do not diverge
     /// name one element, which the checker's proof ruled out — a trap.
     pub fn split_pair(&mut self, root: &str, a: &[SStep], b: &[SStep]) -> String {
-        if let (Some(SStep::Walk(x)), Some(SStep::Walk(y))) = (a.first(), b.first()) {
-            let arg = self.walk_root(root, true);
+        if let (Some(SStep::Proj(x)), Some(SStep::Proj(y))) = (a.first(), b.first()) {
+            let arg = self.proj_root(root, true);
             let (pa, pb) = (self.fresh("u"), self.fresh("w"));
             let ra = self.render_path(&format!("(*{pa})"), &a[1..], true);
             let rb = self.render_path(&format!("(*{pb})"), &b[1..], true);
-            return format!("{{ let ({pa}, {pb}) = {x}.walk_pair(&{y}, {arg}).expect(\"salvo: two handles to one element\"); (&mut {ra}, &mut {rb}) }}");
+            return format!("{{ let ({pa}, {pb}) = {x}.resolve_split(&{y}, {arg}).expect(\"salvo: two handles to one element\"); (&mut {ra}, &mut {rb}) }}");
         }
         if let Some(i) = a.iter().position(|s| matches!(s, SStep::Opaque(..))).filter(|i| *i == 0) {
             let SStep::Opaque(pt, code) = &a[i] else { unreachable!() };
@@ -848,9 +848,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 }
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
-    /// The container a `Walk` method takes: a reference local as itself (a
+    /// The container a `Proj` method takes: a reference local as itself (a
     /// `&mut C` parameter reborrows), anything else borrowed.
-    fn walk_root(&self, root: &str, mutable: bool) -> String {
+    fn proj_root(&self, root: &str, mutable: bool) -> String {
         let is_ref = matches!(self.f.kinds.get(root), Some(Kind::Ref | Kind::RefMut));
         if is_ref {
             if mutable { format!("&mut *{root}") } else { format!("&*{root}") }
@@ -878,11 +878,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         out
     }
 
-    /// [rs-path] The `Walk` impls of the program's concrete handle types,
+    /// [rs-path] The `Proj` impls of the program's concrete handle types,
     /// declared once, in the root module: what a fn generic over the
     /// container calls.
-    pub fn walk_impls(&mut self) -> String {
-        if self.s.prefix(&self.module.path) != "crate::" || self.s.path_pairs.is_empty() || !self.s.needs_walk {
+    pub fn proj_impls(&mut self) -> String {
+        if self.s.prefix(&self.module.path) != "crate::" || self.s.path_pairs.is_empty() || !self.s.needs_proj {
             return String::new();
         }
         let pairs = self.s.path_pairs.clone();
@@ -896,12 +896,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 continue;
             }
             let steps = self.steps_of_value(&pt, "(*self)");
-            let walk = self.render_path("c", &steps, true);
-            let walk_ref = self.render_path("c", &steps, false);
+            let resolve = self.render_path("c", &steps, true);
+            let resolve_ref = self.render_path("c", &steps, false);
             let other = self.steps_of_value(&pt, "(*other)");
             let pair = self.split_pair("c", &steps, &other);
             out.push_str(&format!(
-                "\nimpl crate::seq::Walk<{ct}, {et}> for {pr} {{\n    fn walk<'a>(&self, c: &'a mut {ct}) -> &'a mut {et} {{ &mut {walk} }}\n    fn walk_ref<'a>(&self, c: &'a {ct}) -> &'a {et} {{ &{walk_ref} }}\n    fn walk_pair<'a>(&self, other: &Self, c: &'a mut {ct}) -> Option<(&'a mut {et}, &'a mut {et})> {{ if self == other {{ return None; }} Some({pair}) }}\n}}\n"
+                "\nimpl crate::seq::Proj<{ct}, {et}> for {pr} {{\n    fn resolve<'a>(&self, c: &'a mut {ct}) -> &'a mut {et} {{ &mut {resolve} }}\n    fn resolve_ref<'a>(&self, c: &'a {ct}) -> &'a {et} {{ &{resolve_ref} }}\n    fn resolve_split<'a>(&self, other: &Self, c: &'a mut {ct}) -> Option<(&'a mut {et}, &'a mut {et})> {{ if self == other {{ return None; }} Some({pair}) }}\n}}\n"
             ));
         }
         out

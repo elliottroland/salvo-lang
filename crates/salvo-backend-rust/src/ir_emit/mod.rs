@@ -112,7 +112,7 @@ fn run(
         paths: HashMap::new(),
         path_enums: Vec::new(),
         path_pairs: Vec::new(),
-        needs_walk: false,
+        needs_proj: false,
         send_bounds: HashMap::new(),
     };
     for m in &ir.modules {
@@ -456,10 +456,10 @@ pub(crate) struct Shared<'p> {
     pub paths: HashMap<(String, String), Result<paths::PathTy, Message>>,
     /// [rs-path] The generated path enums, declared with their home module.
     pub path_enums: Vec<paths::PathTy>,
-    /// [rs-path] The concrete (container, element) pairs, for `Walk` impls.
+    /// [rs-path] The concrete (container, element) pairs, for `Proj` impls.
     pub path_pairs: Vec<(Ty, Ty, paths::PathTy)>,
     /// [rs-path] Whether some fn is generic over a handle's container.
-    pub needs_walk: bool,
+    pub needs_proj: bool,
     /// [rs-fn-field-send] Per generic fn, the type parameters a closure it
     /// keeps (or one a callee keeps) needs `Send + Sync + 'static`.
     pub send_bounds: HashMap<DeclId, HashSet<String>>,
@@ -931,7 +931,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [rs-path] The path enums of the handles into this module's types.
         if keep.is_none() {
             body.push_str(&self.path_enums());
-            body.push_str(&self.walk_impls());
+            body.push_str(&self.proj_impls());
         }
         format!("{}{body}", host_imports(&body))
     }

@@ -171,7 +171,7 @@ fn main() [use] {
 // implements it, and a use routes to it.
 //
 // [rs-path] A lending effect member renders as its path face only, under its
-// own name: the trait answers where the element is, and the caller walks it.
+// own name: the trait answers where the element is, and the caller resolves it.
 struct Entity canbe Mut { hp: Int }
 
 fn heal(e: Mut Entity) -> None => e: Mut {
@@ -281,9 +281,9 @@ fn main() [use] {
 
 //--- handles_into_generic_containers
 // [rs-path] Handles into a container that is a type parameter: the
-// handle's path is the fn's own type parameter `P: Walk<C, E>`, walked at
+// handle's path is the fn's own type parameter `P: Proj<C, E>`, resolved at
 // each use — `ref(c)` parameters, a pair proven apart and split by
-// `walk_pair`, a handle minted through `?Ref`, and a delegating mint.
+// `resolve_split`, a handle located through `?Ref`, and a delegating locator.
 struct Player canbe Mut { name: Str, goals: Int }
 struct Team canbe Mut { coach: Str, roster: List<Mut Player> }
 struct League canbe Mut {
@@ -291,7 +291,7 @@ struct League canbe Mut {
     bench: List<Mut Player>
 }
 
-//~ emits: impl crate::seq::Walk<crate::League, crate::Player> for crate::__Path_League__Player_
+//~ emits: impl crate::seq::Proj<crate::League, crate::Player> for crate::__Proj_League__Player_
 fn at(l: League, team: Str, n: Int) [] -> ref(l) Mut Player? => l, team, n {
     if n < 0 {
         return at(l.bench, -n - 1)
@@ -304,9 +304,9 @@ fn at(l: League, team: Str, n: Int) [] -> ref(l) Mut Player? => l, team, n {
 }
 
 // Generic over the container: the handle's path is opaque here.
-//~ emits: pub fn bump<C: Clone, __P0_: crate::seq::Walk<C, crate::Player> + Copy + PartialEq>(c: &mut C, __c1_: __P0_)
+//~ emits: pub fn bump<C: Clone, __P0_: crate::seq::Proj<C, crate::Player> + Copy + PartialEq>(c: &mut C, __c1_: __P0_)
 fn bump<C>(c: C, a: ref(c) Mut Player) -> None {
-    //~ emits: (*__c1_.walk(&mut *c)).goals
+    //~ emits: (*__c1_.resolve(&mut *c)).goals
     a.goals = a.goals + 1
 }
 
@@ -332,10 +332,10 @@ fn score(a: Mut Player, b: Mut Player) -> None => a: Mut, b: Mut {
     b.goals = b.goals + 2000
 }
 
-// Two handles into a generic container, proven apart: one split, walked.
+// Two handles into a generic container, proven apart: one split, resolved.
 fn score_both<C>(c: C, a: ref(c) Mut Player, b: ref(c) Mut Player) -> None {
     if b is NotSame(a) {
-        //~ emits: .walk_pair(&
+        //~ emits: .resolve_split(&
         score(a, b)
     }
 }

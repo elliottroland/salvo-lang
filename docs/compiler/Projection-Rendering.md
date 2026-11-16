@@ -1,0 +1,160 @@
+# How projections render, and why `add` poisons them
+
+A decision record (2026-11-15). It explains how a projection is spelled in
+generated Rust, which of two renderings the backend uses where, and why the
+language rule "every shape change of a root poisons the projections into it,
+`add` included" follows from that choice. Read it before changing the
+rendering of `proj`, before proposing that some operation *preserve*
+projections, or before adding a `preserve proj` clause. If the decision is
+ever reconsidered, start from the costs listed here and show how each is
+met.
+
+The user-facing design is [Projections](../language/Projections.md). The
+backend rules are `[rs-path]`, `[rs-loc]` and `[rs-borrows]` in
+BACKEND_SPEC.rust.md.
+
+## The two renderings
+
+A projection `proj(c) T` is a view of a place in `c`. Rust has two ways to
+spell one:
+
+| rendering | what it is | can be written through | survives a change to `c`'s shape |
+|---|---|---|---|
+| **borrow** | `&T` (or `&mut T`), a pointer into `c`'s storage | only as `&mut`, and then nothing else may touch `c` while it lives | no: a reallocation or a move dangles it, and rustc refuses the program before that |
+| **position** (a *path*) | the dynamic steps from `c` to the place (`usize` for a list, a slot for a map, a tuple for a nested place), resolved against `c` at each use (`c[h].f`) | yes: `&mut c[h]` is created at the use and dropped after it | as data, yes; as a *meaning*, only if the change moved no element the path names |
+
+Kotlin has one rendering, the object identity, and no rendering for a scalar
+place; since a scalar has no `Mut`, no writable projection of a scalar
+exists, and Kotlin never needs a path.
+
+## What the backend does today
+
+- A **parameter** is a borrow, whatever is passed: the caller materializes
+  it at the call (`show(&xs[h])`, `heal(&mut squad[h])`). Nothing is held
+  across statements, so this is never the question.
+- A **held** projection, bound to a local, stored in a list, held in a
+  struct's field, or carried by an iterator, is rendered by the declared
+  result type of the locator that produced it ("one face per fn, chosen by
+  the type, never per call site"):
+  - a result `proj(c) Mut X`, or `proj(c) T` over a type parameter `T`
+    (which may be instantiated at a `Mut` type), makes the fn a **path fn**:
+    it answers position data, and every use re-resolves;
+  - a concrete read-only result `proj(c) X` makes the fn a **reader**: it
+    answers a borrow, as readers always have.
+- A writable view (a struct with a `proj(d) Mut` field) is its positions,
+  with no borrow inside, and a fn taking one receives the root alongside as
+  a hidden parameter, the rendering anchored `proj(c)` parameters have
+  always had.
+
+So writable projections are positions and read-only held projections are
+borrows. The alternative considered was **paths everywhere**: every held
+projection a position, read-only ones included.
+
+## Why not paths everywhere
+
+Parameters are unaffected either way. The costs fall on held read-only
+projections, and most of them are visible in the language, not just in the
+generated code.
+
+1. **The read-only root default stops working.** A read-only result with no
+   root written borrows from every kept parameter. That is sound for a
+   borrow, which need not know which container it points into. A position
+   must know its one root to be resolved, and `[rs-path]` has no enum of
+   roots *across parameters* (its "several ways" enum is within one
+   container). So every held read-only projection would have to name a
+   single root, and the default that keeps most signatures annotation-free
+   is gone.
+2. **Views stop being self-contained, and hidden root parameters spread.**
+   `ListIter<'a, T> { items: &'a Vec<T>, i }` carries its own access; the
+   lifetime is the bookkeeping. As positions, `items` is an empty path and
+   the root must arrive at every use, so `next(&mut it, &xs)`, and every
+   function taking an iterator, a view or a list of projections grows a
+   hidden root parameter generic over the root's type (`map(root, it, f)`),
+   two for two roots. This is the writable-view rendering applied to every
+   read-only view in std and user code.
+3. **Non-places still need borrows.** A projection handed back by a lambda
+   over an opaque `T`, or by a host reader, is not a place and has no
+   position. Either two renderings remain, chosen by provenance the type
+   does not show, or holding such a projection is refused (Hylo's rule: use
+   it within its statement). The first undoes the uniformity; the second is
+   a language restriction.
+4. **Generics over iterators grow a path parameter.** A generic body
+   holding a `proj T` element from `?Next<It, T>` has an opaque position
+   type, so the fn takes `__P: Proj<It, T>`, as the generic-container
+   locators do today, for every read-only generic over iterators.
+5. **Reads pay a bounds check instead of a dereference**, on every read of
+   every held projection, including `let who = o.customer`.
+6. **It is not built.** `proj` as `&T` is implemented and tested across
+   std; paths exist for `Mut` handles.
+
+What paths everywhere would buy: `preserve proj` in `Idx`'s trust class
+(so `add` could preserve projections), no lifetimes anywhere in generated
+Rust, one rendering modulo cost 3, and Kotlin parity with nothing to argue.
+
+Costs 1 and 2 decided it: they are language-visible changes made for a
+backend reason, which `[backend-core-layers]` says to avoid.
+
+## Why `add` poisons, and why no `preserve proj`
+
+`preserve Idx` is an author's declaration, trusted, that a call keeps every
+`Idx` claim true. It is acceptable because `Idx` is a claim about a *value*
+(an integer is in range) and a wrong declaration ends in a bounds trap at
+the total `get`.
+
+A `preserve proj` (it would be spelled `=> list: preserve proj`) would be
+trusted too. The compiler cannot verify it even for a Salvo-written
+container: `ArrayList.add` reassigns `list.items` to a longer array when it
+grows, the compiler sees a field on the path to every element replaced, and
+nothing tells it that index `k` into the new array denotes what index `k`
+into the old one did. That is the author's invariant about a copy loop, not
+a type. `swap` shows the two invariants differ: it preserves `Idx` (every
+index still in range) and must poison projections (the element at each index
+changed).
+
+Trusting it is acceptable only under paths everywhere, where a wrong
+declaration is a stale index that traps or names the wrong element, with
+memory intact. Under the borrow rendering a wrong declaration is a `&String`
+into a reallocated vector: rustc refuses the generated program, which is a
+program Salvo accepted and Rust did not, exactly what
+`[backend-never-wrong]` forbids. The rule cannot depend on which rendering a
+particular projection happened to get, so the language rule is the
+conservative one: **every shape change poisons, `add` included.**
+
+This is reversible in one direction only, and the right one. The rendering
+is the backend's business; the language commits only to the poison rule.
+Relaxing it later, if paths everywhere is built and `preserve proj` becomes
+sound, accepts more programs and breaks none. Starting with preservation and
+retracting it would break programs.
+
+## Why a user-written `disjoint` is safe
+
+`Disjoint(a)` is a claim whose test a type supplies: identity for elements,
+range non-overlap for array slices (both backend intrinsics), and an
+author-written `disjoint(a, b)` for a view type. The author controls the
+predicate's *meaning* only; the predicate is **run** at the `is` test, as
+every qualifier's `qualifies` is, never trusted.
+
+A wrong `disjoint` cannot reach memory, for two reasons that hold under the
+rendering above:
+
+- a use re-resolves its projection, so `fill(left, 0); fill(right, 1)` never
+  holds two `&mut` at once; if the windows in fact overlap, the second fill
+  overwrites part of the first: wrong data, the author's bug, memory intact;
+- the one moment two `&mut` into one root are created together is a call
+  taking both, which goes through `resolve_split`; that resolution checks
+  the two *positions* it is about to hand out, independently of any claim,
+  and traps on overlap, on both backends.
+
+So a wrong `disjoint` is a logic error inside the author's type, in the
+same class as a wrong `eq`/`hash` pair or a wrong `qualifies`, and never a
+soundness hole in the compiler's invariants.
+
+## If this is reconsidered
+
+A proposal to render read-only held projections as positions, or to let any
+operation preserve projections, should say how it handles each of the six
+costs above, in particular: what names the root of a read-only projection
+that today has none, and what signature a function taking an iterator gets.
+A proposal to trust a `preserve proj` declaration should show that every
+rendering a preserved projection can have makes a wrong declaration a trap
+rather than a dangling view.
