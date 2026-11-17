@@ -155,6 +155,53 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — A view's writable field is a place, a position knows every view it came through, and a parameter's struct root is an anchor (Q2 part 2b, [place] [fate-elem-distinct] [proj-anchor] [proj-root-slot] [rs-view])
+
+**§0cd's leftovers 3, 4 and 7** (WIP.md Q2), which finish Q2:
+
+- **A view's writable projection field read off it is a place**: the
+  field read is typed as a position, and `fate_mutation_kind`'s all-held
+  branch now records a write through such a field (`event_path` starting
+  at a writable `proj` field) as a mutation of the view's roots, the view
+  being the acting holder (it survives; other views into the root are
+  poisoned unless proven apart). `sort(s.left)`, `fill(s.left, 0);
+  fill(s.right, 1)` run on both backends; `rotate(left.deque)` poisons
+  `right`, which the write to the view alone did not.
+- **A position records its whole chain of views** (`FateLink.views`,
+  root-most first, was `view`, the first only): the pair rule and the
+  spare in `record_mutation` match any view of either chain, so a
+  `Disjoint` between two sub-windows of one window spares the positions
+  taken through each (refused before: both positions were "in" the outer
+  window).
+- **A root written on a parameter's own struct naming another parameter
+  is an anchor** (`Checker::param_anchors`): the interface accepts it
+  (`proj-root-slot:param` stays for a nested struct or a root naming no
+  other parameter), the call requires a view into that very argument
+  (`proj-anchor:not-a-handle`), the call rule exempts the pair, and the
+  body links the view to its root as for `proj(c)` anchors. The IR
+  records it (`FnDecl::view_anchors`, read off the struct's root count);
+  **Rust refuses it** (`rs-view:unsupported`: the view's root alongside
+  would be `d` itself), so its run data is `// BACKENDS: kotlin`, recorded
+  for Q3b. Kotlin runs it.
+- **Found, not fixed** (ROADMAP §0ce): both fields of a `Split` at one
+  call (`both(s.left, s.right)`) are still `two-handles`, where the
+  destructured pair passes.
+- **Meaning sweep** for parts 2a and 2b (`35d788f9`, before Q2, in
+  `target/base` vs this; 1875 programs): **no program newly refused**, and
+  no difference outside the new tests and part 1's (`walks.sv`,
+  `elem_distinct.sv`, std's `expect_eq` calls) except `root_slots.sv`'s
+  `read` case, refused before (`proj-root-slot:param`) and now an anchor
+  (the case became a stray root). No run output changed.
+
+Tests: check data `places/views.sv` (`a_parameters_struct_root_is_an_anchor`,
+`a_views_writable_field_is_a_place`,
+`a_claim_about_a_sub_view_reaches_its_positions`), `places/root_slots.sv`
+(the `read` case); run data `handles/root_slots.sv` (the halves through
+fields, both backends; the anchored window, Kotlin); emit data
+`handles/views.sv` (the Rust refusal). 777 tests; warm `cargo nextest
+run --no-fail-fast`: 777 green, 2m43 (over the ~100s flag; a `salvo-core`
+rebuild).
+
 ### 2026-11-17 — A read-only result may be an `if` of borrows, and a fn type's struct roots are its lends (Q2 part 2a, [proj-readonly-return] [proj-root-slot] [rs-view])
 
 **§0cd's leftovers 5 and 6** (WIP.md Q2):

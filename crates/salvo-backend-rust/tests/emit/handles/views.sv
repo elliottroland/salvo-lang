@@ -176,3 +176,26 @@ fn use_pick(xs: List<Int>, ys: List<Int>, pick: (xs: List<Int>, ys: List<Int>) -
 fn main() -> None {
     let n = use_pick(List(1, 2), List(3), both_heads)
 }
+
+//--- a_view_parameter_anchored_by_its_struct_root_is_refused
+// [rs-view] [proj-anchor] `w: Window<T>(d)`: the view's root alongside would
+// be `d` itself, which the backend passes apart.
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>
+}
+
+fn window<T>(d: Mut Deque<T>) -> Window<T>(d) {
+    return Window { deque: d }
+}
+
+//~ refused[rs-view:unsupported]
+fn bump(d: Mut Deque<Int>, w: Window<Int>(d)) -> None => d: Mut, w {
+    d.head = 1
+}
+
+fn main() -> None {
+    let q = Mut Deque { items: array_of(1, 2), head: 0 }
+    bump(q, window(q))
+}

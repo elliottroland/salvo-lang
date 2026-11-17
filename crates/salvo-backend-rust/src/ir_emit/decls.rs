@@ -1261,6 +1261,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // two handles may coincide.
         let anchors: std::collections::HashMap<usize, usize> =
             if loc { std::collections::HashMap::new() } else { f.ref_anchors.iter().copied().collect() };
+        // [rs-view] A view anchored in another parameter would need that
+        // parameter to be its root alongside, which is passed apart.
+        if !f.view_anchors.is_empty() {
+            self.error(messages::rs_view_unsupported("a view parameter anchored in another parameter (`w: Window<T>(d)`: its root alongside would be `d` itself)"));
+        }
         for (i, p) in params.iter().enumerate() {
             let n = rs_ident(&p.local.0);
             if let Some(&k) = anchors.get(&i) {

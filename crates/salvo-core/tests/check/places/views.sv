@@ -280,3 +280,124 @@ fn main() -> None {
         duel(c, d)
     }
 }
+
+//--- a_parameters_struct_root_is_an_anchor
+// [proj-anchor] [proj-root-slot] A root written on a parameter's own struct
+// naming another parameter anchors the view there: the caller passes a
+// view into that very argument, an unanchored view beside a parameter
+// taking its root mutably is the call rule's, and inside the body a change
+// to the root poisons the view. Anywhere else in a parameter a root is
+// still refused.
+struct Cell canbe Mut { v: Int }
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int,
+    len: Int
+}
+fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from, len: len }
+}
+fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+    let slot = (w.deque.head + w.from + i) % size(w.deque.items)
+    return w.deque.items[slot]
+}
+fn bump(d: Mut Deque<Mut Cell>, w: Window<Mut Cell>(d)) -> None => d: Mut, w {
+    let c = get(w, 0)
+    c.v = c.v + 10
+    d.items = array_of(Mut Cell { v: 0 })
+    //~ error[fate-poison:shared-root]
+    let e = get(w, 0)
+    e.v = 1
+}
+fn bump_any(d: Mut Deque<Mut Cell>, w: Window<Mut Cell>) -> None => d: Mut, w {
+    d.head = 0
+}
+//~ error[proj-root-slot:param]
+fn nested(d: Mut Deque<Mut Cell>, ws: List<Window<Mut Cell>(d)>) -> None {
+}
+//~ error[proj-root-slot:param]
+fn self_root(w: Window<Mut Cell>(w)) -> None {
+}
+fn main() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }, Mut Cell { v: 2 }), head: 0, len: 2 }
+    let p = Mut Deque { items: array_of(Mut Cell { v: 1 }), head: 0, len: 1 }
+    bump(q, window(q, 1, 1))
+    //~ error[proj-anchor:not-a-handle]
+    bump(q, window(p, 0, 1))
+    //~ error[proj-independent:shared]
+    bump_any(q, window(q, 0, 1))
+    bump_any(q, window(p, 0, 1))
+}
+
+//--- a_views_writable_field_is_a_place
+// [place] [proj-root-slot] Reading a writable projection field off a view
+// is a place: `sort(s.left)` writes the array, and a write through
+// `left.deque` is a write to `q`, poisoning the other window into it.
+struct Cell canbe Mut { v: Int }
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int,
+    len: Int
+}
+fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from, len: len }
+}
+fn rotate<T>(d: Mut Deque<T>) -> None => d: Mut {
+    d.head = d.head + 1
+}
+fn halves() -> None {
+    let xs = array_of(5, 3, 8, 1)
+    let s = split_at(xs, 2)
+    sort(s.left)
+    sort(s.right)
+    fill(s.left, 0)
+    fill(s.right, 1)
+}
+fn windows() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }, Mut Cell { v: 2 }), head: 0, len: 2 }
+    let left = window(q, 0, 1)
+    let right = window(q, 1, 1)
+    rotate(left.deque)
+    //~ error[fate-poison:shared-root]
+    let _n = right.len
+}
+
+//--- a_claim_about_a_sub_view_reaches_its_positions
+// [fate-elem-distinct] A position records every view on its way from the
+// root, so a `Disjoint` between two sub-windows of one window spares the
+// positions taken through each.
+struct Cell canbe Mut { v: Int }
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int,
+    len: Int
+}
+fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from, len: len }
+}
+fn sub<T>(w: Window<T>, from: Int, len: Int) -> Window<T>(w) {
+    return Window { deque: w.deque, from: w.from + from, len: len }
+}
+fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+    let slot = (w.deque.head + w.from + i) % size(w.deque.items)
+    return w.deque.items[slot]
+}
+fn disjoint<T>(a: Window<T>, b: Window<T>) -> Bool {
+    return a.from + a.len <= b.from || b.from + b.len <= a.from
+}
+fn main() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }, Mut Cell { v: 2 }, Mut Cell { v: 3 }), head: 0, len: 3 }
+    let all = window(q, 0, 3)
+    let ls = sub(all, 0, 1)
+    let rs = sub(all, 1, 2)
+    if rs is Disjoint(ls) {
+        let a = get(ls, 0)
+        let b = get(rs, 0)
+        a.v = 5
+        b.v = 6
+        a.v = 7
+    }
+}

@@ -241,3 +241,59 @@ fn main() [use] {
 //= trap two handles to one element at main:38:9
 //= stdout
 //= 5
+
+//--- a_splits_halves_read_as_fields_are_places
+// [place] [proj-root-slot] `s.left` is a field step off the place `s`, so
+// sorting and filling the halves through the fields writes `xs`.
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = array_of(5, 3, 8, 1)
+    let s = split_at(xs, 2)
+    sort(s.left)
+    sort(s.right)
+    println(to_str(xs))
+    fill(s.left, 0)
+    fill(s.right, 1)
+    println(to_str(xs))
+}
+//= stdout
+//= [3, 5, 1, 8]
+//= [0, 0, 1, 1]
+
+//--- a_view_parameter_anchored_by_its_struct_root
+// [proj-anchor] [proj-root-slot] `w: Window<Mut Cell>(d)` takes a window
+// into the very deque passed as `d`, so the body may write through both.
+// BACKENDS: kotlin
+// Rust refuses it (`rs-view:unsupported`): the view's root alongside would
+// be `d` itself, which it passes apart (ROADMAP §0ce, Q3b).
+struct Cell canbe Mut { v: Int }
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int,
+    len: Int
+}
+fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from, len: len }
+}
+fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+    let slot = (w.deque.head + w.from + i) % size(w.deque.items)
+    return w.deque.items[slot]
+}
+fn bump(d: Mut Deque<Mut Cell>, w: Window<Mut Cell>(d)) -> None => d: Mut, w {
+    let c = get(w, 0)
+    c.v = c.v + 10
+    d.head = 1
+}
+fn main() [use] -> None {
+    use StdConsole()
+    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }, Mut Cell { v: 2 }), head: 0, len: 2 }
+    bump(q, window(q, 1, 1))
+    let w = window(q, 0, 1)
+    bump(q, w)
+    println((get(q.items, 1) ?: unreachable!()).v)
+    println((get(q.items, 0) ?: unreachable!()).v)
+}
+//= stdout
+//= 22
+//= 1

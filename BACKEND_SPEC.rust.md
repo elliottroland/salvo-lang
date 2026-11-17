@@ -1049,7 +1049,10 @@ the blanket rule:
     answered over another view or over more than one parameter, a fn type
     taking or answering a view, a fn type answering a struct that holds
     projections over more than one borrowed parameter (`dyn FnMut(&A, &B)
-    -> S<'_>` names no lifetime; 2026-11-17, Q2), and two views of one root
+    -> S<'_>` names no lifetime; 2026-11-17, Q2), a view parameter
+    anchored in another parameter by its struct's root (`w: Window<T>(d)`:
+    its root alongside would be `d` itself, which is passed apart; Q2), and
+    two views of one root
     passed to one call that writes through either (each would need the
     whole root `&mut`). Kotlin runs all of them as object identities.
 * [rs-pos-list] **A list of writable projections is a list of positions**

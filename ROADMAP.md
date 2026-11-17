@@ -709,6 +709,19 @@ Found, not fixed:
 
 Q2 found, not fixed (COMPLETED.md's Q2 entries):
 
+- **Both fields of a `Split` at one call**: `both(s.left, s.right)` is
+  `fate-elem-distinct:two-handles`, while `let { left, right } = s` then
+  `both(left, right)` passes: the sibling claim `right: Disjoint(left)` is
+  rooted between destructured locals, and a field read carries no identity
+  the pair rule could match. Needs the pair rule to read a field's claim
+  about its sibling field off the struct (`root_sibling_claims` at the
+  call).
+- **Rust: a view parameter anchored by its struct's root** (`w:
+  Window<T>(d)`) is `rs-view:unsupported` (`FnDecl::view_anchors`): the
+  view's root alongside would have to be `d` itself, passed once. Kotlin
+  runs it (run data `handles/root_slots.sv`). For Q3b, with the root
+  alongside everywhere.
+
 - **A pick with an owned default is refused as a read-only result**:
   `fn f(xs: List<Str>, ys: List<Str>) -> proj(xs, ys) Str { return
   get(ys, 0) ?: "none" }` is `proj-readonly-return:not-derived`, though a
@@ -791,10 +804,8 @@ Agent's calls, to confirm:
 - **The type does not carry its roots**: the lends and fate links do, as
   for nested roots. A `let`'s written roots are checked as a set against
   the value's fate roots (`proj-root-slot:mismatch`), not field by field.
-- **A written root on a parameter's struct is refused**
-  (`proj-root-slot:param`), rather than read as an anchor like `a:
-  proj(c) T` [proj-anchor]. P5c may want it for a view anchored in another
-  parameter.
+- *(A written root on a parameter's struct is an anchor since Q2:
+  COMPLETED.md.)*
 
 Left from P5b:
 
@@ -848,9 +859,8 @@ filled); `let { left, right } = split_at(xs, at)` binds positions with the
 claim between them; a generic literal holding a projection (`Box { item:
 get(xs, 0) … }`) is linked to its root. Agent's calls, to confirm:
 
-- **A position carries the first view on the way from its root**: a view
-  of a view lies within it, so `left`'s claim covers a sub-window's
-  positions too, and a claim about the sub-window itself is not seen.
+- *(A position carries the whole chain of views since Q2, so a claim
+  about a sub-window is seen: COMPLETED.md.)*
 - **A view changed in place loses its `Disjoint` claims**
   (`strip_view_disjoint`), since what it looks at may have moved.
 - **Only a `Disjoint` of the sibling itself exempts a `proj Mut` sibling**
@@ -873,13 +883,8 @@ get(xs, 0) … }`) is linked to its root. Agent's calls, to confirm:
 
 Left from P5c-2a:
 
-- **A field read of a writable projection field is no place**:
-  `sort(s.left)` over a `Split`, or `w.deque` passed to a `Mut Deque<T>`
-  parameter, is `proj-handle:plain-projection-mutated` (destructuring is
-  the way). Making the field read a position needs the write through it to
-  be a mutation of the view's root, which today only a locator's result
-  is (`fate_mutation_kind`'s all-held branch records a write through a
-  view as a write to the view alone).
+- *(A field read of a writable projection field is a place since Q2:
+  COMPLETED.md; what is left of it is in §0ce.)*
 - **No test destructures a `Split` in a `for` head**: `declare_bindings`
   serves `let` and `for` alike, but only `let` is in the test data.
 - **A `type?` annotation cannot spell a position**: `//~ type[proj Mut

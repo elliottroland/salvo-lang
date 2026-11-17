@@ -646,6 +646,30 @@ fn fn_decl(
             Some((at, anchor))
         })
         .collect();
+    // [proj-anchor] Views anchored by a root written on their struct: the
+    // bare names of a parameter's struct that name another parameter (a fn
+    // identity never names one).
+    let view_anchors: Vec<(usize, usize)> = f
+        .params
+        .iter()
+        .filter(|p| crate::check::ref_anchor_of(&p.ty).is_none())
+        .flat_map(|p| {
+            let ast::Type::Named { base, .. } = &p.ty else { return Vec::new() };
+            let roots = ctx.symbols.structs.get(ctx.checked.written_key(base)).map(|d| crate::check::struct_roots(d).len()).unwrap_or(0);
+            let at = params.iter().position(|q| q.local.0 == p.name.name);
+            base.value_args
+                .iter()
+                .take(roots)
+                .filter_map(|w| match w {
+                    ast::Type::Named { qualifiers, base: b } if qualifiers.is_empty() && b.args.is_empty() && b.value_args.is_empty() && b.name.name != p.name.name => {
+                        let anchor = f.params.iter().find(|q| !q.implicit && q.name.name == b.name.name)?;
+                        Some((at?, params.iter().position(|q| q.local.0 == anchor.name.name)?))
+                    }
+                    _ => None,
+                })
+                .collect()
+        })
+        .collect();
     FnDecl {
         id,
         name: f.name.name.clone(),
@@ -668,6 +692,7 @@ fn fn_decl(
         borrows,
         holds,
         ref_anchors,
+        view_anchors,
         throws,
         result_check: if f.platform { ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, f.name.span)).and_then(|b| b.check.clone()) } else { None },
         factories: if f.platform { ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, f.name.span)).and_then(|b| b.factories.clone()) } else { None },

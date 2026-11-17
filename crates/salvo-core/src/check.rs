@@ -3551,10 +3551,12 @@ struct FateLink {
     /// root (a `Window<T>(q)`) that the derivation passed through, so a
     /// position a locator over `left` answers is "in `left`". A live
     /// `Disjoint` claim between two views stands for every position each
-    /// answers, as it does for the views themselves. The first view on the
-    /// way from the root is kept (a view of a view lies within it). Erased
-    /// with the view's binding, as `elem_idx` is.
-    view: Option<u32>,
+    /// answers, as it does for the views themselves. The whole chain of
+    /// views on the way from the root is kept, root-most first (a view of a
+    /// view lies within it, and a claim about either reaches the positions
+    /// taken through it). Each is erased with its view's binding, as
+    /// `elem_idx` is.
+    views: Vec<u32>,
     /// [qual-depend-field] The projection of the root a **claim** about
     /// this value is about: `path`, except where the binding is more precise
     /// than its fate link — a destructured field keeps the source's
@@ -11117,9 +11119,22 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
+        // [proj-anchor] A root written on a parameter's own struct names
+        // another parameter: the view is anchored in it. Anywhere else in a
+        // parameter's type a root is refused.
         for p in &f.params {
+            let top = match &p.ty {
+                ast::Type::Named { base, .. } => Some(base.span),
+                _ => None,
+            };
             for r in all_type_refs(&p.ty) {
-                if !self.split_roots(r).0.is_empty() {
+                let roots = self.split_roots(r).0;
+                if roots.is_empty() {
+                    continue;
+                }
+                let anchors = Some(r.span) == top
+                    && roots.iter().all(|w| matches!(w, ast::Type::Named { base: b, .. } if b.name.name != p.name.name && f.params.iter().any(|q| q.name.name == b.name.name)));
+                if !anchors {
                     self.error(r.span, messages::proj_root_slot_param(&r.name.name));
                 }
             }
@@ -11541,20 +11556,25 @@ impl<'p, 'r> Checker<'p, 'r> {
         // nothing to prove), and chained through an anchor that is itself
         // anchored.
         self.anchored_params.clear();
-        let anchored: Vec<(&Ident, String)> = f
+        let anchored: Vec<(&Ident, Vec<String>)> = f
             .params
             .iter()
-            .filter_map(|p| ref_anchor_of(&p.ty).map(|c| (&p.name, c.name.clone())))
+            .map(|p| (&p.name, self.param_anchors(p, &f.params)))
+            .filter(|(_, cs)| !cs.is_empty())
             .collect();
-        for (name, c) in &anchored {
-            let mut chain = vec![c.clone()];
-            let mut cur = c.clone();
-            while let Some((_, next)) = anchored.iter().find(|(n, _)| n.name == cur) {
-                if chain.contains(next) {
-                    break;
+        for (name, cs) in &anchored {
+            let mut chain = cs.clone();
+            let mut i = 0;
+            while i < chain.len() {
+                let cur = chain[i].clone();
+                if let Some((_, next)) = anchored.iter().find(|(n, _)| n.name == cur) {
+                    for c in next {
+                        if !chain.contains(c) {
+                            chain.push(c.clone());
+                        }
+                    }
                 }
-                chain.push(next.clone());
-                cur = next.clone();
+                i += 1;
             }
             let links: Vec<FateLink> = chain
                 .iter()
@@ -11569,7 +11589,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         held: true,
                         crosses: true,
                         elem_idx: None,
-                        view: None,
+                        views: Vec::new(),
                         claim: None,
                     })
                 })
@@ -13272,6 +13292,24 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// names and the fn-slot arguments after them. Roots are written all or
     /// none, first: a struct's `n` roots are its first `n` arguments when
     /// they are bare names, and left off otherwise.
+    /// [proj-anchor] The parameters `p` is anchored in: the `c` of `p:
+    /// proj(c) …`, or the roots written on `p`'s own struct (`w: Window<T>(d)`)
+    /// that name another parameter.
+    fn param_anchors(&self, p: &Param, params: &[Param]) -> Vec<String> {
+        if let Some(c) = ref_anchor_of(&p.ty) {
+            return vec![c.name.clone()];
+        }
+        let ast::Type::Named { base, .. } = &p.ty else { return Vec::new() };
+        self.split_roots(base)
+            .0
+            .iter()
+            .filter_map(|w| match w {
+                ast::Type::Named { base: b, .. } if b.name.name != p.name.name && params.iter().any(|q| q.name.name == b.name.name) => Some(b.name.name.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn split_roots<'t>(&self, base: &'t TypeRef) -> (&'t [ast::Type], &'t [ast::Type]) {
         let n = self.named(base).structure.map(|d| struct_roots(d).len()).unwrap_or(0);
         let bare = |t: &ast::Type| matches!(t, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && !base.binder && base.at.is_none() && base.args.is_empty() && base.value_args.is_empty());
@@ -13782,7 +13820,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             borrowed: l.borrowed,
                             held: l.held,
                             elem_idx: l.elem_idx,
-                            view: l.view,
+                            views: l.views.clone(),
                             crosses: l.crosses,
                         })
                         .collect()
@@ -13829,7 +13867,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     borrowed: src_borrowed,
                     held: false,
                     elem_idx: None,
-                    view: None,
+                    views: Vec::new(),
                     // [deduce-field] Inline storage exactly when the whole
                     // derivation is a field chain (or a plain alias) of a
                     // place: anything the analysis cannot spell that way —
@@ -13881,12 +13919,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [fate-elem-distinct] Reaching a root through a variable
                 // that holds a borrow of it is reaching it through that
                 // view.
-                let view = l.view.or(l.held.then_some(var.id));
+                let mut views = l.views.clone();
+                if l.held && !views.contains(&var.id) {
+                    views.push(var.id);
+                }
                 push(
                     FateLink {
                         path: composed,
                         claim,
-                        view,
+                        views,
                         // [deduce-field] Crossing is inherited: a field of
                         // something already reached through contents is
                         // still through contents.
@@ -14136,7 +14177,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         mut_kept: &[bool],
         anchors: &[Option<usize>],
     ) {
-        let mut handles: Vec<(u32, Option<u32>, Option<u32>, Option<Vec<Step>>, usize)> = Vec::new();
+        let mut handles: Vec<(u32, Option<u32>, Vec<u32>, Option<Vec<Step>>, usize)> = Vec::new();
         let mut proven_pairs: Option<HashSet<(u32, u32)>> = None;
         let mut paired = false;
         // [proj-anchor] Each anchored argument must hand in a position of its
@@ -14200,7 +14241,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let Some((_, prev_idx, prev_view, prev_path, prev_param)) =
                     handles.iter().find(|(r, ..)| *r == l.root_id)
                 else {
-                    handles.push((l.root_id, l.elem_idx, l.view, l.path.clone(), i));
+                    handles.push((l.root_id, l.elem_idx, l.views.clone(), l.path.clone(), i));
                     continue;
                 };
                 // [proj-anchor] Two handles anchored at one container
@@ -14231,15 +14272,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let same_place = l.path.is_some() && *prev_path == l.path;
                 // Two positions of two views proven apart: a view's claim
                 // can only come from its type's own test.
-                let views = (*prev_view, l.view);
+                let prev_views = prev_view.clone();
                 let mut proven_apart = |a: Option<u32>, b: Option<u32>| match (a, b) {
                     (Some(a), Some(b)) if a != b && same_place => proven_pairs
                         .get_or_insert_with(|| self.live_distinct_pairs())
                         .contains(&(a, b)),
                     _ => false,
                 };
-                // Two elements proven apart, or two views.
-                let proven = proven_apart(*prev_idx, l.elem_idx) || proven_apart(views.0, views.1);
+                // Two elements proven apart, or two views of either chain.
+                let proven = proven_apart(*prev_idx, l.elem_idx)
+                    || prev_views.iter().any(|a| l.views.iter().any(|b| proven_apart(Some(*a), Some(*b))));
                 // One proven pair per call: the pair is what a backend
                 // splits the container for.
                 if proven && !paired {
@@ -14439,9 +14481,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let stale = |q: &Qual| about(q) || (own && q.name == DISJOINT);
                 var.narrowed = strip_quals_where(&var.narrowed, &stale);
                 for l in &mut var.links {
-                    if l.view == Some(id) {
-                        l.view = None;
-                    }
+                    l.views.retain(|v| *v != id);
                 }
             }
         }
@@ -14460,9 +14500,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if l.elem_idx == Some(id) {
                         l.elem_idx = None;
                     }
-                    if l.view == Some(id) {
-                        l.view = None;
-                    }
+                    l.views.retain(|v| *v != id);
                 }
             }
         }
@@ -14490,19 +14528,17 @@ impl<'p, 'r> Checker<'p, 'r> {
         event_path: Option<&[Step]>,
         exempt: u32,
         acting_elem: Option<u32>,
-        acting_view: Option<u32>,
+        acting_views: Vec<u32>,
         contents_only: bool,
     ) {
-        let distinct = match (acting_elem, acting_view) {
-            (None, None) => HashSet::new(),
-            _ => self.live_distinct_pairs(),
+        let distinct = if acting_elem.is_none() && acting_views.is_empty() {
+            HashSet::new()
+        } else {
+            self.live_distinct_pairs()
         };
         // [fate-elem-distinct] Views proven apart, by a test of their own
         // (std has none for a view [proj-disjoint]).
-        let candidate_views: HashSet<u32> = match acting_view {
-            Some(v) => distinct.iter().filter(|(a, _)| *a == v).map(|(_, k)| *k).collect(),
-            None => HashSet::new(),
-        };
+        let candidate_views: HashSet<u32> = distinct.iter().filter(|(a, _)| acting_views.contains(a)).map(|(_, k)| *k).collect();
         // [fate-poison] For the IR flow pass: the variables the element
         // rule spares (a typing fact, the live `Disjoint` claims), and the
         // acting handle by name.
@@ -14555,13 +14591,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // spares a view proven apart from it, and every
                     // position that view answered (`l.view`), at the same
                     // place of the root.
-                    if let Some(v) = acting_view {
+                    if !acting_views.is_empty() {
                         let same_place = match (event_path, &l.path) {
                             (Some(a), Some(b)) => a == b.as_slice(),
                             _ => false,
                         };
-                        let other = l.view.or(l.held.then_some(var.id));
-                        if same_place && other.is_some_and(|k| k != v && candidate_views.contains(&k)) {
+                        let mut other = l.views.clone();
+                        if l.held {
+                            other.push(var.id);
+                        }
+                        if same_place && other.iter().any(|k| !acting_views.contains(k) && candidate_views.contains(k)) {
                             elem_spare = true;
                             return false;
                         }
@@ -19118,6 +19157,28 @@ impl<'p, 'r> Checker<'p, 'r> {
             // advanced. A wholesale projection or a plain alias cannot
             // [proj-readonly].
             if links.iter().all(|l| l.held) {
+                // [place] [proj-root-slot] A write through a view's writable
+                // projection field (`sort(s.left)`, `rotate(w.deque)`) is a
+                // write to the view's root: the view itself is the acting
+                // holder and survives, as a handle does.
+                let through_field = match event_path {
+                    Some([Step::Field(f), ..]) => {
+                        let ty = self.lookup(name).map(|v| v.narrowed.clone()).unwrap_or(Ty::Unknown);
+                        self.declared_field_ty(&ty, f).is_some_and(|t| t.is_proj() && Self::carries_mut(&t))
+                    }
+                    _ => false,
+                };
+                if through_field {
+                    for l in links.clone() {
+                        self.record_param_mutation(&l.root_name);
+                        let mut chain = l.views.clone();
+                        if !chain.contains(&id) {
+                            chain.push(id);
+                        }
+                        self.record_mutation(l.root_id, &l.root_name, span, l.path.as_deref(), id, None, chain, false);
+                    }
+                    return;
+                }
                 // [fate-elem-distinct] A view changed in place may now look
                 // elsewhere: a `Disjoint` proven of it, or of another view
                 // about it, no longer stands for the positions either
@@ -19131,7 +19192,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     event_path,
                     id,
                     None,
-                    None,
+                    Vec::new(),
                     contents_only,
                 );
                 return;
@@ -19187,7 +19248,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         l.path.as_deref(),
                         id,
                         l.elem_idx,
-                        l.view,
+                        l.views.clone(),
                         false,
                     );
                     let spare: Vec<String> = holders.iter().filter(|(_, roots)| roots.contains(&l.root_id)).map(|(n, _)| n.clone()).collect();
@@ -19211,7 +19272,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     event_path,
                     id,
                     None,
-                    None,
+                    Vec::new(),
                     contents_only,
                 );
                 return;
@@ -19234,7 +19295,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             event_path,
             id,
             None,
-            None,
+            Vec::new(),
             contents_only,
         );
     }
@@ -27281,7 +27342,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [qual-depend-field] A claim about a sibling field is about
                 // the sibling of *this* value.
                 let fty = self.field_ty_or_error(&base_ty, field);
-                self.root_field_read(&base_ty, fty, base)
+                let read = self.root_field_read(&base_ty, fty, base);
+                // [place] [proj-root-slot] A view's writable projection field
+                // read off it is a place: a field step off the place the view
+                // is, in the root it looks into (`sort(s.left)`).
+                let of_struct = matches!(base_ty.strip_quals(), Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()));
+                if of_struct && read.is_proj() && !read.is_ref() && Self::carries_mut(&read) {
+                    promote_proj_to_ref(read)
+                } else {
+                    read
+                }
             }
             Expr::TupleIndex { base, index, span } => {
                 let base_ty = self.check_expr(base, None);
@@ -29834,7 +29904,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     root_name: cap.name.clone(),
                     bind_span: span,
                     elem_idx: None,
-                    view: None,
+                    views: Vec::new(),
                     // A capture is of the variable itself; the closure is a
                     // view, and mutation through it is refused anyway.
                     crosses: false,
@@ -36480,11 +36550,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .iter()
                 .filter(|p| !p.implicit)
                 .map(|p| {
-                    let c = ref_anchor_of(&p.ty)?;
+                    let c = self.param_anchors(p, &decl.params).into_iter().next()?;
                     decl.params
                         .iter()
                         .filter(|q| !q.implicit)
-                        .position(|q| q.name.name == c.name)
+                        .position(|q| q.name.name == c)
                 })
                 .collect();
             self.check_elem_handle_pairs(args, &mut_kept, &anchors);

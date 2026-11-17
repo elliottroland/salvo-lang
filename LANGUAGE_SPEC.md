@@ -2183,6 +2183,16 @@ Conventions:
     bucket { … return e.value }`), where the loop goes through the
     container's own `iter`. A name bound to an array element (`let h =
     a[1]`) is that element, so writing through it writes the array.
+  * **A view's writable projection field is a place** (2026-11-17, Q2):
+    `s.left` over a `Split`, `w.deque` over a `Window`, is a field step off
+    the place the view is, typed as a position, so `sort(s.left)` and a
+    `Mut Deque<T>` parameter given `w.deque` write the view's root; a write
+    through it is a mutation event on the root (`fate_mutation_kind`: the
+    view is the acting holder and survives), poisoning other views that
+    might overlap. `fill(s.left, 0); fill(s.right, 1)` writes both halves.
+    Both fields at one call (`both(s.left, s.right)`) are still
+    `fate-elem-distinct:two-handles`: destructure to keep the sibling
+    claim (ROADMAP §0ce).
   * **A pick is written through directly** (P4b, 2026-11-17):
     `(get(xs, 0) ?: unreachable!()).hp = 5` and `… += 2` are writes through
     the place, for std's containers and a container of the program's own
@@ -12798,6 +12808,12 @@ between endpoints and delivers what arrives into the scheduler.
     argument's own (root and path); a handle into another container, an
     owned value, or a read-only `proj` where the parameter is writable is
     refused (`proj-anchor:not-a-handle`).
+  * **A root written on a parameter's struct is an anchor** (2026-11-17,
+    Q2, [proj-root-slot]): `w: Window<T>(d)` with `d` another parameter;
+    the caller passes a view into that very argument
+    (`proj-anchor:not-a-handle` otherwise), and inside the body the view
+    and `d` may alias with nothing to prove, a shape change of `d`
+    poisoning `w`.
   * **An anchor may be read-only** (user decision 2026-11-17, Q2):
     `t: proj(list) Str` beside `list: Mut List<Str>` says `t` may be in
     `list`, and takes any projection located in the argument passed for
@@ -12996,8 +13012,11 @@ between endpoints and delivers what arrives into the scheduler.
   * **Views proven apart spare what they answer** (P5c-2a, 2026-11-17):
     a link that reaches its root through a variable holding a borrow of it
     (a writable view, `Window<T>(q)`) carries that view's identity
-    (`FateLink.view`, the first view on the way from the root), so a
-    position a locator over `left` answers is "in `left`". With `right is
+    (`FateLink.views`, **every view on the way from the root**, root-most
+    first, since Q2 2026-11-17: before, only the first was kept, so a claim
+    about a sub-view was not seen), so a position a locator over `left`
+    answers is "in `left`", and one taken through a sub-window of `left` is
+    in both. With `right is
     Disjoint(left)` live, a write through a position `right` answered
     spares `left` and every position `left` answered, at the same place of
     the root, and one call may take one position of each; the sibling rule
@@ -13093,9 +13112,15 @@ between endpoints and delivers what arrives into the scheduler.
     and are the result's written lends ([proj-infer]): a shape change of
     any of them poisons the whole value, as for nested roots (per-field
     precision is ROADMAP §0cd's).
-  * **On a parameter** they are left off (`p: Pair<T, U>` takes a pair into
-    whatever the caller has); written there they are
-    `proj-root-slot:param`.
+  * **On a parameter** they are usually left off (`p: Pair<T, U>` takes a
+    pair into whatever the caller has, independent of the other
+    parameters [proj-independent]); written on the parameter's own struct,
+    each naming another parameter, they **anchor** it (2026-11-17, Q2,
+    [proj-anchor]): `w: Window<T>(d)` takes a window into the very `d` the
+    caller passes. Anywhere else in a parameter (a nested struct, a root
+    naming no other parameter) they are `proj-root-slot:param`.
+    (`Checker::param_anchors`; the IR's `FnDecl::view_anchors`, which Rust
+    refuses, `rs-view:unsupported`.)
   * **On a `let`** they are inferred, or written and checked: each names a
     value in scope (`proj-root-slot:not-a-value`) and the value's fate
     roots must be among them (`proj-root-slot:mismatch`); like poisoning,

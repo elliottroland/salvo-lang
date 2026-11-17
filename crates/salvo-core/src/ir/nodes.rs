@@ -347,6 +347,10 @@ pub struct FnDecl {
     /// anchored at one container may alias; a backend with ownership
     /// passes the container once and each handle as a position in it.
     pub ref_anchors: Vec<(usize, usize)>,
+    /// [proj-anchor] `w: Window<T>(d)`: parameter `.0` is a view anchored in
+    /// parameter `.1` by a root written on its struct, so the view looks
+    /// into the very `d` the caller passes.
+    pub view_anchors: Vec<(usize, usize)>,
     /// [throw] the message type this fn may throw, when it declares `[Throw<M>]`.
     pub throws: Option<Ty>,
     /// [platform-check] a platform fn's result check.

@@ -59,7 +59,9 @@ fn main() -> None {
 }
 
 //--- roots_are_named_all_or_none
-// [proj-root-slot] A use names every root, or (in a parameter) none.
+// [proj-root-slot] A use names every root, or (in a parameter) none; a
+// parameter's roots are anchors [proj-anchor], so each names another
+// parameter.
 struct Pair<T, U>(a, b) {
     first: proj(a) T,
     second: proj(b) U
@@ -70,8 +72,11 @@ fn left<T, U>(xs: List<T>, ys: List<U>) -> Pair<T, U>(xs) {
     return unreachable!()
 }
 
-//~ error[proj-root-slot:param]
 fn read<T, U>(xs: List<T>, ys: List<U>, p: Pair<T, U>(xs, ys)) -> None {
+}
+
+//~ error[proj-root-slot:param]
+fn read_stray<T, U>(xs: List<T>, ys: List<U>, p: Pair<T, U>(xs, zs)) -> None {
 }
 
 //~ error[proj-root-slot:not-a-value]
