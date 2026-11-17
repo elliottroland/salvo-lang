@@ -5175,6 +5175,16 @@ messages! {
          parameter names the container parameter it is a place in"
     );
     /// An argument for an anchored `proj(…)` parameter that is not a projection into its container.
+    // [proj-independent]
+    /// An argument rooted in a value another parameter of the same call
+    /// takes mutably, or consumes, where no anchor says they may share it.
+    proj_independent_shared = "proj-independent:shared" (root: &dyn std::fmt::Display, param: &dyn std::fmt::Display, how: &dyn std::fmt::Display) => format!(
+        "this argument is rooted in `{root}`, which `{param}` {how} in the same call: \
+         the callee's parameters are independent, so it may change `{param}` and then read \
+         this one. Pass `copy(...)`, compute it in a statement of its own, or anchor the \
+         parameter in `{param}` (`proj({param}) …`) if the callee means to share it"
+    );
+
     proj_anchor_not_a_handle = "proj-anchor:not-a-handle" () =>
         "this argument must be a projection into the container passed for its `proj(…)` \
          parameter: the callee reads and writes it at a place in that container. Get it \

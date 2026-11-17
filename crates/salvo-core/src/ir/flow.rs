@@ -267,6 +267,9 @@ fn check_fn(f: &FnDecl, out: &mut Vec<FlowDiagnostic>) {
         w.decl_ty.insert(p.local.0.clone(), p.ty.clone());
     }
     let mut moved = Moved::default();
+    for (local, links) in &f.fate.params {
+        moved.set_links(local, Some(links));
+    }
     if w.walk_block(body, &mut moved) == Flow::FallsThrough {
         // [linear-state] Falling off the end of a member ends the activation.
         w.check_state_whole(f.fate.name_span, "end this member", &moved);
@@ -294,6 +297,9 @@ pub fn decide(decl: &Decl, out: &mut Decision) -> bool {
             w.decl_ty.insert(p.local.0.clone(), p.ty.clone());
         }
         let mut moved = Moved::default();
+        for (local, links) in &f.fate.params {
+            moved.set_links(local, Some(links));
+        }
         w.walk_block(body, &mut moved);
         for stamp in &w.decided {
             any = true;

@@ -4083,6 +4083,9 @@ struct Checker<'p, 'r> {
     /// derived from the transitively-mutable variables it reads (keyed
     /// by the lambda expression's span, this file only).
     lambda_links: HashMap<Span, Vec<FateLink>>,
+    /// [proj-anchor] The current fn's anchored parameters, by variable id,
+    /// each with the id of the parameter its anchor chain ends at.
+    anchored_params: HashMap<u32, u32>,
     /// [var-unused] Whether this file is part of the embedded std: an
     /// unused-variable warning there is the compiler's own business, not
     /// the user's, so std is exempt.
@@ -4522,6 +4525,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             own_written: Vec::new(),
             lambda_ctx: Vec::new(),
             lambda_links: HashMap::new(),
+            anchored_params: HashMap::new(),
             is_std,
             own_linear_generics: HashSet::new(),
             own_derived_return: None,
@@ -11530,6 +11534,56 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.effect_env = saved_env;
         }
         self.locals.push(top);
+        // [proj-anchor] An anchored parameter is a projection into its
+        // container, at whatever depth: a change to the container's shape
+        // poisons it, as it would a local's. Held, so a write through it
+        // stays its own (two anchored at one container may alias with
+        // nothing to prove), and chained through an anchor that is itself
+        // anchored.
+        self.anchored_params.clear();
+        let anchored: Vec<(&Ident, String)> = f
+            .params
+            .iter()
+            .filter_map(|p| ref_anchor_of(&p.ty).map(|c| (&p.name, c.name.clone())))
+            .collect();
+        for (name, c) in &anchored {
+            let mut chain = vec![c.clone()];
+            let mut cur = c.clone();
+            while let Some((_, next)) = anchored.iter().find(|(n, _)| n.name == cur) {
+                if chain.contains(next) {
+                    break;
+                }
+                chain.push(next.clone());
+                cur = next.clone();
+            }
+            let links: Vec<FateLink> = chain
+                .iter()
+                .filter_map(|r| {
+                    let v = self.lookup(r)?;
+                    Some(FateLink {
+                        root_id: v.id,
+                        root_name: r.clone(),
+                        bind_span: name.span,
+                        path: Some(Vec::new()),
+                        borrowed: true,
+                        held: true,
+                        crosses: true,
+                        elem_idx: None,
+                        view: None,
+                        claim: None,
+                    })
+                })
+                .collect();
+            if links.is_empty() {
+                continue;
+            }
+            let group = links.last().map(|l| l.root_id).unwrap_or_default();
+            if let Some(v) = self.locals.last_mut().and_then(|frame| frame.get_mut(&name.name)) {
+                v.links = links.clone();
+                self.anchored_params.insert(v.id, group);
+            }
+            self.record_fate_bind(name.span, &links);
+        }
         // [qual-depend] A parameter's declared dependent claim names
         // sibling parameters, and they are all in scope now: fill the
         // claim's fate roots, so inside the body the claim is *live* —
@@ -14103,6 +14157,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .out
                 .ty_of(self.file_idx, arg.span())
                 .is_some_and(|t| has_ref_arm(t));
+            // A read-only anchor takes any projection located in the
+            // container, a borrow included.
+            let readonly = !mut_kept.get(i).copied().unwrap_or(false);
             // A position anywhere *inside* the container counts (user
             // decision 2026-10-10): the link's path extends the
             // container's.
@@ -14111,10 +14168,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 (Some(p), Some(lp)) => lp.len() >= p.len() && lp[..p.len()] == p[..],
                 (Some(_), None) => false,
             };
-            let into_it = is_handle
-                && have
-                    .iter()
-                    .any(|l| want.iter().any(|(r, p)| *r == l.root_id && under(p, &l.path)));
+            let into_it = have.iter().any(|l| {
+                (is_handle || (readonly && l.borrowed)) && want.iter().any(|(r, p)| *r == l.root_id && under(p, &l.path))
+            });
             if !into_it {
                 self.error(
                     arg.span(),
@@ -14196,6 +14252,122 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+
+    /// [proj-independent] Parameters with no root are independent of each
+    /// other, and the caller guarantees it: an argument rooted in `r` (a
+    /// projection into it, a view of it, a lambda capturing it, or `r`
+    /// itself) is refused when another parameter of the same call receives
+    /// `r` mutably (a kept `Mut` position, a lambda capturing it mutably) or
+    /// consumes it, unless the two are anchored together [proj-anchor].
+    /// Read-only sharing stays legal. Two writable positions are
+    /// [fate-elem-distinct]'s pair rule, and a consumed value an earlier
+    /// argument already moved is the flow pass's use after move.
+    fn check_independent_args(
+        &mut self,
+        args: &[&'p Expr],
+        names: &[String],
+        mut_kept: &[bool],
+        consumed: &[bool],
+        anchors: &[Option<usize>],
+    ) {
+        #[derive(PartialEq)]
+        enum Take {
+            Mut,
+            Consume,
+        }
+        let group = |mut j: usize| -> usize {
+            let mut seen = 0;
+            while let Some(k) = anchors.get(j).copied().flatten() {
+                j = k;
+                seen += 1;
+                if seen > anchors.len() {
+                    break;
+                }
+            }
+            j
+        };
+        let roots: Vec<Vec<FateLink>> = args
+            .iter()
+            .map(|a| match a {
+                Expr::Spread { .. } => Vec::new(),
+                other => self.links_for_value(other, other.span()),
+            })
+            .collect();
+        let mut takes: Vec<Vec<(u32, String, Option<Vec<Step>>, Take)>> = Vec::with_capacity(args.len());
+        for (j, a) in args.iter().enumerate() {
+            let mut t = Vec::new();
+            // A view with root slots writes its root; any other holder's
+            // own fields are its own.
+            let writes_root = self.out.ty_of(self.file_idx, a.span()).is_some_and(|ty| match ty.strip_quals() {
+                Ty::Named { name, .. } => self.symbols.structs.get(name.as_str()).is_some_and(|d| !struct_roots(d).is_empty()),
+                _ => false,
+            }) || matches!(a, Expr::Ident(id) if self.lookup(&id.name).is_some_and(|v| self.anchored_params.contains_key(&v.id)));
+            if mut_kept.get(j).copied().unwrap_or(false) {
+                for l in roots[j].iter().filter(|l| !l.held || writes_root) {
+                    t.push((l.root_id, l.root_name.clone(), l.path.clone(), Take::Mut));
+                }
+            } else if consumed.get(j).copied().unwrap_or(false) {
+                // A projection consumed is stored, not given away
+                // [proj-consume]: its root stays where it is.
+                for l in roots[j].iter().filter(|l| !l.borrowed) {
+                    t.push((l.root_id, l.root_name.clone(), l.path.clone(), Take::Consume));
+                }
+            }
+            // [fate-lambda] A lambda mutating a capture took it at creation.
+            if let Expr::Lambda { span, .. } = a {
+                let caps = self.out.lambda_captures.get(&self.key(*span)).cloned().unwrap_or_default();
+                for c in caps.iter().filter(|c| c.mutated) {
+                    if let Some(v) = self.lookup(&c.name) {
+                        t.push((v.id, c.name.clone(), Some(Vec::new()), Take::Consume));
+                    }
+                }
+            }
+            takes.push(t);
+        }
+        let handle = |me: &Self, i: usize| {
+            mut_kept.get(i).copied().unwrap_or(false)
+                && me
+                    .out
+                    .ty_of(me.file_idx, args[i].span())
+                    .is_some_and(|t| t.is_ref() && Self::carries_mut(t))
+        };
+        let mut reported: HashSet<(usize, usize)> = HashSet::new();
+        for i in 0..args.len() {
+            'links: for l in &roots[i] {
+                // A value this argument moves is a move: a second mention
+                // of it is the flow pass's.
+                if consumed.get(i).copied().unwrap_or(false) && !l.borrowed {
+                    continue;
+                }
+                for (j, tj) in takes.iter().enumerate() {
+                    if j == i || group(i) == group(j) || reported.contains(&(i.min(j), i.max(j))) {
+                        continue;
+                    }
+                    if handle(self, i) && handle(self, j) {
+                        continue;
+                    }
+                    for (r, root_name, path, how) in tj {
+                        if *r != l.root_id || !l.overlaps_event(path.as_deref()) {
+                            continue;
+                        }
+                        // An earlier argument that moved the root: any later
+                        // mention of it is the flow pass's use after move.
+                        if *how == Take::Consume && j < i {
+                            continue;
+                        }
+                        let param = names.get(j).cloned().unwrap_or_else(|| format!("argument {}", j + 1));
+                        let verb = match how {
+                            Take::Mut => "takes mutably",
+                            Take::Consume => "consumes",
+                        };
+                        self.error(args[i].span(), messages::proj_independent_shared(root_name, &param, &verb));
+                        reported.insert((i.min(j), i.max(j)));
+                        break 'links;
+                    }
+                }
+            }
+        }
+    }
 
     /// [fate-elem-distinct] [proj-disjoint] Every pair of handle identities
     /// currently proven apart by a live `Disjoint` claim, both orientations:
@@ -15020,6 +15192,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             })
             .collect();
         self.check_elem_handle_pairs(args, &mut_kept, &[]);
+        // [proj-independent] The call rule, as for named calls.
+        let consumed: Vec<bool> = (0..args.len())
+            .map(|i| contract.and_then(|c| c.get(i)).is_some_and(|e| !e.kept))
+            .collect();
+        let names: Vec<String> = (0..args.len())
+            .map(|i| {
+                contract
+                    .and_then(|c| c.get(i))
+                    .and_then(|e| e.name.clone())
+                    .unwrap_or_else(|| format!("argument {}", i + 1))
+            })
+            .collect();
+        self.check_independent_args(args, &names, &mut_kept, &consumed, &[]);
         for (i, arg) in args.iter().enumerate() {
             let param_ty = params.get(i);
             let declared_q: Vec<String> = param_ty
@@ -35533,10 +35718,37 @@ impl<'p, 'r> Checker<'p, 'r> {
             // mismatch.
             let seed = self.cand_seed(entry, type_args);
             let mut subst = seed.clone();
-            let ok = patterns
-                .iter()
-                .zip(arg_tys)
-                .all(|(p, a)| unify(p, a, &mut subst));
+            // [proj-generic-lend] A projection passed to a bare kept `x: T`
+            // is lent for the call: `T` binds to the projected type, so a
+            // sibling `Mut List<T>` stays a list of owned values.
+            let lend_contract = self.effective_contract(key, decl);
+            let kept_bare = |i: usize, p: &Ty| -> bool {
+                matches!(p, Ty::Var(_))
+                    && lend_contract
+                        .as_ref()
+                        .and_then(|c| {
+                            let pname = fixed.get(i).map(|fp| fp.name.name.as_str());
+                            c.iter().find(|d| Some(d.param.as_str()) == pname).map(|d| d.kept)
+                        })
+                        .unwrap_or(i < fixed.len())
+            };
+            let ok = patterns.iter().zip(arg_tys).all(|(p, a)| {
+                (a.is_proj() && matches!(p, Ty::Var(_))) || unify(p, a, &mut subst)
+            }) && patterns.iter().zip(arg_tys).enumerate().all(|(i, (p, a))| {
+                // A bare `T` the other arguments already bound to an owned
+                // type stays owned too: a projection given to it then is
+                // given away [proj-consume].
+                let Ty::Var(g) = p else { return true };
+                if !a.is_proj() {
+                    return true;
+                }
+                let bound_owned = subst.get(g).is_some_and(|b| !b.is_proj());
+                if kept_bare(i, p) || bound_owned {
+                    unify(p, &a.strip_top_proj(), &mut subst)
+                } else {
+                    unify(p, a, &mut subst)
+                }
+            });
             if !ok {
                 // [fn-kept-borrow] Remember when a fn argument's consumed
                 // parameter is what kept it out: unify again with that
@@ -36266,6 +36478,26 @@ impl<'p, 'r> Checker<'p, 'r> {
                 })
                 .collect();
             self.check_elem_handle_pairs(args, &mut_kept, &anchors);
+            // [proj-independent] What each argument's parameter does with it.
+            let tail_consumed = decl
+                .params
+                .iter()
+                .find(|p| p.variadic)
+                .and_then(|p| contract.iter().find(|d| d.param == p.name.name))
+                .is_some_and(|d| !d.kept);
+            let consumed: Vec<bool> = (0..args.len())
+                .map(|i| {
+                    if i >= fixed_count {
+                        return tail_consumed;
+                    }
+                    decl.params
+                        .get(i)
+                        .and_then(|param| contract.iter().find(|d| d.param == param.name.name))
+                        .is_some_and(|d| !d.kept)
+                })
+                .collect();
+            let names: Vec<String> = decl.params.iter().filter(|p| !p.implicit).map(|p| p.name.name.clone()).collect();
+            self.check_independent_args(args, &names, &mut_kept, &consumed, &anchors);
         }
         if let Some(contract) = contract {
             let fixed_count = decl

@@ -12791,7 +12791,23 @@ between endpoints and delivers what arrives into the scheduler.
   * **The caller must hand in a handle into that container**: each
     anchored argument is a position one of whose links is the container
     argument's own (root and path); a handle into another container, an
-    owned value, or a read-only `proj` is refused. The container may be a
+    owned value, or a read-only `proj` where the parameter is writable is
+    refused (`proj-anchor:not-a-handle`).
+  * **An anchor may be read-only** (user decision 2026-11-17, Q2):
+    `t: proj(list) Str` beside `list: Mut List<Str>` says `t` may be in
+    `list`, and takes any projection located in the argument passed for
+    `list`, a borrow included (`report(ws, get(ws, 0) ?: unreachable!())`).
+    Rust renders it as a position, as a writable anchor is [rs-loc];
+    Kotlin passes the element.
+  * **Inside the body the anchor is a projection of its container**
+    (2026-11-17, Q2): the parameter carries a fate link to the container
+    (and to the containers a chained anchor is in), held, at the whole
+    container, so a change to the container's shape poisons it as it
+    would a local's (`remove_first(list)` then `println(t)` is
+    `fate-poison:shared-root`), while a write through one anchored
+    sibling leaves the others standing (they may alias with nothing to
+    prove). The flow pass reads the links as the parameter's
+    (`FateFacts::params`). The container may be a
     field path at the call (`rotate(team.members, get(team.members, i) ?: unreachable!(),
     …)`).
   * **Anywhere inside the container** (user decision 2026-10-10): the
@@ -12811,9 +12827,49 @@ between endpoints and delivers what arrives into the scheduler.
   * `proj(c)` on a parameter must name **another parameter**; anything else is an error at
     the declaration. The container a handle parameter names is lent
     mutably when the handle carries `Mut`.
-  * Implementation: `check_elem_handle_pairs`'s `anchors`, `ref_anchor_of`;
+  * Implementation: `check_elem_handle_pairs`'s `anchors`, `ref_anchor_of`,
+    the body's links in `check_fn_body` (`anchored_params`);
     IR `FnDecl::ref_anchors` (dumped as `anchors a in c`); the Rust
     rendering is the container once plus a position per handle [rs-loc].
+* [proj-independent] **Parameters are independent unless anchored**
+  (user decision 2026-11-17, Q2; Projections.md "Parameters are
+  independent"): in a signature, a parameter with no root is independent of
+  the others, and the caller guarantees it, so a body may change `list` and
+  then read `t` in `fn f(list: Mut List<Str>, t: Str)`. At a call, an
+  argument rooted in `r` (a projection into it, a view of it, a lambda
+  capturing it, or `r` itself) is refused (`proj-independent:shared`) when
+  another parameter of the same call receives `r` mutably (a kept `Mut`
+  position, or a lambda that writes `r`, which took it at creation) or
+  consumes it, at overlapping paths [fate-field-disjoint].
+  * `f(ws, get(ws, 0) ?: unreachable!())` is refused; `f(ys, get(ws, 0) ?:
+    unreachable!())` and `f(ws, copy(get(ws, 0) ?: unreachable!()))` are
+    fine. Two parameters that only read may share a root.
+  * **Anchored parameters are exempt** [proj-anchor]: two arguments whose
+    parameters are anchored together (one in the other, or both in one
+    chain) may share their root.
+  * Not this rule's: two writable positions in one call
+    ([fate-elem-distinct]'s pair rule, with its `Disjoint` proof), and a
+    value an earlier argument moved, which a later mention makes the flow
+    pass's use after move [flow-use-after-move]. A projection consumed is
+    stored, not given away [proj-consume], so its root is not consumed.
+  * A view's root is received mutably only through a view with root slots
+    [proj-root-slot] (or an anchored parameter); a holder's own fields are
+    its own.
+  * Implementation: `Checker::check_independent_args`, called beside
+    `check_elem_handle_pairs` at named calls and in
+    `apply_call_contract` (fn values, effect members).
+* [proj-generic-lend] **A projection passed to a bare kept `x: T` is lent**
+  (2026-11-17, Q2; Projections.md "Projections and generics"): `T` binds
+  to the projected type, so `fn f<T>(list: Mut List<T>, t: T)` called
+  `f(ys, get(xs, 0) ?: …)` binds `T = Str` and checks (before, `T` bound
+  `proj Str` from `t` and made `list` a `Mut List<proj Str>`). The
+  argument is read as a borrow at the kept position [proj-type]. A bare
+  `T` the other arguments already bound to an owned type stays owned at a
+  consumed position too, so `add(owned, get(xs, 0) ?: …)` into a `Mut
+  List<Str>` gives a projection away (`proj-consume:moved`), where `T`
+  used to widen to `proj Str` and blame `owned`. Bare-`T` patterns given
+  a projection are unified after the others. Implementation: the candidate unification in `select_overload`'s
+  scoring loop (`kept_bare`).
 * [fn-param-const] **A parameter is a constant binding** (user decision
   2026-09-25): assigning one — `n = n + 1`, `n++`, `h = Holder {…}` — is an
   error, whatever its type. The reading is that a parameter is `const`, and

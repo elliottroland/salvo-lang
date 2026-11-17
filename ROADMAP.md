@@ -726,11 +726,10 @@ Q1b part 2 left (WIP.md; COMPLETED.md's Q1b part 2 entry):
   `resolve_ref<'a>(&self, c: &'a C) -> &'a E` ties the result to the root
   only, so a `Slot::Owned` cannot answer through it; the trait needs the
   result tied to `&'a self` as well, which every position impl then meets.
-- **An owned slot given a projection through a generic store is the Q2
-  defect**: `add(owned, get(xs, 0) ?: …)` into a `Mut List<Str>` binds `T`
-  from the projection and reports `proj-handle:plain-projection-mutated`
-  about `owned` (Q2's second defect); a `Str` field refuses it with
-  `struct-decl:field-mismatch`, not `proj-consume:moved`.
+- **A `Str` field given a projection** refuses it with
+  `struct-decl:field-mismatch`, not `proj-consume:moved` (naming `copy`).
+  The generic store (`add(owned, get(xs, 0) ?: …)`) is `proj-consume:moved`
+  since Q2 part 1.
 
 ### 0cd — What P5 left (2026-11-17, scopes-and-projections run)
 

@@ -9,18 +9,17 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 | # | piece | status | commit |
 |---|---|---|---|
 | Q1a | `fns Get`; `Disjoint`'s compiler tests only (scalar and test-less types refused); `split_at(Int)` clamps; struct slots by fns group; a leading `.` always continues | done | `7f51c2c1`, `de63f8d1`, `4cd1293f` |
-| Q1b | The semantic basis: owned values in read-only projection slots (locals, picks = defect 9b, lists, fields, arms; not linear), §0ca's owned arms; Rust's hoisted owner and `Slot` | done, except Rust's `Slot` (refused with `rs-proj-slot:unsupported`, moved to Q3b) | `d5e4f8c0`, (this commit) |
-| Q2 | Checker leftovers: writable view field reads are places; the whole chain of views; an `if`-joined read-only result; roots on fn types; a written root on a parameter's struct is an anchor; parameters independent unless anchored (the call rule, its three defects, read-only anchors) | not started | |
+| Q1b | The semantic basis: owned values in read-only projection slots (locals, picks = defect 9b, lists, fields, arms; not linear), §0ca's owned arms; Rust's hoisted owner and `Slot` | done (Rust `Slot` moved to Q3b) | `d5e4f8c0`, `35d788f9` |
+| Q2 | Checker leftovers: writable view field reads are places; the whole chain of views; an `if`-joined read-only result; roots on fn types; a written root on a parameter's struct is an anchor; parameters independent unless anchored (the call rule, its three defects, read-only anchors) | in progress | |
 | Q3a | `T canbe proj` (checker: body and call rules), std sweep, the platform rule, `get` over a list of positions in Salvo | not started | |
-| Q3b | Rust: one-shape emission for `canbe proj`, the root alongside everywhere (lists of positions passed on, `enumerate`, the `rs-view:unsupported` cases, two views at one call), then one `filter`; and Q1b's `Slot` (ROADMAP §0ce, [rs-proj-slot]) | not started | |
+| Q3b | Rust: one-shape emission for `canbe proj`, the root alongside everywhere (lists of positions passed on, `enumerate`, the `rs-view:unsupported` cases, two views at one call), then one `filter`; and Q1b's `Slot` (ROADMAP §0ce, [rs-proj-slot]) and computed owned values returned as read-only results (`rs-proj-owner:unsupported`) | not started | |
 | Q4 | Small fixes: hover shows struct roots; a view sent to an actor refused with an id; `Split` destructured in a `for` head; `//~ type[...]` spells positions | not started | |
 | Q5 | Per-position poisoning (nested roots, struct roots per field) | not started | |
 | F | Fresh nextest, `modules/aws/check.sh`, demo probe, retire WIP.md | not started | |
 
-**Current step:** Q1b done in two commits (`d5e4f8c0` locals, picks,
-results and the hoisted owner; the second, lists, fields and arms, with
-Rust refusing computed stores, `rs-proj-slot:unsupported`). Rust's `Slot`
-moved to Q3b (ROADMAP §0ce has the design and a snag in `Proj`). Next: Q2.
+**Current step:** Q2 part 1 (the call rule, its three defects, read-only
+anchors) committed; next part 2 (§0cd's checker leftovers, items 3–7 of
+the Q2 prompt).
 
 **Context:** the user approved the whole design and `docs/language/Projections.md`
 on 2026-11-17 ("this all looks good"), including the three readings (a
@@ -222,10 +221,12 @@ names go here.**
 5. Final report: commits, DECISIONs and agent's calls raised, suite times.
 
 ## Progress log
+- 2026-11-17: Q2 part 1 committed ([proj-independent] `proj-independent:shared`, [proj-generic-lend], read-only anchors and anchors poisoned in the body). Meaning sweep over 1857 programs: nothing newly refused but the tests; `walks.sv`'s `remove(m, key)` changed id. Found: writable anchors were not poisoned in the body either (fixed with the read-only ones); `add(owned, get(xs, 0) …)` now `proj-consume:moved`.
 - 2026-11-17: Q1b part 2 committed (owned values stored into lists, `proj` fields and arms; Kotlin runs all; Rust renders literals and refuses computed stores with `rs-proj-slot:unsupported`). `Slot` not built: designed in BACKEND_SPEC.rust.md [rs-proj-slot], recorded in ROADMAP §0ce and moved to Q3b. Warm nextest 777 green, 2m40.
 - 2026-11-17: Q1b part 1 committed. For the final report: ROADMAP §0ce's Q1b agent's calls (an owned value is free in a read-only non-union result too, Rust renders only a literal there; a place joined into a projection is copied on Rust; one owner per site) and its DECISION (printing an anonymous union: `println` of `proj Str | Int` finds no `to_str` because `Str | Int` has none either); two pre-existing Rust defects found and recorded (a pick over a view of a temporary as an argument; `*saved = e` for a projection local assigned in a branch).
 - 2026-11-17: doc written from the user's answers; nothing built.
 - For the final report (from Q1a): ROADMAP §0ce agent's calls 1–4 (element `disjoint` is an intrinsic the checker limits to two `Mut` non-view values, so two owned `Mut` values also pass; no fitting `disjoint` is always `proj-disjoint:no-test`; a scalar is refused before lookup, so a user `disjoint(Int, Int)` cannot make it legal; `expr-scope:leading-dot` refuses every statement starting with `.` in a scope, same-line included). Not built: the note for a failing continuation `.name`. Fixed in Projections.md: `else if` → `elif`; `scope b { .hp += 1 }` → `++.hp`. Found and fixed: a root before slots in a use was read as a fn (`cmp-carry:unknown-fn`).
+- For the final report (from Q1b): owned values in read-only projection locals, picks (defect 9b fixed), results (§0ca (a)) and list/field/arm slots; `proj-type:linear-owned`. **Not built on Rust (moved to Q3b):** `Slot` for lists/fields/arms holding a computed owned value (`rs-proj-slot:unsupported`; literals work), a computed owned value returned as a read-only result (`rs-proj-owner:unsupported`); snag: `Proj::resolve_ref` ties its result only to the root, so `Slot::Owned` cannot answer through it without changing the trait. Agent's calls §0ce (owned value free in a non-union read-only result; a place joined into a projection is copied into the owner on Rust; one owner per site, a loop re-running the site with the previous borrow alive would be rustc's error). DECISION §0ce: may an anonymous union be printed (`println` of `proj Str | Int`, `Str | Int`)? Found (pre-existing, §0ce): `println(substr("hello", 1, 3) ?: "")` E0597; a projection local assigned from another in a branch renders `*saved = e` (E0308).
 - 2026-11-17: Q1a part 3 committed (item 5, a leading `.` always continues); no program's meaning changed; the continuation note recorded in ROADMAP §0ce.
 - 2026-11-17: Q1a part 2 committed (item 4); it was already lowered, and a root before slots in a use was fixed.
 - 2026-11-17: Q1a part 1 committed (items 1–3); the failed run's rename kept, its ROADMAP slip fixed; the element `disjoint` is an intrinsic the checker limits.

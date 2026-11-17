@@ -445,6 +445,10 @@ pub struct FateFacts {
     /// through. Empty when it holds none: a use of it is never one of the
     /// subject's.
     pub narrow_binds: std::collections::HashMap<u32, Vec<crate::check::FlowLink>>,
+    /// [proj-anchor] An anchored parameter's links to its container (and
+    /// the containers its anchor is in), by its local: what a change to
+    /// the container poisons it by.
+    pub params: std::collections::HashMap<String, Vec<crate::check::FlowLink>>,
 }
 
 /// [fate-move-mode] A move or mutation of a derived local (`FateFacts::uses`):

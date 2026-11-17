@@ -155,6 +155,64 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — Parameters are independent unless anchored, and an anchor may be read-only (Q2 part 1, user decisions 2026-11-17, [proj-independent] [proj-generic-lend] [proj-anchor])
+
+**Q2's first part** (WIP.md): the call rule the user decided, its three
+defects, and read-only anchors.
+
+- **The call rule** (`Checker::check_independent_args`, at named calls and
+  in `apply_call_contract`): an argument rooted in `r` (a projection, a view,
+  a capturing lambda, `r` itself) is `proj-independent:shared` when another
+  parameter of the call receives `r` mutably (a kept `Mut` position, a
+  lambda writing `r`) or consumes it, at overlapping paths, unless the two
+  are anchored together. Left to the rules that had them: two writable
+  positions ([fate-elem-distinct]'s pair rule) and a value an earlier
+  argument moved (the flow pass's use after move, so `eat_two(xs, xs)` and
+  `pick(s, s)` keep their one diagnostic). A consumed projection is stored,
+  not given away, so it consumes nothing; a held link is received mutably
+  only through a view with root slots or an anchored parameter.
+- **Defect 1** (`f2(ws, get(ws, 0) ?: unreachable!())` accepted, E0502 on
+  Rust, the removed element printed on Kotlin) is now the call rule's, and
+  so are `add_to(ws, ws)`, `f3(get(ws, 0)…, ws)`, a projection beside a
+  later consuming parameter, and a projection beside a lambda that writes
+  its root, all accepted before.
+- **Defect 2** ([proj-generic-lend]): a projection passed to a bare kept
+  `x: T` binds `T` to the projected type, so `f<T>(list: Mut List<T>, t:
+  T)` checks over two lists and is the call rule's over one. A bare `T`
+  already bound to an owned type by the other arguments stays owned at a
+  consumed position too, so `add(owned, get(xs, 0) ?: …)` is
+  `proj-consume:moved` (§0ce's note), not a complaint about `owned`;
+  bare-`T` patterns given a projection are unified after the others.
+- **Defect 3**: a read-only anchor `t: proj(list) Str` takes any
+  projection located in the argument for `list` (a borrow included), and
+  inside the body every anchored parameter carries a held fate link to its
+  container (chained), recorded as the parameter's bind fact and read by
+  the flow pass (`FateFacts::params`), so a shape change poisons it while a
+  write through an anchored sibling leaves it standing. Writable anchors
+  were not poisoned in the body before either. Rust already renders a
+  read-only anchor as a position (an index into the container); Kotlin
+  passes the element; both print the same.
+- **Meaning sweep** (old = HEAD `35d788f9` in `target/base`, new = this
+  one; `salvo dump --phase type-check --expr-types` over 1857 programs: every
+  `//---` case of the run, check and emit data and the corpora, every
+  example, `lib/` with `--all`, `modules/aws`): **no program in the
+  repository is newly refused**. Differences: the new tests;
+  `collections/walks.sv`'s `remove(m, key)` in an entry walk, refused
+  before by accident (`proj-handle:plain-projection-mutated`) and now by
+  the call rule; and generic calls whose bare kept `T` now binds `Str`
+  rather than `proj Str` (std's `expect_eq` over `substr` results in
+  `string.test.sv`, `disjoint<Mut Entity>` in `elem_distinct.sv`). No run
+  output changed (the suite's run data and std's tests).
+
+Tests: check data `places/independent.sv` (the call rule and its accepted
+cases, a lambda, the lent `T` and the consumed one, read-only anchors at
+the call and in the body, writable anchors poisoned by a shape change and
+not by a sibling's write), `collections/walks.sv` (two annotations
+changed); run data `handles/independent_params.sv` (the accepted calls and
+a read-only anchor read before the change, both backends). 777 tests;
+warm `cargo nextest run --no-fail-fast`: 777 green, 2m38 (over the ~100s
+flag; a `salvo-core` rebuild and the new programs' first runs).
+
 ### 2026-11-17 — An owned value may be stored in a list's or a struct's read-only projection slot (Q1b part 2, user decisions 2026-11-17, [proj-type] [proj-consume] [rs-proj-slot])
 
 **Q1b item 3** (WIP.md), and the checker half of item 5's composite

@@ -463,6 +463,7 @@ fn impl_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, h: &ast::HandlerDecl, s
         });
         fate.name_span = f.name.span;
         fate.linear_state = linear_state.clone();
+        param_links(ctx, file_idx, f, &mut fate);
         fate.discharges = ctx.checked.discharges.get(&ctx.checked.key_at(file_idx, f.name.span)).cloned().unwrap_or_default();
         d.fate = fate;
         d
@@ -630,6 +631,7 @@ fn fn_decl(
     };
     let mut fate = std::mem::take(&mut lower.fate);
     fate.name_span = f.name.span;
+    param_links(ctx, file_idx, f, &mut fate);
     fate.kept_tails = kept_tails;
     fate.discharges = ctx.checked.discharges.get(&ctx.checked.key_at(file_idx, f.name.span)).cloned().unwrap_or_default();
     errors.extend(lower.finish());
@@ -675,6 +677,17 @@ fn fn_decl(
     }
 }
 
+
+/// [proj-anchor] The checker's links of `f`'s anchored parameters, by local.
+fn param_links(ctx: &Ctx, file_idx: usize, f: &ast::FnDecl, fate: &mut FateFacts) {
+    for p in f.params.iter().filter(|p| !p.implicit) {
+        if let Some((_, links)) = ctx.bind_links(file_idx, p.name.span) {
+            if !links.is_empty() {
+                fate.params.insert(param_local(&f.params, p).0, links);
+            }
+        }
+    }
+}
 
 pub(crate) fn _unused(_: &HashMap<String, Ty>) {}
 
