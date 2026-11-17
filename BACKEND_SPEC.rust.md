@@ -746,29 +746,80 @@ the blanket rule:
   known per path, so there is no tag. A place read held so is copied into
   the owner, as an owned join of places is. Since the owner lives as long
   as the body, it outlives every local that may borrow from it.
-  * **Refused** (`rs-proj-owner:unsupported`): a computed owned value
-    returned as a read-only projection result (its owner would die with the
-    call; a literal is fine), and an owned union held by a projection of a
-    union. Kotlin runs both.
+  * **A computed owned value returned as a read-only projection result**
+    (Q3b-2): a plain fn whose result is a read-only `proj X` (not optional,
+    not a union, no `canbe proj` type parameter, no throw) and one of whose
+    returns is a held owned value or a call of such a fn answers a `Slot`
+    ([rs-proj-slot]; `slots::compute_answers`, a fixpoint): `fn label(xs:
+    &Vec<String>, i: i32) -> crate::seq::Slot<'_, str, String>`, each
+    return `Slot::Owned(v)`, `Slot::Borrowed(v)`, or the inner call passed
+    on as it is. The caller owns the `Slot` in an owner of its body, `{
+    __own2__ = crate::label(&xs, 3i32); &*__own2__ }`, so it may read, lend
+    and bind it; kept beyond the body (a local holding it, or a join one
+    path of which is it, returned, assigned, stored, captured; the call
+    stored by a consuming parameter, taken as a fn value, or inside a value
+    returned or a closure's result) it is `rs-proj-owner:unsupported`
+    (`slot_answer_escapes`, the call's own check of `returning`). A literal still renders `&'static str` in a
+    fn that answers no computed value.
+  * **Refused** (`rs-proj-owner:unsupported`): an owned value inside a join
+    returned (`if c { get(xs, 0) ?: … } else { label(1) }` as one return
+    value: return on each path instead), an owned union held by a
+    projection of a union, and the escapes above. Kotlin runs them.
   * **One owner per site**: a site run again (a loop) reassigns its owner,
     which rustc refuses if a borrow of the previous value is still alive
     (copied into a local declared outside the loop, say).
 * [rs-proj-slot] **A list's element or a struct's field into which owned
-  values flow beside borrows** (2026-11-17, Q1b part 2): the checker marks
-  each such store (`ExprKind::Held { composite: true }`: an owned value, or
-  a projection local or join that may hold one, stored by a consuming
-  argument such as `add`'s element, or as a literal's `proj` field). A
-  string literal is a `&'static str` and renders in the plain `Vec<&str>` /
-  `&'a str` field; any other such store is `rs-proj-slot:unsupported`
-  (Kotlin runs it), since a hoisted owner cannot outlive a list that a loop
-  fills or a function returns. **Designed, not built** (ROADMAP §0ce, for
-  Q3b): the slot's runtime type `Slot<'a, B: ?Sized, O> { Owned(O),
-  Borrowed(&'a B) }` (`O: Borrow<B>`; `Slot<'a, str, String>` for a
-  string, not `Cow`, which needs `ToOwned`) implementing `Proj<(), B>`, so
-  it is read through the accessor that reads `&B` and `B`; the fact moved
-  from the store to the container (the local or the field declaration that
-  receives both kinds), and a parameter that reads a list of projections
-  generic over the element's representation.
+  values flow beside borrows is a `Slot`** (designed 2026-11-17, Q1b part
+  2; built Q3b-2): the runtime's `crate::seq::Slot<'a, B: ?Sized, O> {
+  Owned(O), Borrowed(&'a B) }` (`Slot<'a, str, String>` for a string, `B =
+  O = X` otherwise; not `Cow`, which needs `ToOwned`), which owns an owned
+  value and reads like the value: `Deref<Target = B>` (and `read()`), with
+  `Clone`, `Debug`, `Display`, `PartialEq`, `Eq`, `Hash`, `PartialOrd`,
+  `Ord` delegating to `B`, so a `&Slot` passes wherever a `&B` does and a
+  `canbe proj` fn reads it through the reflexive `Proj<(), Slot>` as any
+  element. `crate::seq::Holds<B>` reads an element of a list of
+  projections as the value whatever holds it: a `Slot`, a `&B`, a
+  `&String` as a `str`. Where only one kind flows in the slot stays a plain
+  `&T` or `T`; a string literal is a constant and makes nothing a `Slot` on
+  its own ([proj-slot-store]).
+  * **A list local** the checker marks [proj-slot-store] (`scan` collects
+    the marked stores' containers into `FnState::slot_lists`): its element
+    type is inferred (`let mut views = vec![];`), each store wraps
+    (`add_platform_(&mut views, crate::seq::Slot::<str,
+    String>::Owned(crate::label(1i32)))`, a borrow or a literal `Borrowed`,
+    a projection that may hold an owned value copied with
+    `ToOwned::to_owned`); a `for` reads each element as the value
+    (`views.iter().map(|__s_| crate::seq::Holds::<str>::held(__s_))`), so
+    does `get` (`Some(crate::seq::Holds::<str>::held(&views[__l1__]))`), and
+    a call given the list leaves the type arguments that hold a projection
+    to rustc (`println__T_::<_>`).
+  * **A parameter given such a list** (`slots::compute_params`, a fixpoint
+    over calls): a plain fn's read-only `List<proj X>` of a concrete `X`
+    renders generic over how its elements are held, `vs: &Vec<__S1_>` with
+    `__S1_: crate::seq::Holds<str>`, and reads it as a slot list, so a
+    `Vec<Slot>`, a `Vec<&str>` and the `Vec<&String>` a `filter` answers all
+    fit. A parameter generic over the list (`List<T>`) takes the `Slot`s as
+    its `T`.
+  * **A struct field** marked `ir::Field.slot`: `pub elem:
+    crate::seq::Slot<'s_, str, String>`; every literal fills it
+    (`Slot::Owned(v)` where the checker marked the value held, `Borrowed`
+    otherwise) and a read of it reads the value (`&(*h.elem)`, a copy
+    `(*h.elem).clone()`).
+  * **Refused** (`rs-proj-slot:unsupported`, Kotlin runs them): a union's or
+    an optional's projection arm given an owned value (the `Slot` would sit
+    inside the union), a list the checker cannot follow (a parameter, a
+    list built by a literal or a call), a slot list given elements where it
+    is made, written by index, returned, bound to another name, assigned,
+    stored in a struct or a collection, captured, passed to an effect member,
+    or passed to any call but the stores the checker marked, `size`, `get`,
+    a parameter that reads a list of projections and (in the body that made
+    it) printing it (`slot_escapes`), and a `Slot` field assigned.
+* [rs-proj-generic] **A string projection rendered `&str` given to a
+  generic `proj T` field at `T = Str`** (`Pair { first: get(xs, 0) ?:
+  unreachable!(), … }` over `List<Str>`, the field a `&'s_ String`) is
+  `rs-proj-generic:str-field` (2026-11-17, Q3b-2; was rustc's E0308): a
+  `&str` cannot become a `&String`. An element a `for` binds over a
+  `List<Str>` is a `&String` already and renders. Kotlin runs both.
 * [rs-proj-generic] `proj T` over a **bare generic parameter at its
   definition site**, with no lifetime context, renders owned `T`: a generic
   body treats `T` uniformly, and whether a use borrows is the
@@ -1145,9 +1196,10 @@ the blanket rule:
     a list of positions given to a rooted fn whose result holds `T` other
     than as `List<proj(list) T>` (`enumerate(hurt)`: the positions would
     travel inside its iterator), or that takes an element in another
-    parameter (`contains(hurt, p)`). Kotlin runs both. A writing lambda
-    given to a callback `(x: T)` at a position is rustc's error today (the
-    element arrives `&E`; ROADMAP §0ce).
+    parameter (`contains(hurt, p)`), and a lambda that writes through its
+    parameter given to a callback over the bare `T` (`each(hurt, (p) -> {
+    p.hp = 9 })` with `f: (x: T)`: the one shape hands that callback the
+    element `&E`; was rustc's E0594 until Q3b-2). Kotlin runs all three.
 * [rs-path] **A handle is a storage path** (user decisions 2026-10-10,
   COMPLETED.md's "Design record: group borrowing"; `ir_emit/paths.rs`): a position (a writable
   `proj(c)`, [proj-handle]) is the path from its container — field and tuple steps, list/deque/array
@@ -1417,7 +1469,11 @@ the blanket rule:
     or a struct's `to_str`, which are Salvo fns handed the element's `to_str`
     (`crate::std_core_list::to_str::<f64>(&xs, &mut |__a0_: &f64| crate::strings::salvo_f64_text(*__a0_))`).
 * [rs-loop-temp] **A borrow of a temporary that outlives its statement is
-  hoisted.** A `for` over a pass *binds* the pass, and a `let` can keep a
+  hoisted.** Inside a block expression's value (a pick's block,
+  `println(substr("hello", 1, 3) ?: "")`) the hoisted temporary is an owner
+  of the body, declared at its top and assigned there (`__tmp1__ =
+  String::from("hello");`), since the block's value outlives the block
+  (2026-11-17, Q3b-2; was E0597). A `for` over a pass *binds* the pass, and a `let` can keep a
   borrow (a view, an optional projection), so a Rust temporary the value
   borrows would die at the end of the statement it was written in (E0716) —
   while the language allows the shape deliberately ("a view of a temporary

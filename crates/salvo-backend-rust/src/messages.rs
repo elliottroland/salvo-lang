@@ -232,12 +232,18 @@ salvo_syntax::messages! {
     );
 
     // [rs-proj-slot]
-    /// An owned value (or a projection that may hold one) stored into a
-    /// list's element or a struct's field of read-only projections.
-    rs_proj_slot_unsupported = "rs-proj-slot:unsupported" () =>
-        "this stores an owned value where a list's elements or a struct's field are read-only \
-         projections, so the slot may hold either kind, which the Rust backend cannot render yet \
-         (the Kotlin backend runs it); a list of owned values (`copy` the projections) renders";
+    /// A store into a read-only projection slot that the backend cannot
+    /// render as a `Slot`.
+    rs_proj_slot_unsupported = "rs-proj-slot:unsupported" (what: &str) => format!(
+        "this is {what}, where owned values and projections both flow into one read-only projection slot, which the Rust backend cannot render yet (the Kotlin backend runs it); a list of owned values (`copy` the projections) renders"
+    );
+
+    // [rs-proj-generic]
+    /// A projection rendered `&str` given to a generic `proj T` field at
+    /// `T = Str`, which is a `&String`.
+    rs_proj_generic_str_field = "rs-proj-generic:str-field" (field: &str) => format!(
+        "this gives the field `{field}` (a `proj T` at `T = Str`) a string projection that is not a list's element, which the Rust backend cannot render yet (the Kotlin backend runs it); `copy` it into a struct whose field is `Str`, or bind the element with `for`"
+    );
 
     // [rs-pos-list]
     /// A list of positions used where the backend cannot resolve it.

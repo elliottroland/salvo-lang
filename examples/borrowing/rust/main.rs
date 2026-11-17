@@ -196,11 +196,12 @@ pub fn hoist(camp: &mut crate::Camp, mut banner: String) {
 }
 
 pub fn main() {
+    let mut __tmp1__;
     let mut __use__1_: crate::std_core_console::__Platform_StdConsole_ = crate::std_core_console::__Platform_StdConsole_::new();
     let __handle__2_ = crate::std_core_console::Console::shared(__use__1_);
     let mut roster: Vec<crate::Fighter> = crate::std_core_list::List__T_TArray_::<crate::Fighter>(crate::Fighter { name: String::from("Ada"), hp: 30i32, energy: 4i32 }, vec![crate::Fighter { name: String::from("Bo"), hp: 8i32, energy: 9i32 }]);
     let mut ada: &crate::Fighter = {
-        let mut __tmp1__ = String::from("Ada");
+        __tmp1__ = String::from("Ada");
         let mut __pick2_: Option<&crate::Fighter> = crate::named(&roster, &__tmp1__);
         if __pick2_.is_some() {
             let mut __pick2__3_ = __pick2_.unwrap();

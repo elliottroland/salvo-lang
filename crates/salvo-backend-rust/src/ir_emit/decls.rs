@@ -399,7 +399,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if opaque {
                     opaque_fields.push(f.name.clone());
                 }
-                self.ty(&f.ty)
+                // [rs-proj-slot] A read-only projection field both kinds flow
+                // into owns an owned value or borrows.
+                if f.slot && is_proj(&f.ty) && !f.ty.has_none_arm() && f.ty.value_arms().len() == 1 {
+                    let ctor = self.slot_ty(&f.ty);
+                    let lt = if borrowing { "'s_, " } else { "" };
+                    ctor.replacen("Slot::<", &format!("Slot<{lt}"), 1)
+                } else {
+                    if f.slot {
+                        self.error(messages::rs_proj_slot_unsupported("a struct's optional or union projection field given an owned value"));
+                    }
+                    self.ty(&f.ty)
+                }
             };
             fields.push_str(&format!("    pub {}: {fty},\n", rs_ident(&f.name)));
         }
@@ -1353,6 +1364,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     format!("fn{sig}")
                 };
             }
+            // [rs-proj-slot] Given a list of `Slot`s somewhere, the list is
+            // generic over how its elements are held: `Slot`s or borrows,
+            // both read as the value.
+            if !loc && recv.is_none() && self.s.slot_params.contains(&(f.id.clone(), i)) {
+                if let Some(base) = super::slots::slot_param_ty(&p.ty) {
+                    let g = format!("__S{i}_");
+                    let b = if matches!(base.strip_quals(), Ty::Named { name, .. } if name == "Str") { "str".to_string() } else { self.ty(&base) };
+                    self.s.needs_seq = true;
+                    tps.push(format!("{g}: crate::seq::Holds<{b}>"));
+                    t = format!("&Vec<{g}>");
+                    self.f.slot_lists.insert(p.local.0.clone());
+                    self.f.slot_param_lists.insert(p.local.0.clone());
+                }
+            }
             self.f.lt = None;
             let mut kind = self.f.bind_param(&p.local.0, p);
             if pos == FnPos::Owned && matches!(p.ty.strip_quals(), Ty::Fn { .. }) {
@@ -1409,6 +1434,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let mt = self.ty(m);
                     let vt = if f.ret.is_none_ty() { "()".to_string() } else { self.ty(&f.ret) };
                     format!(" -> std::ops::ControlFlow<{mt}, {vt}>")
+                }
+                // [rs-proj-owner] A read-only projection result that may be
+                // an owned value the body computes is a `Slot`.
+                None if recv.is_none() && rooted.is_empty() && self.s.slot_answers.contains(&f.id) => {
+                    self.f.ret_slot = true;
+                    let l = self.f.lt.clone().unwrap_or_else(|| "'_".to_string());
+                    let ctor = self.slot_ty(&f.ret);
+                    format!(" -> {}", ctor.replacen("Slot::<", &format!("Slot<{l}, "), 1))
                 }
                 None => self.ret_ty(&f.ret),
             },

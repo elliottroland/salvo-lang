@@ -133,12 +133,12 @@ fn main() [use] {
 //= [a, extra]
 //= own b
 
-// [proj-type] [rs-proj-slot] A computed owned value in a list of projections
-// or a struct's `proj` field, and a projection local that may hold one stored
-// in the list: the slot may hold either kind, which Kotlin runs and Rust
-// refuses (`rs-proj-slot:unsupported`, the emit data's).
+// [proj-type] [rs-proj-slot] [proj-slot-store] A computed owned value in a
+// list of projections or a struct's `proj` field, and a projection local that
+// may hold one stored in the list: the slot may hold either kind (on Rust a
+// `Slot`, read like the value), printed and passed to a function that reads
+// a list of projections.
 //--- a_projection_slot_holds_a_computed_owned_value
-// BACKENDS: kotlin
 struct Holder { elem: proj Str }
 
 fn label(n: Int) [] -> Str {
@@ -151,6 +151,10 @@ fn show_all(vs: List<proj Str>) [Console] -> None {
     }
 }
 
+fn head_of(vs: List<proj Str>) [] -> Str {
+    return copy(get(vs, 0) ?: "")
+}
+
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
@@ -160,11 +164,195 @@ fn main() [use] {
     let e = get(xs, 9) ?: label(4)
     add(views, e)
     show_all(views)
+    println(views)
+    println("${head_of(views)} ${get(views, 1) ?: "?"}")
     let h = Holder { elem: label(5) }
-    println("${h.elem} ${size(views)}")
+    let g = Holder { elem: get(xs, 1) ?: unreachable!() }
+    println("${h.elem} ${g.elem} ${size(views)}")
 }
 //= stdout
 //= a
 //= #3
 //= #4
-//= #5 3
+//= [a, #3, #4]
+//= a #3
+//= #5 b 3
+
+// [proj-type] [rs-proj-slot] A parameter that reads a list of projections
+// takes a list holding owned values, a list `filter` answers and a list of
+// `for` elements alike; a second fn's list local is its own (not a `Slot`
+// list), and a generic `proj T` field given an owned value and a literal.
+//--- a_list_of_projections_parameter_takes_every_kind
+struct Box2<T> { item: proj T, tag: T }
+
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn show_all(vs: List<proj Str>) [Console] -> None {
+    for v in vs {
+        println(v)
+    }
+    println(get(vs, 0) ?: "-")
+}
+
+fn other(xs: List<Str>) [] -> List<proj(xs) Str> {
+    let ws: Mut List<proj(xs) Str> = Mut List()
+    add(ws, get(xs, 0) ?: unreachable!())
+    return ws
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a", "b")
+    let views: Mut List<proj(xs) Str> = Mut List()
+    views.add(label(1))
+    add(views, get(xs, 1) ?: unreachable!())
+    show_all(views)
+    show_all(filter(xs, (s) -> s == "a"))
+    let ws: Mut List<proj(xs) Str> = Mut List()
+    for e in xs {
+        add(ws, e)
+    }
+    show_all(ws)
+    println(other(xs))
+    let b = Box2 { item: "lit", tag: "q" }
+    let c = Box2 { item: label(3), tag: "r" }
+    println("${b.item} ${c.item} ${b.tag}${c.tag}")
+}
+//= stdout
+//= #1
+//= b
+//= #1
+//= a
+//= a
+//= a
+//= b
+//= a
+//= [a]
+//= lit #3 qr
+
+// [proj-type] [rs-proj-owner] A read-only projection result may be an owned
+// value the function computes (on Rust a `Slot` the caller owns), and a
+// function returning such a call passes it on.
+//--- a_read_only_result_answers_a_computed_owned_value
+fn label(xs: List<Str>, i: Int) [] -> proj(xs) Str {
+    if i < size(xs) {
+        return get(xs, i) ?: unreachable!()
+    }
+    return to_str(i)
+}
+
+fn relabel(xs: List<Str>, i: Int) [] -> proj(xs) Str {
+    return label(xs, i + 1)
+}
+
+fn show(s: Str) [Console] -> None {
+    println("<${s}>")
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a", "b")
+    println(label(xs, 0))
+    println(label(xs, 7))
+    let r = label(xs, 9)
+    show(r)
+    show(relabel(xs, 0))
+    show(relabel(xs, 5))
+    let i = 0
+    while i < 3 {
+        println(label(xs, i))
+        i = i + 1
+    }
+}
+//= stdout
+//= a
+//= 7
+//= <9>
+//= <b>
+//= <6>
+//= a
+//= b
+//= 2
+
+// [proj-type] [rs-proj-slot] A union's projection arm given a computed owned
+// value: Kotlin runs it; Rust refuses it (`rs-proj-slot:unsupported`, the emit
+// data's), since the `Slot` would sit inside the union.
+//--- a_union_slot_holds_a_computed_owned_value
+// BACKENDS: kotlin
+struct Tagged { v: proj Str | Int }
+
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a", "b")
+    let t = Tagged { v: label(1) }
+    let u = Tagged { v: get(xs, 0) ?: unreachable!() }
+    let w = Tagged { v: 3 }
+    for x in List(t, u, w) {
+        if x.v is Int {
+            println("int ${x.v}")
+        } else {
+            println("str ${x.v}")
+        }
+    }
+}
+//= stdout
+//= str #1
+//= str a
+//= int 3
+
+// [rs-loop-temp] A pick over a view of a temporary, as an argument: the
+// temporary is an owner of the body, so the view outlives the pick's block.
+//--- a_pick_over_a_view_of_a_temporary_is_an_argument
+fn main() [use] {
+    use StdConsole()
+    println(substr("hello", 1, 3) ?: "")
+    println(substr("hello", 7, 9) ?: "none")
+}
+//= stdout
+//= el
+//= none
+
+// [proj-local] A projection local assigned another inside a branch is
+// re-pointed.
+//--- a_projection_local_is_re_pointed_in_a_branch
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a", "b")
+    let saved = get(xs, 0) ?: unreachable!()
+    let i = 0
+    for e in xs {
+        if i == 1 {
+            saved = e
+        }
+        i = i + 1
+    }
+    println(saved)
+}
+//= stdout
+//= b
+
+// [proj-type] [rs-proj-generic] A string pick in a generic `proj T` field at
+// `T = Str`: Kotlin runs it; Rust refuses it (`rs-proj-generic:str-field`,
+// the emit data's), the field being a `&String`.
+//--- a_string_pick_in_a_generic_proj_field
+// BACKENDS: kotlin
+struct Pair<T, U>(a, b) {
+    first: proj(a) T,
+    second: proj(b) U
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a", "b")
+    let ys = List(1, 2)
+    let p = Pair { first: get(xs, 0) ?: unreachable!(), second: get(ys, 1) ?: unreachable!() }
+    println("${p.first} ${p.second}")
+}
+//= stdout
+//= a 2

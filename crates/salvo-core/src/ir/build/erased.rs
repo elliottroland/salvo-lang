@@ -231,7 +231,7 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
         // [var-drop-assign] A plain value into `Mut` storage.
         ConvertStep::IntoMut { to } => Expr { ty: erase(to), span, kind: ExprKind::IntoMut { value: Box::new(value) } },
         // [proj-type] An owned value kept by a read-only projection slot.
-        ConvertStep::Held { to, composite } => Expr { ty: erase(to), span, kind: ExprKind::Held { value: Box::new(value), composite: *composite } },
+        ConvertStep::Held { to, composite, slot } => Expr { ty: erase(to), span, kind: ExprKind::Held { value: Box::new(value), composite: *composite, slot: *slot } },
         // An optional drops `Mut` on its present arm [proj-opt-slot].
         ConvertStep::DropMut { from } => {
             Expr { ty: crate::types::drop_mut_ty(&erase(from)), span, kind: ExprKind::DropMut { value: Box::new(value) } }

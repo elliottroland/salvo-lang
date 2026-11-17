@@ -174,6 +174,9 @@ pub struct StructDecl {
 pub struct Field {
     pub name: String,
     pub ty: Ty,
+    /// [proj-slot-store] A read-only projection field some literal gives an
+    /// owned value: both kinds flow into it.
+    pub slot: bool,
     /// [struct-field-canbe-mut] `Mut` when the struct value is `Mut`.
     pub canbe_mut: bool,
     pub default: Option<Expr>,
@@ -707,8 +710,10 @@ pub enum ExprKind {
     /// Rust the value gets an owner the borrow is taken from. `composite`:
     /// the slot is a list's element or a struct's field, where both kinds
     /// may flow into one value (the value may then be a projection that
-    /// may hold an owned value).
-    Held { value: Box<Expr>, composite: bool },
+    /// may hold an owned value). `slot`: a store into a list local into
+    /// which both kinds flow [proj-slot-store] (the value is then a borrow
+    /// when the mark says it is not owned).
+    Held { value: Box<Expr>, composite: bool, slot: Option<crate::check::SlotStore> },
     /// [ir-coerce] a value placed into an optional's present arm (`ty` is
     /// the optional): Rust's `Some`, nothing on Kotlin.
     Present { value: Box<Expr> },

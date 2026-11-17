@@ -24,26 +24,44 @@ fn main() [use] {
     show(List("a"))
 }
 
-//--- a_list_of_projections_given_a_computed_value_is_refused
-// [rs-proj-slot] A list of read-only projections given a computed owned value
-// may hold either kind, which Rust does not render yet. A literal stays a
-// `&'static str`.
+//--- a_list_of_projections_given_a_computed_value_is_a_list_of_slots
+// [rs-proj-slot] [proj-slot-store] A list local into which both owned values
+// and projections flow is a list of `Slot`s: the checker marks every store
+// into it, the owned one owned and the borrow (a literal included) borrowed.
+// A parameter that reads a list of projections and is given one is generic
+// over the element, and reads each through it.
 fn label(n: Int) -> Str {
     return "#${n}"
+}
+
+//~ emits: pub fn show_all<__S1_: crate::seq::Holds<str>>(console_: &crate::std_core_console::Console, vs: &Vec<__S1_>) {
+//~|     for mut v in vs.iter().map(|__s_| crate::seq::Holds::<str>::held(__s_)) {
+fn show_all(vs: List<proj Str>) [Console] -> None {
+    for v in vs {
+        println(v)
+    }
 }
 
 fn main() [use] {
     use StdConsole()
     let xs = List("a")
     let views: Mut List<proj(xs) Str> = Mut List()
-    //~ refused[rs-proj-slot:unsupported]
+    //~ emits: crate::std_core_list::add_platform_(&mut views, crate::seq::Slot::<str, String>::Owned(crate::label(1i32)));
     add(views, label(1))
+    //~ emits: crate::std_core_list::add_platform_(&mut views, crate::seq::Slot::<str, String>::Borrowed("extra"));
     add(views, "extra")
+    show_all(views)
+    //~ emits: Some(__l
+    //~ emits: => Some(crate::seq::Holds::<str>::held(&views[__l
+    println(get(views, 0) ?: "")
     println("${size(views)}")
 }
 
-//--- a_proj_field_given_a_computed_value_is_refused
-// [rs-proj-slot] So is a struct's `proj` field.
+//--- a_proj_field_given_a_computed_value_is_a_slot
+// [rs-proj-slot] So is a struct's `proj` field some literal gives an owned
+// value: every literal of the struct fills it as a `Slot`, and a read of the
+// field reads the value it holds.
+//~ emits: pub elem: crate::seq::Slot<'s_, str, String>,
 struct Holder { elem: proj Str }
 
 fn label(n: Int) -> Str {
@@ -52,7 +70,163 @@ fn label(n: Int) -> Str {
 
 fn main() [use] {
     use StdConsole()
-    //~ refused[rs-proj-slot:unsupported]
+    let xs = List("a")
+    //~ emits: crate::Holder { elem: crate::seq::Slot::Owned(crate::label(2i32)) }
     let h = Holder { elem: label(2) }
+    //~ emits: crate::Holder { elem: crate::seq::Slot::Borrowed({
+    let g = Holder { elem: get(xs, 0) ?: unreachable!() }
+    //~ emits: &(*h.elem)
     println(h.elem)
+    println(g.elem)
+}
+
+//--- a_computed_owned_result_is_a_slot
+// [rs-proj-owner] A fn whose read-only projection result may be an owned
+// value it computes answers a `Slot`: the owned value is owned by it, a
+// projection borrowed, and a fn returning such a call passes the `Slot` on.
+// The caller owns the `Slot`, in an owner declared at the top of its body.
+//~ emits: pub fn label(xs: &Vec<String>, mut i: i32) -> crate::seq::Slot<'_, str, String> {
+//~ emits: return crate::seq::Slot::<str, String>::Owned(format!("{}", i));
+fn label(xs: List<Str>, i: Int) -> proj(xs) Str {
+    if i < size(xs) {
+        //~ emits: return crate::seq::Slot::<str, String>::Borrowed({
+        return get(xs, i) ?: unreachable!()
+    }
+    return to_str(i)
+}
+
+//~ emits: return crate::label(xs, i32::wrapping_add(i, 1i32));
+fn relabel(xs: List<Str>, i: Int) -> proj(xs) Str {
+    return label(xs, i + 1)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a")
+    //~ emits: let mut __own
+    //~ emits: = crate::label(&xs, 3i32); &*__own
+    println(label(xs, 3))
+    println(relabel(xs, 0))
+}
+
+//--- a_computed_owned_result_kept_beyond_the_body_is_refused
+// [rs-proj-owner] The caller owns that `Slot` for its body only: a result
+// bound and returned on (or stored where the body does not keep it) is
+// refused.
+fn label(xs: List<Str>, i: Int) -> proj(xs) Str {
+    if i < size(xs) {
+        return get(xs, i) ?: unreachable!()
+    }
+    return to_str(i)
+}
+
+//~ refused[rs-proj-owner:unsupported]
+fn again(xs: List<Str>) -> proj(xs) Str {
+    let r = label(xs, 4)
+    return r
+}
+
+fn main() [use] {
+    use StdConsole()
+    println(again(List("a")))
+}
+
+//--- a_union_slot_given_a_computed_value_is_refused
+// [rs-proj-slot] A union's projection arm given a computed owned value would
+// be a `Slot` inside the union, which Rust does not render yet; Kotlin runs it
+// (run data).
+struct Tagged { v: proj Str | Int }
+
+fn label(n: Int) -> Str {
+    return "#${n}"
+}
+
+fn main() [use] {
+    use StdConsole()
+    //~ refused[rs-proj-slot:unsupported]
+    let t = Tagged { v: label(1) }
+    if t.v is Int {
+        println("int")
+    }
+}
+
+//--- a_string_pick_in_a_generic_field_is_refused
+// [rs-proj-generic] A generic `proj T` field at `T = Str` is a `&String`; a
+// pick (a `&str`) cannot fill it. An element a `for` binds can.
+struct Pair<T, U>(a, b) {
+    first: proj(a) T,
+    second: proj(b) U
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a", "b")
+    let ys = List(1, 2)
+    for e in xs {
+        let p = Pair { first: e, second: get(ys, 1) ?: unreachable!() }
+        println("${p.first} ${p.second}")
+    }
+    //~ refused[rs-proj-generic:str-field]
+    let q = Pair { first: get(xs, 0) ?: unreachable!(), second: get(ys, 1) ?: unreachable!() }
+    println("${q.first}")
+}
+
+//--- a_list_of_slots_given_to_another_std_call_is_refused
+// [rs-proj-slot] A list of `Slot`s is walked, measured, read, stored into,
+// printed and passed to a parameter that reads a list of projections; a std
+// call over its elements by other means (`contains`) is refused.
+fn label(n: Int) -> Str {
+    return "#${n}"
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a")
+    let views: Mut List<proj(xs) Str> = Mut List()
+    add(views, label(1))
+    //~ refused[rs-proj-slot:unsupported]
+    println(contains(views, "a"))
+}
+
+//--- a_list_of_slots_given_elements_where_it_is_made_is_refused
+// [rs-proj-slot] Only the stores the checker marks are `Slot`s: elements the
+// constructor is given are not.
+fn label(n: Int) -> Str {
+    return "#${n}"
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a")
+    //~ refused[rs-proj-slot:unsupported]
+    let views: Mut List<proj(xs) Str> = Mut List(get(xs, 0) ?: unreachable!())
+    add(views, label(1))
+    println("${size(views)}")
+}
+
+//--- a_kept_join_over_a_slot_answer_is_refused
+// [rs-proj-owner] A local bound to a join one path of which answers a `Slot`
+// borrows the body's owner; assigned to a local that outlives the next run of
+// the site, it is refused.
+fn label(xs: List<Str>, i: Int) -> proj(xs) Str {
+    if i < size(xs) {
+        return get(xs, i) ?: unreachable!()
+    }
+    return to_str(i)
+}
+
+//~ refused[rs-proj-owner:unsupported]
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a")
+    let best = get(xs, 0) ?: unreachable!()
+    let i = 0
+    while i < 3 {
+        let c = get(xs, 7) ?: label(xs, i)
+        if i == 2 {
+            best = c
+        }
+        i = i + 1
+    }
+    println(best)
 }

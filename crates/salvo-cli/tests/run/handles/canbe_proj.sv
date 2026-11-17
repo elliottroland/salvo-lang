@@ -99,3 +99,30 @@ fn main() [use] {
 //= c 11
 //= dddd
 //= 2
+
+// [rs-canbe-proj] A lambda that writes through its parameter, given to a
+// callback over a bare `T` at a list of places (`T` is itself a place):
+// Kotlin runs it; Rust refuses it (`rs-canbe-proj:unsupported`, the emit
+// data's), since the one shape hands the callback the element read-only.
+//--- a_writing_lambda_at_a_bare_callback_over_places
+// BACKENDS: kotlin
+struct Player canbe Mut { hp: Int }
+
+fn each<T canbe proj>(xs: List<T>, f: (x: T) -> None) -> None {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 5 })
+    let hurt = filter(squad, (p) -> p.hp < 3)
+    each(hurt, (p) -> { p.hp = 9 })
+    for p in squad {
+        println("${p.hp}")
+    }
+}
+//= stdout
+//= 9
+//= 5

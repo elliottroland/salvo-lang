@@ -12653,6 +12653,24 @@ between endpoints and delivers what arrives into the scheduler.
   Implementation: `ProjBlock::Consumes` at a call, the `return` check in
   `check_expr_inner`, `fate_move`'s moved-view branch, and the flow pass's
   `derived_message`.
+* [proj-slot-store] **A list into which both kinds flow is a fact of the
+  checker** (2026-11-17, WIP.md Q3b-2): a list of read-only projections
+  bound to a local of the body (not a parameter) that some store gives an
+  owned value (or a projection that may hold one) holds both kinds (a
+  string literal is a constant and counts only beside another owned
+  value; list locals are told apart by id and declaration, since ids
+  restart per declaration), and every store into it (a borrow and a string literal too) carries
+  `ConvertStep::Held { slot: Some(SlotStore { owned, container }) }`, the
+  container being the call's argument that is the list (`add(list: Mut
+  List<T>, elem: T)`'s `list`: another argument whose parameter is `Mut`
+  and holds the stored one's type, `Checker::slot_container`). Stores are
+  collected per file and marked once its bodies are walked
+  (`Checker::finish_slots`). A struct's read-only `proj` field some literal
+  gives an owned value other than a string literal holds both kinds too:
+  the IR builder reads it off the literals' `Held` marks (`ir::Field.slot`, `mark_slot_fields`). A
+  backend whose read-only projections are object references reads neither;
+  one whose projections are borrows represents such a slot per element
+  ([rs-proj-slot]).
 * [proj-handle] **A position is a projection that may be written through**
   (labelled `ref-handle` until 2026-11-17; user decisions 2026-09-24, P-3 and P-9 of COMPLETED.md's group-borrowing
   log; re-spelled 2026-10-08 as `ref(c)`; one word again by the user

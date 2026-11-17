@@ -285,10 +285,42 @@ pub fn build_files_gated<'p>(
     let generated = actors::generate(&ctx, &mut out);
     // [proj-handle] Every `ref` names its container's type.
     refs::annotate(&mut out);
+    mark_slot_fields(&mut out, symbols);
     out.names = ctx.names;
     out.names.extend(generated);
     out.decision = ctx.decision;
     (out, errors, failed)
+}
+
+/// [proj-slot-store] A struct's read-only projection field into which some
+/// literal stores an owned value other than a string literal (the checker's
+/// `Held` mark on the field's value) holds both kinds: every value of the struct may then hold either
+/// in it.
+fn mark_slot_fields(program: &mut Program, symbols: &Symbols<'_>) {
+    let mut fields: HashSet<(String, String)> = HashSet::new();
+    super::walk::exprs_mut(program, &mut |e| {
+        if let (ExprKind::Construct { fields: fs }, Ty::Named { name, .. }) = (&e.kind, e.ty.strip_quals().without_none().strip_quals()) {
+            for (f, v) in fs {
+                // A string literal is a constant no slot needs to own.
+                if matches!(&v.kind, ExprKind::Held { composite: true, value, .. } if !matches!(value.kind, ExprKind::Str(_))) {
+                    fields.insert((name.clone(), f.clone()));
+                }
+            }
+        }
+    });
+    if fields.is_empty() {
+        return;
+    }
+    for m in &mut program.modules {
+        for d in &mut m.decls {
+            if let Decl::Struct(s) = d {
+                let key = symbols.key_of_id(s.id.clone()).unwrap_or(&s.name).to_string();
+                for f in &mut s.fields {
+                    f.slot = fields.contains(&(key.clone(), f.name.clone()));
+                }
+            }
+        }
+    }
 }
 
 pub(crate) fn unsupported(ty: Ty, span: Span, what: impl Into<String>) -> Expr {

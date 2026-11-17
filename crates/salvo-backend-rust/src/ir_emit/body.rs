@@ -125,6 +125,21 @@ pub(crate) struct FnState {
     /// [rs-proj-owner] The owners frame whose result is being rendered: an
     /// owner there would die with the call its borrow is returned from.
     pub returning: Option<usize>,
+    /// [rs-loop-temp] Inside a block expression's value: a temporary a
+    /// binding there borrows is an owner of the body, since the block's
+    /// value may outlive the block.
+    pub value_blocks: usize,
+    /// [rs-proj-slot] Locals and parameters that are lists of `Slot`s (both
+    /// owned values and borrows flow into them).
+    pub slot_lists: HashSet<String>,
+    /// [rs-proj-slot] Of those, the parameters (generic over the element).
+    pub slot_param_lists: HashSet<String>,
+    /// [rs-proj-owner] The fn answers a `Slot`: an owned value it computes
+    /// may flow out of its read-only projection result.
+    pub ret_slot: bool,
+    /// [rs-proj-owner] Rendering a call of a fn answering a `Slot` for the
+    /// `Slot` itself (passed on as a result), not the value it holds.
+    pub want_slot: bool,
     /// Locals some `Assign` writes.
     pub assigned: HashSet<String>,
     /// [rs-narrow-mut] Of those, the ones written as a whole (`k = …`), and
@@ -255,6 +270,48 @@ pub(crate) fn assigned_roots(b: Option<&Block>) -> HashSet<String> {
         }, &mut |_| {});
     }
     out
+}
+
+/// [rs-proj-slot] The checker's mark on a store into a list of `Slot`s, under
+/// any conversion around it.
+pub(crate) fn slot_store(e: &Expr) -> Option<salvo_core::check::SlotStore> {
+    match &peel_wrappers(e).kind {
+        ExprKind::Held { slot, .. } => *slot,
+        _ => None,
+    }
+}
+
+/// An expression under the representation changes the checker recorded on it.
+pub(crate) fn peel_wrappers(e: &Expr) -> &Expr {
+    match &e.kind {
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } => peel_wrappers(value),
+        _ => e,
+    }
+}
+
+/// [rs-canbe-proj] Whether a lambda writes through one of its parameters:
+/// assigns through it, or lends it to a call that may write through it.
+fn lambda_writes_param(e: &Expr, decls: &HashMap<salvo_core::ir::DeclId, &salvo_core::ir::Decl>) -> bool {
+    let ExprKind::Lambda { params, body, .. } = &e.kind else { return false };
+    let names: HashSet<&str> = params.iter().map(|p| p.local.0.as_str()).collect();
+    let writes = std::cell::Cell::new(false);
+    walk_block(body, &mut |s| {
+        if let Stmt::Assign { place, .. } = s {
+            if !place.steps.is_empty() && names.contains(place.root.0.as_str()) {
+                writes.set(true);
+            }
+        }
+    }, &mut |e| {
+        let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &e.kind else { return };
+        let Some(salvo_core::ir::Decl::Fn(f)) = decls.get(id) else { return };
+        for (i, a) in args.iter().enumerate() {
+            let rooted = matches!(&a.kind, ExprKind::Read { place, .. } if names.contains(place.root.0.as_str()));
+            if rooted && f.params.get(i).is_some_and(|p| p.mode != PassMode::Lent) {
+                writes.set(true);
+            }
+        }
+    });
+    writes.get()
 }
 
 pub(crate) fn walk_block<'b>(b: &'b Block, fs: &mut impl FnMut(&'b Stmt), fe: &mut impl FnMut(&'b Expr)) {
@@ -499,7 +556,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         code
     }
 
-    fn held(&mut self, value: &Expr, ty: &Ty, composite: bool, indent: usize) -> String {
+    fn held(&mut self, value: &Expr, ty: &Ty, composite: bool, slot: Option<salvo_core::check::SlotStore>, indent: usize) -> String {
+        // [rs-proj-slot] A store into a list of `Slot`s: an owned value (or a
+        // copy of a projection that may hold one) is owned by the element;
+        // a borrow is borrowed, a string literal included.
+        if let Some(s) = slot {
+            self.s.needs_seq = true;
+            let slot_ty = self.slot_ty(ty);
+            if !s.owned {
+                let v = self.value_into(value, ty, indent);
+                return format!("{slot_ty}::Borrowed({v})");
+            }
+            return self.slot_owned(value, &slot_ty, indent);
+        }
         let str_slot = matches!(ty.strip_quals(), Ty::Named { name, .. } if name == "Str");
         if let (ExprKind::Str(s), true) = (&value.kind, str_slot) {
             return format!("{s:?}");
@@ -508,7 +577,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // owned value flows beside borrows needs an element that may be
         // either, which this backend does not render yet.
         if composite {
-            self.error(messages::rs_proj_slot_unsupported());
+            self.error(messages::rs_proj_slot_unsupported("an owned value stored into a read-only projection slot this backend does not render as a `Slot`: it renders a list bound to a local of the body and a struct's `proj` field, not a union's or an optional's arm, nor a list built elsewhere (a parameter, a literal)"));
             return self.value(value, indent);
         }
         if self.f.returning == Some(self.f.owners.len()) {
@@ -532,6 +601,67 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             (true, false) => format!("{{ {o} = {v}; {o}.as_ref() }}"),
             (false, true) => format!("{{ {o} = {v}; {o}.as_str() }}"),
             (false, false) => format!("{{ {o} = {v}; &{o} }}"),
+        }
+    }
+
+    /// [rs-proj-slot] The `Slot` type a read-only projection slot of `ty`
+    /// is, spelled for a constructor: `crate::seq::Slot::<str, String>`.
+    pub(crate) fn slot_ty(&mut self, ty: &Ty) -> String {
+        self.s.needs_seq = true;
+        let base = ty.strip_top_proj();
+        let base = base.strip_quals();
+        if matches!(base, Ty::Named { name, .. } if name == "Str") {
+            return "crate::seq::Slot::<str, String>".to_string();
+        }
+        let b = self.ty(base);
+        format!("crate::seq::Slot::<{b}, {b}>")
+    }
+
+    /// [rs-proj-slot] The accessor reading an element of a list of `Slot`s (or
+    /// of a parameter that may be one) as the value: `crate::seq::Holds::<str>::held`.
+    pub(crate) fn slot_holds(&mut self, list_or_elem: &Ty) -> String {
+        self.s.needs_seq = true;
+        let elem = match list_or_elem.strip_quals() {
+            Ty::Named { name, args } if name == "List" && args.len() == 1 => args[0].clone(),
+            _ => list_or_elem.without_none(),
+        };
+        let base = elem.strip_top_proj();
+        let b = if matches!(base.strip_quals(), Ty::Named { name, .. } if name == "Str") { "str".to_string() } else { self.ty(base.strip_quals()) };
+        format!("crate::seq::Holds::<{b}>::held")
+    }
+
+    /// [rs-proj-slot] An owned value stored into a `Slot`: a projection that
+    /// may hold one is copied, as a place joined into a projection is.
+    fn slot_owned(&mut self, value: &Expr, slot_ty: &str, indent: usize) -> String {
+        if let ExprKind::Str(s) = &value.kind {
+            return format!("{slot_ty}::Borrowed({s:?})");
+        }
+        let v = self.value(value, indent);
+        if is_proj(&value.ty) {
+            format!("{slot_ty}::Owned(std::borrow::ToOwned::to_owned({v}))")
+        } else {
+            format!("{slot_ty}::Owned({v})")
+        }
+    }
+
+    /// [rs-proj-owner] A value returned by a fn that answers a `Slot`: an
+    /// owned value it computed is owned by the result, the result of another
+    /// such fn passed on as it is, anything else borrowed. An owned value
+    /// inside a join is refused where it is held, as before.
+    fn slot_return(&mut self, e: &Expr, ret: &Ty, indent: usize) -> String {
+        let slot_ty = self.slot_ty(ret);
+        match &peel_wrappers(e).kind {
+            ExprKind::Held { value, slot: None, .. } => self.slot_owned(value, &slot_ty, indent),
+            ExprKind::Call { target: FnRef::Decl(id), .. } if self.s.slot_answers.contains(id) => {
+                let saved = std::mem::replace(&mut self.f.want_slot, true);
+                let code = self.value(peel_wrappers(e), indent);
+                self.f.want_slot = saved;
+                code
+            }
+            _ => {
+                let v = self.returned(|s| s.value_into(e, ret, indent));
+                format!("{slot_ty}::Borrowed({v})")
+            }
         }
     }
 
@@ -599,6 +729,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::Call { .. } | ExprKind::MemberCall { .. } => calls.push(e.clone()),
             _ => {}
         });
+        // [rs-proj-slot] A list some store marks as holding both kinds is a
+        // list of `Slot`s.
+        for c in &calls {
+            if let ExprKind::Call { args, .. } | ExprKind::MemberCall { args, .. } = &c.kind {
+                for a in args {
+                    if let Some(st) = slot_store(a) {
+                        let list = args.get(st.container).filter(|x| matches!(x.ty.strip_quals(), Ty::Named { name, .. } if name == "List"));
+                        match list.and_then(|x| bare(peel_wrappers(x))) {
+                            Some(l) => {
+                                self.f.slot_lists.insert(l.0.clone());
+                            }
+                            None => self.error(messages::rs_proj_slot_unsupported("a store into a list this backend could not find at the call")),
+                        }
+                    }
+                }
+            }
+        }
+        self.slot_escapes(b);
+        self.slot_answer_escapes(b);
         for c in &calls {
             let (params, args): (Vec<Param>, &Vec<Expr>) = match &c.kind {
                 ExprKind::Call { target: FnRef::Decl(id), args, .. } => (self.s.fn_decl(id).map(|f| self.s.unalias_params(&f.params)).unwrap_or_default(), args),
@@ -620,6 +769,124 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.captured.extend(captured);
         for (k, v) in handles {
             *self.f.handles.entry(k).or_default() += v;
+        }
+    }
+
+    /// [rs-proj-owner] The result of a fn answering a `Slot` is owned by the
+    /// body that reads it (an owner declared at its top): it may be read,
+    /// lent and bound, and returned directly by a fn that answers a `Slot`
+    /// too, but kept anywhere that outlives the body it would not be.
+    fn slot_answer_escapes(&mut self, b: &Block) {
+        if self.s.slot_answers.is_empty() {
+            return;
+        }
+        let answers = &self.s.slot_answers;
+        let decls = &self.s.decls;
+        let is_call = |e: &Expr| matches!(&peel_wrappers(e).kind, ExprKind::Call { target: FnRef::Decl(id), .. } if answers.contains(id));
+        let mut names: HashSet<String> = HashSet::new();
+        // A local bound to such a call, or to a join one path of which is one.
+        walk_block(b, &mut |s| {
+            if let Stmt::Let { local, value, .. } = s {
+                let mut holds = false;
+                walk_expr(value, &mut |_| {}, &mut |e| holds |= is_call(e));
+                if holds {
+                    names.insert(local.0.clone());
+                }
+            }
+        }, &mut |_| {});
+        let unheld = |e: &Expr| -> Expr {
+            match &peel_wrappers(e).kind {
+                ExprKind::Held { value, .. } => (**value).clone(),
+                _ => e.clone(),
+            }
+        };
+        let named = |e: &Expr| bare(peel_wrappers(&unheld(e))).is_some_and(|l| names.contains(&l.0));
+        let kept = |e: &Expr| named(e) || is_call(e);
+        let why: std::cell::Cell<Option<&'static str>> = std::cell::Cell::new(None);
+        walk_block(b, &mut |s| match s {
+            Stmt::Return(Some(e), _) if named(e) => why.set(Some("returned from a local")),
+            Stmt::Let { value, .. } if named(value) => why.set(Some("bound to another name")),
+            Stmt::Assign { value, .. } if kept(value) => why.set(Some("assigned")),
+            _ => {}
+        }, &mut |e| match &e.kind {
+            ExprKind::Construct { fields } if fields.iter().any(|(_, v)| kept(v)) => why.set(Some("stored in a struct")),
+            ExprKind::FnValue(FnRef::Decl(id)) if answers.contains(id) => why.set(Some("taken as a fn value")),
+            ExprKind::Lambda { captures, .. } if captures.iter().any(|c| names.contains(&c.local.0)) => why.set(Some("captured by a lambda")),
+            ExprKind::Tuple(xs) | ExprKind::List(xs) | ExprKind::Array(xs) if xs.iter().any(kept) => why.set(Some("stored in a collection")),
+            ExprKind::MemberCall { args, .. } | ExprKind::Send { args, .. } | ExprKind::SelfSend { args, .. } if args.iter().any(kept) => why.set(Some("passed to an effect member")),
+            ExprKind::Call { target: FnRef::Decl(id), args, .. } => {
+                let Some(salvo_core::ir::Decl::Fn(f)) = decls.get(id) else { return };
+                if args.iter().enumerate().any(|(i, a)| kept(a) && f.params.get(i).is_none_or(|p| p.mode == PassMode::Moved)) {
+                    why.set(Some("stored by the function it is passed to"));
+                }
+            }
+            _ => {}
+        });
+        if b.value.as_ref().is_some_and(|v| named(v)) {
+            why.set(Some("returned from a local"));
+        }
+        if let Some(w) = why.get() {
+            self.error(messages::rs_proj_owner_unsupported(&format!("the result of a function that may answer an owned value, {w} (it is owned by the body that reads it)")));
+        }
+    }
+
+    /// [rs-proj-slot] A list of `Slot`s is walked, measured, read, stored
+    /// into and passed to a parameter that reads a list of projections (or
+    /// to std's generic host functions); anywhere else it would need its
+    /// representation spelled, which this backend does not do yet.
+    fn slot_escapes(&mut self, b: &Block) {
+        if self.f.slot_lists.is_empty() {
+            return;
+        }
+        let lists = self.f.slot_lists.clone();
+        let params = self.f.slot_param_lists.clone();
+        let is_slot = |e: &Expr| bare(peel_wrappers(e)).is_some_and(|l| lists.contains(&l.0));
+        let why: std::cell::RefCell<Vec<String>> = std::cell::RefCell::new(Vec::new());
+        let say = |w: &str| why.borrow_mut().push(w.to_string());
+        let decls = &self.s.decls;
+        let slot_params = &self.s.slot_params;
+        // A list of `Slot`s starts empty: an element the constructor is
+        // given is not one of the stores the checker marked.
+        let empty = |e: &Expr| match &peel_wrappers(e).kind {
+            ExprKind::Call { args, .. } => args.iter().all(|a| matches!(&a.kind, ExprKind::List(xs) | ExprKind::Array(xs) if xs.is_empty())),
+            ExprKind::List(xs) | ExprKind::Array(xs) => xs.is_empty(),
+            _ => false,
+        };
+        walk_block(b, &mut |s| match s {
+            Stmt::Return(Some(e), _) if is_slot(e) => say("returned"),
+            Stmt::Let { local, value, .. } if lists.contains(&local.0) && !empty(value) => say("given elements where it is made (start it empty and `add` them)"),
+            Stmt::Let { value, .. } if is_slot(value) => say("bound to another name"),
+            Stmt::Assign { place, value } if is_slot(value) || (place.steps.is_empty() && lists.contains(&place.root.0)) => say("assigned"),
+            Stmt::Assign { place, .. } if lists.contains(&place.root.0) => say("written by index"),
+            _ => {}
+        }, &mut |e| match &e.kind {
+            ExprKind::Construct { fields } if fields.iter().any(|(_, v)| is_slot(v)) => say("stored in a struct"),
+            ExprKind::Lambda { captures, .. } if captures.iter().any(|c| lists.contains(&c.local.0)) => say("captured by a lambda"),
+            ExprKind::MemberCall { args, .. } | ExprKind::Send { args, .. } | ExprKind::SelfSend { args, .. } if args.iter().any(is_slot) => say("passed to an effect member"),
+            ExprKind::Tuple(xs) | ExprKind::List(xs) | ExprKind::Array(xs) if xs.iter().any(is_slot) => say("stored in a collection"),
+            ExprKind::Call { target: FnRef::Decl(id), args, .. } => {
+                let Some(salvo_core::ir::Decl::Fn(f)) = decls.get(id) else { return };
+                // The call that stores into it (the checker marked the store),
+                // `size`, `get`, a parameter that reads a list of projections,
+                // and, in the body that made it, printing it: the uses whose
+                // spelling follows the element.
+                let stores = args.iter().any(|a| slot_store(a).is_some());
+                for (i, a) in args.iter().enumerate() {
+                    let Some(l) = bare(peel_wrappers(a)).filter(|l| lists.contains(&l.0)) else { continue };
+                    let printed = matches!(f.name.as_str(), "println" | "print" | "to_str") && !params.contains(&l.0);
+                    if !(stores || slot_params.contains(&(id.clone(), i)) || matches!(f.name.as_str(), "size" | "get") || printed) {
+                        why.borrow_mut().push(format!("passed to `{}`", f.name));
+                    }
+                }
+            }
+            _ => {}
+        });
+        if b.value.as_ref().is_some_and(|v| is_slot(v)) {
+            say("returned");
+        }
+        let whys = why.into_inner();
+        if let Some(w) = whys.first() {
+            self.error(messages::rs_proj_slot_unsupported(&format!("a list holding owned values beside projections, {w}")));
         }
     }
 
@@ -665,7 +932,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             out.push_str(&format!("{}return {code};\n", Self::pad(indent)));
         } else if let Some(v) = &b.value {
             let ret = self.f.ret.clone().unwrap_or(Ty::Unknown);
-            let code = self.returned(|s| s.value_into(v, &ret, indent));
+            let code = if self.f.ret_slot { self.slot_return(v, &ret, indent) } else { self.returned(|s| s.value_into(v, &ret, indent)) };
             if self.f.throws.is_some() {
                 out.push_str(&format!("{}return std::ops::ControlFlow::Continue({code});\n", Self::pad(indent)));
             } else {
@@ -807,7 +1074,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 // [rs-fn-field] A fn value returned is stored: the fn answers
                 // an `Arc<dyn Fn>`.
-                let code = if matches!(ret.strip_quals(), Ty::Fn { .. }) { self.fn_arg(e, &ret, FnPos::Stored, indent) } else { self.returned(|s| s.value_into(e, &ret, indent)) };
+                let code = if matches!(ret.strip_quals(), Ty::Fn { .. }) {
+                    self.fn_arg(e, &ret, FnPos::Stored, indent)
+                } else if self.f.ret_slot {
+                    self.slot_return(e, &ret, indent)
+                } else {
+                    self.returned(|s| s.value_into(e, &ret, indent))
+                };
                 format!("{pad}return {code};\n")
             }
             Stmt::Break => format!("{pad}break;\n"),
@@ -1098,7 +1371,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if lent && !place && !is_proj(&a.ty) {
                 let t = self.fresh("tmp");
                 let v = self.value(a, indent);
-                pre.push_str(&format!("{}let mut {t} = {v};\n", Self::pad(indent)));
+                // [rs-loop-temp] In a block expression's value the borrow may
+                // outlive the block (`println(substr("hello", 1, 3) ?: "")`):
+                // the temporary is an owner of the body, assigned here.
+                if self.f.value_blocks > 0 && !self.f.owners.is_empty() {
+                    self.f.owners.last_mut().unwrap().push(t.clone());
+                    pre.push_str(&format!("{}{t} = {v};\n", Self::pad(indent)));
+                } else {
+                    pre.push_str(&format!("{}let mut {t} = {v};\n", Self::pad(indent)));
+                }
                 self.f.kinds.insert(t.clone(), Kind::Owned);
                 self.f.tys.insert(t.clone(), a.ty.clone());
                 new_args.push(Expr { ty: a.ty.clone(), span: a.span, kind: ExprKind::Read { place: Place { root: Local(t), steps: Vec::new() }, consume: false, moved: false } });
@@ -1292,11 +1573,37 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         Some(t)
     }
 
+    /// [rs-proj-slot] Whether an expression reads a list of `Slot`s.
+    pub(crate) fn is_slot_list(&self, e: &Expr) -> bool {
+        bare(peel_wrappers(e)).is_some_and(|l| self.f.slot_lists.contains(&l.0))
+    }
+
+    /// [rs-proj-slot] Whether a place ends at a struct's `Slot` field.
+    pub(crate) fn slot_field(&self, p: &Place) -> bool {
+        let Some(Step::Field(f)) = p.steps.last() else { return false };
+        let prefix = Place { root: p.root.clone(), steps: p.steps[..p.steps.len() - 1].to_vec() };
+        let Some(t) = self.place_ty_raw(&prefix) else { return false };
+        let t = salvo_core::ir::build::refs::storage(&t);
+        match t.strip_quals().without_none().strip_quals() {
+            Ty::Named { name, .. } => self.s.struct_decl(name).is_some_and(|d| d.fields.iter().any(|x| &x.name == f && x.slot)),
+            _ => false,
+        }
+    }
+
     fn lvalue(&mut self, p: &Place, indent: usize) -> String {
+        if self.slot_field(p) {
+            self.error(messages::rs_proj_slot_unsupported("a struct's field that holds owned values beside projections, assigned"));
+        }
         let saved = std::mem::replace(&mut self.f.place_mut, true);
         let (text, kind) = self.place_text(p, indent);
         self.f.place_mut = saved;
-        if p.steps.is_empty() && matches!(kind, Kind::Ref | Kind::RefMut) {
+        // [proj-local] A read-only projection local assigned is re-pointed
+        // (it holds a borrow or an owner's); only a writable one is a place
+        // written through.
+        if p.steps.is_empty() && kind == Kind::RefMut {
+            return format!("*{text}");
+        }
+        if p.steps.is_empty() && kind == Kind::Ref && !self.f.tys.get(&p.root.0).is_some_and(|t| is_proj(t) && !is_mut_borrow(t)) {
             return format!("*{text}");
         }
         text
@@ -1493,6 +1800,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let (text, kind) = self.place_text(place, indent);
                 self.f.place_mut = saved;
                 let bare = place.steps.is_empty();
+                // [rs-proj-slot] A `Slot` field reads as the value it holds.
+                if self.slot_field(place) {
+                    let text = format!("(*{text})");
+                    if is_proj(&e.ty) {
+                        return format!("&{text}");
+                    }
+                    return if super::is_str(&e.ty) { format!("{text}.to_string()") } else { format!("{text}.clone()") };
+                }
                 if is_copy_ty(&e.ty) {
                     // A scalar stored as a borrow (a `proj T` field at `T = Int`).
                     let stored_ref = !bare && self.place_ty_raw(place).is_some_and(|t| is_proj(&t));
@@ -1575,7 +1890,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::DropMut { value } => self.value(value, indent),
             // [var-drop-assign] `Mut` erases on this backend.
             ExprKind::IntoMut { value } => self.value(value, indent),
-            ExprKind::Held { value, composite } => self.held(value, &e.ty, *composite, indent),
+            ExprKind::Held { value, composite, slot } => self.held(value, &e.ty, *composite, *slot, indent),
             // [rs-opt-borrow] Outside an argument slot (which lends it, see
             // `lend_value`): the union of borrows of what it reads.
             ExprKind::BorrowAs { value, .. } => {
@@ -1896,8 +2211,40 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut fs = Vec::new();
         for (n, v) in fields {
             let fty = decl.and_then(|d| d.fields.iter().find(|f| f.name == *n)).map(|f| f.ty.clone()).unwrap_or_else(|| v.ty.clone());
+            // [rs-proj-generic] A generic `proj T` field at `T = Str` is a
+            // `&String`; a projection rendered `&str` (a pick, a narrowed
+            // local) cannot become one. An element a `for` binds is a
+            // `&String` already.
+            if let (Some(d), Ty::Var(var)) = (decl, fty.strip_quals()) {
+                let at_str = d.type_params.iter().position(|t| &t.name == var).and_then(|i| args.get(i)).is_some_and(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Str"));
+                let read_only = |t: &Ty| t.is_proj() && !is_mut_borrow(t);
+                let elem = |t: &Ty| t.quals().iter().any(|q| salvo_core::types::is_proj_name(&q.name) && !q.args.is_empty());
+                if at_str && read_only(&fty) && read_only(&v.ty) && !elem(&v.ty) {
+                    self.error(messages::rs_proj_generic_str_field(n));
+                }
+            }
             let code = if matches!(fty.strip_quals(), Ty::Fn { .. }) {
                 self.fn_arg(v, &fty, FnPos::Stored, indent)
+            } else if decl.and_then(|d| d.fields.iter().find(|f| f.name == *n)).is_some_and(|f| f.slot) {
+                // [rs-proj-slot] A `Slot` field: what the checker marked owned
+                // is owned by it, anything else borrowed (the field's type
+                // says which `Slot`).
+                self.s.needs_seq = true;
+                let slot_ty = "crate::seq::Slot".to_string();
+                let generic = matches!(fty.strip_top_proj().strip_quals(), Ty::Var(_));
+                match &v.kind {
+                    // At a generic field the `Slot`'s `B` is the instantiation's
+                    // (`String`), which a `&'static str` is not.
+                    ExprKind::Held { value, composite: true, .. } if generic && matches!(value.kind, ExprKind::Str(_)) => {
+                        let lit = self.value(value, indent);
+                        format!("{slot_ty}::Owned({lit})")
+                    }
+                    ExprKind::Held { value, composite: true, .. } => self.slot_owned(value, &slot_ty, indent),
+                    _ => {
+                        let b = self.value_into(v, &fty, indent);
+                        format!("{slot_ty}::Borrowed({b})")
+                    }
+                }
             } else {
                 self.value_into(v, &fty, indent)
             };
@@ -2151,7 +2498,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // A block expression: one `true` arm.
         if arms.len() == 1 && otherwise.is_none() && matches!(arms[0].0.kind, ExprKind::Bool(true)) {
             self.f.borrow_tail = tail;
-            return self.block(&arms[0].1, slot.as_ref(), indent);
+            self.f.value_blocks += slot.is_some() as usize;
+            let code = self.block(&arms[0].1, slot.as_ref(), indent);
+            self.f.value_blocks -= slot.is_some() as usize;
+            return code;
         }
         let mut out = String::new();
         for (i, (c, b)) in arms.iter().enumerate() {
@@ -2620,6 +2970,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         if is_pos_list(&iterable.ty) {
             self.error(messages::rs_pos_list_unsupported("walked here"));
+        }
+        // [rs-proj-slot] Over a list of `Slot`s, each element is the value it
+        // holds, read through the slot.
+        if let Some(l) = bare(peel_wrappers(iterable)).filter(|l| self.f.slot_lists.contains(&l.0)) {
+            let list = rs_local(&l.0);
+            let saved = self.f.kinds.clone();
+            self.f.kinds.insert(local.0.clone(), Kind::Ref);
+            let b = self.stmts(&body.stmts, indent + 1);
+            self.f.kinds = saved;
+            let held = self.slot_holds(&iterable.ty);
+            return format!("{pad}for mut {n} in {list}.iter().map(|__s_| {held}(__s_)) {{\n{b}{pad}}}\n");
         }
         // [rs-loc] [rs-path] Over a list in the anchor, a locator loops by
         // position: each element is the path to it.
@@ -3676,6 +4037,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let saved_tries = std::mem::take(&mut self.f.tries);
         let saved_lt = self.f.ret_lt;
         self.f.ret_lt = false;
+        let saved_ret_slot = std::mem::replace(&mut self.f.ret_slot, false);
         let slot_effects = match slot.strip_quals() {
             Ty::Fn { effects, .. } => salvo_core::threaded_effects(effects).len(),
             _ => 0,
@@ -3749,6 +4111,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let code = if lends {
                 let opt = ret.strip_quals().has_none_arm();
                 self.loc_expr(v, opt, indent + 1)
+            } else if self.s.holds_proj(ret) {
+                // [rs-proj-owner] An owner of the closure dies with its call.
+                self.returned(|s| s.value_into(v, ret, indent + 1))
             } else {
                 self.value_into(v, ret, indent + 1)
             };
@@ -3768,6 +4133,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.kinds = saved_kinds;
         self.f.ret = saved_ret;
         self.f.ret_lt = saved_lt;
+        self.f.ret_slot = saved_ret_slot;
         self.f.throws = saved_throws;
         self.f.tries = saved_tries;
         let r = if lends {
@@ -4169,6 +4535,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     pub(crate) fn call(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
+        // [rs-proj-owner] Whether this call's `Slot` is wanted as it is.
+        let want_slot = std::mem::take(&mut self.f.want_slot);
         // [col-slice] [proj-disjoint] `b is Disjoint(a)` over arrays tests the
         // runs directly: the generic `qualifies` would take each slice as a
         // `&Vec`, which a run of one is not.
@@ -4387,6 +4755,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             let why = if held { "answers them held inside a value (an iterator over the list, say)" } else { "takes one of its elements in another parameter" };
                             self.error(messages::rs_canbe_proj_unsupported(&callee, why));
                         }
+                        // [rs-canbe-proj] The one shape hands a callback over
+                        // a bare `T` the element read-only; a lambda that
+                        // writes through it, where `T` is a place, would need
+                        // the element `&mut`.
+                        let writes = !r.mutable && args.iter().enumerate().any(|(i, x)| {
+                            matches!(self.s.unalias(&ps[i].ty).strip_quals(), Ty::Fn { .. }) && super::rooted::mentions(&ps[i].ty, &r.var) && lambda_writes_param(x, &self.s.decls)
+                        });
+                        if writes {
+                            self.error(messages::rs_canbe_proj_unsupported(&f.name, "is given a lambda that writes through an element a callback over its bare type parameter receives"));
+                        }
                     }
                     let bound = ti.and_then(|ti| type_args.get(ti)).cloned();
                     let own = bound.as_ref().is_some_and(|b| !b.is_ref() && !b.is_proj() && b.quals().iter().any(|q| q.name == "Mut") && !is_copy_ty(b)) && holds_position(&e.ty);
@@ -4435,12 +4813,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.s.erased.fns.contains(&(fi, af.name.span))
                 });
                 let impl_params = self.stores_callbacks_pub(f);
+                // [rs-proj-slot] A list of `Slot`s is not the `Vec<&T>` its type
+                // says: a type argument holding a projection is rustc's to infer.
+                let slot_arg = args.iter().any(|x| self.is_slot_list(x));
+                let spell = |s: &mut Self, t: &Ty| if slot_arg && s.s.holds_proj(t) { "_".to_string() } else { s.ty(t) };
                 let ta = if !rooted.is_empty() {
                     // [rs-canbe-proj] Spelled whole: each root's type and
                     // element, the representation where it is a position.
                     let known = type_args.len() == tps && type_args.iter().all(|t| !t.is_unknown() && !super::body::foreign_var(t, &self.f.generics));
                     let mut ts: Vec<String> = if known {
-                        type_args.iter().map(|t| self.ty(t)).map(|t| if t.replace("'_", "").contains('\'') { "_".to_string() } else { t }).collect()
+                        type_args.iter().map(|t| spell(self, t)).map(|t| if t.replace("'_", "").contains('\'') { "_".to_string() } else { t }).collect()
                     } else {
                         vec!["_".to_string(); tps]
                     };
@@ -4456,7 +4838,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                     format!("::<{}>", ts.join(", "))
                 } else if !erased && tps > 0 && type_args.len() == tps && type_args.iter().all(|t| !t.is_unknown() && !super::body::foreign_var(t, &self.f.generics) && (f.kind == FnKind::Plain || !self.s.holds_proj(t))) && !impl_params {
-                    let mut ts: Vec<String> = type_args.iter().map(|t| self.ty(t)).collect();
+                    let mut ts: Vec<String> = type_args.iter().map(|t| spell(self, t)).collect();
                     // [rs-path] The path type parameters are inferred.
                     ts.extend(std::iter::repeat_n("_".to_string(), Self::generic_path_pairs(f).len()));
                     // A borrowed argument (to a Salvo fn: a host's answers
@@ -4489,6 +4871,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 } else {
                     code
                 };
+                // [rs-proj-owner] A `Slot` answered is owned by the body, so the
+                // value it holds lives as long as any local of the body; passed
+                // on as a result, it is the `Slot` itself.
+                if self.s.slot_answers.contains(id) && !want_slot {
+                    if self.f.returning == Some(self.f.owners.len()) {
+                        self.error(messages::rs_proj_owner_unsupported("the result of a function that may answer an owned value, inside a value returned (a join, or a closure's result: return the call on its own path)"));
+                    }
+                    if !self.f.owners.is_empty() {
+                        let o = self.fresh("own");
+                        self.f.owners.last_mut().unwrap().push(o.clone());
+                        return format!("{{ {o} = {code}; &*{o} }}");
+                    }
+                    self.error(messages::rs_proj_owner_unsupported("the result of a function that may answer an owned value, read outside any function body"));
+                }
                 let ret = self.callee_ret(f);
                 // [generic-union-span] Flatten a nested span result back to
                 // the call's own (flat) type before anything else uses it.

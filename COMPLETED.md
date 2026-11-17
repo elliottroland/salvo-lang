@@ -155,6 +155,90 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — Rust holds owned values beside borrows in a `Slot`, and a read-only result may answer a computed value (Q3b-2, user decisions 2026-11-17, [proj-slot-store] [rs-proj-slot] [rs-proj-owner] [rs-proj-generic] [rs-canbe-proj] [rs-loop-temp] [proj-local])
+
+**The user's decisions** (WIP.md Q2's semantic basis, Q3b-2): an owned
+value may stand in any read-only projection slot and the slot owns it; on
+Rust a list, a struct field or a union arm into which both kinds flow is a
+`Slot<'a, B, O> { Owned(O), Borrowed(&'a B) }` of the runtime (not `Cow`),
+read through the same accessor as `E` and `&E`; where only one kind flows
+in it stays a plain `&E` / `E`; the "both kinds flow in" fact is the
+checker's; a parameter that reads a list of projections takes either
+representation. What it took:
+
+- **The fact, per container** [proj-slot-store]: Q1b marked each store
+  (`ConvertStep::Held { composite }`). Now a store a call makes into a list
+  that is a local of the body records its container (`slot_container`:
+  another argument whose parameter is `Mut` and holds the stored type, so
+  `add(list, elem)`'s `list`), and once a file's bodies are walked
+  (`finish_slots`) every store into a list that got an owned value is
+  marked `Held { slot: Some(SlotStore { owned, container }) }`, a borrow
+  too (list locals keyed by id and declaration: ids restart per
+  declaration, which the review caught). A struct field's fact is read off
+  every literal by the IR builder (`ir::Field.slot`, `mark_slot_fields`),
+  since literals span files. A string literal is a constant and makes
+  nothing hold both kinds on its own.
+- **Rust** (`ir_emit/slots.rs`, new; `body.rs` `held`, `slot_ty`,
+  `slot_owned`, `scan`, `slot_escapes`, `for_each`, `construct`, the `Read`
+  arm, `slot_field`, `lvalue`, `call`'s turbofish; `paths.rs`
+  `materialize_as`; `decls.rs` `struct_decl`, `fn_decl_mode`; runtime
+  `seq.rs` `Slot`): the list's element type is inferred and each store
+  wraps; `for` and `get` read the value; a call given the list leaves
+  projection-holding type arguments to rustc; a parameter given such a list
+  (a fixpoint over calls) is generic, `&Vec<__S1_>` with `__S1_:
+  crate::seq::Holds<str>` (a runtime trait `Slot`, `&str` and `&String`
+  implement, so a `filter`'s `Vec<&String>` fits too); a `Slot` field
+  reads `&(*h.elem)`. Uses the representation cannot spell (a slot list
+  returned, rebound, stored, captured, sent, given elements where it is
+  made, written by index, passed to any call but its marked stores, `size`,
+  `get`, a list-of-projections parameter and printing) are
+  `rs-proj-slot:unsupported`, and so is a union's or an optional's arm.
+- **A computed owned value as a read-only result** [rs-proj-owner]: a plain
+  fn with a read-only `proj X` result one of whose returns is a held
+  computed value (or a call of such a fn) answers a `Slot`
+  (`compute_answers`, a fixpoint); the caller owns it in an owner of its
+  body (`{ __own2__ = crate::label(&xs, 3i32); &*__own2__ }`), and a fn
+  returning the call passes the `Slot` on. Kept beyond the body (a local
+  holding it, or a join over it, returned, assigned, stored, captured; the
+  call stored by a consuming parameter, taken as a fn value, or inside a
+  returned value or a closure's result) it is `rs-proj-owner:unsupported`
+  (`slot_answer_escapes`). A closure's borrowed result now renders through
+  `returned`, so an owner inside it is refused as a fn's is.
+- **The four rustc-refused programs**: (a) `println(substr("hello", 1, 3)
+  ?: "")` (E0597): a temporary hoisted inside a block expression's value is
+  an owner of the body [rs-loop-temp]; (b) a read-only projection local
+  assigned in a branch rendered `*saved = e` (E0308): it is re-pointed
+  (`lvalue`); (c) a `Str` pick in a generic `proj T` field at `T = Str`
+  (E0308, `&str` against `&String`) is refused, `rs-proj-generic:str-field`
+  (an element a `for` binds still renders); (d) a writing lambda given to a
+  callback over a bare `T` at a list of places (E0594) is refused,
+  `rs-canbe-proj:unsupported` (a lambda assigning through its parameter or
+  lending it to a call that may write through it). (c) and (d) run on
+  Kotlin.
+
+**Agent's calls** (ROADMAP §0ce "Q3b-2's agent's calls"): the slot
+parameter's bound is the runtime's `Holds<B>`, not `Proj<(), B>`; `Slot`
+reads through `Proj` by the reflexive impl; a string literal is a
+constant; (c) and (d) refused rather than fixed; a `Slot` result is owned
+by the reading body. The pre-commit review (gpu-reviewer) found the
+`Deref` bound refusing `filter`'s `Vec<&String>`, unguarded std calls over
+a slot list, the id collision, unmarked stores (an initialiser, an index
+write), a `Slot` answer inside a returned join or closure, a literal at a
+generic field and the lending lambda; all fixed or refused, with tests.
+
+Tests: run data `types/owned_in_projections.sv` (the computed-value list
+and field now on both backends, printed and passed on;
+`a_read_only_result_answers_a_computed_owned_value`; the union arm,
+Kotlin only; (a), (b) on both; (c) Kotlin only) and
+`handles/canbe_proj.sv` ((d), Kotlin only); emit data
+`types/owned_in_projections.sv` (the `Slot` list and parameter, the field,
+the answering fn, the escape, the union arm and the `str-field`
+refusals), `handles/position_lists.sv` ((d)'s refusal). No meaning sweep:
+the checker accepts what it did; every program's output is compared on both
+backends. 778 tests; warm `cargo nextest run --no-fail-fast`: 778 green,
+3m19 (over the ~100s flag: the runtime's `seq.rs` changed, so every Rust
+stamp missed); `modules/aws/check.sh` passed.
+
 ### 2026-11-17 — A `canbe proj` fn has one shape on Rust, lists of places pass on, and `filter` is one Salvo function (Q3b-1, user decisions 2026-11-17, [rs-canbe-proj] [rs-pos-list] [rs-path] [proj-type-arg] [generic-canbe-proj] [platform-proj] [proj-consume])
 
 **The user's decisions** (WIP.md Q3b-1): a `canbe proj` fn is emitted once

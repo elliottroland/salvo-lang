@@ -111,3 +111,50 @@ fn show(squad: Mut List<Mut Player>) [use] -> None {
     //~ refused[rs-canbe-proj:unsupported]
     for e in enumerate(hurt) { println(e.elem.hp) }
 }
+
+//--- a_writing_lambda_at_a_bare_callback_over_positions_is_refused
+// [rs-canbe-proj] The one shape hands a callback over a bare `T` the element
+// read-only; a lambda that writes through it, where `T` is a place, would
+// need the element `&mut`. Kotlin runs it (run data).
+struct Player canbe Mut { hp: Int }
+
+fn each<T canbe proj>(xs: List<T>, f: (x: T) -> None) -> None {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 5 })
+    let hurt = filter(squad, (p) -> p.hp < 3)
+    //~ refused[rs-canbe-proj:unsupported]
+    each(hurt, (p) -> { p.hp = 9 })
+    for p in squad {
+        println("${p.hp}")
+    }
+}
+
+//--- a_lambda_lending_its_parameter_mut_at_a_bare_callback_is_refused
+// [rs-canbe-proj] So is a lambda that lends its parameter to a call that may
+// write through it.
+struct Player canbe Mut { hp: Int }
+
+fn heal(p: Mut Player) -> None {
+    p.hp = 9
+}
+
+fn each<T canbe proj>(xs: List<T>, f: (x: T) -> None) -> None {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 5 })
+    let hurt = filter(squad, (p) -> p.hp < 3)
+    //~ refused[rs-canbe-proj:unsupported]
+    each(hurt, (p) -> heal(p))
+    println("${size(squad)}")
+}

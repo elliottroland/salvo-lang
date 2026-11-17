@@ -256,6 +256,8 @@ fn fields(
             };
             Field {
                 name: f.name.name.clone(),
+                // [proj-slot-store] Set once every literal is built.
+                slot: false,
                 canbe_mut: f.canbe_mut,
                 // [ir-analyze] A broken declaration's defaults are not built.
                 default: f.default.as_ref().filter(|_| bodies).map(|d| {
