@@ -47,7 +47,6 @@ use crate::std_core_list::ListIter;
 use crate::std_core_list::List__T_TArray_;
 use crate::std_core_list::Mut_List;
 use crate::std_core_list::add_platform_;
-use crate::std_core_ref::disjoint;
 use crate::std_core_seq::filter__It_Fn_;
 use crate::std_core_list::get;
 use crate::std_core_list::get_platform_;
@@ -286,7 +285,7 @@ pub fn main() {
     let mut j: i32 = 1i32;
     let __h11__: usize = crate::std_core_list::get_platform_(&squad, i).expect("salvo: value is absent at main:264:30");
     let __h12__: usize = crate::std_core_list::get_platform_(&squad, j).expect("salvo: value is absent at main:265:30");
-    if crate::std_core_ref::Disjoint_qualifies_::<crate::Fighter>(&squad[__h12__], &squad[__h11__], &mut |__a0_: &crate::Fighter, __a1_: &crate::Fighter| crate::std_core_ref::disjoint(__a0_, __a1_)) {
+    if crate::std_core_ref::Disjoint_qualifies_::<crate::Fighter>(&squad[__h12__], &squad[__h11__], &mut |__a0_: &crate::Fighter, __a1_: &crate::Fighter| !std::ptr::eq(__a0_, __a1_)) {
         squad[__h11__].hp = i32::wrapping_add(squad[__h11__].hp, 1i32);
         squad[__h12__].hp = i32::wrapping_add(squad[__h12__].hp, 1i32);
         { let (__pm15__, __pm16__) = if __h11__ != __h12__ { let (__u13__, __w14__) = crate::seq::salvo_pair_mut(&mut squad[..], __h11__, __h12__).expect("salvo: value is absent"); (&mut (*__u13__), &mut (*__w14__)) } else { panic!("salvo: two handles to one element at main:269:9") }; crate::duel(__pm15__, __pm16__) };

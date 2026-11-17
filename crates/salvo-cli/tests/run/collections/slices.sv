@@ -1,7 +1,7 @@
 // [col-slice] [place] [proj-disjoint] Slices of arrays and lists on both
 // backends: reads, writes through a `Mut` slice, in-place `sort`, `reverse`,
 // `fill` and `swap` changing the root, a recursive merge sort over the two
-// halves `split_at` answers, proven disjoint, `Disjoint` on overlapping and separate slices,
+// halves `split_at` answers, proven disjoint, its clamping of an index outside the array, `Disjoint` on overlapping and separate slices,
 // and a slice of a list passed where an `Array<T>` is expected.
 
 //--- slices_view_and_change_their_root
@@ -29,11 +29,9 @@ fn merge_sort(xs: Mut Array<Int>) -> None => xs: Mut {
         return
     }
     let mid = size(xs) / 2
-    if mid is Idx(xs) {
-        let { left, right } = split_at(xs, mid)
-        merge_sort(left)
-        merge_sort(right)
-    }
+    let { left, right } = split_at(xs, mid)
+    merge_sort(left)
+    merge_sort(right)
     merge(xs, mid)
 }
 
@@ -104,3 +102,30 @@ fn main() [use] {
     println(size(s))
 }
 //= trap index out of range at main:4:13
+
+//--- split_at_clamps_an_index_outside_the_array
+// [col-slice] [proj-disjoint] `split_at` takes any `Int`: at 0 or at the
+// size one half is empty, and a negative index or one past the end is
+// clamped to those, so both halves stay writable at once.
+fn show(xs: Mut Array<Int>, at: Int) [Console] -> None => xs: Mut {
+    let { left, right } = split_at(xs, at)
+    fill(left, 0)
+    fill(right, 1)
+    println("${at}: ${size(left)} ${size(right)} ${to_str(xs)}")
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = array_of(5, 6, 7)
+    show(xs, 0)
+    show(xs, size(xs))
+    show(xs, -2)
+    show(xs, 9)
+    show(xs, 1)
+}
+//= stdout
+//= 0: 0 3 [1, 1, 1]
+//= 3: 3 0 [0, 0, 0]
+//= -2: 0 3 [1, 1, 1]
+//= 9: 3 0 [0, 0, 0]
+//= 1: 1 2 [0, 1, 1]

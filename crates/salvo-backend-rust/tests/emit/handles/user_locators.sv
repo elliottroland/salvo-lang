@@ -25,7 +25,7 @@ fn get<T>(list: ArrayList<T>, i: Int) -> proj(list) T? {
     return None
 }
 
-fn bump_at<C, L>(c: C, l: L, ?Locator<C, L, Mut Counter>) -> None {
+fn bump_at<C, L>(c: C, l: L, ?Get<C, L, Mut Counter>) -> None {
     let counter = get(c, l) ?: return
     counter.n = counter.n + 1
 }

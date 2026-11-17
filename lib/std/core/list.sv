@@ -367,7 +367,7 @@ export fn swap<T>(list: Mut List<T>, i: Idx(list) Int, j: Idx(list) Int) [] -> N
 export platform fn replace<T canbe linear>(list: Mut List<T>, index: Idx(list) Int, value: T) [] -> T
 => list: Mut, index, !value
 
-// A locator is what the Rust backend renders `Locator` as: position data
+// A locator is what the Rust backend renders `Get` as: position data
 // crossing the closure boundary, materialized at the use site, which is why
 // a generic algorithm may hand out writable projections at all.
 // @compilerrules [rs-loc]
@@ -375,7 +375,7 @@ export platform fn replace<T canbe linear>(list: Mut List<T>, index: Idx(list) I
 // The accessor a generic algorithm needs to reach an element in place:
 // given a container and a position, a projection of the element there.
 //
-// A function that asks for `?Locator<C, L, T>` stays generic over what a
+// A function that asks for `?Get<C, L, T>` stays generic over what a
 // position is (an index for a list, a key for a map, a cursor for a
 // structure of your own), and the caller, which knows the concrete
 // container, supplies `get`. The projection is writable when `T` is a `Mut`
@@ -387,7 +387,7 @@ export platform fn replace<T canbe linear>(list: Mut List<T>, index: Idx(list) I
 //     n: Int
 // }
 //
-// fn bump_at<C, L>(c: C, l: L, ?Locator<C, L, Mut Counter>) -> None {
+// fn bump_at<C, L>(c: C, l: L, ?Get<C, L, Mut Counter>) -> None {
 //     let counter = get(c, l) ?: return
 //     counter.n = counter.n + 1
 // }
@@ -397,7 +397,7 @@ export platform fn replace<T canbe linear>(list: Mut List<T>, index: Idx(list) I
 // }
 // ```
 // @compilerrules [col-locate, implicit-group, proj-handle]
-export fns Locator<C, L, T> {
+export fns Get<C, L, T> {
     fn get(c: C, l: L) -> proj(c) T?
 }
 

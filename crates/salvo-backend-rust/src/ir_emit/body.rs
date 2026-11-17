@@ -4369,8 +4369,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             return format!("({v}).clone()");
         }
-        // [proj-disjoint] Same storage: the same address. Both sides borrowed,
-        // so a handle and a parameter reference compare alike.
         // [col-slice] Two slices are disjoint when their runs share no
         // element: compared by address range, both borrowed.
         if name == "disjoint" && recv == Some("[]") && args.len() == 2 {
@@ -4379,10 +4377,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let b = self.borrow_shared(&args[1], indent);
             return format!("crate::index::salvo_disjoint({a}, {b})");
         }
-        if name == "same" && args.len() == 2 {
+        // [proj-disjoint] Two elements are disjoint when they are two
+        // objects: different addresses, both borrowed.
+        if name == "disjoint" && args.len() == 2 {
             let a = self.borrow(&args[0], indent);
             let b = self.borrow(&args[1], indent);
-            return format!("std::ptr::eq({a}, {b})");
+            return format!("!std::ptr::eq({a}, {b})");
         }
         if let Some(code) = self.actor_intrinsic(e, name, recv, type_args, args, indent) {
             return code;

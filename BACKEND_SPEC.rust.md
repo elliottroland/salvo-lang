@@ -954,9 +954,9 @@ the blanket rule:
     call and stops with the same text ([proj-disjoint]).
     The form is a block expression, so it stands in a value position as
     well as a statement.
-  * `Disjoint`'s test for an element, std's `disjoint(a, b)`, is `!same(a,
-    b)`, and `same` is `std::ptr::eq` on the two materialized references
-    (passed through `disjoint`'s `&T` parameters unchanged).
+  * `Disjoint`'s test for an element, `std.core.ref`'s intrinsic
+    `disjoint(a, b)`, is `!std::ptr::eq(a, b)` on the two materialized
+    references (the `qualifies` callback's `&T` parameters, unchanged).
   * Kotlin needs none of this — objects alias natively, so the handle is the
     element reference.
 * [rs-cmp-deref] **A borrowed Copy scalar is copied out where an operator
@@ -1081,7 +1081,7 @@ the blanket rule:
     container (`fn bump<C>(c: C, a: proj(c) Mut Player)`) takes the path as
     a type parameter of its own, `__Pk: crate::seq::Proj<C, Player> + Copy +
     PartialEq`, and its handle parameter as `__c1: __Pk`; a locator over one
-    (`borrow_via<C, L>(…, ?Locator<C, L, Mut Player>)`) answers `Option<__Pk_>`.
+    (`borrow_via<C, L>(…, ?Get<C, L, Mut Player>)`) answers `Option<__Pk_>`.
     A call site's turbofish spells `_` for each path parameter, which the
     argument's concrete path type fills. A type-parameter container param
     the body mutates is lent mutably;
@@ -1146,7 +1146,7 @@ the blanket rule:
     `match get(&*squad, l) { Some(__l1__) => Some(&mut squad[__l1__]), None => None }`.
     This is what lets a mutable handle cross a closure boundary at all; a
     `&mut`-returning `FnMut` would tie the borrow to the closure. The
-    `?Locator` idiom [col-locate] rides it, with implicit positions
+    `?Get` idiom [col-locate] rides it, with implicit positions
     rendered the same way.
   * **Effect members** whose result is a writable projection are locators too, and render the same
     way (2026-10-10): **only** the path face, under the member's own name,

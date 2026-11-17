@@ -1,0 +1,229 @@
+# WIP — the 2026-11-17 projections follow-up batch (working doc, resumable)
+
+A live progress log for an unattended run. Read this first after any context
+clearing, then AGENTS.md. Update the status table and the current step after
+every sub-step. Retire this file as the run's last commit (see "Finishing").
+
+## Status
+
+| # | piece | status | commit |
+|---|---|---|---|
+| Q1a | `fns Get`; `Disjoint`'s compiler tests only (scalar and test-less types refused); `split_at(Int)` clamps; struct slots by fns group; a leading `.` always continues | part 1 (items 1–3) done; items 4–5 in progress | part 1: (this commit) |
+| Q1b | The semantic basis: owned values in read-only projection slots (locals, picks = defect 9b, lists, fields, arms; not linear), §0ca's owned arms; Rust's hoisted owner and `Slot` | not started | |
+| Q2 | Checker leftovers: writable view field reads are places; the whole chain of views; an `if`-joined read-only result; roots on fn types; a written root on a parameter's struct is an anchor; parameters independent unless anchored (the call rule, its three defects, read-only anchors) | not started | |
+| Q3a | `T canbe proj` (checker: body and call rules), std sweep, the platform rule, `get` over a list of positions in Salvo | not started | |
+| Q3b | Rust: one-shape emission for `canbe proj`, the root alongside everywhere (lists of positions passed on, `enumerate`, the `rs-view:unsupported` cases, two views at one call), then one `filter` | not started | |
+| Q4 | Small fixes: hover shows struct roots; a view sent to an actor refused with an id; `Split` destructured in a `for` head; `//~ type[...]` spells positions | not started | |
+| Q5 | Per-position poisoning (nested roots, struct roots per field) | not started | |
+| F | Fresh nextest, `modules/aws/check.sh`, demo probe, retire WIP.md | not started | |
+
+**Current step:** Q1a part 1 (items 1–3: `fns Get`, `Disjoint`'s tests, `split_at` clamps) committed; next item 4 (struct fn slots by a fns group), then item 5 (a leading `.` always continues), each its own commit. Q1a was delegated to gpu-coder. The user approved the whole
+design and Projections.md on 2026-11-17 ("this all looks good"), including
+the three readings (a `platform handler` may implement a locator member
+whose root has a concrete type; a `HashMap<K, V>(?Hashed<K>)` is used as
+`HashMap<K, V>(?hash, ?eq)`; `get(hurt, i)` is a Salvo-written std
+overload), and started the unattended run. Session at HEAD `e161c3cf`.
+`docs/language/Projections.md` is the batch's acceptance text (uncommitted
+at the start; Q1a's commit takes it with whatever it makes true, and later
+pieces keep it accurate). Other pages are each piece's to update:
+Control-Flow.md's scope section (Q1a), Iteration.md and
+Implicit-Parameters.md (`#fns-locator` links, Q1a), Collections.md,
+Deductions-and-Ownership.md.
+
+**Resume steps** (after a context clear, or when a sub-agent dies mid-task):
+1. `git log --oneline -15`, `git status --short`. `demo/demo.sv`, `.vscode/`,
+   `SLICES.md`, `DATA_STACKS.md`, `tmp-clean.log` are the user's: never
+   stage, revert or edit.
+2. Find the first piece not `done`. Uncommitted edits besides the user's
+   files and this file/ROADMAP.md mean an interrupted sub-agent: re-delegate
+   with a RESUME NOTICE listing the modified files (review, keep/finish/
+   fix/drop, report). A sub-agent that stops with work *staged*: run the
+   warm suite yourself, fix small failures, commit.
+3. `df -h .`: under ~10 GiB free, empty `tmp/` (keep `tmp/timelog.txt`),
+   `git worktree prune`, `rm -r target/base` if present.
+
+## Standing rules for this run
+
+The 2026-11-14 and 2026-11-15/17 runs' rules, unchanged:
+- Delegate each piece to `gpu-coder` with a self-contained prompt (AGENTS.md,
+  the decisions verbatim, files and rules to read, tests to add), and tell it
+  to **commit each part as soon as it is green**.
+- Explicit-path commits, short imperative messages, a warm `cargo nextest
+  run --no-fail-fast` before each; fix every failure before re-running.
+  Include this file, updated, in each commit (and ROADMAP.md's answers block
+  with Q1's).
+- After every commit empty `tmp/` except `tmp/timelog.txt`, prune
+  worktrees, delete `target/base`.
+- After any runtime or emitter change, regenerate `modules/aws` and run
+  `modules/aws/check.sh` (the suite does not cover it).
+- Language calls not settled below go to ROADMAP as DECISIONs, or "agent's
+  call, to confirm" when blocking. Never push. Flag suite times over ~100s.
+
+## The pieces, with the user's decisions (2026-11-17)
+
+ROADMAP §0cd's first block ("The user's answers of 2026-11-17") is the
+authoritative text; summarized here.
+
+### Q1 — the answers
+- `fns Locator` → `fns Get<C, L, T> { fn get(c: C, l: L) -> proj(c) T? }`.
+- **`Disjoint`'s tests are only the compiler's specific overloads**: remove
+  std's generic `disjoint<T>(a: T, b: T)`; two intrinsics: element identity
+  over *writable element projections of non-scalar types*, range
+  non-overlap over arrays. Anything else (a view type) declares its own
+  `disjoint`, found by the qualifier's `?disjoint`; a test with no fitting
+  overload is an error (P5c-2a's "kept but spares nothing" goes; a scalar
+  `Disjoint` is refused, §0by agreed). §0by option (a) agreed.
+- `split_at(xs: Mut Array<T>, at: Int)`: no `Idx`; out-of-range `at` clamps,
+  one half empty.
+- A struct's fn slots may be declared by a fns group: `struct HashMap<K,
+  V>(?Hashed<K>)`.
+  The use form stays the members' names (`HashMap<K, V>(?hash, ?eq)`, as
+  `Map` is written today); Projections.md writes it that way.
+- §0ca (a): in a result union only projection arms must be derived.
+- Defect 9b (ROADMAP item 9b): the join of `proj X` and `X` is `proj X`;
+  on Rust a computed owned default must outlive the binding.
+- **A leading `.` always continues an expression** (inside a scope or not):
+  remove [expr-scope]'s indentation rule (`Parser::column_of` use); update
+  [expr-scope], [expr-wrap], Control-Flow.md's scope section, the
+  `scopes` print fixture and corpus; consider a note on a failing
+  continuation `.name` inside a scope naming the remedy (write the subject).
+
+### Q2 — checker leftovers (§0cd)
+- A field read of a writable view field (`sort(s.left)`, `w.deque`) is a
+  place (a field step off a place, [place]); a write through it is a
+  mutation of the view's root.
+- A position records its whole chain of views, so a `Disjoint` about a
+  sub-view is seen.
+- A read-only projection result answered by an `if` expression is a borrow
+  of both roots (accepted).
+- Roots on fn types become their lends, as for fns.
+- A written root on a parameter's struct (`w: Window<T>(d)`, `d` another
+  parameter) is an anchor, as `a: proj(d) Mut T` is ([proj-anchor]).
+- **Parameters are independent unless anchored** (user, 2026-11-17): in a
+  signature, a parameter with no root is independent of the others, and the
+  caller guarantees it. The call rule to build: an argument rooted in `r`
+  is refused when another, unanchored parameter of the same call receives
+  `r` mutably or consumes it (a lambda capturing `r` mutably counts).
+  Read-only aliasing (both parameters only read) stays legal. Three defects
+  found probing it (2026-11-17), all to fix here:
+  - `fn f2(list: Mut List<Str>, t: Str)` called `f2(ws, get(ws, 0) ?:
+    unreachable!())` is accepted; rustc refuses it (E0502) and Kotlin prints
+    the removed element (an expired projection read).
+  - The generic `fn f<T>(list: Mut List<T>, t: T, ?to_str)` refuses `f(ws,
+    get(ws, 0)…)` by accident (`T` bound from `t`'s projection, making
+    `list` a `Mut List<proj Str>`; the message is about something else), and
+    the same wrongly refuses `f(ys, get(xs, 0)…)` over two lists.
+  - The read-only anchor `t: proj(list) Str` is refused at the call (anchors
+    exist only for writable positions), and reading `t` after
+    `remove_first(list)` in the body is not reported. Both must work: the
+    anchor is how a signature says "`t` may be in `list`".
+- **The semantic basis** (user agreed, 2026-11-17): a read-only `proj X` is
+  a value of `X` that may only be read and is usable only while its root
+  keeps its shape; a program cannot tell it from a copy. So `X <: proj X`,
+  in storage as in arguments (an owned value in a projection slot is owned
+  by the slot), except for linear `X` (an owned linear value fits only as a
+  kept argument). A writable `proj(c) Mut X` is a place: no subtyping with
+  an owned `Mut X`; they meet only by lending at a kept parameter. Rules
+  that came from Rust's representation and go under it: [proj-local]'s
+  "a borrow or an owner for its whole life", defect 9b, the refusal to
+  store an owned value into a `List<proj T>`; §0ca falls out. Rust then
+  represents read-only slots that are sometimes owned: a hoisted owner for
+  locals (statically known per path, no tag); for lists, fields and union
+  arms into which both kinds flow, a runtime `Slot<'a, E> { Owned(E),
+  Borrowed(&'a E) }` element type implementing `Proj<(), E>` (not Rust's
+  `Cow`, which needs `ToOwned`); plain `&E` / `E` where only one kind flows
+  in. A writable slot is never mixed (an owned value is not a place).
+
+### Q3 — `canbe proj`, platform functions, and the root alongside on Rust
+- **Generics opt in to projections with `T canbe proj`** (user,
+  2026-11-17), as to linear values with `canbe linear`. One opt-in covers
+  read-only and writable projections. The body is checked once as if `T`
+  may be a projection: it may read, pass on and store a `T` where a `T` goes
+  (a `List<T>`, a `T` field, the result; a value holding it is a view of
+  the caller's root); it may not put a `T` into a slot that is not
+  `T`-typed or send one to an actor; it never writes through a `T` itself
+  but may pass one to an `x: Mut T` callback. Without the opt-in, a
+  projection cannot instantiate `T`, except that a projection passed to a
+  bare kept `x: T` is lent for the call with `T` bound to the projected type
+  (a kept `T` and a `proj T` are one thing). Types already opt in: struct
+  root slots, the intrinsic containers.
+- **Rust emission of a `canbe proj` function: one shape** (user,
+  2026-11-17): emitted once, with a hidden root parameter (`()` for owned
+  values and borrows) and element access through the runtime `Proj<R, E>`
+  trait, given trivial impls for owned `E` and for `&E` beside the existing
+  position impls; rustc monomorphizes. Functions without the opt-in keep
+  today's emission. Non-generic parameters that read a list of projections
+  are rendered through the same trait, so a mixed (`Slot`) list and a plain
+  one both fit.
+- **std sweep**: `canbe proj` on the generics that should accept views
+  (`map`, `filter`, `reduce`, `iter`, `size`, `to_str`, `eq`, `hash`, …).
+- **Platform functions** (user, 2026-11-17: "This rule makes sense"): a
+  projection written explicitly in a platform signature is fine, read-only
+  or writable, since the declared type fixes one shape per backend and
+  `salvo platform generate` writes the host stub for it; a writable
+  projection's root must have a concrete type (`-> proj(c) Mut T` with `c:
+  C` a type parameter is an error at the declaration). `canbe proj` on a
+  platform function's type parameter admits **read-only projections only**:
+  a writable projection never instantiates a platform type parameter where
+  it would be held (inside an argument or in the result; error at the
+  call); a bare kept `T` is still lent. Same for `platform effect` members
+  and `platform handler`s. Nothing here is std-only.
+  - Consequence (agent's reading, to confirm): a `platform handler` may now
+    implement a locator member whose root has a concrete type (today
+    [proj-handle] refuses every one). Projections.md says so.
+  - std consequence (agent's call, to confirm): `get(hurt, i)` on a list of
+    positions (P5c-2b's emitter special case) becomes a Salvo-written std
+    overload answering the element, a position into the root, since the
+    platform `get<T>` cannot take writable positions held in its argument.
+    std's platform `get`/`get_at`/`get_present`/`slice`/`filter_positions`
+    stay platform functions (explicit `proj` over concrete containers).
+- **The root alongside on Rust** for everything Projections.md now says
+  works: lists of positions passed to functions (incl. `heal_all(ps:
+  List<proj Mut Player>)`, a parameter whose elements are places in the
+  caller's root, root elided) and `enumerate`; §0cd item 5's
+  `rs-view:unsupported` cases (a view of a view; a view in a struct, list
+  or optional; a fn value taking a view; views over several parameters or
+  roots of two types; a view over a field of its root); two views of one
+  root at one call (split the root along their runs). The "What Rust does
+  not render yet" section is gone from Projections.md.
+- **One `filter`** (option (2)): `filter<T canbe proj, [E]>(list: List<T>,
+  keep) -> Mut List<proj(list) T>`, a list of places at `T = Mut X`; the
+  `List<Mut T>` overload and `filter_positions` go (or `filter_positions`
+  stays as the platform half, if `filter` itself stays platform: decide by
+  what the one-shape emission needs).
+
+### Q4 — small fixes
+- Hover shows a local's roots on a struct type.
+- A view sent to an actor: probe, refuse with an id.
+- A test destructuring a `Split` in a `for` head.
+- A `//~ type[...]` annotation can spell a position.
+
+### Q5 — per-position poisoning
+After Q1–Q4 (user): a change to `ys` poisons the `.1` of each pair of a
+`zip` result and leaves `.0` readable; a struct root poisons per field.
+Projections.md already says so (rewritten 2026-11-17).
+
+### Confirmed agent's calls (§0cd, 2026-11-17, "most" agreed)
+Roots first in a struct's parentheses, all or none; the type does not
+carry its roots; a view's limits reuse the borrow ids; only a `Disjoint`
+about the sibling itself exempts a `proj Mut` sibling; `unproven-claim`
+for every unproven sibling claim; `assert!`'s "the value"; a destructured
+writable field's borrow is the root's data; a view's root has its writable
+fields' type (superseded by Q3's generic roots). **Exceptions the user
+names go here.**
+
+## Finishing (F)
+1. `SALVO_E2E_FRESH=1 cargo nextest run --no-fail-fast`.
+2. Regenerate `modules/aws`, run `modules/aws/check.sh`.
+3. Probe a copy of `demo/` (`salvo analyze`); report.
+4. Retire this file: record to COMPLETED.md, rules to LANGUAGE_SPEC.md,
+   open items to ROADMAP.md; delete WIP.md.
+5. Final report: commits, DECISIONs and agent's calls raised, suite times.
+
+## Progress log
+- 2026-11-17: doc written from the user's answers; nothing built.
+- 2026-11-17: Q1a part 1 committed (items 1–3); the failed run's rename kept, its ROADMAP slip fixed; the element `disjoint` is an intrinsic the checker limits.
+- 2026-11-17: Q1a's first sub-agent run failed on a network error after renaming `fns Locator` to `fns Get` in ~12 files (uncommitted) and starting a `target/base` build and a `tmp/base-wt` worktree; re-delegated with a RESUME NOTICE.
+- 2026-11-17: Q3 rewritten for `canbe proj` (user), the one-shape emission, the narrower platform rule; the semantic basis gained `Slot`; Projections.md rewritten to the target design.
+- 2026-11-17: Q3 gained the user's rules for generics (implicit for Salvo fns; option (a) for platform fns) and the std intrinsic proposal.
+- 2026-11-17: Q2 gained the independence call rule and its three defects; the semantic basis for read-only projections recorded; the variance note added to ROADMAP's DECISION.

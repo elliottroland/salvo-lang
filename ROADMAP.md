@@ -632,6 +632,30 @@ From the scopes-and-projections run (2026-11-15/17; COMPLETED.md's
 "Design record: scopes and projections"). Its agent's calls and
 DECISIONs below remain the user's to confirm or decide.
 
+**The user's answers of 2026-11-17** (to build in the next batch; the
+items below that they settle say so):
+
+- **A struct's fn slots may be declared by a fns group**: `struct
+  HashMap<K, V>(?Hashed<K>)`, as a constructor's `?Hashed<K>` is.
+- **§0ca's DECISION: option (a) agreed**: in a result union, only the
+  projection arms must be derived from the root; an owned arm is free.
+- **One `filter`** (option (2)): a nested `proj(c) T` over a type
+  parameter is a position, as Q2 already makes a top-level one, so the
+  generic `filter` answers positions at `T = Mut X` and the second overload
+  goes. Built after item 7 (lists of positions passed to fns).
+- **A leading `.` always continues an expression** (replacing §0bx's
+  agent's call 1, the indentation rule): a newline-leading `.` is a postfix
+  member on the line before, inside a scope or not, consistent with `|>`,
+  `?.` and the other line-leading operators. Inside a scope a statement
+  cannot begin with `.`; write the subject out (`parsing.pos += 4`), or a
+  form that does not start with the dot (`++.pos`).
+- **Local aliases may come back later as their own feature** (user,
+  2026-11-17), not as a kind of projection: recorded under "Recorded, not
+  scheduled".
+- **The §0cd leftovers**: the agent's proposals of 2026-11-17 are agreed
+  ("most"; exceptions to be named); per-position poisoning (§0cc, and per
+  field for struct roots) comes after them.
+
 P5 (writable views) was built in parts. P5a (a
 list of positions used only where Rust renders it) is built
 ([rs-pos-list]; COMPLETED.md's entry of that day). Left from P5a:
@@ -718,11 +742,7 @@ get(xs, 0) … }`) is linked to its root. Agent's calls, to confirm:
 - **A position carries the first view on the way from its root**: a view
   of a view lies within it, so `left`'s claim covers a sub-window's
   positions too, and a claim about the sub-window itself is not seen.
-- **A view's `Disjoint` spares positions only under a test of its own**:
-  with no `disjoint` declared for the view's type, `right is
-  Disjoint(left)` resolves to std's identity test, which two windows onto
-  one range pass, so the claim is kept but spares nothing (rather than
-  refusing the test). A view changed in place loses its `Disjoint` claims
+- **A view changed in place loses its `Disjoint` claims**
   (`strip_view_disjoint`), since what it looks at may have moved.
 - **Only a `Disjoint` of the sibling itself exempts a `proj Mut` sibling**
   from `qual-depend-field:mutable-sibling`; a claim about its contents
@@ -756,14 +776,6 @@ Left from P5c-2a:
 - **A `type?` annotation cannot spell a position**: `//~ type[proj Mut
   Array<Int>]` does not hold of a destructured `left`, whose type is the
   position the `proj` spelling of a local's annotation would make.
-- **`split_at`'s `at` is `Idx(xs) Int`** (agent's call, to confirm; was
-  the DECISION for item 4, unanswered when P5c-2b built it): option (a),
-  no new rule. A caller proves its index (`if mid is Idx(xs) { … }`), so
-  an array cannot be split at its end, and Projections.md's `merge_sort`
-  now proves its midpoint (it called `split_at(xs, size(xs) / 2)`
-  unproven, which the signature refuses). The alternative (b), a plain
-  `Int` trapping outside `0..=size(xs)` as `slice` does, stays open if the
-  user prefers it.
 
 What P5 has left (P5c-2b), in the order it should be built (items 1–3
 were P5c-2a's):
@@ -784,8 +796,7 @@ were P5c-2a's):
    alone; a view over a field of its root (`Window { deque: d.inner }`) is
    refused at the literal rather than rendered generic over the root.
 6. *(Built, P5c-2b: the overlap trap on Kotlin, `salvoApart`,
-   COMPLETED.md; §0by's DECISION on which overloads may replace std's
-   identity test stays the user's.)*
+   COMPLETED.md.)*
 7. *(`get(hurt, i)` built, P5c-2b: a handle into the root,
    `squad[hurt[k]]`.)* Left, still `rs-pos-list:unsupported` on Rust (Kotlin
    runs them): **passing a list of positions to a fn** and
@@ -1080,10 +1091,11 @@ Built 2026-11-16 ([proj-handle], [col-locate], [proj-root], [proj-consume],
 [proj-local], [proj-readonly]; COMPLETED.md's entry of that day,
 piece P3). The agent's calls, to confirm:
 
-- **`fns Ref` is `fns Locator<C, L, T> { fn get(c: C, l: L) -> proj(c) T? }`.**
+- **`fns Ref` is `fns Get<C, L, T> { fn get(c: C, l: L) -> proj(c) T? }`**
+  (named `Locator` by P3; renamed `Get` by the user, 2026-11-17).
   The member is `get` (Q11), the group is named for what it supplies, and
   `T` is the element type as written, so an algorithm that writes asks for
-  `?Locator<C, L, Mut Counter>` where it wrote `?Ref<C, L, Counter>`.
+  `?Get<C, L, Mut Counter>` where it wrote `?Ref<C, L, Counter>`.
 - **Positions are marked by a syntactic pass** (`salvo_syntax::positions`,
   run by `expand` after the desugarings), which renames a position's `proj`
   to the internal `ref` and fills in unwritten roots. Its two diagnostics
@@ -1146,33 +1158,9 @@ that day, piece P2a).
   qualifier's header holds one kind of slot [qual-depend], so the implicit
   is `qualifies`'s, as `Idx`'s `?size` is. Nothing about it is written in a
   type either way.
-- **DECISION: what may replace the element test.** `?disjoint` resolves
-  where the claim is tested, so a user's more specific `fn disjoint(a:
-  Player, b: Player)` replaces std's identity test for plain element
-  handles, not only for the view types Q3 meant (P5's `W<T>`). The flow pass
-  trusts the claim whatever the test, so a wrong overload makes a pair call
-  over two handles to one element: Rust traps in the emitted split
-  (`panic!("salvo: two handles to one element")`), Kotlin runs it on the
-  aliased object — a divergence from a logic error of the user's, the class
-  of a wrong `eq`. Options: (a) as built, plus the same overlap trap on
-  Kotlin, which Projection-Rendering.md already plans for P5's
-  `resolve_split` (agent recommends: the trap makes every wrong `disjoint`
-  fail identically, and keeps Q3's one mechanism); (b) refuse a user
-  `disjoint` over a type that is not a view (needs P5's notion of a view);
-  (c) keep the element test fixed (identity) and consult the implicit only
-  for views. *Since P5c-2b (2026-11-17) the overlap trap is on both
-  backends* ([proj-disjoint], Kotlin's `salvoApart`): a wrong overload now
-  stops both at the call, `salvo: two handles to one element at
-  <module>:<line>:<col>`, so (a) is what is built; the choice among (a)–(c)
-  is still the user's.
-- **DECISION: `Disjoint` over a scalar.** `NotSame` already accepted any
-  `T`, so `n is Disjoint(m)` on `Int`s checks and runs `===`/`ptr::eq` on
-  boxed or temporary values, whose answer is not specified on either backend
-  (a Kotlin small-int cache, Rust temporaries); `disjoint` being public now
-  exposes the same as a call, `disjoint(5, 5)`. Unchanged by this rename.
-  Options: refuse `Disjoint` and std's `disjoint` at a Copy scalar
-  (`proj-disjoint:scalar`, agent recommends: a scalar has no storage to
-  overlap), or leave it.
+- *(Both DECISIONs answered by the user 2026-11-17 and built: a user
+  `disjoint` may replace std's test, option (a); a scalar `Disjoint` is
+  refused, `proj-disjoint:scalar`. COMPLETED.md's entry of that day.)*
 
 ### 0bx — What `scope` blocks left (2026-11-15, scopes-and-projections run)
 
@@ -2886,6 +2874,16 @@ container [interp-to-str], property testing's `?generate`, section 2c's
   That is what lets R-2 [fn-overload-return] accept both generators and makes
   resolution pick exactly one. A `Gen` inferred covariant would let a
   narrower generator fill a wider position, which silently tests less.
+  **Projections at depth belong to the same rule** (user, 2026-11-17): with
+  `T <: proj T` (a read-only projection is the wider type), a read-only
+  `List<T>` used where a `List<proj T>` is read is sound, and `Mut
+  List<T>` as `Mut List<proj T>` is the array-store hole; `List<proj T> <:
+  List<T>` is false whatever variance is chosen (a `List<T>` gives owned
+  elements away). Today [proj-type] refuses even the sound read-only case
+  (`ProjBlock::Nested`: "different Rust types"), which is Rust's
+  representation, not Salvo's meaning. Price it with the qualifiers-at-depth
+  rule; the Rust spelling (e.g. a read-only `List<proj Str>` parameter
+  generic over `Borrow<str>`) is a backend task.
 - **DECISION — the mirror of [fn-kept-borrow]** (found 2026-10-14): should a fn
   whose parameter is a borrow (`fn longer(s: proj Str) -> Bool`) fit a slot
   that passes an owned value (`(Str) -> Bool`, e.g. `any(ws, longer)` over a
@@ -3286,11 +3284,11 @@ GROUP_BORROWING.md; [rs-path], [proj-anchor], [proj-disjoint],
    the union a second time. Writing `=> x: None` works. `Mut T?` and the
    `Ok Mut X | Err E` shape need no workaround.
 4. **Type arguments are not inferred from an in-scope implicit** (found
-   2026-10-10). Inside `fn bump_at<C, L>(c: C, l: L, ?Locator<C, L, Mut Counter>)`,
-   calling `fn outer_at<C, L, T>(c: C, l: L, ?Locator<C, L, T>) -> proj(c) T?`
+   2026-10-10). Inside `fn bump_at<C, L>(c: C, l: L, ?Get<C, L, Mut Counter>)`,
+   calling `fn outer_at<C, L, T>(c: C, l: L, ?Get<C, L, T>) -> proj(c) T?`
    as `outer_at(c, l)` reports "cannot infer type argument `T`": `T`
    appears only in the implicit and the return type, and the in-scope
-   `?Locator<C, L, Mut Counter>` that fills it is not consulted.
+   `?Get<C, L, Mut Counter>` that fills it is not consulted.
    `outer_at<C, L, Counter>(c, l)` works. Inferring from the implicit that
    fills the group would remove the annotation.
 5. **Overload ranking prefers a wrap over an exact fit** (found 2026-10-10).
@@ -3528,6 +3526,19 @@ nor hides this.
 
 ## Recorded, not scheduled
 
+- **Local aliases as their own feature** (user, 2026-11-17, "maybe it
+  would be better to bring back local aliases as their own thing, but we
+  can do that later"). W7 (`4c8b8637`, retired by `scope` in `77a7e6cb`)
+  built them as `let pos = ref p.pos` / `let { ref pos } = p`, a by-name
+  substitution of the place at every use (`desugar::lower_aliases`); the
+  substitution was sound and both backends agreed, but it borrowed the
+  projection vocabulary (`ref`/`proj`), which made a third kind of "value
+  over there". What a fresh design should settle: a spelling that is not a
+  projection word; which places qualify (W7: field paths off a local or
+  parameter, no index); whether the base may move or be reassigned while
+  the alias lives (W7: no); how it relates to `scope` (a scope names a
+  subject, an alias names one place) and to a statement-leading `.` (an
+  alias is a plain name, so it can start a line).
 - **Parked by the scopes-and-projections run** (2026-11-15/17; the
   reasoning is COMPLETED.md's "Design record: scopes and projections"):
   - **Field-set projections**: a projection onto several fields of one

@@ -4,10 +4,10 @@
 // [proj-disjoint] [fate-elem-distinct] Two handles proven apart by `Disjoint`
 // through a custom container's accessor (map slots, one slot's roster, the
 // bench) and through nested structs with no accessor of their own; two
-// handles to one element make the test false at run time (`===`). Source
+// handles to one element make the test false at run time (`!==`). Source
 // and expected stdout are verbatim the Rust backend's
 // `rustc_compiles_and_runs_disjoint_handles` — the parity is the assertion.
-//~ emits(std/core/ref.kt): ===
+//~ emits: { __a0_, __a1_ -> (__a0_ !== __a1_) }
 // A player lives on a team's roster (a map slot's list) or on the bench.
 struct Player canbe Mut { name: Str, goals: Int }
 struct Team canbe Mut { coach: Str, roster: List<Mut Player> }

@@ -48,8 +48,6 @@ pub fn fn_call(
         // agrees with Rust's `as` case by case: float→int truncates toward
         // zero and saturates (NaN → 0), Long→Int keeps the low 32 bits,
         // Double→Float rounds.
-        // [proj-disjoint] Same storage: the same object.
-        ("same", _) => format!("({} === {})", a(0), a(1)),
         ("to_int", Some("Long" | "Double" | "Float")) => format!("({}).toInt()", a(0)),
         ("to_long", Some("Int" | "Double" | "Float")) => format!("({}).toLong()", a(0)),
         ("to_double", Some("Int" | "Long" | "Float")) => format!("({}).toDouble()", a(0)),
@@ -260,6 +258,8 @@ pub fn fn_call(
         // view of the run, the location last for the trap.
         ("range_step", Some("[]")) | ("slice", Some("List")) => format!("salvo.salvoSlice({}, {}, {}, {})", a(0), a(1), a(2), a(3)),
         ("disjoint", Some("[]")) => format!("salvo.salvoDisjoint({}, {})", a(0), a(1)),
+        // [proj-disjoint] Two elements are disjoint when they are two objects.
+        ("disjoint", _) => format!("({} !== {})", a(0), a(1)),
         ("swap", Some("[]")) => format!("salvo.salvoSwap({}, {}, {}, {})", a(0), a(1), a(2), a(3)),
         ("sort_in_place", Some("[]")) => format!("({}).sortWith {{ __x_, __y_ -> ({})(__x_, __y_) }}", a(0), a(1)),
         // `Array<T>` maps to Kotlin's `Array<T>`, which is *not* `Iterable`, hence the

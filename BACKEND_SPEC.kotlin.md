@@ -1743,9 +1743,8 @@ Reported as codegen errors, never silent wrong code:
 * `copy` of a type with nested mutability or an unknown/generic type
   [kt-copy].
 
-* [proj-disjoint] `Disjoint`'s test for an element, std's `disjoint(a, b)`,
-  is `!same(a, b)` over `std.core.ref`'s private intrinsic `same`, which is
-  reference identity: `(a === b)`. Exact for a handle:
+* [proj-disjoint] `Disjoint`'s test for an element, `std.core.ref`'s
+  intrinsic `disjoint(a, b)`, is reference identity: `(a !== b)`. Exact for a handle:
   its element is a `canbe Mut` object, never a boxed scalar, and ownership
   means two slots never hold one object.
   * **A call writing through two projections at once checks them**

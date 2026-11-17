@@ -7,7 +7,7 @@
 // [col-locate] [col-idx] The `ArrayList` of Projections.md: a total `get`
 // on an `Idx(list)` index, an optional one, a slice sorted in place, two
 // results proven `Disjoint`, a write through `get` on a kept parameter,
-// and the locator as a `?Locator` and as a fn-typed argument.
+// and the locator as a `?Get` and as a fn-typed argument.
 struct Player canbe Mut { name: Str, hp: Int }
 struct Counter canbe Mut { n: Int }
 
@@ -33,7 +33,7 @@ fn slice<T>(list: ArrayList<T>, from: Int, to: Int) -> proj(list) Mut Array<T> {
     return list.items[from..to]
 }
 
-fn bump_at<C, L>(c: C, l: L, ?Locator<C, L, Mut Counter>) -> None {
+fn bump_at<C, L>(c: C, l: L, ?Get<C, L, Mut Counter>) -> None {
     let counter = get(c, l) ?: return
     counter.n = counter.n + 1
 }

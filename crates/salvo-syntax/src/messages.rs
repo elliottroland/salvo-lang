@@ -3570,6 +3570,15 @@ messages! {
 
     // [fate-elem-distinct]
     /// Two mutable handles into one container in one call.
+    proj_disjoint_scalar = "proj-disjoint:scalar" (ty: &dyn std::fmt::Display) => format!(
+        "`Disjoint` cannot be tested on `{ty}`: a scalar has no storage of its own, so two \
+         values of it cannot overlap or be told apart"
+    );
+    proj_disjoint_no_test = "proj-disjoint:no-test" (ty: &dyn std::fmt::Display) => format!(
+        "no `disjoint` tests `Disjoint` on `{ty}`: std's tests answer for two writable \
+         projections of elements and for two array slices; a type whose values can \
+         overlap otherwise declares its own `fn disjoint(a: {ty}, b: {ty}) -> Bool`"
+    );
     fate_elem_distinct_two_handles = "fate-elem-distinct:two-handles" (root: &dyn std::fmt::Display) => format!(
         "a writable projection of `{root}` cannot be passed here: an earlier argument \
          of this call is already a writable projection into `{root}`, and the two may be the \

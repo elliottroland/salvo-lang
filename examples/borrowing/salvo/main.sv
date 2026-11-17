@@ -90,7 +90,7 @@ fn wounded(squad: List<Mut Fighter>) -> (proj(squad) Mut Fighter)? {
     return None
 }
 
-// A *generic* lender. `fns Locator<C, L, T>` is std's bundle for
+// A *generic* lender. `fns Get<C, L, T>` is std's bundle for
 // position-based code — one function turning a container and a position into
 // the element's projection — so this function is generic over what a position
 // even is, while the caller, which knows the shape, fills `get` in.
@@ -99,7 +99,7 @@ fn wounded(squad: List<Mut Fighter>) -> (proj(squad) Mut Fighter)? {
 // (`&mut dyn FnMut(&Vec<Fighter>, &L) -> Option<usize>`): position data
 // crosses the boundary and the handle is materialized on the other side, so
 // nothing borrows across the call.
-fn rally_at<L>(squad: List<Mut Fighter>, l: L, ?Locator<List<Mut Fighter>, L, Mut Fighter>) -> None {
+fn rally_at<L>(squad: List<Mut Fighter>, l: L, ?Get<List<Mut Fighter>, L, Mut Fighter>) -> None {
     heal(get(squad, l) ?: unreachable!())
     return None
 }
@@ -243,7 +243,7 @@ fn main() [use] {
     heal(wounded(squad) ?: unreachable!())
 
     // The same, through a caller-supplied accessor: `get` comes from the
-    // `Locator` bundle, and `1` is what a position happens to be for a list.
+    // `Get` bundle, and `1` is what a position happens to be for a list.
     rally_at(squad, 1)
     println("2. after the searches: ${(get(squad, 0) ?: unreachable!()).hp} ${(get(squad, 1) ?: unreachable!()).hp}")
 

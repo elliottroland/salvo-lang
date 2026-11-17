@@ -82,9 +82,16 @@ pub struct Split<T> {
 }
 
 pub fn split_at<T: Clone>(xs: &mut [T], mut at: i32) -> crate::std_core_array::Split<T> {
-    let __h1__: (usize, usize) = crate::index::salvo_range(0i32, at, (xs).len(), "std.core.array:340:16");
-    let __h2__: (usize, usize) = crate::index::salvo_range(at, (xs.len() as i32), (xs).len(), "std.core.array:341:17");
-    if !(crate::index::salvo_disjoint(&xs[__h1__.0..__h1__.1], &xs[__h2__.0..__h2__.1])) { panic!("salvo: {} at std.core.array:342:5", String::from("the value is not Disjoint(left)")) };
+    let mut cut: i32 = if (at < 0i32) {
+        0i32
+    } else if (at > (xs.len() as i32)) {
+        (xs.len() as i32)
+    } else {
+        at
+    };
+    let __h1__: (usize, usize) = crate::index::salvo_range(0i32, cut, (xs).len(), "std.core.array:335:16");
+    let __h2__: (usize, usize) = crate::index::salvo_range(cut, (xs.len() as i32), (xs).len(), "std.core.array:336:17");
+    if !(crate::index::salvo_disjoint(&xs[__h1__.0..__h1__.1], &xs[__h2__.0..__h2__.1])) { panic!("salvo: {} at std.core.array:337:5", String::from("the value is not Disjoint(left)")) };
     return crate::std_core_array::Split { left: __h1__, right: __h2__, __of_: std::marker::PhantomData };
 }
 

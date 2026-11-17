@@ -50,7 +50,7 @@ cargo run -- run --backend kotlin --src examples/borrowing/salvo
    binds one and holds it across a **read** of its own container, lends one
    out of a **search loop** (`wounded`, `-> (proj(squad) Mut Fighter)?`), and
    lends one from a *generic* function whose accessor the caller supplies
-   (`rally_at`, over `fns Locator`).
+   (`rally_at`, over `fns Get`).
 3. **Two handles, proven apart.** `duel` mutates both parameters and says
    nothing about them coinciding, so a caller owes a proof: `d is Disjoint(a)` —
    `d` is a different element from `a`, a claim about the two handles

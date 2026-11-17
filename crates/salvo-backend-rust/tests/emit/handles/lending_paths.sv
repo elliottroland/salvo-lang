@@ -32,7 +32,7 @@ fn main() [use] {
     let j = 1
     let a = get(es, i) ?: unreachable!()
     let d = get(es, j) ?: unreachable!()
-    //~ emits: crate::std_core_ref::Disjoint_qualifies_::<crate::Entity>(&es[__h2__], &es[__h1__], &mut |__a0_: &crate::Entity, __a1_: &crate::Entity| crate::std_core_ref::disjoint(__a0_, __a1_))
+    //~ emits: crate::std_core_ref::Disjoint_qualifies_::<crate::Entity>(&es[__h2__], &es[__h1__], &mut |__a0_: &crate::Entity, __a1_: &crate::Entity| !std::ptr::eq(__a0_, __a1_))
     if d is Disjoint(a) {
         // One preamble per pair call.
         //~ emits 2: salvo_pair_mut(&mut es[..],
@@ -152,7 +152,7 @@ fn heal(e: Mut Entity) -> None => e: Mut {
 }
 
 //~ emits: get: &mut dyn FnMut(&Vec<crate::Entity>, &L) -> Option<usize>
-fn heal_at<L>(c: List<Mut Entity>, l: L, ?Locator<List<Mut Entity>, L, Mut Entity>) -> None {
+fn heal_at<L>(c: List<Mut Entity>, l: L, ?Get<List<Mut Entity>, L, Mut Entity>) -> None {
     heal(get(c, l) ?: unreachable!())
     return None
 }
@@ -317,11 +317,11 @@ fn swap_goals<C>(c: C, a: proj(c) Mut Player, b: proj(c) Mut Player) -> None {
 }
 
 // A delegating mint: the accessor comes in through `?Ref`.
-fn borrow_via<C, L>(c: C, l: L, ?Locator<C, L, Mut Player>) [] -> proj(c) Mut Player? => c, l {
+fn borrow_via<C, L>(c: C, l: L, ?Get<C, L, Mut Player>) [] -> proj(c) Mut Player? => c, l {
     return get(c, l)
 }
 
-fn bump_at<C, L>(c: C, l: L, ?Locator<C, L, Mut Player>) -> None {
+fn bump_at<C, L>(c: C, l: L, ?Get<C, L, Mut Player>) -> None {
     let h = get(c, l) ?: unreachable!()
     h.goals = h.goals + 10
     h.goals = h.goals + 1
@@ -491,7 +491,7 @@ fn shared_container() [Console] -> None {
     }
     // Two handles to one element: the test answers false at run time.
     let same_one = get(l, "red", 1) ?: unreachable!()
-    //~ emits(std/core/ref.rs): std::ptr::eq(a, b)
+    //~ emits: !std::ptr::eq(__a0_, __a1_)
     if same_one is Disjoint(star) {
         println("wrongly distinct")
     } else {

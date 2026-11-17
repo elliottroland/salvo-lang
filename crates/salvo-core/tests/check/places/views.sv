@@ -200,10 +200,11 @@ fn main() -> None {
     duel(c, d)
 }
 
-//--- identity_is_no_proof_for_views
+//--- a_view_with_no_disjoint_cannot_be_tested
 // [fate-elem-distinct] [proj-disjoint] A view type with no `disjoint` of its
-// own is tested by std's, which is identity: two windows onto one range
-// pass it, so it proves nothing about their positions.
+// own has no `Disjoint` test: std's identity test is for elements, which
+// two windows onto one range would pass. The error is the one diagnostic:
+// the body is checked as if the claim held.
 struct Cell canbe Mut { v: Int }
 
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
@@ -229,10 +230,10 @@ fn main() -> None {
     let q = Mut Deque { items: array_of(Mut Cell { v: 1 }, Mut Cell { v: 2 }), head: 0, len: 2 }
     let left = window(q, 0, 1)
     let right = window(q, 0, 1)
+    //~ error[proj-disjoint:no-test]
     if right is Disjoint(left) {
         let c = get(left, 0)
         let d = get(right, 0)
-        //~ error[fate-elem-distinct:two-handles]
         duel(c, d)
     }
 }

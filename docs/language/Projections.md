@@ -50,6 +50,19 @@ copied unless you ask, they can be returned from your own functions and
 stored in collections, and they are the one mechanism underneath element
 access, borrowing parameters, iterators, and in-place mutation.
 
+The two kinds mean different things:
+
+- A **read-only projection** `proj(c) T` is a value of `T` that may only be
+  read, and that is usable only while `c` keeps its shape. A program cannot
+  tell it from a copy taken when it was made: it cannot be written, moved or
+  compared by identity, and anything that could change what it shows
+  poisons it first. So an owned `T` can stand wherever a `proj T` can,
+  stored as well as passed.
+- A **writable projection** `proj(c) Mut T` is a *place* in `c`: a write
+  through it shows up in `c`. That is what an owned `Mut T` cannot be, so the
+  two are never interchangeable as stored values; they meet only where a
+  function borrows one for a call.
+
 ## Why not references?
 
 Every mainstream language solves "a value stored elsewhere" with a
@@ -217,12 +230,25 @@ let b = get(counters, 1) ?: unreachable!()
 println("${a.n} ${b.n}")          // two live projections, both read: fine
 ```
 
-A variable that holds a projection stays one for its whole life.
-`let k = get(xs, 0)` is a `proj Str?`, so assigning it an owned value later
-(`k = up(k)`) is an error; decide where the variable is declared, and write
-`let k = copy(get(xs, 0))` for one you will reassign. Handing an owned
-value *to* a projection parameter needs nothing; only a variable has to be
-one or the other.
+Since an owned value can stand wherever a read-only projection can, a
+projection's slot may hold either. A variable bound to a projection may
+later be assigned an owned value, a pick may fall back to one, and a list
+of projections may hold some:
+
+```salvo
+let k = get(xs, 0)                      // proj(xs) Str?
+k = "none"                              // fine: k now holds an owned Str
+let name = get(xs, 1) ?: "anonymous"    // proj(xs) Str: a view, or the literal
+let views: Mut List<proj(xs) Str> = Mut List()
+add(views, get(xs, 0) ?: unreachable!())
+add(views, "extra")                     // fine: the list owns this one
+```
+
+The slot owns an owned value it holds, and drops it as it would any value.
+Nothing can tell the two apart. The one exception is a **linear** type: a
+linear value must be used, and nothing may consume a projection, so an
+owned linear value fits a projection only as an argument the callee keeps,
+never in a slot.
 
 ## Writing through a projection
 
@@ -353,11 +379,10 @@ fn first_by(xs: List<Mut Player>, pick: (Player) -> Player) -> proj(xs) Mut Play
 
 A read-only result is less demanding. `-> proj(xs) Player` may be answered by
 anything that *borrows* from `xs`, including a value handed back by a lambda,
-by a generic function the compiler cannot see into, or by a `platform fn`
-(host code answers borrows; std's own `get` and `slice` are the exceptions,
-locators whose position each backend writes). Such a projection can be read
-but, having no known place, can never be written through, whatever its
-element type.
+by a generic function the compiler cannot see into, or by host code (see
+[Platform functions](#platform-functions)), and by an owned value. Such a
+projection can be read but, having no known place, can never be written
+through, whatever its element type.
 
 The converse also holds: a writable projection is never made from a
 reader's result. A function declared with a concrete read-only result
@@ -423,12 +448,13 @@ fn get<T>(list: ArrayList<T>, i: Int) -> proj(list) T? {
 ```
 
 A hash map over buckets composes a delegation, a search and a field step.
-Its hash and equality are fn slots, declared with their types, and a
-function over the map names them where it takes one:
+Its hash and equality are fn slots, declared together by naming the fns
+group that holds them, and a function over the map names them where it
+takes one:
 
 ```salvo
 struct Entry<K, V> canbe Mut { key: K, value: V }
-struct HashMap<K, V>(?hash: (K) -> Long, ?eq: (K, K) -> Bool) canbe Mut {
+struct HashMap<K, V>(?Hashed<K>) canbe Mut {
     buckets: Mut ArrayList<Mut ArrayList<Mut Entry<K, V>>>
 }
 
@@ -447,21 +473,21 @@ bucket goes through the `ArrayList`'s own `iter`, and a locator over a
 generic `T` hands out `proj(list) Mut X` or `proj(list) X` depending on
 what `T` is at the call.
 
-### Generic locators: `fns Locator`
+### Generic locators: `fns Get`
 
 A generic function can locate too, if the caller supplies the accessor.
-That is what [`fns Locator`](../../lib/std/core/list.sv#fns-locator) is for:
+That is what [`fns Get`](../../lib/std/core/list.sv#fns-get) is for:
 the bundle pattern of [Implicit parameters](Implicit-Parameters.md), applied
 to positions.
 
 ```salvo
 // std.core.list
-fns Locator<C, L, T> {
+fns Get<C, L, T> {
     fn get(c: C, l: L) -> proj(c) T?
 }
 
 // Generic over what a *position* is; the caller fills `get`.
-fn heal_at<L>(c: List<Mut Entity>, l: L, ?Locator<List<Mut Entity>, L, Mut Entity>) -> None {
+fn heal_at<L>(c: List<Mut Entity>, l: L, ?Get<List<Mut Entity>, L, Mut Entity>) -> None {
     heal(get(c, l) ?: unreachable!())
 }
 
@@ -471,7 +497,7 @@ heal_at(squad, 1)                  // `get` resolves to the list accessor
 The container may be generic too. A projection into a `c: C` is still a
 position in `c`, whatever `C` turns out to be, so a function generic over
 the container takes projections into it and passes them on, and a function
-that locates through `?Locator` may itself be a locator, **delegating** to
+that locates through `?Get` may itself be a locator, **delegating** to
 the accessor the caller supplied:
 
 ```salvo
@@ -481,21 +507,21 @@ fn bump<C>(c: C, a: proj(c) Mut Player) -> None {
     a.goals = a.goals + 1
 }
 
-fn borrow_via<C, L>(c: C, l: L, ?Locator<C, L, Mut Player>) [] -> proj(c) Mut Player? => c, l {
+fn borrow_via<C, L>(c: C, l: L, ?Get<C, L, Mut Player>) [] -> proj(c) Mut Player? => c, l {
     return get(c, l)
 }
 
 bump(squad, get(squad, 0) ?: unreachable!())         // C is List<Mut Player>
-bump(squad, borrow_via(squad, 1) ?: unreachable!())  // the caller's `get` fills `?Locator`
+bump(squad, borrow_via(squad, 1) ?: unreachable!())  // the caller's `get` fills `?Get`
 ```
 
 ### Locators in effects
 
 An effect member declared `-> proj(c) Mut T` is a locator each handler
 implements, and a projection bound from it behaves like any other. A
-`platform handler` cannot implement such a member (host code has no way to
-answer a path into the caller's container), and an `actor effect`'s members
-cannot return a projection at all. See
+`platform handler` implements one as any platform function answers a
+projection (see [Platform functions](#platform-functions)), and an `actor
+effect`'s members cannot return a projection at all. See
 [Effects and handlers](Effects-and-Handlers.md).
 
 ## Naming the root
@@ -513,8 +539,7 @@ broader than the truth. Naming the root narrows it.
 
 ```salvo
 fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj Str? {   // borrows from xs and ys
-    if left { return get(xs, 0) }
-    return get(ys, 0)
+    return if left { get(xs, 0) } else { get(ys, 0) }
 }
 
 fn head(xs: List<Str>, log: Mut List<Str>) -> proj(xs) Str? {       // borrows from xs only
@@ -546,9 +571,11 @@ Whatever the root, the function **keeps** it: a return under a projection
 is a borrow, not a move, so a projection result is how a function gives
 its caller access to a parameter's data without taking it (see
 [Why returning a parameter is a move](Deductions-and-Ownership.md#why-returning-a-parameter-is-a-move)).
-Every value such a function returns must be a projection of one of its
-roots (a place in it, an element, or another projection of it) or `None`,
-and a root must be a parameter the function keeps.
+Every projection such a function returns must be a projection of one of its
+roots (a place in it, an element, or another projection of it), and a root
+must be a parameter the function keeps. Other values are free: `None`, an
+owned value in a read-only result, and an owned arm of a result union
+(`-> proj(s) Str | Int` may return an `Int`).
 
 ## Projections and changes to the root
 
@@ -622,22 +649,23 @@ qualifier Disjoint<T>(a: T) for T {
         return disjoint(a, b)
     }
 }
-
-fn disjoint<T>(a: T, b: T) [] -> Bool => a, b {
-    return !same(a, b)
-}
 ```
 
 The test is an implicit, found where the claim is tested, so it is never
-written in a type: `Disjoint(a) Player` is the whole claim. For a
-projection of an element it is std's
-[`disjoint`](../../lib/std/core/ref.sv#fn-disjoint), over `same`, an
-identity comparison, which Salvo has no syntax for, so each backend answers
-it: Kotlin by reference (`===`), Rust by address. It is exact for an
-element, since a scalar is never written through a projection. Two
-projections of the same element test false. A type whose values can overlap
-in another way (an array slice, a view of your own) has its own
-`disjoint(a, b)`, and the test finds that one instead.
+written in a type: `Disjoint(a) Player` is the whole claim. The standard
+library declares exactly the two tests the compiler can answer itself:
+
+- for two writable projections of **elements**, an identity comparison,
+  which Salvo has no syntax for, so each backend answers it: Kotlin by
+  reference (`===`), Rust by address. Two projections of the same element
+  test false;
+- for two **array slices**, that their ranges share no element.
+
+Any other type whose values can overlap, a view of your own included,
+declares its own `disjoint(a, b)`, and the test finds that one (see
+[Writable views](#writable-views)). Testing `Disjoint` on a type that has
+no `disjoint` is an error, and so is testing it on a scalar, which has no
+storage to overlap.
 
 Test it and both projections live at once, a write through one leaves the
 other standing, and one call may take both:
@@ -698,6 +726,30 @@ read stops resolving until you test again. That is the conservative
 default, and `preserve Idx` on a signature is how a function opts out of it
 (see [Dependent qualifiers](Dependent-Qualifiers.md#keeping-a-claim-across-a-mutation-preserve)).
 
+### Parameters are independent
+
+Inside a function, its parameters are independent of each other: nothing
+in a signature like `fn f<T>(list: Mut List<T>, t: T)` says that `t` might
+be in `list`, so the body may change `list` and then read `t`. The caller
+is the one who could make them overlap, so the caller is checked: a call is
+refused when one argument is a projection into a value that another
+parameter of the same call takes mutably, or consumes.
+
+```salvo
+fn f(list: Mut List<Str>, t: Str) [Console] -> None => list: Mut, t {
+    remove_first(list)
+    println(t)
+}
+
+f(ws, get(ws, 0) ?: unreachable!())     // error: `t` is a projection into `ws`, which `list` takes mutably
+f(ys, get(ws, 0) ?: unreachable!())     // fine: two different lists
+f(ws, copy(get(ws, 0) ?: unreachable!()))   // fine: a copy is independent
+```
+
+A capturing lambda counts as what it captures, so a lambda that writes `ws`
+passed beside a projection into `ws` is refused the same way. Two
+parameters that only read may share a root freely.
+
 ### Parameters that share a root
 
 Sometimes the aliasing is the point. A function that means to accept two
@@ -716,15 +768,30 @@ strike(squad, get(squad, i) ?: unreachable!(), get(squad, i) ?: unreachable!()) 
 ```
 
 A `proj(c)` parameter where `c` is another parameter is a projection
-*anchored* in `c`. The rules are few:
+*anchored* in `c`, and the body knows it: a change to `c` poisons it there,
+as it would a local. An anchor may be read-only too, which is how a
+signature says "`t` may be in `list`":
+
+```salvo
+fn report(list: Mut List<Str>, t: proj(list) Str) [Console] -> None => list: Mut, t {
+    println(t)                      // fine: read before the change
+    remove_first(list)
+    println(t)                      // error: `t` was poisoned by the change to `list`
+}
+
+report(ws, get(ws, 0) ?: unreachable!())    // fine: the signature allows it
+```
+
+The rules are few:
 
 - `proj(c)` must name **another parameter** of the same function; anything
   else is an error at the declaration.
 - Any number of parameters may name one container. Each one says `proj(c)`
   once; there is no relation to write per pair.
 - The caller must pass projections **located in that very argument**. A
-  projection into a different list, an owned value, or a read-only
-  projection is refused, and the diagnostic names `get`.
+  projection into a different list, or an owned value, is refused, and so
+  is a read-only projection where the parameter is writable; the
+  diagnostic names `get`.
 
 Whether two projections may alias is **written, never inferred**: it
 changes what a caller may pass, so it stays visible in the signature.
@@ -861,13 +928,18 @@ struct Split<T>(a) {
     right: Disjoint(left) proj(a) Mut Array<T>
 }
 
-fn split_at<T>(xs: Mut Array<T>, at: Idx(xs) Int) -> Split<T>(xs) {
-    let left = xs[0..at]
-    let right = xs[at..size(xs)]
+fn split_at<T>(xs: Mut Array<T>, at: Int) -> Split<T>(xs) {
+    let cut = if at < 0 { 0 } elif at > size(xs) { size(xs) } else { at }
+    let left = xs[0..cut]
+    let right = xs[cut..size(xs)]
     assert!(right is Disjoint(left))      // true by construction; this is how the compiler learns it
     return Split { left: left, right: right }
 }
 ```
+
+An index outside the array is clamped, so one half is empty:
+`split_at(xs, 0)` and `split_at(xs, size(xs))` are both fine, as is a
+negative index or one past the end.
 
 The type says what must hold of a `Split`; a struct literal is checked
 against it, so `right` must carry the claim where the value is built, and
@@ -879,12 +951,10 @@ once:
 fn merge_sort(xs: proj Mut Array<Int>) -> None {
     if size(xs) < 2 { return }
     let mid = size(xs) / 2
-    if mid is Idx(xs) {                                 // true here; split_at takes a proven index
-        let { left, right } = split_at(xs, mid)         // right: Disjoint(left)
-        merge_sort(left)
-        merge_sort(right)                               // left is untouched by this
-        merge(xs, mid)
-    }
+    let { left, right } = split_at(xs, mid)             // right: Disjoint(left)
+    merge_sort(left)
+    merge_sort(right)                                   // left is untouched by this
+    merge(xs, mid)
 }
 
 merge_sort(slice(scores))                               // the whole list, as a slice
@@ -959,12 +1029,13 @@ the parameter:
   projection (one of a `Mut` element with a known place), and refuses a
   read-only one or one with no known place.
 - A callee that **consumes** the parameter, or expects the projection
-  **nested** inside the type (a union arm, a type argument, where the two
-  are genuinely different types in Rust), refuses it, with an error naming
+  **nested** inside the type (a union arm, a type argument: `List<Str>` and
+  `List<proj Str>` are different types), refuses it, with an error naming
   which stood in the way and the remedies (write the `proj`, or pass
   `copy(...)`). A projection is never given away: returning one from a
-  function whose result is owned, or storing it by move, is the same
-  error.
+  function whose result is owned, or storing it by move into an owned slot,
+  is the same error. Storing it into a projection slot is not giving it
+  away.
 - The one exception is Copy scalars: `proj Int` *is* `Int`, since the
   number is the value itself on both backends.
 
@@ -988,10 +1059,12 @@ value depends on.
 elements, not copies:
 
 ```salvo
-fn filter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) T>
+fn filter<T canbe proj, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) T>
 ```
 
-The result is a list of views into `list`. It is poisoned when `list`
+The result is a list of views into `list`. (`canbe proj` lets `filter` take
+a list that itself holds projections; see
+[Projections and generics](#projections-and-generics).) It is poisoned when `list`
 changes shape, like a single projection would be, and a caller who wants
 copies writes `filter_to` or copies the elements.
 
@@ -1008,9 +1081,8 @@ your own that pairs two lists up:
 fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)>
 ```
 
-A change to either list poisons the whole result. (Poisoning only the
-pairs' `.1` on a change to `ys`, and leaving `.0` readable, would be more
-precise; it is not built.)
+Each position answers to its own root: a change to `ys` poisons the `.1`
+of every pair and leaves the `.0`s readable.
 
 The same holds over an iterator: the iterator form of `filter` answers
 `Mut List<proj(it) T>`, a list of borrows of whatever the iterator walks.
@@ -1023,13 +1095,23 @@ type's own.
 A list may hold writable projections too, and then the list **is** a
 writable projection of their root: a `Mut List<proj(squad) Mut Player>` is
 a view of `squad`, poisoned when `squad` changes shape, and while it lives
-`squad` is lent to it. Collecting the elements a predicate picks and
-writing through them is then direct:
+`squad` is lent to it. The same `filter` makes one: over a `List<Mut
+Player>`, its `proj(list) T` is a `proj(squad) Mut Player`, a place. Collecting
+the elements a predicate picks and writing through them is then direct:
 
 ```salvo
+fn heal_all(ps: List<proj Mut Player>) -> None {    // places in whatever the caller has
+    for p in ps { p.hp = 10 }
+}
+
 let hurt = filter(squad, (p) -> p.hp < 5)      // Mut List<proj(squad) Mut Player>
 for p in hurt { p.hp = 10 }                     // each is a place in squad
+println(size(hurt))                             // it passes on like any list
+heal_all(hurt)                                  // to a function of your own as well
 ```
+
+A list of writable projections holds only places: an owned `Mut Player` is
+not a place in `squad`, so it cannot be added to one.
 
 Projections held in **one value** differ from the same projections held in
 separate variables in one way. Separate variables might be the same
@@ -1071,11 +1153,19 @@ struct Pair<T, U>(a, b) {
 fn pair_up<T, U>(xs: List<T>, ys: List<U>) -> Pair<T, U>(xs, ys)
 ```
 
-A use names the roots in the same parentheses, as `pair_up`'s result does;
-in a parameter they are left off (`p: Pair<T, U>` takes a pair into whatever
-the caller has), and on a local they are inferred, or written and checked.
-Roots share the parentheses with a type's fn slots, which `?` marks
-(`Lookup<K, V>(m, ?hash)`).
+A use names the roots in the same parentheses, as `pair_up`'s result does.
+In a parameter they are usually left off (`p: Pair<T, U>` takes a pair into
+whatever the caller has, independent of the other parameters); written,
+naming other parameters, they anchor it, as `proj(c)` does
+(`w: Window<T>(d)` takes a window into the `d` the caller passes). On a
+local they are inferred, or written and checked. Each field answers to its
+own root: a change to `ys` poisons a `Pair<T, U>(xs, ys)`'s `second` and
+leaves its `first` readable.
+
+Roots come first in the parentheses, followed by the type's fn slots, which
+`?` marks. A slot is declared with its type (`?hash: (K) -> Long`) or as a
+fns group, which declares each of its members (`?Hashed<K>` declares `hash`
+and `eq`), and named at a use (`Lookup<K, V>(m, ?hash)`).
 
 A view is an ordinary owned object otherwise: its `Mut` is real (an
 iterator is advanced in place), its fields that are not projections are its
@@ -1217,10 +1307,11 @@ applied to the whole value:
 - **Its locators chain.** `get(w, i)` answers a place in `w`, which is a
   place in `d`; the caller's result is rooted at `q`.
 - **Two views might overlap.** The compiler assumes they do until the
-  program proves otherwise, and the proof is yours to define: `Disjoint` on
-  a view type is the type's own test. For an element it is identity, for an
-  array slice it is range non-overlap, and for a window it is whatever its
-  author writes:
+  program proves otherwise, and the proof is yours to define: a view type
+  that is to be proven apart declares its own `disjoint`, which `Disjoint`
+  then finds. Without one, `right is Disjoint(left)` is an error, since the
+  compiler's own tests (element identity, array ranges) say nothing about
+  what a window looks at. For a window the author writes:
 
 ```salvo
 fn disjoint<T>(a: Window<T>, b: Window<T>) -> Bool {    // what `Disjoint` tests for windows
@@ -1238,9 +1329,13 @@ if right is Disjoint(left) {
 A `split` that hands back two halves proves the claim itself, as `split_at`
 does for arrays: its result type states `right: Disjoint(left)`, and the
 body asserts the test before building the value. Destructuring the result
-binds both views with the claim between them; reading one of them as a
-field instead (`sort(s.left)`) gives a projection with no known place,
-which may only be read.
+binds both views with the claim between them, and reading them as fields
+does the same: `s.left` is a field step off the place `s`, so
+`fill(s.left, 0); fill(s.right, 1)` writes both.
+
+A view of a view lies within it, and a claim about either reaches the
+positions each answers: with `Disjoint` between two windows, positions taken
+through sub-windows of each are apart too.
 
 Since a view lends its root for its whole life, a view cannot be stored
 past the root's life, cannot be sent to an actor, and cannot be a key. For
@@ -1259,34 +1354,92 @@ let u: Str = get(xs, 0) ?: unreachable!()             // error: a projection is 
 ```
 
 The last line is the common mistake. A projection never silently becomes an
-owned value; `copy` is the one operation that does that.
+owned value; `copy` is the one operation that does that. The other way
+round needs nothing: `let v: proj(xs) Str = "literal"` is fine, since an
+owned value can stand wherever a read-only projection can.
 
 ## Projections and generics
 
-A generic function sees a projection as whatever its type parameter was
-instantiated at. `fn show<T>(x: T)` called with a `proj(xs) Str` has
-`T = proj(xs) Str`, reads it, and is none the wiser. A parameter written
-`proj T` accepts both an owned value and a projection, and binds `T` to the
-underlying type either way, so `copy<T>(value: proj T) -> T` answers an
-owned `Str` for a `proj(xs) Str`.
+A type parameter does not stand for a projection unless it says so, the
+way it does not stand for a linear value unless it says `canbe linear`. A
+generic function opts in with **`canbe proj`**:
 
-Inside a generic body a `T` is opaque: it can be read, passed on and
-returned, but never written through, since nothing says it is a place.
+```salvo
+fn names<T canbe proj>(xs: List<T>, ?to_str: (T) -> Str) -> Str {
+    let out = Mut Str()
+    for x in xs { append(out, to_str(x)) }
+    return out
+}
+
+let hurt = filter(squad, (p) -> p.hp < 5)    // Mut List<proj(squad) Mut Player>
+println(names(hurt))                          // T = proj(squad) Mut Player
+```
+
+`canbe proj` covers both kinds: `T` may then be a read-only projection or a
+writable one. The body is checked once, as if `T` may be a projection:
+
+- it may read a `T`, pass it on, and store it where a `T` goes (a
+  `List<T>`, a `T` field, the result), and a value holding it is then a
+  view of the caller's root, which the caller's rules follow;
+- it may not put a `T` anywhere that is not `T`-typed, or send one to an
+  actor, which a projection could not survive;
+- it never writes through a `T` itself (nothing says a `T` is a place), but
+  it may pass one to a callback that takes `x: Mut T`, and with `T` a
+  writable projection that writes the caller's root.
+
+Without `canbe proj`, a projection cannot instantiate `T`, with one
+exception: a projection passed to a bare parameter `x: T` that the function
+keeps is lent for the call, and `T` is bound to the projected type. A kept
+`T` and a `proj T` are two spellings of one thing, so `fn show<T>(x: T)`
+takes `get(xs, 0) ?: unreachable!()` with `T = Str`. What needs the opt-in
+is a projection *held* by the function: inside a `List<T>`, a field, or the
+result.
+
+A parameter written `proj T` accepts both an owned value and a projection,
+and binds `T` to the underlying type either way, so
+`copy<T>(value: proj T) -> T` answers an owned `Str` for a `proj(xs) Str`.
+
 Writing through generically is what a locator over a generic container is
 for: `get<T>(list: ArrayList<T>, …) -> proj(list) T` hands out a writable
-projection exactly when `T` is a `Mut` type at the call.
+projection exactly when `T` is a `Mut` type at the call, and `filter`'s
+`Mut List<proj(list) T>` is a list of places exactly then.
 
-On Rust, `T = proj(xs) Str` is mostly invisible: a kept parameter is `&T`
-whatever is passed, so `show` is `fn show<T>(x: &T)`, called as
-`show(&xs[0])` for the projection and `show(&s)` for an owned string, with
-`T = String` both times. `T` becomes `&str` only where a projection is
-*stored* into `T`-typed storage, a `List<T>` or an `Emitted T`, and a struct
-field doing so is where a declared root becomes a Rust lifetime.
+The standard library's generic functions that should accept views say
+`canbe proj`: `map`, `filter`, `reduce`, `iter`, `size`, `to_str`, `eq` and
+`hash` among them.
+
+## Platform functions
+
+A `platform fn` is declared in Salvo and implemented by host code, one body
+per backend, and a `platform handler` implements an effect's members the
+same way. Host code is written against one shape for each parameter and
+result, so a platform function's generics are more limited than a Salvo
+function's:
+
+- **A projection written in the signature is fine**, read-only or writable,
+  because the declared type fixes its shape: `-> proj(list) T?` over a
+  `List<T>`, `xs: List<proj(c) Mut Player>` beside `c`, `-> proj(xs) Str`.
+  `salvo platform generate` writes the host stub to match. A writable
+  projection's root must have a concrete type, since host code cannot build
+  a position into a type it does not know: `-> proj(c) Mut T` with `c: C` a
+  type parameter is an error at the declaration.
+- **`canbe proj` on a platform function's type parameter admits read-only
+  projections only.** A writable projection never instantiates a platform
+  function's type parameter where the function would hold it (inside an
+  argument, or in the result); the call is the error. A writable projection
+  passed to a bare kept `T` is still lent for the call, as for any function.
+
+```salvo
+platform fn joined<T canbe proj>(xs: List<T>, ?to_str: (T) -> Str) -> Str
+
+joined(filter(words, (w) -> size(w) > 3))       // fine: read-only projections
+joined(filter(squad, (p) -> p.hp < 5))          // error: places in `squad` held by a platform function
+```
 
 ## What the backends do
 
 Nothing on this page depends on the backend, but it helps to know what each
-writes, and where the Rust backend still refuses a program Kotlin runs.
+writes. Every program on this page prints the same on both.
 
 **Kotlin** has object references, so a projection of a struct or a
 collection is the object itself, and reading or writing through it is
@@ -1305,6 +1458,16 @@ is `&T`, and a read-only view struct carries a lifetime (`ListIter<'s, T>`)
 that a lent parameter ties (`iter<'a, T>(list: &'a Vec<T>) -> ListIter<'a,
 T>` where elision cannot). A function whose result is a concrete read-only
 projection answers a plain `&T`.
+
+A read-only slot that may hold either an owned value or a borrowed one
+costs nothing where the compiler can see which: a local stays `&T`,
+borrowing from an owner hoisted onto the path that made the owned value
+(`let k = get(xs, 1) ?: "anonymous"`). A list, a field or a union arm into
+which both kinds flow holds a small tagged value instead, owned or
+borrowed, read through the same accessor as either; where only one kind
+flows in it stays a plain `&T` or `T`. Functions do not see the
+difference: a parameter that reads a list of projections takes either
+representation.
 
 ### A writable projection is a path
 
@@ -1395,7 +1558,7 @@ carries every other shape a live `&mut` could not survive:
 - **A search that lends what it found** returns a path, so there is no
   borrow to keep alive past the loop, and the caller may go on reading the
   container it searched.
-- **A projection across a closure or trait boundary** (`fns Locator`'s
+- **A projection across a closure or trait boundary** (`fns Get`'s
   `get`, an effect member that locates) travels as data, a closure
   answering a position, so the borrow is created on the far side of the
   boundary instead of crossing it.
@@ -1424,29 +1587,18 @@ carries every other shape a live `&mut` could not survive:
   start and a length with no borrow in it, and a function taking a view
   receives the root alongside, the way a function taking two projections
   into one root does. A list of writable projections is a `Vec<usize>`,
-  read as `squad[hurt[k]]`.
+  read as `squad[hurt[k]]`, and it travels the same way: into a function,
+  inside a struct or an optional, through a closure.
+- **A `canbe proj` function** is emitted once, generic over how its
+  elements are held: it takes the root alongside (nothing, for owned values
+  or borrows) and reads each element through the runtime's `Proj` trait,
+  which owned values, borrows and positions all implement. A function
+  without `canbe proj` is emitted as it would be with no projections in
+  the program.
 
 The cost is honest: a path is resolved per use, where a `&mut` is free,
 and the bounds check is paid unless a claim has removed it. A `get` read
 resolves its position once, where it is used (`&squad[__h1__]`).
-
-### What Rust does not render yet
-
-Every program on this page prints the same on both backends where both
-build it. A few shapes of writable view and list of positions check and
-run on Kotlin, but the Rust backend refuses them with an error
-(`rs-view:unsupported`, `rs-pos-list:unsupported`) rather than emit code
-that does something else. A **writable view** is refused on Rust when its
-writable fields have two types or a type parameter's, when it also holds a
-read-only projection or sits inside another struct, a list or an optional,
-when its root is not known where it is used (a view bound by a `for`, a
-narrowing or a lambda, or computed), when it is reassigned, when it is a
-view of a view or looks into several parameters, when a function returns a
-view over a field of its root, when a function type takes or answers one,
-and when one writing call takes two views of one root. A **list of
-writable projections** is walked by `for`, measured by `size` and read by
-`get` on Rust; passing it to a function and `enumerate` over it are
-refused.
 
 ## What a projection is not, yet
 

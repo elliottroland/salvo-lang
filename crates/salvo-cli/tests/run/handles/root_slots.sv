@@ -185,9 +185,7 @@ fn main() [use] {
 fn main() [use] {
     use StdConsole()
     let xs = array_of(5, 3, 8, 1, 9, 2)
-    let at = 3
-    assert!(at is Idx(xs))
-    let { left, right } = split_at(xs, at)
+    let { left, right } = split_at(xs, 3)
     sort(left)
     sort(right)
     left[0] = 0

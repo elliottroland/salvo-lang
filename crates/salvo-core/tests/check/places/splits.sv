@@ -13,7 +13,6 @@
 fn main() -> None {
     let xs = array_of(5, 3, 8, 1, 9, 2)
     let at = 3
-    assert!(at is Idx(xs))
     let { left, right } = split_at(xs, at)
     sort(left)
     sort(right)
@@ -38,9 +37,10 @@ struct Split<T>(a) {
     right: Disjoint(left) proj(a) Mut Array<T>
 }
 
-fn split_at<T>(xs: Mut Array<T>, at: Idx(xs) Int) -> Split<T>(xs) {
-    let left = xs[0..at]
-    let right = xs[at..size(xs)]
+fn split_at<T>(xs: Mut Array<T>, at: Int) -> Split<T>(xs) {
+    let cut = if at < 0 { 0 } elif at > size(xs) { size(xs) } else { at }
+    let left = xs[0..cut]
+    let right = xs[cut..size(xs)]
     //~ error[qual-depend-field:unproven-claim]
     return Split { left: left, right: right }
 }

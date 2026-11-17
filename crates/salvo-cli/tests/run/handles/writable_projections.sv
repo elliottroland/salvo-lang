@@ -1,5 +1,5 @@
 // Writing through `get`'s projections, user locators, anchored projection
-// parameters, `Disjoint` and the `Locator` group, on both backends
+// parameters, `Disjoint` and the `Get` group, on both backends
 // [proj-handle] [col-locate] [proj-anchor] [proj-disjoint] [proj-root].
 
 //--- writing_through_get_on_every_container
@@ -143,11 +143,11 @@ fn main() [use] {
 //= 21 16 false
 
 //--- a_locator_passed_as_a_fn_value
-// [col-locate] A generic algorithm asks for `?Locator`, and the caller's
+// [col-locate] A generic algorithm asks for `?Get`, and the caller's
 // `get` fills it; a lambda answering `get` is a locator value too.
 struct Counter canbe Mut { n: Int }
 
-fn bump_at<C, L>(c: C, l: L, ?Locator<C, L, Mut Counter>) -> None {
+fn bump_at<C, L>(c: C, l: L, ?Get<C, L, Mut Counter>) -> None {
     let counter = get(c, l) ?: return
     counter.n = counter.n + 1
 }

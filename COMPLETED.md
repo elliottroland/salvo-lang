@@ -155,6 +155,70 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — `fns Get`, `Disjoint` tests only what the compiler can answer, and `split_at` clamps (Q1a part 1, user decisions 2026-11-17, [col-locate] [proj-disjoint] [col-slice] [fate-elem-distinct])
+
+**Q1a of the 2026-11-17 projections follow-up batch, items 1–3** (WIP.md;
+ROADMAP §0cd's "The user's answers of 2026-11-17"). The batch's target
+text, `docs/language/Projections.md`, lands with this commit.
+
+- **`fns Locator` is `fns Get`** (user): `fns Get<C, L, T> { fn get(c: C,
+  l: L) -> proj(c) T? }` in `std.core.list`, every use, doc link
+  (`#fns-get`, `#generic-locators-fns-get`) and spec mention. A first
+  sub-agent run did the rename and died on a network error; this run
+  reviewed its edits (all kept) and fixed the one its script mangled
+  (ROADMAP's answers block read "`fns Get` is renamed `fns Get`").
+- **`Disjoint`'s tests are the compiler's specific overloads only**
+  (user): std's generic Salvo `disjoint<T>(a: T, b: T)` over the private
+  intrinsic `same` is gone. std declares the element test as an intrinsic,
+  `std.core.ref`'s `disjoint<T>(a: T, b: T)` (`!==` on Kotlin,
+  `!std::ptr::eq` on Rust), and the array test (`std.core.array`, as
+  before). **Agent's call, recorded: the checker limits the element test**
+  (`Checker::check_elem_disjoint`), since projection-ness is not in a type
+  and no signature can say "a writable element projection": tried first,
+  `(a: proj Mut T, b: proj Mut T)` fits no `?disjoint: (T, T) -> Bool`
+  (the implicit is filled at the stripped element type), and an owned
+  `Mut` view would fit it anyway. Where an `is Disjoint` test or a call by
+  name resolves to it, both values must be `Mut` and neither a view (a
+  struct with roots), else `proj-disjoint:no-test`, naming the type and
+  the remedy (its own `disjoint`). Since std's identity is generic it
+  always fits by type, so "no fitting `disjoint`" is always that id, never
+  `implicit-resolve:no-fit`. A **scalar** is refused first,
+  `proj-disjoint:scalar` (§0by's second DECISION, agreed), at the test
+  and at a call by name (`disjoint(5, 5)`, judged by the call's type
+  argument when an argument is no place). §0by's first DECISION is option
+  (a) (user): a user `disjoint` may replace std's test; the overlap trap
+  of P5c-2b makes a wrong one fail identically.
+- **P5c-2a's "a view's `Disjoint` is kept but spares nothing" goes**: with
+  no generic test a view's claim can only come from its type's own
+  `disjoint`, so `view_has_own_disjoint` is deleted and a live claim
+  between views always spares. A failed `no-test` still narrows the
+  body as if the claim held (one mistake, one diagnostic).
+- **`split_at(xs: Mut Array<T>, at: Int)`** (user): no `Idx`; `at` clamps,
+  a negative one to 0 and one past the end to `size(xs)`, so one half is
+  empty. The merge sort run data and `root_slots.sv` no longer prove their
+  index. **Projections.md's body had a plain error, fixed**: it wrote the
+  clamp as `if … { } else if … { } else { }`, and Salvo's chain is `elif`
+  (the parser refuses `else if`).
+- A slip on the way: replacing `split_at`'s doc and body to the end of
+  `array.sv` also dropped the `to_str` for arrays after it, caught by the
+  run data (`to_str(Mut Array<Int>)` had no overload) and restored.
+
+Tests: check data `elem_distinct/elem_distinct.sv`
+`disjoint_answers_only_what_the_compiler_can_test` (scalar and read-only
+refusals, tested and called by name, beside an element and a slice test
+that pass), `places/views.sv` (`a_view_with_no_disjoint_cannot_be_tested`
+replaces `identity_is_no_proof_for_views`: `proj-disjoint:no-test`),
+`places/splits.sv` (the local `split_at` clamps); run data
+`collections/slices.sv` `split_at_clamps_an_index_outside_the_array` (at 0,
+at the size, negative, past the end, inside; both backends); the
+element-test goldens (`!==`, `!std::ptr::eq`); `snapshot_std_list`
+(the rename); the examples' generated `ref.{rs,kt}` and `array.{rs,kt}`.
+778 tests. Warm `cargo nextest run --no-fail-fast`: 4m27 wall (over the
+~100s flag: the std edit misses every corpus, CLI and toolchain stamp),
+4 failures (two goldens, the wiki, the snapshot), fixed and re-run
+targeted; a second warm run: 778 green, 2m01. `modules/aws/check.sh`: all
+checks passed (2m04).
+
 ### 2026-11-17 — Projections is the page for projections, and SCOPES_AND_REFS.md is retired (P6, [proj-handle] [proj-anchor] [proj-disjoint])
 
 **P6 of the scopes-and-projections run**: the docs and spec consolidation,

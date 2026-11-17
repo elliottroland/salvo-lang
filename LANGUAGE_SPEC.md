@@ -1330,10 +1330,24 @@ Conventions:
     <module>:<line>:<col>`, the call's location, identically on both
     backends. Handles anchored at one container [proj-anchor] are not
     checked: they may be one element by design.
-  * std's overload for elements is `disjoint<T>(a: T, b: T) -> Bool`,
-    `!same(a, b)` over the private intrinsic `same` — reference identity,
-    `===` on Kotlin, `std::ptr::eq` on the materialized references on Rust
-    — exact for a handle, whose element is never a scalar. Array slices
+  * **std's tests are the compiler's own, and only those** (user decision
+    2026-11-17): no generic `disjoint` answers for every type. For
+    elements, `std.core.ref`'s intrinsic `disjoint<T>(a: T, b: T) -> Bool`
+    is reference identity, `!==` on Kotlin, `!std::ptr::eq` on the
+    materialized references on Rust. Projection-ness is not in a type, so
+    the checker limits where it applies (`Checker::check_elem_disjoint`,
+    an agent's call recorded in COMPLETED.md): where an `is Disjoint` test
+    or a call by name resolves to it, both values must be `Mut` and neither
+    a view (a struct with roots), else `proj-disjoint:no-test` names the
+    type and the remedy, declaring the type's own `disjoint`. A **scalar**
+    is refused first, `proj-disjoint:scalar` (§0by's DECISION, agreed): it
+    has no storage to overlap, so `n is Disjoint(m)` on `Int`s and
+    `disjoint(5, 5)` are errors whatever `disjoint` is in scope. Any other
+    type, a view type included, declares its own `disjoint(a, b)`, which
+    the qualifier's `?disjoint` finds; with none, std's identity is what
+    fits by type, so the error is `no-test`. A user `disjoint` may replace std's test (§0by's
+    DECISION, option (a), user 2026-11-17): the trap below makes a wrong
+    one fail identically on both backends. Array slices
     have their own overload, `std.core.array`'s intrinsic `disjoint(a:
     Array<T>, b: Array<T>)` [col-slice]: an empty slice overlaps nothing,
     slices of different roots never overlap, and otherwise the runs must
@@ -1399,7 +1413,7 @@ Conventions:
   locators (Q7): host primitives whose position each backend writes itself
   (`positions::is_platform_locator`; Kotlin's is the host `get`). `first`
   and `last` on a list and a deque are Salvo locators delegating to `get`.
-  * `std.core.list` declares `fns Locator<C, L, T> { fn get(c: C, l: L) ->
+  * `std.core.list` declares `fns Get<C, L, T> { fn get(c: C, l: L) ->
     proj(c) T? }` (user decision 2026-09-24, ④a slice 3′; renamed from
     `Locate`, then `Ref`, and given `get` for `at` with P3, 2026-11-16, the
     agent's call recorded in COMPLETED.md): what a **position-based**
@@ -1408,7 +1422,7 @@ Conventions:
     algorithm stays generic over *what a position is* (an index for a list,
     a key for a map, a cursor of your own) while the caller, which knows the
     shape, fills it. The projection is writable when `T` is a `Mut` type, so
-    an algorithm that writes asks for `?Locator<C, L, Mut X>`.
+    an algorithm that writes asks for `?Get<C, L, Mut X>`.
   * Rust renders such a position as a **path** [rs-path] — an index for a
     list, the entry's slot for a map.
 * [col-salvo] **Most of the list surface is Salvo** (2026-10-03, user
@@ -12626,7 +12640,7 @@ between endpoints and delivers what arrives into the scheduler.
   * **Locators over generic containers** (user decision 2026-10-10): a locator,
     an anchored parameter, or a position may sit in a container whose type is
     a type parameter (`fn bump<C>(c: C, a: proj(c) Mut Player)`,
-    `fn borrow_via<C, L>(c: C, l: L, ?Locator<C, L, Mut Player>) [] ->
+    `fn borrow_via<C, L>(c: C, l: L, ?Get<C, L, Mut Player>) [] ->
     proj(c) Mut Player? => c, l`); the position is still a path from `c`, and
     a backend resolves it without knowing `C` [rs-path].
   * **Effect members may be locators**: a member declared `-> proj(c) Mut T`
@@ -12884,10 +12898,10 @@ between endpoints and delivers what arrives into the scheduler.
     spares `left` and every position `left` answered, at the same place of
     the root, and one call may take one position of each; the sibling rule
     still spares the view written through. Without the claim the views
-    might overlap and the write poisons as before. Only a test of the
-    views' own counts (`view_has_own_disjoint`: a `disjoint` whose first
-    parameter is the view's type): std's generic one is identity, which two
-    views of one range pass, so under it the claim spares nothing. Erased
+    might overlap and the write poisons as before. A view's claim always
+    comes from a test of the view type's own, since std has none for a view
+    [proj-disjoint] (until 2026-11-17 std's generic identity test made a
+    view's claim possible that spared nothing). Erased
     with the view's binding, as `elem_idx` is; and a view changed in place
     (`slide(left, 1)`) loses every `Disjoint` it holds or is named by, and
     its positions forget it (`strip_view_disjoint`), where an element's or
@@ -13002,9 +13016,11 @@ between endpoints and delivers what arrives into the scheduler.
     (`sort(s.left)`) is still a projection with no known place:
     ROADMAP §0cd. On Rust a view is its positions, with its root passed
     alongside [rs-view] (P5c-2b). `Split` and `split_at` are std's
-    (`std.core.array`, P5c-2b), `at: Idx(xs) Int` (agent's call, to
-    confirm: ROADMAP §0cd), so a caller proves its index (`if mid is
-    Idx(xs) { … }`).
+    (`std.core.array`, P5c-2b). `split_at(xs: Mut Array<T>, at: Int)`
+    takes a plain `Int` (user decision 2026-11-17): an index outside the
+    array is clamped, a negative one to 0 and one past the end to
+    `size(xs)`, so one half is empty, as at `split_at(xs, 0)` and
+    `split_at(xs, size(xs))`.
 * [fate-lambda-view] **A capturing lambda is a view** (user decision
   2026-09-12): the closure holds a borrow of every non-Copy capture its
   body only reads, exactly as a struct holds its `proj` fields

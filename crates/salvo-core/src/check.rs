@@ -14117,12 +14117,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
                 let same_place = l.path.is_some() && *prev_path == l.path;
-                // Two positions of two views proven apart, by a test of the
-                // views' own.
-                let views = match (*prev_view, l.view) {
-                    (Some(a), Some(b)) if self.view_has_own_disjoint(a) && self.view_has_own_disjoint(b) => (Some(a), Some(b)),
-                    _ => (None, None),
-                };
+                // Two positions of two views proven apart: a view's claim
+                // can only come from its type's own test.
+                let views = (*prev_view, l.view);
                 let mut proven_apart = |a: Option<u32>, b: Option<u32>| match (a, b) {
                     (Some(a), Some(b)) if a != b && same_place => proven_pairs
                         .get_or_insert_with(|| self.live_distinct_pairs())
@@ -14173,27 +14170,31 @@ impl<'p, 'r> Checker<'p, 'r> {
         pairs
     }
 
-    /// [fate-elem-distinct] [proj-disjoint] Whether the view `id`'s type has
-    /// a `disjoint` of its own (`fn disjoint(a: Window<T>, b: Window<T>)`),
-    /// which a `Disjoint` test of it then resolves to, being more specific
-    /// than std's: only then does the claim say the views look at disjoint
-    /// places. std's generic `disjoint` is identity, which two views of one
-    /// range pass.
-    fn view_has_own_disjoint(&mut self, id: u32) -> bool {
-        let Some(Ty::Named { name, .. }) = self.var_by_id(id).map(|v| v.narrowed.strip_quals().clone()) else {
-            return false;
-        };
-        for entry in self.overloads_of("disjoint") {
-            let decl = entry.decl;
-            let Some(first) = decl.params.iter().find(|p| !p.implicit) else { continue };
-            let saved = self.enter_generics(&decl.generics);
-            let t = self.lower_type(&first.ty);
-            self.generics = saved;
-            if matches!(t.strip_quals(), Ty::Named { name: n, .. } if *n == name) {
-                return true;
-            }
+    /// [proj-disjoint] std's element test answers only for writable
+    /// element projections of non-scalar types: two values that are `Mut`
+    /// and not views (a struct with roots). Projection-ness is not in a
+    /// type, so no signature can say it: where std's identity `disjoint`
+    /// was chosen (`decl`) for anything else, there is no test at all.
+    fn check_elem_disjoint(&mut self, decl: &DeclId, tys: &[Option<Ty>], span: Span) {
+        if decl.name() != "disjoint" || decl.module().to_string() != "std.core.ref" {
+            return;
         }
-        false
+        let known: Vec<&Ty> = tys.iter().flatten().filter(|t| !t.is_unknown()).collect();
+        if let Some(t) = known.iter().find(|t| crate::types::moves_for_free(t)) {
+            self.error(span, messages::proj_disjoint_scalar(&t.strip_quals()));
+            return;
+        }
+        let writable_elem = |me: &Self, t: &Ty| -> bool {
+            let mutable = matches!(t, Ty::Qualified { quals, .. } if quals.iter().any(|q| q.name == "Mut"));
+            let view = match t.strip_quals() {
+                Ty::Named { name, .. } => me.symbols.structs.get(name.as_str()).is_some_and(|d| !struct_roots(d).is_empty()),
+                _ => false,
+            };
+            mutable && !view
+        };
+        if let Some(t) = known.iter().find(|t| !writable_elem(self, t)) {
+            self.error(span, messages::proj_disjoint_no_test(&t.strip_quals()));
+        }
     }
 
     /// [fate-elem-distinct] [proj-disjoint] A variable holding a borrow (a
@@ -14268,17 +14269,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             (None, None) => HashSet::new(),
             _ => self.live_distinct_pairs(),
         };
-        // [fate-elem-distinct] Views proven apart by a test of their own.
-        let acting_view = acting_view.filter(|v| self.view_has_own_disjoint(*v));
+        // [fate-elem-distinct] Views proven apart, by a test of their own
+        // (std has none for a view [proj-disjoint]).
         let candidate_views: HashSet<u32> = match acting_view {
-            Some(v) => distinct
-                .iter()
-                .filter(|(a, _)| *a == v)
-                .map(|(_, k)| *k)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .filter(|k| self.view_has_own_disjoint(*k))
-                .collect(),
+            Some(v) => distinct.iter().filter(|(a, _)| *a == v).map(|(_, k)| *k).collect(),
             None => HashSet::new(),
         };
         // [fate-poison] For the IR flow pass: the variables the element
@@ -26964,7 +26958,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // overloads only, never for coercion.
                 let hint = self.select_hint.take();
                 let exp = expected.cloned().or(hint);
-                self.check_call(callee, type_args, args, named, exp.as_ref(), *span)
+                let ty = self.check_call(callee, type_args, args, named, exp.as_ref(), *span);
+                // [proj-disjoint] std's element test called by name.
+                if matches!(&**callee, Expr::Ident(id) if id.name == "disjoint") && args.len() == 2 {
+                    if let Some(Call { callee: Callee::Fn { decl, type_args }, .. }) = self.out.calls.get(&self.key(*span)).cloned() {
+                        // A value that is not a place is no projection: its
+                        // type argument stands for it.
+                        let tys: Vec<Option<Ty>> = args.iter().map(|a| self.peek_place_ty(a).or_else(|| type_args.first().cloned())).collect();
+                        self.check_elem_disjoint(&decl, &tys, *span);
+                    }
+                }
+                ty
             }
             Expr::Index { base, index, span, .. } => {
                 let base_ty = self.check_expr(base, None);
@@ -30384,6 +30388,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             let mut rendered = Vec::new();
             let mut roots: Vec<(u32, String)> = Vec::new();
+            let mut disjoint_other: Option<Ty> = None;
             // [col-idx] What the slots bind the qualifier's own type
             // parameters to (`C` ↦ `List<Int>`), for the `qualifies` call's
             // implicits.
@@ -30467,6 +30472,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     );
                 }
                 roots.extend(place_roots.0.into_iter().zip(place_roots.1));
+                if q == DISJOINT {
+                    disjoint_other = Some(place_ty.clone());
+                }
                 rendered.push(PredicateArg {
                     path: path.clone(),
                     copy: crate::types::moves_for_free(&place_ty),
@@ -30509,7 +30517,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                         .chain(&qf.generics)
                         .map(|g| g.name.clone())
                         .collect();
-                    self.fill_implicits_keyed(&implicits, "qualifies", &mut slot_subst, &generics, &[], base.at(base.start, base.start), at);
+                    // [proj-disjoint] A scalar has no storage to overlap.
+                    let scalar = q == DISJOINT && (crate::types::moves_for_free(subj_ty) || disjoint_other.as_ref().is_some_and(crate::types::moves_for_free));
+                    if scalar {
+                        self.error(base, messages::proj_disjoint_scalar(&subj_ty.strip_quals()));
+                    } else {
+                        self.fill_implicits_keyed(&implicits, "qualifies", &mut slot_subst, &generics, &[], base.at(base.start, base.start), at);
+                        if q == DISJOINT {
+                            if let Some([ImplicitArg::Resolved { key, .. }]) = self.out.implicit_args.get(&at).map(|v| v.as_slice()) {
+                                let key = *key;
+                                self.check_elem_disjoint(&key, &[Some(subj_ty.clone()), disjoint_other.clone()], base);
+                            }
+                        }
+                    }
                     implicits_at = Some(at);
                 }
             }

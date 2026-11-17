@@ -291,3 +291,40 @@ fn a_handle_outside_its_anchor_is_refused(lib: Library, other: Album) [] -> None
     swap_in(lib, al, get(other.tracks, 0) ?: unreachable!(), get(al.tracks, 0) ?: unreachable!())
     return None
 }
+
+//--- disjoint_answers_only_what_the_compiler_can_test
+// [proj-disjoint] std's tests are the compiler's own: identity for two
+// writable projections of elements, ranges for two array slices. A scalar
+// has no storage to overlap, and a read-only element or a type with no
+// `disjoint` of its own has no test, whether tested or called by name.
+struct Entity canbe Mut { hp: Int }
+
+fn main() -> None {
+    let squad = List(Mut Entity { hp: 1 }, Mut Entity { hp: 2 })
+    let a = get(squad, 0) ?: unreachable!()
+    let d = get(squad, 1) ?: unreachable!()
+    if d is Disjoint(a) {
+        a.hp = 3
+    }
+    let _apart = disjoint(a, d)
+    let n = 1
+    let m = 2
+    //~ error[proj-disjoint:scalar]
+    if n is Disjoint(m) {
+    }
+    //~ error[proj-disjoint:scalar]
+    let _five = disjoint(5, 5)
+    let words = List("a", "b")
+    let s = get(words, 0) ?: unreachable!()
+    let t = get(words, 1) ?: unreachable!()
+    //~ error[proj-disjoint:no-test]
+    if s is Disjoint(t) {
+    }
+    //~ error[proj-disjoint:no-test]
+    let _st = disjoint(s, t)
+    let xs = array_of(1, 2, 3)
+    let low = xs[0..1]
+    let high = xs[1..3]
+    if high is Disjoint(low) {
+    }
+}

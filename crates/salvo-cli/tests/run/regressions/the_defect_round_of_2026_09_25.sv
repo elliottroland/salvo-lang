@@ -710,11 +710,11 @@ fn swap_goals<C>(c: C, a: proj(c) Mut Player, b: proj(c) Mut Player) -> None {
 }
 
 // A delegating mint: the accessor comes in through `?Ref`.
-fn borrow_via<C, L>(c: C, l: L, ?Locator<C, L, Mut Player>) [] -> proj(c) Mut Player? => c, l {
+fn borrow_via<C, L>(c: C, l: L, ?Get<C, L, Mut Player>) [] -> proj(c) Mut Player? => c, l {
     return get(c, l)
 }
 
-fn bump_at<C, L>(c: C, l: L, ?Locator<C, L, Mut Player>) -> None {
+fn bump_at<C, L>(c: C, l: L, ?Get<C, L, Mut Player>) -> None {
     let h = get(c, l) ?: unreachable!()
     h.goals = h.goals + 10
     h.goals = h.goals + 1
@@ -1264,7 +1264,7 @@ fn heal(e: Mut Entity) -> None => e: Mut {
     e.hp = e.hp + 10
 }
 
-fn heal_at<L>(c: List<Mut Entity>, l: L, ?Locator<List<Mut Entity>, L, Mut Entity>) -> None {
+fn heal_at<L>(c: List<Mut Entity>, l: L, ?Get<List<Mut Entity>, L, Mut Entity>) -> None {
     heal(get(c, l) ?: unreachable!())
     return None
 }

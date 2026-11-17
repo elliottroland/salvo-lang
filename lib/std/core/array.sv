@@ -303,12 +303,9 @@ export fn fill<T>(array: Mut Array<T>, value: T, ?copy: (v: T) -> T) [] -> None 
 //
 // ```
 // let xs = array_of(4, 1, 3, 2)
-// let mid = size(xs) / 2
-// if mid is Idx(xs) {
-//     let { left, right } = split_at(xs, mid)
-//     sort(left)                                       // xs: [1, 4, 3, 2]
-//     sort(right)                                      // xs: [1, 4, 2, 3]
-// }
+// let { left, right } = split_at(xs, size(xs) / 2)
+// sort(left)                                           // xs: [1, 4, 3, 2]
+// sort(right)                                          // xs: [1, 4, 2, 3]
 // ```
 // @compilerrules [qual-depend-field, col-slice, proj-disjoint, proj-root-slot]
 export struct Split<T>(a) {
@@ -320,25 +317,23 @@ export struct Split<T>(a) {
 // two writable slices proven apart.
 //
 // `left` is `xs[0..at]` and `right` is `xs[at..size(xs)]`, both views of
-// `xs` with nothing copied. The index must be proven in range (`at is
-// Idx(xs)`), so neither half is the whole array; split an empty or a
-// one-element array by not splitting it.
+// `xs` with nothing copied. An index outside the array is clamped: a
+// negative one splits at 0 and one past the end at `size(xs)`, so one half
+// is empty, as `split_at(xs, 0)` and `split_at(xs, size(xs))` are.
 //
 // ```
 // let xs = array_of(1, 2, 3, 4, 5)
-// let at = 2
-// if at is Idx(xs) {
-//     let { left, right } = split_at(xs, at)          // right: Disjoint(left)
-//     fill(left, 0)                                    // xs: [0, 0, 3, 4, 5]
-//     reverse(right)                                   // xs: [0, 0, 5, 4, 3]
-// }
+// let { left, right } = split_at(xs, 2)                // right: Disjoint(left)
+// fill(left, 0)                                        // xs: [0, 0, 3, 4, 5]
+// reverse(right)                                       // xs: [0, 0, 5, 4, 3]
 // ```
 //
-// @param at  where `right` starts, an index of `xs`
+// @param at  where `right` starts, clamped to `0..size(xs)`
 // @compilerrules [qual-depend-field, col-slice, proj-disjoint]
-export fn split_at<T>(xs: Mut Array<T>, at: Idx(xs) Int) [] -> Split<T>(xs) => xs: Mut, at {
-    let left = xs[0..at]
-    let right = xs[at..size(xs)]
+export fn split_at<T>(xs: Mut Array<T>, at: Int) [] -> Split<T>(xs) => xs: Mut {
+    let cut = if at < 0 { 0 } elif at > size(xs) { size(xs) } else { at }
+    let left = xs[0..cut]
+    let right = xs[cut..size(xs)]
     assert!(right is Disjoint(left))
     return Split { left: left, right: right }
 }

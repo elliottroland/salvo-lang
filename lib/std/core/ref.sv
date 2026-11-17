@@ -25,33 +25,31 @@
 // ```
 //
 // The test runs at run time, through a `disjoint(a, b)` function found where
-// the claim is tested. For a projection of an element, std's [disjoint]
-// compares the projections' identity, not their contents. A write *through*
+// the claim is tested. For two projections of elements, std's [disjoint]
+// compares the projections' identity, not their contents; for two array
+// slices, std's other `disjoint` compares their ranges. Any other type whose
+// values can overlap declares its own, and `Disjoint` on a type with none, or
+// on a scalar, is an error. A write *through*
 // either keeps the claim, since it is still the same element; binding either
 // name to another projection strips it. Projections made inside one
 // expression have no name to prove anything about, so bind them with `let`
 // first. The Projections topic has the whole story.
 // @compilerrules [proj-disjoint]
 
-// Whether [a] and [b] are the **same storage**: two projections of
-// one element, or one value seen twice. Not expressible in Salvo, which has
-// no identity comparison, so each backend answers it its own way: Kotlin by
-// reference (`===`), Rust by address (`std::ptr::eq`), both exact for a
-// writable projection, whose element is never a scalar (`Mut` does not apply to one).
-// Private: [disjoint] is the surface, and a name this plain is the user's.
-// @compilerrules [proj-disjoint]
-intrinsic fn same<T>(a: T, b: T) [] -> Bool => a, b
-
-// Whether two projections name **different elements**: the test `Disjoint`
-// runs for a projection of an element, by identity rather than contents.
+// Whether two writable projections name **different elements**: the test
+// `Disjoint` runs for two projections of elements, by identity rather than
+// contents.
 //
-// Two projections of one element are not disjoint, whatever the elements hold;
-// two equal elements stored apart are. A type whose values can overlap in
-// another way declares its own `disjoint(a, b)` for its values, and that one
-// is found instead.
+// Two projections of one element are not disjoint, whatever the elements
+// hold; two equal elements stored apart are. Salvo has no identity
+// comparison, so each backend answers it: Kotlin by reference (`!==`), Rust
+// by address (`std::ptr::eq` on the two references).
 //
-// **Meant for projections.** A scalar such as an `Int` has no storage of its own
-// to compare, so what this answers for two scalars says nothing.
+// **Only for writable projections of elements.** The compiler accepts this
+// test only where both values are `Mut` and neither is a view (a struct with
+// roots), so it is never the answer for a scalar, a read-only value or a
+// view: a type whose values can overlap declares its own `disjoint(a, b)`,
+// and testing `Disjoint` on a type with none is an error.
 //
 // ```
 // struct Entity canbe Mut { hp: Int }
@@ -59,13 +57,11 @@ intrinsic fn same<T>(a: T, b: T) [] -> Bool => a, b
 // fn apart(squad: List<Mut Entity>) -> Bool => squad {
 //     let a = get(squad, 0) ?: unreachable!()
 //     let d = get(squad, 1) ?: unreachable!()
-//     return disjoint(a, d)                            // true
+//     return d is Disjoint(a)                          // true
 // }
 // ```
 // @compilerrules [proj-disjoint]
-export fn disjoint<T>(a: T, b: T) [] -> Bool => a, b {
-    return !same(a, b)
-}
+export intrinsic fn disjoint<T>(a: T, b: T) [] -> Bool => a, b
 
 // The claim that a projection does not overlap one particular other one:
 // `d is Disjoint(a)`, bound to `a`.
@@ -78,7 +74,8 @@ export fn disjoint<T>(a: T, b: T) [] -> Bool => a, b {
 //
 // The test is a `disjoint(a, b)` function for the projections' type, found
 // where the claim is tested, so the type reads `Disjoint(a) T` whatever it
-// is; for an element it is std's [disjoint].
+// is: for an element std's [disjoint], for a slice the array one, for a view
+// the view type's own.
 // @compilerrules [proj-disjoint, fate-elem-distinct, rs-path, qual-depend]
 // @compilerknown
 export qualifier Disjoint<T>(a: T) for T {
