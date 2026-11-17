@@ -605,7 +605,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
       unreachable("unhandled union arm") at main:373:5
     }
   }
-  call println(Str)@std.core.console(read console_, concat("failures: ", call to_str(Int)@std.core.basic(call size@std.core.list<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(drop_mut(read failures)))))
+  call println(Str)@std.core.console(read console_, concat("failures: ", call to_str(Int)@std.core.basic(call size(List<T>)@std.core.list<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(drop_mut(read failures)))))
   foreach#157 kind: proj (NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming) in read failures {
     call println(Str)@std.core.console(read console_, concat("  ", call kind_name(FsError)@main(call copy@std.core.basic<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(read kind))))
   }

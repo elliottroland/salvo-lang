@@ -15,7 +15,7 @@ describe_container(List<Int>) -> None@main
   17:21   `n`                            Int
   19:5    `println("1. list of ${size…`  None  -> std.core.console::println(Str)  [passes Console (param)]
   19:13   `"1. list of ${size(xs)} su…`  Str
-  19:27   `size(xs)`                     Int  -> std.core.list::size
+  19:27   `size(xs)`                     Int  -> std.core.list::size(List<T>)
   19:32   `xs`                           List<Int>
   19:47   `sum`                          Int
   21:9    `letters`                      Mut Str
@@ -375,9 +375,9 @@ main() -> None@main
   260:49  `n`                            Int
   261:5   `println("5. list: ${size(d…`  None  -> std.core.console::println(Str)  [passes Console (use 206:5)]
   261:13  `"5. list: ${size(doubled)}…`  Str
-  261:25  `size(doubled)`                Int  -> std.core.list::size
+  261:25  `size(doubled)`                Int  -> std.core.list::size(List<T>)
   261:30  `doubled`                      Mut List<Int> #{as List<Int>}
-  261:51  `size(odd)`                    Int  -> std.core.list::size
+  261:51  `size(odd)`                    Int  -> std.core.list::size(List<T>)
   261:56  `odd`                          Mut List<Int> #{as List<Int>}
   261:75  `total`                        Int
   263:9   `words`                        NonEmpty List<Str>
@@ -422,7 +422,7 @@ main() -> None@main
   270:61  `'o'`                          Char
   271:5   `println("5. vowels: ${size…`  None  -> std.core.console::println(Str)  [passes Console (use 206:5)]
   271:13  `"5. vowels: ${size(vowels)…`  Str
-  271:27  `size(vowels)`                 Int  -> std.core.list::size
+  271:27  `size(vowels)`                 Int  -> std.core.list::size(List<T>)
   271:32  `vowels`                       Mut List<Char> #{as List<Char>}
   274:5   `println("5. halving total …`  None  -> std.core.console::println(Str)  [passes Console (use 206:5)]
   274:13  `"5. halving total ${reduce…`  Str
@@ -448,7 +448,7 @@ main() -> None@main
   281:75  `10`                           Int
   282:5   `println("6. collected ${si…`  None  -> std.core.console::println(Str)  [passes Console (use 206:5)]
   282:13  `"6. collected ${size(colle…`  Str
-  282:29  `size(collected)`              Int  -> std.core.list::size
+  282:29  `size(collected)`              Int  -> std.core.list::size(List<T>)
   282:34  `collected`                    Mut List<Int> #{as List<Int>}
   288:9   `evens`                        Mut Str
   288:17  `Mut Str()`                    Mut Str  -> std.core.string::Mut_Str

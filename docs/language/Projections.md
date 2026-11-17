@@ -1430,10 +1430,10 @@ function's:
   passed to a bare kept `T` is still lent for the call, as for any function.
 
 ```salvo
-platform fn joined<T canbe proj>(xs: List<T>, ?to_str: (T) -> Str) -> Str
+platform fn tally<T canbe proj>(xs: List<T>) -> Int => xs
 
-joined(filter(words, (w) -> size(w) > 3))       // fine: read-only projections
-joined(filter(squad, (p) -> p.hp < 5))          // error: places in `squad` held by a platform function
+tally(filter(words, (w) -> size(w) > 3))        // fine: read-only projections
+tally(filter(squad, (p) -> p.hp < 5))           // error: places in `squad` held by a platform function
 ```
 
 ## What the backends do

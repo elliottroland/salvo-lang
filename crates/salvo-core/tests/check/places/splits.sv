@@ -76,3 +76,24 @@ struct Cursor<T>(a) {
     //~ error[qual-depend-field:mutable-sibling]
     at: Idx(items) Int
 }
+
+//--- a_split_destructured_in_a_for_head
+// [var-let-destructure] A `for` head destructures as a `let` does: each
+// `Split` of the list binds its halves. [type-assert] [test-data] A position
+// is spelled as a local's annotation spells one, so `type!` and a `type`
+// annotation can name a destructured half's type.
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = array_of(5, 3, 8, 1, 9, 2)
+    let { left, right: _right } = split_at(xs, 3)
+    type!(left: proj(xs) Mut Array<Int>)
+    //~ type[proj(xs) Mut Array<Int>]
+    type?(left)
+    println(size(left))
+    let parts = List(split_at(xs, 2))
+    for { left: a, right: b } in parts {
+        //~ type[proj Mut Array<Int>]
+        type?(a)
+        println(size(a) + size(b))
+    }
+}

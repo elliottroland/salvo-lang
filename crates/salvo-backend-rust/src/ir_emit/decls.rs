@@ -331,6 +331,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             Decl::Interface(i) => self.interface_decl(i),
             Decl::Impl(h) => self.impl_decl(h),
+            // [rs-pos-list] std's readers of a list of positions (`get` and
+            // `size` over a `List<proj Mut T>`) are rendered at each call,
+            // with the list's root alongside; they have no body of their own.
+            Decl::Fn(f) if self.module.path.to_string().starts_with("std.") && f.params.iter().any(|p| super::body::is_pos_list(&p.ty)) => {}
             Decl::Fn(f) => {
                 let code = self.fn_decl(f, None, 0);
                 self.out.push_str(&code);

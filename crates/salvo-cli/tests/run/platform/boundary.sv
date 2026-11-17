@@ -856,3 +856,38 @@ fn main() [use] {
 //= stderr
 //= salvo: a host reply was dropped without being sent [platform-reply]
 //= salvo: deadlock: nothing can run while main waits
+
+//--- a_platform_fn_answers_a_projection
+// [platform-proj] A projection written in a platform signature is fine: the
+// declared type fixes its shape, a `&str` borrowed from `b` on Rust.
+struct Box { v: Str }
+
+platform fn peek(b: Box) [] -> proj(b) Str => b
+
+fn main() [use] {
+    use StdConsole()
+    let b = Box { v: "inside" }
+    println(peek(b))
+}
+// FILE: salvo.toml
+[project]
+name = "case"
+
+[build]
+platform = "platform"
+// FILE: platform/main.rs
+use crate::*;
+
+pub fn peek(b: &crate::Box) -> &str {
+    &b.v
+}
+// FILE: platform/main.kt
+package salvo.platform.main
+
+import salvo.main.*
+
+fun peek(b: Box): String {
+    return b.v
+}
+//= stdout
+//= inside

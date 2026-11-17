@@ -171,7 +171,7 @@ export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIt
 // let more = List(0, ...array_of(4, 5))    // [0, 4, 5]
 // ```
 // @compilerrules [col-of-nonempty, fn-variadic, fn-type-named, deduce-syntax, qual-refn-type, linear-container]
-export fn List<T canbe linear>() [] -> List<T> {
+export fn List<T canbe linear canbe proj>() [] -> List<T> {
     // The constructor **is** the type-named function: `List(...)` resolves
     // to this declaration, whose canonical key is `List` (and `Mut_List` for
     // the mutable pair). There is no separate lowercase constructor.
@@ -179,7 +179,7 @@ export fn List<T canbe linear>() [] -> List<T> {
 }
 
 // [List] with at least one element: the answer is known non-empty.
-export fn List<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty List<T> => !first, !rest {
+export fn List<T canbe linear canbe proj>(first: T, ...rest: Array<T>) [] -> NonEmpty List<T> => !first, !rest {
     // Nothing tests the claim at the call: `add` establishes it, by `List`'s
     // own refinement above, and `append` keeps it.
     return Mut List(first, ...rest)
@@ -200,10 +200,10 @@ export fn List<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty List<
 // let seven = first(xs)                    // 7, an Int: add made xs NonEmpty
 // ```
 // @compilerrules [qual-subject, qual-refn, backend-intrinsic, linear-container]
-export intrinsic fn Mut List<T canbe linear>() [] -> Mut List<T>
+export intrinsic fn Mut List<T canbe linear canbe proj>() [] -> Mut List<T>
 
 // `Mut List` with at least one element: the answer is known non-empty.
-export fn Mut List<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty Mut List<T> => !first, !rest {
+export fn Mut List<T canbe linear canbe proj>(first: T, ...rest: Array<T>) [] -> NonEmpty Mut List<T> => !first, !rest {
     let list = Mut List<T>()
     list.add(first)
     list.append(rest)
@@ -226,7 +226,7 @@ export fn Mut List<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty M
 // @param list   the list to extend
 // @param items  the array whose elements are moved onto the end
 // @compilerrules [linear-container]
-export platform fn append<T canbe linear>(list: Mut List<T>, items: Array<T>) [] -> None => list: Mut, !items
+export platform fn append<T canbe linear canbe proj>(list: Mut List<T>, items: Array<T>) [] -> None => list: Mut, !items
 
 // Builds a list of a given size, each element computed from its index.
 //
@@ -285,7 +285,7 @@ export fn mut_list_by<T, [E]>(size: Int, init: (Int) [E] -> T) -> Mut List<T>
 // ```
 // @compilerrules [col-locate, proj-handle, rs-path]
 // @compilerknown
-export platform fn get<T canbe linear>(list: List<T>, index: Int) [] -> (proj(list) T)? => list, index
+export platform fn get<T canbe linear canbe proj>(list: List<T>, index: Int) [] -> (proj(list) T)? => list, index
 
 // `Idx`, the claim about an index, is `std.core.index`'s: one `Idx` serves
 // every container with a `size`.
@@ -307,7 +307,7 @@ export platform fn get<T canbe linear>(list: List<T>, index: Int) [] -> (proj(li
 // ```
 // @compilerrules [col-idx, fn-overload-rank, col-of-nonempty]
 // @compilerknown
-export fn get<T canbe linear>(list: List<T>, index: Idx(list) Int) [] -> proj(list) T
+export fn get<T canbe linear canbe proj>(list: List<T>, index: Idx(list) Int) [] -> proj(list) T
 => list, index {
     // The host's position is the element itself: going through the optional
     // [get] and `!` would read a stored `None` of a `List<T?>` as absence on a
@@ -317,7 +317,38 @@ export fn get<T canbe linear>(list: List<T>, index: Idx(list) Int) [] -> proj(li
 
 // The host's locator; the proven index is in range.
 // @compilerknown
-platform fn get_at<T canbe linear>(list: List<T>, index: Int) [] -> proj(list) T => list, index
+platform fn get_at<T canbe linear canbe proj>(list: List<T>, index: Int) [] -> proj(list) T => list, index
+
+// [get] over a list of places: the element at `index`, itself a place in
+// the value the list's elements are in, or `None` when `index` is out of
+// range.
+//
+// A list of places is what [filter](seq.sv#fn-filter) answers over a list of
+// `Mut` elements. Host code cannot answer a place held in its argument, so
+// this overload is written in Salvo and walks the list, costing time linear
+// in `index`.
+//
+// ```
+// struct Player canbe Mut { hp: Int }
+//
+// fn heal_second(squad: List<Mut Player>) -> None {
+//     let hurt = filter(squad, (p) -> p.hp < 5)
+//     let p = get(hurt, 1) ?: return
+//     p.hp = 10                            // the squad's own player changes
+// }
+// ```
+// @compilerrules [platform-proj, proj-type-arg-param]
+// @compilerknown
+export fn get<T>(list: List<proj Mut T>, index: Int) [] -> (proj(list) Mut T)? => list, index {
+    let at = 0
+    for p in list {
+        if at == index {
+            return p
+        }
+        at = at + 1
+    }
+    return None
+}
 
 // Exchanges two elements of a list, at indices proven in range.
 //
@@ -334,7 +365,7 @@ platform fn get_at<T canbe linear>(list: List<T>, index: Int) [] -> proj(list) T
 // }
 // ```
 // @compilerrules [col-idx, col-bounds, qual-preserve]
-export fn swap<T>(list: Mut List<T>, i: Idx(list) Int, j: Idx(list) Int) [] -> None
+export fn swap<T canbe proj>(list: Mut List<T>, i: Idx(list) Int, j: Idx(list) Int) [] -> None
 => list: Mut, list: preserve Idx, i, j {
     // Its own clause promises what its body's refined [swap] keeps: existing
     // `Idx` claims survive. The claims make failure impossible here, which is
@@ -441,7 +472,7 @@ export fn update<T, [E]>(list: List<Mut T>, index: Idx(list) Int, f: (elem: Mut 
 // add(xs, "b")                             // [a, b]
 // ```
 // @compilerrules [deduce-syntax]
-export platform fn add<T canbe linear>(list: Mut List<T>, elem: T) [] -> None => list: Mut, !elem
+export platform fn add<T canbe linear canbe proj>(list: Mut List<T>, elem: T) [] -> None => list: Mut, !elem
 
 // Takes the first element out of the list, or answers `None` when it is
 // empty.
@@ -459,7 +490,7 @@ export platform fn add<T canbe linear>(list: Mut List<T>, elem: T) [] -> None =>
 // }
 // ```
 // @compilerrules [linear-container, linear-union-arm]
-export platform fn remove_first<T canbe linear>(list: Mut List<T>) [] -> T? => list: Mut
+export platform fn remove_first<T canbe linear canbe proj>(list: Mut List<T>) [] -> T? => list: Mut
 
 // Takes the element at an index out of the list, or answers `None` when the
 // index is out of range.
@@ -472,7 +503,7 @@ export platform fn remove_first<T canbe linear>(list: Mut List<T>) [] -> T? => l
 // let b = remove_at(xs, 1)                 // "b"; xs is [a, c]
 // ```
 // @compilerrules [linear-container]
-export platform fn remove_at<T canbe linear>(list: Mut List<T>, index: Int) [] -> T?
+export platform fn remove_at<T canbe linear canbe proj>(list: Mut List<T>, index: Int) [] -> T?
 => list: Mut, index
 
 // Puts an element at an index, shifting the elements from there on up by
@@ -491,7 +522,7 @@ export platform fn remove_at<T canbe linear>(list: Mut List<T>, index: Int) [] -
 // @returns  `None` when the element went in; the element itself when the
 //           index was out of range
 // @compilerrules [col-insert, linear-container]
-export platform fn insert_at<T canbe linear>(list: Mut List<T>, index: Int, elem: T) [] -> T?
+export platform fn insert_at<T canbe linear canbe proj>(list: Mut List<T>, index: Int, elem: T) [] -> T?
 => list: Mut, index, !elem
 
 // Takes the elements from one index up to (not including) another out of
@@ -529,7 +560,7 @@ export platform fn remove_range<T canbe linear>(list: Mut List<T>, from: Int, to
 // ignore(swap(xs, 0, 1))                   // [2, 1]
 // ```
 // @compilerrules [linear-container, col-bounds]
-export fn swap<T canbe linear>(list: Mut List<T>, i: Int, j: Int) [] -> Checked<Bool>
+export fn swap<T canbe linear canbe proj>(list: Mut List<T>, i: Int, j: Int) [] -> Checked<Bool>
 => list: Mut, i, j {
     // A `Bool` rather than a silent no-op because a swap that quietly did
     // nothing is a reordering bug with no symptom at the call, and rather
@@ -542,7 +573,7 @@ export fn swap<T canbe linear>(list: Mut List<T>, i: Int, j: Int) [] -> Checked<
 }
 
 // The host's exchange, answering whether both indices were in range.
-platform fn swap_at<T canbe linear>(list: Mut List<T>, i: Int, j: Int) [] -> Bool => list: Mut, i, j
+platform fn swap_at<T canbe linear canbe proj>(list: Mut List<T>, i: Int, j: Int) [] -> Bool => list: Mut, i, j
 
 // There is deliberately **no** positional write for a list at an unproven
 // index. `replace(list, index, elem) -> T?` looks like the map's, but a
@@ -604,7 +635,7 @@ platform fn end_empty<T canbe linear>(list: Mut List<T>) [] -> None => !list
 // let three = remove_last(xs)              // 3; xs is [1, 2]
 // ```
 // @compilerrules [linear-container]
-export platform fn remove_last<T canbe linear>(list: Mut List<T>) [] -> T? => list: Mut
+export platform fn remove_last<T canbe linear canbe proj>(list: Mut List<T>) [] -> T? => list: Mut
 
 // The first element, borrowed, or `None` when the list is empty.
 //
@@ -617,13 +648,13 @@ export platform fn remove_last<T canbe linear>(list: Mut List<T>) [] -> T? => li
 // let ys = List(1, 2)
 // let one = first(ys)                      // 1, an Int
 // ```
-export fn first<T canbe linear>(list: List<T>) [] -> proj(list) T? => list {
+export fn first<T canbe linear canbe proj>(list: List<T>) [] -> proj(list) T? => list {
     return get(list, 0)
 }
 
 // [first] of a list known non-empty: answers the element itself.
 // @compilerrules [col-nonempty, fn-overload-rank]
-export fn first<T canbe linear>(list: NonEmpty List<T>) [] -> proj(list) T => list {
+export fn first<T canbe linear canbe proj>(list: NonEmpty List<T>) [] -> proj(list) T => list {
     // It delegates to `get`, not to `first`: `first@core.list(list)` would
     // pick *this* overload again (the scope selector names the module, and
     // within it a `NonEmpty` argument still ranks this one first) and recurse
@@ -632,7 +663,19 @@ export fn first<T canbe linear>(list: NonEmpty List<T>) [] -> proj(list) T => li
 }
 
 // The number of elements in the list.
-export platform fn size<T canbe linear>(list: List<T>) [] -> Int => list
+export platform fn size<T canbe linear canbe proj>(list: List<T>) [] -> Int => list
+
+// [size] of a list of places, such as [filter](seq.sv#fn-filter) answers
+// over a list of `Mut` elements: written in Salvo, since host code cannot
+// take places held in its argument. It walks the list.
+// @compilerrules [platform-proj, proj-type-arg-param]
+export fn size<T>(list: List<proj Mut T>) [] -> Int => list {
+    let n = 0
+    for _ in list {
+        n = n + 1
+    }
+    return n
+}
 
 // ===== the list surface written in Salvo =====
 //
@@ -642,13 +685,13 @@ export platform fn size<T canbe linear>(list: List<T>) [] -> Int => list
 
 // The last element, borrowed, or `None` when the list is empty.
 // @compilerrules [col-salvo]
-export fn last<T canbe linear>(list: List<T>) [] -> proj(list) T? => list {
+export fn last<T canbe linear canbe proj>(list: List<T>) [] -> proj(list) T? => list {
     return get(list, size(list) - 1)
 }
 
 // Whether the list has no elements.
 // @compilerrules [col-salvo]
-export fn is_empty<T canbe linear>(list: List<T>) [] -> Bool => list {
+export fn is_empty<T canbe linear canbe proj>(list: List<T>) [] -> Bool => list {
     return size(list) == 0
 }
 
@@ -738,7 +781,7 @@ export fn remove_back_while<T canbe linear, [E]>(list: Mut List<T>, keep: (x: T)
 // println(size(mid))                       // 2
 // ```
 // @compilerrules [col-slice, col-locate, col-index-trap]
-export intrinsic fn slice<T>(list: List<T>, from: Int, to: Int) [] -> proj(list) Array<T> => list, from, to
+export intrinsic fn slice<T canbe proj>(list: List<T>, from: Int, to: Int) [] -> proj(list) Array<T> => list, from, to
 
 // [slice] of a `Mut` list: the slice may be written through, and its
 // elements replaced and rearranged ([std.core.array]'s [swap], [sort],
@@ -749,7 +792,7 @@ export intrinsic fn slice<T>(list: List<T>, from: Int, to: Int) [] -> proj(list)
 // sort(slice(xs, 0, 2))                    // xs: [3, 4, 2, 1]
 // ```
 // @compilerrules [col-slice, col-locate, col-index-trap]
-export intrinsic fn slice<T>(list: Mut List<T>, from: Int, to: Int) [] -> proj(list) Mut Array<T> => list, from, to
+export intrinsic fn slice<T canbe proj>(list: Mut List<T>, from: Int, to: Int) [] -> proj(list) Mut Array<T> => list, from, to
 
 // The whole list as a slice: how a function written over `Array<T>` is
 // handed a list, at no cost.
@@ -759,12 +802,12 @@ export intrinsic fn slice<T>(list: Mut List<T>, from: Int, to: Int) [] -> proj(l
 // sort(slice(xs))                          // xs: [1, 2, 3]
 // ```
 // @compilerrules [col-slice]
-export fn slice<T>(list: List<T>) [] -> proj(list) Array<T> => list {
+export fn slice<T canbe proj>(list: List<T>) [] -> proj(list) Array<T> => list {
     return slice(list, 0, size(list))
 }
 
 // [slice] of the whole of a `Mut` list, which may be written through.
-export fn slice<T>(list: Mut List<T>) [] -> proj(list) Mut Array<T> => list {
+export fn slice<T canbe proj>(list: Mut List<T>) [] -> proj(list) Mut Array<T> => list {
     return slice(list, 0, size(list))
 }
 
@@ -781,7 +824,7 @@ export fn slice<T>(list: Mut List<T>) [] -> proj(list) Mut Array<T> => list {
 // }
 // ```
 // @compilerrules [col-salvo]
-export fn find_first<T, [E]>(list: List<T>, pick: (x: T) [E] -> Bool) -> (Idx(list) Int)? => list, pick {
+export fn find_first<T canbe proj, [E]>(list: List<T>, pick: (x: T) [E] -> Bool) -> (Idx(list) Int)? => list, pick {
     for i in indices(list) {
         if pick(get(list, i)) {
             return i
@@ -794,7 +837,7 @@ export fn find_first<T, [E]>(list: List<T>, pick: (x: T) [E] -> Bool) -> (Idx(li
 //
 // Like [find_first], from the back; the index is proven in range.
 // @compilerrules [col-salvo]
-export fn find_last<T, [E]>(list: List<T>, pick: (x: T) [E] -> Bool) -> (Idx(list) Int)? => list, pick {
+export fn find_last<T canbe proj, [E]>(list: List<T>, pick: (x: T) [E] -> Bool) -> (Idx(list) Int)? => list, pick {
     for i in rev_indices(list) {
         if pick(get(list, i)) {
             return i
@@ -813,7 +856,7 @@ export fn find_last<T, [E]>(list: List<T>, pick: (x: T) [E] -> Bool) -> (Idx(lis
 // let at = index_of(xs, "b")               // 1
 // ```
 // @compilerrules [col-salvo]
-export fn index_of<T>(list: List<T>, elem: T, ?Eq<T>) [] -> (Idx(list) Int)? => list, elem {
+export fn index_of<T canbe proj>(list: List<T>, elem: T, ?Eq<T>) [] -> (Idx(list) Int)? => list, elem {
     for i in indices(list) {
         if eq(get(list, i), elem) {
             return i
@@ -826,7 +869,7 @@ export fn index_of<T>(list: List<T>, elem: T, ?Eq<T>) [] -> (Idx(list) Int)? => 
 //
 // Like [index_of], from the back.
 // @compilerrules [col-salvo]
-export fn last_index_of<T>(list: List<T>, elem: T, ?Eq<T>) [] -> (Idx(list) Int)? => list, elem {
+export fn last_index_of<T canbe proj>(list: List<T>, elem: T, ?Eq<T>) [] -> (Idx(list) Int)? => list, elem {
     for i in rev_indices(list) {
         if eq(get(list, i), elem) {
             return i
@@ -844,7 +887,7 @@ export fn last_index_of<T>(list: List<T>, elem: T, ?Eq<T>) [] -> (Idx(list) Int)
 // let has = contains(xs, "b")              // true
 // ```
 // @compilerrules [col-salvo]
-export fn contains<T>(list: List<T>, elem: T, ?Eq<T>) [] -> Bool => list, elem {
+export fn contains<T canbe proj>(list: List<T>, elem: T, ?Eq<T>) [] -> Bool => list, elem {
     let i = 0
     while i < size(list) {
         if eq(get(list, i) ?: unreachable!(), elem) {
@@ -859,7 +902,7 @@ export fn contains<T>(list: List<T>, elem: T, ?Eq<T>) [] -> Bool => list, elem {
 //
 // The predicate is asked front to back, and not again once it accepts one.
 // @compilerrules [col-salvo]
-export fn any<T, [E]>(list: List<T>, pick: (x: T) [E] -> Bool) -> Bool => list, pick {
+export fn any<T canbe proj, [E]>(list: List<T>, pick: (x: T) [E] -> Bool) -> Bool => list, pick {
     return !(find_first(list, pick) is None)
 }
 
@@ -872,7 +915,7 @@ export fn any<T, [E]>(list: List<T>, pick: (x: T) [E] -> Bool) -> Bool => list, 
 // let positive = all(xs, (x) -> x > 0)     // true
 // ```
 // @compilerrules [col-salvo]
-export fn all<T, [E]>(list: List<T>, pick: (x: T) [E] -> Bool) -> Bool => list, pick {
+export fn all<T canbe proj, [E]>(list: List<T>, pick: (x: T) [E] -> Bool) -> Bool => list, pick {
     let i = 0
     while i < size(list) {
         if !pick(get(list, i) ?: unreachable!()) {
@@ -890,7 +933,7 @@ export fn all<T, [E]>(list: List<T>, pick: (x: T) [E] -> Bool) -> Bool => list, 
 // let big = count(xs, (x) -> x > 1)        // 2
 // ```
 // @compilerrules [col-salvo]
-export fn count<T, [E]>(list: List<T>, pick: (x: T) [E] -> Bool) -> Int => list, pick {
+export fn count<T canbe proj, [E]>(list: List<T>, pick: (x: T) [E] -> Bool) -> Int => list, pick {
     let n = 0
     let i = 0
     while i < size(list) {
@@ -913,7 +956,7 @@ export fn count<T, [E]>(list: List<T>, pick: (x: T) [E] -> Bool) -> Int => list,
 // let (even, odd) = partition(xs, (x: Int) -> x % 2 == 0)  // [2, 4] and [1, 3]
 // ```
 // @compilerrules [col-salvo]
-export fn partition<T, [E]>(list: List<T>, pick: (x: T) [E] -> Bool, ?copy: (v: T) -> T) -> (Mut List<T>, Mut List<T>)
+export fn partition<T canbe proj, [E]>(list: List<T>, pick: (x: T) [E] -> Bool, ?copy: (v: T) -> T) -> (Mut List<T>, Mut List<T>)
 => list, pick {
     let yes = Mut List<T>()
     let no = Mut List<T>()
@@ -941,7 +984,7 @@ export fn partition<T, [E]>(list: List<T>, pick: (x: T) [E] -> Bool, ?copy: (v: 
 // reverse(xs)                              // [3, 2, 1]
 // ```
 // @compilerrules [col-salvo]
-export fn reverse<T canbe linear>(list: Mut List<T>) [] -> None => list: Mut {
+export fn reverse<T canbe linear canbe proj>(list: Mut List<T>) [] -> None => list: Mut {
     let i = 0
     let j = size(list) - 1
     while i < j {
@@ -964,7 +1007,7 @@ export fn reverse<T canbe linear>(list: Mut List<T>) [] -> None => list: Mut {
 // }
 // ```
 // @compilerrules [iter-mint, proj-field, copy-opt-in]
-export fn iter<T>(list: List<T>) [] -> Mut ListIter<T> => list {
+export fn iter<T canbe proj>(list: List<T>) [] -> Mut ListIter<T> => list {
     return Mut ListIter<T> { items: list, at: 0 }
 }
 
@@ -988,7 +1031,7 @@ export struct ListIter<T> : Next<self, proj T> canbe Mut {
 
 // Answers the element at the iterator's position and moves past it, or the
 // end once the position is past the last element.
-export fn next<T>(p: Mut ListIter<T>) [] -> Emitted (proj(p) T) | Finished => p: Mut {
+export fn next<T canbe proj>(p: Mut ListIter<T>) [] -> Emitted (proj(p) T) | Finished => p: Mut {
     // Out of range is the end: [get] answers `None` past the last index, so
     // the bound is read rather than remembered.
     let elem = get(p.items, p.at)
@@ -1013,7 +1056,7 @@ export fn next<T>(p: Mut ListIter<T>) [] -> Emitted (proj(p) T) | Finished => p:
 // }
 // ```
 // @compilerrules [col-reversed, proj-field]
-export fn reversed<T>(list: List<T>) [] -> Mut ListReversedIter<T> => list {
+export fn reversed<T canbe proj>(list: List<T>) [] -> Mut ListReversedIter<T> => list {
     return Mut ListReversedIter<T> { items: list, at: size(list) - 1 }
 }
 
@@ -1029,7 +1072,7 @@ export struct ListReversedIter<T> : Next<self, proj T> canbe Mut {
 
 // Answers the element at the walk's position and moves one back, or the
 // end once the first element has been emitted.
-export fn next<T>(p: Mut ListReversedIter<T>) [] -> Emitted (proj(p) T) | Finished => p: Mut {
+export fn next<T canbe proj>(p: Mut ListReversedIter<T>) [] -> Emitted (proj(p) T) | Finished => p: Mut {
     // `-1` reads as `None` like any out-of-range index.
     let elem = get(p.items, p.at)
     if elem is None {
@@ -1074,7 +1117,7 @@ export struct Enumerated<T> {
 // }
 // ```
 // @compilerrules [col-enumerate]
-export fn enumerate<T>(list: List<T>) [] -> Mut ListEnumerateIter<T> => list {
+export fn enumerate<T canbe proj>(list: List<T>) [] -> Mut ListEnumerateIter<T> => list {
     return Mut ListEnumerateIter<T> { items: list, at: 0, step: 1 }
 }
 
@@ -1087,7 +1130,7 @@ export fn enumerate<T>(list: List<T>) [] -> Mut ListEnumerateIter<T> => list {
 // }
 // ```
 // @compilerrules [col-enumerate]
-export fn enumerate_rev<T>(list: List<T>) [] -> Mut ListEnumerateIter<T> => list {
+export fn enumerate_rev<T canbe proj>(list: List<T>) [] -> Mut ListEnumerateIter<T> => list {
     return Mut ListEnumerateIter<T> { items: list, at: size(list) - 1, step: -1 }
 }
 
@@ -1106,7 +1149,7 @@ export struct ListEnumerateIter<T> : Next<self, Enumerated<T>> canbe Mut {
 // Answers the next element with its index and moves on, or the end. The
 // emitted pair borrows the list.
 // @compilerrules [col-enumerate]
-export fn next<T>(p: Mut ListEnumerateIter<T>) [] -> Emitted Enumerated<T> | Finished => p: Mut {
+export fn next<T canbe proj>(p: Mut ListEnumerateIter<T>) [] -> Emitted Enumerated<T> | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -1128,7 +1171,7 @@ export fn next<T>(p: Mut ListEnumerateIter<T>) [] -> Emitted Enumerated<T> | Fin
 // println("${xs}")                         // [a, b]
 // ```
 // @compilerrules [interp-to-str]
-export fn to_str<T>(list: List<T>, ?to_str: (x: T) -> Str) [] -> Str => list {
+export fn to_str<T canbe proj>(list: List<T>, ?to_str: (x: T) -> Str) [] -> Str => list {
     let out = Mut Str("[")
     let i = 0
     for x in list {
@@ -1205,7 +1248,7 @@ export qualifier Sorted<T>(?cmp: (T, T) -> Int) for List<T> {
 
 // Answers the elements of [list] in the order [cmp] puts them in. A stable
 // sort on both backends, so equal elements keep their relative order.
-platform fn sort_by<T>(list: List<T>, cmp: (T, T) -> Int) [] -> Mut List<T>
+platform fn sort_by<T canbe proj>(list: List<T>, cmp: (T, T) -> Int) [] -> Mut List<T>
 => list, cmp
 
 // Inserts [elem] at the **lower bound** for [cmp] — before any element that
@@ -1217,7 +1260,7 @@ platform fn insert_sorted_by<T>(list: Mut List<T>, elem: T, cmp: (T, T) -> Int) 
 // `cmp(a, b) == 0`, never the host's equality: that is the only test
 // consistent with the ordering the `Sorted` claim names.
 // @compilerrules [col-membership]
-platform fn search_sorted_by<T>(list: List<T>, elem: T, cmp: (T, T) -> Int) [] -> Int?
+platform fn search_sorted_by<T canbe proj>(list: List<T>, elem: T, cmp: (T, T) -> Int) [] -> Int?
 => list, elem, cmp
 
 // A sorted copy of a list, carrying the claim that it is sorted and by
@@ -1234,7 +1277,7 @@ platform fn search_sorted_by<T>(list: List<T>, elem: T, cmp: (T, T) -> Int) [] -
 // let at = binary_search(xs, 2)            // 1
 // ```
 // @compilerrules [cmp-carry, col-sorted]
-export fn sort<T>(list: List<T>, ?Ordered<T>) [] -> +Sorted<T>(?cmp) List<T> => list {
+export fn sort<T canbe proj>(list: List<T>, ?Ordered<T>) [] -> +Sorted<T>(?cmp) List<T> => list {
     return sort_by(list, cmp)
 }
 
@@ -1247,7 +1290,7 @@ export fn sort<T>(list: List<T>, ?Ordered<T>) [] -> +Sorted<T>(?cmp) List<T> => 
 // let live: Mut Sorted List<Int> = mut_sort(List(30, 10))
 // add_sorted(live, 20)                     // [10, 20, 30]
 // ```
-export fn mut_sort<T>(list: List<T>, ?Ordered<T>) [] -> +Sorted<T>(?cmp) Mut List<T>
+export fn mut_sort<T canbe proj>(list: List<T>, ?Ordered<T>) [] -> +Sorted<T>(?cmp) Mut List<T>
 => list {
     return sort_by(list, cmp)
 }
@@ -1292,7 +1335,7 @@ export fn add_sorted<T>(list: Mut Sorted<T>(?cmp) List<T>, elem: T) [] -> None
 // }
 // ```
 // @compilerrules [col-sorted-list, col-membership]
-export fn binary_search<T>(list: Sorted<T>(?cmp) List<T>, elem: T) [] -> (Idx(list) Int)?
+export fn binary_search<T canbe proj>(list: Sorted<T>(?cmp) List<T>, elem: T) [] -> (Idx(list) Int)?
 => list, elem {
     // The host's search answers an index in range or nothing; the test is
     // what proves it here, since `Idx` is established only in `std.core.index`.
@@ -1314,7 +1357,7 @@ export fn binary_search<T>(list: Sorted<T>(?cmp) List<T>, elem: T) [] -> (Idx(li
 // let same = List(1, 2) == List(1, 2)      // true
 // ```
 // @compilerrules [op-unique-shape, col-hashed-ordered, implicit-recursive]
-export fn eq<T>(a: List<T>, b: List<T>, ?eq: (x: T, y: T) -> Bool) [] -> Bool => a, b {
+export fn eq<T canbe proj>(a: List<T>, b: List<T>, ?eq: (x: T, y: T) -> Bool) [] -> Bool => a, b {
     // An operator on a type is declared in the type's own file. Ordinary Salvo
     // over the implicits of the element types: resolving one of these for
     // `List<Person>` fills the element's in turn. (The list's `hash`, not an
@@ -1344,7 +1387,7 @@ export fn eq<T>(a: List<T>, b: List<T>, ?eq: (x: T, y: T) -> Bool) [] -> Bool =>
 // let before = List(1, 2) < List(1, 3)     // true
 // let prefix = List(1, 2) < List(1, 2, 0)  // true
 // ```
-export fn cmp<T>(a: List<T>, b: List<T>, ?cmp: (x: T, y: T) -> Int) [] -> Int => a, b {
+export fn cmp<T canbe proj>(a: List<T>, b: List<T>, ?cmp: (x: T, y: T) -> Int) [] -> Int => a, b {
     for p in enumerate(a) {
         let j = p.index
         if j is Idx(b) {

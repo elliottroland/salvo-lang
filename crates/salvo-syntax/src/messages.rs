@@ -4291,8 +4291,7 @@ messages! {
     );
     /// A type-parameter `with` clause naming something other than `linear`.
     linear_generics_with_clause = "linear-generics:with-clause" (qualifier: &dyn std::fmt::Display) => format!(
-        "only `linear` is supported in a type-parameter `with` clause (found \
-         `{qualifier}`)"
+        "a type parameter's `canbe` takes `linear` or `proj` (found `{qualifier}`)"
     );
     /// `copy` of a linear value.
     linear_generics_copy_linear = "linear-generics:copy-linear" (ty: &dyn std::fmt::Display) => format!(
@@ -4304,6 +4303,31 @@ messages! {
         "cannot instantiate generic parameter `{var_name}` of `{name}` with linear type \
          `{ty}`: `{name}` does not declare `<{var_name} canbe linear>`, so it does not \
          honor the use obligation"
+    );
+    // [generic-canbe-proj]
+    /// A projection held by a generic that does not opt in.
+    generic_canbe_proj_not_opted = "generic-canbe-proj:not-opted" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "`{name}` would hold a projection as its `{var_name}` (`{ty}`), and `{var_name}` does \
+         not say `canbe proj`: declare `<{var_name} canbe proj>` on `{name}` if it may hold \
+         views of the caller's values, or pass `copy(…)`"
+    );
+    /// [platform-proj] A writable projection held by a platform function.
+    platform_proj_writable_held = "platform-proj:writable-held" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "`{name}` is host code and would hold places in the caller's values as its \
+         `{var_name}` (`{ty}`): host code is written against one shape, so a platform \
+         function's `canbe proj` admits read-only projections only. Pass `copy(…)`, or \
+         call a Salvo function"
+    );
+    /// [platform-proj] A writable projection in host code rooted in a generic type.
+    platform_proj_generic_root = "platform-proj:generic-root" (what: &dyn std::fmt::Display, root: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "{what} answers a place in `{root}`, whose type `{ty}` is a type parameter: host \
+         code cannot build a position into a type it does not know. Give `{root}` a \
+         concrete type, or write the function in Salvo"
+    );
+    /// [proj-send] A projection, or a value holding one, sent to an actor.
+    proj_send_view = "proj-send:view" (ty: &dyn std::fmt::Display) => format!(
+        "a value holding a projection (`{ty}`) cannot be sent to an actor: it is a view of \
+         the sender's value, which stays here. Send `copy(…)` of what it shows"
     );
     /// A linear value in a kept variadic position.
     linear_generics_variadic = "linear-generics:variadic" () =>
@@ -4584,11 +4608,6 @@ messages! {
         "internal: this `?.` was not lowered to the `when` it is before checking";
 
     // [platform-check]
-    /// A `platform fn` returning a `proj` borrow.
-    platform_check_borrowed_return = "platform-check:borrowed-return" (fn_name: &dyn std::fmt::Display) => format!(
-        "`platform fn {fn_name}` returns a borrow (`proj`), which host code cannot hand \
-         back: return an owned value"
-    );
     /// A host value checked element by element (a warning).
     platform_check_element_cost = "platform-check:element-cost" (what: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
         "{what} is checked element by element when the host returns it, a cost that grows \
@@ -5191,12 +5210,6 @@ messages! {
          from that container with its locator (`get(…)`)";
 
     // [proj-handle]
-    /// A platform handler of a member returning a writable projection.
-    proj_handle_platform_handler = "proj-handle:platform-handler" (handler: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
-        "`platform handler {handler}` cannot implement `{member}`, whose result is a \
-         writable projection: its place is a path into the caller's container, which host \
-         code does not answer. Return the element's value, or handle the effect in Salvo"
-    );
     /// A projection that is not a position where a function value writes through it.
     proj_handle_plain_projection = "proj-handle:plain-projection" (t: &dyn std::fmt::Display) => format!(
         "this argument is a projection with no known place (`{t}`), and the function value \

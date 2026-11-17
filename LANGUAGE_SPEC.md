@@ -12702,11 +12702,12 @@ between endpoints and delivers what arrives into the scheduler.
     proj(c) Mut Player? => c, l`); the position is still a path from `c`, and
     a backend resolves it without knowing `C` [rs-path].
   * **Effect members may be locators**: a member declared `-> proj(c) Mut T`
-    is a locator its handlers implement. A `platform handler` cannot
-    implement one — its place is a path into the caller's container, which
-    host code does not answer — and an `actor effect`'s members cannot
-    return one, as they cannot return any projection (user decision
-    2026-10-10).
+    is a locator its handlers implement. A `platform handler` implements
+    one as any platform function answers a projection (since 2026-11-17,
+    Q3a: the host answers the element of `c`, a `&mut` borrow on Rust),
+    as long as `c`'s type is concrete [platform-proj]; an `actor effect`'s
+    members cannot return one, as they cannot return any projection (user
+    decision 2026-10-10).
   * A writable `proj(c) Mut X` **satisfies a kept `Mut X` position**
     (dropping the root forgets which container, which only loses aliasing
     permission — [qual-erasure]). Consuming positions refuse it, as every
@@ -12890,7 +12891,76 @@ between endpoints and delivers what arrives into the scheduler.
   List<Str>` gives a projection away (`proj-consume:moved`), where `T`
   used to widen to `proj Str` and blame `owned`. Bare-`T` patterns given
   a projection are unified after the others. Implementation: the candidate unification in `select_overload`'s
-  scoring loop (`kept_bare`).
+  scoring loop (`kept_bare`). What needs `canbe proj` instead is
+  [generic-canbe-proj]'s.
+* [generic-canbe-proj] **A type parameter stands for a projection only
+  where it says `canbe proj`** (user decisions 2026-11-17, Q3a;
+  Projections.md "Projections and generics"), as for a linear value with
+  `canbe linear` [linear-generics]. One opt-in covers read-only and
+  writable projections; several opt-ins are several `canbe`s (`T canbe
+  linear canbe proj`), and together they mean no more than each.
+  * **The call rule**: a type argument that is or holds a projection (a
+    `proj` or a position anywhere in it, or a `canbe proj` parameter of the
+    calling fn) binds a `T` the callee *holds* only if `T` says `canbe
+    proj`; otherwise `generic-canbe-proj:not-opted` at the call. `T` is held
+    when it appears in a value parameter's type other than as the bare
+    type (`List<T>`, `T?`, `Reply<T>`), or in the result. A bare kept `x:
+    T` is lent instead [proj-generic-lend], and a `T` met only through
+    implicit parameters (`?Next<It, T>`) is read in the body for the call,
+    as a lent one is (agent's call, ROADMAP §0ce). The same at effect
+    members' own generics. Types opt in already: struct root slots, the
+    intrinsic containers.
+  * **The body rules** follow from checking the body once, with each `canbe
+    proj` parameter counted as a projection: a `T` stored where a `T` goes
+    (a `List<T>`, a `T` field, the result) is fine; passing one to a generic
+    that does not opt in is the call rule's error at the definition; sending
+    one to an actor is [proj-send]'s. Nothing writes through a `T`.
+  * **std** says `canbe proj` on its generics that read or keep views:
+    `map`, `filter`, `reduce`, the iterators and their combinators (`It`,
+    `T` and `U`), `iter`/`next`, `size`, `get`, `to_str`, `eq`, `cmp`,
+    `hash`, `copy`, `emitted`, `sort`, the `List`, `Map` and `Set`
+    surfaces. Not the draining forms (`drain`, `into_values`).
+  * Implementation: `Checker::check_proj_instantiation` (called at named
+    calls beside the [linear-generics] loop, and in `finish_member_call`),
+    `ty_is_or_holds_projection`, `own_proj_generics`.
+* [platform-proj] **Host code and projections** (user decision
+  2026-11-17, Q3a; Projections.md "Platform functions"). A projection
+  written in a platform signature is fine, read-only or writable. A
+  writable one's root must have a concrete type: `-> proj(c) Mut T` (or a
+  `proj(c) T` over a type parameter, a place when `T` is `Mut`) with `c: C`
+  a type parameter is `platform-proj:generic-root` at the declaration, for
+  a `platform fn` and for each member of an effect a `platform handler`
+  serves. `canbe proj` on a host-implemented type parameter admits
+  read-only projections only: a place held there is
+  `platform-proj:writable-held` at the call (a bare kept `T` is still
+  lent). A member call counts as host code when any `platform handler` of
+  its effect exists, since the call cannot know which handler serves it.
+  Nothing here is std-only.
+  * **A `canbe proj` parameter of the calling fn passed on to a platform
+    function's** is accepted (agent's call, ROADMAP §0ce): whether it may
+    be a place is its own callers' question, and today no list of positions
+    reaches a function on Rust (`rs-pos-list:unsupported`), while Kotlin's
+    places are the element objects. Q3b's one-shape emission decides it.
+  * std's readers of a list of places, `get(list: List<proj Mut T>, index)`
+    and `size(list: List<proj Mut T>)`, are Salvo overloads beside the
+    platform ones, since the platform `get`/`size` can no longer take
+    places [rs-pos-list].
+  * Implementation: `Checker::check_platform_proj_roots`
+    (`check_platform_boundary`, `check_platform_handler`),
+    `writable_proj_roots`.
+* [proj-send] **No projection reaches an actor** (2026-11-17, Q3a/Q4): a
+  value that is or holds a projection, or a `canbe proj` type parameter's
+  value, given to std's `send` of a reply is `proj-send:view`. A message
+  parameter's declared type is already refused at the member when it
+  holds a view (`actor-sendable`), and a top-level projection at a
+  consumed position is [proj-consume]'s.
+* [proj-type-arg-param] **A writable projection held in a parameter's type
+  is a list of places** (2026-11-17, Q3a): `ps: List<proj Mut Player>`
+  takes the places a `filter` over a `List<Mut Player>` answers, and the
+  body writes through them; the root is the caller's. The positions pass
+  marks the held projections as positions (`mark_held_positions` over a
+  parameter's type); Rust refuses such a parameter until Q3b
+  (`rs-pos-list:unsupported`).
 * [fn-param-const] **A parameter is a constant binding** (user decision
   2026-09-25): assigning one — `n = n + 1`, `n++`, `h = Holder {…}` — is an
   error, whatever its type. The reading is that a parameter is `const`, and
@@ -15798,8 +15868,10 @@ replaced the working document TESTING.md).
     `salvo_core::abi::BoundaryCheck`), so both backends check the same
     thing; a host project's adapters carry no checks (it only type-checks
     the implementation files).
-  * A platform fn whose result borrows (`proj`) is refused (D10 C5), as a
-    platform-handled member's is at emission.
+  * A platform fn's result may borrow (`proj`) since 2026-11-17 (Q3a; D10
+    C5 was a refusal outside std): the declared type fixes the shape, and
+    `salvo platform generate` writes the host stub for it (a `&str` from
+    `b` for `-> proj(b) Str` on Rust). What remains is [platform-proj].
   * **Collections** (D10 C2; revised 2026-10-06, ROADMAP §0j step 7): a
     set or map is std's own host type, which host code builds with the
     canonical builders [platform-slots], so its order is the type's and

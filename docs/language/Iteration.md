@@ -127,6 +127,13 @@ than the source: filter a string or list held in a variable, not a literal
 written in the call. [std.core.seq](../../lib/std/core/seq.sv) gives each
 function's details.
 
+**A list of views passes on.** The functions here, and the iterators and
+their combinators, say `canbe proj` on their type parameters, so they take
+the lists `filter` answers as readily as owned ones: `filter(filter(words,
+long), short)` and `map(filter(words, long), size)` both work. A function of
+your own that holds what it is given (a `List<T>`, its result) says the same
+to take them (see [Projections and generics](Projections.md#projections-and-generics)).
+
 **Into a collection you provide.** One named variant covers the rest:
 [`map_to`](../../lib/std/core/seq.sv#fn-map_to) and
 [`filter_to`](../../lib/std/core/seq.sv#fn-filter_to) put their results in a

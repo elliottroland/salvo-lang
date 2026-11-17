@@ -48,7 +48,7 @@ use crate::std_core_list::List__T_TArray_;
 use crate::std_core_list::Mut_List;
 use crate::std_core_list::add_platform_;
 use crate::std_core_seq::filter__It_Fn_;
-use crate::std_core_list::get;
+use crate::std_core_list::get__List_IdxInt_;
 use crate::std_core_list::get_platform_;
 use crate::std_core_list::iter;
 use crate::std_core_list::next__ListIter_;
@@ -298,10 +298,10 @@ pub fn main() {
                 f.energy = i32::wrapping_add(f.energy, 1i32);
             });
             crate::std_core_console::println__Str_(&__handle__2_, &format!("3. {} {} (total reads: `Idx` survived)", {
-                let __h17__: usize = crate::std_core_list::get(&squad, i);
+                let __h17__: usize = crate::std_core_list::get__List_IdxInt_(&squad, i);
                 squad[__h17__].energy
             }, {
-                let __h18__: usize = crate::std_core_list::get(&squad, j);
+                let __h18__: usize = crate::std_core_list::get__List_IdxInt_(&squad, j);
                 squad[__h18__].energy
             }));
         };

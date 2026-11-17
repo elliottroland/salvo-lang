@@ -4173,11 +4173,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if let FnRef::Decl(id) = target {
             // [rs-pos-list] `size(hurt)` is the one call a list of positions
             // may be passed to: its length is the list's.
-            if !self.f.pos_list_size && id.name() == "size" && id.module().to_string() == "std.core.list" && args.len() == 1 && is_pos_list(&args[0].ty) {
+            // It is std's Salvo overload over a list of places, rendered here.
+            if id.name() == "size" && id.module().to_string() == "std.core.list" && args.len() == 1 && is_pos_list(&args[0].ty) {
+                let mut l = &args[0];
+                while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } = &l.kind {
+                    l = value;
+                }
                 let saved = std::mem::replace(&mut self.f.pos_list_size, true);
-                let code = self.call(e, target, type_args, args, indent);
+                let list = match bare(l) {
+                    Some(local) => rs_local(&local.0),
+                    None => format!("({})", self.value(l, indent)),
+                };
                 self.f.pos_list_size = saved;
-                return code;
+                return format!("({list}.len() as i32)");
             }
             let is_disjoint_test = id.name() == "qualifies"
                 && id.path().first().is_some_and(|q| q == salvo_syntax::known::DISJOINT_QUALIFIER)

@@ -180,7 +180,8 @@ fn main() [use] {
 // since R8 piece 3c.
 fn eat(xs: List<Str>) -> None => !xs {}
 
-fn keep_all<It, T>(it: Mut It, ?Next<It, T>) -> Mut List<T> => it: Mut {
+// [generic-canbe-proj] It holds the projections it is given.
+fn keep_all<It, T canbe proj>(it: Mut It, ?Next<It, T>) -> Mut List<T> => it: Mut {
     let out = Mut List<T>()
     for x in it {
         add(out, x)
@@ -204,7 +205,7 @@ fn main() [use] {
 // flows through the named source.
 fn eat(xs: List<Str>) -> None => !xs {}
 
-fn keep_all<It, T>(it: Mut It, labels: List<Str>, ?Next<It, T>) -> Mut List<proj(it) T> => it: Mut, labels {
+fn keep_all<It, T canbe proj>(it: Mut It, labels: List<Str>, ?Next<It, T>) -> Mut List<proj(it) T> => it: Mut, labels {
     let out: Mut List<proj T> = Mut List()
     for x in it {
         add(out, x)

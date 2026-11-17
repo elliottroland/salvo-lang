@@ -129,6 +129,10 @@ fn names(ids: &[Ident]) -> Vec<String> {
 fn lower_fn(f: &mut FnDecl, generics: &[String], host: bool, diags: &mut Vec<Diagnostic>) {
     for p in &mut f.params {
         lower_param(&mut p.ty);
+        // [proj-type-arg-param] A writable projection held in a parameter's type
+        // (`ps: List<proj Mut Player>`) is a list of places in the caller's
+        // values; its root, when unwritten, is the caller's to know.
+        mark_held_positions(&mut p.ty, false, &[], diags);
         lower_fn_types(&mut p.ty, generics);
     }
     let moved: Vec<String> = f
@@ -398,20 +402,41 @@ struct Locals<'g> {
 impl MutVisitor for Locals<'_> {
     fn visit_stmt(&mut self, stmt: &mut Stmt) {
         if let Stmt::Let { ty: Some(t), .. } = stmt {
-            if let Some(arm) = position_arm(t) {
-                let explicit_mut = match arm {
-                    Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } => qualifiers.iter().any(|q| q.name.name == "Mut"),
-                    _ => false,
-                };
-                if explicit_mut {
-                    if let Some((quals, _)) = top_quals(arm) {
-                        if let Some(q) = quals.iter_mut().find(|q| q.name.name == "proj") {
-                            q.name.name = POSITION.to_string();
-                        }
-                    }
-                }
-            }
+            lower_local_annotation(t);
             lower_fn_types(t, self.generics);
         }
     }
+
+    // [type-assert] `type!(place: T)` spells a position as a local's
+    // annotation does.
+    fn visit_expr(&mut self, expr: &mut Expr) {
+        if let Expr::TypeAssert { ty: Some(t), .. } = expr {
+            lower_annotation(t);
+        }
+    }
+}
+
+fn lower_local_annotation(t: &mut Type) {
+    if let Some(arm) = position_arm(t) {
+        let explicit_mut = match arm {
+            Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } => qualifiers.iter().any(|q| q.name.name == "Mut"),
+            _ => false,
+        };
+        if explicit_mut {
+            if let Some((quals, _)) = top_quals(arm) {
+                if let Some(q) = quals.iter_mut().find(|q| q.name.name == "proj") {
+                    q.name.name = POSITION.to_string();
+                }
+            }
+        }
+    }
+}
+
+/// [type-assert] [test-data] A type that asserts a place's type (`type!(x:
+/// T)`, a checker data annotation's `//~ type[T]`) spells a position as a
+/// local's annotation does: a writable projection is one, at the top
+/// (`proj(xs) Mut Array<Int>`) or held inside (`List<proj(xs) Mut X>`).
+pub fn lower_annotation(t: &mut Type) {
+    lower_local_annotation(t);
+    mark_held_positions(t, false, &[], &mut Vec::new());
 }

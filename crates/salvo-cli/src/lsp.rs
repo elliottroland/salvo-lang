@@ -1250,7 +1250,13 @@ impl Server<'_> {
                 }
             }
             let rooted = format!("proj({})", root_names.join(", "));
-            let line = if ty.presents_proj() {
+            let is_view = match ty.strip_quals() {
+                Ty::Named { name, .. } => struct_has_roots(&analysis.program, name),
+                _ => false,
+            };
+            let line = if is_view && !ty.presents_proj() {
+                format!("{ty}({})", root_names.join(", "))
+            } else if ty.presents_proj() {
                 ty.to_string().replacen("proj", &rooted, 1)
             } else {
                 format!("{rooted} {ty}")
@@ -3050,6 +3056,23 @@ fn struct_lit_at(program: &salvo_core::Program, checked: &Checked, file_idx: usi
         }
     }
     finder.best.map(|(_, name, written)| (name, written))
+}
+
+/// [proj-root-slot] Whether the struct whose type key is `key` declares
+/// roots (`struct Pair<T, U>(a, b)`): a value of it is a view, and its type
+/// is shown with the roots it was built over.
+fn struct_has_roots(program: &salvo_core::Program, key: &str) -> bool {
+    let name = salvo_core::typekey::plain(key);
+    let declaring = salvo_core::typekey::module_of(key);
+    program.files.iter().zip(&program.modules).any(|(file, module)| {
+        let here = match declaring {
+            Some(m) => file.module.to_string() == m,
+            None => true,
+        };
+        here && module.items.iter().any(|item| {
+            matches!(item, salvo_syntax::ast::Item::Struct(s) if s.name.name == name && s.fn_slots.iter().any(|x| matches!(x, salvo_syntax::ast::SlotDecl::Root(_))))
+        })
+    })
 }
 
 /// [lsp-completion] The fields of the struct whose type key is `key`, as

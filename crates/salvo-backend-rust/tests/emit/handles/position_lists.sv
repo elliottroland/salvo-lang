@@ -18,12 +18,13 @@ fn heal(squad: Mut List<Mut Player>) -> None {
 }
 
 //--- size_of_a_position_list_is_its_length
-// [rs-pos-list] `size` is the one call a list of positions may be passed to.
+// [rs-pos-list] [platform-proj] `size` over a list of places is std's Salvo
+// overload, rendered at the call as the list's length.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn count_hurt(squad: Mut List<Mut Player>) -> Int {
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits: return crate::std_core_list::size_platform_(&hurt);
+    //~ emits: return (hurt.len() as i32);
     return size(hurt)
 }
 
@@ -41,11 +42,11 @@ fn heal_first(squad: Mut List<Mut Player>) -> None {
 }
 
 //--- a_position_list_passed_on_is_refused
-// [rs-pos-list] Passed to a fn (here a generic one), the list would need its
-// root alongside; refused.
+// [rs-pos-list] Passed to a fn (here a generic one that may hold views), the
+// list would need its root alongside; refused.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn count<T>(xs: List<T>) -> Int {
+fn count<T canbe proj>(xs: List<T>) -> Int {
     return size(xs)
 }
 

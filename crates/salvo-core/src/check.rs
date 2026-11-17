@@ -3020,22 +3020,6 @@ fn check_intrinsic_is_std_only(program: &Program, out: &mut Checked) {
     }
 }
 
-/// [platform-check] Whether a written type borrows (`proj` or `ref`)
-/// anywhere.
-fn ast_mentions_proj(ty: &ast::Type) -> bool {
-    match ty {
-        ast::Type::Named { qualifiers, base } => {
-            qualifiers.iter().any(|q| crate::types::is_proj_name(&q.name.name)) || base.args.iter().any(ast_mentions_proj)
-        }
-        ast::Type::QualifiedGroup { qualifiers, base, .. } => {
-            qualifiers.iter().any(|q| crate::types::is_proj_name(&q.name.name)) || ast_mentions_proj(base)
-        }
-        ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(ast_mentions_proj),
-        ast::Type::Array { elem, .. } | ast::Type::Nullable { inner: elem, .. } => ast_mentions_proj(elem),
-        _ => false,
-    }
-}
-
 /// [effect-member-unique] A member name is unique **within its effect**.
 /// Across effects the name may recur ([effect-member-overload], user
 #[derive(Clone)]
@@ -3746,6 +3730,8 @@ struct FnSig {
     lends: Vec<String>,
     proj_arms: Vec<String>,
     linear_generics: HashSet<String>,
+    /// [generic-canbe-proj] Type parameters written `T canbe proj`.
+    proj_generics: HashSet<String>,
     /// What the body's returns are checked against: the written return
     /// type with established claims stripped [deduce-reapply]; `None` for a
     /// bodiless fn.
@@ -4097,6 +4083,11 @@ struct Checker<'p, 'r> {
     /// as linear in the body, and callers may instantiate them with
     /// linear types.
     own_linear_generics: HashSet<String>,
+    /// [generic-canbe-proj] Type parameters of the current fn written
+    /// `T canbe proj`: a `T` may be a projection of the caller's, so the
+    /// body may not send one to an actor or hand it to a generic that does
+    /// not opt in.
+    own_proj_generics: HashSet<String>,
     /// The current fn's derived-return parameter
     /// (`-> proj(p) T` [proj-readonly-return]): every returned
     /// value must be derived from `p`, and the return is a *borrow*, not
@@ -4530,6 +4521,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             anchored_params: HashMap::new(),
             is_std,
             own_linear_generics: HashSet::new(),
+            own_proj_generics: HashSet::new(),
             own_derived_return: None,
             own_response: None,
             own_preserve: HashMap::new(),
@@ -5380,18 +5372,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         for item in &module.items {
             match item {
                 Item::Fn(f) if f.platform => {
+                    let what = format!("`platform fn {}`", f.name.name);
+                    self.check_platform_proj_roots(f, &[], &what);
                     if let Some(rt) = &f.return_type {
                         // [platform-check] D10 C5: a result borrowed from a
                         // parameter would need host lifetimes.
                         // [platform-value-type] std's own collections answer a
                         // borrow of the one parameter they name (`get -> (proj(list)
                         // T)?`): std's privilege (user decision 2026-10-04).
-                        if ast_mentions_proj(rt) && !self.is_std {
-                            self.error(
-                                f.name.span,
-                                messages::platform_check_borrowed_return(&f.name.name),
-                            );
-                        }
                         // Under the fn's own generics: the lowered type is
                         // also what the IR reads for the declaration.
                         let saved = self.enter_generics(&f.generics);
@@ -6951,6 +6939,30 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [platform-proj] Host code answers a place only into a container
+    /// whose type it knows: a writable projection in a host-implemented
+    /// signature must be rooted in a parameter of a concrete type
+    /// (`-> proj(c) Mut T` with `c: C` a type parameter is refused). `outer`
+    /// is the enclosing effect's generics, for a member.
+    fn check_platform_proj_roots(&mut self, f: &FnDecl, outer: &[Ident], what: &str) {
+        let generics: Vec<&str> = f.generics.iter().chain(outer).map(|g| g.name.as_str()).collect();
+        let mut roots = Vec::new();
+        for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.as_ref()) {
+            writable_proj_roots(t, &generics, &mut roots);
+        }
+        for root in roots {
+            let Some(p) = f.params.iter().find(|p| p.name.name == root.name) else { continue };
+            let base = match &p.ty {
+                ast::Type::Named { base, .. } => base,
+                _ => continue,
+            };
+            if base.args.is_empty() && generics.contains(&base.name.name.as_str()) {
+                self.error(root.span, messages::platform_proj_generic_root(&what, &root.name, &base.name.name));
+                return;
+            }
+        }
+    }
+
     fn check_platform_handler(&mut self, h: &'p ast::HandlerDecl) {
         if !h.platform {
             return;
@@ -6970,20 +6982,17 @@ impl<'p, 'r> Checker<'p, 'r> {
         if h.effects.as_ref().is_some_and(|e| !e.is_empty()) {
             self.error(h.name.span, messages::platform_handler_dependencies(&h.name.name));
         }
-        // [proj-handle] A `ref` return is a path into the caller's container,
-        // which host code has no way to answer (user decision 2026-10-10).
         // The handler may restate its members or leave them to the effect.
         let effect = match h.of.first() {
             Some(ast::Type::Named { base, .. }) => self.symbols.effects.get(self.out.written_key(base)).copied(),
             _ => None,
         };
-        for f in effect.map(|e| e.fns.as_slice()).unwrap_or_default() {
-            if f.return_type.as_ref().and_then(first_ref_span).is_some() {
-                let span = h.fns.iter().find(|g| g.name.name == f.name.name).and_then(|g| g.return_type.as_ref()).and_then(first_ref_span).unwrap_or(h.name.span);
-                self.error(
-                    span,
-                    messages::proj_handle_platform_handler(&h.name.name, &f.name.name),
-                );
+        // [platform-proj] A locator member is host code like any platform
+        // function answering a projection: its root must have a concrete type.
+        if let Some(e) = effect {
+            for f in &e.fns {
+                let what = format!("`{}` (served by `platform handler {}`)", f.name.name, h.name.name);
+                self.check_platform_proj_roots(f, &e.generics, &what);
             }
         }
         // Generic-free: the host writes one concrete class, and there is no instance per type argument to
@@ -10867,6 +10876,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.own_lends = sig.lends.clone();
         self.own_proj_arms = sig.proj_arms.clone();
         self.own_linear_generics = sig.linear_generics.clone();
+        self.own_proj_generics = sig.proj_generics.clone();
     }
 
     /// [decl-interface-pass] Records a fn's signature facts that other
@@ -11189,8 +11199,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             .filter(|(_, q)| q.name.name == "linear")
             .map(|(id, _)| id.name.clone())
             .collect();
+        // [generic-canbe-proj] `<T canbe proj>`: `T` may be instantiated at
+        // a projection the function holds.
+        let proj_generics: HashSet<String> = f
+            .generic_canbe
+            .iter()
+            .filter(|(_, q)| q.name.name == "proj")
+            .map(|(id, _)| id.name.clone())
+            .collect();
         for (_, q) in &f.generic_canbe {
-            if q.name.name != "linear" {
+            if q.name.name != "linear" && q.name.name != "proj" {
                 self.error(q.span, messages::linear_generics_with_clause(&q.name.name));
             }
         }
@@ -11307,6 +11325,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             lends,
             proj_arms,
             linear_generics,
+            proj_generics,
             ret_ty,
         }
     }
@@ -15492,6 +15511,88 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// the one error, with no follow-on leak for the container.
     fn ty_own_linear(&self, ty: &Ty) -> bool {
         self.ty_own_linear_guarded(ty, 0)
+    }
+
+    /// [generic-canbe-proj] Whether a type argument is, or holds, a
+    /// projection — a `proj` (or position) qualifier anywhere in it, or a
+    /// type parameter of the current fn written `canbe proj`, which may be
+    /// one. `writable` asks only for positions (`proj(c) Mut X`).
+    fn ty_is_or_holds_projection(&self, ty: &Ty, writable: bool) -> bool {
+        match ty {
+            // A `canbe proj` parameter of the current fn may be a
+            // projection; whether it may be a place is its own callers'
+            // question, so it is not counted writable here.
+            Ty::Var(v) => !writable && self.own_proj_generics.contains(v),
+            Ty::Qualified { quals, base } => {
+                let proj = quals.iter().any(|q| crate::types::is_proj_name(&q.name));
+                if !writable {
+                    return proj || self.ty_is_or_holds_projection(base, false);
+                }
+                if ty.is_ref() {
+                    return true;
+                }
+                self.ty_is_or_holds_projection(base, true)
+            }
+            Ty::Named { args, .. } => args.iter().any(|a| self.ty_is_or_holds_projection(a, writable)),
+            Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| self.ty_is_or_holds_projection(a, writable)),
+            Ty::Array(elem) => self.ty_is_or_holds_projection(elem, writable),
+            _ => false,
+        }
+    }
+
+    /// [generic-canbe-proj] [platform-proj] [proj-send] The call rule for
+    /// projections instantiating a callee's type parameters: a projection
+    /// (or a value holding one) binds a `T` only where `T` says `canbe
+    /// proj` — a bare kept `T` is lent instead and never binds one
+    /// [proj-generic-lend] — and a platform function's opt-in admits
+    /// read-only projections only. std's `send` of a reply is refused with
+    /// its own error: no opt-in could let a projection reach an actor.
+    /// Reports at most one error, by sorted parameter name.
+    fn check_proj_instantiation(
+        &mut self,
+        span: Span,
+        callee: &str,
+        decl: &FnDecl,
+        host: bool,
+        is_send: bool,
+        subst: &HashMap<String, Ty>,
+        generics: &HashSet<String>,
+    ) {
+        // A `T` the function holds: in a value parameter's type other than
+        // as the bare kept type, or in the result. One met only through
+        // implicit parameters (`?Next<It, T>`) lives in the body's locals,
+        // for the call, as a lent one does.
+        let held = |var: &str| {
+            decl.params.iter().filter(|p| !p.implicit).any(|p| {
+                !Self::type_is_bare_var(&p.ty, var) && type_mentions_generic(&p.ty, var)
+            }) || decl.return_type.as_ref().is_some_and(|t| type_mentions_generic(t, var))
+        };
+        let platform = decl.platform || host;
+        let opted: HashSet<&str> = decl
+            .generic_canbe
+            .iter()
+            .filter(|(_, q)| q.name.name == "proj")
+            .map(|(id, _)| id.name.as_str())
+            .collect();
+        let mut instantiations: Vec<(&String, &Ty)> = subst.iter().filter(|(g, _)| generics.contains(*g)).collect();
+        instantiations.sort_by(|a, b| a.0.cmp(b.0));
+        for (var_name, ty) in instantiations {
+            if !self.ty_is_or_holds_projection(ty, false) || !held(var_name) {
+                continue;
+            }
+            if is_send {
+                self.error(span, messages::proj_send_view(&ty));
+                return;
+            }
+            if !opted.contains(var_name.as_str()) {
+                self.error(span, messages::generic_canbe_proj_not_opted(&var_name, &callee, &ty));
+                return;
+            }
+            if platform && self.ty_is_or_holds_projection(ty, true) {
+                self.error(span, messages::platform_proj_writable_held(&var_name, &callee, &ty));
+                return;
+            }
+        }
     }
 
     /// [proj-type] The one exception to `X <: proj X` in storage: an owned
@@ -19777,10 +19878,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         let Some(written) = annotations.at.get(&(file, line)) else { return Vec::new() };
         let mut verdicts = Vec::new();
         for a in written {
-            let Some(t) = salvo_syntax::parse_type_at(&a.text, a.offset) else {
+            let Some(mut t) = salvo_syntax::parse_type_at(&a.text, a.offset) else {
                 verdicts.push(TypeVerdict::Unresolved("it is not a type".to_string()));
                 continue;
             };
+            salvo_syntax::positions::lower_annotation(&mut t);
             let (errors, warnings, written_log) = (self.out.errors.len(), self.copy_warnings.len(), self.written_log.len());
             let saved = std::mem::replace(&mut self.judging_annotation, true);
             let expected = self.expected_type(&t);
@@ -36489,6 +36591,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             break;
         }
+        // [generic-canbe-proj] [platform-proj] [proj-send]
+        let is_send = decl.intrinsic && decl.name.name == "send";
+        self.check_proj_instantiation(span, name, decl, false, is_send, &subst, &callee_generics);
         // [deduce-consume] Deduction lists are a contract, enforced
         // flow-sensitively on bare identifier arguments: parameters *not*
         // kept are consumed (moved) — the variable narrows to `Never`
@@ -37828,6 +37933,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
+        // [generic-canbe-proj] As at a fn call, over the member's own
+        // generics.
+        let member_generics: HashSet<String> = member.generics.iter().map(|g| g.name.clone()).collect();
+        // A member a `platform handler` may serve is host code at every
+        // call [platform-proj]: the call cannot know which handler it reaches.
+        let host = self.symbols.handlers.values().any(|h| {
+            h.platform && matches!(h.of.first(), Some(ast::Type::Named { base, .. }) if base.name.name == effect.name.name)
+        });
+        self.check_proj_instantiation(span, &member.name.name, member, host, false, &subst, &member_generics);
         // [fn-param-default] A named argument filling an ordinary parameter:
         // checked against it, as at a fn call, so the IR reads its type.
         let fixed_names: HashSet<String> =
@@ -38322,6 +38436,45 @@ fn all_type_refs(ty: &ast::Type) -> Vec<&TypeRef> {
     let mut out = Vec::new();
     walk(ty, &mut out);
     out
+}
+
+/// [platform-proj] The roots of the projections in `ty` that may be places:
+/// a `proj(c)` beside `Mut`, or over a type parameter (a place whenever it
+/// is bound to a `Mut` type).
+fn writable_proj_roots<'a>(ty: &'a ast::Type, generics: &[&str], out: &mut Vec<&'a Ident>) {
+    fn in_quals<'a>(qualifiers: &'a [TypeRef], over_var: bool, generics: &[&str], out: &mut Vec<&'a Ident>) {
+        let writable = over_var || qualifiers.iter().any(|q| q.name.name == "Mut");
+        for q in qualifiers {
+            if crate::types::is_proj_name(&q.name.name) && writable {
+                out.extend(q.from.iter());
+            }
+            for a in &q.args {
+                writable_proj_roots(a, generics, out);
+            }
+        }
+    }
+    match ty {
+        ast::Type::Named { qualifiers, base } => {
+            let over_var = base.args.is_empty() && generics.contains(&base.name.name.as_str());
+            in_quals(qualifiers, over_var, generics, out);
+            for a in &base.args {
+                writable_proj_roots(a, generics, out);
+            }
+        }
+        ast::Type::QualifiedGroup { qualifiers, base, .. } => {
+            in_quals(qualifiers, false, generics, out);
+            writable_proj_roots(base, generics, out);
+        }
+        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } => {
+            writable_proj_roots(inner, generics, out)
+        }
+        ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => {
+            for a in arms {
+                writable_proj_roots(a, generics, out);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn proj_refs(ty: &ast::Type) -> Vec<&TypeRef> {

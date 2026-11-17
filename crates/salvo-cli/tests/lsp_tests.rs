@@ -5104,3 +5104,42 @@ fn the_editor_formats_and_organizes_imports() {
     set_text(&mut lsp, &uri, 6, &text);
     assert_eq!(enter(&mut lsp, 15, 9, 4), json!(null), "[enter] already indented: no edit");
 }
+
+/// [proj-root-slot] [proj-local] A local whose struct type has roots hovers
+/// with them, as a written `Pair<Str, Int>(xs, ys)` would name them.
+#[test]
+fn hover_shows_a_views_roots() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_view_roots");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    // Line numbers matter below; keep this source in sync with them.
+    let source = "\
+struct Pair<T, U>(a, b) {
+    first: proj(a) T,
+    second: proj(b) U
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List(\"a\")
+    let ys = List(1)
+    let p = Pair<Str, Int>(xs, ys) { first: get(xs, 0) ?: unreachable!(), second: get(ys, 0) ?: unreachable!() }
+    println(p.first)
+}
+";
+    std::fs::write(root.join("main.sv"), source).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    send(
+        &mut lsp.stdin,
+        json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": {"textDocument": {"uri": uri, "languageId": "salvo", "version": 1, "text": source}}
+        }),
+    );
+    let params = expect_diagnostics(&lsp.rx);
+    assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "{params}");
+    // `p` on line 10.
+    let h = hover(&mut lsp, 2, &uri, 10, 12);
+    assert!(h.starts_with("```salvo\nPair<Str, Int>(xs, ys)\n```"), "{h}");
+}

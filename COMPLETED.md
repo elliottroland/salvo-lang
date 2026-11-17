@@ -155,6 +155,101 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — Generics opt in to projections with `canbe proj`, and host code answers projections over concrete roots (Q3a with Q4, user decisions 2026-11-17, [generic-canbe-proj] [platform-proj] [proj-send] [proj-type-arg-param] [proj-generic-lend] [proj-handle])
+
+**The user's decisions** (WIP.md Q3, ROADMAP §0cd's answers): a type
+parameter stands for a projection only where it says `T canbe proj`, one
+opt-in for read-only and writable ones; the body is checked once as if `T`
+may be one; a projection lent to a bare kept `x: T` needs nothing; host
+code takes projections written in its signature, writable ones only over a
+concrete root, and its `canbe proj` admits read-only ones only; `get(hurt,
+i)` is a Salvo-written std overload. What it took:
+
+- **The opt-in** parses as its own `canbe` (`T canbe linear canbe proj`;
+  `parse_generics_all` loops), is accepted on fns and effect members
+  (`FnSig.proj_generics`, `Checker::own_proj_generics`), and the
+  with-clause message names both words.
+- **The call rule** (`Checker::check_proj_instantiation`, at named calls
+  after the [linear-generics] loop and in `finish_member_call`): a type
+  argument that is or holds a projection (`ty_is_or_holds_projection`: a
+  `proj`/position qualifier anywhere, or a `canbe proj` parameter of the
+  caller) binding a *held* `T` (in a value parameter other than as the
+  bare type, or in the result) without the opt-in is
+  `generic-canbe-proj:not-opted`. A `T` met only through implicits is not
+  held (agent's call, §0ce), which kept `?Next<It, T>` readers working.
+- **The body rules** fall out of the same check with the body's own
+  `canbe proj` parameters counted as projections: passing one to a generic
+  that does not opt in is the call rule's error at the definition, and
+  std's `send` of one is `proj-send:view`.
+- **[proj-send]** (Q4 item 8, probed): a projection at a message's consumed
+  parameter is already `proj-consume:moved`, and a message parameter's
+  declared view type is refused at the member (`actor-sendable`); the hole
+  was `send(out, copy(long))` over a `Reply<Mut List<proj Str>>`, a copy of
+  a list of views, now `proj-send:view`.
+- **[platform-proj]**: `check_platform_proj_roots` refuses a writable
+  projection rooted in a parameter of a type parameter's type
+  (`platform-proj:generic-root`), for a `platform fn` and for each member
+  of an effect a `platform handler` serves; `platform-check:borrowed-return`
+  (non-std platform fns could not answer a projection) and
+  `proj-handle:platform-handler` (no platform handler could implement a
+  locator member) are gone. At a call, a place held by a host-implemented
+  `canbe proj` parameter is `platform-proj:writable-held`; a member call is
+  host code when any platform handler of its effect exists. Run data: a
+  user platform fn answering `proj(b) Str` (`&str` on Rust) and a platform
+  handler's locator member over a `List<Mut Entity>` (`Option<&mut
+  Entity>` on Rust), on both backends.
+- **A writable projection held in a parameter's type is a list of places**
+  ([proj-type-arg-param]; the positions pass marks it): `heal_all(ps:
+  List<proj Mut Player>)` takes `filter(squad, keep)` and writes through
+  its elements. Rust refuses the parameter until Q3b.
+- **std**: `canbe proj` on the `List`/`Array`/`Map`/`Set` surfaces, the
+  iterators and combinators (`It`, `T`, `U`), `map`/`filter`/`reduce`,
+  `emitted`, `copy`, `eq`/`cmp`/`to_str` over tuples and options,
+  `sort`/`sort_by`/`binary_search`, `indices`; not on the draining forms.
+  `get` and `size` over a `List<proj Mut T>` are Salvo overloads that walk
+  the list (item 6): the platform ones can no longer take places, and the
+  Rust emitter's P5c-2b special cases now render these overloads at the
+  call (`ModuleEmitter::decl` emits no body for a std fn with a list of
+  positions among its parameters).
+- **Q4**: hover shows a view's roots on its struct type (`Pair<Str,
+  Int>(xs, ys)`, `struct_has_roots` in `lsp.rs`); `type!(x: T)` and a
+  `//~ type[T]` annotation spell a position as a local's annotation does
+  (`positions::lower_annotation`); a `Split` destructured in a `for` head
+  is in the test data.
+- **Projections.md fixed**: its "Platform functions" example declared a
+  `platform fn` with an implicit parameter, which platform functions cannot
+  take (`platform-fn:not-allowed`); it is now `tally<T canbe proj>(xs:
+  List<T>) -> Int`.
+- **Meaning sweep** (HEAD `b860e169` in `target/base` vs this; `salvo
+  dump --phase type-check --expr-types` over the 439 run-data, check-data,
+  corpus and example programs that use `filter`, `get`, `iter`, `slice`,
+  `map`, `sort`, `send`, `canbe` or platform fns): **no program newly
+  refused** but those the change rewrote: `carry/fn_type_lends.sv` (fixed
+  by the implicit-only reading), `fate/lambdas.sv` and `fate/proj.sv`
+  (`map`'s `U`, and the tests' own `keep_all`, now `T canbe proj`),
+  run data `deductions/a_kept_owned_parameter_reads_a_borrowed_argument`
+  (`to_map`, `sort`: std now opts in). Retyped: `size(hurt)` and
+  `get(hurt, i)` in `handles/nested_roots.sv` resolve to the new
+  overloads (`T = Player`). Outputs unchanged.
+
+Tests: check data `places/canbe_proj.sv` (the call rule, the lend, the
+body rules, both opt-ins, a view sent to an actor), `places/splits.sv`
+(`a_split_destructured_in_a_for_head`), `platform/boundary.sv` (explicit
+projections, a generic root, `tally` over views and over places),
+`platform/handlers.sv` (a locator member served by a platform handler, a
+generic root refused); run data `handles/canbe_proj.sv` (`names` over
+views and `filter` over a filtered list on both backends; over places and
+`heal_all`, Kotlin), `platform/boundary.sv`
+(`a_platform_fn_answers_a_projection`), `platform/platform_handlers.sv`
+(`a_platform_handler_answers_a_place`); LSP `hover_shows_a_views_roots`;
+emit data `handles/position_lists.sv` (`size(hurt)` is the list's length).
+778 tests; warm `cargo nextest run --no-fail-fast`: 777 green and one
+docs-tag failure fixed after (a `@compilerknown` on the `size` overload,
+which `known::ALL` does not list), 4m28 wall (over the ~100s flag: std's
+change missed every run-data and golden stamp, and `salvo-core`
+rebuilt); the outputs regenerated after the fix rechecked by their own
+tests and `modules/aws/check.sh`.
+
 ### 2026-11-17 — A view's writable field is a place, a position knows every view it came through, and a parameter's struct root is an anchor (Q2 part 2b, [place] [fate-elem-distinct] [proj-anchor] [proj-root-slot] [rs-view])
 
 **§0cd's leftovers 3, 4 and 7** (WIP.md Q2), which finish Q2:

@@ -1074,6 +1074,13 @@ the blanket rule:
   into the root: `let __h1__: usize = { let __k_: i32 = i; if __k_ >= 0 &&
   (__k_ as usize) < hurt.len() { Some(hurt[__k_ as usize]) } else { None }
   }.expect(…)`, then `squad[__h1__].hp = 20`.
+  * Since Q3a (2026-11-17) `get(hurt, i)` and `size(hurt)` are std's Salvo
+    overloads over a `List<proj Mut T>` [platform-proj]: the backend renders
+    each call as above (`size` is `(hurt.len() as i32)`), and emits no body
+    for them (`ModuleEmitter::decl` skips a std fn with a list of positions
+    among its parameters). A list of positions passed to any other fn, a
+    `canbe proj` generic or a user `ps: List<proj Mut Player>`
+    [proj-type-arg-param], is still `rs-pos-list:unsupported` (Q3b).
 * [rs-path] **A handle is a storage path** (user decisions 2026-10-10,
   COMPLETED.md's "Design record: group borrowing"; `ir_emit/paths.rs`): a position (a writable
   `proj(c)`, [proj-handle]) is the path from its container — field and tuple steps, list/deque/array

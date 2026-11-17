@@ -200,6 +200,14 @@ fn random_numbers() [Random<Int>, Random<Double>] -> None {
 }
 ```
 
+A member's own type parameters follow a function's rules: a projection binds
+one only where it says `canbe proj` (see
+[Projections and generics](Projections.md#projections-and-generics)). When a
+`platform handler` serves the effect, its members are host code, and their
+`canbe proj` admits read-only projections only; a member answering a place
+(`-> proj(c) Mut T`) needs `c` to have a concrete type (see
+[Platform functions](Projections.md#platform-functions)).
+
 ## Two effects, one member name
 
 Different effects may declare the same member name: `close` on a file system

@@ -388,17 +388,17 @@ export fn main() [use] -> None {
     let j = 1
     if i is Idx(xs) {
         if j is Idx(xs) {
-            //~ emits: let __h1__: usize = crate::std_core_list::get(&xs, i);
+            //~ emits: let __h1__: usize = crate::std_core_list::get__List_IdxInt_(&xs, i);
             let a = get(xs, i)
             a.hp = a.hp + 5
-            //~ emits: crate::bump({ let __l2__ = crate::std_core_list::get(&xs, j); &mut xs[__l2__] });
+            //~ emits: crate::bump({ let __l2__ = crate::std_core_list::get__List_IdxInt_(&xs, j); &mut xs[__l2__] });
             bump(get(xs, j))
             hit(xs, get(xs, i), get(xs, i))
             // `update` materializes the total handle with no `Option` match.
-            //~ emits(std/core/list.rs): f(e_, { let __l1__ = crate::std_core_list::get(&*list, index); &mut list[__l1__] });
+            //~ emits(std/core/list.rs): f(e_, { let __l1__ = crate::std_core_list::get__List_IdxInt_(&*list, index); &mut list[__l1__] });
             update(xs, i, (e: Mut E) -> { e.hp = e.hp * 2 })
             let p = get(xs, i)
-            //~ emits: let __h8__: usize = crate::std_core_list::get(&xs, j);
+            //~ emits: let __h8__: usize = crate::std_core_list::get__List_IdxInt_(&xs, j);
             let q = get(xs, j)
             if q is Disjoint(p) {
                 //~ emits: crate::seq::salvo_pair_mut(&mut xs[..], __h7__, __h8__)

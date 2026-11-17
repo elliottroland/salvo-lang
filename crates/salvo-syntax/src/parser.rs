@@ -1871,9 +1871,12 @@ impl<'s> Parser<'s> {
                             // an implicit parameter trails the ordinary ones.
                             self.error(messages::cmp_carry_type_param_after_slot(), id.span);
                         }
-                        if self.eat(&TokenKind::KwCanbe).is_some() {
-                            if let Some(q) = self.parse_type_ref() {
-                                canbe.push((id.clone(), q));
+                        // [generic-canbe-proj] Each opt-in is its own
+                        // `canbe`: `T canbe linear canbe proj`.
+                        while self.eat(&TokenKind::KwCanbe).is_some() {
+                            match self.parse_type_ref() {
+                                Some(q) => canbe.push((id.clone(), q)),
+                                None => break,
                             }
                         }
                         generics.push(id);

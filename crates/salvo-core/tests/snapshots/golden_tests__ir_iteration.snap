@@ -9,7 +9,7 @@ fn describe_container@main(lent console_: Console; lent xs: List<Int>) -> None {
   foreach#2 n: Int in read xs {
     assign sum = (read sum + read n)
   }
-  call println(Str)@std.core.console(read console_, concat("1. list of ", call to_str(Int)@std.core.basic(call size@std.core.list<Int>(read xs)), " sums to ", call to_str(Int)@std.core.basic(read sum)))
+  call println(Str)@std.core.console(read console_, concat("1. list of ", call to_str(Int)@std.core.basic(call size(List<T>)@std.core.list<Int>(read xs)), " sums to ", call to_str(Int)@std.core.basic(read sum)))
   bind#3 let letters: Mut Str = call Mut_Str@std.core.string(array[Array<Str>]())
   foreach#4 c: Char in "salvo" {
     call append(Mut Str, Str)@std.core.string(read letters, concat(call to_str(Char)@std.core.basic(read c), "."))
@@ -303,7 +303,7 @@ fn main@main() -> None {
   bind#40 let total: Int = call reduce(List<T>, A, (A, T) [E] -> A)@std.core.seq<Int, Int, ()>(tuple(), read xs, 0, lambda(lent __leff0_: (), lent acc: Int, lent n: Int) -> Int {
     value (read acc + read n)
   })
-  call println(Str)@std.core.console(read __handle~2, concat("5. list: ", call to_str(Int)@std.core.basic(call size@std.core.list<Int>(drop_mut(read doubled))), " doubled, ", call to_str(Int)@std.core.basic(call size@std.core.list<Int>(drop_mut(read odd))), " odd, total ", call to_str(Int)@std.core.basic(read total)))
+  call println(Str)@std.core.console(read __handle~2, concat("5. list: ", call to_str(Int)@std.core.basic(call size(List<T>)@std.core.list<Int>(drop_mut(read doubled))), " doubled, ", call to_str(Int)@std.core.basic(call size(List<T>)@std.core.list<Int>(drop_mut(read odd))), " odd, total ", call to_str(Int)@std.core.basic(read total)))
   bind#41 let words: List<Str> = call List(T, Array<T>)@std.core.list<Str>("ann", array[Array<Str>]("bo", "carol"))
   bind#42 let lengths: Mut List<Int> = call map(Mut It, (T) [E] -> U)@std.core.seq<ListIter<Str>, proj Str, Int, ()>(tuple(), call iter@std.core.list<Str>(read words), lambda(lent __leff0_: (), lent w: proj Str) -> Int {
     value call size@std.core.string(borrow_as[proj Str -> Str](read w))
@@ -321,7 +321,7 @@ fn main@main() -> None {
   }, lambda(lent __fx0_: (), lent_mut __a0_: Mut StrIter) -> Char | Finished {
     value call next@std.core.string(read __a0_)
   })
-  call println(Str)@std.core.console(read __handle~2, concat("5. vowels: ", call to_str(Int)@std.core.basic(call size@std.core.list<Char>(drop_mut(read vowels)))))
+  call println(Str)@std.core.console(read __handle~2, concat("5. vowels: ", call to_str(Int)@std.core.basic(call size(List<T>)@std.core.list<Char>(drop_mut(read vowels)))))
   call println(Str)@std.core.console(read __handle~2, concat("5. halving total ", call to_str(Int)@std.core.basic(call reduce(Mut It, A, (A, T) [E] -> A)@std.core.seq<Halving@main, Int, Int, ()>(tuple(), call halving@main(20), 0, lambda(lent __leff0_: (), lent acc: Int, lent n: Int) -> Int {
     value (read acc + read n)
   }, lambda(lent __fx0_: (), lent_mut __a0_: Mut Halving@main) -> Int | Finished {
@@ -330,7 +330,7 @@ fn main@main() -> None {
   bind#45 let collected: Mut List<Int> = call map_to@std.core.seq<List<Int>, Countdown@main, Int, Int>(call Mut_List()@std.core.list<Int>(), call countdown@main(3), lambda(lent n: Int) -> Int {
     value (read n * 10)
   }, fn add@std.core.list, fn next(Mut Countdown)@main)
-  call println(Str)@std.core.console(read __handle~2, concat("6. collected ", call to_str(Int)@std.core.basic(call size@std.core.list<Int>(drop_mut(read collected)))))
+  call println(Str)@std.core.console(read __handle~2, concat("6. collected ", call to_str(Int)@std.core.basic(call size(List<T>)@std.core.list<Int>(drop_mut(read collected)))))
   bind#46 let evens: Mut Str = call Mut_Str@std.core.string(array[Array<Str>]())
   bind#48 let __pass~18: Mut RangeIter = call range(Int, Int, Int)@std.core.range(0, 10, 2)
   loop#47 {

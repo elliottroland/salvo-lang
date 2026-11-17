@@ -757,6 +757,52 @@ Q1b part 2 left (WIP.md; COMPLETED.md's Q1b part 2 entry):
   The generic store (`add(owned, get(xs, 0) ?: …)`) is `proj-consume:moved`
   since Q2 part 1.
 
+Q3a's agent's calls, to confirm (COMPLETED.md's Q3a entry):
+
+- **A `T` met only through implicit parameters needs no `canbe proj`**:
+  `fn total<C, It, T>(c: C, ?iter: (c: C) -> Mut It, ?Next<It, T>) -> Int`
+  reads the elements a `Next` answers in its body, for the call, as a lent
+  `x: T` does; nothing of `T` outlives the call. "Held" is: in a value
+  parameter's type other than as the bare type, or in the result.
+- **A `canbe proj` parameter of the caller passed on to a platform
+  function's `canbe proj` one is accepted**: the platform rule refuses
+  places it can see (a concrete `proj(c) Mut X` argument), and leaves a
+  type parameter to its own callers, so std's `next(ListIter)` and
+  `count` may call the platform `get`/`size`. Rust cannot reach this with
+  a place today (a list of positions passed to any fn is
+  `rs-pos-list:unsupported`); Kotlin's places are the element objects.
+  Q3b's one-shape emission must decide it: refuse such a body at a writable
+  instantiation, or render the platform call through the root.
+- **A member call is host code when any `platform handler` of its effect
+  exists** in the program, since the call cannot know which handler serves
+  it; `canbe proj` on such a member admits read-only projections only.
+- **`T canbe linear canbe proj`** is the spelling for both opt-ins (each
+  its own `canbe`, as a struct's `canbe Mut` list is not): it means both
+  and nothing more.
+- **std's `get` and `size` over a list of places are Salvo overloads**
+  that walk the list (linear in `index`), as the user-approved reading of
+  item 6 says. Rust renders each call directly and emits no body for them.
+
+Q3a left (not built):
+
+- **The call rule sees projection qualifiers only**: a view struct (one
+  with root slots or `proj` fields, `Pair<Str, Int>(xs, ys)`) instantiating
+  a held `T` needs no `canbe proj`, since a type does not carry its roots
+  (§0cd). Counting it would make every iterator combinator over a
+  `ListIter` (a struct with a `proj` field) need it on `It`, which they now
+  have, but also user generics over any view.
+- **`filter` over a list of places** (`filter(hurt, keep)`) is
+  `platform-proj:writable-held`: the read-only `filter` is a platform
+  function. Q3b's one `filter` (written in Salvo or rendered through the
+  root) lifts it.
+- **A `canbe proj` body passing a `T` to an `x: Mut T` callback** is not
+  in the tests: nothing says a `T` is `Mut`, so a `Mut T` parameter is
+  reached only through a callback the caller wrote over a `Mut` element.
+- **Rust (Q3b)**: a list of places passed to a `canbe proj` generic
+  (`names(hurt)`) or to `heal_all(ps: List<proj Mut Player>)` is
+  `rs-pos-list:unsupported`; run data `handles/canbe_proj.sv` runs it on
+  Kotlin only.
+
 ### 0cd — What P5 left (2026-11-17, scopes-and-projections run)
 
 From the scopes-and-projections run (2026-11-15/17; COMPLETED.md's
@@ -811,8 +857,6 @@ Left from P5b:
 
 - **Per-field poisoning**: a change to `ys` poisons a whole `Pair<T,
   U>(xs, ys)`, as for nested roots (§0cc).
-- **The hover does not show a local's inferred roots** on a struct type
-  (`Pair<Str, Int>(xs, ys)`); it shows `Pair<Str, Int>`.
 - **DECISION: Projections.md's `struct HashMap<K, V>(?hash, ?eq)`.** A
   struct's fn slot is declared with its type (`?hash: (K) -> Long`); the
   short `?hash` form is not the root-slot parser change (a root has no
@@ -838,8 +882,8 @@ alongside ([rs-view]). Agent's calls, to confirm:
 
 - **A view's limits are the borrow rules' ids**, not ids of their own:
   returning a view of a local is `proj-infer:local-borrow`, a view as a map
-  key `fate-derived-readonly:shares-fate` (a view cannot be moved). Sending
-  one to an actor was not probed.
+  key `fate-derived-readonly:shares-fate` (a view cannot be moved). Sent
+  to an actor (probed in Q3a): see [proj-send].
 - **Projections.md's `Window` example was wrong in two places**, fixed:
   `get` answered `proj(w) Mut T` over a deque whose elements are `T` (the
   `Mut` comes from the element, so it is `proj(w) T`), and `get(back, 0) =
@@ -885,11 +929,6 @@ Left from P5c-2a:
 
 - *(A field read of a writable projection field is a place since Q2:
   COMPLETED.md; what is left of it is in §0ce.)*
-- **No test destructures a `Split` in a `for` head**: `declare_bindings`
-  serves `let` and `for` alike, but only `let` is in the test data.
-- **A `type?` annotation cannot spell a position**: `//~ type[proj Mut
-  Array<Int>]` does not hold of a destructured `left`, whose type is the
-  position the `proj` spelling of a local's annotation would make.
 
 What P5 has left (P5c-2b), in the order it should be built (items 1–3
 were P5c-2a's):

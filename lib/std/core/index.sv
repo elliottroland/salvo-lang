@@ -111,7 +111,7 @@ export qualifier Idx<C canbe linear>(c: C) for Int {
 // // digits is 56
 // ```
 // @compilerrules [col-idx, proj-field, proj-infer, qual-depend, deduce-reapply]
-export fn indices<T>(list: List<T>) [] -> Mut IndicesIter<T> => list {
+export fn indices<T canbe proj>(list: List<T>) [] -> Mut IndicesIter<T> => list {
     // The `+Idx` on `next` is an establishment in a return-type arm,
     // trusted in the file that declares `Idx` and only there, which is why
     // the indices live here rather than in `std.core.list`; the bounds test
@@ -135,7 +135,7 @@ export struct IndicesIter<T> : Next<self, Idx(self.list) Int> canbe Mut {
 
 // Advances: the next index, proven in range, or the end.
 // @compilerrules [col-idx, deduce-reapply]
-export fn next<T>(p: Mut IndicesIter<T>) [] -> Emitted (+Idx(p.list) Int) | Finished => p: Mut {
+export fn next<T canbe proj>(p: Mut IndicesIter<T>) [] -> Emitted (+Idx(p.list) Int) | Finished => p: Mut {
     if p.at < 0 || p.at >= size(p.list) {
         return finished()
     }
@@ -156,7 +156,7 @@ export fn next<T>(p: Mut IndicesIter<T>) [] -> Emitted (+Idx(p.list) Int) | Fini
 // // digits is 321
 // ```
 // @compilerrules [col-idx]
-export fn rev_indices<T>(list: List<T>) [] -> Mut IndicesIter<T> => list {
+export fn rev_indices<T canbe proj>(list: List<T>) [] -> Mut IndicesIter<T> => list {
     // The founding example of the refinement-types design: the descending
     // loop whose body needs no `!`.
     return Mut IndicesIter<T> { list: list, at: size(list) - 1, step: -1 }

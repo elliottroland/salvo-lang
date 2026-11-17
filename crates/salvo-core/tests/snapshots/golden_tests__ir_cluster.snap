@@ -111,7 +111,7 @@ impl Gathering() for Gather@main stateful {
     obligation gain-params [out]
     obligation release [out]
     call add_last@std.core.deque<Reply<Int>>(read pending, !read out)
-    assign left = call size@std.core.list<eff[Search@main]>(read members)
+    assign left = call size(List<T>)@std.core.list<eff[Search@main]>(read members)
     assign total = 0
     foreach#1 m: eff[proj Search@main] in read members {
       send query@Search(read m, call copy@std.core.basic<Str>(read word), replyto partial())
@@ -428,7 +428,7 @@ fn main@main() -> None {
     obligation release [out]
     send members@NodeGroup(read nodes, !read out)
   }
-  call println(Str)@std.core.console(read __handle~2, concat("nodes: ", call to_str(Int)@std.core.basic((call size@std.core.list<Node>(read members) + 1)), ", sequencers: ", call to_str(Int)@std.core.basic(call size@std.core.list<eff[Sequencer@main]>(waitfor out: Reply<List<eff[Sequencer@main]>> {
+  call println(Str)@std.core.console(read __handle~2, concat("nodes: ", call to_str(Int)@std.core.basic((call size(List<T>)@std.core.list<Node>(read members) + 1)), ", sequencers: ", call to_str(Int)@std.core.basic(call size(List<T>)@std.core.list<eff[Sequencer@main]>(waitfor out: Reply<List<eff[Sequencer@main]>> {
     send members@ActorGroup(read seq, !read out)
   }))))
   call println(Str)@std.core.console(read __handle~2, concat("singleton (b's sequencer is remote: ", call to_str(Bool)@std.core.basic(!(call eq(NodeId, NodeId)@std.net(call node_of@std.net<Sequencer@main>(read remote_seq), call this_node@std.net()))), "):"))
@@ -452,7 +452,7 @@ fn main@main() -> None {
   }
   call settle@main(call copy@std.core.basic<eff[Timer]>(read timer))
   call println(Str)@std.core.console(read __handle~2, "after b left:")
-  call println(Str)@std.core.console(read __handle~2, concat("  sequencers: ", call to_str(Int)@std.core.basic(call size@std.core.list<eff[Sequencer@main]>(waitfor out: Reply<List<eff[Sequencer@main]>> {
+  call println(Str)@std.core.console(read __handle~2, concat("  sequencers: ", call to_str(Int)@std.core.basic(call size(List<T>)@std.core.list<eff[Sequencer@main]>(waitfor out: Reply<List<eff[Sequencer@main]>> {
     send members@ActorGroup(read seq, !read out)
   }))))
   call two_ids@main(read __handle~6, read __handle~2, !read seq)

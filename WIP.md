@@ -10,17 +10,14 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 |---|---|---|---|
 | Q1a | `fns Get`; `Disjoint`'s compiler tests only (scalar and test-less types refused); `split_at(Int)` clamps; struct slots by fns group; a leading `.` always continues | done | `7f51c2c1`, `de63f8d1`, `4cd1293f` |
 | Q1b | The semantic basis: owned values in read-only projection slots (locals, picks = defect 9b, lists, fields, arms; not linear), §0ca's owned arms; Rust's hoisted owner and `Slot` | done (Rust `Slot` moved to Q3b) | `d5e4f8c0`, `35d788f9` |
-| Q2 | Checker leftovers: writable view field reads are places; the whole chain of views; an `if`-joined read-only result; roots on fn types; a written root on a parameter's struct is an anchor; parameters independent unless anchored (the call rule, its three defects, read-only anchors) | done (Rust: struct-root anchored views refused, moved to Q3b) | `55209f22`, `df4294f5`, (part 2b) |
-| Q3a | `T canbe proj` (checker: body and call rules), std sweep, the platform rule, `get` over a list of positions in Salvo | not started | |
+| Q2 | Checker leftovers: writable view field reads are places; the whole chain of views; an `if`-joined read-only result; roots on fn types; a written root on a parameter's struct is an anchor; parameters independent unless anchored (the call rule, its three defects, read-only anchors) | done | `55209f22`, `df4294f5`, `b860e169` |
+| Q3a | `T canbe proj` (checker: body and call rules), std sweep, the platform rule, `get` over a list of positions in Salvo; **plus Q4's small fixes** | done | (this commit) |
 | Q3b | Rust: one-shape emission for `canbe proj`, the root alongside everywhere (lists of positions passed on, `enumerate`, the `rs-view:unsupported` cases, two views at one call), then one `filter`; and Q1b's `Slot` (ROADMAP §0ce, [rs-proj-slot]) and computed owned values returned as read-only results (`rs-proj-owner:unsupported`); Q2's view parameter anchored by its struct root (`w: Window<T>(d)`, `rs-view:unsupported`) and fn types answering a borrowing struct over two borrowed parameters | not started | |
-| Q4 | Small fixes: hover shows struct roots; a view sent to an actor refused with an id; `Split` destructured in a `for` head; `//~ type[...]` spells positions | not started | |
+| Q4 | Small fixes: hover shows struct roots; a view sent to an actor refused with an id; `Split` destructured in a `for` head; `//~ type[...]` spells positions | done in Q3a | (this commit) |
 | Q5 | Per-position poisoning (nested roots, struct roots per field) | not started | |
 | F | Fresh nextest, `modules/aws/check.sh`, demo probe, retire WIP.md | not started | |
 
-**Current step:** Q2 done in three commits (`55209f22` the call rule,
-its defects and read-only anchors; `df4294f5` an `if`-joined read-only
-result and fn-type roots; the third, view fields as places, the chain of
-views, struct-root anchors). Next: Q3a.
+**Current step:** Q3a (+Q4) done. Next: Q3b.
 
 **Context:** the user approved the whole design and `docs/language/Projections.md`
 on 2026-11-17 ("this all looks good"), including the three readings (a
@@ -59,6 +56,49 @@ The 2026-11-14 and 2026-11-15/17 runs' rules, unchanged:
   `modules/aws/check.sh` (the suite does not cover it).
 - Language calls not settled below go to ROADMAP as DECISIONs, or "agent's
   call, to confirm" when blocking. Never push. Flag suite times over ~100s.
+
+### Speed rules (user asked 2026-11-17, "should we batch more?")
+Measured over Q1a–Q2 (254 min): reading 23%, suite 18%, sweeps/debug 14%,
+targeted tests 10%, builds 9%, examples 7%, code edits ~13%. From Q3a on:
+- **One commit per piece** (AGENTS.md's rule: a piece, not a step), so one
+  warm nextest per piece, after the last part; targeted tests between.
+- **One meaning sweep per piece, scoped**: only the programs the change can
+  affect (grep for the construct), and only for checker changes that can
+  refuse or retype existing programs. No sweep for Rust emission work: run
+  data already compares every program's output on both backends.
+- **Regenerate examples, platform glue and `modules/aws` once**, at the end
+  of the piece, then `modules/aws/check.sh` once.
+- **Prompts carry a code map** of the sites earlier pieces touched, so a
+  sub-agent reads less; sub-agents report the sites they touched for the
+  next prompt.
+- Q4 merged into Q3a.
+
+**Code map** (from the reports so far; `crates/salvo-core/src/check.rs`
+unless noted): `check_independent_args`, `apply_call_contract`,
+`select_overload` (unify loop), `param_anchors`, `fate_mutation_kind`,
+`record_mutation`, `check_derived_return_value`, `check_elem_disjoint`,
+`join_union` / `fold_owned_into_proj`, `note_stored`, `locates_in`,
+`check_fn_body` (anchored links), `FateLink.views`; `ConvertStep::Held` /
+`ExprKind::Held`; `crates/salvo-syntax/src/positions.rs` (positions,
+`mark_held_positions`), `parser.rs` (`struct_root_names`,
+`nested_proj_roots`); IR `crates/salvo-core/src/ir/{nodes,flow}.rs`,
+`ir/build/decls.rs` (`FnDecl::view_anchors`, `ref_anchors`); Rust
+`crates/salvo-backend-rust/src/ir_emit/{views,paths,body,decls,mod}.rs`
+(`proj_impls`, `search_loop`, `bind_element`, `pos_list_let`,
+`is_pos_list`), runtime `crates/salvo-backend-rust/runtime/seq.rs`
+(`Proj`), `salvo_split_ranges`; Kotlin `salvo.salvoApart`; std
+`lib/std/core/{list,seq,array,ref,map,deque}.sv`. From Q3a:
+`check_proj_instantiation`, `ty_is_or_holds_projection`,
+`own_proj_generics` / `FnSig.proj_generics`, `check_platform_proj_roots`
+and the free `writable_proj_roots` (called from `check_platform_boundary`
+and `check_platform_handler`), `finish_member_call` (host-served members),
+`type_annotation_verdicts`; `positions.rs` (`lower_fn`: held positions in
+parameters; `lower_annotation`, `Locals::visit_expr` for `type!`);
+`parser.rs` `parse_generics_all` (repeated `canbe`); Rust
+`ir_emit/decls.rs` `decl` (std fns over a list of positions emit no body),
+`ir_emit/body.rs` `call` (`size(hurt)`), `ir_emit/paths.rs` `locator`
+(`get(hurt, i)`); LSP `lsp.rs` `hover_at` / `struct_has_roots`; std
+`list.sv`'s `get`/`size` over `List<proj Mut T>`.
 
 ## The pieces, with the user's decisions (2026-11-17)
 
@@ -222,6 +262,7 @@ names go here.**
 5. Final report: commits, DECISIONs and agent's calls raised, suite times.
 
 ## Progress log
+- 2026-11-17: Q3a (+Q4) committed in one commit. For the final report: ROADMAP §0ce's Q3a agent's calls (a `T` met only through implicits is not held; a caller's `canbe proj` `T` passed to a platform `canbe proj` is accepted, Q3b to decide; a member is host code when any platform handler of its effect exists; `T canbe linear canbe proj`; `get`/`size` over places walk the list) and leftovers (view structs not counted by the call rule; `filter` over places refused, platform; `Mut T` callbacks untested; Rust refuses lists of places passed to fns). Lifted `platform-check:borrowed-return` and `proj-handle:platform-handler`. Projections.md's platform example fixed (implicits on a platform fn). Meaning sweep: nothing newly refused but the rewritten tests.
 - 2026-11-17: Q2 part 2b committed (items 3, 4, 7); Q2 done. For the final report: §0ce gained both `Split` fields at one call (still `two-handles`) and Rust's struct-root anchored view (`rs-view:unsupported`, Q3b).
 - 2026-11-17: Q2 part 2a committed (items 5, 6). Found (ROADMAP §0ce): a pick with an owned default returned as a read-only result is refused; Rust E0308 for a `Str` pick in a concrete `Pair<Str, …>` field; Rust now refuses a fn type answering a borrowing struct over two borrowed parameters (was E0106).
 - 2026-11-17: Q2 part 1 committed ([proj-independent] `proj-independent:shared`, [proj-generic-lend], read-only anchors and anchors poisoned in the body). Meaning sweep over 1857 programs: nothing newly refused but the tests; `walks.sv`'s `remove(m, key)` changed id. Found: writable anchors were not poisoned in the body either (fixed with the read-only ones); `add(owned, get(xs, 0) …)` now `proj-consume:moved`.
@@ -230,6 +271,7 @@ names go here.**
 - 2026-11-17: doc written from the user's answers; nothing built.
 - For the final report (from Q1a): ROADMAP §0ce agent's calls 1–4 (element `disjoint` is an intrinsic the checker limits to two `Mut` non-view values, so two owned `Mut` values also pass; no fitting `disjoint` is always `proj-disjoint:no-test`; a scalar is refused before lookup, so a user `disjoint(Int, Int)` cannot make it legal; `expr-scope:leading-dot` refuses every statement starting with `.` in a scope, same-line included). Not built: the note for a failing continuation `.name`. Fixed in Projections.md: `else if` → `elif`; `scope b { .hp += 1 }` → `++.hp`. Found and fixed: a root before slots in a use was read as a fn (`cmp-carry:unknown-fn`).
 - For the final report (from Q1b): owned values in read-only projection locals, picks (defect 9b fixed), results (§0ca (a)) and list/field/arm slots; `proj-type:linear-owned`. **Not built on Rust (moved to Q3b):** `Slot` for lists/fields/arms holding a computed owned value (`rs-proj-slot:unsupported`; literals work), a computed owned value returned as a read-only result (`rs-proj-owner:unsupported`); snag: `Proj::resolve_ref` ties its result only to the root, so `Slot::Owned` cannot answer through it without changing the trait. Agent's calls §0ce (owned value free in a non-union read-only result; a place joined into a projection is copied into the owner on Rust; one owner per site, a loop re-running the site with the previous borrow alive would be rustc's error). DECISION §0ce: may an anonymous union be printed (`println` of `proj Str | Int`, `Str | Int`)? Found (pre-existing, §0ce): `println(substr("hello", 1, 3) ?: "")` E0597; a projection local assigned from another in a branch renders `*saved = e` (E0308).
+- For the final report (from Q2): [proj-independent] (`proj-independent:shared`) and [proj-generic-lend] (a projection reaching a bare kept `T` binds `T` to the projected type); read-only anchors, poisoned in the body (writable anchors were not poisoned in the body before either); `if`-joined read-only results; fn-type struct roots as lends (Rust refuses one answering a borrowing struct over several parameters, `rs-view:unsupported`, was E0106); view fields are places, a position carries its whole chain of views, a struct root on a parameter is an anchor (Rust refuses it: Q3b). Left §0ce: a pick with an owned default returned as a read-only result is still `not-derived`; a `Str` pick stored in a concrete `Pair<Str, …>` field is E0308 on Rust (pre-existing); `both(s.left, s.right)` is still `two-handles`. User asked about speed during Q2; speed rules added.
 - 2026-11-17: Q1a part 3 committed (item 5, a leading `.` always continues); no program's meaning changed; the continuation note recorded in ROADMAP §0ce.
 - 2026-11-17: Q1a part 2 committed (item 4); it was already lowered, and a root before slots in a use was fixed.
 - 2026-11-17: Q1a part 1 committed (items 1–3); the failed run's rename kept, its ROADMAP slip fixed; the element `disjoint` is an intrinsic the checker limits.
