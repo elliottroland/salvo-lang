@@ -691,6 +691,10 @@ pub enum ExprKind {
     /// [var-drop-assign] a plain value stored into `Mut` storage (`ty`, the
     /// storage's type): the reverse of `DropMut`.
     IntoMut { value: Box<Expr> },
+    /// [proj-type] an owned value kept where a read-only projection `ty` is
+    /// (`X <: proj X` in storage): the slot owns it. Nothing on Kotlin; on
+    /// Rust the value gets an owner the borrow is taken from.
+    Held { value: Box<Expr> },
     /// [ir-coerce] a value placed into an optional's present arm (`ty` is
     /// the optional): Rust's `Some`, nothing on Kotlin.
     Present { value: Box<Expr> },

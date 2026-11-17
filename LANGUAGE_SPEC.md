@@ -12462,23 +12462,36 @@ between endpoints and delivers what arrives into the scheduler.
     backends, so a program's legality never depends on the target.
   * `proj` on a Copy scalar erases: `proj Int` *is* `Int` — the number is
     the value itself on both backends [copy-scalar-free].
-  * [proj-local] **A variable is a borrow or an owner for its whole life**
-    (user decision 2026-10-20). `let k = get(xs, 0)` is a `proj Str?`, and
-    assigning it an owned value later (`k = up(here)`) is an error naming the
-    remedy: make it the owner where it is declared, `let k = copy(get(xs,
-    0))`. `X <: proj X` still lets an owned value *stand* where a borrow is
-    read — an argument to a `proj` parameter needs nothing — but a variable
-    has to be one or the other, and `copy` is the operation that turns the
-    general type into the specific one. Only a top-level borrow (`proj`,
-    or a union with such an arm) counts; `None` may be assigned (it borrows
-    nothing). A variable fate-linked to a parameter is not a projection
-    (`let k = key` is a `Str?`), and reassigning it is fine [fate-poison].
+  * **The semantic basis** (user, 2026-11-17): a read-only `proj X` is a
+    value of `X` that may only be read and is usable only while its root
+    keeps its shape; a program cannot tell it from a copy. So `X <: proj X`
+    holds **in storage as in arguments**: an owned value in a read-only
+    projection slot is owned by the slot, and dropped as any value
+    (`ConvertStep::Held` at the value, `ExprKind::Held` in the IR; the
+    backends decide how the slot owns it [rs-proj-owner]). The exception is
+    a **linear** `X`: an owned linear value fits a projection only as an
+    argument the callee keeps, never in a slot, since nothing may consume a
+    projection (`proj-type:linear-owned`; a composite holds no linear value
+    at all [linear-composite]). A writable `proj(c) Mut X` is a place: an
+    owned `Mut X` never is one, so writable slots hold places only.
+  * **A join of `proj X` and `X` is `proj X`** (defect 9b, closed
+    2026-11-17): one arm, so `get(xs, i) ?: "default"` and `substr(s, a, b)
+    ?: ""` are a `proj(xs) Str` / `proj(s) Str`, and an `if`/`when` joining
+    a projection and an owned value of its type is the projection. A literal
+    folds as its base; a position (writable) never absorbs an owned value
+    (`fold_owned_into_proj` in `join_union`).
+  * [proj-local] **A projection local may be given an owned value** (user,
+    2026-11-17, replacing "a variable is a borrow or an owner for its whole
+    life" of 2026-10-20): `let k = get(xs, 0); k = "none"` is fine, and so
+    is `let v: proj(xs) Str = "literal"`. The variable owns what it is
+    given; a linear value is the exception above.
     * **A local's root is checked when written** (option D, user decision
       2026-11-15; Projections.md "Checking a local's root"): `let s: proj(xs)
       Str = get(xs, 0) ?: unreachable!()` is accepted, and every borrowed
       link of the value must be rooted in a written name;
-      `let t: proj(ys) Str = get(xs, 0) …` is `proj-local:root-mismatch`, as
-      is an owned value under a written root. An owned annotation over a
+      `let t: proj(ys) Str = get(xs, 0) …` is `proj-local:root-mismatch`.
+      An owned value under a written root is fine (it is no projection of
+      another value). An owned annotation over a
       projection (`let u: Str = get(xs, 0) …`) is
       `proj-local:owned-annotation`, naming `copy`. Unwritten, the root is
       inferred from the fate links, and hover shows it in the type line
@@ -12504,9 +12517,13 @@ between endpoints and delivers what arrives into the scheduler.
   independent" rule.
   * Callee: every source in `from` must be a parameter and *kept* (written
     or inferred — a return under the projection is a borrow, not a move
-    [deduce-infer]); every returned value must derive from one of the
-    sources (its link chain terminates there) or be `None`; returns do not
-    consume. A forwarded projected call (`return first(persons)`) validates
+    [deduce-infer]); every returned projection must derive from one of the
+    sources (its link chain terminates there); returns of projections do
+    not consume. **Other values are free** (§0ca option (a), user
+    2026-11-17): `None`, an owned value in a read-only result, and an owned
+    arm of a result union (`-> proj(s) Str | Int` may `return n`); an owned
+    value returned is moved out, and the caller owns it. A writable result
+    (`-> proj(c) Mut X`) answers places only. A forwarded projected call (`return first(persons)`) validates
     through the same links.
   * Caller: the result fate-links to the arguments in the sources'
     positions, *wholesale* — the ordinary discipline follows (mutating the

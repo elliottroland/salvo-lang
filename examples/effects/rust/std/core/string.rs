@@ -264,21 +264,21 @@ pub fn split_once(str: &str, sep: &str) -> Option<(String, String)> {
     if at.is_some() {
         let mut i = at.unwrap();
         let mut before: String = {
-            let mut __pick2_: Option<String> = (crate::std_core_string::substr_platform_(str, 0i32, i)).map(|__s_| __s_.to_string());
+            let mut __pick2_: Option<&str> = crate::std_core_string::substr_platform_(str, 0i32, i);
             if __pick2_.is_some() {
                 let mut __pick2__1_ = __pick2_.unwrap();
-                __pick2__1_
+                (__pick2__1_).to_string()
             } else {
-                String::from("")
+                ("").to_string()
             }
         };
         let mut after: String = {
-            let mut __pick3_: Option<String> = (crate::std_core_string::substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str))).map(|__s_| __s_.to_string());
+            let mut __pick3_: Option<&str> = crate::std_core_string::substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str));
             if __pick3_.is_some() {
                 let mut __pick3__2_ = __pick3_.unwrap();
-                __pick3__2_
+                (__pick3__2_).to_string()
             } else {
-                String::from("")
+                ("").to_string()
             }
         };
         return Some((before, after));
@@ -291,21 +291,21 @@ pub fn split_last(str: &str, sep: &str) -> Option<(String, String)> {
     if at.is_some() {
         let mut i = at.unwrap();
         let mut before: String = {
-            let mut __pick4_: Option<String> = (crate::std_core_string::substr_platform_(str, 0i32, i)).map(|__s_| __s_.to_string());
+            let mut __pick4_: Option<&str> = crate::std_core_string::substr_platform_(str, 0i32, i);
             if __pick4_.is_some() {
                 let mut __pick4__1_ = __pick4_.unwrap();
-                __pick4__1_
+                (__pick4__1_).to_string()
             } else {
-                String::from("")
+                ("").to_string()
             }
         };
         let mut after: String = {
-            let mut __pick5_: Option<String> = (crate::std_core_string::substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str))).map(|__s_| __s_.to_string());
+            let mut __pick5_: Option<&str> = crate::std_core_string::substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str));
             if __pick5_.is_some() {
                 let mut __pick5__2_ = __pick5_.unwrap();
-                __pick5__2_
+                (__pick5__2_).to_string()
             } else {
-                String::from("")
+                ("").to_string()
             }
         };
         return Some((before, after));

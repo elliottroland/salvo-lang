@@ -8,8 +8,8 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 
 | # | piece | status | commit |
 |---|---|---|---|
-| Q1a | `fns Get`; `Disjoint`'s compiler tests only (scalar and test-less types refused); `split_at(Int)` clamps; struct slots by fns group; a leading `.` always continues | done | 7f51c2c1, de63f8d1, (this commit) |
-| Q1b | The semantic basis: owned values in read-only projection slots (locals, picks = defect 9b, lists, fields, arms; not linear), §0ca's owned arms; Rust's hoisted owner and `Slot` | not started | |
+| Q1a | `fns Get`; `Disjoint`'s compiler tests only (scalar and test-less types refused); `split_at(Int)` clamps; struct slots by fns group; a leading `.` always continues | done | `7f51c2c1`, `de63f8d1`, `4cd1293f` |
+| Q1b | The semantic basis: owned values in read-only projection slots (locals, picks = defect 9b, lists, fields, arms; not linear), §0ca's owned arms; Rust's hoisted owner and `Slot` | in progress (part 1 done: locals, picks, results, the hoisted owner) | (part 1: this commit) |
 | Q2 | Checker leftovers: writable view field reads are places; the whole chain of views; an `if`-joined read-only result; roots on fn types; a written root on a parameter's struct is an anchor; parameters independent unless anchored (the call rule, its three defects, read-only anchors) | not started | |
 | Q3a | `T canbe proj` (checker: body and call rules), std sweep, the platform rule, `get` over a list of positions in Salvo | not started | |
 | Q3b | Rust: one-shape emission for `canbe proj`, the root alongside everywhere (lists of positions passed on, `enumerate`, the `rs-view:unsupported` cases, two views at one call), then one `filter` | not started | |
@@ -17,18 +17,20 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 | Q5 | Per-position poisoning (nested roots, struct roots per field) | not started | |
 | F | Fresh nextest, `modules/aws/check.sh`, demo probe, retire WIP.md | not started | |
 
-**Current step:** Q1a done in three commits (7f51c2c1 items 1–3, de63f8d1 item 4, the third item 5); its agent's calls and what it left are ROADMAP §0ce. Next: Q1b. Q1a was delegated to gpu-coder. The user approved the whole
-design and Projections.md on 2026-11-17 ("this all looks good"), including
-the three readings (a `platform handler` may implement a locator member
-whose root has a concrete type; a `HashMap<K, V>(?Hashed<K>)` is used as
-`HashMap<K, V>(?hash, ?eq)`; `get(hurt, i)` is a Salvo-written std
-overload), and started the unattended run. Session at HEAD `e161c3cf`.
-`docs/language/Projections.md` is the batch's acceptance text (uncommitted
-at the start; Q1a's commit takes it with whatever it makes true, and later
-pieces keep it accurate). Other pages are each piece's to update:
-Control-Flow.md's scope section (Q1a), Iteration.md and
-Implicit-Parameters.md (`#fns-locator` links, Q1a), Collections.md,
-Deductions-and-Ownership.md.
+**Current step:** Q1b part 1 committed (locals, picks/joins = defect 9b,
+owned values in read-only results and result-union arms, the linear
+exception, `ConvertStep::Held`, Rust's hoisted owner [rs-proj-owner]).
+Next: Q1b part 2, owned values stored into lists, struct fields and union
+arms of read-only projections, with Rust's `Slot`.
+
+**Context:** the user approved the whole design and `docs/language/Projections.md`
+on 2026-11-17 ("this all looks good"), including the three readings (a
+`platform handler` may implement a locator member whose root has a
+concrete type; a `HashMap<K, V>(?Hashed<K>)` is used as `HashMap<K,
+V>(?hash, ?eq)`; `get(hurt, i)` is a Salvo-written std overload), and
+started the unattended run at HEAD `e161c3cf`. Projections.md is the
+batch's acceptance text (committed with Q1a; later pieces keep it
+accurate). Other pages are each piece's to update.
 
 **Resume steps** (after a context clear, or when a sub-agent dies mid-task):
 1. `git log --oneline -15`, `git status --short`. `demo/demo.sv`, `.vscode/`,
@@ -221,7 +223,9 @@ names go here.**
 5. Final report: commits, DECISIONs and agent's calls raised, suite times.
 
 ## Progress log
+- 2026-11-17: Q1b part 1 committed. For the final report: ROADMAP §0ce's Q1b agent's calls (an owned value is free in a read-only non-union result too, Rust renders only a literal there; a place joined into a projection is copied on Rust; one owner per site) and its DECISION (printing an anonymous union: `println` of `proj Str | Int` finds no `to_str` because `Str | Int` has none either); two pre-existing Rust defects found and recorded (a pick over a view of a temporary as an argument; `*saved = e` for a projection local assigned in a branch).
 - 2026-11-17: doc written from the user's answers; nothing built.
+- For the final report (from Q1a): ROADMAP §0ce agent's calls 1–4 (element `disjoint` is an intrinsic the checker limits to two `Mut` non-view values, so two owned `Mut` values also pass; no fitting `disjoint` is always `proj-disjoint:no-test`; a scalar is refused before lookup, so a user `disjoint(Int, Int)` cannot make it legal; `expr-scope:leading-dot` refuses every statement starting with `.` in a scope, same-line included). Not built: the note for a failing continuation `.name`. Fixed in Projections.md: `else if` → `elif`; `scope b { .hp += 1 }` → `++.hp`. Found and fixed: a root before slots in a use was read as a fn (`cmp-carry:unknown-fn`).
 - 2026-11-17: Q1a part 3 committed (item 5, a leading `.` always continues); no program's meaning changed; the continuation note recorded in ROADMAP §0ce.
 - 2026-11-17: Q1a part 2 committed (item 4); it was already lowered, and a root before slots in a use was fixed.
 - 2026-11-17: Q1a part 1 committed (items 1–3); the failed run's rename kept, its ROADMAP slip fixed; the element `disjoint` is an intrinsic the checker limits.

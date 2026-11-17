@@ -734,6 +734,25 @@ the blanket rule:
     (which also settles a union arm the source never builds), or `&**__v_`
     where the source holds it borrowed already; an owned optional is lent
     with `.as_deref()`.
+* [rs-proj-owner] **An owned value held by a read-only projection slot
+  gets an owner** (2026-11-17, WIP.md Q1b; [proj-type]'s semantic basis):
+  the checker marks the value (`ConvertStep::Held`, `ExprKind::Held`) and
+  the slot keeps its borrow rendering. A string literal is a `&'static
+  str`. Any other value is moved into an owner declared, uninitialised, at
+  the top of the body being rendered (a fn's, a lambda's, an actor
+  member's) and assigned on the path that makes it, `{ __own3__ =
+  label(n); __own3__.as_str() }` (`.as_deref()` / `.as_ref()` for an
+  optional, `&__own3__` otherwise): which kind a local or a join holds is
+  known per path, so there is no tag. A place read held so is copied into
+  the owner, as an owned join of places is. Since the owner lives as long
+  as the body, it outlives every local that may borrow from it.
+  * **Refused** (`rs-proj-owner:unsupported`): a computed owned value
+    returned as a read-only projection result (its owner would die with the
+    call; a literal is fine), and an owned union held by a projection of a
+    union. Kotlin runs both.
+  * **One owner per site**: a site run again (a loop) reassigns its owner,
+    which rustc refuses if a borrow of the previous value is still alive
+    (copied into a local declared outside the loop, say).
 * [rs-proj-generic] `proj T` over a **bare generic parameter at its
   definition site**, with no lifetime context, renders owned `T`: a generic
   body treats `T` uniformly, and whether a use borrows is the

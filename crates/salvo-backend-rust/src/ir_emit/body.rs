@@ -117,6 +117,14 @@ pub(crate) struct FnState {
     /// [rs-fn-lend] Parameter types a callback's result may borrow from,
     /// with the named lifetime they share in the signature.
     pub tie: Vec<(Ty, String)>,
+    /// [rs-proj-owner] The owners of owned values held by read-only
+    /// projections, one frame per body being rendered (a fn's, a
+    /// lambda's): declared at the frame's top, so each lives as long as
+    /// any local of the body that may borrow from it.
+    pub owners: Vec<Vec<String>>,
+    /// [rs-proj-owner] The owners frame whose result is being rendered: an
+    /// owner there would die with the call its borrow is returned from.
+    pub returning: Option<usize>,
     /// Locals some `Assign` writes.
     pub assigned: HashSet<String>,
     /// [rs-narrow-mut] Of those, the ones written as a whole (`k = …`), and
@@ -312,7 +320,7 @@ pub(crate) fn walk_expr<'b>(e: &'b Expr, fs: &mut impl FnMut(&'b Stmt), fe: &mut
             args.iter().for_each(&mut sub);
         }
         ExprKind::Construct { fields } => fields.iter().for_each(|(_, v)| sub(v)),
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Spread { value } => sub(value),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Spread { value } => sub(value),
         ExprKind::Handle { instance } => sub(instance),
         ExprKind::AddrInstance { addr } => sub(addr),
         ExprKind::Throw { message } => sub(message),
@@ -477,6 +485,49 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         "    ".repeat(indent)
     }
 
+    /// [rs-proj-owner] An owned value kept by a read-only projection slot
+    /// (`ty`, a borrow here): a string literal is a `&'static str`, and any
+    /// other value goes into an owner declared at the top of the body being
+    /// rendered (a place read as a copy, as an owned join of places is), so
+    /// the borrow lives as long as the slot can. The owner is assigned on the path that makes
+    /// the value, which is all a join needs (`get(xs, i) ?: label(i)`): no
+    /// tag says which kind the slot holds, since each path knows.
+    fn returned(&mut self, render: impl FnOnce(&mut Self) -> String) -> String {
+        let saved = self.f.returning.replace(self.f.owners.len());
+        let code = render(self);
+        self.f.returning = saved;
+        code
+    }
+
+    fn held(&mut self, value: &Expr, ty: &Ty, indent: usize) -> String {
+        let str_slot = matches!(ty.strip_quals(), Ty::Named { name, .. } if name == "Str");
+        if let (ExprKind::Str(s), true) = (&value.kind, str_slot) {
+            return format!("{s:?}");
+        }
+        if self.f.returning == Some(self.f.owners.len()) {
+            self.error(messages::rs_proj_owner_unsupported("an owned value returned as a read-only projection result (it would need an owner that outlives the call)"));
+        }
+        let v = self.value(value, indent);
+        if self.f.owners.is_empty() {
+            self.error(messages::rs_proj_owner_unsupported("an owned value held by a projection outside any function body"));
+            return v;
+        }
+        let o = self.fresh("own");
+        self.f.owners.last_mut().unwrap().push(o.clone());
+        let value_arms = ty.value_arms();
+        if value_arms.len() > 1 {
+            self.error(messages::rs_proj_owner_unsupported("an owned union held by a projection of a union"));
+            return v;
+        }
+        let str_slot = value_arms.first().is_some_and(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Str"));
+        match (ty.has_none_arm(), str_slot) {
+            (true, true) => format!("{{ {o} = {v}; {o}.as_deref() }}"),
+            (true, false) => format!("{{ {o} = {v}; {o}.as_ref() }}"),
+            (false, true) => format!("{{ {o} = {v}; {o}.as_str() }}"),
+            (false, false) => format!("{{ {o} = {v}; &{o} }}"),
+        }
+    }
+
     pub(crate) fn fresh(&mut self, base: &str) -> String {
         self.f.tmp += 1;
         salvo_backend::names::temp(base, self.f.tmp as u32)
@@ -579,7 +630,23 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let is_view = |t: &Ty| self.s.holds_proj(t) && !salvo_core::ir::build::refs::has_ref(t);
         let plan = super::repoint::plan(b, &is_view, &self.f.captured);
         self.f.repoint.extend(plan);
+        self.f.owners.push(Vec::new());
         let mut out = self.stmts(&b.stmts, indent);
+        let out = self.fn_body_tail(b, &mut out, indent);
+        self.with_owners(out, indent)
+    }
+
+    /// [rs-proj-owner] `body` with the owners its frame collected declared
+    /// at its top (the frame is popped).
+    fn with_owners(&mut self, body: String, indent: usize) -> String {
+        let owners = self.f.owners.pop().unwrap_or_default();
+        let pad = Self::pad(indent);
+        let decls: String = owners.iter().map(|o| format!("{pad}let mut {o};\n")).collect();
+        format!("{decls}{body}")
+    }
+
+    fn fn_body_tail(&mut self, b: &Block, out: &mut String, indent: usize) -> String {
+        let mut out = std::mem::take(out);
         if let (Some(v), Some((_, opt))) = (&b.value, self.f.loc.clone()) {
             // A tail that escapes in every arm answers through its returns.
             if diverges(v) {
@@ -591,7 +658,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             out.push_str(&format!("{}return {code};\n", Self::pad(indent)));
         } else if let Some(v) = &b.value {
             let ret = self.f.ret.clone().unwrap_or(Ty::Unknown);
-            let code = self.value_into(v, &ret, indent);
+            let code = self.returned(|s| s.value_into(v, &ret, indent));
             if self.f.throws.is_some() {
                 out.push_str(&format!("{}return std::ops::ControlFlow::Continue({code});\n", Self::pad(indent)));
             } else {
@@ -602,7 +669,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     pub fn block_stmts_pub(&mut self, b: &Block, indent: usize) -> String {
-        self.stmts(&b.stmts, indent)
+        self.f.owners.push(Vec::new());
+        let out = self.stmts(&b.stmts, indent);
+        self.with_owners(out, indent)
     }
 
     fn stmts(&mut self, stmts: &[Stmt], indent: usize) -> String {
@@ -731,7 +800,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 // [rs-fn-field] A fn value returned is stored: the fn answers
                 // an `Arc<dyn Fn>`.
-                let code = if matches!(ret.strip_quals(), Ty::Fn { .. }) { self.fn_arg(e, &ret, FnPos::Stored, indent) } else { self.value_into(e, &ret, indent) };
+                let code = if matches!(ret.strip_quals(), Ty::Fn { .. }) { self.fn_arg(e, &ret, FnPos::Stored, indent) } else { self.returned(|s| s.value_into(e, &ret, indent)) };
                 format!("{pad}return {code};\n")
             }
             Stmt::Break => format!("{pad}break;\n"),
@@ -1499,6 +1568,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::DropMut { value } => self.value(value, indent),
             // [var-drop-assign] `Mut` erases on this backend.
             ExprKind::IntoMut { value } => self.value(value, indent),
+            ExprKind::Held { value } => self.held(value, &e.ty, indent),
             // [rs-opt-borrow] Outside an argument slot (which lends it, see
             // `lend_value`): the union of borrows of what it reads.
             ExprKind::BorrowAs { value, .. } => {
@@ -3663,7 +3733,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.f.loc = Some((anchor, ret.strip_quals().has_none_arm()));
             self.f.loc_pt = self.handle_path_ty(ret);
         }
-        let mut b = peel;
+        let mut b = String::new();
+        self.f.owners.push(Vec::new());
         b.push_str(&self.stmts(&body.stmts, indent + 1));
         if let Some(v) = &body.value {
             let code = if lends {
@@ -3680,6 +3751,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         } else if lambda_throws.is_some() && ret.is_none_ty() {
             b.push_str(&format!("{}std::ops::ControlFlow::Continue(())\n", Self::pad(indent + 1)));
         }
+        let b = format!("{peel}{}", self.with_owners(b, indent + 1));
         self.f.loc = saved_loc;
         self.f.loc_index = saved_li;
         self.f.ref_handles = saved_handles;

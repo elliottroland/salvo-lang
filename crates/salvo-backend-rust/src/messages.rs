@@ -224,6 +224,13 @@ salvo_syntax::messages! {
         "this is {what}, which the Rust backend cannot render as a writable view's positions yet (the Kotlin backend runs it)"
     );
 
+    // [rs-proj-owner]
+    /// An owned value held by a read-only projection where no owner can be
+    /// declared to outlive it.
+    rs_proj_owner_unsupported = "rs-proj-owner:unsupported" (what: &str) => format!(
+        "this is {what}, which the Rust backend cannot give an owner yet (the Kotlin backend runs it)"
+    );
+
     // [rs-pos-list]
     /// A list of positions used where the backend cannot resolve it.
     rs_pos_list_unsupported = "rs-pos-list:unsupported" (where_: &str) => format!(

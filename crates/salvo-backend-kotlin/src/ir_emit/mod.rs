@@ -1615,6 +1615,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     _ => v,
                 }
             }
+            // [proj-type] An object reference is the projection already.
+            ExprKind::Held { value } => self.expr(value, indent),
             ExprKind::DropMut { value } => {
                 let v = self.expr(value, indent);
                 match value.ty.strip_quals() {
@@ -2825,7 +2827,7 @@ fn assigned_locals(b: &Block) -> HashSet<Local> {
                     expr(v, out);
                 }
             }
-            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => expr(value, out),
+            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => expr(value, out),
             _ => {}
         }
     }

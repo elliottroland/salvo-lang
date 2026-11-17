@@ -393,12 +393,12 @@ fn mixed<T>(kept: A List<T>, eaten: List<T>, stripped: A B List<T>) -> None => s
 /// diagnostic is `deduce/clauses.sv`'s `leak`).
 #[test]
 fn a_derived_return_error_spans_the_returned_call() {
-    let src = "fn owned<T>(list: List<T>) -> List<T> {\n    return copy(list)\n}\n\n\
-               fn leak<T>(list: List<T>) -> proj(list) List<T> {\n    return owned(list)\n}\n";
+    let src = "fn pick<T>(list: List<T>, index: Int) -> proj(list) List<T> {\n    return list\n}\n\n\
+               fn leak<T>(list: List<T>, other: List<T>) -> proj(list) List<T> {\n    return pick(other, 0)\n}\n";
     let out = salvo_testkit::front::check_main(src);
     assert_eq!(out.ids(), vec!["proj-readonly-return:not-derived"], "{:#?}", out.errors());
     let d = out.diagnostics().next().unwrap();
-    assert!(src[d.span.start as usize..d.span.end as usize].starts_with("owned("), "the error must point at the returned call itself");
+    assert!(src[d.span.start as usize..d.span.end as usize].starts_with("pick("), "the error must point at the returned call itself");
 }
 
 // ===== [deduce-std-explicit] A `std = true` tree needs total clauses =====

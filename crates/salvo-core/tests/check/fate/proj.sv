@@ -5,7 +5,8 @@
 // [proj-readonly-return] L7c: `-> proj(p) T?` marks a derived
 // return — the callee may return projections/elements of the kept
 // parameter `p` without `copy`, and the caller's result fate-links to
-// the argument. Violations: returning an independent value, annotating
+// the argument; an independent (owned) value is free in a read-only
+// result. Violations: returning a projection of another value, annotating
 // a moved or unknown parameter; and the caller-side discipline holds —
 // mutating the argument poisons the result, and the borrowed result
 // can never be moved (move-mode refuses borrowed links).
@@ -30,9 +31,13 @@ fn forwarded(persons: List<Person>, tag: Str) -> proj(persons) Person? => person
     return first(persons)
 }
 
-fn bad_independent(persons: List<Person>) -> proj(persons) Person? => persons {
-    //~ error[proj-readonly-return:not-derived]
+fn independent(persons: List<Person>) -> proj(persons) Person? => persons {
     return Person {name: "made up", age: 1}
+}
+
+fn bad_other(persons: List<Person>, others: List<Person>) -> proj(persons) Person? => persons, others {
+    //~ error[proj-readonly-return:not-derived]
+    return first(others)
 }
 
 //~ error[proj-infer:moved-source]

@@ -580,8 +580,8 @@ export fn lines(str: Str) [] -> Mut List<Str> => str {
 export fn split_once(str: Str, sep: Str) [] -> (Str, Str)? => str, sep {
     let at = index_of(str, sep)
     if at is Int i {
-        let before = copy(substr(str, 0, copy(i))) ?: ""
-        let after = copy(substr(str, i + size(sep), size(str))) ?: ""
+        let before = copy(substr(str, 0, copy(i)) ?: "")
+        let after = copy(substr(str, i + size(sep), size(str)) ?: "")
         return (before, after)
     }
     return None
@@ -597,8 +597,8 @@ export fn split_once(str: Str, sep: Str) [] -> (Str, Str)? => str, sep {
 export fn split_last(str: Str, sep: Str) [] -> (Str, Str)? => str, sep {
     let at = last_index_of(str, sep)
     if at is Int i {
-        let before = copy(substr(str, 0, copy(i))) ?: ""
-        let after = copy(substr(str, i + size(sep), size(str))) ?: ""
+        let before = copy(substr(str, 0, copy(i)) ?: "")
+        let after = copy(substr(str, i + size(sep), size(str)) ?: "")
         return (before, after)
     }
     return None

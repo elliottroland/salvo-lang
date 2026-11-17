@@ -669,6 +669,44 @@ Not built:
   field-resolution errors and the parser's own "expected expression"
   after a continuation would consult.
 
+Q1b's agent's calls, to confirm (COMPLETED.md's Q1b entries):
+
+- **An owned value is free in a read-only result too**, not only in an
+  owned arm of a result union (Projections.md "Naming the root" says so):
+  `fn pick(s: Str, n: Int) -> proj(s) Str` may `return "big"`, and the
+  caller owns it. On Rust a string literal renders (`&'static str`); a
+  computed one (`return label(n)`) is `rs-proj-owner:unsupported`, since
+  its owner would die with the call. Rendering it needs a result that may
+  be owned (`Slot`, part 2, or the one-shape emission of Q3b).
+- **A place joined into a projection is copied on Rust**: `if c { get(xs,
+  0) ?: unreachable!() } else { t }` puts `t.clone()` into the owner, as an
+  owned join of places (`if c { t } else { u }`) already clones; nothing
+  links the join to `t`, so a borrow of `t` would be refused by rustc the
+  moment `t` changed.
+- **The owner is per site, declared at the top of the body**: a loop runs
+  its site again and reassigns the owner, which rustc refuses if a borrow
+  of the previous value is still alive. No program in the repository does
+  that; the repro below is blocked by the defect after it.
+
+**DECISION: may an anonymous union be printed?** `println` of a `proj
+Str | Int` (the case §0ca named) finds no `to_str`, and neither does a
+plain `Str | Int`: only a named union has one (`auto`'s `to_str<T is
+Union>`). The run data prints the arms after an `is` test. Options: (a) a
+std `to_str` over an anonymous union, arm by arm; (b) as now, name the
+union or test its arms.
+
+Found, not fixed:
+
+- **A pick over a view of a temporary, as an argument, is rustc's E0597**:
+  `println(substr("hello", 1, 3) ?: "")` (and `?: unreachable!()`, before
+  Q1b too): the temporary `"hello"` is bound inside the pick's block, which
+  ends before the call reads the slice. Binding the string first works.
+  The fix is to hoist that temporary as an owner of the statement.
+- **Assigning a projection local from another inside a branch renders
+  `*saved = e`** (E0308): `let saved = get(xs, 0) ?: unreachable!()`, then
+  `if i == 0 { saved = e }` with `e` another `proj Str` local. Present
+  before Q1b.
+
 ### 0cd — What P5 left (2026-11-17, scopes-and-projections run)
 
 From the scopes-and-projections run (2026-11-15/17; COMPLETED.md's
@@ -678,8 +716,8 @@ DECISIONs below remain the user's to confirm or decide.
 **The user's answers of 2026-11-17** (to build in the next batch; the
 items below that they settle say so):
 
-- **§0ca's DECISION: option (a) agreed**: in a result union, only the
-  projection arms must be derived from the root; an owned arm is free.
+- **§0ca's DECISION: option (a) agreed**: built by Q1b (COMPLETED.md
+  2026-11-17), with defect 9b.
 - **One `filter`** (option (2)): a nested `proj(c) T` over a type
   parameter is a position, as Q2 already makes a top-level one, so the
   generic `filter` answers positions at `T = Mut X` and the second overload
@@ -1093,20 +1131,6 @@ P2b-2's agent's calls, to confirm:
 
 P2b-2's open items:
 
-- **Defect 9b is now on the main path**: `substr(s, a, b) ?: ""` is
-  refused ("matches multiple arms of `proj Str | Str`"), so std's
-  `split_once` / `split_last` write `copy(substr(…)) ?: ""` and the run
-  data `?: unreachable!()`. The fix 9b names (the join of `proj X` and `X`
-  is `proj X`) needs the Rust side too: an owned arm's value must outlive
-  the join's binding, which a literal (`&'static str`) does and a computed
-  string does not (a hoisted owned temporary).
-- **DECISION: may a result union hold a projection arm beside an owned
-  one?** `fn f(s: Str, n: Int) -> proj(s) Str | Int` refuses `return n`
-  ("every returned value must be derived from `s`"), and `println` of a
-  `proj Str | Int` finds no `to_str`. Options: (a) only the projection
-  arms need deriving, an owned arm is free (agent recommends: it is what
-  the type says); (b) as now, a projection result must be a projection on
-  every path, `None` excepted.
 - **A slice passed for a generic container's element is refused**:
   `contains(seen, word)` over a `Mut Set<Str>` with `word` a slice reports
   "`seen` holds a borrowed value … where `contains` expects an owned one"
@@ -2636,17 +2660,6 @@ reproduced in a scratch project; the repros are below.
    (`A | B | None`) it is not the old assertion; such sites narrow with
    `assert!(x !is None)` instead. A single expression form that drops only
    `None` does not exist, deliberately (user decision 2026-10-20).
-
-- **9b.** **Open defect: `get(xs, i) ?: "default"` is refused** (and
-   `substr(s, a, b) ?: ""` since `substr` answers a slice, §0ca). Found 2026-10-20
-   (item 9). The pick's join is `proj Str | Str`, and the literal on the
-   right matches both arms: "a value of type `Str` matches multiple arms of
-   `proj Str | Str`; qualify the value to disambiguate", then "no matching
-   overload for `println(proj Str | Str)`". Present before item 9 (checked
-   against the previous commit's build). Repro: `let xs = List("a")`,
-   `println(get(xs, 1) ?: "none")`. A `proj T` and a `T` are one runtime arm
-   (`X <: proj X`), so the join should be `proj Str`, with the literal an
-   owned value fitting it.
 
 - **9e.** **A general `state` effect (DECISION, to design).** Found 2026-10-20 while
    designing named iterator state (the pipeline record 4.1, "The general form"): a

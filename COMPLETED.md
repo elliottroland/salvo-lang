@@ -155,6 +155,74 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — An owned value stands in a read-only projection slot: locals, picks, results (Q1b part 1, user decisions 2026-11-17, [proj-type] [proj-local] [proj-readonly-return] [rs-proj-owner])
+
+**Q1b items 1, 2 and 4** (WIP.md), on the semantic basis the user agreed:
+a read-only `proj X` is a value of `X` that may only be read and is usable
+only while its root keeps its shape, which a program cannot tell from a
+copy, so `X <: proj X` in storage as in arguments, linear values excepted.
+
+- **Locals**: [proj-local]'s "a variable is a borrow or an owner for its
+  whole life" (2026-10-20) is gone, with its id
+  `proj-local:owned-into-borrow`: `let k = get(xs, 0); k = "none"` is fine,
+  and a written root accepts an owned value (`let v: proj(xs) Str =
+  "literal"`, which P3's `proj-local:root-mismatch` refused). An owned
+  annotation over a projection is still `proj-local:owned-annotation`.
+- **Picks and joins (defect 9b, ROADMAP item 9b, closed)**: `join_union`
+  folds an owned arm into a read-only projection arm of its type
+  (`fold_owned_into_proj`), so `get(xs, i) ?: "default"` is a `proj(xs)
+  Str`, `substr(s, a, b) ?: ""` a `proj(s) Str`, and an `if`/`when` joining a
+  projection and an owned value of its type is the projection. A position
+  never absorbs an owned value (an owned value is no place). std's
+  `split_once` / `split_last` lost their `copy(substr(…)) ?: ""`
+  workaround (`copy(substr(…) ?: "")`).
+- **Results (§0ca's DECISION, option (a))**: only the projections a
+  read-only result answers must derive from its roots; an owned value is
+  free and moved out (`-> proj(s) Str | Int` may `return n`), a writable
+  result answers places only. Agent's call (ROADMAP §0ce): an owned value
+  in a read-only *non-union* result is free too, as Projections.md says.
+- **The linear exception**: an owned linear value in a projection local is
+  `proj-type:linear-owned` (a composite holds none at all already); as an
+  argument a callee keeps it is lent, as before.
+- **The fact**: `ConvertStep::Held { to }` at each owned value the
+  checker stores in a read-only projection slot (`note_held`: a `let`
+  annotation, an assignment, a join's tail, a returned value), lowered to
+  `ExprKind::Held`; Kotlin renders the value. **Rust** ([rs-proj-owner]):
+  the slot keeps its borrow rendering; a string literal is a `&'static
+  str`, any other value goes into an owner declared at the top of the body
+  (fn, lambda, actor member) and assigned on the path that makes it, `{
+  __own3__ = label(n); __own3__.as_str() }`, so no tag is needed. A
+  computed value returned as a read-only projection result, and an owned
+  union held by a projection of a union, are `rs-proj-owner:unsupported`.
+- **Not a projection matter**: `println` of a `proj Str | Int` finds no
+  `to_str` because no anonymous union has one (`Str | Int` neither), so
+  that half of §0ca's note stands as a DECISION in §0ce.
+- **Meaning sweep** (old = the binary at `4cd1293f`, new = this one;
+  `salvo dump --phase type-check --expr-types` over the examples, `lib/`
+  with `--all`, `modules/aws`, and every `//---` case of the run, check and
+  emit data): the only differences are programs the old compiler refused
+  (the new `split_once`, the new test cases, and the cases whose
+  annotations changed below). Run outputs are the suite's; none changed.
+
+Tests: check data `places/projections.sv` (owned values in locals, written
+roots, picks, joins and optionals; the linear exception; owned result
+arms), `deduce/clauses.sv` and `fate/proj.sv` (an owned value returned
+into a read-only result is now free: the refusals became a projection of
+another parameter), `deduce_tests.rs`'s span test likewise; run data
+`types/owned_in_projections.sv` (both backends: literal and computed
+defaults, `substr(…) ?: ""`, a pick in a loop, a reassigned projection
+local, an owned arm of a result union); emit data
+`types/owned_in_projections.sv` (the hoisted owner). The CLI test
+`a_projection_local_assigned_an_owned_value_is_refused` is deleted (its
+program is now the run data's). Regenerated: the five Rust goldens,
+`examples/**/rust/std/core/string.rs`, `lib/platform`, `modules/aws`'s
+examples and host project (`modules/aws/check.sh` green), the std
+`string.sv` parser snapshot (reviewed: the `?:` moved inside the `copy`).
+777 tests; warm `cargo nextest run --no-fail-fast`: 2m49, one failure, that
+snapshot, accepted and its binary re-run green (a `salvo-core` and
+`salvo-syntax` rebuild misses every corpus and CLI stamp; over the ~100s
+flag).
+
 ### 2026-11-17 — A leading `.` always continues an expression, inside a `scope` or not (Q1a part 3, user decision 2026-11-17, [expr-scope] [expr-wrap])
 
 **Q1a item 5** (WIP.md), replacing the agent's call of 2026-11-15 (§0bx's

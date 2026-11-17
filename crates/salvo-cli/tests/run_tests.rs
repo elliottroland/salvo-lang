@@ -1266,24 +1266,3 @@ fn return_type_overloads_are_named_by_their_return_types() {
     }
 }
 
-/// [rs-borrow-locals] [proj-local] A local whose type is a projection (`let k
-/// = get(xs, 0)`) is a borrow for its whole life: assigning it an owned value
-/// is refused, with `copy` at the declaration the remedy (user decision
-/// 2026-10-20). The remedied program runs as data
-/// (`tests/run/deductions/locals_and_interpolation_order.sv`).
-#[test]
-fn a_projection_local_assigned_an_owned_value_is_refused() {
-    const UP: &str = "fn up(s: Str) [] -> Str? {\n    if size(s) > 1 {\n        return substr(s, 1, size(s))\n    }\n    return None\n}\n\n";
-    const WALK: &str = "fn walk(key: Str?) [] -> Int => key {\n    let k = key\n    let n = 0\n    while k !is None {\n        let here = copy(k)\n        n = n + 1\n        k = up(here)\n    }\n    return n\n}\n\n";
-    const WALK_LIST: &str = "fn walk_list(xs: List<Str>) [] -> Int => xs {\n    let k = get(xs, 0)\n    let n = 0\n    while k !is None {\n        let here = copy(k)\n        n = n + 1\n        k = up(here)\n    }\n    return n\n}\n\n";
-    const MAIN: &str = "fn main() [use] -> None {\n    use StdConsole()\n    println(\"${walk(\"abcd\")} ${walk_list(List(\"xyz\"))}\")\n}\n";
-    let dir = work_dir("projlocal_refused");
-    fs::write(dir.join("main.sv"), format!("{UP}{WALK}{WALK_LIST}{MAIN}")).unwrap();
-    let out = salvo_in(&dir, &["compile", "--backend", "rust", "--src", ".", "--target", "out"]);
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(!out.status.success(), "a borrow assigned an owned value must be refused");
-    assert!(
-        stderr.contains("`k` holds a borrow (`proj Str?`), and this is an owned `Str?`") && stderr.contains("`let k = copy(…)` --> "),
-        "{stderr}"
-    );
-}

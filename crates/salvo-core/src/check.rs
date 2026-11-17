@@ -568,6 +568,15 @@ pub enum ConvertStep {
     /// likewise). Always the last step. Rust casts; Kotlin's operator set
     /// covers the mixes.
     Promote { to: Ty },
+    /// [proj-type] An owned value stored where a read-only projection is
+    /// kept (`X <: proj X` in storage): a local or a join of paths
+    /// (`get(xs, i) ?: "default"`), a returned arm, a projection slot of a
+    /// list, a struct or a union. The slot owns the value from here on. `to`
+    /// is the projection it stands for. Always the first step. A backend
+    /// whose projections are object references renders nothing; one whose
+    /// read-only projections are borrows gives the value an owner that lives
+    /// as long as the slot.
+    Held { to: Ty },
 }
 
 impl Convert {
@@ -583,7 +592,7 @@ impl Convert {
             ConvertStep::Rewrap { to, .. } | ConvertStep::BorrowAs { to, .. } | ConvertStep::Promote { to } => to.clone(),
             ConvertStep::NoneUnit => Ty::none(),
             ConvertStep::DropMut { from } => crate::types::drop_mut_ty(from),
-            ConvertStep::IntoMut { to } => to.clone(),
+            ConvertStep::IntoMut { to } | ConvertStep::Held { to } => to.clone(),
         })
     }
 }
@@ -3352,6 +3361,38 @@ fn flat_arms(arms: Vec<Ty>) -> Vec<Ty> {
             other => vec![other],
         })
         .collect()
+}
+
+/// [proj-type] The arms of a join with every owned arm that a read-only
+/// projection arm of the join also covers folded into it: `X <: proj X`, and
+/// a read-only projection is a value of `X` a program cannot tell from a
+/// copy, so `proj X | X` is one arm, `proj X` (defect 9b: `get(xs, i) ?:
+/// "default"` is a `proj(xs) Str`). A literal folds as its base. The
+/// projection arm stands where the first of the two did. A position (a
+/// writable `ref`) never absorbs an owned value: an owned value is no place.
+fn fold_owned_into_proj(arms: Vec<Ty>) -> Vec<Ty> {
+    let read_only = |t: &Ty| t.is_proj() && !t.is_ref();
+    let owned_of = |t: &Ty| !t.is_proj() && !t.is_none_ty() && !matches!(t, Ty::Never | Ty::Unknown | Ty::Any);
+    let covers = |p: &Ty, o: &Ty| crate::types::same_but_spelling(&p.strip_top_proj(), &crate::literal::widen(o));
+    let mut out: Vec<Ty> = Vec::with_capacity(arms.len());
+    for t in arms {
+        if owned_of(&t) && out.iter().any(|p| read_only(p) && covers(p, &t)) {
+            continue;
+        }
+        if read_only(&t) {
+            if let Some(i) = out.iter().position(|o| owned_of(o) && covers(&t, o)) {
+                out[i] = t.clone();
+                let mut j = 0;
+                out.retain(|o| {
+                    j += 1;
+                    j - 1 <= i || !(owned_of(o) && covers(&t, o))
+                });
+                continue;
+            }
+        }
+        out.push(t);
+    }
+    out
 }
 
 /// [qual-depend-field] The arms of a **join of paths**, one per shape: arms
@@ -14832,7 +14873,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// annotation [proj-readonly-return]: `None` is fine (no borrow), and
     /// everything else must be derived from the annotated parameter —
     /// its provenance chain must terminate at `from` and nowhere else.
-    fn check_derived_return_value(&mut self, value: &Expr, from: &str) {
+    fn check_derived_return_value(&mut self, value: &Expr, from: &str, result: &Ty) {
         if matches!(value, Expr::Ident(id) if id.name == "None") {
             return;
         }
@@ -14850,6 +14891,23 @@ impl<'p, 'r> Checker<'p, 'r> {
             return;
         }
         let links = self.links_for_value(value, value.span());
+        // [proj-readonly-return] An owned value is free in a read-only
+        // result (`X <: proj X`): an owned arm of a result union (`-> proj(s)
+        // Str | Int` returning an `Int`), or an owned value where a read-only
+        // projection is answered. The caller owns it; it is moved out. A
+        // writable projection is a place, which an owned value is not.
+        let free_arm = |v: &Ty| {
+            result.arms().iter().any(|a| !a.is_none_ty() && is_subtype(v, a) && !(a.is_ref() || (a.is_proj() && Self::carries_mut(a))))
+        };
+        let owned = links.is_empty()
+            && self.out.expr_ty.get(&self.key(value.span())).is_some_and(|t| !holds_top_borrow(t) && !t.is_unknown() && free_arm(t));
+        if owned {
+            if let Some(t) = self.out.expr_ty.get(&self.key(value.span())).cloned() {
+                self.note_held(value.span(), &t, result);
+            }
+            self.fate_move(value, "return", value.span());
+            return;
+        }
         let ok = !links.is_empty()
             && links.iter().all(|l| {
                 source_ids.contains(&l.root_id)
@@ -15185,6 +15243,51 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// the one error, with no follow-on leak for the container.
     fn ty_own_linear(&self, ty: &Ty) -> bool {
         self.ty_own_linear_guarded(ty, 0)
+    }
+
+    /// [proj-type] The one exception to `X <: proj X` in storage: an owned
+    /// **linear** value must be used, and nothing may consume a projection,
+    /// so it cannot be held by a read-only projection slot (a local, here;
+    /// a composite holds no linear value at all [linear-composite]). As an
+    /// argument a callee keeps it is only lent, which needs nothing.
+    fn refuse_linear_into_proj(&mut self, at: Span, value: &Ty, slot: &Ty) {
+        if holds_top_borrow(slot) && !holds_top_borrow(value) && !value.is_unknown() && self.ty_own_linear(value) {
+            self.error(at, messages::proj_type_linear_owned(slot, value));
+        }
+    }
+
+    /// [proj-type] Records that the owned value at `span` is kept by a
+    /// read-only projection slot of type `slot` (a local, a join of paths, a
+    /// result): `X <: proj X` in storage, so the slot owns it. Each value arm
+    /// must land on a read-only projection arm of the slot; a value that is
+    /// itself a borrow, `None`, or a Copy scalar needs nothing. The step goes
+    /// first, before any wrap the coercion recorded, so it is noted after it.
+    fn note_held(&mut self, span: Span, value: &Ty, slot: &Ty) {
+        if value.is_unknown() || matches!(value, Ty::Never) || holds_top_borrow(value) || !holds_top_borrow(slot) {
+            return;
+        }
+        let read_only = |t: &Ty| t.is_proj() && !t.is_ref();
+        let covers = |p: &Ty, o: &Ty| crate::types::same_but_spelling(&p.strip_top_proj(), &crate::literal::widen(o));
+        let arms: Vec<&Ty> = value.arms().iter().filter(|a| !a.is_none_ty()).collect();
+        if arms.is_empty() || arms.iter().any(|a| crate::types::is_copy_scalar(a.strip_quals())) {
+            return;
+        }
+        let mut landed: Vec<Ty> = Vec::new();
+        for a in &arms {
+            match slot.arms().iter().find(|s| read_only(s) && covers(s, a)) {
+                Some(s) => landed.push(s.clone()),
+                None => return,
+            }
+        }
+        if value.has_none_arm() {
+            landed.push(Ty::none());
+        }
+        let to = Ty::union_of(landed);
+        let key = self.key(span);
+        let c = self.out.converts.entry(key).or_insert_with(|| Convert { steps: Vec::new() });
+        if !c.steps.iter().any(|s| matches!(s, ConvertStep::Held { .. })) {
+            c.steps.insert(0, ConvertStep::Held { to });
+        }
     }
 
     /// [op-arm-eq] `union == value` / `value == union`: when one operand is a
@@ -21600,6 +21703,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // answers is a borrow, readable, never written through.
         let values = arms.iter().filter(|a| !a.is_none_ty() && !matches!(a, Ty::Never)).count();
         let arms: Vec<Ty> = if values > 1 && arms.iter().any(has_ref_arm) { arms.iter().map(demote_positions).collect() } else { arms };
+        let arms = fold_owned_into_proj(flat_arms(arms));
         if !arms.iter().any(has_droppable_claim) {
             return Ty::union_of(arms);
         }
@@ -25408,6 +25512,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.error(value.span(), msg);
                     }
                 }
+                if let Some(ann) = annotated.as_ref().filter(|_| !ann_refused) {
+                    self.refuse_linear_into_proj(value.span(), &value_ty, ann);
+                    self.note_held(value.span(), &value_ty, ann);
+                }
                 let declared = annotated
                     .map(|ann| fill_unwritten_args(&ann, &value_ty))
                     .unwrap_or_else(|| {
@@ -25432,8 +25540,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let shown = written.join(", ");
                     if let Some(r) = stray {
                         self.error(at, messages::proj_local_root_mismatch(&shown, &format!("a projection of `{r}`")));
-                    } else if roots.is_empty() && !value_ty.is_unknown() && !value_ty.is_none_ty() && !matches!(value_ty, Ty::Never) && !crate::types::is_copy_scalar(value_ty.strip_quals()) {
-                        self.error(at, messages::proj_local_root_mismatch(&shown, &"an owned value, not a projection"));
                     }
                 }
                 // [proj-root-slot] A local's struct type may name its roots,
@@ -25524,20 +25630,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                     );
                 } else if let Expr::Ident(id) = target {
                     let value_ty = value_ty.clone();
-                    // [proj-local] A variable of a projected type holds a
-                    // borrow, and an owned value cannot be stored in one:
-                    // `X <: proj X` lets an owned value *stand* where a borrow
-                    // is read, but a variable has to be one or the other for
-                    // the whole of its life. The program says which, once,
-                    // where the variable is declared (user decision
-                    // 2026-10-20: "a specific operation (copy()) which gives
-                    // the more specific type from the more general").
-                    if holds_top_borrow(&target_ty) && !holds_top_borrow(&value_ty) && !value_ty.is_none_ty() && !value_ty.is_unknown() && !matches!(value_ty, Ty::Never) {
-                        self.error(
-                            value.span(),
-                            messages::proj_local_owned_into_borrow(&id.name, &target_ty, &value_ty),
-                        );
-                    }
+                    // [proj-local] A variable of a read-only projected type
+                    // may be given an owned value (`X <: proj X`, in storage
+                    // as in arguments): the variable owns it from here on. A
+                    // linear one cannot be held so, since nothing consumes a
+                    // projection.
+                    self.refuse_linear_into_proj(value.span(), &value_ty, &target_ty);
+                    self.note_held(value.span(), &value_ty, &target_ty);
                     // [fn-param-const] A parameter is a constant binding.
                     self.reject_param_assignment(&id.name, id.span, "assign to");
                     // [linear-obligation] Overwriting a variable that
@@ -26202,9 +26301,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.coerce_repr(leaf.span(), value_ty, value_ty, target_ty);
             }
             let Some(id) = ident else { continue };
-            // [proj-local] A borrow cannot hold an owned value.
-            if holds_top_borrow(target_ty) && !holds_top_borrow(value_ty) && !value_ty.is_none_ty() && !value_ty.is_unknown() && !matches!(value_ty, Ty::Never) {
-                self.error(at, messages::proj_local_owned_into_borrow(&id.name, target_ty, value_ty));
+            // [proj-local] A read-only projection variable may take an owned
+            // value; a linear one is the exception.
+            self.refuse_linear_into_proj(at, value_ty, target_ty);
+            if let Some(el) = tuple_elem(value, path) {
+                self.note_held(el.span(), value_ty, target_ty);
             }
             // [fn-param-const] A parameter is a constant binding.
             self.reject_param_assignment(&id.name, id.span, "assign to");
@@ -27510,7 +27611,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             } else {
                                 Self::constructor_operand(v)
                             };
-                            self.check_derived_return_value(inner, &from);
+                            self.check_derived_return_value(inner, &from, &expected);
                         } else {
                             // Returning a value moves it: a fate-linked
                             // (derived) variable cannot be moved
@@ -31902,6 +32003,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return;
         }
         self.maybe_coerce(tail.span, &tail.logical, &tail.repr, join);
+        self.note_held(tail.span, &tail.logical, join);
     }
 
     /// [type-none-unit] Records that a `None` **literal** argument fills a

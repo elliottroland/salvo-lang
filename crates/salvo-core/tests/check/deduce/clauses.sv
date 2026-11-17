@@ -169,10 +169,11 @@ fn linked<T>(a: List<T>, b: List<T>) -> None => !a {
 // dot-notation (`list.pick(index)`) leaves exactly one written argument, and
 // the constructor-operand unwrap that a `proj`-arm union return needs must
 // not apply to a plain `proj(p) T` return — it used to, so the checker asked
-// the *index* where it came from and rejected the call, while accepting a
-// one-argument call that borrows nothing. One error, and it is `leak`'s:
-// `forward` returns the borrow `pick` handed back, however the call is
-// spelled. (The error's span starting at the call is `deduce_tests.rs`'s.)
+// the *index* where it came from and rejected the call. One error, and it
+// is `leak`'s, a borrow of another parameter: `forward` returns the borrow
+// `pick` handed back, however the call is spelled, and `owned`'s value is
+// free in a read-only result. (The error's span starting at the call is
+// `deduce_tests.rs`'s.)
 fn pick<T>(list: List<T>, index: Int) -> proj(list) List<T> {
     return list
 }
@@ -185,9 +186,13 @@ fn forward<T>(list: List<T>, index: Int) -> proj(list) List<T> {
     return list.pick(index)
 }
 
-fn leak<T>(list: List<T>) -> proj(list) List<T> {
-    //~ error[proj-readonly-return:not-derived]
+fn copied<T>(list: List<T>) -> proj(list) List<T> {
     return owned(list)
+}
+
+fn leak<T>(list: List<T>, other: List<T>) -> proj(list) List<T> {
+    //~ error[proj-readonly-return:not-derived]
+    return pick(other, 0)
 }
 
 // [deduce-std-explicit] An ordinary (non-std) tree is not held to total

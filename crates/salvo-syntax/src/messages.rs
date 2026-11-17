@@ -4814,12 +4814,12 @@ messages! {
          intrinsic containers — `List`, arrays — may be views)"
     );
 
-    // [proj-local]
-    /// An owned value assigned to a variable that holds a borrow.
-    proj_local_owned_into_borrow = "proj-local:owned-into-borrow" (name: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
-        "`{name}` holds a borrow (`{target_ty}`), and this is an owned `{value_ty}`: a \
-         variable is a borrow or an owner for its whole life. Make it the owner where it \
-         is declared, `let {name} = copy(…)`"
+    // [proj-type]
+    /// An owned linear value stored into a read-only projection slot.
+    proj_type_linear_owned = "proj-type:linear-owned" (slot: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
+        "an owned `{value_ty}` cannot be held as a `{slot}`: `{value_ty}` is linear, so it \
+         must be used, and nothing may consume a projection. Keep it in a variable of its \
+         own type, or pass it to a function that keeps it"
     );
 
     // [proj-readonly-return]

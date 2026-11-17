@@ -153,6 +153,91 @@ fn roots(xs: List<Str>, ys: List<Str>) -> None {
     let _w: (proj(xs) Str)? = get(xs, 0)
 }
 
+//--- an_owned_value_stands_in_a_read_only_projection_slot
+// [proj-type] [proj-local] A read-only projection is a value of its type a
+// program cannot tell from a copy, so `X <: proj X` in storage as in
+// arguments: a projection local may be assigned an owned value, a written
+// root accepts one, and a pick or a branch joining a projection and an owned
+// value of its type is the projection (one arm).
+fn label(n: Int) -> Str {
+    return "#${n}"
+}
+
+fn main() -> None {
+    let xs = List("a", "b")
+    let k = get(xs, 0)
+    k = "none"
+    k = label(1)
+    let _l = k
+    let _v: proj(xs) Str = "literal"
+    let _name = get(xs, 1) ?: "anonymous"
+    //~ type[proj(xs) Str]
+    type?(_name)
+    let _other = get(xs, 5) ?: label(size(xs))
+    //~ type[proj(xs) Str]
+    type?(_other)
+    let text = "hello"
+    let _part = substr(text, 1, 3) ?: ""
+    //~ type[proj(text) Str]
+    type?(_part)
+    let c = size(xs) > 1
+    let _joined = if c { get(xs, 0) ?: unreachable!() } else { label(2) }
+    //~ type[proj(xs) Str]
+    type?(_joined)
+    let _opt = if c { get(xs, 0) } else { "x" }
+    //~ type[(proj(xs) Str)?]
+    type?(_opt)
+    // An owned annotation over a projection is still the silent copy.
+    //~ error[proj-local:owned-annotation]
+    let _u: Str = get(xs, 0) ?: unreachable!()
+}
+
+//--- an_owned_linear_value_is_never_held_by_a_projection
+// [proj-type] The exception: a linear value must be used and nothing may
+// consume a projection, so an owned one fits a projection only as an
+// argument the callee keeps.
+linear struct Handle { fd: Int }
+
+fn close(h: Handle) [] -> None => !h {}
+
+fn peek(h: proj Handle) [] -> Int {
+    return h.fd
+}
+
+fn main() -> None {
+    let mine = Handle { fd: 1 }
+    let _n = peek(mine)
+    //~ error[proj-type:linear-owned]
+    let _p: proj Handle = Handle { fd: 2 }
+    close(mine)
+}
+
+//--- a_result_union_may_answer_an_owned_arm
+// [proj-readonly-return] Only the projection arms of a result union are
+// derived from its root; an owned arm, or an owned value where a read-only
+// projection is answered, is free.
+fn f(s: Str, n: Int) -> proj(s) Str | Int {
+    if n > 0 {
+        return n
+    }
+    return s
+}
+
+fn pick(s: Str, n: Int) -> proj(s) Str {
+    if n > 5 {
+        return "big"
+    }
+    return s
+}
+
+fn main() -> None {
+    let s = "abc"
+    let _r = f(s, 3)
+    //~ type[proj(s) Str | Int]
+    type?(_r)
+    let _p = pick(s, 9)
+}
+
 //--- a_narrowed_union_projection_is_read_only
 // [proj-handle] A position over a union element, narrowed to one arm by `is`,
 // is read through the arm; writing through it is not supported yet.

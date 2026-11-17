@@ -199,7 +199,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         // borrow — e.g. `return present(read f)` for a `proj(..)` element — and
         // marking that read consuming would move a reference.)
         match &mut e.kind {
-            ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Rewrap { value, .. } => {
+            ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value } | ExprKind::Rewrap { value, .. } => {
                 return self.consume_if_owned(value);
             }
             _ => {}
