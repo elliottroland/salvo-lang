@@ -22303,6 +22303,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(from.span, messages::proj_field_source_named(&owner, &field.name.name, &from.name));
             }
         }
+        // [proj-root-slot] A writable projection field has no default root,
+        // as a writable result has none [proj-root]: its struct declares one.
+        if let ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } = field_ty {
+            let proj = qualifiers.iter().find(|q| crate::types::is_proj_name(&q.name.name));
+            let writable = qualifiers.iter().any(|q| q.name.name == "Mut");
+            if let Some(p) = proj.filter(|p| writable && p.from.is_empty()) {
+                self.error(p.span, messages::proj_root_slot_writable_unrooted(&owner, &field.name.name));
+            }
+        }
     }
 
     fn check_linear_field(&mut self, owner: &str, field: &ast::FieldDecl) {
@@ -38256,5 +38265,6 @@ fn locates_in(decl: &ast::FnDecl, param: &str) -> bool {
             _ => false,
         }
     }
-    decl.return_type.as_ref().is_some_and(|t| names(t, param))
+    // [proj-root-slot] A view of `param` (`-> Window<T>(d)`) lends it too.
+    decl.return_type.as_ref().is_some_and(|t| names(t, param) || salvo_syntax::parser::struct_root_names(t).iter().any(|r| r.name == param))
 }

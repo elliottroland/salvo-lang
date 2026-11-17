@@ -713,14 +713,15 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
 
 fn size<T>(w: Window<T>) -> Int { return w.len }
 
-fn get<T>(w: Window<T>, i: Idx(w) Int) -> proj(w) Mut T {
+fn get<T>(w: Window<T>, i: Idx(w) Int) -> proj(w) T {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]        // a place in w, so in d
 }
 
-let q = Mut Deque(…)
-let back = window(q, 5, 3)            // back: Window<Int>(q)
-get(back, 0) = 7                      // writes q's element
+let q = Mut Deque(…)                  // a Deque<Mut Player>
+let back = window(q, 5, 3)            // back: Window<Mut Player>(q)
+let p = get(back, 0)                  // proj(back) Mut Player: a place in q
+p.hp = 7                              // writes q's element
 add_last(q, 9)                        // poisons `back`: q changed shape
 ```
 

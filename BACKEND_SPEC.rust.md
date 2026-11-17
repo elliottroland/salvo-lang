@@ -964,6 +964,16 @@ the blanket rule:
   already: `if ({ let __l1__ = crate::std_core_list::get(&xs, i); xs[__l1__] } == 20i32)`.
   Non-Copy operands are not touched (a deref there would move out of a
   borrow). Kotlin has no references and needs nothing.
+* [rs-view] **A writable view is refused, for now** (P5c-1, 2026-11-17,
+  [proj-root-slot]): a struct with a `proj(d) Mut …` field
+  (`rs-view:unsupported`), since its field would render as a `&` borrow
+  rustc refuses to write through (E0596). The planned rendering
+  (Projection-Rendering.md, Projections.md "What the backends do"): the
+  view is its positions, no borrow inside (`Window<T>` a struct of the
+  path from `d` to the deque, empty here, `from` and `len`), and a fn
+  taking a view receives the root alongside as a hidden parameter, as an
+  anchored `proj(c)` parameter does [ref-anchor]. The Kotlin backend runs
+  views as object identities.
 * [rs-pos-list] **A list of writable projections is a list of positions**
   (P4b, 2026-11-17, [proj-type-arg]): `List<proj(xs) Mut X>` renders
   `Vec<usize>`, the indices of the elements in the list root `xs`, never

@@ -4717,6 +4717,12 @@ messages! {
         "`{name}` declares a root, which only a struct has (`struct Pair<T, U>(a, b)`): a type or \
          qualifier's parentheses hold fn slots (`?name: (T) -> R`) and value slots (`name: T`)"
     );
+    /// A writable projection field on a struct that declares no root for it.
+    proj_root_slot_writable_unrooted = "proj-root-slot:writable-unrooted" (owner: &dyn std::fmt::Display, field: &dyn std::fmt::Display) => format!(
+        "field `{owner}.{field}` is a writable projection, so `{owner}` must say which value it looks \
+         into: declare a root in the struct's parentheses and name it on the field (`struct \
+         {owner}<…>(d) {{ {field}: proj(d) Mut … }}`)"
+    );
     /// A use naming the wrong number of roots.
     proj_root_slot_arity = "proj-root-slot:arity" (ty: &dyn std::fmt::Display, want: &usize, got: &usize) => format!(
         "`{ty}` declares {want} root(s), and this names {got}: name every root, in order, or none \

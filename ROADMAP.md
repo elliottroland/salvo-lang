@@ -689,6 +689,87 @@ Found, not fixed:
   through its declared `proj` fields. A written `Box<proj(xs) Str>` result
   is linked (P5b).
 
+P5c-1 (writable views, checker side) is built ([proj-root-slot],
+[rs-view]): a writable projection field names a declared root
+(`proj-root-slot:writable-unrooted`); a fn answering `-> Window<T>(d)`
+lends `d` (`check::locates_in`); the fate rules already make the view lend
+its root, be poisoned by its root's shape changes, poison the root's other
+projections (other views included) on a write through one of its
+elements, and refuse a view of a local returned or a view moved in as a
+key. Kotlin runs Projections.md's `Window` (run data
+`handles/root_slots.sv`, Kotlin only); Rust refuses every writable view
+(`rs-view:unsupported`), where before it emitted a `&` field rustc refused
+to write through (E0596). Agent's calls, to confirm:
+
+- **A view's limits are the borrow rules' ids**, not ids of their own:
+  returning a view of a local is `proj-infer:local-borrow`, a view as a map
+  key `fate-derived-readonly:shares-fate` (a view cannot be moved). Sending
+  one to an actor was not probed.
+- **Projections.md's `Window` example was wrong in two places**, fixed:
+  `get` answered `proj(w) Mut T` over a deque whose elements are `T` (the
+  `Mut` comes from the element, so it is `proj(w) T`), and `get(back, 0) =
+  7` assigned a whole `Int` element through a projection (no writable
+  scalar projection exists; the page now writes `p.hp = 7` on a
+  `Deque<Mut Player>`).
+
+What P5 has left (P5c-2 onward), in the order it should be built:
+
+1. **`Disjoint` between views spares their elements** ("Its locators
+   chain"): with `if right is Disjoint(left) { let c = get(left, 0); let d
+   = get(right, 0); c.v = 5; d.v = 6; c.v = 7 }`, the write through `d`
+   poisons `c` today. The handle `c` is linked to `q` (the view's root),
+   not to `left`, so `record_mutation`'s `[fate-elem-distinct]` spare (by
+   element identity, `elem_idx`) cannot see that `c` is in `left`. Needed:
+   a position answered by a locator over a view carries the view's
+   identity for the spare (the view's `Disjoint` claim standing for every
+   position it answers), and the sibling spare extended the same way. Calls
+   that take the view (`fill(left, 0); fill(right, 1)`, a kept `w:
+   Window<Mut Cell>` parameter written through inside) are no write at the
+   call site today (as for a kept `List<Mut Player>`, P4a), so they need
+   nothing.
+2. **The struct literal checks a sibling claim on a projection field**,
+   and `Split` is declarable. Probing `struct Split<T>(a) { left: proj(a)
+   Mut Array<T>, right: Disjoint(left) proj(a) Mut Array<T> }` with
+   Projections.md's `split_at` found four gaps: (a) the field rule
+   [qual-depend-field] refuses a claim about a `Mut` sibling ("`left`
+   cannot be mutable in place"), but a writable projection's value (its
+   position) does not change when written through, so a projection field
+   should be exempt; (b) `assert!(right is Disjoint(left))` over a generic
+   `T` fails on the assert's default message (`no to_str fits (T) ->
+   Str`), so the default message must not interpolate an `is` test's
+   operands; (c) the literal `Split { left: left, right: right }` with the
+   assert reports "`right` expects `proj Disjoint(left) Mut Array<T>`,
+   found `proj Disjoint(left) Mut Array<T>`": the local `left` the claim
+   names must be mapped to the sibling field `left` the literal fills with
+   it; (d) without the assert it is refused, as it should be, but by the
+   generic mismatch, not an id of its own.
+3. **Destructuring keeps the claim and the positions**: `let { left, right
+   } = split_at(xs, 2)` binds names that are "a projection with no known
+   place" (`sort(left)` refused); a destructured writable projection
+   field must bind a position, and `right: Disjoint(left)` must hold
+   between the bound names.
+4. **`Split` and `split_at` in `lib/std/core/array.sv`**, then P2b-1's
+   merge sort run data (`collections/slices.sv`) rewritten to use them.
+   std cannot hold them before item 5: the Rust backend emits std's
+   modules whole, so a refused `Split` would refuse every program.
+5. **The Rust rendering of views** ([rs-view]): a view struct of positions
+   (the path from the root to each writable field, `(usize, usize)` per
+   array run for `Split`), a hidden root parameter on every fn taking or
+   answering a view (generic over the root's type when the field's path is
+   not empty), call sites passing the root of the argument's view, and
+   locators over a view resolving `root[path]` (`get(w, i)` is
+   `d.items[slot]`). Two `&mut` at one call go through `resolve_split` /
+   `salvo_split_ranges`, which already check the two positions and trap on
+   overlap (verified for slices). An emit golden of a view as positions with
+   the root alongside belongs with it.
+6. **The Kotlin overlap trap** (Projection-Rendering.md, §0by's first
+   DECISION): Kotlin has no check where Rust's `resolve_split` traps, so a
+   wrong user `disjoint` makes the backends differ (Rust traps, Kotlin
+   writes the aliased object). Not built; the DECISION on which overloads
+   may replace std's stays the user's.
+7. **`get(hurt, i)`, passing and enumerating a list of positions** on Rust
+   (P5a's refusals, above) use item 5's root-alongside machinery.
+
 ### 0cc — What P4b left (2026-11-17)
 
 P4b-1 (roots on nested positions, `holds` retired) is built ([proj-infer],
@@ -848,22 +929,11 @@ Agent's calls, to confirm:
 
 Not built, and why:
 
-- **`split_at` and `Split<T>(a)`** (Projections.md "Two slices at once")
-  need P5: the `(a)` root slot on a struct, writable `proj(a) Mut` fields,
-  and the struct literal checking a sibling claim on a field; a tuple of
-  two positions is P4b's. Today the halves are two range steps and a proof:
-  `let left = xs[0..mid]; let right = xs[mid..size(xs)];
-  assert!(right is Disjoint(left))` — verified: `assert!(x is Q)`
-  establishes `Q` for the rest of the block, and both halves may then be
-  written in turn (check data `collections/slices.sv`, run data
-  `collections/slices.sv`'s merge sort). **What P5 must do for `Split`**:
-  declare `struct Split<T>(a) { left: proj(a) Mut Array<T>, right:
-  Disjoint(left) proj(a) Mut Array<T> }` and `split_at` in `array.sv` as
-  the design writes them; check `right`'s claim at the literal; keep the
-  claim between the names a destructuring binds; on Rust, render a `Split`
-  as its two `(usize, usize)` runs resolved against the root passed
-  alongside (two `&mut` at one call is `salvo_split_ranges`, which already
-  exists); on Kotlin, two `SalvoSlice`s.
+- **`split_at` and `Split<T>(a)`** (Projections.md "Two slices at once"):
+  moved to §0cd (items 2–5). Today the halves are two range steps and a
+  proof, `assert!(right is Disjoint(left))`, which establishes the claim
+  for the rest of the block (check data `collections/slices.sv`, run data
+  `collections/slices.sv`'s merge sort).
 - **`binary_search` over a `Sorted Array<T>`**: the in-place `sort` answers
   `None` and establishes no `Sorted` claim (a deduction `=> array: +Sorted`
   on an in-place sort is the open question), so nothing could call it.

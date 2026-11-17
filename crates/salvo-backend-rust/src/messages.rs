@@ -217,6 +217,12 @@ salvo_syntax::messages! {
         "cannot lend a `{from}` as a `{to}`"
     );
 
+    // [rs-view]
+    /// A struct holding a writable projection: a writable view.
+    rs_view_unsupported = "rs-view:unsupported" (name: &dyn std::fmt::Display) => format!(
+        "`{name}` holds a writable projection (a `proj(d) Mut …` field), so it is a writable view, which the Rust backend cannot render yet; the Kotlin backend runs it"
+    );
+
     // [rs-pos-list]
     /// A list of positions used where the backend cannot resolve it.
     rs_pos_list_unsupported = "rs-pos-list:unsupported" (where_: &str) => format!(

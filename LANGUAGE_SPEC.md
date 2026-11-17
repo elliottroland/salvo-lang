@@ -12911,8 +12911,23 @@ between endpoints and delivers what arrives into the scheduler.
     value in scope (`proj-root-slot:not-a-value`) and the value's fate
     roots must be among them (`proj-root-slot:mismatch`); like poisoning,
     the check is over the set, not per field.
-  * Writable projection fields (`proj(d) Mut X`) and the struct as a
-    writable view are P5c of SCOPES_AND_REFS.md (ROADMAP §0cd).
+  * **A writable projection field names a declared root** (P5c-1,
+    2026-11-17): `deque: proj(d) Mut Deque<T>` needs `struct Window<T>(d)`;
+    with no root it is `proj-root-slot:writable-unrooted`, as a writable
+    result has no default root [proj-root]. The struct is then a
+    **writable view** of `d`, and the fate rules a held borrow follows
+    already give most of Projections.md "Writable views": the view lends
+    its root (a fn answering `-> Window<T>(d)` lends its `Mut` parameter
+    `d` rather than mutating it, `check::locates_in`, so a second view is
+    no write); a shape change of the root poisons it; a write through an
+    element a view's locator answers poisons the other projections of the
+    root, other views included, and spares the view it came from; a view
+    of a local cannot be returned (`proj-infer:local-borrow`), nor moved
+    into a map as a key (`fate-derived-readonly:shares-fate`). Not built
+    (ROADMAP §0cd): `Disjoint` between views sparing their elements, the
+    struct-literal check of a sibling claim on a projection field, `Split`
+    and `split_at`, the Rust rendering (`rs-view:unsupported`, the Kotlin
+    backend runs views).
 * [fate-lambda-view] **A capturing lambda is a view** (user decision
   2026-09-12): the closure holds a borrow of every non-Copy capture its
   body only reads, exactly as a struct holds its `proj` fields

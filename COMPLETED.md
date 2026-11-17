@@ -153,6 +153,46 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — A writable projection field names its root, and the struct is a view of it (P5c-1, user decisions 2026-11-15, [proj-root-slot] [rs-view])
+
+**P5c-1 of SCOPES_AND_REFS.md**, the checker's half of Projections.md
+"Writable views". `struct Window<T>(d) { deque: proj(d) Mut Deque<T>,
+from: Int, len: Int }` with `window`, `size` and a `get` over a ring
+buffer that wraps runs on Kotlin, written through directly and by a fn
+taking the window.
+
+- **The root is required**: a `proj Mut` field with no root is
+  `proj-root-slot:writable-unrooted`.
+- **A view lends its root**: a fn answering `-> Window<T>(d)` lends its
+  `Mut` parameter `d` rather than mutating it (`check::locates_in` reads
+  the result's root names), so a second window is no write to the deque.
+  The rest came from the fate rules unchanged: a shape change of the root
+  poisons the view; a write through an element a view's locator answers
+  is a write to the root, which poisons the other views (assumed to
+  overlap) and spares the view itself; a view of a local cannot be
+  returned; a view cannot be moved into a map as a key.
+- **Rust refuses writable views** (`rs-view:unsupported`): before, the
+  field rendered as a `&` borrow and rustc refused the writes (E0596), a
+  program Salvo accepted and Rust did not.
+- **Projections.md fixed**: the `Window` example's `get` answered `proj(w)
+  Mut T` over elements of type `T`, and `get(back, 0) = 7` assigned a
+  whole scalar through a projection; both contradicted the page's own
+  rules ("the `Mut` comes from the element"; no writable scalar
+  projection).
+- **Not built** (ROADMAP §0cd, items 1–7, with what each needs and the
+  probes behind it): `Disjoint` between views sparing their elements, the
+  literal's sibling-claim check (four gaps found probing `Split`),
+  destructuring a view, `Split`/`split_at` in std and the merge sort over
+  it, the Rust rendering (positions, root alongside), the Kotlin overlap
+  trap. Verified: Rust's `salvo_split_ranges` traps on overlapping runs
+  independently of any claim.
+
+Tests: check data `places/views.sv` (the unrooted field; the view lending
+its root and poisoned by its shape change, a write through one view's
+element poisoning another; a view returned from a local, a view as a
+key); run data `handles/root_slots.sv`'s `a_window_onto_a_ring_buffer`
+(Kotlin); Rust emit data `handles/views.sv` (the refusal).
+
 ### 2026-11-17 — A struct declares the roots its projections look into (P5b, user decisions 2026-11-15, [proj-root-slot] [proj-type-arg] [proj-field] [proj-infer])
 
 **P5b of SCOPES_AND_REFS.md.** `struct Pair<T, U>(a, b) { first: proj(a)

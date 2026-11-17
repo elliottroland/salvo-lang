@@ -357,6 +357,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut no_clone = false;
         let mut fields = String::new();
         let saved = std::mem::replace(&mut self.f.lt, if borrowing { Some("'s_".to_string()) } else { None });
+        // [rs-view] A writable view is to be its positions with the root
+        // passed alongside (BACKEND_SPEC.rust.md); until then it is refused
+        // rather than rendered as a `&` borrow rustc refuses to write.
+        if s.fields.iter().any(|f| f.ty.is_proj() && f.ty.quals().iter().any(|q| q.name == "Mut")) {
+            self.error(messages::rs_view_unsupported(&s.name));
+        }
         for f in &s.fields {
             let (opaque, uncloneable) = self.host_limits(&f.ty, 0);
             no_clone |= uncloneable;

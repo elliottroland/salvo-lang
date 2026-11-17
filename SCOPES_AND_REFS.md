@@ -24,11 +24,12 @@ in the plan's order unless a piece shows a better order.
 | P4b-1 | roots on nested positions (whole-value poisoning), retire `holds` | done | `b8c09306` |
 | P4b-2 | lists of writable projections, sibling rule, picks as places | done | `c70c0fa6` |
 | P5a | P4b's rustc-refused position-list uses become `rs-pos-list:unsupported` | done | `9a6ea52c` |
-| P5b | root slots on structs (`struct Pair<T, U>(a, b)`), `proj` type arguments on user structs | done | (this commit) |
-| P5c | writable views (`proj Mut` fields, `Disjoint` per type, literal claim check, `Split`/`split_at`) | not started | |
+| P5b | root slots on structs (`struct Pair<T, U>(a, b)`), `proj` type arguments on user structs | done | `5e95310a` |
+| P5c-1 | writable views, checker side: rooted `proj Mut` fields, a view lends its root, Rust refuses views | done | (this commit) |
+| P5c-2 | `Disjoint` between views, literal sibling-claim check, destructuring, `Split`/`split_at`, Rust rendering (root alongside), Kotlin overlap trap: ROADMAP §0cd items 1–7 | not started | |
 | P6 | docs/spec consolidation; retire this file | not started | |
 
-**Current step:** P5c (P5a `9a6ea52c`, P5b done).
+**Current step:** P5c-2 (P5a `9a6ea52c`, P5b `5e95310a`, P5c-1 done); its plan is ROADMAP §0cd items 1–7.
 one, `docs/language/Projections.md`, `docs/compiler/Projection-Rendering.md`)
 and the AGENTS.md docs-map line.
 
@@ -141,6 +142,20 @@ and the AGENTS.md docs-map line.
   `let` writes them checked as a set; rooted `Box<proj(xs) Str>` allowed.
   ROADMAP §0cd: agent's calls, the `?hash` DECISION, the generic-literal
   defect (predates P5).
+- 2026-11-17 P5c-1 done: `proj-root-slot:writable-unrooted`; a fn
+  answering a view of `d` lends `d`; Rust refuses writable views
+  (`rs-view:unsupported`), Kotlin runs Projections.md's `Window`;
+  Projections.md's `Window` example fixed (`proj(w) T`, no scalar
+  assignment). P5c-2 is ROADMAP §0cd items 1–7 (Disjoint between views,
+  the four `Split` gaps, destructuring, std `Split`, the Rust rendering,
+  the Kotlin trap).
+- For the final report (from P5): commits `9a6ea52c` (P5a), `5e95310a`
+  (P5b), the P5c-1 commit. Agent's calls in ROADMAP §0cd (roots first and
+  all-or-none; a result's roots are lends by the parser; the type does not
+  carry roots; a written root on a parameter refused; a view's limits are
+  the borrow rules' ids), DECISION on `struct HashMap<K, V>(?hash, ?eq)`,
+  found defect (generic struct literal holding a projection is unlinked,
+  predates P5). Projections.md's `Window` example fixed.
 
 **Resume steps:** `git log --oneline -12`, `git status --short`
 (`demo/demo.sv`, `.vscode/`, `SLICES.md`, `DATA_STACKS.md`, `tmp-clean.log`
@@ -205,7 +220,7 @@ before handing over; the standing rules of the 2026-11-14 batch apply.
 | P2b | Range step `arr[a..b]` as a place; std `array.sv` (`slice`, `split_at`/`Split`, `sort`, `reverse`, `fill`, `binary_search` over `Array<T>`), `List` slicing through its host array, `substr -> proj(s) Str?`; `Disjoint` on array slices as an intrinsic | P3, Q6 | `sub_list`, `substr` callers | done (P2b-1 `0c3d18f7`, P2b-2) |
 | P4a | User-written locators: index/range step on an array field in a locator body, loops over bound handles as search loops, `Proj` impls for user `(container, element)` pairs, locator closures for `proj Mut` fn types | P3 | none | done (ROADMAP §0cb) |
 | P4b | Roots on nested positions: `List<proj(c) T>`, `(proj(xs) T, proj(ys) U)`; retire `holds`; `List<proj(xs) Mut X>` as positions; sibling-aliasing rule for projections in one value | P4a | every `holds`; `filter`, `zip`, iterators | done (P4b-1, P4b-2; ROADMAP §0cc) |
-| P5 | Writable views: `struct W<T>(d)` root slots (with `?` fn slots), writable `proj(d) Mut` fields, view = projection of its root (lend, poison, exclusivity), root elided in params / named in results, Rust root-alongside rendering, `Disjoint` per-type test (Q3), struct-literal sibling claim check, `assert!(x is Q)` establishing | P4b, Q3 | `[proj-type-arg]` lifts | in progress (P5a, P5b done) |
+| P5 | Writable views: `struct W<T>(d)` root slots (with `?` fn slots), writable `proj(d) Mut` fields, view = projection of its root (lend, poison, exclusivity), root elided in params / named in results, Rust root-alongside rendering, `Disjoint` per-type test (Q3), struct-literal sibling claim check, `assert!(x is Q)` establishing | P4b, Q3 | `[proj-type-arg]` lifts | in progress (P5a, P5b, P5c-1 done; P5c-2 is ROADMAP §0cd) |
 | P6 | Docs: Projections.md replaces Mutable-Handles.md and the projections half of Deductions-and-Ownership.md; LANGUAGE_SPEC rules (`[proj-*]` rewritten, `[ref-*]` retired); retire this file | all | — | not started |
 
 Parked (ROADMAP, not in this plan): multi-dimensional `Array<T, N>` syntax
