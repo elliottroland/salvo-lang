@@ -27,7 +27,7 @@ type Token = Token.Number | Token.Word | Token.End
 fn skip_spaces(c: Mut Cursor) [] -> None => c: Mut {
     scope c {
         while .pos is Idx(.str) && .str.char_at(.pos) == ' ' {
-            .pos++
+            ++.pos
         }
     }
 }
@@ -41,7 +41,7 @@ fn next_number(c: Mut Cursor) [] -> Int => c: Mut {
                 break
             }
             digits.append(ch)
-            .pos += 1
+            c.pos += 1
         }
     }
     return parse_int(digits) ?: 0
@@ -130,9 +130,9 @@ fn main() [use] -> None {
     let scope = 5
     let o = Mut Outer { pos: 1, inner: Mut Inner { pos: 10 } }
     scope o {
-        .pos += scope
+        o.pos += scope
         scope .inner {
-            .pos *= 2
+            o.inner.pos = .pos * 2
         }
         println("${.pos} ${.inner.pos}")
     }
@@ -151,7 +151,7 @@ fn main() [use] -> None {
     let squad = Mut List<Mut Entity>(Mut Entity { hp: 50 }, Mut Entity { hp: 20 })
     let h = get(squad, 0) ?: unreachable!()
     scope h {
-        .hp -= 10
+        h.hp -= 10
     }
     println("${(get(squad, 0) ?: unreachable!()).hp}")
 }

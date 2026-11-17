@@ -125,12 +125,13 @@ fn digits(text: Str) -> Int {
 
 // [expr-scope] `.name` inside a scope is its subject's; the terminal form
 // scopes the rest of the block, and a namespace scope's `.Thing` is its own.
+// No statement begins with `.` (a leading `.` continues the line before).
 fn scan(cursor: Mut Cursor) -> Int {
     scope cursor {
         while ++.pos is Idx(.str) {
-            .count += 1
+            cursor.count += .step
         }
-        .reset(0)
+        cursor.reset(0)
     }
     scope cursor ...
     return .count

@@ -626,6 +626,49 @@ The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
 
+### 0ce — What the 2026-11-17 batch left (Q1a onward)
+
+From the 2026-11-17 projections follow-up batch (WIP.md while it runs).
+Q1a's agent's calls, to confirm (COMPLETED.md's three Q1a entries):
+
+- **std's element `disjoint` is an intrinsic the checker limits**
+  (`Checker::check_elem_disjoint`), not a signature: no type says "a
+  writable element projection" (projection-ness lives in fate links), and
+  `(a: proj Mut T, b: proj Mut T)` fits no `?disjoint: (T, T) -> Bool`.
+  The limit is "both `Mut`, neither a view (a struct with roots)", so two
+  owned `Mut` values pass too, where identity is exact; only projections
+  were asked for. It applies at an `is Disjoint` test and at a call by
+  name (`disjoint(a, b)`).
+- **"No fitting `disjoint`" is `proj-disjoint:no-test`**, never the
+  ordinary `implicit-resolve:no-fit`: std's identity test is generic, so it
+  always fits by type and the checker refuses it afterwards, naming the
+  type and the remedy. A refused test still narrows its body as if the
+  claim held (one mistake, one diagnostic).
+- **A scalar is refused before any `disjoint` is looked up**, so a user
+  `fn disjoint(a: Int, b: Int)` does not make `n is Disjoint(m)` legal.
+- **`expr-scope:leading-dot` refuses every statement that begins with `.`
+  inside a scope**, the block's first included and one on the line of its
+  `{` (`if c { .pos }` as a value block, `{ .pos = 0 }`): with a leading
+  `.` continuing the line before, the first statement is the only one that
+  could begin with a dot, and accepting it there alone would make the rule
+  depend on position. Outside every scope nothing changed (`.name` there
+  is `expr-scope:dot-outside`, `.Thing` the expected-type shorthand).
+
+Not built:
+
+- **A note on a continuation `.name` inside a scope that fails on the line
+  above** (Q1a item 5, "if it is cheap"): `p.tag = n\n.shift(1)` is
+  `p.tag = n.shift(1)`, and `let n = 1\n.pos = 2` is the parse error
+  "expected expression, found `=`", neither naming the remedy (write the
+  subject out). Not cheap: a diagnostic has no notes (`diag::Diagnostic`
+  is one span and one message), and the checker cannot tell a
+  continuation field read from a same-line one (the parser does not mark
+  it). It needs a note list on `Diagnostic` (rendered by the CLI and the
+  LSP, and a test-data annotation for it) and a parser mark on
+  `Expr::Field` for a newline continuation inside a scope, which the
+  field-resolution errors and the parser's own "expected expression"
+  after a continuation would consult.
+
 ### 0cd — What P5 left (2026-11-17, scopes-and-projections run)
 
 From the scopes-and-projections run (2026-11-15/17; COMPLETED.md's
@@ -641,12 +684,6 @@ items below that they settle say so):
   parameter is a position, as Q2 already makes a top-level one, so the
   generic `filter` answers positions at `T = Mut X` and the second overload
   goes. Built after item 7 (lists of positions passed to fns).
-- **A leading `.` always continues an expression** (replacing §0bx's
-  agent's call 1, the indentation rule): a newline-leading `.` is a postfix
-  member on the line before, inside a scope or not, consistent with `|>`,
-  `?.` and the other line-leading operators. Inside a scope a statement
-  cannot begin with `.`; write the subject out (`parsing.pos += 4`), or a
-  form that does not start with the dot (`++.pos`).
 - **Local aliases may come back later as their own feature** (user,
   2026-11-17), not as a kind of projection: recorded under "Recorded, not
   scheduled".
@@ -1170,13 +1207,8 @@ Built 2026-11-15 ([expr-scope]; COMPLETED.md's entry of that day). It voids
 the old §0bw (the place aliases it retired).
 
 - **Agent's calls, to confirm**:
-  1. Inside a scope a newline-leading `.` at the statement's own column (or
-     left of it) begins a statement; one indented further continues the
-     line before it [expr-wrap]. The parser compares columns
-     (`Parser::column_of`), so this is the one place a layout decision
-     rests on indentation. The alternatives: every newline-leading `.` in a
-     scope begins a statement (a wrapped chain then needs brackets), or
-     none does (`.pos += 4` could not start a line).
+  1. *(Answered by the user 2026-11-17 and built: a leading `.` always
+     continues, [expr-scope]; COMPLETED.md's entry of that day.)*
   2. Inside a scope over a *place*, `.Thing` keeps the expected-type rule
      and hides an enclosing namespace scope's members.
   3. `.name` in a namespace scope that is not called (`.x` with `x` a fn)

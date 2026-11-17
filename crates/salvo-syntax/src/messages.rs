@@ -736,6 +736,11 @@ messages! {
         "this `scope {subject}` is never used: its body writes no `.name`, so the scope \
          does nothing. Remove it, or read the subject's members as `.name`"
     );
+    /// A statement inside a `scope` that begins with `.`.
+    expr_scope_leading_dot = "expr-scope:leading-dot" () =>
+        "a statement cannot begin with `.`: a `.` that leads a line continues the line \
+         before it, inside a `scope` as anywhere. Write the subject out (`x.pos += 4`), \
+         or a form that does not start with the dot (`++.pos`)";
     /// A leading-dot `.name` outside every `scope`.
     expr_scope_dot_outside = "expr-scope:dot-outside" () =>
         "`.name` reads a member of the subject of an enclosing `scope`, and no `scope` \

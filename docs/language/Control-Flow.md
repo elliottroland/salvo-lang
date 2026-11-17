@@ -566,14 +566,14 @@ struct Cursor canbe Mut {
 fn skip_spaces(cursor: Mut Cursor) -> None {
     scope cursor {
         while .pos is Idx(.str) && .str.char_at(.pos) == ' ' {
-            .pos++                          // steps `cursor.pos`
+            ++.pos                          // steps `cursor.pos`
         }
     }
 }
 ```
 
 `.pos` is `cursor.pos`, written in by the compiler before anything checks
-it, so a scope binds nothing: `.pos++` writes the field, an `is` test on
+it, so a scope binds nothing: `++.pos` writes the field, an `is` test on
 `.pos` narrows the field, and the subject stays usable in full around and
 inside the scope. This is the job JavaScript's and Pascal's `with` does,
 with the dot kept: a bare `pos` is always a local, and `.pos` always the
@@ -621,15 +621,31 @@ The details:
   `cursor.advance(1)`, which is `advance(cursor, 1)`.
 * **The innermost scope decides.** In nested scopes `.name` is the innermost
   subject's, and an inner scope hides the outer one. An inner subject may be
-  a member of the outer: `scope parsing { scope .cursor { .pos++ } }` steps
+  a member of the outer: `scope parsing { scope .cursor { ++.pos } }` steps
   `parsing.cursor.pos`.
-* **`.name` works where a place or a value does**: a read, a write
-  (`.pos = 0`, `.pos += 2`), a step (`++.pos`), a call, the head of a longer
-  path (`.inner.n`), and a qualifier's argument (`Idx(.str)`). A pattern
-  never holds one, and `.name` outside every scope is an error.
-* **A statement may start with `.`** inside a scope. A line that begins with
-  `.` at the statement's own indentation is a new statement; one indented
-  further continues the line before it, as a wrapped method chain does.
+* **`.name` works where a place or a value does**: a read, a step
+  (`++.pos`), a call, the head of a longer path (`.inner.n`), a qualifier's
+  argument (`Idx(.str)`). An assignment to a member begins its statement, so
+  it names the subject (below). A pattern never holds one, and `.name` outside every scope is an
+  error.
+* **A statement cannot start with `.`**, inside a scope or not. A line that
+  begins with `.` continues the line before it, as a wrapped method chain
+  does and as a line-leading `|>` or `?:` does, whatever its indentation.
+  So inside a scope a write of a member that would begin its line is spelt
+  with the subject (`cursor.pos += 4`), or in a form that does not start
+  with the dot (`++.pos`); a statement written `.pos += 4` is an error that
+  says so.
+
+  ```salvo
+  fn advance(cursor: Mut Cursor, by: Int) -> None {
+      scope cursor {
+          cursor.pos += by          // not `.pos += by`: that would continue a line
+          let rest = .str
+              .size()               // `cursor.str.size()`
+          if .pos > rest { cursor.pos = rest }
+      }
+  }
+  ```
 * **The terminal form** `scope x ...` makes the rest of the enclosing block
   the scope, as the other [terminal `...` scopes](#terminal--scopes) do.
 * **`scope` is a word only there**: at the start of a statement, followed by

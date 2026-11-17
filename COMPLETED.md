@@ -155,6 +155,60 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — A leading `.` always continues an expression, inside a `scope` or not (Q1a part 3, user decision 2026-11-17, [expr-scope] [expr-wrap])
+
+**Q1a item 5** (WIP.md), replacing the agent's call of 2026-11-15 (§0bx's
+first) that inside a scope a newline-leading `.` at the statement's own
+column began a statement. A newline-leading `.` is now a postfix member on
+the line before, inside a scope or not, as a line-leading `|>` or `?.`
+is; `Parser::column_of`, the one layout decision resting on indentation,
+is gone.
+
+- **No statement begins with `.`**: the only place one still could, a
+  block's first statement inside a scope, is the parse error
+  `expr-scope:leading-dot` (`parse_block_stmt`), naming the remedies:
+  write the subject out (`parsing.pos += 4`) or a form that does not start
+  with the dot (`++.pos`). Agent's call (ROADMAP §0ce): it refuses a dot on
+  the line of the `{` too (`if c { .pos }`), so the rule does not depend
+  on position. `salvo fmt` cannot produce one, since it formats only what
+  parses.
+- **The note on a failing continuation** was not cheap and is recorded in
+  §0ce: a diagnostic has no notes, and nothing marks a field read as a
+  line continuation.
+- **Rewritten**: every statement that began with `.` (run data
+  `control/scope_blocks.sv`, check data `places/scope.sv`, the parser
+  corpus `control_flow.sv`, the `scopes` print fixture, Control-Flow.md's
+  scope section, a sentence each in Projections.md (`scope b { ++.hp }`,
+  a plain error under the new rule, fixed) and Data-and-Types.md, and
+  [expr-scope]'s own examples). `.pos++` became `++.pos`, and an
+  assignment `.pos += 1` names the subject; the nested-scope run data
+  keeps its inner `.pos` as a read (`o.inner.pos = .pos * 2`).
+- **Meaning sweep** (old = the binary at `de63f8d1`, new = this one; `salvo
+  dump --phase type-check --expr-types`, per `//---` case): only programs
+  with a `scope` can change, since the column rule applied inside one
+  alone, and five files hold every `scope` in the repository's programs
+  (the four test files above and the print fixture; the LSP tests' one
+  scope starts no line with `.`; docs fences were checked by hand). On the
+  *old* sources every difference is a program the new compiler refuses
+  (`expr-scope:leading-dot`, or a parse error where `.pos = 2` now
+  continues the line above), so none changed meaning silently; the
+  continuations that did attach (`(while … { … }).reset(0)` in the corpus,
+  `(if … { }).tag = 2` in the check data) are in programs that also report
+  an error. On the *new* sources the only differences are the two
+  deliberate continuations at the statement's own column (`let n = xs\n
+  .size()`), which now continue where they began a statement before. No
+  program's meaning changed.
+
+Tests: check data `places/scope.sv` (the rewrite, `columns` now shows a
+continuation at the statement's column, and
+`a_statement_cannot_begin_with_a_dot`); run data `control/scope_blocks.sv`
+rewritten (both backends); the `scopes` canonical print fixture (in and
+out); the parser corpus `control_flow.sv` and its snapshot (reviewed: the
+two former `.` statements are now `cursor.count` / `cursor.reset`
+fields). 778 tests; warm `cargo nextest run --no-fail-fast`: 778 green,
+2m41 (a `salvo-syntax` rebuild misses every corpus and CLI stamp; over the
+~100s flag).
+
 ### 2026-11-17 — A struct's fn slots may be declared by a fns group (Q1a part 2, user decision 2026-11-17, [struct-slot] [cmp-carry] [proj-root-slot])
 
 **Q1a item 4** (WIP.md). `struct HashMap<K, V>(?Hashed<K>) canbe Mut { … }`

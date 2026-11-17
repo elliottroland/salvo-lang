@@ -5219,6 +5219,12 @@ impl<'s> Parser<'s> {
         self.allow_terminal = true;
         self.in_stmt_expr = true;
         let start = self.peek().span.start;
+        // [expr-scope] A leading `.` continues the line before it, so a
+        // statement never begins with one; inside a scope the one that
+        // could (the block's first) is refused, naming the remedy.
+        if self.scope_depth > 0 && self.at(&TokenKind::Dot) {
+            self.error(messages::expr_scope_leading_dot(), self.peek().span);
+        }
         let saved_start = std::mem::replace(&mut self.stmt_start, start);
         let mut stmt = self.parse_stmt();
         self.allow_terminal = false;
@@ -7573,10 +7579,9 @@ impl<'s> Parser<'s> {
     /// **whole** expression so far on its left (user decision 2026-10-12),
     /// the same rule the elvis operator follows [elvis-wrap]. So
     /// `a ?: b\n    .m()` is `(a ?: b).m()`, and a wrapped method chain
-    /// `x\n    .a()\n    .b()` is `((x).a()).b()`. Outside a `scope` nothing
-    /// in Salvo starts a statement with `.`, so a leading dot is unambiguous;
-    /// inside one, a dot at the statement's own column does [expr-scope].
-    /// Applied once the full expression is parsed.
+    /// `x\n    .a()\n    .b()` is `((x).a()).b()`. Nothing in Salvo starts a
+    /// statement with `.`, inside a `scope` or not [expr-scope], so a leading
+    /// dot is unambiguous. Applied once the full expression is parsed.
     fn newline_postfix(&mut self, mut expr: Expr) -> Option<Expr> {
         // Each pass takes one continuation line: a newline-leading `.` or a
         // newline-leading `replyto` outside any brackets. Its own same-line
@@ -7591,12 +7596,6 @@ impl<'s> Parser<'s> {
                 continue;
             }
             if !self.at(&TokenKind::Dot) {
-                break;
-            }
-            // [expr-scope] Inside a `scope`, a `.` leading a line at the
-            // statement's own column (or left of it) begins a statement of
-            // its own (`.pos += 4`); one indented further continues.
-            if self.scope_depth > 0 && self.column_of(self.peek().span.start) <= self.column_of(self.stmt_start) {
                 break;
             }
             // Consume the leading `.member` (and any same-line trailers after
@@ -8667,16 +8666,6 @@ impl<'s> Parser<'s> {
         let (body, _) = body?;
         let span = start.to(body.span);
         Some(Stmt::Expr(Expr::Sugar(Box::new(Sugar::Scope { subject, body, span }))))
-    }
-
-    /// The column of the byte offset `at` on its line, in characters.
-    fn column_of(&self, at: u32) -> usize {
-        let mut at = (at.saturating_sub(self.span_base) as usize).min(self.source.len());
-        while !self.source.is_char_boundary(at) {
-            at -= 1;
-        }
-        let line_start = self.source[..at].rfind('\n').map_or(0, |i| i + 1);
-        self.source[line_start..at].chars().count()
     }
 
     fn parse_condition(&mut self) -> Option<Expr> {

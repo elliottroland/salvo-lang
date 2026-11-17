@@ -711,8 +711,8 @@ Conventions:
   * **[expr-wrap] A postfix `.member`/`.method(…)` on a continuation line
     brackets the whole expression so far on its left** (user decision
     2026-10-12), the same bracket-left rule as [elvis-wrap] and unambiguous
-    for the same reason (nothing starts a statement with `.`, but inside a
-    `scope`, where one at the statement's own column does [expr-scope]). So the pick's
+    for the same reason (nothing starts a statement with `.`, inside a
+    `scope` or not [expr-scope]). So the pick's
     *result* can be used on the next line: `read()\n    ?: return done()\n
     .emit()` is `(read() ?: return done()).emit()` — the `.emit()` applies to
     the elvis, not to the escape's `done()`, because an escape right side
@@ -3967,8 +3967,8 @@ Conventions:
   * **A rewrite, not a binding**: the per-file expansion
     (`desugar::lower_scopes`, after the namespaces and before the other
     sugar [syntax-lowered]) writes the subject in front of every `.name`, so
-    no phase after it meets a scope: `.pos++` is checked, narrowed and
-    emitted as `parsing.pos++`. There is no lifetime to check and nothing
+    no phase after it meets a scope: `++.pos` is checked, narrowed and
+    emitted as `++parsing.pos`. There is no lifetime to check and nothing
     the subject cannot do while the scope is open. A braced scope becomes the
     block it holds (its declarations do not escape [var-block-scope]); a
     terminal one, the statements it holds.
@@ -3992,7 +3992,8 @@ Conventions:
     left, which is the inner subject wherever the inner copied it. A `.name`
     outside every scope is `expr-scope:dot-outside`.
   * **What `.name` may be**: a field read, a write or a step's place
-    (`.pos = 0`, `.pos += 2`, `++.pos`), a call (`.f(a)` is `x.f(a)`, so
+    (`x = .pos`, `++.pos`; an assignment to a member begins a statement, so
+    it names the subject, below), a call (`.f(a)` is `x.f(a)`, so
     `f(x, a)` [fn-member-call]; in a namespace scope `Json.f(a)`), the head
     of a path (`.inner.n`), and a qualifier's value argument (`Idx(.str)`).
     Patterns are untouched: a `let` or `for` pattern never holds `.name`.
@@ -4011,11 +4012,19 @@ Conventions:
     an ordinary name everywhere else (`let scope = 3`, a field `scope`).
   * **The terminal form** `scope x ...` scopes the rest of the enclosing
     block, as the other [expr-terminal-scope] forms do.
-  * **A statement may start with `.`** inside a scope (agent's call,
-    2026-11-15): a newline-leading `.` at the statement's own column, or
-    left of it, begins a statement (`.pos += 4`); one indented further
-    continues the line before it [expr-wrap]. Outside every scope a
-    newline-leading `.` always continues.
+  * **A leading `.` always continues an expression** (user decision
+    2026-11-17, replacing the agent's call of 2026-11-15 that a `.` at the
+    statement's own column began a statement, which made `Parser::column_of`
+    the one layout decision resting on indentation): a newline-leading `.`
+    is a postfix member on the line before [expr-wrap], inside a scope or
+    not, as a line-leading `|>` or `?.` is. So no statement begins with
+    `.`: the one place one could, a block's first statement inside a
+    scope, is `expr-scope:leading-dot` (the parser, `parse_block_stmt`),
+    naming the remedies, writing the subject out (`parsing.pos += 4`) or a
+    form that does not start with the dot (`++.pos`). A continuation
+    `.name` that fails to resolve on the line above gets no note naming
+    that remedy yet (ROADMAP §0ce): a diagnostic has no notes, and the
+    checker does not know which field reads were line continuations.
   * **Spans**: each copy of the subject is a node of its own, its outermost
     node at the span of the `.` it stands for (the nodes inside keep the
     head's spans, as `p.(a, b)`'s copies of `p` do); the field takes the

@@ -32,11 +32,11 @@ fn reads(p: P) [] -> Int {
 
 fn writes(p: Mut P) [] -> None => p: Mut {
     scope p {
-        .pos = 0
-        .pos++
-        .pos += 2
-        .shift(1)
-        .inner.n = 5
+        p.pos = 0
+        ++.pos
+        p.pos += 2
+        p.shift(1)
+        p.inner.n = 5
         bump(.inner)
         if .maybe is Int {
             //~ type[Int]
@@ -44,11 +44,10 @@ fn writes(p: Mut P) [] -> None => p: Mut {
             //~ type[Int]
             type?(p.maybe)
         }
-        // A statement may start with `.`; one indented further continues
-        // the line before it.
+        // A line-leading `.` continues the line before it.
         let _size = .str
             .size()
-        .maybe = None
+        p.maybe = None
         //~ type[Int?]
         type?(p.maybe)
     }
@@ -67,11 +66,11 @@ fn walk(p: Mut P) [] -> None => p: Mut {
 // of the enclosing one names a place off its subject, and hides it.
 fn nested(p: Mut P) [] -> Int => p: Mut {
     scope p ...
-    .pos = 1
+    p.pos = 1
     scope .inner {
-        .n = 2
+        p.inner.n = .n + 2
         //~ error[struct-field-resolve:no-field]
-        .pos = 3
+        let _q = .pos
     }
     return .pos + .inner.n
 }
@@ -245,16 +244,16 @@ fn hides(p: P) [] -> Shape {
     }
 }
 
-// A `.` left of the statement's column begins a statement too, and a chain
-// inside a lambda or a nested block continues by its own statement's column.
+// A line-leading `.` continues the line before it at any column, in a
+// nested block and inside a lambda as anywhere.
 fn columns(p: Mut P, xs: List<Int>) [] -> Int => p: Mut {
     scope p {
         if .pos > 0 {
             let n = xs
-                .size()
-            .pos = n
+            .size()
+            p.pos = n
         }
-    .tag = 2
+        p.tag = 2
         let total = xs.map((x: Int) -> Int {
             let y = x
                 .copy()
@@ -277,4 +276,21 @@ fn names(s: Scope) [] -> Int {
 fn conditions(s: Shape) [] -> Int {
     if s is .Circle {}
     return 0
+}
+
+//--- a_statement_cannot_begin_with_a_dot
+// [expr-scope] [expr-wrap] A line-leading `.` continues the line before it,
+// inside a scope as anywhere, so no statement begins with one: the block's
+// first statement, the one place it could, is refused, naming the remedies
+// (write the subject out, or `++.pos`).
+struct P canbe Mut {
+    pos: Int
+}
+
+fn f(p: Mut P) [] -> None => p: Mut {
+    scope p {
+        //~ error[expr-scope:leading-dot]
+        .pos = 0
+        ++.pos
+    }
 }
