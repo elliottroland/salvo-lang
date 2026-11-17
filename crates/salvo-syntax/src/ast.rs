@@ -1803,6 +1803,11 @@ pub enum SlotDecl {
     /// `?Ordered<T>` — expanded by the checker, which is where a group's
     /// members are visible.
     Group(TypeRef),
+    /// [proj-root-slot] A struct's **root**, a bare name: `struct Pair<T,
+    /// U>(a, b) { first: proj(a) T, … }`. A value of the type projects into
+    /// the values its use names there (`Pair<T, U>(xs, ys)`). Roots come
+    /// before the fn slots, and only a struct declares them.
+    Root(Ident),
 }
 
 /// [cmp-carry] A **fn slot** in a declaration's generics list:

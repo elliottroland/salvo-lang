@@ -1635,8 +1635,13 @@ impl<'n> Printer<'n> {
                 self.push(", ");
             }
             first = false;
+            if let SlotDecl::Root(r) = s {
+                self.ident(r);
+                continue;
+            }
             self.push("?");
             match s {
+                SlotDecl::Root(_) => {}
                 SlotDecl::One(f) => {
                     self.ident(&f.name);
                     self.push(": ");

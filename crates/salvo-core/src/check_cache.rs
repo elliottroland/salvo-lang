@@ -1293,6 +1293,7 @@ fn slots<V: Visitor>(c: &mut V, slots: &[ast::SlotDecl]) {
         match s {
             ast::SlotDecl::One(ast::FnSlot { name: _, ty, span: _ }) => v::walk_type(c, ty),
             ast::SlotDecl::Group(t) => v::walk_type_ref(c, t),
+            ast::SlotDecl::Root(_) => {}
         }
     }
 }

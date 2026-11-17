@@ -23,12 +23,12 @@ in the plan's order unless a piece shows a better order.
 | P4a | user-written locators (index/range steps on a field, loops over handles, `Proj` impls for user pairs); the silent Rust divergence `let h = a[1]; h.hp = 5` (§0ca) | done | `efd7ba31`, `ff2196cd` |
 | P4b-1 | roots on nested positions (whole-value poisoning), retire `holds` | done | `b8c09306` |
 | P4b-2 | lists of writable projections, sibling rule, picks as places | done | `c70c0fa6` |
-| P5a | P4b's rustc-refused position-list uses become `rs-pos-list:unsupported` | done | (this commit) |
-| P5b | root slots on structs (`struct Pair<T, U>(a, b)`), `proj` type arguments on user structs | not started | |
+| P5a | P4b's rustc-refused position-list uses become `rs-pos-list:unsupported` | done | `9a6ea52c` |
+| P5b | root slots on structs (`struct Pair<T, U>(a, b)`), `proj` type arguments on user structs | done | (this commit) |
 | P5c | writable views (`proj Mut` fields, `Disjoint` per type, literal claim check, `Split`/`split_at`) | not started | |
 | P6 | docs/spec consolidation; retire this file | not started | |
 
-**Current step:** P5 (P5a done; P5b, P5c next).
+**Current step:** P5c (P5a `9a6ea52c`, P5b done).
 one, `docs/language/Projections.md`, `docs/compiler/Projection-Rendering.md`)
 and the AGENTS.md docs-map line.
 
@@ -135,6 +135,12 @@ and the AGENTS.md docs-map line.
   measured by `size`; any other use of the local (`get(hurt, 0)`, passing
   it on, `enumerate`) is `rs-pos-list:unsupported` rather than a rustc
   error (Kotlin runs them). Rendering them is listed in ROADMAP §0cd.
+- 2026-11-17 P5b done: `SlotDecl::Root`; a use's roots are the leading
+  bare names of its value arguments (`split_roots`), a result's are its
+  lends (`parser::struct_root_names`), a parameter leaves them off, a
+  `let` writes them checked as a set; rooted `Box<proj(xs) Str>` allowed.
+  ROADMAP §0cd: agent's calls, the `?hash` DECISION, the generic-literal
+  defect (predates P5).
 
 **Resume steps:** `git log --oneline -12`, `git status --short`
 (`demo/demo.sv`, `.vscode/`, `SLICES.md`, `DATA_STACKS.md`, `tmp-clean.log`
@@ -199,7 +205,7 @@ before handing over; the standing rules of the 2026-11-14 batch apply.
 | P2b | Range step `arr[a..b]` as a place; std `array.sv` (`slice`, `split_at`/`Split`, `sort`, `reverse`, `fill`, `binary_search` over `Array<T>`), `List` slicing through its host array, `substr -> proj(s) Str?`; `Disjoint` on array slices as an intrinsic | P3, Q6 | `sub_list`, `substr` callers | done (P2b-1 `0c3d18f7`, P2b-2) |
 | P4a | User-written locators: index/range step on an array field in a locator body, loops over bound handles as search loops, `Proj` impls for user `(container, element)` pairs, locator closures for `proj Mut` fn types | P3 | none | done (ROADMAP §0cb) |
 | P4b | Roots on nested positions: `List<proj(c) T>`, `(proj(xs) T, proj(ys) U)`; retire `holds`; `List<proj(xs) Mut X>` as positions; sibling-aliasing rule for projections in one value | P4a | every `holds`; `filter`, `zip`, iterators | done (P4b-1, P4b-2; ROADMAP §0cc) |
-| P5 | Writable views: `struct W<T>(d)` root slots (with `?` fn slots), writable `proj(d) Mut` fields, view = projection of its root (lend, poison, exclusivity), root elided in params / named in results, Rust root-alongside rendering, `Disjoint` per-type test (Q3), struct-literal sibling claim check, `assert!(x is Q)` establishing | P4b, Q3 | `[proj-type-arg]` lifts | in progress (P5a done) |
+| P5 | Writable views: `struct W<T>(d)` root slots (with `?` fn slots), writable `proj(d) Mut` fields, view = projection of its root (lend, poison, exclusivity), root elided in params / named in results, Rust root-alongside rendering, `Disjoint` per-type test (Q3), struct-literal sibling claim check, `assert!(x is Q)` establishing | P4b, Q3 | `[proj-type-arg]` lifts | in progress (P5a, P5b done) |
 | P6 | Docs: Projections.md replaces Mutable-Handles.md and the projections half of Deductions-and-Ownership.md; LANGUAGE_SPEC rules (`[proj-*]` rewritten, `[ref-*]` retired); retire this file | all | — | not started |
 
 Parked (ROADMAP, not in this plan): multi-dimensional `Array<T, N>` syntax

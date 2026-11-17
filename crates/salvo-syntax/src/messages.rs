@@ -4700,9 +4700,42 @@ messages! {
 
     // [proj-field]
     /// A `proj` field that names a source.
-    proj_field_source_named = "proj-field:source-named" (owner: &dyn std::fmt::Display, field: &dyn std::fmt::Display) => format!(
-        "field `{owner}.{field}`: a `proj` field names no source — the value stored in it \
-         at each literal decides what it projects; write `proj` alone"
+    proj_field_source_named = "proj-field:source-named" (owner: &dyn std::fmt::Display, field: &dyn std::fmt::Display, root: &dyn std::fmt::Display) => format!(
+        "field `{owner}.{field}`: `{root}` is not one of `{owner}`'s roots — write `proj` alone, \
+         and the value stored in it at each literal decides what it projects, or declare the \
+         root in the struct's parentheses (`struct {owner}<…>({root})`)"
+    );
+
+    // [proj-root-slot]
+    /// A root declared after a fn slot.
+    proj_root_slot_after_slot = "proj-root-slot:after-slot" (name: &dyn std::fmt::Display) => format!(
+        "the root `{name}` comes after a fn slot: a struct's roots come first in its parentheses \
+         (`struct Lookup<K, V>(m, ?hash: (K) -> Long)`), so a use names them first"
+    );
+    /// A root declared by something other than a struct.
+    proj_root_slot_not_a_struct = "proj-root-slot:not-a-struct" (name: &dyn std::fmt::Display) => format!(
+        "`{name}` declares a root, which only a struct has (`struct Pair<T, U>(a, b)`): a type or \
+         qualifier's parentheses hold fn slots (`?name: (T) -> R`) and value slots (`name: T`)"
+    );
+    /// A use naming the wrong number of roots.
+    proj_root_slot_arity = "proj-root-slot:arity" (ty: &dyn std::fmt::Display, want: &usize, got: &usize) => format!(
+        "`{ty}` declares {want} root(s), and this names {got}: name every root, in order, or none \
+         (a parameter leaves them off)"
+    );
+    /// A root written on a parameter's type.
+    proj_root_slot_param = "proj-root-slot:param" (ty: &dyn std::fmt::Display) => format!(
+        "a parameter takes a `{ty}` into whatever the caller has, so its roots are left off: \
+         write `{ty}` without them"
+    );
+    /// A use's root that names no parameter (on a result) or local (on a `let`).
+    proj_root_slot_not_a_value = "proj-root-slot:not-a-value" (name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "`{name}` is a root of `{ty}` here, so it must name a parameter of this fn (on a result) or \
+         a value in scope (on a `let`)"
+    );
+    /// A local's written roots that its value does not project into.
+    proj_root_slot_mismatch = "proj-root-slot:mismatch" (name: &dyn std::fmt::Display, root: &dyn std::fmt::Display) => format!(
+        "`{name}`'s type names its roots, and its value projects into `{root}`, which they do not \
+         name: add the root, or leave the roots off to have them inferred"
     );
 
     // [proj-infer]

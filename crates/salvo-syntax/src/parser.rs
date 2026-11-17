@@ -1593,6 +1593,7 @@ impl<'s> Parser<'s> {
         // `intrinsic type SortedSet<T>(?cmp: (T, T) -> Int = cmp)`.
         let (generics, generic_canbe, mut fn_slots) = self.parse_generics_slots();
         let (block_slots, value_slots) = self.parse_slot_block();
+        let block_slots = self.refuse_roots(block_slots);
         fn_slots.extend(block_slots);
         for v in &value_slots {
             // [qual-depend] Value slots belong to qualifiers alone: a type's
@@ -1923,6 +1924,21 @@ impl<'s> Parser<'s> {
                     self.bump();
                     continue;
                 };
+                // [proj-root-slot] A bare name is a root: `struct Pair<T,
+                // U>(a, b)`. Before the fn slots, so a use reads its roots
+                // off the front of the block.
+                if self.at(&TokenKind::Comma) || self.at(&TokenKind::RParen) {
+                    if slots.iter().any(|s| !matches!(s, SlotDecl::Root(_))) {
+                        self.error(messages::proj_root_slot_after_slot(&name.name), name.span);
+                    }
+                    let at = slots.iter().take_while(|s| matches!(s, SlotDecl::Root(_))).count();
+                    slots.insert(at, SlotDecl::Root(name));
+                    if self.eat(&TokenKind::Comma).is_none() {
+                        self.expect(&TokenKind::RParen);
+                        break;
+                    }
+                    continue;
+                }
                 if self.expect(&TokenKind::Colon).is_none() {
                     continue;
                 }
@@ -1967,6 +1983,19 @@ impl<'s> Parser<'s> {
         }
         self.group_depth -= 1;
         (slots, values)
+    }
+
+    /// [proj-root-slot] Roots belong to a struct alone: a type or
+    /// qualifier declaration's bare slot name is refused and dropped.
+    fn refuse_roots(&mut self, slots: Vec<SlotDecl>) -> Vec<SlotDecl> {
+        let mut kept = Vec::with_capacity(slots.len());
+        for s in slots {
+            match s {
+                SlotDecl::Root(name) => self.error(messages::proj_root_slot_not_a_struct(&name.name), name.span),
+                other => kept.push(other),
+            }
+        }
+        kept
     }
 
     /// [cmp-carry] One fn slot, after its `?`: `cmp: (T, T) -> Int = cmp`.
@@ -2393,6 +2422,7 @@ impl<'s> Parser<'s> {
         // how a claim names the value it depends on.
         let (generics, generic_canbe, mut fn_slots) = self.parse_generics_slots();
         let (block_slots, value_slots) = self.parse_slot_block();
+        let block_slots = self.refuse_roots(block_slots);
         fn_slots.extend(block_slots);
         self.expect(&TokenKind::KwFor)?;
         let of = self.parse_type()?;
@@ -3283,7 +3313,23 @@ impl<'s> Parser<'s> {
             // the named parameters inside it.
             // A root naming no parameter is the checker's to report, once
             // (`proj-infer:not-a-param`), so only parameters become lends.
-            opaque_lends = nested_proj_roots(&ty)
+            let mut nested = nested_proj_roots(&ty);
+            // [proj-root-slot] The roots a struct in the result names are
+            // its lends too: `-> Pair<T, U>(xs, ys)` lends `xs` and `ys`.
+            for r in struct_root_names(&ty) {
+                if !params.iter().any(|p| p.name.name == r.name) {
+                    continue;
+                }
+                match &mut nested {
+                    Some((roots, _)) => {
+                        if !roots.iter().any(|o| o.name == r.name) {
+                            roots.push(r);
+                        }
+                    }
+                    None => nested = Some((vec![r.clone()], r.span)),
+                }
+            }
+            opaque_lends = nested
                 .map(|(roots, span)| (roots.into_iter().filter(|r| params.iter().any(|p| p.name.name == r.name)).collect::<Vec<_>>(), span))
                 .filter(|(roots, _)| !roots.is_empty());
             // [proj-anywhere] The derived-return summary the checker and the
@@ -9411,6 +9457,52 @@ pub fn first_proj_source(ty: &Type) -> Option<Ident> {
     }
 }
 
+/// [proj-root-slot] The roots a result's struct types name at the use,
+/// `-> Pair<T, U>(xs, ys)`: the bare names in the value-argument blocks of
+/// `ty`'s base types (a qualifier's value arguments are values it depends
+/// on, `Idx(list)`, not roots). The caller keeps those naming a parameter,
+/// which a fn identity (a block's other bare names) never does.
+pub fn struct_root_names(ty: &Type) -> Vec<Ident> {
+    fn walk(ty: &Type, out: &mut Vec<Ident>) {
+        let in_ref = |r: &TypeRef, base: bool, out: &mut Vec<Ident>| {
+            for a in r.value_args.iter().filter(|_| base) {
+                if let Type::Named { qualifiers, base } = a {
+                    if qualifiers.is_empty() && !base.binder && base.at.is_none() && base.args.is_empty() && base.value_args.is_empty() && !out.iter().any(|o| o.name == base.name.name) {
+                        out.push(base.name.clone());
+                    }
+                }
+            }
+            for a in &r.args {
+                walk(a, out);
+            }
+        };
+        match ty {
+            Type::Named { qualifiers, base } => {
+                for q in qualifiers {
+                    in_ref(q, false, out);
+                }
+                in_ref(base, true, out);
+            }
+            Type::QualifiedGroup { qualifiers, base, .. } => {
+                for q in qualifiers {
+                    in_ref(q, false, out);
+                }
+                walk(base, out);
+            }
+            Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
+                for a in arms {
+                    walk(a, out);
+                }
+            }
+            Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } => walk(inner, out),
+            Type::Literal { .. } | Type::Fn { .. } => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(ty, &mut out);
+    out
+}
+
 /// [proj-infer] The roots written on the *nested* projections of a result
 /// type: a `proj(c)` inside a type argument (`List<proj(c) T>`,
 /// `List<(proj(xs) T, proj(ys) U)>`), where the value holds a borrow
@@ -9467,6 +9559,7 @@ fn slot_name_span(slot: &SlotDecl) -> (String, Span) {
     match slot {
         SlotDecl::One(s) => (s.name.name.clone(), s.span),
         SlotDecl::Group(g) => (g.name.name.clone(), g.span),
+        SlotDecl::Root(r) => (r.name.clone(), r.span),
     }
 }
 

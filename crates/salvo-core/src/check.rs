@@ -4817,7 +4817,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if field.canbe_mut {
                     self.error(field.span, messages::struct_field_canbe_mut_handler_state());
                 }
-                self.check_proj_field(&h.name.name, field);
+                self.check_proj_field(&h.name.name, &[], field);
                 self.check_linear_field(&h.name.name, field);
             }
             // A state field's initializer is checked against its
@@ -5912,7 +5912,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             // [proj-field] Any struct may hold a borrow through a
                             // `proj` field; it is then a *view*, tied to whatever
                             // its literal stored there [proj-infer].
-                            self.check_proj_field(&s.name.name, field);
+                            self.check_proj_field(&s.name.name, &struct_roots(s), field);
                             self.check_linear_field(&s.name.name, field);
                         }
                         // [fn-param-default] A field's default is an
@@ -10992,6 +10992,27 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
+        // [proj-root-slot] The roots a result's struct names are the fn's
+        // parameters; a parameter's struct leaves its roots off.
+        if let Some(rt) = &f.return_type {
+            for r in all_type_refs(rt) {
+                let (roots, _) = self.split_roots(r);
+                for w in roots {
+                    let ast::Type::Named { base: b, .. } = w else { continue };
+                    let is_param = f.params.iter().any(|p| p.name.name == b.name.name) || extra_params.iter().any(|p| p.name.name == b.name.name);
+                    if !is_param {
+                        self.error(b.span, messages::proj_root_slot_not_a_value(&b.name.name, &r.name.name));
+                    }
+                }
+            }
+        }
+        for p in &f.params {
+            for r in all_type_refs(&p.ty) {
+                if !self.split_roots(r).0.is_empty() {
+                    self.error(r.span, messages::proj_root_slot_param(&r.name.name));
+                }
+            }
+        }
         // [ref-anchor] A `proj(c)` parameter names another parameter as its
         // container.
         for p in &f.params {
@@ -13086,6 +13107,21 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [name-table] What a written reference means where it is written; for
     /// a reference the checker made up, what its name means here.
+    /// [proj-root-slot] A use's value arguments split into the roots it
+    /// names and the fn-slot arguments after them. Roots are written all or
+    /// none, first: a struct's `n` roots are its first `n` arguments when
+    /// they are bare names, and left off otherwise.
+    fn split_roots<'t>(&self, base: &'t TypeRef) -> (&'t [ast::Type], &'t [ast::Type]) {
+        let n = self.named(base).structure.map(|d| struct_roots(d).len()).unwrap_or(0);
+        let bare = |t: &ast::Type| matches!(t, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && !base.binder && base.at.is_none() && base.args.is_empty() && base.value_args.is_empty());
+        let k = base.value_args.iter().take_while(|t| bare(t)).count();
+        if n == 0 || k == 0 {
+            return (&[], &base.value_args);
+        }
+        let k = k.min(n);
+        base.value_args.split_at(k)
+    }
+
     fn named(&self, r: &TypeRef) -> std::borrow::Cow<'r, crate::names::Meaning<'p>> {
         match self.resolution.names.written(r) {
             Some(w) => std::borrow::Cow::Borrowed(self.resolution.names.meaning(w)),
@@ -20485,6 +20521,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         for entry in slots {
             match entry {
                 ast::SlotDecl::One(slot) => self.validate_type(&slot.ty),
+                // [proj-root-slot] A root has no type to check.
+                ast::SlotDecl::Root(_) => {}
                 // [cmp-carry] A group spread in a slot list is the same
                 // declaration-side shorthand it is in a parameter list, so it
                 // gets the same diagnostic when the group is not there.
@@ -20560,6 +20598,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .map(|e| match e {
                 ast::SlotDecl::One(s) => s.span,
                 ast::SlotDecl::Group(g) => g.span,
+                ast::SlotDecl::Root(r) => r.span,
             })
             .unwrap_or_default()
     }
@@ -20597,7 +20636,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             return Some((&decl.fn_slots, &decl.generics));
         }
         let decl: &'p StructDecl = self.symbols.structs.get(name).copied()?;
-        Some((&decl.fn_slots, &decl.generics))
+        // [proj-root-slot] The roots lead the list and are no fn slots.
+        Some((&decl.fn_slots[struct_roots(decl).len()..], &decl.generics))
     }
 
     /// [cmp-carry] Expands a declaration's slot list under its own type
@@ -20614,6 +20654,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut out: Vec<FnSlotInfo> = Vec::new();
         for entry in slots {
             match entry {
+                ast::SlotDecl::Root(_) => {}
                 ast::SlotDecl::One(slot) => {
                     let ty = self.lower_type(&slot.ty);
                     push_slot(
@@ -21147,9 +21188,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         // way; on a user struct it would smuggle a borrow into a field
         // through the back door of generics, unseen by [proj-infer]'s
         // field-driven inference.
+        // A written root declares the borrow (`Box<proj(xs) Str>`, the
+        // result lending `xs`), so only a rootless one is refused.
         if !matches!(name, "List") && meaning.structure.is_some() {
             for arg in &base.args {
-                if let Some(span) = first_proj_span(arg) {
+                let rooted = proj_refs(arg).iter().all(|r| !r.from.is_empty());
+                if let Some(span) = first_proj_span(arg).filter(|_| !rooted) {
                     self.error(span, messages::proj_infer_struct_type_arg(&name));
                 }
             }
@@ -21275,7 +21319,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .map(|gs| gs.iter().map(|g| g.name.clone()).collect())
                     .unwrap_or_default();
                 let arity = generics.len();
-                self.lower_identity_args(&base.args, &base.value_args, Some(arity), &generics, &slots, subst, depth)
+                let (_, values) = self.split_roots(base);
+                self.lower_identity_args(&base.args, values, Some(arity), &generics, &slots, subst, depth)
             }
         };
         // Type aliases expand structurally (with generic substitution).
@@ -22248,13 +22293,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    fn check_proj_field(&mut self, owner: &str, field: &ast::FieldDecl) {
+    fn check_proj_field(&mut self, owner: &str, roots: &[&Ident], field: &ast::FieldDecl) {
         // [handler-state-infer] An inferred field has no written type to inspect for
         // `proj`; the form takes no qualifiers, so there is nothing to check.
         let Some(field_ty) = &field.ty else { return };
+        // [proj-root-slot] A field may name one of its struct's roots.
         for r in proj_refs(field_ty) {
-            if let Some(from) = r.from.first() {
-                self.error(from.span, messages::proj_field_source_named(&owner, &field.name.name));
+            if let Some(from) = r.from.iter().find(|f| !roots.iter().any(|r| r.name == f.name)) {
+                self.error(from.span, messages::proj_field_source_named(&owner, &field.name.name, &from.name));
             }
         }
     }
@@ -22426,7 +22472,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [qual-value-arg] A type's `(…)` block fills its fn slots, so
                 // a type with none takes no value arguments: `List<Int>(1)`.
                 // An unresolved name is reported as that alone.
-                if !base.value_args.is_empty() {
+                let (roots, values) = self.split_roots(base);
+                // [proj-root-slot] Roots are named all or none.
+                let declared_roots = self.named(base).structure.map(|d| struct_roots(d).len()).unwrap_or(0);
+                if !roots.is_empty() && roots.len() != declared_roots {
+                    self.error(base.span, messages::proj_root_slot_arity(&base.name.name, &declared_roots, &roots.len()));
+                }
+                if !values.is_empty() {
                     let meaning = self.named(base);
                     let declared = meaning.structure.is_some() || meaning.opaque.is_some() || meaning.alias.is_some();
                     let key = meaning.key(self.symbols).unwrap_or(&base.name.name).to_string();
@@ -23894,6 +23946,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                                         // member; its own name is what a reader
                                         // wrote, so it is what the message shows.
                                         ast::SlotDecl::Group(g) => format!("?{}", g.name.name),
+                                        ast::SlotDecl::Root(r) => r.name.clone(),
                                     })
                                     .collect();
                                 self.error(
@@ -25190,6 +25243,29 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.error(at, messages::proj_local_root_mismatch(&shown, &format!("a projection of `{r}`")));
                     } else if roots.is_empty() && !value_ty.is_unknown() && !value_ty.is_none_ty() && !matches!(value_ty, Ty::Never) && !crate::types::is_copy_scalar(value_ty.strip_quals()) {
                         self.error(at, messages::proj_local_root_mismatch(&shown, &"an owned value, not a projection"));
+                    }
+                }
+                // [proj-root-slot] A local's struct type may name its roots,
+                // `let p: Pair<Str, Int>(xs, ys) = …`: each names a value in
+                // scope, and every borrow the value carries is rooted in one.
+                if let Some(ast::Type::Named { base, .. }) = ty.as_ref().filter(|_| !ann_refused) {
+                    let (written, _) = self.split_roots(base);
+                    if !written.is_empty() {
+                        let names: Vec<(String, Span)> = written.iter().filter_map(|w| match w {
+                            ast::Type::Named { base: b, .. } => Some((b.name.name.clone(), b.span)),
+                            _ => None,
+                        }).collect();
+                        let mut unknown = false;
+                        for (n, at) in &names {
+                            if self.lookup(n).is_none() {
+                                unknown = true;
+                                self.error(*at, messages::proj_root_slot_not_a_value(n, &base.name.name));
+                            }
+                        }
+                        let stray = if unknown { None } else { links.iter().map(|l| l.root_name.clone()).find(|r| !names.iter().any(|(n, _)| n == r)) };
+                        if let Some(r) = stray {
+                            self.error(base.span, messages::proj_root_slot_mismatch(&match pattern { Pattern::Ident(id) => id.name.clone(), _ => "this binding".to_string() }, &r));
+                        }
                     }
                 }
                 // [ref-handle] Remember a local bound from a reader's
@@ -37398,6 +37474,43 @@ fn local_written_roots(ty: &ast::Type) -> Option<(Vec<String>, Span)> {
     }
 }
 
+/// Every type reference written in `ty`, qualifiers and type arguments
+/// included (not inside fn types).
+fn all_type_refs(ty: &ast::Type) -> Vec<&TypeRef> {
+    fn walk<'a>(ty: &'a ast::Type, out: &mut Vec<&'a TypeRef>) {
+        fn in_ref<'a>(r: &'a TypeRef, out: &mut Vec<&'a TypeRef>) {
+            out.push(r);
+            for a in &r.args {
+                walk(a, out);
+            }
+        }
+        match ty {
+            ast::Type::Named { qualifiers, base } => {
+                for q in qualifiers {
+                    in_ref(q, out);
+                }
+                in_ref(base, out);
+            }
+            ast::Type::QualifiedGroup { qualifiers, base, .. } => {
+                for q in qualifiers {
+                    in_ref(q, out);
+                }
+                walk(base, out);
+            }
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => walk(inner, out),
+            ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => {
+                for a in arms {
+                    walk(a, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(ty, &mut out);
+    out
+}
+
 fn proj_refs(ty: &ast::Type) -> Vec<&TypeRef> {
     fn walk<'a>(ty: &'a ast::Type, out: &mut Vec<&'a TypeRef>) {
         fn in_ref<'a>(r: &'a TypeRef, out: &mut Vec<&'a TypeRef>) {
@@ -38085,6 +38198,15 @@ fn mentions_message(ty: &Ty) -> bool {
 /// [actor-message] [`Checker::expand_message`] over the symbol tables:
 /// every `Message<E>` with a concrete actor effect `E`, at any depth, as the
 /// union of `E`'s arms.
+/// [proj-root-slot] A struct's roots, the leading bare names of its
+/// parentheses.
+pub fn struct_roots(decl: &StructDecl) -> Vec<&Ident> {
+    decl.fn_slots.iter().map_while(|s| match s {
+        ast::SlotDecl::Root(r) => Some(r),
+        _ => None,
+    }).collect()
+}
+
 pub fn expand_message_in(symbols: &Symbols, ty: Ty) -> Ty {
     if !mentions_message(&ty) {
         return ty;

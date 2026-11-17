@@ -639,6 +639,56 @@ list of positions used only where Rust renders it) is built
   iterator whose elements are positions. Each is `rs-pos-list:unsupported`
   on Rust today, and runs on Kotlin.
 
+P5b (root slots on structs, rooted `proj` type arguments on user structs)
+is built ([proj-root-slot], [proj-type-arg], [proj-field], [proj-infer]).
+Agent's calls, to confirm:
+
+- **Roots come first in a struct's parentheses**, before its fn slots,
+  and a use names them first, all or none: `Lookup<K, V>(m, ?hash)`. A
+  struct's `n` roots are its use's leading bare names
+  (`Check::split_roots`), so a use that leaves the roots off and writes a
+  bare fn identity for a slot (`Lookup<K, V>(my_hash)`) would read it as a
+  root: such a struct's slots are filled with `?binder`s or by name.
+- **A result's roots become its written lends in the parser**
+  (`parser::struct_root_names`): every bare name in a result type's
+  value-argument blocks that names a parameter. A fn identity never names a
+  parameter (an identity is a declaration), so this cannot mistake a slot
+  for a root. Not done for fn types (`(xs: List<T>) -> Pair<T, T>(xs, xs)`
+  follows the default).
+- **The type does not carry its roots**: the lends and fate links do, as
+  for nested roots. A `let`'s written roots are checked as a set against
+  the value's fate roots (`proj-root-slot:mismatch`), not field by field.
+- **A written root on a parameter's struct is refused**
+  (`proj-root-slot:param`), rather than read as an anchor like `a:
+  proj(c) T` [ref-anchor]. P5c may want it for a view anchored in another
+  parameter.
+
+Left from P5b:
+
+- **Per-field poisoning**: a change to `ys` poisons a whole `Pair<T,
+  U>(xs, ys)`, as for nested roots (§0cc).
+- **The hover does not show a local's inferred roots** on a struct type
+  (`Pair<Str, Int>(xs, ys)`); it shows `Pair<Str, Int>`.
+- **DECISION: Projections.md's `struct HashMap<K, V>(?hash, ?eq)`.** A
+  struct's fn slot is declared with its type (`?hash: (K) -> Long`); the
+  short `?hash` form is not the root-slot parser change (a root has no
+  type, a slot needs one) and does not parse. Options: (a) give the page's
+  example the full form (agent recommends: no new rule); (b) let a
+  declaration's `?name` take its type from the fn of that name the
+  declaration sees, as an unwritten slot is resolved by name
+  [type-slot-resolve]. The use form `Lookup<K, V>(m, ?hash)` parses and
+  works.
+
+Found, not fixed:
+
+- **A generic struct literal holding a projection is not linked to its
+  root** (predates P5): `struct Box<T> { item: T }; let b = Box { item:
+  get(xs, 0) ?: unreachable!() }; add(xs, "d"); println(b.item)` checks,
+  and Rust refuses it (E0502); Kotlin prints the old element. The literal's
+  `T` is inferred `proj Str`, and `links_for_value` links a literal only
+  through its declared `proj` fields. A written `Box<proj(xs) Str>` result
+  is linked (P5b).
+
 ### 0cc — What P4b left (2026-11-17)
 
 P4b-1 (roots on nested positions, `holds` retired) is built ([proj-infer],
@@ -735,12 +785,8 @@ SCOPES_AND_REFS.md P4a). Agent's calls, to confirm:
 Found, not fixed:
 
 - **Projections.md's `struct HashMap<K, V>(?hash, ?eq)` does not parse**:
-  a struct's fn slot is written with its type (`(?hash: (K) -> Long, ?eq:
-  (K, K) -> Bool)`) and every signature names it (`HashMap<K, V>(?hash,
-  ?eq)`). The page's example is the elided form P5's root slots are to
-  bring ("`struct W<T>(d)` root slots (with `?` fn slots)"); the page was
-  left as written. Its `get(map.buckets, bucket_of(map, key))` also needs
-  `?: unreachable!()` (only the total `get` answers without one).
+  now §0cd's DECISION. Its `get(map.buckets, bucket_of(map, key))` also
+  needs `?: unreachable!()` (only the total `get` answers without one).
 - **`iter(list.items[0..list.len])` in a fn answering the iterator is a
   rustc error** (E0596 and E0515: the slice argument is materialized `&mut`
   and hoisted into a local the iterator borrows). Kotlin runs it. The run

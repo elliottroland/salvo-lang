@@ -153,6 +153,50 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — A struct declares the roots its projections look into (P5b, user decisions 2026-11-15, [proj-root-slot] [proj-type-arg] [proj-field] [proj-infer])
+
+**P5b of SCOPES_AND_REFS.md.** `struct Pair<T, U>(a, b) { first: proj(a)
+T, second: proj(b) U }`, `fn pair_up<T, U>(xs: List<T>, ys: List<U>, log:
+Mut List<Str>) -> Pair<T, U>(xs, ys)` lends `xs` and `ys` and not `log`,
+and a parameter takes `p: Pair<Str, Int>`, as Projections.md "In a
+struct" writes it; it runs on both backends.
+
+- **Syntax.** A root is a bare name in a struct's parentheses, before its
+  fn slots: a new `SlotDecl::Root`, so the AST of every existing struct is
+  unchanged. A type or qualifier declaration refuses one
+  (`proj-root-slot:not-a-struct`); one after a fn slot is
+  `proj-root-slot:after-slot`.
+- **Uses.** The checker reads a struct's `n` roots off the front of a
+  use's value arguments (`split_roots`) and lowers the rest as fn-slot
+  arguments, so `Lookup<K, V>(m, ?hash)` works. A result's roots name
+  parameters and are its lends: the parser adds them to the synthesized
+  lends entry P4b-1 built for nested roots (`struct_root_names`, base
+  types only, since a qualifier's value arguments, `Idx(list)`,
+  `InRange(lo, hi)`, are values it depends on; the first try collected
+  those too and broke std). A parameter leaves them off
+  (`proj-root-slot:param`); a `let` may write them, checked as a set
+  against the value's fate roots (`proj-root-slot:mismatch`,
+  `:not-a-value`); `:arity` for a partial list.
+- **[proj-type-arg] lifts for a rooted argument**: `-> Box<proj(xs) Str>`
+  is a declared borrow of `xs` (the nested-root lend P4b-1 synthesizes
+  already covered it; only the refusal had to go). A rootless
+  `Box<proj Str>` stays `proj-infer:struct-type-arg`. Rust renders the box
+  as `Box<&str>`; nothing in the backends changed.
+- **The `?hash` short slot form** of Projections.md's `HashMap` is not
+  part of this (a root has no type, a slot declaration needs one): ROADMAP
+  §0cd's DECISION.
+- **Found**: a generic struct literal holding a projection
+  (`Box { item: get(xs, 0) ?: … }` with `struct Box<T>`) is not linked to
+  its root, so a later `add(xs, …)` and read check and fail at rustc
+  (E0502). It predates P5 (`target/base` reproduces it); ROADMAP §0cd.
+
+Meaning sweep (HEAD `c70c0fa6` in `target/base` vs new, 87 run-data
+programs of `handles`, `collections`, `iteration` plus every example, on
+both backends): generated code identical except the two new programs,
+which the old compiler refuses. Tests: check data `places/root_slots.sv`
+(six programs) and `places/nested_roots.sv` (the rooted box lends, the
+rootless one refused); run data `handles/root_slots.sv` (two programs).
+
 ### 2026-11-17 — A list of positions is used only where Rust can render it (P5a, [rs-pos-list])
 
 **P5a of SCOPES_AND_REFS.md**, closing ROADMAP §0cc's rustc-refused uses.

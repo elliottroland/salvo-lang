@@ -76,14 +76,33 @@ fn gone<T>(a: List<T>) -> Mut List<proj(a) T> => !a {
     return Mut List()
 }
 
-//--- a_struct_type_argument_stays_refused
-// [proj-type-arg] A `proj` type argument on a user struct is refused until
-// a struct can declare the roots it holds.
+//--- a_rootless_struct_type_argument_stays_refused
+// [proj-type-arg] A `proj` type argument on a user struct is a declared
+// borrow when it names its root; without one it is refused.
 struct Box<T> { value: T }
 
 //~ error[proj-infer:struct-type-arg]
+fn boxed(xs: List<Str>) -> Box<proj Str> {
+    return Box { value: get(xs, 0) ?: unreachable!() }
+}
+
+//--- a_rooted_struct_type_argument_lends_its_root
+// [proj-type-arg] [proj-root-slot] `Box<proj(xs) Str>` lends `xs`: a
+// shape change of `xs` poisons the box.
+struct Box<T> { value: T }
+
 fn boxed(xs: List<Str>) -> Box<proj(xs) Str> {
     return Box { value: get(xs, 0) ?: unreachable!() }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = Mut List("a")
+    let b = boxed(xs)
+    println(b.value)
+    add(xs, "b")
+    //~ error[fate-poison:shared-root]
+    println(b.value)
 }
 
 //--- an_iterators_view_element_takes_the_default

@@ -12461,15 +12461,16 @@ between endpoints and delivers what arrives into the scheduler.
     borrows from every kept non-scalar parameter. A change to any of the
     roots poisons the whole value (per-position poisoning, so that a change
     to `ys` leaves the `.0` of a `zip`'s pairs readable, is ROADMAP §0cc's).
-    A `proj` type argument is allowed only on the intrinsic containers the
-    backends render as such (`List`, arrays) [proj-type-arg]: on a user
-    struct (`Box<proj(xs) Str>`) it stays refused,
-    `proj-infer:struct-type-arg`, until P5's `()` root slots let a struct
-    declare the borrow it holds; it would otherwise smuggle a borrow into a
-    field through generics.
+    On a user struct a `proj` type argument must name its root
+    (`Box<proj(xs) Str>`, P5b 2026-11-17): the root is then a declared lend,
+    as on a list's element; a rootless one (`Box<proj Str>`) is refused,
+    `proj-infer:struct-type-arg`, since it would smuggle a borrow into a
+    field through generics with nothing saying what it borrows.
   * On a struct field (`elem: proj T`): a borrow the value holds
-    [proj-field]; no root is written (a struct's `()` root slots are P5's),
-    so a result whose borrow sits in a struct follows the default.
+    [proj-field]. With no root written, a result whose borrow sits in the
+    struct follows the default; a struct that declares its roots
+    [proj-root-slot] names one on each field (`first: proj(a) T`), and a
+    result then names the roots at the use (`-> Pair<T, U>(xs, ys)`).
   * [proj-type-arg] **A list may hold writable projections** (P4b,
     2026-11-17): a nested `proj(c) Mut X`, its `Mut` written on the element,
     is a **position**, one root required as for a writable result
@@ -12839,7 +12840,8 @@ between endpoints and delivers what arrives into the scheduler.
   in place), its non-`proj` fields are its own, and it may be moved, stored
   or passed on; what it may not do is outlive its roots. A struct holding a
   view in an owned field is a view too. Writing `proj(x)` on a field
-  is an error ("names no source").
+  is an error unless `x` is one of the struct's declared roots
+  [proj-root-slot] (`proj-field:source-named`).
   * Rust: the struct carries one lifetime, `View<'s>`, with `&'s` fields
     and `<'s>` on owned view-typed fields; every mention elides (`'_`)
     except where a lend ties it [rs-proj-lends]. Kotlin: unchanged.
@@ -12878,9 +12880,39 @@ between endpoints and delivers what arrives into the scheduler.
     (`v.items: proj(other)`) gives the caller's variable at `v` a
     held link to `other`'s roots from the call on (the body is trusted for
     these — see ROADMAP).
-  * Not built: a struct's **root slots** (`struct Pair<T, U>(a, b) {
-    first: proj(a) T, … }`, used `Pair<T, U>(xs, ys)`), P5 of
-    SCOPES_AND_REFS.md.
+  * A struct's **root slots** [proj-root-slot] are lends written on the
+    result's type: `-> Pair<T, U>(xs, ys)` lends `xs` and `ys` and nothing
+    else. Like a nested root, the parser synthesizes the written lends
+    entry from them (`parser::struct_root_names`: the bare names of a
+    result's value-argument blocks that name a parameter, which a fn
+    identity never does).
+* [proj-root-slot] **A struct declares its roots in parentheses after its
+  type parameters** (user decisions 2026-11-15, SCOPES_AND_REFS.md §2.12c;
+  P5b, 2026-11-17): `struct Pair<T, U>(a, b) { first: proj(a) T, second:
+  proj(b) U }`. A root is a bare name, written before the struct's fn
+  slots (`struct Lookup<K, V>(m, ?hash: (K) -> Long)`;
+  `proj-root-slot:after-slot` otherwise), and only a struct declares one
+  (`proj-root-slot:not-a-struct`). Each field may name one of them
+  ([proj-field]). A struct whose projections are all read-only may declare
+  none and follow the read-only default.
+  * **A use names the roots first in its parentheses**, all or none
+    (`proj-root-slot:arity`): the struct's `n` roots are the leading bare
+    names of the use's value arguments, and the fn-slot arguments follow
+    (`Lookup<K, V>(m, ?hash)`). The checker reads them off with
+    `split_roots`; the type itself does not carry them (the fate links do).
+  * **On a result** they name parameters (`proj-root-slot:not-a-value`)
+    and are the result's written lends ([proj-infer]): a shape change of
+    any of them poisons the whole value, as for nested roots (per-field
+    precision is ROADMAP §0cd's).
+  * **On a parameter** they are left off (`p: Pair<T, U>` takes a pair into
+    whatever the caller has); written there they are
+    `proj-root-slot:param`.
+  * **On a `let`** they are inferred, or written and checked: each names a
+    value in scope (`proj-root-slot:not-a-value`) and the value's fate
+    roots must be among them (`proj-root-slot:mismatch`); like poisoning,
+    the check is over the set, not per field.
+  * Writable projection fields (`proj(d) Mut X`) and the struct as a
+    writable view are P5c of SCOPES_AND_REFS.md (ROADMAP §0cd).
 * [fate-lambda-view] **A capturing lambda is a view** (user decision
   2026-09-12): the closure holds a borrow of every non-Copy capture its
   body only reads, exactly as a struct holds its `proj` fields

@@ -233,6 +233,7 @@ fn slots<V: MutVisitor>(n: &mut V, ss: &mut [SlotDecl]) {
                 vm::walk_type(n, ty);
             }
             SlotDecl::Group(t) => vm::walk_type_ref(n, t),
+            SlotDecl::Root(name) => n.visit_ident(name),
         }
     }
 }
