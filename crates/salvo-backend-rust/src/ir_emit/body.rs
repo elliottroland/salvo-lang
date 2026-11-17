@@ -4108,6 +4108,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let a = self.borrow_shared(&args[1], indent);
                 return format!("crate::index::salvo_disjoint({a}, {b})");
             }
+            // [col-slice] `i is Idx(xs)` over an array measured by its own
+            // `size` tests the run directly: the generic `qualifies` would
+            // take a borrowed array (`&[T]`) as a `&Vec`.
+            let is_array_idx_test = id.name() == "qualifies"
+                && id.path().first().is_some_and(|q| q == "Idx" || q.starts_with("Idx("))
+                && id.module().to_string() == "std.core.index"
+                && args.len() == 3
+                && type_args.first().is_some_and(|t| matches!(salvo_core::ir::build::refs::storage(t), Ty::Array(_)))
+                && matches!(&args[2].kind, ExprKind::FnValue(FnRef::Decl(s)) if s.name() == "size" && s.module().to_string() == "std.core.array");
+            if is_array_idx_test {
+                let i = self.value(&args[0], indent);
+                let c = self.borrow_shared(&args[1], indent);
+                return format!("{{ let __ix_: i32 = {i}; __ix_ >= 0 && (__ix_ as usize) < ({c}).len() }}");
+            }
             // [rs-view] `b is Disjoint(a)` over views calls the views' own
             // test directly, so each view's root comes alongside.
             let is_view_disjoint = id.name() == "qualifies"

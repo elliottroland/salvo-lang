@@ -632,12 +632,8 @@ P5 (writable views, SCOPES_AND_REFS.md) is being built in parts. P5a (a
 list of positions used only where Rust renders it) is built
 ([rs-pos-list]; COMPLETED.md's entry of that day). Left from P5a:
 
-- **`get(hurt, i)` on a list of positions** could render as
-  `squad[hurt[i]]` (a handle into the root, the list's own index as one
-  more dynamic step); **a list of positions passed to a fn** needs the
-  root alongside, P5c's rendering of views; **`enumerate(hurt)`** needs an
-  iterator whose elements are positions. Each is `rs-pos-list:unsupported`
-  on Rust today, and runs on Kotlin.
+- **A list of positions passed to a fn, and `enumerate(hurt)`**: item 7
+  below (`get(hurt, i)` is built).
 
 P5b (root slots on structs, rooted `proj` type arguments on user structs)
 is built ([proj-root-slot], [proj-type-arg], [proj-field], [proj-infer]).
@@ -754,22 +750,20 @@ Left from P5c-2a:
 - **A `type?` annotation cannot spell a position**: `//~ type[proj Mut
   Array<Int>]` does not hold of a destructured `left`, whose type is the
   position the `proj` spelling of a local's annotation would make.
-- **DECISION (for item 4): `split_at`'s `at`.** Projections.md declares
-  `at: Idx(xs) Int` and its `merge_sort` calls `split_at(xs, size(xs) /
-  2)`, an `Int` nothing proves an index (refused, `call-resolve:no-overload`;
-  the test programs assert `at is Idx(xs)` first), and `Idx` excludes
-  `size(xs)`, so an array cannot be split at its end. Options: (a) keep
-  `Idx(xs)` and have the page's `merge_sort` prove it (agent recommends:
-  no new rule, and `size(xs) >= 2` there makes `size(xs) / 2` an index);
-  (b) take a plain `Int` and trap outside `0..=size(xs)`, as `slice` does.
+- **`split_at`'s `at` is `Idx(xs) Int`** (agent's call, to confirm; was
+  the DECISION for item 4, unanswered when P5c-2b built it): option (a),
+  no new rule. A caller proves its index (`if mid is Idx(xs) { … }`), so
+  an array cannot be split at its end, and Projections.md's `merge_sort`
+  now proves its midpoint (it called `split_at(xs, size(xs) / 2)`
+  unproven, which the signature refuses). The alternative (b), a plain
+  `Int` trapping outside `0..=size(xs)` as `slice` does, stays open if the
+  user prefers it.
 
 What P5 has left (P5c-2b), in the order it should be built (items 1–3
 were P5c-2a's):
 
-4. **`Split` and `split_at` in `lib/std/core/array.sv`**, then P2b-1's
-   merge sort run data (`collections/slices.sv`) rewritten to use them.
-   std cannot hold them before item 5: the Rust backend emits std's
-   modules whole, so a refused `Split` would refuse every program.
+4. *(Built, P5c-2b: `Split` and `split_at` in `std.core.array`, the merge
+   sort run data over them, COMPLETED.md.)*
 5. *(Built, P5c-2b: the Rust rendering of views, [rs-view], COMPLETED.md.)*
    What it refuses (`rs-view:unsupported`) and could render with more
    machinery: a view of a view, a view answered over more than one
@@ -788,8 +782,16 @@ were P5c-2a's):
    wrong user `disjoint` makes the backends differ (Rust traps, Kotlin
    writes the aliased object). Not built; the DECISION on which overloads
    may replace std's stays the user's.
-7. **`get(hurt, i)`, passing and enumerating a list of positions** on Rust
-   (P5a's refusals, above) use item 5's root-alongside machinery.
+7. *(`get(hurt, i)` built, P5c-2b: a handle into the root,
+   `squad[hurt[k]]`.)* Left, still `rs-pos-list:unsupported` on Rust (Kotlin
+   runs them): **passing a list of positions to a fn** and
+   **`enumerate(hurt)`**. The checker gives no way to write through a
+   passed list (a parameter `hurt: List<proj(squad) Mut Player>` beside
+   `squad` makes `p.hp = 10` "no known place"), so the only fns that take
+   one are generic (`count<T>(xs: List<T>)`), which see the positions as an
+   opaque `T`: rendering them needs `T` bound to a position with its root
+   alongside, the generic-root half of item 5. `enumerate` needs an
+   iterator whose elements are positions.
 
 ### 0cc — What P4b left (2026-11-17)
 

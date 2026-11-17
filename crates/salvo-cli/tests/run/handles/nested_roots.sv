@@ -125,3 +125,26 @@ fn main() [use] {
 //= 1
 //= 50
 //= 9
+
+//--- an_element_taken_from_a_position_list_by_get
+// [rs-pos-list] `get(hurt, i)` answers the position at `i`, a handle into
+// the root (`squad[hurt[i]]` on Rust), written through and read again.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "a", hp: 3 }, Mut Player { name: "b", hp: 9 }, Mut Player { name: "c", hp: 1 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let second = get(hurt, 1) ?: unreachable!()
+    second.hp = 20
+    let first = get(hurt, 0) ?: unreachable!()
+    println(first.hp)
+    println(get(hurt, 2)?.hp ?: -1)
+    for p in squad { println(p.hp) }
+}
+//= stdout
+//= 3
+//= -1
+//= 3
+//= 9
+//= 20

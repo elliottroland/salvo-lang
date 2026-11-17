@@ -39,6 +39,8 @@ pub mod std_core_map;
 pub mod std_core_nonempty;
 #[path = "std/core/range.rs"]
 pub mod std_core_range;
+#[path = "std/core/ref.rs"]
+pub mod std_core_ref;
 #[path = "std/core/result.rs"]
 pub mod std_core_result;
 #[path = "std/core/seq.rs"]

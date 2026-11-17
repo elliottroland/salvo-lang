@@ -69,6 +69,18 @@ fun<T> fill(array: MutableList<T>, value: T, copy: (T) -> T) {
     }
 }
 
+data class Split<T>(
+    val left: MutableList<T>,
+    val right: MutableList<T>,
+)
+
+fun<T> splitAt(xs: MutableList<T>, at: Int): Split<T> {
+    val left: MutableList<T> = salvo.salvoSlice(xs, 0, at, "std.core.array:340:16")
+    val right: MutableList<T> = salvo.salvoSlice(xs, at, xs.size, "std.core.array:341:17")
+    (if (!(salvo.std.core.ref.Disjoint_qualifies_(right, left, { __a0_, __a1_ -> salvo.salvoDisjoint(__a0_, __a1_) }))) throw AssertionError(("salvo: " + ("the value is not Disjoint(left)") + " at std.core.array:342:5")) else Unit)
+    return Split<T>(left = left, right = right)
+}
+
 fun<T> toStr(array: MutableList<T>, toStr: (T) -> String): String {
     val out: salvo.platform.std.core.string.MutStr = salvo.std.core.string.Mut_Str(mutableListOf<String>("["))
     var i: Int = 0

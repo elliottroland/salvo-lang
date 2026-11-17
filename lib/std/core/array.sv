@@ -292,6 +292,57 @@ export fn fill<T>(array: Mut Array<T>, value: T, ?copy: (v: T) -> T) [] -> None 
     }
 }
 
+// Two halves of one array, each a writable slice of it, proven not to
+// overlap: what [split_at] answers.
+//
+// The type states the claim: `right` is `Disjoint(left)`, so both halves
+// may be written at once, by turns or by one call, and destructuring keeps
+// the claim between the names it binds. A `Split<T>(a)` looks into its root
+// `a` for as long as it lives: a change to the shape of `a` ends it, and a
+// write through either half is a write to `a`.
+//
+// ```
+// let xs = array_of(4, 1, 3, 2)
+// let mid = size(xs) / 2
+// if mid is Idx(xs) {
+//     let { left, right } = split_at(xs, mid)
+//     sort(left)                                       // xs: [1, 4, 3, 2]
+//     sort(right)                                      // xs: [1, 4, 2, 3]
+// }
+// ```
+// @compilerrules [qual-depend-field, col-slice, ref-disjoint, proj-root-slot]
+export struct Split<T>(a) {
+    left: proj(a) Mut Array<T>,
+    right: Disjoint(left) proj(a) Mut Array<T>
+}
+
+// Splits an array into the run before an index and the run from it on, as
+// two writable slices proven apart.
+//
+// `left` is `xs[0..at]` and `right` is `xs[at..size(xs)]`, both views of
+// `xs` with nothing copied. The index must be proven in range (`at is
+// Idx(xs)`), so neither half is the whole array; split an empty or a
+// one-element array by not splitting it.
+//
+// ```
+// let xs = array_of(1, 2, 3, 4, 5)
+// let at = 2
+// if at is Idx(xs) {
+//     let { left, right } = split_at(xs, at)          // right: Disjoint(left)
+//     fill(left, 0)                                    // xs: [0, 0, 3, 4, 5]
+//     reverse(right)                                   // xs: [0, 0, 5, 4, 3]
+// }
+// ```
+//
+// @param at  where `right` starts, an index of `xs`
+// @compilerrules [qual-depend-field, col-slice, ref-disjoint]
+export fn split_at<T>(xs: Mut Array<T>, at: Idx(xs) Int) [] -> Split<T>(xs) => xs: Mut, at {
+    let left = xs[0..at]
+    let right = xs[at..size(xs)]
+    assert!(right is Disjoint(left))
+    return Split { left: left, right: right }
+}
+
 // The elements of an array as text, `[1, 2, 3]`, each written with its own
 // type's `to_str`, found at the call site.
 //

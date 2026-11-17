@@ -242,7 +242,7 @@ handler Audit(inv: eff[Inventory], pay: eff[Payments]) for Inventory, Payments, 
 }
 
 // A `sent` per face.
-handler Split(inv: eff[Inventory], pay: eff[Payments]) for Inventory, Payments, Seen {
+handler Splitter(inv: eff[Inventory], pay: eff[Payments]) for Inventory, Payments, Seen {
     mailbox { capacity: 32 }
     state { log: Str = "" }
     send fn sent(m: message[Inventory]) => !m {
@@ -265,7 +265,7 @@ fn main() [use, spawn] {
     pay.charge(100L)
     inv.restock(5)
     println("audit: ${waitfor out: Reply<Str> { audit.seen(out) }}")
-    let (inv2, pay2, split) = spawn Split(copy(store), copy(till)) on p
+    let (inv2, pay2, split) = spawn Splitter(copy(store), copy(till)) on p
     pay2.refund(50L)
     inv2.restock(2)
     println("split: ${waitfor out: Reply<Str> { split.seen(out) }}")

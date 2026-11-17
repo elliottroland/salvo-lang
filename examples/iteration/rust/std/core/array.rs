@@ -74,6 +74,20 @@ pub fn fill<T: Clone>(array: &mut [T], value: &T, copy: &mut dyn FnMut(&T) -> T)
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Split<T> {
+    pub left: (usize, usize),
+    pub right: (usize, usize),
+    pub __of_: std::marker::PhantomData<fn() -> (T,)>,
+}
+
+pub fn split_at<T: Clone>(xs: &mut [T], mut at: i32) -> crate::std_core_array::Split<T> {
+    let __h1__: (usize, usize) = crate::index::salvo_range(0i32, at, (xs).len(), "std.core.array:340:16");
+    let __h2__: (usize, usize) = crate::index::salvo_range(at, (xs.len() as i32), (xs).len(), "std.core.array:341:17");
+    if !(crate::index::salvo_disjoint(&xs[__h1__.0..__h1__.1], &xs[__h2__.0..__h2__.1])) { panic!("salvo: {} at std.core.array:342:5", String::from("the value is not Disjoint(left)")) };
+    return crate::std_core_array::Split { left: __h1__, right: __h2__, __of_: std::marker::PhantomData };
+}
+
 pub fn to_str<T: Clone>(array: &[T], to_str: &mut dyn FnMut(&T) -> String) -> String {
     let mut out: String = crate::std_core_string::Mut_Str(vec![String::from("[")]);
     let mut i: i32 = 0i32;

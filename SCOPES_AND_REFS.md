@@ -178,6 +178,13 @@ in the plan's order unless a piece shows a better order.
   the writable fields' type) in §0cd item 5. Next: part 2 (`Split` in std,
   merge sort, position lists), part 3 (Kotlin overlap trap).
 
+- 2026-11-17 P5c-2b part 2 done: `Split`/`split_at` in `std.core.array`
+  (`at: Idx(xs) Int`, agent's call, to confirm), the merge sort run data
+  destructures them on both backends, Projections.md's `merge_sort` fence
+  fixed to prove its midpoint; `get(hurt, i)` over a list of positions on
+  Rust. Passing a list of positions and `enumerate(hurt)` stay refused
+  (§0cd item 7). Next: part 3 (the Kotlin overlap trap).
+
 - For the final report (from P5c-2a, `4aadede8`): `Disjoint` between views spares their positions only when the view type declares its own `disjoint` (std's generic identity test spares nothing: two windows onto one range pass it); a view changed in place loses its claims; `Split` declarable, buildable, destructurable (`qual-depend-field:unproven-claim`); the silent Kotlin divergence of an unlinked generic struct literal is fixed. **DECISION §0cd: `split_at`'s `at: Idx(xs) Int`** refuses Projections.md's `split_at(xs, size(xs) / 2)` and splitting at the end; agent recommends keeping `Idx` and proving the index in `merge_sort` (taken as agent's call for P5c-2b's std `split_at`). Agent's calls §0cd (a position carries the first view on its way; a `Disjoint` without its own `disjoint` is kept but spares nothing; only a `Disjoint` of the sibling exempts a `proj Mut` sibling; `unproven-claim` replaces the old mismatch for `Cursor`-style claims too; a destructured writable field's borrow becomes the root's own data). Left: a field read of a writable view field (`sort(s.left)`) is still no place; destructuring is the way.
 
 **Resume steps:** `git log --oneline -12`, `git status --short`

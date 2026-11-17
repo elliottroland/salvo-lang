@@ -27,15 +27,16 @@ fn count_hurt(squad: Mut List<Mut Player>) -> Int {
     return size(hurt)
 }
 
-//--- get_on_a_position_list_is_refused
-// [rs-pos-list] An element taken by `get` would be a position into the list
-// of positions; refused rather than left to rustc.
+//--- get_on_a_position_list_is_a_handle_into_the_root
+// [rs-pos-list] An element taken by `get` is the position the list holds at
+// that index, a handle into the list's root.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal_first(squad: Mut List<Mut Player>) -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ refused[rs-pos-list:unsupported]
+    //~ emits: let __h1__: usize = { let __k_: i32 = 0i32; if __k_ >= 0 && (__k_ as usize) < hurt.len() { Some(hurt[__k_ as usize]) } else { None } }
     let first = get(hurt, 0) ?: unreachable!()
+    //~ emits: squad[__h1__].hp = 20i32;
     first.hp = 20
 }
 

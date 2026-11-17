@@ -541,10 +541,13 @@ once:
 ```salvo
 fn merge_sort(xs: proj Mut Array<Int>) -> None {
     if size(xs) < 2 { return }
-    let { left, right } = split_at(xs, size(xs) / 2)   // right: Disjoint(left)
-    merge_sort(left)
-    merge_sort(right)                                   // left is untouched by this
-    merge(xs, size(left))
+    let mid = size(xs) / 2
+    if mid is Idx(xs) {                                 // true here; split_at takes a proven index
+        let { left, right } = split_at(xs, mid)         // right: Disjoint(left)
+        merge_sort(left)
+        merge_sort(right)                               // left is untouched by this
+        merge(xs, mid)
+    }
 }
 
 merge_sort(slice(scores))                               // the whole list, as a slice
@@ -582,7 +585,8 @@ to edit it, `to_str(arr)` to make the string.
 ### What the backends write
 
 On Rust a read-only slice is `&[T]` or `&str`, and a `Mut` one is
-`&mut [T]`; `split_at` is Rust's own `split_at_mut`. On Kotlin a slice is
+`&mut [T]`; `split_at`'s halves are positions in the array, and two of
+them taken by one call are split with Rust's own `split_at_mut`. On Kotlin a slice is
 the array or list with a start and an end, since the JVM has no view type
 for an array range. Neither backend copies.
 

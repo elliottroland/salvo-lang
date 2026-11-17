@@ -178,20 +178,9 @@ fn main() [use] {
 //= 13
 //=  6 2 13
 //--- a_split_is_sorted_half_by_half
-// [qual-depend-field] [var-let-destructure] [rs-view] Projections.md's
-// `Split`: the literal is proven by the `assert!`, and destructuring keeps
-// the claim, so both halves are sorted at once.
-struct Split<T>(a) {
-    left: proj(a) Mut Array<T>,
-    right: Disjoint(left) proj(a) Mut Array<T>
-}
-
-fn split_at<T>(xs: Mut Array<T>, at: Idx(xs) Int) -> Split<T>(xs) {
-    let left = xs[0..at]
-    let right = xs[at..size(xs)]
-    assert!(right is Disjoint(left))
-    return Split { left: left, right: right }
-}
+// [qual-depend-field] [var-let-destructure] [rs-view] std's `Split`, as
+// Projections.md writes it: the literal is proven by the `assert!`, and
+// destructuring keeps the claim, so both halves are sorted at once.
 
 fn main() [use] {
     use StdConsole()

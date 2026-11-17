@@ -1024,10 +1024,13 @@ the blanket rule:
   render yet is refused (`rs-pos-list:unsupported`): a list of positions
   built in Salvo (`let out: Mut List<proj(xs) Mut X> = Mut List()`), bound
   from anything but such a call, or used other than as a `for`'s subject
-  or `size`'s argument (P5a, 2026-11-17): `get(hurt, 0)`, passing the list
-  to a fn and `enumerate(hurt)` are refused rather than left to rustc
-  (Kotlin runs them). An element the `for` binds is a handle, and may be
-  passed on.
+  or `size`'s argument (P5a, 2026-11-17): passing the list to a fn and
+  `enumerate(hurt)` are refused rather than left to rustc (Kotlin runs
+  them). An element the `for` binds is a handle, and may be passed on.
+  `get(hurt, i)` (P5c-2b) is the position the list holds at `i`, a handle
+  into the root: `let __h1__: usize = { let __k_: i32 = i; if __k_ >= 0 &&
+  (__k_ as usize) < hurt.len() { Some(hurt[__k_ as usize]) } else { None }
+  }.expect(…)`, then `squad[__h1__].hp = 20`.
 * [rs-path] **A handle is a storage path** (user decisions 2026-10-10,
   COMPLETED.md's "Design record: group borrowing"; `ir_emit/paths.rs`): a position (a writable
   `proj(c)`, [ref-handle]) is the path from its container — field and tuple steps, list/deque/array

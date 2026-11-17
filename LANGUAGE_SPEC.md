@@ -12988,7 +12988,10 @@ between endpoints and delivers what arrives into the scheduler.
     slices at once" has it. A *field read* of a writable projection field
     (`sort(s.left)`) is still a projection with no known place:
     ROADMAP §0cd. On Rust a view is its positions, with its root passed
-    alongside [rs-view] (P5c-2b).
+    alongside [rs-view] (P5c-2b). `Split` and `split_at` are std's
+    (`std.core.array`, P5c-2b), `at: Idx(xs) Int` (agent's call, to
+    confirm: ROADMAP §0cd), so a caller proves its index (`if mid is
+    Idx(xs) { … }`).
 * [fate-lambda-view] **A capturing lambda is a view** (user decision
   2026-09-12): the closure holds a borrow of every non-Copy capture its
   body only reads, exactly as a struct holds its `proj` fields

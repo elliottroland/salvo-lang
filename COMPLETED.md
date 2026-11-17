@@ -153,6 +153,42 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — `Split` and `split_at` are std's, the merge sort destructures them, and `get` reads a list of positions on Rust (P5c-2b part 2, [qual-depend-field] [col-slice] [rs-pos-list] [rs-view])
+
+**P5c-2b of SCOPES_AND_REFS.md, part 2** (ROADMAP §0cd items 4 and 7).
+
+- **`std.core.array` holds `Split<T>(a)` and `split_at`**, as
+  Projections.md writes them (two range steps, `assert!(right is
+  Disjoint(left))`, the literal), with std's deduction clause `=> xs: Mut,
+  at` and module and declaration docs with examples. `std.core.array`
+  now imports `std.core.ref` for `Disjoint`, so every program's generated
+  std gains that module (the examples' `ref.rs`/`ref.kt`).
+- **`at: Idx(xs) Int`** stays (agent's call, to confirm; the §0cd
+  DECISION was unanswered): the merge sort run data proves its midpoint,
+  `if mid is Idx(xs) { let { left, right } = split_at(xs, mid) … }`, on
+  both backends. **Projections.md's `merge_sort` was wrong under it** (it
+  passed `size(xs) / 2` unproven): its fence now proves the midpoint, and
+  "What the backends write" no longer says `split_at` *is*
+  `split_at_mut` (the halves are positions; two at one call split with it).
+- **`i is Idx(xs)` over a borrowed array on Rust** tests the run directly
+  (`__ix_ >= 0 && (__ix_ as usize) < xs.len()`): the generic `qualifies`
+  took the `&mut [T]` a borrowed array is as a `&Vec<T>` (E0308), a
+  defect the merge sort found.
+- **`get(hurt, i)` over a list of positions** ([rs-pos-list]) is the
+  position the list holds at `i`, a handle into its root
+  (`squad[__h1__]` with `__h1__` read off `hurt`), where P5a refused it.
+  Passing the list to a fn and `enumerate(hurt)` stay refused (§0cd item 7
+  says why: the checker gives a passed list no writable element, so only
+  generic callees take one).
+
+Tests: run data `collections/slices.sv` (the merge sort over `split_at`),
+`handles/root_slots.sv` (the `Split` program uses std's), new
+`handles/nested_roots.sv` `an_element_taken_from_a_position_list_by_get`
+(both backends); emit data `handles/position_lists.sv` (`get` now a
+golden, not a refusal); check data `places/splits.sv` uses std's `Split`
+(a program declaring its own `split_at` beside std's is an ambiguous
+call). Examples regenerated.
+
 ### 2026-11-17 — A writable view renders on Rust as its positions, with its root passed alongside (P5c-2b part 1, user decisions 2026-11-15, [rs-view] [rs-path] [proj-root-slot])
 
 **P5c-2b of SCOPES_AND_REFS.md, part 1** (ROADMAP §0cd item 5). Every

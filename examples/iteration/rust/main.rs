@@ -27,6 +27,8 @@ pub mod std_core_list;
 pub mod std_core_nonempty;
 #[path = "std/core/range.rs"]
 pub mod std_core_range;
+#[path = "std/core/ref.rs"]
+pub mod std_core_ref;
 #[path = "std/core/seq.rs"]
 pub mod std_core_seq;
 #[path = "std/core/string.rs"]

@@ -9,18 +9,7 @@
 // `to_str` of its own. [var-let-destructure] Destructuring binds the
 // writable fields as positions and keeps the claim between the names, so
 // both halves are written through; another projection of the root falls.
-struct Split<T>(a) {
-    left: proj(a) Mut Array<T>,
-    right: Disjoint(left) proj(a) Mut Array<T>
-}
-
-fn split_at<T>(xs: Mut Array<T>, at: Idx(xs) Int) -> Split<T>(xs) {
-    let left = xs[0..at]
-    let right = xs[at..size(xs)]
-    assert!(right is Disjoint(left))
-    return Split { left: left, right: right }
-}
-
+// std's `Split` and `split_at`, as Projections.md writes them.
 fn main() -> None {
     let xs = array_of(5, 3, 8, 1, 9, 2)
     let at = 3

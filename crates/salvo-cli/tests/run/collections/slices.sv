@@ -1,7 +1,7 @@
 // [col-slice] [place] [ref-disjoint] Slices of arrays and lists on both
 // backends: reads, writes through a `Mut` slice, in-place `sort`, `reverse`,
-// `fill` and `swap` changing the root, a recursive merge sort over two
-// halves proven disjoint, `Disjoint` on overlapping and separate slices,
+// `fill` and `swap` changing the root, a recursive merge sort over the two
+// halves `split_at` answers, proven disjoint, `Disjoint` on overlapping and separate slices,
 // and a slice of a list passed where an `Array<T>` is expected.
 
 //--- slices_view_and_change_their_root
@@ -29,11 +29,11 @@ fn merge_sort(xs: Mut Array<Int>) -> None => xs: Mut {
         return
     }
     let mid = size(xs) / 2
-    let left = xs[0..mid]
-    let right = xs[mid..size(xs)]
-    assert!(right is Disjoint(left))
-    merge_sort(left)
-    merge_sort(right)
+    if mid is Idx(xs) {
+        let { left, right } = split_at(xs, mid)
+        merge_sort(left)
+        merge_sort(right)
+    }
     merge(xs, mid)
 }
 

@@ -790,6 +790,32 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// member or callback, or `x!` of one.
     pub fn locator(&mut self, e: &salvo_core::ir::Expr, indent: usize) -> Option<LocatorUse> {
         use salvo_core::ir::{ExprKind, FnRef, PassMode, Stmt};
+        // [rs-pos-list] `get(hurt, i)` over a list of positions: the
+        // position at `i`, a handle into the list's root (`squad[hurt[k]]`).
+        if let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &e.kind {
+            if id.name() == "get" && id.module().to_string() == "std.core.list" && args.len() == 2 {
+                let mut l = &args[0];
+                while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } = &l.kind {
+                    l = value;
+                }
+                if let Some(local) = super::body::bare(l).cloned() {
+                    if let Some(root) = self.f.pos_lists.get(&local.0).cloned() {
+                        let list = super::body::rs_local(&local.0);
+                        let saved = std::mem::replace(&mut self.f.pos_list_size, true);
+                        let at = self.value(&args[1], indent);
+                        self.f.pos_list_size = saved;
+                        let opt = e.ty.strip_quals().has_none_arm();
+                        let code = if opt {
+                            format!("{{ let __k_: i32 = {at}; if __k_ >= 0 && (__k_ as usize) < {list}.len() {{ Some({list}[__k_ as usize]) }} else {{ None }} }}")
+                        } else {
+                            format!("{list}[({at}) as usize]")
+                        };
+                        let pt = PathTy { shapes: vec![vec![PStep::Index]], enum_name: None, home: None, generic: None };
+                        return Some(LocatorUse { pre: Vec::new(), prefix: root, pt, code, opt });
+                    }
+                }
+            }
+        }
         match &e.kind {
             // Inside a locator, a forwarded call answers its own locator's
             // path whatever its type says (a reader forwarding a reader).

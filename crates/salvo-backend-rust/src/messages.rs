@@ -227,7 +227,7 @@ salvo_syntax::messages! {
     // [rs-pos-list]
     /// A list of positions used where the backend cannot resolve it.
     rs_pos_list_unsupported = "rs-pos-list:unsupported" (where_: &str) => format!(
-        "a list of writable projections (`List<proj(xs) Mut X>`) is {where_}, which the Rust backend cannot render yet: it renders one bound from `filter` over a list of `Mut` elements, walked by a `for` and measured by `size`; bind an element in the `for` to pass it on, or `copy` the elements for a list of your own"
+        "a list of writable projections (`List<proj(xs) Mut X>`) is {where_}, which the Rust backend cannot render yet: it renders one bound from `filter` over a list of `Mut` elements, walked by a `for`, measured by `size` and read by `get`; bind an element in the `for` to pass it on, or `copy` the elements for a list of your own"
     );
 
     // [rs-path]
