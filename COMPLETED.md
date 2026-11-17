@@ -153,6 +153,60 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — A writable view renders on Rust as its positions, with its root passed alongside (P5c-2b part 1, user decisions 2026-11-15, [rs-view] [rs-path] [proj-root-slot])
+
+**P5c-2b of SCOPES_AND_REFS.md, part 1** (ROADMAP §0cd item 5). Every
+writable view the run data holds runs on Rust: Projections.md's `Window`
+over a ring-buffer deque, two windows proven apart and written by one
+call, and the `Split` sorted half by half. Before, Rust refused every
+writable view (`rs-view:unsupported`).
+
+- **A view is positions** (`ir_emit/views.rs`): each `proj(d) Mut X`
+  field is the path from the view's root to its place, the root taken to
+  be of the field's own type: `()` for the whole root, `(usize, usize)` for
+  a run of an array root, read off the existing path shapes [rs-path]
+  (`path_ty(X, X)`). A `PhantomData<fn() -> (T, …)>` field keeps the type
+  parameters; the struct no longer borrows (no `'s_`).
+- **The root alongside**: a fn's view parameter adds a hidden
+  `__vrN_: &R` / `&mut R` after the declared parameters (`&mut` where the
+  parameter is `LentMut` and the fn is no locator), and every call appends
+  the argument view's root (`view_root_args`). A fn answering a view
+  answers positions in the parameter its one `borrows` entry names, so a
+  `let` of one binds the view to that argument's handle; a literal's root
+  is its writable fields' common root. A returned view must look into
+  that parameter whole.
+- **Resolution at the root**: `render_path` and `place_text` turn a first
+  step into a view's writable field into the field's position at the
+  root (`norm_view`), so `w.deque.items[slot]` is `__vr0_.items[slot]`,
+  a handle a locator over the view answers resolves to `q.items[__h1__]`,
+  and two handles answered through two views of one root compare at the
+  root and split (`salvo_pair_mut`, trapping on one element) where
+  before they would have been two `&mut q`.
+- **Destructuring** binds a writable field as a handle into the root, so
+  `sort(left)` is `sort(&mut xs[__d.left.0..__d.left.1])`.
+- **`b is Disjoint(a)` over views** whose type declares `disjoint` calls
+  that fn directly, with both roots (`crate::disjoint(&left, &right, &q,
+  &q)`), instead of the generic `qualifies` that would pass a fn value with
+  no place for the roots.
+- **Still refused**, each with what it is (`rs-view:unsupported` now takes
+  a description): writable fields of two types or of a type parameter; a
+  view beside a read-only projection; a struct holding a view; a view whose
+  root is unknown where used (a `for`, a narrowing, a lambda parameter, a
+  computed view); a reassigned view; a view of a view or over two
+  parameters; a returned view over a field of its root; a fn type taking
+  or answering a view; two views of one root written at one call. Agent's
+  call (ROADMAP §0cd item 5): the root's type is the writable fields'
+  type, not a type parameter of the fn.
+
+Tests: emit data `handles/views.sv` rewritten (the golden: positions, the
+hidden root in a locator, a writing fn and their calls; a `Split`'s runs
+and a destructured half; four refusals); run data `handles/root_slots.sv`:
+the window, the disjoint windows and the `Split` now on both backends.
+Meaning sweep (HEAD `4aadede8` in `target/base` vs new, the `handles`,
+`collections`, `iteration` run data and every example, both backends, 91
+programs): generated code changed only for the three programs Rust
+refused before; no Kotlin output changed.
+
 ### 2026-11-17 — Views proven apart are written at once, and a `Split` is declared, built and destructured (P5c-2a, user decisions 2026-11-15, [fate-elem-distinct] [qual-depend-field] [var-let-destructure] [proj-field] [qual-whynot])
 
 **P5c-2a of SCOPES_AND_REFS.md**, ROADMAP §0cd items 1–3 and the defect

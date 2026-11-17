@@ -12986,9 +12986,9 @@ between endpoints and delivers what arrives into the scheduler.
     positions with the claim between the bound names [qual-depend-field]
     [var-let-destructure] [fate-elem-distinct], as Projections.md "Two
     slices at once" has it. A *field read* of a writable projection field
-    (`sort(s.left)`) is still a projection with no known place, and
-    `Split`/`split_at` are not in std until the Rust rendering is
-    (`rs-view:unsupported`; the Kotlin backend runs views): ROADMAP §0cd.
+    (`sort(s.left)`) is still a projection with no known place:
+    ROADMAP §0cd. On Rust a view is its positions, with its root passed
+    alongside [rs-view] (P5c-2b).
 * [fate-lambda-view] **A capturing lambda is a view** (user decision
   2026-09-12): the closure holds a borrow of every non-Copy capture its
   body only reads, exactly as a struct holds its `proj` fields

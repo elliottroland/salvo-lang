@@ -29,6 +29,7 @@ mod paths;
 mod repoint;
 mod send;
 mod skeleton;
+mod views;
 
 
 
@@ -114,6 +115,7 @@ fn run(
         path_pairs: Vec::new(),
         needs_proj: false,
         send_bounds: HashMap::new(),
+        view_structs: HashSet::new(),
     };
     for m in &ir.modules {
         for d in &m.decls {
@@ -140,7 +142,8 @@ fn run(
                     if shared.borrowing.contains(&key) {
                         continue;
                     }
-                    if s.fields.iter().any(|f| shared.holds_proj(&f.ty)) {
+                    // [rs-view] A writable view's fields are positions, no borrow.
+                    if s.fields.iter().any(|f| !views::writable_proj(&f.ty) && shared.holds_proj(&f.ty)) {
                         shared.borrowing.insert(key);
                         grew = true;
                     }
@@ -149,6 +152,18 @@ fn run(
         }
         if !grew {
             break;
+        }
+    }
+    // [rs-view] The writable views: structs holding a `proj(d) Mut` field.
+    for m in &ir.modules {
+        for d in &m.decls {
+            if let Decl::Struct(s) = d {
+                if s.fields.iter().any(|f| views::writable_proj(&f.ty)) {
+                    let key = shared.key_of(&s.id, &s.name);
+                    shared.view_structs.insert(key);
+                    shared.view_structs.insert(s.name.clone());
+                }
+            }
         }
     }
     shared.send_bounds = send::compute(&shared.decls);
@@ -450,6 +465,8 @@ pub(crate) struct Shared<'p> {
     pub platform_hosts: BTreeSet<ModulePath>,
     /// [rs-proj-struct] struct keys carrying a lifetime.
     pub borrowing: HashSet<String>,
+    /// [rs-view] The writable view structs, by key and by name.
+    pub view_structs: HashSet<String>,
     /// [mod-use] Per module, its statics' locals.
     pub statics: HashMap<ModulePath, HashSet<String>>,
     /// [rs-path] Path types by (container, element).

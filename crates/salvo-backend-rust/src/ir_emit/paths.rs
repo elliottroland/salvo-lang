@@ -457,8 +457,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// is walked by a `match`, borrowing `&mut` when `mutable` (a write) and
     /// `&` otherwise.
     pub fn render_path(&mut self, root: &str, steps: &[SStep], mutable: bool) -> String {
-        let steps = &compose_ranges(steps)[..];
-        let mut out = root.to_string();
+        // [rs-view] A path into a view's writable field is one at its root.
+        let (root, steps) = self.norm_view(root, steps);
+        let steps = &compose_ranges(&steps)[..];
+        let mut out = root.clone();
         for (i, s) in steps.iter().enumerate() {
             match s {
                 SStep::Field(f) => {
@@ -981,7 +983,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// The container a `Proj` method takes: a reference local as itself (a
     /// `&mut C` parameter reborrows), anything else borrowed.
-    fn proj_root(&self, root: &str, mutable: bool) -> String {
+    pub fn proj_root(&self, root: &str, mutable: bool) -> String {
         let is_ref = matches!(self.f.kinds.get(root), Some(Kind::Ref | Kind::RefMut));
         if is_ref {
             if mutable { format!("&mut *{root}") } else { format!("&*{root}") }

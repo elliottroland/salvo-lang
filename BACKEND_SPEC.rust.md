@@ -964,16 +964,54 @@ the blanket rule:
   already: `if ({ let __l1__ = crate::std_core_list::get(&xs, i); xs[__l1__] } == 20i32)`.
   Non-Copy operands are not touched (a deref there would move out of a
   borrow). Kotlin has no references and needs nothing.
-* [rs-view] **A writable view is refused, for now** (P5c-1, 2026-11-17,
-  [proj-root-slot]): a struct with a `proj(d) Mut …` field
-  (`rs-view:unsupported`), since its field would render as a `&` borrow
-  rustc refuses to write through (E0596). The planned rendering
-  (Projection-Rendering.md, Projections.md "What the backends do"): the
-  view is its positions, no borrow inside (`Window<T>` a struct of the
-  path from `d` to the deque, empty here, `from` and `len`), and a fn
-  taking a view receives the root alongside as a hidden parameter, as an
-  anchored `proj(c)` parameter does [ref-anchor]. The Kotlin backend runs
-  views as object identities.
+* [rs-view] **A writable view is its positions, with the root alongside**
+  (P5c-2b, 2026-11-17, [proj-root-slot]; Projection-Rendering.md,
+  Projections.md "What the backends do"; `ir_emit/views.rs`). A struct
+  with a `proj(d) Mut X` field stores, for that field, the path from the
+  view's root to the field's place, never a borrow: the root is taken to be
+  of the field's own type, so the path is `()` for the whole root
+  (`Window<T>`'s `deque`) and `(usize, usize)` for a run of an array root
+  (`Split<T>`'s halves) [rs-path]; read-only and owned fields render as
+  before, and a `__of_: PhantomData<fn() -> (T, …)>` field keeps the type
+  parameters the positions do not mention:
+  `pub struct Window<T> { pub deque: (), pub from: i32, pub len: i32, pub __of_: std::marker::PhantomData<fn() -> (T,)> }`.
+  * **A fn taking a view takes its root alongside**, one hidden parameter
+    per view parameter after the declared ones, `&` in a locator and where
+    the fn does not write through the view, `&mut` where it does (the
+    parameter's `LentMut`); an array root is the unsized `[T]`:
+    `pub fn fill_with(w: &mut crate::Window<crate::Cell>, mut n: i32, __vr0_: &mut crate::Deque<crate::Cell>)`.
+    A use of a writable field resolves against the root
+    (`w.deque.items[slot]` is `__vr0_.items[slot]`), and so does a handle a
+    locator over the view answers (`get(w, i)`'s path is in the view; the
+    caller's handle resolves through the view to its root, `q.items[__h1__]`).
+  * **A fn answering a view answers positions in the parameter its result's
+    root names** (`-> Window<T>(d)`, the fn's one `borrows` entry); the
+    literal's writable field values are handles into that root, less the
+    field's own shape (`(__h1__.0, __h1__.1)` is written `__h1__`; the whole
+    of an array root is `(0usize, xs.len())`). At the call, the view's root
+    is the argument at that parameter: `let back = window(q, 0, 3)` binds
+    `back` to `q`, and `fill_with(back, 10)` is
+    `crate::fill_with(&mut back, 10i32, &mut q)`.
+  * **Destructuring** binds each writable field as a handle into the root
+    (`let { left, right } = split_at(xs, at)`: `left` is
+    `xs[__d.left.0..__d.left.1]`), so two handles at one call split as any
+    two do: `salvo_pair_mut` / `salvo_split_ranges`, which check the two
+    positions and trap on overlap. Two handles answered through two views of
+    one root compare at the root.
+  * `b is Disjoint(a)` over views whose type declares its `disjoint` calls
+    that fn directly (`crate::disjoint(&left, &right, &q, &q)`), so each
+    view's root comes alongside; std's identity test takes the views as
+    plain values.
+  * **Refused** (`rs-view:unsupported`, each naming what it is): a view
+    whose writable fields differ in type, whose writable field's type is a
+    type parameter, which also holds a read-only projection, or a struct
+    holding a view; a view whose root is not known where it is used (bound
+    by a `for`, a narrowing, a lambda's parameter, or computed by anything
+    but a call answering it or a literal), a view reassigned, a view
+    answered over another view or over more than one parameter, a fn type
+    taking or answering a view, and two views of one root passed to one call
+    that writes through either (each would need the whole root `&mut`).
+    Kotlin runs all of them as object identities.
 * [rs-pos-list] **A list of writable projections is a list of positions**
   (P4b, 2026-11-17, [proj-type-arg]): `List<proj(xs) Mut X>` renders
   `Vec<usize>`, the indices of the elements in the list root `xs`, never

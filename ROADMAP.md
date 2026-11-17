@@ -686,10 +686,9 @@ lends `d` (`check::locates_in`); the fate rules already make the view lend
 its root, be poisoned by its root's shape changes, poison the root's other
 projections (other views included) on a write through one of its
 elements, and refuse a view of a local returned or a view moved in as a
-key. Kotlin runs Projections.md's `Window` (run data
-`handles/root_slots.sv`, Kotlin only); Rust refuses every writable view
-(`rs-view:unsupported`), where before it emitted a `&` field rustc refused
-to write through (E0596). Agent's calls, to confirm:
+key. Both backends run Projections.md's `Window` (run data
+`handles/root_slots.sv`); on Rust since P5c-2b, as positions with the root
+alongside ([rs-view]). Agent's calls, to confirm:
 
 - **A view's limits are the borrow rules' ids**, not ids of their own:
   returning a view of a local is `proj-infer:local-borrow`, a view as a map
@@ -771,16 +770,19 @@ were P5c-2a's):
    merge sort run data (`collections/slices.sv`) rewritten to use them.
    std cannot hold them before item 5: the Rust backend emits std's
    modules whole, so a refused `Split` would refuse every program.
-5. **The Rust rendering of views** ([rs-view]): a view struct of positions
-   (the path from the root to each writable field, `(usize, usize)` per
-   array run for `Split`), a hidden root parameter on every fn taking or
-   answering a view (generic over the root's type when the field's path is
-   not empty), call sites passing the root of the argument's view, and
-   locators over a view resolving `root[path]` (`get(w, i)` is
-   `d.items[slot]`). Two `&mut` at one call go through `resolve_split` /
-   `salvo_split_ranges`, which already check the two positions and trap on
-   overlap (verified for slices). An emit golden of a view as positions with
-   the root alongside belongs with it.
+5. *(Built, P5c-2b: the Rust rendering of views, [rs-view], COMPLETED.md.)*
+   What it refuses (`rs-view:unsupported`) and could render with more
+   machinery: a view of a view, a view answered over more than one
+   parameter or with roots of two types (a root per root slot, generic
+   over the root's type where the field's path is not empty), a view held
+   in a struct, a list or an optional and read there, a fn value taking a
+   view, and two views of one root written at one call (each needs the
+   whole root `&mut`; a split of the root along the two views' positions
+   would serve views whose positions are runs). Agent's call, to confirm:
+   **a view's root is taken to be its writable fields' type**, so the path
+   from the root is empty or one array run, decided by the field type
+   alone; a view over a field of its root (`Window { deque: d.inner }`) is
+   refused at the literal rather than rendered generic over the root.
 6. **The Kotlin overlap trap** (Projection-Rendering.md, §0by's first
    DECISION): Kotlin has no check where Rust's `resolve_split` traps, so a
    wrong user `disjoint` makes the backends differ (Rust traps, Kotlin

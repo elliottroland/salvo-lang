@@ -243,6 +243,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let lends = self.s.fn_ty_lends_mut(t);
         let t = &self.s.unalias(t);
         let Ty::Fn { params, ret, effects, .. } = t.strip_quals() else { return self.ty(t) };
+        // [rs-view] A fn value has no place for a view's root alongside.
+        if params.iter().chain(std::iter::once(&**ret)).any(|p| self.s.view_of(p).is_some()) {
+            self.error(messages::rs_view_unsupported("a fn type taking or answering a writable view (a fn value has no place for the view's root)"));
+        }
         let saved = self.f.lt.take();
         let mut ps: Vec<String> = Vec::new();
         // [throw] A throw is not threaded in: the value answers a
@@ -357,13 +361,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut no_clone = false;
         let mut fields = String::new();
         let saved = std::mem::replace(&mut self.f.lt, if borrowing { Some("'s_".to_string()) } else { None });
-        // [rs-view] A writable view is to be its positions with the root
-        // passed alongside (BACKEND_SPEC.rust.md); until then it is refused
-        // rather than rendered as a `&` borrow rustc refuses to write.
-        if s.fields.iter().any(|f| f.ty.is_proj() && f.ty.quals().iter().any(|q| q.name == "Mut")) {
-            self.error(messages::rs_view_unsupported(&s.name));
+        // [rs-view] A writable view is its positions: each writable field
+        // the path from the view's root to its place, no borrow inside.
+        let view = self.s.is_view_struct(&key);
+        if view {
+            if let Some(why) = self.s.view_shape_refusal(&key) {
+                self.error(messages::rs_view_unsupported(why));
+            }
         }
+        if !view && s.fields.iter().any(|f| !super::views::writable_proj(&f.ty) && self.s.view_of(&salvo_core::ir::build::refs::storage(&f.ty)).is_some()) {
+            self.error(messages::rs_view_unsupported("a struct holding a writable view"));
+        }
+        let view_fields = if view { self.view_fields(&key) } else { Vec::new() };
         for f in &s.fields {
+            if let Some((_, pt)) = view_fields.iter().find(|(n, _)| *n == f.name) {
+                let pt = pt.clone();
+                let fty = self.path_rust(&pt);
+                fields.push_str(&format!("    pub {}: {fty},\n", rs_ident(&f.name)));
+                continue;
+            }
             let (opaque, uncloneable) = self.host_limits(&f.ty, 0);
             no_clone |= uncloneable;
             let fty = if matches!(f.ty.strip_quals(), Ty::Fn { .. }) {
@@ -376,6 +392,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.ty(&f.ty)
             };
             fields.push_str(&format!("    pub {}: {fty},\n", rs_ident(&f.name)));
+        }
+        // [rs-view] The type parameters a view's positions do not mention.
+        if view && !tp_names.is_empty() {
+            fields.push_str(&format!("    pub __of_: std::marker::PhantomData<fn() -> ({},)>,\n", tp_names.join(", ")));
         }
         self.f.lt = saved;
         let derives = if opaque_fields.is_empty() {
@@ -1305,6 +1325,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let _ = &mutated;
             let mut_kw = if kind == super::body::Kind::Owned && !matches!(p.ty.strip_quals(), Ty::Fn { .. }) { "mut " } else { "" };
             ps.push(format!("{mut_kw}{n}: {t}"));
+        }
+        // [rs-view] A view parameter's root comes alongside, after the
+        // declared parameters.
+        let hidden = self.bind_view_params(&params, loc);
+        ps.extend(hidden);
+        if self.s.view_of(&f.ret).is_some() {
+            if let [k] = f.borrows.as_slice() {
+                self.f.ret_view_root = params.get(*k).map(|p| super::body::rs_local(&p.local.0));
+            }
         }
         let body_tie = std::mem::take(&mut self.f.tie);
         let _ = body_tie;

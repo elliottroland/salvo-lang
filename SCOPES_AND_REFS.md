@@ -26,11 +26,11 @@ in the plan's order unless a piece shows a better order.
 | P5a | P4b's rustc-refused position-list uses become `rs-pos-list:unsupported` | done | `9a6ea52c` |
 | P5b | root slots on structs (`struct Pair<T, U>(a, b)`), `proj` type arguments on user structs | done | `5e95310a` |
 | P5c-1 | writable views, checker side: rooted `proj Mut` fields, a view lends its root, Rust refuses views | done | `8e11f81b` |
-| P5c-2a | checker: `Disjoint` between views spares their elements; literal sibling-claim check (the four gaps); destructuring keeps claim and positions: ROADMAP §0cd items 1–3; the generic-literal defect | done | (this commit) |
-| P5c-2b | Rust rendering of views (root alongside), `Split`/`split_at` in std + merge sort, Kotlin overlap trap, position-list uses: ROADMAP §0cd items 4–7 | not started | |
+| P5c-2a | checker: `Disjoint` between views spares their elements; literal sibling-claim check (the four gaps); destructuring keeps claim and positions: ROADMAP §0cd items 1–3; the generic-literal defect | done | `4aadede8` |
+| P5c-2b | Rust rendering of views (root alongside), `Split`/`split_at` in std + merge sort, Kotlin overlap trap, position-list uses: ROADMAP §0cd items 4–7 | in progress | |
 | P6 | docs/spec consolidation; retire this file | not started | |
 
-**Current step:** P5c-2b (P5c-2a done); its plan is ROADMAP §0cd items 4–7.
+**Current step:** P5c-2b delegated to gpu-coder.
 
 **Progress log:**
 - 2026-11-15 P0 done: `Walk`→`Proj`, `walk*`→`resolve`/`resolve_ref`/
@@ -168,6 +168,17 @@ in the plan's order unless a piece shows a better order.
   between them; a generic literal holding a projection is linked (the
   silent Kotlin divergence). ROADMAP §0cd: agent's calls, the field-read
   gap, the `split_at` `at` DECISION; items 4–7 are P5c-2b.
+
+- 2026-11-17 P5c-2b part 1 (Rust rendering of views, ROADMAP §0cd item 5)
+  done: a view is its positions (`()` whole root, `(usize, usize)` array
+  run), a fn taking one gets its root as a hidden `__vrN_` parameter, a
+  call passes the argument view's root, a locator's handle through a view
+  resolves at the root; the window, disjoint-windows and `Split` run data
+  run on both backends. Refusals and the agent's call (the root's type is
+  the writable fields' type) in §0cd item 5. Next: part 2 (`Split` in std,
+  merge sort, position lists), part 3 (Kotlin overlap trap).
+
+- For the final report (from P5c-2a, `4aadede8`): `Disjoint` between views spares their positions only when the view type declares its own `disjoint` (std's generic identity test spares nothing: two windows onto one range pass it); a view changed in place loses its claims; `Split` declarable, buildable, destructurable (`qual-depend-field:unproven-claim`); the silent Kotlin divergence of an unlinked generic struct literal is fixed. **DECISION §0cd: `split_at`'s `at: Idx(xs) Int`** refuses Projections.md's `split_at(xs, size(xs) / 2)` and splitting at the end; agent recommends keeping `Idx` and proving the index in `merge_sort` (taken as agent's call for P5c-2b's std `split_at`). Agent's calls §0cd (a position carries the first view on its way; a `Disjoint` without its own `disjoint` is kept but spares nothing; only a `Disjoint` of the sibling exempts a `proj Mut` sibling; `unproven-claim` replaces the old mismatch for `Cursor`-style claims too; a destructured writable field's borrow becomes the root's own data). Left: a field read of a writable view field (`sort(s.left)`) is still no place; destructuring is the way.
 
 **Resume steps:** `git log --oneline -12`, `git status --short`
 (`demo/demo.sv`, `.vscode/`, `SLICES.md`, `DATA_STACKS.md`, `tmp-clean.log`

@@ -218,9 +218,10 @@ salvo_syntax::messages! {
     );
 
     // [rs-view]
-    /// A struct holding a writable projection: a writable view.
-    rs_view_unsupported = "rs-view:unsupported" (name: &dyn std::fmt::Display) => format!(
-        "`{name}` holds a writable projection (a `proj(d) Mut …` field), so it is a writable view, which the Rust backend cannot render yet; the Kotlin backend runs it"
+    /// A writable view (a struct holding a `proj(d) Mut …` field) in a
+    /// shape or a use the backend does not render as positions.
+    rs_view_unsupported = "rs-view:unsupported" (what: &str) => format!(
+        "this is {what}, which the Rust backend cannot render as a writable view's positions yet (the Kotlin backend runs it)"
     );
 
     // [rs-pos-list]

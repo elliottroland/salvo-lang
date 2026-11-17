@@ -63,6 +63,12 @@ pub(crate) struct FnState {
     /// [rs-pos-list] Rendering `size(xs)` over a list of positions, the
     /// one call such a list may be passed to.
     pub pos_list_size: bool,
+    /// [rs-view] View locals and parameters, by their Rust text: the root
+    /// their writable fields' positions resolve against.
+    pub views: HashMap<String, super::views::ViewBinding>,
+    /// [rs-view] A fn answering a view: the parameter its result's root
+    /// names, which every view it returns must look into, whole.
+    pub ret_view_root: Option<String>,
     /// [rs-path] A place being rendered for a write (an enum path is then
     /// walked `&mut`).
     pub place_mut: bool,
@@ -670,6 +676,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 String::new()
             }
             Stmt::Assign { place, value } => {
+                // [rs-view] A view's root is fixed where it is bound.
+                if place.steps.is_empty() && self.f.views.contains_key(&rs_local(&place.root.0)) {
+                    self.error(messages::rs_view_unsupported("a view reassigned (its root is fixed where it is bound; bind a new name)"));
+                }
                 let v = match self.place_ty(place) {
                     Some(t) => self.value_into(value, &t, indent),
                     None => self.value(value, indent),
@@ -706,6 +716,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let code = self.expr_stmt(e, indent);
                     return format!("{pad}{code};\n{pad}return;\n");
                 }
+                // [rs-view] A view returned looks into the parameter the
+                // result's root names, whole: the caller resolves it there.
+                if self.s.view_of(&ret).is_some_and(|(name, _)| self.s.view_shape_refusal(&name).is_none()) {
+                    let mut pre = Vec::new();
+                    let root = self.view_root_of(e, indent, &mut pre).map(|h| self.norm_handle(h));
+                    let whole = matches!((&root, &self.f.ret_view_root), (Some(h), Some(r)) if h.steps.is_empty() && h.root == *r);
+                    if root.is_some() && !whole {
+                        self.error(messages::rs_view_unsupported("a view returned that does not look into the whole of the parameter its result's root names"));
+                    }
+                }
                 // [rs-fn-field] A fn value returned is stored: the fn answers
                 // an `Arc<dyn Fn>`.
                 let code = if matches!(ret.strip_quals(), Ty::Fn { .. }) { self.fn_arg(e, &ret, FnPos::Stored, indent) } else { self.value_into(e, &ret, indent) };
@@ -741,7 +761,40 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let pad = Self::pad(indent);
         let n = rs_local(&local.0);
+        self.f.views.remove(&n);
+        // [rs-view] A writable field read off a view (a destructured
+        // `Split`'s half) is a handle into the view's root.
+        if let ExprKind::Read { place, .. } = &value.kind {
+            if let [Step::Field(f)] = place.steps.as_slice() {
+                let text = self.place_text(&Place { root: place.root.clone(), steps: Vec::new() }, indent).0;
+                if self.f.views.get(&text).is_some_and(|v| v.fields.iter().any(|(x, _)| x == f)) {
+                    let h = self.norm_handle(super::paths::Handle { root: text, steps: vec![super::paths::SStep::Field(f.clone())] });
+                    self.bind_handle(&local.0, super::paths::HandleBinding::Total(h));
+                    self.f.tys.insert(local.0.clone(), ty.clone());
+                    return String::new();
+                }
+            }
+        }
         self.f.tys.insert(local.0.clone(), ty.clone());
+        // [rs-view] A view local: the root its positions resolve against.
+        let mut view_pre = String::new();
+        if self.s.view_of(ty).is_some() {
+            let mut pre = Vec::new();
+            if let Some(root) = self.view_root_of(value, indent, &mut pre) {
+                self.bind_view(&n, ty, root);
+            }
+            view_pre = pre.iter().map(|l| format!("{pad}{l}\n")).collect();
+        }
+        if !view_pre.is_empty() {
+            let rest = self.let_stmt_plain(local, ty, value, indent, &n);
+            return format!("{view_pre}{rest}");
+        }
+        self.let_stmt_plain(local, ty, value, indent, &n)
+    }
+
+    fn let_stmt_plain(&mut self, local: &Local, ty: &Ty, value: &Expr, indent: usize, n: &str) -> String {
+        let pad = Self::pad(indent);
+        let n = n.to_string();
         // [rs-fn-field] A fn value a call answers, or a field holds, is an
         // `Arc<dyn Fn>`.
         let arc_fn = matches!(self.s.unalias(ty).strip_quals(), Ty::Fn { .. })
@@ -1082,6 +1135,32 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let r = if m { "&mut " } else { "&" };
                     return (format!("{var}.map(|{x}| {r}{place})"), Kind::Owned);
                 }
+            }
+        }
+        // [rs-view] A view's writable field: its position, at the root.
+        if let Some(Step::Field(f)) = p.steps.first() {
+            let text = rs_local(&p.root.0);
+            if self.f.views.get(&text).is_some_and(|v| v.fields.iter().any(|(x, _)| x == f)) {
+                let steps: Vec<super::paths::SStep> = p
+                    .steps
+                    .iter()
+                    .map(|s| match s {
+                        Step::Field(f) => super::paths::SStep::Field(f.clone()),
+                        Step::Tuple(i) => super::paths::SStep::Tuple(*i),
+                        Step::Index(e) => super::paths::SStep::Dyn(super::paths::PStep::Index, self.index_code(e, indent)),
+                    })
+                    .collect();
+                let m = self.f.place_mut;
+                return (self.render_path(&text, &steps, m), Kind::Elem);
+            }
+            // [rs-view] A view whose root this fn does not know (bound by a
+            // `for`, a narrowing, a lambda's parameter): its positions have
+            // nothing to resolve against.
+            let unbound = self.f.tys.get(&p.root.0).and_then(|t| self.s.view_of(t)).is_some_and(|(name, _)| {
+                self.s.struct_decl(&name).is_some_and(|d| d.fields.iter().any(|x| x.name == *f && super::views::writable_proj(&x.ty)))
+            });
+            if unbound {
+                self.error(messages::rs_view_unsupported("a view's writable field read where the view's root is not known (a view bound by a `for`, a narrowing or a lambda)"));
             }
         }
         let kind = self.f.kinds.get(&p.root.0).copied().unwrap_or(Kind::Owned);
@@ -1670,6 +1749,30 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn construct(&mut self, e: &Expr, fields: &[(String, Expr)], indent: usize) -> String {
+        // [rs-view] A view's literal: each writable field its position in
+        // the root, the type parameters marked.
+        if let Some((name, _)) = self.s.view_of(&e.ty) {
+            let vf = self.view_fields(&name);
+            let path = self.type_path(&name);
+            let decl = self.s.struct_decl(&name);
+            let mut pre = Vec::new();
+            let mut fs = Vec::new();
+            for (n, v) in fields {
+                let code = match vf.iter().find(|(f, _)| f == n).map(|(_, p)| p.clone()) {
+                    Some(pt) => self.view_field_pos(v, &pt, indent, &mut pre).map(|(_, c)| c).unwrap_or_else(|| "panic!()".to_string()),
+                    None => {
+                        let fty = decl.and_then(|d| d.fields.iter().find(|f| f.name == *n)).map(|f| f.ty.clone()).unwrap_or_else(|| v.ty.clone());
+                        self.value_into(v, &fty, indent)
+                    }
+                };
+                fs.push(format!("{}: {code}", rs_ident(n)));
+            }
+            if decl.is_some_and(|d| !d.type_params.is_empty()) {
+                fs.push("__of_: std::marker::PhantomData".to_string());
+            }
+            let lit = format!("{path} {{ {} }}", fs.join(", "));
+            return if pre.is_empty() { lit } else { format!("{{ {} {lit} }}", pre.join(" ")) };
+        }
         let Ty::Named { name, args } = e.ty.strip_quals().without_none().strip_quals().clone() else {
             self.error(messages::rs_ir_construct_non_named());
             return "()".to_string();
@@ -2678,6 +2781,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 hs.push(h);
             }
+            let hs: Vec<Option<super::paths::Handle>> = hs.into_iter().map(|h| h.map(|h| self.norm_handle(h))).collect();
             if let (Some(h0), Some(h1)) = (hs[0].clone(), hs[1].clone()) {
                 if h0.root == h1.root {
                     let split = self.split_pair(&h0.root, &h0.steps, &h1.steps);
@@ -3967,10 +4071,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if type_args.len() == f.type_params.len() {
             self.f.call_subst = f.type_params.iter().map(|t| t.name.clone()).zip(type_args.iter().cloned()).collect();
         }
-        let a = self.args(&ps, args, FnPos::Param, indent);
+        let mut a = self.args(&ps, args, FnPos::Param, indent);
+        // [rs-view] A view argument's root, alongside.
+        let mut pre = Vec::new();
+        a.extend(self.view_root_args(f, &ps, args, true, indent, &mut pre));
         self.f.call_subst = saved_subst;
         // [rs-path] A locator is its path fn, under its own name.
-        format!("{}({})", self.fn_path(id), a.join(", "))
+        if pre.is_empty() {
+            format!("{}({})", self.fn_path(id), a.join(", "))
+        } else {
+            format!("{{ {} {}({}) }}", pre.join(" "), self.fn_path(id), a.join(", "))
+        }
     }
 
     pub(crate) fn call(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
@@ -3996,6 +4107,21 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let b = self.borrow_shared(&args[0], indent);
                 let a = self.borrow_shared(&args[1], indent);
                 return format!("crate::index::salvo_disjoint({a}, {b})");
+            }
+            // [rs-view] `b is Disjoint(a)` over views calls the views' own
+            // test directly, so each view's root comes alongside.
+            let is_view_disjoint = id.name() == "qualifies"
+                && id.path().first().is_some_and(|q| q == salvo_syntax::known::DISJOINT_QUALIFIER)
+                && id.module().to_string() == "std.core.ref"
+                && args.len() == 3
+                && self.s.view_of(&args[0].ty).is_some();
+            if is_view_disjoint {
+                if let ExprKind::FnValue(t @ FnRef::Decl(d)) = &args[2].kind {
+                    if self.s.fn_decl(d).is_some_and(|f| f.params.iter().any(|p| self.s.view_of(&p.ty).is_some())) {
+                        let inner = Expr { ty: e.ty.clone(), span: e.span, kind: ExprKind::Call { target: t.clone(), type_args: Vec::new(), args: vec![args[1].clone(), args[0].clone()], moved: false } };
+                        return self.call(&inner, t, &[], &[args[1].clone(), args[0].clone()], indent);
+                    }
+                }
             }
         }
         // [rs-path] A locator used as a value — a path fn: the path, walked once.
@@ -4097,7 +4223,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // flattened to `e.ty` after the call. Captured while the
                 // substitution is live.
                 let span_ret = self.span_nested_slot(&f.ret);
-                let (lets, mut a) = if f.ref_anchors.is_empty() { self.call_args(&ps, args, indent) } else { self.anchored_args(f, &ps, args, indent) };
+                let (mut lets, mut a) = if f.ref_anchors.is_empty() { self.call_args(&ps, args, indent) } else { self.anchored_args(f, &ps, args, indent) };
+                // [rs-view] A view argument's root, alongside.
+                let roots = self.view_root_args(f, &ps, args, false, indent, &mut lets);
+                a.extend(roots);
                 // [runtime-kept-fn] A kept callback: boxed and owned, or a
                 // plain fn.
                 for i in 0..args.len() {

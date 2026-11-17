@@ -58,11 +58,10 @@ fn main() [use] {
 //= 3
 
 //--- a_window_onto_a_ring_buffer
-// BACKENDS: kotlin
-// [proj-root-slot] A writable view: a `Window<T>(d)` over a deque stored
-// as a ring buffer, whose range wraps; its locator answers a place in the
-// deque, written through directly and by a fn taking the window. Rust
-// refuses writable views (`rs-view:unsupported`, its emit data).
+// [proj-root-slot] [rs-view] A writable view: a `Window<T>(d)` over a deque
+// stored as a ring buffer, whose range wraps; its locator answers a place in
+// the deque, written through directly and by a fn taking the window (on
+// Rust, with the deque alongside).
 struct Cell canbe Mut { v: Int }
 
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
@@ -130,10 +129,8 @@ fn main() [use] {
 //= b
 //= 4
 //--- disjoint_windows_are_written_at_once
-// BACKENDS: kotlin
-// [fate-elem-distinct] Two windows proven apart by their own `disjoint`:
-// an element of each is written, in turn and by one call. Rust refuses
-// writable views (`rs-view:unsupported`).
+// [fate-elem-distinct] [rs-view] Two windows proven apart by their own
+// `disjoint`: an element of each is written, in turn and by one call.
 struct Cell canbe Mut { v: Int }
 
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
@@ -181,11 +178,9 @@ fn main() [use] {
 //= 13
 //=  6 2 13
 //--- a_split_is_sorted_half_by_half
-// BACKENDS: kotlin
-// [qual-depend-field] [var-let-destructure] Projections.md's `Split`: the
-// literal is proven by the `assert!`, and destructuring keeps the claim, so
-// both halves are sorted at once. Rust refuses writable views
-// (`rs-view:unsupported`).
+// [qual-depend-field] [var-let-destructure] [rs-view] Projections.md's
+// `Split`: the literal is proven by the `assert!`, and destructuring keeps
+// the claim, so both halves are sorted at once.
 struct Split<T>(a) {
     left: proj(a) Mut Array<T>,
     right: Disjoint(left) proj(a) Mut Array<T>
