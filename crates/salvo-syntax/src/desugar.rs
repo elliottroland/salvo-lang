@@ -517,7 +517,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         }
         t
     });
-    // A `holds proj(list)` clause on the `iter fn` names a parameter the
+    // A root on a nested position of the `iter fn`'s result names a parameter the
     // generated `next` reaches through `__p_`.
     let next_deductions: Vec<Deduction> = {
         let mut list = vec![Deduction {

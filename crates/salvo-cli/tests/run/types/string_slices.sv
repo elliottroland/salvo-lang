@@ -63,7 +63,7 @@ fn main() [use] {
 //= WÖRLD
 
 //--- slices_in_a_list_and_a_union
-fn words(s: Str) [] -> Mut List<proj Str> holds proj(s) => s {
+fn words(s: Str) [] -> Mut List<proj(s) Str> => s {
     let out = Mut List<proj Str>()
     let start = 0
     let i = 0

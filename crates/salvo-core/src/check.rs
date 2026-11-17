@@ -2398,7 +2398,8 @@ fn total_deduction_clause(f: &ast::FnDecl, deductions: &[crate::deduce::ParamDed
     use crate::types::QualEffect;
     let by_name: HashMap<&str, &crate::deduce::ParamDeduction> =
         deductions.iter().map(|d| (d.param.as_str(), d)).collect();
-    // Lends already shown as `-> T holds proj(p)` are not repeated.
+    // Lends already shown on the return type (`-> Mut List<proj(p) T>`) are
+    // not repeated.
     let opaque: HashSet<&str> = f
         .deductions
         .iter()
@@ -3522,7 +3523,6 @@ struct ReportMemo {
     first_start: usize,
     slot_misses: HashSet<(Option<DeclId>, String)>,
     identities: HashSet<(usize, Span)>,
-    spare_lends: HashSet<(usize, Span)>,
     copy_warnings: usize,
 }
 
@@ -3678,7 +3678,6 @@ struct FileIface<'p> {
     /// written type is lowered at every use, and one mistake is one
     /// diagnostic.
     reported_identities: HashSet<(usize, Span)>,
-    warned_spare_lends: HashSet<(usize, Span)>,
     lends_memo: HashMap<usize, Vec<usize>>,
 }
 
@@ -4104,11 +4103,6 @@ struct Checker<'p, 'r> {
     /// block ends. Each takes an overload *out* of its own name and gives it
     /// the new one, so both directions read this table.
     renames: Vec<RenameBinding<'p>>,
-    /// [proj-infer-fn-type] Spans already warned about a spare lend. A fn
-    /// type's contract is lowered once per *mention* — a signature, an
-    /// instantiation, a substitution — so the warning needs a memory or it
-    /// arrives several times for one clause.
-    warned_spare_lends: HashSet<(usize, Span)>,
     /// Enclosing `try` delimiters [throw-try], innermost last: each collects the
     /// message types of the throws performed in its body.
     try_stack: Vec<TryCtx>,
@@ -4313,7 +4307,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         iface.renames = std::mem::take(&mut self.renames);
         iface.reported_slot_misses = std::mem::take(&mut self.reported_slot_misses);
         iface.reported_identities = std::mem::take(&mut self.reported_identities);
-        iface.warned_spare_lends = std::mem::take(&mut self.warned_spare_lends);
         iface.lends_memo = std::mem::take(&mut self.lends_memo);
         iface
     }
@@ -4323,7 +4316,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.renames = std::mem::take(&mut iface.renames);
         self.reported_slot_misses = std::mem::take(&mut iface.reported_slot_misses);
         self.reported_identities = std::mem::take(&mut iface.reported_identities);
-        self.warned_spare_lends = std::mem::take(&mut iface.warned_spare_lends);
         self.lends_memo = std::mem::take(&mut iface.lends_memo);
         self.iface = iface;
     }
@@ -4456,7 +4448,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             infer_depth: 0,
             infer_open: None,
             renames: Vec::new(),
-            warned_spare_lends: HashSet::new(),
             try_stack: Vec::new(),
             effect_uses: Vec::new(),
             record: false,
@@ -10927,11 +10918,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         let derived_sources: Vec<String> = f
             .return_type
             .as_ref()
-            .and_then(|rt| proj_refs(rt).into_iter().find(|r| !r.from.is_empty()))
+            .and_then(|rt| {
+                let held: Vec<Span> = proj_refs_in_type_args(rt).iter().map(|r| r.span).collect();
+                proj_refs(rt).into_iter().find(|r| !r.from.is_empty() && !held.contains(&r.span))
+            })
             .map(|r| r.from.iter().map(|i| i.name.clone()).collect())
             .unwrap_or_default();
         // [proj-infer] What this fn's result holds borrows of: declared with
-        // `holds proj(p)`, else every kept non-Copy parameter — from the
+        // nested roots (`List<proj(p) T>`), else every kept non-Copy parameter — from the
         // signature alone (the pipeline record 4.2). A written list is checked against
         // what the body visibly lends (`check_written_lends_against_body`, in
         // the body pass); the default covers every kept parameter by
@@ -10973,22 +10967,17 @@ impl<'p, 'r> Checker<'p, 'r> {
             .unwrap_or_default();
         // [proj-anywhere] Every *wholesale* `proj` in the return type — on the
         // result, an arm, a tuple element — must say what it borrows from:
-        // without `[from: p]` there is nothing to link the result to, and the
-        // caller could not know which argument it depends on. A `proj` inside
-        // a type argument (`List<proj T>`) is a borrow the result *holds*:
-        // it names no source, the lend does [proj-infer]. Parameters may write
-        // a bare `proj` (it names the *kind* of value expected, not a source).
+        // without a root there is nothing to link the result to, and the
+        // caller could not know which argument it depends on. A `proj` on a
+        // nested position (`List<proj(list) T>`) is a borrow the result
+        // *holds*: its root, when written, names a lend [proj-infer], and
+        // unwritten the lend is the default. Parameters may write a bare
+        // `proj` (it names the *kind* of value expected, not a source).
         if let Some(rt) = &f.return_type {
             let held: Vec<Span> = proj_refs_in_type_args(rt).iter().map(|r| r.span).collect();
             for r in proj_refs(rt) {
                 let is_held = held.contains(&r.span);
-                if is_held {
-                    if let Some(from) = r.from.first() {
-                        self.error(from.span, messages::proj_infer_element_no_source());
-                    }
-                    continue;
-                }
-                if r.from.is_empty() {
+                if r.from.is_empty() && !is_held {
                     self.error(r.span, messages::proj_infer_return_no_source());
                 }
                 for from in &r.from {
@@ -19551,7 +19540,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             first_start: self.out.errors.len(),
             slot_misses: self.reported_slot_misses.clone(),
             identities: self.reported_identities.clone(),
-            spare_lends: self.warned_spare_lends.clone(),
             copy_warnings: self.copy_warnings.len(),
         }
     }
@@ -19597,7 +19585,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         walks.copy_last = self.copy_warnings.len();
         self.reported_slot_misses = walks.memo.slot_misses.clone();
         self.reported_identities = walks.memo.identities.clone();
-        self.warned_spare_lends = walks.memo.spare_lends.clone();
         for &(decl, file, lo, hi) in &walks.nodes {
             self.out.forget_nodes(decl, file, lo, hi);
         }
@@ -19993,7 +19980,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // Named but no group, or unnamed: keeps everything.
                     _ => (true, QualEffect::KeepAll),
                 };
-                // [proj-infer] `-> T holds proj(c)` on a fn type (synthesized
+                // [proj-infer] `-> Mut List<proj(c) T>` on a fn type (synthesized
                 // into its contract list by the parser): what a bodiless
                 // value's result holds.
                 let written = match (name, deductions) {
@@ -20033,35 +20020,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             })
             .collect();
-        // [proj-infer-fn-type] A written lend on an **opaque-returning** slot
-        // says what the signature already infers, and an annotation that
-        // changes nothing reads as evidence that something needs saying — the
-        // same reason a no-op `@place` selector warns [fn-overload-at] (user
-        // decision 2026-09-26). It stays a warning, not an error: the program
-        // is correct and the clause is merely spare.
-        if infer_lends {
-            // One diagnostic per *clause*, naming every source it spends:
-            // `holds proj(c, k)` is one thing the author wrote, so it reads as
-            // one thing to remove.
-            let spare: Vec<&ast::Ident> = deductions
-                .iter()
-                .flatten()
-                .filter(|d| matches!(d.target, ast::DeductionTarget::Opaque))
-                .filter_map(|d| d.proj_sources())
-                .flatten()
-                .filter(|src| param_names.iter().flatten().any(|p| p.name == src.name))
-                .collect();
-            if let Some(first) = spare.first() {
-                let span = first.span;
-                if self.warned_spare_lends.insert((self.file_idx, span)) {
-                    let names: Vec<&str> = spare.iter().map(|i| i.name.as_str()).collect();
-                    self.warn(
-                        span,
-                        messages::proj_infer_fn_type_redundant_holds(&names.join(", ")),
-                    );
-                }
-            }
-        }
         // Validate the group's entries name the fn type's parameters.
         if let Some(list) = deductions {
             for d in list {
@@ -26670,9 +26628,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // its components move in.
                 // Storing a value in a tuple literal moves it
                 // [deduce-consume], unless a tuple assignment's borrowing
-                // place takes it [assign-tuple].
-                for e in elems {
-                    if !self.assign_borrow_slots.contains(&e.span()) {
+                // place takes it [assign-tuple], or the element's expected
+                // type is a projection, which borrows what is stored in it
+                // as a `proj` field does [proj-field].
+                for (i, e) in elems.iter().enumerate() {
+                    let borrowed = expected_elems.is_some_and(|ts| ts[i].is_proj());
+                    if !borrowed && !self.assign_borrow_slots.contains(&e.span()) {
                         self.fate_move(e, "store", e.span());
                     }
                 }

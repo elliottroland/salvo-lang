@@ -1,0 +1,104 @@
+// Roots written on a result's nested positions: what a result that holds
+// borrows lends [proj-infer] [proj-anywhere] [proj-type-arg].
+
+//--- a_nested_root_names_the_lend
+// [proj-infer] `-> Mut List<proj(list) T>` lends `list` only: a change to
+// what the predicate captured leaves the result standing, and a change to
+// `list` poisons it.
+fn keep<T>(list: List<T>, k: (T) -> Bool) -> Mut List<proj(list) T> {
+    return filter(list, k)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let words = Mut List("a", "bb", "ccc")
+    let limits = Mut List(1)
+    let long = keep(words, (s) -> size(s) > size(limits))
+    add(limits, 2)
+    //~ type[Mut List<proj(words) Str>]
+    type?(long)
+    println(size(long))
+    add(words, "dddd")
+    //~ error[fate-poison:shared-root]
+    println(size(long))
+}
+
+//--- two_roots_on_two_positions
+// [proj-infer] A tuple position per root: the result lends both. A change
+// to either poisons the whole list (per-position poisoning, which would
+// leave the `.0`s readable after a change to `ys`, is not built).
+fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
+    let out: Mut List<(proj T, proj U)> = Mut List()
+    let i = 0
+    for x in xs {
+        let y = get(ys, i)
+        if y is None { return out }
+        let pair: (proj T, proj U) = (x, y)
+        add(out, pair)
+        i = i + 1
+    }
+    return out
+}
+
+fn main() [use] {
+    use StdConsole()
+    let names = Mut List("ada", "bo")
+    let tags = Mut List("x", "y")
+    let pairs = zip(names, tags)
+    for p in pairs {
+        println("${p.0} ${p.1}")
+    }
+    add(tags, "z")
+    //~ error[fate-poison:shared-root]
+    println(size(pairs))
+    let again = zip(names, tags)
+    add(names, "cy")
+    //~ error[fate-poison:shared-root]
+    println(size(again))
+}
+
+//--- a_root_must_cover_what_the_body_lends
+// [proj-infer] The written roots are checked against the body.
+//~ error[proj-infer:lends-disagree]
+fn mixed<T>(a: List<T>, b: List<T>) -> Mut List<proj(a) T> {
+    return filter(b, (x) -> true)
+}
+
+//--- a_root_names_a_kept_parameter
+// [proj-infer] A root names a parameter, and a kept one.
+//~ error[proj-infer:not-a-param]
+fn nowhere<T>(a: List<T>) -> Mut List<proj(z) T> {
+    return filter(a, (x) -> true)
+}
+
+//~ error[proj-infer:consumed-and-projected]
+fn gone<T>(a: List<T>) -> Mut List<proj(a) T> => !a {
+    return Mut List()
+}
+
+//--- a_struct_type_argument_stays_refused
+// [proj-type-arg] A `proj` type argument on a user struct is refused until
+// a struct can declare the roots it holds.
+struct Box<T> { value: T }
+
+//~ error[proj-infer:struct-type-arg]
+fn boxed(xs: List<Str>) -> Box<proj(xs) Str> {
+    return Box { value: get(xs, 0) ?: unreachable!() }
+}
+
+//--- an_iterators_view_element_takes_the_default
+// [iter-yield-proj] `enumerate`'s `next` names no root: its element borrows
+// from the iterator, so a change to the list poisons a live pair.
+fn main() [use] {
+    use StdConsole()
+    let xs = Mut List("a", "b")
+    for e in enumerate(xs) {
+        println("${e.index} ${e.elem}")
+    }
+    let it = enumerate(xs)
+    add(xs, "c")
+    //~ error[fate-poison:shared-root]
+    for e in it {
+        println(e.elem)
+    }
+}

@@ -1951,10 +1951,10 @@ fn hover_works_in_a_std_shadowing_file() {
     lsp.child.wait().expect("failed to wait for salvo lsp");
 }
 
-/// [proj-infer] [lsp-hover] The opaque lends render where they are written —
-/// on the return type, `-> Mut View<T> holds proj(xs)` — and not as a clause
-/// entry (the pre-2026-09-24 `=> proj(xs)` spelling is gone). The same holds
-/// inside a fn *type*, whose Display carries its own `… holds proj(c)`.
+/// [proj-infer] [lsp-hover] A root on a nested position of the result
+/// renders where it is written — on the return type, `-> Mut List<proj(xs)
+/// T>` — and not again as a clause entry. The same holds inside a fn *type*,
+/// whose Display carries its own return type.
 #[test]
 fn hover_renders_the_opaque_projection_on_the_return_type() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_opaque_proj");
@@ -1967,15 +1967,15 @@ struct View<T> canbe Mut {
     at: Int
 }
 
-fn borrowed<T>(xs: List<T>) -> Mut View<T> holds proj(xs) => xs {
-    return Mut View<T> { items: xs, at: 0 }
+fn borrowed<T>(xs: List<T>, keep: (T) -> Bool) -> Mut List<proj(xs) T> => xs, keep {
+    return filter(xs, keep)
 }
 
-fn total<C, It>(c: C, ?iter: (c: C) -> Mut It holds proj(c), ?Next<It, Int>) -> Int => c {
+fn total(c: List<Str>, ?pick: (c: List<Str>) -> Mut List<proj(c) Str>) -> Int => c {
     let sum = 0
-    let p = iter(c)
-    for n in p {
-        sum = sum + n
+    let p = pick(c)
+    for s in p {
+        sum = sum + size(s)
     }
     return sum
 }
@@ -1983,8 +1983,8 @@ fn total<C, It>(c: C, ?iter: (c: C) -> Mut It holds proj(c), ?Next<It, Int>) -> 
 fn main() [use] {
     use StdConsole()
     let xs = List(1, 2)
-    let v = borrowed(xs)
-    println(\"${v.at}\")
+    let v = borrowed(xs, (x) -> x > 1)
+    println(\"${size(v)}\")
 }
 ";
     std::fs::write(root.join("main.sv"), source).unwrap();
@@ -1999,38 +1999,26 @@ fn main() [use] {
             }}
         }),
     );
-    // [proj-infer-fn-type] One diagnostic, and it is expected: `total`'s slot
-    // returns a bare type parameter, so its lend is inferred and the written
-    // one is spare (2026-09-26). The fixture keeps it deliberately — a written
-    // fn-type lend is the thing whose *rendering* is under test here, and hover
-    // shows what the author wrote rather than what the compiler would infer.
     let params = expect_diagnostics(&lsp.rx);
     let diags = params["diagnostics"].as_array().unwrap();
-    assert_eq!(diags.len(), 1, "diagnostics: {params}");
-    assert!(
-        diags[0]["message"]
-            .as_str()
-            .unwrap()
-            .contains("says what the signature already infers"),
-        "the only diagnostic is the spare-lend warning: {params}"
-    );
+    assert!(diags.is_empty(), "diagnostics: {params}");
 
-    // The fn declaration: annotation on the return, no `proj` clause entry.
+    // The fn declaration: the root on the return, no `proj` clause entry.
     let value = hover(&mut lsp, 30, &uri, 5, 4);
     assert!(
-        value.contains("-> Mut View<T> holds proj(xs)"),
-        "expected the opaque annotation on the return type: {value}"
+        value.contains("-> Mut List<proj(xs) T>"),
+        "expected the root on the return type: {value}"
     );
     assert!(
         !value.contains("=> proj") && !value.contains(", proj(xs)"),
         "the lends must not repeat as a clause entry: {value}"
     );
 
-    // The fn type: its Display carries the annotation on its own return.
+    // The fn type: its Display carries the root on its own return.
     let value = hover(&mut lsp, 31, &uri, 9, 4);
     assert!(
-        value.contains("-> Mut It holds proj(c)"),
-        "expected the fn type's own annotation: {value}"
+        value.contains("-> Mut List<proj(c) Str>"),
+        "expected the fn type's own root: {value}"
     );
 
     send(

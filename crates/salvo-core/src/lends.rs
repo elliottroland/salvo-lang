@@ -178,7 +178,7 @@ pub fn kept_params(decl: &FnDecl) -> Vec<usize> {
 }
 
 /// The parameters named as sources by written projection entries about the
-/// *result* — the opaque return annotation `-> T holds proj(a)` (synthesized
+/// *result* — the roots on the return type's nested positions, `-> Mut List<proj(a) T>` (synthesized
 /// as `DeductionTarget::Opaque`) and `=> .items: proj(a)` — if any were
 /// written. (An entry about a *parameter's* field, `v.items: proj(x)`,
 /// re-points that parameter and is not a lend of the result.)
@@ -209,7 +209,7 @@ pub fn declared_lends(decl: &FnDecl) -> Option<Vec<usize>> {
 }
 
 /// The lent parameters of `decl`, from its signature alone (the pipeline record 4.2,
-/// user decision 2026-10-20): the written `holds proj(…)` / `=> .f: proj(…)`
+/// user decision 2026-10-20): the written nested roots (`List<proj(a) T>`) / `=> .f: proj(…)`
 /// entries, else every kept non-Copy parameter, and nothing when the result
 /// cannot hold a borrow at all. A body is never read: it is *validated*
 /// against this (`infer_from_body`, in `check_fn`).
@@ -221,7 +221,7 @@ pub fn lends_of(decl: &FnDecl, env: &mut LendsEnv<'_, '_>) -> Vec<usize> {
     // [proj-infer] A written projection entry decides outright — *before*
     // the written-return gate below, because instantiation can make a
     // result hold borrows the written type does not show (`-> Mut List<T>`
-    // with `T = proj Str`): the author's `-> … holds proj(it)` names the
+    // with `T = proj Str`): the author's `-> Mut List<proj(it) T>` names the
     // lends exactly, and must win over the every-kept-argument fallback
     // the caller would otherwise apply.
     if let Some(declared) = declared_lends(decl) {

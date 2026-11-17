@@ -151,7 +151,7 @@ qualifier Tagged<T> for List<T> {
 }
 
 //~ error[syntax-space:before-args]
-fn keep_all<It>(it: Mut It) -> Mut List<Int> holds proj (it) => it: Mut {
+fn keep_all<It>(it: Mut It) -> Mut List<proj (it) Int> => it: Mut {
     return Mut List()
 }
 

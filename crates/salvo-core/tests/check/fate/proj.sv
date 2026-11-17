@@ -193,17 +193,14 @@ fn main() [use] {
 }
 
 //--- a_written_proj_entry_narrows_the_instantiation_link
-// [proj-infer] A written opaque projection annotation (`-> … holds proj(it)`)
-// names the lends exactly and takes precedence over the instantiation
-// fallback that links a `proj`-holding result to every kept argument —
-// even where the *written* return type shows no projection (`Mut List<T>`
-// with `T = proj Str`). The link still flows through the named source.
-// (Closed 2026-09-12; before, the entry was consulted only behind a
-// written-return-type gate the instantiation case never passed.)
+// [proj-infer] A root written on a nested position (`-> Mut List<proj(it)
+// T>`) names the lends exactly and takes precedence over the fallback that
+// links a `proj`-holding result to every kept argument. The link still
+// flows through the named source.
 fn eat(xs: List<Str>) -> None => !xs {}
 
-fn keep_all<It, T>(it: Mut It, labels: List<Str>, ?Next<It, T>) -> Mut List<T> holds proj(it) => it: Mut, labels {
-    let out = Mut List<T>()
+fn keep_all<It, T>(it: Mut It, labels: List<Str>, ?Next<It, T>) -> Mut List<proj(it) T> => it: Mut, labels {
+    let out: Mut List<proj T> = Mut List()
     for x in it {
         add(out, x)
     }

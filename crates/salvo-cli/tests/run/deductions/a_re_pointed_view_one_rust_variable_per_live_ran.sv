@@ -5,7 +5,7 @@
 //--- re_pointed_views
 
 // A local view re-pointed at a parameter and returned (ROADMAP 0v).
-fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<proj Str> holds proj(ws) => ws, keep {
+fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<proj(ws) Str> => ws, keep {
     let local = List("x", "y")
     let out = filter(local, keep)
     count(out)
@@ -18,7 +18,7 @@ fn count(xs: List<proj Str>) [] -> Int {
 }
 
 // The same over an iterator: the generic `filter` holds the iterator's source.
-fn yielded(ws: List<Str>) [] -> Mut List<proj Str> holds proj(ws) => ws {
+fn yielded(ws: List<Str>) [] -> Mut List<proj(ws) Str> => ws {
     let local = List("x", "yy")
     let li = iter(local)
     let out = filter(li, (s) -> size(s) > 1)
@@ -29,7 +29,7 @@ fn yielded(ws: List<Str>) [] -> Mut List<proj Str> holds proj(ws) => ws {
 }
 
 // Re-pointed in both arms of an `if`, then returned.
-fn either(a: List<Str>, b: List<Str>, first: Bool) [] -> Mut List<proj Str> holds proj(a, b) => a, b {
+fn either(a: List<Str>, b: List<Str>, first: Bool) [] -> Mut List<proj(a, b) Str> => a, b {
     let local = List("long", "longer")
     let out = filter(local, (s) -> size(s) > 2)
     count(out)
@@ -42,7 +42,7 @@ fn either(a: List<Str>, b: List<Str>, first: Bool) [] -> Mut List<proj Str> hold
 }
 
 // Re-pointed in one arm that returns; the old view is used after.
-fn early(ws: List<Str>, quit: Bool) [Console] -> Mut List<proj Str> holds proj(ws) => ws {
+fn early(ws: List<Str>, quit: Bool) [Console] -> Mut List<proj(ws) Str> => ws {
     let local = List("aa", "b")
     let out = filter(local, (s) -> size(s) > 1)
     if quit {

@@ -1461,9 +1461,8 @@ pub enum EffectRef {
 /// `=> .items: proj(list)` (the result's field projects `list`),
 /// `=> v.items: proj(other)` (a parameter's field is re-pointed), and
 /// the **opaque** entry (`DeductionTarget::Opaque`) synthesized by the
-/// parser from the return-type annotation `-> T holds proj(c)` — the result
-/// holds a borrow of `c` somewhere inside (user decision 2026-09-24; the
-/// clause spelling `=> proj(c)` is gone)
+/// parser from the roots written on the return type's nested positions
+/// (`-> Mut List<proj(c) T>`) — the result holds a borrow of `c` inside
 /// [proj-infer]. A parameter the clause does not mention is *inferred*
 /// from the body; a bodiless declaration must mention every parameter
 /// except Copy scalars.
@@ -1508,8 +1507,9 @@ pub enum DeductionTarget {
     Result { path: Vec<Ident> },
     /// The result as a whole, opaquely: the result *holds* a borrow of the
     /// sources somewhere inside [proj-infer]. Never written as a clause
-    /// entry — the parser synthesizes it from the return-type annotation
-    /// `-> T holds proj(c)` (on fn declarations and fn types alike).
+    /// entry — the parser synthesizes it from the roots on the return
+    /// type's nested positions (`-> Mut List<proj(c) T>`, on fn declarations
+    /// and fn types alike).
     Opaque,
 }
 
@@ -1991,7 +1991,7 @@ impl fmt::Display for Type {
                 params,
                 effects,
                 ret,
-                deductions,
+                deductions: _,
                 ..
             } => {
                 let params: Vec<String> = params.iter().map(|p| p.to_string()).collect();
@@ -2001,21 +2001,9 @@ impl fmt::Display for Type {
                         effects.iter().map(|e| e.to_string()).collect();
                     write!(f, " [{}]", effects.join(", "))?;
                 }
-                // [proj-infer] The opaque lends render where they are
-                // written: after the return type, `-> T holds proj(c)`.
-                let opaque: Vec<&str> = deductions
-                    .iter()
-                    .flatten()
-                    .filter(|d| matches!(d.target, DeductionTarget::Opaque))
-                    .filter_map(|d| d.proj_sources())
-                    .flatten()
-                    .map(|i| i.name.as_str())
-                    .collect();
-                if opaque.is_empty() {
-                    write!(f, " -> {ret}")
-                } else {
-                    write!(f, " -> {ret} holds proj({})", opaque.join(", "))
-                }
+                // [proj-infer] Nested roots render where they are written,
+                // on the return type's positions.
+                write!(f, " -> {ret}")
             }
         }
     }

@@ -1245,11 +1245,12 @@ Conventions:
   the store is a move, and `copy` would charge every step), while a `proj`
   **field** is the declared lend the pair needs [proj-field]. One pass
   struct serves both directions, stepped `+1` or `-1`.
-  * The iterator's `next` writes the opaque lend (`-> Emitted
-    Enumerated<T> | Finished holds proj(p)`) by hand: the result holds the borrow inside a *generic instantiation*
-    (`Emitted Enumerated<T>`), which body inference cannot see through a
-    generic constructor — the exact case the written form exists for
-    [proj-infer].
+  * The iterator's `next` (`-> Emitted Enumerated<T> | Finished`) writes no
+    root: the borrow sits inside a std struct whose `proj` field has no
+    position to name a root on (that is P5's `()` root slot), so the result
+    follows the default for a read-only result and borrows from `next`'s one
+    kept parameter, `p` [proj-infer]. Until 2026-11-17 it wrote `holds
+    proj(p)`, which said the same.
 * [col-idx] `std.core.index` declares `qualifier Idx<C canbe linear>(c: C) for
   Int` [qual-depend] — `0 <= index < size(c)`, about one particular
   container — with **total overloads** consuming it: `get(list, index:
@@ -6179,10 +6180,10 @@ Conventions:
       neither backend accepts, while `total([1, 2, 3])` had always worked.
   * **Repeated until it stops learning, and once more after every argument is
     typed** (user decision 2026-09-10). That is what makes a *container*-shaped
-    combinator work — `total<C, It>(c: C, ?iter: (c: C) -> Mut It holds proj(c),
+    combinator work — `total<C, It>(c: C, ?iter: (c: C) -> Mut It,
     ?Next<It, Int>) -> Int => c`, where nothing but
-    the chosen `iter` says what `It` is (and the fn type's own return says
-    the pass it answers holds a borrow of `c` [proj-infer]):
+    the chosen `iter` says what `It` is (and the fn type's opaque return
+    lends `c` by inference [proj-infer-fn-type]):
     `C` is only known after the arguments, so the sweeps between them cannot
     learn `It`, and one implicit determining another needs the sweep repeated.
     Declaration order is therefore not a constraint on the author.
@@ -11237,24 +11238,18 @@ between endpoints and delivers what arrives into the scheduler.
     | `=> v.f: proj(a)` | the parameter `v`'s field is re-pointed to project `a` [proj-infer] |
     | `=>[f] entry, …` | a group: entries about the fn-typed parameter `f`, whose own parameters are named in its type [fn-contract] |
 
-  * **The opaque lends are not a clause entry** (in the clause until
-    2026-09-24, prefixed on the return type until 2026-09-25; both older
-    spellings stopped parsing): a result that is owned but *holds* borrows
-    somewhere inside says so **after the return type** —
-    `-> T holds proj(a, b)` [proj-infer]. Read as a pair with the wholesale
-    qualifier, one word each: `proj(x) T` says the value **is** a borrow of
-    `x`, `T holds proj(x)` says it *holds* one — and the type reads first,
-    which is what the prefix form got wrong (it looked like a qualifier
-    applied to a parenthesized type). No parentheses of its own: `proj(…)`
-    carries them, which is also what keeps the form unambiguous inside a fn
-    type's parameter list. **`holds` is reserved**, not contextual, because a
-    type is a chain of space-separated qualifiers and a bare word after one
-    reads as another qualifier. The same form sits on a fn *type*'s own
-    return (`?iter: (c: C) -> Mut It holds proj(c)`), which is where the
-    remote `=>[f] proj(c)` group entry went. The parser synthesizes the
-    internal entry (`DeductionTarget::Opaque`), so validation,
-    `declared_lends`, the emitters and the hover's lent flags are unchanged
-    by either respelling.
+  * **The opaque lends are not a clause entry**: a result that is owned but
+    *holds* borrows names their root **on the position that holds them** —
+    `-> Mut List<proj(list) T>`, `-> Mut List<(proj(xs) T, proj(ys) U)>`
+    [proj-infer]. The same form sits on a fn *type*'s own return
+    (`?pick: (c: List<T>) -> Mut List<proj(c) T>`). The parser synthesizes
+    the internal entry (`DeductionTarget::Opaque`) from those roots, so
+    validation, `declared_lends`, the emitters and the hover's lent flags
+    read them as they read every written lend. (Spelled `-> T holds
+    proj(a, b)` from 2026-09-25 to 2026-11-17, a reserved word after the
+    return type; `holds` is now an ordinary identifier, and the old form is
+    a parse error, `proj-type:missing-type`, since the qualifier chain ends at
+    `proj(…)` with no type.)
   * [proj-infer-fn-type] **On a fn type whose return is opaque, the lend is
     inferred** (user decision 2026-09-26): a return that is a bare type
     parameter — which every iterator-minting slot has (`?iter: (c: C) -> Mut It`) —
@@ -11277,15 +11272,9 @@ between endpoints and delivers what arrives into the scheduler.
       name** infers nothing (std's `?copy: (T) -> T`), and a **concrete** return
       infers nothing, because a concrete type says for itself whether it borrows.
       Together these are why no existing signature changed meaning.
-    * **Writing it anyway warns** (user decision 2026-09-26): on an
-      opaque-returning slot the clause says what the signature already infers,
-      and an annotation that changes nothing reads as evidence that something
-      needs saying — the same reason a no-op `@place` selector warns
-      [fn-overload-at]. A warning rather than an error, since the program is
-      correct and the clause is merely spare; **one diagnostic per clause**,
-      naming every source it spends (`holds proj(c, k)`), because that is one
-      thing the author wrote and one thing to remove. Silent where the return is
-      concrete, where the clause is load-bearing.
+    * **Nothing to write.** A bare type parameter has no position to put a
+      root on, so the lend is only ever inferred (a warning for writing it
+      anyway, `holds proj(c)`, went with `holds`, 2026-11-17).
     * Before it, the most ordinary generic-iteration signature in the language
       type-checked, ran on Kotlin, and failed at rustc with "lifetime may not
       live long enough" in code the author never wrote — an accept/reject
@@ -11316,9 +11305,8 @@ between endpoints and delivers what arrives into the scheduler.
     variadics; a fn *type* keeps its default (kept) and its *parameter* entries
     are written only through `=>[f]`, never inline (`f: (v: T) -> [v] U` is a
     parse error: ambiguous with the next parameter) — its *lends* are the one
-    inline statement, after its own return type (`-> Mut It holds proj(c)`),
-    which the next parameter cannot be confused with because the sources sit
-    inside `proj(…)`.
+    inline statement, as roots on its own return type's positions (`-> Mut
+    List<proj(c) T>`).
   * The removal set is computed against the qualifiers the *argument*
     actually carries, not against the parameter's declared set. That is
     what makes the exhaustive form sound: it also drops qualifiers the
@@ -11755,7 +11743,7 @@ between endpoints and delivers what arrives into the scheduler.
   *is* an interface — an `iter fn` whose state infers a field's type
   [handler-state-infer] — is checked, body and all, in walk 2. A once-per-file
   diagnostic memory (a slot a written type could not resolve
-  [type-slot-resolve], a spare `holds proj`) passes from the interface walks
+  [type-slot-resolve]) passes from the interface walks
   to the body walk, so a mistake reported at the header is not reported
   again in a body.
 * [deduce-same-call] Arguments are evaluated left to right; within one
@@ -12458,12 +12446,23 @@ between endpoints and delivers what arrives into the scheduler.
     projection [proj-readonly-return] — `[from: …]` is required and names kept
     parameters; several sources are one projection of all of them (a
     projection joined across branches is "from both").
-  * Inside a type argument (`List<proj T>`) or on a struct field: a borrow
-    the value **holds** [proj-field] [proj-infer] — `from` is *not*
-    written (the value's, not the type's), and a `proj` type argument is
-    allowed only on the intrinsic containers the backends render as such
-    (`List`, arrays) [proj-type-arg]; on a user struct it would smuggle a
-    borrow into a field through generics.
+  * Inside a type argument (`List<proj T>`, `List<(proj(xs) T, proj(ys)
+    U)>`): a borrow the value **holds** [proj-infer]. The root is optional
+    on a result: written, it names the lend (`-> Mut List<proj(list) T>`
+    lends `list` only, and the roots of every nested position together are
+    the result's lends); unwritten, the result follows the default and
+    borrows from every kept non-scalar parameter. A change to any of the
+    roots poisons the whole value (per-position poisoning, so that a change
+    to `ys` leaves the `.0` of a `zip`'s pairs readable, is ROADMAP §0cc's).
+    A `proj` type argument is allowed only on the intrinsic containers the
+    backends render as such (`List`, arrays) [proj-type-arg]: on a user
+    struct (`Box<proj(xs) Str>`) it stays refused,
+    `proj-infer:struct-type-arg`, until P5's `()` root slots let a struct
+    declare the borrow it holds; it would otherwise smuggle a borrow into a
+    field through generics.
+  * On a struct field (`elem: proj T`): a borrow the value holds
+    [proj-field]; no root is written (a struct's `()` root slots are P5's),
+    so a result whose borrow sits in a struct follows the default.
   * On a parameter, bare `proj T` names the kind of value expected (a
     projection) and behaves as a kept parameter.
   * A *view of a temporary* — a projecting or lending call whose borrowed
@@ -12820,10 +12819,10 @@ between endpoints and delivers what arrives into the scheduler.
     assignment as a borrow with the struct's lifetime tied to `other`.
 * [proj-infer] **Which parameters a result holds borrows of is part of the
   signature** (user decision 2026-10-20, the pipeline record 4.2, replacing the
-  2026-09-11 body inference): the written statements decide (`-> T holds
-  proj(c)` after the return type, `=> .items: proj(c)` per field — fn types
-  carry the return form too), else **every kept parameter that is not a Copy
-  scalar** (a Copy scalar is copied in, never borrowed [copy-scalar-free]).
+  2026-09-11 body inference): the written statements decide (roots on the return
+  type's nested positions, `-> Mut List<proj(c) T>`, `=> .items: proj(c)`
+  per field — fn types carry the return form too), else **every kept
+  parameter that is not a Copy scalar** (a Copy scalar is copied in, never borrowed [copy-scalar-free]).
   Only a result that can hold a borrow lends at all (a struct with `proj`
   fields, or an owned field that is a view; `List<proj T>`). The default is
   exact for the one-source minters std writes (`iter(list)`), and only ever
@@ -12837,11 +12836,12 @@ between endpoints and delivers what arrives into the scheduler.
     `add(out, x)` with `x` an element of an opaque iterator — lends through
     opacity the analysis cannot see, and the annotation is how it says so).
     A written entry takes **precedence over the instantiation fallback**
-    (2026-09-12): where a substituted return holds `proj` the written
-    type does not show (`-> Mut List<T>` with `T = proj Str`), a call
-    links the result to *every* kept argument unless the author's
-    `-> … holds proj(it)` names the lends — then only those link, still
-    flowing through a temporary in the named position to its roots.
+    (2026-09-12): a call links the result to *every* kept argument unless
+    the author's roots (`-> Mut List<proj(it) T>`) name the lends — then
+    only those link, still flowing through a temporary in the named
+    position to its roots. A result whose borrow sits in a struct (`->
+    Emitted Enumerated<T> | Finished`) has no position to write a root on
+    until P5, and follows the default.
   * The caller links the result to the lent arguments, *held*
     [proj-readonly]; returning a view rooted in a local is an error ("a
     local that dies with this call"), and a returned view may be rooted
@@ -12849,10 +12849,9 @@ between endpoints and delivers what arrives into the scheduler.
     (`v.items: proj(other)`) gives the caller's variable at `v` a
     held link to `other`'s roots from the call on (the body is trusted for
     these — see ROADMAP).
-  * Reserved, not built: struct-level **link parameters**
-    (`struct Pair<T, U, a, b> { first: proj(a) T, … }`) as the
-    per-field explicit form, should the conservative fallback ever bite;
-    `[name-casing]` already makes it parse (ROADMAP).
+  * Not built: a struct's **root slots** (`struct Pair<T, U>(a, b) {
+    first: proj(a) T, … }`, used `Pair<T, U>(xs, ys)`), P5 of
+    SCOPES_AND_REFS.md.
 * [fate-lambda-view] **A capturing lambda is a view** (user decision
   2026-09-12): the closure holds a borrow of every non-Copy capture its
   body only reads, exactly as a struct holds its `proj` fields
@@ -12885,8 +12884,11 @@ between endpoints and delivers what arrives into the scheduler.
   borrows its parameters (`list: proj List<T>`, `proj` snapshot fields, Copy
   scalars owned) and names the parameter as the elements' source
   (`Emitted (proj(list) T)`), which the desugar redirects to the struct
-  parameter. Rust: the element generic is retagged to `&T` at call sites
-  whose filled `next` borrows [rs-proj-arm].
+  parameter. A `next` whose element is a view struct (`Emitted
+  Enumerated<T>`, `Emitted MapEntry<K, V>`) writes no root: it borrows from
+  its one kept parameter by the default [proj-infer]. Rust: the element
+  generic is retagged to `&T` at call sites whose filled `next` borrows
+  [rs-proj-arm].
 * [copy-opt-in] **A copy never happens without the program opting in**
   (user decision 2026-09-11, the principle behind phase 2b): `copy(x)` where
   a copy is wanted, a `_to` function that fills a destination the caller

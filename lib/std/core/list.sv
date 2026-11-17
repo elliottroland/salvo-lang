@@ -1106,7 +1106,7 @@ export struct ListEnumerateIter<T> : Next<self, Enumerated<T>> canbe Mut {
 // Answers the next element with its index and moves on, or the end. The
 // emitted pair borrows the list.
 // @compilerrules [col-enumerate]
-export fn next<T>(p: Mut ListEnumerateIter<T>) [] -> Emitted Enumerated<T> | Finished holds proj(p) => p: Mut {
+export fn next<T>(p: Mut ListEnumerateIter<T>) [] -> Emitted Enumerated<T> | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()

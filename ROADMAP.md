@@ -626,6 +626,37 @@ The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
 
+### 0cc — What P4b left (2026-11-17)
+
+P4b-1 (roots on nested positions, `holds` retired) is built ([proj-infer],
+[proj-anywhere], [proj-type-arg]; COMPLETED.md's entry of that day,
+SCOPES_AND_REFS.md P4b). Agent's calls, to confirm:
+
+- **Poisoning by a nested root is whole-value**: a change to either root of
+  `zip`'s `Mut List<(proj(xs) T, proj(ys) U)>` poisons the whole list. The
+  design (Projections.md "In a list") has a change to `ys` poison only the
+  `.1`s. Building it needs fate links per tuple position (a `FateLink` with
+  a position path, and a use of `p.0` checking only the links of `.0`);
+  sound as is, only less precise.
+- **`holds proj(a)` is a parse error by the qualifier chain**,
+  `proj-type:missing-type` (a chain ending at `proj(…)` has no type), not a
+  dedicated "`holds` is gone" message.
+- **A root naming no parameter is dropped from the synthesized lends** in
+  the parser and reported once by the checker (`proj-infer:not-a-param`).
+
+Found, not fixed:
+
+- **`add(out, (x, y))` moves `x` and `y`** into a `Mut List<(proj T, proj
+  U)>` (`fate-derived-readonly:shares-fate`, `proj-consume:moved`): a
+  generic parameter's expected type does not reach the tuple literal, so its
+  elements are stores. `let pair: (proj T, proj U) = (x, y); add(out, pair)`
+  works (the annotated literal borrows its projection elements). The same
+  call with a bare projection (`add(out, x)`) is fine.
+- **A position stored into a list of borrows is refused**: `add(out,
+  (get(xs, i), y))` in a generic `zip` reports `proj-consume:moved` for the
+  `get` (a generic `get` answers a position, which cannot be given away),
+  though a read-only store of it is a borrow. The loop element `x` works.
+
 ### 0cb — What P4a left (2026-11-17)
 
 P4a (user-written locators) is built ([place], [col-locate], [rs-path],
@@ -2414,8 +2445,8 @@ What the second one left open, deliberately, is the reading it chose *against*:
 
 - **A slot could state that its fn does *not* lend.** `(c: C) -> Mut It` would
   then mean "the iterator must not borrow the container", and implicit resolution
-  would refuse `std.core.list`'s borrowing `iter` for it — naming the candidate and
-  `holds proj(c)` — while accepting `std.core.set`'s snapshotting one. The machinery
+  would refuse `std.core.list`'s borrowing `iter` for it — naming the candidate —
+  while accepting `std.core.set`'s snapshotting one. The machinery
   is already there: resolution **already** compares a candidate's contract against
   a slot's and refuses a mismatch (probed 2026-09-26: a keep/consume mismatch is
   reported with both remedies named), so adding the lend to that comparison is

@@ -153,6 +153,61 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — A result names the root of a borrow it holds on the position that holds it, and `holds` is retired (user decisions 2026-11-15, [proj-infer] [proj-anywhere] [proj-type-arg] [iter-yield-proj] [proj-infer-fn-type])
+
+**P4b-1 of SCOPES_AND_REFS.md.** The 2026-09-25 call was "postfix `holds`
+now, nested source later"; this is the later. A root may be written on a
+nested position of a result: `-> Mut List<proj(list) T>`, `-> Mut
+List<(proj(xs) T, proj(ys) U)>`, on fn declarations and fn types alike, and
+the roots of every nested position together are the result's lends. `T
+holds proj(a)` is gone with no compatibility: `holds` is an ordinary
+identifier again (the TextMate keyword table lost it), and the old form is a
+parse error, `proj-type:missing-type` (the qualifier chain `Mut List<Int>
+holds proj(a)` ends at `proj(…)` with no type; `-> proj(a) in (…)` of
+2026-09-24 now reports that one diagnostic instead of four).
+
+How: the parser synthesizes the same internal `DeductionTarget::Opaque` entry
+from the nested roots that it used to synthesize from `holds` (roots naming
+no parameter are left to the checker's `proj-infer:not-a-param`, so one
+mistake is one diagnostic), so `lends.rs`, `deduce.rs`, the body validation
+and both emitters are untouched. The checker no longer refuses a root on a
+nested position (`proj-infer:element-no-source` is gone) and validates it as
+it validates a wholesale one; the printer, the fn type `Display` and the
+hover show the roots where they are written and nothing after the type. The
+fn-type warning `proj-infer-fn-type:redundant-holds` went with `holds` (a
+bare type parameter has no position to write a root on). A tuple literal
+whose expected element type is a projection now borrows that element rather
+than moving it, as a `proj` field does, so `let pair: (proj T, proj U) =
+(x, y)` builds a `zip`'s pairs.
+
+**Poisoning is whole-value**, which the plan allowed: a change to either root
+poisons the whole `zip` result. Projections.md's per-position reading (a
+change to `ys` poisons the `.1` of every pair and leaves `.0` readable) needs
+fate links per tuple position, recorded in ROADMAP §0cc.
+
+std: `filter` (both overloads) and `to_list` name `proj(list)` / `proj(it)`
+on the element; the three `next`s whose borrow sits inside a std struct
+(`ListEnumerateIter`'s `Emitted Enumerated<T>`, `MapEntriesIter` and
+`SortedMapEntriesIter`'s `Emitted MapEntry<K, V>`) write nothing and take the
+read-only default, which is their one kept parameter `p`, as Projections.md
+"In a struct" says. `[proj-type-arg]` still refuses a `proj` type argument on
+a user struct (`Box<proj(xs) Str>`) until P5's `()` root slots.
+
+Swept: std's six sites, eleven test sources (a test of the spare-lend
+warning became `carry/fn_type_lends.sv`, with a case showing a concrete
+borrowing slot's result poisoned by its source), `parser_tests.rs`, the LSP
+hover test, LANGUAGE_SPEC, BACKEND_SPEC.rust, Deductions-and-Ownership.md.
+Tests: check data `places/nested_roots.sv` (roots typed and checked, a
+`zip` poisoned by either root, the body check, a struct type argument, an
+iterator's view element), `syntax/signatures.sv` (`holds` a parse error and
+an identifier), run data `handles/nested_roots.sv` (a `zip` read, a `filter`
+through a user fn). Meaning sweep: 120 programs that use `holds`, `filter`,
+`zip`, `enumerate`, map entries or `List<proj …>`, HEAD against the new
+compiler: generated Rust and Kotlin identical for every one; the dumps differ
+only by the rewritten signatures and comments (and `keep_all`'s `List<T>`
+becoming `List<proj T>`), and the warnings the spare `holds` raised. No run
+output changed.
+
 ### 2026-11-17 — A container written in Salvo answers positions into its own fields, and a name bound to an array element is that element (user decisions 2026-11-15, [place] [col-locate] [rs-path] [rs-loc] [rs-elem-mut])
 
 **P4a of SCOPES_AND_REFS.md.** The user's principle (2026-11-15): a

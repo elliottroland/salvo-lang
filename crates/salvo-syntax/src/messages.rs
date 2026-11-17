@@ -1053,11 +1053,6 @@ messages! {
          to the host class of the same name"
     );
 
-    // [proj-infer]
-    /// A `holds` with no sources.
-    proj_infer_holds_without_sources = "proj-infer:holds-without-sources" () =>
-        "`holds` needs the sources the result borrows: `T holds proj(a)`";
-
     // [qual-const]
     /// A qualifier constant that interpolates.
     qual_const_interpolated = "qual-const:interpolated" () =>
@@ -4716,11 +4711,6 @@ messages! {
         "`{param}` cannot be both consumed (`!{param}`) and projected by the result: a \
          borrow needs the caller to keep the value"
     );
-    /// A `proj` element naming no source.
-    proj_infer_element_no_source = "proj-infer:element-no-source" () =>
-        "a `proj` element names no source: the container holds the borrow, and which \
-         parameter it is of is inferred from the body — or written after the type, `T \
-         holds proj(p)`";
     /// A `proj` return type naming no source.
     proj_infer_return_no_source = "proj-infer:return-no-source" () =>
         "this projection has no root: the function keeps no parameter it could borrow \
@@ -4761,24 +4751,14 @@ messages! {
     /// A returned value holding a borrow the signature does not lend.
     proj_infer_unlent_borrow = "proj-infer:unlent-borrow" (root: &dyn std::fmt::Display) => format!(
         "cannot return this value: it holds a borrow of `{root}`, which this function's \
-         signature does not lend; declare it with `[{root}: proj]`, or keep `{root}` so \
-         the borrow can be inferred"
+         signature does not lend; name it as a root of the result (`proj({root})`), or \
+         name no root so every kept parameter is lent"
     );
     /// `proj` as a type argument of a struct.
     proj_infer_struct_type_arg = "proj-infer:struct-type-arg" (name: &dyn std::fmt::Display) => format!(
         "`proj` cannot be a type argument of `{name}`: a struct's fields own their \
          values, so it cannot hold a borrow through a generic parameter (only the \
          intrinsic containers — `List`, arrays — may be views)"
-    );
-
-    // [proj-infer-fn-type]
-    /// A `holds proj(…)` the fn type already infers (a warning).
-    proj_infer_fn_type_redundant_holds = "proj-infer-fn-type:redundant-holds" (names: &dyn std::fmt::Display) => format!(
-        "`holds proj({names})` here says what the signature already infers: a fn type \
-         whose return is a bare type parameter lends its named kept positions, because \
-         the result's real type is the caller's to choose and only a lend makes the \
-         borrow it may hold nameable. Drop the clause — it is still needed where the \
-         return is a concrete type"
     );
 
     // [proj-local]
@@ -4805,6 +4785,11 @@ messages! {
     );
 
     // [proj-type]
+    /// A `proj(…)` with no type after it.
+    proj_type_missing_type = "proj-type:missing-type" () =>
+        "`proj(…)` qualifies a type: write the type it projects after it, `proj(a) T`. \
+         A result that holds borrows names their root on the position that holds \
+         them, `-> Mut List<proj(a) T>`";
     /// A borrowed value passed where the callee expects an owned one.
     proj_type_nested_borrow = "proj-type:nested-borrow" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display) => format!(
         "{what} holds a borrowed value (`{arg_shown}`) where `{callee}` expects an owned \

@@ -744,8 +744,8 @@ the blanket rule:
   scope, a generic projection *does* render `&'s T` — the struct's own
   borrow.)
   * **Except over a variable a source parameter holds** (2026-10-14,
-    ROADMAP 0v): in `filter<T>(list: List<T>, …) -> Mut List<proj T>
-    holds proj(list)` the borrow is the definition's — every element of the
+    ROADMAP 0v): in `filter<T>(list: List<T>, …) -> Mut List<proj(list)
+    T>` the borrow is the definition's — every element of the
     lent list is borrowed, whatever `T` is — so the nested `proj T` renders
     `&'a T` in the signature (`-> Vec<&'a T>`) and at the call, matching what
     the same Salvo type is everywhere else (`Vec<&str>`, the call's
@@ -849,7 +849,8 @@ the blanket rule:
   **inner** (source) lifetime, never the `&mut`: the returned view borrows
   the iterator's *source*, so the reborrow of `p` stays free for the next
   turn, exactly as [rs-proj-struct] ties a derived return. A **lent
-  implicit position** (`?iter: (c: C) -> Mut It holds proj(c)`) renders
+  implicit position** (`?iter: (c: C) -> Mut It`, lent by inference
+  [proj-infer-fn-type]) renders
   `&'c C` under a lifetime named on the enclosing fn's kept parameter — the
   result's type (`It`) is fixed at the call site, so the borrow it holds
   cannot be a fresh per-call one — and **each** such lent parameter gets a

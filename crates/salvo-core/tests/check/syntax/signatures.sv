@@ -80,20 +80,19 @@ fn f() {
 
 // ===== The opaque projection [proj-infer] =====
 
-//--- holds_needs_the_sources
-// [proj-infer] `holds` needs its sources, and they live inside `proj(…)`.
-//~ error[proj-infer:holds-without-sources]
-fn view(a: List<Int>) -> Mut List<Int> holds proj() => a {
+//--- holds_is_gone
+// [proj-infer] The postfix `holds proj(…)` is gone: a result names the root
+// on the position that holds the borrow (`-> Mut List<proj(a) Int>`), and
+// the old spelling ends a qualifier chain at `proj(…)`, with no type.
+//~ error[proj-type:missing-type]
+fn view(a: List<Int>) -> Mut List<Int> holds proj(a) => a {
     return Mut List<Int>()
 }
 
 //--- the_prefix_annotation_is_gone
 // [proj-infer] Both older spellings stopped parsing (plain errors, no
 // shim): the prefix annotation of 2026-09-24…
-//~ error[syntax-expected:item]
-//~ error[platform-fn:missing-body]
-//~ error[name-resolve:unknown-type]
-//~ error[deduce-syntax:bodiless-clause]
+//~ error[proj-type:missing-type]
 fn view(a: List<Int>) -> proj(a) in (Mut View) => a {
 }
 
@@ -103,10 +102,8 @@ fn view(a: List<Int>) -> proj(a) in (Mut View) => a {
 fn view(a: List<Int>) -> Mut View => a, proj(a) {
 }
 
-//--- holds_is_reserved
-// [proj-infer] `holds` is reserved, which is what keeps a type's qualifier
-// chain from eating it — so it is not an identifier any more.
-//~ error[syntax-expected:identifier]
+//--- holds_is_an_identifier
+// [proj-infer] `holds` is no longer reserved.
 fn holds(a: Int) -> Int => a {
     return a
 }

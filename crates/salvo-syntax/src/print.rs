@@ -2236,14 +2236,6 @@ impl<'n> Printer<'n> {
             self.push(" ");
             self.effect_list(effects);
         }
-        let opaque: Vec<&Ident> = f
-            .deductions
-            .iter()
-            .flatten()
-            .filter(|d| matches!(d.target, DeductionTarget::Opaque))
-            .filter_map(|d| d.proj_sources())
-            .flatten()
-            .collect();
         if let Some(resp) = &f.response {
             self.push(" -> ");
             self.responses(resp);
@@ -2258,11 +2250,6 @@ impl<'n> Printer<'n> {
             }
             if let Some(t) = &f.return_type {
                 self.ty(t);
-            }
-            if !opaque.is_empty() {
-                self.push(" holds proj(");
-                self.list(&opaque, ", ", |p, id| p.ident(id));
-                self.push(")");
             }
         }
         let own: Vec<&Deduction> = f.deductions.iter().flatten().filter(|d| !matches!(d.target, DeductionTarget::Opaque)).collect();
@@ -2697,7 +2684,7 @@ impl<'n> Printer<'n> {
                 }
                 self.push("?");
             }
-            Type::Fn { params, param_names, effects, deductions, ret, .. } => {
+            Type::Fn { params, param_names, effects, ret, .. } => {
                 self.push("(");
                 self.group += 1;
                 for (i, p) in params.iter().enumerate() {
@@ -2718,18 +2705,6 @@ impl<'n> Printer<'n> {
                 }
                 self.push(" -> ");
                 self.ty(ret);
-                let opaque: Vec<&Ident> = deductions
-                    .iter()
-                    .flatten()
-                    .filter(|d| matches!(d.target, DeductionTarget::Opaque))
-                    .filter_map(|d| d.proj_sources())
-                    .flatten()
-                    .collect();
-                if !opaque.is_empty() {
-                    self.push(" holds proj(");
-                    self.list(&opaque, ", ", |p, id| p.ident(id));
-                    self.push(")");
-                }
             }
         }
         let e = self.at();

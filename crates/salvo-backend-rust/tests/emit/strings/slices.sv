@@ -9,7 +9,7 @@ fn first(s: Str) -> proj(s) Str {
     return substr(s, 0, 1) ?: unreachable!()
 }
 
-fn heads(s: Str) -> Mut List<proj Str> holds proj(s) {
+fn heads(s: Str) -> Mut List<proj(s) Str> {
     //~ emits: pub fn heads(s: &str) -> Vec<&str> {
     let out = Mut List<proj Str>()
     add(out, substr(s, 0, 1) ?: unreachable!())

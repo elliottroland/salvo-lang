@@ -35,9 +35,6 @@ const OTHER_KEYWORDS: &[&str] = &[
     // for a position (`salvo_syntax::positions::POSITION`), which a program
     // can therefore never write.
     "ref",
-    // [proj-infer] The opaque projection, after the type it is about
-    // (`-> T holds proj(a)`).
-    "holds",
 ];
 const BOOLEAN_KEYWORDS: &[&str] = &["true", "false"];
 

@@ -96,9 +96,9 @@ export fn filter<It canbe linear, T, [E]>(
     it: Mut It,
     keep: (T) [E] -> Bool,
     ?Next<It, T, [E]>
-) -> Mut List<proj T> holds proj(it)
+) -> Mut List<proj(it) T>
 => it: Mut, keep {
-    // `holds proj(it)` is the written lend: a generic body cannot show the
+    // The root `it` is the written lend: a generic body cannot show the
     // analysis that an element of an opaque iterator is stored, so the
     // signature says it.
     let out: Mut List<proj T> = Mut List()
@@ -151,7 +151,7 @@ export fn map<T, U, [E]>(list: List<T>, f: (T) [E] -> U) -> Mut List<U> => list,
 
 // [filter] over a list itself: `filter(xs, keep)` is `filter(iter(xs),
 // keep)`, and its answer borrows from `xs`.
-export platform fn filter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<proj T> holds proj(list)
+export platform fn filter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) T>
 => list, keep
 
 // [reduce] over a list itself: `reduce(xs, init, f)` is
@@ -604,7 +604,7 @@ export fn detach<It canbe linear, T, [E]>(it: SkippingWhile<It, T, [E]>) [] -> I
 export fn to_list<It canbe linear, T, [E]>(
     it: Mut It,
     ?Next<It, T, [E]>
-) -> Mut List<proj T> holds proj(it) => it: Mut {
+) -> Mut List<proj(it) T> => it: Mut {
     let out: Mut List<proj T> = Mut List()
     for x in it {
         add(out, x)

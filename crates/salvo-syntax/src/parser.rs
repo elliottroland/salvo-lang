@@ -3210,8 +3210,9 @@ impl<'s> Parser<'s> {
         let mut constructs = None;
         let mut derived_return = None;
         let mut response = None;
-        // [proj-infer] `-> T holds proj(a, b)`: the opaque lends, held for
-        // synthesis into the deduction list once the clause is parsed.
+        // [proj-infer] The roots written on nested positions of the result,
+        // held for synthesis into the deduction list once the clause is
+        // parsed.
         let mut opaque_lends: Option<(Vec<Ident>, Span)> = None;
         if self.at(&TokenKind::Arrow) && self.same_line() {
             self.bump();
@@ -3277,12 +3278,14 @@ impl<'s> Parser<'s> {
                 });
             } else {
             let ty = self.parse_type()?;
-            // [proj-infer] `-> T holds proj(a, b)`: the result is owned and
-            // holds borrows of the named parameters somewhere inside.
-            if self.at_holds_proj() {
-                let (sources, span) = self.parse_holds_proj()?;
-                opaque_lends = Some((sources, span));
-            }
+            // [proj-infer] A root written on a nested position (`-> Mut
+            // List<proj(list) T>`): the result is owned and holds borrows of
+            // the named parameters inside it.
+            // A root naming no parameter is the checker's to report, once
+            // (`proj-infer:not-a-param`), so only parameters become lends.
+            opaque_lends = nested_proj_roots(&ty)
+                .map(|(roots, span)| (roots.into_iter().filter(|r| params.iter().any(|p| p.name.name == r.name)).collect::<Vec<_>>(), span))
+                .filter(|(roots, _)| !roots.is_empty());
             // [proj-anywhere] The derived-return summary the checker and the
             // emitters consume: the parameter named by the *first* `proj` in
             // the return type. `proj(p) T` is an ordinary qualifier
@@ -3294,10 +3297,10 @@ impl<'s> Parser<'s> {
         // [deduce-syntax] `=> …` groups: the unnamed ones are the fn's own
         // clause; `=>[f] …` belongs to the fn-typed parameter `f`.
         let mut deductions = self.parse_deduction_clause(&mut params)?;
-        // [proj-infer] The opaque return annotation *is* a written lends
-        // entry: synthesized here so the checker's written-entry machinery
-        // (validation, `declared_lends`, the hover's `lent` flags) is
-        // untouched by the respelling.
+        // [proj-infer] The nested roots *are* a written lends entry:
+        // synthesized here so the checker's written-entry machinery
+        // (validation, `declared_lends`, the hover's `lent` flags) reads
+        // them as it reads every written lend.
         if let Some((sources, span)) = opaque_lends {
             deductions.get_or_insert_with(Vec::new).push(Deduction {
                 target: DeductionTarget::Opaque,
@@ -3540,52 +3543,6 @@ impl<'s> Parser<'s> {
     /// A group may start on the line after the return type; the body's `{`
     /// follows the last entry on its line. Returns the fn's own entries,
     /// `None` when no unnamed group was written.
-    /// [proj-infer] The **opaque projection** annotation, which follows the
-    /// return type: `-> T holds proj(a, b)` — the returned value is *owned*
-    /// and holds borrows of the named parameters somewhere inside (a view),
-    /// where the written type cannot show them. `proj(x) T` says the result
-    /// **is** a borrow of `x`; `T holds proj(x)` says it *holds* one, and
-    /// reading the type first is the point of the spelling (user decision
-    /// 2026-09-25, replacing the prefix `T holds proj(a, b)` of the day
-    /// before — which read as though the result were the projection).
-    /// `holds` is a reserved word rather than contextual: a type is a chain
-    /// of space-separated qualifiers, so a bare word after one is read as
-    /// another qualifier (`Mut List<proj T> holds …` parsed `holds` as a
-    /// qualifier and `proj(it)` as the base type before it was reserved).
-    /// The sources need no parentheses of their own, because `proj(…)`
-    /// already carries them — which is also what keeps the form
-    /// unambiguous inside a fn type's parameter list.
-    ///
-    /// Answers the sources and the annotation's span; the caller synthesizes
-    /// the `DeductionTarget::Opaque` entry, which is how everything
-    /// downstream ([proj-infer]'s written-lends machinery) stays unchanged.
-    fn parse_holds_proj(&mut self) -> Option<(Vec<Ident>, Span)> {
-        let start = self.bump().span; // `holds`
-        self.expect(&TokenKind::KwProj)?;
-        self.args_touch();
-        self.expect(&TokenKind::LParen)?;
-        let mut sources: Vec<Ident> = Vec::new();
-        if !self.at(&TokenKind::RParen) {
-            loop {
-                sources.push(self.ident()?);
-                if self.eat(&TokenKind::Comma).is_none() {
-                    break;
-                }
-            }
-        }
-        let close = self.expect(&TokenKind::RParen)?.span;
-        if sources.is_empty() {
-            self.error(messages::proj_infer_holds_without_sources(), start.to(close));
-        }
-        Some((sources, start.to(close)))
-    }
-
-    /// [proj-infer] Whether an opaque-projection annotation follows: `holds`
-    /// on the same line as the type it is about.
-    fn at_holds_proj(&self) -> bool {
-        self.at(&TokenKind::KwHolds) && self.same_line()
-    }
-
     fn parse_deduction_clause(&mut self, params: &mut [Param]) -> Option<Option<Vec<Deduction>>> {
         let mut own: Option<Vec<Deduction>> = None;
         while self.at(&TokenKind::FatArrow) {
@@ -3736,9 +3693,8 @@ impl<'s> Parser<'s> {
                 kind: DeductionKind::Deferred,
             });
         }
-        // (The bare `proj(…)` opaque entry moved to the return type —
-        // `-> T holds proj(a, b)`, user decision 2026-09-24 [proj-infer]; a
-        // `proj` here now falls through to the identifier expectation and is
+        // (A result's lends are roots on its type's positions [proj-infer];
+        // a `proj` here falls through to the identifier expectation and is
         // a plain parse error.)
         // The target: `.f.g` (result path) or `x` / `x.f` (parameter path).
         let mut path: Vec<Ident> = Vec::new();
@@ -4461,6 +4417,13 @@ impl<'s> Parser<'s> {
             }
         }
         let base = refs.pop().unwrap();
+        // [proj-type] A projection qualifies a type, so a chain ending in
+        // `proj(…)` has none: `-> Mut List<Int> holds proj(a)`, the retired
+        // spelling of a result's lends, is the common way to write one.
+        if base.name.name == "proj" {
+            self.error(messages::proj_type_missing_type(), base.span);
+            return None;
+        }
         if base.name.name == crate::known::ARRAY_TYPE {
             return Some(self.array_type(refs, base));
         }
@@ -4550,28 +4513,25 @@ impl<'s> Parser<'s> {
                 return None;
             }
             let ret = self.parse_type()?;
-            // [proj-infer] `-> Mut It holds proj(c)` on a fn type: the
-            // value's result holds borrows of its own parameter `c` —
-            // written inline, where the pre-2026-09-24 spelling was a remote
-            // `=>[f] proj(c)` group on the enclosing declaration. The
-            // synthesized entry lands in the fn type's own contract list,
-            // which an `=>[f]` group extends rather than replaces. The
-            // sources sit inside `proj(…)`, so the form cannot be confused
-            // with the next parameter of the enclosing list.
-            if self.at_holds_proj() {
-                let (sources, dspan) = self.parse_holds_proj()?;
+            // [proj-infer] A root on a nested position of a fn type's
+            // result (`-> Mut List<proj(c) T>`): the value's result holds
+            // borrows of its own parameter `c`. The synthesized entry lands
+            // in the fn type's own contract list, which an `=>[f]` group
+            // extends rather than replaces.
+            if let Some((sources, dspan)) = nested_proj_roots(&ret) {
                 let entry = Deduction {
                     target: DeductionTarget::Opaque,
                     kind: DeductionKind::Proj(sources),
                     span: dspan,
                 };
+                let span = start.to(ret.span());
                 return Some(Type::Fn {
                     params: elems,
                     param_names: names,
                     effects,
                     deductions: Some(vec![entry]),
                     ret: Box::new(ret),
-                    span: start.to(dspan),
+                    span,
                 });
             }
             let span = start.to(ret.span());
@@ -9449,6 +9409,56 @@ pub fn first_proj_source(ty: &Type) -> Option<Ident> {
         }
         _ => None,
     }
+}
+
+/// [proj-infer] The roots written on the *nested* projections of a result
+/// type: a `proj(c)` inside a type argument (`List<proj(c) T>`,
+/// `List<(proj(xs) T, proj(ys) U)>`), where the value holds a borrow
+/// rather than being one. Answers the roots, in order and without repeats,
+/// and the span of the first, or `None` when no nested position names one.
+pub fn nested_proj_roots(ty: &Type) -> Option<(Vec<Ident>, Span)> {
+    fn walk(ty: &Type, inside_arg: bool, out: &mut Vec<Ident>, span: &mut Option<Span>) {
+        let in_ref = |r: &TypeRef, out: &mut Vec<Ident>, span: &mut Option<Span>| {
+            if inside_arg && (r.name.name == "proj" || r.name.name == "ref") {
+                for f in &r.from {
+                    if !out.iter().any(|o| o.name == f.name) {
+                        out.push(f.clone());
+                    }
+                    span.get_or_insert(r.span);
+                }
+            }
+            for a in &r.args {
+                walk(a, true, out, span);
+            }
+        };
+        match ty {
+            Type::Named { qualifiers, base } => {
+                for q in qualifiers {
+                    in_ref(q, out, span);
+                }
+                in_ref(base, out, span);
+            }
+            Type::QualifiedGroup { qualifiers, base, .. } => {
+                for q in qualifiers {
+                    in_ref(q, out, span);
+                }
+                walk(base, inside_arg, out, span);
+            }
+            Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
+                for a in arms {
+                    walk(a, inside_arg, out, span);
+                }
+            }
+            Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } => {
+                walk(inner, inside_arg, out, span)
+            }
+            Type::Literal { .. } | Type::Fn { .. } => {}
+        }
+    }
+    let mut out = Vec::new();
+    let mut span = None;
+    walk(ty, false, &mut out, &mut span);
+    span.map(|s| (out, s))
 }
 
 /// [cmp-carry] How a slot-list entry reads back in a diagnostic: the slot's own

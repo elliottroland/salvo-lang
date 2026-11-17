@@ -1795,7 +1795,7 @@ fn next(p: Mut Sib) -> Emitted Int | Finished => p: Mut {
     return emitted(p.at)
 }
 
-fn total<C, It>(c: C, ?iter: (c: C) -> Mut It holds proj(c), ?Next<It, Int>) -> Int => c {
+fn total<C, It>(c: C, ?iter: (c: C) -> Mut It, ?Next<It, Int>) -> Int => c {
     let t = 0
     for x in iter(c) {
         t = t + x

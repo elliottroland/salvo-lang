@@ -1513,13 +1513,13 @@ iter fn iter(c: Countdown) -> Emitted Int | Finished {
 /// [deduce-syntax] The `=>` clause: every entry form, a group scoped to a
 /// fn-typed parameter, and a clause continued on the next line. The bracket
 /// form after `->` is a plain parse error (no compatibility [decision
-/// 2026-09-03]). The opaque lends are the return-type annotation
-/// `-> T holds proj(a)` [proj-infer] (user decision 2026-09-24), which the
-/// parser synthesizes into the clause as a `DeductionTarget::Opaque` entry.
+/// 2026-09-03]). The opaque lends are the roots on the return type's nested
+/// positions (`-> Mut List<proj(a) T>`) [proj-infer], which the parser
+/// synthesizes into the clause as a `DeductionTarget::Opaque` entry.
 #[test]
 fn the_deduction_clause_parses_every_entry_form() {
     use salvo_syntax::ast::{DeductionKind, DeductionTarget, Item, Type};
-    let src = "fn f<T, U>(a: List<T>, b: List<U>, c: Mut View, keep: (t: T) -> Bool, d: Q Int, e: Int) -> Pair<T, U> holds proj(a)\n\
+    let src = "fn f<T, U>(a: List<T>, b: List<U>, c: Mut View, keep: (t: T) -> Bool, d: Q Int, e: Int) -> Mut List<proj(a) T>\n\
                =>[keep] !t\n\
                => !a, b: None, c: Mut, d: -Q, .first: proj(a), .second: proj(a, b), c.items: proj(b) {\n\
                }\n";
@@ -2553,19 +2553,15 @@ fn test_stays_an_ordinary_name() {
     assert!(errors.is_empty(), "{errors:?}");
 }
 
-/// [proj-infer] The opaque projection annotation `-> T holds proj(a, b)`
-/// (user decision 2026-09-25, respelling the prefix `proj(a, b) in (T)` of
-/// the day before, which read as though the result *were* the projection):
-/// parses on fn declarations and on fn types, synthesizing the
-/// `DeductionTarget::Opaque` entry, reads the type first, needs no
-/// parentheses of its own (`proj(…)` carries them). Both older spellings are
-/// plain parse errors: checker data, `salvo-core/tests/check/syntax/`.
+/// [proj-infer] Roots written on a result's nested positions (`-> Mut
+/// List<(proj(a) Int, proj(b) Int)>`) synthesize the `DeductionTarget::Opaque`
+/// entry, on fn declarations and on fn types; the retired `holds proj(…)` is
+/// a plain parse error: checker data, `salvo-core/tests/check/syntax/`.
 #[test]
-fn the_opaque_projection_is_a_return_annotation() {
+fn nested_roots_are_the_results_lends() {
     use salvo_syntax::ast::{DeductionKind, DeductionTarget, Item, Type};
-    // On a fn declaration: sources synthesize into the clause, and the
-    // parenthesized type — a union here — is the return type.
-    let src = "fn view(a: List<Int>, b: List<Int>) -> Mut View | None holds proj(a, b)\n=> a, b {\n}\n";
+    // On a fn declaration: sources synthesize into the clause, in order.
+    let src = "fn view(a: List<Int>, b: List<Int>) -> Mut List<(proj(a) Int, proj(b) Int)> | None\n=> a, b {\n}\n";
     let (module, diags) = salvo_syntax::parse_module(src);
     assert!(diags.iter().all(|d| !d.is_error()), "{diags:?}");
     let Item::Fn(f) = &module.items[0] else { panic!("expected a fn") };
@@ -2586,13 +2582,12 @@ fn the_opaque_projection_is_a_return_annotation() {
         f.return_type
     );
 
-    // On a fn type: the entry lands in the fn type's own contract list,
-    // where the old remote `=>[iter] proj(c)` group used to put it.
-    let src = "fn total<C, It>(c: C, ?iter: (c: C) -> Mut It holds proj(c)) -> Int => c {\n    return 0\n}\n";
+    // On a fn type: the entry lands in the fn type's own contract list.
+    let src = "fn total<T>(c: List<T>, ?pick: (c: List<T>) -> Mut List<proj(c) T>) -> Int => c {\n    return 0\n}\n";
     let (module, diags) = salvo_syntax::parse_module(src);
     assert!(diags.iter().all(|d| !d.is_error()), "{diags:?}");
     let Item::Fn(f) = &module.items[0] else { panic!("expected a fn") };
-    let iter = f.params.iter().find(|p| p.name.name == "iter").unwrap();
+    let iter = f.params.iter().find(|p| p.name.name == "pick").unwrap();
     let Type::Fn { deductions: Some(group), ret, .. } = &iter.ty else {
         panic!("expected a fn type with a contract: {:?}", iter.ty)
     };

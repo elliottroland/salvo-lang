@@ -529,7 +529,7 @@ export struct MapEntriesIter<K, V> : Next<self, MapEntry<K, V>> canbe Mut {
 // Answers the next entry and moves past it, or the end once every entry has
 // been emitted.
 // @compilerrules [col-map-entries]
-export fn next<K, V>(p: Mut MapEntriesIter<K, V>) [] -> Emitted MapEntry<K, V> | Finished holds proj(p)
+export fn next<K, V>(p: Mut MapEntriesIter<K, V>) [] -> Emitted MapEntry<K, V> | Finished
 => p: Mut {
     // Removed slots are skipped.
     while p.at < slot_count(p.map) {

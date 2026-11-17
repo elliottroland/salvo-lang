@@ -241,8 +241,7 @@ iter fn iter(s: S13) -> Emitted Int | Finished {
 // `?Next<It, T>` beside it resolves against what that taught.
 //
 // Before the learning sweep ran after the arguments were typed, `next` was
-// reported as ambiguous with `It` still `?`. (The `?iter` said `holds
-// proj(c)`, which is inferred now: `proj-infer-fn-type:redundant-holds`.)
+// reported as ambiguous with `It` still `?`.
 fn total<C, It>(c: C, ?iter: (c: C) -> Mut It, ?Next<It, Int>) -> Int =>[iter] c => c {
     let sum = 0
     let p = iter(c)

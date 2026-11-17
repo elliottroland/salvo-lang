@@ -125,8 +125,8 @@ fn take_head<T>(list: Mut NonEmpty List<T>) -> T => list: Mut
 | `=>[keep] !t` | a group: these entries are about the fn-typed parameter `keep` (its own parameter `t` named in its type, `keep: (t: T) -> Bool`) |
 
 One projection statement is *not* a clause entry: a result that is owned but
-**holds** borrows somewhere inside says so after the return type,
-`-> T holds proj(list)` (see [Projections](#projections-borrowing-without-copying)).
+**holds** borrows names their root on the position that holds them,
+`-> Mut List<proj(list) T>` (see [Projections](#projections-borrowing-without-copying)).
 
 ### Mutation and qualifiers
 
@@ -507,13 +507,14 @@ so `xs` cannot be moved or mutated while `p` is alive.
 Nothing had to be written on `iter` for that, because **a result that can
 hold a borrow lends every kept parameter** (Copy scalars aside, since they are
 copied in): `iter` has one, `list`. Where that is too much (a function taking
-two lists whose result borrows only one), the signature says which, after the
-type: `-> T holds proj(list)` reads "the result is a `T`, and it holds a
-borrow of `list` somewhere inside". The two forms are a pair, one word each:
-`proj(x) T` says the value **is** a borrow of `x`, and `T holds proj(x)` says
-it *holds* one. The same form sits on a fn type's own return
-(`?iter: (c: C) -> Mut It holds proj(c)`), and the per-field alternative
-stays in the clause, `=> .items: proj(list)`.
+two lists whose result borrows only one), the signature names the root on the
+position that holds the borrow: `-> Mut List<proj(list) T>` reads "a list of
+borrows of `list`", and `-> Mut List<(proj(xs) T, proj(ys) U)>` names one root
+per position. The same form sits on a fn type's own return
+(`?pick: (c: List<T>) -> Mut List<proj(c) T>`), and the per-field alternative
+stays in the clause, `=> .items: proj(list)`. A borrow that sits in a struct's
+`proj` field (an iterator, `Enumerated<T>`) has no position to name a root
+on, so such a result always takes the default.
 
 * A written entry must name every lend the body performs; it may name more (a
   generic body lends through opacity the analysis cannot see).
@@ -529,7 +530,7 @@ elements, and it is what
 [`filter`](../../lib/std/core/seq.sv#fn-filter) returns:
 
 ```salvo
-fn filter<It, T>(it: Mut It, keep: (T) -> Bool, ?Next<It, T>) -> Mut List<proj T> holds proj(it) => it: Mut, keep
+fn filter<It, T>(it: Mut It, keep: (T) -> Bool, ?Next<It, T>) -> Mut List<proj(it) T> => it: Mut, keep
 ```
 
 The result holds borrows of whatever the iterator walks (nothing is copied),

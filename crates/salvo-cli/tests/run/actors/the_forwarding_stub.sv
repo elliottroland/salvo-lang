@@ -64,7 +64,7 @@ fn iter(list: List<Str>, step: Int) [] -> Mut Stepped => list, step {
     return Mut Stepped { items: list, at: 0, step: copy(step) }
 }
 
-// No `holds proj(...)` written on either slot.
+// No root written on either slot.
 fn count<C, K, It, T>(c: C, k: K, ?iter: (c: C, k: K) -> Mut It, ?Next<It, T>) -> Int
 => c, k {
     let n = 0

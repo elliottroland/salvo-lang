@@ -138,11 +138,11 @@ fn a_view_keeps_its_source_alive(xs: List<Int>) => !xs {
     advance(v)
 }
 
-// [proj-infer] A written `holds proj(a)` must match the body exactly; a
-// returned view rooted in a local is refused.
+// [proj-infer] A root written on a nested position must cover what the
+// body lends: a result rooted in `a` cannot answer `b`'s elements.
 //~ error[proj-infer:lends-disagree]
-fn mk<T>(a: List<T>, b: List<T>) -> Mut View<T> holds proj(a) => a, b {
-    return Mut View<T> { items: b, at: 0 }
+fn mk<T>(a: List<T>, b: List<T>) -> Mut List<proj(a) T> => a, b {
+    return filter(b, (x) -> true)
 }
 
 // `local` aliases `a` (a parameter), so this is fine: the root is `a`.
@@ -151,13 +151,13 @@ fn mk_local<T>(a: List<T>) -> Mut View<T> => a {
     return Mut View<T> { items: local, at: 0 }
 }
 
-// [proj-infer] `holds proj(xs)` alone keeps everything (it is not an
-// afterwards-qualifier), and a bodiless declaration may carry it. The first
-// `advance` is fine (the entry keeps `xs` and lends it); the second sees the
-// view poisoned by `eat(xs)` — the link came from the written `proj`, there
-// being no body to infer it from.
+// [proj-infer] A bodiless declaration whose result is a view (a struct with
+// a `proj` field, which can name no root) borrows from every kept
+// parameter. The first `advance` is fine; the second sees the view poisoned
+// by `eat(xs)` — the link came from the default, there being no body to
+// infer it from.
 effect Src {
-    fn borrowed(xs: List<Int>, tag: Str) -> Mut View<Int> holds proj(xs) => xs, tag
+    fn borrowed(xs: List<Int>, tag: Str) -> Mut View<Int> => xs, tag
 }
 
 fn a_written_proj_entry_keeps_and_declares(xs: List<Int>, tag: Str) [Src] => !xs, tag {
