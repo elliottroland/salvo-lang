@@ -263,9 +263,7 @@ fn main() [use] -> None {
 //--- a_view_parameter_anchored_by_its_struct_root
 // [proj-anchor] [proj-root-slot] `w: Window<Mut Cell>(d)` takes a window
 // into the very deque passed as `d`, so the body may write through both.
-// BACKENDS: kotlin
-// Rust refuses it (`rs-view:unsupported`): the view's root alongside would
-// be `d` itself, which it passes apart (ROADMAP §0ce, Q3b).
+// On Rust `d` is the view's root: nothing comes alongside [rs-view].
 struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 struct Window<T>(d) {

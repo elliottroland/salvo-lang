@@ -155,6 +155,73 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — Rust renders a view anchored by its struct root, views held in structs, lists and optionals, and views of views (Q3b-3 cases 1–3, user decisions 2026-11-17, [rs-view] [proj-root-slot] [proj-anchor])
+
+**The user's decisions** (WIP.md Q3, "the root alongside on Rust"):
+everything Projections.md says works renders on Rust with the root passed
+alongside; Q3b-3 was the list of view cases, built in order as far as the
+piece allowed.
+
+**Built** (`ir_emit/views.rs`, `body.rs`, `decls.rs`, `mod.rs`; Kotlin
+already ran all of it):
+
+- **Case 1, a view parameter anchored by its struct root** (`fn bump(d:
+  Mut Deque<Int>, w: Window<Int>(d))`): `d` is the view's root, so no
+  hidden root comes alongside (`bind_view_params` takes
+  `FnDecl::view_anchors`, `view_root_args` skips them); a view computed in
+  the call, and every computed argument before it, is computed first, so
+  `d`'s `&mut` is the call's only borrow. Run data `root_slots.sv`'s case
+  now runs on both backends.
+- **Case 2, a view held in a struct, a list or an optional**: a struct
+  with a field of a view type is a view struct itself (the registration in
+  `mod.rs` is a fixpoint); `Shared::view_in` reads a view, an optional
+  view, a `List`/`Array` of views. Such values are plain data and take
+  the root alongside as parameters; field reads, `for` elements,
+  narrowings and picks (`get(ws, i)`) are views of the same root;
+  `norm_view` resolves a path through a held view. A literal or call that
+  makes one must give it views of one root (`common_view_root`: a list of
+  views over two roots is refused, it had rendered both against the
+  first, found while building); a call answering one looks into the
+  parameters its result borrows (`views_given`), and a view stored into a
+  bound list of views must look into its root (`check_view_store`; both
+  found in review, the first silently wrong).
+- **Case 3, a view of a view** (`window_of(w, …) -> Window<T>(w)`):
+  positions in the first view's root; `ret_view_root` follows a view
+  parameter to its hidden root, the caller resolves at the argument
+  view's root, and runs of runs compose (`compose_ranges` in
+  `view_field_pos`).
+- **A view parameter is read (`&V`) unless its type is `Mut`**
+  (`unalias_params`), and **its root is `&mut` by a fixpoint**
+  (`views::compute_view_writes`, `Shared.view_writes`): lent mutably,
+  written in the body, or handed (also as a view, struct or list made from
+  it) to a call that writes through it. Found
+  while building: a view over `Run<Int>` written through `r.xs[0] = 0`
+  was `lent` by [fn-param-mode] (no `Mut` in its type), so its root came
+  `&` and rustc refused the write (E0596), and passing an element of a
+  `for` over a list of views to a writing fn was E0596 on `&mut *w`. A core
+  fix (lending such a view mutably in `param_mode`) was tried and dropped:
+  the fixpoint covers indirect writes too, and core's modes stay as they
+  are.
+
+**Not built** (ROADMAP §0ce "Q3b-3 left", each refused with its id, Kotlin
+runs them): case 4 (fn values and fn types over views, now also over
+containers of views), case 5 (several roots or roots of two types; a view
+over a field of its root), case 6 (two views of one root written at one
+call), case 7 (`enumerate`/`contains` over positions), case 8 (owned
+values in union/optional projection arms); also a pick with a default out
+of a list of views. Projections.md's "What the backends do" now names what
+Rust still refuses.
+
+**Agent's calls** (ROADMAP §0ce "Q3b-3's agent's calls"): a view
+parameter is read even when lent mutably; a view's root mutability comes
+from the emitter's fixpoint, not from the parameter's mode.
+
+**Tests**: run data `handles/views_held.sv` (six programs, both
+backends); emit goldens in `tests/emit/handles/views.sv` (the anchored
+view, a struct holding views, a list of views, a view of a view, and
+refusals for a list over two roots and a store from another root); the first case's goldens changed to
+`bump(&w, &mut q)`.
+
 ### 2026-11-17 — Rust holds owned values beside borrows in a `Slot`, and a read-only result may answer a computed value (Q3b-2, user decisions 2026-11-17, [proj-slot-store] [rs-proj-slot] [rs-proj-owner] [rs-proj-generic] [rs-canbe-proj] [rs-loop-temp] [proj-local])
 
 **The user's decisions** (WIP.md Q2's semantic basis, Q3b-2): an owned

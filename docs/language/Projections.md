@@ -1596,6 +1596,13 @@ carries every other shape a live `&mut` could not survive:
   without `canbe proj` is emitted as it would be with no projections in
   the program.
 
+Some of these shapes the Rust backend does not render yet, and refuses
+with an error where Kotlin runs them: a view passed to or answered by a fn
+value (a closure), a view over roots of two types or over a field of its
+root, two views of one root written at one call, `enumerate` or `contains`
+over a list of positions, and an owned value in a union's or an optional's
+projection arm.
+
 The cost is honest: a path is resolved per use, where a `&mut` is free,
 and the bounds check is paid unless a claim has removed it. A `get` read
 resolves its position once, where it is used (`&squad[__h1__]`).

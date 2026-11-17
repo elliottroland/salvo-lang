@@ -13236,8 +13236,7 @@ between endpoints and delivers what arrives into the scheduler.
     [proj-anchor]): `w: Window<T>(d)` takes a window into the very `d` the
     caller passes. Anywhere else in a parameter (a nested struct, a root
     naming no other parameter) they are `proj-root-slot:param`.
-    (`Checker::param_anchors`; the IR's `FnDecl::view_anchors`, which Rust
-    refuses, `rs-view:unsupported`.)
+    (`Checker::param_anchors`; the IR's `FnDecl::view_anchors`.)
   * **On a `let`** they are inferred, or written and checked: each names a
     value in scope (`proj-root-slot:not-a-value`) and the value's fate
     roots must be among them (`proj-root-slot:mismatch`); like poisoning,

@@ -705,11 +705,8 @@ Q2 found, not fixed (COMPLETED.md's Q2 entries):
   the pair rule could match. Needs the pair rule to read a field's claim
   about its sibling field off the struct (`root_sibling_claims` at the
   call).
-- **Rust: a view parameter anchored by its struct's root** (`w:
-  Window<T>(d)`) is `rs-view:unsupported` (`FnDecl::view_anchors`): the
-  view's root alongside would have to be `d` itself, passed once. Kotlin
-  runs it (run data `handles/root_slots.sv`). For Q3b, with the root
-  alongside everywhere.
+- *(Rust: a view parameter anchored by its struct's root, `w:
+  Window<T>(d)`, renders since Q3b-3: COMPLETED.md.)*
 
 - **A pick with an owned default is refused as a read-only result**:
   `fn f(xs: List<Str>, ys: List<Str>) -> proj(xs, ys) Str { return
@@ -893,6 +890,57 @@ Q3b-2 left (not built on Rust; Kotlin runs all):
   Rendering it needs the pick to keep the `&String` it reads from the list,
   or the field generic over a `?Sized` element.
 
+
+Q3b-3 left (not built on Rust; Kotlin runs all; WIP.md's piece list, in
+its order, cases 4–8). Built: cases 1–3 (a view parameter anchored by its
+struct root; a view in a struct, a list or an optional; a view of a view).
+
+- **4. A fn value or fn type taking or answering a view** (`apply(w, (v)
+  -> fill(v, 0))`; a fn type answering a borrowing struct over two
+  borrowed parameters): `rs-view:unsupported` at the fn type (now also
+  over a list or optional of views). Plan: the closure's signature gains
+  the root parameter, like locator closures (`fn_ty`, `lambda`, `fn_arg`
+  for a named fn, a local fn call passing its root); the root's mutability
+  needs `compute_view_writes` to see through calls of fn values.
+- **5. Views over several parameters or roots of two types** (`struct
+  Pair<T, U>(a, b)` with writable fields into a `Deque` and an `Array`),
+  and a view over a field of its root (`Window { deque: d.inner }`):
+  `rs-view:unsupported` at the struct (fields of two root types) or at the
+  return (not the whole root). Plan: one hidden root per root slot,
+  generic over the root's type where a field's path is not empty
+  (`Proj<R, Deque<T>>`); this also retires P5c-2b's agent's call above.
+  Today a struct with two root slots whose views share one root type is
+  rendered with one root, and every literal or call making one must give
+  views of one root (refused otherwise).
+- **6. Two views of one root written at one call** (`both(a, b)` / a
+  `swap_windows(left, right)` writing both): `rs-view:unsupported`. Plan:
+  split the root along their runs (`salvo_split_ranges`) where the views'
+  positions are runs; refuse precisely where they are not (`Window`'s
+  `()` path is the whole root, so two `Window`s stay refused).
+- **7. `enumerate(hurt)` and `contains(hurt, p)` over a list of
+  positions**: `rs-canbe-proj:unsupported` (Q3b-1's entry above).
+- **8. A union's or optional's projection arm given an owned value**:
+  `rs-proj-slot:unsupported` (Q3b-2's entry above).
+- **A pick with a default out of a list of views** (`get(ws, 0) ?:
+  unreachable!()`): the view's root is not known through the pick's
+  branches (`rs-view:unsupported`); narrowing the optional works.
+- **A view held in a struct that is not itself a view type** (a
+  `List<Window<T>(d)>` field): its elements' root is not known
+  (`rs-view:unsupported` at the use).
+
+Q3b-3's agent's calls, to confirm (COMPLETED.md's Q3b-3 entry):
+
+- **A view parameter is read (`&V`) even when lent mutably**, unless its
+  type is `Mut`: writing through a view changes its root, which comes
+  alongside `&mut`, never its positions. Callers pass `&w` (golden
+  `bump(&w, &mut q)`).
+- **A view's root is `&mut` by a whole-program fixpoint**
+  (`compute_view_writes`) rather than by the parameter's mode: a view
+  whose type arguments carry no `Mut` (`Run<Int>`) is lent read-only by
+  [fn-param-mode], yet written through its writable field; before Q3b-3
+  such a fn was rustc's E0596. Recorded as a backend fact; core's
+  parameter modes are unchanged.
+
 ### 0cd — What P5 left (2026-11-17, scopes-and-projections run)
 
 From the scopes-and-projections run (2026-11-15/17; COMPLETED.md's
@@ -1025,19 +1073,14 @@ were P5c-2a's):
 
 4. *(Built, P5c-2b: `Split` and `split_at` in `std.core.array`, the merge
    sort run data over them, COMPLETED.md.)*
-5. *(Built, P5c-2b: the Rust rendering of views, [rs-view], COMPLETED.md.)*
-   What it refuses (`rs-view:unsupported`) and could render with more
-   machinery: a view of a view, a view answered over more than one
-   parameter or with roots of two types (a root per root slot, generic
-   over the root's type where the field's path is not empty), a view held
-   in a struct, a list or an optional and read there, a fn value taking a
-   view, and two views of one root written at one call (each needs the
-   whole root `&mut`; a split of the root along the two views' positions
-   would serve views whose positions are runs). Agent's call, to confirm:
-   **a view's root is taken to be its writable fields' type**, so the path
+5. *(Built, P5c-2b: the Rust rendering of views, [rs-view]; a view of a
+   view and views held in a struct, a list or an optional built in Q3b-3,
+   COMPLETED.md.)* What it still refuses (`rs-view:unsupported`) is in
+   §0ce's "Q3b-3 left". Agent's call, to confirm (still standing): **a
+   view's root is taken to be its writable fields' type**, so the path
    from the root is empty or one array run, decided by the field type
    alone; a view over a field of its root (`Window { deque: d.inner }`) is
-   refused at the literal rather than rendered generic over the root.
+   refused rather than rendered generic over the root.
 6. *(Built, P5c-2b: the overlap trap on Kotlin, `salvoApart`,
    COMPLETED.md.)*
 7. *(`get(hurt, i)` built, P5c-2b; passing a list of positions to a fn

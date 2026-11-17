@@ -119,6 +119,7 @@ fn run(
         send_bounds: HashMap::new(),
         slot_params: HashSet::new(),
         slot_answers: HashSet::new(),
+        view_writes: HashSet::new(),
         view_structs: HashSet::new(),
     };
     for m in &ir.modules {
@@ -158,21 +159,33 @@ fn run(
             break;
         }
     }
-    // [rs-view] The writable views: structs holding a `proj(d) Mut` field.
-    for m in &ir.modules {
-        for d in &m.decls {
-            if let Decl::Struct(s) = d {
-                if s.fields.iter().any(|f| views::writable_proj(&f.ty)) {
+    // [rs-view] The writable views: structs holding a `proj(d) Mut` field,
+    // and structs holding a view (a view of the same root).
+    loop {
+        let mut grew = false;
+        for m in &ir.modules {
+            for d in &m.decls {
+                if let Decl::Struct(s) = d {
                     let key = shared.key_of(&s.id, &s.name);
-                    shared.view_structs.insert(key);
-                    shared.view_structs.insert(s.name.clone());
+                    if shared.view_structs.contains(&key) {
+                        continue;
+                    }
+                    if s.fields.iter().any(|f| views::writable_proj(&f.ty) || shared.view_of(&salvo_core::ir::build::refs::storage(&f.ty)).is_some()) {
+                        shared.view_structs.insert(key);
+                        shared.view_structs.insert(s.name.clone());
+                        grew = true;
+                    }
                 }
             }
+        }
+        if !grew {
+            break;
         }
     }
     shared.send_bounds = send::compute(&shared.decls);
     shared.slot_params = slots::compute_params(&shared.decls);
     shared.slot_answers = slots::compute_answers(&shared.decls);
+    shared.view_writes = views::compute_view_writes(&shared);
     shared.compute_paths();
     if skeletons {
         let mut files = Vec::new();
@@ -491,6 +504,8 @@ pub(crate) struct Shared<'p> {
     pub slot_params: HashSet<(DeclId, usize)>,
     /// [rs-proj-owner] Fns whose read-only projection result is a `Slot`.
     pub slot_answers: HashSet<DeclId>,
+    /// [rs-view] The view parameters whose root comes alongside `&mut`.
+    pub view_writes: HashSet<(DeclId, usize)>,
 }
 
 impl<'p> Shared<'p> {
@@ -614,6 +629,12 @@ impl<'p> Shared<'p> {
                 // A mutated one borrows each arm mutably.
                 if let Some(t) = self.kept_union(&ty, p) {
                     return salvo_core::ir::Param { ty: t, mode: salvo_core::ir::PassMode::Moved, ..p.clone() };
+                }
+                // [rs-view] A view is its positions, which writing through
+                // it does not change: lent mutably, only its root (alongside)
+                // is borrowed `&mut`, and the view itself is read.
+                if p.mode == salvo_core::ir::PassMode::LentMut && self.view_in(&ty).is_some() && !ty.quals().iter().any(|q| q.name == "Mut") {
+                    return salvo_core::ir::Param { ty, mode: salvo_core::ir::PassMode::Lent, ..p.clone() };
                 }
                 salvo_core::ir::Param { ty, ..p.clone() }
             })

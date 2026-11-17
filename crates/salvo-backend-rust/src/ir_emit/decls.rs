@@ -244,7 +244,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let t = &self.s.unalias(t);
         let Ty::Fn { params, ret, effects, .. } = t.strip_quals() else { return self.ty(t) };
         // [rs-view] A fn value has no place for a view's root alongside.
-        if params.iter().chain(std::iter::once(&**ret)).any(|p| self.s.view_of(p).is_some()) {
+        if params.iter().chain(std::iter::once(&**ret)).any(|p| self.s.view_in(p).is_some()) {
             self.error(messages::rs_view_unsupported("a fn type taking or answering a writable view (a fn value has no place for the view's root)"));
         }
         // [rs-view] `dyn FnMut(&A, &B) -> S<'_>` names no lifetime: a struct
@@ -378,9 +378,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if let Some(why) = self.s.view_shape_refusal(&key) {
                 self.error(messages::rs_view_unsupported(why));
             }
-        }
-        if !view && s.fields.iter().any(|f| !super::views::writable_proj(&f.ty) && self.s.view_of(&salvo_core::ir::build::refs::storage(&f.ty)).is_some()) {
-            self.error(messages::rs_view_unsupported("a struct holding a writable view"));
         }
         let view_fields = if view { self.view_fields(&key) } else { Vec::new() };
         for f in &s.fields {
@@ -1298,11 +1295,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // two handles may coincide.
         let anchors: std::collections::HashMap<usize, usize> =
             if loc { std::collections::HashMap::new() } else { f.ref_anchors.iter().copied().collect() };
-        // [rs-view] A view anchored in another parameter would need that
-        // parameter to be its root alongside, which is passed apart.
-        if !f.view_anchors.is_empty() {
-            self.error(messages::rs_view_unsupported("a view parameter anchored in another parameter (`w: Window<T>(d)`: its root alongside would be `d` itself)"));
-        }
         for (i, p) in params.iter().enumerate() {
             let n = rs_ident(&p.local.0);
             if let Some(&k) = anchors.get(&i) {
@@ -1390,7 +1382,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         // [rs-view] A view parameter's root comes alongside, after the
         // declared parameters.
-        let hidden = self.bind_view_params(&params, loc);
+        let hidden = self.bind_view_params(&params, &f.id, loc, if loc { &[] } else { &f.view_anchors });
         ps.extend(hidden);
         // [rs-pos-list] A list of places in the caller's root takes that
         // root alongside, lent `&mut`.
@@ -1416,9 +1408,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 rebinds.push_str(&self.rebind_callback(p, &t, &rooted, &format!("{pad}    ")));
             }
         }
-        if self.s.view_of(&f.ret).is_some() {
+        if self.s.view_in(&f.ret).is_some() {
             if let [k] = f.borrows.as_slice() {
                 self.f.ret_view_root = params.get(*k).map(|p| super::body::rs_local(&p.local.0));
+                // [rs-view] A view of a view parameter is positions in that
+                // view's root, which comes alongside.
+                if let Some(v) = self.f.ret_view_root.as_ref().and_then(|r| self.f.views.get(r)).filter(|v| v.root.steps.is_empty()) {
+                    self.f.ret_view_root = Some(v.root.root.clone());
+                }
             }
         }
         let body_tie = std::mem::take(&mut self.f.tie);

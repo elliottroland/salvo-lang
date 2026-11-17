@@ -1066,9 +1066,40 @@ the blanket rule:
   `pub struct Window<T> { pub deque: (), pub from: i32, pub len: i32, pub __of_: std::marker::PhantomData<fn() -> (T,)> }`.
   * **A fn taking a view takes its root alongside**, one hidden parameter
     per view parameter after the declared ones, `&` in a locator and where
-    the fn does not write through the view, `&mut` where it does (the
-    parameter's `LentMut`); an array root is the unsized `[T]`:
-    `pub fn fill_with(w: &mut crate::Window<crate::Cell>, mut n: i32, __vr0_: &mut crate::Deque<crate::Cell>)`.
+    the fn does not write through the view, `&mut` where it does: lent
+    mutably, written through in the body, or handed (itself, a field, an
+    element, a narrowing, or a view, struct or list made from it) to a call
+    that writes through what it receives —
+    a fixpoint over calls (`compute_view_writes`), since a view's type
+    arguments need not say so (`Run<Int>` over a `Mut Array<Int>`). An
+    array root is the unsized `[T]`. The view itself is read (`&V`) unless
+    its type is `Mut`: writing through it changes the root, not its
+    positions:
+    `pub fn fill_with(w: &crate::Window<crate::Cell>, mut n: i32, __vr0_: &mut crate::Deque<crate::Cell>)`.
+  * **A view parameter anchored by its struct root** (`w: Window<T>(d)`,
+    [proj-anchor]; Q3b-3, 2026-11-17) looks into the parameter `d` itself:
+    `d` is its root, nothing comes alongside, and a view computed in the
+    call is computed first (with every argument before it, keeping the
+    order), so `d`'s `&mut` is the call's only borrow:
+    `{ let __arg1__ = crate::window::<i32>(&mut q); let __va2__ = &__arg1__; crate::bump(&mut q, __va2__) }`.
+  * **A value holding views is a view of their root** (Q3b-3): a struct
+    with a field of a view type (`struct Halves<T>(d) { a: Window<T>(d),
+    b: Window<T>(d) }`), an optional view and a list or array of views are
+    plain data (the views' positions), rendered as usual
+    (`pub a: crate::Window<T>`, `Vec<crate::Window<T>>`), and take the root
+    alongside where they are parameters; a field read, a `for` element, a
+    narrowing and a pick out of one (`get(ws, i)`) are views of the same
+    root, and a path through a held view resolves at the root
+    (`h.b.deque.items[0]` is `__vr0_.items[0]`). The literal or
+    constructor that makes one must give it views of one root; a call
+    answering one looks into the parameters its result borrows; a view
+    stored into a bound list of views (`add(ws, v)`, `ws[i] = v`) must look
+    into the list's root.
+  * **A view of a view** (`window_of(w, 1, 2) -> Window<T>(w)`, Q3b-3) is
+    positions in the first view's root: the fn takes that root alongside
+    and its result is checked against it; the caller resolves the result at
+    the argument view's root. Runs compose: a run of a run of an array root
+    is one run of it (`compose_ranges`).
     A use of a writable field resolves against the root
     (`w.deque.items[slot]` is `__vr0_.items[slot]`), and so does a handle a
     locator over the view answers (`get(w, i)`'s path is in the view; the
@@ -1092,20 +1123,22 @@ the blanket rule:
     view's root comes alongside; std's identity test takes the views as
     plain values.
   * **Refused** (`rs-view:unsupported`, each naming what it is): a view
-    whose writable fields differ in type, whose writable field's type is a
-    type parameter, which also holds a read-only projection, or a struct
-    holding a view; a view whose root is not known where it is used (bound
-    by a `for`, a narrowing, a lambda's parameter, or computed by anything
-    but a call answering it or a literal), a view reassigned, a view
-    answered over another view or over more than one parameter, a fn type
-    taking or answering a view, a fn type answering a struct that holds
+    whose writable fields (or held views) differ in root type, whose
+    writable field's type is a type parameter, or which also holds a
+    read-only projection; a view whose root is not known where it is used
+    (a lambda's parameter, a view held in a struct that is not itself a
+    view type, or computed by anything but a call answering it, a literal,
+    a list or optional made of views, a field read, a `for` or a
+    narrowing, e.g. a pick `get(ws, 0) ?: …`), a view reassigned, a view
+    answered over more than one parameter, a list of views (or a literal)
+    over two roots, a view stored into a list of views over another root, a view returned that does not look into the whole of
+    the parameter its result's root names (a view over a field of its
+    root, `Window { deque: o.inner }`), a fn type taking or answering a
+    view or a container of views, a fn type answering a struct that holds
     projections over more than one borrowed parameter (`dyn FnMut(&A, &B)
-    -> S<'_>` names no lifetime; 2026-11-17, Q2), a view parameter
-    anchored in another parameter by its struct's root (`w: Window<T>(d)`:
-    its root alongside would be `d` itself, which is passed apart; Q2), and
-    two views of one root
-    passed to one call that writes through either (each would need the
-    whole root `&mut`). Kotlin runs all of them as object identities.
+    -> S<'_>` names no lifetime; 2026-11-17, Q2), and two views of one
+    root passed to one call that writes through either (each would need
+    the whole root `&mut`). Kotlin runs all of them as object identities.
 * [rs-pos-list] **A list of writable projections is a list of positions**
   (P4b, 2026-11-17, [proj-type-arg]): `List<proj(xs) Mut X>` renders
   `Vec<usize>`, the indices of the elements in the list root `xs`, never

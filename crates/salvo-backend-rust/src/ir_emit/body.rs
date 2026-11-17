@@ -1026,6 +1026,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if place.steps.is_empty() && self.f.views.contains_key(&rs_local(&place.root.0)) {
                     self.error(messages::rs_view_unsupported("a view reassigned (its root is fixed where it is bound; bind a new name)"));
                 }
+                // [rs-view] An element of a list of views written: its root.
+                let text = rs_local(&place.root.0);
+                if !place.steps.is_empty() && self.f.views.contains_key(&text) && self.s.view_in(&value.ty).is_some() {
+                    self.check_view_store(&text, value, indent);
+                }
                 let v = match self.place_ty(place) {
                     Some(t) => self.value_into(value, &t, indent),
                     None => self.value(value, indent),
@@ -1064,7 +1069,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 // [rs-view] A view returned looks into the parameter the
                 // result's root names, whole: the caller resolves it there.
-                if self.s.view_of(&ret).is_some_and(|(name, _)| self.s.view_shape_refusal(&name).is_none()) {
+                if self.s.view_in(&ret).is_some_and(|(name, _)| self.s.view_shape_refusal(&name).is_none()) {
                     let mut pre = Vec::new();
                     let root = self.view_root_of(e, indent, &mut pre).map(|h| self.norm_handle(h));
                     let whole = matches!((&root, &self.f.ret_view_root), (Some(h), Some(r)) if h.steps.is_empty() && h.root == *r);
@@ -1128,9 +1133,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         self.f.tys.insert(local.0.clone(), ty.clone());
-        // [rs-view] A view local: the root its positions resolve against.
+        // [rs-view] A view local (or an optional view, a list of views): the
+        // root its positions resolve against.
         let mut view_pre = String::new();
-        if self.s.view_of(ty).is_some() {
+        if self.s.view_in(ty).is_some() {
             let mut pre = Vec::new();
             if let Some(root) = self.view_root_of(value, indent, &mut pre) {
                 self.bind_view(&n, ty, root);
@@ -1500,7 +1506,22 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [rs-view] A view's writable field: its position, at the root.
         if let Some(Step::Field(f)) = p.steps.first() {
             let text = rs_local(&p.root.0);
-            if self.f.views.get(&text).is_some_and(|v| v.fields.iter().any(|(x, _)| x == f)) {
+            // A view held in a view's field resolves through it.
+            let through = |s: &Self, v: &super::views::ViewBinding| {
+                let mut name = v.name.clone();
+                for st in &p.steps {
+                    let Step::Field(g) = st else { return false };
+                    if s.s.struct_decl(&name).is_some_and(|d| d.fields.iter().any(|x| x.name == *g && super::views::writable_proj(&x.ty))) {
+                        return true;
+                    }
+                    match s.s.view_field_struct(&name, g) {
+                        Some(n) => name = n,
+                        None => return false,
+                    }
+                }
+                false
+            };
+            if self.f.views.get(&text).is_some_and(|v| v.fields.iter().any(|(x, _)| x == f) || through(self, v)) {
                 let steps: Vec<super::paths::SStep> = p
                     .steps
                     .iter()
@@ -2698,6 +2719,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let n = rs_local(&local.0);
         self.f.tys.insert(local.0.clone(), ty.clone());
         self.f.ref_handles.remove(&local.0);
+        // [rs-view] A narrowed view looks where the value it narrows does.
+        if from.steps.is_empty() {
+            if let Some(v) = self.f.views.get(&rs_local(&from.root.0)).cloned() {
+                self.bind_view(&n, ty, v.root);
+            }
+        }
         // [rs-path] Narrowing a handle: an optional one, once present, is
         // its path; any other narrowing (a claim) is the same handle.
         if from.steps.is_empty() {
@@ -2950,6 +2977,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let n = rs_local(&local.0);
         self.f.tys.insert(local.0.clone(), ty.clone());
         self.f.ref_handles.remove(&local.0);
+        // [rs-view] Each element of a list of views looks into the list's root.
+        self.f.views.remove(&n);
+        if let ExprKind::Read { place, .. } = &iterable.kind {
+            let text = rs_local(&place.root.0);
+            if place.steps.is_empty() && self.s.view_in(ty).is_some() {
+                if let Some(v) = self.f.views.get(&text).cloned() {
+                    self.bind_view(&n, ty, v.root);
+                }
+            }
+        }
         // [rs-pos-list] Over a list of positions, each element is a handle
         // into the list's root: `squad[hurt[i]]`.
         if let ExprKind::Read { place, .. } = &iterable.kind {
@@ -4718,7 +4755,37 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.f.pos_list_size = saved_pl;
                 self.f.split_at = saved_at;
                 // [rs-view] A view argument's root, alongside.
+                // [rs-view] A view stored into a list or optional of views
+                // the call lends mutably must look into that binding's root.
+                for (i, x) in args.iter().enumerate() {
+                    let ExprKind::Read { place, .. } = &peel_wrappers(x).kind else { continue };
+                    let text = rs_local(&place.root.0);
+                    let lends_mut = f.params.get(i).is_some_and(|p| p.mode == PassMode::LentMut);
+                    if !place.steps.is_empty() || !lends_mut || !self.f.views.contains_key(&text) || self.s.view_of(&x.ty).is_some() {
+                        continue;
+                    }
+                    for (j, v) in args.iter().enumerate() {
+                        if j != i && self.s.view_in(&v.ty).is_some() {
+                            self.check_view_store(&text, v, indent);
+                        }
+                    }
+                }
                 let roots = self.view_root_args(f, &ps, args, false, indent, &mut lets);
+                // [proj-anchor] [rs-view] A view anchored in another
+                // parameter is positions in that very argument: computed
+                // first (and every argument before it, keeping the order),
+                // so the root's own borrow is the only one the call takes.
+                if let Some(last) = f.view_anchors.iter().map(|(v, _)| *v).max() {
+                    for j in 0..=last.min(a.len().saturating_sub(1)) {
+                        let anchored = f.view_anchors.iter().any(|(v, _)| *v == j);
+                        let pure = matches!(&args[j].kind, ExprKind::Read { .. } | ExprKind::Int(_) | ExprKind::Long(_) | ExprKind::Float(_) | ExprKind::Double(_) | ExprKind::Bool(_) | ExprKind::Char(_) | ExprKind::Str(_) | ExprKind::Unit | ExprKind::MakeNone);
+                        if !pure && (anchored || !f.view_anchors.iter().any(|(_, k)| *k == j)) {
+                            let t = self.fresh("va");
+                            lets.push(format!("let {t} = {};", a[j]));
+                            a[j] = t;
+                        }
+                    }
+                }
                 a.extend(roots);
                 // [rs-pos-list] A list-of-places parameter's root, lent `&mut`.
                 for i in 0..ps.len() {

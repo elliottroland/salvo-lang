@@ -5,7 +5,8 @@
 // [rs-view] `Window`'s `deque` is the whole of its root, an empty path; a fn
 // taking the window takes the deque too, after its declared parameters
 // (`&` for a locator, `&mut` where it writes through the view), and the
-// caller passes the root of its own view.
+// caller passes the root of its own view. The window itself is read: writing
+// through it changes the root, not its positions.
 struct Cell canbe Mut { v: Int }
 
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
@@ -31,7 +32,7 @@ fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
 
-//~ emits: pub fn bump(w: &mut crate::Window<crate::Cell>, __vr0_: &mut crate::Deque<crate::Cell>) {
+//~ emits: pub fn bump(w: &crate::Window<crate::Cell>, __vr0_: &mut crate::Deque<crate::Cell>) {
 fn bump(w: Window<Mut Cell>) -> None {
     let c = get(w, 0)
     //~ emits: __vr0_.items[__h1__].v = i32::wrapping_add(__vr0_.items[__h1__].v, 1i32);
@@ -45,7 +46,7 @@ fn main() -> None {
     let c = get(w, 0)
     //~ emits: q.items[__h1__].v = 5i32;
     c.v = 5
-    //~ emits: crate::bump(&mut w, &mut q);
+    //~ emits: crate::bump(&w, &mut q);
     bump(w)
 }
 
@@ -177,9 +178,10 @@ fn main() -> None {
     let n = use_pick(List(1, 2), List(3), both_heads)
 }
 
-//--- a_view_parameter_anchored_by_its_struct_root_is_refused
-// [rs-view] [proj-anchor] `w: Window<T>(d)`: the view's root alongside would
-// be `d` itself, which the backend passes apart.
+//--- a_view_parameter_anchored_by_its_struct_root_takes_no_root_alongside
+// [rs-view] [proj-anchor] `w: Window<T>(d)`: the view looks into the very `d`
+// passed, so `d` is its root and nothing comes alongside; a view computed in
+// the call is computed first, so `d`'s `&mut` is the call's only borrow.
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
 
 struct Window<T>(d) {
@@ -190,12 +192,249 @@ fn window<T>(d: Mut Deque<T>) -> Window<T>(d) {
     return Window { deque: d }
 }
 
-//~ refused[rs-view:unsupported]
+//~ emits: pub fn bump(d: &mut crate::Deque<i32>, w: &crate::Window<i32>) {
 fn bump(d: Mut Deque<Int>, w: Window<Int>(d)) -> None => d: Mut, w {
+    //~ emits: d.items[crate::index::SalvoIx(((0i32) as usize), "main:17:19")] = 5i32;
+    w.deque.items[0] = 5
     d.head = 1
 }
 
 fn main() -> None {
     let q = Mut Deque { items: array_of(1, 2), head: 0 }
+    //~ emits: { let __arg1__ = crate::window::<i32>(&mut q); let __va2__ = &__arg1__; crate::bump(&mut q, __va2__) };
     bump(q, window(q))
+}
+
+//--- a_struct_holding_views_is_a_view_of_their_root
+// [rs-view] [proj-root-slot] A struct holding views is a view of their root:
+// plain data (the views' positions), with the root alongside where it is
+// taken; a field read of it is a view of the same root.
+struct Cell canbe Mut { v: Int }
+
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int,
+    len: Int
+}
+
+fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from, len: len }
+}
+
+fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+    return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
+}
+
+fn fill(w: Window<Mut Cell>, v: Int) -> None {
+    let c = get(w, 0)
+    c.v = v
+}
+
+//~ emits: pub struct Halves<T> {
+//~|     pub a: crate::Window<T>,
+//~|     pub b: crate::Window<T>,
+struct Halves<T>(d) {
+    a: Window<T>(d),
+    b: Window<T>(d)
+}
+
+fn halves<T>(d: Mut Deque<T>) -> Halves<T>(d) {
+    return Halves { a: window(d, 0, 1), b: window(d, 1, 1) }
+}
+
+//~ emits: pub fn fill_both(h: &crate::Halves<crate::Cell>, mut x: i32, __vr0_: &mut crate::Deque<crate::Cell>) {
+fn fill_both(h: Halves<Mut Cell>, x: Int) -> None {
+    //~ emits: crate::fill(&h.a, x, &mut *__vr0_);
+    fill(h.a, x)
+    fill(h.b, x + 1)
+}
+
+fn main() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 0 }, Mut Cell { v: 0 }), head: 0, len: 2 }
+    let h = halves(q)
+    //~ emits: crate::fill(&h.b, 5i32, &mut q);
+    fill(h.b, 5)
+    //~ emits: crate::fill_both(&h, 1i32, &mut q);
+    fill_both(h, 1)
+}
+
+//--- a_list_of_views_takes_their_root_alongside
+// [rs-view] [proj-root-slot] A list of views is a `Vec` of positions; a fn
+// taking it takes the views' root, and each element resolves there.
+struct Cell canbe Mut { v: Int }
+
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int,
+    len: Int
+}
+
+fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from, len: len }
+}
+
+fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+    return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
+}
+
+fn fill(w: Window<Mut Cell>, v: Int) -> None {
+    let c = get(w, 0)
+    c.v = v
+}
+
+//~ emits: pub fn fill_all(ws: &Vec<crate::Window<crate::Cell>>, mut v: i32, __vr0_: &mut crate::Deque<crate::Cell>) {
+fn fill_all(ws: List<Window<Mut Cell>>, v: Int) -> None {
+    for w in ws {
+        //~ emits: crate::fill(w, v, &mut *__vr0_);
+        fill(w, v)
+    }
+}
+
+fn main() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 0 }, Mut Cell { v: 0 }), head: 0, len: 2 }
+    let ws = List(window(q, 0, 1), window(q, 1, 1))
+    //~ emits: crate::fill_all(&ws, 3i32, &mut q);
+    fill_all(ws, 3)
+}
+
+//--- a_view_of_a_view_resolves_at_the_first_views_root
+// [rs-view] [proj-root-slot] A fn answering a view of its view parameter
+// answers positions in that view's root, which comes alongside.
+struct Cell canbe Mut { v: Int }
+
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int,
+    len: Int
+}
+
+fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from, len: len }
+}
+
+fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+    return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
+}
+
+fn fill(w: Window<Mut Cell>, v: Int) -> None {
+    let c = get(w, 0)
+    c.v = v
+}
+
+//~ emits: pub fn window_of<T: Clone>(w: &crate::Window<T>, mut from: i32, mut len: i32, __vr0_: &crate::Deque<T>) -> crate::Window<T> {
+fn window_of<T>(w: Window<T>, from: Int, len: Int) -> Window<T>(w) {
+    return Window { deque: w.deque, from: w.from + from, len: len }
+}
+
+fn main() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 0 }, Mut Cell { v: 0 }), head: 0, len: 2 }
+    let w = window(q, 0, 2)
+    //~ emits: crate::fill(&crate::window_of::<crate::Cell>(&w, 1i32, 1i32, &q), 3i32, &mut q);
+    fill(window_of(w, 1, 1), 3)
+}
+
+//--- a_list_of_views_into_two_roots_is_refused
+// [rs-view] One root comes alongside a list of views; views into two would
+// need one each.
+struct Cell canbe Mut { v: Int }
+
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int,
+    len: Int
+}
+
+fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from, len: len }
+}
+
+fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+    return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
+}
+
+fn fill(w: Window<Mut Cell>, v: Int) -> None {
+    let c = get(w, 0)
+    c.v = v
+}
+
+fn main() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 0 }), head: 0, len: 1 }
+    let r = Mut Deque { items: array_of(Mut Cell { v: 0 }), head: 0, len: 1 }
+    //~ refused[rs-view:unsupported]
+    let ws = List(window(q, 0, 1), window(r, 0, 1))
+}
+
+//--- a_view_stored_into_a_list_of_views_over_another_root_is_refused
+// [rs-view] A list of views resolves every element at the root it was bound
+// with; a view of another root stored into it is refused.
+struct Cell canbe Mut { v: Int }
+
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int,
+    len: Int
+}
+
+fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from, len: len }
+}
+
+fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+    return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
+}
+
+fn fill(w: Window<Mut Cell>, v: Int) -> None {
+    let c = get(w, 0)
+    c.v = v
+}
+
+fn main() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 0 }), head: 0, len: 1 }
+    let r = Mut Deque { items: array_of(Mut Cell { v: 0 }), head: 0, len: 1 }
+    let ws = Mut List(window(q, 0, 1))
+    //~ refused[rs-view:unsupported]
+    add(ws, window(r, 0, 1))
+}
+
+//--- a_view_written_into_an_array_of_views_over_another_root_is_refused
+// [rs-view] The same for an element assigned: `ws[0] = window(r, …)` into an array of views.
+struct Cell canbe Mut { v: Int }
+
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int,
+    len: Int
+}
+
+fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from, len: len }
+}
+
+fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+    return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
+}
+
+fn fill(w: Window<Mut Cell>, v: Int) -> None {
+    let c = get(w, 0)
+    c.v = v
+}
+
+fn main() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 0 }), head: 0, len: 1 }
+    let r = Mut Deque { items: array_of(Mut Cell { v: 0 }), head: 0, len: 1 }
+    let ws = array_of(window(q, 0, 1))
+    //~ refused[rs-view:unsupported]
+    ws[0] = window(r, 0, 1)
 }
