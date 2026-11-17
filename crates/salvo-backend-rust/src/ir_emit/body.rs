@@ -60,6 +60,9 @@ pub(crate) struct FnState {
     /// [rs-pos-list] Lists of positions (`List<proj(xs) Mut X>`, a
     /// `Vec<usize>`): the handle of the root each element resolves against.
     pub pos_lists: HashMap<String, super::paths::Handle>,
+    /// [rs-pos-list] Rendering `size(xs)` over a list of positions, the
+    /// one call such a list may be passed to.
+    pub pos_list_size: bool,
     /// [rs-path] A place being rendered for a write (an enum path is then
     /// walked `&mut`).
     pub place_mut: bool,
@@ -1027,6 +1030,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// The place's text and the kind of its root.
     pub(crate) fn place_text(&mut self, p: &Place, indent: usize) -> (String, Kind) {
+        // [rs-pos-list] A list of positions is walked by `for` or measured
+        // by `size`; any other use is refused rather than left to rustc.
+        if self.f.pos_lists.contains_key(&p.root.0) && !(self.f.pos_list_size && p.steps.is_empty()) {
+            self.error(messages::rs_pos_list_unsupported("used here"));
+        }
         // [mod-use] A module's static, through its accessor.
         if !self.f.kinds.contains_key(&p.root.0) && self.s.statics.get(&self.module.path).is_some_and(|s| s.contains(&p.root.0)) {
             let mut out = format!("{}{}()", self.s.prefix(&self.module.path), rs_local(&p.root.0));
@@ -3970,6 +3978,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // runs directly: the generic `qualifies` would take each slice as a
         // `&Vec`, which a run of one is not.
         if let FnRef::Decl(id) = target {
+            // [rs-pos-list] `size(hurt)` is the one call a list of positions
+            // may be passed to: its length is the list's.
+            if !self.f.pos_list_size && id.name() == "size" && id.module().to_string() == "std.core.list" && args.len() == 1 && is_pos_list(&args[0].ty) {
+                let saved = std::mem::replace(&mut self.f.pos_list_size, true);
+                let code = self.call(e, target, type_args, args, indent);
+                self.f.pos_list_size = saved;
+                return code;
+            }
             let is_disjoint_test = id.name() == "qualifies"
                 && id.path().first().is_some_and(|q| q == salvo_syntax::known::DISJOINT_QUALIFIER)
                 && id.module().to_string() == "std.core.ref"

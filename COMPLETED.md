@@ -153,6 +153,26 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — A list of positions is used only where Rust can render it (P5a, [rs-pos-list])
+
+**P5a of SCOPES_AND_REFS.md**, closing ROADMAP §0cc's rustc-refused uses.
+On Rust a list of positions (`let hurt = filter(squad, …)` over a
+`List<Mut Player>`, a `Vec<usize>`) may be walked by a `for` and measured
+by `size`; every other use of the local (`get(hurt, 0)`, passing `hurt` to
+a fn, `enumerate(hurt)`, a capture) is now `rs-pos-list:unsupported`
+instead of a program rustc refused (E0610, E0277, E0308). Kotlin runs them
+all, so the two backends never print different things: Rust refuses.
+
+- **Refused, not rendered.** Rendering `get(hurt, i)` as `squad[hurt[i]]`
+  needs `get` over a list of positions to answer a handle into the *root*,
+  and passing the list on needs the root alongside, which is P5c's
+  rendering for views. Neither was reached in this piece; both are listed
+  in ROADMAP §0cd.
+- An element the `for` binds is a handle and may be lent to a fn (`for p
+  in hurt { heal(p) }`), now run data.
+- Built as a check in `place_text` (every rendered read of a local goes
+  through it), with `size` over such a list let through.
+
 ### 2026-11-17 — A list may hold writable projections of its root, and a pick is a place (user decisions 2026-11-15, [proj-type-arg] [ref-handle] [place] [rs-pos-list])
 
 **P4b-2 of SCOPES_AND_REFS.md.** `let hurt = filter(squad, (p) -> p.hp <

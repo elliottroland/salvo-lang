@@ -16,3 +16,51 @@ fn heal(squad: Mut List<Mut Player>) -> None {
         p.hp = 10
     }
 }
+
+//--- size_of_a_position_list_is_its_length
+// [rs-pos-list] `size` is the one call a list of positions may be passed to.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn count_hurt(squad: Mut List<Mut Player>) -> Int {
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    //~ emits: return crate::std_core_list::size_platform_(&hurt);
+    return size(hurt)
+}
+
+//--- get_on_a_position_list_is_refused
+// [rs-pos-list] An element taken by `get` would be a position into the list
+// of positions; refused rather than left to rustc.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn heal_first(squad: Mut List<Mut Player>) -> None {
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    //~ refused[rs-pos-list:unsupported]
+    let first = get(hurt, 0) ?: unreachable!()
+    first.hp = 20
+}
+
+//--- a_position_list_passed_on_is_refused
+// [rs-pos-list] Passed to a fn (here a generic one), the list would need its
+// root alongside; refused.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn count<T>(xs: List<T>) -> Int {
+    return size(xs)
+}
+
+fn count_hurt(squad: Mut List<Mut Player>) -> Int {
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    //~ refused[rs-pos-list:unsupported]
+    return count(hurt)
+}
+
+//--- enumerating_a_position_list_is_refused
+// [rs-pos-list] `enumerate(hurt)` would hand out the positions as elements.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn show(squad: Mut List<Mut Player>) [use] -> None {
+    use StdConsole()
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    //~ refused[rs-pos-list:unsupported]
+    for e in enumerate(hurt) { println(e.elem.hp) }
+}

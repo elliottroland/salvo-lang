@@ -626,6 +626,19 @@ The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
 
+### 0cd — What P5 left (2026-11-17)
+
+P5 (writable views, SCOPES_AND_REFS.md) is being built in parts. P5a (a
+list of positions used only where Rust renders it) is built
+([rs-pos-list]; COMPLETED.md's entry of that day). Left from P5a:
+
+- **`get(hurt, i)` on a list of positions** could render as
+  `squad[hurt[i]]` (a handle into the root, the list's own index as one
+  more dynamic step); **a list of positions passed to a fn** needs the
+  root alongside, P5c's rendering of views; **`enumerate(hurt)`** needs an
+  iterator whose elements are positions. Each is `rs-pos-list:unsupported`
+  on Rust today, and runs on Kotlin.
+
 ### 0cc — What P4b left (2026-11-17)
 
 P4b-1 (roots on nested positions, `holds` retired) is built ([proj-infer],
@@ -667,11 +680,12 @@ Left (P4b-2):
 
 - **Per-position poisoning** for nested roots (above).
 - **The Rust backend renders a list of positions in two shapes only**:
-  bound from a call answering one, walked by a `for`. Built in Salvo
-  (`let out: Mut List<proj(xs) Mut X> = Mut List(); add(out, x)`), or
-  bound otherwise, it is refused (`rs-pos-list:unsupported`); `get(hurt,
-  0)`, passing `hurt` to a user fn and `enumerate(hurt)` are not refused and
-  fail at rustc. Kotlin runs them all. `size(hurt)` works.
+  bound from a call answering one, walked by a `for` (and measured by
+  `size`). Built in Salvo (`let out: Mut List<proj(xs) Mut X> = Mut List();
+  add(out, x)`), bound otherwise, or used otherwise (`get(hurt, 0)`,
+  passing `hurt` to a fn, `enumerate(hurt)`), it is refused
+  (`rs-pos-list:unsupported`; the last three since P5a, §0cd). Kotlin runs
+  them all.
 - **A `type?` annotation cannot state a list of positions** (as §0ca says
   of a slice): the check data tests writability by a write.
 - **A list of writable projections into a struct root or a map** has no

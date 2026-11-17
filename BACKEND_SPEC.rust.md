@@ -975,9 +975,11 @@ the blanket rule:
   0..hurt.len() { squad[hurt[__pi]].hp = 10; }`. What the backend does not
   render yet is refused (`rs-pos-list:unsupported`): a list of positions
   built in Salvo (`let out: Mut List<proj(xs) Mut X> = Mut List()`), bound
-  from anything but such a call, or walked other than by a `for` over the
-  bound name. Other uses of such a local (`get(hurt, 0)`, passing it to a
-  user fn) are not refused yet and fail at rustc (ROADMAP §0cc).
+  from anything but such a call, or used other than as a `for`'s subject
+  or `size`'s argument (P5a, 2026-11-17): `get(hurt, 0)`, passing the list
+  to a fn and `enumerate(hurt)` are refused rather than left to rustc
+  (Kotlin runs them). An element the `for` binds is a handle, and may be
+  passed on.
 * [rs-path] **A handle is a storage path** (user decisions 2026-10-10,
   COMPLETED.md's "Design record: group borrowing"; `ir_emit/paths.rs`): a position (a writable
   `proj(c)`, [ref-handle]) is the path from its container — field and tuple steps, list/deque/array

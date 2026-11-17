@@ -102,3 +102,26 @@ fn main() [use] {
 //= 5
 //= 9
 //= 4
+
+//--- a_position_list_element_is_passed_on
+// [rs-pos-list] An element of a list of positions, bound by `for`, is a
+// handle into the root and may be lent to a fn; `size` measures the list.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn heal(p: Mut Player) -> None {
+    p.hp = 50
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "Ada", hp: 3 }, Mut Player { name: "Bo", hp: 9 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    println(size(hurt))
+    for p in hurt { heal(p) }
+    println((get(squad, 0) ?: unreachable!()).hp)
+    println((get(squad, 1) ?: unreachable!()).hp)
+}
+//= stdout
+//= 1
+//= 50
+//= 9
