@@ -679,16 +679,6 @@ Left from P5b:
   [type-slot-resolve]. The use form `Lookup<K, V>(m, ?hash)` parses and
   works.
 
-Found, not fixed:
-
-- **A generic struct literal holding a projection is not linked to its
-  root** (predates P5): `struct Box<T> { item: T }; let b = Box { item:
-  get(xs, 0) ?: unreachable!() }; add(xs, "d"); println(b.item)` checks,
-  and Rust refuses it (E0502); Kotlin prints the old element. The literal's
-  `T` is inferred `proj Str`, and `links_for_value` links a literal only
-  through its declared `proj` fields. A written `Box<proj(xs) Str>` result
-  is linked (P5b).
-
 P5c-1 (writable views, checker side) is built ([proj-root-slot],
 [rs-view]): a writable projection field names a declared root
 (`proj-root-slot:writable-unrooted`); a fn answering `-> Window<T>(d)`
@@ -712,42 +702,71 @@ to write through (E0596). Agent's calls, to confirm:
   scalar projection exists; the page now writes `p.hp = 7` on a
   `Deque<Mut Player>`).
 
-What P5 has left (P5c-2 onward), in the order it should be built:
+P5c-2a (the checker half of what P5 had left) is built ([fate-elem-distinct],
+[qual-depend-field], [var-let-destructure], [proj-field], [qual-whynot];
+COMPLETED.md's entry of that day): `Disjoint` between views spares the
+positions each answers (`FateLink::view`); Projections.md's `Split` and
+`split_at` check as written (a `Disjoint` about a `proj Mut` sibling is
+allowed, the literal binds the stored local's own identity, a literal
+missing the proof is `qual-depend-field:unproven-claim`, `assert!`'s
+default message says "the value" for a subject whose `to_str` cannot be
+filled); `let { left, right } = split_at(xs, at)` binds positions with the
+claim between them; a generic literal holding a projection (`Box { item:
+get(xs, 0) … }`) is linked to its root. Agent's calls, to confirm:
 
-1. **`Disjoint` between views spares their elements** ("Its locators
-   chain"): with `if right is Disjoint(left) { let c = get(left, 0); let d
-   = get(right, 0); c.v = 5; d.v = 6; c.v = 7 }`, the write through `d`
-   poisons `c` today. The handle `c` is linked to `q` (the view's root),
-   not to `left`, so `record_mutation`'s `[fate-elem-distinct]` spare (by
-   element identity, `elem_idx`) cannot see that `c` is in `left`. Needed:
-   a position answered by a locator over a view carries the view's
-   identity for the spare (the view's `Disjoint` claim standing for every
-   position it answers), and the sibling spare extended the same way. Calls
-   that take the view (`fill(left, 0); fill(right, 1)`, a kept `w:
-   Window<Mut Cell>` parameter written through inside) are no write at the
-   call site today (as for a kept `List<Mut Player>`, P4a), so they need
-   nothing.
-2. **The struct literal checks a sibling claim on a projection field**,
-   and `Split` is declarable. Probing `struct Split<T>(a) { left: proj(a)
-   Mut Array<T>, right: Disjoint(left) proj(a) Mut Array<T> }` with
-   Projections.md's `split_at` found four gaps: (a) the field rule
-   [qual-depend-field] refuses a claim about a `Mut` sibling ("`left`
-   cannot be mutable in place"), but a writable projection's value (its
-   position) does not change when written through, so a projection field
-   should be exempt; (b) `assert!(right is Disjoint(left))` over a generic
-   `T` fails on the assert's default message (`no to_str fits (T) ->
-   Str`), so the default message must not interpolate an `is` test's
-   operands; (c) the literal `Split { left: left, right: right }` with the
-   assert reports "`right` expects `proj Disjoint(left) Mut Array<T>`,
-   found `proj Disjoint(left) Mut Array<T>`": the local `left` the claim
-   names must be mapped to the sibling field `left` the literal fills with
-   it; (d) without the assert it is refused, as it should be, but by the
-   generic mismatch, not an id of its own.
-3. **Destructuring keeps the claim and the positions**: `let { left, right
-   } = split_at(xs, 2)` binds names that are "a projection with no known
-   place" (`sort(left)` refused); a destructured writable projection
-   field must bind a position, and `right: Disjoint(left)` must hold
-   between the bound names.
+- **A position carries the first view on the way from its root**: a view
+  of a view lies within it, so `left`'s claim covers a sub-window's
+  positions too, and a claim about the sub-window itself is not seen.
+- **A view's `Disjoint` spares positions only under a test of its own**:
+  with no `disjoint` declared for the view's type, `right is
+  Disjoint(left)` resolves to std's identity test, which two windows onto
+  one range pass, so the claim is kept but spares nothing (rather than
+  refusing the test). A view changed in place loses its `Disjoint` claims
+  (`strip_view_disjoint`), since what it looks at may have moved.
+- **Only a `Disjoint` of the sibling itself exempts a `proj Mut` sibling**
+  from `qual-depend-field:mutable-sibling`; a claim about its contents
+  (`at: Idx(items) Int` over `items: proj(a) Mut List<T>`) is still
+  refused, since a writable list can change size through the projection.
+- **`qual-depend-field:unproven-claim` replaces the generic mismatch for
+  every sibling claim a literal's value fits but for**, the existing
+  `Cursor { str: s, pos: i }` cases included (three check-data
+  annotations changed).
+- **The default message interpolates the subject when it can**, and says
+  "the value" when its `to_str` cannot be filled, rather than never
+  interpolating an `is` test's operands: the rule [qual-whynot] already
+  had ("the value" when there is no text form), now kept when the text
+  form only fits by name.
+- **A destructured writable field's borrow of the root is the root's data**
+  (no longer held), so a write through it is a write to the root; a
+  `Disjoint` claim about a sibling the pattern does not bind keeps its
+  old rooting (the source's field), which no `is` test relates.
+
+Left from P5c-2a:
+
+- **A field read of a writable projection field is no place**:
+  `sort(s.left)` over a `Split`, or `w.deque` passed to a `Mut Deque<T>`
+  parameter, is `ref-handle:plain-projection-mutated` (destructuring is
+  the way). Making the field read a position needs the write through it to
+  be a mutation of the view's root, which today only a locator's result
+  is (`fate_mutation_kind`'s all-held branch records a write through a
+  view as a write to the view alone).
+- **No test destructures a `Split` in a `for` head**: `declare_bindings`
+  serves `let` and `for` alike, but only `let` is in the test data.
+- **A `type?` annotation cannot spell a position**: `//~ type[proj Mut
+  Array<Int>]` does not hold of a destructured `left`, whose type is the
+  position the `proj` spelling of a local's annotation would make.
+- **DECISION (for item 4): `split_at`'s `at`.** Projections.md declares
+  `at: Idx(xs) Int` and its `merge_sort` calls `split_at(xs, size(xs) /
+  2)`, an `Int` nothing proves an index (refused, `call-resolve:no-overload`;
+  the test programs assert `at is Idx(xs)` first), and `Idx` excludes
+  `size(xs)`, so an array cannot be split at its end. Options: (a) keep
+  `Idx(xs)` and have the page's `merge_sort` prove it (agent recommends:
+  no new rule, and `size(xs) >= 2` there makes `size(xs) / 2` an index);
+  (b) take a plain `Int` and trap outside `0..=size(xs)`, as `slice` does.
+
+What P5 has left (P5c-2b), in the order it should be built (items 1–3
+were P5c-2a's):
+
 4. **`Split` and `split_at` in `lib/std/core/array.sv`**, then P2b-1's
    merge sort run data (`collections/slices.sv`) rewritten to use them.
    std cannot hold them before item 5: the Rust backend emits std's

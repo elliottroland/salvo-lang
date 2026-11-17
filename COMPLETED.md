@@ -153,6 +153,78 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — Views proven apart are written at once, and a `Split` is declared, built and destructured (P5c-2a, user decisions 2026-11-15, [fate-elem-distinct] [qual-depend-field] [var-let-destructure] [proj-field] [qual-whynot])
+
+**P5c-2a of SCOPES_AND_REFS.md**, ROADMAP §0cd items 1–3 and the defect
+P5b found. Projections.md's `Split` and `split_at` check as the page
+writes them, and `let { left, right } = split_at(xs, at); sort(left);
+sort(right)` runs on Kotlin; two windows proven apart by their own
+`disjoint` are written element by element and by one call.
+
+- **`Disjoint` between views** ([fate-elem-distinct]): a fate link that
+  reaches its root through a variable holding a borrow of it carries that
+  view's id (`FateLink::view`), so a position `get(left, 0)` answers is
+  "in `left`". `record_mutation` spares, under a live `right is
+  Disjoint(left)`, the other view and every position it answered, and
+  `check_elem_handle_pairs` lets one call take one position of each.
+  Without the claim nothing changes. Two holes the review found are
+  closed in the same piece: only a `disjoint` declared for the view's type
+  counts (std's generic one is identity, which two windows onto one range
+  pass), and a view changed in place (`slide(left, 1)`) loses its
+  `Disjoint` claims and its positions forget it, since a view's claim is
+  about what it looks at.
+- **`Split` is declarable** ([qual-depend-field]): a claim about which
+  place a `proj Mut` sibling is (only `Disjoint` of the sibling itself,
+  `identity_claims_only`) is exempt from `mutable-sibling`, at the
+  declaration and on reads (`mutable_claim_siblings`). The literal binds
+  the claim to the stored local's own identity (`own_identity`), as an
+  `is` test of `Disjoint` does; before, it took the local's ultimate
+  roots, so the assert's claim and the field's never matched ("expects
+  `proj Disjoint(left) …`, found `proj Disjoint(left) …`"). A value that
+  fits but for a sibling claim is `qual-depend-field:unproven-claim`,
+  naming the `assert!` to write; that took over three existing
+  `Cursor` index cases from `struct-decl:field-mismatch`.
+- **`assert!`'s default message over a generic `T`** ([qual-whynot]): the
+  subject's `to_str` was resolved by name (`Array<T>`'s) and then failed on
+  its own implicit for `T`; now a subject whose `to_str` cannot be filled
+  is "the value", the rule's existing fallback, with the speculative
+  call's diagnostics and callee dropped.
+- **Destructuring** ([var-let-destructure]): a writable projection field
+  binds a position (its borrow of the root is the root's data, no longer
+  held), and a `Disjoint` sibling claim is rooted at the bound local once
+  the pattern's locals are declared (`declare_bindings`, through a
+  placeholder id `PENDING_LOCAL`), for `let` and `for` alike. The
+  destructured value is spared by the sibling rule.
+- **A generic literal holding a projection is linked** ([proj-field]):
+  `Box { item: get(xs, 0) ?: unreachable!() }` is a `Box<proj Str>`, and
+  `links_for_value` now treats every field whose declared type mentions a
+  type parameter instantiated at a projection as a `proj` field, so
+  `add(xs, "d")` poisons the box. It was a silent divergence: the program
+  checked, rustc refused it (E0502) and Kotlin printed the old element.
+- **Not built** (ROADMAP §0cd, with the agent's calls): a *field read* of
+  a writable projection field (`sort(s.left)`) is still no place; `Split`
+  in std, the Rust rendering, the Kotlin trap (P5c-2b). DECISION recorded
+  there: `split_at`'s `at: Idx(xs) Int` against the page's `merge_sort`,
+  which passes `size(xs) / 2` unproven.
+
+Tests: check data `places/views.sv` (views proven apart; unproven, a
+write and a call; identity is no proof; a view slid in place), new
+`places/splits.sv` (the `Split` built, destructured
+and sorted, another projection poisoned; the literal without the proof;
+two halves with no claim; a contents claim about a `proj Mut` sibling
+still refused), `places/root_slots.sv` (the box poisoned, a copied one
+not), `dependent/sibling_fields.sv` (three ids); run data
+`handles/root_slots.sv`: the corrected box program on both backends, the
+windows and the `Split` on Kotlin. Meaning sweep (HEAD `8e11f81b` in
+`target/base` vs new; 296 programs: the `places`, `collections`,
+`dependent`, `elem_distinct`, `fate`, `qualifiers`, `ownership`,
+`assertions`, `type_args`, `field_mut`, `strings` check data, the
+`handles`, `collections`, `qualifiers`, `iteration`, `types` run data and
+every example): no type changed outside the new programs; verdicts changed only for the
+new programs and the three `unproven-claim` ids. 778 tests; warm
+`cargo nextest run --no-fail-fast` 1m54 wall before the review's fixes,
+2m51 after them (the machine loaded), 778 green both times.
+
 ### 2026-11-17 — A writable projection field names its root, and the struct is a view of it (P5c-1, user decisions 2026-11-15, [proj-root-slot] [rs-view])
 
 **P5c-1 of SCOPES_AND_REFS.md**, the checker's half of Projections.md
@@ -46774,6 +46846,15 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A `Disjoint` claim is rooted at the local's own id** (2026-11-17,
+  P5c-2a, [ref-disjoint]): `check_is` roots it at `vec![var.id]`, and
+  `live_distinct_pairs` reads exactly that, while every other claim is
+  about a value's ultimate roots (`claim_identity`). Anything else that
+  builds a `Disjoint` (a struct literal's sibling, a destructured
+  sibling) must use the own identity (`own_identity`, `PENDING_LOCAL`),
+  or the claim prints identically (`Disjoint(left)`) and never matches.
+  And a check-data `//~ type[proj …]` does not hold of a position.
 
 - **An element name's binding is not a position in the IR** (2026-11-17,
   P4a, [rs-elem-mut]): `let h = a[1]` is typed `Mut P`, not `proj<…>`, so

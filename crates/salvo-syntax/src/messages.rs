@@ -4934,6 +4934,12 @@ messages! {
          mutable in place (`Mut` or `canbe Mut`): a change to it would leave the stored \
          claim false"
     );
+    /// A struct literal storing a value its field's sibling claim is not proven of.
+    qual_depend_field_unproven_claim = "qual-depend-field:unproven-claim" (field: &dyn std::fmt::Display, claim: &dyn std::fmt::Display, value: &dyn std::fmt::Display) => format!(
+        "field `{field}` claims `{claim}` about the value it holds, and nothing here proves \
+         it of this value: bind the value to a local if it is not one, and prove it before \
+         building the struct, as in `assert!({value} is {claim})`"
+    );
     /// Assigning a field another field's stored claim is about.
     qual_depend_field_assign_depended = "qual-depend-field:assign-depended" (sibling: &dyn std::fmt::Display, field: &dyn std::fmt::Display, owner: &dyn std::fmt::Display) => format!(
         "cannot assign field `{sibling}` of `{owner}`: field `{field}` holds a claim about \

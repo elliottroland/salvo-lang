@@ -93,7 +93,7 @@ fn a_literal_needs_the_stored_strings_index(s: Str) [] -> Char => s {
 
 fn a_literal_refuses_another_strings_index(s: Str, t: Str) [] -> None => s, t {
     let i = 0 as! Idx(t)
-    //~ error[struct-decl:field-mismatch]
+    //~ error[qual-depend-field:unproven-claim]
     let _c = Cursor { str: s, pos: i }
 }
 
@@ -102,10 +102,10 @@ fn a_spread_supplies_the_sibling(c: Cursor, t: Str) [] -> Char => c, t {
     let d = copy(c)
     let e = copy(c)
     // Two copies are two values, as far as a claim can tell.
-    //~ error[struct-decl:field-mismatch]
+    //~ error[qual-depend-field:unproven-claim]
     let _same = Cursor { ...d, pos: e.pos }
     let i = 0 as! Idx(t)
-    //~ error[struct-decl:field-mismatch]
+    //~ error[qual-depend-field:unproven-claim]
     let _other = Cursor { ...e, pos: i }
     let f = copy(c)
     let g = Cursor { ...f, pos: f.pos }

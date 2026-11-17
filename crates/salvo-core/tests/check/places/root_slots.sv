@@ -98,3 +98,19 @@ struct Late<T>(?cmp: (T, T) -> Int, a) {
 qualifier Odd<T>(a) for T {
     fn qualifies(x: T) -> Bool { return true }
 }
+
+//--- a_generic_literal_holding_a_projection_is_linked
+// [proj-field] [fate-link] A literal whose type parameter is instantiated at
+// a projection holds that borrow as a declared `proj` field does: a shape
+// change of the root poisons it. A copy holds nothing.
+struct Box<T> { item: T }
+
+fn main() -> None {
+    let xs = Mut List("a", "b", "c")
+    let b = Box { item: get(xs, 0) ?: unreachable!() }
+    let c = Box { item: copy(get(xs, 1) ?: unreachable!()) }
+    add(xs, "d")
+    //~ error[fate-poison:shared-root]
+    let _i = b.item
+    let _j = c.item
+}

@@ -3137,6 +3137,48 @@ fn value_ref_paths(t: &Ty, out: &mut Vec<String>) {
     }
 }
 
+/// [proj-field] Whether a projection appears anywhere in `t`: on it, an
+/// arm, a type argument, a tuple element or an array element.
+fn ty_mentions_proj(t: &Ty) -> bool {
+    match t {
+        Ty::Qualified { quals, base } => quals.iter().any(|q| crate::types::is_proj_name(&q.name)) || ty_mentions_proj(base),
+        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(ty_mentions_proj),
+        Ty::Array(e) => ty_mentions_proj(e),
+        _ => false,
+    }
+}
+
+/// [qual-depend-field] Whether every claim in `t` about the sibling `sib`
+/// is a `Disjoint` about the sibling itself (`right: Disjoint(left) …`): a
+/// claim about which place a projection is, which a write through the
+/// projection cannot falsify.
+fn identity_claims_only(t: &Ty, sib: &str) -> bool {
+    fn go(t: &Ty, sib: &str, ok: &mut bool) {
+        match t {
+            Ty::Qualified { quals, base } => {
+                for q in quals {
+                    for a in &q.args {
+                        let mut paths = Vec::new();
+                        value_ref_paths(a, &mut paths);
+                        for p in paths {
+                            if p.split('.').next() == Some(sib) && (q.name != DISJOINT || p != sib) {
+                                *ok = false;
+                            }
+                        }
+                    }
+                }
+                go(base, sib, ok);
+            }
+            Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| go(a, sib, ok)),
+            Ty::Array(e) => go(e, sib, ok),
+            _ => {}
+        }
+    }
+    let mut ok = true;
+    go(t, sib, &mut ok);
+    ok
+}
+
 /// [qual-depend-field] Every rooted place argument in `t`: its spelling and
 /// identity.
 fn rooted_value_refs(t: &Ty, out: &mut Vec<(String, Identity)>) {
@@ -3455,6 +3497,15 @@ struct FateLink {
     /// derivation: may-alias, today's conservative rule
     /// [fate-field-disjoint].
     elem_idx: Option<u32>,
+    /// [fate-elem-distinct] The identity of the **view** this link reaches
+    /// its root through: the id of the variable holding a borrow of the
+    /// root (a `Window<T>(q)`) that the derivation passed through, so a
+    /// position a locator over `left` answers is "in `left`". A live
+    /// `Disjoint` claim between two views stands for every position each
+    /// answers, as it does for the views themselves. The first view on the
+    /// way from the root is kept (a view of a view lies within it). Erased
+    /// with the view's binding, as `elem_idx` is.
+    view: Option<u32>,
     /// [qual-depend-field] The projection of the root a **claim** about
     /// this value is about: `path`, except where the binding is more precise
     /// than its fate link — a destructured field keeps the source's
@@ -13428,7 +13479,28 @@ impl<'p, 'r> Checker<'p, 'r> {
         // fate with `list`. Other fields are moved in and carry no link.
         if let Expr::StructLit { fields, span, .. } = value {
             if let Some(struct_ty) = self.out.ty_of(self.file_idx, *span) {
-                let proj_fields = self.proj_fields_of(struct_ty);
+                let mut proj_fields = self.proj_fields_of(struct_ty);
+                // [proj-field] [fate-link] A field whose type is a type
+                // parameter the literal instantiates at a projection (`Box {
+                // item: get(xs, 0) … }`, a `Box<proj Str>`) holds that borrow
+                // as a declared `proj` field does.
+                if let Ty::Named { name, args } = struct_ty.strip_quals() {
+                    if let Some(decl) = self.symbols.structs.get(name.as_str()).copied() {
+                        let borrowed: Vec<&str> = decl
+                            .generics
+                            .iter()
+                            .zip(args)
+                            .filter(|(_, a)| ty_mentions_proj(a))
+                            .map(|(g, _)| g.name.as_str())
+                            .collect();
+                        for df in &decl.fields {
+                            let holds = df.ty.as_ref().is_some_and(|t| borrowed.iter().any(|g| type_mentions_generic(t, g)));
+                            if holds && !proj_fields.contains(&df.name.name) {
+                                proj_fields.push(df.name.name.clone());
+                            }
+                        }
+                    }
+                }
                 let holds = self.ty_holds_proj(struct_ty);
                 if !proj_fields.is_empty() || holds {
                     let mut links: Vec<FateLink> = Vec::new();
@@ -13600,6 +13672,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             borrowed: l.borrowed,
                             held: l.held,
                             elem_idx: l.elem_idx,
+                            view: l.view,
                             crosses: l.crosses,
                         })
                         .collect()
@@ -13646,6 +13719,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     borrowed: src_borrowed,
                     held: false,
                     elem_idx: None,
+                    view: None,
                     // [deduce-field] Inline storage exactly when the whole
                     // derivation is a field chain (or a plain alias) of a
                     // place: anything the analysis cannot spell that way —
@@ -13694,10 +13768,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                         Some(path)
                     }
                 };
+                // [fate-elem-distinct] Reaching a root through a variable
+                // that holds a borrow of it is reaching it through that
+                // view.
+                let view = l.view.or(l.held.then_some(var.id));
                 push(
                     FateLink {
                         path: composed,
                         claim,
+                        view,
                         // [deduce-field] Crossing is inherited: a field of
                         // something already reached through contents is
                         // still through contents.
@@ -13947,7 +14026,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         mut_kept: &[bool],
         anchors: &[Option<usize>],
     ) {
-        let mut handles: Vec<(u32, Option<u32>, Option<Vec<Step>>, usize)> = Vec::new();
+        let mut handles: Vec<(u32, Option<u32>, Option<u32>, Option<Vec<Step>>, usize)> = Vec::new();
         let mut proven_pairs: Option<HashSet<(u32, u32)>> = None;
         let mut paired = false;
         // [ref-anchor] Each anchored argument must hand in a position of its
@@ -14006,10 +14085,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 other => self.links_for_value(other, other.span()),
             };
             for l in links.iter().filter(|l| l.borrowed && !l.held) {
-                let Some((_, prev_idx, prev_path, prev_param)) =
+                let Some((_, prev_idx, prev_view, prev_path, prev_param)) =
                     handles.iter().find(|(r, ..)| *r == l.root_id)
                 else {
-                    handles.push((l.root_id, l.elem_idx, l.path.clone(), i));
+                    handles.push((l.root_id, l.elem_idx, l.view, l.path.clone(), i));
                     continue;
                 };
                 // [ref-anchor] Two handles anchored at one container
@@ -14037,14 +14116,21 @@ impl<'p, 'r> Checker<'p, 'r> {
                         continue;
                     }
                 }
-                let proven = match (*prev_idx, l.elem_idx) {
-                    (Some(a), Some(b)) if a != b && l.path.is_some() && *prev_path == l.path => {
-                        proven_pairs
-                            .get_or_insert_with(|| self.live_distinct_pairs())
-                            .contains(&(a, b))
-                    }
+                let same_place = l.path.is_some() && *prev_path == l.path;
+                // Two positions of two views proven apart, by a test of the
+                // views' own.
+                let views = match (*prev_view, l.view) {
+                    (Some(a), Some(b)) if self.view_has_own_disjoint(a) && self.view_has_own_disjoint(b) => (Some(a), Some(b)),
+                    _ => (None, None),
+                };
+                let mut proven_apart = |a: Option<u32>, b: Option<u32>| match (a, b) {
+                    (Some(a), Some(b)) if a != b && same_place => proven_pairs
+                        .get_or_insert_with(|| self.live_distinct_pairs())
+                        .contains(&(a, b)),
                     _ => false,
                 };
+                // Two elements proven apart, or two views.
+                let proven = proven_apart(*prev_idx, l.elem_idx) || proven_apart(views.0, views.1);
                 // One proven pair per call: the pair is what a backend
                 // splits the container for.
                 if proven && !paired {
@@ -14087,6 +14173,51 @@ impl<'p, 'r> Checker<'p, 'r> {
         pairs
     }
 
+    /// [fate-elem-distinct] [ref-disjoint] Whether the view `id`'s type has
+    /// a `disjoint` of its own (`fn disjoint(a: Window<T>, b: Window<T>)`),
+    /// which a `Disjoint` test of it then resolves to, being more specific
+    /// than std's: only then does the claim say the views look at disjoint
+    /// places. std's generic `disjoint` is identity, which two views of one
+    /// range pass.
+    fn view_has_own_disjoint(&mut self, id: u32) -> bool {
+        let Some(Ty::Named { name, .. }) = self.var_by_id(id).map(|v| v.narrowed.strip_quals().clone()) else {
+            return false;
+        };
+        for entry in self.overloads_of("disjoint") {
+            let decl = entry.decl;
+            let Some(first) = decl.params.iter().find(|p| !p.implicit) else { continue };
+            let saved = self.enter_generics(&decl.generics);
+            let t = self.lower_type(&first.ty);
+            self.generics = saved;
+            if matches!(t.strip_quals(), Ty::Named { name: n, .. } if *n == name) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// [fate-elem-distinct] [ref-disjoint] A variable holding a borrow (a
+    /// view) changed in place: every `Disjoint` claim it holds, and every
+    /// one about it, falls, and the positions it answered forget it. An
+    /// element's or a slice's identity survives a write, which is why
+    /// mutation otherwise preserves `Disjoint`; a view's claim is about
+    /// what it looks at, which the change may have moved.
+    fn strip_view_disjoint(&mut self, id: u32) {
+        let about = |q: &Qual| q.name == DISJOINT && q.args.iter().any(|a| matches!(a, Ty::ValueRef { roots, .. } if roots.contains(&id)));
+        for frame in &mut self.locals {
+            for var in frame.values_mut() {
+                let own = var.id == id;
+                let stale = |q: &Qual| about(q) || (own && q.name == DISJOINT);
+                var.narrowed = strip_quals_where(&var.narrowed, &stale);
+                for l in &mut var.links {
+                    if l.view == Some(id) {
+                        l.view = None;
+                    }
+                }
+            }
+        }
+    }
+
     /// [fate-elem-distinct] Reassigning (or stepping) an index variable erases
     /// every element identity minted from it: the identity means "the
     /// element selected by the variable's *current* value", and the current
@@ -14099,6 +14230,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 for l in &mut var.links {
                     if l.elem_idx == Some(id) {
                         l.elem_idx = None;
+                    }
+                    if l.view == Some(id) {
+                        l.view = None;
                     }
                 }
             }
@@ -14127,10 +14261,24 @@ impl<'p, 'r> Checker<'p, 'r> {
         event_path: Option<&[Step]>,
         exempt: u32,
         acting_elem: Option<u32>,
+        acting_view: Option<u32>,
         contents_only: bool,
     ) {
-        let distinct = match acting_elem {
-            Some(_) => self.live_distinct_pairs(),
+        let distinct = match (acting_elem, acting_view) {
+            (None, None) => HashSet::new(),
+            _ => self.live_distinct_pairs(),
+        };
+        // [fate-elem-distinct] Views proven apart by a test of their own.
+        let acting_view = acting_view.filter(|v| self.view_has_own_disjoint(*v));
+        let candidate_views: HashSet<u32> = match acting_view {
+            Some(v) => distinct
+                .iter()
+                .filter(|(a, _)| *a == v)
+                .map(|(_, k)| *k)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .filter(|k| self.view_has_own_disjoint(*k))
+                .collect(),
             None => HashSet::new(),
         };
         // [fate-poison] For the IR flow pass: the variables the element
@@ -14176,6 +14324,22 @@ impl<'p, 'r> Checker<'p, 'r> {
                             _ => false,
                         };
                         if same_place && i != k && distinct.contains(&(i, k)) {
+                            elem_spare = true;
+                            return false;
+                        }
+                    }
+                    // [fate-elem-distinct] The same spare between views: a
+                    // write through a position the acting view answered
+                    // spares a view proven apart from it, and every
+                    // position that view answered (`l.view`), at the same
+                    // place of the root.
+                    if let Some(v) = acting_view {
+                        let same_place = match (event_path, &l.path) {
+                            (Some(a), Some(b)) => a == b.as_slice(),
+                            _ => false,
+                        };
+                        let other = l.view.or(l.held.then_some(var.id));
+                        if same_place && other.is_some_and(|k| k != v && candidate_views.contains(&k)) {
                             elem_spare = true;
                             return false;
                         }
@@ -18592,12 +18756,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             // advanced. A wholesale projection or a plain alias cannot
             // [proj-readonly].
             if links.iter().all(|l| l.held) {
+                // [fate-elem-distinct] A view changed in place may now look
+                // elsewhere: a `Disjoint` proven of it, or of another view
+                // about it, no longer stands for the positions either
+                // answers, and the positions it answered are no longer known
+                // to be in it.
+                self.strip_view_disjoint(id);
                 self.record_mutation(
                     id,
                     name,
                     span,
                     event_path,
                     id,
+                    None,
                     None,
                     contents_only,
                 );
@@ -18654,6 +18825,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         l.path.as_deref(),
                         id,
                         l.elem_idx,
+                        l.view,
                         false,
                     );
                     let spare: Vec<String> = holders.iter().filter(|(_, roots)| roots.contains(&l.root_id)).map(|(n, _)| n.clone()).collect();
@@ -18677,6 +18849,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     event_path,
                     id,
                     None,
+                    None,
                     contents_only,
                 );
                 return;
@@ -18698,6 +18871,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             span,
             event_path,
             id,
+            None,
             None,
             contents_only,
         );
@@ -19277,9 +19451,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         });
         // [interp-to-str] The subject's text is the call `to_str(subject)`, as
-        // an interpolated part's is.
+        // an interpolated part's is. A `to_str` that fits by name but not in
+        // full (one over `Array<T>` needing a `to_str` for an opaque `T`) is
+        // no text form: the message says "the value", never an error, so an
+        // `assert!(right is Disjoint(left))` over a generic `T` checks.
         if shows && self.interp_has_text(&ty) {
+            let (e0, r0) = (self.out.errors.len(), self.refusals.len());
             self.interp_call(subject, &ty);
+            if self.out.errors.len() > e0 {
+                self.out.errors.truncate(e0);
+                self.refusals.truncate(r0);
+                let key = self.key(subject.span()).synthetic(Key::INTERP_TEXT);
+                self.out.calls.remove(&key);
+            }
         }
     }
 
@@ -23274,7 +23458,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             let saved = self.enter_generics(&s.generics);
             let sty = sibling.ty.as_ref().map(|t| self.lower_type(t));
             self.generics = saved;
-            if sibling.canbe_mut || sty.as_ref().is_some_and(Self::carries_mut) {
+            // A writable projection is exempt from an identity claim:
+            // writing through it changes what it looks at, never which
+            // place it is (`right: Disjoint(left)`).
+            let position = sty.as_ref().is_some_and(|t| t.is_proj()) && identity_claims_only(&ty, &sib);
+            if sibling.canbe_mut || (!position && sty.as_ref().is_some_and(Self::carries_mut)) {
                 self.error(span, messages::qual_depend_field_mutable_sibling(&field.name.name, &sib));
                 continue;
             }
@@ -25083,9 +25271,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // to the end of the block it is written in — including a loop body or
         // a lambda body, which are blocks like any other.
         let rename_depth = self.renames.len();
-        for binding in bindings {
-            self.declare_binding(binding);
-        }
+        self.declare_bindings(bindings);
         let mut value = Ty::none();
         let mut tail = None;
         // [expr-dead-code] The first statement reached only after a diverging one
@@ -25447,8 +25633,40 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     fn declare_pattern(&mut self, pattern: &Pattern, ty: Ty, links: Vec<FateLink>) {
-        for binding in self.pattern_bindings(pattern, ty, links, None) {
+        let bindings = self.pattern_bindings(pattern, ty, links, None);
+        self.declare_bindings(bindings);
+    }
+
+    /// Declares a pattern's bindings, then roots each `Disjoint` claim one
+    /// of them holds about another (`PENDING_LOCAL`, from
+    /// `pattern_bindings`) at that local's own identity [ref-disjoint]: `let
+    /// { left, right } = split_at(xs, 2)` gives `right` a `Disjoint(left)`
+    /// about the local `left`, as an `is` test would.
+    fn declare_bindings(&mut self, bindings: Vec<Binding>) {
+        let names: Vec<String> = bindings.iter().map(|b| b.0.name.clone()).collect();
+        for binding in bindings {
             self.declare_binding(binding);
+        }
+        let ids: HashMap<String, u32> = names.iter().filter_map(|n| Some((n.clone(), self.lookup(n)?.id))).collect();
+        fn root(t: &Ty, ids: &HashMap<String, u32>) -> Ty {
+            match t {
+                Ty::ValueRef { path, roots, .. } if roots.as_slice() == [PENDING_LOCAL] => match ids.get(path) {
+                    Some(id) => Ty::ValueRef { path: path.clone(), roots: vec![*id], at: vec![String::new()] },
+                    None => t.clone(),
+                },
+                Ty::Qualified { quals, base } => Ty::Qualified {
+                    quals: quals.iter().map(|q| Qual { effect: q.effect, name: q.name.clone(), args: q.args.iter().map(|a| root(a, ids)).collect() }).collect(),
+                    base: Box::new(root(base, ids)),
+                },
+                Ty::Union(arms) => Ty::Union(arms.iter().map(|a| root(a, ids)).collect()),
+                other => other.clone(),
+            }
+        }
+        for n in &names {
+            if let Some(v) = self.lookup_mut(n) {
+                v.declared = root(&v.declared, &ids);
+                v.narrowed = root(&v.narrowed, &ids);
+            }
         }
     }
 
@@ -25568,9 +25786,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                     };
                     let fty = if Self::ty_has_value_ref(&fty) {
                         let mutable = self.mutable_claim_siblings(&ty, &fty);
+                        let identity_only = |sib: &str| identity_claims_only(&fty, sib);
                         self.root_sibling_claims(&ty, &fty, true, &|sib| {
                             if mutable.contains(sib) {
                                 return None;
+                            }
+                            // [ref-disjoint] A `Disjoint` claim is about the
+                            // sibling projection itself: the local bound
+                            // from it, rooted once it is declared.
+                            if identity_only(sib) {
+                                if let Some(local) = bound.get(sib) {
+                                    return Some((local.clone(), (vec![PENDING_LOCAL], vec![String::new()])));
+                                }
                             }
                             let sib_links = Self::links_into(&ultimate, Step::Field(sib.to_string()), the_proj_field(sib));
                             if sib_links.is_empty() {
@@ -25595,6 +25822,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                         Vec::new()
                     } else {
                         Self::links_into(&links, Step::Field(f.field.name.clone()), the_proj_field(&f.field.name))
+                    };
+                    // [proj-root-slot] [ref-handle] A writable projection
+                    // field binds a position: a place in the root the value
+                    // holds a borrow of, written through as the root's data
+                    // (`let { left, right } = split_at(xs, 2)`; `sort(left)`).
+                    let (fty, flinks) = if of_struct && fty.is_proj() && !fty.is_ref() && Self::carries_mut(&fty) {
+                        let flinks = flinks
+                            .into_iter()
+                            .map(|l| if l.held { FateLink { held: false, borrowed: true, crosses: true, ..l } } else { l })
+                            .collect();
+                        (promote_proj_to_ref(fty), flinks)
+                    } else {
+                        (fty, flinks)
                     };
                     // [var-let-destructure] Any pattern may follow a
                     // field's `:`, bound at the field's type and links as a
@@ -26108,6 +26348,15 @@ impl<'p, 'r> Checker<'p, 'r> {
         })
     }
 
+    /// [ref-disjoint] The identity a `Disjoint` claim binds for `place`: a
+    /// bare local's own (`check_is`'s rooting of the claim), else none.
+    fn own_identity(&self, place: &Place) -> Option<Identity> {
+        if !place.path.is_empty() {
+            return None;
+        }
+        self.lookup(&place.root).map(|v| (vec![v.id], vec![String::new()]))
+    }
+
     /// [qual-depend-field] The siblings (by first segment) of `fty`'s claims
     /// whose path, read out of a value of `struct_ty`, reaches a value that
     /// is `Mut` or not known (a type parameter): such a sibling can change in
@@ -26120,6 +26369,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut out = HashSet::new();
         for path in all {
             let first = path.split('.').next().unwrap_or(&path).to_string();
+            // A claim about which place a projection sibling is: a write
+            // through it leaves the claim true (`check_sibling_claim_field`).
+            if path == first
+                && identity_claims_only(fty, &first)
+                && self.declared_field_ty(struct_ty, &first).is_some_and(|t| t.is_proj())
+            {
+                continue;
+            }
             let mut ty = struct_ty.clone();
             for seg in path.split('.') {
                 let Some(next) = self.declared_field_ty(&ty, seg) else { break };
@@ -29205,6 +29462,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     root_name: cap.name.clone(),
                     bind_span: span,
                     elem_idx: None,
+                    view: None,
                     // A capture is of the variable itself; the closure is a
                     // view, and mutation through it is refused anyway.
                     crosses: false,
@@ -29463,6 +29721,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                                         return None;
                                     }
                                     let place = sibling_value(sib)?;
+                                    // [ref-disjoint] A `Disjoint` claim is about
+                                    // the projection itself: the local the
+                                    // literal stores in the sibling.
+                                    if identity_claims_only(&fty, sib) {
+                                        return self.own_identity(&place).map(|id| (place.to_string(), id));
+                                    }
                                     Some((place.to_string(), self.claim_identity(&place)?))
                                 })
                             } else {
@@ -29503,11 +29767,31 @@ impl<'p, 'r> Checker<'p, 'r> {
                                     format!("stored in field `{}.{}`", decl.name.name, name.name),
                                 );
                             }
-                            if !is_subtype(&vty, &fty) || claim_missing {
+                            if !is_subtype(&vty, &fty) && !claim_missing {
                                 self.error(
                                     value.span(),
                                     messages::struct_decl_field_mismatch(&name.name, &fty, &vty),
                                 );
+                            } else if claim_missing {
+                                // [qual-depend-field] The value fits but for
+                                // the claim: the remedy is the proof.
+                                let fits = is_subtype(&erase_claims(&vty), &erase_claims(&fty));
+                                let claim = fty
+                                    .quals()
+                                    .iter()
+                                    .filter(|q| q.args.iter().any(Self::ty_has_value_ref))
+                                    .find(|q| !Self::dependent_demands_met(&Ty::Qualified { quals: vec![(*q).clone()], base: Box::new(Ty::Unknown) }, &vty))
+                                    .map(|q| q.to_string());
+                                match claim {
+                                    Some(claim) if fits => {
+                                        let shown = Place::of_expr(value).map(|p| p.to_string()).unwrap_or_else(|| "x".to_string());
+                                        self.error(value.span(), messages::qual_depend_field_unproven_claim(&name.name, &claim, &shown));
+                                    }
+                                    _ => self.error(
+                                        value.span(),
+                                        messages::struct_decl_field_mismatch(&name.name, &fty, &vty),
+                                    ),
+                                }
                             }
                             provided.insert(&name.name);
                         }
@@ -37966,6 +38250,11 @@ fn pick_last_arm(arms: &[Ty]) -> usize {
 /// a handle is, so a write *through* a handle leaves it standing; only
 /// rebinding strips it.
 const DISJOINT: &str = salvo_syntax::known::DISJOINT_QUALIFIER;
+
+/// [ref-disjoint] The root of a `Disjoint` claim about a local a pattern
+/// binds beside the claim's holder, until the local is declared
+/// (`declare_bindings`): no variable has this id.
+const PENDING_LOCAL: u32 = u32::MAX;
 
 fn with_identity(preserve: &[String]) -> Vec<String> {
     let mut p = preserve.to_vec();

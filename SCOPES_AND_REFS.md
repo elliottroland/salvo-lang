@@ -25,13 +25,12 @@ in the plan's order unless a piece shows a better order.
 | P4b-2 | lists of writable projections, sibling rule, picks as places | done | `c70c0fa6` |
 | P5a | P4b's rustc-refused position-list uses become `rs-pos-list:unsupported` | done | `9a6ea52c` |
 | P5b | root slots on structs (`struct Pair<T, U>(a, b)`), `proj` type arguments on user structs | done | `5e95310a` |
-| P5c-1 | writable views, checker side: rooted `proj Mut` fields, a view lends its root, Rust refuses views | done | (this commit) |
-| P5c-2 | `Disjoint` between views, literal sibling-claim check, destructuring, `Split`/`split_at`, Rust rendering (root alongside), Kotlin overlap trap: ROADMAP §0cd items 1–7 | not started | |
+| P5c-1 | writable views, checker side: rooted `proj Mut` fields, a view lends its root, Rust refuses views | done | `8e11f81b` |
+| P5c-2a | checker: `Disjoint` between views spares their elements; literal sibling-claim check (the four gaps); destructuring keeps claim and positions: ROADMAP §0cd items 1–3; the generic-literal defect | done | (this commit) |
+| P5c-2b | Rust rendering of views (root alongside), `Split`/`split_at` in std + merge sort, Kotlin overlap trap, position-list uses: ROADMAP §0cd items 4–7 | not started | |
 | P6 | docs/spec consolidation; retire this file | not started | |
 
-**Current step:** P5c-2 (P5a `9a6ea52c`, P5b `5e95310a`, P5c-1 done); its plan is ROADMAP §0cd items 1–7.
-one, `docs/language/Projections.md`, `docs/compiler/Projection-Rendering.md`)
-and the AGENTS.md docs-map line.
+**Current step:** P5c-2b (P5c-2a done); its plan is ROADMAP §0cd items 4–7.
 
 **Progress log:**
 - 2026-11-15 P0 done: `Walk`→`Proj`, `walk*`→`resolve`/`resolve_ref`/
@@ -156,6 +155,19 @@ and the AGENTS.md docs-map line.
   the borrow rules' ids), DECISION on `struct HashMap<K, V>(?hash, ?eq)`,
   found defect (generic struct literal holding a projection is unlinked,
   predates P5). Projections.md's `Window` example fixed.
+
+- For the final report (from P5a–P5c-1, `9a6ea52c` `5e95310a` `8e11f81b`): position-list uses Rust cannot render are refused (`rs-pos-list:unsupported`), not rendered; root slots on structs built (`SlotDecl::Root`, `proj-root-slot:*`), `Box<proj(xs) Str>` allowed; writable views checker side built, Rust refuses every writable view (`rs-view:unsupported`), Kotlin runs the `Window` example. **Projections.md fixed by the agent** (the `Window` example's `get` was `proj(w) Mut T` over `T` elements and assigned a whole `Int` through a projection; now `proj(w) T` and `p.hp = 7` over `Deque<Mut Player>`). DECISION §0cd: `struct HashMap<K, V>(?hash, ?eq)` short slot form (recommend (a): write the full typed form in the page). Agent's calls §0cd (roots first and all-or-none; result roots become lends in the parser; the type does not carry its roots, fate links do; a written root on a parameter's struct is refused; a view's limits reuse borrow ids; sending a view to an actor not probed). Found (predates P5): a generic struct literal holding a projection is not linked to its root (`Box { item: get(xs, 0) … }` then `add(xs, …)`: Rust E0502, Kotlin prints the old element) — **a silent Kotlin divergence; fold into P5c-2a**.
+
+- 2026-11-17 P5c-2a done: `FateLink::view` (a position carries the view
+  it was answered through, so `Disjoint` between views spares it);
+  `Split`/`split_at` check as Projections.md writes them (a `Disjoint`
+  about a `proj Mut` sibling allowed, the literal's sibling is the stored
+  local's own identity, `qual-depend-field:unproven-claim`, `assert!`'s
+  default message "the value" when the subject's `to_str` cannot be
+  filled); destructuring binds writable fields as positions with the claim
+  between them; a generic literal holding a projection is linked (the
+  silent Kotlin divergence). ROADMAP §0cd: agent's calls, the field-read
+  gap, the `split_at` `at` DECISION; items 4–7 are P5c-2b.
 
 **Resume steps:** `git log --oneline -12`, `git status --short`
 (`demo/demo.sv`, `.vscode/`, `SLICES.md`, `DATA_STACKS.md`, `tmp-clean.log`

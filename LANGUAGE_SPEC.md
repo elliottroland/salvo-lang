@@ -2090,6 +2090,14 @@ Conventions:
     struct's declared field type is substituted by the value's type
     arguments: `{ key, value }` over a `MapEntry<Str, Int>` binds a `proj
     Str` and an `Int`.
+  * **A writable projection field binds a position** (P5c-2a, 2026-11-17,
+    [proj-root-slot] [ref-handle]): `let { left, right } = split_at(xs, 2)`
+    over a `Split<T>(a)` binds `left` and `right` as places in `xs` (their
+    borrows of the root are its data, no longer held), so `sort(left)`
+    writes `xs` and poisons the other projections of it, a sibling claim
+    (`right: Disjoint(left)`) holds between the bound names
+    [qual-depend-field], and the value destructured is spared by the
+    sibling rule [proj-type-arg].
   * **A named field must exist** (2026-11-14, [struct-field-resolve]): a
     field the struct does not declare is `struct-field-resolve:no-field`, and
     a struct pattern over a value that is not a struct is refused once, at
@@ -2811,6 +2819,24 @@ Conventions:
     it so (`Pair<Mut List<Int>>`, or an unknown `C` in generic code), a read
     trusts no claim about it (`mutable_claim_siblings`). A claim naming no
     other field is refused at the declaration too.
+  * **A claim about which place a projection sibling is** (P5c-2a,
+    2026-11-17, for Projections.md's `Split`): a `Disjoint(left)` about a
+    `proj … Mut` sibling (`identity_claims_only`: every claim about it is
+    a `Disjoint` of the sibling itself) is not refused
+    (`qual-depend-field:mutable-sibling`), since a write through a
+    projection changes what it looks at, never which place it is. A claim
+    about its contents (`Idx(items)` over a `proj(a) Mut List<T>`, whose
+    size can change) still is. Such a claim binds the sibling's **own
+    identity**, as an `is` test of `Disjoint` does [ref-disjoint]: a
+    literal's sibling is the bare local stored there (`own_identity`; a
+    value that is no local has none, so the claim is unmet), and a pattern
+    binding the sibling roots the claim at that local once it is declared
+    (`declare_bindings`, through `PENDING_LOCAL`).
+  * **A literal whose value fits but for the claim** is
+    `qual-depend-field:unproven-claim`, naming the proof to write
+    (`assert!(right is Disjoint(left))`), rather than the generic
+    `struct-decl:field-mismatch`; an index of another string in a
+    `Cursor { str: s, pos: i }` is reported the same way.
   * **Writing the pair together** [assign-tuple] (user decision 2026-11-12):
     a tuple assignment that writes the sibling beside the claimed field is
     accepted, the claim checked against the sibling's new value; a sibling
@@ -2991,6 +3017,11 @@ Conventions:
   * **`assert!(x is Q(…))` with no message of its own fails with the same
     text**, for a subject that is a place (read again only on failure); with
     several checks the first that failed says it.
+    A subject whose `to_str` fits by name but cannot be filled (an
+    `Array<T>` over an opaque `T`, whose `to_str` needs one for `T`) is
+    "the value" in the message, never an error (P5c-2a, 2026-11-17:
+    `assert!(right is Disjoint(left))` in a generic `split_at` was refused
+    with `implicit-resolve:no-fit`).
   * **`Q.qualifies(…)` is callable directly**, the subject first and then
     one value per slot (`InRange.qualifies(n, 1, 65535)`), the qualifier's
     type parameters inferred from the arguments; the checker records it in
@@ -12832,6 +12863,23 @@ between endpoints and delivers what arrives into the scheduler.
     `declare_var`), `erase_elem_identities` (the eager invalidation),
     `live_distinct_pairs` + the spare in `poison_derived_full` (the
     consult), the pair check in `check_elem_handle_pairs`.
+  * **Views proven apart spare what they answer** (P5c-2a, 2026-11-17):
+    a link that reaches its root through a variable holding a borrow of it
+    (a writable view, `Window<T>(q)`) carries that view's identity
+    (`FateLink.view`, the first view on the way from the root), so a
+    position a locator over `left` answers is "in `left`". With `right is
+    Disjoint(left)` live, a write through a position `right` answered
+    spares `left` and every position `left` answered, at the same place of
+    the root, and one call may take one position of each; the sibling rule
+    still spares the view written through. Without the claim the views
+    might overlap and the write poisons as before. Only a test of the
+    views' own counts (`view_has_own_disjoint`: a `disjoint` whose first
+    parameter is the view's type): std's generic one is identity, which two
+    views of one range pass, so under it the claim spares nothing. Erased
+    with the view's binding, as `elem_idx` is; and a view changed in place
+    (`slide(left, 1)`) loses every `Disjoint` it holds or is named by, and
+    its positions forget it (`strip_view_disjoint`), where an element's or
+    a slice's claim survives a write.
 * [proj-field] **Any struct may hold `proj` fields**, written without a
   source (`items: proj List<T>`): the struct declares *that* it projects,
   each literal decides *what* (user decision 2026-09-11; replaces the
@@ -12848,6 +12896,13 @@ between endpoints and delivers what arrives into the scheduler.
   * Assigning a `proj` field re-points the borrow; a fn that does so writes
     `=> v.items: proj(other)` [proj-infer], and Rust renders the
     assignment as a borrow with the struct's lifetime tied to `other`.
+  * **A type argument instantiated at a projection is a `proj` field too**
+    (fixed 2026-11-17, P5c-2a; predated P5): `struct Box<T> { item: T }`
+    built as `Box { item: get(xs, 0) ?: unreachable!() }` is a `Box<proj
+    Str>`, and the literal holds a borrow of `xs` through every field whose
+    declared type mentions that parameter, so `add(xs, "d")` poisons it.
+    Before, only declared `proj` fields linked, so the program checked,
+    rustc refused it (E0502) and Kotlin printed the old element.
 * [proj-infer] **Which parameters a result holds borrows of is part of the
   signature** (user decision 2026-10-20, the pipeline record 4.2, replacing the
   2026-09-11 body inference): the written statements decide (roots on the return
@@ -12923,11 +12978,17 @@ between endpoints and delivers what arrives into the scheduler.
     element a view's locator answers poisons the other projections of the
     root, other views included, and spares the view it came from; a view
     of a local cannot be returned (`proj-infer:local-borrow`), nor moved
-    into a map as a key (`fate-derived-readonly:shares-fate`). Not built
-    (ROADMAP §0cd): `Disjoint` between views sparing their elements, the
-    struct-literal check of a sibling claim on a projection field, `Split`
-    and `split_at`, the Rust rendering (`rs-view:unsupported`, the Kotlin
-    backend runs views).
+    into a map as a key (`fate-derived-readonly:shares-fate`).
+  * **Two writable fields may carry a claim about each other** (P5c-2a,
+    2026-11-17): `struct Split<T>(a) { left: proj(a) Mut Array<T>, right:
+    Disjoint(left) proj(a) Mut Array<T> }` is declarable, its literal is
+    checked against the claim, and destructuring binds both fields as
+    positions with the claim between the bound names [qual-depend-field]
+    [var-let-destructure] [fate-elem-distinct], as Projections.md "Two
+    slices at once" has it. A *field read* of a writable projection field
+    (`sort(s.left)`) is still a projection with no known place, and
+    `Split`/`split_at` are not in std until the Rust rendering is
+    (`rs-view:unsupported`; the Kotlin backend runs views): ROADMAP §0cd.
 * [fate-lambda-view] **A capturing lambda is a view** (user decision
   2026-09-12): the closure holds a borrow of every non-Copy capture its
   body only reads, exactly as a struct holds its `proj` fields
