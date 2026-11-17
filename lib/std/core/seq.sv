@@ -149,15 +149,16 @@ export fn map<T canbe proj, U canbe proj, [E]>(list: List<T>, f: (T) [E] -> U) -
     return out
 }
 
-// [filter] over a list itself: `filter(xs, keep)` is `filter(iter(xs),
-// keep)`, and its answer borrows from `xs`.
-export platform fn filter<T canbe proj, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) T>
-=> list, keep
-
-// [filter] over a list of `Mut` elements: the answer is a list of writable
-// projections of `list`'s own elements, so a write through one writes
-// `list`. While it lives, a change to `list`'s shape poisons it; a write
-// through one of its elements leaves the others standing.
+// [filter] over a list itself: the elements of `list` that `keep`
+// accepts, in order, as projections of `list`'s own elements.
+//
+// The answer is a **view** of `list`: it holds the elements themselves, not
+// copies, so a change to `list`'s shape poisons it, as it would a single
+// projection. Over a list of `Mut` elements each kept element is a writable
+// projection, a place in `list`: a write through one writes `list`, and
+// leaves the others standing. Over a list that already holds projections
+// (another `filter`'s answer, say), the kept elements are those same
+// projections, in the same root.
 //
 // ```
 // struct Player canbe Mut { name: Str, hp: Int }
@@ -169,16 +170,21 @@ export platform fn filter<T canbe proj, [E]>(list: List<T>, keep: (T) [E] -> Boo
 //     }
 // }
 // ```
-// @compilerrules [proj-type-arg, proj-handle]
-export fn filter<T, [E]>(list: List<Mut T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) Mut T>
+//
+// @param list  the list; nothing of it is copied
+// @param keep  answers `true` for an element to keep
+// @returns     the kept elements, borrowed from `list`
+// @compilerrules [proj-type-arg, proj-handle, generic-canbe-proj]
+export fn filter<T canbe proj, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) T>
 => list, keep {
-    return filter_positions(list, keep)
+    let out: Mut List<proj(list) T> = Mut List()
+    for x in list {
+        if keep(x) {
+            add(out, x)
+        }
+    }
+    return out
 }
-
-// The host half of [filter] over a list of `Mut` elements: the positions of
-// the elements that pass.
-platform fn filter_positions<T, [E]>(list: List<Mut T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) Mut T>
-=> list, keep
 
 // [reduce] over a list itself: `reduce(xs, init, f)` is
 // `reduce(iter(xs), init, f)`.

@@ -30,7 +30,7 @@ fn bump_at<C, L>(c: C, l: L, ?Get<C, L, Mut Counter>) -> None {
     counter.n = counter.n + 1
 }
 
-//~ emits: impl crate::seq::Proj<crate::ArrayList<crate::Counter>, crate::Counter> for usize {
+//~ emits: impl crate::seq::Path<crate::ArrayList<crate::Counter>, crate::Counter> for usize {
 //~|     fn resolve<'a>(&self, c: &'a mut crate::ArrayList<crate::Counter>) -> &'a mut crate::Counter { &mut c.items[(*self)] }
 fn main() -> None {
     let cs: Mut ArrayList<Mut Counter> = Mut ArrayList { items: array_of(Mut Counter { n: 0 }), len: 1 }

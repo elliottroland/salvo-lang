@@ -151,7 +151,27 @@ fn lower_fn(f: &mut FnDecl, generics: &[String], host: bool, diags: &mut Vec<Dia
         .filter(|p| !p.implicit && !moved.contains(&p.name.name) && !crate::is_copy_scalar_type(&p.ty) && !scalar_under_quals(&p.ty))
         .map(|p| p.name.clone())
         .collect();
+    // [proj-type-arg] [generic-canbe-proj] The parameters that hold a `canbe
+    // proj` type parameter as their element (`list: List<T>`): a
+    // `proj(list) T` held in the result is a position at a `Mut`
+    // instantiation. (Over a parameter without the opt-in it stays a
+    // borrow: such a body cannot hold places.)
+    let opted: Vec<String> = f.generic_canbe.iter().filter(|(_, q)| q.name.name == "proj").map(|(g, _)| g.name.clone()).collect();
+    let elem_roots: Vec<(String, String)> = f
+        .params
+        .iter()
+        .filter_map(|p| match &p.ty {
+            Type::Named { base, .. } => base.args.iter().find_map(|a| match a {
+                Type::Named { qualifiers, base: b } if b.args.is_empty() && opted.contains(&b.name.name) && qualifiers.iter().all(|q| q.name.name != "proj") => Some((p.name.name.clone(), b.name.name.clone())),
+                _ => None,
+            }),
+            _ => None,
+        })
+        .collect();
     if let Some(rt) = &mut f.return_type {
+        if !host {
+            mark_generic_held(rt, false, &elem_roots);
+        }
         let fill = lower_result(rt, generics, host, &candidates, diags);
         if f.derived_return.is_none() {
             f.derived_return = fill.or_else(|| crate::parser::first_proj_source(rt));
@@ -159,7 +179,7 @@ fn lower_fn(f: &mut FnDecl, generics: &[String], host: bool, diags: &mut Vec<Dia
         lower_fn_types(rt, generics);
     }
     if let Some(body) = &mut f.body {
-        let mut v = Locals { generics };
+        let mut v = Locals { generics, elem_roots: &elem_roots };
         visit_mut::walk_block(&mut v, body);
     }
 }
@@ -234,7 +254,7 @@ fn lower_result(rt: &mut Type, generics: &[String], host: bool, candidates: &[Id
     // [proj-type-arg] A writable projection held in a list (`-> Mut
     // List<proj(list) Mut T>`) is a list of positions: each element is a
     // place in its one root, as a writable result is. A host fn declaring
-    // one answers the positions itself (std's `filter_positions`).
+    // one answers the positions itself.
     mark_held_positions(rt, false, candidates, diags);
     filled
 }
@@ -268,6 +288,37 @@ fn mark_held_positions(ty: &mut Type, inside_arg: bool, candidates: &[Ident], di
         Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
             for a in arms {
                 mark_held_positions(a, inside_arg, candidates, diags);
+            }
+        }
+        Type::Literal { .. } | Type::Fn { .. } => {}
+    }
+}
+
+/// [proj-type-arg] [generic-canbe-proj] Marks a `proj(list) T` held inside a
+/// result's type argument as a position when `list` holds `T` as its
+/// element (`filter`'s `Mut List<proj(list) T>`): at `T = Mut X` each is a
+/// place in `list`, as a top-level `proj(list) T` is; at a read-only `T` it
+/// is a read-only projection.
+fn mark_generic_held(ty: &mut Type, inside_arg: bool, elem_roots: &[(String, String)]) {
+    match ty {
+        Type::Named { qualifiers, base } => {
+            if inside_arg && base.args.is_empty() {
+                if let Some(q) = qualifiers.iter_mut().find(|q| q.name.name == "proj") {
+                    if let [root] = q.from.as_slice() {
+                        if elem_roots.iter().any(|(p, t)| *p == root.name && *t == base.name.name) {
+                            q.name.name = POSITION.to_string();
+                        }
+                    }
+                }
+            }
+            for a in &mut base.args {
+                mark_generic_held(a, true, elem_roots);
+            }
+        }
+        Type::QualifiedGroup { base, .. } | Type::Nullable { inner: base, .. } | Type::Array { elem: base, .. } | Type::Spread { inner: base, .. } => mark_generic_held(base, inside_arg, elem_roots),
+        Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
+            for a in arms {
+                mark_generic_held(a, inside_arg, elem_roots);
             }
         }
         Type::Literal { .. } | Type::Fn { .. } => {}
@@ -397,12 +448,14 @@ impl MutVisitor for FnTypes<'_> {
 /// proj Mut Counter = get(xs, 0) ?: return`.
 struct Locals<'g> {
     generics: &'g [String],
+    elem_roots: &'g [(String, String)],
 }
 
 impl MutVisitor for Locals<'_> {
     fn visit_stmt(&mut self, stmt: &mut Stmt) {
         if let Stmt::Let { ty: Some(t), .. } = stmt {
             lower_local_annotation(t);
+            mark_generic_held(t, false, self.elem_roots);
             lower_fn_types(t, self.generics);
         }
     }

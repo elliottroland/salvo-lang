@@ -318,10 +318,10 @@ Conventions:
   A call *through* a local (a fn value, an implicit) is the bare name.
 * [rs-seq] std's sequence functions [seq-iterator]: the `List` fast paths
   are std functions (2026-10-04, [platform-value-type]): `map` and `reduce`
-  are Salvo loops (`crate::std_core_seq::map__List_Fn_::<i32, i32>(&xs, …)`), and
-  `filter` is a platform fn (`crate::std_core_seq::filter_platform`, host in
-  `platform/core/seq.rs`) answering a borrow of each kept element
-  (`Vec<&'a T>`, [rs-proj-generic]). Their fn-typed
+  are Salvo loops (`crate::std_core_seq::map__List_Fn_::<i32, i32, (), (), _>(&(), &xs, …, &())`), and
+  so is `filter` since 2026-11-17 (Q3b-1), answering a borrow of each kept element
+  (`Vec<&'a T>`, [rs-proj-generic]); all three are `canbe proj` fns emitted
+  in one shape [rs-canbe-proj]. Their fn-typed
   parameters render as `&mut dyn FnMut(&T) -> U` [rs-fn-param-convention],
   which is what gives a lambda argument its parameter types: the lambda is
   written untyped (`&mut |mut n| -> i32 { i32::wrapping_mul(*n, 2i32) }`)
@@ -787,7 +787,7 @@ the blanket rule:
     `Vec<&String>` mapped through `String::as_str` at `T = Str`
     [rs-str-borrow]). A Copy element,
     whose `proj` the checker erases, is copied out at the call
-    (`filter_platform::<i32>(&xs, …).into_iter().copied().collect::<Vec<_>>()`).
+    (`filter__List_Fn_::<i32, (), (), _>(&(), &xs, …, &()).into_iter().copied().collect::<Vec<_>>()`).
     Before, the fast path answered owned clones while its type said view,
     so its result could not be returned as, or passed to, a
     `List<proj Str>` (E0308).
@@ -1078,9 +1078,76 @@ the blanket rule:
     overloads over a `List<proj Mut T>` [platform-proj]: the backend renders
     each call as above (`size` is `(hurt.len() as i32)`), and emits no body
     for them (`ModuleEmitter::decl` skips a std fn with a list of positions
-    among its parameters). A list of positions passed to any other fn, a
-    `canbe proj` generic or a user `ps: List<proj Mut Player>`
-    [proj-type-arg-param], is still `rs-pos-list:unsupported` (Q3b).
+    among its parameters).
+  * **Passed on** (Q3b-1, 2026-11-17): a list of positions travels with its
+    root. A parameter that is a list of places in the caller's root (`ps:
+    List<proj Mut Player>`, [proj-type-arg-param]) takes that root as a
+    hidden parameter after the declared ones and the view roots, lent
+    `&mut`, and resolves each element against it
+    (`ModuleEmitter::bind_pos_list_params`):
+    `pub fn heal_all(ps: &mut Vec<usize>, __pr0_: &mut Vec<crate::main::Player>)`,
+    `for p in ps { p.hp = 10 }` is `__pr0_[ps[__pi1__]].hp = 10i32`, and
+    the call is `crate::main::heal_all(&mut hurt, &mut *squad)`. Given to a
+    `canbe proj` fn over `List<T>`, the list passes as its positions and its
+    root [rs-canbe-proj]. A list answered by such a call over a list of
+    positions (`filter(hurt, keep)`) is rooted where the argument's
+    positions are (`pos_list_let`). A list of positions read anywhere else,
+    or passed to a parameter that takes no root, is refused
+    (`rs-pos-list:unsupported`); a list built in Salvo outside a `canbe
+    proj` body (`let out: Mut List<proj(xs) Mut X> = Mut List()`) still is.
+  * The positions are indices into a list of the element: the root's type
+    is `Vec<E>` (`rooted::pos_list_root`), and the runtime implements the
+    position traits for `usize` into any `Vec<E>` once
+    (`impl<E> crate::seq::Path<Vec<E>, E> for usize`), so `proj_impls` no
+    longer emits those pairs.
+* [rs-canbe-proj] **A `canbe proj` fn is emitted once, generic over how its
+  elements are held** (user decision 2026-11-17, Q3b-1; Projections.md "What
+  the backends do"; `ir_emit/rooted.rs`). Each `canbe proj` type parameter
+  that a list parameter holds as its element (`xs: List<T>`) is **rooted**:
+  the fn takes type parameters `__R{k}_: ?Sized, __E{k}_: ?Sized`, the
+  bound `T: crate::seq::Proj<__R{k}_, __E{k}_>` (`ProjMut` when a callback
+  takes `x: Mut T`), and a hidden root `__r{k}_: &__R{k}_` (`&mut`) after
+  every other parameter. Its callbacks over `T` take the element
+  (`&mut dyn FnMut(&__E0_) -> String`), and the body rebinds each on entry
+  to one over the representation, which resolves the argument against the
+  root: `let to_str: &mut dyn FnMut(&T) -> String = &mut |__x0_|
+  to_str(__x0_.elem(&*__r0_));`, so the rest of the body is emitted as for
+  any generic and rustc monomorphizes it.
+  * **The runtime** (`runtime/seq.rs`): `Proj<C, E>` (`elem(&'a self, &'a C)
+    -> &'a E`, tied to the holder as well as the root, so a holder that owns
+    its element, or Q3b-2's `Slot`, answers through it), `ProjMut<C, E>:
+    Proj<C, E>` (`elem_mut(&'a mut self, &'a mut C)`), and `Path<C, E>:
+    ProjMut<C, E> + Copy + PartialEq` (`resolve`, `resolve_ref`,
+    `resolve_split`, untied to the path, which is data) for positions [rs-path].
+    An owned value or a borrow is its own element: `impl<E> Proj<(), E> for
+    E` (and `ProjMut`), the borrow's `E` being `&X` itself. There is no
+    separate `impl Proj<(), E> for &E`: the one reflexive impl keeps `E`
+    inferable from `T` at a call (agent's call, ROADMAP §0ce).
+  * **At a call**, each rooted parameter is spelled in the turbofish and its
+    root passed: a list of positions passes `T = usize`, `__R = Vec<E>`, `__E
+    = E` and its root (`crate::main::names::<usize,
+    Vec<crate::main::Player>, crate::main::Player>(&hurt, …, &squad)`); a
+    list of `Mut` elements whose places the result holds (`filter(squad,
+    keep)`) passes as its own positions,
+    `&(0..squad.len()).collect::<Vec<usize>>()` with `&squad` for root; any
+    other list holds its elements itself (`R = ()`, `E = _`, root `&()`). A
+    result `Vec<&usize>` of borrowed positions is copied flat
+    (`.into_iter().copied().collect::<Vec<usize>>()`). A lambda parameter at
+    a position arrives as the element (not peeled, `ir_emit/body.rs`
+    `lambda`). Calls from one rooted body to another pass the trivial root:
+    the callbacks were rebound already.
+  * **Not rooted** (emitted as before): locators (they answer paths), a fn
+    keeping its callbacks (`impl Fn`), an erased fn, and a `T` whose
+    callbacks cannot be rebound (one answering `T`, taking it moved or as
+    `proj T`, kept or `once`), or with a writing callback beside another
+    over `T`. A list of positions reaches none of them.
+  * **Refused** (`rs-canbe-proj:unsupported`, the call naming the callee):
+    a list of positions given to a rooted fn whose result holds `T` other
+    than as `List<proj(list) T>` (`enumerate(hurt)`: the positions would
+    travel inside its iterator), or that takes an element in another
+    parameter (`contains(hurt, p)`). Kotlin runs both. A writing lambda
+    given to a callback `(x: T)` at a position is rustc's error today (the
+    element arrives `&E`; ROADMAP §0ce).
 * [rs-path] **A handle is a storage path** (user decisions 2026-10-10,
   COMPLETED.md's "Design record: group borrowing"; `ir_emit/paths.rs`): a position (a writable
   `proj(c)`, [proj-handle]) is the path from its container — field and tuple steps, list/deque/array
@@ -1112,22 +1179,22 @@ the blanket rule:
     variant per way holding its positions, declared in the container's
     module; a use resolves it with a `match` (`(*match __h1__ { V0(s, i) => &mut l.teams[s].roster[i], V1(i) => &mut l.bench[i] })`,
     `&` for a read);
-  * **every path type resolves itself** (2026-10-10; renamed 2026-11-15):
-    the runtime trait `crate::seq::Proj<C, E>`, a projection into a `C`
+  * **every path type resolves itself** (2026-10-10; renamed 2026-11-15;
+    `Path` since 2026-11-17, Q3b-1, over `Proj`/`ProjMut` [rs-canbe-proj]):
+    the runtime trait `crate::seq::Path<C, E>`, a projection into a `C`
     yielding an `E` — `resolve` (`&mut E`, for writing), `resolve_ref`
     (`&E`, for reading) and `resolve_split` (two *distinct* places as two
     `&mut E`, split where the paths diverge, `None` when they are one
     place) — is implemented for each concrete pair's path type, in the root
     module (`proj_impls`). No newtype wraps a one-position path: the
-    trait's `C` parameter tells `impl Proj<Vec<T>, T> for usize` from
-    `impl Proj<crate::Team, crate::Entity> for usize`. Concrete code still
+    trait's `C` parameter tells `impl Path<Vec<T>, T> for usize` from
+    `impl Path<crate::Team, crate::Entity> for usize`. Concrete code still
     renders the resolution inline (the place above); code **generic over
     the container** resolves through the trait. In Rust, a
     position `proj(c)` *is* the path into `C`;
   * **generic containers**: a fn whose handle sits in a type-parameter
     container (`fn bump<C>(c: C, a: proj(c) Mut Player)`) takes the path as
-    a type parameter of its own, `__Pk: crate::seq::Proj<C, Player> + Copy +
-    PartialEq`, and its handle parameter as `__c1: __Pk`; a locator over one
+    a type parameter of its own, `__Pk: crate::seq::Path<C, Player>`, and its handle parameter as `__c1: __Pk`; a locator over one
     (`borrow_via<C, L>(…, ?Get<C, L, Mut Player>)`) answers `Option<__Pk_>`.
     A call site's turbofish spells `_` for each path parameter, which the
     argument's concrete path type fills. A type-parameter container param

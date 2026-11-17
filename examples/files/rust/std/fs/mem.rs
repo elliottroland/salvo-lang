@@ -214,7 +214,7 @@ impl crate::std_fs::__Stateful_Fs_ for MemFs {
                 break;
             };
         }
-        let mut sorted: Vec<String> = crate::std_core_list::sort::<String>(&crate::std_core_set::to_list_platform_::<String>(&names), &mut |__a0_: &String, __a1_: &String| (Ord::cmp(&__a0_[..], &__a1_[..]) as i32));
+        let mut sorted: Vec<String> = crate::std_core_list::sort::<String, (), _>(&crate::std_core_set::to_list_platform_::<String>(&names), &mut |__a0_: &String, __a1_: &String| (Ord::cmp(&__a0_[..], &__a1_[..]) as i32), &());
         return crate::unions::Union2::U1(crate::std_core_result::ok::<Vec<String>>(sorted));
     }
     fn create_dirs(&mut self, path: &crate::std_fs_path::Path) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> {

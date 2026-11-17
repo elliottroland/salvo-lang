@@ -330,7 +330,7 @@ pub fn Idx__Int_qualifies_<C>(mut index: i32, c: &C, size: &mut dyn FnMut(&C) ->
     return ((index >= 0i32) && (index < size(c)));
 }
 
-pub fn indices<T: Clone>(list: &Vec<T>) -> crate::std_core_index::IndicesIter<'_, T> {
+pub fn indices<'a_, T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &'a_ Vec<T>, __r0_: &__R0_) -> crate::std_core_index::IndicesIter<'a_, T> {
     return crate::std_core_index::IndicesIter { list: list, at: 0i32, step: 1i32 };
 }
 
@@ -350,7 +350,7 @@ pub fn next<T: Clone>(p: &mut crate::std_core_index::IndicesIter<'_, T>) -> crat
     return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<i32>(index));
 }
 
-pub fn rev_indices<T: Clone>(list: &Vec<T>) -> crate::std_core_index::IndicesIter<'_, T> {
+pub fn rev_indices<'a_, T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &'a_ Vec<T>, __r0_: &__R0_) -> crate::std_core_index::IndicesIter<'a_, T> {
     return crate::std_core_index::IndicesIter { list: list, at: i32::wrapping_sub(crate::std_core_list::size_platform_::<T>(list), 1i32), step: i32::wrapping_neg(1i32) };
 }
 
@@ -446,8 +446,8 @@ pub fn get_at_platform_<T>(list: &Vec<T>, mut index: i32) -> usize {
     index as usize
 }
 
-pub fn swap__MutList_IdxInt_IdxInt_<T: Clone>(list: &mut Vec<T>, mut i: i32, mut j: i32) {
-    { let __arg1__ = crate::std_core_list::swap__MutList_Int_Int_::<T>(&mut *list, i32::wrapping_add(i, 0i32), i32::wrapping_add(j, 0i32)); crate::std_core_checked::ignore::<bool>(__arg1__) };
+pub fn swap__MutList_IdxInt_IdxInt_<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &mut Vec<T>, mut i: i32, mut j: i32, __r0_: &__R0_) {
+    { let __arg1__ = crate::std_core_list::swap__MutList_Int_Int_::<T, (), _>(&mut *list, i32::wrapping_add(i, 0i32), i32::wrapping_add(j, 0i32), &()); crate::std_core_checked::ignore::<bool>(__arg1__) };
     return;
 }
 
@@ -480,7 +480,7 @@ pub fn remove_range_platform_<T>(list: &mut Vec<T>, mut from: i32, mut to: i32) 
     crate::platform_std_core_list::remove_range(list, from, to)
 }
 
-pub fn swap__MutList_Int_Int_<T>(list: &mut Vec<T>, mut i: i32, mut j: i32) -> crate::std_core_checked::Checked<bool> {
+pub fn swap__MutList_Int_Int_<T: crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &mut Vec<T>, mut i: i32, mut j: i32, __r0_: &__R0_) -> crate::std_core_checked::Checked<bool> {
     return { let __arg1__ = crate::std_core_list::swap_at_platform_::<T>(&mut *list, i, j); crate::std_core_checked::checked::<bool>(__arg1__) };
 }
 
@@ -490,7 +490,7 @@ pub fn swap_at_platform_<T>(list: &mut Vec<T>, mut i: i32, mut j: i32) -> bool {
 
 pub fn drain<T, E: Clone>(e_: &E, mut list: Vec<T>, each: &mut dyn FnMut(&E, T)) {
     let mut m: Vec<T> = crate::std_core_list::into_mut_platform_::<T>(list);
-    crate::std_core_list::reverse::<T>(&mut m);
+    crate::std_core_list::reverse::<T, (), _>(&mut m, &());
     loop {
         if !((crate::std_core_list::size_platform_::<T>(&m) > 0i32)) {
             break;
@@ -536,7 +536,7 @@ pub fn last<T>(list: &Vec<T>) -> Option<usize> {
     return crate::std_core_list::get_platform_(list, i32::wrapping_sub(crate::std_core_list::size_platform_::<T>(list), 1i32));
 }
 
-pub fn is_empty<T>(list: &Vec<T>) -> bool {
+pub fn is_empty<T: crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &Vec<T>, __r0_: &__R0_) -> bool {
     return (crate::std_core_list::size_platform_::<T>(list) == 0i32);
 }
 
@@ -590,7 +590,7 @@ pub fn remove_back_while<T, E: Clone>(e_: &E, list: &mut Vec<T>, keep: &mut dyn 
     return { let __arg3__ = crate::std_core_list::size_platform_::<T>(&*list); crate::std_core_list::remove_range_platform_::<T>(&mut *list, at, __arg3__) };
 }
 
-pub fn slice__List_<T: Clone>(list: &Vec<T>) -> &[T] {
+pub fn slice__List_<'a_, T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &'a_ Vec<T>, __r0_: &__R0_) -> &'a_ [T] {
     return { let __r_ = crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std.core.list:806:12"); &(list)[__r_.0..__r_.1] };
 }
 
@@ -598,8 +598,9 @@ pub fn slice__MutList_<T: Clone>(list: &Vec<T>) -> (usize, usize) {
     return crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std.core.list:811:12");
 }
 
-pub fn find_first<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool) -> Option<i32> {
-    let mut __pass__1_: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::indices::<T>(list);
+pub fn find_first<T: Clone + crate::seq::Proj<__R0_, __E0_>, E: Clone, __R0_: ?Sized, __E0_: ?Sized>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &__E0_) -> bool, __r0_: &__R0_) -> Option<i32> {
+    let pick: &mut dyn FnMut(&E, &T) -> bool = &mut |__f0_, __x0_| pick(__f0_, __x0_.elem(&*__r0_));
+    let mut __pass__1_: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::indices::<T, (), _>(list, &());
     loop {
         let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_index::next(&mut __pass__1_);
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
@@ -615,8 +616,9 @@ pub fn find_first<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMu
     return None;
 }
 
-pub fn find_last<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool) -> Option<i32> {
-    let mut __pass__1_: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::rev_indices::<T>(list);
+pub fn find_last<T: Clone + crate::seq::Proj<__R0_, __E0_>, E: Clone, __R0_: ?Sized, __E0_: ?Sized>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &__E0_) -> bool, __r0_: &__R0_) -> Option<i32> {
+    let pick: &mut dyn FnMut(&E, &T) -> bool = &mut |__f0_, __x0_| pick(__f0_, __x0_.elem(&*__r0_));
+    let mut __pass__1_: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::rev_indices::<T, (), _>(list, &());
     loop {
         let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_index::next(&mut __pass__1_);
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
@@ -632,8 +634,9 @@ pub fn find_last<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut
     return None;
 }
 
-pub fn index_of<T: Clone>(list: &Vec<T>, elem: &T, eq: &mut dyn FnMut(&T, &T) -> bool) -> Option<i32> {
-    let mut __pass__1_: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::indices::<T>(list);
+pub fn index_of<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &Vec<T>, elem: &T, eq: &mut dyn FnMut(&__E0_, &__E0_) -> bool, __r0_: &__R0_) -> Option<i32> {
+    let eq: &mut dyn FnMut(&T, &T) -> bool = &mut |__x0_, __x1_| eq(__x0_.elem(&*__r0_), __x1_.elem(&*__r0_));
+    let mut __pass__1_: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::indices::<T, (), _>(list, &());
     loop {
         let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_index::next(&mut __pass__1_);
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
@@ -649,8 +652,9 @@ pub fn index_of<T: Clone>(list: &Vec<T>, elem: &T, eq: &mut dyn FnMut(&T, &T) ->
     return None;
 }
 
-pub fn last_index_of<T: Clone>(list: &Vec<T>, elem: &T, eq: &mut dyn FnMut(&T, &T) -> bool) -> Option<i32> {
-    let mut __pass__1_: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::rev_indices::<T>(list);
+pub fn last_index_of<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &Vec<T>, elem: &T, eq: &mut dyn FnMut(&__E0_, &__E0_) -> bool, __r0_: &__R0_) -> Option<i32> {
+    let eq: &mut dyn FnMut(&T, &T) -> bool = &mut |__x0_, __x1_| eq(__x0_.elem(&*__r0_), __x1_.elem(&*__r0_));
+    let mut __pass__1_: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::rev_indices::<T, (), _>(list, &());
     loop {
         let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_index::next(&mut __pass__1_);
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
@@ -666,7 +670,8 @@ pub fn last_index_of<T: Clone>(list: &Vec<T>, elem: &T, eq: &mut dyn FnMut(&T, &
     return None;
 }
 
-pub fn contains<T: Clone>(list: &Vec<T>, elem: &T, eq: &mut dyn FnMut(&T, &T) -> bool) -> bool {
+pub fn contains<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &Vec<T>, elem: &T, eq: &mut dyn FnMut(&__E0_, &__E0_) -> bool, __r0_: &__R0_) -> bool {
+    let eq: &mut dyn FnMut(&T, &T) -> bool = &mut |__x0_, __x1_| eq(__x0_.elem(&*__r0_), __x1_.elem(&*__r0_));
     let mut i: i32 = 0i32;
     loop {
         if !((i < crate::std_core_list::size_platform_::<T>(list))) {
@@ -688,11 +693,13 @@ pub fn contains<T: Clone>(list: &Vec<T>, elem: &T, eq: &mut dyn FnMut(&T, &T) ->
     return false;
 }
 
-pub fn any<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool) -> bool {
-    return !((crate::std_core_list::find_first::<T, E>(e_, list, &mut *pick)).is_none());
+pub fn any<T: Clone + crate::seq::Proj<__R0_, __E0_>, E: Clone, __R0_: ?Sized, __E0_: ?Sized>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &__E0_) -> bool, __r0_: &__R0_) -> bool {
+    let pick: &mut dyn FnMut(&E, &T) -> bool = &mut |__f0_, __x0_| pick(__f0_, __x0_.elem(&*__r0_));
+    return !((crate::std_core_list::find_first::<T, E, (), _>(e_, list, &mut *pick, &())).is_none());
 }
 
-pub fn all<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool) -> bool {
+pub fn all<T: Clone + crate::seq::Proj<__R0_, __E0_>, E: Clone, __R0_: ?Sized, __E0_: ?Sized>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &__E0_) -> bool, __r0_: &__R0_) -> bool {
+    let pick: &mut dyn FnMut(&E, &T) -> bool = &mut |__f0_, __x0_| pick(__f0_, __x0_.elem(&*__r0_));
     let mut i: i32 = 0i32;
     loop {
         if !((i < crate::std_core_list::size_platform_::<T>(list))) {
@@ -714,7 +721,8 @@ pub fn all<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &
     return true;
 }
 
-pub fn count<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool) -> i32 {
+pub fn count<T: Clone + crate::seq::Proj<__R0_, __E0_>, E: Clone, __R0_: ?Sized, __E0_: ?Sized>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &__E0_) -> bool, __r0_: &__R0_) -> i32 {
+    let pick: &mut dyn FnMut(&E, &T) -> bool = &mut |__f0_, __x0_| pick(__f0_, __x0_.elem(&*__r0_));
     let mut n: i32 = 0i32;
     let mut i: i32 = 0i32;
     loop {
@@ -756,20 +764,20 @@ pub fn partition<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut
     return (yes, no);
 }
 
-pub fn reverse<T>(list: &mut Vec<T>) {
+pub fn reverse<T: crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &mut Vec<T>, __r0_: &__R0_) {
     let mut i: i32 = 0i32;
     let mut j: i32 = i32::wrapping_sub(crate::std_core_list::size_platform_::<T>(&*list), 1i32);
     loop {
         if !((i < j)) {
             break;
         };
-        { let __arg1__ = crate::std_core_list::swap__MutList_Int_Int_::<T>(&mut *list, i, j); crate::std_core_checked::ignore::<bool>(__arg1__) };
+        { let __arg1__ = crate::std_core_list::swap__MutList_Int_Int_::<T, (), _>(&mut *list, i, j, &()); crate::std_core_checked::ignore::<bool>(__arg1__) };
         i = i32::wrapping_add(i, 1i32);
         j = i32::wrapping_sub(j, 1i32);
     }
 }
 
-pub fn iter<T: Clone>(list: &Vec<T>) -> crate::std_core_list::ListIter<'_, T> {
+pub fn iter<'a_, T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &'a_ Vec<T>, __r0_: &__R0_) -> crate::std_core_list::ListIter<'a_, T> {
     return crate::std_core_list::ListIter { items: list, at: 0i32 };
 }
 
@@ -789,7 +797,7 @@ pub fn next__ListIter_<'a_, T: Clone>(p: &mut crate::std_core_list::ListIter<'a_
     return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<&T>(&p.items[__h2__]));
 }
 
-pub fn reversed<T: Clone>(list: &Vec<T>) -> crate::std_core_list::ListReversedIter<'_, T> {
+pub fn reversed<'a_, T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &'a_ Vec<T>, __r0_: &__R0_) -> crate::std_core_list::ListReversedIter<'a_, T> {
     return crate::std_core_list::ListReversedIter { items: list, at: i32::wrapping_sub(crate::std_core_list::size_platform_::<T>(list), 1i32) };
 }
 
@@ -815,11 +823,11 @@ pub struct Enumerated<'s_, T> {
     pub elem: &'s_ T,
 }
 
-pub fn enumerate<T: Clone>(list: &Vec<T>) -> crate::std_core_list::ListEnumerateIter<'_, T> {
+pub fn enumerate<'a_, T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &'a_ Vec<T>, __r0_: &__R0_) -> crate::std_core_list::ListEnumerateIter<'a_, T> {
     return crate::std_core_list::ListEnumerateIter { items: list, at: 0i32, step: 1i32 };
 }
 
-pub fn enumerate_rev<T: Clone>(list: &Vec<T>) -> crate::std_core_list::ListEnumerateIter<'_, T> {
+pub fn enumerate_rev<'a_, T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &'a_ Vec<T>, __r0_: &__R0_) -> crate::std_core_list::ListEnumerateIter<'a_, T> {
     return crate::std_core_list::ListEnumerateIter { items: list, at: i32::wrapping_sub(crate::std_core_list::size_platform_::<T>(list), 1i32), step: i32::wrapping_neg(1i32) };
 }
 
@@ -841,7 +849,8 @@ pub fn next__ListEnumerateIter_<'a_, T: Clone>(p: &mut crate::std_core_list::Lis
     return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<crate::std_core_list::Enumerated<'_, T>>(crate::std_core_list::Enumerated { index: index, elem: &p.items[__h2__] }));
 }
 
-pub fn to_str<T: Clone>(list: &Vec<T>, to_str: &mut dyn FnMut(&T) -> String) -> String {
+pub fn to_str<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &Vec<T>, to_str: &mut dyn FnMut(&__E0_) -> String, __r0_: &__R0_) -> String {
+    let to_str: &mut dyn FnMut(&T) -> String = &mut |__x0_| to_str(__x0_.elem(&*__r0_));
     let mut out: String = crate::std_core_string::Mut_Str(vec![String::from("[")]);
     let mut i: i32 = 0i32;
     for mut x in list.iter() {
@@ -870,11 +879,13 @@ pub fn search_sorted_by_platform_<T: Clone>(list: &Vec<T>, elem: &T, cmp: &mut d
     crate::platform_std_core_list::search_sorted_by(list, elem, &mut cmp)
 }
 
-pub fn sort<T: Clone>(list: &Vec<T>, cmp: &mut dyn FnMut(&T, &T) -> i32) -> Vec<T> {
+pub fn sort<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &Vec<T>, cmp: &mut dyn FnMut(&__E0_, &__E0_) -> i32, __r0_: &__R0_) -> Vec<T> {
+    let cmp: &mut dyn FnMut(&T, &T) -> i32 = &mut |__x0_, __x1_| cmp(__x0_.elem(&*__r0_), __x1_.elem(&*__r0_));
     return crate::std_core_list::sort_by_platform_::<T>(list, &mut *cmp);
 }
 
-pub fn mut_sort<T: Clone>(list: &Vec<T>, cmp: &mut dyn FnMut(&T, &T) -> i32) -> Vec<T> {
+pub fn mut_sort<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &Vec<T>, cmp: &mut dyn FnMut(&__E0_, &__E0_) -> i32, __r0_: &__R0_) -> Vec<T> {
+    let cmp: &mut dyn FnMut(&T, &T) -> i32 = &mut |__x0_, __x1_| cmp(__x0_.elem(&*__r0_), __x1_.elem(&*__r0_));
     return crate::std_core_list::sort_by_platform_::<T>(list, &mut *cmp);
 }
 
@@ -882,7 +893,8 @@ pub fn add_sorted<T: Clone>(list: &mut Vec<T>, mut elem: T, cmp: &mut dyn FnMut(
     crate::std_core_list::insert_sorted_by_platform_::<T>(&mut *list, elem, &mut *cmp);
 }
 
-pub fn binary_search<T: Clone>(list: &Vec<T>, elem: &T, cmp: &mut dyn FnMut(&T, &T) -> i32) -> Option<i32> {
+pub fn binary_search<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &Vec<T>, elem: &T, cmp: &mut dyn FnMut(&__E0_, &__E0_) -> i32, __r0_: &__R0_) -> Option<i32> {
+    let cmp: &mut dyn FnMut(&T, &T) -> i32 = &mut |__x0_, __x1_| cmp(__x0_.elem(&*__r0_), __x1_.elem(&*__r0_));
     let mut found: i32 = {
         let mut __pick9_: Option<i32> = crate::std_core_list::search_sorted_by_platform_::<T>(list, elem, &mut *cmp);
         if __pick9_.is_some() {
@@ -898,11 +910,12 @@ pub fn binary_search<T: Clone>(list: &Vec<T>, elem: &T, cmp: &mut dyn FnMut(&T, 
     return None;
 }
 
-pub fn eq<T: Clone>(a: &Vec<T>, b: &Vec<T>, eq: &mut dyn FnMut(&T, &T) -> bool) -> bool {
+pub fn eq<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(a: &Vec<T>, b: &Vec<T>, eq: &mut dyn FnMut(&__E0_, &__E0_) -> bool, __r0_: &__R0_) -> bool {
+    let eq: &mut dyn FnMut(&T, &T) -> bool = &mut |__x0_, __x1_| eq(__x0_.elem(&*__r0_), __x1_.elem(&*__r0_));
     if (crate::std_core_list::size_platform_::<T>(a) != crate::std_core_list::size_platform_::<T>(b)) {
         return false;
     };
-    let mut __pass__1_: crate::std_core_list::ListEnumerateIter<'_, T> = crate::std_core_list::enumerate::<T>(a);
+    let mut __pass__1_: crate::std_core_list::ListEnumerateIter<'_, T> = crate::std_core_list::enumerate::<T, (), _>(a, &());
     loop {
         let mut __step__2_: crate::unions::Union2<crate::std_core_list::Enumerated<'_, T>, crate::std_core_iterator::Finished> = crate::std_core_list::next__ListEnumerateIter_(&mut __pass__1_);
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
@@ -921,8 +934,9 @@ pub fn eq<T: Clone>(a: &Vec<T>, b: &Vec<T>, eq: &mut dyn FnMut(&T, &T) -> bool) 
     return true;
 }
 
-pub fn cmp<T: Clone>(a: &Vec<T>, b: &Vec<T>, cmp: &mut dyn FnMut(&T, &T) -> i32) -> i32 {
-    let mut __pass__1_: crate::std_core_list::ListEnumerateIter<'_, T> = crate::std_core_list::enumerate::<T>(a);
+pub fn cmp<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(a: &Vec<T>, b: &Vec<T>, cmp: &mut dyn FnMut(&__E0_, &__E0_) -> i32, __r0_: &__R0_) -> i32 {
+    let cmp: &mut dyn FnMut(&T, &T) -> i32 = &mut |__x0_, __x1_| cmp(__x0_.elem(&*__r0_), __x1_.elem(&*__r0_));
+    let mut __pass__1_: crate::std_core_list::ListEnumerateIter<'_, T> = crate::std_core_list::enumerate::<T, (), _>(a, &());
     loop {
         let mut __step__2_: crate::unions::Union2<crate::std_core_list::Enumerated<'_, T>, crate::std_core_iterator::Finished> = crate::std_core_list::next__ListEnumerateIter_(&mut __pass__1_);
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
@@ -1374,6 +1388,8 @@ pub fn split_last(str: &str, sep: &str) -> Option<(String, String)> {
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "seq.rs"]
+pub mod seq;
 #[path = "index.rs"]
 pub mod index;
 #[path = "hosttime.rs"]
@@ -2086,6 +2102,103 @@ pub fn salvo_sort_by<T: Clone>(items: &mut [T], cmp: &mut dyn FnMut(&T, &T) -> i
         items[k] = Clone::clone(&right[j]);
         j += 1;
         k += 1;
+    }
+}
+
+// ===== seq.rs =====
+// Generated by the Salvo compiler: sequence helpers. (`List`'s operations are
+// host code in std's `platform/core/list.rs` since 2026-10-04.)
+
+/// [rs-elem-mut] Two `&mut` elements of one `Vec` at once — the rendering
+/// of a call taking two mutable element handles the checker proved apart
+/// (`Distinct`, [fate-elem-distinct]): one `split_at_mut` at the higher index,
+/// one element out of each half. `i != j` is checker-guaranteed; `None`
+/// when either index is out of range, so the caller's `.expect` carries
+/// the same message and timing as a single handle's `!`.
+pub fn salvo_pair_mut<T>(xs: &mut [T], i: usize, j: usize) -> Option<(&mut T, &mut T)> {
+    if i == j || i >= xs.len() || j >= xs.len() {
+        return None;
+    }
+    if i < j {
+        let (lo, hi) = xs.split_at_mut(j);
+        Some((&mut lo[i], &mut hi[0]))
+    } else {
+        let (lo, hi) = xs.split_at_mut(i);
+        Some((&mut hi[0], &mut lo[j]))
+    }
+}
+
+/// [rs-path] [rs-canbe-proj] An element held in a way only the holder and
+/// its root `C` know: an owned value or a borrow (root `()`), or a position
+/// into `C`. Code generic over how its elements are held (a `canbe proj`
+/// fn) reads each through it, its root alongside. Both results are tied to
+/// the holder as well as the root, so a holder that owns its element (or a
+/// slot that may) answers it too.
+pub trait Proj<C: ?Sized, E: ?Sized> {
+    /// The element, for reading.
+    fn elem<'a>(&'a self, c: &'a C) -> &'a E;
+}
+
+/// [rs-canbe-proj] An element that may also be written through its holder.
+pub trait ProjMut<C: ?Sized, E: ?Sized>: Proj<C, E> {
+    /// The element, for writing.
+    fn elem_mut<'a>(&'a mut self, c: &'a mut C) -> &'a mut E;
+}
+
+/// [rs-path] A projection into a container `C` yielding an element `E`:
+/// what a position `proj(c)` *is* on Rust. A path type implements it once
+/// per (container, element) pair, so code generic over the container
+/// resolves a handle it knows only as `P: Path<C, E>`.
+pub trait Path<C: ?Sized, E: ?Sized>: ProjMut<C, E> + Copy + PartialEq {
+    /// The place, for writing.
+    fn resolve<'a>(&self, c: &'a mut C) -> &'a mut E;
+    /// The place, for reading: a position is data, so the borrow is the
+    /// root's alone.
+    fn resolve_ref<'a>(&self, c: &'a C) -> &'a E;
+    /// Two distinct places in one container at once, split where their
+    /// paths diverge; `None` when they are one place.
+    fn resolve_split<'a>(&self, other: &Self, c: &'a mut C) -> Option<(&'a mut E, &'a mut E)>;
+}
+
+/// [rs-canbe-proj] An owned value, or a borrow (`E = &X`), is its own
+/// element, with nothing for a root.
+impl<E> Proj<(), E> for E {
+    fn elem<'a>(&'a self, _: &'a ()) -> &'a E {
+        self
+    }
+}
+
+impl<E> ProjMut<(), E> for E {
+    fn elem_mut<'a>(&'a mut self, _: &'a mut ()) -> &'a mut E {
+        self
+    }
+}
+
+/// [rs-path] A position in a list is its index.
+impl<E> Proj<Vec<E>, E> for usize {
+    fn elem<'a>(&'a self, c: &'a Vec<E>) -> &'a E {
+        &c[*self]
+    }
+}
+
+impl<E> ProjMut<Vec<E>, E> for usize {
+    fn elem_mut<'a>(&'a mut self, c: &'a mut Vec<E>) -> &'a mut E {
+        &mut c[*self]
+    }
+}
+
+impl<E> Path<Vec<E>, E> for usize {
+    fn resolve<'a>(&self, c: &'a mut Vec<E>) -> &'a mut E {
+        &mut c[*self]
+    }
+    fn resolve_ref<'a>(&self, c: &'a Vec<E>) -> &'a E {
+        &c[*self]
+    }
+    fn resolve_split<'a>(&self, other: &Self, c: &'a mut Vec<E>) -> Option<(&'a mut E, &'a mut E)> {
+        if self == other {
+            return None;
+        }
+        Some(salvo_pair_mut(&mut c[..], *self, *other).expect("salvo: a position out of its list"))
     }
 }
 

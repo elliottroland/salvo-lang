@@ -67,13 +67,15 @@ fun<T, U, E> map__List_Fn_(e_: E, list: List<T>, f: (E, T) -> U): salvo.platform
     return out
 }
 
-fun<T, E> filterPlatform_(e_: E, list: List<T>, keep: (E, T) -> Boolean): salvo.platform.std.core.list.MutList<T> = salvo.platform.std.core.seq.filter(list, { __x0_ -> keep(e_, __x0_) })
-
 fun<T, E> filter__List_Fn_(e_: E, list: List<T>, keep: (E, T) -> Boolean): salvo.platform.std.core.list.MutList<T> {
-    return salvo.std.core.seq.filterPositionsPlatform_(e_, list, keep)
+    val out: salvo.platform.std.core.list.MutList<T> = mutableListOf<T>()
+    for (x in salvo.platform.std.core.list.each(list)) {
+        if (keep(e_, x)) {
+            salvo.std.core.list.addPlatform_(out, x)
+        }
+    }
+    return out
 }
-
-fun<T, E> filterPositionsPlatform_(e_: E, list: List<T>, keep: (E, T) -> Boolean): salvo.platform.std.core.list.MutList<T> = salvo.platform.std.core.seq.filterPositions(list, { __x0_ -> keep(e_, __x0_) })
 
 fun<T, A, E> reduce__List_A_Fn_(e_: E, list: List<T>, init: A, f: (E, A, T) -> A): A {
     var acc: A = init
@@ -173,7 +175,7 @@ fun<It, T, E> next__Filtering_(e_: E, t: Filtering<It, T, E>): salvo.Union2<T, s
             return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(x__2_))
         }
     }
-    throw AssertionError("salvo: unreachable at std.core.seq:349:5")
+    throw AssertionError("salvo: unreachable at std.core.seq:355:5")
     return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
 }
 
@@ -302,7 +304,7 @@ fun<It, T, E> next__SkippingWhile_(e_: E, t: SkippingWhile<It, T, E>): salvo.Uni
             return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(x__3_))
         }
     }
-    throw AssertionError("salvo: unreachable at std.core.seq:572:5")
+    throw AssertionError("salvo: unreachable at std.core.seq:578:5")
     return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
 }
 

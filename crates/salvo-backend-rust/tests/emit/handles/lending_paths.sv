@@ -304,7 +304,7 @@ fn get(l: League, team: Str, n: Int) [] -> proj(l) Mut Player? => l, team, n {
 }
 
 // Generic over the container: the handle's path is opaque here.
-//~ emits: pub fn bump<C: Clone, __P0_: crate::seq::Proj<C, crate::Player> + Copy + PartialEq>(c: &mut C, __c1_: __P0_)
+//~ emits: pub fn bump<C: Clone, __P0_: crate::seq::Path<C, crate::Player>>(c: &mut C, __c1_: __P0_)
 fn bump<C>(c: C, a: proj(c) Mut Player) -> None {
     //~ emits: (*__c1_.resolve(&mut *c)).goals
     a.goals = a.goals + 1

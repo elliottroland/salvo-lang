@@ -338,7 +338,7 @@ fun main() {
     val doubled: salvo.platform.std.core.list.MutList<Int> = salvo.std.core.seq.map__List_Fn_(Unit, xs, fun(__leff0_: Unit, n: Int): Int {
         return (n * 2)
     })
-    val odd: salvo.platform.std.core.list.MutList<Int> = salvo.std.core.seq.filterPlatform_(Unit, xs, fun(__leff0_: Unit, n: Int): Boolean {
+    val odd: salvo.platform.std.core.list.MutList<Int> = salvo.std.core.seq.filter__List_Fn_(Unit, xs, fun(__leff0_: Unit, n: Int): Boolean {
         return ((n % 2) == 1)
     })
     val total: Int = salvo.std.core.seq.reduce__List_A_Fn_(Unit, xs, 0, fun(__leff0_: Unit, acc: Int, n: Int): Int {

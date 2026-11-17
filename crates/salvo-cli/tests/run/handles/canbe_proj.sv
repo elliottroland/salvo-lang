@@ -27,9 +27,8 @@ fn main() [use] {
 //= 1
 
 //--- a_generic_over_places
-// BACKENDS: kotlin
-// A list of places passed to a generic: Rust refuses it until it passes a
-// list of positions with its root (`rs-pos-list:unsupported`).
+// [rs-canbe-proj] [rs-pos-list] A list of places passed to a generic, and to
+// a list-of-places parameter: on Rust the positions travel with their root.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn names<T canbe proj>(xs: List<T>, ?to_str: (T) -> Str) -> Str => xs {
@@ -62,3 +61,41 @@ fn main() [use] {
 //= 10
 //= 9
 //= 10
+
+//--- one_filter_over_every_kind_of_list
+// [proj-type-arg] [generic-canbe-proj] The one `filter`: over owned values
+// it answers borrows, over `Mut` elements places, and over a list of places
+// the same places, in the same root.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "a", hp: 3 }, Mut Player { name: "b", hp: 9 }, Mut Player { name: "c", hp: 1 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    for p in hurt {
+        p.hp = p.hp + 10
+    }
+    let worst = filter(hurt, (p) -> p.hp > 12)
+    for p in worst {
+        p.hp = 100
+    }
+    println(size(worst))
+    for p in squad {
+        println("${p.name} ${p.hp}")
+    }
+    let words = Mut List("a", "bbbb", "cc", "dddd")
+    let long = filter(words, (w) -> size(w) > 3)
+    let longer = filter(long, (w) -> w != "bbbb")
+    for w in longer {
+        println(w)
+    }
+    let nums = List(1, 5, 2)
+    println(size(filter(nums, (n) -> n > 1)))
+}
+//= stdout
+//= 1
+//= a 100
+//= b 9
+//= c 11
+//= dddd
+//= 2

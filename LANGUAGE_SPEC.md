@@ -12587,20 +12587,36 @@ between endpoints and delivers what arrives into the scheduler.
     `c`: a shape change of `c` poisons it, and a write through one of its
     elements is a write to `c`, which poisons every other projection of `c`
     that might overlap (a separate `get`, another such list). A nested
-    `proj(c) T` over a bare type parameter stays a list of **borrows**
-    whatever `T` is, so its elements may only be read
-    (`proj-handle:no-place-write`), which keeps a generic `filter`'s or an
-    iterator's collected elements read-only.
+    `proj(c) T` over a **`canbe proj`** type parameter, with `c` a parameter
+    holding `T` as its element (`list: List<T>`), is a position too
+    (2026-11-17, Q3b-1; user option (2) of §0cd: the one `filter`), in the
+    result and in a body local's annotation (`positions::mark_generic_held`):
+    at `T = Mut X` each element is a place in `c`, at a read-only `T` a
+    borrow (the substitution demotes it), and in the body a `for` over `c`
+    binds positions over `T` (agent's call, ROADMAP §0ce). Until a call
+    instantiates `T`, a position over a bare `T` and a borrow of it are one
+    type (`types::is_subtype`). Over a parameter without the opt-in a nested
+    `proj(c) T` stays a list of **borrows** whatever `T` is (`zip<T, U>`), so
+    its elements may only be read (`proj-handle:no-place-write`), which
+    keeps an iterator's collected elements read-only.
     * **The sibling rule** (user, 2026-11-15; the scopes-and-projections design record (COMPLETED.md)): projections
       held in one value are positions in one root, like parameters anchored
       at one container: they may alias, no `Disjoint` proof is needed, and
       a write through one leaves the value standing. The write's event on
       the root spares the value whose element the acting handle is.
-    * std's `filter` over a `List<Mut T>` answers `Mut List<proj(list) Mut
-      T>` (an overload more specific than the `List<T>` one, delegating to
-      the host's `filter_positions`), so `for p in filter(squad, keep) {
-      p.hp = 10 }` writes `squad`'s elements. A `List<proj(xs) Mut X>` on
-      Rust is `Vec<usize>` (BACKEND_SPEC.rust.md); on Kotlin the element objects.
+    * std's one `filter<T canbe proj, [E]>(list: List<T>, keep) -> Mut
+      List<proj(list) T>` is written in Salvo (2026-11-17, Q3b-1; the `List<Mut
+      T>` overload and the host `filter_positions` are gone): over a
+      `List<Mut T>` it answers places, so `for p in filter(squad, keep) {
+      p.hp = 10 }` writes `squad`'s elements, and over a list of places the
+      same places. A `List<proj(xs) Mut X>` on Rust is `Vec<usize>`
+      (BACKEND_SPEC.rust.md [rs-pos-list], [rs-canbe-proj]); on Kotlin the
+      element objects.
+    * **Storing a projection local into a projection slot** (2026-11-17,
+      Q3b-1): `add(out, x)` with `x` a projection local (a `for` element, a
+      pick) and the slot bound to a projection is held there, not moved
+      ([proj-consume]); only the overload's acceptance into a projection
+      slot gets it there.
   * On a parameter, bare `proj T` names the kind of value expected (a
     projection) and behaves as a kept parameter.
   * A *view of a temporary* — a projecting or lending call whose borrowed
@@ -12909,12 +12925,20 @@ between endpoints and delivers what arrives into the scheduler.
     implicit parameters (`?Next<It, T>`) is read in the body for the call,
     as a lent one is (agent's call, ROADMAP §0ce). The same at effect
     members' own generics. Types opt in already: struct root slots, the
-    intrinsic containers.
+    intrinsic containers. **A view struct counts** (2026-11-17, Q3b-1): a
+    struct with roots or a `proj` field is a projection of what it looks
+    into, a writable one when a field is a place (`ast_holds_projection`),
+    so a `List<Pair<Str, Str>>` of views needs the opt-in as a `List<proj
+    Str>` does.
   * **The body rules** follow from checking the body once, with each `canbe
     proj` parameter counted as a projection: a `T` stored where a `T` goes
     (a `List<T>`, a `T` field, the result) is fine; passing one to a generic
     that does not opt in is the call rule's error at the definition; sending
-    one to an actor is [proj-send]'s. Nothing writes through a `T`.
+    one to an actor is [proj-send]'s. Nothing writes through a `T` itself;
+    a position over `T` (a `for` element) may be handed to an `x: Mut T`
+    callback, which writes the caller's root when `T` is a place (2026-11-17,
+    Q3b-1). A call passing such a callback a lambda at a position does not
+    check yet (ROADMAP §0ce).
   * **std** says `canbe proj` on its generics that read or keep views:
     `map`, `filter`, `reduce`, the iterators and their combinators (`It`,
     `T` and `U`), `iter`/`next`, `size`, `get`, `to_str`, `eq`, `cmp`,
@@ -12937,10 +12961,15 @@ between endpoints and delivers what arrives into the scheduler.
   its effect exists, since the call cannot know which handler serves it.
   Nothing here is std-only.
   * **A `canbe proj` parameter of the calling fn passed on to a platform
-    function's** is accepted (agent's call, ROADMAP §0ce): whether it may
-    be a place is its own callers' question, and today no list of positions
-    reaches a function on Rust (`rs-pos-list:unsupported`), while Kotlin's
-    places are the element objects. Q3b's one-shape emission decides it.
+    function's** is accepted at the definition (agent's call, ROADMAP
+    §0ce): whether it may be a place is its own callers' question. Refusing
+    the caller's instantiation at a place (the recommended answer) is not
+    built yet (ROADMAP §0ce).
+  * **std's container primitives** (2026-11-17, Q3b-1, agent's call): a
+    std platform function with no callback over the held `T` (`add`,
+    `size`, the host `get`) never reads an element, so a place held there is
+    an opaque element on every backend and is not `writable-held`; this is
+    what lets the Salvo-written `filter` collect places.
   * std's readers of a list of places, `get(list: List<proj Mut T>, index)`
     and `size(list: List<proj Mut T>)`, are Salvo overloads beside the
     platform ones, since the platform `get`/`size` can no longer take

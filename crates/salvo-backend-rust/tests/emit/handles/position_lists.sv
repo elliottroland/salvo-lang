@@ -8,7 +8,7 @@
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal(squad: Mut List<Mut Player>) -> None {
-    //~ emits: let mut hurt: Vec<usize> = crate::std_core_seq::filter__List_Fn_::<crate::main::Player, ()>(&(), &mut *squad,
+    //~ emits: let mut hurt: Vec<usize> = crate::std_core_seq::filter__List_Fn_::<usize, (), Vec<crate::main::Player>, crate::main::Player>(&(), &(0..squad.len()).collect::<Vec<usize>>(),
     let hurt = filter(squad, (p) -> p.hp < 5)
     //~ emits: for __pi1__ in 0..hurt.len() {
     for p in hurt {
@@ -41,28 +41,73 @@ fn heal_first(squad: Mut List<Mut Player>) -> None {
     first.hp = 20
 }
 
-//--- a_position_list_passed_on_is_refused
-// [rs-pos-list] Passed to a fn (here a generic one that may hold views), the
-// list would need its root alongside; refused.
+//--- a_canbe_proj_fn_takes_its_root_alongside
+// [rs-canbe-proj] A `canbe proj` fn over `List<T>` is emitted once, with a
+// hidden root and `T` read through `Proj`; a list of positions passes its
+// root, a list of owned values `()`.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn count<T canbe proj>(xs: List<T>) -> Int {
-    return size(xs)
+//~ emits: pub fn names<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(xs: &Vec<T>, to_str: &mut dyn FnMut(&__E0_) -> String, __r0_: &__R0_) -> String {
+fn names<T canbe proj>(xs: List<T>, ?to_str: (T) -> Str) -> Str => xs {
+    //~ emits: let to_str: &mut dyn FnMut(&T) -> String = &mut |__x0_| to_str(__x0_.elem(&*__r0_));
+    let out = Mut Str()
+    for x in xs {
+        append(out, to_str(x))
+    }
+    return out
 }
 
-fn count_hurt(squad: Mut List<Mut Player>) -> Int {
+fn show(squad: Mut List<Mut Player>) -> Str {
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ refused[rs-pos-list:unsupported]
-    return count(hurt)
+    //~ emits: crate::main::names::<usize, Vec<crate::main::Player>, crate::main::Player>(&hurt,
+    let a = names(hurt, to_str = (p) -> p.name)
+    //~ emits: crate::main::names::<String, (), _>(&words,
+    let words = List("x")
+    let b = names(words)
+    return a
+}
+
+//--- a_list_of_places_parameter_takes_its_root
+// [rs-pos-list] A parameter that is a list of places in the caller's root
+// takes that root alongside, `&mut`, and resolves each element against it.
+struct Player canbe Mut { name: Str, hp: Int }
+
+//~ emits: pub fn heal_all(ps: &mut Vec<usize>, __pr0_: &mut Vec<crate::main::Player>) {
+fn heal_all(ps: List<proj Mut Player>) -> None {
+    for p in ps {
+        //~ emits: __pr0_[ps[__pi1__]].hp = 10i32;
+        p.hp = 10
+    }
+}
+
+fn heal(squad: Mut List<Mut Player>) -> None {
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    //~ emits: crate::main::heal_all(&mut hurt, &mut *squad);
+    heal_all(hurt)
+}
+
+//--- filter_over_mut_elements_passes_their_positions
+// [rs-canbe-proj] The one `filter` over a list of `Mut` elements: the list is
+// passed as its own positions, its root alongside, and the answer is the
+// positions kept.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn heal(squad: Mut List<Mut Player>) -> None {
+    //~ emits: &(0..squad.len()).collect::<Vec<usize>>()
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    for p in hurt {
+        p.hp = 10
+    }
 }
 
 //--- enumerating_a_position_list_is_refused
-// [rs-pos-list] `enumerate(hurt)` would hand out the positions as elements.
+// [rs-canbe-proj] `enumerate(hurt)` would hold the positions inside its
+// iterator, where their root cannot follow.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn show(squad: Mut List<Mut Player>) [use] -> None {
     use StdConsole()
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ refused[rs-pos-list:unsupported]
+    //~ refused[rs-canbe-proj:unsupported]
     for e in enumerate(hurt) { println(e.elem.hp) }
 }

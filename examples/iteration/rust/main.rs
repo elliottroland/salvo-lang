@@ -1,6 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "seq.rs"]
+pub mod seq;
 #[path = "index.rs"]
 pub mod index;
 #[path = "hosttime.rs"]
@@ -37,8 +39,6 @@ pub mod std_core_string;
 pub mod platform_std_core_console;
 #[path = "platform/std/core/list.rs"]
 pub mod platform_std_core_list;
-#[path = "platform/std/core/seq.rs"]
-pub mod platform_std_core_seq;
 #[path = "platform/std/core/string.rs"]
 pub mod platform_std_core_string;
 
@@ -53,7 +53,7 @@ use crate::std_core_list::add_platform_;
 use crate::std_core_string::append_platform_;
 use crate::std_core_iterator::emitted;
 use crate::std_core_seq::filter__It_Fn_;
-use crate::std_core_seq::filter_platform_;
+use crate::std_core_seq::filter__List_Fn_;
 use crate::std_core_iterator::finished;
 use crate::std_core_list::get_platform_;
 use crate::std_core_seq::map__It_Fn_;
@@ -374,7 +374,7 @@ pub fn main() {
             break;
         };
     }
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("2c. total of a bag {}, of a list {}", crate::total::<crate::Bag, crate::BagIter<'_>>(&bag, &mut |__a0_: &crate::Bag| crate::iter(__a0_), &mut |__a0_: &mut crate::BagIter<'_>| crate::next__BagIter_(&mut *__a0_)), crate::total::<Vec<i32>, crate::std_core_list::ListIter<'_, i32>>(&xs, &mut |__a0_: &Vec<i32>| crate::std_core_list::iter(__a0_), &mut |__a0_: &mut crate::std_core_list::ListIter<'_, i32>| (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(__v_) }))));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("2c. total of a bag {}, of a list {}", crate::total::<crate::Bag, crate::BagIter<'_>>(&bag, &mut |__a0_: &crate::Bag| crate::iter(__a0_), &mut |__a0_: &mut crate::BagIter<'_>| crate::next__BagIter_(&mut *__a0_)), crate::total::<Vec<i32>, crate::std_core_list::ListIter<'_, i32>>(&xs, &mut |__a0_: &Vec<i32>| crate::std_core_list::iter::<_, (), _>(__a0_, &()), &mut |__a0_: &mut crate::std_core_list::ListIter<'_, i32>| (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(__v_) }))));
     let mut __pass__12_: crate::Fibs = crate::fibs(6i32);
     loop {
         let mut __step__13_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::next__Fibs_(&__handle__2_, &mut __pass__12_);
@@ -400,24 +400,24 @@ pub fn main() {
             break;
         };
     }
-    let mut doubled: Vec<i32> = crate::std_core_seq::map__List_Fn_::<i32, i32, ()>(&(), &xs, &mut |mut __leff0_, mut n| -> i32 {
+    let mut doubled: Vec<i32> = crate::std_core_seq::map__List_Fn_::<i32, i32, (), (), _>(&(), &xs, &mut |mut __leff0_, mut n| -> i32 {
         i32::wrapping_mul(*n, 2i32)
-    });
-    let mut odd: Vec<i32> = crate::std_core_seq::filter_platform_::<i32, ()>(&(), &xs, &mut |mut __leff0_, mut n| -> bool {
+    }, &());
+    let mut odd: Vec<i32> = crate::std_core_seq::filter__List_Fn_::<i32, (), (), _>(&(), &xs, &mut |mut __leff0_, mut n| -> bool {
         (i32::wrapping_rem(*n, 2i32) == 1i32)
-    }).into_iter().copied().collect::<Vec<_>>();
-    let mut total: i32 = crate::std_core_seq::reduce__List_A_Fn_::<i32, i32, ()>(&(), &xs, 0i32, &mut |mut __leff0_, mut acc, mut n| -> i32 {
+    }, &()).into_iter().copied().collect::<Vec<_>>();
+    let mut total: i32 = crate::std_core_seq::reduce__List_A_Fn_::<i32, i32, (), (), _>(&(), &xs, 0i32, &mut |mut __leff0_, mut acc, mut n| -> i32 {
         i32::wrapping_add(*acc, *n)
-    });
+    }, &());
     crate::std_core_console::println__Str_(&__handle__2_, &format!("5. list: {} doubled, {} odd, total {}", crate::std_core_list::size_platform_::<i32>(&doubled), crate::std_core_list::size_platform_::<i32>(&odd), total));
     let mut words: Vec<String> = crate::std_core_list::List__T_TArray_::<String>(String::from("ann"), vec![String::from("bo"), String::from("carol")]);
-    let mut lengths: Vec<i32> = crate::std_core_seq::map__It_Fn_::<crate::std_core_list::ListIter<'_, String>, &str, i32, ()>(&(), &mut crate::std_core_list::iter::<String>(&words), &mut |mut __leff0_, mut w| -> i32 {
+    let mut lengths: Vec<i32> = crate::std_core_seq::map__It_Fn_::<crate::std_core_list::ListIter<'_, String>, &str, i32, ()>(&(), &mut crate::std_core_list::iter::<String, (), _>(&words, &()), &mut |mut __leff0_, mut w| -> i32 {
         let w = *w;
         crate::std_core_string::size_platform_(w)
     }, &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<&str, crate::std_core_iterator::Finished> {
         (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(String::as_str(__v_)), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(__v_) })
     });
-    { let __arg10__ = { let __part9__ = crate::std_core_seq::reduce__It_A_Fn_::<crate::std_core_list::ListIter<'_, i32>, i32, i32, ()>(&(), &mut crate::std_core_list::iter::<i32>(&lengths), &0i32, &mut |mut __leff0_, mut acc, mut n| -> i32 {
+    { let __arg10__ = { let __part9__ = crate::std_core_seq::reduce__It_A_Fn_::<crate::std_core_list::ListIter<'_, i32>, i32, i32, ()>(&(), &mut crate::std_core_list::iter::<i32, (), _>(&lengths, &()), &0i32, &mut |mut __leff0_, mut acc, mut n| -> i32 {
         i32::wrapping_add(*acc, *n)
     }, &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<i32, crate::std_core_iterator::Finished> {
         (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(__v_) })

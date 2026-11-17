@@ -47,13 +47,13 @@ iter fn iter(n: Naturals) -> Emitted Int | Finished {
 fn main() [use] {
     use StdConsole()
     let xs = List(1, 2, 3, 4)
-    //~ emits: map__List_Fn_::<i32, i32, ()>(&(), &xs, &mut |mut __leff0_, mut n| -> i32 {
+    //~ emits: map__List_Fn_::<i32, i32, (), (), _>(&(), &xs, &mut |mut __leff0_, mut n| -> i32 {
     //~|         i32::wrapping_mul(*n, 2i32)
     let doubled = map(xs, (n) -> n * 2)
-    //~ emits: reduce__List_A_Fn_::<i32, i32, ()>(&(), &xs, 0i32, &mut |mut __leff0_, mut a, mut b| -> i32 {
+    //~ emits: reduce__List_A_Fn_::<i32, i32, (), (), _>(&(), &xs, 0i32, &mut |mut __leff0_, mut a, mut b| -> i32 {
     //~|         i32::wrapping_add(*a, *b)
     let sum = reduce(xs, 0, (a, b) -> a + b)
-    //~ emits: filter_platform_::<i32, ()>(&(), &xs, &mut |mut __leff0_, mut n| -> bool {
+    //~ emits: filter__List_Fn_::<i32, (), (), _>(&(), &xs, &mut |mut __leff0_, mut n| -> bool {
     //~|         (*n > 2i32)
     let big = filter(xs, (n) -> n > 2)
     println("list: ${size(doubled)} ${sum} ${size(big)}")

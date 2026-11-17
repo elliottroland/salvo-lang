@@ -3695,7 +3695,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             };
             // [rs-proj-generic] A borrowed element arriving by reference is
             // peeled to the borrow itself.
-            let p_proj = is_proj(&p.ty) || inst_params.get(i).is_some_and(is_proj);
+            // [rs-canbe-proj] A position arrives resolved: a callback over a
+            // list of positions takes the element itself.
+            let p_proj = (is_proj(&p.ty) || inst_params.get(i).is_some_and(is_proj)) && !p.ty.is_ref();
             if p_proj && mode != PassMode::Moved {
                 peel.push_str(&format!("{}let {n} = {}*{n};\n", Self::pad(indent + 1), if is_mut_borrow(&p.ty) { "&mut *" } else { "" }));
                 k = if is_mut_borrow(&p.ty) { Kind::RefMut } else { Kind::Ref };
@@ -4171,8 +4173,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // runs directly: the generic `qualifies` would take each slice as a
         // `&Vec`, which a run of one is not.
         if let FnRef::Decl(id) = target {
-            // [rs-pos-list] `size(hurt)` is the one call a list of positions
-            // may be passed to: its length is the list's.
+            // [rs-pos-list] `size(hurt)` over a list of positions: its length
+            // is the list's.
             // It is std's Salvo overload over a list of places, rendered here.
             if id.name() == "size" && id.module().to_string() == "std.core.list" && args.len() == 1 && is_pos_list(&args[0].ty) {
                 let mut l = &args[0];
@@ -4329,11 +4331,94 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let span_ret = self.span_nested_slot(&f.ret);
                 let here = self.location(e.span);
                 let saved_at = std::mem::replace(&mut self.f.split_at, Some(here));
+                // [rs-canbe-proj] [rs-pos-list] A list of positions may be
+                // passed where its root comes alongside: to a list-of-places
+                // parameter, or as a rooted `canbe proj` fn's list.
+                let rooted = self.rooted_vars(f);
+                let takes_pos_lists: Vec<usize> = (0..ps.len())
+                    .filter(|&i| is_pos_list(&ps[i].ty) || rooted.iter().any(|r| r.lists.contains(&i)))
+                    .collect();
+                let pos_args: Vec<Option<String>> = args.iter().map(|x| self.pos_list_arg(x)).collect();
+                for (i, l) in pos_args.iter().enumerate() {
+                    if l.is_some() && !takes_pos_lists.contains(&i) {
+                        self.error(messages::rs_pos_list_unsupported("passed to a parameter that does not take its root alongside"));
+                    }
+                }
+                let pl = self.f.pos_list_size || pos_args.iter().any(|l| l.is_some());
+                let saved_pl = std::mem::replace(&mut self.f.pos_list_size, pl);
                 let (mut lets, mut a) = if f.ref_anchors.is_empty() { self.call_args(&ps, args, indent) } else { self.anchored_args(f, &ps, args, indent) };
+                self.f.pos_list_size = saved_pl;
                 self.f.split_at = saved_at;
                 // [rs-view] A view argument's root, alongside.
                 let roots = self.view_root_args(f, &ps, args, false, indent, &mut lets);
                 a.extend(roots);
+                // [rs-pos-list] A list-of-places parameter's root, lent `&mut`.
+                for i in 0..ps.len() {
+                    if !is_pos_list(&ps[i].ty) {
+                        continue;
+                    }
+                    match pos_args.get(i).cloned().flatten().and_then(|l| self.f.pos_lists.get(&l).cloned()) {
+                        Some(h) => {
+                            let r = self.root_arg(&h, true);
+                            a.push(r);
+                        }
+                        None => self.error(messages::rs_pos_list_unsupported("passed without a known root")),
+                    }
+                }
+                // [rs-canbe-proj] Each rooted parameter's root and how its
+                // elements are held: a list of positions resolves against its
+                // root; a list of `Mut` elements whose places the result holds
+                // is passed as its own positions; anything else holds its
+                // elements itself, with the root `()`.
+                let mut rooted_tf: Vec<(Option<usize>, String, String, String)> = Vec::new();
+                for r in &rooted {
+                    let ti = f.type_params.iter().position(|t| t.name == r.var);
+                    let li = r.lists[0];
+                    // [rs-canbe-proj] Positions travel in the fn's lists and
+                    // its list results only: an element elsewhere (an
+                    // iterator's, a parameter's own) would need its root.
+                    let at_position = pos_args.get(li).is_some_and(|l| l.is_some());
+                    if at_position {
+                        let list_result = matches!(f.ret.strip_quals(), Ty::Named { name, args } if name == "List" && args.first().is_some_and(|a| super::rooted::is_bare_var(a, &r.var)));
+                        let held = super::rooted::mentions(&f.ret, &r.var) && !list_result;
+                        let other = ps.iter().enumerate().skip(f.effect_params).any(|(i, p)| !r.lists.contains(&i) && !matches!(self.s.unalias(&p.ty).strip_quals(), Ty::Fn { .. }) && super::rooted::mentions(&p.ty, &r.var));
+                        if held || other {
+                            let callee = f.name.clone();
+                            let why = if held { "answers them held inside a value (an iterator over the list, say)" } else { "takes one of its elements in another parameter" };
+                            self.error(messages::rs_canbe_proj_unsupported(&callee, why));
+                        }
+                    }
+                    let bound = ti.and_then(|ti| type_args.get(ti)).cloned();
+                    let own = bound.as_ref().is_some_and(|b| !b.is_ref() && !b.is_proj() && b.quals().iter().any(|q| q.name == "Mut") && !is_copy_ty(b)) && holds_position(&e.ty);
+                    if let Some(h) = pos_args.get(li).cloned().flatten().and_then(|l| self.f.pos_lists.get(&l).cloned()) {
+                        let (c, el) = super::rooted::pos_list_root(&args[li].ty).unwrap_or((Ty::Unknown, Ty::Unknown));
+                        let root = self.root_arg(&h, r.mutable);
+                        a.push(root);
+                        let (ct, et) = (self.ty(&c), self.ty(&el));
+                        rooted_tf.push((ti, "usize".to_string(), ct, et));
+                    } else if own {
+                        let mut pre = Vec::new();
+                        let h = self.anchor_handle(&args[li], indent, &mut pre).filter(|_| pre.is_empty());
+                        let Some(h) = h.map(|h| self.norm_handle(h)) else {
+                            self.error(messages::rs_pos_list_unsupported("answered over a list that is not a place"));
+                            continue;
+                        };
+                        let place = self.render_path(&h.root, &h.steps, false);
+                        a[li] = format!("&(0..{place}.len()).collect::<Vec<usize>>()");
+                        let root = self.root_arg(&h, r.mutable);
+                        a.push(root);
+                        let lt = salvo_core::ir::build::refs::storage(&args[li].ty);
+                        let el = match lt.strip_quals() {
+                            Ty::Named { args: xs, .. } => xs.first().map(salvo_core::ir::build::refs::storage).unwrap_or(Ty::Unknown),
+                            _ => Ty::Unknown,
+                        };
+                        let (ct, et) = (self.ty(&lt), self.ty(&el));
+                        rooted_tf.push((ti, "usize".to_string(), ct, et));
+                    } else {
+                        a.push(if r.mutable { "&mut ()".to_string() } else { "&()".to_string() });
+                        rooted_tf.push((None, String::new(), "()".to_string(), "_".to_string()));
+                    }
+                }
                 // [runtime-kept-fn] A kept callback: boxed and owned, or a
                 // plain fn.
                 for i in 0..args.len() {
@@ -4350,7 +4435,27 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.s.erased.fns.contains(&(fi, af.name.span))
                 });
                 let impl_params = self.stores_callbacks_pub(f);
-                let ta = if !erased && tps > 0 && type_args.len() == tps && type_args.iter().all(|t| !t.is_unknown() && !super::body::foreign_var(t, &self.f.generics) && (f.kind == FnKind::Plain || !self.s.holds_proj(t))) && !impl_params {
+                let ta = if !rooted.is_empty() {
+                    // [rs-canbe-proj] Spelled whole: each root's type and
+                    // element, the representation where it is a position.
+                    let known = type_args.len() == tps && type_args.iter().all(|t| !t.is_unknown() && !super::body::foreign_var(t, &self.f.generics));
+                    let mut ts: Vec<String> = if known {
+                        type_args.iter().map(|t| self.ty(t)).map(|t| if t.replace("'_", "").contains('\'') { "_".to_string() } else { t }).collect()
+                    } else {
+                        vec!["_".to_string(); tps]
+                    };
+                    ts.extend(std::iter::repeat_n("_".to_string(), Self::generic_path_pairs(f).len()));
+                    for (ti, t, c, el) in &rooted_tf {
+                        if let Some(ti) = ti {
+                            if *ti < ts.len() {
+                                ts[*ti] = t.clone();
+                            }
+                        }
+                        ts.push(c.clone());
+                        ts.push(el.clone());
+                    }
+                    format!("::<{}>", ts.join(", "))
+                } else if !erased && tps > 0 && type_args.len() == tps && type_args.iter().all(|t| !t.is_unknown() && !super::body::foreign_var(t, &self.f.generics) && (f.kind == FnKind::Plain || !self.s.holds_proj(t))) && !impl_params {
                     let mut ts: Vec<String> = type_args.iter().map(|t| self.ty(t)).collect();
                     // [rs-path] The path type parameters are inferred.
                     ts.extend(std::iter::repeat_n("_".to_string(), Self::generic_path_pairs(f).len()));
@@ -4376,6 +4481,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         format!("(match {code} {{ std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => {prop} }})")
                     }
                     None => code,
+                };
+                // [rs-canbe-proj] A list of borrows of positions (`Vec<&usize>`)
+                // is a list of the positions themselves, copied flat.
+                let code = if rooted_tf.iter().any(|(ti, ..)| ti.is_some()) && is_pos_list(&e.ty) && matches!(f.ret.strip_quals(), Ty::Named { name, args } if name == "List" && args.first().is_some_and(|a| a.is_proj() && matches!(a.strip_quals(), Ty::Var(_)))) {
+                    format!("{code}.into_iter().copied().collect::<Vec<usize>>()")
+                } else {
+                    code
                 };
                 let ret = self.callee_ret(f);
                 // [generic-union-span] Flatten a nested span result back to
@@ -4638,11 +4750,24 @@ fn bind_type_vars(pat: &Ty, conc: &Ty, tps: &HashSet<String>, map: &mut HashMap<
     }
 }
 
+/// [rs-canbe-proj] Whether a type holds a position anywhere.
+fn holds_position(t: &Ty) -> bool {
+    match t {
+        Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "ref") || holds_position(base),
+        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(holds_position),
+        Ty::Array(e) => holds_position(e),
+        _ => false,
+    }
+}
+
 /// [rs-pos-list] Whether a type is a list of positions: a `List` whose
 /// element is a writable projection held as a position (`List<proj(xs) Mut
 /// X>`), rendered `Vec<usize>`.
 pub(crate) fn is_pos_list(t: &Ty) -> bool {
-    matches!(t.strip_quals(), Ty::Named { name, args } if name == "List" && args.first().is_some_and(|a| a.is_ref()))
+    // A position over a type parameter (a `canbe proj` body's `List<proj(list)
+    // T>`) is a borrow of whatever the list holds: the fn has one shape
+    // [rs-canbe-proj].
+    matches!(t.strip_quals(), Ty::Named { name, args } if name == "List" && args.first().is_some_and(|a| a.is_ref() && !matches!(a.strip_quals(), Ty::Var(_))))
 }
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
@@ -4661,7 +4786,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 while let Some(ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. }) = a.map(|a| &a.kind) {
                     a = Some(value);
                 }
-                a.and_then(|a| self.anchor_handle(a, indent, &mut pre)).filter(|_| pre.is_empty())
+                // [rs-canbe-proj] Over a list of positions, the answer's
+                // positions are in that list's root.
+                match a.and_then(|a| self.pos_list_arg(a)) {
+                    Some(l) => self.f.pos_lists.get(&l).cloned(),
+                    None => a.and_then(|a| self.anchor_handle(a, indent, &mut pre)).filter(|_| pre.is_empty()),
+                }
             }
             _ => None,
         };

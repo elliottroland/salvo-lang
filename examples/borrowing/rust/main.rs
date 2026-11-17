@@ -35,8 +35,6 @@ pub mod std_core_string;
 pub mod platform_std_core_console;
 #[path = "platform/std/core/list.rs"]
 pub mod platform_std_core_list;
-#[path = "platform/std/core/seq.rs"]
-pub mod platform_std_core_seq;
 #[path = "platform/std/core/string.rs"]
 pub mod platform_std_core_string;
 
@@ -214,7 +212,7 @@ pub fn main() {
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. found {}, hp {}", ada.name, ada.hp));
     let mut names: Vec<String> = vec![];
     crate::std_core_list::add_platform_::<String>(&mut names, (ada.name).to_string());
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("1. copied out {}", crate::std_core_list::to_str::<String>(&names, &mut |__a0_: &String| format!("{}", __a0_))));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("1. copied out {}", crate::std_core_list::to_str::<String, (), _>(&names, &mut |__a0_: &String| format!("{}", __a0_), &())));
     let mut w: crate::Window<'_> = crate::window(&roster);
     w.at = 1i32;
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. window at {}: {}", w.at, {
@@ -229,7 +227,7 @@ pub fn main() {
         };
         __proj__5_.name.clone()
     }));
-    let mut pass: crate::std_core_list::ListIter<'_, crate::Fighter> = crate::std_core_list::iter::<crate::Fighter>(&roster);
+    let mut pass: crate::std_core_list::ListIter<'_, crate::Fighter> = crate::std_core_list::iter::<crate::Fighter, (), _>(&roster, &());
     let mut __tmp2__ = ();
     let mut standing: Vec<&crate::Fighter> = crate::std_core_seq::filter__It_Fn_::<crate::std_core_list::ListIter<'_, crate::Fighter>, &crate::Fighter, ()>(&__tmp2__, &mut pass, &mut |mut __leff0_, mut f| -> bool {
         let f = *f;
@@ -327,5 +325,5 @@ pub fn main() {
     let mut camp: crate::Camp = crate::Camp { supplies: 10i32, banners: crate::std_core_list::Mut_List::<String>(String::from("red"), vec![]) };
     crate::spend(&mut camp, 3i32);
     crate::hoist(&mut camp, String::from("blue"));
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("5. supplies {}, banners {}", camp.supplies, crate::std_core_list::to_str::<String>(&camp.banners, &mut |__a0_: &String| format!("{}", __a0_))));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("5. supplies {}, banners {}", camp.supplies, crate::std_core_list::to_str::<String, (), _>(&camp.banners, &mut |__a0_: &String| format!("{}", __a0_), &())));
 }

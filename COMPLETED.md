@@ -155,6 +155,90 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — A `canbe proj` fn has one shape on Rust, lists of places pass on, and `filter` is one Salvo function (Q3b-1, user decisions 2026-11-17, [rs-canbe-proj] [rs-pos-list] [rs-path] [proj-type-arg] [generic-canbe-proj] [platform-proj] [proj-consume])
+
+**The user's decisions** (WIP.md Q3b-1): a `canbe proj` fn is emitted once
+on Rust, with a hidden root per type parameter that can be instantiated at
+a position and element access through the runtime `Proj<R, E>`, trivially
+implemented for owned values and borrows; lists of positions pass to fns
+with their root (`names(hurt)`, `heal_all(ps: List<proj Mut Player>)`,
+`enumerate(hurt)`); one `filter`, written in Salvo, answering places at `T
+= Mut X` (option (2)), the `List<Mut T>` overload and `filter_positions`
+gone; the call rule counts view structs; a test of an `x: Mut T` callback;
+agent's call 2's writable instantiation decided. What it took:
+
+- **The runtime traits** (`runtime/seq.rs`): `Proj<C, E>` (`elem`, tied to
+  the holder and the root, so an owned holder, or Q3b-2's `Slot`, answers
+  through it), `ProjMut` (`elem_mut`), and `Path: ProjMut + Copy +
+  PartialEq` (`resolve`, `resolve_ref`, `resolve_split`, untied to the
+  path) for positions; `impl<E> Proj<(), E> for E` for owned values and
+  borrows alike; `impl<E> Path<Vec<E>, E> for usize` once, so `proj_impls`
+  skips those pairs and emits the three impls for the rest. The snag Q1b
+  found (`resolve_ref` tied only to the root) is answered by giving the
+  element traits their own methods, so positions keep their untied
+  `resolve_ref`, which a locator over a fn value needs (E0515 otherwise,
+  found by the run data).
+- **One shape** (`ir_emit/rooted.rs`): `rooted_vars` picks the `canbe proj`
+  parameters a list parameter holds bare, whose callbacks can be rebound
+  (not locators, not fns keeping callbacks, not erased); `fn_decl_mode`
+  adds `__R{k}_`/`__E{k}_`, the bound, the hidden root (after the view
+  roots and the list-of-places roots), callback types over `__E{k}_`, and
+  an entry rebinding of each callback over the representation
+  (`rebind_callback`), so the body is emitted as before. A rooted result
+  names its lifetime (`ret_lifetime` counts the root). `TypeParam` gained
+  `canbe_proj` in the IR. Every std `canbe proj` fn over `List<T>`
+  (`map`, `reduce`, `filter`, `any`, `count`, `iter`, `to_str`, `eq`,
+  `sort`, …) now takes `&()` at its owned calls: goldens and examples
+  follow.
+- **Calls** (`body.rs` `call`): each rooted parameter's turbofish and
+  root; a list of positions passes `usize`, `Vec<E>`, `E` and its root; a
+  `List<Mut X>` whose places the result holds passes as its own positions
+  (`&(0..squad.len()).collect::<Vec<usize>>()`, root `&squad`), which is
+  how `filter` keeps one shape; a `Vec<&usize>` result is copied flat; a
+  lambda parameter at a position arrives as the element (`lambda` no longer
+  peels it). A list-of-places parameter takes its root `&mut`
+  (`bind_pos_list_params`); `pos_list_let` roots a result over a list of
+  positions where that list's positions are. `is_pos_list` excludes a
+  position over a type variable (a `canbe proj` body's borrows).
+- **The one `filter`** (`lib/std/core/seq.sv`): `let out: Mut
+  List<proj(list) T> = Mut List(); for x in list { if keep(x) { add(out, x)
+  } }`. The checker needed: a nested `proj(list) T` over a `canbe proj` `T`
+  marked a position in the result and in body locals
+  (`positions::mark_generic_held`); a `for` over such a list binding
+  positions over `T` (`is_own_proj_generic`); a projection local stored
+  into a projection slot held, not moved (the named-call contract loop);
+  std's callback-free container primitives exempt from `writable-held`
+  (`check_proj_instantiation`'s `std_callee`); and a position over a bare
+  type variable compatible with a borrow of it until instantiated
+  (`types::is_subtype`), which `zip`-like generics without the opt-in
+  needed. The host files `lib/platform/std/core/seq.{rs,kt}` are deleted.
+- **The call rule counts view structs** (`ty_is_or_holds_projection`, via
+  `ast_holds_projection` over a struct's written field types): a
+  `List<Pair<Str, Str>>` of views needs `canbe proj` (check data
+  `places/canbe_proj.sv`).
+- **A `canbe proj` body may hand a `for` element to an `x: Mut T`
+  callback** (the handle-mutation rule counts a position over an own
+  `canbe proj` `T`). The call with a lambda does not check yet, so the
+  end-to-end test was not written (ROADMAP §0ce).
+- **Agent's call 2's writable instantiation**: recommended refused at the
+  instantiating call, naming the chain; not built (it needs a
+  whole-program summary), recorded in §0ce.
+- **Refusals**: `rs-canbe-proj:unsupported` for positions a rooted fn
+  would hold elsewhere than in a list result (`enumerate(hurt)`) or take in
+  another parameter (`contains(hurt, p)`); `rs-pos-list:unsupported` for a
+  list of positions passed where no root comes alongside.
+
+Tests: run data `handles/canbe_proj.sv` (both cases on both backends, a new
+`one_filter_over_every_kind_of_list`); emit data
+`handles/position_lists.sv` (the one-shape fn with its hidden root and
+`Proj` bound, a list-of-places parameter, `filter` over `Mut` elements, the
+`enumerate` refusal); check data `places/canbe_proj.sv` (view structs).
+The meaning sweep over the 173 programs that call `filter`, declare roots
+or `proj` fields (old HEAD against new, `dump --phase type-check
+--expr-types`) found only `filter`'s new signature in the dumps and the
+new tests. Agent's calls and leftovers: ROADMAP §0ce ("Q3b-1's agent's
+calls", "Q3b-1 left").
+
 ### 2026-11-17 — Generics opt in to projections with `canbe proj`, and host code answers projections over concrete roots (Q3a with Q4, user decisions 2026-11-17, [generic-canbe-proj] [platform-proj] [proj-send] [proj-type-arg-param] [proj-generic-lend] [proj-handle])
 
 **The user's decisions** (WIP.md Q3, ROADMAP §0cd's answers): a type

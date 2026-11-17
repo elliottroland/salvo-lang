@@ -147,6 +147,9 @@ pub struct TypeParam {
     pub name: String,
     /// [canbe-linear] the parameter may be instantiated at a linear type.
     pub canbe_linear: bool,
+    /// [generic-canbe-proj] the parameter may be instantiated at a
+    /// projection (a backend may then pass how its elements are held).
+    pub canbe_proj: bool,
     /// [effect-var] An effect variable (`[E]`): it stands for the pack of
     /// the effects a call binds it to, and `eff[E]` is that pack.
     pub effect: bool,

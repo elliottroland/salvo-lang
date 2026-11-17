@@ -70,7 +70,7 @@ fn field(ws: List<Str>, p: Picker) [] -> Int => ws, p {
 }
 fn field_any(ws: List<Str>, p: Picker) [] -> Bool => ws, p {
     // A plain generic slot types the call-through closure as instantiated.
-    //~ emits: crate::std_core_list::any::<String, ()>(&(), ws, &mut |mut __fx0_, mut __a0_| -> bool {
+    //~ emits: crate::std_core_list::any::<String, (), (), _>(&(), ws, &mut |mut __fx0_, mut __a0_| -> bool {
     //~|         let mut __adapted__1_ = p.keep.clone();
     //~|         __adapted__1_(__a0_)
     return any(ws, p.keep)
@@ -175,7 +175,7 @@ fn add_len(a: Int, s: Str) -> Int {
 
 // A parameter forwarded into a view-element slot.
 fn keep_count(vs: List<proj Str>, keep: (Str) -> Bool) [] -> Int => vs, keep {
-    //~ emits: count::<&str, ()>(&(), vs, &mut |mut __fx0_, mut __a0_| -> bool {
+    //~ emits: count::<&str, (), (), _>(&(), vs, &mut |mut __fx0_, mut __a0_| -> bool {
     //~|         let __a0_ = *__a0_;
     //~|         keep(__a0_)
     return count(vs, keep)
@@ -191,7 +191,7 @@ fn main() [use] -> None {
     let ws = List("def", "c", "ab")
     let vs = filter(iter(ws), (s) -> size(s) > 1)
     // Each combinator over the view list, with a named kept fn.
-    //~ emits: any::<&str, ()>(&(), &vs, &mut |mut __fx0_, mut __a0_| -> bool {
+    //~ emits: any::<&str, (), (), _>(&(), &vs, &mut |mut __fx0_, mut __a0_| -> bool {
     //~|         let __a0_ = *__a0_;
     //~|         crate::longer(__a0_)
     println("any ${any(vs, longer)} ${any(vs, (s) -> size(s) > 5)}")
@@ -205,7 +205,7 @@ fn main() [use] -> None {
     for f in fs {
         println("filter ${f}")
     }
-    //~ emits: reduce__List_A_Fn_::<&str, i32, ()>(&(), &vs, 0i32, &mut |mut __fx0_, mut __a0_, mut __a1_| -> i32 {
+    //~ emits: reduce__List_A_Fn_::<&str, i32, (), (), _>(&(), &vs, 0i32, &mut |mut __fx0_, mut __a0_, mut __a1_| -> i32 {
     //~|         let __a1_ = *__a1_;
     //~|         crate::add_len(*__a0_, __a1_)
     println("reduce ${reduce(vs, 0, add_len)}")

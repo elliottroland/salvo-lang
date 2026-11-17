@@ -1,6 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "seq.rs"]
+pub mod seq;
 #[path = "index.rs"]
 pub mod index;
 #[path = "scheduler.rs"]
@@ -189,7 +191,7 @@ pub fn show_item(item: &crate::std_core_map::Map<String, crate::unions::Union10<
     }
     let mut ks: Vec<String> = names.clone();
     let mut parts: Vec<String> = vec![];
-    for mut k in crate::std_core_list::sort::<String>(&ks, &mut |__a0_: &String, __a1_: &String| (Ord::cmp(&__a0_[..], &__a1_[..]) as i32)).into_iter() {
+    for mut k in crate::std_core_list::sort::<String, (), _>(&ks, &mut |__a0_: &String, __a1_: &String| (Ord::cmp(&__a0_[..], &__a1_[..]) as i32), &()).into_iter() {
         let mut v: Option<&crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>> = { match crate::std_core_map::get_platform_(item, &k, &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..])) { Some(__l1__) => Some(&item[__l1__]), None => None } };
         if v.is_none() {
             continue;
@@ -437,7 +439,7 @@ pub fn main() {
         let __handle__4_ = crate::aws_ddb::Ddb::share_locked(__use__3_.clone());
         let __handle__5_ = crate::aws_ddb::DdbCalls::share_locked(__use__3_.clone());
         crate::round_trip(&__handle__4_, &__handle__2_, &String::from("users"));
-        crate::std_core_console::println__Str_(&__handle__2_, &format!("calls: {}", crate::std_core_list::to_str(&__handle__5_.calls(), &mut |__a0_| format!("{}", __a0_))));
+        crate::std_core_console::println__Str_(&__handle__2_, &format!("calls: {}", crate::std_core_list::to_str::<_, (), _>(&__handle__5_.calls(), &mut |__a0_| format!("{}", __a0_), &())));
     };
     crate::std_core_console::println__Str_(&__handle__2_, &String::from("-- MemDdb --"));
     {

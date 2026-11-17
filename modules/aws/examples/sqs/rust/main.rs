@@ -1,6 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "seq.rs"]
+pub mod seq;
 #[path = "index.rs"]
 pub mod index;
 #[path = "scheduler.rs"]
@@ -288,7 +290,7 @@ pub fn main() {
         let __handle__4_ = crate::aws_sqs::Sqs::share_locked(__use__3_.clone());
         let __handle__5_ = crate::aws_sqs::SqsCalls::share_locked(__use__3_.clone());
         crate::round_trip(&__handle__4_, &__handle__2_, &String::from("orders"));
-        crate::std_core_console::println__Str_(&__handle__2_, &format!("calls: {}", crate::std_core_list::to_str(&__handle__5_.calls(), &mut |__a0_| format!("{}", __a0_))));
+        crate::std_core_console::println__Str_(&__handle__2_, &format!("calls: {}", crate::std_core_list::to_str::<_, (), _>(&__handle__5_.calls(), &mut |__a0_| format!("{}", __a0_), &())));
     };
     crate::std_core_console::println__Str_(&__handle__2_, &String::from("-- MemSqs --"));
     {

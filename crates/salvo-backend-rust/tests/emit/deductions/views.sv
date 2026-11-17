@@ -17,7 +17,7 @@
 // [rs-proj-generic] The fast path's view borrows: no clones, and Copy
 // elements are copied out at the call.
 //~ emits(std/core/seq.rs): -> Vec<&'a_ T> {
-//~ emits(platform/std/core/seq.rs): -> Vec<&'a T> {
+//~ emits(std/core/seq.rs): -> Vec<&'a_ T> {
 fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<proj(ws) Str> => ws, keep {
     let local = List("x", "y")
     let out = filter(local, keep)
@@ -26,9 +26,9 @@ fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<proj(ws) Str> => ws, 
     // that all re-point share a fresh variable declared before them; an arm
     // that returns its re-point shadows inside it; a value that flows out of
     // its arm or loop stays an assignment.
-    //~ emits:     let mut out: Vec<&str> = crate::std_core_seq::filter_platform_::<String, ()>(&__tmp2__, ws, &mut |mut __fx0_, mut __a0_| -> bool {
+    //~ emits:     let mut out: Vec<&str> = crate::std_core_seq::filter__List_Fn_::<String, (), (), _>(&__tmp2__, ws, &mut |mut __fx0_, mut __a0_| -> bool {
     //~|         keep(__a0_)
-    //~|     }).into_iter().map(String::as_str).collect::<Vec<_>>();
+    //~|     }, &()).into_iter().map(String::as_str).collect::<Vec<_>>();
     //~|     return out;
     out = filter(ws, keep)
     return out

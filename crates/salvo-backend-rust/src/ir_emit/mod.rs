@@ -27,6 +27,7 @@ mod decls;
 mod derived_names;
 mod paths;
 mod repoint;
+mod rooted;
 mod send;
 mod skeleton;
 mod views;

@@ -222,6 +222,7 @@ fn type_params(generics: &[ast::Ident], canbe: &[(ast::Ident, ast::TypeRef)]) ->
         .map(|g| TypeParam {
             name: g.name.clone(),
             canbe_linear: canbe.iter().any(|(n, q)| n.name == g.name && q.name.name == "linear"),
+            canbe_proj: canbe.iter().any(|(n, q)| n.name == g.name && q.name.name == "proj"),
             effect: false,
         })
         .collect()

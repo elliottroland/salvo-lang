@@ -765,14 +765,19 @@ Q3a's agent's calls, to confirm (COMPLETED.md's Q3a entry):
   `x: T` does; nothing of `T` outlives the call. "Held" is: in a value
   parameter's type other than as the bare type, or in the result.
 - **A `canbe proj` parameter of the caller passed on to a platform
-  function's `canbe proj` one is accepted**: the platform rule refuses
-  places it can see (a concrete `proj(c) Mut X` argument), and leaves a
-  type parameter to its own callers, so std's `next(ListIter)` and
-  `count` may call the platform `get`/`size`. Rust cannot reach this with
-  a place today (a list of positions passed to any fn is
-  `rs-pos-list:unsupported`); Kotlin's places are the element objects.
-  Q3b's one-shape emission must decide it: refuse such a body at a writable
-  instantiation, or render the platform call through the root.
+  function's `canbe proj` one is accepted** at the definition: the
+  platform rule refuses places it can see (a concrete `proj(c) Mut X`
+  argument), and leaves a type parameter to its own callers, so std's
+  `next(ListIter)` and `count` may call the platform `get`/`size`. Q3b-1
+  decided the writable instantiation (agent's call, to confirm): **refused
+  at the instantiating call**, as `platform-proj:writable-held`, naming the
+  chain (`names(hurt)` → `tally`). **Not built**: the call cannot see the
+  callee's body, so it needs a whole-program summary of which `canbe proj`
+  parameters reach host code (transitively, through std's cached check
+  too), checked after every body. Since Q3b-1 std's own container
+  primitives with no callback over `T` are exempt (below), which leaves
+  only callbacks-free user platform functions and host code that inspects
+  elements.
 - **A member call is host code when any `platform handler` of its effect
   exists** in the program, since the call cannot know which handler serves
   it; `canbe proj` on such a member admits read-only projections only.
@@ -783,25 +788,62 @@ Q3a's agent's calls, to confirm (COMPLETED.md's Q3a entry):
   that walk the list (linear in `index`), as the user-approved reading of
   item 6 says. Rust renders each call directly and emits no body for them.
 
-Q3a left (not built):
+Q3b-1's agent's calls, to confirm (COMPLETED.md's Q3b-1 entry):
 
-- **The call rule sees projection qualifiers only**: a view struct (one
-  with root slots or `proj` fields, `Pair<Str, Int>(xs, ys)`) instantiating
-  a held `T` needs no `canbe proj`, since a type does not carry its roots
-  (§0cd). Counting it would make every iterator combinator over a
-  `ListIter` (a struct with a `proj` field) need it on `It`, which they now
-  have, but also user generics over any view.
-- **`filter` over a list of places** (`filter(hurt, keep)`) is
-  `platform-proj:writable-held`: the read-only `filter` is a platform
-  function. Q3b's one `filter` (written in Salvo or rendered through the
-  root) lifts it.
-- **A `canbe proj` body passing a `T` to an `x: Mut T` callback** is not
-  in the tests: nothing says a `T` is `Mut`, so a `Mut T` parameter is
-  reached only through a callback the caller wrote over a `Mut` element.
-- **Rust (Q3b)**: a list of places passed to a `canbe proj` generic
-  (`names(hurt)`) or to `heal_all(ps: List<proj Mut Player>)` is
-  `rs-pos-list:unsupported`; run data `handles/canbe_proj.sv` runs it on
-  Kotlin only.
+- **A nested `proj(c) T` is a position only over a `canbe proj` `T`**
+  held by `c` as its element (`filter`'s `Mut List<proj(list) T>`), in the
+  result and in a body local's annotation; over a parameter without the
+  opt-in it stays a borrow (`zip<T, U>`), since such a body cannot hold
+  places. In a `canbe proj` body a `for` over `c` binds positions over
+  `T`, and a position over a bare `T` and a borrow of it are one type until
+  a call instantiates `T`.
+- **std's container primitives may hold places**: a std platform function
+  with no callback over the held `T` (`add`, `size`, the host `get`) never
+  reads an element, so `platform-proj:writable-held` does not apply; this
+  is what lets the Salvo-written `filter` collect places. User platform
+  functions keep the rule (`tally(filter(squad, …))` is still refused).
+- **A projection local stored into a projection slot is held, not moved**
+  (`add(out, x)` with `x` a `for` element or a pick, into a `Mut
+  List<proj(xs) T>`); before, only a non-identifier expression could be.
+- **Rust: one reflexive impl** `impl<E> Proj<(), E> for E` serves owned
+  values and borrows (a borrow's element is the `&X` itself), with no
+  separate `Proj<(), X> for &X`: two impls would make `E` ambiguous at a
+  call whose turbofish leaves it `_`. Q3b-2's `Slot` implements `Proj<(),
+  B>` and is spelled.
+- **Rust: a list of `Mut` elements given to a rooted fn whose result holds
+  its places is passed as its own positions** (`&(0..squad.len()).collect::<Vec<usize>>()`
+  with the list as root), so `filter` has one shape; the index list costs
+  one allocation of the list's length.
+- **Rust: a list-of-places parameter's hidden root is always `&mut`**, and
+  the parameter itself renders `&mut Vec<usize>` when the body writes
+  through its elements (its inferred contract).
+
+Q3b-1 left (not built):
+
+- **A lambda given to an `x: Mut T` callback at a position does not
+  check**: `fn each<T canbe proj>(xs: List<T>, f: (x: Mut T) -> None)`
+  called `each(hurt, (p) -> { p.hp = 1 })` is "no matching overload" (the
+  lambda's parameter is typed `proj Mut Player`, the slot `Mut T` at `T =
+  proj(squad) Mut Player` a position, and fn parameters are invariant
+  [fn-erased-variance]); and `fn each2<T>(xs: Mut List<T>, f: (x: Mut T)
+  -> None)` called over a `Mut List<Mut Player>` fails the same way
+  (`Mut T` at `T = Mut Player`), pre-existing. The body side is built (a
+  `for` element over a `canbe proj` `T` may be handed to the callback) and
+  so is Rust's (`ProjMut`, `elem_mut`), untested end to end.
+- **Rust: a lambda that writes through its parameter, given to an `(x:
+  T)` callback at a position** (`each(hurt, (p) -> { p.hp = 1 })` with `f:
+  (x: T)`, which checks: `T` is itself a place) is rustc's error: the
+  rooted callback hands the element over `&E`. Kotlin runs it. Needs the
+  callback's element `&mut` where `T` is a place (a `ProjMut` root at that
+  instantiation), or a refusal.
+- **Rust: positions held inside a rooted fn's result or taken in another
+  parameter are refused** (`rs-canbe-proj:unsupported`): `enumerate(hurt)`
+  (its iterator would carry the positions, with no root; with Q3b-3's
+  views in structs) and `contains(hurt, p)` (the element parameter would
+  need the position, not the element). Kotlin runs both.
+- **The call rule does not look into a struct's fields' structs**: a
+  struct holding a view struct (not a `proj` field itself) is not counted
+  (`ast_holds_projection` reads the fields' written types only).
 
 ### 0cd — What P5 left (2026-11-17, scopes-and-projections run)
 
@@ -950,16 +992,9 @@ were P5c-2a's):
    refused at the literal rather than rendered generic over the root.
 6. *(Built, P5c-2b: the overlap trap on Kotlin, `salvoApart`,
    COMPLETED.md.)*
-7. *(`get(hurt, i)` built, P5c-2b: a handle into the root,
-   `squad[hurt[k]]`.)* Left, still `rs-pos-list:unsupported` on Rust (Kotlin
-   runs them): **passing a list of positions to a fn** and
-   **`enumerate(hurt)`**. The checker gives no way to write through a
-   passed list (a parameter `hurt: List<proj(squad) Mut Player>` beside
-   `squad` makes `p.hp = 10` "no known place"), so the only fns that take
-   one are generic (`count<T>(xs: List<T>)`), which see the positions as an
-   opaque `T`: rendering them needs `T` bound to a position with its root
-   alongside, the generic-root half of item 5. `enumerate` needs an
-   iterator whose elements are positions.
+7. *(`get(hurt, i)` built, P5c-2b; passing a list of positions to a fn
+   built, Q3b-1, [rs-canbe-proj].)* `enumerate(hurt)` is §0ce's
+   (`rs-canbe-proj:unsupported`).
 
 ### 0cc — What P4b left (2026-11-17, scopes-and-projections run)
 
@@ -987,16 +1022,8 @@ P4b-2 (lists of writable projections, the sibling rule, picks as places)
 is built ([proj-type-arg], [place], [rs-pos-list]). Agent's calls, to
 confirm:
 
-- **`filter` over a `List<Mut T>` is a second std overload** answering `Mut
-  List<proj(list) Mut T>`, rather than the one generic `filter` answering
-  positions when `T` is instantiated at a `Mut` type: the one-face rule
-  decides a fn's rendering by its declared type, and the generic one's
-  `proj(list) T` must stay a list of borrows (an iterator's elements, a
-  generic body's) on Rust. Its host is `filter_positions`. Generated code
-  names the iterator `filter` `filter__It_Fn_` since.
-- **Only a `Mut` written on a nested element makes a position**:
-  `List<proj(xs) T>` over a bare `T` is a list of borrows whatever `T` is,
-  so its elements are read-only even at `T = Mut X`.
+- *(The second `filter` overload is gone: Q3b-1 made the one `filter`,
+  §0ce. A nested `proj(xs) T` over a `canbe proj` `T` is a position since.)*
 - **The sibling rule spares the value the acting handle is an element of**,
   for every root that value holds projections into.
 - **A pick target is bound in a block by the expansion** (`{ let
@@ -1005,13 +1032,11 @@ confirm:
 Left (P4b-2):
 
 - **Per-position poisoning** for nested roots (above).
-- **The Rust backend renders a list of positions in two shapes only**:
-  bound from a call answering one, walked by a `for` (and measured by
-  `size`). Built in Salvo (`let out: Mut List<proj(xs) Mut X> = Mut List();
-  add(out, x)`), bound otherwise, or used otherwise (`get(hurt, 0)`,
-  passing `hurt` to a fn, `enumerate(hurt)`), it is refused
-  (`rs-pos-list:unsupported`; the last three since P5a, §0cd). Kotlin runs
-  them all.
+- **The Rust backend renders a list of positions bound from a call
+  answering one** (walked, measured, read by `get`, passed on since Q3b-1).
+  Built in Salvo outside a `canbe proj` body (`let out: Mut List<proj(xs)
+  Mut X> = Mut List(); add(out, x)`) or bound otherwise it is refused
+  (`rs-pos-list:unsupported`). Kotlin runs them all.
 - **A `type?` annotation cannot state a list of positions** (as §0ca says
   of a slice): the check data tests writability by a write.
 - **A list of writable projections into a struct root or a map** has no

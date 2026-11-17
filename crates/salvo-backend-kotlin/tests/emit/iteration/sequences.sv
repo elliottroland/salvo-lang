@@ -2,7 +2,7 @@
 
 //--- sequence_functions_lower_to_collection_operations
 // [kt-seq] [seq-iterator] A `fns` group emits nothing, and the `List` fast
-// paths are std functions (`filter` a platform fn over Kotlin's own); the generic body is a
+// paths are std functions (Salvo loops, `filter` among them); the generic body is a
 // plain generic function whose implicit parameter arrives as a trailing
 // argument — an *adapter lambda* when the resolved `iter` is an intrinsic,
 // since an intrinsic has no Kotlin name to reference [implicit-intrinsic].
@@ -53,7 +53,7 @@ fn main() [use] {
     let doubled = map(xs, (n) -> n * 2)
     //~ emits: return (a + b)
     let sum = reduce(xs, 0, (a, b) -> a + b)
-    //~ emits: filterPlatform_(Unit, xs, fun(__leff0_: Unit, n: Int): Boolean {
+    //~ emits: filter__List_Fn_(Unit, xs, fun(__leff0_: Unit, n: Int): Boolean {
     let big = filter(xs, (n) -> n > 2)
     println("list: ${size(doubled)} ${sum} ${size(big)}")
     let named = map(xs, double)

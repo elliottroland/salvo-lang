@@ -15513,6 +15513,18 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.ty_own_linear_guarded(ty, 0)
     }
 
+    /// [generic-canbe-proj] [proj-type-arg] Whether a projection's element is
+    /// a `canbe proj` type parameter of the current fn: walking a list of
+    /// them hands out positions in the list, as for `Mut` elements, since a
+    /// call may instantiate it at one.
+    fn is_own_proj_generic(&self, ty: &Ty) -> bool {
+        match ty.strip_quals() {
+            Ty::Var(v) => self.own_proj_generics.contains(v),
+            Ty::Named { name, args } => args.is_empty() && self.own_proj_generics.contains(name),
+            _ => false,
+        }
+    }
+
     /// [generic-canbe-proj] Whether a type argument is, or holds, a
     /// projection — a `proj` (or position) qualifier anywhere in it, or a
     /// type parameter of the current fn written `canbe proj`, which may be
@@ -15533,7 +15545,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 self.ty_is_or_holds_projection(base, true)
             }
-            Ty::Named { args, .. } => args.iter().any(|a| self.ty_is_or_holds_projection(a, writable)),
+            // A view struct (one with roots, or `proj` fields) is a
+            // projection of what it looks into: a writable one where a
+            // field is a place.
+            Ty::Named { name, args } => {
+                args.iter().any(|a| self.ty_is_or_holds_projection(a, writable))
+                    || self.symbols.structs.get(name.as_str()).is_some_and(|d| {
+                        (!writable && !struct_roots(d).is_empty()) || d.fields.iter().any(|f| f.ty.as_ref().is_some_and(|t| ast_holds_projection(t, writable)))
+                    })
+            }
             Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| self.ty_is_or_holds_projection(a, writable)),
             Ty::Array(elem) => self.ty_is_or_holds_projection(elem, writable),
             _ => false,
@@ -15555,6 +15575,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         decl: &FnDecl,
         host: bool,
         is_send: bool,
+        std_callee: bool,
         subst: &HashMap<String, Ty>,
         generics: &HashSet<String>,
     ) {
@@ -15588,7 +15609,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(span, messages::generic_canbe_proj_not_opted(&var_name, &callee, &ty));
                 return;
             }
-            if platform && self.ty_is_or_holds_projection(ty, true) {
+            // std's container primitives with no callback over `T` (`add`,
+            // `size`, the host `get`) never read an element: a position is
+            // an opaque element to them, on every backend.
+            let opaque = std_callee && !decl.params.iter().any(|p| matches!(&p.ty, ast::Type::Fn { .. }) && type_mentions_generic(&p.ty, var_name));
+            if platform && !opaque && self.ty_is_or_holds_projection(ty, true) {
                 self.error(span, messages::platform_proj_writable_held(&var_name, &callee, &ty));
                 return;
             }
@@ -19311,8 +19336,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             // for the emitter (P-9: mode is inferred per binding).
             // An optional handle is one too: what mutates is its present
             // arm, handed to a `Mut T?` position [proj-opt-slot].
+            // [generic-canbe-proj] A `canbe proj` body's element is a
+            // position over `T`, which it may hand to an `x: Mut T` callback.
+            let own_proj = self.own_proj_generics.clone();
             let handle_ty = |t: &Ty| {
-                let one = |t: &Ty| t.is_ref() && Self::carries_mut(t);
+                let generic = |t: &Ty| match t.strip_quals() {
+                    Ty::Var(v) => own_proj.contains(v),
+                    Ty::Named { name, args } => args.is_empty() && own_proj.contains(name),
+                    _ => false,
+                };
+                let one = |t: &Ty| t.is_ref() && (Self::carries_mut(t) || generic(t));
                 one(t) || matches!(t, Ty::Union(arms) if arms.iter().any(one))
             };
             // (A write through a handle the IR flow pass sees poisoned is its
@@ -28660,7 +28693,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     && !links.is_empty()
                     && elem.is_proj()
                     && !elem.is_ref()
-                    && Self::carries_mut(&elem)
+                    && (Self::carries_mut(&elem) || self.is_own_proj_generic(&elem))
                 {
                     promote_proj_to_ref(elem)
                 } else {
@@ -36325,6 +36358,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let subst = best.subst.clone();
         let decl = best.decl;
         let best_key = best.key;
+        let best_module = best.module.clone();
         // [linear-defer] The escape check: in a mixed send member, a
         // reply parameter handed to any callee but the discharge (std's
         // `send`, whose first argument is the token being fulfilled) leaves
@@ -36593,7 +36627,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         // [generic-canbe-proj] [platform-proj] [proj-send]
         let is_send = decl.intrinsic && decl.name.name == "send";
-        self.check_proj_instantiation(span, name, decl, false, is_send, &subst, &callee_generics);
+        let std_callee = best_module.starts_with("std.");
+        self.check_proj_instantiation(span, name, decl, false, is_send, std_callee, &subst, &callee_generics);
         // [deduce-consume] Deduction lists are a contract, enforced
         // flow-sensitively on bare identifier arguments: parameters *not*
         // kept are consumed (moved) — the variable narrows to `Never`
@@ -36788,6 +36823,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // by the argument's own type: std's `add(list, elem: T) =>
                 // !elem` called with an `Int` leaves the `Int` usable.
                 if !d.kept && !arg_once && self.moves_for_free_var(&id.name) {
+                    continue;
+                }
+                // [proj-consume] A projection local stored where the call
+                // bound the slot to a projection (`add(out, x)` into a
+                // `Mut List<proj(xs) T>`) is held there, not given away:
+                // the overload accepted it only into a projection slot.
+                if !d.kept && !arg_once && self.out.ty_of(self.file_idx, arg.span()).is_some_and(holds_top_borrow) {
                     continue;
                 }
                 if !d.kept || arg_once {
@@ -37941,7 +37983,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let host = self.symbols.handlers.values().any(|h| {
             h.platform && matches!(h.of.first(), Some(ast::Type::Named { base, .. }) if base.name.name == effect.name.name)
         });
-        self.check_proj_instantiation(span, &member.name.name, member, host, false, &subst, &member_generics);
+        self.check_proj_instantiation(span, &member.name.name, member, host, false, false, &subst, &member_generics);
         // [fn-param-default] A named argument filling an ordinary parameter:
         // checked against it, as at a fn call, so the IR reads its type.
         let fixed_names: HashSet<String> =
@@ -39169,6 +39211,26 @@ fn mentions_message(ty: &Ty) -> bool {
 /// [actor-message] [`Checker::expand_message`] over the symbol tables:
 /// every `Message<E>` with a concrete actor effect `E`, at any depth, as the
 /// union of `E`'s arms.
+/// [generic-canbe-proj] Whether a written field type holds a projection
+/// (`writable`: a writable one, a place) at any depth.
+fn ast_holds_projection(t: &ast::Type, writable: bool) -> bool {
+    match t {
+        ast::Type::Named { qualifiers, base } => {
+            let proj = qualifiers.iter().any(|q| q.name.name == "proj" || q.name.name == "ref");
+            let place = qualifiers.iter().any(|q| q.name.name == "ref") || (proj && qualifiers.iter().any(|q| q.name.name == "Mut"));
+            (if writable { place } else { proj }) || base.args.iter().any(|a| ast_holds_projection(a, writable))
+        }
+        ast::Type::QualifiedGroup { qualifiers, base, .. } => {
+            let proj = qualifiers.iter().any(|q| q.name.name == "proj" || q.name.name == "ref");
+            let place = qualifiers.iter().any(|q| q.name.name == "ref") || (proj && qualifiers.iter().any(|q| q.name.name == "Mut"));
+            (if writable { place } else { proj }) || ast_holds_projection(base, writable)
+        }
+        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => ast_holds_projection(inner, writable),
+        ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| ast_holds_projection(a, writable)),
+        _ => false,
+    }
+}
+
 /// [proj-root-slot] A struct's roots, the leading bare names of its
 /// parentheses.
 pub fn struct_roots(decl: &StructDecl) -> Vec<&Ident> {

@@ -249,6 +249,11 @@ impl<'p> Shared<'p> {
                     _ => Vec::new(),
                 };
                 for f in fns {
+                    // [rs-canbe-proj] A `canbe proj` fn reads its elements
+                    // through the runtime's `Proj`.
+                    if f.type_params.iter().any(|t| t.canbe_proj) {
+                        self.needs_seq = true;
+                    }
                     if !ModuleEmitter::generic_path_pairs(f).is_empty() {
                         self.needs_proj = true;
                         self.needs_seq = true;
@@ -1065,6 +1070,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 _ => self.ty(&e),
             };
             let pr = self.path_rust(&pt);
+            // The runtime has a list's index for every element type.
+            if pr == "usize" && ct == format!("Vec<{et}>") {
+                continue;
+            }
             if !seen.insert((ct.clone(), et.clone(), pr.clone())) {
                 continue;
             }
@@ -1074,7 +1083,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let other = self.steps_of_value(&pt, "(*other)");
             let pair = self.split_pair("c", &steps, &other);
             out.push_str(&format!(
-                "\nimpl crate::seq::Proj<{ct}, {et}> for {pr} {{\n    fn resolve<'a>(&self, c: &'a mut {ct}) -> &'a mut {et} {{ &mut {resolve} }}\n    fn resolve_ref<'a>(&self, c: &'a {ct}) -> &'a {et} {{ &{resolve_ref} }}\n    fn resolve_split<'a>(&self, other: &Self, c: &'a mut {ct}) -> Option<(&'a mut {et}, &'a mut {et})> {{ if self == other {{ return None; }} Some({pair}) }}\n}}\n"
+                "\nimpl crate::seq::Proj<{ct}, {et}> for {pr} {{\n    fn elem<'a>(&'a self, c: &'a {ct}) -> &'a {et} {{ &{resolve_ref} }}\n}}\nimpl crate::seq::ProjMut<{ct}, {et}> for {pr} {{\n    fn elem_mut<'a>(&'a mut self, c: &'a mut {ct}) -> &'a mut {et} {{ &mut {resolve} }}\n}}\nimpl crate::seq::Path<{ct}, {et}> for {pr} {{\n    fn resolve<'a>(&self, c: &'a mut {ct}) -> &'a mut {et} {{ &mut {resolve} }}\n    fn resolve_ref<'a>(&self, c: &'a {ct}) -> &'a {et} {{ &{resolve_ref} }}\n    fn resolve_split<'a>(&self, other: &Self, c: &'a mut {ct}) -> Option<(&'a mut {et}, &'a mut {et})> {{ if self == other {{ return None; }} Some({pair}) }}\n}}\n"
             ));
         }
         out

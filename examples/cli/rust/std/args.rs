@@ -471,7 +471,7 @@ impl crate::wire::__Wire_ for CmdSpec {
 }
 
 pub fn merge_group(opts: &mut Vec<crate::std_args::OptSpec>, groups: &mut Vec<crate::std_args::GroupSpec>, child: &crate::std_args::Spec, key: &str, kind: &str, mut heading: Option<String>) {
-    if !(crate::std_core_list::is_empty::<crate::std_args::ArgSpec>(&child.args)) {
+    if !(crate::std_core_list::is_empty::<crate::std_args::ArgSpec, (), _>(&child.args, &())) {
         panic!("salvo: {} at std.args:569:9", format!("`{}` is a group of options, and `{}` takes positionals", key, child.name));
     };
     crate::std_core_list::add_platform_::<crate::std_args::GroupSpec>(&mut *groups, crate::std_args::GroupSpec { key: (key).to_string(), kind: (kind).to_string(), required: false, heading: if heading.is_some() {
@@ -492,7 +492,7 @@ pub fn merge_group(opts: &mut Vec<crate::std_args::OptSpec>, groups: &mut Vec<cr
         };
         crate::std_core_list::add_platform_::<crate::std_args::OptSpec>(&mut *opts, crate::std_args::OptSpec { field: (o.field).to_string(), short: o.short.clone(), takes_value: o.takes_value, repeats: o.repeats, required: o.required, help: (o.help).clone(), default_text: (o.default_text).clone(), choices: (o.choices).clone(), group: Some(group) });
     }
-    if ((&kind[..] == &String::from("arm")[..]) && crate::std_core_list::is_empty::<crate::std_args::OptSpec>(&child.opts)) {
+    if ((&kind[..] == &String::from("arm")[..]) && crate::std_core_list::is_empty::<crate::std_args::OptSpec, (), _>(&child.opts, &())) {
         crate::std_core_list::add_platform_::<crate::std_args::OptSpec>(&mut *opts, crate::std_args::OptSpec { field: crate::std_core_string::replace_platform_(&crate::std_args::command_name(&child.name), &String::from("-"), &String::from("_")), short: None, takes_value: false, repeats: false, required: false, help: (child.about).clone(), default_text: None, choices: crate::std_core_list::List::<String>(), group: Some((key).to_string()) });
     };
 }
@@ -502,7 +502,7 @@ pub fn add_one(groups: &mut Vec<crate::std_args::GroupSpec>, key: &str, mut requ
 }
 
 pub fn any_given(found: &crate::std_args::Found, spec: &crate::std_args::Spec) -> bool {
-    if crate::std_core_list::is_empty::<crate::std_args::OptSpec>(&spec.opts) {
+    if crate::std_core_list::is_empty::<crate::std_args::OptSpec, (), _>(&spec.opts, &()) {
         return crate::std_args::given(found, &crate::std_core_string::replace_platform_(&crate::std_args::command_name(&spec.name), &String::from("-"), &String::from("_")));
     };
     for mut o in spec.opts.iter() {
@@ -623,7 +623,7 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
             let mut t__2_ = match &t { crate::unions::Union4::U4(__v_) => __v_, _ => unreachable!() };
         } else if matches!(t, crate::unions::Union4::U3(_)) {
             let mut t__3_ = match &t { crate::unions::Union4::U3(__v_) => __v_, _ => unreachable!() };
-            if ((!(crate::std_core_list::is_empty::<crate::std_args::CmdSpec>(&spec.commands)) && command.is_none()) && !(failed_command)) {
+            if ((!(crate::std_core_list::is_empty::<crate::std_args::CmdSpec, (), _>(&spec.commands, &())) && command.is_none()) && !(failed_command)) {
                 if crate::std_args::has_command(spec, &t__3_.value) {
                     command = Some((t__3_.value).to_string());
                     loop {
@@ -753,7 +753,7 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
         for mut h in hits.iter() {
             if (&h.field[..] == &o.field[..]) {
                 count = i32::wrapping_add(count, 1i32);
-                if (!(crate::std_core_list::is_empty::<String>(&o.choices)) && !(crate::std_core_list::contains::<String>(&o.choices, &h.value, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..])))) {
+                if (!(crate::std_core_list::is_empty::<String, (), _>(&o.choices, &())) && !(crate::std_core_list::contains::<String, (), _>(&o.choices, &h.value, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]), &()))) {
                     crate::std_core_list::add_platform_::<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>(&mut errors, crate::unions::Union11::U4(crate::std_args::Invalid { what: (flag).to_string(), value: (h.value).to_string(), reason: format!("expected one of {}", crate::std_core_string::join_platform_(&o.choices, &String::from(", "))) }));
                 };
             };
@@ -852,7 +852,7 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
         } }));
         w = i32::wrapping_add(w, 1i32);
     }
-    if (((!(crate::std_core_list::is_empty::<crate::std_args::CmdSpec>(&spec.commands)) && command.is_none()) && !(failed_command)) && spec.command_required) {
+    if (((!(crate::std_core_list::is_empty::<crate::std_args::CmdSpec, (), _>(&spec.commands, &())) && command.is_none()) && !(failed_command)) && spec.command_required) {
         crate::std_core_list::add_platform_::<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>(&mut errors, crate::unions::Union11::U3(crate::std_args::Missing { what: String::from("<command>") }));
     };
     return crate::std_args::Found { hits: hits, errors: errors, help: help, command: command, rest: rest, path: (spec.name).to_string() };
@@ -1045,7 +1045,7 @@ pub fn values_of(found: &crate::std_args::Found, field: &str) -> Vec<String> {
 
 pub fn usage(spec: &crate::std_args::Spec) -> String {
     let mut out: String = crate::std_core_string::Mut_Str(vec![format!("Usage: {}", spec.name)]);
-    if !(crate::std_core_list::is_empty::<crate::std_args::OptSpec>(&spec.opts)) {
+    if !(crate::std_core_list::is_empty::<crate::std_args::OptSpec, (), _>(&spec.opts, &())) {
         crate::std_core_string::append_platform_(&mut out, &String::from(" [OPTIONS]"));
     };
     let mut none: Vec<crate::std_args::Hit> = crate::std_core_list::List::<crate::std_args::Hit>();
@@ -1067,7 +1067,7 @@ pub fn usage(spec: &crate::std_args::Spec) -> String {
             format!(" [{}]", shown)
         });
     }
-    if !(crate::std_core_list::is_empty::<crate::std_args::CmdSpec>(&spec.commands)) {
+    if !(crate::std_core_list::is_empty::<crate::std_args::CmdSpec, (), _>(&spec.commands, &())) {
         crate::std_core_string::append_platform_(&mut out, &if spec.command_required {
             String::from(" <COMMAND>")
         } else {
@@ -1108,7 +1108,7 @@ pub fn help_text(spec: &crate::std_args::Spec) -> String {
     let mut section_of: Vec<String> = vec![];
     for mut o in spec.opts.iter() {
         let mut heading: String = crate::std_args::section(spec, (&o.group).as_deref());
-        if (!((&heading[..] == &String::from("")[..])) && !(crate::std_core_list::contains::<String>(&sections, &heading, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..])))) {
+        if (!((&heading[..] == &String::from("")[..])) && !(crate::std_core_list::contains::<String, (), _>(&sections, &heading, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]), &()))) {
             crate::std_core_list::add_platform_::<String>(&mut sections, (heading).to_string());
         };
         crate::std_core_list::add_platform_::<String>(&mut section_of, heading);
@@ -1126,7 +1126,7 @@ pub fn help_text(spec: &crate::std_args::Spec) -> String {
         };
         crate::std_core_list::add_platform_::<String>(&mut lefts, (left).clone());
         let mut right: String = crate::std_core_string::Mut_Str(vec![crate::std_args::one_line((&o.help).as_deref())]);
-        if !(crate::std_core_list::is_empty::<String>(&o.choices)) {
+        if !(crate::std_core_list::is_empty::<String, (), _>(&o.choices, &())) {
             crate::std_core_string::append_platform_(&mut right, &format!(" [possible values: {}]", crate::std_core_string::join_platform_(&o.choices, &String::from(", "))));
         };
         if !(o.default_text.is_none()) {
@@ -1365,7 +1365,7 @@ pub fn check_spec(spec: &crate::std_args::Spec) {
     let mut shorts: Vec<char> = vec![];
     let mut fields: Vec<String> = vec![];
     for mut o in spec.opts.iter() {
-        if crate::std_core_list::contains::<String>(&fields, &o.field, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..])) {
+        if crate::std_core_list::contains::<String, (), _>(&fields, &o.field, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]), &()) {
             panic!("salvo: {} at std.args:1899:13", format!("two options of `{}` are spelled `{}`", spec.name, crate::std_args::long_name(&o.field)));
         };
         crate::std_core_list::add_platform_::<String>(&mut fields, (o.field).to_string());
@@ -1379,7 +1379,7 @@ pub fn check_spec(spec: &crate::std_args::Spec) {
                 panic!("salvo: {} at std.args:1908:17", format!("`Short('h')` on `{}` takes help's short name", o.field));
             };
             let mut s__2_ = s.unwrap();
-            if crate::std_core_list::contains::<char>(&shorts, &s__2_, &mut |__a0_: &char, __a1_: &char| ((*__a0_) == (*__a1_))) {
+            if crate::std_core_list::contains::<char, (), _>(&shorts, &s__2_, &mut |__a0_: &char, __a1_: &char| ((*__a0_) == (*__a1_)), &()) {
                 panic!("salvo: {} at std.args:1911:17", format!("two options of `{}` have the short name `-{}`", spec.name, s__2_));
             };
             let mut s__3_ = s.unwrap();
@@ -1401,7 +1401,7 @@ pub fn check_spec(spec: &crate::std_args::Spec) {
             };
         };
     }
-    if (!(crate::std_core_list::is_empty::<crate::std_args::CmdSpec>(&spec.commands)) && !(crate::std_core_list::is_empty::<crate::std_args::ArgSpec>(&spec.args))) {
+    if (!(crate::std_core_list::is_empty::<crate::std_args::CmdSpec, (), _>(&spec.commands, &())) && !(crate::std_core_list::is_empty::<crate::std_args::ArgSpec, (), _>(&spec.args, &()))) {
         panic!("salvo: {} at std.args:1935:9", format!("`{}` takes a sub-command and positionals: whether a word is one or the other would depend on its spelling", spec.name));
     };
     if (spec.command_fields > 1i32) {
@@ -1409,7 +1409,7 @@ pub fn check_spec(spec: &crate::std_args::Spec) {
     };
     let mut names: Vec<String> = vec![];
     for mut c in spec.commands.iter() {
-        if crate::std_core_list::contains::<String>(&names, &c.name, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..])) {
+        if crate::std_core_list::contains::<String, (), _>(&names, &c.name, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]), &()) {
             panic!("salvo: {} at std.args:1943:13", format!("two sub-commands of `{}` are named `{}`", spec.name, c.name));
         };
         crate::std_core_list::add_platform_::<String>(&mut names, (c.name).to_string());

@@ -334,7 +334,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // [rs-pos-list] std's readers of a list of positions (`get` and
             // `size` over a `List<proj Mut T>`) are rendered at each call,
             // with the list's root alongside; they have no body of their own.
-            Decl::Fn(f) if self.module.path.to_string().starts_with("std.") && f.params.iter().any(|p| super::body::is_pos_list(&p.ty)) => {}
+            Decl::Fn(f) if self.module.path.to_string().starts_with("std.") && f.params.iter().any(|p| matches!(p.ty.strip_quals(), Ty::Named { name, args } if name == "List" && args.first().is_some_and(|a| a.is_ref()))) => {}
             Decl::Fn(f) => {
                 let code = self.fn_decl(f, None, 0);
                 self.out.push_str(&code);
@@ -1217,13 +1217,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         for (k, (c, e)) in Self::generic_path_pairs(f).into_iter().enumerate() {
             let name = format!("__P{k}_");
             let (ct, et) = (self.ty(&salvo_core::ir::build::refs::storage(&c)), self.ty(&e));
-            tps.push(format!("{name}: crate::seq::Proj<{ct}, {et}> + Copy + PartialEq"));
+            tps.push(format!("{name}: crate::seq::Path<{ct}, {et}>"));
             self.f.gen_paths.push((super::paths::path_key(&c, &e), name));
         }
         self.f.plain_vars = self.s.plain_proj_vars(&f.type_params, &f.params, &f.borrows);
         self.f.held_vars = f.type_params.iter().map(|t| t.name.clone()).filter(|v| !self.f.plain_vars.contains(v)).collect();
         let anchor = if loc { self.s.lend_param(f) } else { None };
-        let lt = if loc { None } else { self.ret_lifetime(&f.params, &f.ret, &f.borrows, recv.is_some()) };
+        // [rs-canbe-proj] A root alongside is one more borrowed parameter,
+        // so a borrowed result names its lifetime.
+        let rooted = if recv.is_none() && !loc { self.rooted_vars(f) } else { Vec::new() };
+        let lt = if loc { None } else { self.ret_lifetime(&f.params, &f.ret, &f.borrows, recv.is_some() || !rooted.is_empty()) };
         if lt.is_some() {
             tps.insert(0, "'a_".to_string());
         }
@@ -1231,6 +1234,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let is_main = f.name == "main" && recv.is_none() && f.id.kind() != salvo_core::DeclKind::QualifierFn;
         let mutated = super::body::assigned_roots(f.body.as_ref());
         let mut params = self.s.unalias_params(&f.params);
+        // [rs-canbe-proj] A `canbe proj` parameter a list holds takes its
+        // root alongside, and its callbacks take the element.
+        let orig_params = params.clone();
+        if !rooted.is_empty() {
+            for p in params.iter_mut() {
+                if matches!(p.ty.strip_quals(), Ty::Fn { .. }) && rooted.iter().any(|r| super::rooted::mentions(&p.ty, &r.var)) {
+                    p.ty = Self::over_elements(&p.ty, &rooted);
+                }
+            }
+            for r in &rooted {
+                let bound = if r.mutable { "ProjMut" } else { "Proj" };
+                if let Some(t) = tps.iter_mut().find(|t| *t == &r.var || t.starts_with(&format!("{}:", r.var))) {
+                    let sep = if t.contains(':') { " +" } else { ":" };
+                    t.push_str(&format!("{sep} crate::seq::{bound}<__R{k}_, __E{k}_>", k = r.k));
+                }
+                tps.push(format!("__R{}_: ?Sized", r.k));
+                tps.push(format!("__E{}_: ?Sized", r.k));
+            }
+        }
         // [rs-fn-lend] A callback handed a lent parameter's type, answering a
         // type variable, may answer a borrow of it: the two share a lifetime.
         if !loc {
@@ -1345,6 +1367,30 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // declared parameters.
         let hidden = self.bind_view_params(&params, loc);
         ps.extend(hidden);
+        // [rs-pos-list] A list of places in the caller's root takes that
+        // root alongside, lent `&mut`.
+        if !loc {
+            let hidden = self.bind_pos_list_params(&params);
+            ps.extend(hidden);
+        }
+        // [rs-canbe-proj] Each rooted parameter's root, and the entry
+        // rebinding of its callbacks over the representation.
+        let mut rebinds = String::new();
+        for r in &rooted {
+            let m = if r.mutable { "&mut " } else { "&" };
+            ps.push(format!("__r{k}_: {m}__R{k}_", k = r.k));
+            self.f.kinds.insert(format!("__r{}_", r.k), if r.mutable { super::body::Kind::RefMut } else { super::body::Kind::Ref });
+        }
+        if !rooted.is_empty() {
+            for (i, p) in orig_params.iter().enumerate().skip(f.effect_params) {
+                if !matches!(p.ty.strip_quals(), Ty::Fn { .. }) || !rooted.iter().any(|r| super::rooted::mentions(&p.ty, &r.var)) {
+                    continue;
+                }
+                let implicit = i >= f.params.len() - f.implicit_params;
+                let t = self.param_ty(p, if implicit { FnPos::DynParam } else { FnPos::Param });
+                rebinds.push_str(&self.rebind_callback(p, &t, &rooted, &format!("{pad}    ")));
+            }
+        }
         if self.s.view_of(&f.ret).is_some() {
             if let [k] = f.borrows.as_slice() {
                 self.f.ret_view_root = params.get(*k).map(|p| super::body::rs_local(&p.local.0));
@@ -1382,6 +1428,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let Some(b) = &f.body else { return String::new() };
         let _ = is_main;
         let mut body = self.fn_body(b, indent + 1);
+        body = format!("{rebinds}{body}");
         if is_main && indent == 0 && !loc {
             body = format!("{}{body}", self.protocol_prelude());
         }
