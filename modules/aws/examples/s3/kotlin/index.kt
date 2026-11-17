@@ -39,7 +39,7 @@ fun <T> salvoSlice(xs: List<T>, from: Int, to: Int, at: String): MutableList<T> 
     return if (xs is SalvoSlice<T>) SalvoSlice(xs.backing, xs.from + from, xs.from + to) else SalvoSlice(xs, from, to)
 }
 
-// [col-slice] [ref-disjoint] Whether two slices share no element: an empty
+// [col-slice] [proj-disjoint] Whether two slices share no element: an empty
 // one shares none; otherwise they must view different lists, or runs of one
 // that do not overlap. Rust compares address ranges, which agrees.
 fun salvoDisjoint(a: List<*>, b: List<*>): Boolean {

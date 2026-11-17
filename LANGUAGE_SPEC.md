@@ -1304,7 +1304,7 @@ Conventions:
   (Kotlin `copyOf`); `noremote` like every platform type; no `==`. The
   operations are Salvo over private `int_*`/`long_*` platform fns, since two
   platform fns of one module may not overload.
-* [ref-disjoint] `std.core.ref` declares `qualifier Disjoint<T>(a: T) for T`
+* [proj-disjoint] (labelled `ref-disjoint` until 2026-11-17) `std.core.ref` declares `qualifier Disjoint<T>(a: T) for T`
   [qual-depend] — `b` does not overlap `a`; for handles to elements, `b` is
   a different element — the proof that two bound mutable handles cannot
   alias [fate-elem-distinct] (user decision 2026-10-10, retiring
@@ -1328,7 +1328,7 @@ Conventions:
     one sharing none), and if a wrong `disjoint` let one place through
     twice the program traps, `salvo: two handles to one element at
     <module>:<line>:<col>`, the call's location, identically on both
-    backends. Handles anchored at one container [ref-anchor] are not
+    backends. Handles anchored at one container [proj-anchor] are not
     checked: they may be one element by design.
   * std's overload for elements is `disjoint<T>(a: T, b: T) -> Bool`,
     `!same(a, b)` over the private intrinsic `same` — reference identity,
@@ -1351,16 +1351,16 @@ Conventions:
 * [col-update] `std.core.list`'s **in-place update** (step ③ of the
   group-borrowing ladder, user decisions 2026-09-24): `update(list:
   List<Mut T>, index: Idx(list) Int, f: (elem: Mut T) -> None)` hands the
-  callback the writable projection of the element [ref-handle] — nothing
+  callback the writable projection of the element [proj-handle] — nothing
   copied, moved out, or put back — located by the total `get`. It promises
   `preserve Idx`
   [qual-preserve]: an in-place write moves no boundary, so sequential
   updates stay total. **Ordinary Salvo, not an intrinsic.** (Its two-element
   sibling `update2` was retired with `NotEq`, 2026-10-10: the caller writes
-  `if b is Disjoint(a) { f(a, b) }` [ref-disjoint].) Note the parameters carry no container `Mut`: element
-  mutability is the element type's [ref-handle].
+  `if b is Disjoint(a) { f(a, b) }` [proj-disjoint].) Note the parameters carry no container `Mut`: element
+  mutability is the element type's [proj-handle].
 * [col-slice] **A slice is a projection of a run of an array** (user
-  decisions 2026-11-15, SCOPES_AND_REFS.md §2.12 S2; built 2026-11-16):
+  decisions 2026-11-15, S2 of the scopes-and-projections design record (COMPLETED.md); built 2026-11-16):
   `Array<T>` is the slice type. The **range step** `arr[a..b]` is a place
   [place] of an array, lowered by the expansion to std's locator
   `range_step(arr, a, b)` (`desugar::LowerSugar`,
@@ -1378,7 +1378,7 @@ Conventions:
     permissions, Salvo over the range step), `swap` (intrinsic, traps out
     of range), `sort` (stable, in place, over a private intrinsic),
     `reverse` and `fill` (Salvo; `fill` copies its value per element),
-    `to_str`, and the `disjoint` overload for arrays [ref-disjoint];
+    `to_str`, and the `disjoint` overload for arrays [proj-disjoint];
     `std.core.list`'s `slice(xs, from, to)` (platform locators, Q7) and
     `slice(xs)`. `sub_list`, which copied, is retired: `copy(slice(xs, a,
     b))` is the copy.
@@ -1395,7 +1395,7 @@ Conventions:
   retiring `at`): `get(list, i)` / `get(list, i: Idx(list) Int)`,
   `get(deque, …)` and `get(map, key)` / `get(map, key: KeyOf(map) K)` answer
   `proj(c) T?` / `proj(c) T`, a projection of the element's place, writable
-  exactly when `T` is a `Mut` type [ref-handle]. They are std's platform
+  exactly when `T` is a `Mut` type [proj-handle]. They are std's platform
   locators (Q7): host primitives whose position each backend writes itself
   (`positions::is_platform_locator`; Kotlin's is the host `get`). `first`
   and `last` on a list and a deque are Salvo locators delegating to `get`.
@@ -1449,7 +1449,7 @@ Conventions:
   for a trailing newline), and `split_once(str, sep)` / `split_last(str, sep)`
   (`(before, after)?`, at the first or last `sep`).
 * [str-slice] **`substr` answers a slice of its string** (user decisions
-  2026-11-15, SCOPES_AND_REFS.md P2b-2; built 2026-11-17): `substr(s, a, b)
+  2026-11-15, piece P2b-2 of the scopes-and-projections design record (COMPLETED.md); built 2026-11-17): `substr(s, a, b)
   -> proj(s) Str?` (`None` when `0 <= a <= b <= size(s)` fails) and the
   total `substr(s, at: SpanOf(s) Span) -> proj(s) Str`. A `Str` is
   immutable, so a slice is always read-only: a concrete read-only
@@ -2063,9 +2063,9 @@ Conventions:
 * [iter-for-elem-write] **A `for` body may write a field of its element** (user
   decision 2026-10-04): `for a in xs { a.dead = true }` over a `Mut List<Mut
   T>` changes the list's elements. The element of an in-place walk over a
-  place is a position, `proj(xs) Mut T` [ref-handle]; the element of a walk
+  place is a position, `proj(xs) Mut T` [proj-handle]; the element of a walk
   over an iterator (`for p in iter(xs)`) has no known place, and a write
-  through it is refused (`ref-handle:no-place-write`).
+  through it is refused (`proj-handle:no-place-write`).
   Rust iterates `iter_mut()` when the body assigns through the element;
   Kotlin needed nothing.
 * [var-let-destructure] `let (a, b) = ...` and `let {field, field: name} = ...`
@@ -2101,7 +2101,7 @@ Conventions:
     arguments: `{ key, value }` over a `MapEntry<Str, Int>` binds a `proj
     Str` and an `Int`.
   * **A writable projection field binds a position** (P5c-2a, 2026-11-17,
-    [proj-root-slot] [ref-handle]): `let { left, right } = split_at(xs, 2)`
+    [proj-root-slot] [proj-handle]): `let { left, right } = split_at(xs, 2)`
     over a `Split<T>(a)` binds `left` and `right` as places in `xs` (their
     borrows of the root are its data, no longer held), so `sort(left)`
     writes `xs` and poisons the other projections of it, a sibling claim
@@ -2837,7 +2837,7 @@ Conventions:
     projection changes what it looks at, never which place it is. A claim
     about its contents (`Idx(items)` over a `proj(a) Mut List<T>`, whose
     size can change) still is. Such a claim binds the sibling's **own
-    identity**, as an `is` test of `Disjoint` does [ref-disjoint]: a
+    identity**, as an `is` test of `Disjoint` does [proj-disjoint]: a
     literal's sibling is the bare local stored there (`own_identity`; a
     value that is no local has none, so the claim is unmet), and a pattern
     binding the sibling roots the claim at that local once it is declared
@@ -3946,7 +3946,7 @@ Conventions:
     `LambdaBody::Block` — so the checker, IR and both emitters never see it.
 
 * [expr-scope] **`scope x { … }` names a subject once** (user decisions
-  2026-11-15, SCOPES_AND_REFS.md Q4 and Q5): inside the body a leading-dot
+  2026-11-15, Q4 and Q5 of the scopes-and-projections design record (COMPLETED.md)): inside the body a leading-dot
   `.name` is `x.name`, so `while ++.pos is Idx(.str)` is `while
   ++parsing.pos is Idx(parsing.str)`, and inside `scope Json { … }`,
   `return .UnexpectedValue { … }` is `Json.UnexpectedValue`'s literal.
@@ -11545,7 +11545,7 @@ between endpoints and delivers what arrives into the scheduler.
     revives it. **An assignment through a projection writes into its root**
     (R8 piece 8): a root moved or poisoned there is a use (`eat(p); p.hp =
     5` — rustc's E0382 — and `d.hp = 5` through a handle a sibling's write
-    poisoned [ref-handle]), and so is a place strictly inside one moved out
+    poisoned [proj-handle]), and so is a place strictly inside one moved out
     ("`n.r.name` cannot be assigned here: `n.r` was moved out of `n` at line
     3, and this writes into it; …"); assigning the moved place itself, or
     one covering it, puts it back. The checker read the target's base as a
@@ -11631,7 +11631,7 @@ between endpoints and delivers what arrives into the scheduler.
     show — `Checked::fate_mutations`, every mutation the checker recorded
     (`record_mutation`; by the call, applied after it; by an assignment
     through a projection, applied before its value), with the acting handle
-    it spares [ref-handle], the contents-mutation spare [deduce-field] and
+    it spares [proj-handle], the contents-mutation spare [deduce-field] and
     the handles proven apart [fate-elem-distinct]. A move-mode binding takes
     ownership through its links (`FateFacts::bound`; the IR does not always
     read its root as a move: `let m = o ?: unreachable!()`): what was
@@ -12522,9 +12522,9 @@ between endpoints and delivers what arrives into the scheduler.
     that might overlap (a separate `get`, another such list). A nested
     `proj(c) T` over a bare type parameter stays a list of **borrows**
     whatever `T` is, so its elements may only be read
-    (`ref-handle:no-place-write`), which keeps a generic `filter`'s or an
+    (`proj-handle:no-place-write`), which keeps a generic `filter`'s or an
     iterator's collected elements read-only.
-    * **The sibling rule** (user, SCOPES_AND_REFS.md §2.12c): projections
+    * **The sibling rule** (user, 2026-11-15; the scopes-and-projections design record (COMPLETED.md)): projections
       held in one value are positions in one root, like parameters anchored
       at one container: they may alias, no `Disjoint` proof is needed, and
       a write through one leaves the value standing. The write's event on
@@ -12544,8 +12544,8 @@ between endpoints and delivers what arrives into the scheduler.
     the backends in agreement. A possible later automation (hoisting the
     temporary) is recorded in ROADMAP.
 * [proj-readonly] A projection **may be written through exactly when its
-  element type carries `Mut` and it is a position** [ref-handle] (user
-  decision 2026-09-11; option C of SCOPES_AND_REFS.md, 2026-11-15): `proj(c)
+  element type carries `Mut` and it is a position** [proj-handle] (user
+  decision 2026-09-11; option C of the scopes-and-projections design record (COMPLETED.md), 2026-11-15): `proj(c)
   X` is read-only, and a write through it (`a.hp = 1`) is
   `proj-readonly:field-write`, naming the two ways out (a `Mut` element type,
   `List<Mut T>`, or `copy`); passing it where `Mut` is required reports the
@@ -12565,13 +12565,14 @@ between endpoints and delivers what arrives into the scheduler.
   Implementation: `ProjBlock::Consumes` at a call, the `return` check in
   `check_expr_inner`, `fate_move`'s moved-view branch, and the flow pass's
   `derived_message`.
-* [ref-handle] **A position is a projection that may be written through**
-  (user decisions 2026-09-24, P-3 and P-9 of COMPLETED.md's group-borrowing
-  log; re-spelled 2026-10-08 as `ref(c)`; one word again with P3, 2026-11-16:
-  `ref` is retired and `proj(c) Mut T` is the writable spelling,
-  SCOPES_AND_REFS.md option C). Whether a projection is a **position** is a
+* [proj-handle] **A position is a projection that may be written through**
+  (labelled `ref-handle` until 2026-11-17; user decisions 2026-09-24, P-3 and P-9 of COMPLETED.md's group-borrowing
+  log; re-spelled 2026-10-08 as `ref(c)`; one word again by the user
+  decisions of 2026-11-15, built as P3 2026-11-16: `ref` is retired and
+  `proj(c) Mut T` is the writable spelling,
+  option C of the scopes-and-projections design record (COMPLETED.md)). Whether a projection is a **position** is a
   checker fact, not a spelling: a place [place], a locator's result, a
-  locator fn value's result, or an anchored parameter [ref-anchor]. The
+  locator fn value's result, or an anchored parameter [proj-anchor]. The
   checker keeps it as an internal qualifier (`ref`, `positions::POSITION`,
   printed `proj` everywhere a type is shown; an IR dump shows a position's
   container, `proj<List<Mut A>> Mut A`). Element mutability is the
@@ -12584,7 +12585,7 @@ between endpoints and delivers what arrives into the scheduler.
     result or the present arm of an optional, makes the fn a **locator**
     (Q2: one face by declared type); a fn type with such a result is a
     locator's type; a parameter `a: proj(c) …` naming another parameter
-    [ref-anchor] or `p: proj Mut X`; a local annotated `proj Mut X`. Host
+    [proj-anchor] or `p: proj Mut X`; a local annotated `proj Mut X`. Host
     code answers borrows, except std's platform locators [col-locate].
   * **At a call**, a position over a type parameter whose instantiation can
     never be written (no `Mut` on it or its arms, no type variable left) is
@@ -12596,13 +12597,13 @@ between endpoints and delivers what arrives into the scheduler.
     computes a value).
   * **A write through a `proj Mut X` with no known place** — an iterator's
     element, a host reader's result, a value whose type lost its position —
-    is refused at the write: `ref-handle:no-place-write` for a field
-    assignment, `ref-handle:plain-projection-mutated` /
-    `ref-handle:plain-projection` at a `Mut` position of a named callee or a
+    is refused at the write: `proj-handle:no-place-write` for a field
+    assignment, `proj-handle:plain-projection-mutated` /
+    `proj-handle:plain-projection` at a `Mut` position of a named callee or a
     fn value, each naming the locator as the remedy.
   * **An annotation only checks** (2026-11-14, kept when `scope` retired
     the place aliases 2026-11-15): `let q: proj Mut Inner = Mut Inner { … }`,
-    whose value has no place, is `ref-handle:annotation-not-ref`; it would
+    whose value has no place, is `proj-handle:annotation-not-ref`; it would
     otherwise bind a copy and a write to it would change nothing the program
     can see. The written spelling decides (`written_ref`). A read-only
     `proj Int` annotation over a field is the number [copy-scalar-free].
@@ -12614,7 +12615,7 @@ between endpoints and delivers what arrives into the scheduler.
     result is one, possibly through a local and a pick) or `None`;
     returning a reader's result (`return pick(xs)` where `pick` answers a
     concrete read-only `proj(xs) X`), directly or through a local, is
-    `ref-handle:from-reader`, naming a writable `proj(…)` result on the
+    `proj-handle:from-reader`, naming a writable `proj(…)` result on the
     reader as the remedy. A locator's result is a derived return like any
     projection [proj-readonly-return]: its root is lent mutably where the
     element is `Mut`.
@@ -12670,7 +12671,7 @@ between endpoints and delivers what arrives into the scheduler.
     `FateLink.borrowed && !held` is a wholesale projection, `held` a borrow
     an owned object carries [proj-infer].
 * [proj-root] **The root of a projection result** (user decisions
-  2026-11-15, Projections.md "Naming the root", SCOPES_AND_REFS.md §2.6):
+  2026-11-15, Projections.md "Naming the root", the scopes-and-projections design record (COMPLETED.md)):
   on a **read-only** result, `proj T` with no root borrows from every kept
   non-Copy-scalar, non-implicit parameter ([proj-infer]'s default, filled in
   by `salvo_syntax::positions`), and `proj(p) T` narrows; `proj(a, b) X` is
@@ -12687,7 +12688,7 @@ between endpoints and delivers what arrives into the scheduler.
   `get`'s `(proj T)?` (an optional position on `Mut` elements), a `proj Mut A |
   B` from a branch — fits a kept parameter of the owned union when each of
   its value arms fits the parameter's arm it lands on, by the single-value
-  rule ([proj-type], [ref-handle]), and `None` is `None`. So
+  rule ([proj-type], [proj-handle]), and `None` is `None`. So
   `maybe_print(s: Str?)` takes `get(xs, 0)` as written, and
   `describe(x: A | B)` takes `if c { get(xs, 0) ?: unreachable!() } else { b }`.
   * **Where an arm lands**: on the target arm whose type, with `proj`
@@ -12721,8 +12722,9 @@ between endpoints and delivers what arrives into the scheduler.
     `union_proj_fits`), shared by fn and member calls; `unify`'s union arm
     for `copy`; `maybe_coerce` for the coercion. Rust renders the kept
     union as a union of borrows [rs-opt-borrow].
-* [ref-anchor] **Anchored `proj(c)` parameters share a container** (user decision
-  2026-10-08, retiring `canbe`): a parameter typed `proj(c) Mut T`, where
+* [proj-anchor] **Anchored `proj(c)` parameters share a container**
+  (labelled `ref-anchor` until 2026-11-17; user decision 2026-10-08, retiring `canbe`; spelled `proj(c)` since the user decisions
+  of 2026-11-15 retired `ref`, P3): a parameter typed `proj(c) Mut T`, where
   `c` names another parameter, is a handle into the container passed as
   `c` — `fn strike(c: List<Mut T>, a: proj(c) Mut T, d: proj(c) Mut T)`.
   * **Two handles anchored at one container may alias**: the same-call
@@ -12847,7 +12849,7 @@ between endpoints and delivers what arrives into the scheduler.
 * [fate-elem-distinct] **Distinct awareness** (user decisions 2026-09-24 —
   step ② of COMPLETED.md's log, the group-borrowing ladder — re-based on
   handle identity 2026-10-10): two bound mutable handles of one container
-  a live `Disjoint` claim proves apart [ref-disjoint] name **disjoint
+  a live `Disjoint` claim proves apart [proj-disjoint] name **disjoint
   storage**, and the analysis knows it — the refinement of
   [fate-field-disjoint]'s may-alias-all rule for computed positions. The
   rules:
@@ -12935,9 +12937,10 @@ between endpoints and delivers what arrives into the scheduler.
     (2026-09-12): a call links the result to *every* kept argument unless
     the author's roots (`-> Mut List<proj(it) T>`) name the lends — then
     only those link, still flowing through a temporary in the named
-    position to its roots. A result whose borrow sits in a struct (`->
-    Emitted Enumerated<T> | Finished`) has no position to write a root on
-    until P5, and follows the default.
+    position to its roots. A result whose borrow sits in a struct that
+    declares no roots (`-> Emitted Enumerated<T> | Finished`) has no
+    position to write a root on, and follows the default; a struct that
+    declares roots names them at the use [proj-root-slot].
   * The caller links the result to the lent arguments, *held*
     [proj-readonly]; returning a view rooted in a local is an error ("a
     local that dies with this call"), and a returned view may be rooted
@@ -12952,7 +12955,7 @@ between endpoints and delivers what arrives into the scheduler.
     result's value-argument blocks that name a parameter, which a fn
     identity never does).
 * [proj-root-slot] **A struct declares its roots in parentheses after its
-  type parameters** (user decisions 2026-11-15, SCOPES_AND_REFS.md §2.12c;
+  type parameters** (user decisions 2026-11-15, the scopes-and-projections design record (COMPLETED.md);
   P5b, 2026-11-17): `struct Pair<T, U>(a, b) { first: proj(a) T, second:
   proj(b) U }`. A root is a bare name, written before the struct's fn
   slots (`struct Lookup<K, V>(m, ?hash: (K) -> Long)`;
@@ -13096,7 +13099,7 @@ between endpoints and delivers what arrives into the scheduler.
   built 2026-10-06): *moved in* (consumed: `=> !p`, or inferred so), *lent*
   (kept, read by the callee), or *lent mutably* (kept, and the declared type
   carries `Mut`, or its elements do: `List<Mut T>` lends mutable handles
-  [ref-handle], and so does any type instantiated at a `Mut` type argument,
+  [proj-handle], and so does any type instantiated at a `Mut` type argument,
   a program's `ArrayList<Mut Player>` as much as std's `Map<K, Mut V>`). A fn-typed parameter is lent, or moved in when the fn stores
   its callbacks (a fn-typed parameter and a struct with a fn-typed field as
   the result); a variadic tail and a `once` fn group are moved in. The inputs

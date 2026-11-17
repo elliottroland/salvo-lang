@@ -148,7 +148,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.f.lt = saved;
                     return format!("&{lt}{inner}");
                 }
-                // [ref-handle] A `ref` handle's *bound* use is a `usize`
+                // [proj-handle] A `ref` handle's *bound* use is a `usize`
                 // position, re-materialized at every use [rs-elem-mut] —
                 // never spelled here. This fallback only fires where no
                 // locator site applies (e.g. a bare type annotation this
@@ -1249,7 +1249,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.f.loc = Some((params[a].local.0.clone(), opt));
             self.f.loc_pt = self.loc_path_ty(f, a);
         }
-        // [ref-anchor] A handle parameter `a: proj(c) Mut T` is a position in
+        // [proj-anchor] A handle parameter `a: proj(c) Mut T` is a position in
         // its container parameter, which the callee already takes: the
         // container is passed once and every handle into it indexes it, so
         // two handles may coincide.
@@ -1264,7 +1264,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let pt_text = self.path_rust(&pt);
                 ps.push(format!("{c}: {pt_text}"));
                 let steps = self.steps_of_value(&pt, &c);
-                // [ref-anchor] An anchor that is itself a handle parameter
+                // [proj-anchor] An anchor that is itself a handle parameter
                 // (`a: proj(al)`, `al: proj(lib)`): the handle is a path in
                 // the anchor's own container, through the anchor's path.
                 let handle = match self.handle_of(&params[k].local.0) {
@@ -1472,7 +1472,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let args: Vec<String> = f.params.iter().skip(f.effect_params).map(|p| rs_ident(&p.local.0)).collect();
         let anchor = self.f.loc.as_ref().map(|(a, _)| rs_ident(a)).unwrap_or_default();
         let list = matches!(module.0.as_slice(), [s, a, b] if s == "std" && a == "core" && (b == "list" || b == "deque"));
-        // [ref-handle] std's locators `get` / `get_at` are host primitives
+        // [proj-handle] std's locators `get` / `get_at` are host primitives
         // whose position is the backend's own: the index, bounds-checked or
         // proven; the entry's slot.
         if list && f.name == known::GET_FN && args.len() == 2 {
@@ -1481,7 +1481,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if list && f.name == known::GET_AT_FN && args.len() == 2 {
             return format!("{pad}{} as usize\n", args[1]);
         }
-        // [ref-handle] A map's position is its entry's slot.
+        // [proj-handle] A map's position is its entry's slot.
         if matches!(module.0.as_slice(), [s, a, b] if s == "std" && a == "core" && b == "map") && f.name == known::GET_FN {
             return format!("{pad}crate::{}::slot_of({})\n", host_mod_name(&module), args.join(", "));
         }

@@ -69,7 +69,7 @@ pub(crate) struct FnState {
     /// [rs-view] A fn answering a view: the parameter its result's root
     /// names, which every view it returns must look into, whole.
     pub ret_view_root: Option<String>,
-    /// [ref-disjoint] The location of the call whose arguments are being
+    /// [proj-disjoint] The location of the call whose arguments are being
     /// split: where two that are one place trap.
     pub split_at: Option<String>,
     /// [rs-path] A place being rendered for a write (an enum path is then
@@ -2290,7 +2290,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let arms = from_ty.strip_quals().value_arms().len();
                     let i = arm_of(from_ty, ty).unwrap_or(0);
                     // Read only: the checker refuses a write through it
-                    // (`ref-handle:narrowed-union-write`).
+                    // (`proj-handle:narrowed-union-write`).
                     let mutable = false;
                     let place = self.render_path(&h.root, &h.steps, mutable);
                     self.s.union_sizes.insert(arms);
@@ -2949,7 +2949,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         (lets, out)
     }
 
-    /// [ref-anchor] [rs-loc] A call to a fn with handle parameters: each
+    /// [proj-anchor] [rs-loc] A call to a fn with handle parameters: each
     /// handle argument is a position in its container, computed first (a
     /// bound handle's own position, or the locator), so the container
     /// argument's `&mut` is the only borrow the call takes.
@@ -2983,7 +2983,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     _ => None,
                 };
                 let Some(value) = value else {
-                    self.error(messages::ref_anchor_not_into_anchor());
+                    self.error(messages::proj_anchor_not_into_anchor());
                     out.push("panic!()".to_string());
                     continue;
                 };
@@ -4088,7 +4088,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     pub(crate) fn call(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
-        // [col-slice] [ref-disjoint] `b is Disjoint(a)` over arrays tests the
+        // [col-slice] [proj-disjoint] `b is Disjoint(a)` over arrays tests the
         // runs directly: the generic `qualifies` would take each slice as a
         // `&Vec`, which a run of one is not.
         if let FnRef::Decl(id) = target {
@@ -4369,7 +4369,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             return format!("({v}).clone()");
         }
-        // [ref-disjoint] Same storage: the same address. Both sides borrowed,
+        // [proj-disjoint] Same storage: the same address. Both sides borrowed,
         // so a handle and a parameter reference compare alike.
         // [col-slice] Two slices are disjoint when their runs share no
         // element: compared by address range, both borrowed.

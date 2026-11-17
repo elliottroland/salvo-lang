@@ -114,7 +114,7 @@ pub fn linear_arms(symbols: &Symbols, own: &HashSet<String>, ty: &Ty) -> Option<
     let linear: Vec<usize> = value_arms
         .iter()
         .enumerate()
-        // [proj-type] [ref-handle] A borrowed arm (`ref`/`proj`) owes nothing.
+        // [proj-type] [proj-handle] A borrowed arm (`ref`/`proj`) owes nothing.
         .filter(|(_, a)| !a.is_proj() && ty_own_linear(symbols, own, a))
         .map(|(i, _)| i)
         .collect();

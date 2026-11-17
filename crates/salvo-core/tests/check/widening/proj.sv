@@ -73,7 +73,7 @@ struct Bad<T> {
 }
 
 // [proj-infer] A constructed view is an owned object: it may be advanced
-// (its `Mut` is real) while it keeps the source alive. Since [ref-handle]
+// (its `Mut` is real) while it keeps the source alive. Since [proj-handle]
 // (P-3's lift, user decisions 2026-09-24) a wholesale projection that
 // *carries `Mut`* — an element handle out of `List<Mut T>` — may be
 // mutated too; only the read-only projection stays read-only
@@ -85,21 +85,21 @@ fn a_held_view_may_be_advanced() {
     advance(v)
 }
 
-// [ref-handle] A mutable element handle, minted by `get`, carries `Mut`, and
+// [proj-handle] A mutable element handle, minted by `get`, carries `Mut`, and
 // the `Mut` position accepts it.
 fn a_mut_element_handle_may_be_advanced(vs: List<Mut View<Int>>) {
     let v = get(vs, 0) ?: unreachable!()
     advance(v)
 }
 
-// [ref-handle] `first` delegates to `get`, so it is a locator too; a borrow
+// [proj-handle] `first` delegates to `get`, so it is a locator too; a borrow
 // with no known place (an intrinsic's, such as an array's `get`) is
 // read-only whatever its `Mut` says.
 fn a_plain_projection_of_a_mut_element_may_not(vs: List<Mut View<Int>>, arr: Array<Mut View<Int>>) {
     let v = first(vs) ?: unreachable!()
     advance(v)
     let w = get(arr, 0) ?: unreachable!()
-    //~ error[ref-handle:plain-projection-mutated]
+    //~ error[proj-handle:plain-projection-mutated]
     advance(w)
 }
 
@@ -168,12 +168,12 @@ fn a_written_proj_entry_keeps_and_declares(xs: List<Int>, tag: Str) [Src] => !xs
     advance(v)
 }
 
-// [ref-handle] The mutable-element-handle discipline (P-3's lifts + P-9,
+// [proj-handle] The mutable-element-handle discipline (P-3's lifts + P-9,
 // user decisions 2026-09-24): two *read* handles coexist; mutating through
 // one handle poisons a sibling derivation of the container; the acting
 // handle itself survives its own mutation (its storage did not move). std's
 // `get` is a derived optional read-only projection (`proj(list) T`), and its
-// `get` the mint of a mutable handle (`proj(list) T`) [ref-handle].
+// `get` the mint of a mutable handle (`proj(list) T`) [proj-handle].
 struct Counter canbe Mut {
     n: Int
 }

@@ -1,4 +1,4 @@
-// mutable element handles [ref-handle] [rs-elem-mut]
+// mutable element handles [proj-handle] [rs-elem-mut]
 //
 // Compile-and-run data ([test-run-data]), moved from the codegen tests.
 

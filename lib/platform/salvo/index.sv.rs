@@ -82,7 +82,7 @@ pub fn salvo_range(from: i32, to: i32, len: usize, at: &'static str) -> (usize, 
     (from as usize, to as usize)
 }
 
-/// [col-slice] [ref-disjoint] Whether two slices share no element: an empty
+/// [col-slice] [proj-disjoint] Whether two slices share no element: an empty
 /// one shares none, and otherwise their address ranges must not overlap
 /// (slices of different allocations never do). Kotlin compares the backing
 /// list's identity and the bounds, which agrees for every element type with

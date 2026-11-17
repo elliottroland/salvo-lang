@@ -60,7 +60,7 @@ struct H canbe Mut {
 fn d(h: Mut H) -> None => h.tags: preserve Idx {}
 
 //--- a_canbe_clause_is_a_parse_error
-// [ref-anchor] The `canbe` aliasing clause is gone from the language
+// [proj-anchor] The `canbe` aliasing clause is gone from the language
 // (replaced by `proj(c)` parameters): `=> a canbe d` is a plain parse error.
 //~ error[syntax-expected:item]
 //~ error[platform-fn:missing-body]

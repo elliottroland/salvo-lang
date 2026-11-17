@@ -150,7 +150,7 @@ pub fn erase(ty: &Ty) -> Ty {
             let base = erase(base);
             // [ir-types] Two qualifiers survive: `Mut`, which a backend may
             // represent differently, and the projection flavour [proj-type]
-            // [ref-handle] — `proj` or `ref` — which a backend with
+            // [proj-handle] — `proj` or `ref` — which a backend with
             // ownership renders as a borrow (its source list kept).
             let mut kept = Vec::new();
             if quals.iter().any(|q| q.name == "Mut") {

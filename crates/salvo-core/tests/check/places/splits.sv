@@ -1,6 +1,6 @@
 // A struct whose type states a claim between two writable projection
 // fields: Projections.md's `Split` and `split_at` [qual-depend-field]
-// [ref-disjoint] [proj-root-slot] [var-let-destructure].
+// [proj-disjoint] [proj-root-slot] [var-let-destructure].
 
 //--- a_split_is_declared_built_and_destructured
 // [qual-depend-field] A claim about which place a projection sibling is

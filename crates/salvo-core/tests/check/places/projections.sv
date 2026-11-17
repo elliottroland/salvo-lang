@@ -1,9 +1,9 @@
 // Writing through a projection, locators and their roots, consuming a
-// projection, and the roots written on a local [ref-handle] [proj-root]
+// projection, and the roots written on a local [proj-handle] [proj-root]
 // [proj-consume] [proj-local].
 
 //--- writing_through_a_projection
-// [ref-handle] A `get` on a `List<Mut X>` answers a position, which may be
+// [proj-handle] A `get` on a `List<Mut X>` answers a position, which may be
 // written through and passed where a `Mut X` is expected; one on a
 // `List<X>` is read-only [proj-readonly]; a `proj Mut X` with no known
 // place (an iterator's element, a lambda's result) may only be read.
@@ -28,16 +28,16 @@ fn refuses_a_read_only_element(fixed: List<Player>) -> None {
 
 fn refuses_an_iterator_element(live: List<Mut Player>) -> None {
     for p in iter(live) {
-        //~ error[ref-handle:no-place-write]
+        //~ error[proj-handle:no-place-write]
         p.hp = 3
     }
 }
 
 fn refuses_a_host_reader(arr: Array<Mut Player>) -> None {
     let w = get(arr, 0) ?: unreachable!()
-    //~ error[ref-handle:no-place-write]
+    //~ error[proj-handle:no-place-write]
     w.hp = 3
-    //~ error[ref-handle:plain-projection-mutated]
+    //~ error[proj-handle:plain-projection-mutated]
     heal(w)
 }
 
@@ -50,7 +50,7 @@ fn writes_a_locator_value(live: List<Mut Player>, pick: (c: List<Mut Player>) ->
 }
 
 //--- a_proj_mut_parameter_is_a_kept_mut_parameter
-// [ref-handle] [proj-type] `p: proj Mut Player` means what a kept
+// [proj-handle] [proj-type] `p: proj Mut Player` means what a kept
 // `p: Mut Player` means: the body writes through it, and it takes a
 // writable projection or an owned `Mut Player`.
 struct Player canbe Mut { name: Str, hp: Int }
@@ -154,7 +154,7 @@ fn roots(xs: List<Str>, ys: List<Str>) -> None {
 }
 
 //--- a_narrowed_union_projection_is_read_only
-// [ref-handle] A position over a union element, narrowed to one arm by `is`,
+// [proj-handle] A position over a union element, narrowed to one arm by `is`,
 // is read through the arm; writing through it is not supported yet.
 struct A canbe Mut { x: Int }
 struct B canbe Mut { y: Int }
@@ -166,9 +166,9 @@ fn bump(a: Mut A) -> None {
 fn uses(xs: List<Mut A | Mut B>) -> Int {
     let h = get(xs, 0) ?: unreachable!()
     if h is A {
-        //~ error[ref-handle:narrowed-union-write]
+        //~ error[proj-handle:narrowed-union-write]
         h.x = 5
-        //~ error[ref-handle:narrowed-union-write]
+        //~ error[proj-handle:narrowed-union-write]
         bump(h)
         return h.x
     }

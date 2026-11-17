@@ -283,7 +283,7 @@ pub fn build_files_gated<'p>(
         out.modules.push(mb.module);
     }
     let generated = actors::generate(&ctx, &mut out);
-    // [ref-handle] Every `ref` names its container's type.
+    // [proj-handle] Every `ref` names its container's type.
     refs::annotate(&mut out);
     out.names = ctx.names;
     out.names.extend(generated);

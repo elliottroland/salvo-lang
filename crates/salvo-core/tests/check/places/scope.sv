@@ -144,11 +144,11 @@ fn names() [] -> Int {
     return scope + 1
 }
 
-// [ref-handle] A writable-projection annotation over a value that has no
+// [proj-handle] A writable-projection annotation over a value that has no
 // place would bind a copy: refused. A read-only projection of a scalar is
 // the number itself [copy-scalar-free], so that one binds a copy as written.
 fn annotated(p: Mut P) [] -> None => p: Mut {
-    //~ error[ref-handle:annotation-not-ref]
+    //~ error[proj-handle:annotation-not-ref]
     let _q: proj Mut Inner = Mut Inner { n: 0 }
     let _pos: proj Int = p.pos
 }

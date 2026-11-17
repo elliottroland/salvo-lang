@@ -218,7 +218,7 @@ pub fn get<'a, K, V>(map: &'a Map<K, V>, key: &K, hash: HashFn<K>, eq: EqFn<K>) 
     map.slots[i].as_ref().map(|(_, v)| v)
 }
 
-// [rs-loc] [ref-handle] A handle into a map is a slot position: `at`'s
+// [rs-loc] [proj-handle] A handle into a map is a slot position: `at`'s
 // locator. Slots are stable until an entry is added or removed, which ends
 // every handle [fate-poison].
 pub fn slot_of<K, V>(map: &Map<K, V>, key: &K, hash: HashFn<K>, eq: EqFn<K>) -> Option<usize> {

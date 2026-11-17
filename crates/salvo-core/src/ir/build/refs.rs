@@ -1,4 +1,4 @@
-//! [ref-handle] [ir-types] Which container a `ref` handle is a position in,
+//! [proj-handle] [ir-types] Which container a `ref` handle is a position in,
 //! kept on the type: every `ref` qualifier in the IR carries the
 //! **container's storage type** as its one argument (`proj(League) Mut
 //! Player`). The checker's types drop the source (a `proj(c)`'s `c` is a fact

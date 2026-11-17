@@ -1,6 +1,6 @@
 // Writing through `get`'s projections, user locators, anchored projection
 // parameters, `Disjoint` and the `Locator` group, on both backends
-// [ref-handle] [col-locate] [ref-anchor] [ref-disjoint] [proj-root].
+// [proj-handle] [col-locate] [proj-anchor] [proj-disjoint] [proj-root].
 
 //--- writing_through_get_on_every_container
 // [col-locate] `get` is the locator of a list, a deque and a map, optional
@@ -52,7 +52,7 @@ fn main() [use] {
 //= 42
 
 //--- user_locators_delegate_and_search
-// [ref-handle] [proj-root] A locator delegating to `get`, a search loop, a
+// [proj-handle] [proj-root] A locator delegating to `get`, a search loop, a
 // field path; the root inferred from the one kept non-scalar parameter, or
 // named where there are two.
 struct Player canbe Mut { name: Str, hp: Int }
@@ -88,7 +88,7 @@ fn main() [use] {
 //= 30 5 Zed
 
 //--- anchored_projection_parameters
-// [ref-anchor] Two projections anchored at one container may be one
+// [proj-anchor] Two projections anchored at one container may be one
 // element; a `proj Mut` parameter takes a projection or an owned value.
 struct Player canbe Mut { name: Str, hp: Int }
 
@@ -117,7 +117,7 @@ fn main() [use] {
 //= 6 6 2
 
 //--- two_get_projections_proven_disjoint
-// [ref-disjoint] Two `get` projections into one list, proven apart, are
+// [proj-disjoint] Two `get` projections into one list, proven apart, are
 // written and passed together.
 struct Player canbe Mut { name: Str, hp: Int }
 
@@ -171,7 +171,7 @@ fn main() [use] {
 //= 2 12
 
 //--- a_union_element_narrowed_and_read
-// [ref-handle] [rs-path] A `get` projection of a union element, narrowed by
+// [proj-handle] [rs-path] A `get` projection of a union element, narrowed by
 // `is`, reads the arm it holds while the list is read beside it.
 struct A canbe Mut { x: Int }
 struct B canbe Mut { y: Int }

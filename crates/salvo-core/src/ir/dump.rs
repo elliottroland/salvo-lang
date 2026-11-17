@@ -248,7 +248,7 @@ impl<'a> Dumper<'a> {
         if let Some(t) = &f.throws {
             let _ = write!(self.out, " throws {t}");
         }
-        // [ref-anchor] which container each handle parameter names.
+        // [proj-anchor] which container each handle parameter names.
         if !f.ref_anchors.is_empty() {
             let name = |i: usize| f.params[i].local.0.clone();
             let entries: Vec<String> =

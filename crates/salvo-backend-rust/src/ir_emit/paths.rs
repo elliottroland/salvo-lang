@@ -665,7 +665,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
-    /// [ref-disjoint] The trap two writable projections that turn out to be
+    /// [proj-disjoint] The trap two writable projections that turn out to be
     /// one place stop at, with the call's location when there is one (the
     /// Kotlin backend's `salvoApart` prints the same).
     fn two_handles(&self) -> String {

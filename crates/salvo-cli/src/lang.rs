@@ -31,7 +31,7 @@ const OTHER_KEYWORDS: &[&str] = &[
     "as", "with", "canbe", "is", "use",
     // [obligation-spelling] The obligation keywords.
     "proj", "once", "linear",
-    // [ref-handle] Reserved, with no grammar: the checker's internal name
+    // [proj-handle] Reserved, with no grammar: the checker's internal name
     // for a position (`salvo_syntax::positions::POSITION`), which a program
     // can therefore never write.
     "ref",

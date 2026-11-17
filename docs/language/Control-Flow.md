@@ -224,7 +224,7 @@ name.
 
 A subject may be a *borrowed* union, `proj (A | B)`: a `proj` parameter, an
 element of a list of unions met in a `for`, a map entry's value (see
-[Projections](Deductions-and-Ownership.md#projections-borrowing-without-copying)).
+[Projections](Projections.md#projections-as-parameters)).
 The `when` matches the union's arms, and each arm stays borrowed: inside
 `is A` the subject is a `proj A`, so its fields can be read without copying
 anything, and they read as borrows too.

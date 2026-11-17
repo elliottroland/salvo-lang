@@ -216,7 +216,7 @@ export fn to_map<T, K, V, [E]>(items: List<T>, entry: (T) [E] -> (K, V), ?Hashed
 //     item.qty = item.qty + 10             // the map's own item changes
 // }
 // ```
-// @compilerrules [copy-opt-in, col-locate, ref-handle, fate-poison]
+// @compilerrules [copy-opt-in, col-locate, proj-handle, fate-poison]
 // @compilerknown
 export platform fn get<K, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> (proj(map) V)? => map, key
 

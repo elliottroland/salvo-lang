@@ -1,8 +1,8 @@
 // Mutable element handles render as positions into their container
-// [ref-handle] [rs-elem-mut] [rs-path] [rs-loc].
+// [proj-handle] [rs-elem-mut] [rs-path] [rs-loc].
 
 //--- elem_mut_handles_render_as_get_mut_and_captured_indices
-// [ref-handle] Mutation through element handles of a `List<Mut T>`: a
+// [proj-handle] Mutation through element handles of a `List<Mut T>`: a
 // statement-scoped one (`bump(get(xs, 0)!)` → an `Option<&mut T>` from `get`), a bound
 // one in a callee (a captured-index virtual binding), and reads afterwards
 // observing both mutations — the aliasing semantics Kotlin gets natively.
@@ -119,7 +119,7 @@ fn main() [use] {
 }
 
 //--- ref_handles_render_as_their_container_and_positions
-// [ref-anchor] [rs-loc] ④b — a callee whose two handle parameters are
+// [proj-anchor] [rs-loc] ④b — a callee whose two handle parameters are
 // `proj(c)` of one container parameter takes two element handles that **may
 // be the same element**: the handles render as the container once plus a
 // position each (two `&mut` into one container cannot coexist), and the
@@ -153,7 +153,7 @@ fn main() [use] {
 }
 
 //--- a_ref_anchored_handle_indexes_its_container_parameter
-// [ref-anchor] [rs-loc] A handle container that is a **field path** at the
+// [proj-anchor] [rs-loc] A handle container that is a **field path** at the
 // call: the callee's container parameter is the `&mut` the call lends
 // (`&mut squad.members`) and the handles add nothing but an index each — no
 // second borrow of the container is synthesized, which made every such call

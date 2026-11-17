@@ -151,9 +151,9 @@ impl<'a, 'p> Modes<'a, 'p> {
         if !kept {
             return PassMode::Moved;
         }
-        // [ref-handle] A container the fn hands a mutable handle into — the
+        // [proj-handle] A container the fn hands a mutable handle into — the
         // source of a `-> proj(c) Mut T` mint, or the container a `proj(c)
-        // Mut` parameter is anchored at [ref-anchor] — is lent mutably,
+        // Mut` parameter is anchored at [proj-anchor] — is lent mutably,
         // whatever container it is.
         if let Some(decl) = key.and_then(|k| self.fn_by_key(k)) {
             let mints_from = decl.derived_return.as_ref().is_some_and(|d| d.name == param.name.name)
@@ -233,7 +233,7 @@ fn kept_mode(ty: &Type) -> PassMode {
     if type_has_mut(ty) || type_has_elem_mut(ty) {
         // A container with `Mut` elements lends mutable
         // handles, so it is lent mutably even without its own `Mut`
-        // [ref-handle].
+        // [proj-handle].
         PassMode::LentMut
     } else {
         PassMode::Lent
@@ -261,7 +261,7 @@ pub fn type_has_mut(ty: &Type) -> bool {
 
 /// Whether a container type's **elements** carry `Mut` —
 /// `List<Mut T>`, `Array<Mut T>` — which makes the container lend mutable handles
-/// [ref-handle]. Element depth only.
+/// [proj-handle]. Element depth only.
 pub fn type_has_elem_mut(ty: &Type) -> bool {
     match ty {
         // [fn-param-mode] Any container instantiated at a `Mut` type argument may hand out

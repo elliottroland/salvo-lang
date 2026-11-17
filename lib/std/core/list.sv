@@ -283,7 +283,7 @@ export fn mut_list_by<T, [E]>(size: Int, init: (Int) [E] -> T) -> Mut List<T>
 //     c.n = c.n + 1                        // the list's own counter changes
 // }
 // ```
-// @compilerrules [col-locate, ref-handle, rs-path]
+// @compilerrules [col-locate, proj-handle, rs-path]
 // @compilerknown
 export platform fn get<T canbe linear>(list: List<T>, index: Int) [] -> (proj(list) T)? => list, index
 
@@ -396,7 +396,7 @@ export platform fn replace<T canbe linear>(list: Mut List<T>, index: Idx(list) I
 //     bump_at(counters, 0)                 // `get` is the list's
 // }
 // ```
-// @compilerrules [col-locate, implicit-group, ref-handle]
+// @compilerrules [col-locate, implicit-group, proj-handle]
 export fns Locator<C, L, T> {
     fn get(c: C, l: L) -> proj(c) T?
 }
@@ -423,7 +423,7 @@ export fns Locator<C, L, T> {
 //
 // @param index  the position, proven in range by `Idx(list)`
 // @param f      receives a writable projection of the element and changes it
-// @compilerrules [col-update, ref-handle, qual-preserve]
+// @compilerrules [col-update, proj-handle, qual-preserve]
 export fn update<T, [E]>(list: List<Mut T>, index: Idx(list) Int, f: (elem: Mut T) [E] -> None) -> None
 => list: preserve Idx, index, f {
     f(get(list, index))

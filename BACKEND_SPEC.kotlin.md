@@ -1743,7 +1743,7 @@ Reported as codegen errors, never silent wrong code:
 * `copy` of a type with nested mutability or an unknown/generic type
   [kt-copy].
 
-* [ref-disjoint] `Disjoint`'s test for an element, std's `disjoint(a, b)`,
+* [proj-disjoint] `Disjoint`'s test for an element, std's `disjoint(a, b)`,
   is `!same(a, b)` over `std.core.ref`'s private intrinsic `same`, which is
   reference identity: `(a === b)`. Exact for a handle:
   its element is a `canbe Mut` object, never a boxed scalar, and ownership
@@ -1757,8 +1757,8 @@ Reported as codegen errors, never silent wrong code:
     `SalvoSlice`, and otherwise `salvo: two handles to one element at
     <location>`, the text Rust's `salvo_pair_mut` split and
     `salvo_split_ranges` panic with. Exactly two `LentMut` projection
-    arguments, not anchored [ref-anchor], as Rust's split takes.
-* [ref-handle] The Rust backend's storage paths have no Kotlin counterpart: a
+    arguments, not anchored [proj-anchor], as Rust's split takes.
+* [proj-handle] The Rust backend's storage paths have no Kotlin counterpart: a
   writable projection is the element reference, and the IR's container type
   on a position (`proj<C>` in a dump) is ignored. A scalar has no `Mut`, so
   no writable projection of a scalar exists and Kotlin never needs a path

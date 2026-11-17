@@ -1,4 +1,4 @@
-// [col-slice] [place] [ref-disjoint] Slices of arrays and lists on both
+// [col-slice] [place] [proj-disjoint] Slices of arrays and lists on both
 // backends: reads, writes through a `Mut` slice, in-place `sort`, `reverse`,
 // `fill` and `swap` changing the root, a recursive merge sort over the two
 // halves `split_at` answers, proven disjoint, `Disjoint` on overlapping and separate slices,

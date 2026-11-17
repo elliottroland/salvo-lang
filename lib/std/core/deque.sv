@@ -196,7 +196,7 @@ export platform fn remove_at<T canbe linear>(d: Mut Deque<T>, index: Int) [] -> 
 // let d = deque_of(10, 20)
 // let second = get(d, 1)                   // 20, as an Int?
 // ```
-// @compilerrules [col-locate, ref-handle, fate-poison]
+// @compilerrules [col-locate, proj-handle, fate-poison]
 // @compilerknown
 export platform fn get<T canbe linear>(d: Deque<T>, index: Int) [] -> (proj(d) T)? => d, index
 

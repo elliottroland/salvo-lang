@@ -633,7 +633,7 @@ fn fn_decl(
     fate.kept_tails = kept_tails;
     fate.discharges = ctx.checked.discharges.get(&ctx.checked.key_at(file_idx, f.name.span)).cloned().unwrap_or_default();
     errors.extend(lower.finish());
-    // [ref-anchor] Handle parameters and the container each names.
+    // [proj-anchor] Handle parameters and the container each names.
     let ref_anchors: Vec<(usize, usize)> = f
         .params
         .iter()

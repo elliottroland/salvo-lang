@@ -1,5 +1,5 @@
 // Lists of writable projections, the sibling rule, and picks as places
-// [proj-type-arg] [ref-handle] [place].
+// [proj-type-arg] [proj-handle] [place].
 
 //--- a_list_of_writable_projections_writes_its_root
 // [proj-type-arg] `filter` over a list of `Mut` elements answers writable
@@ -70,13 +70,13 @@ fn keep<T>(xs: List<T>) -> Mut List<proj(xs) T> {
 fn reads(squad: List<Mut Player>) -> Int {
     let it = filter(iter(squad), (p) -> p.hp < 6)
     for p in it {
-        //~ error[ref-handle:no-place-write]
+        //~ error[proj-handle:no-place-write]
         p.hp = 10
     }
     let k = keep(squad)
     let n = 0
     for p in k {
-        //~ error[ref-handle:no-place-write]
+        //~ error[proj-handle:no-place-write]
         p.hp = 10
         n = n + p.hp
     }

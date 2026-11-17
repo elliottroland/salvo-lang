@@ -179,6 +179,51 @@ owned `T` that is linked to nothing.
 let keep = copy(get(names, 0) ?: unreachable!())    // keep: Str, independent of names
 ```
 
+### A projection reads like the value
+
+A projection can be **read** wherever a value can, with no `copy`: a
+function that only reads its parameter takes a projection even where the
+parameter is written as an owned type, since a borrow read in place is
+indistinguishable from the value. That holds for optionals too. A
+parameter `c: Counter?` that the function only reads takes `get(counters, 0)`
+as it is, and its `None` stays `None`:
+
+```salvo
+struct Counter canbe Mut { n: Int }
+
+fn maybe_print(c: Counter?) [Console] {
+    if c is Counter {
+        println("${c.n}")
+    }
+}
+
+maybe_print(get(counters, 0))      // read through the projection
+maybe_print(get(counters, 5))      // `None`; prints nothing
+let mine = copy(get(counters, 1))  // `Counter?`, a value of your own
+```
+
+The same goes for any union, arm by arm: a value that is a `get` in one
+branch and an owned value in another
+(`if c { get(xs, 0) ?: unreachable!() } else { b }`, typed `proj A | B`)
+passes to a parameter `x: A | B` that only reads it. Such a join is a
+value, not a place, so it may only be read.
+
+Any number of projections that are only read coexist, whatever they
+project:
+
+```salvo
+let a = get(counters, 0) ?: unreachable!()
+let b = get(counters, 1) ?: unreachable!()
+println("${a.n} ${b.n}")          // two live projections, both read: fine
+```
+
+A variable that holds a projection stays one for its whole life.
+`let k = get(xs, 0)` is a `proj Str?`, so assigning it an owned value later
+(`k = up(k)`) is an error; decide where the variable is declared, and write
+`let k = copy(get(xs, 0))` for one you will reassign. Handing an owned
+value *to* a projection parameter needs nothing; only a variable has to be
+one or the other.
+
 ## Writing through a projection
 
 Whether a projection may be written through is in its type. `proj(c) T` is
@@ -206,19 +251,57 @@ heal(b)                                     // fine: a `Mut Player` parameter ta
 
 The error on `a.hp = 1` names the two ways out: declare the element type
 `Mut Player` if the list's players are meant to change, or `copy` the
-element if you wanted your own.
+element if you wanted your own. `copy` of a `proj(live) Mut Player` is a
+`Mut Player` of your own.
+
+`get` has a **total** overload: with an index proven in range (`i is
+Idx(live)`, see [Dependent qualifiers](Dependent-Qualifiers.md)),
+`get(live, i)` answers `proj(live) Mut Player` itself, with no `None` to
+handle. A [`Deque`](../../lib/std/core/deque.sv#fn-get) has the same pair,
+by index from the front. Maps work the same way:
+[`get(m, key)`](../../lib/std/core/map.sv#fn-get) answers `proj(m) Mut V?`
+over `Mut` values, and at a key proven present (`k is KeyOf(m)`) the total
+`get(m, k)` answers `proj(m) Mut V`. A projection chains through a map
+exactly as through a list:
+
+```salvo
+struct Item canbe Mut { tag: Str }
+
+let m: Mut Map<Str, Mut List<Mut Item>> = Mut Map()
+put(m, "a", Mut List(Mut Item {tag: "x"}, Mut Item {tag: "y"}))
+let it = get(get(m, "a") ?: unreachable!(), 1) ?: unreachable!()   // the list at "a", then its element 1
+it.tag = "z"
+```
+
+A `Mut` parameter takes an optional projection too, since it writes
+through it, and `None` stays `None`:
+
+```salvo
+fn revive(p: Mut Player?) -> None => p: Mut {
+    if p is Player {
+        p.hp = 1
+    }
+}
+
+revive(get(live, 0))               // the element, revived in place
+revive(get(fixed, 0))              // error: `fixed` is a `List<Player>`, read-only
+```
 
 A projection with `Mut` may be written through, but the projection *itself*
 is still a view: you cannot assign a new value to `b` as a whole, and you
 cannot move it out of the list. Replacing an element is the container's
-operation ([`replace`](../../lib/std/core/list.sv#fn-replace)).
+operation ([`replace`](../../lib/std/core/list.sv#fn-replace)). To write a
+projection's fields many times without spelling it each time, scope it:
+`scope b { .hp += 1 }` writes `b.hp` (see
+[Control flow](Control-Flow.md#the-scope-block)).
 
 ### What writing through a projection means for the root
 
 Writing `b.hp = 1` is a write to `live`, and the compiler records it as one:
 anything that was proven about `live[0]` by a test is re-checked, and any
-*other* projection of the same element is invalidated, since the compiler
-cannot know whether the two are the same element unless you prove it (see
+*other* projection into `live` that might be that element is invalidated,
+since the compiler cannot know whether the two are the same element unless
+you prove it (see
 [Two projections at once](#two-projections-at-once)). The projection you
 wrote through stays valid: its storage did not move.
 
@@ -269,10 +352,53 @@ fn first_by(xs: List<Mut Player>, pick: (Player) -> Player) -> proj(xs) Mut Play
 ```
 
 A read-only result is less demanding. `-> proj(xs) Player` may be answered by
-anything that *borrows* from `xs`, including a value handed back by a lambda
-or by a generic function the compiler cannot see into. Such a projection can
-be read but, having no known place, can never be written through, whatever
-its element type.
+anything that *borrows* from `xs`, including a value handed back by a lambda,
+by a generic function the compiler cannot see into, or by a `platform fn`
+(host code answers borrows; std's own `get` and `slice` are the exceptions,
+locators whose position each backend writes). Such a projection can be read
+but, having no known place, can never be written through, whatever its
+element type.
+
+The converse also holds: a writable projection is never made from a
+reader's result. A function declared with a concrete read-only result
+(`-> proj(xs) Player`) answers a borrow that has forgotten where the
+element is, so returning its result under a `-> proj(xs) Mut Player?`
+signature is an error; declare the reader's result writable, or return a
+place.
+
+A locator's result may be used where it is located, bound across
+statements, or **found by a loop**, where the position is never written
+down:
+
+```salvo
+struct Entity canbe Mut { hp: Int }
+
+fn wounded(es: List<Mut Entity>) -> (proj(es) Mut Entity)? {
+    for e in es {
+        if e.hp < 10 { return e }
+    }
+    return None
+}
+
+fn heal(e: Mut Entity) -> None => e: Mut {
+    e.hp = e.hp + 10
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad: List<Mut Entity> = List(Mut Entity {hp: 50}, Mut Entity {hp: 3})
+    heal(wounded(squad) ?: unreachable!())            // write through the lent element
+    println("${(get(squad, 0) ?: unreachable!()).hp} ${(get(squad, 1) ?: unreachable!()).hp}")   // 50 13
+}
+```
+
+That shape is worth pausing on. Rust can write the *function* (with
+`iter_mut`, a search returning `Option<&mut Entity>` compiles), but it
+cannot then use the result the way Salvo does: a live `&mut` into `squad`
+forbids even a **read** of `squad`, so `size(squad)` or a second lookup
+between two writes through the result is E0502. Salvo accepts that, and
+the Rust backend renders the result as the *path* to the element rather
+than a reference (see [What the backends do](#what-the-backends-do)).
 
 ### Your own containers
 
@@ -296,27 +422,81 @@ fn get<T>(list: ArrayList<T>, i: Int) -> proj(list) T? {
 }
 ```
 
-A hash map over buckets composes a delegation, a search and a field step:
+A hash map over buckets composes a delegation, a search and a field step.
+Its hash and equality are fn slots, declared with their types, and a
+function over the map names them where it takes one:
 
 ```salvo
 struct Entry<K, V> canbe Mut { key: K, value: V }
-struct HashMap<K, V>(?hash, ?eq) canbe Mut {
+struct HashMap<K, V>(?hash: (K) -> Long, ?eq: (K, K) -> Bool) canbe Mut {
     buckets: Mut ArrayList<Mut ArrayList<Mut Entry<K, V>>>
 }
 
-fn get<K, V>(map: HashMap<K, V>, key: K) -> proj(map) V? {
-    let bucket = get(map.buckets, bucket_of(map, key))   // a place in map
-    for e in bucket {                                    // so each e is one
-        if e.key == key { return e.value }               // and so is its field
+fn get<K, V>(map: HashMap<K, V>(?hash, ?eq), key: K) -> proj(map) V? {
+    let bucket = get(map.buckets, bucket_of(map, key)) ?: unreachable!()   // a place in map
+    for e in bucket {                                                      // so each e is one
+        if e.key == key { return e.value }                                 // and so is its field
     }
     return None
 }
 ```
 
 Nothing here is special to the compiler. `Idx` works for any container with
-a `size` ([Dependent qualifiers](Dependent-Qualifiers.md)), and a locator
-over a generic `T` hands out `proj(list) Mut X` or `proj(list) X` depending
-on what `T` is at the call.
+a `size` ([Dependent qualifiers](Dependent-Qualifiers.md)), a `for` over the
+bucket goes through the `ArrayList`'s own `iter`, and a locator over a
+generic `T` hands out `proj(list) Mut X` or `proj(list) X` depending on
+what `T` is at the call.
+
+### Generic locators: `fns Locator`
+
+A generic function can locate too, if the caller supplies the accessor.
+That is what [`fns Locator`](../../lib/std/core/list.sv#fns-locator) is for:
+the bundle pattern of [Implicit parameters](Implicit-Parameters.md), applied
+to positions.
+
+```salvo
+// std.core.list
+fns Locator<C, L, T> {
+    fn get(c: C, l: L) -> proj(c) T?
+}
+
+// Generic over what a *position* is; the caller fills `get`.
+fn heal_at<L>(c: List<Mut Entity>, l: L, ?Locator<List<Mut Entity>, L, Mut Entity>) -> None {
+    heal(get(c, l) ?: unreachable!())
+}
+
+heal_at(squad, 1)                  // `get` resolves to the list accessor
+```
+
+The container may be generic too. A projection into a `c: C` is still a
+position in `c`, whatever `C` turns out to be, so a function generic over
+the container takes projections into it and passes them on, and a function
+that locates through `?Locator` may itself be a locator, **delegating** to
+the accessor the caller supplied:
+
+```salvo
+struct Player canbe Mut { goals: Int }
+
+fn bump<C>(c: C, a: proj(c) Mut Player) -> None {
+    a.goals = a.goals + 1
+}
+
+fn borrow_via<C, L>(c: C, l: L, ?Locator<C, L, Mut Player>) [] -> proj(c) Mut Player? => c, l {
+    return get(c, l)
+}
+
+bump(squad, get(squad, 0) ?: unreachable!())         // C is List<Mut Player>
+bump(squad, borrow_via(squad, 1) ?: unreachable!())  // the caller's `get` fills `?Locator`
+```
+
+### Locators in effects
+
+An effect member declared `-> proj(c) Mut T` is a locator each handler
+implements, and a projection bound from it behaves like any other. A
+`platform handler` cannot implement such a member (host code has no way to
+answer a path into the caller's container), and an `actor effect`'s members
+cannot return a projection at all. See
+[Effects and handlers](Effects-and-Handlers.md).
 
 ## Naming the root
 
@@ -333,7 +513,8 @@ broader than the truth. Naming the root narrows it.
 
 ```salvo
 fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj Str? {   // borrows from xs and ys
-    return if left { get(xs, 0) } else { get(ys, 0) }
+    if left { return get(xs, 0) }
+    return get(ys, 0)
 }
 
 fn head(xs: List<Str>, log: Mut List<Str>) -> proj(xs) Str? {       // borrows from xs only
@@ -358,7 +539,16 @@ fn either(a: Team, b: Team, first: Bool) -> proj(a) Mut Player? { … }
 ```
 
 A writable projection has one root. `proj(a, b) Mut Player` is refused;
-`proj(a, b) Player`, read-only, is fine and means "from either".
+`proj(a, b) Player`, read-only, is fine and means "from either": a
+projection returned on several paths is of all their roots.
+
+Whatever the root, the function **keeps** it: a return under a projection
+is a borrow, not a move, so a projection result is how a function gives
+its caller access to a parameter's data without taking it (see
+[Why returning a parameter is a move](Deductions-and-Ownership.md#why-returning-a-parameter-is-a-move)).
+Every value such a function returns must be a projection of one of its
+roots (a place in it, an element, or another projection of it) or `None`,
+and a root must be a parameter the function keeps.
 
 ## Projections and changes to the root
 
@@ -400,12 +590,66 @@ poisons every projection into the old roster, while writing
 ### Two projections at once
 
 Two writable projections into one container might be the same element, and
-the compiler assumes they are. Holding two and writing through one poisons
-the other. To use both you prove them apart:
-[`Disjoint`](../../lib/std/core/ref.sv#qualifier-disjoint) is a claim about
-the two projections' identity, tested at run time.
+the compiler assumes they are. Say nothing and it keeps a single *usable*
+writable projection per container once one of them writes: a write through
+one poisons the other.
 
 ```salvo
+let a = get(squad, i) ?: unreachable!()
+let b = get(squad, j) ?: unreachable!()
+a.hp = a.hp + 1
+b.hp = b.hp + 1                    // error: `squad` was mutated (through `a`) after `b` was bound
+```
+
+The same rule reaches call arguments: two writable projections into one
+container in one call are refused at the second argument, and the
+diagnostic names the two ways forward, which are to prove them apart, or to
+write through one at a time.
+
+```salvo
+duel(get(squad, i) ?: unreachable!(), get(squad, j) ?: unreachable!())     // error at the second argument
+```
+
+To use both you prove them apart.
+[`Disjoint`](../../lib/std/core/ref.sv#qualifier-disjoint) is a claim about
+the **projections**, not about how they were found: `d is Disjoint(a)` says
+that `d` does not overlap `a`, which for two projections of elements means
+that `d` names a different element.
+
+```salvo
+qualifier Disjoint<T>(a: T) for T {
+    fn qualifies(b: T, a: T, ?disjoint: (T, T) -> Bool) -> Bool {
+        return disjoint(a, b)
+    }
+}
+
+fn disjoint<T>(a: T, b: T) [] -> Bool => a, b {
+    return !same(a, b)
+}
+```
+
+The test is an implicit, found where the claim is tested, so it is never
+written in a type: `Disjoint(a) Player` is the whole claim. For a
+projection of an element it is std's
+[`disjoint`](../../lib/std/core/ref.sv#fn-disjoint), over `same`, an
+identity comparison, which Salvo has no syntax for, so each backend answers
+it: Kotlin by reference (`===`), Rust by address. It is exact for an
+element, since a scalar is never written through a projection. Two
+projections of the same element test false. A type whose values can overlap
+in another way (an array slice, a view of your own) has its own
+`disjoint(a, b)`, and the test finds that one instead.
+
+Test it and both projections live at once, a write through one leaves the
+other standing, and one call may take both:
+
+```salvo
+struct Entity canbe Mut { hp: Int, energy: Int }
+
+fn duel(a: Mut Entity, d: Mut Entity) -> None => a: Mut, d: Mut {
+    a.energy = a.energy - 1
+    d.hp = d.hp - 2
+}
+
 let a = get(squad, i) ?: unreachable!()
 let d = get(squad, j) ?: unreachable!()
 if d is Disjoint(a) {
@@ -415,31 +659,122 @@ if d is Disjoint(a) {
 }
 ```
 
-For the one-projection shape,
-[`update`](../../lib/std/core/list.sv#fn-update) wraps it:
-`update(squad, i, (hero) -> { hero.hp = hero.hp - 3 })` hands the lambda a
-writable projection of one element and promises not to move any boundary,
-so index claims survive it.
+The test runs at run time, and the claim it leaves is about the two
+projections' identity:
+
+- a write **through** either keeps it, since the element changed but is
+  still the same element;
+- **rebinding** either strips it, like any dependent claim;
+- a projection located inside a statement
+  (`duel(get(squad, i) ?: unreachable!(), get(squad, j) ?: unreachable!())`)
+  has no name to prove anything about, so **bind them first**.
+
+Because the claim is about the projections, it holds whatever the
+container's `get` does: an index into a list, a key into a map, or a search
+through your own struct.
+
+A claim is tested, never trusted. If a `disjoint` of your own is wrong and
+lets one call take the same place twice, the program stops at that call
+with `salvo: two handles to one element at <module>:<line>:<col>`, the
+same on both backends.
+
+### One projection at a time, wrapped: `update`
+
+For the one-projection shape std wraps it, so a caller writes neither the
+projection nor the claim:
+
+```salvo
+update(squad, i, (hero) -> { hero.hp = hero.hp - 3 })
+update(squad, j, (hero) -> { hero.hp = hero.hp + 1 })
+println("${get(squad, i).hp}")     // still the *total* read: `Idx` survived
+```
+
+[`update`](../../lib/std/core/list.sv#fn-update) takes an `i: Idx(squad)`,
+hands the lambda a writable projection of that element, and **preserves
+`Idx`**: an in-place write moves no boundary, so the indices you proved
+remain valid and a sequence of updates stays total. An ordinary mutating
+call has no such promise: after one, an index claim is gone and the total
+read stops resolving until you test again. That is the conservative
+default, and `preserve Idx` on a signature is how a function opts out of it
+(see [Dependent qualifiers](Dependent-Qualifiers.md#keeping-a-claim-across-a-mutation-preserve)).
 
 ### Parameters that share a root
 
-A function that takes two projections into the *same* container can say so,
-and then it need not prove them apart:
+Sometimes the aliasing is the point. A function that means to accept two
+projections which might be one element says so by typing them as
+projections into a container it also takes, and then it need not prove them
+apart:
 
 ```salvo
-fn strike(squad: List<Mut Player>, a: proj(squad) Mut Player, d: proj(squad) Mut Player) -> None {
-    a.hp = a.hp - 1
+fn strike(squad: List<Mut Entity>, a: proj(squad) Mut Entity, d: proj(squad) Mut Entity) -> None {
+    a.energy = a.energy - 1
     d.hp = d.hp - 2                 // fine even when a and d are one element
 }
 
-strike(squad, get(squad, i) ?: unreachable!(), get(squad, j) ?: unreachable!())
+strike(squad, get(squad, i) ?: unreachable!(), get(squad, j) ?: unreachable!())   // i and j unknown: fine
+strike(squad, get(squad, i) ?: unreachable!(), get(squad, i) ?: unreachable!())   // the same entity, twice: also fine
 ```
 
 A `proj(c)` parameter where `c` is another parameter is a projection
-*anchored* in `c`. The caller must pass a projection into that very
-argument; the body may use any number of them, because they are all
-positions in one container and the backends write them as such. A chain is
-fine too: `a: proj(lib) Mut Album, t: proj(a) Mut Track`.
+*anchored* in `c`. The rules are few:
+
+- `proj(c)` must name **another parameter** of the same function; anything
+  else is an error at the declaration.
+- Any number of parameters may name one container. Each one says `proj(c)`
+  once; there is no relation to write per pair.
+- The caller must pass projections **located in that very argument**. A
+  projection into a different list, an owned value, or a read-only
+  projection is refused, and the diagnostic names `get`.
+
+Whether two projections may alias is **written, never inferred**: it
+changes what a caller may pass, so it stays visible in the signature.
+
+The container may be a **field path** at the call, which is how
+projections travel *beside the container they came from*:
+
+```salvo
+struct Track canbe Mut { plays: Int }
+struct Playlist canbe Mut { name: Str, tracks: List<Mut Track> }
+
+fn shuffle(tracks: List<Mut Track>, track: proj(tracks) Mut Track, other: proj(tracks) Mut Track) -> None {
+    track.plays = track.plays + 1
+    other.plays = other.plays - 1
+}
+
+shuffle(pl.tracks, get(pl.tracks, i) ?: unreachable!(), get(pl.tracks, j) ?: unreachable!())
+```
+
+An anchored projection may sit **anywhere inside** `c`, however deep, so a
+function can take a whole library and projections into its albums' tracks:
+
+```salvo
+struct Album canbe Mut { name: Str, tracks: List<Mut Track> }
+struct Library canbe Mut { albums: List<Mut Album> }
+
+fn swap_plays(lib: Library, a: proj(lib) Mut Track, b: proj(lib) Mut Track) -> None {
+    let p = a.plays
+    a.plays = b.plays
+    b.plays = p
+}
+
+swap_plays(lib, get((get(lib.albums, 0) ?: unreachable!()).tracks, 1) ?: unreachable!(), get((get(lib.albums, 1) ?: unreachable!()).tracks, 0) ?: unreachable!())
+```
+
+And the anchor may itself be an anchored parameter: `a: proj(al)` is a
+position in `al`, which is a position in `lib`. All of them are positions in
+the one library, so they may alias each other with nothing to prove:
+
+```salvo
+fn swap_in(lib: Library, al: proj(lib) Mut Album, a: proj(al) Mut Track, b: proj(al) Mut Track) -> None {
+    let p = a.plays
+    a.plays = b.plays
+    b.plays = p
+    al.name = "${al.name}*"
+}
+
+let al = get(lib.albums, 0) ?: unreachable!()
+swap_in(lib, al, get(al.tracks, 0) ?: unreachable!(), get(al.tracks, 1) ?: unreachable!())
+```
 
 ## Slices: projecting a range
 
@@ -476,10 +811,9 @@ object, and a run of elements is not an object in any backend: Rust has
 A projection with a range step describes it the same way as a single
 element, and the rules on this page carry over unchanged:
 
-- A slice is a **view**. `middle[i]` is the place `scores[1 + i]`;
-  `Idx(middle) Int` is a claim like any other, and an index proven for the
-  slice is proven for the list, offset by the slice's start. `NonEmpty`,
-  `Sorted` and `binary_search` work on a slice because it is an array.
+- A slice is a **view**. `middle[i]` is the place `scores[1 + i]`, and
+  `Idx(middle) Int` is a claim like any other, about the slice: it proves
+  `middle[i]` in range, not an index of the list.
 - A slice is **poisoned** by a shape change to its root, exactly as an
   element projection is.
 - A write *through* a `Mut` slice (`sort(middle)`, `middle[0] = 1`) is a
@@ -493,8 +827,11 @@ Because a slice is an array, a function written over `Array<T>` serves a
 whole array, a slice of one, a list (through `slice(xs)`, which costs
 nothing) and a slice of a list alike. That is the shape to write a sequence
 algorithm in, and the standard library's own
-([`sort`](../../lib/std/core/array.sv#fn-sort), `reverse`, `fill`,
-`binary_search`) are written that way.
+([`sort`](../../lib/std/core/array.sv#fn-sort),
+[`reverse`](../../lib/std/core/array.sv#fn-reverse),
+[`fill`](../../lib/std/core/array.sv#fn-fill),
+[`swap`](../../lib/std/core/array.sv#fn-swap) and
+[`split_at`](../../lib/std/core/array.sv#fn-split_at)) are written that way.
 
 ### Two slices at once
 
@@ -516,7 +853,7 @@ if b is Disjoint(a) {          // false here: they share xs[2]
 A function that builds two slices it *knows* are disjoint does not make
 the caller test it. [`split_at`](../../lib/std/core/array.sv#fn-split_at)
 answers a struct whose type **states** the claim, and the function proves
-it before building the value:
+it before building the value. This is how `std.core.array` declares them:
 
 ```salvo
 struct Split<T>(a) {
@@ -601,7 +938,43 @@ the function's whole point is to look into something.
 A projection parameter is always *kept*: there is nothing to consume, since
 the value belongs to the caller. A `Mut` parameter the function keeps
 (`p: Mut Player`, written through, handed back) accepts a `proj(c) Mut Player`
-and is one.
+and is one; `p: proj Mut Player` says the same thing explicitly.
+
+### What a projection may be passed to
+
+`proj(p) T` may appear wherever a type does: the whole result
+(`-> proj(xs) Player`), a nullable (`-> (proj(list) T)?`), a union arm
+(`-> Emitted (proj(p) T) | Finished`), a tuple element, a type argument and
+a struct field. A projection's type says so (`proj Str`,
+`Mut List<proj Str>`, `Emitted (proj Str) | Finished`) in diagnostics, on
+hover, and through generics. As types, an owned value satisfies a projected
+position (it can do strictly more) and not the other way round, and the
+projection is never dropped silently. Passing a projection *as an
+argument* is more permissive, and follows from what the callee does with
+the parameter:
+
+- A callee that only **reads** a kept, non-`Mut` parameter accepts a
+  top-level projection even where the parameter is written owned.
+- A callee that **writes through** a `Mut` parameter accepts a writable
+  projection (one of a `Mut` element with a known place), and refuses a
+  read-only one or one with no known place.
+- A callee that **consumes** the parameter, or expects the projection
+  **nested** inside the type (a union arm, a type argument, where the two
+  are genuinely different types in Rust), refuses it, with an error naming
+  which stood in the way and the remedies (write the `proj`, or pass
+  `copy(...)`). A projection is never given away: returning one from a
+  function whose result is owned, or storing it by move, is the same
+  error.
+- The one exception is Copy scalars: `proj Int` *is* `Int`, since the
+  number is the value itself on both backends.
+
+In overloading, an owned position beats a projected one, the way one arm
+beats its union: `proj` accepts more, so it says less.
+
+A projection of a union, `proj (A | B)`, is matched by a `when` arm by arm,
+and each arm is still a projection (`proj A` inside `is A`), so a borrowed
+union is taken apart without copying (see
+[A borrowed subject](Control-Flow.md#a-borrowed-subject)).
 
 ## Projections inside types
 
@@ -628,13 +1001,24 @@ println(size(cheap))
 add(prices, 3)                               // poisons `cheap`
 ```
 
-Two lists give two roots, each on its own position:
+Two lists give two roots, each on its own position, as in a function of
+your own that pairs two lists up:
 
 ```salvo
 fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)>
 ```
 
-A change to `ys` poisons the `.1` of every pair and leaves `.0` readable.
+A change to either list poisons the whole result. (Poisoning only the
+pairs' `.1` on a change to `ys`, and leaving `.0` readable, would be more
+precise; it is not built.)
+
+The same holds over an iterator: the iterator form of `filter` answers
+`Mut List<proj(it) T>`, a list of borrows of whatever the iterator walks.
+For a list of your own copies,
+[`filter_to`](../../lib/std/core/seq.sv#fn-filter_to)`(dest, it, keep)`
+copies each kept element into `dest`, and says so twice: in its `_to`
+name, and in the `?copy` implicit it takes so that the copy is the element
+type's own.
 
 A list may hold writable projections too, and then the list **is** a
 writable projection of their root: a `Mut List<proj(squad) Mut Player>` is
@@ -693,6 +1077,91 @@ the caller has), and on a local they are inferred, or written and checked.
 Roots share the parentheses with a type's fn slots, which `?` marks
 (`Lookup<K, V>(m, ?hash)`).
 
+A view is an ordinary owned object otherwise: its `Mut` is real (an
+iterator is advanced in place), its fields that are not projections are its
+own, and it may be moved, stored, or passed on. What it may not do is
+outlive what it projects. An iterator over a list is the everyday case:
+
+```salvo
+struct ListIter<T> : Next<self, proj T> canbe Mut {
+    items: proj List<T>,   // borrows the list it walks
+    at: Int                // its own position
+}
+
+fn iter<T>(list: List<T>) -> Mut ListIter<T> {
+    return Mut ListIter<T> { items: list, at: 0 }
+}
+```
+
+`let p = iter(xs)` links `p` to `xs`, so `xs` cannot be moved or changed in
+shape while `p` is alive. Nothing had to be written on `iter` for that,
+because **a result that can hold a borrow lends every kept parameter**
+(Copy scalars aside, since they are copied in): `iter` has one, `list`.
+Where that is too much (a function taking two lists whose result borrows
+only one), the signature names the root on the position that holds the
+borrow (`-> Mut List<proj(list) T>`), the roots of a struct
+(`-> Pair<T, U>(xs, ys)`), or a field in the deduction clause,
+`=> .items: proj(list)`. The same forms sit on a fn type's own return
+(`?pick: (c: List<T>) -> Mut List<proj(c) T>`).
+
+- A written root must name every lend the body performs; it may name more
+  (a generic body lends through opacity the analysis cannot see, and the
+  annotation is how it says so).
+- Returning a view rooted in a *local* is an error: the local dies with the
+  call.
+- The body is never consulted for the lends a caller sees: they are the
+  signature's, and the body is only checked against them.
+
+A mutable view may be made to project something else: assigning a `proj`
+field re-points it. A function that does so says which field and from
+what, `=> v: Mut, v.items: proj(other)`, and the caller's variable at `v`
+is linked to `other` from the call on.
+
+### Iterators borrow
+
+An iterator struct that walks data declares `: Next<self, proj T>`, and its
+`next` returns `Emitted (proj(p) T) | Finished`: the element is a
+projection of the iterator, which projects the source. A generator (a
+countdown, a random stream) declares `: Next<self, T>` and emits owned
+values. The two must agree: an obligation at `proj T` with an owning
+`next`, or the reverse, is an error. Reading combinators accept both. An
+`iter fn`'s generated struct borrows its parameters the same way
+(`list: proj List<T>`), so nothing is copied when the iterator is made; an
+`iter fn` that wants a snapshot writes `copy(...)` in a `state`
+initializer. [Iterators](Iterators.md) has the whole protocol.
+
+An iterator's element is a projection with no known place, so it may only
+be read, whatever its element type. To write through what a walk finds,
+loop over the container itself (`for p in team.roster`), whose element is a
+place.
+
+### A view of a temporary
+
+A view's root must outlive it, so binding, returning or storing a view of a
+temporary is an error: `let p = iter(List(1, 2))` dies at the end of its
+statement (the diagnostic says to `let` the list first). *Using* one within
+the statement is fine (`map(iter(List(1, 2)), f)`, `for x in iter(List(1, 2))`):
+the temporary lives that long on both backends.
+
+### A capturing lambda is a view
+
+A lambda's body can hand out projections rooted in a *capture*:
+`map(indices, (i) -> (get(all, i) ?: unreachable!()))` returns elements of
+`all`, and no function type can say so (`proj(…)` names parameters, and
+captures have no name). So the closure itself carries the fact: it holds a
+borrow of every non-Copy variable it reads from the enclosing scope,
+exactly as a struct holds its `proj` fields. Binding the lambda links it to
+those variables, a call result built from the lambda is linked through it,
+and moving or mutating a captured variable poisons the closure, the same
+discipline every view lives under.
+
+- A lambda that captures nothing holds nothing (`map(p, (w) -> w)` binds
+  freely).
+- A Copy scalar capture is the value itself.
+- A capture the body *consumes* is owned by the closure rather than
+  borrowed: that is the lambda that becomes `once` (see
+  [`once` values](Deductions-and-Ownership.md#once-values)).
+
 ### Writable views
 
 A struct may hold a **writable** projection, and then the struct is a
@@ -724,9 +1193,12 @@ fn get<T>(w: Window<T>, i: Idx(w) Int) -> proj(w) T {
 
 let q = Mut Deque(…)                  // a Deque<Mut Player>
 let back = window(q, 5, 3)            // back: Window<Mut Player>(q)
-let p = get(back, 0)                  // proj(back) Mut Player: a place in q
-p.hp = 7                              // writes q's element
-add_last(q, 9)                        // poisons `back`: q changed shape
+let i = 0
+if i is Idx(back) {
+    let p = get(back, i)              // proj(back) Mut Player: a place in q
+    p.hp = 7                          // writes q's element
+}
+add_last(q, Mut Player { name: "Cy", hp: 3 })   // poisons `back`: q changed shape
 ```
 
 The rules a view follows are the ones a single writable projection follows,
@@ -765,7 +1237,10 @@ if right is Disjoint(left) {
 
 A `split` that hands back two halves proves the claim itself, as `split_at`
 does for arrays: its result type states `right: Disjoint(left)`, and the
-body asserts the test before building the value.
+body asserts the test before building the value. Destructuring the result
+binds both views with the claim between them; reading one of them as a
+field instead (`sort(s.left)`) gives a projection with no known place,
+which may only be read.
 
 Since a view lends its root for its whole life, a view cannot be stored
 past the root's life, cannot be sent to an actor, and cannot be a key. For
@@ -811,33 +1286,167 @@ field doing so is where a declared root becomes a Rust lifetime.
 ## What the backends do
 
 Nothing on this page depends on the backend, but it helps to know what each
-writes.
+writes, and where the Rust backend still refuses a program Kotlin runs.
 
 **Kotlin** has object references, so a projection of a struct or a
 collection is the object itself, and reading or writing through it is
 ordinary field access. A projection is only ever written through when it
 projects a struct or a container, since a scalar has no `Mut` (a scalar is
 written by writing the struct or buffer that holds it), so every projection
-Kotlin needs is an object identity.
+Kotlin needs is an object identity. A slice is the array or list with a
+start and an end. Where one call takes two writable projections that a
+`Disjoint` claim let through, Kotlin checks at the call that they are two
+places, so a wrong `disjoint` stops the program as it does on Rust.
 
 **Rust** has borrows, and read-only projections are borrows: a `proj(xs) Str`
-is a `&str`, a `List<proj(xs) Str>` is a `Vec<&str>`, and a
-read-only parameter is `&T`. A *writable* projection cannot be held as
-`&mut` while its container is also in use, so a locator answers a **path**
-instead, the dynamic positions from the root to the place (an index for a
-list, a slot for a map, a tuple of them for a nested place), and each use
-resolves the path against the root: `squad[h].hp += 5`. A locator in Rust
-is a function answering position data (`fn leader(team: &Team) ->
-Option<usize>`), a projection into a generic container is resolved through
-the runtime's `Proj<C, E>` trait (`resolve`, `resolve_ref`, and
-`resolve_split` for two proven-distinct projections at once), and a
-projection crossing a lambda boundary is a closure answering a position.
-A writable view is its positions too: a `Window<T>` is a struct of a start
-and a length with no borrow in it, and a function taking a view receives
-the root alongside, the way a function taking two projections into one
-container does.
+is a `&str` (an optional or union one `Option<&T>`, `Union2<&T, Finished>`),
+a `List<proj(xs) Str>` is a `Vec<&str>`, a read-only parameter
+is `&T`, and a read-only view struct carries a lifetime (`ListIter<'s, T>`)
+that a lent parameter ties (`iter<'a, T>(list: &'a Vec<T>) -> ListIter<'a,
+T>` where elision cannot). A function whose result is a concrete read-only
+projection answers a plain `&T`.
 
-Both backends print the same results for every program on this page.
+### A writable projection is a path
+
+A *writable* projection cannot be held as `&mut` while its container is
+also in use, so on Rust it is a **path** instead: the dynamic positions from
+the root to the place (an index for a list, a slot for a map, a tuple of
+them for a nested place). The path is computed once, by running the
+locator, and every use resolves it against the root again.
+
+```text
+Salvo                                         Rust
+let boss = get(squad, i) ?: unreachable!()    let __h1__: usize = get_platform_(&squad, i).expect(…);
+boss.hp = boss.hp + 5                         squad[__h1__].hp = squad[__h1__].hp + 5;
+let n = size(squad)                           let n = squad.len();          // legal: no live borrow
+boss.hp = boss.hp + n                         squad[__h1__].hp = squad[__h1__].hp + n;
+```
+
+A locator renders as the function answering its path, under its own name,
+and nothing else: std's `get` overloads become `get_platform_` (the
+optional form, a platform primitive) and `get`, which answer a position,
+and there is no `&mut`-returning version beside them. Since the path is
+read off the types and the locator's body, it exists for any container's
+`get`, and what you can do with a projection never depends on how `get` is
+written. A container needs no `get` of its own for the structs a path
+passes through:
+
+```salvo
+struct A canbe Mut { b: B }
+struct B canbe Mut { c: List<Mut Str> }
+
+fn get(a: A, index: Int) -> proj(a) Mut Str? {
+    return get(a.b.c, index)          // answers `Option<usize>` on Rust
+}
+
+let s = get(a, 1) ?: unreachable!()   // used as `a.b.c[__h1__]`
+```
+
+When there is one way from container to element, the path is just its
+positions: `squad[__h1__]` above, `a.b.c[__h1__]` here. When a locator can
+answer from different fields, the path is a generated enum with one variant
+per way, and each use resolves it with a `match`. A league whose `get`
+reaches a player either through a team in a map or on the bench:
+
+```salvo
+struct Player canbe Mut { name: Str, goals: Int }
+struct Team canbe Mut { coach: Str, roster: List<Mut Player> }
+struct League canbe Mut {
+    teams: Map<Str, Mut Team>,
+    bench: List<Mut Player>
+}
+
+fn get(l: League, team: Str, n: Int) [] -> proj(l) Mut Player? => l, team, n {
+    if n < 0 {
+        return get(l.bench, -n - 1)          // .bench[i]
+    }
+    let t = get(l.teams, team)               // .teams{slot}
+    if t is None {
+        return None
+    }
+    return get(t.roster, n)                  // .teams{slot}.roster[i]
+}
+
+let star = get(league, "red", 1) ?: unreachable!()
+let sub = get(league, "", -1) ?: unreachable!()
+if sub is Disjoint(star) {
+    score(star, sub)
+}
+```
+
+On Rust `get` answers `Option<__Proj_League__Player_>`, an enum of
+`V0(usize, usize)` (a map slot and a roster index) and `V1(usize)` (a bench
+index), and `star.goals` reads
+`match __h1__ { V0(s, i) => &league.teams[s].roster[i].goals, V1(i) => &league.bench[i].goals }`.
+
+A container that is a type parameter (`proj(c)` with `c: C`) resolves its
+path through the runtime's `Proj<C, E>` trait, which every concrete
+container and element pair implements: `resolve` for a write, `resolve_ref`
+for a read, and `resolve_split` for two proven-distinct projections at
+once.
+
+### What paths buy
+
+A bound `&mut squad[i]` would forbid the `size(squad)` in the middle.
+Salvo's rules allow it, because a *read* of the container cannot invalidate
+a projection into it, and the path is what lets Rust agree. The same
+carries every other shape a live `&mut` could not survive:
+
+- **A search that lends what it found** returns a path, so there is no
+  borrow to keep alive past the loop, and the caller may go on reading the
+  container it searched.
+- **A projection across a closure or trait boundary** (`fns Locator`'s
+  `get`, an effect member that locates) travels as data, a closure
+  answering a position, so the borrow is created on the far side of the
+  boundary instead of crossing it.
+- **Parameters that share a root** render as the container, borrowed once,
+  plus a path per projection:
+  `pub fn strike(c: &mut Vec<Entity>, __c1_: usize, __c2_: usize)`, indexing
+  `c[__c1_]` and `c[__c2_]`. When the two coincide they index the same
+  storage, which is what Kotlin does natively. Rust cannot express this
+  with references at all: `&mut` has no way to say "these may coincide"
+  (E0499). At the call the paths are computed first, so the container's
+  `&mut` is the only borrow: `strike(&mut squad, __c1_, __c2_)`, or
+  `shuffle(&mut pl.tracks, …)` for a field path.
+- **Proven-distinct projections** (`Disjoint`) split where their paths
+  diverge: `salvo_pair_mut` (a `split_at_mut`) at a list position,
+  `Map::pair_mut` at a map slot, and plain disjoint borrows at different
+  fields. For two projections into one list that is the pattern a Rust
+  programmer writes by hand, and the one rustc's own E0499 suggests:
+  `if __h5__ != __h6__ { let (a, d) = salvo_pair_mut(&mut squad[..], __h5__, __h6__)…; duel(a, d) } else { panic!("salvo: two handles to one element at …") }`.
+  The `Disjoint` test itself compares the two materialized references by
+  address.
+- **A projection across a disjoint mutation** resolves its path again,
+  which agrees with Kotlin precisely because the field it names was
+  untouched. Rust splits borrows by field *within* a function, never across
+  a call, so the hand translation is E0502.
+- **A writable view** is its positions too: a `Window<T>` is a struct of a
+  start and a length with no borrow in it, and a function taking a view
+  receives the root alongside, the way a function taking two projections
+  into one root does. A list of writable projections is a `Vec<usize>`,
+  read as `squad[hurt[k]]`.
+
+The cost is honest: a path is resolved per use, where a `&mut` is free,
+and the bounds check is paid unless a claim has removed it. A `get` read
+resolves its position once, where it is used (`&squad[__h1__]`).
+
+### What Rust does not render yet
+
+Every program on this page prints the same on both backends where both
+build it. A few shapes of writable view and list of positions check and
+run on Kotlin, but the Rust backend refuses them with an error
+(`rs-view:unsupported`, `rs-pos-list:unsupported`) rather than emit code
+that does something else. A **writable view** is refused on Rust when its
+writable fields have two types or a type parameter's, when it also holds a
+read-only projection or sits inside another struct, a list or an optional,
+when its root is not known where it is used (a view bound by a `for`, a
+narrowing or a lambda, or computed), when it is reassigned, when it is a
+view of a view or looks into several parameters, when a function returns a
+view over a field of its root, when a function type takes or answers one,
+and when one writing call takes two views of one root. A **list of
+writable projections** is walked by `for`, measured by `size` and read by
+`get` on Rust; passing it to a function and `enumerate` over it are
+refused.
 
 ## What a projection is not, yet
 

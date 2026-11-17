@@ -5154,54 +5154,54 @@ messages! {
         "`{qualifier}.{member}` expects `{want}`, found `{got}`"
     );
 
-    // [ref-anchor]
+    // [proj-anchor]
     /// A `proj(…)` parameter naming no other parameter.
-    ref_anchor_not_a_param = "ref-anchor:not-a-param" (source: &dyn std::fmt::Display) => format!(
+    proj_anchor_not_a_param = "proj-anchor:not-a-param" (source: &dyn std::fmt::Display) => format!(
         "`proj({source})` names no other parameter of this function: a projection \
          parameter names the container parameter it is a place in"
     );
     /// An argument for an anchored `proj(…)` parameter that is not a projection into its container.
-    ref_anchor_not_a_handle = "ref-anchor:not-a-handle" () =>
+    proj_anchor_not_a_handle = "proj-anchor:not-a-handle" () =>
         "this argument must be a projection into the container passed for its `proj(…)` \
          parameter: the callee reads and writes it at a place in that container. Get it \
          from that container with its locator (`get(…)`)";
 
-    // [ref-handle]
-    /// A platform handler of a member returning a `ref` handle.
-    ref_handle_platform_handler = "ref-handle:platform-handler" (handler: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
+    // [proj-handle]
+    /// A platform handler of a member returning a writable projection.
+    proj_handle_platform_handler = "proj-handle:platform-handler" (handler: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
         "`platform handler {handler}` cannot implement `{member}`, whose result is a \
          writable projection: its place is a path into the caller's container, which host \
          code does not answer. Return the element's value, or handle the effect in Salvo"
     );
     /// A projection that is not a position where a function value writes through it.
-    ref_handle_plain_projection = "ref-handle:plain-projection" (t: &dyn std::fmt::Display) => format!(
+    proj_handle_plain_projection = "proj-handle:plain-projection" (t: &dyn std::fmt::Display) => format!(
         "this argument is a projection with no known place (`{t}`), and the function value \
          writes through it: only a place, or a locator's result (a function declared \
          `-> proj(c) Mut …` whose body answers a place), may be written through. Get it \
          with the container's locator (`get(…)`), or pass `copy(...)` for a value of your own"
     );
     /// A writable result built from a function that answers a borrow.
-    ref_handle_from_reader = "ref-handle:from-reader" (name: &dyn std::fmt::Display) => format!(
+    proj_handle_from_reader = "proj-handle:from-reader" (name: &dyn std::fmt::Display) => format!(
         "a writable projection cannot come from a reader: `{name}` answers a borrow with \
          no known place, and a place is never recovered from a borrow. Declare `{name}` to \
          return a writable `proj(…)` (a locator), or return a place — a field path, a \
          search loop's element, or a locator's result"
     );
     /// A read-only projection passed where the callee mutates.
-    ref_handle_read_only_projection = "ref-handle:read-only-projection" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display) => format!(
+    proj_handle_read_only_projection = "proj-handle:read-only-projection" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display) => format!(
         "{what} is a read-only projection (`{arg_shown}`), and `{callee}` mutates \
          `{pname}` — a writable projection needs a `Mut` element type (`List<Mut T>`). Use \
          `copy(...)` for a value of your own"
     );
     /// A projection that is not a position passed where the callee mutates.
-    ref_handle_plain_projection_mutated = "ref-handle:plain-projection-mutated" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display) => format!(
+    proj_handle_plain_projection_mutated = "proj-handle:plain-projection-mutated" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display) => format!(
         "{what} is a projection with no known place (`{arg_shown}`), and `{callee}` \
          mutates `{pname}`: only a place, or a locator's result (a function declared \
          `-> proj(c) Mut …` whose body answers a place), may be written through. Get it \
          with the container's locator (`get(…)`), or pass `copy(...)` for a value of your own"
     );
     /// A writable-projection annotation over a value that has no place.
-    ref_handle_annotation_not_ref = "ref-handle:annotation-not-ref" (ann: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
+    proj_handle_annotation_not_ref = "proj-handle:annotation-not-ref" (ann: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
         "the annotation is `{ann}`, and the value has no place to write through \
          (`{value_ty}`): an annotation only checks what the value is, so this binding would \
          be a copy. Get a writable projection from the container's locator (`get(…)`), or \
@@ -5214,7 +5214,7 @@ messages! {
          `Mut` (`List<Mut T>`); for a value of your own, `copy(…)` it"
     );
     /// A field written through a `proj Mut` that has no known place.
-    ref_handle_no_place_write = "ref-handle:no-place-write" (field: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+    proj_handle_no_place_write = "proj-handle:no-place-write" (field: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
         "cannot assign to field `{field}` through `{ty}`: this projection has no known \
          place (it came from an iterator, a lambda, or a host reader), so it can only be \
          read, whatever its `Mut` says. Get the element from its container's locator \
@@ -5223,7 +5223,7 @@ messages! {
     );
 
     /// A field written through a position over a union element, narrowed.
-    ref_handle_narrowed_union_write = "ref-handle:narrowed-union-write" (what: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+    proj_handle_narrowed_union_write = "proj-handle:narrowed-union-write" (what: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
         "cannot write through {what} here: the value is a projection of a union \
          element (`{ty}`) narrowed to one arm, and writing through a narrowed union \
          projection is not supported yet. Replace the element (`replace`), or copy it, \

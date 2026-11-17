@@ -40,11 +40,11 @@ fn a_key_walk_may_change_the_map(m: Mut Map<Str, Int>, s: Mut SortedMap<Str, Int
 
 fn an_entry_walk_holds_the_map(m: Mut Map<Str, Int>, s: Mut SortedMap<Str, Int>) [] -> None => m: Mut, s: Mut {
     for { key } in m {
-        //~ error[ref-handle:plain-projection-mutated]
+        //~ error[proj-handle:plain-projection-mutated]
         let _gone = remove(m, key)
     }
     for { key } in s {
-        //~ error[ref-handle:plain-projection-mutated]
+        //~ error[proj-handle:plain-projection-mutated]
         let _gone = remove(s, key)
     }
 }

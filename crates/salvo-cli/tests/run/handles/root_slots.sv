@@ -199,7 +199,7 @@ fn main() [use] {
 //= [0, 5, 8, 1, 2, 9]
 
 //--- a_wrong_disjoint_traps_at_the_call_taking_both
-// [ref-disjoint] [rs-view] A `disjoint` that calls two windows onto one
+// [proj-disjoint] [rs-view] A `disjoint` that calls two windows onto one
 // range apart is the author's bug: the claim is tested, never trusted, so
 // the one call that takes an element of each stops where the two turn out
 // to be one, on both backends (Rust's split, Kotlin's `salvoApart`).

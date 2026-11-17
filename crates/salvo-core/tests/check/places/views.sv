@@ -87,7 +87,7 @@ fn main() -> None {
 }
 
 //--- disjoint_views_spare_their_elements
-// [fate-elem-distinct] [ref-disjoint] A `Disjoint` claim between two views
+// [fate-elem-distinct] [proj-disjoint] A `Disjoint` claim between two views
 // stands for every position each answers: a write through an element of
 // one spares the other view and the elements it answered, and one call may
 // take one element of each. Without the claim they might overlap, and the
@@ -201,7 +201,7 @@ fn main() -> None {
 }
 
 //--- identity_is_no_proof_for_views
-// [fate-elem-distinct] [ref-disjoint] A view type with no `disjoint` of its
+// [fate-elem-distinct] [proj-disjoint] A view type with no `disjoint` of its
 // own is tested by std's, which is identity: two windows onto one range
 // pass it, so it proves nothing about their positions.
 struct Cell canbe Mut { v: Int }

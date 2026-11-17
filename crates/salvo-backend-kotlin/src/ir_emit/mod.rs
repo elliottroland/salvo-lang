@@ -2075,7 +2075,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
-    /// [ref-disjoint] A call writing through two projections at once: the
+    /// [proj-disjoint] A call writing through two projections at once: the
     /// two must be different places, checked where the call is made, as
     /// Rust's split of them checks the two positions (the claim that let
     /// the checker accept the call is a test the program supplies, and a
@@ -2093,7 +2093,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Some(f) => args
                 .iter()
                 .enumerate()
-                // [ref-anchor] Handles anchored at one container may be one
+                // [proj-anchor] Handles anchored at one container may be one
                 // element: the container is passed once, nothing is split.
                 .filter(|(i, x)| f.params.get(*i).is_some_and(|p| p.mode == salvo_core::ir::PassMode::LentMut && !matches!(p.ty.strip_quals(), Ty::Fn { .. })) && !f.ref_anchors.iter().any(|(a, _)| a == i) && projected(x))
                 .map(|(i, _)| i)

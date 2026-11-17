@@ -22,8 +22,10 @@ flow (a bare `{ … }` block included, and a comptime `[when]`/`[if]` as a value
 (`throw`/`try`), implicit parameters and obligation groups (each operator's
 function on a type declared once, in the type's own file [op-unique-shape], and the
 comparison and arithmetic operators, `**` among them, the calls they name), linear types with a
-designated `close`, mutable element handles (`ref(c)`, minted by `at`,
-aliasing by a shared named container), and pull iteration reduced to the `next` and `iter` a `for`
+designated `close`, projections (views of a place, `proj(c) T`, writable
+as `proj(c) Mut T` when the element is `Mut`, located by `get` or by a
+locator of your own, proven apart by `Disjoint`, aliasing by a shared named
+container, slices as arrays, and views held in lists and structs), and pull iteration reduced to the `next` and `iter` a `for`
 names, resolved as the calls they are —
 with `iter fn` writing the iterator struct its `state Name { … }` block names
 under any name, and `Iter<C, It, T>` for sources.
@@ -153,7 +155,94 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
-### 2026-11-17 — A wrong `disjoint` traps at the call on both backends (P5c-2b part 3, [ref-disjoint] [rs-view])
+### 2026-11-17 — Projections is the page for projections, and SCOPES_AND_REFS.md is retired (P6, [proj-handle] [proj-anchor] [proj-disjoint])
+
+**P6 of the scopes-and-projections run**: the docs and spec consolidation,
+and the retirement of the run's working document (AGENTS.md's rule). No
+compiler change beyond the label renames.
+
+- **`docs/language/Projections.md` describes what is built**: it absorbed
+  `Mutable-Handles.md` (total `get` on lists, deques and maps, reading
+  through optionals and unions, `Mut` parameters taking optional
+  projections, locators found by a loop and the Rust E0502 comparison,
+  `fns Locator` and generic containers, locators in effects, one writable
+  projection at a time and the call-argument refusal, `Disjoint`'s
+  declaration and claim rules, `update` preserving `Idx`, anchored
+  parameters with field paths and chains, and the Rust path rendering with
+  its enum, what paths buy and the cost) and the projection half of
+  `Deductions-and-Ownership.md` (what a projection may be passed to,
+  overloading, `proj (A | B)` in a `when`, views with `proj` fields and the
+  lend default, re-pointing, iterators, a view of a temporary, capturing
+  lambdas). Mutable-Handles.md is deleted and every link moved; Deductions
+  keeps a short "Projections" section and its field-granular deduction
+  material ("Which field a call mutates" already held all of
+  Mutable-Handles' "Which field a call touches").
+- **The page's fences were checked by `salvo analyze` in scratch
+  programs** (no test checks `docs/language/` fences). Fixed: `pick`'s
+  `return if … else …` (refused, now two `return`s; the refusal is a defect
+  recorded in ROADMAP §0cd); the `HashMap` declares its slots with types
+  (`?hash: (K) -> Long, ?eq: (K, K) -> Bool`, §0cd's DECISION option (a),
+  valid under (b) too), names them on `get`'s parameter, and adds the
+  `?: unreachable!()` its bucket lookup needs; the `Window` use proves its
+  index before the total `get` and adds a `Player` rather than an `Int`.
+  Prose corrected to what is built: poisoning by several roots is
+  whole-value (`zip`), an `Idx` of a slice is about the slice (claims do
+  not translate to the list by offset), std's array algorithms are `sort`,
+  `reverse`, `fill`, `swap` and `split_at` (no `binary_search` over
+  arrays), a field read of a `Split`'s view field has no known place. A
+  new "What Rust does not render yet" says which writable views and lists
+  of positions are `rs-view:unsupported` / `rs-pos-list:unsupported`.
+  Elsewhere: `Iteration.md` named the retired `fns Ref`, now `Locator`.
+- **Labels renamed** (agent's recommendation in the delegation, taken):
+  `[ref-handle]`→`[proj-handle]`, `[ref-anchor]`→`[proj-anchor]`,
+  `[ref-disjoint]`→`[proj-disjoint]`, with the diagnostic ids
+  (`proj-handle:no-place-write` …, `proj-anchor:not-a-param` …) and the
+  `messages.rs` constructors (`proj_handle_*`, `proj_anchor_*`) following;
+  every reference in code, tests, check data, std comments, runtime
+  comments and their generated copies (examples, goldens, `lib/platform`,
+  `modules/aws`), the specs, ROADMAP and this file. `ref_anchor_of`,
+  `FnDecl::ref_anchors` and the Rust emitter's `ref_handles` are not labels
+  and kept their names. The spec rules note their old labels.
+- **SCOPES_AND_REFS.md retired**: its record is the "Design record: scopes
+  and projections" section; what was open is ROADMAP §0bx–§0cd (each now
+  headed as this run's, with its agent's calls and DECISIONs left for the
+  user) and a new "Parked by the scopes-and-projections run" block (field
+  sets, `Arena<T>`/`Key<T>`, multi-dimensional arrays, std's containers in
+  Salvo, `add` preserving projections, per-position poisoning). ROADMAP
+  §0ca's header, lost in `efd7ba31`, is restored. The spec's
+  SCOPES_AND_REFS.md citations point at the design record.
+
+Tests: none added. The renamed std comments shift spans in the
+`snapshot_std_list` and `snapshot_std_seq` parser snapshots (span-only
+diffs, reviewed). Warm nextest: 778 tests, 4m31 wall, over the ~100s flag:
+the comment renames rebuilt `salvo-core`, `salvo-syntax` and both emitters
+and changed the runtime files every generated program carries, so every
+stamp missed.
+
+### 2026-11-17 — The scopes-and-projections run (SCOPES_AND_REFS.md, retired)
+
+**The user's design of 2026-11-15** (`scope` blocks in place of W7's
+aliases, and one concept of projection: options C + D, Q1–Q12 answered),
+built unattended in pieces, one commit each; each piece's own entry below
+holds its decisions, what it took and what fell out. P0 Rust renames,
+"locator", the place definition (`bc922bc9`); P1 `scope` blocks, W7's
+aliases retired (`77a7e6cb`); P2a `Array<T>`, `NotSame`→`Disjoint`
+(`4b34eee7`); P3 `ref`→`proj`, `proj Mut` writable, `get` the locator, the
+root rule, one face, checked local roots (`7c52b006`); P2b-1 range steps
+and array/list slices (`0c3d18f7`); P2b-2 `substr` as a slice, `proj Str`
+as `&str` (`112fe9c2`); P4a user-written locators and the silent
+`let h = a[1]; h.hp = 5` divergence (`efd7ba31`, `ff2196cd`); P4b-1 roots
+on nested positions, `holds` retired (`b8c09306`); P4b-2 lists of writable
+projections, the sibling rule, picks as places (`c70c0fa6`); P5a position
+lists Rust cannot render refused (`9a6ea52c`); P5b root slots on structs
+(`5e95310a`); P5c-1 writable views, checker side (`8e11f81b`); P5c-2a
+`Disjoint` between views, `Split` checked, destructuring (`4aadede8`);
+P5c-2b the Rust rendering of views, `Split`/`split_at` in std, the
+overlap trap on both backends (`0d0da545`, `5104d727`, `43cece88`); P6 the
+docs and this retirement (the entry above). The reasoning is the "Design
+record: scopes and projections"; what is left is ROADMAP §0bx–§0cd.
+
+### 2026-11-17 — A wrong `disjoint` traps at the call on both backends (P5c-2b part 3, [proj-disjoint] [rs-view])
 
 **P5c-2b of SCOPES_AND_REFS.md, part 3** (ROADMAP §0cd item 6, §0by's
 first DECISION's option (a) as built). A `Disjoint` claim is a test the
@@ -163,7 +252,7 @@ split trapped, Kotlin wrote the aliased object.
 
 - **Kotlin checks the pair where Rust splits it**: a call with exactly two
   `LentMut` projection arguments, not anchored at one container
-  [ref-anchor], binds its arguments in order and runs
+  [proj-anchor], binds its arguments in order and runs
   `salvo.salvoApart(a, b, "<location>")` (runtime `index.kt`): identity for
   objects, `salvoDisjoint` when either is a `SalvoSlice`. The anchored
   exemption came from the run data: `attack(es, get(es, i), get(es, i))`
@@ -451,7 +540,7 @@ all, so the two backends never print different things: Rust refuses.
 - Built as a check in `place_text` (every rendered read of a local goes
   through it), with `size` over such a list let through.
 
-### 2026-11-17 — A list may hold writable projections of its root, and a pick is a place (user decisions 2026-11-15, [proj-type-arg] [ref-handle] [place] [rs-pos-list])
+### 2026-11-17 — A list may hold writable projections of its root, and a pick is a place (user decisions 2026-11-15, [proj-type-arg] [proj-handle] [place] [rs-pos-list])
 
 **P4b-2 of SCOPES_AND_REFS.md.** `let hurt = filter(squad, (p) -> p.hp <
 5); for p in hurt { p.hp = 10 }` writes `squad`'s elements on both
@@ -464,7 +553,7 @@ backends, as Projections.md "In a list" has it.
   over a list of positions binds each element as that position (the loop's
   own borrow of it dropped); over a list of borrows, a `Mut` element is no
   longer promoted to a handle, so a write through it is
-  `ref-handle:no-place-write`. That closes an accept/reject divergence:
+  `proj-handle:no-place-write`. That closes an accept/reject divergence:
   `for p in filter(iter(squad), …) { p.hp = 1 }`, and a generic `filter`'s
   result at `T = Mut Player`, type-checked and failed at rustc (E0594).
   Substitution no longer demotes a position whose qualifier list carries
@@ -706,7 +795,7 @@ on the first run (the emitter and std change missed every toolchain stamp;
 ~55 Rust programs failed to compile), 2m28 on the second (twelve snapshots),
 1m50 and 778 green on the last.
 
-### 2026-11-16 — Arrays slice: the range step `arr[a..b]`, `Mut Array<T>`, and `slice` over arrays and lists (user decisions 2026-11-15, [col-slice] [type-array] [place] [ref-disjoint] [rs-path] [kt-array])
+### 2026-11-16 — Arrays slice: the range step `arr[a..b]`, `Mut Array<T>`, and `slice` over arrays and lists (user decisions 2026-11-15, [col-slice] [type-array] [place] [proj-disjoint] [rs-path] [kt-array])
 
 **P2b-1 of SCOPES_AND_REFS.md** (strings, P2b-2, not started: ROADMAP
 §0ca). **Decided (user, 2026-11-15, §2.12 S2)**: the slice type is the
@@ -756,7 +845,7 @@ files). Warm `cargo nextest run --no-fail-fast`: 4m47 on the first run
 2m29 on the second (one stale host file, regenerated), 2m18 and 778 green
 on the last.
 
-### 2026-11-16 — `proj` is the one word: `ref` and `at` are retired, `get` is the locator, and `proj Mut` is writable (user decisions 2026-11-15, [ref-handle] [col-locate] [proj-readonly] [proj-root] [proj-consume] [proj-local] [ref-anchor] [rs-loc] [rs-path])
+### 2026-11-16 — `proj` is the one word: `ref` and `at` are retired, `get` is the locator, and `proj Mut` is writable (user decisions 2026-11-15, [proj-handle] [col-locate] [proj-readonly] [proj-root] [proj-consume] [proj-local] [proj-anchor] [rs-loc] [rs-path])
 
 **P3 of SCOPES_AND_REFS.md**, one commit (P3a and P3b together). **Decided
 (user, 2026-11-15, Q1, Q2, Q9, Q11, Q12 and option C/D of §2.4)**: `ref(c)
@@ -796,9 +885,9 @@ container, `proj<List<Mut A>> Mut A`. In the checker: at a call, a position
 over a type parameter whose instantiation cannot be written is a borrow
 (`demotes_position`); a join of several values demotes positions
 (`join_union`); a field write through a `proj Mut` with no place is
-`ref-handle:no-place-write`, through a read-only projection
+`proj-handle:no-place-write`, through a read-only projection
 `proj-readonly:field-write` (naming `List<Mut T>` and `copy`), through a
-union position narrowed by `is` `ref-handle:narrowed-union-write` (reading
+union position narrowed by `is` `proj-handle:narrowed-union-write` (reading
 it works; Rust matches the arm out of the place); an owned result answered
 by a projection is `proj-consume:moved`, reported once; a local's written
 root is checked (`proj-local:root-mismatch`, `proj-local:owned-annotation`).
@@ -811,7 +900,7 @@ T? }` (the agent's call, ROADMAP §0bz).
 
 **What fell out.** A pre-existing hole closed: `for p in iter(xs) { p.hp =
 3 }` over `List<Mut X>` was accepted and failed rustc (E0594); it is now
-`ref-handle:no-place-write`. Found and recorded, not fixed (§0bz): a write
+`proj-handle:no-place-write`. Found and recorded, not fixed (§0bz): a write
 through `get` inside `for i in indices(xs)` is E0502 on Rust (as `at` was);
 a read-only use of `get` on a `List<Mut X>` parameter lends it mutably on
 Rust. Projections.md used the retired postfix `!` in three fences; fixed to
@@ -842,7 +931,7 @@ Warm `cargo nextest run --no-fail-fast`: 778 green, 3m10 wall (nextest's
 164s), over the ~100s line because an emitter and std change misses every
 toolchain stamp.
 
-### 2026-11-15 — Arrays are spelled `Array<T>`, and `NotSame` is `Disjoint` with its test as an implicit (user decisions 2026-11-15, [type-array] [ref-disjoint] [fate-elem-distinct] [qual-depend] [fn-variadic])
+### 2026-11-15 — Arrays are spelled `Array<T>`, and `NotSame` is `Disjoint` with its test as an implicit (user decisions 2026-11-15, [type-array] [proj-disjoint] [fate-elem-distinct] [qual-depend] [fn-variadic])
 
 **P2a of SCOPES_AND_REFS.md.** **Decided (user, 2026-11-15)**: the
 postfix array type `T[]` is retired with no compatibility, and an array is
@@ -870,7 +959,7 @@ spellings, the IR dump and every diagnostic print `Array<T>`; both
 backends' output is unchanged (generated names keep `…Array`). The rename is
 mechanical across `known.rs` (`DISJOINT_QUALIFIER`), `check.rs`,
 `ir/flow.rs`, messages, tests, docs and specs, with `[ref-notsame]` now
-`[ref-disjoint]`; the flow pass still finds the claim by that name. The
+`[proj-disjoint]`; the flow pass still finds the claim by that name. The
 qualifier's test now goes through the implicit, so its `qualifies` takes a
 third argument on both backends (`Disjoint_qualifies_(d, a, { … disjoint …
 })`; on Rust the closure forwards the two `&T` unchanged, so `ptr::eq` sees
@@ -910,7 +999,7 @@ green, 3m00 wall (nextest's 156s); over the ~100s line because a parser
 rebuild misses every CLI and run-data stamp (`run_data` alone 75s,
 `std_tests_pass_on_kotlin` 68s).
 
-### 2026-11-15 — `scope` blocks name a subject once, and the place aliases are retired (user decisions 2026-11-15, [expr-scope] [mod-namespace] [ref-handle] [syntax-lowered] [expr-wrap])
+### 2026-11-15 — `scope` blocks name a subject once, and the place aliases are retired (user decisions 2026-11-15, [expr-scope] [mod-namespace] [proj-handle] [syntax-lowered] [expr-wrap])
 
 **P1 of SCOPES_AND_REFS.md.** **Decided (user, 2026-11-15, Q4 (a) and
 Q5)**: inside `scope x { … }`, `.name` is `x.name`, written in by the
@@ -946,7 +1035,7 @@ the `.` it stands for; the language server reads that shape
 writes both forms back; `salvo lang tm-grammar` colours `scope` before its
 subject. W7's code came out by reversing its commit's code diff, which still
 applied cleanly; the annotation check stays in `check_stmt` as
-`ref-handle:annotation-not-ref` (`written_ref` reads the spelling, since
+`proj-handle:annotation-not-ref` (`written_ref` reads the spelling, since
 `ref Int` is `Int` [copy-scalar-free]), and `let pos: Int = ref p.pos` is now
 a plain parse error.
 
@@ -996,7 +1085,7 @@ the reviews' fixes and 778 green, 2m47 wall (nextest's 148s) after them;
 over the ~100s line because every parser rebuild misses every CLI and
 run-data stamp (`run_data` alone 73s).
 
-### 2026-11-15 — The Rust path trait is `Proj`, and the fn that answers a handle is a locator (user decision 2026-11-15, [place] [rs-path] [rs-loc] [ref-handle] [flow-place])
+### 2026-11-15 — The Rust path trait is `Proj`, and the fn that answers a handle is a locator (user decision 2026-11-15, [place] [rs-path] [rs-loc] [proj-handle] [flow-place])
 
 **P0 of SCOPES_AND_REFS.md**, the vocabulary the user set for the
 projections design (`docs/language/Projections.md`, which lands in this
@@ -1012,7 +1101,7 @@ places, `None` when they are one); the several-ways enum is
 senses of "mint" are untouched, and no rule label changed. LANGUAGE_SPEC.md
 gains `[place]`, the one definition of a place (root plus static or dynamic
 steps, a name bound to a place, a `for` element over one, a pick whose
-fallback never returns), which `[flow-place]` and `[ref-handle]` now cite
+fallback never returns), which `[flow-place]` and `[proj-handle]` now cite
 instead of restating; it is a definition only, with no code or diagnostic
 behind it yet. The emit golden `handles/lending_paths.sv` and
 `examples/borrowing/rust/seq.rs` follow; the language README indexes
@@ -1174,11 +1263,11 @@ fixes, 777 green, 2m23 wall (nextest 137s), after the first review's, and
 777 green, 2m26 wall (nextest 137s), after the second's (over the ~100s
 line: emitter rebuilds miss every toolchain stamp).
 
-### 2026-11-14 — `ref` and `proj` alias a place (user decision 2026-11-14, [let-alias] [var-no-shadow] [flow-place] [ref-handle] [copy-scalar-free])
+### 2026-11-14 — `ref` and `proj` alias a place (user decision 2026-11-14, [let-alias] [var-no-shadow] [flow-place] [proj-handle] [copy-scalar-free])
 
 **Retired by `scope`, 2026-11-15** (the entry above it of that day): the
 forms and the `[let-alias]` rule are gone; the annotation check stays as
-`ref-handle:annotation-not-ref`.
+`proj-handle:annotation-not-ref`.
 
 **Decided (user, 2026-11-14)**: `let pos = ref parsing.pos` and the pattern
 form `let { str, ref pos } = parsing` make `pos` an alias of the place, so
@@ -17853,7 +17942,7 @@ test` green.**
 handle comes only from a place (a field path, a search loop's element, a bound
 handle) or from a mint (a fn or member returning `ref`, or `x!` of one). A mint
 returning a reader's result — directly, or through a local bound from one — is a
-checker error naming `-> ref(…)` on the reader as the remedy ([ref-handle];
+checker error naming `-> ref(…)` on the reader as the remedy ([proj-handle];
 `reader_call` / `reader_bound` in check.rs). **1761 tests green** (`cargo
 nextest run`, warm); the fresh suite (`SALVO_E2E_FRESH=1`, 6m01) is green too.
 
@@ -18158,7 +18247,7 @@ diagnostic, and diagnostics latency).
 
 The last of the `ref(c)` sequence (user decisions 2026-10-10), built
 without stopping between steps. [proj-opt-slot], [rs-opt-borrow],
-[ref-anchor], [col-locate], [op-assign].
+[proj-anchor], [col-locate], [op-assign].
 - **A non-place assignment is reported once**: `h!.hp = 40` also said the
   handle was a read-only projection; the permission and fate checks now
   skip a target already refused as not a place.
@@ -18202,7 +18291,7 @@ without stopping between steps. [proj-opt-slot], [rs-opt-borrow],
   still open (recursive containers, two defects found here) is ROADMAP item
   15.
 - Sweep: LANGUAGE_SPEC.md ([proj-opt-slot] rewritten for unions and the
-  IR node, [ref-anchor]'s two new bullets), both BACKEND_SPECs, The-IR.md's
+  IR node, [proj-anchor]'s two new bullets), both BACKEND_SPECs, The-IR.md's
   node table, Mutable-Handles.md (unions, `Mut T?`, element containers),
   the wiki, every example and both host projects regenerated (unions'
   `Copy`/`as_ref`, borrowed union parameters). **1749 tests.**
@@ -18211,7 +18300,7 @@ without stopping between steps. [proj-opt-slot], [rs-opt-borrow],
 
 The "next sequence" the user decided after the storage paths landed
 (the group-borrowing design record, below), built in four committed steps without stopping
-for sign-off ("Proceed"). [rs-path], [rs-loc], [ref-handle],
+for sign-off ("Proceed"). [rs-path], [rs-loc], [proj-handle],
 [proj-opt-slot], [rs-opt-borrow], [kt-mut-str].
 - **A handle reads as a borrow** (found from the user's `demo/`): `ref(c)
   T <: proj T`, inside union arms too; `copy`'s `proj T` binds `T` to the
@@ -18251,7 +18340,7 @@ for sign-off ("Proceed"). [rs-path], [rs-loc], [ref-handle],
   parameter is `Option<&T>` by value; owned arguments lend with
   `(&o).as_ref()`, handles with `.map(|__x| &*__x)`. The general union
   stays in ROADMAP's "Recorded, not scheduled".
-- Sweep: LANGUAGE_SPEC.md ([ref-handle] bullets for delegating mints,
+- Sweep: LANGUAGE_SPEC.md ([proj-handle] bullets for delegating mints,
   generic containers and effect members; the new [proj-opt-slot]),
   BACKEND_SPEC.rust.md ([rs-path]'s `Proj` (then `Walk`) and generic bullets, [rs-loc]'s
   effect members, the new [rs-opt-borrow]), BACKEND_SPEC.kotlin.md,
@@ -18263,7 +18352,7 @@ for sign-off ("Proceed"). [rs-path], [rs-loc], [ref-handle],
 The design recorded in the entry below, built in four committed steps, with
 the user's further calls: `NotEq` and `update2` retired, `Disjoint` in a new
 module `std.core.ref` with an intrinsic identity predicate, the container's
-type kept on the `ref` qualifier in the IR. [rs-path], [ref-disjoint],
+type kept on the `ref` qualifier in the IR. [rs-path], [proj-disjoint],
 [fate-elem-distinct] (re-based), [col-update].
 - **IR** (`salvo_ir::build::refs`): a pass after the build gives every `ref`
   qualifier its container's storage type as its argument (`ref<League> Mut
@@ -18349,8 +18438,8 @@ stays and is read-only whatever its `Mut` says. **`get` reads (always
 `proj`), `at` handles (always `ref`)**; `canbe` is retired in favour of
 `ref(c)` parameters; `Locate` is renamed `Ref`; no region scope. Built over
 two sessions in eleven committed steps (the tree was allowed broken between
-them, per user). Rules: [ref-handle] (was `[proj-mut]`, every reference
-renamed), [ref-anchor] (new), [col-locate], [iter-for-elem-write]; `[canbe-entry]`
+them, per user). Rules: [proj-handle] (was `[proj-mut]`, every reference
+renamed), [proj-anchor] (new), [col-locate], [iter-for-elem-write]; `[canbe-entry]`
 is deleted from LANGUAGE_SPEC.md and the code.
 
 What landed, in pipeline order:
@@ -18370,7 +18459,7 @@ What landed, in pipeline order:
   accepted by a `proj → ref` promotion distributed over union arms
   (`has_ref_arm`/`promote_proj_to_ref`), and the value's recorded type is
   rewritten so the emitters see the handle. `elem_mint_index` recognizes
-  `std.core.list`'s `at` beside `get`. **[ref-anchor]**: `check_elem_handle_pairs`
+  `std.core.list`'s `at` beside `get`. **[proj-anchor]**: `check_elem_handle_pairs`
   takes per-argument anchors (`ref_anchor_of`); an anchored argument must be
   a `ref` handle whose links include the container argument's own (root and
   path), and two arguments anchored at one container may alias with no proof.
@@ -41525,7 +41614,7 @@ the user allowed.
 
 The document that took mutable aliasing from two defects to `ref(c)`
 (2026-10-06 to 2026-10-10). What it decided is in LANGUAGE_SPEC.md
-([ref-handle], [ref-anchor], [ref-disjoint], [fate-elem-distinct],
+([proj-handle], [proj-anchor], [proj-disjoint], [fate-elem-distinct],
 [proj-opt-slot]) and BACKEND_SPEC.rust.md ([rs-path], [rs-loc],
 [rs-opt-borrow]); what it built is the decision-log entries from "Group-
 borrowing plan, Step 0" to "Handles are storage paths, part three". This is
@@ -45657,6 +45746,250 @@ reasoning and the options not taken.
   linear `Gen`, and lambdas consuming linear captures. They are deferred
   (ROADMAP §9).
 
+## Design record: scopes and projections (SCOPES_AND_REFS.md, retired 2026-11-17)
+
+The working document of the 2026-11-15/17 run: the design, the user's
+answers, the plan and the progress log. Retired by P6 (this record, the
+decision-log entries of each piece, ROADMAP §0bx–§0cd and the "Recorded, not
+scheduled" block, and the rules in LANGUAGE_SPEC.md). The user-facing
+result is `docs/language/Projections.md`; the rendering decision is
+`docs/compiler/Projection-Rendering.md`.
+
+### The problem
+
+After W7 (`4c8b8637`, 2026-11-14) Salvo had three ways to reach "a value over
+there": **projections** (`proj T`, a read-only borrow that has forgotten
+where it lives), **references** (`ref(c) T` / `ref(c) Mut T`, a position in
+`c`, minted by `at`), and W7's **place aliases** (`let pos = ref p.pos`,
+textual substitution). The user's reading (2026-11-15): sometimes a
+projection is an alias and sometimes a reference is, the vocabulary of
+borrows was wrong for what the demo wanted (a short way to write
+`parsing.pos` many times), and two warts stood out:
+
+1. **`Mut` meant two things**: in `ref(c) Mut T` the permission to write
+   through, in `proj Mut X` inert decoration (kept so generics bind
+   `T = Mut X`).
+2. **Provenance was written on results and invisible on locals**: "it is
+   sometimes illegal to have a `proj Str` and the `Str` it came from both in
+   scope, and there is no way to express this". The flow pass enforced the
+   exclusivity; only a return type could spell it.
+
+Why there were two words: not two concepts but two **representations**. Any
+number of read-only borrows coexist as `&T` or a JVM reference; a writable
+borrow cannot be held as `&mut` beside anything on Rust, so it must be a
+path re-walked per use, which is why `ref(c)` named its root, why `proj →
+ref` did not exist, and why a mint had to return a place.
+
+### Part 1: `scope` instead of aliases
+
+`scope x { .f }`, `scope X { .Thing }` and the terminal `scope x ...` rewrite
+`.name` to `x.name` before the checker (P1, [expr-scope]): no binding, so no
+alias lifetime and no "base cannot move while the alias lives". The explicit
+dot is what Pascal's and JavaScript's `with` lacked. W7's aliases were
+removed outright; its annotation check stayed (`proj-handle:annotation-not-ref`).
+Q4 (a): inside a scope `.Thing` resolves against the scoped namespace first,
+the expected-type rule stays outside. Q5: innermost scope only, a contextual
+keyword at statement position, places and namespaces only, `.f(a)` is
+`x.f(a)`, no `.name` in patterns.
+
+### Part 2: the options for one concept
+
+- **A.** Keep `proj` and `ref(c)`, retire only the aliases. Wart 1 stays.
+- **B.** One word, permission by placement: `Mut ref(c) X` writable,
+  `ref(c) Mut X` a read-only borrow of a `Mut X`. A repo-wide meaning sweep,
+  and `get`/`at` stay split.
+- **C.** (the user's proposal) `proj Mut X` is writable, `proj X` is not: the
+  type says it. `get` and `at` collapse into one locator. Whether a
+  particular `proj Mut X` may be written is a checker fact (it is a
+  **position**: from a place, a locator, or a locator fn value); one that is
+  not is refused at the write, naming the locator as the remedy.
+- **D.** Checked provenance on locals (`let s: proj(xs) Str = …` checked),
+  orthogonal to A–C.
+
+**Chosen: C + D** (user, 2026-11-15). C has precedent on both halves (Swift
+key paths for permission in the type, Hylo subscripts for locators as
+ordinary code), removes wart 1, and D answers wart 2. The refined **one
+face** (Q2): a fn whose declared result is `proj(c) Mut X`, or `proj(c) T`
+over a type parameter, renders as a locator (a path fn on Rust) and its body
+must answer a place; a concrete read-only `proj(c) X` result renders as a
+borrow. Chosen by the declared type, never per call site. Parameters stay
+`&T`/`&mut T`; positions appear only as locator results and in locator
+closures.
+
+**The root rule** (§2.6 of the doc, built in P3 as [proj-root]): a read-only
+result's root is optional (unwritten, every kept non-Copy-scalar parameter,
+C#'s ref-safety default, sound because it only over-links); a writable
+result's root is inferred with exactly one kept candidate and required with
+more, and `proj(a, b) Mut X` is refused, since a path has one root.
+
+**Roots inside types** (§2.8, built P4b/P5b): a root sits on the position
+that holds the borrow (`Mut List<proj(list) T>`, `(proj(xs) T, proj(ys) U)`),
+which made `holds` redundant (retired). Stored writable projections need
+the root; read-only ones gain precision from it. Lowercase link type
+parameters (`struct Pair<T, U, a, b>`) were superseded by the user's **`()`
+root-slot spelling** (§2.12c): `struct Window<T>(d) { deque: proj(d) Mut
+Deque<T> }`, used as `Window<T>(q)`, left off in parameters, inferred or
+checked on locals, sharing the parentheses with `?` fn slots, roots first.
+Read-only views declare no roots and follow the default.
+
+**Case 3, writable views** (a struct holding a writable projection), first
+deferred and then put **in** the design the same day (user: "a user-defined
+slice just is this kind of writable struct projection"): a value holding a
+writable projection of `c` is a writable projection of `c`, for structs
+(views) and lists (`Mut List<proj(squad) Mut Player>`) alike. Projections
+held in **one value** are positions in one root, like anchored parameters:
+they may alias, no proof, a write through one leaves siblings standing (the
+sibling rule). On Rust a view is its positions with the root passed
+alongside, so no lifetime appears (P5c-2b, [rs-view]).
+
+### The word: `proj`, not `ref` (§2.11)
+
+What "a thing pointing into a list" means after a structural change differs
+per backend: a Kotlin object identity follows the object through `add`,
+`swap`, `remove`, `sort`; a Rust `&T` dangles after a reallocating `add`
+(rustc refuses it); an index survives `add` but names the *slot* after
+`swap`/`remove`/`sort`. Only "unchanged shape, same element at slot `k`" is
+common ground, and total poisoning exists so Salvo never picks a reading.
+`proj` says both that it has a root and that it dies when the whole's shape
+changes; `ref` imports the Java/Kotlin/C# expectation that a reference
+survives container changes. Hylo ("projection") and SPARK
+("observer/borrower") agree. Agent's recommendation, user's acceptance.
+
+**Q1 (c), `add` poisons**: a `preserve proj` would be a *trusted*
+declaration whose worst case under borrow rendering is a dangling view or
+rustc refusing accepted code (unlike `preserve Idx`, whose worst case is a
+bounds trap). Only with paths everywhere would it join `Idx`'s trust class;
+`swap` shows the invariants differ anyway (it preserves `Idx` and must
+poison projections). And (c) is reversible in the right direction only:
+relaxing poison later breaks nothing. Recorded in full in
+`docs/compiler/Projection-Rendering.md`, with the costs of paths everywhere
+(a bounds check per read, the read-only root default lost, hidden root
+parameters on every fn taking an iterator or view, generic `__P:
+Proj<It, T>` parameters).
+
+### Slices are arrays (§2.12)
+
+A mutable slice must swap, replace and sort (Rust `&mut [T]`) but never
+grow, so a list's own type cannot be its slice type (`proj(xs) List<T>` too
+weak, `proj(xs) Mut List<T>` grants `add`). Options: **S1** split a list's
+`Mut` into rearrange and resize; **S2** the slice type is the array
+(`Array<T>`: fixed length, `Mut` = replace and rearrange); **S3** user slice
+view structs. **S2 chosen** (agent's recommendation, user): algorithms
+written over `Array<T>` serve arrays, lists and slices alike (Go slices,
+Rust `&[T]`); user containers slice through their array field; the only
+primitives are the range step `arr[a..b]` and `substr`. `Str` is its own
+read-only slice type (Q6: `proj Str` renders `&str`); character editing is
+a `Mut Array<Char>`. Consequence: no writable scalar projection exists, so
+Kotlin needs no paths. `T[]` was retired for `Array<T>` (P2a) because `Mut
+Player[]` parsed as `(Mut Player)[]`. The slice design was revised twice on
+2026-11-15 (user): the first analysis had a `Slice<T>` view type of its own
+(`&[T]` on Rust, a `(list, start, len)` path or `subList` on Kotlin), the
+second asked whether a list's own type could be its slice (no: the length
+must be fixed while the elements may change), and S2 settled it. The
+user's SLICES.md (untracked) was to be reconciled and was not read.
+
+### `Disjoint` replaces `NotSame`
+
+`NotSame` (identity of two element handles) became **`Disjoint`** (user,
+2026-11-15): non-overlap, which covers single elements and ranges alike.
+Q3: its test is a qualifier implicit, `?disjoint: (T, T) -> Bool`
+(placed on `qualifies`, an agent's call), so a type supplies its own:
+identity for elements, range non-overlap for array slices (intrinsics), a
+user `disjoint` for a view type. **A `Split` is proven, not trusted**: the
+first sketch was `right: +NotSame(left)` asserted in the type's own file
+(the `+Q` trust rule); the user replaced it with a struct that *states*
+the claim, `struct Split<T>(a) { left: proj(a) Mut Array<T>, right:
+Disjoint(left) proj(a) Mut Array<T> }`, a literal checked against it, and
+`split_at` proving it with `assert!(right is Disjoint(left))` before
+building the value. Running the predicate is safe even when a user's test
+is wrong: the one simultaneous materialization checks its two places and
+traps, `salvo: two handles to one element at <loc>`, on both backends
+(P5c-2b part 3).
+
+### Precedent survey (§2.10, §2.13), the conclusions
+
+- **Name the value, not a region**: Swift lifetime dependencies, SPARK's
+  observers/borrowers (a root object plus a path); Polonius models origins
+  as sets of loans of places, as Salvo's fate links do. Rust's friction
+  concentrates where references are stored and region names must be
+  threaded.
+- **Paths as the reference**: Swift key paths (permission in the type,
+  `appending` = delegation), coroutine accessors (`_modify`), lenses (`at k`
+  is a locator, `ix` a traversal), generational indices (ABA solved by
+  generations dynamically, or by exact poison statically).
+- **Second-class references avoid lifetimes**: Hylo (projections are never
+  stored, so no lifetime parameters; `filter` is a copy, a `sink`, or an
+  index list), C# `ref` returns with ref-safety (no annotations, a returned
+  `ref` may come from any `ref` parameter = the root default; `ref struct`
+  stack-only), Austral and Cogent (borrows tied to a block region).
+  **Storing a reference is the step that costs lifetimes**; Salvo crosses
+  it with roots on positions and elision-like defaults, and renders stored
+  writable ones as positions so Rust sees no lifetime.
+- **Permission in the type**: Pony's capabilities with viewpoint adaptation
+  (a field read through a read-only reference is read-only), Swift
+  `borrowing`/`consuming` and the exclusivity law (partly dynamic in Swift;
+  Salvo's static poison is the stricter choice).
+- **Projections onto several positions** (relational π, SQL updatable views,
+  Matsakis's view types, Java `subMap`, Rust's `Entry` and
+  `get_disjoint_mut`): lawful iff disjoint, and where the proof comes from
+  decides the feel (field sets by name, index ranges by arithmetic, key
+  ranges by order, arbitrary keys by a claim or a runtime check). Parked:
+  field sets and key ranges (ROADMAP "Recorded, not scheduled").
+- **Generational indices / arenas**: a key is a value (Copy, no root), so it
+  goes where a projection cannot (fields, actor state, messages, graphs);
+  a candidate std `Arena<T>`/`Key<T>`, parked.
+- **Yielding** (Swift `modify`, Hylo, std's `update`) is the second rendering
+  strategy if path re-walks ever cost too much: recorded, not built.
+
+### Vocabulary (§2.14, user)
+
+**Place** (a root plus static or dynamic steps; a name bound to a place, a
+`for` element over a place, a pick of places with a never-returning
+fallback), **root**, **projection** `proj(c) T`, **locator** (replacing
+"mint": a fn, fn value or effect member whose result is a projection and
+whose body answers a place), **path** (the Rust rendering: dynamic
+positions from the root), **resolve** (path plus root to place). "Handle"
+stays the informal word for a local bound to a projection. Rust renames
+(P0): `Walk`→`Proj`, `walk`/`walk_ref`/`walk_pair`→`resolve`/`resolve_ref`/
+`resolve_split`, `__Path_`→`__Proj_`.
+
+### The user's answers, Q1–Q12 (2026-11-15)
+
+- **Q1 (c)**: every shape change poisons, `add` included; recorded in
+  Projection-Rendering.md.
+- **Q2 yes**: one face by declared result type.
+- **Q3**: `Disjoint` takes its test as a qualifier implicit; std overloads
+  for element identity and array-range non-overlap; a view's author writes
+  `disjoint(a: W<T>, b: W<T>)`.
+- **Q4 (a)**: inside a `scope`, `.Thing` resolves against the scoped
+  namespace first; the expected-type rule stays outside.
+- **Q5 agreed**: innermost scope only; contextual keyword; places and
+  namespaces only; terminal form; `.f(a)` is `x.f(a)`; no `.name` in
+  patterns.
+- **Q6 either**: agent's choice, `proj Str` renders `&str`.
+- **Q7 yes, for now**: `List`/`Map`/`Deque`/`Str` stay platform locators; a
+  Salvo rewrite of std's containers is the user's later project.
+- **Q8 parked**: multi-dimensional arrays (`Array<T, N>` vs a std `Grid`).
+- **Q9 agreed**: `p: Player` and `p: proj Player` both stay; and a consumed
+  `proj` gets its own error (`proj-consume:moved`).
+- **Q10 deferred**: ROADMAP §0bp/§0bs/§0bu/§0bv untouched; §0bw voided.
+- **Q11 agreed**: `get` total and optional; `at` retired; `fns Ref` became
+  `fns Locator { fn get(c: C, l: L) -> proj(c) T? }`; `update` stays.
+- **Q12 agreed**: `p: Mut X` and `p: proj Mut X` left as written in sweeps.
+
+### The plan as built
+
+P0 renames and the place definition; P1 `scope`; P2a `Array<T>` and
+`Disjoint`; P3 the word and the locator (`ref`/`at` retired, root rule, one
+face, checked local roots); P2b slices (arrays, then strings); P4a
+user-written locators; P4b roots on nested positions and lists of writable
+projections; P5 root slots, writable views, `Split`, the Rust rendering of
+views and the overlap trap; P6 the docs. The order moved P3 before P2b
+(slices needed the locator) and split P2b/P4/P5 into sub-pieces; the run's
+commits are listed in the decision-log entry "The scopes-and-projections
+run". The run was unattended and delegated per piece; one sub-agent run of
+P3 was cancelled mid-piece and resumed from its uncommitted files.
+
 ## Test inventory (all green: 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
@@ -46969,8 +47302,20 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **No test type-checks `docs/language/`'s fences** (2026-11-17, P6): only
+  std's doc examples are checked (`std_doc_examples_check`), and the parser
+  corpus holds a few pages' examples. A page fence that stopped matching the
+  compiler is found only by copying it into a scratch program and running
+  `salvo analyze` (with the declarations it assumes added). Projections.md
+  had four such fences after a run whose agents fixed others as they went.
+
+- **A whole-section edit of ROADMAP.md can drop a header** (2026-11-17,
+  P6): `efd7ba31` lost `### 0ca` while moving an item out of it, leaving the
+  section's body under §0cb's and every "§0ca" reference pointing nowhere.
+  After editing a section, grep the `### ` headers around it.
+
 - **A `Disjoint` claim is rooted at the local's own id** (2026-11-17,
-  P5c-2a, [ref-disjoint]): `check_is` roots it at `vec![var.id]`, and
+  P5c-2a, [proj-disjoint]): `check_is` roots it at `vec![var.id]`, and
   `live_distinct_pairs` reads exactly that, while every other claim is
   about a value's ultimate roots (`claim_identity`). Anything else that
   builds a `Disjoint` (a struct literal's sibling, a destructured
@@ -46997,7 +47342,7 @@ snapshot diffs.
   Before a respelling of a callee, grep for parameters, locals and fns of
   that name (`at:`, `fn at(`) and rename those by hand.
 
-- **Dumps print a position as `proj`** (2026-11-16, [ref-handle]): `Ty`'s
+- **Dumps print a position as `proj`** (2026-11-16, [proj-handle]): `Ty`'s
   and `TypeRef`'s `Display` spell the internal `ref` qualifier `proj`, so a
   type-check dump or a diagnostic cannot tell a position from a borrow; only
   the IR dump can (`proj<List<Mut A>> Mut A`, the container the refs pass
@@ -48295,7 +48640,7 @@ snapshot diffs.
   dangles (E0716). Bind what owns the arms, lend from the binding
   (`hoist_lend`), and match a union that only holds borrows by value.
 - **A field of a call's view was a "temporary"** (2026-10-10,
-  [ref-anchor]): `is_temporary` and `links_for_value` looked only at a
+  [proj-anchor]): `is_temporary` and `links_for_value` looked only at a
   call or `!` at the top, so `at(lib.albums, i)!.tracks` had no links and
   could not be bound. A field of a view is part of what it views.
 - **A new `ExprKind` needs every walker** (2026-10-10): most walkers in the
@@ -48323,7 +48668,7 @@ snapshot diffs.
   binds to the borrow.
 
 - **A type test on a handle must see through the optional** (2026-10-10,
-  [ref-handle]). `ref(c) Mut T?` is a `Ty::Union` whose *arm* carries the
+  [proj-handle]). `ref(c) Mut T?` is a `Ty::Union` whose *arm* carries the
   qualifiers, so `Ty::is_ref()`/`is_proj()` on it answer false. The first
   `proj → ref` mint promotion tested the top level only and never fired; it
   was recorded as landed because only the compiler crates were built. Use

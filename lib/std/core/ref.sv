@@ -31,7 +31,7 @@
 // name to another projection strips it. Projections made inside one
 // expression have no name to prove anything about, so bind them with `let`
 // first. The Projections topic has the whole story.
-// @compilerrules [ref-disjoint]
+// @compilerrules [proj-disjoint]
 
 // Whether [a] and [b] are the **same storage**: two projections of
 // one element, or one value seen twice. Not expressible in Salvo, which has
@@ -39,7 +39,7 @@
 // reference (`===`), Rust by address (`std::ptr::eq`), both exact for a
 // writable projection, whose element is never a scalar (`Mut` does not apply to one).
 // Private: [disjoint] is the surface, and a name this plain is the user's.
-// @compilerrules [ref-disjoint]
+// @compilerrules [proj-disjoint]
 intrinsic fn same<T>(a: T, b: T) [] -> Bool => a, b
 
 // Whether two projections name **different elements**: the test `Disjoint`
@@ -62,7 +62,7 @@ intrinsic fn same<T>(a: T, b: T) [] -> Bool => a, b
 //     return disjoint(a, d)                            // true
 // }
 // ```
-// @compilerrules [ref-disjoint]
+// @compilerrules [proj-disjoint]
 export fn disjoint<T>(a: T, b: T) [] -> Bool => a, b {
     return !same(a, b)
 }
@@ -79,7 +79,7 @@ export fn disjoint<T>(a: T, b: T) [] -> Bool => a, b {
 // The test is a `disjoint(a, b)` function for the projections' type, found
 // where the claim is tested, so the type reads `Disjoint(a) T` whatever it
 // is; for an element it is std's [disjoint].
-// @compilerrules [ref-disjoint, fate-elem-distinct, rs-path, qual-depend]
+// @compilerrules [proj-disjoint, fate-elem-distinct, rs-path, qual-depend]
 // @compilerknown
 export qualifier Disjoint<T>(a: T) for T {
     // Whether [b] does not overlap [a].

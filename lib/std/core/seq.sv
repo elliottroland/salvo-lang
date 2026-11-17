@@ -169,7 +169,7 @@ export platform fn filter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut L
 //     }
 // }
 // ```
-// @compilerrules [proj-type-arg, ref-handle]
+// @compilerrules [proj-type-arg, proj-handle]
 export fn filter<T, [E]>(list: List<Mut T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) Mut T>
 => list, keep {
     return filter_positions(list, keep)

@@ -861,7 +861,7 @@ pub(crate) fn is_copy_ty(t: &Ty) -> bool {
 }
 
 /// Whether `t` carries a projection qualifier at its top level — either
-/// flavour, `proj` or `ref` [proj-type] [ref-handle]. Most call sites ask
+/// flavour, `proj` or `ref` [proj-type] [proj-handle]. Most call sites ask
 /// only "is this a borrow of a source?", for which both answer yes; the
 /// handle-specific sites use [`is_ref`] instead.
 pub(crate) fn is_proj(t: &Ty) -> bool {
@@ -870,7 +870,7 @@ pub(crate) fn is_proj(t: &Ty) -> bool {
 
 /// Whether `t` is a **`ref` handle** at its top level — the container-named
 /// projection that may be a mutable element handle when it also carries
-/// `Mut` [ref-handle]. A plain `proj` is a read-only view's borrow and
+/// `Mut` [proj-handle]. A plain `proj` is a read-only view's borrow and
 /// never a handle; only `ref` is.
 pub(crate) fn is_ref(t: &Ty) -> bool {
     t.quals().iter().any(|q| q.name == "ref") && !is_copy_ty(t)
@@ -905,7 +905,7 @@ pub(crate) fn elem_mut(t: &Ty) -> bool {
     is_mut(t) || salvo_core::types::spread_union_quals(t).value_arms().iter().any(|a| is_mut(a))
 }
 
-/// [ref-handle] Whether a borrow of `t` is a **mutable** borrow: `t`
+/// [proj-handle] Whether a borrow of `t` is a **mutable** borrow: `t`
 /// carries `Mut` and is not a plain read-only `proj` (where the `Mut` only
 /// rides along as part of the element type, rendered `&T`). A `ref` carrying
 /// `Mut` is the mutable handle.

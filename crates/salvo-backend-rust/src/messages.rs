@@ -38,9 +38,9 @@ salvo_syntax::messages! {
         "intrinsic fn `{name}` has no rust lowering"
     );
 
-    // [ref-anchor]
+    // [proj-anchor]
     /// A `proj(c)` argument that is not a handle into the argument passed as `c`.
-    ref_anchor_not_into_anchor = "ref-anchor:not-into-anchor" () =>
+    proj_anchor_not_into_anchor = "proj-anchor:not-into-anchor" () =>
         "a `proj(c)` argument that is not a projection into the argument passed as `c`";
 
     // [rs-actor]

@@ -708,7 +708,7 @@ the blanket rule:
 * A Copy scalar's `proj` never reaches the emitter — the checker erases
   it ([proj-type], [copy-scalar-free]).
 * [rs-str-borrow] **A read-only borrow of a string is `&str`** (2026-11-17,
-  SCOPES_AND_REFS.md Q6, with [str-slice]): a kept `Str` parameter, a
+  Q6 of the scopes-and-projections design record (COMPLETED.md), with [str-slice]): a kept `Str` parameter, a
   `proj Str` result, local, list element (`Vec<&str>`) or union arm
   (`Option<&str>`, `Union2<i32, &str>`), and a fn type's lent `Str`
   parameter (`&mut dyn FnMut(&str)`), so an owned `String` and a slice of
@@ -906,7 +906,7 @@ the blanket rule:
     `get_platform(&m, &"def", …)` (a literal is a `&str` already). std's resolved `hash`,
     `eq`, `cmp`, `to_str` of `Str` at those slots use the adapters the
     resolved implicits already had.
-* [rs-elem-mut] [ref-handle] **Mutable element handles** (P-3 + P-9, user
+* [rs-elem-mut] [proj-handle] **Mutable element handles** (P-3 + P-9, user
   decisions 2026-09-24) are **positions**, never a bound `&mut`:
   * A **statement-scoped** handle — `bump(get(es, 0) ?: unreachable!())` in a `&mut`
     position — materializes the element for that one call: the locator's path
@@ -943,7 +943,7 @@ the blanket rule:
     the write must reach the caller's storage through it even though no
     structural mutation is permitted.
   * A **proven-distinct pair in one call** ([fate-elem-distinct], two bound
-    handles under a `Disjoint` claim [ref-disjoint]) splits where the two
+    handles under a `Disjoint` claim [proj-disjoint]) splits where the two
     paths diverge [rs-path] and the call takes the two `&mut` halves: one
     `crate::seq::salvo_pair_mut` (a `split_at_mut`, [rs-runtime-source]) at a
     list position, `Map::pair_mut` at a map slot, plain disjoint `&mut`s at
@@ -951,7 +951,7 @@ the blanket rule:
     `{ let (__pm9__, __pm10__) = if __h5__ != __h6__ { let (__u7__, __w8__) = crate::seq::salvo_pair_mut(&mut squad[..], __h5__, __h6__).expect("salvo: value is absent"); (&mut (*__u7__), &mut (*__w8__)) } else { panic!("salvo: two handles to one element at main:12:5") }; crate::duel(__pm9__, __pm10__) };`.
     The trap carries the call's location (P5c-2b; `salvo_split_ranges`
     takes it too), and the Kotlin backend checks the same pair before the
-    call and stops with the same text ([ref-disjoint]).
+    call and stops with the same text ([proj-disjoint]).
     The form is a block expression, so it stands in a value position as
     well as a statement.
   * `Disjoint`'s test for an element, std's `disjoint(a, b)`, is `!same(a,
@@ -1036,10 +1036,10 @@ the blanket rule:
   }.expect(…)`, then `squad[__h1__].hp = 20`.
 * [rs-path] **A handle is a storage path** (user decisions 2026-10-10,
   COMPLETED.md's "Design record: group borrowing"; `ir_emit/paths.rs`): a position (a writable
-  `proj(c)`, [ref-handle]) is the path from its container — field and tuple steps, list/deque/array
+  `proj(c)`, [proj-handle]) is the path from its container — field and tuple steps, list/deque/array
   indices, map *slots* — computed once at the locator by running the locator's
   body, and resolved at every use. The IR names each handle's container type
-  on its position qualifier (dumped `proj<C>`; [ref-handle], `salvo_core::ir::build::refs`), and the
+  on its position qualifier (dumped `proj<C>`; [proj-handle], `salvo_core::ir::build::refs`), and the
   path's type belongs to the (container type, element type) pair, read off
   the type definitions:
   * **one way** from container to element: the tuple of its dynamic
@@ -1107,7 +1107,7 @@ the blanket rule:
   std's `get`s are `get_platform_` for the optional form and `get` for the
   total one). A fn whose declared result is a concrete read-only `proj(c)
   X` is a **reader** and answers a borrow. A reader is never turned into a
-  locator: the checker refuses a position built from one [ref-handle], so
+  locator: the checker refuses a position built from one [proj-handle], so
   no analysis has to recover a position from a borrow.
   * **A locator's result used as a borrow** — read in a value position,
     bound read-only, stored, passed to a reader — is materialized at the
@@ -1160,7 +1160,7 @@ the blanket rule:
     use, and a call in a value position resolves it once. A handler body
     delegating to a locator (`return pick(t, i)`) answers that locator's path. A
     `platform handler` cannot implement a member returning a position (a
-    checker error, [ref-handle]); an actor's members cannot return one.
+    checker error, [proj-handle]); an actor's members cannot return one.
   * **Anchor chains** (2026-10-10): a handle parameter anchored at another
     handle parameter (`a: proj(al)`, `al: proj(lib)`) is a path in the root
     container through the anchor's path; a call computes it relative to
@@ -1179,7 +1179,7 @@ the blanket rule:
     (`(__q.0 + __li)`), but the `iter` fn itself does not compile on Rust
     yet (ROADMAP §0cb). Any other `iter` keeps the general loop, whose
     element is no position, and answering it is refused.
-  * **Anchored handle parameters** ([ref-anchor], 2026-10-08, replacing
+  * **Anchored handle parameters** ([proj-anchor], 2026-10-08, replacing
     `canbe`'s covered positions): a parameter `a: proj(c) Mut T` renders as a
     **`usize` position in its container parameter**, which the callee
     already takes —

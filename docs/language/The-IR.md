@@ -261,7 +261,7 @@ After the return type, a function signature may list:
   effect parameter in the IR; it becomes `throws Str`.
 * **`anchors a in c, d in c`**: parameters typed `proj(c)`, handles into
   the container parameter `c`, which may therefore name the same element
-  (`FnDecl::ref_anchors`; [Mutable Handles](Mutable-Handles.md)). A
+  (`FnDecl::ref_anchors`; [Projections](Projections.md#parameters-that-share-a-root)). A
   position's type dumps as `proj<C> Mut T`, naming its container's type
   (what a backend builds the handle's storage path from); a plain borrow is
   `proj Mut T`, with no container:

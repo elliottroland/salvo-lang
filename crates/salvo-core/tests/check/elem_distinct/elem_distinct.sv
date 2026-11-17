@@ -1,6 +1,6 @@
 // [fate-elem-distinct] Distinct awareness for mutable element handles: poison
 // consults a live `Disjoint` claim between two bound handles before killing the
-// sibling [ref-disjoint], the claim dies when either handle is rebound, and one
+// sibling [proj-disjoint], the claim dies when either handle is rebound, and one
 // call may take two handles only when they are proven apart — which
 // statement-scoped mints never are.
 //
@@ -16,7 +16,7 @@ fn attack(a: Mut Entity, d: Mut Entity) [] -> None => a: Mut, d: Mut {
     return None
 }
 
-// [fate-elem-distinct] [ref-disjoint] Two bound handles a live `Disjoint` claim
+// [fate-elem-distinct] [proj-disjoint] Two bound handles a live `Disjoint` claim
 // proves apart survive each other's mutations: the sibling names disjoint
 // storage, so the poison spares it — and a write *through* a handle leaves the
 // claim standing, so the second round of writes is accepted too.
@@ -46,7 +46,7 @@ fn without_a_claim_the_sibling_handle_poisons(es: List<Mut Entity>, i: Int, j: I
     return None
 }
 
-// [fate-elem-distinct] [ref-disjoint] [qual-depend] The claim is about the
+// [fate-elem-distinct] [proj-disjoint] [qual-depend] The claim is about the
 // handle a name holds *now*: rebinding `d` to another mint strips it, and the
 // conservative poison returns — even though both names still exist.
 fn rebinding_a_handle_strips_the_claim(es: List<Mut Entity>, i: Int, j: Int) [] -> None => es, i, j {
@@ -76,7 +76,7 @@ fn the_same_index_without_a_proof_still_poisons(es: List<Mut Entity>, i: Int) []
     return None
 }
 
-// [fate-elem-distinct] [ref-disjoint] Statement-scoped mints cannot carry the
+// [fate-elem-distinct] [proj-disjoint] Statement-scoped mints cannot carry the
 // proof — a claim is about two *bound* handles — so two of them in one call
 // are refused even inside a `Disjoint` block over other handles of the same
 // elements, naming the remedy (`b is Disjoint(a)`).
@@ -99,7 +99,7 @@ fn an_unproven_pair_in_one_call_is_refused(es: List<Mut Entity>, i: Int, j: Int)
     return None
 }
 
-// [fate-elem-distinct] [ref-disjoint] Two *bound* handles proven apart land in
+// [fate-elem-distinct] [proj-disjoint] Two *bound* handles proven apart land in
 // one call — the shape the Rust backend renders through `salvo_pair_mut` — and
 // both survive it: writes through either afterwards are accepted.
 fn a_proven_bound_pair_may_land_in_one_call(es: List<Mut Entity>, i: Int, j: Int) [] -> None {
@@ -142,7 +142,7 @@ fn touch2_unproven(es: List<Mut Entity>, i: Idx(es) Int, j: Idx(es) Int,
     return None
 }
 
-// [fate-elem-distinct] [ref-disjoint] …and a `Disjoint` proof over two bound
+// [fate-elem-distinct] [proj-disjoint] …and a `Disjoint` proof over two bound
 // handles legalizes it, ordinary Salvo end to end.
 fn touch2_proven(es: List<Mut Entity>, i: Idx(es) Int, j: Idx(es) Int,
                  f: (a: Mut Entity, b: Mut Entity) -> None) [] -> None {
@@ -155,14 +155,14 @@ fn touch2_proven(es: List<Mut Entity>, i: Idx(es) Int, j: Idx(es) Int,
 }
 
 // A callee taking two handles anchored at one container parameter
-// [ref-anchor]: `proj(c)` on both says they may be the same element.
+// [proj-anchor]: `proj(c)` on both says they may be the same element.
 fn duel(c: List<Mut Entity>, a: proj(c) Mut Entity, d: proj(c) Mut Entity) [] -> None {
     a.hp = a.hp - 1
     d.hp = d.hp - 2
     return None
 }
 
-// [ref-anchor] ④b — a callee whose two handle parameters are both `proj(c)`
+// [proj-anchor] ④b — a callee whose two handle parameters are both `proj(c)`
 // takes two element handles of one container with **no disjointness proof**:
 // the same-call rule stands down exactly for the pair anchored at one
 // container parameter — including the self-strike.
@@ -172,7 +172,7 @@ fn a_covered_pair_needs_no_proof(es: List<Mut Entity>, i: Idx(es) Int, j: Idx(es
     return None
 }
 
-// [ref-anchor] …and an *uncovered* callee still refuses the pair: the
+// [proj-anchor] …and an *uncovered* callee still refuses the pair: the
 // exemption is exactly anchor-shaped (P-6).
 fn duel_uncovered(a: Mut Entity, d: Mut Entity) [] -> None => a: Mut, d: Mut {
     a.hp = a.hp - 1
@@ -186,18 +186,18 @@ fn an_uncovered_callee_still_refuses_the_pair(es: List<Mut Entity>, i: Idx(es) I
     return None
 }
 
-// [GB-fix-1b] [ref-anchor] A `proj(c)` pair drawn from **two different
+// [GB-fix-1b] [proj-anchor] A `proj(c)` pair drawn from **two different
 // containers** is refused at the call: each handle must come from the very
 // container passed for its `proj(…)` parameter. (The `canbe` shape this
 // replaces used to compile and silently miscompile on Rust — one list's handle
 // redirected onto the other — a backend-parity break.)
 fn a_covered_pair_from_two_containers_is_refused(es: List<Mut Entity>, fs: List<Mut Entity>, i: Idx(es) Int, j: Idx(fs) Int) [] -> None {
-    //~ error[ref-anchor:not-a-handle]
+    //~ error[proj-anchor:not-a-handle]
     duel(es, get(es, i), get(fs, j))
     return None
 }
 
-// [GB-fix-1b] [ref-anchor] …and the same pair drawn from **one container** is
+// [GB-fix-1b] [proj-anchor] …and the same pair drawn from **one container** is
 // accepted — the refusal is only for the different-container case, nothing
 // else.
 fn a_covered_pair_from_one_container_is_accepted(es: List<Mut Entity>, i: Idx(es) Int, j: Idx(es) Int) [] -> None {
@@ -205,18 +205,18 @@ fn a_covered_pair_from_one_container_is_accepted(es: List<Mut Entity>, i: Idx(es
     return None
 }
 
-// [ref-handle] A projection with no known place (an intrinsic's borrow) is
+// [proj-handle] A projection with no known place (an intrinsic's borrow) is
 // read-only even through a fn value: a `Mut` position of the fn type refuses
 // it, as a named callee does. A list's `get` is a locator, and fits.
 fn a_projection_with_no_place_does_not_fit_a_fn_values_mut_position(es: List<Mut Entity>, arr: Array<Mut Entity>, i: Idx(es) Int, f: (a: Mut Entity) -> None) [] -> None {
     f(get(es, i))
-    //~ error[ref-handle:plain-projection]
+    //~ error[proj-handle:plain-projection]
     f(get(arr, 0) ?: unreachable!())
     return None
 }
 
-// [ref-anchor] A handle parameter's container must be another parameter.
-//~ error[ref-anchor:not-a-param]
+// [proj-anchor] A handle parameter's container must be another parameter.
+//~ error[proj-anchor:not-a-param]
 fn bad(c: List<Mut Entity>, a: proj(nosuch) Mut Entity) [] -> None {
     a.hp = a.hp - 1
     return None
@@ -252,12 +252,12 @@ fn heal(e: Mut Entity?) [] -> None => e: Mut {
 
 fn a_borrowed_optional_does_not_fit_a_mut_optional(es: List<Mut Entity>, arr: Array<Mut Entity>) [] -> None => es, arr {
     heal(get(es, 0))
-    //~ error[ref-handle:plain-projection-mutated]
+    //~ error[proj-handle:plain-projection-mutated]
     heal(get(arr, 0))
     return None
 }
 
-// ===== handles into a chain of element containers [ref-anchor] =====
+// ===== handles into a chain of element containers [proj-anchor] =====
 
 struct Track canbe Mut { plays: Int }
 
@@ -272,7 +272,7 @@ fn swap_in(lib: Library, al: proj(lib) Mut Album, a: proj(al) Mut Track, b: proj
     return None
 }
 
-// [ref-anchor] A handle anywhere inside the container fits, and a `proj(c)` may
+// [proj-anchor] A handle anywhere inside the container fits, and a `proj(c)` may
 // name another handle parameter: the handles of one chain are positions in one
 // container, so they may alias with nothing to prove (user decisions
 // 2026-10-10).
@@ -283,11 +283,11 @@ fn handles_into_an_element_container_chain_need_no_proof(lib: Library) [] -> Non
     return None
 }
 
-// [ref-anchor] …but a handle into *another* album than the one passed for its
+// [proj-anchor] …but a handle into *another* album than the one passed for its
 // anchor is refused: the callee would read it as a position in `al`.
 fn a_handle_outside_its_anchor_is_refused(lib: Library, other: Album) [] -> None => lib, other {
     let al = get(lib.albums, 0) ?: unreachable!()
-    //~ error[ref-anchor:not-a-handle]
+    //~ error[proj-anchor:not-a-handle]
     swap_in(lib, al, get(other.tracks, 0) ?: unreachable!(), get(al.tracks, 0) ?: unreachable!())
     return None
 }

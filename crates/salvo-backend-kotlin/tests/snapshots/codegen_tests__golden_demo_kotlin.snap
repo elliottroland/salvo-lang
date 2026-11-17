@@ -1378,7 +1378,7 @@ fun <T> salvoSlice(xs: List<T>, from: Int, to: Int, at: String): MutableList<T> 
     return if (xs is SalvoSlice<T>) SalvoSlice(xs.backing, xs.from + from, xs.from + to) else SalvoSlice(xs, from, to)
 }
 
-// [col-slice] [ref-disjoint] Whether two slices share no element: an empty
+// [col-slice] [proj-disjoint] Whether two slices share no element: an empty
 // one shares none; otherwise they must view different lists, or runs of one
 // that do not overlap. Rust compares address ranges, which agrees.
 fun salvoDisjoint(a: List<*>, b: List<*>): Boolean {
@@ -1395,7 +1395,7 @@ fun <T> salvoSwap(xs: MutableList<T>, i: Int, j: Int, at: String) {
     java.util.Collections.swap(xs, i, j)
 }
 
-// [ref-disjoint] Two projections one call writes through at once: they must
+// [proj-disjoint] Two projections one call writes through at once: they must
 // be different places — two slices share no element (an empty one shares
 // none), two elements are different objects — or the call stops, with the
 // text Rust's split of the two positions panics with.

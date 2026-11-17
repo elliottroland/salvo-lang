@@ -113,7 +113,7 @@ effect Logger {
 //~ error[platform-handler:dependencies]
 platform handler LoggedClock [Logger] for Clock
 
-// [ref-handle] A `ref` result is a path into the caller's container, which
+// [proj-handle] A `ref` result is a path into the caller's container, which
 // host code does not answer (user decision 2026-10-10): a platform handler
 // cannot implement a member returning one, restated or not.
 struct Entity canbe Mut { hp: Int }
@@ -122,7 +122,7 @@ effect Lender {
     fn lease(es: List<Mut Entity>) -> (proj(es) Mut Entity)? => es
 }
 
-//~ error[ref-handle:platform-handler]
+//~ error[proj-handle:platform-handler]
 platform handler HostLender for Lender
 
 // [platform-handler] Generic-free: the host writes one concrete class, and a `use` site has no instance per

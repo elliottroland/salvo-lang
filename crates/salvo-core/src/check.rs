@@ -1522,7 +1522,7 @@ pub struct Checked {
     /// (declared with `[p: proj]` or inferred from the body). Read by the
     /// Rust backend to name the lifetime on lent parameters and the return.
     pub fn_lends: KeyMap<Vec<usize>>,
-    /// [deduce-syntax] [ref-handle] Per fn, the parameters its body
+    /// [deduce-syntax] [proj-handle] Per fn, the parameters its body
     /// mutates — directly, or through a handle into them (a generic
     /// container is lent mutably exactly when a handle into it is written).
     pub param_mutations: KeyMap<HashSet<String>>,
@@ -2035,7 +2035,7 @@ pub struct DerivedUse {
 /// [fate-poison] One mutation event on a root, for the IR flow pass: what
 /// the checker's `record_mutation` was told. The pass poisons every
 /// value linked to `root` at an overlapping path [fate-field-disjoint],
-/// except the acting handle (`exempt` [ref-handle]), a handle to the
+/// except the acting handle (`exempt` [proj-handle]), a handle to the
 /// mutated thing itself under a contents mutation (`contents_only`
 /// [deduce-field]), and the handles a live `Disjoint` claim proves apart
 /// (`spared` [fate-elem-distinct], a typing fact the checker settles).
@@ -3489,7 +3489,7 @@ struct FateLink {
     crosses: bool,
     /// [fate-elem-distinct] The **identity of the minting index** of an element
     /// handle: the id of the bound handle itself, stamped when it is
-    /// declared [ref-disjoint]. Two handle links into the same root at the
+    /// declared [proj-disjoint]. Two handle links into the same root at the
     /// same path whose identities are proven apart by a live `Disjoint`
     /// claim name disjoint storage, so mutation through one spares the
     /// other from poison. Erased (eagerly, at the event) when the handle
@@ -4055,7 +4055,7 @@ struct Checker<'p, 'r> {
     /// parameter — checked against every `Mut` use of the parameter in the
     /// body (the call must itself preserve the claim).
     own_preserve: HashMap<String, Vec<String>>,
-    /// [ref-handle] Locals of the fn being checked bound from a *reader*
+    /// [proj-handle] Locals of the fn being checked bound from a *reader*
     /// call (a result with no `ref` arm): a borrow that forgot its position,
     /// which a mint may not return as a handle.
     reader_bound: HashMap<String, String>,
@@ -6908,7 +6908,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if h.effects.as_ref().is_some_and(|e| !e.is_empty()) {
             self.error(h.name.span, messages::platform_handler_dependencies(&h.name.name));
         }
-        // [ref-handle] A `ref` return is a path into the caller's container,
+        // [proj-handle] A `ref` return is a path into the caller's container,
         // which host code has no way to answer (user decision 2026-10-10).
         // The handler may restate its members or leave them to the effect.
         let effect = match h.of.first() {
@@ -6920,7 +6920,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let span = h.fns.iter().find(|g| g.name.name == f.name.name).and_then(|g| g.return_type.as_ref()).and_then(first_ref_span).unwrap_or(h.name.span);
                 self.error(
                     span,
-                    messages::ref_handle_platform_handler(&h.name.name, &f.name.name),
+                    messages::proj_handle_platform_handler(&h.name.name, &f.name.name),
                 );
             }
         }
@@ -10275,7 +10275,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             || (kept
                 && arg.is_proj()
                 && is_subtype(&arg.strip_top_proj(), param)
-                // [ref-handle] A `Mut` position needs mutation permission,
+                // [proj-handle] A `Mut` position needs mutation permission,
                 // which a projection has exactly when it is a `proj(c)`
                 // handle that carries `Mut` — a mutable element handle
                 // (`get` over `List<Mut T>`, which now returns `proj(list)
@@ -10283,7 +10283,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // and never fits a `Mut` position; a read-only projection
                 // (of either flavour) still fits a kept non-`Mut` position
                 // (P-3's lift, user decisions 2026-09-24; the narrowing of
-                // [proj-readonly]; [ref-handle] for the `ref`-only split).
+                // [proj-readonly]; [proj-handle] for the `ref`-only split).
                 && (!Self::carries_mut(param) || (arg.is_ref() && Self::carries_mut(arg))))
             // [proj-opt-slot] A union with borrowed arms — `(proj T)?`, an
             // optional handle, `proj A | B` — fits a kept owned union
@@ -11064,7 +11064,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
-        // [ref-anchor] A `proj(c)` parameter names another parameter as its
+        // [proj-anchor] A `proj(c)` parameter names another parameter as its
         // container.
         for p in &f.params {
             let quals = match &p.ty {
@@ -11077,7 +11077,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         && (f.params.iter().any(|q| q.name.name == from.name)
                             || extra_params.iter().any(|q| q.name.name == from.name));
                     if !ok {
-                        self.error(from.span, messages::ref_anchor_not_a_param(&from.name));
+                        self.error(from.span, messages::proj_anchor_not_a_param(&from.name));
                     }
                 }
             }
@@ -13415,7 +13415,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let id = self.next_var_id;
         self.next_var_id += 1;
-        // [fate-elem-distinct] [ref-disjoint] A bound handle's links carry its own
+        // [fate-elem-distinct] [proj-disjoint] A bound handle's links carry its own
         // identity: what a `Disjoint` claim between two handles relates.
         let mut links = links;
         if has_ref_arm(&ty) {
@@ -13565,7 +13565,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
-        // [ref-anchor] A field of a view a call handed back is part of what
+        // [proj-anchor] A field of a view a call handed back is part of what
         // it views (`at(lib.albums, i)!.tracks` is in `lib`): it carries the
         // view's links, at the view's (conservative) path.
         if let Expr::Field { base, .. } = value {
@@ -14014,7 +14014,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// is accepted only when the minting indices are proven apart, and one
     /// such pair per call; anything less is refused, naming the remedy.
     ///
-    /// [ref-anchor] `anchors[i]` is `Some(k)` when the callee's parameter
+    /// [proj-anchor] `anchors[i]` is `Some(k)` when the callee's parameter
     /// `i` is a `proj(c) Mut` handle naming parameter `k` as its container:
     /// the argument must then be a handle into the argument passed at `k`
     /// (the callee indexes *that* container with it), and two such
@@ -14029,7 +14029,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut handles: Vec<(u32, Option<u32>, Option<u32>, Option<Vec<Step>>, usize)> = Vec::new();
         let mut proven_pairs: Option<HashSet<(u32, u32)>> = None;
         let mut paired = false;
-        // [ref-anchor] Each anchored argument must hand in a position of its
+        // [proj-anchor] Each anchored argument must hand in a position of its
         // container: one of its links is the container argument's own.
         for (i, arg) in args.iter().enumerate() {
             let Some(k) = anchors.get(i).copied().flatten() else { continue };
@@ -14062,7 +14062,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             if !into_it {
                 self.error(
                     arg.span(),
-                    messages::ref_anchor_not_a_handle(),
+                    messages::proj_anchor_not_a_handle(),
                 );
             }
         }
@@ -14091,7 +14091,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     handles.push((l.root_id, l.elem_idx, l.view, l.path.clone(), i));
                     continue;
                 };
-                // [ref-anchor] Two handles anchored at one container
+                // [proj-anchor] Two handles anchored at one container
                 // parameter may alias: accepted, nothing to prove. An
                 // anchor that is itself a handle parameter (`a: proj(al)`,
                 // `al: proj(lib)`) chains to the container it is in: every
@@ -14144,7 +14144,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
 
-    /// [fate-elem-distinct] [ref-disjoint] Every pair of handle identities
+    /// [fate-elem-distinct] [proj-disjoint] Every pair of handle identities
     /// currently proven apart by a live `Disjoint` claim, both orientations:
     /// a handle whose narrowed type carries `Disjoint(a)` relates its own
     /// identity to `a`'s. Claims are matched by the qualifier's name, the
@@ -14173,7 +14173,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         pairs
     }
 
-    /// [fate-elem-distinct] [ref-disjoint] Whether the view `id`'s type has
+    /// [fate-elem-distinct] [proj-disjoint] Whether the view `id`'s type has
     /// a `disjoint` of its own (`fn disjoint(a: Window<T>, b: Window<T>)`),
     /// which a `Disjoint` test of it then resolves to, being more specific
     /// than std's: only then does the claim say the views look at disjoint
@@ -14196,7 +14196,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         false
     }
 
-    /// [fate-elem-distinct] [ref-disjoint] A variable holding a borrow (a
+    /// [fate-elem-distinct] [proj-disjoint] A variable holding a borrow (a
     /// view) changed in place: every `Disjoint` claim it holds, and every
     /// one about it, falls, and the positions it answered forget it. An
     /// element's or a slice's identity survives a write, which is why
@@ -14243,7 +14243,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// IR flow pass (`Checked::fate_mutations`), which poisons every value
     /// linked to the root at an overlapping path [fate-field-disjoint] —
     /// with what the walk knows it spares: the acting handle (`exempt`
-    /// [ref-handle]: a mutation *through* a mutable element handle must not
+    /// [proj-handle]: a mutation *through* a mutable element handle must not
     /// kill the handle itself, its storage did not move), and the handles a
     /// live `Disjoint` claim proves apart (`acting_elem` is the acting
     /// handle's identity [fate-elem-distinct]: a sibling link into the same root
@@ -14909,7 +14909,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             Some(Callee::Local { contract, .. } | Callee::Field { contract } | Callee::Computed { contract }) => *contract = effective.clone(),
             _ => self.record_callee(key, Callee::Computed { contract: effective.clone() }),
         }
-        // [ref-handle] A kept `Mut` position needs a handle: a plain `proj`
+        // [proj-handle] A kept `Mut` position needs a handle: a plain `proj`
         // (read-only, even carrying `Mut`) does not fit it — the named-call
         // overload check's `NotHandle` refusal, for calls through fn values.
         for (i, arg) in args.iter().enumerate() {
@@ -14919,7 +14919,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             let Some(t) = self.out.ty_of(self.file_idx, arg.span()).cloned() else { continue };
             if t.is_proj() && !t.is_ref() {
-                self.error(arg.span(), messages::ref_handle_plain_projection(&t));
+                self.error(arg.span(), messages::proj_handle_plain_projection(&t));
             }
         }
         self.apply_call_contract(args, params, contract, span);
@@ -18774,7 +18774,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 );
                 return;
             }
-            // [ref-handle] A `ref` carrying `Mut` is a **mutable
+            // [proj-handle] A `ref` carrying `Mut` is a **mutable
             // element handle** (P-3's lift of [proj-readonly], user
             // decisions 2026-09-24; narrowed to `ref` specifically,
             // 2026-10-08 — a plain `proj` carrying `Mut` is no longer a
@@ -19111,7 +19111,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let Some(var) = self.lookup(name) else { return };
         let mut mutated: Vec<u32> = var.links.iter().map(|l| l.root_id).collect();
         mutated.push(var.id);
-        // [ref-handle] A write through a handle changes its *element*, not
+        // [proj-handle] A write through a handle changes its *element*, not
         // the container's shape: only claims about the handle itself (its
         // identity, or a place under it) fall, not an `Idx` of its container.
         let handle = has_ref_arm(&var.narrowed).then_some(var.id);
@@ -21599,7 +21599,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// type: under `let y: Idx(a.str) Int | Idx(b.str) Int = …` that join is
     /// still `Int`, and the annotation refuses it.
     fn join_union(&mut self, arms: Vec<Ty>) -> Ty {
-        // [ref-handle] A join of several values is not a place, even when
+        // [proj-handle] A join of several values is not a place, even when
         // each is one (`if c { get(xs, 0) ?: … } else { b }`): what it
         // answers is a borrow, readable, never written through.
         let values = arms.iter().filter(|a| !a.is_none_ty() && !matches!(a, Ty::Never)).count();
@@ -23092,7 +23092,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `intrinsic type List<T> canbe Mut` [type-canbe-mut].
     /// Whether `name` is a *provenance* qualifier [qual-subject]: a claim
     /// about where the handle came from, which no call can invalidate.
-    /// [qual-subject] [ref-disjoint] Whether a qualifier survives a call that
+    /// [qual-subject] [proj-disjoint] Whether a qualifier survives a call that
     /// does not keep it: provenance, a borrow's own flavour (`proj`/`ref`
     /// say what the value *is*), and `Disjoint` (identity, not contents).
     fn survives_calls(&self, name: &str) -> bool {
@@ -25376,7 +25376,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let annotated = annotated.map(|a| if Self::ty_has_value_ref(&a) { self.root_annotation(&a) } else { a });
                 let ann_refused = self.out.errors.len() > errors_before;
                 let value_ty = self.check_expr(value, annotated.as_ref());
-                // [ref-handle] An annotation only checks: a `ref` one over a
+                // [proj-handle] An annotation only checks: a `ref` one over a
                 // value that is no handle (`let pos: ref Int = p.pos`) would
                 // bind a copy, and a write to it would leave the field alone.
                 // The written spelling decides, since `ref Int` is `Int`
@@ -25389,7 +25389,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     && !matches!(value_ty, Ty::Never);
                 if not_ref {
                     let written = ty.as_ref().map(|t| t.to_string()).unwrap_or_default();
-                    self.error(value.span(), messages::ref_handle_annotation_not_ref(&written, &value_ty));
+                    self.error(value.span(), messages::proj_handle_annotation_not_ref(&written, &value_ty));
                 }
                 if let Some(ann) = annotated.as_ref().filter(|_| !ann_refused && !not_ref) {
                     // [type-literal] A value outside a literal union's list
@@ -25463,7 +25463,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                 }
-                // [ref-handle] Remember a local bound from a reader's
+                // [proj-handle] Remember a local bound from a reader's
                 // borrow: a mint returning it would be recovering a position.
                 if let Pattern::Ident(id) = pattern {
                     if let Some(reader) = self.reader_call(value) {
@@ -25639,7 +25639,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// Declares a pattern's bindings, then roots each `Disjoint` claim one
     /// of them holds about another (`PENDING_LOCAL`, from
-    /// `pattern_bindings`) at that local's own identity [ref-disjoint]: `let
+    /// `pattern_bindings`) at that local's own identity [proj-disjoint]: `let
     /// { left, right } = split_at(xs, 2)` gives `right` a `Disjoint(left)`
     /// about the local `left`, as an `is` test would.
     fn declare_bindings(&mut self, bindings: Vec<Binding>) {
@@ -25791,7 +25791,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             if mutable.contains(sib) {
                                 return None;
                             }
-                            // [ref-disjoint] A `Disjoint` claim is about the
+                            // [proj-disjoint] A `Disjoint` claim is about the
                             // sibling projection itself: the local bound
                             // from it, rooted once it is declared.
                             if identity_only(sib) {
@@ -25823,7 +25823,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     } else {
                         Self::links_into(&links, Step::Field(f.field.name.clone()), the_proj_field(&f.field.name))
                     };
-                    // [proj-root-slot] [ref-handle] A writable projection
+                    // [proj-root-slot] [proj-handle] A writable projection
                     // field binds a position: a place in the root the value
                     // holds a borrow of, written through as the root's data
                     // (`let { left, right } = split_at(xs, 2)`; `sort(left)`).
@@ -25934,7 +25934,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         go(fty, decl, drop_unknown, sibling).unwrap_or_else(|| fty.clone())
     }
 
-    /// [ref-handle] The type of the first base on a written place's path
+    /// [proj-handle] The type of the first base on a written place's path
     /// that is a projection carrying `Mut` but no place (a `proj`, not a
     /// position): a borrow from an iterator, a lambda, or a host reader.
     fn write_through_no_place(&self, base: &Expr) -> Option<(Ty, bool)> {
@@ -26015,12 +26015,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             } else if is_struct && !has_mut {
                 self.error(field.span, messages::struct_mut_immutable_field_assign(&field.name, &base_ty));
             } else if let Some((no_place, union)) = self.write_through_no_place(base) {
-                // [ref-handle] A `proj Mut` with no known place may be read,
+                // [proj-handle] A `proj Mut` with no known place may be read,
                 // never written: only a position has somewhere to write.
                 let msg = if union {
-                    messages::ref_handle_narrowed_union_write(&format!("field `{}`", field.name), &no_place)
+                    messages::proj_handle_narrowed_union_write(&format!("field `{}`", field.name), &no_place)
                 } else {
-                    messages::ref_handle_no_place_write(&field.name, &no_place)
+                    messages::proj_handle_no_place_write(&field.name, &no_place)
                 };
                 self.error(field.span, msg);
             } else if is_struct {
@@ -26348,7 +26348,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         })
     }
 
-    /// [ref-disjoint] The identity a `Disjoint` claim binds for `place`: a
+    /// [proj-disjoint] The identity a `Disjoint` claim binds for `place`: a
     /// bare local's own (`check_is`'s rooting of the claim), else none.
     fn own_identity(&self, place: &Place) -> Option<Identity> {
         if !place.path.is_empty() {
@@ -27416,7 +27416,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                         let vty = self.check_expr(v, Some(&expected));
                         self.lending_ctor = saved_lending;
-                        // [ref-handle] The mint: a function declared to
+                        // [proj-handle] The mint: a function declared to
                         // return a `ref` handle, whose body returns a
                         // projection of the same container (`at`'s `return
                         // get(list, index)`), is minting the handle — accept
@@ -27428,13 +27428,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                         let ref_mint = has_ref_arm(&expected)
                             && !has_ref_arm(&vty)
                             && is_subtype(&promote_proj_to_ref(vty.clone()), &expected);
-                        // [ref-handle] `proj → ref` does not exist: a
+                        // [proj-handle] `proj → ref` does not exist: a
                         // handle comes from a place or a mint, never from a
                         // reader's borrow, which has forgotten where the
                         // element is.
                         if ref_mint {
                             if let Some(name) = self.reader_call(v) {
-                                self.error(v.span(), messages::ref_handle_from_reader(&name));
+                                self.error(v.span(), messages::proj_handle_from_reader(&name));
                             }
                         }
                         if ref_mint {
@@ -28091,7 +28091,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 } else {
                     elem
                 };
-                // [iter-for-elem-write] [ref-handle] Walking a collection of `Mut`
+                // [iter-for-elem-write] [proj-handle] Walking a collection of `Mut`
                 // elements in place hands out **handles** into it: the loop
                 // is a sequence of positions in the walked container, so a
                 // body may write through the element (user decision
@@ -29721,7 +29721,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                                         return None;
                                     }
                                     let place = sibling_value(sib)?;
-                                    // [ref-disjoint] A `Disjoint` claim is about
+                                    // [proj-disjoint] A `Disjoint` claim is about
                                     // the projection itself: the local the
                                     // literal stores in the sibling.
                                     if identity_claims_only(&fty, sib) {
@@ -30429,7 +30429,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.error(*pspan, messages::qual_depend_not_a_value(&path));
                     continue;
                 };
-                // [ref-disjoint] A `Disjoint` claim is about the handle itself,
+                // [proj-disjoint] A `Disjoint` claim is about the handle itself,
                 // not the container it shares fate with: it binds the
                 // handle's own identity.
                 let place_roots = if q == DISJOINT {
@@ -32680,7 +32680,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             // drops the droppable ones as before.
             let residual = {
                 let mut names: HashSet<String> = pq.iter().map(|q| q.name.clone()).collect();
-                // [ref-handle] A borrow position matches either flavour: a
+                // [proj-handle] A borrow position matches either flavour: a
                 // `ref` handle read through `proj T` binds `T` to what it
                 // names, not to the handle.
                 if pq.iter().any(|q| crate::types::is_proj_name(&q.name)) {
@@ -33065,7 +33065,7 @@ fn ty_mentions_unknown(ty: &Ty) -> bool {
 /// `Unknown` — which is what lets a partially known pattern still bind
 /// something (`(List<Int>) -> Iter<T>` teaches `T`; `(?) -> ?` teaches
 /// nothing).
-/// [ref-handle] [proj-root] A position over a type parameter (`proj(c) T`
+/// [proj-handle] [proj-root] A position over a type parameter (`proj(c) T`
 /// in a locator's result) whose instantiation can never be written through
 /// — no `Mut` on it or its arms, and no type parameter left that a caller
 /// could instantiate at one — is a plain borrow at the call: the caller
@@ -33938,7 +33938,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                                     .is_some_and(|t| !crate::types::is_copy_scalar(t))
                         })
                         .collect();
-                    // [ref-handle] A handle is a position in *one*
+                    // [proj-handle] A handle is a position in *one*
                     // container: the first one it is lent (the
                     // locator convention the IR and the backends read
                     // too), not the key it was found by.
@@ -35397,7 +35397,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // `Mut` position here lacks what [`arg_fits_param`]
                         // requires: either it is not a `proj(c)` handle at
                         // all (`NotHandle` — a plain `proj`, including
-                        // `proj Mut`, is read-only [ref-handle]), or it is a
+                        // `proj Mut`, is read-only [proj-handle]), or it is a
                         // `ref` that itself does not carry `Mut`
                         // (`Mutates`, the original "read-only projection"
                         // case).
@@ -35513,8 +35513,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     _ => "this argument".to_string(),
                 };
                 let msg = match why {
-                    ProjBlock::Mutates => messages::ref_handle_read_only_projection(&what, &arg_shown, &callee, &pname),
-                    ProjBlock::NotHandle => messages::ref_handle_plain_projection_mutated(
+                    ProjBlock::Mutates => messages::proj_handle_read_only_projection(&what, &arg_shown, &callee, &pname),
+                    ProjBlock::NotHandle => messages::proj_handle_plain_projection_mutated(
                         &what,
                         &arg_shown,
                         &callee,
@@ -36044,7 +36044,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         })
                 })
                 .collect();
-            // [ref-anchor] Which parameters are handles anchored at another.
+            // [proj-anchor] Which parameters are handles anchored at another.
             let anchors: Vec<Option<usize>> = decl
                 .params
                 .iter()
@@ -36138,14 +36138,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     continue;
                 };
-                // [ref-handle] A position over a union element narrowed to
+                // [proj-handle] A position over a union element narrowed to
                 // one arm has no place for its arm: a `Mut` position may not
-                // take it (`ref-handle:narrowed-union-write`).
+                // take it (`proj-handle:narrowed-union-write`).
                 if d.kept && crate::deduce::declared_quals(&param.ty).iter().any(|q| q == "Mut") {
                     if let Some(v) = self.lookup(&id.name) {
                         if v.declared.is_ref() && v.declared.strip_quals().value_arms().len() >= 2 && v.narrowed.strip_quals().value_arms().len() == 1 {
                             let declared = v.declared.clone();
-                            self.error(id.span, messages::ref_handle_narrowed_union_write(&format!("`{}`", id.name), &declared));
+                            self.error(id.span, messages::proj_handle_narrowed_union_write(&format!("`{}`", id.name), &declared));
                             continue;
                         }
                     }
@@ -36213,7 +36213,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // cannot mutate, so narrowings survive it (user decision
                 // P1b).
                 let declared_q = crate::deduce::declared_quals(&param.ty);
-                // [col-slice] [ref-handle] A locator answering a writable
+                // [col-slice] [proj-handle] A locator answering a writable
                 // position in this parameter lends it, it does not write it:
                 // the writes are the position's, and they are checked where
                 // they are made.
@@ -37605,7 +37605,7 @@ fn emitted_arm_ty(ret: &Ty) -> Option<(Ty, usize, usize)> {
     }
 }
 
-/// [proj-anywhere] [ref-handle] The span of the first `proj`/`ref`
+/// [proj-anywhere] [proj-handle] The span of the first `proj`/`ref`
 /// qualifier in a type, if any — searching arms, arguments and elements in
 /// order.
 /// [name-resolve] The qualifiers the compiler declares itself: no
@@ -37633,7 +37633,7 @@ fn first_proj_span(ty: &ast::Type) -> Option<Span> {
     first_qual_span(ty, crate::types::is_proj_name)
 }
 
-/// [ref-handle] The first `ref` qualifier written in a type.
+/// [proj-handle] The first `ref` qualifier written in a type.
 fn first_ref_span(ty: &ast::Type) -> Option<Span> {
     first_qual_span(ty, |n| n == "ref")
 }
@@ -37721,7 +37721,7 @@ enum ProjBlock {
     Consumes,
     /// A plain `proj` (not a `proj(c)` handle) into a kept `Mut` position:
     /// read-only, so it fits the kept half but not the mutation permission
-    /// [ref-handle].
+    /// [proj-handle].
     NotHandle,
     /// A projection nested inside the type (a union arm, a type argument)
     /// where the position's type has none there.
@@ -38246,12 +38246,12 @@ fn pick_last_arm(arms: &[Ty]) -> usize {
     arms.iter().position(Ty::is_none_ty).unwrap_or(arms.len().saturating_sub(1))
 }
 
-/// [ref-disjoint] The handle-identity claim's name: it is about which element
+/// [proj-disjoint] The handle-identity claim's name: it is about which element
 /// a handle is, so a write *through* a handle leaves it standing; only
 /// rebinding strips it.
 const DISJOINT: &str = salvo_syntax::known::DISJOINT_QUALIFIER;
 
-/// [ref-disjoint] The root of a `Disjoint` claim about a local a pattern
+/// [proj-disjoint] The root of a `Disjoint` claim about a local a pattern
 /// binds beside the claim's holder, until the local is declared
 /// (`declare_bindings`): no variable has this id.
 const PENDING_LOCAL: u32 = u32::MAX;
@@ -38262,7 +38262,7 @@ fn with_identity(preserve: &[String]) -> Vec<String> {
     p
 }
 
-/// [ref-anchor] The container a parameter's `proj(c)` names, when its written
+/// [proj-anchor] The container a parameter's `proj(c)` names, when its written
 /// type is a top-level `proj(c)` handle (`a: proj(c) Mut T`).
 pub fn ref_anchor_of(ty: &ast::Type) -> Option<&Ident> {
     let quals = match ty {
@@ -38276,7 +38276,7 @@ pub fn ref_anchor_of(ty: &ast::Type) -> Option<&Ident> {
     }
 }
 
-/// [ref-handle] Whether a type is a `ref` handle at its top level or in any
+/// [proj-handle] Whether a type is a `ref` handle at its top level or in any
 /// union arm (an optional handle is `proj(c) Mut T?`).
 fn has_ref_arm(ty: &Ty) -> bool {
     match ty {
@@ -38287,7 +38287,7 @@ fn has_ref_arm(ty: &Ty) -> bool {
 }
 
 impl<'p, 'r> Checker<'p, 'r> {
-    /// [ref-handle] The reader a returned value comes from, if any: a call
+    /// [proj-handle] The reader a returned value comes from, if any: a call
     /// whose recorded type has no `ref` arm (through `!`), or a local bound
     /// from one. Answers the reader's name, for the diagnostic.
     fn reader_call(&self, e: &Expr) -> Option<String> {
@@ -38309,7 +38309,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 }
 
-/// [ref-handle] Whether a written type leads with `ref`: read off the
+/// [proj-handle] Whether a written type leads with `ref`: read off the
 /// spelling, since a borrowed Copy scalar is the scalar [copy-scalar-free].
 fn written_ref(t: &ast::Type) -> bool {
     match t {
@@ -38318,7 +38318,7 @@ fn written_ref(t: &ast::Type) -> bool {
     }
 }
 
-/// [ref-handle] The mint's `proj → ref` promotion: every `proj` qualifier at
+/// [proj-handle] The mint's `proj → ref` promotion: every `proj` qualifier at
 /// the top level or in a union arm becomes `ref`.
 fn promote_proj_to_ref(ty: Ty) -> Ty {
     match ty {
@@ -38339,7 +38339,7 @@ fn promote_proj_to_ref(ty: Ty) -> Ty {
     }
 }
 
-/// [ref-handle] The reverse of [`promote_proj_to_ref`], for a value that is
+/// [proj-handle] The reverse of [`promote_proj_to_ref`], for a value that is
 /// no place: every position at the top level or in a union arm becomes a
 /// plain borrow.
 fn demote_positions(ty: &Ty) -> Ty {
@@ -38537,7 +38537,7 @@ pub fn expand_message_in(symbols: &Symbols, ty: Ty) -> Ty {
     }
 }
 
-/// [col-slice] [ref-handle] Whether `decl` is a locator whose result is a
+/// [col-slice] [proj-handle] Whether `decl` is a locator whose result is a
 /// writable position in its parameter `param`: its result carries the
 /// position qualifier naming `param` as its root.
 fn locates_in(decl: &ast::FnDecl, param: &str) -> bool {

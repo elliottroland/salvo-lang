@@ -151,13 +151,13 @@ pub const HOST_ARGS_HANDLER: &str = "HostArgs";
 pub const HEAP_QUALIFIER: &str = "Heap";
 /// [col-sorted-list] The sorted-list claim.
 pub const SORTED_QUALIFIER: &str = "Sorted";
-/// [ref-disjoint] The claim that two handles are different elements.
+/// [proj-disjoint] The claim that two handles are different elements.
 pub const DISJOINT_QUALIFIER: &str = "Disjoint";
 pub const SET_TYPE: &str = "Set";
 pub const MAP_TYPE: &str = "Map";
 pub const SORTED_SET_TYPE: &str = "SortedSet";
 pub const SORTED_MAP_TYPE: &str = "SortedMap";
-/// [col-locate] [ref-handle] std's platform locators: `get`, and the total
+/// [col-locate] [proj-handle] std's platform locators: `get`, and the total
 /// forms' host positions behind it.
 pub const GET_FN: &str = "get";
 pub const GET_AT_FN: &str = "get_at";

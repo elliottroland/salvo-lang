@@ -182,7 +182,7 @@ in `std.core.index`, beside the claim, since only the claim's owner may say
 that a call keeps it. `std.core.list`'s
 [`update`](../../lib/std/core/list.sv#fn-update) preserves it too, which is
 what makes a sequence of in-place writes stay total
-([Mutable handles](Mutable-Handles.md)).
+([Projections](Projections.md#one-projection-at-a-time-wrapped-update)).
 
 ## The other slot kinds
 

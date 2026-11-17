@@ -12,7 +12,7 @@ use std::fmt;
 /// `std.core.basic`. `Str` is not one — it is a platform type of `std.core.string`.
 pub const BASIC_TYPES: [&str; 7] = ["Byte", "Int", "Long", "Float", "Double", "Char", "Bool"];
 
-/// [ref-handle] The two projection qualifier names: `proj` (a read-only
+/// [proj-handle] The two projection qualifier names: `proj` (a read-only
 /// borrow of a view's source) and `ref` (a container-named handle, mutable
 /// when it carries `Mut`). Both are borrows of a source and share the
 /// provenance half of the machinery (fate-sharing, erasure, non-move);
@@ -23,7 +23,7 @@ pub fn is_proj_name(name: &str) -> bool {
     name == "proj" || name == "ref"
 }
 
-/// [ref-handle] The projection qualifier names as a set, for `remove_quals`.
+/// [proj-handle] The projection qualifier names as a set, for `remove_quals`.
 pub fn proj_names() -> HashSet<String> {
     let mut s = HashSet::new();
     s.insert("proj".to_string());
@@ -569,7 +569,7 @@ impl Ty {
         }
     }
 
-    /// [proj-type] [ref-handle] The with a *top-level* projection qualifier
+    /// [proj-type] [proj-handle] The with a *top-level* projection qualifier
     /// removed (nested ones — inside a union arm or a type argument — stay):
     /// what a kept, non-`Mut` position reads through a projection. Both
     /// projection flavours are stripped — read-only `proj` and the
@@ -578,7 +578,7 @@ impl Ty {
         self.clone().remove_quals(&proj_names())
     }
 
-    /// [proj-type] [ref-handle] Whether the type is a projection at its top
+    /// [proj-type] [proj-handle] Whether the type is a projection at its top
     /// level — either flavour: read-only `proj`, or the container-named
     /// mutable handle `ref`. Most of the compiler asks only "is this a
     /// borrow of a source?", for which both answer yes (fate-sharing,
@@ -588,11 +588,11 @@ impl Ty {
         self.quals().iter().any(|q| is_proj_name(&q.name))
     }
 
-    /// [ref-handle] Whether the type is a **`ref` handle** at its top level
+    /// [proj-handle] Whether the type is a **`ref` handle** at its top level
     /// — the container-named projection that may carry `Mut` and be a
     /// mutable element handle. A plain `proj` is a read-only view's borrow
     /// and never a handle; only `ref` is. (The category split that
-    /// [ref-handle] draws: `proj` = read-only borrow, `proj(c)` = handle into
+    /// [proj-handle] draws: `proj` = read-only borrow, `proj(c)` = handle into
     /// `c`.)
     pub fn is_ref(&self) -> bool {
         self.quals().iter().any(|q| q.name == "ref")
@@ -1024,7 +1024,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         {
             is_subtype(a, &b.clone().remove_quals(&proj_names()))
         }
-        // [ref-handle] `proj(c) T <: proj T`: a handle read where a borrow is
+        // [proj-handle] `proj(c) T <: proj T`: a handle read where a borrow is
         // expected forgets which container it is a position in — reading
         // through it is reading a borrow.
         (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, .. })
@@ -1329,7 +1329,7 @@ pub fn qual_drop_block(name: &str) -> Option<&'static str> {
             "linearity is declared on the type, not applied at a use site, \
              and it carries a use obligation that cannot be dropped",
         ),
-        // [proj-readonly-return] [ref-handle] The value is borrowed from
+        // [proj-readonly-return] [proj-handle] The value is borrowed from
         // somewhere else — `proj` a read-only view, `ref` a handle into a
         // named container. Either way, dropping it would claim ownership
         // the value does not have.
@@ -1761,7 +1761,7 @@ impl fmt::Display for Ty {
                 write!(f, "{}]", args[0])
             }
             Ty::Qualified { quals, base } => {
-                // [proj-type] [ref-handle] a projection (`proj`/`ref`) reads
+                // [proj-type] [proj-handle] a projection (`proj`/`ref`) reads
                 // first: it says what the value *is* (a borrow / a handle);
                 // the rest say what is known about it.
                 for q in quals.iter().filter(|q| is_proj_name(&q.name)) {

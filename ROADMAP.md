@@ -51,7 +51,7 @@ struct or the arms of any union).
 Twelve worked examples in `examples/` carry the checked-in generated code for both
 targets and the output they print; the first dependency, `modules/aws/`, keeps
 its four (`profile`, `sqs`, `s3`, `ddb`) and its own checks (`modules/aws/check.sh`)
-outside the compiler's tests. 720 tests green (nextest); std's own Salvo tests run inside one of them.
+outside the compiler's tests. 778 tests green (nextest, 2026-11-17); std's own Salvo tests run inside one of them.
 
 ## The sequence
 
@@ -626,9 +626,13 @@ The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
 
-### 0cd — What P5 left (2026-11-17)
+### 0cd — What P5 left (2026-11-17, scopes-and-projections run)
 
-P5 (writable views, SCOPES_AND_REFS.md) is being built in parts. P5a (a
+From the scopes-and-projections run (2026-11-15/17; COMPLETED.md's
+"Design record: scopes and projections"). Its agent's calls and
+DECISIONs below remain the user's to confirm or decide.
+
+P5 (writable views) was built in parts. P5a (a
 list of positions used only where Rust renders it) is built
 ([rs-pos-list]; COMPLETED.md's entry of that day). Left from P5a:
 
@@ -656,7 +660,7 @@ Agent's calls, to confirm:
   the value's fate roots (`proj-root-slot:mismatch`), not field by field.
 - **A written root on a parameter's struct is refused**
   (`proj-root-slot:param`), rather than read as an anchor like `a:
-  proj(c) T` [ref-anchor]. P5c may want it for a view anchored in another
+  proj(c) T` [proj-anchor]. P5c may want it for a view anchored in another
   parameter.
 
 Left from P5b:
@@ -673,7 +677,9 @@ Left from P5b:
   declaration's `?name` take its type from the fn of that name the
   declaration sees, as an unwritten slot is resolved by name
   [type-slot-resolve]. The use form `Lookup<K, V>(m, ?hash)` parses and
-  works.
+  works. Since the docs consolidation (2026-11-17) the page writes the
+  full form, which is valid under either option; (b) would only add the
+  short one.
 
 P5c-1 (writable views, checker side) is built ([proj-root-slot],
 [rs-view]): a writable projection field names a declared root
@@ -740,7 +746,7 @@ Left from P5c-2a:
 
 - **A field read of a writable projection field is no place**:
   `sort(s.left)` over a `Split`, or `w.deque` passed to a `Mut Deque<T>`
-  parameter, is `ref-handle:plain-projection-mutated` (destructuring is
+  parameter, is `proj-handle:plain-projection-mutated` (destructuring is
   the way). Making the field read a position needs the write through it to
   be a mutation of the view's root, which today only a locator's result
   is (`fate_mutation_kind`'s all-held branch records a write through a
@@ -791,11 +797,26 @@ were P5c-2a's):
    alongside, the generic-root half of item 5. `enumerate` needs an
    iterator whose elements are positions.
 
-### 0cc — What P4b left (2026-11-17)
+Found by the docs consolidation (2026-11-17), not fixed:
+
+- **A read-only projection result answered by an `if` expression is
+  refused**: `fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj
+  Str? { return if left { get(xs, 0) } else { get(ys, 0) } }` is
+  `proj-readonly-return:not-derived` ("every returned value must be
+  derived from `xs, ys`"), with or without the roots written; two
+  `return`s in the branches are accepted. A join of borrows is no place,
+  but it is still a borrow of both roots, which a read-only result may
+  answer. Projections.md "Naming the root" writes the two returns.
+
+### 0cc — What P4b left (2026-11-17, scopes-and-projections run)
+
+From the scopes-and-projections run (2026-11-15/17; COMPLETED.md's
+"Design record: scopes and projections"). Its agent's calls and
+DECISIONs below remain the user's to confirm or decide.
 
 P4b-1 (roots on nested positions, `holds` retired) is built ([proj-infer],
 [proj-anywhere], [proj-type-arg]; COMPLETED.md's entry of that day,
-SCOPES_AND_REFS.md P4b). Agent's calls, to confirm:
+piece P4b). Agent's calls, to confirm:
 
 - **Poisoning by a nested root is whole-value**: a change to either root of
   `zip`'s `Mut List<(proj(xs) T, proj(ys) U)>` poisons the whole list. The
@@ -856,11 +877,15 @@ Found, not fixed:
   `get` (a generic `get` answers a position, which cannot be given away),
   though a read-only store of it is a borrow. The loop element `x` works.
 
-### 0cb — What P4a left (2026-11-17)
+### 0cb — What P4a left (2026-11-17, scopes-and-projections run)
+
+From the scopes-and-projections run (2026-11-15/17; COMPLETED.md's
+"Design record: scopes and projections"). Its agent's calls and
+DECISIONs below remain the user's to confirm or decide.
 
 P4a (user-written locators) is built ([place], [col-locate], [rs-path],
 [rs-loc], [rs-elem-mut]; COMPLETED.md's entry of that day,
-SCOPES_AND_REFS.md P4a). Agent's calls, to confirm:
+piece P4a). Agent's calls, to confirm:
 
 - **A name bound to an array element is a position on Rust only when it is
   written through or lent `Mut`**; read only, it stays a copy of the
@@ -886,9 +911,6 @@ SCOPES_AND_REFS.md P4a). Agent's calls, to confirm:
 
 Found, not fixed:
 
-- **Projections.md's `struct HashMap<K, V>(?hash, ?eq)` does not parse**:
-  now §0cd's DECISION. Its `get(map.buckets, bucket_of(map, key))` also
-  needs `?: unreachable!()` (only the total `get` answers without one).
 - **`iter(list.items[0..list.len])` in a fn answering the iterator is a
   rustc error** (E0596 and E0515: the slice argument is materialized `&mut`
   and hoisted into a local the iterator borrows). Kotlin runs it. The run
@@ -906,10 +928,15 @@ Found, not fixed:
   the first as a path; which of the two the language means is open.
 
 
+### 0ca — What P2b left (2026-11-16/17, scopes-and-projections run)
+
+From the scopes-and-projections run (2026-11-15/17; COMPLETED.md's
+"Design record: scopes and projections"). Its agent's calls and
+DECISIONs below remain the user's to confirm or decide.
 
 P2b-1 (array slices) is built ([col-slice], [type-array], [place],
-[ref-disjoint], [rs-path], [kt-array]; COMPLETED.md's entry of that day,
-SCOPES_AND_REFS.md P2b-1), and P2b-2 (string slices, 2026-11-17: [str-slice],
+[proj-disjoint], [rs-path], [kt-array]; COMPLETED.md's entry of that day,
+piece P2b-1), and P2b-2 (string slices, 2026-11-17: [str-slice],
 [rs-str-borrow], [kt-str-slice]); P2b-2's own calls and leftovers are the
 last block of this entry.
 
@@ -1043,11 +1070,15 @@ P2b-2's open items:
   points on Rust, as `size` and `char_at` already do ([kt-mut-str]'s
   note); the run data uses BMP text only.
 
-### 0bz — What P3 left (2026-11-16)
+### 0bz — What P3 left (2026-11-16, scopes-and-projections run)
 
-Built 2026-11-16 ([ref-handle], [col-locate], [proj-root], [proj-consume],
+From the scopes-and-projections run (2026-11-15/17; COMPLETED.md's
+"Design record: scopes and projections"). Its agent's calls and
+DECISIONs below remain the user's to confirm or decide.
+
+Built 2026-11-16 ([proj-handle], [col-locate], [proj-root], [proj-consume],
 [proj-local], [proj-readonly]; COMPLETED.md's entry of that day,
-SCOPES_AND_REFS.md P3). The agent's calls, to confirm:
+piece P3). The agent's calls, to confirm:
 
 - **`fns Ref` is `fns Locator<C, L, T> { fn get(c: C, l: L) -> proj(c) T? }`.**
   The member is `get` (Q11), the group is named for what it supplies, and
@@ -1066,7 +1097,7 @@ SCOPES_AND_REFS.md P3). The agent's calls, to confirm:
 - **An owned value under a written local root** (`let s: proj(xs) Str =
   "x"`) is `proj-local:root-mismatch`, as a projection of another value is.
 - **Writing through a union element's position narrowed by `is`** is
-  refused (`ref-handle:narrowed-union-write`); reading works. The entry
+  refused (`proj-handle:narrowed-union-write`); reading works. The entry
   "Writing through a union element's projection narrowed by `is`" below
   says what building it takes.
 
@@ -1086,10 +1117,14 @@ Found, not fixed:
   call whose scalar result needed a deref; as a locator its scalar is read
   through its position. The rule stays for any other lending call.
 
-### 0by — What `Array<T>` and `Disjoint` left (2026-11-15)
+### 0by — What `Array<T>` and `Disjoint` left (2026-11-15, scopes-and-projections run)
 
-Built 2026-11-15 ([type-array], [ref-disjoint]; COMPLETED.md's entry of
-that day, SCOPES_AND_REFS.md P2a).
+From the scopes-and-projections run (2026-11-15/17; COMPLETED.md's
+"Design record: scopes and projections"). Its agent's calls and
+DECISIONs below remain the user's to confirm or decide.
+
+Built 2026-11-15 ([type-array], [proj-disjoint]; COMPLETED.md's entry of
+that day, piece P2a).
 
 - **Agent's call, to confirm: `Array` is reserved, not shadowable.** The
   parser reads every type written `Array` as the array type and refuses a
@@ -1126,7 +1161,7 @@ that day, SCOPES_AND_REFS.md P2a).
   `disjoint` over a type that is not a view (needs P5's notion of a view);
   (c) keep the element test fixed (identity) and consult the implicit only
   for views. *Since P5c-2b (2026-11-17) the overlap trap is on both
-  backends* ([ref-disjoint], Kotlin's `salvoApart`): a wrong overload now
+  backends* ([proj-disjoint], Kotlin's `salvoApart`): a wrong overload now
   stops both at the call, `salvo: two handles to one element at
   <module>:<line>:<col>`, so (a) is what is built; the choice among (a)–(c)
   is still the user's.
@@ -1136,10 +1171,14 @@ that day, SCOPES_AND_REFS.md P2a).
   (a Kotlin small-int cache, Rust temporaries); `disjoint` being public now
   exposes the same as a call, `disjoint(5, 5)`. Unchanged by this rename.
   Options: refuse `Disjoint` and std's `disjoint` at a Copy scalar
-  (`ref-disjoint:scalar`, agent recommends: a scalar has no storage to
+  (`proj-disjoint:scalar`, agent recommends: a scalar has no storage to
   overlap), or leave it.
 
-### 0bx — What `scope` blocks left (2026-11-15)
+### 0bx — What `scope` blocks left (2026-11-15, scopes-and-projections run)
+
+From the scopes-and-projections run (2026-11-15/17; COMPLETED.md's
+"Design record: scopes and projections"). Its agent's calls and
+DECISIONs below remain the user's to confirm or decide.
 
 Built 2026-11-15 ([expr-scope]; COMPLETED.md's entry of that day). It voids
 the old §0bw (the place aliases it retired).
@@ -1162,7 +1201,8 @@ the old §0bw (the place aliases it retired).
      makes a misspelt, unused subject visible at all.
   5. A scope's subject may be a `.name` of the enclosing scope (`scope
      .cursor { … }`): a field path off the outer subject, so a place.
-     SCOPES_AND_REFS.md's design table did not say either way.
+     The design (COMPLETED.md's scopes-and-projections record) did not say
+     either way.
 - **LSP completion after a lone `.` inside a scope** is not built. Today
   the leading-dot completion offers namespaced type names there (the
   `.Thing` shorthand's). What it needs: find the innermost enclosing `scope`
@@ -1233,7 +1273,7 @@ a `MapKeyIter` and `values(m)` stays.
   `for x in iter(xs) { add(xs, x) }` over a `Mut List`) checks; rustc then
   refuses the emitted borrow (E0502), and Kotlin runs it, walking the slots
   the `put` appended. `remove` in the same place is refused
-  (`ref-handle:plain-projection-mutated`, check data
+  (`proj-handle:plain-projection-mutated`, check data
   `collections/walks.sv`), with a message about projections rather than the
   walk. Pre-existing: HEAD's `for k in m { put(m, …) }` and `entries(m)`
   behaved the same. The fix is the borrow the iterator holds (`holds
@@ -3213,7 +3253,7 @@ one dial rather than two features.
 The handle design (`ref(c)` until P3, now writable `proj(c) Mut T`) is built through to element containers and
 unions of borrows (2026-10-10, COMPLETED.md's "Handles are storage paths"
 entries and its "Design record: group borrowing", which retired
-GROUP_BORROWING.md; [rs-path], [ref-anchor], [ref-disjoint],
+GROUP_BORROWING.md; [rs-path], [proj-anchor], [proj-disjoint],
 [fate-elem-distinct], [proj-opt-slot], [rs-opt-borrow]). What is left:
 
 0. **Follow-up to "positions are preserved, never recovered"** (landed
@@ -3488,6 +3528,36 @@ nor hides this.
 
 ## Recorded, not scheduled
 
+- **Parked by the scopes-and-projections run** (2026-11-15/17; the
+  reasoning is COMPLETED.md's "Design record: scopes and projections"):
+  - **Field-set projections**: a projection onto several fields of one
+    struct, `fn advance(c: proj(p) Mut { str, pos })`, the cross-function
+    form of `scope parsing` (Matsakis's view types; fields are disjoint by
+    name). Design the path type so a step may select several positions.
+    Key-range views over a sorted map (`subMap`, `BTreeMap::range`) are the
+    next case after it. Projections.md "What a projection is not, yet".
+  - **`Arena<T>` and `Key<T>` in std**: generational keys (`(slot,
+    generation)`, a stale key answers `None`) for a reference that must
+    outlive the flow the compiler sees: struct fields, handler or actor
+    state, map keys, messages, graphs. `get(arena, key) -> proj(arena) Mut
+    T?` is an ordinary locator. A candidate std addition (relates to §15
+    item 0's slot-map follow-up).
+  - **Multi-dimensional arrays** (user, Q8: parked): a native `Array<T, N>`
+    with `m[i, j]` and strided sub-rectangles, versus a `Grid<T>` written in
+    std over a flat `Array<T>` as a writable view (possible since P5). The
+    agent leaned to `Grid` in std, with `Array<T, N>` as sugar if wanted.
+  - **std's platform containers in Salvo** (user, Q7: "yes for now"):
+    `List`/`Map`/`Deque`/`Str` stay platform locators whose position each
+    backend writes; rewriting them in Salvo over `Array<T>` (as
+    Projections.md's `ArrayList` and `HashMap` show is possible) is the
+    user's later project.
+  - **`add` preserving projections**: refused by the user's Q1 answer
+    (every shape change poisons). Possible soundly only if every projection
+    is a path ("paths everywhere"); reopen then, from
+    docs/compiler/Projection-Rendering.md, which records the costs.
+  - **Per-position poisoning** of values holding several roots (`zip`'s
+    pairs, a `Pair<T, U>(xs, ys)`): §0cc and §0cd.
+
 - **A join under a written union of claims** (user, 2026-11-11: refused,
   may come back with a good use case): `let y: Idx(a.str) Int | Idx(b.str)
   Int = if c { a.pos } else { b.pos }` is refused, since a join never reads
@@ -3645,7 +3715,7 @@ several are "revisit only if a customer appears".
   println("${h.x}") }` (Rust matches the arm out of the place, `match
   &xs[__h1__] { Union2::U1(__v_) => __v_, … }`). A **write** through the
   narrowed name (`h.x = 5`, `bump(h)` to a `Mut A`) is refused,
-  `ref-handle:narrowed-union-write`, since a Rust path says nothing about
+  `proj-handle:narrowed-union-write`, since a Rust path says nothing about
   the arm and a `&mut` match held across the block conflicts with reads of
   `xs`. `when` over the same position is refused
   (`when-proj-subject:mutable`) for the same reason. To build: a path step

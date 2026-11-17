@@ -225,7 +225,7 @@ export fn slice<T>(array: Mut Array<T>) [] -> proj(array) Mut Array<T> => array 
 // println(disjoint(a, b))                              // true
 // println(disjoint(a, c))                              // false: they share xs[2]
 // ```
-// @compilerrules [ref-disjoint, col-slice]
+// @compilerrules [proj-disjoint, col-slice]
 export intrinsic fn disjoint<T>(a: Array<T>, b: Array<T>) [] -> Bool => a, b
 
 // Exchanges two elements of an array in place. Either index out of range
@@ -310,7 +310,7 @@ export fn fill<T>(array: Mut Array<T>, value: T, ?copy: (v: T) -> T) [] -> None 
 //     sort(right)                                      // xs: [1, 4, 2, 3]
 // }
 // ```
-// @compilerrules [qual-depend-field, col-slice, ref-disjoint, proj-root-slot]
+// @compilerrules [qual-depend-field, col-slice, proj-disjoint, proj-root-slot]
 export struct Split<T>(a) {
     left: proj(a) Mut Array<T>,
     right: Disjoint(left) proj(a) Mut Array<T>
@@ -335,7 +335,7 @@ export struct Split<T>(a) {
 // ```
 //
 // @param at  where `right` starts, an index of `xs`
-// @compilerrules [qual-depend-field, col-slice, ref-disjoint]
+// @compilerrules [qual-depend-field, col-slice, proj-disjoint]
 export fn split_at<T>(xs: Mut Array<T>, at: Idx(xs) Int) [] -> Split<T>(xs) => xs: Mut, at {
     let left = xs[0..at]
     let right = xs[at..size(xs)]

@@ -646,7 +646,7 @@ the ownership analysis treats a value. The rule of thumb is that a
 *permission* can be forgotten (`Mut Person` is usable as `Person`) while an
 *obligation* cannot (`Linear` and `once` never drop). See
 [Linear types](Linear-Types.md), [Deductions and ownership](Deductions-and-Ownership.md)
-and [Mutable handles](Mutable-Handles.md).
+and [Projections](Projections.md).
 
 ## One qualifier implying another
 

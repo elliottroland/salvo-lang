@@ -1,7 +1,7 @@
 // Handles: what a `ref` handle's identity tests lower to.
 
 //--- disjoint_handles
-// [ref-disjoint] [fate-elem-distinct] Two handles proven apart by `Disjoint`
+// [proj-disjoint] [fate-elem-distinct] Two handles proven apart by `Disjoint`
 // through a custom container's accessor (map slots, one slot's roster, the
 // bench) and through nested structs with no accessor of their own; two
 // handles to one element make the test false at run time (`===`). Source

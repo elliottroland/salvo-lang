@@ -3,7 +3,7 @@
 // into generic containers, and `Disjoint` through custom accessors.
 
 //--- a_distinct_pair_call_splits_the_container_once
-// [fate-elem-distinct] [ref-disjoint] [rs-elem-mut] The distinct-pair shapes: a
+// [fate-elem-distinct] [proj-disjoint] [rs-elem-mut] The distinct-pair shapes: a
 // `Disjoint`-proven pair of bound handles in one call, interleaved mutation
 // through both, and the pair in a call again — the checker spares the
 // sibling, the emitter splits the container once per pair call.
@@ -232,7 +232,7 @@ fn main() [use] {
 }
 
 //--- a_lending_member_through_a_struct_field
-// [rs-path] [ref-handle] A lending effect member is its path face only: a
+// [rs-path] [proj-handle] A lending effect member is its path face only: a
 // handler delegating to a mint answers a path through a struct field, two
 // handles from it stay live across a write to the container's other field,
 // and one is passed on as a `Mut` argument.
@@ -362,10 +362,10 @@ export fn main() [use] -> None {
 }
 
 //--- the_total_at
-// [col-idx] [ref-handle] The total `get`: at an `Idx` the mint answers the
+// [col-idx] [proj-handle] The total `get`: at an `Idx` the mint answers the
 // handle itself, so a bound handle is a bare position, `update` materializes
 // it with no `Option` match, and two bound total handles proven apart by
-// `Disjoint` [ref-disjoint] split through their two paths.
+// `Disjoint` [proj-disjoint] split through their two paths.
 struct E canbe Mut { hp: Int }
 
 fn bump(e: Mut E) -> None => e: Mut {
@@ -410,7 +410,7 @@ export fn main() [use] -> None {
     println("${(get(xs, i) ?: unreachable!()).hp} ${(get(xs, j) ?: unreachable!()).hp}")
 }
 //--- disjoint_handles
-// [ref-disjoint] [fate-elem-distinct] [rs-path] Two handles proven apart by
+// [proj-disjoint] [fate-elem-distinct] [rs-path] Two handles proven apart by
 // `Disjoint`, through a custom container's own accessor: the split lands
 // where the handles' paths diverge — two map slots (`pair_mut` on the map),
 // two positions of one slot's roster, a roster and the bench (different
@@ -549,7 +549,7 @@ fn main() [use] {
 }
 
 //--- handle_reads
-// [ref-handle] [rs-path] A handle read where a value is expected: unwrapped
+// [proj-handle] [rs-path] A handle read where a value is expected: unwrapped
 // into a kept owned slot, passed whole (optional) to a borrowed optional
 // slot (`proj(c) T <: proj T`, the optional walked if present), and copied
 // (`copy` binds `T` to the element, not the handle) — the copy is a value
@@ -597,7 +597,7 @@ export fn main() [use] -> None {
 }
 
 //--- one_rendering_for_a_ref_result
-// [rs-path] [ref-handle] One rendering for a `ref` result, whatever `T` is:
+// [rs-path] [proj-handle] One rendering for a `ref` result, whatever `T` is:
 // `head_of` at a `Mut` element and at `Str`, a `Pick` group through one and
 // two implicit layers at both, and a read-only handle held across a write
 // through another handle.

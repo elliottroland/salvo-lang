@@ -286,6 +286,6 @@ travels with the type rather than with each function that takes it:
 `Next` and `Iter` are the pattern, not the only instances: `std.core.compare`
 declares `Ordered`, `Eq` and `Hashed` the same way
 ([Comparison, equality and hashing](Comparison-and-Hashing.md)), and
-`std.core.list` declares `Ref` for algorithms generic over what a *position*
-is ([Mutable handles](Mutable-Handles.md)). A type joins any of them by
+`std.core.list` declares `Locator` for algorithms generic over what a *position*
+is ([Projections](Projections.md#generic-locators-fns-locator)). A type joins any of them by
 declaring one function.

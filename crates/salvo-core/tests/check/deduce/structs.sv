@@ -1,4 +1,4 @@
-// [ref-anchor] Handle parameters anchored at a container parameter —
+// [proj-anchor] Handle parameters anchored at a container parameter —
 // `proj(c)` on each — are accepted, and may be mutated in the body: the
 // replacement for the removed `canbe` aliasing clause.
 struct Entity canbe Mut { hp: Int }

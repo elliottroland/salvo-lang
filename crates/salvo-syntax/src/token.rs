@@ -79,7 +79,7 @@ pub enum TokenKind {
     /// [obligation-spelling] `proj` — the borrow obligation, in type
     /// positions and deduction entries (`proj(p)`).
     KwProj,
-    /// [ref-handle] `ref` — a handle into a named container, in type
+    /// [proj-handle] `ref` — a handle into a named container, in type
     /// positions (`proj(c) Mut T`). The mutable-element-handle flavour of a
     /// projection; `proj` is the read-only flavour.
     KwRef,

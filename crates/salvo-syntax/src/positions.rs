@@ -1,4 +1,4 @@
-//! [proj-root] [ref-handle] Which projections are **positions**.
+//! [proj-root] [proj-handle] Which projections are **positions**.
 //!
 //! A projection `proj(c) T` is spelled one way, and the checker tells two
 //! kinds apart: a *position* (a place in `c` that may be written through
@@ -14,7 +14,7 @@
 //!   `proj(c) X`, or one wrapped in another arm such as an iterator's
 //!   `Emitted (proj(p) T) | Finished`);
 //! * a parameter `a: proj(c) …` naming another parameter is a position
-//!   anchored in `c` [ref-anchor], and `p: proj Mut X` is a position the
+//!   anchored in `c` [proj-anchor], and `p: proj Mut X` is a position the
 //!   caller materializes (the same as a kept `p: Mut X`);
 //! * a local annotated `proj … Mut X` is a position;
 //! * host code answers borrows, never positions: a `platform` or
@@ -362,7 +362,7 @@ fn fill_roots(ty: &mut Type, candidates: &[Ident], first: &mut Option<Ident>) {
     }
 }
 
-/// [ref-handle] A fn type whose result is a writable projection is a
+/// [proj-handle] A fn type whose result is a writable projection is a
 /// locator's type: its value answers a position (a locator closure).
 fn lower_fn_types(ty: &mut Type, generics: &[String]) {
     let mut v = FnTypes { generics };
