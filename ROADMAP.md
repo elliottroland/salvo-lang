@@ -626,7 +626,66 @@ The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
 
-### 0ca — What P2b left (2026-11-16)
+### 0cb — What P4a left (2026-11-17)
+
+P4a (user-written locators) is built ([place], [col-locate], [rs-path],
+[rs-loc], [rs-elem-mut]; COMPLETED.md's entry of that day,
+SCOPES_AND_REFS.md P4a). Agent's calls, to confirm:
+
+- **A name bound to an array element is a position on Rust only when it is
+  written through or lent `Mut`**; read only, it stays a copy of the
+  element (as before), which the checker's poisoning keeps unobservable.
+  Rebound or captured by a lambda as well, it is refused
+  (`rs-path:element-rebound`) rather than rendered as a copy.
+- **A search loop over a container of the program's own is recognized by
+  its `iter`'s body** (Rust's `search_loop`): the `iter` must answer std's
+  iteration of a place in its one parameter. Any other `iter` keeps the
+  general loop, whose element is no position, so answering it from a
+  writable locator is a Rust codegen error
+  (`rs-loc:handle-outside-anchor`); Kotlin runs it. A general rule (an
+  iterator whose elements are positions, P4b's lists of positions) would
+  replace the pattern.
+- **An index answered by a locator is checked at the locator's line**, so
+  an `ArrayList` whose `len` exceeds its array traps with Salvo's message
+  there, not at a later use.
+
+Found, not fixed:
+
+- **A kept parameter of a program's container with `Mut` elements is lent
+  `&` on Rust**, so writing through its `get` there is rustc's E0596:
+  `fn heal_first(list: ArrayList<Mut Player>) { let p = get(list, 0) ?:
+  unreachable!(); p.hp = 1 }`, and passing the user's `get` to a
+  `(c: ArrayList<Mut Counter>, k: Int) -> proj(c) Mut Counter?` parameter.
+  Kotlin runs both. `param_mode::type_has_elem_mut` lends mutably only a
+  `List` or an array of `Mut` elements; the fix extends it to any struct
+  instantiated at a `Mut` type argument (a `?Locator` over a generic `C`
+  already works: a mutated type-parameter container is lent mutably).
+- **Projections.md's `struct HashMap<K, V>(?hash, ?eq)` does not parse**:
+  a struct's fn slot is written with its type (`(?hash: (K) -> Long, ?eq:
+  (K, K) -> Bool)`) and every signature names it (`HashMap<K, V>(?hash,
+  ?eq)`). The page's example is the elided form P5's root slots are to
+  bring ("`struct W<T>(d)` root slots (with `?` fn slots)"); the page was
+  left as written. Its `get(map.buckets, bucket_of(map, key))` also needs
+  `?: unreachable!()` (only the total `get` answers without one).
+- **`iter(list.items[0..list.len])` in a fn answering the iterator is a
+  rustc error** (E0596 and E0515: the slice argument is materialized `&mut`
+  and hoisted into a local the iterator borrows). Kotlin runs it. The run
+  data's `ArrayList` iterates `iter(list.items)` (its `len` equals the
+  array's size). `search_loop` already handles the range form once the
+  `iter` itself compiles.
+- **`(get(list, 0) ?: unreachable!()).hp = 5` is "not a place"** at the
+  assignment, for std's containers too, though [place] calls such a pick a
+  place; the run data binds it first.
+- **Writing through a loop element of a kept `Array<Mut P>` parameter is
+  refused** (`for e in a { e.hp = … }`: "it was bound from `a` and shares
+  its fate"), though Projections.md says the `Mut` comes from the element.
+  Probably the same for `List<Mut P>`; not probed further.
+- **`let w = k.inner` under an element name is a consuming read in the IR**
+  (`!read k.inner`) with no move reported, while `let w = p.inner` of a
+  plain local moves (later reads of `p.inner` are refused). Rust now renders
+  the first as a path; which of the two the language means is open.
+
+
 
 P2b-1 (array slices) is built ([col-slice], [type-array], [place],
 [ref-disjoint], [rs-path], [kt-array]; COMPLETED.md's entry of that day,
@@ -642,8 +701,8 @@ Agent's calls, to confirm:
   user may call `range_step` by name. The alternative is an IR node of its
   own, which every phase and both emitters would have had to learn; as a
   locator call it is "another locator's result", so a user locator's
-  `return list.items[from..to]` needs nothing more (P4a's index step on a
-  field is still P4a's).
+  `return list.items[from..to]` needs nothing more (P4a built the index
+  step on a field, §0cb).
 - **`a > b` traps**, with the subscript's message, as Rust's slicing does.
 - **`array_of` and `array_by` answer `Mut Array<T>`**: a new array is the
   caller's own, and there is no other way to get a `Mut` one (no
@@ -699,12 +758,8 @@ Found, not fixed:
   so `fn f(a: Array<Int>) { show(a) }` meets the same. `b is Disjoint(a)`
   over slices is special-cased (`salvo_disjoint`); the general fix is open
   (copying would make identity tests wrong).
-- **Binding a local to an array element and writing through it is lost on
-  Rust** (predates P2b): `let a: Array<Mut P> = array_of(Mut P { hp: 1 },
-  Mut P { hp: 2 }); let h = a[1]; h.hp = 5; println(a[1].hp)` emits
-  `let mut h = a[…].clone()` on Rust (prints 2) where Kotlin writes the
-  element (5): silently divergent. An index step bound to a name should be
-  a position, as `get`'s result is.
+- **Binding a local to an array element and writing through it** was lost
+  on Rust: fixed by P4a (§0cb, COMPLETED.md 2026-11-17).
 - **`Disjoint` over arrays of a zero-sized element type diverges**: Rust
   compares addresses, which a zero-sized element does not have, so two
   overlapping non-empty runs of an `Array<Empty>` (an empty struct) are

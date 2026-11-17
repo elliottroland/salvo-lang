@@ -218,6 +218,10 @@ salvo_syntax::messages! {
     );
 
     // [rs-path]
+    /// A name bound to an element, written through and also rebound or captured.
+    rs_path_element_rebound = "rs-path:element-rebound" (name: &dyn std::fmt::Display) => format!(
+        "`{name}` names an element that is written through, and is also reassigned or captured by a lambda, which the Rust backend cannot render yet: bind the element in a separate name"
+    );
     /// A handle into a generic container where another path type is expected.
     rs_path_generic_where_other_expected = "rs-path:generic-where-other-expected" () =>
         "a handle into a generic container where another path type is expected";

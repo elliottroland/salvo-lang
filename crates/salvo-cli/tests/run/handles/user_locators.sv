@@ -1,0 +1,172 @@
+// [place] [col-locate] [rs-path] [rs-loc] Containers written in Salvo hand
+// out projections themselves: locators over an array field (an index step,
+// a range step), a hash map's delegation and search, and names bound to an
+// array's elements, written through on both backends.
+
+//--- an_array_list_hands_out_positions
+// [col-locate] [col-idx] The `ArrayList` of Projections.md: a total `get`
+// on an `Idx(list)` index, an optional one, a slice sorted in place, two
+// results proven `Disjoint`, and the locator as a `?Locator` fn value.
+struct Player canbe Mut { name: Str, hp: Int }
+struct Counter canbe Mut { n: Int }
+
+struct ArrayList<T> canbe Mut {
+    items: Mut Array<T>,
+    len: Int
+}
+
+fn size<T>(list: ArrayList<T>) -> Int {
+    return list.len
+}
+
+fn get<T>(list: ArrayList<T>, i: Idx(list) Int) -> proj(list) T {
+    return list.items[i]
+}
+
+fn get<T>(list: ArrayList<T>, i: Int) -> proj(list) T? {
+    if i is Idx(list) { return list.items[i] }
+    return None
+}
+
+fn slice<T>(list: ArrayList<T>, from: Int, to: Int) -> proj(list) Mut Array<T> {
+    return list.items[from..to]
+}
+
+fn bump_at<C, L>(c: C, l: L, ?Locator<C, L, Mut Counter>) -> None {
+    let counter = get(c, l) ?: return
+    counter.n = counter.n + 1
+}
+
+fn main() [use] {
+    use StdConsole()
+    let list: Mut ArrayList<Mut Player> = Mut ArrayList { items: array_of(Mut Player { name: "Ada", hp: 1 }, Mut Player { name: "Bo", hp: 2 }), len: 2 }
+    let first = get(list, 0) ?: unreachable!()
+    first.hp = 5
+    println((get(list, 0) ?: unreachable!()).hp)
+    for i in range(size(list)) {
+        if i is Idx(list) {
+            let p = get(list, i)
+            p.hp = p.hp + 100
+        }
+    }
+    println("${(get(list, 0) ?: unreachable!()).hp} ${(get(list, 1) ?: unreachable!()).hp}")
+    println(get(list, 7) is None)
+    let a = get(list, 0) ?: unreachable!()
+    let d = get(list, 1) ?: unreachable!()
+    if d is Disjoint(a) {
+        a.hp = a.hp + 10
+        d.hp = d.hp + 10
+    }
+    println("${a.name} ${a.hp} ${d.name} ${d.hp}")
+    let nums: Mut ArrayList<Int> = Mut ArrayList { items: array_of(5, 3, 9, 1, 7), len: 5 }
+    let s = slice(nums, 1, 4)
+    sort(s)
+    println(nums.items)
+    let cs: Mut ArrayList<Mut Counter> = Mut ArrayList { items: array_of(Mut Counter { n: 0 }), len: 1 }
+    bump_at(cs, 0)
+    bump_at(cs, 3)
+    println((get(cs, 0) ?: unreachable!()).n)
+}
+//= stdout
+//= 5
+//= 105 102
+//= true
+//= Ada 115 Bo 112
+//= [5, 1, 3, 9, 7]
+//= 1
+
+//--- a_hash_map_delegates_and_searches
+// [rs-loc] The `HashMap` of Projections.md: `get` delegates to the
+// bucket list's locator, searches the bucket (a container of the
+// program's own, iterated through its `iter`) and answers a field of the
+// element found; writing through the result changes the map.
+struct Score canbe Mut { score: Int }
+
+struct ArrayList<T> canbe Mut {
+    items: Mut Array<T>,
+    len: Int
+}
+
+fn size<T>(list: ArrayList<T>) -> Int {
+    return list.len
+}
+
+fn get<T>(list: ArrayList<T>, i: Int) -> proj(list) T? {
+    if i is Idx(list) { return list.items[i] }
+    return None
+}
+
+fn iter<T>(list: ArrayList<T>) -> Mut ArrayIter<T> => list {
+    return iter(list.items)
+}
+
+struct Entry<K, V> canbe Mut { key: K, value: V }
+
+struct HashMap<K, V>(?hash: (K) -> Long, ?eq: (K, K) -> Bool) canbe Mut {
+    buckets: Mut ArrayList<Mut ArrayList<Mut Entry<K, V>>>
+}
+
+fn bucket_of<K, V>(map: HashMap<K, V>(?hash, ?eq), key: K) -> Int {
+    let n = to_long(size(map.buckets))
+    return to_int(((hash(key) % n) + n) % n)
+}
+
+fn get<K, V>(map: HashMap<K, V>(?hash, ?eq), key: K) -> proj(map) V? {
+    let bucket = get(map.buckets, bucket_of(map, key)) ?: unreachable!()
+    for e in bucket {
+        if e.key == key { return e.value }
+    }
+    return None
+}
+
+fn main() [use] {
+    use StdConsole()
+    let one = Mut ArrayList { items: array_of(Mut Entry { key: "a", value: Mut Score { score: 1 } }, Mut Entry { key: "b", value: Mut Score { score: 2 } }), len: 2 }
+    let map: Mut HashMap<Str, Mut Score> = Mut HashMap<Str, Mut Score>(?hash, ?eq) { buckets: Mut ArrayList { items: array_of(one), len: 1 } }
+    let s = get(map, "b") ?: unreachable!()
+    s.score += 1
+    println((get(map, "b") ?: unreachable!()).score)
+    println((get(map, "a") ?: unreachable!()).score)
+    println(get(map, "zz") is None)
+}
+//= stdout
+//= 3
+//= 1
+//= true
+
+//--- a_name_bound_to_an_array_element_is_its_place
+// [place] [rs-elem-mut] `let h = a[i]` names the element, so writing
+// through `h` (or a field path under it, or lending it as `Mut`) writes the
+// array; a read-only binding reads.
+struct Inner canbe Mut { v: Int }
+struct P canbe Mut { hp: Int, inner: Mut Inner }
+
+fn heal(p: Mut P) -> None {
+    p.hp = p.hp + 100
+}
+
+fn main() [use] {
+    use StdConsole()
+    let a: Array<Mut P> = array_of(Mut P { hp: 1, inner: Mut Inner { v: 0 } }, Mut P { hp: 2, inner: Mut Inner { v: 0 } })
+    let h = a[1]
+    h.hp = 5
+    println(a[1].hp)
+    let g = a[0]
+    g.inner.v = 7
+    println(a[0].inner.v)
+    let k = a[1]
+    heal(k)
+    let m = a[1].inner
+    m.v = 9
+    let w = k.inner
+    w.v = w.v + 1
+    println("${a[1].hp} ${a[1].inner.v}")
+    let r: Array<P> = array_of(P { hp: 3, inner: Mut Inner { v: 1 } })
+    let x = r[0]
+    println(x.hp)
+}
+//= stdout
+//= 5
+//= 7
+//= 105 10
+//= 3

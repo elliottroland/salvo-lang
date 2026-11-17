@@ -2142,6 +2142,14 @@ Conventions:
     they need a runtime value, may alias, and do not narrow).
   * A place can be read, projected, written if its permission allows, and
     poisoned by a structural change above it [fate-poison].
+  * **A container written in Salvo hands out places itself** (P4a,
+    2026-11-17): a locator's body may answer an index or range step on an
+    array field (`return list.items[i]`), delegate through a local bound to
+    another locator's result (`let bucket = get(map.buckets, b) ?:
+    unreachable!()`), and search a loop over such a local (`for e in
+    bucket { … return e.value }`), where the loop goes through the
+    container's own `iter`. A name bound to an array element (`let h =
+    a[1]`) is that element, so writing through it writes the array.
 * [flow-place] Flow facts are keyed by *place* [place], not by variable
   name (`h`, `h.field`, `h.a.b`, `h.pair.0`). Narrowing applies to every
   static step — **fields and constant tuple indices**, in any combination

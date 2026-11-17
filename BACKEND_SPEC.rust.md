@@ -926,6 +926,15 @@ the blanket rule:
     E0502 — the same alignment argument as [rs-borrow-locals], resolved the
     other way. The total locator answers `usize` directly
     (`let __h11__: usize = crate::std_core_list::get(&squad, i);`).
+  * **A name bound to an array element** (P4a, 2026-11-17, closing a
+    silent divergence: it was a `.clone()`), `let h = a[1]` or `let g =
+    a[i].inner` or `let w = h.inner` under a bound handle, that is written
+    through or lent `Mut` is its position too: each index bound once to a
+    `usize`, checked there against its container
+    (`let __h1__: usize = { let __i_ = crate::index::SalvoIx(…); let _ = &a[__i_]; __i_.0 };`),
+    and the place re-rendered at each use (`a[__h1__].hp = 5i32;`). Read
+    only, it stays a copy of the element. Such a name that is also
+    reassigned or captured by a lambda is refused (`rs-path:element-rebound`).
   * A kept parameter whose **elements** carry `Mut` (`List<Mut T>`,
     `Array<Mut T>`) renders `&mut Vec<T>`: the container lends mutable handles, so
     the write must reach the caller's storage through it even though no
@@ -1003,6 +1012,14 @@ the blanket rule:
     A call site's turbofish spells `_` for each path parameter, which the
     argument's concrete path type fills. A type-parameter container param
     the body mutates is lent mutably;
+  * **a program's own container** (P4a, 2026-11-17) is read off its struct
+    like any other: `(ArrayList<T>, T)` over `items: Mut Array<T>` is one
+    `usize` (`impl crate::seq::Proj<crate::ArrayList<crate::Counter>,
+    crate::Counter> for usize`, resolving `&mut c.items[(*self)]`), and a
+    `HashMap` over `Mut ArrayList<Mut ArrayList<Mut Entry<K, V>>>` to its
+    `V` is `(usize, usize)`. A locator body's field or index path off its
+    anchor is the path value, each index checked at the locator's line. A
+    range pair's `Proj` element is the unsized `[E]`;
   * a container that holds the element type in itself (a recursive type)
     has no finite path: a loud error naming it (ROADMAP, item 17).
 * [rs-loc] **Locators render as their path** (④a, 2026-09-24; re-based on
@@ -1078,6 +1095,17 @@ the blanket rule:
     is a longer path of the container's path type, and `anchor_handle`
     reads one through a field of an inline handle (`(get(lib.albums,
     i) ?: unreachable!()).tracks`).
+  * **Search loops over a container of the program's own** (P4a,
+    2026-11-17; `body::search_loop`): in a locator, a `for e in bucket`
+    whose subject is a place (a bound handle) and whose container's `iter`
+    is std's iteration of a place in its one parameter (`return
+    iter(list.items)`) loops by position over that place, the callee's
+    parameter standing for the subject's handle:
+    `for __li2__ in 0..map.buckets.items[__h1__].items.len() { let e = &map.buckets.items[__h1__].items[__li2__]; … return Some((__h1__, __li2__)); }`.
+    A range step there (`iter(list.items[0..list.len])`) loops over the run
+    (`(__q.0 + __li)`), but the `iter` fn itself does not compile on Rust
+    yet (ROADMAP §0cb). Any other `iter` keeps the general loop, whose
+    element is no position, and answering it is refused.
   * **Anchored handle parameters** ([ref-anchor], 2026-10-08, replacing
     `canbe`'s covered positions): a parameter `a: proj(c) Mut T` renders as a
     **`usize` position in its container parameter**, which the callee

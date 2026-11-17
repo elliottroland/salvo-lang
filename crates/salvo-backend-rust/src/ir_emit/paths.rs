@@ -735,6 +735,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         Some(Handle { root: h.root, steps })
                     }
                     Some(HandleBinding::Optional { .. }) => None,
+                    // [rs-loc] A search loop's element: its position.
+                    None if self.f.loc_index.contains_key(&place.root.0) => {
+                        let h = self.f.loc_index[&place.root.0].clone();
+                        let mut steps = h.steps.clone();
+                        steps.extend(extra);
+                        Some(Handle { root: h.root, steps })
+                    }
                     None => {
                         let (root, _) = self.place_text(&Place { root: place.root.clone(), steps: Vec::new() }, indent);
                         Some(Handle { root, steps: extra })
@@ -1014,7 +1021,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut seen = std::collections::HashSet::new();
         for (c, e, pt) in pairs {
             let ct = self.ty(&c);
-            let et = self.ty(&e);
+            // [col-slice] A run's element is the unsized slice, `[T]`.
+            let et = match (&e, pt.shapes.as_slice()) {
+                (Ty::Array(x), [s]) if matches!(s.last(), Some(PStep::Range)) => format!("[{}]", self.ty(x)),
+                _ => self.ty(&e),
+            };
             let pr = self.path_rust(&pt);
             if !seen.insert((ct.clone(), et.clone(), pr.clone())) {
                 continue;

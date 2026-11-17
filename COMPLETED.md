@@ -153,6 +153,65 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — A container written in Salvo answers positions into its own fields, and a name bound to an array element is that element (user decisions 2026-11-15, [place] [col-locate] [rs-path] [rs-loc] [rs-elem-mut])
+
+**P4a of SCOPES_AND_REFS.md.** The user's principle (2026-11-15): a
+Salvo-written container must hand out projections itself, in Salvo. The
+acceptance tests were Projections.md's `ArrayList` and `HashMap`; both now
+check and run on both backends with identical output (run data
+`handles/user_locators.sv`: reads, writes through results, the `Idx` total
+`get`, a `slice` of an `ArrayList` sorted in place, `Disjoint` on two `get`
+results, the user's `get` filling a `?Locator`, the map's `get(map,
+k).score += 1` changing the map).
+
+What §2.5's checklist needed, item by item: the **checker needed nothing**
+(an index step on an array field in a locator body, delegation through a
+local, a search loop over a bound handle, `Idx(list)` over the user's
+`size`, and `range_step` as another locator's result were all accepted
+already, and Kotlin ran them); **the Rust backend needed four things**:
+
+- `loc_expr` answers a field or index path off the anchor (or off a bound
+  handle or a search loop's element) as the path value, each index checked
+  at the locator's line (`{ let __i_ = SalvoIx(…); let _ = &list.items[__i_]; __i_.0 }`).
+  The path type is read off the user's struct, as for any struct
+  (`(ArrayList<T>, T)` is `usize`, the map's `(usize, usize)`); generic
+  containers needed no new machinery.
+- `search_loop`: in a locator, a `for e in bucket` over a container whose
+  `iter` is std's iteration of a place in its one parameter loops by
+  position, the callee's parameter bound to the subject's handle while the
+  place is read. `anchor_handle` reads a search loop's element as its
+  position.
+- A range pair's `Proj` impl answers `[E]`, not `Vec<E>` (it was a rustc
+  error for any program with a generic locator and a slice).
+- **The silent divergence of §0ca is closed**: `let h = a[1]; h.hp = 5`
+  over an `Array<Mut P>` printed 2 on Rust (a `.clone()`) and 5 on Kotlin.
+  A name bound to an element place (an index step, or any step under a
+  bound handle) that is written through or lent `Mut` is now its position
+  (`bind_element`); read only it stays a copy. Rebound or captured as well,
+  it is refused (`rs-path:element-rebound`) rather than diverging.
+
+Tests: run data `handles/user_locators.sv` (three programs), Rust emit data
+`handles/user_locators.sv` (path value, `Proj` impl, search loop, bound
+element), check data `places/projections.sv` (a user container's locator,
+and a fresh value refused). Meaning sweep over 478 run-data programs (the
+20 multi-file ones excepted, which the suite runs): the only programs whose
+Rust code changed are the three new ones; the element program printed
+`2 / 0 / 2 0 / 3` on HEAD's Rust and prints Kotlin's `5 / 7 / 105 10 / 3`
+now. No example's generated code changed.
+
+**What fell out**: Projections.md's `struct HashMap<K, V>(?hash, ?eq)` does
+not parse (a struct's fn slot must be written with its type, `(?hash: (K)
+-> Long, ?eq: (K, K) -> Bool)`, and functions name it
+`HashMap<K, V>(?hash, ?eq)`); its `get(map.buckets, bucket_of(map, key))`
+needs `?: unreachable!()` (only the total `get` answers without one, and
+`bucket_of`'s result is no `Idx`). An `iter` over a slice of the field
+(`iter(list.items[0..list.len])`) is a rustc error in the `iter` fn itself,
+so the run data's `ArrayList` keeps `len` equal to its array's size and
+iterates `iter(list.items)`. A kept parameter of a user container with
+`Mut` elements is still lent `&` on Rust (E0596 when its `get` result is
+written in the callee). ROADMAP §0cb has these and the agent's calls. Suite:
+778 tests, warm nextest 2m25.
+
 ### 2026-11-17 — `substr` answers a slice of its string, and a borrowed string is `&str` on Rust (user decisions 2026-11-15, [str-slice] [rs-str-borrow] [kt-str-slice] [proj-consume] [proj-local])
 
 **P2b-2 of SCOPES_AND_REFS.md**, which finishes P2b. **Decided (user,
@@ -46501,6 +46560,18 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **An element name's binding is not a position in the IR** (2026-11-17,
+  P4a, [rs-elem-mut]): `let h = a[1]` is typed `Mut P`, not `proj<…>`, so
+  the Rust handle machinery (`has_ref`) never saw it and the binding was a
+  `.clone()` while Kotlin shared the object. The Rust emitter now decides
+  from the place (an index step, or a step under a bound handle) and
+  `written_through`/`lent_mut`. `let w = k.inner` under such a name is a
+  *consuming* read in the IR (`!read k.inner`) though nothing moves; the
+  emitter ignores the consume under a handle. A meaning sweep compares
+  generated Rust only where the checker did not change: diff `main.rs`
+  between `target/base` and `target/debug` per run-data program
+  (`//---` split), then run the old one where it differs.
 
 - **A call-name respelling catches a fn value of that name** (2026-11-16,
   P3): rewriting every `at(` as `get(` turned `heal(at(es, i) …)` inside

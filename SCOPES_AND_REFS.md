@@ -19,13 +19,13 @@ in the plan's order unless a piece shows a better order.
 | P2a | `Array<T>` spelling; `NotSame`→`Disjoint` | done | `4b34eee7` |
 | P3 | `ref`→`proj`, `proj Mut` writable, `get` the locator, root rule, one face, checked local roots | done (P3a + P3b in one commit) | `7c52b006` |
 | P2b-1 | range step, `Mut Array<T>`, std `array.sv` slices, list `slice`, `Disjoint` on slices | done | `0c3d18f7` |
-| P2b-2 | `substr` as a slice, `proj Str` as `&str` (Q6), `substr` caller sweep | done | (this commit) |
-| P4a | user-written locators (index/range steps on a field, loops over handles, `Proj` impls for user pairs); **plus the silent Rust divergence `let h = a[1]; h.hp = 5` (§0ca)** | not started | |
+| P2b-2 | `substr` as a slice, `proj Str` as `&str` (Q6), `substr` caller sweep | done | `112fe9c2` |
+| P4a | user-written locators (index/range steps on a field, loops over handles, `Proj` impls for user pairs); **plus the silent Rust divergence `let h = a[1]; h.hp = 5` (§0ca)** | done | (this commit) |
 | P4b | roots on nested positions, retire `holds`, lists of positions, sibling rule | not started | |
 | P5 | writable views (`()` roots, `proj Mut` fields, `Disjoint` per type, literal claim check) | not started | |
 | P6 | docs/spec consolidation; retire this file | not started | |
 
-**Current step:** P4a (P2b-2 done 2026-11-17, so P2b is done; P2b-1 2026-11-16; P3 2026-11-16). P0's commit took the three new files (this
+**Current step:** P4b (P4a done 2026-11-17; P2b-2 2026-11-17; P2b-1 2026-11-16; P3 2026-11-16). P0's commit took the three new files (this
 one, `docs/language/Projections.md`, `docs/compiler/Projection-Rendering.md`)
 and the AGENTS.md docs-map line.
 
@@ -89,6 +89,18 @@ and the AGENTS.md docs-map line.
 
 - For the final report (from P2b-2, this commit): ROADMAP §0ca agent's calls (every read-only string borrow is `&str`, kept parameters too; a `&str` at a generic `&T` at `T = Str` is copied, `&(a).to_string()`, rather than the call retagged; Kotlin's slice is `substring`; only `substr` became a slice, `trim*`/`split_once`/`split_last` are candidates) and leftovers (defect 9b, `substr(…) ?: ""`, is on the main path; DECISION on a projection result with an owned arm; `contains(set, slice)` refused). Sweep: 8 owned results (6 `copy`, 2 signatures kept as projections), 1 doc annotation. Meaning sweep: 37 programs, 12 differ, all by `substr`'s type or the rewrites; no run output changed. The user's demo needs no `copy` (same 10 errors before and after). Final warm nextest 1m50, 778 green.
 
+- For the final report (from P2b-2, `112fe9c2`): agent's calls (every read-only string borrow is `&str`, kept `Str` parameters included; a `&str` passed to a generic `&T` at `T = Str` is copied, one allocation each; only `substr` became a slice, `trim*`/`split_once`/`split_last` listed as candidates); DECISION (§0ca): may a projection-returning fn return an owned value in another union arm (recommend yes). **Usability regression to flag:** `substr(…) ?: ""` is refused (defect 9b: the union `proj Str | Str`), worked around with `copy(…) ?: ""`. `contains(set, slice)` on a `Set<Str>` refused. Astral-plane text: UTF-16 units on Kotlin vs code points on Rust (pre-existing, as for `size`). Demo unchanged (same 10 errors). Warm nextest 1m50.
+
+- 2026-11-17 P4a done: the checker needed nothing (Projections.md's
+  `ArrayList` and `HashMap` already checked and ran on Kotlin); the Rust
+  backend answers a field/index path off a locator's anchor as its path
+  value, loops by position over a container of the program's own whose
+  `iter` iterates a place in it (`search_loop`), gives a range pair's
+  `Proj` impl the element `[E]`, and binds a written-through array element
+  name as its position (closing §0ca's silent divergence). ROADMAP §0cb
+  holds the agent's calls and what was found.
+- For the final report (from P4a, this commit): agent's calls (§0cb: an element name is a position on Rust only when written through or lent `Mut`, rebound or captured refused as `rs-path:element-rebound`; a user container's search loop is recognized by its `iter`'s body; a locator's index is checked at the locator's line). Found: Projections.md's `HashMap<K, V>(?hash, ?eq)` short slot form does not parse (P5's); `iter(list.items[0..list.len])` is a rustc error in the `iter` fn; a pick is not an assignable place; writes through a loop element of a kept `Array<Mut P>` refused; `let w = k.inner` under an element name is a consuming read with no move. **Gap to flag:** a kept parameter `list: ArrayList<Mut Player>` is lent `&` on Rust, so writing through its `get` in a callee is rustc E0596 (`param_mode::type_has_elem_mut` knows only `List`/arrays). Meaning sweep: 478 programs, only the 3 new ones differ; the element program printed `2 / 0 / 2 0 / 3` on HEAD's Rust, Kotlin's `5 / 7 / 105 10 / 3` now. Warm nextest 2m25 (778 green).
+
 **Resume steps:** `git log --oneline -12`, `git status --short`
 (`demo/demo.sv`, `.vscode/`, `SLICES.md`, `DATA_STACKS.md`, `tmp-clean.log`
 are the user's: never stage, revert or edit). Find the first piece not
@@ -150,7 +162,7 @@ before handing over; the standing rules of the 2026-11-14 batch apply.
 | P2a | `Array<T>` spelling, retire postfix `T[]`; `NotSame`→`Disjoint` in std and spec | — | every `T[]` (variadics, `array_of`, `array_by`), every `NotSame` | done |
 | P3 | **The word and the locator.** `ref(c) Mut T`→`proj(c) Mut T`, `ref` retired; `proj Mut X` means writable; `get` is the locator, `at` retired; root rule (read-only optional, writable inferred with one candidate, required with more, `proj(a, b) Mut` refused); refined one-face rendering; checked roots on locals (D) + hover | P2a, Q1, Q2 | every `ref`, `at`, `proj Mut`; std, examples, modules/aws, tests, docs | done |
 | P2b | Range step `arr[a..b]` as a place; std `array.sv` (`slice`, `split_at`/`Split`, `sort`, `reverse`, `fill`, `binary_search` over `Array<T>`), `List` slicing through its host array, `substr -> proj(s) Str?`; `Disjoint` on array slices as an intrinsic | P3, Q6 | `sub_list`, `substr` callers | done (P2b-1 `0c3d18f7`, P2b-2) |
-| P4a | User-written locators: index/range step on an array field in a locator body, loops over bound handles as search loops, `Proj` impls for user `(container, element)` pairs, locator closures for `proj Mut` fn types | P3 | none | not started |
+| P4a | User-written locators: index/range step on an array field in a locator body, loops over bound handles as search loops, `Proj` impls for user `(container, element)` pairs, locator closures for `proj Mut` fn types | P3 | none | done (ROADMAP §0cb) |
 | P4b | Roots on nested positions: `List<proj(c) T>`, `(proj(xs) T, proj(ys) U)`; retire `holds`; `List<proj(xs) Mut X>` as positions; sibling-aliasing rule for projections in one value | P4a | every `holds`; `filter`, `zip`, iterators | not started |
 | P5 | Writable views: `struct W<T>(d)` root slots (with `?` fn slots), writable `proj(d) Mut` fields, view = projection of its root (lend, poison, exclusivity), root elided in params / named in results, Rust root-alongside rendering, `Disjoint` per-type test (Q3), struct-literal sibling claim check, `assert!(x is Q)` establishing | P4b, Q3 | `[proj-type-arg]` lifts | not started |
 | P6 | Docs: Projections.md replaces Mutable-Handles.md and the projections half of Deductions-and-Ownership.md; LANGUAGE_SPEC rules (`[proj-*]` rewritten, `[ref-*]` retired); retire this file | all | — | not started |

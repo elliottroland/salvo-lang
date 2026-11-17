@@ -174,3 +174,22 @@ fn uses(xs: List<Mut A | Mut B>) -> Int {
     }
     return 0
 }
+
+//--- a_user_containers_locator_answers_a_place_in_it
+// [col-locate] [place] A locator over an array field answers an index step
+// of it; a fresh value is no place in the container.
+struct Player canbe Mut { name: Str, hp: Int }
+
+struct Roster canbe Mut {
+    items: Mut Array<Mut Player>,
+    len: Int
+}
+
+fn first(r: Roster) -> proj(r) Mut Player {
+    return r.items[0]
+}
+
+fn newest(r: Roster) -> proj(r) Mut Player {
+    //~ error[proj-readonly-return:not-derived]
+    return Mut Player { name: "x", hp: 0 }
+}
