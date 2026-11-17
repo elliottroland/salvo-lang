@@ -3825,7 +3825,7 @@ fn visit_reads(e: &Expr, f: &mut dyn FnMut(&Local)) {
                 visit_reads(v, f);
             }
         }
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => visit_reads(value, f),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => visit_reads(value, f),
         ExprKind::Branch { arms, otherwise, .. } => {
             for (c, b) in arms {
                 visit_reads(c, f);
@@ -3917,7 +3917,7 @@ fn loop_body_value(v: &Expr) -> bool {
 /// is the expression's own, so the read is never a borrow being returned.
 fn consume_under_coercions(e: &mut Expr) {
     match &mut e.kind {
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value } | ExprKind::Present { value } | ExprKind::Widen { value } => consume_under_coercions(value),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::Widen { value } => consume_under_coercions(value),
         ExprKind::Read { place, consume, .. } if place.steps.is_empty() => *consume = true,
         _ => {}
     }

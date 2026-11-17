@@ -12611,7 +12611,12 @@ between endpoints and delivers what arrives into the scheduler.
   2026-11-15): passing a wholesale projection to a consuming position,
   returning it from a fn whose result is owned, or storing it by move is
   `proj-consume:moved`, with `copy` as the remedy, `Mut`-carrying or not;
-  a Copy scalar is exempt [copy-scalar-free]. One diagnostic per mistake: a
+  a Copy scalar is exempt [copy-scalar-free]. **Storing a projection into
+  a projection slot is not giving it away** (2026-11-17, Q1b): `add(views,
+  get(xs, 0) ?: …)` into a `Mut List<proj(xs) Str>`, a `proj T` field, a
+  union arm of either, which may also be given owned values ([proj-type];
+  `ConvertStep::Held { composite: true }` marks such a store of an owned
+  value, or of a projection that may hold one, `Checker::note_stored`). One diagnostic per mistake: a
   return the result type refuses is not reported again by the move check
   ([fate-derived-readonly] keeps the *mutate* case of a derived view).
   Implementation: `ProjBlock::Consumes` at a call, the `return` check in

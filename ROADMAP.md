@@ -707,6 +707,31 @@ Found, not fixed:
   `if i == 0 { saved = e }` with `e` another `proj Str` local. Present
   before Q1b.
 
+Q1b part 2 left (WIP.md; COMPLETED.md's Q1b part 2 entry):
+
+- **Rust's `Slot` is not built**: a computed owned value stored into a
+  list of read-only projections or a struct's `proj` field (or a
+  projection local that may hold one, stored there) is
+  `rs-proj-slot:unsupported`; Kotlin runs it, and a string literal renders
+  on both. To build, with Q3b's one-shape emission (BACKEND_SPEC.rust.md
+  [rs-proj-slot] has the design): the runtime `Slot<'a, B: ?Sized, O> {
+  Owned(O), Borrowed(&'a B) }`; the checker fact moved from the store
+  (`ConvertStep::Held { composite: true }`, per argument or field value) to
+  the container that receives both kinds (a local's binding, a struct
+  field's declaration, a union arm of either), so the emitter renders the
+  container's type once; every read of such a container's element (`get`,
+  `for`, a field read, `to_str` through `?to_str`) through the accessor;
+  and a parameter that reads a list of projections generic over the
+  element (`S: Proj<(), E>`). One snag found designing it: `Proj`'s
+  `resolve_ref<'a>(&self, c: &'a C) -> &'a E` ties the result to the root
+  only, so a `Slot::Owned` cannot answer through it; the trait needs the
+  result tied to `&'a self` as well, which every position impl then meets.
+- **An owned slot given a projection through a generic store is the Q2
+  defect**: `add(owned, get(xs, 0) ?: …)` into a `Mut List<Str>` binds `T`
+  from the projection and reports `proj-handle:plain-projection-mutated`
+  about `owned` (Q2's second defect); a `Str` field refuses it with
+  `struct-decl:field-mismatch`, not `proj-consume:moved`.
+
 ### 0cd — What P5 left (2026-11-17, scopes-and-projections run)
 
 From the scopes-and-projections run (2026-11-15/17; COMPLETED.md's

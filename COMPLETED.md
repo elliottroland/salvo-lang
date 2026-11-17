@@ -155,6 +155,52 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — An owned value may be stored in a list's or a struct's read-only projection slot (Q1b part 2, user decisions 2026-11-17, [proj-type] [proj-consume] [rs-proj-slot])
+
+**Q1b item 3** (WIP.md), and the checker half of item 5's composite
+representation: an owned value may be stored into a read-only projection
+slot of a list (`add(views, "extra")` into a `Mut List<proj(xs) Str>`), a
+struct's `proj T` field, or a union arm of either, and storing a projection
+there is not giving it away.
+
+- **The fact**: `ConvertStep::Held { to, composite: true }`
+  (`Checker::note_stored`) at each argument a callee consumes into a
+  read-only projection slot (`Viable::consumed`, read off the effective
+  contract) and each `proj` field of a literal: on an owned value (one
+  with no fate links: a place stored so stays a borrow of it, as before),
+  and on a projection that **may hold** one (`may_hold_owned`: a local a
+  binding or assignment gave a held value, `Checker::maybe_owned`, or an
+  expression with a held value inside it, `held_at`). It is the
+  per-store form of "both kinds flow into this value"; `Slot` needs it per
+  container (ROADMAP §0ce).
+- **Kotlin** runs every such program. **Rust** renders a string literal (a
+  `&'static str` in the plain `Vec<&str>` or `&'a str` field) and refuses
+  any other composite store, `rs-proj-slot:unsupported`, rather than
+  hoisting an owner a loop or a return would outlive.
+- **Not built, recorded for Q3b** (ROADMAP §0ce, BACKEND_SPEC.rust.md
+  [rs-proj-slot]): the runtime `Slot` and its emission, which needs the
+  fact per container, every element read through the accessor, parameters
+  generic over the element, and a `Proj::resolve_ref` tied to `&self` too
+  (a snag found designing it). So Projections.md's "What the backends do"
+  paragraph on lists, fields and arms that hold both kinds is not yet true
+  on Rust for computed values.
+- **Found**: an owned slot given a projection through a generic store
+  (`add(owned, get(xs, 0) ?: …)`) is Q2's second defect; a `Str` field
+  given one is `struct-decl:field-mismatch`.
+- **Meaning sweep**: no program in the repository stores an owned value
+  into such a slot except the new tests (part 1's sweep covers the rest; the
+  only checker change is the new table entries).
+
+Tests: check data `places/projections.sv`
+(`an_owned_value_is_stored_in_a_projection_slot`: lists, fields, union arms,
+a may-hold-owned local, an owned field refusing a projection); run data
+`types/owned_in_projections.sv` (a literal beside a projection in a list
+printed and passed to a function and in a struct field, on both backends;
+computed values, Kotlin only, `// BACKENDS: kotlin`); emit data
+`types/owned_in_projections.sv` (the two Rust refusals). 777 tests; warm
+`cargo nextest run --no-fail-fast`: 777 green, 2m40 (over the ~100s flag;
+a `salvo-core` rebuild).
+
 ### 2026-11-17 — An owned value stands in a read-only projection slot: locals, picks, results (Q1b part 1, user decisions 2026-11-17, [proj-type] [proj-local] [proj-readonly-return] [rs-proj-owner])
 
 **Q1b items 1, 2 and 4** (WIP.md), on the semantic basis the user agreed:

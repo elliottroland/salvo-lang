@@ -192,6 +192,42 @@ fn main() -> None {
     let _u: Str = get(xs, 0) ?: unreachable!()
 }
 
+//--- an_owned_value_is_stored_in_a_projection_slot
+// [proj-type] [proj-consume] A list of read-only projections, a struct's
+// `proj` field and a union arm in one may hold owned values beside
+// projections: storing an owned value there is storing it. Storing a
+// projection into a projection slot is not giving it away; an owned field
+// refuses one.
+struct Holder { elem: proj Str }
+struct Owner { elem: Str }
+
+fn label(n: Int) -> Str {
+    return "#${n}"
+}
+
+fn show_all(vs: List<proj Str>) -> Int {
+    return size(vs)
+}
+
+fn main() -> None {
+    let xs = List("a", "b")
+    let views: Mut List<proj(xs) Str> = Mut List()
+    add(views, get(xs, 0) ?: unreachable!())
+    add(views, "extra")
+    add(views, label(3))
+    let e = get(xs, 9) ?: label(4)
+    add(views, e)
+    let _n = show_all(views)
+    let _h = Holder { elem: label(5) }
+    let _g = Holder { elem: get(xs, 1) ?: unreachable!() }
+    let arms: Mut List<proj(xs) Str | Int> = Mut List()
+    add(arms, 1)
+    add(arms, get(xs, 0) ?: unreachable!())
+    add(arms, label(6))
+    //~ error[struct-decl:field-mismatch]
+    let _o = Owner { elem: get(xs, 0) ?: unreachable!() }
+}
+
 //--- an_owned_linear_value_is_never_held_by_a_projection
 // [proj-type] The exception: a linear value must be used and nothing may
 // consume a projection, so an owned one fits a projection only as an

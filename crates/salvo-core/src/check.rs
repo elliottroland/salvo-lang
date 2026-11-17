@@ -229,6 +229,10 @@ struct Viable<'p> {
     /// (argument index, substituted parameter type) — what an argument is
     /// checked and *coerced* against once this candidate wins.
     pairings: Vec<(usize, Ty)>,
+    /// [proj-type] The arguments whose parameter consumes them: a value
+    /// stored by the callee (`add`'s element), so an owned value there is
+    /// kept by whatever slot the callee stores it in.
+    consumed: Vec<usize>,
     rank: crate::types::RankedCandidate,
     /// The declaring module, rendered — for `@module` matching and for the
     /// diagnostics.
@@ -575,8 +579,12 @@ pub enum ConvertStep {
     /// is the projection it stands for. Always the first step. A backend
     /// whose projections are object references renders nothing; one whose
     /// read-only projections are borrows gives the value an owner that lives
-    /// as long as the slot.
-    Held { to: Ty },
+    /// as long as the slot. `composite` when the slot is a list's element or
+    /// a struct's field (an argument the callee stores, a literal's field):
+    /// both kinds may then flow into one value, and the step also marks a
+    /// projection that *may* hold an owned value (a local or a join some
+    /// path of which held one) stored there.
+    Held { to: Ty, composite: bool },
 }
 
 impl Convert {
@@ -592,7 +600,7 @@ impl Convert {
             ConvertStep::Rewrap { to, .. } | ConvertStep::BorrowAs { to, .. } | ConvertStep::Promote { to } => to.clone(),
             ConvertStep::NoneUnit => Ty::none(),
             ConvertStep::DropMut { from } => crate::types::drop_mut_ty(from),
-            ConvertStep::IntoMut { to } | ConvertStep::Held { to } => to.clone(),
+            ConvertStep::IntoMut { to } | ConvertStep::Held { to, .. } => to.clone(),
         })
     }
 }
@@ -4100,6 +4108,11 @@ struct Checker<'p, 'r> {
     /// call (a result with no `ref` arm): a borrow that forgot its position,
     /// which a mint may not return as a handle.
     reader_bound: HashMap<String, String>,
+    /// [proj-type] Where an owned value was recorded as held by a read-only
+    /// projection slot (file, start, end), and the locals that may hold one
+    /// because of it: what `may_hold_owned` answers.
+    held_at: Vec<(usize, u32, u32)>,
+    maybe_owned: HashSet<u32>,
     /// [proj-anywhere] Every source of the fn's wholesale `proj` return
     /// (`proj(a, b) T`): a returned value may derive from any of them.
     own_derived_sources: Vec<String>,
@@ -4515,6 +4528,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             own_response: None,
             own_preserve: HashMap::new(),
             reader_bound: HashMap::new(),
+            held_at: Vec::new(),
+            maybe_owned: HashSet::new(),
             own_derived_sources: Vec::new(),
             lends_memo: HashMap::new(),
             own_lends: Vec::new(),
@@ -15263,6 +15278,58 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// itself a borrow, `None`, or a Copy scalar needs nothing. The step goes
     /// first, before any wrap the coercion recorded, so it is noted after it.
     fn note_held(&mut self, span: Span, value: &Ty, slot: &Ty) {
+        self.note_held_in(span, value, slot, false);
+    }
+
+    /// [proj-type] An argument a callee stores, or a literal's field, kept by
+    /// a read-only projection slot of a list or a struct: an owned value is
+    /// held there (`note_held`), and so is a projection that may hold one
+    /// (`may_hold_owned`), which the backends must know apart from a plain
+    /// borrow, since both kinds then flow into one value.
+    fn note_stored(&mut self, value: &Expr, value_ty: &Ty, slot: &Ty) {
+        if !holds_top_borrow(slot) || value_ty.is_unknown() {
+            return;
+        }
+        if !holds_top_borrow(value_ty) {
+            // A place stored so is a borrow of it, as before: the value the
+            // slot holds is linked to the place [proj-field].
+            if self.links_for_value(value, value.span()).is_empty() {
+                self.note_held_in(value.span(), value_ty, slot, true);
+            }
+        } else if self.may_hold_owned(value) {
+            let key = self.key(value.span());
+            let c = self.out.converts.entry(key).or_insert_with(|| Convert { steps: Vec::new() });
+            if !c.steps.iter().any(|s| matches!(s, ConvertStep::Held { .. })) {
+                c.steps.insert(0, ConvertStep::Held { to: value_ty.clone(), composite: true });
+            }
+        }
+    }
+
+    /// [proj-type] A local bound or assigned a value that may be owned on
+    /// some path, where its type is a read-only projection.
+    fn mark_maybe_owned(&mut self, pattern: &Pattern, value: &Expr) {
+        let Pattern::Ident(id) = pattern else { return };
+        if !self.may_hold_owned(value) {
+            return;
+        }
+        if let Some(v) = self.lookup(&id.name) {
+            let id = v.id;
+            self.maybe_owned.insert(id);
+        }
+    }
+
+    /// [proj-type] Whether a projection-typed expression may hold an owned
+    /// value on some path: a local some binding or assignment gave one, or
+    /// an expression with a held value inside it (a join's tail).
+    fn may_hold_owned(&self, e: &Expr) -> bool {
+        if let Expr::Ident(id) = e {
+            return self.lookup(&id.name).is_some_and(|v| self.maybe_owned.contains(&v.id));
+        }
+        let s = e.span();
+        self.held_at.iter().any(|&(f, a, b)| f == self.file_idx && a >= s.start && b <= s.end)
+    }
+
+    fn note_held_in(&mut self, span: Span, value: &Ty, slot: &Ty, composite: bool) {
         if value.is_unknown() || matches!(value, Ty::Never) || holds_top_borrow(value) || !holds_top_borrow(slot) {
             return;
         }
@@ -15286,8 +15353,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let key = self.key(span);
         let c = self.out.converts.entry(key).or_insert_with(|| Convert { steps: Vec::new() });
         if !c.steps.iter().any(|s| matches!(s, ConvertStep::Held { .. })) {
-            c.steps.insert(0, ConvertStep::Held { to });
+            c.steps.insert(0, ConvertStep::Held { to, composite });
         }
+        self.held_at.push((self.file_idx, span.start, span.end));
     }
 
     /// [op-arm-eq] `union == value` / `value == union`: when one operand is a
@@ -25575,6 +25643,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
                 self.declare_pattern(pattern, declared, links);
+                self.mark_maybe_owned(pattern, value);
                 Ty::none()
             }
             Stmt::Assign {
@@ -25637,6 +25706,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // projection.
                     self.refuse_linear_into_proj(value.span(), &value_ty, &target_ty);
                     self.note_held(value.span(), &value_ty, &target_ty);
+                    self.mark_maybe_owned(&Pattern::Ident(id.clone()), value);
                     // [fn-param-const] A parameter is a constant binding.
                     self.reject_param_assignment(&id.name, id.span, "assign to");
                     // [linear-obligation] Overwriting a variable that
@@ -29841,6 +29911,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                             };
                             self.check_expr(value, Some(&fty));
                             let vty = self.out.expr_ty[&self.key(value.span())].clone();
+                            // [proj-type] A `proj T` field given an owned
+                            // value owns it.
+                            self.note_stored(value, &vty, &fty);
                             let claim_missing = Self::ty_has_value_ref(&fty) && !vty.is_unknown() && !Self::dependent_demands_met(&fty, &vty);
                             // [struct-literal-arg] What this field says about an
                             // **undetermined** type argument. `Box { value: 7 }`
@@ -35482,6 +35555,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 subst.extend(seed);
             }
             let mut pairings = Vec::new();
+            let mut consumed = Vec::new();
             let mut assignable = true;
             // [proj-type] A kept, non-`Mut` position reads its argument, so a
             // *top-level* projection of the parameter type fits it (the
@@ -35546,6 +35620,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     assignable = false;
                     break;
                 }
+                if !kept {
+                    consumed.push(i);
+                }
                 pairings.push((i, sp));
             }
             if !assignable {
@@ -35560,6 +35637,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 decl,
                 subst,
                 pairings,
+                consumed,
                 rank: crate::types::RankedCandidate {
                     patterns,
                     variadic: collects_variadic,
@@ -35874,6 +35952,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [type-none-unit] A generic slot the call inferred as `None`
             // takes the unit value, not an optional.
             self.note_none_unit(args[i], &pt);
+            // [proj-type] An argument the callee stores where a read-only
+            // projection is kept (`add(views, "extra")` into a `Mut
+            // List<proj(xs) Str>`): the slot owns an owned value.
+            if best.consumed.contains(&i) {
+                self.note_stored(args[i], &logical, &pt);
+            }
         }
         // [iter-mut-param] The callback half of the rule: a callee that
         // **keeps** a fn-typed parameter calls it long after this call returns

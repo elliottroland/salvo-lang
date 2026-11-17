@@ -753,6 +753,22 @@ the blanket rule:
   * **One owner per site**: a site run again (a loop) reassigns its owner,
     which rustc refuses if a borrow of the previous value is still alive
     (copied into a local declared outside the loop, say).
+* [rs-proj-slot] **A list's element or a struct's field into which owned
+  values flow beside borrows** (2026-11-17, Q1b part 2): the checker marks
+  each such store (`ExprKind::Held { composite: true }`: an owned value, or
+  a projection local or join that may hold one, stored by a consuming
+  argument such as `add`'s element, or as a literal's `proj` field). A
+  string literal is a `&'static str` and renders in the plain `Vec<&str>` /
+  `&'a str` field; any other such store is `rs-proj-slot:unsupported`
+  (Kotlin runs it), since a hoisted owner cannot outlive a list that a loop
+  fills or a function returns. **Designed, not built** (ROADMAP §0ce, for
+  Q3b): the slot's runtime type `Slot<'a, B: ?Sized, O> { Owned(O),
+  Borrowed(&'a B) }` (`O: Borrow<B>`; `Slot<'a, str, String>` for a
+  string, not `Cow`, which needs `ToOwned`) implementing `Proj<(), B>`, so
+  it is read through the accessor that reads `&B` and `B`; the fact moved
+  from the store to the container (the local or the field declaration that
+  receives both kinds), and a parameter that reads a list of projections
+  generic over the element's representation.
 * [rs-proj-generic] `proj T` over a **bare generic parameter at its
   definition site**, with no lifetime context, renders owned `T`: a generic
   body treats `T` uniformly, and whether a use borrows is the

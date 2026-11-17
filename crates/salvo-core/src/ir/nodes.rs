@@ -693,8 +693,11 @@ pub enum ExprKind {
     IntoMut { value: Box<Expr> },
     /// [proj-type] an owned value kept where a read-only projection `ty` is
     /// (`X <: proj X` in storage): the slot owns it. Nothing on Kotlin; on
-    /// Rust the value gets an owner the borrow is taken from.
-    Held { value: Box<Expr> },
+    /// Rust the value gets an owner the borrow is taken from. `composite`:
+    /// the slot is a list's element or a struct's field, where both kinds
+    /// may flow into one value (the value may then be a projection that
+    /// may hold an owned value).
+    Held { value: Box<Expr>, composite: bool },
     /// [ir-coerce] a value placed into an optional's present arm (`ty` is
     /// the optional): Rust's `Some`, nothing on Kotlin.
     Present { value: Box<Expr> },

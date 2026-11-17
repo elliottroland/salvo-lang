@@ -577,7 +577,7 @@ impl<'a> Dumper<'a> {
                 self.expr(value, indent);
                 self.out.push(')');
             }
-            ExprKind::Held { value } => {
+            ExprKind::Held { value, .. } => {
                 self.out.push_str("held(");
                 self.expr(value, indent);
                 self.out.push(')');

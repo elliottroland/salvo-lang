@@ -102,3 +102,69 @@ fn main() [use] {
 //= stdout
 //= int 3
 //= str word
+
+// [proj-type] [rs-proj-owner] A list of read-only projections and a struct's
+// `proj` field hold owned values beside projections. A string literal is a
+// `&'static str` on Rust, so these run on both backends.
+//--- a_projection_slot_holds_a_literal_beside_a_projection
+struct Holder { elem: proj Str }
+
+fn show_all(vs: List<proj Str>) [Console] -> None {
+    for v in vs {
+        println(v)
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a", "b")
+    let views: Mut List<proj(xs) Str> = Mut List()
+    add(views, get(xs, 0) ?: unreachable!())
+    add(views, "extra")
+    show_all(views)
+    println(views)
+    let h = Holder { elem: "own" }
+    let g = Holder { elem: get(xs, 1) ?: unreachable!() }
+    println("${h.elem} ${g.elem}")
+}
+//= stdout
+//= a
+//= extra
+//= [a, extra]
+//= own b
+
+// [proj-type] [rs-proj-slot] A computed owned value in a list of projections
+// or a struct's `proj` field, and a projection local that may hold one stored
+// in the list: the slot may hold either kind, which Kotlin runs and Rust
+// refuses (`rs-proj-slot:unsupported`, the emit data's).
+//--- a_projection_slot_holds_a_computed_owned_value
+// BACKENDS: kotlin
+struct Holder { elem: proj Str }
+
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn show_all(vs: List<proj Str>) [Console] -> None {
+    for v in vs {
+        println(v)
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a", "b")
+    let views: Mut List<proj(xs) Str> = Mut List()
+    add(views, get(xs, 0) ?: unreachable!())
+    add(views, label(3))
+    let e = get(xs, 9) ?: label(4)
+    add(views, e)
+    show_all(views)
+    let h = Holder { elem: label(5) }
+    println("${h.elem} ${size(views)}")
+}
+//= stdout
+//= a
+//= #3
+//= #4
+//= #5 3

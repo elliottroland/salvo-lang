@@ -9,19 +9,18 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 | # | piece | status | commit |
 |---|---|---|---|
 | Q1a | `fns Get`; `Disjoint`'s compiler tests only (scalar and test-less types refused); `split_at(Int)` clamps; struct slots by fns group; a leading `.` always continues | done | `7f51c2c1`, `de63f8d1`, `4cd1293f` |
-| Q1b | The semantic basis: owned values in read-only projection slots (locals, picks = defect 9b, lists, fields, arms; not linear), §0ca's owned arms; Rust's hoisted owner and `Slot` | in progress (part 1 done: locals, picks, results, the hoisted owner) | (part 1: this commit) |
+| Q1b | The semantic basis: owned values in read-only projection slots (locals, picks = defect 9b, lists, fields, arms; not linear), §0ca's owned arms; Rust's hoisted owner and `Slot` | done, except Rust's `Slot` (refused with `rs-proj-slot:unsupported`, moved to Q3b) | `d5e4f8c0`, (this commit) |
 | Q2 | Checker leftovers: writable view field reads are places; the whole chain of views; an `if`-joined read-only result; roots on fn types; a written root on a parameter's struct is an anchor; parameters independent unless anchored (the call rule, its three defects, read-only anchors) | not started | |
 | Q3a | `T canbe proj` (checker: body and call rules), std sweep, the platform rule, `get` over a list of positions in Salvo | not started | |
-| Q3b | Rust: one-shape emission for `canbe proj`, the root alongside everywhere (lists of positions passed on, `enumerate`, the `rs-view:unsupported` cases, two views at one call), then one `filter` | not started | |
+| Q3b | Rust: one-shape emission for `canbe proj`, the root alongside everywhere (lists of positions passed on, `enumerate`, the `rs-view:unsupported` cases, two views at one call), then one `filter`; and Q1b's `Slot` (ROADMAP §0ce, [rs-proj-slot]) | not started | |
 | Q4 | Small fixes: hover shows struct roots; a view sent to an actor refused with an id; `Split` destructured in a `for` head; `//~ type[...]` spells positions | not started | |
 | Q5 | Per-position poisoning (nested roots, struct roots per field) | not started | |
 | F | Fresh nextest, `modules/aws/check.sh`, demo probe, retire WIP.md | not started | |
 
-**Current step:** Q1b part 1 committed (locals, picks/joins = defect 9b,
-owned values in read-only results and result-union arms, the linear
-exception, `ConvertStep::Held`, Rust's hoisted owner [rs-proj-owner]).
-Next: Q1b part 2, owned values stored into lists, struct fields and union
-arms of read-only projections, with Rust's `Slot`.
+**Current step:** Q1b done in two commits (`d5e4f8c0` locals, picks,
+results and the hoisted owner; the second, lists, fields and arms, with
+Rust refusing computed stores, `rs-proj-slot:unsupported`). Rust's `Slot`
+moved to Q3b (ROADMAP §0ce has the design and a snag in `Proj`). Next: Q2.
 
 **Context:** the user approved the whole design and `docs/language/Projections.md`
 on 2026-11-17 ("this all looks good"), including the three readings (a
@@ -223,6 +222,7 @@ names go here.**
 5. Final report: commits, DECISIONs and agent's calls raised, suite times.
 
 ## Progress log
+- 2026-11-17: Q1b part 2 committed (owned values stored into lists, `proj` fields and arms; Kotlin runs all; Rust renders literals and refuses computed stores with `rs-proj-slot:unsupported`). `Slot` not built: designed in BACKEND_SPEC.rust.md [rs-proj-slot], recorded in ROADMAP §0ce and moved to Q3b. Warm nextest 777 green, 2m40.
 - 2026-11-17: Q1b part 1 committed. For the final report: ROADMAP §0ce's Q1b agent's calls (an owned value is free in a read-only non-union result too, Rust renders only a literal there; a place joined into a projection is copied on Rust; one owner per site) and its DECISION (printing an anonymous union: `println` of `proj Str | Int` finds no `to_str` because `Str | Int` has none either); two pre-existing Rust defects found and recorded (a pick over a view of a temporary as an argument; `*saved = e` for a projection local assigned in a branch).
 - 2026-11-17: doc written from the user's answers; nothing built.
 - For the final report (from Q1a): ROADMAP §0ce agent's calls 1–4 (element `disjoint` is an intrinsic the checker limits to two `Mut` non-view values, so two owned `Mut` values also pass; no fitting `disjoint` is always `proj-disjoint:no-test`; a scalar is refused before lookup, so a user `disjoint(Int, Int)` cannot make it legal; `expr-scope:leading-dot` refuses every statement starting with `.` in a scope, same-line included). Not built: the note for a failing continuation `.name`. Fixed in Projections.md: `else if` → `elif`; `scope b { .hp += 1 }` → `++.hp`. Found and fixed: a root before slots in a use was read as a fn (`cmp-carry:unknown-fn`).

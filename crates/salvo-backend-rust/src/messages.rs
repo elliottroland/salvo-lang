@@ -231,6 +231,14 @@ salvo_syntax::messages! {
         "this is {what}, which the Rust backend cannot give an owner yet (the Kotlin backend runs it)"
     );
 
+    // [rs-proj-slot]
+    /// An owned value (or a projection that may hold one) stored into a
+    /// list's element or a struct's field of read-only projections.
+    rs_proj_slot_unsupported = "rs-proj-slot:unsupported" () =>
+        "this stores an owned value where a list's elements or a struct's field are read-only \
+         projections, so the slot may hold either kind, which the Rust backend cannot render yet \
+         (the Kotlin backend runs it); a list of owned values (`copy` the projections) renders";
+
     // [rs-pos-list]
     /// A list of positions used where the backend cannot resolve it.
     rs_pos_list_unsupported = "rs-pos-list:unsupported" (where_: &str) => format!(

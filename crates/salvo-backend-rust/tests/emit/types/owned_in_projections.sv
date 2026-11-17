@@ -23,3 +23,36 @@ fn main() [use] {
     use StdConsole()
     show(List("a"))
 }
+
+//--- a_list_of_projections_given_a_computed_value_is_refused
+// [rs-proj-slot] A list of read-only projections given a computed owned value
+// may hold either kind, which Rust does not render yet. A literal stays a
+// `&'static str`.
+fn label(n: Int) -> Str {
+    return "#${n}"
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a")
+    let views: Mut List<proj(xs) Str> = Mut List()
+    //~ refused[rs-proj-slot:unsupported]
+    add(views, label(1))
+    add(views, "extra")
+    println("${size(views)}")
+}
+
+//--- a_proj_field_given_a_computed_value_is_refused
+// [rs-proj-slot] So is a struct's `proj` field.
+struct Holder { elem: proj Str }
+
+fn label(n: Int) -> Str {
+    return "#${n}"
+}
+
+fn main() [use] {
+    use StdConsole()
+    //~ refused[rs-proj-slot:unsupported]
+    let h = Holder { elem: label(2) }
+    println(h.elem)
+}
