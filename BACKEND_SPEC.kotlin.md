@@ -1748,6 +1748,16 @@ Reported as codegen errors, never silent wrong code:
   reference identity: `(a === b)`. Exact for a handle:
   its element is a `canbe Mut` object, never a boxed scalar, and ownership
   means two slots never hold one object.
+  * **A call writing through two projections at once checks them**
+    (P5c-2b, 2026-11-17), where Rust splits them and its split traps: the
+    arguments are bound in order and `salvo.salvoApart(a, b, "main:38:9")`
+    runs before the call (`run { val __ap0_ = c; val __ap1_ = d;
+    salvo.salvoApart(__ap0_, __ap1_, "main:38:9"); salvo.main.duel(__ap0_,
+    __ap1_) }`): identity for objects, `salvoDisjoint` when either is a
+    `SalvoSlice`, and otherwise `salvo: two handles to one element at
+    <location>`, the text Rust's `salvo_pair_mut` split and
+    `salvo_split_ranges` panic with. Exactly two `LentMut` projection
+    arguments, not anchored [ref-anchor], as Rust's split takes.
 * [ref-handle] The Rust backend's storage paths have no Kotlin counterpart: a
   writable projection is the element reference, and the IR's container type
   on a position (`proj<C>` in a dump) is ignored. A scalar has no `Mut`, so

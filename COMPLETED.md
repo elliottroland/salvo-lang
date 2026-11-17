@@ -153,6 +153,38 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — A wrong `disjoint` traps at the call on both backends (P5c-2b part 3, [ref-disjoint] [rs-view])
+
+**P5c-2b of SCOPES_AND_REFS.md, part 3** (ROADMAP §0cd item 6, §0by's
+first DECISION's option (a) as built). A `Disjoint` claim is a test the
+program supplies, and a wrong one (a view type's `disjoint` that calls two
+windows onto one range apart) let one call take one element twice: Rust's
+split trapped, Kotlin wrote the aliased object.
+
+- **Kotlin checks the pair where Rust splits it**: a call with exactly two
+  `LentMut` projection arguments, not anchored at one container
+  [ref-anchor], binds its arguments in order and runs
+  `salvo.salvoApart(a, b, "<location>")` (runtime `index.kt`): identity for
+  objects, `salvoDisjoint` when either is a `SalvoSlice`. The anchored
+  exemption came from the run data: `attack(es, get(es, i), get(es, i))`
+  aliases by design.
+- **Both traps name the call**: `salvo: two handles to one element at
+  main:38:9`. Rust's split (`split_pair`'s `panic!`, the `Proj` split's
+  `expect`) takes the call's location from the emitter
+  (`FnState::split_at`), and `salvo_split_ranges` takes it as a parameter;
+  a split with no call (a generated `resolve_split`) keeps the bare text.
+- §0by's DECISION on which overloads may replace std's identity test is
+  untouched (the user's); it now notes the trap is on both backends.
+- From part 2, recorded here: a run-data handler named `Split`
+  (`actors/messages.sv`) clashed with std's new `Split` type through its
+  default state name, and is renamed `Splitter`.
+
+Tests: run data `handles/root_slots.sv`
+`a_wrong_disjoint_traps_at_the_call_taking_both` (`//= trap two handles to
+one element at main:38:9`, both backends); the goldens and every example
+regenerated for the two runtime files (`index.rs`, `index.kt`); the std
+host project's copies (`lib/platform/salvo/index.sv.{rs,kt}`) regenerated.
+
 ### 2026-11-17 — `Split` and `split_at` are std's, the merge sort destructures them, and `get` reads a list of positions on Rust (P5c-2b part 2, [qual-depend-field] [col-slice] [rs-pos-list] [rs-view])
 
 **P5c-2b of SCOPES_AND_REFS.md, part 2** (ROADMAP §0cd items 4 and 7).

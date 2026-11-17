@@ -2062,7 +2062,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                                 }
                             })
                             .collect();
-                        let call = format!("{name}({})", a.join(", "));
+                        let call = self.apart_call(e, id, args, &name, a);
                         return match self.span_nested_slot(&ret, &subst) {
                             Some(nested) => self.rewrap(&call, &nested, &e.ty),
                             None => call,
@@ -2070,9 +2070,50 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 }
                 let a = self.exprs(args, indent);
-                format!("{name}({})", a.join(", "))
+                self.apart_call(e, id, args, &name, a)
             }
         }
+    }
+
+    /// [ref-disjoint] A call writing through two projections at once: the
+    /// two must be different places, checked where the call is made, as
+    /// Rust's split of them checks the two positions (the claim that let
+    /// the checker accept the call is a test the program supplies, and a
+    /// wrong one must stop here on both backends, not write one object
+    /// twice). The arguments are evaluated in order first.
+    fn apart_call(&mut self, e: &Expr, id: &DeclId, args: &[Expr], name: &str, a: Vec<String>) -> String {
+        let projected = |x: &Expr| -> bool {
+            let mut x = x;
+            while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } = &x.kind {
+                x = value;
+            }
+            !salvo_core::types::is_copy_scalar(&x.ty) && (x.ty.is_proj() || salvo_core::ir::build::refs::has_ref(&x.ty))
+        };
+        let lent: Vec<usize> = match self.ir_fn(id) {
+            Some(f) => args
+                .iter()
+                .enumerate()
+                // [ref-anchor] Handles anchored at one container may be one
+                // element: the container is passed once, nothing is split.
+                .filter(|(i, x)| f.params.get(*i).is_some_and(|p| p.mode == salvo_core::ir::PassMode::LentMut && !matches!(p.ty.strip_quals(), Ty::Fn { .. })) && !f.ref_anchors.iter().any(|(a, _)| a == i) && projected(x))
+                .map(|(i, _)| i)
+                .collect(),
+            None => Vec::new(),
+        };
+        if lent.len() != 2 {
+            return format!("{name}({})", a.join(", "));
+        }
+        let at = self.module_file().map(|f| salvo_core::ir::trap_location(self.s.program, f, e.span)).unwrap_or_else(|| self.module.path.to_string());
+        self.s.needs_index = true;
+        let vals: Vec<String> = (0..a.len()).map(|i| format!("__ap{i}_")).collect();
+        let binds: Vec<String> = a.iter().zip(&vals).map(|(c, v)| format!("val {v} = {c}")).collect();
+        format!(
+            "run {{ {}; salvo.salvoApart({}, {}, {at:?}); {name}({}) }}",
+            binds.join("; "),
+            vals[lent[0]],
+            vals[lent[1]],
+            vals.join(", ")
+        )
     }
 
     fn intrinsic_call(&mut self, e: &Expr, f: &salvo_syntax::ast::FnDecl, type_args: &[Ty], args: &[Expr], indent: usize) -> String {

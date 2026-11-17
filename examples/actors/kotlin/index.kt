@@ -55,3 +55,12 @@ fun <T> salvoSwap(xs: MutableList<T>, i: Int, j: Int, at: String) {
     if (i < 0 || j < 0 || i >= xs.size || j >= xs.size) throw AssertionError("salvo: index out of range at $at")
     java.util.Collections.swap(xs, i, j)
 }
+
+// [ref-disjoint] Two projections one call writes through at once: they must
+// be different places — two slices share no element (an empty one shares
+// none), two elements are different objects — or the call stops, with the
+// text Rust's split of the two positions panics with.
+fun salvoApart(a: Any?, b: Any?, at: String) {
+    val apart = if (a is List<*> && b is List<*> && (a is SalvoSlice<*> || b is SalvoSlice<*>)) salvoDisjoint(a, b) else a !== b
+    if (!apart) throw AssertionError("salvo: two handles to one element at $at")
+}

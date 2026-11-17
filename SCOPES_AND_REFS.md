@@ -27,10 +27,10 @@ in the plan's order unless a piece shows a better order.
 | P5b | root slots on structs (`struct Pair<T, U>(a, b)`), `proj` type arguments on user structs | done | `5e95310a` |
 | P5c-1 | writable views, checker side: rooted `proj Mut` fields, a view lends its root, Rust refuses views | done | `8e11f81b` |
 | P5c-2a | checker: `Disjoint` between views spares their elements; literal sibling-claim check (the four gaps); destructuring keeps claim and positions: ROADMAP §0cd items 1–3; the generic-literal defect | done | `4aadede8` |
-| P5c-2b | Rust rendering of views (root alongside), `Split`/`split_at` in std + merge sort, Kotlin overlap trap, position-list uses: ROADMAP §0cd items 4–7 | in progress | |
+| P5c-2b | Rust rendering of views (root alongside), `Split`/`split_at` in std + merge sort, Kotlin overlap trap, position-list uses: ROADMAP §0cd items 4–7 | done (what is left of items 5 and 7 recorded in §0cd) | `0d0da545`, `5104d727`, (this commit) |
 | P6 | docs/spec consolidation; retire this file | not started | |
 
-**Current step:** P5c-2b delegated to gpu-coder.
+**Current step:** P6 (P5 done with P5c-2b).
 
 **Progress log:**
 - 2026-11-15 P0 done: `Walk`→`Proj`, `walk*`→`resolve`/`resolve_ref`/
@@ -184,6 +184,13 @@ in the plan's order unless a piece shows a better order.
   fixed to prove its midpoint; `get(hurt, i)` over a list of positions on
   Rust. Passing a list of positions and `enumerate(hurt)` stay refused
   (§0cd item 7). Next: part 3 (the Kotlin overlap trap).
+
+- 2026-11-17 P5c-2b part 3 done: Kotlin checks two writable projections
+  one call takes (`salvoApart`) where Rust splits them; both trap `salvo:
+  two handles to one element at <call>`; a wrong user `disjoint` run-data
+  case traps identically. P5 is done; §0cd keeps what P5 refuses (items 5
+  and 7) and the agent's calls to confirm (`split_at`'s `Idx`, a view's
+  root type).
 
 - For the final report (from P5c-2a, `4aadede8`): `Disjoint` between views spares their positions only when the view type declares its own `disjoint` (std's generic identity test spares nothing: two windows onto one range pass it); a view changed in place loses its claims; `Split` declarable, buildable, destructurable (`qual-depend-field:unproven-claim`); the silent Kotlin divergence of an unlinked generic struct literal is fixed. **DECISION §0cd: `split_at`'s `at: Idx(xs) Int`** refuses Projections.md's `split_at(xs, size(xs) / 2)` and splitting at the end; agent recommends keeping `Idx` and proving the index in `merge_sort` (taken as agent's call for P5c-2b's std `split_at`). Agent's calls §0cd (a position carries the first view on its way; a `Disjoint` without its own `disjoint` is kept but spares nothing; only a `Disjoint` of the sibling exempts a `proj Mut` sibling; `unproven-claim` replaces the old mismatch for `Cursor`-style claims too; a destructured writable field's borrow becomes the root's own data). Left: a field read of a writable view field (`sort(s.left)`) is still no place; destructuring is the way.
 

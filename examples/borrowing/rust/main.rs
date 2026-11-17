@@ -289,7 +289,7 @@ pub fn main() {
     if crate::std_core_ref::Disjoint_qualifies_::<crate::Fighter>(&squad[__h12__], &squad[__h11__], &mut |__a0_: &crate::Fighter, __a1_: &crate::Fighter| crate::std_core_ref::disjoint(__a0_, __a1_)) {
         squad[__h11__].hp = i32::wrapping_add(squad[__h11__].hp, 1i32);
         squad[__h12__].hp = i32::wrapping_add(squad[__h12__].hp, 1i32);
-        { let (__pm15__, __pm16__) = if __h11__ != __h12__ { let (__u13__, __w14__) = crate::seq::salvo_pair_mut(&mut squad[..], __h11__, __h12__).expect("salvo: value is absent"); (&mut (*__u13__), &mut (*__w14__)) } else { panic!("salvo: two handles to one element") }; crate::duel(__pm15__, __pm16__) };
+        { let (__pm15__, __pm16__) = if __h11__ != __h12__ { let (__u13__, __w14__) = crate::seq::salvo_pair_mut(&mut squad[..], __h11__, __h12__).expect("salvo: value is absent"); (&mut (*__u13__), &mut (*__w14__)) } else { panic!("salvo: two handles to one element at main:269:9") }; crate::duel(__pm15__, __pm16__) };
         squad[__h11__].energy = i32::wrapping_add(squad[__h11__].energy, 100i32);
         squad[__h12__].energy = i32::wrapping_add(squad[__h12__].energy, 200i32);
     };

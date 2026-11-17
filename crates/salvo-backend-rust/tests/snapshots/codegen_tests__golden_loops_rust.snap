@@ -2023,7 +2023,7 @@ pub fn salvo_disjoint<T>(a: &[T], b: &[T]) -> bool {
 
 /// [col-slice] Two runs of one container, both writable: split where they
 /// part. Overlapping runs are what a `Disjoint` proof ruled out, so they trap.
-pub fn salvo_split_ranges<T>(xs: &mut [T], a: (usize, usize), b: (usize, usize)) -> (&mut [T], &mut [T]) {
+pub fn salvo_split_ranges<'a, T>(xs: &'a mut [T], a: (usize, usize), b: (usize, usize), at: &str) -> (&'a mut [T], &'a mut [T]) {
     if a.0 == a.1 {
         return (&mut [], &mut xs[b.0..b.1]);
     }
@@ -2037,7 +2037,10 @@ pub fn salvo_split_ranges<T>(xs: &mut [T], a: (usize, usize), b: (usize, usize))
         let (l, r) = xs.split_at_mut(a.0);
         (&mut r[..a.1 - a.0], &mut l[b.0..b.1])
     } else {
-        panic!("salvo: two handles to one element")
+        if at.is_empty() {
+            panic!("salvo: two handles to one element")
+        }
+        panic!("salvo: two handles to one element at {at}")
     }
 }
 

@@ -948,7 +948,10 @@ the blanket rule:
     `crate::seq::salvo_pair_mut` (a `split_at_mut`, [rs-runtime-source]) at a
     list position, `Map::pair_mut` at a map slot, plain disjoint `&mut`s at
     different fields; paths that never diverge trap (the claim ruled it out):
-    `{ let (__pm9__, __pm10__) = if __h5__ != __h6__ { let (__u7__, __w8__) = crate::seq::salvo_pair_mut(&mut squad[..], __h5__, __h6__).expect("salvo: value is absent"); (&mut (*__u7__), &mut (*__w8__)) } else { panic!("salvo: two handles to one element") }; crate::duel(__pm9__, __pm10__) };`.
+    `{ let (__pm9__, __pm10__) = if __h5__ != __h6__ { let (__u7__, __w8__) = crate::seq::salvo_pair_mut(&mut squad[..], __h5__, __h6__).expect("salvo: value is absent"); (&mut (*__u7__), &mut (*__w8__)) } else { panic!("salvo: two handles to one element at main:12:5") }; crate::duel(__pm9__, __pm10__) };`.
+    The trap carries the call's location (P5c-2b; `salvo_split_ranges`
+    takes it too), and the Kotlin backend checks the same pair before the
+    call and stops with the same text ([ref-disjoint]).
     The form is a block expression, so it stands in a value position as
     well as a statement.
   * `Disjoint`'s test for an element, std's `disjoint(a, b)`, is `!same(a,

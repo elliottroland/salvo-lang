@@ -197,3 +197,49 @@ fn main() [use] {
 //= stdout
 //= 3
 //= [0, 5, 8, 1, 2, 9]
+
+//--- a_wrong_disjoint_traps_at_the_call_taking_both
+// [ref-disjoint] [rs-view] A `disjoint` that calls two windows onto one
+// range apart is the author's bug: the claim is tested, never trusted, so
+// the one call that takes an element of each stops where the two turn out
+// to be one, on both backends (Rust's split, Kotlin's `salvoApart`).
+struct Cell canbe Mut { v: Int }
+
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int
+}
+
+fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from }
+}
+
+fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+    return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
+}
+
+fn disjoint<T>(a: Window<T>, b: Window<T>) -> Bool {
+    return true
+}
+
+fn duel(a: Mut Cell, b: Mut Cell) -> None { a.v = a.v + b.v }
+
+fn main() [use] {
+    use StdConsole()
+    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }, Mut Cell { v: 2 }), head: 0, len: 2 }
+    let left = window(q, 0)
+    let right = window(q, 0)
+    if right is Disjoint(left) {
+        let c = get(left, 0)
+        let d = get(right, 0)
+        c.v = 5
+        println(d.v)
+        duel(c, d)
+        println("not reached")
+    }
+}
+//= trap two handles to one element at main:38:9
+//= stdout
+//= 5

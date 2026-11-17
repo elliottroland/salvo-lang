@@ -777,11 +777,9 @@ were P5c-2a's):
    from the root is empty or one array run, decided by the field type
    alone; a view over a field of its root (`Window { deque: d.inner }`) is
    refused at the literal rather than rendered generic over the root.
-6. **The Kotlin overlap trap** (Projection-Rendering.md, §0by's first
-   DECISION): Kotlin has no check where Rust's `resolve_split` traps, so a
-   wrong user `disjoint` makes the backends differ (Rust traps, Kotlin
-   writes the aliased object). Not built; the DECISION on which overloads
-   may replace std's stays the user's.
+6. *(Built, P5c-2b: the overlap trap on Kotlin, `salvoApart`,
+   COMPLETED.md; §0by's DECISION on which overloads may replace std's
+   identity test stays the user's.)*
 7. *(`get(hurt, i)` built, P5c-2b: a handle into the root,
    `squad[hurt[k]]`.)* Left, still `rs-pos-list:unsupported` on Rust (Kotlin
    runs them): **passing a list of positions to a fn** and
@@ -1127,7 +1125,11 @@ that day, SCOPES_AND_REFS.md P2a).
   fail identically, and keeps Q3's one mechanism); (b) refuse a user
   `disjoint` over a type that is not a view (needs P5's notion of a view);
   (c) keep the element test fixed (identity) and consult the implicit only
-  for views.
+  for views. *Since P5c-2b (2026-11-17) the overlap trap is on both
+  backends* ([ref-disjoint], Kotlin's `salvoApart`): a wrong overload now
+  stops both at the call, `salvo: two handles to one element at
+  <module>:<line>:<col>`, so (a) is what is built; the choice among (a)–(c)
+  is still the user's.
 - **DECISION: `Disjoint` over a scalar.** `NotSame` already accepted any
   `T`, so `n is Disjoint(m)` on `Int`s checks and runs `===`/`ptr::eq` on
   boxed or temporary values, whose answer is not specified on either backend

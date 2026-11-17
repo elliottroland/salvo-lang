@@ -1320,6 +1320,16 @@ Conventions:
     sketch put it in the header, `Disjoint<T>(a: T, ?disjoint: …)`; a
     header holds one kind of slot [qual-depend], and the `qualifies`
     implicit is that header form's standard spelling.)
+  * **A claim is tested, never trusted, and a call that takes two writable
+    projections at once checks them** (P5c-2b, 2026-11-17): where one call
+    writes through two projections a `Disjoint` claim let it take, the two
+    are checked to be different places when the call is made (two
+    elements are different objects; two slices share no element, an empty
+    one sharing none), and if a wrong `disjoint` let one place through
+    twice the program traps, `salvo: two handles to one element at
+    <module>:<line>:<col>`, the call's location, identically on both
+    backends. Handles anchored at one container [ref-anchor] are not
+    checked: they may be one element by design.
   * std's overload for elements is `disjoint<T>(a: T, b: T) -> Bool`,
     `!same(a, b)` over the private intrinsic `same` — reference identity,
     `===` on Kotlin, `std::ptr::eq` on the materialized references on Rust

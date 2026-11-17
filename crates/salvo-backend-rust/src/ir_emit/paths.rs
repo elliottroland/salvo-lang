@@ -580,7 +580,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let (pa, pb) = (self.fresh("u"), self.fresh("w"));
             let ra = self.render_path(&format!("(*{pa})"), &a[1..], true);
             let rb = self.render_path(&format!("(*{pb})"), &b[1..], true);
-            return format!("{{ let ({pa}, {pb}) = {x}.resolve_split(&{y}, {arg}).expect(\"salvo: two handles to one element\"); (&mut {ra}, &mut {rb}) }}");
+            return format!("{{ let ({pa}, {pb}) = {x}.resolve_split(&{y}, {arg}).expect({:?}); (&mut {ra}, &mut {rb}) }}", self.two_handles());
         }
         if let Some(i) = a.iter().position(|s| matches!(s, SStep::Opaque(..))).filter(|i| *i == 0) {
             let SStep::Opaque(pt, code) = &a[i] else { unreachable!() };
@@ -607,7 +607,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return format!("match {code} {{ {} }}", arms.join(", "));
         }
         match (a.first(), b.first()) {
-            (None, None) => "panic!(\"salvo: two handles to one element\")".to_string(),
+            (None, None) => format!("panic!({:?})", self.two_handles()),
             (None, _) | (_, None) => {
                 self.error(messages::rs_path_nested_live_handles());
                 "panic!()".to_string()
@@ -645,7 +645,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             self.s.needs_index = true;
                             let pa = self.render_path(&format!("(*{u})"), &a[1..], true);
                             let pb = self.render_path(&format!("(*{w})"), &b[1..], true);
-                            return format!("{{ let ({u}, {w}) = crate::index::salvo_split_ranges(&mut {root}[..], {cx}, {cy}); (&mut {pa}, &mut {pb}) }}");
+                            return format!("{{ let ({u}, {w}) = crate::index::salvo_split_ranges(&mut {root}[..], {cx}, {cy}, {:?}); (&mut {pa}, &mut {pb}) }}", self.f.split_at.clone().unwrap_or_default());
                         }
                         let split = match k {
                             PStep::Slot => format!("{root}.pair_mut({cx}, {cy})"),
@@ -662,6 +662,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 }
             }
+        }
+    }
+
+    /// [ref-disjoint] The trap two writable projections that turn out to be
+    /// one place stop at, with the call's location when there is one (the
+    /// Kotlin backend's `salvoApart` prints the same).
+    fn two_handles(&self) -> String {
+        match &self.f.split_at {
+            Some(at) => format!("salvo: two handles to one element at {at}"),
+            None => "salvo: two handles to one element".to_string(),
         }
     }
 

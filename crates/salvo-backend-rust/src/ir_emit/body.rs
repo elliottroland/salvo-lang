@@ -69,6 +69,9 @@ pub(crate) struct FnState {
     /// [rs-view] A fn answering a view: the parameter its result's root
     /// names, which every view it returns must look into, whole.
     pub ret_view_root: Option<String>,
+    /// [ref-disjoint] The location of the call whose arguments are being
+    /// split: where two that are one place trap.
+    pub split_at: Option<String>,
     /// [rs-path] A place being rendered for a write (an enum path is then
     /// walked `&mut`).
     pub place_mut: bool,
@@ -4237,7 +4240,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // flattened to `e.ty` after the call. Captured while the
                 // substitution is live.
                 let span_ret = self.span_nested_slot(&f.ret);
+                let here = self.location(e.span);
+                let saved_at = std::mem::replace(&mut self.f.split_at, Some(here));
                 let (mut lets, mut a) = if f.ref_anchors.is_empty() { self.call_args(&ps, args, indent) } else { self.anchored_args(f, &ps, args, indent) };
+                self.f.split_at = saved_at;
                 // [rs-view] A view argument's root, alongside.
                 let roots = self.view_root_args(f, &ps, args, false, indent, &mut lets);
                 a.extend(roots);
