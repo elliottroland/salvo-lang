@@ -373,6 +373,11 @@ No `Ranked` value stores the function: the type carries it, a function over
 the struct captures it through `?cmp`, and `Ranked<Int>(backwards)` and
 `Ranked<Int>(cmp)` refuse to mix exactly as two heaps do.
 
+A fns group declares its members as slots, one each, as it declares them as
+implicits on a function: `struct HashMap<K, V>(?Hashed<K>)` has the slots
+`hash` and `eq`, and a function over it names them,
+`fn get<K, V>(map: HashMap<K, V>(?hash, ?eq), key: K)`.
+
 ## Worked example: `std`'s heap
 
 `import std.heap` brings a binary heap that is **not a container**: it is a

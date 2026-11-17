@@ -8,7 +8,7 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 
 | # | piece | status | commit |
 |---|---|---|---|
-| Q1a | `fns Get`; `Disjoint`'s compiler tests only (scalar and test-less types refused); `split_at(Int)` clamps; struct slots by fns group; a leading `.` always continues | part 1 (items 1–3) done; items 4–5 in progress | part 1: (this commit) |
+| Q1a | `fns Get`; `Disjoint`'s compiler tests only (scalar and test-less types refused); `split_at(Int)` clamps; struct slots by fns group; a leading `.` always continues | parts 1–2 (items 1–4) done; item 5 in progress | part 1: 7f51c2c1; part 2: (this commit) |
 | Q1b | The semantic basis: owned values in read-only projection slots (locals, picks = defect 9b, lists, fields, arms; not linear), §0ca's owned arms; Rust's hoisted owner and `Slot` | not started | |
 | Q2 | Checker leftovers: writable view field reads are places; the whole chain of views; an `if`-joined read-only result; roots on fn types; a written root on a parameter's struct is an anchor; parameters independent unless anchored (the call rule, its three defects, read-only anchors) | not started | |
 | Q3a | `T canbe proj` (checker: body and call rules), std sweep, the platform rule, `get` over a list of positions in Salvo | not started | |
@@ -17,7 +17,7 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 | Q5 | Per-position poisoning (nested roots, struct roots per field) | not started | |
 | F | Fresh nextest, `modules/aws/check.sh`, demo probe, retire WIP.md | not started | |
 
-**Current step:** Q1a part 1 (items 1–3: `fns Get`, `Disjoint`'s tests, `split_at` clamps) committed; next item 4 (struct fn slots by a fns group), then item 5 (a leading `.` always continues), each its own commit. Q1a was delegated to gpu-coder. The user approved the whole
+**Current step:** Q1a parts 1 (items 1–3, 7f51c2c1) and 2 (item 4, struct fn slots by a fns group) committed; next item 5 (a leading `.` always continues), its own commit. Q1a was delegated to gpu-coder. The user approved the whole
 design and Projections.md on 2026-11-17 ("this all looks good"), including
 the three readings (a `platform handler` may implement a locator member
 whose root has a concrete type; a `HashMap<K, V>(?Hashed<K>)` is used as
@@ -222,6 +222,7 @@ names go here.**
 
 ## Progress log
 - 2026-11-17: doc written from the user's answers; nothing built.
+- 2026-11-17: Q1a part 2 committed (item 4); it was already lowered, and a root before slots in a use was fixed.
 - 2026-11-17: Q1a part 1 committed (items 1–3); the failed run's rename kept, its ROADMAP slip fixed; the element `disjoint` is an intrinsic the checker limits.
 - 2026-11-17: Q1a's first sub-agent run failed on a network error after renaming `fns Locator` to `fns Get` in ~12 files (uncommitted) and starting a `target/base` build and a `tmp/base-wt` worktree; re-delegated with a RESUME NOTICE.
 - 2026-11-17: Q3 rewritten for `canbe proj` (user), the one-shape emission, the narrower platform rule; the semantic basis gained `Slot`; Projections.md rewritten to the target design.

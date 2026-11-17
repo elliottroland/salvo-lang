@@ -15671,7 +15671,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [type-identity] [name-table] The slots are the declaration's: by
         // the key the written name means where it is written.
         let name = self.written_key_of(base);
-        for (at, written) in base.value_args.iter().enumerate() {
+        // [proj-root-slot] A struct's roots come first and are no identities.
+        let (_, slots) = self.split_roots(base);
+        for (at, written) in slots.iter().enumerate() {
             let Some(want) = self.type_slot_ty(&name, &type_args, at) else {
                 continue;
             };

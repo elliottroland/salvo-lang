@@ -8666,6 +8666,18 @@ Conventions:
     position's identity like any type (`Mut Ranked<T>(?cmp) { … }`). The
     checker reads a struct's slot list wherever it reads a type's
     (`slotted_type`).
+    * **A fns group declares one slot per member** (user decision
+      2026-11-17): `struct HashMap<K, V>(?Hashed<K>) canbe Mut { … }` has
+      the slots `hash` and `eq`, as a constructor's `?Hashed<K>` implicit
+      has those parameters, and a use names them by the members,
+      `HashMap<K, V>(?hash, ?eq)`; a name the group does not supply is
+      `cmp-binder:unknown-slot`, a group not in scope
+      `cmp-carry:unknown-group`. Roots come first [proj-root-slot]:
+      `struct Lookup<K, V>(m, ?Hashed<K>)`, used `Lookup<K, V>(m, ?hash,
+      ?eq)`. (The group form was already parsed and lowered for a struct
+      as for a type declaration; a use writing a root before its slots
+      reported the root as a fn to carry, `cmp-carry:unknown-fn`, until
+      `record_carried_identities` skipped the roots, 2026-11-17.)
   * **Type arguments first, slots after** — one positional reading for a
     qualifier and a keyed type alike (user decision 2026-09-22):
     `Heap<Person>(cmp@Person) Mut List<Person>`, `SortedSet<Str>(my_cmp)`. A

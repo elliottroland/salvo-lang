@@ -155,6 +155,35 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — A struct's fn slots may be declared by a fns group (Q1a part 2, user decision 2026-11-17, [struct-slot] [cmp-carry] [proj-root-slot])
+
+**Q1a item 4** (WIP.md). `struct HashMap<K, V>(?Hashed<K>) canbe Mut { … }`
+declares one fn slot per member of `Hashed<K>` (`hash`, `eq`), as a
+constructor's `?Hashed<K>` implicit declares its parameters; a use names
+the members, `HashMap<K, V>(?hash, ?eq)` (the user's reading of
+2026-11-17), and roots still come first, `Lookup<K, V>(m, ?hash, ?eq)`.
+
+- **What it took**: the group form was already parsed into `SlotDecl::Group`
+  and lowered by `type_fn_slots` for a struct as for a type declaration,
+  so Projections.md's `HashMap` checked and ran on both backends as
+  written. Probing roots beside slots found the defect:
+  `record_carried_identities` read every value argument of a slotted use
+  as an identity, so a root written before the slots (`-> Lookup<K, V>(m,
+  ?hash)`) was `cmp-carry:unknown-fn` ("no function `m`"), with explicit
+  slots as with a group. It now skips the roots (`split_roots`), as
+  `lower_type` already did.
+- std's `Map` and `Set` keep their explicit slot lists; the group form is
+  a spelling, not a requirement.
+
+Tests: check data `carry/group_slots.sv` (a group's slots used by member
+name, a struct with a root then a group, a misnamed slot
+`cmp-binder:unknown-slot`, an unknown group `cmp-carry:unknown-group`); run
+data `handles/user_locators.sv` `a_hash_map_delegates_and_searches` now
+declares Projections.md's `HashMap<K, V>(?Hashed<K>)` and a rooted
+`Lookup<K, V>(m, ?Hashed<K>)` view of it, on both backends. 778 tests; warm
+`cargo nextest run --no-fail-fast`: 778 green, 2m52 (a `salvo-core` rebuild
+misses every corpus and CLI stamp; over the ~100s flag).
+
 ### 2026-11-17 — `fns Get`, `Disjoint` tests only what the compiler can answer, and `split_at` clamps (Q1a part 1, user decisions 2026-11-17, [col-locate] [proj-disjoint] [col-slice] [fate-elem-distinct])
 
 **Q1a of the 2026-11-17 projections follow-up batch, items 1–3** (WIP.md;

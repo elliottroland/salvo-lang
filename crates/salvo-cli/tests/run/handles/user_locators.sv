@@ -93,6 +93,9 @@ fn main() [use] {
 // bucket list's locator, searches the bucket (a container of the
 // program's own, iterated through its `iter`) and answers a field of the
 // element found; writing through the result changes the map.
+// [struct-slot] Its fn slots are declared by the fns group `?Hashed<K>`,
+// one per member, and named by the members at a use (`(?hash, ?eq)`); a
+// view of the map names its root first, then the same slots.
 struct Score canbe Mut { score: Int }
 
 struct ArrayList<T> canbe Mut {
@@ -115,8 +118,21 @@ fn iter<T>(list: ArrayList<T>) -> Mut ArrayIter<T> => list {
 
 struct Entry<K, V> canbe Mut { key: K, value: V }
 
-struct HashMap<K, V>(?hash: (K) -> Long, ?eq: (K, K) -> Bool) canbe Mut {
+struct HashMap<K, V>(?Hashed<K>) canbe Mut {
     buckets: Mut ArrayList<Mut ArrayList<Mut Entry<K, V>>>
+}
+
+struct Lookup<K, V>(m, ?Hashed<K>) {
+    map: proj(m) HashMap<K, V>,
+    key: K
+}
+
+fn lookup<K, V>(m: HashMap<K, V>(?hash, ?eq), key: K) -> Lookup<K, V>(m, ?hash, ?eq) => m, !key {
+    return Lookup { map: m, key: key }
+}
+
+fn found<K, V>(l: Lookup<K, V>(?hash, ?eq)) -> Bool {
+    return !(get(l.map, l.key) is None)
 }
 
 fn bucket_of<K, V>(map: HashMap<K, V>(?hash, ?eq), key: K) -> Int {
@@ -141,11 +157,15 @@ fn main() [use] {
     println((get(map, "b") ?: unreachable!()).score)
     println((get(map, "a") ?: unreachable!()).score)
     println(get(map, "zz") is None)
+    println(found(lookup(map, "a")))
+    println(found(lookup(map, "q")))
 }
 //= stdout
 //= 3
 //= 1
 //= true
+//= true
+//= false
 
 //--- a_name_bound_to_an_array_element_is_its_place
 // [place] [rs-elem-mut] `let h = a[i]` names the element, so writing

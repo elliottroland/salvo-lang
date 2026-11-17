@@ -635,8 +635,6 @@ DECISIONs below remain the user's to confirm or decide.
 **The user's answers of 2026-11-17** (to build in the next batch; the
 items below that they settle say so):
 
-- **A struct's fn slots may be declared by a fns group**: `struct
-  HashMap<K, V>(?Hashed<K>)`, as a constructor's `?Hashed<K>` is.
 - **§0ca's DECISION: option (a) agreed**: in a result union, only the
   projection arms must be derived from the root; an owned arm is free.
 - **One `filter`** (option (2)): a nested `proj(c) T` over a type
