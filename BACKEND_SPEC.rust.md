@@ -1047,9 +1047,11 @@ the blanket rule:
     by a `for`, a narrowing, a lambda's parameter, or computed by anything
     but a call answering it or a literal), a view reassigned, a view
     answered over another view or over more than one parameter, a fn type
-    taking or answering a view, and two views of one root passed to one call
-    that writes through either (each would need the whole root `&mut`).
-    Kotlin runs all of them as object identities.
+    taking or answering a view, a fn type answering a struct that holds
+    projections over more than one borrowed parameter (`dyn FnMut(&A, &B)
+    -> S<'_>` names no lifetime; 2026-11-17, Q2), and two views of one root
+    passed to one call that writes through either (each would need the
+    whole root `&mut`). Kotlin runs all of them as object identities.
 * [rs-pos-list] **A list of writable projections is a list of positions**
   (P4b, 2026-11-17, [proj-type-arg]): `List<proj(xs) Mut X>` renders
   `Vec<usize>`, the indices of the elements in the list root `xs`, never

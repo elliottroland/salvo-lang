@@ -12524,7 +12524,12 @@ between endpoints and delivers what arrives into the scheduler.
     arm of a result union (`-> proj(s) Str | Int` may `return n`); an owned
     value returned is moved out, and the caller owns it. A writable result
     (`-> proj(c) Mut X`) answers places only. A forwarded projected call (`return first(persons)`) validates
-    through the same links.
+    through the same links. **A join of borrows is a borrow of every root
+    it joins** (2026-11-17, Q2): an `if` expression returned is checked
+    branch by branch, so `return if left { get(xs, 0) } else { get(ys, 0)
+    }` answers `proj(xs, ys)` (it was `proj-readonly-return:not-derived`),
+    and a branch from another root is refused at that branch
+    (`check_derived_return_value`).
   * Caller: the result fate-links to the arguments in the sources'
     positions, *wholesale* — the ordinary discipline follows (mutating the
     argument poisons the result [fate-poison]; the links carry a
@@ -13066,7 +13071,10 @@ between endpoints and delivers what arrives into the scheduler.
     else. Like a nested root, the parser synthesizes the written lends
     entry from them (`parser::struct_root_names`: the bare names of a
     result's value-argument blocks that name a parameter, which a fn
-    identity never does).
+    identity never does). **A fn type's result too** (2026-11-17, Q2):
+    `(xs: List<T>, ys: List<T>) -> Pair<T, T>(xs, xs)` lends `xs` only,
+    the roots naming the fn type's own named parameters, merged with its
+    nested roots into the fn type's synthesized contract entry.
 * [proj-root-slot] **A struct declares its roots in parentheses after its
   type parameters** (user decisions 2026-11-15, the scopes-and-projections design record (COMPLETED.md);
   P5b, 2026-11-17): `struct Pair<T, U>(a, b) { first: proj(a) T, second:

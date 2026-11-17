@@ -4564,7 +4564,23 @@ impl<'s> Parser<'s> {
             // borrows of its own parameter `c`. The synthesized entry lands
             // in the fn type's own contract list, which an `=>[f]` group
             // extends rather than replaces.
-            if let Some((sources, dspan)) = nested_proj_roots(&ret) {
+            let mut nested = nested_proj_roots(&ret);
+            // [proj-root-slot] The roots a struct in the result names are its
+            // lends too, as for a fn: `(xs: List<T>) -> Pair<T, T>(xs, xs)`.
+            for r in struct_root_names(&ret) {
+                if !names.iter().flatten().any(|n| n.name == r.name) {
+                    continue;
+                }
+                match &mut nested {
+                    Some((roots, _)) => {
+                        if !roots.iter().any(|o| o.name == r.name) {
+                            roots.push(r);
+                        }
+                    }
+                    None => nested = Some((vec![r.clone()], r.span)),
+                }
+            }
+            if let Some((sources, dspan)) = nested {
                 let entry = Deduction {
                     target: DeductionTarget::Opaque,
                     kind: DeductionKind::Proj(sources),

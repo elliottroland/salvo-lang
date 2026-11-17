@@ -707,6 +707,19 @@ Found, not fixed:
   `if i == 0 { saved = e }` with `e` another `proj Str` local. Present
   before Q1b.
 
+Q2 found, not fixed (COMPLETED.md's Q2 entries):
+
+- **A pick with an owned default is refused as a read-only result**:
+  `fn f(xs: List<Str>, ys: List<Str>) -> proj(xs, ys) Str { return
+  get(ys, 0) ?: "none" }` is `proj-readonly-return:not-derived`, though a
+  join of a projection and an owned value is `proj Str` (Q1b's semantic
+  basis); bound to a local first and returned, it is refused too. Rust
+  would then need the owner of a computed default (`rs-proj-owner`).
+- **Rust: a pick of a `Str` projection stored in a struct's `proj` field**
+  is rustc's E0308 (`Pair { first: get(xs, 0) ?: unreachable!(), … }`
+  over `List<Str>`: the pick renders `Option<&str>`, the field `&String`).
+  Binding the pick to a local first does not help. Present before Q2.
+
 Q1b part 2 left (WIP.md; COMPLETED.md's Q1b part 2 entry):
 
 - **Rust's `Slot` is not built**: a computed owned value stored into a
@@ -774,8 +787,7 @@ Agent's calls, to confirm:
   (`parser::struct_root_names`): every bare name in a result type's
   value-argument blocks that names a parameter. A fn identity never names a
   parameter (an identity is a declaration), so this cannot mistake a slot
-  for a root. Not done for fn types (`(xs: List<T>) -> Pair<T, T>(xs, xs)`
-  follows the default).
+  for a root. Fn types do the same since Q2 (their own named parameters).
 - **The type does not carry its roots**: the lends and fate links do, as
   for nested roots. A `let`'s written roots are checked as a set against
   the value's fate roots (`proj-root-slot:mismatch`), not field by field.
@@ -904,17 +916,6 @@ were P5c-2a's):
    opaque `T`: rendering them needs `T` bound to a position with its root
    alongside, the generic-root half of item 5. `enumerate` needs an
    iterator whose elements are positions.
-
-Found by the docs consolidation (2026-11-17), not fixed:
-
-- **A read-only projection result answered by an `if` expression is
-  refused**: `fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj
-  Str? { return if left { get(xs, 0) } else { get(ys, 0) } }` is
-  `proj-readonly-return:not-derived` ("every returned value must be
-  derived from `xs, ys`"), with or without the roots written; two
-  `return`s in the branches are accepted. A join of borrows is no place,
-  but it is still a borrow of both roots, which a read-only result may
-  answer. Projections.md "Naming the root" writes the two returns.
 
 ### 0cc — What P4b left (2026-11-17, scopes-and-projections run)
 

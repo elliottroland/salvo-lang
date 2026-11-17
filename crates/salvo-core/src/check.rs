@@ -15064,6 +15064,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         if matches!(value, Expr::Ident(id) if id.name == "None") {
             return;
         }
+        // [proj-readonly-return] A join of borrows is a borrow of every root
+        // it joins: each branch's value answers for itself.
+        if let Expr::If { branches, else_block: Some(else_block), .. } = value {
+            for block in branches.iter().map(|(_, b)| b).chain(std::iter::once(else_block)) {
+                if let Some(Stmt::Expr(e)) = block.stmts.last() {
+                    self.check_derived_return_value(e, from, result);
+                }
+            }
+            return;
+        }
         // Any of the declared sources will do (`proj(a, b)`).
         let sources: Vec<String> = if self.own_derived_sources.is_empty() {
             vec![from.to_string()]

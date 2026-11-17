@@ -153,3 +153,26 @@ fn main() -> None {
     let o = Mut Outer { inner: Mut Deque { items: array_of(1, 2), head: 0 } }
     let w = inner_window(o)
 }
+
+//--- a_fn_type_answering_a_view_over_two_borrowed_parameters_is_refused
+// [rs-view] [proj-root-slot] A fn type's result struct names its lends, but
+// `dyn FnMut(&A, &B) -> S<'_>` names no lifetime: refused, where rustc
+// would say E0106.
+struct Pair<T, U>(a, b) {
+    first: proj(a) T,
+    second: proj(b) U
+}
+
+fn both_heads(xs: List<Int>, ys: List<Int>) -> Pair<Int, Int>(xs, xs) {
+    return Pair { first: get(xs, 0) ?: unreachable!(), second: get(xs, 1) ?: unreachable!() }
+}
+
+//~ refused[rs-view:unsupported]
+fn use_pick(xs: List<Int>, ys: List<Int>, pick: (xs: List<Int>, ys: List<Int>) -> Pair<Int, Int>(xs, xs)) -> Int {
+    let p = pick(xs, ys)
+    return p.first
+}
+
+fn main() -> None {
+    let n = use_pick(List(1, 2), List(3), both_heads)
+}

@@ -155,6 +155,38 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — A read-only result may be an `if` of borrows, and a fn type's struct roots are its lends (Q2 part 2a, [proj-readonly-return] [proj-root-slot] [rs-view])
+
+**§0cd's leftovers 5 and 6** (WIP.md Q2):
+
+- **An `if` expression returned as a read-only projection result** is
+  checked branch by branch (`check_derived_return_value`): a join of
+  borrows is a borrow of every root it joins, so Projections.md's `pick`
+  (`return if left { get(xs, 0) } else { get(ys, 0) }`) checks and runs
+  on both backends; a branch from a root the result does not name is
+  refused at that branch.
+- **A struct's roots on a fn type's result are its lends**: the parser
+  merges `struct_root_names` of a fn type's result (the names of its own
+  named parameters) into the fn type's synthesized contract entry, as it
+  does for a fn, so `pick: (xs: List<Str>, ys: List<Str>) -> Pair<Str,
+  Str>(xs, xs)` lends `xs` only.
+- **Rust refuses such a fn type over more than one borrowed parameter**
+  (`rs-view:unsupported`): `dyn FnMut(&A, &B) -> S<'_>` names no lifetime,
+  which rustc reported as E0106 before (the default lends too, so this
+  was a pre-existing gap the checker now reaches more often).
+- **Found, not fixed** (ROADMAP §0ce): a pick with an owned default
+  returned as a read-only result is still `not-derived`; on Rust a pick of
+  a `Str` projection stored in a concrete `Pair<Str, …>` field is E0308.
+- **Meaning sweep**: covered by part 3's (one sweep for the two commits).
+
+Tests: check data `places/projections.sv`
+(`a_read_only_result_answered_by_an_if`), `places/root_slots.sv`
+(`a_fn_types_struct_roots_are_its_lends`); emit data `handles/views.sv`
+(the Rust refusal); run data `handles/independent_params.sv`
+(`a_read_only_result_answered_by_an_if`, both backends). 777 tests; warm
+`cargo nextest run --no-fail-fast`: 777 green, 2m41 (over the ~100s flag;
+a `salvo-syntax` rebuild relinks everything).
+
 ### 2026-11-17 — Parameters are independent unless anchored, and an anchor may be read-only (Q2 part 1, user decisions 2026-11-17, [proj-independent] [proj-generic-lend] [proj-anchor])
 
 **Q2's first part** (WIP.md): the call rule the user decided, its three

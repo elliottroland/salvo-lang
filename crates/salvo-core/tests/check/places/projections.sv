@@ -314,3 +314,20 @@ fn newest(r: Roster) -> proj(r) Mut Player {
     //~ error[proj-readonly-return:not-derived]
     return Mut Player { name: "x", hp: 0 }
 }
+
+//--- a_read_only_result_answered_by_an_if
+// [proj-readonly-return] A join of borrows is a borrow of every root it
+// joins: each branch answers for itself, so a branch from a root the
+// result does not name is refused there.
+fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj Str? {
+    return if left { get(xs, 0) } else { get(ys, 0) }
+}
+
+fn pick_named(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs, ys) Str {
+    return if left { get(xs, 0) ?: unreachable!() } elif size(ys) > 1 { get(ys, 1) ?: unreachable!() } else { get(ys, 0) ?: unreachable!() }
+}
+
+fn pick_one(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs) Str? {
+    //~ error[proj-readonly-return:not-derived]
+    return if left { get(xs, 0) } else { get(ys, 0) }
+}

@@ -10,16 +10,18 @@ every sub-step. Retire this file as the run's last commit (see "Finishing").
 |---|---|---|---|
 | Q1a | `fns Get`; `Disjoint`'s compiler tests only (scalar and test-less types refused); `split_at(Int)` clamps; struct slots by fns group; a leading `.` always continues | done | `7f51c2c1`, `de63f8d1`, `4cd1293f` |
 | Q1b | The semantic basis: owned values in read-only projection slots (locals, picks = defect 9b, lists, fields, arms; not linear), §0ca's owned arms; Rust's hoisted owner and `Slot` | done (Rust `Slot` moved to Q3b) | `d5e4f8c0`, `35d788f9` |
-| Q2 | Checker leftovers: writable view field reads are places; the whole chain of views; an `if`-joined read-only result; roots on fn types; a written root on a parameter's struct is an anchor; parameters independent unless anchored (the call rule, its three defects, read-only anchors) | in progress | |
+| Q2 | Checker leftovers: writable view field reads are places; the whole chain of views; an `if`-joined read-only result; roots on fn types; a written root on a parameter's struct is an anchor; parameters independent unless anchored (the call rule, its three defects, read-only anchors) | in progress | `55209f22`, (part 2a) |
 | Q3a | `T canbe proj` (checker: body and call rules), std sweep, the platform rule, `get` over a list of positions in Salvo | not started | |
 | Q3b | Rust: one-shape emission for `canbe proj`, the root alongside everywhere (lists of positions passed on, `enumerate`, the `rs-view:unsupported` cases, two views at one call), then one `filter`; and Q1b's `Slot` (ROADMAP §0ce, [rs-proj-slot]) and computed owned values returned as read-only results (`rs-proj-owner:unsupported`) | not started | |
 | Q4 | Small fixes: hover shows struct roots; a view sent to an actor refused with an id; `Split` destructured in a `for` head; `//~ type[...]` spells positions | not started | |
 | Q5 | Per-position poisoning (nested roots, struct roots per field) | not started | |
 | F | Fresh nextest, `modules/aws/check.sh`, demo probe, retire WIP.md | not started | |
 
-**Current step:** Q2 part 1 (the call rule, its three defects, read-only
-anchors) committed; next part 2 (§0cd's checker leftovers, items 3–7 of
-the Q2 prompt).
+**Current step:** Q2 part 1 (`55209f22`: the call rule, its three
+defects, read-only anchors) and part 2a (items 5 and 6: an `if`-joined
+read-only result, fn-type roots) committed; next part 2b (items 3, 4, 7:
+view fields as places, the whole chain of views, a struct root on a
+parameter as an anchor).
 
 **Context:** the user approved the whole design and `docs/language/Projections.md`
 on 2026-11-17 ("this all looks good"), including the three readings (a
@@ -221,6 +223,7 @@ names go here.**
 5. Final report: commits, DECISIONs and agent's calls raised, suite times.
 
 ## Progress log
+- 2026-11-17: Q2 part 2a committed (items 5, 6). Found (ROADMAP §0ce): a pick with an owned default returned as a read-only result is refused; Rust E0308 for a `Str` pick in a concrete `Pair<Str, …>` field; Rust now refuses a fn type answering a borrowing struct over two borrowed parameters (was E0106).
 - 2026-11-17: Q2 part 1 committed ([proj-independent] `proj-independent:shared`, [proj-generic-lend], read-only anchors and anchors poisoned in the body). Meaning sweep over 1857 programs: nothing newly refused but the tests; `walks.sv`'s `remove(m, key)` changed id. Found: writable anchors were not poisoned in the body either (fixed with the read-only ones); `add(owned, get(xs, 0) …)` now `proj-consume:moved`.
 - 2026-11-17: Q1b part 2 committed (owned values stored into lists, `proj` fields and arms; Kotlin runs all; Rust renders literals and refuses computed stores with `rs-proj-slot:unsupported`). `Slot` not built: designed in BACKEND_SPEC.rust.md [rs-proj-slot], recorded in ROADMAP §0ce and moved to Q3b. Warm nextest 777 green, 2m40.
 - 2026-11-17: Q1b part 1 committed. For the final report: ROADMAP §0ce's Q1b agent's calls (an owned value is free in a read-only non-union result too, Rust renders only a literal there; a place joined into a projection is copied on Rust; one owner per site) and its DECISION (printing an anonymous union: `println` of `proj Str | Int` finds no `to_str` because `Str | Int` has none either); two pre-existing Rust defects found and recorded (a pick over a view of a temporary as an argument; `*saved = e` for a projection local assigned in a branch).

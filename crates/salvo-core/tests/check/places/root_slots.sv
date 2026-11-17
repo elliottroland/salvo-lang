@@ -114,3 +114,21 @@ fn main() -> None {
     let _i = b.item
     let _j = c.item
 }
+
+//--- a_fn_types_struct_roots_are_its_lends
+// [proj-root-slot] [proj-infer-fn-type] A struct's roots on a fn type's
+// result are the fn type's lends, as on a fn: `pick(xs, ys)` lends `xs`
+// only, so `ys` may change while the pair lives.
+struct Pair<T, U>(a, b) {
+    first: proj(a) T,
+    second: proj(b) U
+}
+
+fn use_pick(xs: Mut List<Str>, ys: Mut List<Str>, pick: (xs: List<Str>, ys: List<Str>) -> Pair<Str, Str>(xs, xs)) [Console] -> None => xs: Mut, ys: Mut, pick {
+    let p = pick(xs, ys)
+    add(ys, "z")
+    println("${p.first} ${p.second}")
+    add(xs, "w")
+    //~ error[fate-poison:shared-root]
+    println(p.first)
+}

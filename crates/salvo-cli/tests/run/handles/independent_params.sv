@@ -45,3 +45,27 @@ fn main() [use] -> None {
 //= c
 //= 1
 //= [c]
+
+//--- a_read_only_result_answered_by_an_if
+// [proj-readonly-return] Projections.md's `pick`: a join of borrows of two
+// roots, answered by one `if`.
+fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj Str? {
+    return if left { get(xs, 0) } else { get(ys, 0) }
+}
+
+fn pick_named(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs, ys) Str {
+    return if left { get(xs, 0) ?: unreachable!() } else { get(ys, 0) ?: unreachable!() }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = List("a")
+    let ys = List("b")
+    println(pick(xs, ys, true) ?: "-")
+    println(pick(xs, ys, false) ?: "-")
+    println(pick_named(xs, ys, false))
+}
+//= stdout
+//= a
+//= b
+//= b

@@ -247,6 +247,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if params.iter().chain(std::iter::once(&**ret)).any(|p| self.s.view_of(p).is_some()) {
             self.error(messages::rs_view_unsupported("a fn type taking or answering a writable view (a fn value has no place for the view's root)"));
         }
+        // [rs-view] `dyn FnMut(&A, &B) -> S<'_>` names no lifetime: a struct
+        // holding projections answered over more than one borrowed parameter.
+        let answers_borrowing = matches!(ret.strip_quals(), Ty::Named { name, .. } if self.s.borrowing.contains(name));
+        if answers_borrowing && params.iter().filter(|p| !is_copy_ty(p)).count() > 1 {
+            self.error(messages::rs_view_unsupported("a fn type answering a struct that holds projections over more than one borrowed parameter (its result has no lifetime to name)"));
+        }
         let saved = self.f.lt.take();
         let mut ps: Vec<String> = Vec::new();
         // [throw] A throw is not threaded in: the value answers a
