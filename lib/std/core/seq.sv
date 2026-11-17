@@ -154,6 +154,32 @@ export fn map<T, U, [E]>(list: List<T>, f: (T) [E] -> U) -> Mut List<U> => list,
 export platform fn filter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) T>
 => list, keep
 
+// [filter] over a list of `Mut` elements: the answer is a list of writable
+// projections of `list`'s own elements, so a write through one writes
+// `list`. While it lives, a change to `list`'s shape poisons it; a write
+// through one of its elements leaves the others standing.
+//
+// ```
+// struct Player canbe Mut { name: Str, hp: Int }
+//
+// fn heal_the_hurt(squad: Mut List<Mut Player>) -> None {
+//     let hurt = filter(squad, (p) -> p.hp < 5)    // Mut List<proj(squad) Mut Player>
+//     for p in hurt {
+//         p.hp = 10                                  // writes squad's element
+//     }
+// }
+// ```
+// @compilerrules [proj-type-arg, ref-handle]
+export fn filter<T, [E]>(list: List<Mut T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) Mut T>
+=> list, keep {
+    return filter_positions(list, keep)
+}
+
+// The host half of [filter] over a list of `Mut` elements: the positions of
+// the elements that pass.
+platform fn filter_positions<T, [E]>(list: List<Mut T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) Mut T>
+=> list, keep
+
 // [reduce] over a list itself: `reduce(xs, init, f)` is
 // `reduce(iter(xs), init, f)`.
 export fn reduce<T, A, [E]>(list: List<T>, init: A, f: (A, T) [E] -> A) -> A => list, f, !init {

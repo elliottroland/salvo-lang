@@ -644,6 +644,39 @@ SCOPES_AND_REFS.md P4b). Agent's calls, to confirm:
 - **A root naming no parameter is dropped from the synthesized lends** in
   the parser and reported once by the checker (`proj-infer:not-a-param`).
 
+P4b-2 (lists of writable projections, the sibling rule, picks as places)
+is built ([proj-type-arg], [place], [rs-pos-list]). Agent's calls, to
+confirm:
+
+- **`filter` over a `List<Mut T>` is a second std overload** answering `Mut
+  List<proj(list) Mut T>`, rather than the one generic `filter` answering
+  positions when `T` is instantiated at a `Mut` type: the one-face rule
+  decides a fn's rendering by its declared type, and the generic one's
+  `proj(list) T` must stay a list of borrows (an iterator's elements, a
+  generic body's) on Rust. Its host is `filter_positions`. Generated code
+  names the iterator `filter` `filter__It_Fn_` since.
+- **Only a `Mut` written on a nested element makes a position**:
+  `List<proj(xs) T>` over a bare `T` is a list of borrows whatever `T` is,
+  so its elements are read-only even at `T = Mut X`.
+- **The sibling rule spares the value the acting handle is an element of**,
+  for every root that value holds projections into.
+- **A pick target is bound in a block by the expansion** (`{ let
+  __place… = pick; __place….hp = 5 }`), not given a place form of its own.
+
+Left (P4b-2):
+
+- **Per-position poisoning** for nested roots (above).
+- **The Rust backend renders a list of positions in two shapes only**:
+  bound from a call answering one, walked by a `for`. Built in Salvo
+  (`let out: Mut List<proj(xs) Mut X> = Mut List(); add(out, x)`), or
+  bound otherwise, it is refused (`rs-pos-list:unsupported`); `get(hurt,
+  0)`, passing `hurt` to a user fn and `enumerate(hurt)` are not refused and
+  fail at rustc. Kotlin runs them all. `size(hurt)` works.
+- **A `type?` annotation cannot state a list of positions** (as §0ca says
+  of a slice): the check data tests writability by a write.
+- **A list of writable projections into a struct root or a map** has no
+  producer yet; the Rust rendering assumes a list root (`usize`).
+
 Found, not fixed:
 
 - **`add(out, (x, y))` moves `x` and `y`** into a `Mut List<(proj T, proj
@@ -700,9 +733,7 @@ Found, not fixed:
   data's `ArrayList` iterates `iter(list.items)` (its `len` equals the
   array's size). `search_loop` already handles the range form once the
   `iter` itself compiles.
-- **`(get(list, 0) ?: unreachable!()).hp = 5` is "not a place"** at the
-  assignment, for std's containers too, though [place] calls such a pick a
-  place; the run data binds it first.
+- ~~A pick is not a place~~: fixed by P4b-2 (§0cc).
 - **Writing through a loop element of a kept `Array<Mut P>` parameter is
   refused** (`for e in a { e.hp = … }`: "it was bound from `a` and shares
   its fate"), though Projections.md says the `Mut` comes from the element.

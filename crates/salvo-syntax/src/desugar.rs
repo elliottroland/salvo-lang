@@ -1783,9 +1783,76 @@ impl crate::visit_mut::MutVisitor for LowerSugar {
             let Stmt::CompoundAssign { target, op, op_span, value, span } = std::mem::replace(stmt, Stmt::Expr(Expr::Placeholder { span: Span::default() })) else {
                 unreachable!()
             };
-            let value = Expr::Binary { op, lhs: Box::new(target.clone()), rhs: Box::new(value), span: op_span.to(span) };
-            *stmt = Stmt::Assign { target, value, span };
+            let target = bind_pick_target(target, &mut pick_bind);
+            let value = Expr::Binary { op, lhs: Box::new(target.1.clone()), rhs: Box::new(value), span: op_span.to(span) };
+            *stmt = wrap_pick_bind(target.0, Stmt::Assign { target: target.1, value, span }, span);
+            return;
         }
+        // [place] A write through a pick (`(get(xs, 0) ?: unreachable!()).hp
+        // = 5`): the pick whose kept arms are places and whose fallback never
+        // returns is a place, so it is bound once and written through by
+        // name, as `let h = get(xs, 0) ?: unreachable!(); h.hp = 5` is.
+        if let Stmt::Assign { target, .. } = stmt {
+            if pick_root(target).is_some() {
+                let Stmt::Assign { target, value, span } = std::mem::replace(stmt, Stmt::Expr(Expr::Placeholder { span: Span::default() })) else {
+                    unreachable!()
+                };
+                let target = bind_pick_target(target, &mut pick_bind);
+                *stmt = wrap_pick_bind(target.0, Stmt::Assign { target: target.1, value, span }, span);
+            }
+        }
+    }
+}
+
+/// [place] The pick at the root of an assignment target's place path
+/// (`(p ?: unreachable!()).hp`, `(p ?: return)[0].n`), when there is one.
+fn pick_root(target: &Expr) -> Option<&Expr> {
+    match target {
+        Expr::Field { base, .. } | Expr::TupleIndex { base, .. } | Expr::Index { base, .. } => match base.as_ref() {
+            e @ Expr::Elvis { .. } if e.presence_unwrapped().is_some() => Some(e),
+            other => pick_root(other),
+        },
+        _ => None,
+    }
+}
+
+/// The `let` binding a target's pick, and the name it binds.
+fn pick_bind(pick: Expr) -> (Stmt, Ident) {
+    let at = pick.span();
+    let name = Ident { name: crate::generated_name(&format!("__place{}x{}f{}", at.start, at.end, at.file)), span: at };
+    (Stmt::Let { pattern: Pattern::Ident(name.clone()), ty: None, value: pick, span: at }, name)
+}
+
+/// Replaces the pick at the root of `target`'s place path by a name,
+/// answering the `let` that binds it (none when there is no pick).
+fn bind_pick_target(target: Expr, bind: &mut dyn FnMut(Expr) -> (Stmt, Ident)) -> (Option<Stmt>, Expr) {
+    fn go(e: Expr, bind: &mut dyn FnMut(Expr) -> (Stmt, Ident), out: &mut Option<Stmt>) -> Expr {
+        let root = |b: Expr, bind: &mut dyn FnMut(Expr) -> (Stmt, Ident), out: &mut Option<Stmt>| -> Expr {
+            if matches!(b, Expr::Elvis { .. }) && b.presence_unwrapped().is_some() {
+                let (stmt, name) = bind(b);
+                *out = Some(stmt);
+                Expr::Ident(name)
+            } else {
+                go(b, bind, out)
+            }
+        };
+        match e {
+            Expr::Field { base, field, span, grouped } => Expr::Field { base: Box::new(root(*base, bind, out)), field, span, grouped },
+            Expr::TupleIndex { base, index, span } => Expr::TupleIndex { base: Box::new(root(*base, bind, out)), index, span },
+            Expr::Index { base, index, to, span } => Expr::Index { base: Box::new(root(*base, bind, out)), index, to, span },
+            other => other,
+        }
+    }
+    let mut out = None;
+    let e = go(target, bind, &mut out);
+    (out, e)
+}
+
+/// The assignment, in a block after the `let` binding its pick.
+fn wrap_pick_bind(bind: Option<Stmt>, assign: Stmt, span: Span) -> Stmt {
+    match bind {
+        None => assign,
+        Some(bind) => Stmt::Expr(Expr::Block { body: Block { stmts: vec![bind, assign], span, terminal: false }, comptime: false, span }),
     }
 }
 

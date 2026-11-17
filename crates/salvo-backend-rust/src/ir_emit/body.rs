@@ -57,6 +57,9 @@ pub(crate) struct FnState {
     pub loc_pt: Option<super::paths::PathTy>,
     /// [rs-path] Handle locals: the container's root and the path.
     pub ref_handles: HashMap<String, super::paths::HandleBinding>,
+    /// [rs-pos-list] Lists of positions (`List<proj(xs) Mut X>`, a
+    /// `Vec<usize>`): the handle of the root each element resolves against.
+    pub pos_lists: HashMap<String, super::paths::Handle>,
     /// [rs-path] A place being rendered for a write (an enum path is then
     /// walked `&mut`).
     pub place_mut: bool,
@@ -726,6 +729,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn let_stmt(&mut self, local: &Local, ty: &Ty, value: &Expr, indent: usize) -> String {
         // [rs-path] A new binding of the name ends any handle it was.
         self.f.ref_handles.remove(&local.0);
+        self.f.pos_lists.remove(&local.0);
+        // [rs-pos-list] A list of positions is bound from the call that
+        // answers it, rooted in that call's root argument; its elements are
+        // resolved against the root at each use.
+        if is_pos_list(ty) {
+            return self.pos_list_let(local, ty, value, indent);
+        }
         let pad = Self::pad(indent);
         let n = rs_local(&local.0);
         self.f.tys.insert(local.0.clone(), ty.clone());
@@ -2399,6 +2409,27 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let n = rs_local(&local.0);
         self.f.tys.insert(local.0.clone(), ty.clone());
         self.f.ref_handles.remove(&local.0);
+        // [rs-pos-list] Over a list of positions, each element is a handle
+        // into the list's root: `squad[hurt[i]]`.
+        if let ExprKind::Read { place, .. } = &iterable.kind {
+            if place.steps.is_empty() {
+                if let Some(root) = self.f.pos_lists.get(&place.root.0).cloned() {
+                    let i = self.fresh("pi");
+                    let list = rs_local(&place.root.0);
+                    let mut steps = root.steps.clone();
+                    steps.push(super::paths::SStep::Dyn(super::paths::PStep::Index, format!("{list}[{i}]")));
+                    let saved = (self.f.kinds.clone(), self.f.ref_handles.clone());
+                    self.bind_handle(&local.0, super::paths::HandleBinding::Total(super::paths::Handle { root: root.root.clone(), steps }));
+                    let b = self.stmts(&body.stmts, indent + 1);
+                    self.f.kinds = saved.0;
+                    self.f.ref_handles = saved.1;
+                    return format!("{pad}for {i} in 0..{list}.len() {{\n{b}{pad}}}\n");
+                }
+            }
+        }
+        if is_pos_list(&iterable.ty) {
+            self.error(messages::rs_pos_list_unsupported("walked here"));
+        }
         // [rs-loc] [rs-path] Over a list in the anchor, a locator loops by
         // position: each element is the path to it.
         let over_list = matches!(iterable.ty.strip_quals(), Ty::Named { name, .. } if name == "List" || name == "Deque") || matches!(iterable.ty.strip_quals(), Ty::Array(_));
@@ -4353,4 +4384,61 @@ fn bind_type_vars(pat: &Ty, conc: &Ty, tps: &HashSet<String>, map: &mut HashMap<
         (Ty::Array(p), Ty::Array(c)) => bind_type_vars(p, c, tps, map),
         _ => {}
     }
+}
+
+/// [rs-pos-list] Whether a type is a list of positions: a `List` whose
+/// element is a writable projection held as a position (`List<proj(xs) Mut
+/// X>`), rendered `Vec<usize>`.
+pub(crate) fn is_pos_list(t: &Ty) -> bool {
+    matches!(t.strip_quals(), Ty::Named { name, args } if name == "List" && args.first().is_some_and(|a| a.is_ref()))
+}
+
+impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// [rs-pos-list] `let hurt = filter(squad, keep)`: the call answers the
+    /// positions; the binding remembers the root they are in, the handle of
+    /// the callee's root argument.
+    fn pos_list_let(&mut self, local: &Local, ty: &Ty, value: &Expr, indent: usize) -> String {
+        let pad = Self::pad(indent);
+        let n = rs_local(&local.0);
+        let root = match &value.kind {
+            ExprKind::Call { target: FnRef::Decl(id), args, .. } => {
+                let name = self.s.ast_fn(id).and_then(pos_list_root_param);
+                let k = name.and_then(|n| self.s.fn_decl(id)?.params.iter().position(|p| p.local.0 == n));
+                let mut pre = Vec::new();
+                let mut a = k.and_then(|k| args.get(k));
+                while let Some(ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. }) = a.map(|a| &a.kind) {
+                    a = Some(value);
+                }
+                a.and_then(|a| self.anchor_handle(a, indent, &mut pre)).filter(|_| pre.is_empty())
+            }
+            _ => None,
+        };
+        let Some(root) = root else {
+            self.error(messages::rs_pos_list_unsupported("built here"));
+            return String::new();
+        };
+        let code = self.value(value, indent);
+        let t = self.ty(ty);
+        self.f.kinds.insert(local.0.clone(), Kind::Owned);
+        self.f.pos_lists.insert(local.0.clone(), root);
+        format!("{pad}let mut {n}: {t} = {code};\n")
+    }
+}
+
+/// [rs-pos-list] The parameter a fn's list of positions is rooted in: the
+/// root written on the nested position of its result.
+fn pos_list_root_param(f: &salvo_syntax::ast::FnDecl) -> Option<String> {
+    use salvo_syntax::ast::Type;
+    let rt = f.return_type.as_ref()?;
+    let (_, base) = match rt {
+        Type::Named { qualifiers, base } => (qualifiers, base),
+        _ => return None,
+    };
+    let arg = base.args.first()?;
+    let quals = match arg {
+        Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } => qualifiers,
+        _ => return None,
+    };
+    let root = quals.iter().find(|q| salvo_syntax::positions::is_projection(&q.name.name))?.from.first()?;
+    Some(root.name.clone())
 }

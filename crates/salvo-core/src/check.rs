@@ -18593,6 +18593,20 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .map(|v| v.narrowed.clone())
                 .is_some_and(|t| handle_ty(&t));
             if handle_mut {
+                // [proj-type-arg] The sibling rule: a handle that is an
+                // element of a value holding projections into a root (a
+                // `Mut List<proj(squad) Mut Player>`) writes that root, and
+                // the holder is spared — its projections are positions in
+                // one root, which may alias without a proof. Only a shape
+                // change of the root poisons them.
+                let holders: Vec<(String, Vec<u32>)> = links
+                    .iter()
+                    .filter_map(|l| {
+                        let v = self.var_by_id(l.root_id)?;
+                        let held: Vec<u32> = v.links.iter().filter(|h| h.held).map(|h| h.root_id).collect();
+                        (!held.is_empty()).then(|| (l.root_name.clone(), held))
+                    })
+                    .collect();
                 for l in links.clone() {
                     self.record_param_mutation(&l.root_name);
                     // [fate-elem-distinct] The acting link's index identity rides
@@ -18606,6 +18620,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                         l.elem_idx,
                         false,
                     );
+                    let spare: Vec<String> = holders.iter().filter(|(_, roots)| roots.contains(&l.root_id)).map(|(n, _)| n.clone()).collect();
+                    if !spare.is_empty() {
+                        let key = self.key(span);
+                        if let Some(facts) = self.out.fate_mutations.get_mut(&key) {
+                            for fact in facts.iter_mut().filter(|f| f.root == l.root_name) {
+                                for n in &spare {
+                                    if !fact.spared.contains(n) {
+                                        fact.spared.push(n.clone());
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 self.record_mutation(
                     id,
@@ -27727,8 +27754,23 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // is a sequence of positions in the walked container, so a
                 // body may write through the element (user decision
                 // 2026-10-04), as through an `at` mint.
+                // [proj-type-arg] A list of *borrows* (`List<proj(xs) T>` at
+                // `T = Mut X`, an iterator's elements collected) holds no
+                // places: its element is a borrow, which may only be read. A
+                // list of positions (`List<proj(xs) Mut X>` as declared) is
+                // walked as handles, its elements already positions.
+                let walks_borrows = matches!(iter_ty.strip_quals(), Ty::Named { name, args } if (name == "List" || name == "Deque") && args.first().is_some_and(|a| a.is_proj() && !a.is_ref()))
+                    || matches!(iter_ty.strip_quals(), Ty::Array(a) if a.is_proj() && !a.is_ref());
+                // The element of a list of positions is that position: the
+                // loop's own borrow of the element is the position itself.
+                let elem = if elem.is_ref() && elem.quals().iter().any(|q| q.name == "proj") {
+                    elem.remove_quals(&HashSet::from(["proj".to_string()]))
+                } else {
+                    elem
+                };
                 let elem = if !drives_pass
                     && !drives_in_place
+                    && !walks_borrows
                     && !links.is_empty()
                     && elem.is_proj()
                     && !elem.is_ref()
@@ -32685,7 +32727,9 @@ fn substitute_known(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &Hash
         },
         Ty::Qualified { quals, base } => {
             let new_base = substitute_known(base, subst, callee_generics);
-            let readonly = demotes_position(base, &new_base, callee_generics);
+            // A written `Mut` beside the position (`proj(c) Mut T`) is
+            // writable whatever `T` is.
+            let readonly = !quals.iter().any(|q| q.name == "Mut") && demotes_position(base, &new_base, callee_generics);
             new_base.qualify(
                 quals
                     .iter()
@@ -33012,7 +33056,9 @@ fn substitute_vars(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashS
             // Re-normalize through `qualify`: the substituted base may
             // itself be qualified (e.g. `Ok T` with `T = Ok Str`).
             let new_base = substitute_vars(base, subst, callee_generics);
-            let readonly = demotes_position(base, &new_base, callee_generics);
+            // A written `Mut` beside the position (`proj(c) Mut T`) is
+            // writable whatever `T` is.
+            let readonly = !quals.iter().any(|q| q.name == "Mut") && demotes_position(base, &new_base, callee_generics);
             new_base.qualify(
                 quals
                     .iter()

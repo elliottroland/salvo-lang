@@ -153,6 +153,59 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — A list may hold writable projections of its root, and a pick is a place (user decisions 2026-11-15, [proj-type-arg] [ref-handle] [place] [rs-pos-list])
+
+**P4b-2 of SCOPES_AND_REFS.md.** `let hurt = filter(squad, (p) -> p.hp <
+5); for p in hurt { p.hp = 10 }` writes `squad`'s elements on both
+backends, as Projections.md "In a list" has it.
+
+- **Positions in a list.** The positions pass (`salvo_syntax::positions`)
+  marks a nested `proj(c) Mut X` in a result (the `Mut` written on the
+  element) as a position, filling its one root by the writable rule; a
+  nested `proj(c) T` over a bare type parameter stays a borrow. A `for`
+  over a list of positions binds each element as that position (the loop's
+  own borrow of it dropped); over a list of borrows, a `Mut` element is no
+  longer promoted to a handle, so a write through it is
+  `ref-handle:no-place-write`. That closes an accept/reject divergence:
+  `for p in filter(iter(squad), …) { p.hp = 1 }`, and a generic `filter`'s
+  result at `T = Mut Player`, type-checked and failed at rustc (E0594).
+  Substitution no longer demotes a position whose qualifier list carries
+  `Mut` itself (`proj(c) Mut T` at `T = Player`).
+- **The sibling rule.** A write through a handle that is an element of a
+  value holding projections into a root spares that value from the
+  write's event on the root (`FlowMutation::spared`): the second loop over
+  `hurt` is no longer "poisoned by the mutation at line 5". A separate
+  projection of the root, or a second list into it, is poisoned as before.
+- **std.** `filter` gains an overload over `List<Mut T>` answering `Mut
+  List<proj(list) Mut T>`, more specific than the `List<T>` one, delegating
+  to a new host fn `filter_positions` (Rust: the indices; Kotlin: the
+  element objects). The extra overload renames the iterator `filter` in
+  generated code to `filter__It_Fn_` (three examples' checked-in code, and
+  every program that filters an iterator; nothing else in them changed).
+- **Rust** ([rs-pos-list]): a `List<proj(xs) Mut X>` is `Vec<usize>`; a
+  local bound from a call answering one remembers the handle of the call's
+  root argument, and a `for` over it binds each element as a handle into
+  that root, `squad[hurt[__pi]]`. A list of positions built in Salvo, bound
+  from anything else or walked another way is refused,
+  `rs-pos-list:unsupported`.
+- **A pick is a place.** `(get(squad, 0) ?: unreachable!()).hp = 5` (and
+  `+= 2`) was `op-assign:not-a-place` though [place] calls such a pick a
+  place (ROADMAP §0cb). The expansion binds an assignment target's pick
+  once, in a block, so the checker and both backends see the bound name a
+  program could write; std's `get` and a user container's `get` both run.
+
+Tests: check data `places/position_lists.sv` (writes through a filtered
+list, siblings standing, poisoned by a shape change; a separate projection
+and a second list poisoned; a list of borrows read-only; the root rule on
+a held position; picks written through, a read-only one refused), run data
+`handles/nested_roots.sv` (writes through every filtered element; picks on
+std's and a user container), Rust emit data `handles/position_lists.sv`
+(the `Vec<usize>` resolved against the root). Meaning sweep: 174 programs
+(`holds`, `filter`, `zip`, `enumerate`, map entries, `List<proj …>`,
+picks), base against the new compiler: generated code differs only by the
+`filter__It_Fn_` rename and std's new `filter` overload; no run output
+changed (no existing program filtered a list of `Mut` elements).
+
 ### 2026-11-17 — A result names the root of a borrow it holds on the position that holds it, and `holds` is retired (user decisions 2026-11-15, [proj-infer] [proj-anywhere] [proj-type-arg] [iter-yield-proj] [proj-infer-fn-type])
 
 **P4b-1 of SCOPES_AND_REFS.md.** The 2026-09-25 call was "postfix `holds`

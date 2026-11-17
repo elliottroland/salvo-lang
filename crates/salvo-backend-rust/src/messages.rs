@@ -217,6 +217,12 @@ salvo_syntax::messages! {
         "cannot lend a `{from}` as a `{to}`"
     );
 
+    // [rs-pos-list]
+    /// A list of positions used where the backend cannot resolve it.
+    rs_pos_list_unsupported = "rs-pos-list:unsupported" (where_: &str) => format!(
+        "a list of writable projections (`List<proj(xs) Mut X>`) is {where_}, which the Rust backend cannot render yet: it renders one bound from `filter` over a list of `Mut` elements and walked by a `for`"
+    );
+
     // [rs-path]
     /// A name bound to an element, written through and also rebound or captured.
     rs_path_element_rebound = "rs-path:element-rebound" (name: &dyn std::fmt::Display) => format!(

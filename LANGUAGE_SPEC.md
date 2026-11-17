@@ -2151,6 +2151,13 @@ Conventions:
     bucket { … return e.value }`), where the loop goes through the
     container's own `iter`. A name bound to an array element (`let h =
     a[1]`) is that element, so writing through it writes the array.
+  * **A pick is written through directly** (P4b, 2026-11-17):
+    `(get(xs, 0) ?: unreachable!()).hp = 5` and `… += 2` are writes through
+    the place, for std's containers and a container of the program's own
+    alike. The expansion (`desugar::LowerSugar`) binds such a target's pick
+    once, `{ let __place… = get(xs, 0) ?: unreachable!(); __place….hp = 5 }`,
+    so a compound assignment evaluates it once; the checker and both
+    backends see the bound name a program could have written.
 * [flow-place] Flow facts are keyed by *place* [place], not by variable
   name (`h`, `h.field`, `h.a.b`, `h.pair.0`). Narrowing applies to every
   static step — **fields and constant tuple indices**, in any combination
@@ -12463,6 +12470,28 @@ between endpoints and delivers what arrives into the scheduler.
   * On a struct field (`elem: proj T`): a borrow the value holds
     [proj-field]; no root is written (a struct's `()` root slots are P5's),
     so a result whose borrow sits in a struct follows the default.
+  * [proj-type-arg] **A list may hold writable projections** (P4b,
+    2026-11-17): a nested `proj(c) Mut X`, its `Mut` written on the element,
+    is a **position**, one root required as for a writable result
+    [proj-root] (the one kept candidate filled in, `proj-root:ambiguous` /
+    `:several` otherwise), and the list is then a writable projection of
+    `c`: a shape change of `c` poisons it, and a write through one of its
+    elements is a write to `c`, which poisons every other projection of `c`
+    that might overlap (a separate `get`, another such list). A nested
+    `proj(c) T` over a bare type parameter stays a list of **borrows**
+    whatever `T` is, so its elements may only be read
+    (`ref-handle:no-place-write`), which keeps a generic `filter`'s or an
+    iterator's collected elements read-only.
+    * **The sibling rule** (user, SCOPES_AND_REFS.md §2.12c): projections
+      held in one value are positions in one root, like parameters anchored
+      at one container: they may alias, no `Disjoint` proof is needed, and
+      a write through one leaves the value standing. The write's event on
+      the root spares the value whose element the acting handle is.
+    * std's `filter` over a `List<Mut T>` answers `Mut List<proj(list) Mut
+      T>` (an overload more specific than the `List<T>` one, delegating to
+      the host's `filter_positions`), so `for p in filter(squad, keep) {
+      p.hp = 10 }` writes `squad`'s elements. A `List<proj(xs) Mut X>` on
+      Rust is `Vec<usize>` (BACKEND_SPEC.rust.md); on Kotlin the element objects.
   * On a parameter, bare `proj T` names the kind of value expected (a
     projection) and behaves as a kept parameter.
   * A *view of a temporary* — a projecting or lending call whose borrowed

@@ -167,7 +167,7 @@ fun main() {
         __proj__5_.name
     }}")
     val pass: salvo.std.core.list.ListIter<Fighter> = salvo.std.core.list.iter(roster)
-    val standing: salvo.platform.std.core.list.MutList<Fighter> = salvo.std.core.seq.filter(Unit, pass, fun(__leff0_: Unit, f: Fighter): Boolean {
+    val standing: salvo.platform.std.core.list.MutList<Fighter> = salvo.std.core.seq.filter__It_Fn_(Unit, pass, fun(__leff0_: Unit, f: Fighter): Boolean {
         return (f.hp > 10)
     }, fun(__fx0_: Unit, __a0_: salvo.std.core.list.ListIter<Fighter>): salvo.Union2<Fighter, salvo.std.core.iterator.Finished> {
         return salvo.std.core.list.next__ListIter_(__a0_)

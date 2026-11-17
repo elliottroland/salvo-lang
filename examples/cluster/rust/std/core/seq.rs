@@ -19,7 +19,7 @@ pub fn map__It_Fn_<It, T: Clone, U: Clone, E: Clone>(e_: &E, it: &mut It, f: &mu
     return out;
 }
 
-pub fn filter<'a_, It, T: Clone, E: Clone>(e_: &E, it: &'a_ mut It, keep: &mut dyn FnMut(&E, &T) -> bool, next: &mut dyn FnMut(&E, &mut It) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>) -> Vec<T> {
+pub fn filter__It_Fn_<'a_, It, T: Clone, E: Clone>(e_: &E, it: &'a_ mut It, keep: &mut dyn FnMut(&E, &T) -> bool, next: &mut dyn FnMut(&E, &mut It) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>) -> Vec<T> {
     let mut out = vec![];
     loop {
         let mut __step__2_: crate::unions::Union2<T, crate::std_core_iterator::Finished> = next(e_, &mut *it);
@@ -61,6 +61,14 @@ pub fn map__List_Fn_<T: Clone, U: Clone, E: Clone>(e_: &E, list: &Vec<T>, f: &mu
 
 pub fn filter_platform_<'a_, T: Clone, E: Clone>(e_: &E, list: &'a_ Vec<T>, keep: &mut dyn FnMut(&E, &T) -> bool) -> Vec<&'a_ T> {
     crate::platform_std_core_seq::filter(list, &mut |__x0_| keep(e_, __x0_))
+}
+
+pub fn filter__List_Fn_<'a_, T: Clone, E: Clone>(e_: &E, list: &'a_ mut Vec<T>, keep: &mut dyn FnMut(&E, &T) -> bool) -> Vec<usize> {
+    return crate::std_core_seq::filter_positions_platform_::<T, E>(e_, &mut *list, &mut *keep);
+}
+
+pub fn filter_positions_platform_<'a_, T: Clone, E: Clone>(e_: &E, list: &'a_ mut Vec<T>, keep: &mut dyn FnMut(&E, &T) -> bool) -> Vec<usize> {
+    crate::platform_std_core_seq::filter_positions(list, &mut |__x0_| keep(e_, __x0_))
 }
 
 pub fn reduce__List_A_Fn_<T: Clone, A: Clone, E: Clone>(e_: &E, list: &Vec<T>, mut init: A, f: &mut dyn FnMut(&E, &A, &T) -> A) -> A {
@@ -173,7 +181,7 @@ pub fn next__Filtering_<It, T: Clone, E: Clone>(e_: &E, t: &mut crate::std_core_
             return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<T>(x__2_));
         };
     }
-    panic!("salvo: unreachable at std.core.seq:323:5");
+    panic!("salvo: unreachable at std.core.seq:349:5");
     return crate::unions::Union2::U2(crate::std_core_iterator::finished());
 }
 
@@ -345,7 +353,7 @@ pub fn next__SkippingWhile_<It, T: Clone, E: Clone>(e_: &E, t: &mut crate::std_c
             return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<T>(x__3_));
         };
     }
-    panic!("salvo: unreachable at std.core.seq:546:5");
+    panic!("salvo: unreachable at std.core.seq:572:5");
     return crate::unions::Union2::U2(crate::std_core_iterator::finished());
 }
 

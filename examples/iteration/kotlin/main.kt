@@ -357,7 +357,7 @@ fun main() {
         return salvo.std.core.list.next__ListIter_(__a0_)
     })}")
     val word: String = "iteration"
-    val vowels: salvo.platform.std.core.list.MutList<Char> = salvo.std.core.seq.filter(Unit, salvo.std.core.string.iter(word), fun(__leff0_: Unit, c: Char): Boolean {
+    val vowels: salvo.platform.std.core.list.MutList<Char> = salvo.std.core.seq.filter__It_Fn_(Unit, salvo.std.core.string.iter(word), fun(__leff0_: Unit, c: Char): Boolean {
         return ((c == 'i') || (c == 'o'))
     }, fun(__fx0_: Unit, __a0_: salvo.std.core.string.StrIter): salvo.Union2<Char, salvo.std.core.iterator.Finished> {
         return salvo.std.core.string.next(__a0_)

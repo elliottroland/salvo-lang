@@ -227,7 +227,63 @@ fn lower_result(rt: &mut Type, generics: &[String], host: bool, candidates: &[Id
     if !candidates.is_empty() {
         fill_roots(rt, candidates, &mut filled);
     }
+    // [proj-type-arg] A writable projection held in a list (`-> Mut
+    // List<proj(list) Mut T>`) is a list of positions: each element is a
+    // place in its one root, as a writable result is. A host fn declaring
+    // one answers the positions itself (std's `filter_positions`).
+    mark_held_positions(rt, false, candidates, diags);
     filled
+}
+
+/// [proj-type-arg] Marks every projection inside a type argument whose
+/// element is written `Mut` (`List<proj(xs) Mut X>`) as a position, filling
+/// its root by the writable rule (the one candidate, an error for several).
+/// A projection over a bare type parameter stays a borrow: a list of
+/// `proj(xs) T` holds positions only where its type says `Mut`.
+fn mark_held_positions(ty: &mut Type, inside_arg: bool, candidates: &[Ident], diags: &mut Vec<Diagnostic>) {
+    match ty {
+        Type::Named { qualifiers, base } => {
+            if inside_arg && qualifiers.iter().any(|q| q.name.name == "Mut") {
+                if let Some(q) = qualifiers.iter_mut().find(|q| q.name.name == "proj") {
+                    mark_position(q, candidates, diags);
+                }
+            }
+            for a in &mut base.args {
+                mark_held_positions(a, true, candidates, diags);
+            }
+        }
+        Type::QualifiedGroup { qualifiers, base, .. } => {
+            if inside_arg && qualifiers.iter().any(|q| q.name.name == "Mut") {
+                if let Some(q) = qualifiers.iter_mut().find(|q| q.name.name == "proj") {
+                    mark_position(q, candidates, diags);
+                }
+            }
+            mark_held_positions(base, inside_arg, candidates, diags);
+        }
+        Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } => mark_held_positions(inner, inside_arg, candidates, diags),
+        Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
+            for a in arms {
+                mark_held_positions(a, inside_arg, candidates, diags);
+            }
+        }
+        Type::Literal { .. } | Type::Fn { .. } => {}
+    }
+}
+
+fn mark_position(q: &mut TypeRef, candidates: &[Ident], diags: &mut Vec<Diagnostic>) {
+    match q.from.len() {
+        0 => match candidates {
+            [one] => q.from = vec![Ident { name: one.name.clone(), span: q.span }],
+            [] => {}
+            many => diags.push(Diagnostic::error(
+                messages::proj_root_ambiguous(&many.iter().map(|c| format!("`{}`", c.name)).collect::<Vec<_>>().join(", ")),
+                q.span,
+            )),
+        },
+        1 => {}
+        _ => diags.push(Diagnostic::error(messages::proj_root_several(), q.span)),
+    }
+    q.name.name = POSITION.to_string();
 }
 
 /// The type a result's position would sit on: the result itself, or the

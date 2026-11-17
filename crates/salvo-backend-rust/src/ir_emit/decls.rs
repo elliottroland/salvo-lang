@@ -110,6 +110,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                     }
                 }
+                // [rs-pos-list] A list of positions into a list: the indices.
+                if super::body::is_pos_list(t) {
+                    return "Vec<usize>".to_string();
+                }
                 if let Some(rs) = crate::intrinsics::type_name(name) {
                     if matches!(name.as_str(), "Eff" | "Pool" | "Reply" | "None" | "Never") || args.is_empty() {
                         return rs.to_string();

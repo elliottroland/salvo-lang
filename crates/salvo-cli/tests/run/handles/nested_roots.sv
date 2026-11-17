@@ -41,3 +41,64 @@ fn main() [use] {
 //= ada
 //= bo
 //= cy
+
+//--- filter_then_write_through_every_element
+// [proj-type-arg] `filter` over a list of `Mut` elements answers writable
+// projections: a write through each writes the list's own element, and
+// the siblings stay usable after every write.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "Ada", hp: 3 }, Mut Player { name: "Bo", hp: 7 }, Mut Player { name: "Cy", hp: 1 })
+    let hurt = filter(squad, (p) -> p.hp < 6)
+    println(size(hurt))
+    for p in hurt {
+        p.hp = p.hp + 10
+    }
+    for p in hurt {
+        println("${p.name} ${p.hp}")
+    }
+    for p in squad {
+        println("${p.name} ${p.hp}")
+    }
+}
+//= stdout
+//= 2
+//= Ada 13
+//= Cy 11
+//= Ada 13
+//= Bo 7
+//= Cy 11
+
+//--- a_pick_is_written_through
+// [place] A pick that never falls back is a place: std's `get` and a
+// container of the program's own alike.
+struct Player canbe Mut { name: Str, hp: Int }
+
+struct Bag<T> canbe Mut { items: Mut Array<T>, len: Int }
+
+fn size<T>(bag: Bag<T>) -> Int {
+    return bag.len
+}
+
+fn get<T>(bag: Bag<T>, i: Int) -> proj(bag) T? {
+    if i is Idx(bag) { return bag.items[i] }
+    return None
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "Ada", hp: 10 }, Mut Player { name: "Bo", hp: 7 })
+    (get(squad, 0) ?: unreachable!()).hp = 5
+    (get(squad, 1) ?: unreachable!()).hp += 2
+    println((get(squad, 0) ?: unreachable!()).hp)
+    println((get(squad, 1) ?: unreachable!()).hp)
+    let bag = Mut Bag { items: array_of(Mut Player { name: "Cy", hp: 1 }), len: 1 }
+    (get(bag, 0) ?: unreachable!()).hp = 4
+    println((get(bag, 0) ?: unreachable!()).hp)
+}
+//= stdout
+//= 5
+//= 9
+//= 4

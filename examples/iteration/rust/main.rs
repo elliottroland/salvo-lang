@@ -50,7 +50,7 @@ use crate::std_core_string::StrIter;
 use crate::std_core_list::add_platform_;
 use crate::std_core_string::append_platform_;
 use crate::std_core_iterator::emitted;
-use crate::std_core_seq::filter;
+use crate::std_core_seq::filter__It_Fn_;
 use crate::std_core_seq::filter_platform_;
 use crate::std_core_iterator::finished;
 use crate::std_core_list::get_platform_;
@@ -421,7 +421,7 @@ pub fn main() {
         (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(__v_) })
     }); format!("5. lengths: {}", __part9__) }; crate::std_core_console::println__Str_(&__handle__2_, &__arg10__) };
     let mut word: String = String::from("iteration");
-    let mut vowels: Vec<char> = crate::std_core_seq::filter::<crate::std_core_string::StrIter<'_>, char, ()>(&(), &mut crate::std_core_string::iter(&word), &mut |mut __leff0_, mut c| -> bool {
+    let mut vowels: Vec<char> = crate::std_core_seq::filter__It_Fn_::<crate::std_core_string::StrIter<'_>, char, ()>(&(), &mut crate::std_core_string::iter(&word), &mut |mut __leff0_, mut c| -> bool {
         ((*c == 'i') || (*c == 'o'))
     }, &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<char, crate::std_core_iterator::Finished> {
         crate::std_core_string::next(&mut *__a0_)

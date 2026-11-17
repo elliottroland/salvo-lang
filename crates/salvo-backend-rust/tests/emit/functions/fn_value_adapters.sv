@@ -99,7 +99,7 @@ fn total(ws: List<Str>, f: (Int, Str) -> Int) [] -> Int => ws, f {
 
 // A generic body forwarding its own fn parameter.
 fn glongs<T>(xs: List<T>, keep: (T) -> Bool) [] -> Int => xs, keep {
-    //~ emits: filter::<crate::std_core_list::ListIter<'_, T>, &T, ()>(&(), &mut it, &mut |mut __fx0_, mut __a0_| -> bool {
+    //~ emits: filter__It_Fn_::<crate::std_core_list::ListIter<'_, T>, &T, ()>(&(), &mut it, &mut |mut __fx0_, mut __a0_| -> bool {
     let it = iter(xs)
     return size(filter(it, keep))
 }

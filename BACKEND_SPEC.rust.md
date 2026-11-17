@@ -964,6 +964,20 @@ the blanket rule:
   already: `if ({ let __l1__ = crate::std_core_list::get(&xs, i); xs[__l1__] } == 20i32)`.
   Non-Copy operands are not touched (a deref there would move out of a
   borrow). Kotlin has no references and needs nothing.
+* [rs-pos-list] **A list of writable projections is a list of positions**
+  (P4b, 2026-11-17, [proj-type-arg]): `List<proj(xs) Mut X>` renders
+  `Vec<usize>`, the indices of the elements in the list root `xs`, never
+  `Vec<&mut X>` (which no second use of `xs` could coexist with). A local
+  bound from a call answering one (std's `filter` over a `List<Mut T>`,
+  whose host `filter_positions` answers the indices) remembers the handle
+  of the call's root argument, and a `for` over it binds each element as a
+  handle into that root: `for p in hurt { p.hp = 10 }` is `for __pi in
+  0..hurt.len() { squad[hurt[__pi]].hp = 10; }`. What the backend does not
+  render yet is refused (`rs-pos-list:unsupported`): a list of positions
+  built in Salvo (`let out: Mut List<proj(xs) Mut X> = Mut List()`), bound
+  from anything but such a call, or walked other than by a `for` over the
+  bound name. Other uses of such a local (`get(hurt, 0)`, passing it to a
+  user fn) are not refused yet and fail at rustc (ROADMAP §0cc).
 * [rs-path] **A handle is a storage path** (user decisions 2026-10-10,
   COMPLETED.md's "Design record: group borrowing"; `ir_emit/paths.rs`): a position (a writable
   `proj(c)`, [ref-handle]) is the path from its container — field and tuple steps, list/deque/array
