@@ -936,7 +936,9 @@ the blanket rule:
     only, it stays a copy of the element. Such a name that is also
     reassigned or captured by a lambda is refused (`rs-path:element-rebound`).
   * A kept parameter whose **elements** carry `Mut` (`List<Mut T>`,
-    `Array<Mut T>`) renders `&mut Vec<T>`: the container lends mutable handles, so
+    `Array<Mut T>`, and since P4a any type instantiated at a `Mut` type
+    argument, such as a program's `ArrayList<Mut Player>`) renders
+    `&mut`: the container lends mutable handles, so
     the write must reach the caller's storage through it even though no
     structural mutation is permitted.
   * A **proven-distinct pair in one call** ([fate-elem-distinct], two bound

@@ -6,7 +6,8 @@
 //--- an_array_list_hands_out_positions
 // [col-locate] [col-idx] The `ArrayList` of Projections.md: a total `get`
 // on an `Idx(list)` index, an optional one, a slice sorted in place, two
-// results proven `Disjoint`, and the locator as a `?Locator` fn value.
+// results proven `Disjoint`, a write through `get` on a kept parameter,
+// and the locator as a `?Locator` and as a fn-typed argument.
 struct Player canbe Mut { name: Str, hp: Int }
 struct Counter canbe Mut { n: Int }
 
@@ -37,6 +38,16 @@ fn bump_at<C, L>(c: C, l: L, ?Locator<C, L, Mut Counter>) -> None {
     counter.n = counter.n + 1
 }
 
+fn heal_first(list: ArrayList<Mut Player>) -> None {
+    let p = get(list, 0) ?: unreachable!()
+    p.hp = p.hp + 1000
+}
+
+fn bump_with(cs: ArrayList<Mut Counter>, i: Int, locate: (c: ArrayList<Mut Counter>, k: Int) -> proj(c) Mut Counter?) -> None {
+    let counter = locate(cs, i) ?: return
+    counter.n = counter.n + 10
+}
+
 fn main() [use] {
     use StdConsole()
     let list: Mut ArrayList<Mut Player> = Mut ArrayList { items: array_of(Mut Player { name: "Ada", hp: 1 }, Mut Player { name: "Bo", hp: 2 }), len: 2 }
@@ -51,6 +62,7 @@ fn main() [use] {
     }
     println("${(get(list, 0) ?: unreachable!()).hp} ${(get(list, 1) ?: unreachable!()).hp}")
     println(get(list, 7) is None)
+    heal_first(list)
     let a = get(list, 0) ?: unreachable!()
     let d = get(list, 1) ?: unreachable!()
     if d is Disjoint(a) {
@@ -65,15 +77,16 @@ fn main() [use] {
     let cs: Mut ArrayList<Mut Counter> = Mut ArrayList { items: array_of(Mut Counter { n: 0 }), len: 1 }
     bump_at(cs, 0)
     bump_at(cs, 3)
+    bump_with(cs, 0, get)
     println((get(cs, 0) ?: unreachable!()).n)
 }
 //= stdout
 //= 5
 //= 105 102
 //= true
-//= Ada 115 Bo 112
+//= Ada 1115 Bo 112
 //= [5, 1, 3, 9, 7]
-//= 1
+//= 11
 
 //--- a_hash_map_delegates_and_searches
 // [rs-loc] The `HashMap` of Projections.md: `get` delegates to the

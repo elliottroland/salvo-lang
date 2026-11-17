@@ -208,8 +208,10 @@ needs `?: unreachable!()` (only the total `get` answers without one, and
 (`iter(list.items[0..list.len])`) is a rustc error in the `iter` fn itself,
 so the run data's `ArrayList` keeps `len` equal to its array's size and
 iterates `iter(list.items)`. A kept parameter of a user container with
-`Mut` elements is still lent `&` on Rust (E0596 when its `get` result is
-written in the callee). ROADMAP §0cb has these and the agent's calls. Suite:
+`Mut` elements was lent `&` on Rust (E0596 when its `get` result was
+written in the callee): core's `type_has_elem_mut` now lends mutably any
+type instantiated at a `Mut` type argument, not only `List` and arrays
+(a follow-up commit; no run-data program's code changed). ROADMAP §0cb has these and the agent's calls. Suite:
 778 tests, warm nextest 2m25.
 
 ### 2026-11-17 — `substr` answers a slice of its string, and a borrowed string is `&str` on Rust (user decisions 2026-11-15, [str-slice] [rs-str-borrow] [kt-str-slice] [proj-consume] [proj-local])

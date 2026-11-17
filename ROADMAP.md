@@ -645,21 +645,17 @@ SCOPES_AND_REFS.md P4a). Agent's calls, to confirm:
   (`rs-loc:handle-outside-anchor`); Kotlin runs it. A general rule (an
   iterator whose elements are positions, P4b's lists of positions) would
   replace the pattern.
+- **A kept parameter of any type instantiated at a `Mut` type argument is
+  lent mutably** (`param_mode::type_has_elem_mut`; it was `List` and arrays
+  only): `fn heal_first(list: ArrayList<Mut Player>)` writing through its
+  `get` was rustc's E0596. A `Map<K, Mut V>` or `Set<Mut T>` parameter is
+  lent `&mut` too now; no run-data program's generated code changed.
 - **An index answered by a locator is checked at the locator's line**, so
   an `ArrayList` whose `len` exceeds its array traps with Salvo's message
   there, not at a later use.
 
 Found, not fixed:
 
-- **A kept parameter of a program's container with `Mut` elements is lent
-  `&` on Rust**, so writing through its `get` there is rustc's E0596:
-  `fn heal_first(list: ArrayList<Mut Player>) { let p = get(list, 0) ?:
-  unreachable!(); p.hp = 1 }`, and passing the user's `get` to a
-  `(c: ArrayList<Mut Counter>, k: Int) -> proj(c) Mut Counter?` parameter.
-  Kotlin runs both. `param_mode::type_has_elem_mut` lends mutably only a
-  `List` or an array of `Mut` elements; the fix extends it to any struct
-  instantiated at a `Mut` type argument (a `?Locator` over a generic `C`
-  already works: a mutated type-parameter container is lent mutably).
 - **Projections.md's `struct HashMap<K, V>(?hash, ?eq)` does not parse**:
   a struct's fn slot is written with its type (`(?hash: (K) -> Long, ?eq:
   (K, K) -> Bool)`) and every signature names it (`HashMap<K, V>(?hash,

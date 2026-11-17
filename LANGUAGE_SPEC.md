@@ -12944,7 +12944,8 @@ between endpoints and delivers what arrives into the scheduler.
   built 2026-10-06): *moved in* (consumed: `=> !p`, or inferred so), *lent*
   (kept, read by the callee), or *lent mutably* (kept, and the declared type
   carries `Mut`, or its elements do: `List<Mut T>` lends mutable handles
-  [ref-handle]). A fn-typed parameter is lent, or moved in when the fn stores
+  [ref-handle], and so does any type instantiated at a `Mut` type argument,
+  a program's `ArrayList<Mut Player>` as much as std's `Map<K, Mut V>`). A fn-typed parameter is lent, or moved in when the fn stores
   its callbacks (a fn-typed parameter and a struct with a fn-typed field as
   the result); a variadic tail and a `once` fn group are moved in. The inputs
   differ by family: a top-level fn reads the checker's deductions; an effect

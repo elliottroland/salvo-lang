@@ -264,7 +264,10 @@ pub fn type_has_mut(ty: &Type) -> bool {
 /// [ref-handle]. Element depth only.
 pub fn type_has_elem_mut(ty: &Type) -> bool {
     match ty {
-        Type::Named { base, .. } if base.name.name == "List" => base.args.iter().any(type_has_mut),
+        // [fn-param-mode] Any container instantiated at a `Mut` type argument may hand out
+        // writable projections of it: std's `List` and a program's own
+        // `ArrayList<Mut Player>` alike.
+        Type::Named { base, .. } => base.args.iter().any(type_has_mut),
         Type::Array { elem, .. } => type_has_mut(elem),
         Type::Nullable { inner, .. } => type_has_elem_mut(inner),
         _ => false,
