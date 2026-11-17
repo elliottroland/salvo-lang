@@ -52,7 +52,7 @@ pub fn __module_use0_0_() -> &'static crate::std_runtime_routing::RouteTable {
     CELL.get_or_init(|| crate::std_runtime_routing::RouteTable::share_locked(crate::std_runtime_routing::__module_use0_().clone()))
 }
 
-pub fn decode_message_platform_(mut addr: i32, proto: &String, payload: &crate::std_core_bytes::Bytes) -> Option<crate::std_runtime::Dyn> {
+pub fn decode_message_platform_(mut addr: i32, proto: &str, payload: &crate::std_core_bytes::Bytes) -> Option<crate::std_runtime::Dyn> {
     crate::platform_std_runtime_routing::decode_message(addr, proto, payload)
 }
 
@@ -417,11 +417,11 @@ pub trait __Stateless_RouteTable_: Send + Sync {
     fn put_task(&self, key: i64, t: crate::std_runtime_routing::ExportedTask);
     fn take_task(&self, key: i64) -> Option<crate::std_runtime_routing::ExportedTask>;
     fn watch_channel(&self, node: i64, channel: String, sink: i32);
-    fn channel_sink(&self, node: i64, channel: &String) -> i32;
+    fn channel_sink(&self, node: i64, channel: &str) -> i32;
     fn set_protocols(&self, table: Vec<(String, String)>);
     fn protocols(&self) -> Vec<(String, String)>;
     fn set_peer(&self, node: i64, table: Vec<(String, String)>);
-    fn peer_hash(&self, node: i64, protocol: &String) -> Option<String>;
+    fn peer_hash(&self, node: i64, protocol: &str) -> Option<String>;
     fn forget_node(&self, node: i64) -> Vec<i32>;
     fn credits_of(&self, addr: i32) -> Option<i32>;
     fn set_view(&self, group: i32, members: Vec<i32>);
@@ -457,11 +457,11 @@ pub trait __Stateful_RouteTable_: Send {
     fn put_task(&mut self, key: i64, t: crate::std_runtime_routing::ExportedTask);
     fn take_task(&mut self, key: i64) -> Option<crate::std_runtime_routing::ExportedTask>;
     fn watch_channel(&mut self, node: i64, channel: String, sink: i32);
-    fn channel_sink(&mut self, node: i64, channel: &String) -> i32;
+    fn channel_sink(&mut self, node: i64, channel: &str) -> i32;
     fn set_protocols(&mut self, table: Vec<(String, String)>);
     fn protocols(&mut self) -> Vec<(String, String)>;
     fn set_peer(&mut self, node: i64, table: Vec<(String, String)>);
-    fn peer_hash(&mut self, node: i64, protocol: &String) -> Option<String>;
+    fn peer_hash(&mut self, node: i64, protocol: &str) -> Option<String>;
     fn forget_node(&mut self, node: i64) -> Vec<i32>;
     fn credits_of(&mut self, addr: i32) -> Option<i32>;
     fn set_view(&mut self, group: i32, members: Vec<i32>);
@@ -647,7 +647,7 @@ impl RouteTable {
             __Inner_RouteTable_::Locked(h) => h.lock().unwrap().watch_channel(node, channel, sink),
         }
     }
-    pub fn channel_sink(&self, node: i64, channel: &String) -> i32 {
+    pub fn channel_sink(&self, node: i64, channel: &str) -> i32 {
         match &self.inner {
             __Inner_RouteTable_::Shared(h) => h.channel_sink(node, channel),
             __Inner_RouteTable_::Locked(h) => h.lock().unwrap().channel_sink(node, channel),
@@ -671,7 +671,7 @@ impl RouteTable {
             __Inner_RouteTable_::Locked(h) => h.lock().unwrap().set_peer(node, table),
         }
     }
-    pub fn peer_hash(&self, node: i64, protocol: &String) -> Option<String> {
+    pub fn peer_hash(&self, node: i64, protocol: &str) -> Option<String> {
         match &self.inner {
             __Inner_RouteTable_::Shared(h) => h.peer_hash(node, protocol),
             __Inner_RouteTable_::Locked(h) => h.lock().unwrap().peer_hash(node, protocol),
@@ -1057,8 +1057,8 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
     fn watch_channel(&mut self, node: i64, channel: String, sink: i32) {
         crate::std_core_map::put_platform_::<crate::std_runtime_routing::ControlKey, i32>(&mut self.controls, crate::std_runtime_routing::ControlKey { node: node, channel: channel }, sink, &mut |__a0_: &crate::std_runtime_routing::ControlKey| crate::std_runtime_routing::hash__ControlKey_(__a0_), &mut |__a0_: &crate::std_runtime_routing::ControlKey, __a1_: &crate::std_runtime_routing::ControlKey| crate::std_runtime_routing::eq__ControlKey_ControlKey_(__a0_, __a1_));
     }
-    fn channel_sink(&mut self, node: i64, channel: &String) -> i32 {
-        let mut s: Option<i32> = { match crate::std_core_map::get_platform_(&self.controls, &crate::std_runtime_routing::ControlKey { node: node, channel: (channel).clone() }, &mut |__a0_: &crate::std_runtime_routing::ControlKey| crate::std_runtime_routing::hash__ControlKey_(__a0_), &mut |__a0_: &crate::std_runtime_routing::ControlKey, __a1_: &crate::std_runtime_routing::ControlKey| crate::std_runtime_routing::eq__ControlKey_ControlKey_(__a0_, __a1_)) { Some(__l1__) => Some(self.controls[__l1__]), None => None } };
+    fn channel_sink(&mut self, node: i64, channel: &str) -> i32 {
+        let mut s: Option<i32> = { match crate::std_core_map::get_platform_(&self.controls, &crate::std_runtime_routing::ControlKey { node: node, channel: (channel).to_string() }, &mut |__a0_: &crate::std_runtime_routing::ControlKey| crate::std_runtime_routing::hash__ControlKey_(__a0_), &mut |__a0_: &crate::std_runtime_routing::ControlKey, __a1_: &crate::std_runtime_routing::ControlKey| crate::std_runtime_routing::eq__ControlKey_ControlKey_(__a0_, __a1_)) { Some(__l1__) => Some(self.controls[__l1__]), None => None } };
         if s.is_some() {
             let mut sink = s.unwrap();
             return sink;
@@ -1074,7 +1074,7 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
     fn set_peer(&mut self, node: i64, table: Vec<(String, String)>) {
         crate::std_core_map::put_platform_::<i64, Vec<(String, String)>>(&mut self.peers, node, table, &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_)));
     }
-    fn peer_hash(&mut self, node: i64, protocol: &String) -> Option<String> {
+    fn peer_hash(&mut self, node: i64, protocol: &str) -> Option<String> {
         let mut t: Option<&Vec<(String, String)>> = { match crate::std_core_map::get_platform_(&self.peers, &node, &mut |__a0_: &i64| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i64, __a1_: &i64| ((*__a0_) == (*__a1_))) { Some(__l1__) => Some(&self.peers[__l1__]), None => None } };
         if t.is_some() {
             let mut table = t.unwrap();
@@ -1083,7 +1083,7 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
                 let mut name = &__destructured__1_.0;
                 let mut hash = &__destructured__1_.1;
                 if (&name[..] == &protocol[..]) {
-                    return Some((hash).clone());
+                    return Some((hash).to_string());
                 };
             }
         };
@@ -1450,7 +1450,7 @@ pub fn set_peer_protocols(mut node: i64, mut table: Vec<(String, String)>) {
     crate::std_runtime_routing::__module_use0_0_().set_peer(node, table);
 }
 
-pub fn peer_protocol(mut node: i64, protocol: &String) -> Option<String> {
+pub fn peer_protocol(mut node: i64, protocol: &str) -> Option<String> {
     return crate::std_runtime_routing::__module_use0_0_().peer_hash(node, protocol);
 }
 
@@ -1462,7 +1462,7 @@ pub fn deliver(data: &crate::std_core_bytes::Bytes) -> bool {
             return false;
         };
         let mut idx: i32 = ((m.actor) as i32);
-        let mut msg: Option<crate::std_runtime::Dyn> = crate::std_runtime_routing::decode_message_platform_(idx, &(m.proto).clone(), &(m.payload).clone());
+        let mut msg: Option<crate::std_runtime::Dyn> = crate::std_runtime_routing::decode_message_platform_(idx, &(m.proto).to_string(), &(m.payload).clone());
         if msg.is_some() {
             let mut v = msg.unwrap();
             crate::std_runtime_routing::__module_use0_0_().received(idx);
@@ -1502,7 +1502,7 @@ pub fn deliver(data: &crate::std_core_bytes::Bytes) -> bool {
         if !(crate::std_runtime_routing::__module_use0_0_().hosts(node)) {
             return false;
         };
-        let mut sink: i32 = crate::std_runtime_routing::__module_use0_0_().channel_sink(node, &(c.channel).clone());
+        let mut sink: i32 = crate::std_runtime_routing::__module_use0_0_().channel_sink(node, &(c.channel).to_string());
         if (sink < 0i32) {
             return false;
         };

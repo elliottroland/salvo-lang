@@ -800,7 +800,7 @@ fn scan<T>(spec: Spec<T>, args: List<Str>) [] -> Found => spec, args {
                             k < len {
                                 add(
                                     hits,
-                                    Hit { field: copy(o.field), value: substr(letters, k, len) ?: unreachable!() }
+                                    Hit { field: copy(o.field), value: copy(substr(letters, k, len) ?: unreachable!()) }
                                 )
                                 k = len
                             }

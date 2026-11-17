@@ -39,7 +39,7 @@ fn main() [use] {
     let owned: Str? = "hello"
     // …and a *consuming* one still gets a value of its own.
     //~ emits: let mut owned__6_ = owned.as_ref().unwrap();
-    //~|         owned__6_.clone()
+    //~|         owned__6_.to_string()
     //~|
     println("owned ${shout(owned ?: unreachable!())}")
     let n: Int? = 3

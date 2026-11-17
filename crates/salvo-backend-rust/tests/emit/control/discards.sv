@@ -10,7 +10,7 @@ fn noisy(n: Int) [Console] -> Int {
     return n
 }
 
-//~ emits: pub fn two(mut __unused0_: i32, __unused1_: &String) -> i32 {
+//~ emits: pub fn two(mut __unused0_: i32, __unused1_: &str) -> i32 {
 fn two(_: Int, _: Str) [] -> Int {
     return 2
 }

@@ -462,15 +462,15 @@ Conventions:
     field into a local and calls that, so it is emitted as `let g = h.f`
     then `g(e)`;
   * **a fn value a fn returns** is stored the same way (2026-10-14, found
-    with ROADMAP 0y): `-> std::sync::Arc<dyn Fn(&String) -> bool + Send +
+    with ROADMAP 0y): `-> std::sync::Arc<dyn Fn(&str) -> bool + Send +
     Sync>`, and `return long` wraps
-    (`return std::sync::Arc::new(move |__a0_: &String| crate::long(__a0_));`).
+    (`return std::sync::Arc::new(move |__a0_: &str| crate::long(__a0_));`).
     An `Arc` does not coerce to a `&mut dyn FnMut`, so one passed to a
     fn-typed parameter — a field, a call's result, a local bound from
     either — is called through a closure typed by the instantiated slot:
-    `&mut |__a0_: &String| (p.keep)(__a0_)`,
-    `&mut { let __f_ = crate::picker(); move |__a0_: &String| __f_(__a0_) }`
-    (bound once, so the call is evaluated once), `&mut |__a0_: &String| (k)(__a0_)`;
+    `&mut |__a0_: &str| (p.keep)(__a0_)`,
+    `&mut { let __f_ = crate::picker(); move |__a0_: &str| __f_(__a0_) }`
+    (bound once, so the call is evaluated once), `&mut |__a0_: &str| (k)(__a0_)`;
   * what this buys: a **hand-written composed pass** (a struct storing its
     source *and* its callback) builds on both targets, so composing iterators
     is available to anyone rather than only to generated std code.
@@ -555,6 +555,7 @@ references; the Rust backend spells the modes mechanically:
     `List<Mut T>` lends mutable handles) → **`&mut T`**
     (`pub fn fill(list: &mut Vec<i32>, mut n: i32)`).
   * *lent* (kept without `Mut`) → **`&T`** (`pub fn read(list: &Vec<i32>) -> i32`).
+    A lent array is `&[T]` and a lent string `&str` (below).
   * **Copy exception:** parameters of Copy scalar types (`Int`, `Long`,
     `Float`, `Double`, `Bool`, `Char`, `Byte`, an actor `Eff`) are always
     passed by value, qualified or not (`Idx(list) Int` is `mut i: i32`) — a
@@ -641,14 +642,14 @@ references; the Rust backend spells the modes mechanically:
   old value is dead, the assignment starts a new variable of the same name
   (`ir_emit/repoint.rs`, a backward liveness over the statement tree):
   * a plain `out = e` becomes the shadowing
-    `let mut out: Vec<&String> = e;` when the value it stores is read only
+    `let mut out: Vec<&str> = e;` when the value it stores is read only
     inside the block it sits in — always in the block that declares `out`;
     inside an arm that returns it; inside a loop body that writes it before
     any read each turn;
   * a statement that re-points the local somewhere inside it, where the old
     value is dead and nothing written in it leaves the enclosing block (an
     `if` whose arms all re-point it, a `loop` that does before its `break`),
-    is preceded by `let mut out: Vec<&String>;`, and its arms assign that;
+    is preceded by `let mut out: Vec<&str>;`, and its arms assign that;
   * a value that flows out of its arm or loop (`if c { out = … }` with `out`
     read after) stays an assignment to the one variable: its sources are
     then live together anyway, which is what the checker's links say.
@@ -669,7 +670,7 @@ references; the Rust backend spells the modes mechanically:
   (`pub fn window(roster: &Vec<crate::Fighter>) -> crate::Window<'_>`), and
   with more reference parameters a `'a` is named on the lent parameters and
   the return
-  (`pub fn named<'a>(roster: &'a Vec<crate::Fighter>, name: &String) -> Option<&'a crate::Fighter>`).
+  (`pub fn named<'a>(roster: &'a Vec<crate::Fighter>, name: &str) -> Option<&'a crate::Fighter>`).
   Return values render as borrows (`return Some(f);` for a by-reference loop
   variable, the reference itself for an already-`&` binding,
   pass-through for forwarded derived calls).
@@ -698,7 +699,7 @@ The `proj` rules of LANGUAGE_SPEC.md ([proj-type] [proj-readonly-return]
 are the one place Salvo's source states a borrow, and this backend has
 **one rendering rule**: `proj X` *is* `&X` (2026-09-12, following
 [proj-type]) — at whatever depth the projection sits: a union arm
-(`Union2<&String, Finished>`), a type argument (`Vec<&String>`), a struct
+(`Union2<&str, Finished>`), a type argument (`Vec<&str>`), a struct
 field, a parameter, a return. Under a named lifetime context it is
 `&'s X` / `&'a X`. Everything below is the machinery that names the
 lifetimes and adapts call sites; nothing here clones. Two exceptions to
@@ -706,11 +707,38 @@ the blanket rule:
 
 * A Copy scalar's `proj` never reaches the emitter — the checker erases
   it ([proj-type], [copy-scalar-free]).
+* [rs-str-borrow] **A read-only borrow of a string is `&str`** (2026-11-17,
+  SCOPES_AND_REFS.md Q6, with [str-slice]): a kept `Str` parameter, a
+  `proj Str` result, local, list element (`Vec<&str>`) or union arm
+  (`Option<&str>`, `Union2<i32, &str>`), and a fn type's lent `Str`
+  parameter (`&mut dyn FnMut(&str)`), so an owned `String` and a slice of
+  one (`substr`'s `&s[a..b]`, the host turning character indices into byte
+  offsets) pass alike. A `Mut Str` stays `String`, lent `&mut String`, since
+  it may grow. The host's string functions take `&str` (`lib/platform/std/
+  core/string.rs`, the effect traits' members, the filesystem host). What
+  changes with it:
+  * **Copying one is `.to_string()`**: `copy` of a borrowed string, a read
+    of a kept parameter or a `proj Str` field into an owned slot, an owned
+    copy of a union arm (`.clone()` of a `&str` is the reference).
+  * **A generic `&T` at `T = Str` is still `&String`** (a generic body takes
+    `&T` uniformly, and `str` is not `Sized`). Its results are re-borrowed
+    as `&str` at the call (`String::as_str`, `.map(String::as_str)`, arm by
+    arm, `.into_iter().map(String::as_str).collect()` for a `Vec`); a
+    `&str` argument at such a slot (a kept `Str` parameter passed to
+    `bigger<T>(a: T, b: T)`, a map key) is **copied**,
+    `&(a).to_string()`: Rust has no `&String` of a slice. The cost is an
+    allocation per such argument; retagging the call at `T = proj Str`
+    would avoid it (ROADMAP §0ca). At `T = proj Str` itself an owned
+    argument is lent as `&&(x)[..]`, a literal as `&"def"`.
+  * An owned string arm lent into a kept union is `String::as_str(__v_)`
+    (which also settles a union arm the source never builds), or `&**__v_`
+    where the source holds it borrowed already; an owned optional is lent
+    with `.as_deref()`.
 * [rs-proj-generic] `proj T` over a **bare generic parameter at its
   definition site**, with no lifetime context, renders owned `T`: a generic
   body treats `T` uniformly, and whether a use borrows is the
   instantiation's fact — the caller substitutes `T = proj Str` (rendering
-  `&String`) and the turbofish retag spells it [rs-proj-arm]. Rendering `&T`
+  `&str`) and the turbofish retag spells it [rs-proj-arm]. Rendering `&T`
   at the definition would borrow for every instantiation, owned ones
   included. (Inside a borrowing struct or its `next`, where `'s` is in
   scope, a generic projection *does* render `&'s T` — the struct's own
@@ -720,7 +748,9 @@ the blanket rule:
     holds proj(list)` the borrow is the definition's — every element of the
     lent list is borrowed, whatever `T` is — so the nested `proj T` renders
     `&'a T` in the signature (`-> Vec<&'a T>`) and at the call, matching what
-    the same Salvo type is everywhere else (`Vec<&String>`). A Copy element,
+    the same Salvo type is everywhere else (`Vec<&str>`, the call's
+    `Vec<&String>` mapped through `String::as_str` at `T = Str`
+    [rs-str-borrow]). A Copy element,
     whose `proj` the checker erases, is copied out at the call
     (`filter_platform::<i32>(&xs, …).into_iter().copied().collect::<Vec<_>>()`).
     Before, the fast path answered owned clones while its type said view,
@@ -729,11 +759,11 @@ the blanket rule:
   * [rs-proj-flat] **A borrow of a borrowed instantiation is copied flat**
     (2026-10-27, ROADMAP 0z): a callee whose result is `proj T` over a
     variable it renders `&'a T` (`get`, `last`, `first`, a pass's `next`)
-    answers `&&String` when the call instantiates `T = proj Str` (a
+    answers `&&str` when the call instantiates `T = proj Str` (a
     `List<proj Str>`), where the Salvo type is `proj Str` (`proj proj Str`
     is `proj Str`, [proj-type]). A shared reference is `Copy`, so the call
     copies the outer one out, as it copies a Copy element:
-    `get_platform(&vs, 0i32).copied()`, `(*first::<&String>(&vs))`, and a
+    `get_platform(&vs, 0i32).copied()`, `(*first::<&str>(&vs))`, and a
     `next` arm by arm (`Union2::U1(__v_) => Union2::U1(*__v_)`). The call's
     instantiation is its type arguments, or, where the IR states none (a
     `for` loop's `next`, a forwarding closure's call, a `?Next` adapter),
@@ -776,17 +806,17 @@ the blanket rule:
     `.cloned()`.
   * [op-elvis] The same rule for the **`?:` read** and for an `is` binding over
     an optional borrow: a non-place subject is bound first
-    (`let mut __subject__13_: Option<&String> = …;` before the `if`,
+    (`let mut __subject__13_: Option<&str> = …;` before the `if`,
     [rs-is-hoist]), the binding is `let mut s = __subject__13_.unwrap();`, and a
     value position clones through it (`(s).clone()`); a `proj`-typed result
-    keeps the borrow (`let mut h: &String = { let mut __elv__14_: Option<&String> = …; … __some__17_ };`).
+    keeps the borrow (`let mut h: &str = { let mut __elv__14_: Option<&str> = …; … __some__17_ };`).
   * **A borrow *of* an optional** (`&Option<T>`, the total `get` over a
     `List<T?>`, checker type `proj(xs) T?`) is narrowed through
     `s.as_ref().unwrap()`, a `&T`.
   * [proj-type] [fate-lambda-view] An unwrap whose own checker type is a
     projection stays the reference — no clone, no deref: a lambda tail
-    `get(all, i) ?: unreachable!()` typed `proj Str` yields `&String` into the closure's
-    return (`&mut |mut i| -> &String { … }`, `Vec<&String>` at the call),
+    `get(all, i) ?: unreachable!()` typed `proj Str` yields `&str` into the closure's
+    return (`&mut |mut i| -> &str { … }`, `Vec<&str>` at the call),
     and an interpolated `first(names) ?: unreachable!()` displays through the reference. Any
     position that truly needs ownership was checker-refused without `copy`
     before emission.
@@ -835,7 +865,7 @@ the blanket rule:
   is **retagged** to `&T` in the turbofish
   (`crate::std_core_seq::filter::<crate::std_core_list::ListIter<'_, crate::Fighter>, &crate::Fighter>(…)`)
   — unless the substituted type already carries the projection
-  (`T = proj Str` renders `&String` on its own [proj-type]). User callbacks
+  (`T = proj Str` renders `&str` on its own [proj-type]). User callbacks
   at a retagged position arrive one reference deeper and peel it
   (`let f = *f;` at the top of a lambda); resolved implicit adapters clone a
   retagged position out where the callee owns it, and `copy` at a retagged
@@ -848,12 +878,12 @@ the blanket rule:
   * **A fn value at a retagged position is adapted** (2026-10-14, ROADMAP
     0y): a parameter, a local bound from a lambda or a named fn, a field
     read, a forwarded implicit or a call's result keeps its own convention
-    (`&mut dyn FnMut(&String)`) where the slot is one reference deeper
-    (`&mut dyn FnMut(&&String)`, E0308), so it is wrapped in a closure that
+    (`&mut dyn FnMut(&str)`) where the slot is one reference deeper
+    (`&mut dyn FnMut(&&str)`, E0308), so it is wrapped in a closure that
     peels the extra reference, as a lambda does, and converts each other
     argument from the slot's pass mode to the value's own
-    [rs-fn-param-convention]: `&mut |__a0_: &&String| keep(*__a0_)`,
-    `&mut |__a0_: &i32, __a1_: &&String| f((*__a0_).clone(), *__a1_)`, and
+    [rs-fn-param-convention]: `&mut |__a0_: &&str| keep(*__a0_)`,
+    `&mut |__a0_: &i32, __a1_: &&str| f((*__a0_).clone(), *__a1_)`, and
     `&mut |__a0_: &&T| keep(*__a0_)` in a generic body. A position is
     retagged where the slot as instantiated (`call_subst`) is `proj` and
     the value's own parameter is not (`fn_adapter` in `ir_emit/body.rs`).
@@ -861,18 +891,18 @@ the blanket rule:
     (`&mut *keep`).
   * **A kept owned parameter at a borrowed slot** [fn-kept-borrow]
     (2026-10-27, user decision 2026-10-14): a written `longer(s: Str)` at
-    `any(vs, …)` over a `List<proj Str>` (`T = &String`, the slot
-    `&mut dyn FnMut(&&String)`) is the same adaptation — a named fn's
-    forwarding closure peels the element (`&mut |__a0: &&String| { let
+    `any(vs, …)` over a `List<proj Str>` (`T = &str`, the slot
+    `&mut dyn FnMut(&&str)`) is the same adaptation — a named fn's
+    forwarding closure peels the element (`&mut |__a0: &&str| { let
     __a0 = *__a0; crate::longer(__a0) }`), a forwarded parameter goes
-    through `fn_adapter` (`&mut |__a0_: &&String| keep(*__a0_)`). A slot
+    through `fn_adapter` (`&mut |__a0_: &&str| keep(*__a0_)`). A slot
     whose parameter is *written* `proj Str` passes the borrow by value
-    (`&String`), which is what the kept parameter takes, so the closure
-    passes it on as it is (`|__a0_: &String| crate::longer(__a0_)`, not
+    (`&str`), which is what the kept parameter takes, so the closure
+    passes it on as it is (`|__a0_: &str| crate::longer(__a0_)`, not
     `&__a0_`). An **owned argument at a kept slot the call instantiates as a
     borrow** — the key of a `Map<proj Str, V>`'s `get`, `contains` of a
-    `Set<proj Str>` (`key: &K`, `K = &String`) — is lent twice:
-    `get_platform(&m, &&String::from("def"), …)`. std's resolved `hash`,
+    `Set<proj Str>` (`key: &K`, `K = &str`) — is lent twice:
+    `get_platform(&m, &"def", …)` (a literal is a `&str` already). std's resolved `hash`,
     `eq`, `cmp`, `to_str` of `Str` at those slots use the adapters the
     resolved implicits already had.
 * [rs-elem-mut] [ref-handle] **Mutable element handles** (P-3 + P-9, user
@@ -1082,10 +1112,10 @@ the blanket rule:
 * [rs-opt-borrow] **A kept union is a union of borrows** (user decisions
   2026-10-10, with [proj-opt-slot]): a kept parameter of a union type
   renders each non-`Copy` value arm borrowed and takes the union by value —
-  `Option<&String>`, `Union2<&A, &B>`, `Union2<i32, &String>` (a `Copy`
+  `Option<&str>`, `Union2<&A, &B>`, `Union2<i32, &str>` (a `Copy`
   arm stays by value) — and a mutated one (`Mut T?`, `Mut A | Mut B`)
   borrows each arm mutably: `Option<&mut Entity>`, `Union2<&mut Vec<i32>,
-  &String>`. Nothing needs the `&mut Option<T>`: a parameter is never
+  &str>` (a read-only string arm; a `Mut Str` arm is `&mut String`). Nothing needs the `&mut Option<T>`: a parameter is never
   reassigned [fn-param-const]. On fns, effect members and handler members
   alike; the parameter is re-typed inside the emitter
   (`Shared::unalias_params`, `borrowed_arms`), so the signature, the body
@@ -1417,7 +1447,7 @@ the blanket rule:
 * [fn-effects] [rs-fn-effect-params] A fn type's effects are **leading
   `&E` handle parameters** of the closure [rs-handle]: `(s: Str)
   [Logger] -> Str` renders as
-  `&mut dyn FnMut(&crate::Logger, &String) -> String`, a lambda takes the
+  `&mut dyn FnMut(&crate::Logger, &str) -> String`, a lambda takes the
   handle as its first parameter (`&mut |mut __leff0_, mut s| -> String { __leff0_.log(…); … }`),
   and the call passes the handle first. Nothing is captured, which is what
   lets the value cross a call that borrows the same effect value.
@@ -1435,7 +1465,7 @@ the blanket rule:
     use of the same effect. Nothing Rust-specific was needed.
   * A **named fn** passed by value gets an adapter closure taking the
     *expected* handles and forwarding the ones it declares
-    (`|__e0_: &crate::Logger, __a0_: &String| crate::shout(__e0_, __a0_)`) — a
+    (`|__e0_: &crate::Logger, __a0_: &str| crate::shout(__e0_, __a0_)`) — a
     pure fn is handed them and ignores them
     (`|mut __fx0_, mut __a0_| -> String { crate::plain(__a0_) }`, the variance
     rule).
@@ -1574,7 +1604,9 @@ the blanket rule:
     passes the references, and the adapter that fills the position bridges
     to the resolved fn's own mode (cloning out of the borrow where that fn
     owns its parameter, which is free for a scalar):
-    `crate::bigger::<String>(a, b, &mut |__a0_: &String, __a1_: &String| …)`.
+    `crate::bigger::<String>(&(a).to_string(), &(b).to_string(), &mut |__a0_: &String, __a1_: &String| …)`
+    (kept `Str` parameters are `&str`, which a `&T` at `T = Str` cannot
+    take without a copy [rs-str-borrow]).
     The same bridging applies to a value written at the call site
     [implicit-override]: a named fn gets the adapter, a lambda binds its
     parameters under the position's convention.
@@ -1653,7 +1685,7 @@ the blanket rule:
   * [deduce-syntax] **Effect member parameters follow the member's own
     written deduction clause**: consumed (`=> !s`) is by value, kept `Mut`
     is `&mut T`, kept plain is `&T`, Copy scalars and variadics by value
-    (`fn log(&self, m: &String);`,
+    (`fn log(&self, m: &str);`,
     `fn report(&self, what: String, done: crate::scheduler::SalvoReply);`).
     A member has no body to infer from, so [decl-explicit] makes the clause
     mention every non-Copy parameter — the clause *is* the contract. The
@@ -1698,8 +1730,8 @@ effects" keeps the history).
   parameter, `use` binding and dependency field:
 
   ```rust
-  pub trait __Stateless_Logger: Send + Sync { fn log(&self, m: &String); }
-  pub trait __Stateful_Logger: Send          { fn log(&mut self, m: &String); }
+  pub trait __Stateless_Logger: Send + Sync { fn log(&self, m: &str); }
+  pub trait __Stateful_Logger: Send          { fn log(&mut self, m: &str); }
 
   pub struct Logger { inner: __Inner_Logger }
   pub enum __Inner_Logger {
@@ -1712,7 +1744,7 @@ effects" keeps the history).
       pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Logger>) -> Self { … }
       pub fn locked<__H: __Stateful_Logger + 'static>(inner: __H) -> Self { … }
       pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Logger>>) -> Self { … }
-      pub fn log(&self, m: &String) {
+      pub fn log(&self, m: &str) {
           match &self.inner {
               __Inner_Logger::Shared(h) => h.log(m),
               __Inner_Logger::Locked(h) => h.lock().unwrap().log(m),
@@ -1784,7 +1816,7 @@ effects" keeps the history).
   ```rust
   pub struct Stamped { __dep0: crate::Logger, __dep1: crate::Clock }
   impl crate::__Stateless_Logger for Stamped {
-      fn log(&self, m: &String) {
+      fn log(&self, m: &str) {
           self.__dep0.log(&format!("[t={}] {}", self.__dep1.now(), m));
       }
   }
@@ -1814,7 +1846,7 @@ effects" keeps the history).
   stateless, so its wait on the servant holds no lock [rs-mixed].
 * **A fn value with effects** is `&mut dyn FnMut(&A, …, args)`: a lambda
   takes each handle as a leading parameter, and the adapter for a named fn
-  forwards it (`|__e0_: &crate::Logger, __a0_: &String| crate::shout(__e0_, __a0_)`),
+  forwards it (`|__e0_: &crate::Logger, __a0_: &str| crate::shout(__e0_, __a0_)`),
   ignoring what the declaration does not need [fn-effects]. **A task body**
   takes its inherited effects as *owned* handles — cloned into a local before
   the `move` closure (`let __e0_ = console.clone();` …
@@ -2342,7 +2374,7 @@ effects" keeps the history).
     the constructor arguments in scope there, and would evaluate them twice.
 * [rs-is-hoist] [is-bind-once] **A non-place `is` subject becomes a
   temporary**, read by both the test and the binding:
-  `let mut __subject__13_: Option<&String> = …;` before an `if`, and inside the
+  `let mut __subject__13_: Option<&str> = …;` before an `if`, and inside the
   `loop` for a `while`:
 
   ```rust

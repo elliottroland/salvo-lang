@@ -60,6 +60,10 @@ pub(crate) struct FnState {
     /// [rs-path] A place being rendered for a write (an enum path is then
     /// walked `&mut`).
     pub place_mut: bool,
+    /// [rs-str-borrow] Whether the union being lent may hold its string
+    /// arms as `&str` already (a kept union parameter's, a projection's),
+    /// though its type says owned.
+    pub lend_str_borrowed: bool,
     /// [rs-path] Rendering a lending callback's call for its path alone.
     pub want_path: bool,
     /// [rs-path] The fn's path type parameters: (container, element) key,
@@ -1273,6 +1277,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 } else if *consume && kind == Kind::SelfField && bare {
                     // [state-take] a state field handed over, refilled before use.
                     format!("std::mem::take(&mut {text})")
+                } else if super::is_str(&e.ty) && ((bare && kind == Kind::Ref) || (!bare && self.place_ty_raw(place).is_some_and(|t| is_proj(&t)))) {
+                    // [rs-str-borrow] A borrowed string is a `&str`.
+                    format!("{text}.to_string()")
                 } else {
                     format!("{text}.clone()")
                 }
@@ -1687,7 +1694,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // The payload of source arm `a`, owned if asked and the arm is a
         // borrow.
         let own_payload = |a: &Ty, inner: &str| -> String {
-            if own && !is_copy_ty(a) && is_proj(a) { format!("({inner}).clone()") } else { inner.to_string() }
+            if own && !is_copy_ty(a) && is_proj(a) {
+                // [rs-str-borrow] A borrowed string's owned copy.
+                if super::is_str(a) { format!("({inner}).to_string()") } else { format!("({inner}).clone()") }
+            } else {
+                inner.to_string()
+            }
         };
         // Where source arm `a` lands in the target: exact arm, then unique
         // `alike` arm.
@@ -2706,13 +2718,67 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let inst = super::decls::subst_ty(&p.ty, &self.f.call_subst);
             if is_proj(&inst) && !is_ref(&inst) {
                 let b = self.borrow(a, indent);
+                // [rs-str-borrow] `T = proj Str` is `&str`: a literal is one
+                // already.
+                if super::is_str(&inst) {
+                    if let ExprKind::Str(lit) = &a.kind {
+                        return format!("&\"{}\"", escape_string(lit));
+                    }
+                    return format!("&&({b})[..]");
+                }
                 return format!("&{b}");
+            }
+        }
+        // [rs-str-borrow] A string slice at a kept slot the call instantiates
+        // as one (`actual: T` at `T = proj Str`, so `&&str`): a borrow of it.
+        if p.mode == PassMode::Lent && !is_proj(&p.ty) && is_proj(&self.storage_ty(a)) && super::is_str(&a.ty) {
+            let inst = super::decls::subst_ty(&p.ty, &self.f.call_subst);
+            if is_proj(&inst) && !is_ref(&inst) && super::is_str(&inst) {
+                let v = self.value(a, indent);
+                return format!("&{v}");
+            }
+        }
+        // [rs-str-borrow] A `&str` at a kept slot of a variable the call
+        // makes `String` (`key: K` at `K = Str`, a `&String`): Rust has no
+        // `&String` for a slice, so the argument is copied.
+        if p.mode == PassMode::Lent && !super::is_str(&p.ty) && self.renders_str_borrow(a) {
+            let inst = super::decls::subst_ty(&p.ty, &self.f.call_subst);
+            if super::is_str(&inst) && !is_proj(&inst) {
+                let b = self.borrow(a, indent);
+                return format!("&({b}).to_string()");
             }
         }
         match p.mode {
             PassMode::Moved => self.value_into(a, &p.ty, indent),
             PassMode::Lent => self.borrow(a, indent),
             PassMode::LentMut => self.borrow_mut(a, indent),
+        }
+    }
+
+    /// [rs-str-borrow] Whether a string-typed value is a `&str` in Rust: a
+    /// projection, a kept parameter or another binding held by reference,
+    /// or a field holding a projection.
+    fn renders_str_borrow(&self, a: &Expr) -> bool {
+        // A qualifier test's operand may reach here untyped: its local's
+        // type is the one bound.
+        let ty = match (&a.ty, &a.kind) {
+            (Ty::Unknown, ExprKind::Read { place, .. }) => self.place_ty(place).unwrap_or(Ty::Unknown),
+            (t, _) => t.clone(),
+        };
+        if !super::is_str(&ty) {
+            return false;
+        }
+        if is_proj(&ty) || is_proj(&self.storage_ty(a)) {
+            return true;
+        }
+        let mut inner = a;
+        while let ExprKind::DropMut { value } = &inner.kind {
+            inner = value;
+        }
+        match &inner.kind {
+            ExprKind::Read { place, .. } if place.steps.is_empty() => self.f.kinds.get(&place.root.0) == Some(&Kind::Ref),
+            ExprKind::Read { place, .. } => self.place_ty_raw(place).is_some_and(|t| is_proj(&t)),
+            _ => false,
         }
     }
 
@@ -2766,6 +2832,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if !mutable && st == *slot && bare(a).is_some() {
             return self.value(a, indent);
         }
+        let mut borrowed = false;
+        walk_expr(a, &mut |_| {}, &mut |x| {
+            if let ExprKind::Read { place, .. } = &x.kind {
+                if let Some(t) = self.f.tys.get(&place.root.0) {
+                    let by_ref = place.steps.is_empty() && self.f.kinds.get(&place.root.0) == Some(&Kind::Ref);
+                    if t.strip_quals().value_arms().iter().any(|arm| super::is_str(arm) && (by_ref || is_proj(arm))) {
+                        borrowed = true;
+                    }
+                }
+            }
+        });
+        let saved_borrowed = std::mem::replace(&mut self.f.lend_str_borrowed, borrowed);
+        let r = self.lend_value_of(a, &st, slot, mutable, indent);
+        self.f.lend_str_borrowed = saved_borrowed;
+        r
+    }
+
+    fn lend_value_of(&mut self, a: &Expr, st: &Ty, slot: &Ty, mutable: bool, indent: usize) -> String {
+        let st = st.clone();
         // What the value is in Rust, and a place to match on.
         let saved = std::mem::replace(&mut self.f.place_mut, mutable);
         // A union whose every arm is a borrow (or `Copy`) is matched by
@@ -2917,12 +3002,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // An owned optional of one arm: the standard library's own lend.
         let m = if mutable { "as_mut" } else { "as_ref" };
         if fa.len() == 1 && ta.len() == 1 && fo && topt && !is_proj(&fa[0]) && !is_copy_ty(&fa[0]) {
+            // [rs-str-borrow] A lent string is a `&str`.
+            if !mutable && super::is_str_base(&fa[0]) && super::is_str(&ta[0]) {
+                return format!("({code}).as_deref()");
+            }
             return format!("({code}).{m}()");
         }
         // An owned union lent whole, arm for arm: the union's own lend.
         let whole = fa.len() >= 2
             && fa.len() == ta.len()
-            && fa.iter().all(|f| !is_proj(f) && !is_copy_ty(f))
+            && fa.iter().all(|f| !is_proj(f) && !is_copy_ty(f) && (mutable || !super::is_str_base(f)))
             && map.iter().enumerate().all(|(j, (f, _))| f.as_ref().is_some_and(|f| fa.iter().position(|x| x == f) == Some(j)))
             && ta.iter().all(|t| is_proj(t) && super::is_mut_borrow(t) == mutable)
             && (topt || !fo);
@@ -2944,6 +3033,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 "*__v_"
             } else if is_proj(f) {
                 if mutable { "&mut **__v_" } else { "&**__v_" }
+            } else if !mutable && super::is_str_base(f) {
+                // [rs-str-borrow] An owned string lent as a `&str`; naming
+                // `String` also settles an arm the source never builds. A
+                // string arm the source holds borrowed is reborrowed.
+                if self.f.lend_str_borrowed { "&**__v_" } else { "String::as_str(__v_)" }
             } else {
                 "__v_"
             };
@@ -3159,6 +3253,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             } else {
                 match mode {
                     PassMode::Moved => (inner, PassMode::Moved),
+                    // [rs-str-borrow] A string the slot's own type lends is a `&str`.
+                    PassMode::Lent if super::is_str(p) => ("&str".to_string(), PassMode::Lent),
                     PassMode::Lent => (format!("&{inner}"), PassMode::Lent),
                     PassMode::LentMut => (format!("&mut {inner}"), PassMode::LentMut),
                 }
@@ -3434,14 +3530,28 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             };
             is_proj(d) && is_proj(i) && var.is_some_and(|v| subst.get(v).is_some_and(|t| is_proj(t) && !is_ref(t)))
         };
+        // [rs-str-borrow] A borrow of a variable the instantiation made a
+        // string: the callee answers `&String` (its `&T`), and Salvo's
+        // `proj Str` is a `&str`.
+        let strv = |d: &Ty, i: &Ty| {
+            let var = match d.strip_quals() {
+                Ty::Var(v) => Some(v),
+                Ty::Named { name, args } if args.is_empty() => Some(name),
+                _ => None,
+            };
+            is_proj(d) && is_proj(i) && super::is_str(i) && var.is_some_and(|v| subst.get(v).is_some_and(|t| !is_proj(t) && super::is_str(t)))
+        };
         if owned(decl, inst) {
             return if is_copy_ty(inst) { format!("(*{code})") } else { format!("({code}).clone()") };
         }
         if flat(decl, inst) {
             return format!("(*{code})");
         }
+        if strv(decl, inst) {
+            return format!("String::as_str({code})");
+        }
         let (da, ia) = (decl.strip_quals().value_arms(), inst.strip_quals().value_arms());
-        if da.len() != ia.len() || !da.iter().zip(&ia).any(|(d, i)| owned(d, i) || flat(d, i)) {
+        if da.len() != ia.len() || !da.iter().zip(&ia).any(|(d, i)| owned(d, i) || flat(d, i) || strv(d, i)) {
             if let (Ty::Named { name: dn, args: dargs }, Ty::Named { name: inn, args: iargs }) = (decl.strip_quals(), inst.strip_quals()) {
                 if dn == "List" && inn == "List" && dargs.len() == 1 && iargs.len() == 1 {
                     if owned(&dargs[0], &iargs[0]) {
@@ -3450,6 +3560,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                     if flat(&dargs[0], &iargs[0]) {
                         return format!("{code}.into_iter().copied().collect::<Vec<_>>()");
+                    }
+                    if strv(&dargs[0], &iargs[0]) {
+                        return format!("{code}.into_iter().map(String::as_str).collect::<Vec<_>>()");
                     }
                 }
             }
@@ -3460,6 +3573,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if flat(da[0], ia[0]) {
                 return if opt { format!("{code}.copied()") } else { format!("(*{code})") };
             }
+            if strv(da[0], ia[0]) {
+                return if opt { format!("{code}.map(String::as_str)") } else { format!("String::as_str({code})") };
+            }
             let m = if is_copy_ty(ia[0]) { "copied" } else { "cloned" };
             return if opt { format!("{code}.{m}()") } else if is_copy_ty(ia[0]) { format!("(*{code})") } else { format!("({code}).clone()") };
         }
@@ -3467,7 +3583,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut arms = Vec::new();
         for (i, (d, a)) in da.iter().zip(&ia).enumerate() {
             let p = format!("crate::unions::Union{n}::U{}(__v_)", i + 1);
-            let v = if flat(d, a) { "*__v_" } else if is_proj(d) && !is_proj(a) { if is_copy_ty(a) { "*__v_" } else { "__v_.clone()" } } else { "__v_" };
+            let v = if flat(d, a) { "*__v_" } else if strv(d, a) { "String::as_str(__v_)" } else if is_proj(d) && !is_proj(a) { if is_copy_ty(a) { "*__v_" } else { "__v_.clone()" } } else { "__v_" };
             let r = format!("crate::unions::Union{n}::U{}({v})", i + 1);
             if opt {
                 arms.push(format!("Some({p}) => Some({r})"));
@@ -3838,6 +3954,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let arms: Vec<Ty> = st.value_arms().into_iter().cloned().collect();
                 if arms.len() < 2 {
                     let mutable = arms.first().is_some_and(super::is_mut_borrow);
+                    if !mutable && arms.first().is_some_and(super::is_str) {
+                        return format!("({v}).map(|__s_| __s_.to_string())");
+                    }
                     return if mutable { format!("({v}).as_deref().cloned()") } else { format!("({v}).cloned()") };
                 }
                 let opt = st.has_none_arm();
@@ -3845,7 +3964,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mut out = Vec::new();
                 for (i, a) in arms.iter().enumerate() {
                     let p = format!("crate::unions::Union{}::U{}(__v_)", arms.len(), i + 1);
-                    let val = if is_proj(a) { "(**__v_).clone()" } else { "(*__v_).clone()" };
+                    let val = if super::is_str(a) { "__v_.to_string()" } else if is_proj(a) { "(**__v_).clone()" } else { "(*__v_).clone()" };
                     let r = format!("crate::unions::Union{}::U{}({val})", arms.len(), i + 1);
                     out.push(if opt { format!("Some({p}) => Some({r})") } else { format!("{p} => {r}") });
                 }
@@ -3853,6 +3972,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     out.push("None => None".to_string());
                 }
                 return format!("match &({v}) {{ {} }}", out.join(", "));
+            }
+            // [rs-str-borrow] A borrowed string is a `&str`, whose `clone`
+            // is the reference: its owned copy is a `String`.
+            if super::is_str(&args[0].ty) {
+                return format!("({v}).to_string()");
             }
             return format!("({v}).clone()");
         }

@@ -10,7 +10,7 @@
 struct Entity canbe Mut { name: Str, hp: Int }
 
 // A kept optional is the optional of a borrow.
-//~ emits: pub fn inner(mut s: Option<&String>) -> String
+//~ emits: pub fn inner(mut s: Option<&str>) -> String
 fn inner(s: Str?) -> Str {
     return s ?: "-"
 }
@@ -37,7 +37,7 @@ fn view(s: Str?) -> (proj(s) Str)? => s {
 
 effect Shower {
     // An effect member's too.
-    //~ emits: fn show(&self, s: Option<&String>);
+    //~ emits: fn show(&self, s: Option<&str>);
     fn show(s: Str?) -> None => s
 }
 
@@ -55,7 +55,7 @@ fn main() [use] {
     println(outer(get(xs, 9)))
     let o: Str? = "own"
     // An owned optional lends with `.as_ref()`.
-    //~ emits: (&o).as_ref()
+    //~ emits: (&o).as_deref()
     println(outer(o))
     println(outer("lit"))
     println(outer(None))

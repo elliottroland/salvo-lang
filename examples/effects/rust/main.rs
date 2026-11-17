@@ -102,21 +102,21 @@ impl crate::__Stateful_Clock_ for TickingClock {
     }
 }
 
-pub fn stamp(clock_: &crate::Clock, console_: &crate::std_core_console::Console, label: &String) {
+pub fn stamp(clock_: &crate::Clock, console_: &crate::std_core_console::Console, label: &str) {
     let mut t: i32 = clock_.now();
     crate::banner(console_, &format!("{} at t={}", label, t));
 }
 
-pub fn banner(console_: &crate::std_core_console::Console, text: &String) {
+pub fn banner(console_: &crate::std_core_console::Console, text: &str) {
     crate::std_core_console::println__Str_(console_, &format!("   {}", text));
 }
 
 pub trait __Stateless_Logger_: Send + Sync {
-    fn log(&self, message: &String);
+    fn log(&self, message: &str);
 }
 
 pub trait __Stateful_Logger_: Send {
-    fn log(&mut self, message: &String);
+    fn log(&mut self, message: &str);
 }
 
 pub struct Logger {
@@ -150,7 +150,7 @@ impl Logger {
     pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Logger_>>) -> Self {
         Self { inner: __Inner_Logger_::Locked(inner) }
     }
-    pub fn log(&self, message: &String) {
+    pub fn log(&self, message: &str) {
         match &self.inner {
             __Inner_Logger_::Shared(h) => h.log(message),
             __Inner_Logger_::Locked(h) => h.lock().unwrap().log(message),
@@ -172,7 +172,7 @@ impl PlainLogger {
 }
 
 impl crate::__Stateless_Logger_ for PlainLogger {
-    fn log(&self, message: &String) {
+    fn log(&self, message: &str) {
         crate::std_core_console::println__Str_(&self.__dep0_, &format!("   {}", message));
     }
 }
@@ -190,7 +190,7 @@ impl QuietLogger {
 }
 
 impl crate::__Stateless_Logger_ for QuietLogger {
-    fn log(&self, message: &String) {
+    fn log(&self, message: &str) {
     }
 }
 
@@ -210,7 +210,7 @@ impl Stamped {
 }
 
 impl crate::__Stateless_Logger_ for Stamped {
-    fn log(&self, message: &String) {
+    fn log(&self, message: &str) {
         self.__dep0_.log(&format!("[t={}] {}", self.__dep1_.now(), message));
     }
 }
@@ -230,13 +230,13 @@ impl Numbered {
 }
 
 impl crate::__Stateful_Logger_ for Numbered {
-    fn log(&mut self, message: &String) {
+    fn log(&mut self, message: &str) {
         self.seen = i32::wrapping_add(self.seen, 1i32);
         self.__dep0_.log(&format!("#{} {}", self.seen, message));
     }
 }
 
-pub fn work(logger_: &crate::Logger, step: &String) {
+pub fn work(logger_: &crate::Logger, step: &str) {
     logger_.log(step);
 }
 
@@ -262,11 +262,11 @@ pub fn scoping(logger_: &crate::Logger) {
 }
 
 pub trait __Stateless_Audit_: Send + Sync {
-    fn record(&self, what: &String);
+    fn record(&self, what: &str);
 }
 
 pub trait __Stateful_Audit_: Send {
-    fn record(&mut self, what: &String);
+    fn record(&mut self, what: &str);
 }
 
 pub struct Audit {
@@ -300,7 +300,7 @@ impl Audit {
     pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Audit_>>) -> Self {
         Self { inner: __Inner_Audit_::Locked(inner) }
     }
-    pub fn record(&self, what: &String) {
+    pub fn record(&self, what: &str) {
         match &self.inner {
             __Inner_Audit_::Shared(h) => h.record(what),
             __Inner_Audit_::Locked(h) => h.lock().unwrap().record(what),
@@ -309,11 +309,11 @@ impl Audit {
 }
 
 pub trait __Stateless_Metrics_: Send + Sync {
-    fn record(&self, what: &String);
+    fn record(&self, what: &str);
 }
 
 pub trait __Stateful_Metrics_: Send {
-    fn record(&mut self, what: &String);
+    fn record(&mut self, what: &str);
 }
 
 pub struct Metrics {
@@ -347,7 +347,7 @@ impl Metrics {
     pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Metrics_>>) -> Self {
         Self { inner: __Inner_Metrics_::Locked(inner) }
     }
-    pub fn record(&self, what: &String) {
+    pub fn record(&self, what: &str) {
         match &self.inner {
             __Inner_Metrics_::Shared(h) => h.record(what),
             __Inner_Metrics_::Locked(h) => h.lock().unwrap().record(what),
@@ -369,7 +369,7 @@ impl ConsoleAudit {
 }
 
 impl crate::__Stateless_Audit_ for ConsoleAudit {
-    fn record(&self, what: &String) {
+    fn record(&self, what: &str) {
         crate::std_core_console::println__Str_(&self.__dep0_, &format!("   audit: {}", what));
     }
 }
@@ -388,16 +388,16 @@ impl ConsoleMetrics {
 }
 
 impl crate::__Stateless_Metrics_ for ConsoleMetrics {
-    fn record(&self, what: &String) {
+    fn record(&self, what: &str) {
         crate::std_core_console::println__Str_(&self.__dep0_, &format!("   metric: {}", what));
     }
 }
 
-pub fn audit_only(audit_: &crate::Audit, what: &String) {
+pub fn audit_only(audit_: &crate::Audit, what: &str) {
     audit_.record(what);
 }
 
-pub fn audit_and_measure(audit_: &crate::Audit, metrics_: &crate::Metrics, what: &String) {
+pub fn audit_and_measure(audit_: &crate::Audit, metrics_: &crate::Metrics, what: &str) {
     audit_.record(what);
     metrics_.record(what);
 }
@@ -470,7 +470,7 @@ impl<T: Clone + Send + Sync + 'static> crate::__Stateless_Setting_<T> for Fixed<
 
 pub fn settings(setting_: &crate::Setting<i32>, setting_1_: &crate::Setting<String>, console_: &crate::std_core_console::Console) {
     let mut retries: i32 = setting_.setting(&mut |__a0_| *__a0_);
-    let mut region: String = setting_1_.setting(&mut |__a0_| (__a0_).clone());
+    let mut region: String = setting_1_.setting(&mut |__a0_| (__a0_).to_string());
     crate::std_core_console::println__Str_(console_, &format!("   retries={} region={}", retries, region));
 }
 

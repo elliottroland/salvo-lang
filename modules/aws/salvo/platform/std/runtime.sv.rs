@@ -70,13 +70,13 @@ pub fn trap_boundary_once_platform_(body: std::boxed::Box<dyn FnOnce() -> Option
 
 pub trait __Stateless_RuntimeHost_: Send + Sync {
     fn secure_bits(&self) -> i64;
-    fn report(&self, line: &String);
+    fn report(&self, line: &str);
     fn mono_nanos(&self) -> i64;
 }
 
 pub trait __Stateful_RuntimeHost_: Send {
     fn secure_bits(&mut self) -> i64;
-    fn report(&mut self, line: &String);
+    fn report(&mut self, line: &str);
     fn mono_nanos(&mut self) -> i64;
 }
 
@@ -117,7 +117,7 @@ impl RuntimeHost {
             __Inner_RuntimeHost_::Locked(h) => h.lock().unwrap().secure_bits(),
         }
     }
-    pub fn report(&self, line: &String) {
+    pub fn report(&self, line: &str) {
         match &self.inner {
             __Inner_RuntimeHost_::Shared(h) => h.report(line),
             __Inner_RuntimeHost_::Locked(h) => h.lock().unwrap().report(line),
@@ -137,7 +137,7 @@ pub struct __Platform_RuntimeHost_<T>(pub T);
 /// What a `threadsafe platform handler` of `RuntimeHost` implements [platform-abi].
 pub trait RuntimeHostPlatformSync: Send + Sync {
     fn secure_bits(&self) -> i64;
-    fn report(&self, line: &String);
+    fn report(&self, line: &str);
     fn mono_nanos(&self) -> i64;
 }
 
@@ -145,7 +145,7 @@ impl<T: RuntimeHostPlatformSync> __Stateless_RuntimeHost_ for __Platform_Runtime
     fn secure_bits(&self) -> i64 {
         self.0.secure_bits()
     }
-    fn report(&self, line: &String) {
+    fn report(&self, line: &str) {
         self.0.report(line)
     }
     fn mono_nanos(&self) -> i64 {
@@ -1236,7 +1236,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
             return;
         };
         self.actors[__h1__].dead = true;
-        self.actors[__h1__].exit_reason = (reason).clone();
+        self.actors[__h1__].exit_reason = (reason).to_string();
         loop {
             let mut __subject__2_: Option<crate::std_runtime::Parker> = crate::std_core_list::remove_first_platform_::<crate::std_runtime::Parker>(&mut self.actors[__h1__].blocked);
             if !(__subject__2_.is_some()) {
@@ -1260,7 +1260,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
                 break;
             };
             let mut t = __subject__4_.unwrap();
-            crate::std_runtime::deliver_to(&mut self.actors, &mut self.waiters, &mut self.pools, t, crate::std_runtime::erase_platform_::<crate::std_core_actor::Exit>(crate::std_core_actor::Exit { reason: (reason).clone() }));
+            crate::std_runtime::deliver_to(&mut self.actors, &mut self.waiters, &mut self.pools, t, crate::std_runtime::erase_platform_::<crate::std_core_actor::Exit>(crate::std_core_actor::Exit { reason: (reason).to_string() }));
         }
         crate::std_core_list::drain::<crate::std_runtime::Token, ()>(&(), watchers, &mut |mut __leff0_, mut t| {
             crate::std_runtime::drop_token(t)
@@ -1297,7 +1297,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
         let mut watch: crate::std_runtime::Token = crate::std_runtime::untrack(&mut self.actors, &mut self.waiters, &mut self.pools, t);
         let __h1__: usize = crate::std_core_list::get_platform_(&self.actors, addr).expect("salvo: value is absent at std.runtime:981:38");
         if self.actors[__h1__].dead {
-            let mut reason: String = (self.actors[__h1__].exit_reason).clone();
+            let mut reason: String = (self.actors[__h1__].exit_reason).to_string();
             crate::std_runtime::deliver_to(&mut self.actors, &mut self.waiters, &mut self.pools, watch, crate::std_runtime::erase_platform_::<crate::std_core_actor::Exit>(crate::std_core_actor::Exit { reason: reason }));
             return;
         };
@@ -1410,9 +1410,9 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
         };
         crate::std_runtime::drop_body_platform_(body);
         let mut fault__2_ = fault.as_ref().unwrap();
-        let mut reason: String = (fault__2_).clone();
+        let mut reason: String = (fault__2_).to_string();
         self.actors[__h1__].dead = true;
-        self.actors[__h1__].exit_reason = (reason).clone();
+        self.actors[__h1__].exit_reason = (reason).to_string();
         self.actors[__h1__].gate = None;
         self.actors[__h1__].user_len = 0i32;
         loop {
@@ -1449,7 +1449,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
             crate::std_core_list::add_platform_::<crate::std_runtime::Token>(&mut watchers, t);
         }
         if (crate::std_core_list::size_platform_::<crate::std_runtime::Token>(&watchers) == 0i32) {
-            crate::std_runtime::report_fault(&mut self.actors, &mut self.pools, pool, (reason).clone());
+            crate::std_runtime::report_fault(&mut self.actors, &mut self.pools, pool, (reason).to_string());
         };
         loop {
             let mut __subject__6_: Option<crate::std_runtime::Token> = crate::std_core_list::remove_first_platform_::<crate::std_runtime::Token>(&mut watchers);
@@ -1457,7 +1457,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
                 break;
             };
             let mut t = __subject__6_.unwrap();
-            crate::std_runtime::deliver_to(&mut self.actors, &mut self.waiters, &mut self.pools, t, crate::std_runtime::erase_platform_::<crate::std_core_actor::Exit>(crate::std_core_actor::Exit { reason: (reason).clone() }));
+            crate::std_runtime::deliver_to(&mut self.actors, &mut self.waiters, &mut self.pools, t, crate::std_runtime::erase_platform_::<crate::std_core_actor::Exit>(crate::std_core_actor::Exit { reason: (reason).to_string() }));
         }
         crate::std_core_list::drain::<crate::std_runtime::Token, ()>(&(), watchers, &mut |mut __leff0_, mut t| {
             crate::std_runtime::drop_token(t)
@@ -1469,7 +1469,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
         self.active = i32::wrapping_sub(self.active, 1i32);
         if fault.is_some() {
             let mut reason = fault.as_ref().unwrap();
-            crate::std_runtime::report_fault(&mut self.actors, &mut self.pools, pool, (reason).clone());
+            crate::std_runtime::report_fault(&mut self.actors, &mut self.pools, pool, (reason).to_string());
         };
         crate::std_runtime::retire_if_done(&mut self.actors, &mut self.pools, pool);
     }
@@ -1979,7 +1979,7 @@ pub fn work_of(a: &mut crate::std_runtime::ActorRec, mut addr: i32, mut e: crate
     };
     if matches!(e, crate::unions::Union3::U3(_)) {
         let mut r = match &e { crate::unions::Union3::U3(__v_) => __v_, _ => unreachable!() };
-        return Some(crate::unions::Union2::U1(crate::std_runtime::RunActor { addr: addr, pool: a.pool, kind: 2i32, slot: 0i64, value: crate::std_runtime::erase_platform_::<String>((r.reason).clone()), body: body }));
+        return Some(crate::unions::Union2::U1(crate::std_runtime::RunActor { addr: addr, pool: a.pool, kind: 2i32, slot: 0i64, value: crate::std_runtime::erase_platform_::<String>((r.reason).to_string()), body: body }));
     };
     let mut e__2_ = match e { crate::unions::Union3::U2(__v_) => __v_, _ => unreachable!() };
     let mut __destructured__3_: crate::std_runtime::Answered = e__2_;
@@ -2263,7 +2263,7 @@ pub fn await_answer(mut wid: i32) -> crate::std_runtime::Dyn {
             crate::std_runtime::run_task(rt);
         } else if matches!(step, crate::unions::Union6::U6(_)) {
             let mut s = match &step { crate::unions::Union6::U6(__v_) => __v_, _ => unreachable!() };
-            crate::std_runtime::__module_use0_0_().report(&(s.report).clone());
+            crate::std_runtime::__module_use0_0_().report(&(s.report).to_string());
             crate::std_runtime::exit_process_platform_(1i32);
         } else if matches!(step, crate::unions::Union6::U4(_)) {
             let mut step__2_ = match &step { crate::unions::Union6::U4(__v_) => __v_, _ => unreachable!() };

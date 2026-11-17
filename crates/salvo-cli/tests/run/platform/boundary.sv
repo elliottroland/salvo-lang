@@ -26,11 +26,11 @@ pub fn shout(g: &Greeting) -> String {
     if g.loud { format!("{}!", g.text.to_uppercase()) } else { g.text.clone() }
 }
 
-pub fn make(text: &String) -> Greeting {
-    Greeting { text: text.clone(), loud: true }
+pub fn make(text: &str) -> Greeting {
+    Greeting { text: text.to_string(), loud: true }
 }
 
-pub fn parse(s: &String) -> Union2<i32, String> {
+pub fn parse(s: &str) -> Union2<i32, String> {
     match s.parse::<i32>() {
         Ok(n) => Union2::U1(n),
         Err(_) => Union2::U2(format!("not a number: {s}")),
@@ -140,12 +140,12 @@ platform = "platform"
 // FILE: platform/main.rs
 use crate::*;
 
-pub fn bail(why: &String) -> ! { eprintln!("{why}"); std::process::exit(3) }
+pub fn bail(why: &str) -> ! { eprintln!("{why}"); std::process::exit(3) }
 
 pub struct HostStop;
 impl HostStop { pub fn new() -> Self { HostStop } }
 impl crate::StopPlatform for HostStop {
-    fn halt(&mut self, _why: &String) -> ! { std::process::exit(4) }
+    fn halt(&mut self, _why: &str) -> ! { std::process::exit(4) }
 }
 // FILE: platform/main.kt
 package salvo.platform.main
@@ -408,9 +408,9 @@ platform = "platform"
 // FILE: platform/host.rs
 use std::sync::Mutex;
 
-static HOOK: Mutex<Option<fn(i32, &String) -> String>> = Mutex::new(None);
+static HOOK: Mutex<Option<fn(i32, &str) -> String>> = Mutex::new(None);
 
-pub fn keep(hook: fn(i32, &String) -> String) {
+pub fn keep(hook: fn(i32, &str) -> String) {
     *HOOK.lock().unwrap() = Some(hook);
 }
 

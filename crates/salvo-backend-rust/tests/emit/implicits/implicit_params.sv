@@ -11,7 +11,7 @@
 
 fn caller(a: Str, b: Str) -> Int => a, b {
     // …and the call from *above* it fills the position rather than omitting it.
-    //~ emits(main.rs): crate::bigger::<String>(a, b, &mut |__a0_: &String, __a1_: &String|
+    //~ emits(main.rs): crate::bigger::<String>(&(a).to_string(), &(b).to_string(), &mut |__a0_: &String, __a1_: &String|
     return bigger(a, b)
 }
 

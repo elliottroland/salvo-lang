@@ -567,7 +567,7 @@ fun scan(spec: Spec, args: List<String>): Found {
                                                 __pick4__15_
                                             }
                                             else -> {
-                                                throw AssertionError("salvo: unreachable at std.args:803:99")
+                                                throw AssertionError("salvo: unreachable at std.args:803:104")
                                             }
                                         }
                                     }))

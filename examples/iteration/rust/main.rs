@@ -409,11 +409,11 @@ pub fn main() {
     });
     crate::std_core_console::println__Str_(&__handle__2_, &format!("5. list: {} doubled, {} odd, total {}", crate::std_core_list::size_platform_::<i32>(&doubled), crate::std_core_list::size_platform_::<i32>(&odd), total));
     let mut words: Vec<String> = crate::std_core_list::List__T_TArray_::<String>(String::from("ann"), vec![String::from("bo"), String::from("carol")]);
-    let mut lengths: Vec<i32> = crate::std_core_seq::map__It_Fn_::<crate::std_core_list::ListIter<'_, String>, &String, i32, ()>(&(), &mut crate::std_core_list::iter::<String>(&words), &mut |mut __leff0_, mut w| -> i32 {
+    let mut lengths: Vec<i32> = crate::std_core_seq::map__It_Fn_::<crate::std_core_list::ListIter<'_, String>, &str, i32, ()>(&(), &mut crate::std_core_list::iter::<String>(&words), &mut |mut __leff0_, mut w| -> i32 {
         let w = *w;
         crate::std_core_string::size_platform_(w)
-    }, &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<&String, crate::std_core_iterator::Finished> {
-        crate::std_core_list::next__ListIter_(&mut *__a0_)
+    }, &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<&str, crate::std_core_iterator::Finished> {
+        (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(String::as_str(__v_)), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(__v_) })
     });
     { let __arg10__ = { let __part9__ = crate::std_core_seq::reduce__It_A_Fn_::<crate::std_core_list::ListIter<'_, i32>, i32, i32, ()>(&(), &mut crate::std_core_list::iter::<i32>(&lengths), &0i32, &mut |mut __leff0_, mut acc, mut n| -> i32 {
         i32::wrapping_add(*acc, *n)

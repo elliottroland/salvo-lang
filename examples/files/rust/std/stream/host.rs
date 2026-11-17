@@ -41,7 +41,7 @@ pub trait __Stateless_RawStreams_: Send + Sync {
     fn raw_read_line_to_str(&self, handle: i64, buf: &mut String) -> bool;
     fn raw_read_position(&self, handle: i64) -> i64;
     fn raw_close_read(&self, handle: i64) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>;
-    fn raw_write(&self, handle: i64, text: &String) -> i64;
+    fn raw_write(&self, handle: i64, text: &str) -> i64;
     fn raw_write_bytes(&self, handle: i64, data: &crate::std_core_bytes::Bytes) -> i64;
     fn raw_write_position(&self, handle: i64) -> i64;
     fn raw_flush(&self, handle: i64) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>;
@@ -59,7 +59,7 @@ pub trait __Stateful_RawStreams_: Send {
     fn raw_read_line_to_str(&mut self, handle: i64, buf: &mut String) -> bool;
     fn raw_read_position(&mut self, handle: i64) -> i64;
     fn raw_close_read(&mut self, handle: i64) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>;
-    fn raw_write(&mut self, handle: i64, text: &String) -> i64;
+    fn raw_write(&mut self, handle: i64, text: &str) -> i64;
     fn raw_write_bytes(&mut self, handle: i64, data: &crate::std_core_bytes::Bytes) -> i64;
     fn raw_write_position(&mut self, handle: i64) -> i64;
     fn raw_flush(&mut self, handle: i64) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>;
@@ -147,7 +147,7 @@ impl RawStreams {
             __Inner_RawStreams_::Locked(h) => h.lock().unwrap().raw_close_read(handle),
         }
     }
-    pub fn raw_write(&self, handle: i64, text: &String) -> i64 {
+    pub fn raw_write(&self, handle: i64, text: &str) -> i64 {
         match &self.inner {
             __Inner_RawStreams_::Shared(h) => h.raw_write(handle, text),
             __Inner_RawStreams_::Locked(h) => h.lock().unwrap().raw_write(handle, text),
@@ -225,7 +225,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
     fn raw_read_all(&self, handle: i64) -> crate::unions::Union2<String, crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>> {
         let mut e: crate::std_runtime_streams::InEntry = crate::std_runtime_streams::checkout_in(handle);
         let mut r: crate::std_runtime_streams::Read = crate::std_runtime_streams::read_all(&mut e);
-        let mut source: String = (e.source).clone();
+        let mut source: String = (e.source).to_string();
         if r.fault.is_some() {
             let mut f = r.fault.as_ref().unwrap();
             crate::std_runtime_streams::checkin_in(handle, e);
@@ -242,7 +242,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
     fn raw_read_bytes(&self, handle: i64, max: i32) -> crate::unions::Union2<crate::std_core_bytes::Bytes, crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>> {
         let mut e: crate::std_runtime_streams::InEntry = crate::std_runtime_streams::checkout_in(handle);
         let mut r: crate::std_runtime_streams::Read = crate::std_runtime_streams::read_up_to(&mut e, max);
-        let mut source: String = (e.source).clone();
+        let mut source: String = (e.source).to_string();
         crate::std_runtime_streams::checkin_in(handle, e);
         if r.fault.is_some() {
             let mut f = r.fault.as_ref().unwrap();
@@ -253,7 +253,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
     fn raw_read_to_bytes(&self, handle: i64, buf: &mut crate::std_core_bytes::Bytes, max: i32) -> crate::unions::Union2<i32, crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>> {
         let mut e: crate::std_runtime_streams::InEntry = crate::std_runtime_streams::checkout_in(handle);
         let mut r: crate::std_runtime_streams::Read = crate::std_runtime_streams::read_up_to(&mut e, max);
-        let mut source: String = (e.source).clone();
+        let mut source: String = (e.source).to_string();
         crate::std_runtime_streams::checkin_in(handle, e);
         if r.fault.is_some() {
             let mut f = r.fault.as_ref().unwrap();
@@ -265,7 +265,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
     fn raw_read_to_str(&self, handle: i64, buf: &mut String) -> crate::unions::Union2<i64, crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>> {
         let mut e: crate::std_runtime_streams::InEntry = crate::std_runtime_streams::checkout_in(handle);
         let mut r: crate::std_runtime_streams::Read = crate::std_runtime_streams::read_all(&mut e);
-        let mut source: String = (e.source).clone();
+        let mut source: String = (e.source).to_string();
         if r.fault.is_some() {
             let mut f = r.fault.as_ref().unwrap();
             crate::std_runtime_streams::checkin_in(handle, e);
@@ -298,7 +298,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
     }
     fn raw_close_read(&self, handle: i64) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>> {
         let mut e: crate::std_runtime_streams::InEntry = crate::std_runtime_streams::checkout_in(handle);
-        let mut source: String = (e.source).clone();
+        let mut source: String = (e.source).to_string();
         let mut failed: Option<crate::std_runtime_streams::Fault> = crate::std_runtime_streams::close_in(handle, e);
         if failed.is_some() {
             let mut f = failed.as_ref().unwrap();
@@ -306,7 +306,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
         };
         return crate::unions::Union2::U1(crate::std_core_result::ok::<()>(()));
     }
-    fn raw_write(&self, handle: i64, text: &String) -> i64 {
+    fn raw_write(&self, handle: i64, text: &str) -> i64 {
         let mut e: crate::std_runtime_streams::OutEntry = crate::std_runtime_streams::checkout_out(handle);
         let mut n: i64 = crate::std_runtime_streams::write(&mut e, &crate::std_core_bytes::to_bytes_platform_(text));
         crate::std_runtime_streams::checkin_out(handle, e);
@@ -326,7 +326,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
     }
     fn raw_flush(&self, handle: i64) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>> {
         let mut e: crate::std_runtime_streams::OutEntry = crate::std_runtime_streams::checkout_out(handle);
-        let mut source: String = (e.source).clone();
+        let mut source: String = (e.source).to_string();
         let mut failed: Option<crate::std_runtime_streams::Fault> = crate::std_runtime_streams::flush(&mut e);
         crate::std_runtime_streams::checkin_out(handle, e);
         if failed.is_some() {
@@ -337,7 +337,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
     }
     fn raw_close_write(&self, handle: i64) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>> {
         let mut e: crate::std_runtime_streams::OutEntry = crate::std_runtime_streams::checkout_out(handle);
-        let mut source: String = (e.source).clone();
+        let mut source: String = (e.source).to_string();
         let mut failed: Option<crate::std_runtime_streams::Fault> = crate::std_runtime_streams::close_out(handle, e);
         if failed.is_some() {
             let mut f = failed.as_ref().unwrap();
@@ -356,7 +356,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
 pub fn chunk_received(mut reply: crate::scheduler::SalvoReply, mut c: crate::std_runtime_streams::Chunk) {
     if c.fault.is_some() {
         let mut f = c.fault.as_ref().unwrap();
-        crate::scheduler::salvo_reply_wire::<crate::unions::Union3<crate::std_core_bytes::Bytes, crate::std_stream::End, crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(reply, crate::unions::Union3::U3(crate::std_core_result::err::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::std_stream_host::kind((c.source).clone(), f))));
+        crate::scheduler::salvo_reply_wire::<crate::unions::Union3<crate::std_core_bytes::Bytes, crate::std_stream::End, crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(reply, crate::unions::Union3::U3(crate::std_core_result::err::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::std_stream_host::kind((c.source).to_string(), f))));
     } else if c.end {
         crate::scheduler::salvo_reply_wire::<crate::unions::Union3<crate::std_core_bytes::Bytes, crate::std_stream::End, crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(reply, crate::unions::Union3::U2(crate::std_stream::End {}));
     } else {
@@ -379,7 +379,7 @@ pub fn kind(mut source: String, f: &crate::std_runtime_streams::Fault) -> crate:
     if f.utf8 {
         return crate::unions::Union2::U1(crate::std_stream::InvalidUtf8 { source: source });
     };
-    return crate::unions::Union2::U2(crate::std_stream::StreamFailed { source: source, message: (f.message).clone() });
+    return crate::unions::Union2::U2(crate::std_stream::StreamFailed { source: source, message: (f.message).to_string() });
 }
 
 #[derive(Clone)]
@@ -465,10 +465,10 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
             panic!("salvo: unhandled union arm at std.stream.host:423:9");
         };
     }
-    fn write(&self, s: &crate::std_stream::OutStream, text: &String) -> i64 {
+    fn write(&self, s: &crate::std_stream::OutStream, text: &str) -> i64 {
         return self.__dep0_.raw_write(s.handle, text);
     }
-    fn write_line(&self, s: &crate::std_stream::OutStream, text: &String) -> i64 {
+    fn write_line(&self, s: &crate::std_stream::OutStream, text: &str) -> i64 {
         return self.__dep0_.raw_write(s.handle, &format!("{}\n", text));
     }
     fn write_bytes(&self, s: &crate::std_stream::OutStream, data: &crate::std_core_bytes::Bytes) -> i64 {

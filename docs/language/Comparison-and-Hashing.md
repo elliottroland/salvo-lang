@@ -568,7 +568,8 @@ when `T`'s own `eq` says so; its
 either side, and an `Int?` or a `Str?` is a `Set` element or a `Map` key:
 
 ```salvo
-let word: Str? = substr("a false start", 2, 7)
+let text = "a false start"
+let word = substr(text, 2, 7)   // a Str? slice of text
 let found = "false" == word     // true
 let seen = Mut Set<Int?>()
 add(seen, None)

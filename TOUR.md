@@ -356,7 +356,7 @@ Result, Rust:
 
 ```rust
 pub fn bumped(b: &mut Box) -> i32 { … }
-pub fn label(s: &String, n: i32) -> String { … }   // n: scalar, by value
+pub fn label(s: &str, n: i32) -> String { … }      // n: scalar, by value
 pub fn consume(items: Vec<i32>) -> i32 { … }       // moved
 ```
 

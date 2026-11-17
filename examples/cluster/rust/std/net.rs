@@ -750,8 +750,8 @@ impl crate::wire::__Wire_ for Intro {
     }
 }
 
-pub fn send_control(to: &crate::std_net::NodeId, channel: &String, mut payload: crate::std_core_bytes::Bytes) {
-    crate::std_runtime_routing::send_control(to.value, (channel).clone(), payload);
+pub fn send_control(to: &crate::std_net::NodeId, channel: &str, mut payload: crate::std_core_bytes::Bytes) {
+    crate::std_runtime_routing::send_control(to.value, (channel).to_string(), payload);
 }
 
 pub fn node_left(node: &crate::std_net::NodeId) {
@@ -762,12 +762,12 @@ pub fn set_peer_protocols(node: &crate::std_net::NodeId, table: &Vec<(String, St
     crate::std_runtime_routing::set_peer_protocols(node.value, (table).clone());
 }
 
-pub fn peer_protocol(node: &crate::std_net::NodeId, protocol: &String) -> Option<String> {
+pub fn peer_protocol(node: &crate::std_net::NodeId, protocol: &str) -> Option<String> {
     return crate::std_runtime_routing::peer_protocol(node.value, protocol);
 }
 
-pub fn hello_frame(transport_: &crate::std_net::Transport, group: &String) -> crate::std_core_bytes::Bytes {
-    let mut hello: crate::unions::Union4<crate::std_net::Hello, crate::std_net::Ack, crate::std_net::Leaving, crate::std_net::Intro> = crate::unions::Union4::U1(crate::std_net::Hello { group: (group).clone(), at: transport_.local_endpoint(), protocols: crate::std_runtime_routing::local_protocols() });
+pub fn hello_frame(transport_: &crate::std_net::Transport, group: &str) -> crate::std_core_bytes::Bytes {
+    let mut hello: crate::unions::Union4<crate::std_net::Hello, crate::std_net::Ack, crate::std_net::Leaving, crate::std_net::Intro> = crate::unions::Union4::U1(crate::std_net::Hello { group: (group).to_string(), at: transport_.local_endpoint(), protocols: crate::std_runtime_routing::local_protocols() });
     return crate::std_runtime_routing::control_frame(String::from(""), crate::wire::salvo_encode(&hello));
 }
 
@@ -822,7 +822,7 @@ impl crate::wire::__Wire_ for PeerIntro {
     }
 }
 
-pub fn handshake(transport_: &crate::std_net::Transport, group: &String, mut from: crate::std_net::NodeId, mut data: crate::std_core_bytes::Bytes) -> Option<crate::unions::Union3<crate::std_net::PeerHello, crate::std_net::PeerGone, crate::std_net::PeerIntro>> {
+pub fn handshake(transport_: &crate::std_net::Transport, group: &str, mut from: crate::std_net::NodeId, mut data: crate::std_core_bytes::Bytes) -> Option<crate::unions::Union3<crate::std_net::PeerHello, crate::std_net::PeerGone, crate::std_net::PeerIntro>> {
     let mut msg: Option<crate::unions::Union4<crate::std_net::Hello, crate::std_net::Ack, crate::std_net::Leaving, crate::std_net::Intro>> = crate::wire::salvo_decode::<crate::unions::Union4<crate::std_net::Hello, crate::std_net::Ack, crate::std_net::Leaving, crate::std_net::Intro>>(&data);
     return if matches!(msg, Some(crate::unions::Union4::U1(_))) {
         let mut msg__1_ = match &msg { Some(crate::unions::Union4::U1(__v_)) => __v_, _ => unreachable!() };
@@ -831,7 +831,7 @@ pub fn handshake(transport_: &crate::std_net::Transport, group: &String, mut fro
         };
         crate::std_net::add_route(&(from).clone(), &(msg__1_.at).clone());
         crate::std_net::set_peer_protocols(&(from).clone(), &(msg__1_.protocols).clone());
-        let mut ack: crate::unions::Union4<crate::std_net::Hello, crate::std_net::Ack, crate::std_net::Leaving, crate::std_net::Intro> = crate::unions::Union4::U2(crate::std_net::Ack { group: (group).clone(), at: transport_.local_endpoint(), protocols: crate::std_runtime_routing::local_protocols() });
+        let mut ack: crate::unions::Union4<crate::std_net::Hello, crate::std_net::Ack, crate::std_net::Leaving, crate::std_net::Intro> = crate::unions::Union4::U2(crate::std_net::Ack { group: (group).to_string(), at: transport_.local_endpoint(), protocols: crate::std_runtime_routing::local_protocols() });
         crate::std_net::send_control(&(from).clone(), &String::from(""), crate::wire::salvo_encode(&ack));
         return Some(crate::unions::Union3::U1(crate::std_net::PeerHello { node: from, at: (msg__1_.at).clone() }));
     } else if matches!(msg, Some(crate::unions::Union4::U2(_))) {
@@ -1210,7 +1210,7 @@ fn __decode_msg_GossipNodeGroup_(proto: &str, payload: &[u8]) -> Option<crate::s
     None
 }
 
-pub fn dial(transport_: &crate::std_net::Transport, dialed: &mut crate::std_core_set::Set<String>, group: &String, mut e: crate::std_net::NodeEndpoint) {
+pub fn dial(transport_: &crate::std_net::Transport, dialed: &mut crate::std_core_set::Set<String>, group: &str, mut e: crate::std_net::NodeEndpoint) {
     if (crate::std_net::eq__NodeEndpoint_NodeEndpoint_(&e, &transport_.local_endpoint()) || crate::std_core_set::contains_platform_::<String>(&*dialed, &crate::std_net::to_str__NodeEndpoint_(&e), &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]))) {
         return;
     };
@@ -1375,8 +1375,8 @@ impl ActorGroupWatcher {
     }
 }
 
-pub fn share_members(name: &String, hash: &String, node: &crate::std_net::NodeId, members: &Vec<usize>) {
-    crate::std_net::send_control(&(node).clone(), &(name).clone(), { let __enc_: (String, Vec<usize>) = ((hash).clone(), (members).clone()); crate::wire::salvo_encode(&__enc_) });
+pub fn share_members(name: &str, hash: &str, node: &crate::std_net::NodeId, members: &Vec<usize>) {
+    crate::std_net::send_control(&(node).clone(), &(name).to_string(), { let __enc_: (String, Vec<usize>) = ((hash).to_string(), (members).clone()); crate::wire::salvo_encode(&__enc_) });
 }
 
 pub fn pending(mut a: usize) -> i32 {
@@ -1385,7 +1385,7 @@ pub fn pending(mut a: usize) -> i32 {
 
 pub fn actor_group__Eff_(mut nodes: usize, protocol: &mut dyn FnMut() -> crate::std_net::Protocol) -> usize {
     let mut proto: crate::std_net::Protocol = protocol();
-    let mut name: String = (proto.name).clone();
+    let mut name: String = (proto.name).to_string();
     return crate::std_net::actor_group__Str_Eff_(name, nodes, &mut *protocol);
 }
 
@@ -1426,7 +1426,7 @@ impl ActorGrouping {
         }
     }
     fn init(&mut self) {
-        crate::scheduler::salvo_watch_control(((self.name).clone()).clone(), (self.__addr_.expect("an actor's own addr")).clone(), |__n_, __d_| std::boxed::Box::new(crate::std_net::__Priv_ActorGrouping_::Control(crate::std_net::NodeId { value: __n_ as i64 }, __d_)));
+        crate::scheduler::salvo_watch_control(((self.name).to_string()).clone(), (self.__addr_.expect("an actor's own addr")).clone(), |__n_, __d_| std::boxed::Box::new(crate::std_net::__Priv_ActorGrouping_::Control(crate::std_net::NodeId { value: __n_ as i64 }, __d_)));
     }
     fn control(&mut self, from: crate::std_net::NodeId, data: crate::std_core_bytes::Bytes) {
         let mut got: Option<(String, Vec<usize>)> = crate::wire::salvo_decode::<(String, Vec<usize>)>(&data);

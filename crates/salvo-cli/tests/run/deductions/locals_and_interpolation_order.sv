@@ -12,7 +12,7 @@
 //--- a_reassigned_local_owns_for_its_whole_life
 fn up(s: Str) [] -> Str? {
     if size(s) > 1 {
-        return substr(s, 1, size(s))
+        return copy(substr(s, 1, size(s)))
     }
     return None
 }

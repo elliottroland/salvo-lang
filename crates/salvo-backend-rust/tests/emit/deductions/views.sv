@@ -26,9 +26,9 @@ fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<proj Str> holds proj(
     // that all re-point share a fresh variable declared before them; an arm
     // that returns its re-point shadows inside it; a value that flows out of
     // its arm or loop stays an assignment.
-    //~ emits:     let mut out: Vec<&String> = crate::std_core_seq::filter_platform_::<String, ()>(&__tmp2__, ws, &mut |mut __fx0_, mut __a0_| -> bool {
+    //~ emits:     let mut out: Vec<&str> = crate::std_core_seq::filter_platform_::<String, ()>(&__tmp2__, ws, &mut |mut __fx0_, mut __a0_| -> bool {
     //~|         keep(__a0_)
-    //~|     });
+    //~|     }).into_iter().map(String::as_str).collect::<Vec<_>>();
     //~|     return out;
     out = filter(ws, keep)
     return out
@@ -54,7 +54,7 @@ fn either(a: List<Str>, b: List<Str>, first: Bool) [] -> Mut List<proj Str> hold
     let local = List("long", "longer")
     let out = filter(local, (s) -> size(s) > 2)
     count(out)
-    //~ emits:     let mut out: Vec<&String>;
+    //~ emits:     let mut out: Vec<&str>;
     //~|     if first {
     //~|         out = 
     if first {
@@ -71,7 +71,7 @@ fn early(ws: List<Str>, quit: Bool) [Console] -> Mut List<proj Str> holds proj(w
     let out = filter(local, (s) -> size(s) > 1)
     //~ emits:     if quit {
     //~|         let mut __tmp2__ = ();
-    //~|         let mut out: Vec<&String> = 
+    //~|         let mut out: Vec<&str> = 
     if quit {
         out = filter(ws, (s) -> size(s) > 1)
         return out
@@ -217,7 +217,7 @@ fn main() [use] -> None {
         println("list for ${v}")
     }
     // `get` and `last` copy the outer reference out of the optional.
-    //~ emits: let mut __pick2_: Option<&String> = { match crate::std_core_list::get_platform_(&vs, 0i32) { Some(__l3__) => Some(&vs[__l3__]), None => None } };
+    //~ emits: let mut __pick2_: Option<&str> = { match crate::std_core_list::get_platform_(&vs, 0i32) { Some(__l3__) => Some(&vs[__l3__]), None => None } };
     let h = get(vs, 0) ?: unreachable!()
     println("get ${h}")
     for v in iter(vs) {
@@ -232,7 +232,7 @@ fn main() [use] -> None {
         println("first ${first(vs)}")
     }
     // A `?Next` adapter, taking the call's pack first [effect-var].
-    //~ emits: &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<&String, crate::std_core_iterator::Finished> {
+    //~ emits: &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<&str, crate::std_core_iterator::Finished> {
     //~|         (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_),
     let ms = map(iter(vs), (s) -> size(s))
     println("map ${size(ms)} ${get(ms, 1) ?: 0}")
@@ -277,8 +277,8 @@ fn main() [use] {
     // The lambda returns the borrow itself: no clone, and the Copy index
     // is deref'd for the cast — which goes through `i64`, so a negative
     // literal index stays an *answer* rather than rustc's E0600 [col-bounds].
-    //~ emits: &mut |mut __leff0_, mut i| -> &String {
-    //~ emits: let mut __pick1_: Option<&String> = { match crate::std_core_list::get_platform_(&all, *i) { Some(__l2__) => Some(&all[__l2__]), None => None } };
+    //~ emits: &mut |mut __leff0_, mut i| -> &str {
+    //~ emits: let mut __pick1_: Option<&str> = { match crate::std_core_list::get_platform_(&all, *i) { Some(__l2__) => Some(&all[__l2__]), None => None } };
     //~ !emits: __pick1__3_.clone()
     let picked = map(indices, (i) -> (get(all, i) ?: unreachable!()))
     for w in picked {

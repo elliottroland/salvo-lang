@@ -79,7 +79,7 @@ pub fn read_size(console_: &crate::std_core_console::Console, mut name: String, 
     return want;
 }
 
-pub fn parse_port(text: &String) -> std::ops::ControlFlow<String, i32> {
+pub fn parse_port(text: &str) -> std::ops::ControlFlow<String, i32> {
     let mut n: Option<i32> = crate::std_core_string::parse_int_platform_(text);
     if n.is_none() {
         return std::ops::ControlFlow::Break(format!("not a number: {}", text));
@@ -92,20 +92,20 @@ pub fn parse_port(text: &String) -> std::ops::ControlFlow<String, i32> {
     return std::ops::ControlFlow::Continue(n__2_);
 }
 
-pub fn port_of(config: &String) -> std::ops::ControlFlow<String, i32> {
+pub fn port_of(config: &str) -> std::ops::ControlFlow<String, i32> {
     let mut port: i32 = (match crate::parse_port(config) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => return std::ops::ControlFlow::Break(__m_) });
     return std::ops::ControlFlow::Continue(i32::wrapping_mul(port, 1i32));
 }
 
-pub fn port_from_file(console_: &crate::std_core_console::Console, mut name: String, text: &String) -> std::ops::ControlFlow<String, i32> {
+pub fn port_from_file(console_: &crate::std_core_console::Console, mut name: String, text: &str) -> std::ops::ControlFlow<String, i32> {
     let mut handle: crate::FileHandle = crate::open_file(console_, name);
-    let mut from: String = (handle.name).clone();
+    let mut from: String = (handle.name).to_string();
     crate::close(console_, handle);
     crate::std_core_console::println__Str_(console_, &format!("2. reading a port out of {}", from));
     return std::ops::ControlFlow::Continue((match crate::parse_port(text) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => return std::ops::ControlFlow::Break(__m_) }));
 }
 
-pub fn strict_port(text: &String) -> std::ops::ControlFlow<crate::unions::Union2<String, i32>, i32> {
+pub fn strict_port(text: &str) -> std::ops::ControlFlow<crate::unions::Union2<String, i32>, i32> {
     if (crate::std_core_string::size_platform_(text) == 0i32) {
         return std::ops::ControlFlow::Break(crate::unions::Union2::U1(String::from("empty")));
     };
@@ -117,7 +117,7 @@ pub fn strict_port(text: &String) -> std::ops::ControlFlow<crate::unions::Union2
     return std::ops::ControlFlow::Continue(n__1_);
 }
 
-pub fn report(console_: &crate::std_core_console::Console, label: &String, config: &String) {
+pub fn report(console_: &crate::std_core_console::Console, label: &str, config: &str) {
     let mut outcome: crate::unions::Union2<i32, String> = ('try1_: {
         crate::unions::Union2::U1((match crate::port_of(config) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => break 'try1_ crate::unions::Union2::U2(__m_) }))
     });

@@ -664,7 +664,7 @@ pub fn read_line(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runt
         let mut got: crate::std_runtime_streams::HostRead = crate::std_runtime_streams::host_read_platform_(&mut e.host, 8192i32);
         if got.error.is_some() {
             let mut message = got.error.as_ref().unwrap();
-            return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(vec![]), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).clone())) };
+            return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(vec![]), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).to_string())) };
         };
         if (crate::std_core_bytes::size_platform_(&got.data) == 0i32) {
             if (crate::std_core_bytes::size_platform_(&e.ahead) == 0i32) {
@@ -689,7 +689,7 @@ pub fn read_all(e: &mut crate::std_runtime_streams::InEntry) -> crate::std_runti
         let mut got: crate::std_runtime_streams::HostRead = crate::std_runtime_streams::host_read_platform_(&mut e.host, 65536i32);
         if got.error.is_some() {
             let mut message = got.error.as_ref().unwrap();
-            return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(vec![]), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).clone())) };
+            return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(vec![]), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).to_string())) };
         };
         if (crate::std_core_bytes::size_platform_(&got.data) == 0i32) {
             return crate::std_runtime_streams::Read { data: (out).clone(), end: true, fault: None };
@@ -719,7 +719,7 @@ pub fn read_up_to(e: &mut crate::std_runtime_streams::InEntry, mut max: i32) -> 
     let mut got: crate::std_runtime_streams::HostRead = crate::std_runtime_streams::host_read_platform_(&mut e.host, max);
     if got.error.is_some() {
         let mut message = got.error.as_ref().unwrap();
-        return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(vec![]), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).clone())) };
+        return crate::std_runtime_streams::Read { data: crate::std_core_bytes::bytes_of(vec![]), end: true, fault: Some(crate::std_runtime_streams::record(&mut *e, (message).to_string())) };
     };
     e.position = i64::wrapping_add(e.position, ((crate::std_core_bytes::size_platform_(&got.data)) as i64));
     return crate::std_runtime_streams::Read { data: (got.data).clone(), end: (crate::std_core_bytes::size_platform_(&got.data) == 0i32), fault: None };
@@ -745,7 +745,7 @@ pub fn write(e: &mut crate::std_runtime_streams::OutEntry, data: &crate::std_cor
     let mut failed: Option<String> = crate::std_runtime_streams::host_write_platform_(&mut e.host, data);
     if failed.is_some() {
         let mut message = failed.as_ref().unwrap();
-        crate::std_runtime_streams::record_out(&mut *e, (message).clone());
+        crate::std_runtime_streams::record_out(&mut *e, (message).to_string());
         return 0i64;
     };
     e.position = i64::wrapping_add(e.position, ((crate::std_core_bytes::size_platform_(data)) as i64));
@@ -756,7 +756,7 @@ pub fn flush(e: &mut crate::std_runtime_streams::OutEntry) -> Option<crate::std_
     let mut failed: Option<String> = crate::std_runtime_streams::host_flush_platform_(&mut e.host);
     if failed.is_some() {
         let mut message = failed.as_ref().unwrap();
-        e.failed = Some(crate::std_runtime_streams::Fault { utf8: false, message: (message).clone() });
+        e.failed = Some(crate::std_runtime_streams::Fault { utf8: false, message: (message).to_string() });
     };
     let mut f: Option<crate::std_runtime_streams::Fault> = (e.failed).clone();
     e.failed = None;
@@ -803,7 +803,7 @@ pub fn start_reader(mut handle: i64) {
 pub fn read_and_answer(mut handle: i64) {
     let mut e: crate::std_runtime_streams::InEntry = crate::std_runtime_streams::checkout_in(handle);
     let mut got: crate::std_runtime_streams::Read = crate::std_runtime_streams::read_up_to(&mut e, 65536i32);
-    let mut source: String = (e.source).clone();
+    let mut source: String = (e.source).to_string();
     if (got.end || !(got.fault.is_none())) {
         let mut _closed: Option<crate::std_runtime_streams::Fault> = crate::std_runtime_streams::close_in(handle, e);
     } else {

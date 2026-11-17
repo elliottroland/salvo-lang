@@ -7,7 +7,7 @@
 // Compile-and-run data ([test-run-data]).
 
 //--- comparing_with_a_possibly_absent_string
-fn word(s: Str, at: Int, n: Int) -> Str? {
+fn word(s: Str, at: Int, n: Int) -> proj(s) Str? {
     return s.substr(at, at + n)
 }
 

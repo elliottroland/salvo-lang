@@ -821,6 +821,18 @@ thread_local! {
     static PLAIN_EFFECTS: std::cell::RefCell<HashSet<String>> = std::cell::RefCell::new(HashSet::new());
 }
 
+/// [rs-str-borrow] Whether `t` is a read-only string, owned or borrowed:
+/// one a borrow renders `&str`, so its owned copy is `.to_string()`, not
+/// `.clone()` (which copies the reference).
+pub(crate) fn is_str(t: &Ty) -> bool {
+    matches!(t.strip_quals(), Ty::Named { name, args } if name == "Str" && args.is_empty()) && !decls::ty_carries_mut(t)
+}
+
+/// Whether `t` is a string, `Mut` or not: a `String` when owned.
+pub(crate) fn is_str_base(t: &Ty) -> bool {
+    matches!(t.strip_quals(), Ty::Named { name, args } if name == "Str" && args.is_empty())
+}
+
 pub(crate) fn is_copy_ty(t: &Ty) -> bool {
     match t.strip_quals() {
         // [copy-scalar-free] The Copy scalars, and a pool's index.

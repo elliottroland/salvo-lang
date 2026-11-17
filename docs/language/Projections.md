@@ -799,7 +799,7 @@ projection exactly when `T` is a `Mut` type at the call.
 On Rust, `T = proj(xs) Str` is mostly invisible: a kept parameter is `&T`
 whatever is passed, so `show` is `fn show<T>(x: &T)`, called as
 `show(&xs[0])` for the projection and `show(&s)` for an owned string, with
-`T = String` both times. `T` becomes `&String` only where a projection is
+`T = String` both times. `T` becomes `&str` only where a projection is
 *stored* into `T`-typed storage, a `List<T>` or an `Emitted T`, and a struct
 field doing so is where a declared root becomes a Rust lifetime.
 
@@ -816,7 +816,7 @@ written by writing the struct or buffer that holds it), so every projection
 Kotlin needs is an object identity.
 
 **Rust** has borrows, and read-only projections are borrows: a `proj(xs) Str`
-is a `&String`, a `List<proj(xs) Str>` is a `Vec<&String>`, and a
+is a `&str`, a `List<proj(xs) Str>` is a `Vec<&str>`, and a
 read-only parameter is `&T`. A *writable* projection cannot be held as
 `&mut` while its container is also in use, so a locator answers a **path**
 instead, the dynamic positions from the root to the place (an index for a

@@ -49,7 +49,7 @@ fn main() [use] -> None {
     use StdConsole
     let s = "hi"
     // `copy` clones the place, whatever the type.
-    //~ emits: let mut t: String = (s).clone();
+    //~ emits: let mut t: String = (s).to_string();
     let t = copy(s)
     println(t)
     let xs = Mut List(1, 2, 3)
@@ -196,7 +196,7 @@ fn find_adult(persons: List<Person>) -> proj(persons) Person? => persons {
     return None
 }
 
-//~ emits: pub fn head_of<'a_>(persons: &'a_ Vec<crate::Person>, tag: &String) -> Option<&'a_ crate::Person>
+//~ emits: pub fn head_of<'a_>(persons: &'a_ Vec<crate::Person>, tag: &str) -> Option<&'a_ crate::Person>
 fn head_of(persons: List<Person>, tag: Str) -> proj(persons) Person? => persons, tag {
     //~ emits: return { match crate::std_core_list::first__List_(persons) { Some(__l1__) => Some(&persons[__l1__]), None => None } };
     return first(persons)

@@ -31,7 +31,7 @@ fn plus(a: Word, b: Str?) [] -> Word => a, b {
     return Word { text: a.text }
 }
 
-fn word(s: Str, at: Int, n: Int) -> Str? {
+fn word(s: Str, at: Int, n: Int) -> proj(s) Str? {
     return s.substr(at, at + n)
 }
 

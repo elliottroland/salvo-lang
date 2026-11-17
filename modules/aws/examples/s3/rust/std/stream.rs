@@ -122,8 +122,8 @@ pub trait __Stateless_Streams_: Send + Sync {
     fn read_line_to(&self, s: &crate::std_stream::InStream, buf: &mut String) -> bool;
     fn position__InStream_(&self, s: &crate::std_stream::InStream) -> i64;
     fn close__InStream_(&self, s: crate::std_stream::InStream) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>;
-    fn write(&self, s: &crate::std_stream::OutStream, text: &String) -> i64;
-    fn write_line(&self, s: &crate::std_stream::OutStream, text: &String) -> i64;
+    fn write(&self, s: &crate::std_stream::OutStream, text: &str) -> i64;
+    fn write_line(&self, s: &crate::std_stream::OutStream, text: &str) -> i64;
     fn write_bytes(&self, s: &crate::std_stream::OutStream, data: &crate::std_core_bytes::Bytes) -> i64;
     fn position__OutStream_(&self, s: &crate::std_stream::OutStream) -> i64;
     fn flush(&self, s: &crate::std_stream::OutStream) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>;
@@ -141,8 +141,8 @@ pub trait __Stateful_Streams_: Send {
     fn read_line_to(&mut self, s: &crate::std_stream::InStream, buf: &mut String) -> bool;
     fn position__InStream_(&mut self, s: &crate::std_stream::InStream) -> i64;
     fn close__InStream_(&mut self, s: crate::std_stream::InStream) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>;
-    fn write(&mut self, s: &crate::std_stream::OutStream, text: &String) -> i64;
-    fn write_line(&mut self, s: &crate::std_stream::OutStream, text: &String) -> i64;
+    fn write(&mut self, s: &crate::std_stream::OutStream, text: &str) -> i64;
+    fn write_line(&mut self, s: &crate::std_stream::OutStream, text: &str) -> i64;
     fn write_bytes(&mut self, s: &crate::std_stream::OutStream, data: &crate::std_core_bytes::Bytes) -> i64;
     fn position__OutStream_(&mut self, s: &crate::std_stream::OutStream) -> i64;
     fn flush(&mut self, s: &crate::std_stream::OutStream) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>;
@@ -230,13 +230,13 @@ impl Streams {
             __Inner_Streams_::Locked(h) => h.lock().unwrap().close__InStream_(s),
         }
     }
-    pub fn write(&self, s: &crate::std_stream::OutStream, text: &String) -> i64 {
+    pub fn write(&self, s: &crate::std_stream::OutStream, text: &str) -> i64 {
         match &self.inner {
             __Inner_Streams_::Shared(h) => h.write(s, text),
             __Inner_Streams_::Locked(h) => h.lock().unwrap().write(s, text),
         }
     }
-    pub fn write_line(&self, s: &crate::std_stream::OutStream, text: &String) -> i64 {
+    pub fn write_line(&self, s: &crate::std_stream::OutStream, text: &str) -> i64 {
         match &self.inner {
             __Inner_Streams_::Shared(h) => h.write_line(s, text),
             __Inner_Streams_::Locked(h) => h.lock().unwrap().write_line(s, text),

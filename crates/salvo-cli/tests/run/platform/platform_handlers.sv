@@ -146,7 +146,7 @@ impl HostTelemetry {
 }
 
 impl crate::obs_telemetry::TelemetryPlatform for HostTelemetry {
-    fn record(&mut self, name: &String, value: i32) {
+    fn record(&mut self, name: &str, value: i32) {
         println!("[t] {}={}", name, value);
     }
 }

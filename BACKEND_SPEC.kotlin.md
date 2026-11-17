@@ -259,6 +259,14 @@ Conventions:
     characters in Rust — the divergence `size`/`char_at` already had, now
     shared by `substr`/`index_of`/`set`. Astral-plane text is where the two
     differ; a `Char`-exact `Str` is a future decision, not a patch.
+* [kt-str-slice] [str-slice] **A string slice is a `String`**: `substr` is
+  the host's `substring` (2026-11-17). A `String` is immutable, so a copy
+  of the run cannot be told from a view of it (equal content, nothing to
+  alias); the JVM's `substring` copies the characters, and no view type
+  exists in the runtime (a `CharSequence` view would break every `String`
+  parameter it meets). A `proj Str` is a `String` like an owned one, and
+  `copy` of it is the value itself. Rust borrows the run instead
+  ([rs-str-borrow]); both print the same.
 * [kt-none-unit] `None` as a return type is `Unit`; `None` as a union arm
   is nullability ([kt-union-nullable]).
 * [type-str] Interpolation emits native Kotlin templates, using the short

@@ -249,7 +249,8 @@ Array and list slices are built ([col-slice], COMPLETED.md's entry of
 `proj(xs) Mut Array<T>`, and `sub_list` is retired. Still open from this
 entry's list: read-only `front(list, n)` / `back(list, n)` twins of the
 `remove_front`/`remove_back` family as slices; `Bytes`'s `slice` and
-`Str`'s `substr` as views (`substr` is P2b-2, §0ca); `Deque` has no
+`Str`'s other run-answering functions as views (`substr` is one since
+P2b-2; §0ca lists the candidates); `Deque` has no
 contiguous storage on Kotlin and gets no slices.
 
 ### 0h — Test speed: prune per declaration (user: "eventually", 2026-10-05)
@@ -629,8 +630,9 @@ salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 
 P2b-1 (array slices) is built ([col-slice], [type-array], [place],
 [ref-disjoint], [rs-path], [kt-array]; COMPLETED.md's entry of that day,
-SCOPES_AND_REFS.md P2b-1). P2b-2 (strings) is not started: see the last
-item.
+SCOPES_AND_REFS.md P2b-1), and P2b-2 (string slices, 2026-11-17: [str-slice],
+[rs-str-borrow], [kt-str-slice]); P2b-2's own calls and leftovers are the
+last block of this entry.
 
 Agent's calls, to confirm:
 
@@ -716,13 +718,66 @@ Found, not fixed:
   identity overload inside `g`, so two overlapping slices are "disjoint"
   (two `SalvoSlice`s are different objects). Part of §0by's DECISION on what
   may replace the element test.
-- **P2b-2 (strings) not started**: `substr(s, a, b) -> proj(s) Str?` and
-  the total `substr(s, at: SpanOf(s) Span) -> proj(s) Str`, `proj Str` as
-  `&str` on Rust (Q6, decided), the Kotlin rendering (a `String` is
-  immutable, so `substring` is observationally a view; to record), the
-  sweep of every `substr` caller (11 `.sv` files, `grep -rn 'substr('`)
-  with `copy(…)` where an owned string is needed, and the meaning sweep
-  (`salvo dump --phase type-check --expr-types`, old vs new) over them.
+P2b-2's agent's calls, to confirm:
+
+- **Every read-only borrow of a string is `&str` on Rust, not only a
+  written `proj Str`**: kept `Str` parameters too, and a fn type's lent
+  `Str` parameter, so a slice passes wherever a string is read
+  ([rs-str-borrow]). Keeping kept parameters `&String` would have made
+  every slice passed to `size`, `to_upper` or a user fn a copy. The host's
+  string functions, the effect traits' members and the filesystem host
+  take `&str`; a user's platform file taking `&String` must take `&str`
+  (four test hosts were rewritten).
+- **A `&str` at a generic `&T` slot instantiated `T = Str` is copied**,
+  `&(a).to_string()`: a generic body takes `&T` with `T: Sized`, and Rust
+  has no `&String` of a slice. It costs an allocation per such argument
+  (`bigger<T>(a, b)` over two kept `Str` parameters, a `Map<Str, V>`
+  lookup with a kept key, an `Idx(str)` test on a kept string). The
+  alternative is retagging the call at `T = proj Str` (`&&str` slots,
+  results copied once where Salvo's type is owned), which the
+  [rs-proj-arm] machinery does for `?Next` already: worth building if the
+  copies show up. The other direction is free: a callee's `&String` result
+  is re-borrowed `&str` (`String::as_str`, arm by arm, and a
+  `.into_iter().map(String::as_str).collect()` for a `Vec`, which
+  reallocates the vector of references).
+- **Kotlin's slice is `substring`** ([kt-str-slice]): it copies on the
+  JVM, which cannot be observed for an immutable `String`; there is no
+  view type in the runtime.
+- **Only `substr` became a slice.** `trim`, `trim_start`, `trim_end`,
+  `trim_prefix`, `trim_suffix` (each one host call that could answer
+  `&str` on Rust) and `split_once` / `split_last` (a tuple of two slices,
+  `(proj(str) Str, proj(str) Str)?`) are candidates; each would need its
+  callers swept the same way. `split`'s and `lines`' elements stay owned
+  ([str-mut-results]).
+- **The total `substr` cannot be made to trap from a checked program**:
+  its `SpanOf` claim is poisoned by any change to the string, so the trap
+  behind its `?: unreachable!()` is unreachable; the run data tests the
+  optional form's `None` instead.
+
+P2b-2's open items:
+
+- **Defect 9b is now on the main path**: `substr(s, a, b) ?: ""` is
+  refused ("matches multiple arms of `proj Str | Str`"), so std's
+  `split_once` / `split_last` write `copy(substr(…)) ?: ""` and the run
+  data `?: unreachable!()`. The fix 9b names (the join of `proj X` and `X`
+  is `proj X`) needs the Rust side too: an owned arm's value must outlive
+  the join's binding, which a literal (`&'static str`) does and a computed
+  string does not (a hoisted owned temporary).
+- **DECISION: may a result union hold a projection arm beside an owned
+  one?** `fn f(s: Str, n: Int) -> proj(s) Str | Int` refuses `return n`
+  ("every returned value must be derived from `s`"), and `println` of a
+  `proj Str | Int` finds no `to_str`. Options: (a) only the projection
+  arms need deriving, an owned arm is free (agent recommends: it is what
+  the type says); (b) as now, a projection result must be a projection on
+  every path, `None` excepted.
+- **A slice passed for a generic container's element is refused**:
+  `contains(seen, word)` over a `Mut Set<Str>` with `word` a slice reports
+  "`seen` holds a borrowed value … where `contains` expects an owned one"
+  (`T` is inferred `proj Str` from the element); `contains(seen,
+  copy(word))` works. The same as P2b-1's slices at a generic `T`.
+- **Astral-plane text**: `substr` counts UTF-16 units on Kotlin and code
+  points on Rust, as `size` and `char_at` already do ([kt-mut-str]'s
+  note); the run data uses BMP text only.
 
 ### 0bz — What P3 left (2026-11-16)
 
@@ -2256,7 +2311,8 @@ reproduced in a scratch project; the repros are below.
    `assert!(x !is None)` instead. A single expression form that drops only
    `None` does not exist, deliberately (user decision 2026-10-20).
 
-- **9b.** **Open defect: `get(xs, i) ?: "default"` is refused.** Found 2026-10-20
+- **9b.** **Open defect: `get(xs, i) ?: "default"` is refused** (and
+   `substr(s, a, b) ?: ""` since `substr` answers a slice, §0ca). Found 2026-10-20
    (item 9). The pick's join is `proj Str | Str`, and the literal on the
    right matches both arms: "a value of type `Str` matches multiple arms of
    `proj Str | Str`; qualify the value to disambiguate", then "no matching

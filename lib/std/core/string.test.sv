@@ -1,6 +1,7 @@
 // [test-file] The tests of module `std.core.string` — its annex. Today these
 // cover the span surface ([col-span], the refinement-types sequence, step
-// 3): the claimed pair, its filled test, and the total `substr`.
+// 3): the claimed pair, its filled test, and the total `substr`; the
+// slices `substr` answers ([str-slice]); and the rest of the surface.
 
 test "a span within the string passes the SpanOf test" {
     let s = "salvo"
@@ -32,6 +33,34 @@ test "a proven span slices with no optional" {
 test "an unproven range still answers the optional" {
     let s = "salvo"
     expect(substr(s, 2, 9) is None, "the range is not in the string")
+}
+
+// ===== [str-slice] =====
+
+test "a slice reads as the string it is a run of" {
+    let s = "héllo wörld"
+    let w = substr(s, 6, 11) ?: unreachable!()
+    expect_eq(w, "wörld")
+    expect_eq(size(w), 5)
+    expect(byte_size(w) == 6L, "ö is two bytes")
+    expect_eq("<${w}>", "<wörld>")
+    expect(contains(s, w), "a slice is found in its string")
+}
+
+test "a slice across multi-byte characters takes whole characters" {
+    let s = "日本語のテキスト"
+    expect_eq(substr(s, 1, 3) ?: unreachable!(), "本語")
+    expect_eq(substr(s, 8, 8) ?: unreachable!(), "")
+    expect(substr(s, 7, 9) is None, "past the end")
+}
+
+test "a copied slice is a string of its own" {
+    let s = "salvo"
+    let own: Str = copy(substr(s, 0, 3) ?: unreachable!())
+    let seen: Mut Set<Str> = Mut Set()
+    seen.add(own)
+    seen.add("sal")
+    expect_eq(size(seen), 1)
 }
 
 // ===== [str-char] =====

@@ -298,7 +298,8 @@ export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b
 // `eq` is the more specific overload and is what `==` calls.
 //
 // ```
-// let word: Str? = substr("a false start", 2, 7)
+// let text = "a false start"
+// let word = substr(text, 2, 7)                       // a slice of text
 // let found = "false" == word                          // true
 // let none: Int? = None
 // let both = none == None                              // true

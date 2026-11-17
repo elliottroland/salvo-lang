@@ -25,19 +25,19 @@ impl crate::wire::__Wire_ for Path {
     }
 }
 
-pub fn path(text: &String) -> crate::std_fs_path::Path {
-    return crate::std_fs_path::Path { value: (text).clone() };
+pub fn path(text: &str) -> crate::std_fs_path::Path {
+    return crate::std_fs_path::Path { value: (text).to_string() };
 }
 
 pub fn to_str(p: &crate::std_fs_path::Path) -> String {
-    return (p.value).clone();
+    return (p.value).to_string();
 }
 
 pub fn is_absolute(p: &crate::std_fs_path::Path) -> bool {
     return crate::std_core_string::starts_with_platform_(&p.value, &String::from("/"));
 }
 
-pub fn join__Path_Str_(p: &crate::std_fs_path::Path, child: &String) -> crate::std_fs_path::Path {
+pub fn join__Path_Str_(p: &crate::std_fs_path::Path, child: &str) -> crate::std_fs_path::Path {
     if (crate::std_core_string::starts_with_platform_(child, &String::from("/")) || crate::std_core_string::is_empty(&p.value)) {
         return crate::std_fs_path::path(child);
     };
@@ -129,12 +129,12 @@ pub fn stem(p: &crate::std_fs_path::Path) -> Option<String> {
     return None;
 }
 
-pub fn with_extension(p: &crate::std_fs_path::Path, ext: &String) -> crate::std_fs_path::Path {
+pub fn with_extension(p: &crate::std_fs_path::Path, ext: &str) -> crate::std_fs_path::Path {
     let mut s: Option<String> = crate::std_fs_path::stem(p);
     if s.is_some() {
         let mut base = s.as_ref().unwrap();
         let mut name: String = if crate::std_core_string::is_empty(ext) {
-            base.clone()
+            base.to_string()
         } else {
             format!("{}.{}", base, ext)
         };
@@ -145,21 +145,21 @@ pub fn with_extension(p: &crate::std_fs_path::Path, ext: &String) -> crate::std_
         };
         return crate::std_fs_path::path(&name);
     };
-    return crate::std_fs_path::path(&(p.value).clone());
+    return crate::std_fs_path::path(&(p.value).to_string());
 }
 
 pub fn segments(p: &crate::std_fs_path::Path) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for mut part in crate::std_core_string::split_platform_(&p.value, &String::from("/")).into_iter() {
         if !(crate::std_core_string::is_empty(&part)) {
-            crate::std_core_list::add_platform_::<String>(&mut out, (part).clone());
+            crate::std_core_list::add_platform_::<String>(&mut out, (part).to_string());
         };
     }
     return out;
 }
 
-pub fn trim_trailing_slashes(text: &String) -> String {
-    let mut t: String = (text).clone();
+pub fn trim_trailing_slashes(text: &str) -> String {
+    let mut t: String = (text).to_string();
     loop {
         if !(((crate::std_core_string::size_platform_(&t) > 1i32) && crate::std_core_string::ends_with_platform_(&t, &String::from("/")))) {
             break;

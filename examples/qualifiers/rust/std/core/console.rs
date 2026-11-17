@@ -1,13 +1,13 @@
 
 pub trait __Stateless_Console_: Send + Sync {
-    fn print(&self, message: &String);
-    fn printerr(&self, message: &String);
+    fn print(&self, message: &str);
+    fn printerr(&self, message: &str);
     fn readln(&self) -> Option<String>;
 }
 
 pub trait __Stateful_Console_: Send {
-    fn print(&mut self, message: &String);
-    fn printerr(&mut self, message: &String);
+    fn print(&mut self, message: &str);
+    fn printerr(&mut self, message: &str);
     fn readln(&mut self) -> Option<String>;
 }
 
@@ -42,13 +42,13 @@ impl Console {
     pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Console_>>) -> Self {
         Self { inner: __Inner_Console_::Locked(inner) }
     }
-    pub fn print(&self, message: &String) {
+    pub fn print(&self, message: &str) {
         match &self.inner {
             __Inner_Console_::Shared(h) => h.print(message),
             __Inner_Console_::Locked(h) => h.lock().unwrap().print(message),
         }
     }
-    pub fn printerr(&self, message: &String) {
+    pub fn printerr(&self, message: &str) {
         match &self.inner {
             __Inner_Console_::Shared(h) => h.printerr(message),
             __Inner_Console_::Locked(h) => h.lock().unwrap().printerr(message),
@@ -67,16 +67,16 @@ pub struct __Platform_Console_<T>(pub T);
 
 /// What a `threadsafe platform handler` of `Console` implements [platform-abi].
 pub trait ConsolePlatformSync: Send + Sync {
-    fn print(&self, message: &String);
-    fn printerr(&self, message: &String);
+    fn print(&self, message: &str);
+    fn printerr(&self, message: &str);
     fn readln(&self) -> Option<String>;
 }
 
 impl<T: ConsolePlatformSync> __Stateless_Console_ for __Platform_Console_<T> {
-    fn print(&self, message: &String) {
+    fn print(&self, message: &str) {
         self.0.print(message)
     }
-    fn printerr(&self, message: &String) {
+    fn printerr(&self, message: &str) {
         self.0.printerr(message)
     }
     fn readln(&self) -> Option<String> {
@@ -92,7 +92,7 @@ impl __Platform_StdConsole_ {
     }
 }
 
-pub fn println__Str_(console_: &crate::std_core_console::Console, message: &String) {
+pub fn println__Str_(console_: &crate::std_core_console::Console, message: &str) {
     console_.print(message);
     console_.print(&String::from("\n"));
 }

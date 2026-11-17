@@ -22,7 +22,7 @@ use crate::std_core_string::starts_with_platform_;
 use crate::std_fs_path::to_str;
 
 
-pub fn fs_resolve(root: &String, path: &String) -> Option<String> {
+pub fn fs_resolve(root: &str, path: &str) -> Option<String> {
     if crate::std_core_string::starts_with_platform_(path, &String::from("/")) {
         return None;
     };
@@ -34,8 +34,8 @@ pub fn fs_resolve(root: &String, path: &String) -> Option<String> {
         if !((i >= 0i32)) {
             break;
         };
-        let mut seg: &String = {
-            let mut __pick1_: Option<&String> = { match crate::std_core_list::get_platform_(&segs, i) { Some(__l1__) => Some(&segs[__l1__]), None => None } };
+        let mut seg: &str = {
+            let mut __pick1_: Option<&str> = { match crate::std_core_list::get_platform_(&segs, i) { Some(__l1__) => Some(&segs[__l1__]), None => None } };
             if __pick1_.is_some() {
                 let mut __pick1__1_ = __pick1_.unwrap();
                 __pick1__1_
@@ -51,7 +51,7 @@ pub fn fs_resolve(root: &String, path: &String) -> Option<String> {
                 if (skip > 0i32) {
                     skip = i32::wrapping_sub(skip, 1i32);
                 } else {
-                    crate::std_core_list::add_platform_::<String>(&mut kept, (seg).clone());
+                    crate::std_core_list::add_platform_::<String>(&mut kept, (seg).to_string());
                 };
             };
         };
@@ -67,10 +67,10 @@ pub fn fs_resolve(root: &String, path: &String) -> Option<String> {
             break;
         };
         crate::std_core_list::add_platform_::<String>(&mut parts, {
-            let mut __pick2_: Option<&String> = { match crate::std_core_list::get_platform_(&kept, j) { Some(__l2__) => Some(&kept[__l2__]), None => None } };
+            let mut __pick2_: Option<&str> = { match crate::std_core_list::get_platform_(&kept, j) { Some(__l2__) => Some(&kept[__l2__]), None => None } };
             if __pick2_.is_some() {
                 let mut __pick2__2_ = __pick2_.unwrap();
-                (__pick2__2_).clone()
+                (__pick2__2_).to_string()
             } else {
                 panic!("salvo: unreachable at std.fs.restricted:101:40")
             }
@@ -79,13 +79,13 @@ pub fn fs_resolve(root: &String, path: &String) -> Option<String> {
     }
     let mut rel: String = crate::std_core_string::join_platform_(&parts, &String::from("/"));
     if (crate::std_core_string::size_platform_(&rel) == 0i32) {
-        return Some((root).clone());
+        return Some((root).to_string());
     };
     return Some(format!("{}/{}", root, rel));
 }
 
-pub fn fs_escaped(path: &String) -> crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
-    return crate::std_core_checked::checked::<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(crate::unions::Union7::U5(crate::std_fs::PathEscapes { path: (path).clone() }));
+pub fn fs_escaped(path: &str) -> crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>> {
+    return crate::std_core_checked::checked::<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(crate::unions::Union7::U5(crate::std_fs::PathEscapes { path: (path).to_string() }));
 }
 
 #[derive(Clone)]

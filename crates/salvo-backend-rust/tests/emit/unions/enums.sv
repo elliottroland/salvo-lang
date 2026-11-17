@@ -19,7 +19,7 @@ fn parse_age(input: Int) -> Ok Int | Err Str {
 // `when` lowers to an arm test per branch, each with its narrowed read
 // peeled out of the union of borrows the kept parameter is
 // [rs-opt-borrow].
-//~ emits: pub fn describe(mut result: crate::unions::Union2<i32, &String>) -> String
+//~ emits: pub fn describe(mut result: crate::unions::Union2<i32, &str>) -> String
 fn describe(result: Ok Int | Err Str) -> Str {
     //~ emits: if matches!(result, crate::unions::Union2::U1(_))
     //~ emits: match result { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() }

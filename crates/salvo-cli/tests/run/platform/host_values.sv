@@ -36,8 +36,8 @@ pub fn names(n: i32) -> Vec<String> {
     if n > 0 { vec!["x".to_string()] } else { vec![] }
 }
 
-pub fn open(p: &String) -> crate::unions::Union2<String, crate::unions::Union2<crate::NotFound, crate::Denied>> {
-    Open::err(Problem::not_found(NotFound { path: p.clone() }))
+pub fn open(p: &str) -> crate::unions::Union2<String, crate::unions::Union2<crate::NotFound, crate::Denied>> {
+    Open::err(Problem::not_found(NotFound { path: p.to_string() }))
 }
 
 pub struct HostLookup {
@@ -50,7 +50,7 @@ impl HostLookup {
 }
 
 impl crate::LookupPlatformSync for HostLookup {
-    fn find(&self, key: &String) -> crate::unions::Union2<i32, String> {
+    fn find(&self, key: &str) -> crate::unions::Union2<i32, String> {
         Find::str("missing".to_string())
     }
     fn parity(&self, n: i32, done: crate::scheduler::SalvoReply) {
@@ -191,8 +191,8 @@ pub fn names(n: i32) -> Vec<String> {
     if n > 0 { vec!["x".to_string()] } else { vec![] }
 }
 
-pub fn open(p: &String) -> crate::unions::Union2<String, crate::unions::Union2<crate::NotFound, crate::Denied>> {
-    Open::err(Problem::not_found(NotFound { path: p.clone() }))
+pub fn open(p: &str) -> crate::unions::Union2<String, crate::unions::Union2<crate::NotFound, crate::Denied>> {
+    Open::err(Problem::not_found(NotFound { path: p.to_string() }))
 }
 
 pub struct HostLookup {
@@ -205,7 +205,7 @@ impl HostLookup {
 }
 
 impl crate::LookupPlatformSync for HostLookup {
-    fn find(&self, key: &String) -> crate::unions::Union2<i32, String> {
+    fn find(&self, key: &str) -> crate::unions::Union2<i32, String> {
         Find::str("missing".to_string())
     }
     fn parity(&self, n: i32, done: crate::scheduler::SalvoReply) {
@@ -346,8 +346,8 @@ pub fn names(n: i32) -> Vec<String> {
     if n > 0 { vec!["x".to_string()] } else { vec![] }
 }
 
-pub fn open(p: &String) -> crate::unions::Union2<String, crate::unions::Union2<crate::NotFound, crate::Denied>> {
-    Open::err(Problem::not_found(NotFound { path: p.clone() }))
+pub fn open(p: &str) -> crate::unions::Union2<String, crate::unions::Union2<crate::NotFound, crate::Denied>> {
+    Open::err(Problem::not_found(NotFound { path: p.to_string() }))
 }
 
 pub struct HostLookup {
@@ -360,7 +360,7 @@ impl HostLookup {
 }
 
 impl crate::LookupPlatformSync for HostLookup {
-    fn find(&self, key: &String) -> crate::unions::Union2<i32, String> {
+    fn find(&self, key: &str) -> crate::unions::Union2<i32, String> {
         Find::str("missing".to_string())
     }
     fn parity(&self, n: i32, done: crate::scheduler::SalvoReply) {

@@ -218,14 +218,14 @@ pub fn mix_hash(mut seed: i64, mut value: i64) -> i64 {
 // ===== std/core/console.rs =====
 
 pub trait __Stateless_Console_: Send + Sync {
-    fn print(&self, message: &String);
-    fn printerr(&self, message: &String);
+    fn print(&self, message: &str);
+    fn printerr(&self, message: &str);
     fn readln(&self) -> Option<String>;
 }
 
 pub trait __Stateful_Console_: Send {
-    fn print(&mut self, message: &String);
-    fn printerr(&mut self, message: &String);
+    fn print(&mut self, message: &str);
+    fn printerr(&mut self, message: &str);
     fn readln(&mut self) -> Option<String>;
 }
 
@@ -260,13 +260,13 @@ impl Console {
     pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Console_>>) -> Self {
         Self { inner: __Inner_Console_::Locked(inner) }
     }
-    pub fn print(&self, message: &String) {
+    pub fn print(&self, message: &str) {
         match &self.inner {
             __Inner_Console_::Shared(h) => h.print(message),
             __Inner_Console_::Locked(h) => h.lock().unwrap().print(message),
         }
     }
-    pub fn printerr(&self, message: &String) {
+    pub fn printerr(&self, message: &str) {
         match &self.inner {
             __Inner_Console_::Shared(h) => h.printerr(message),
             __Inner_Console_::Locked(h) => h.lock().unwrap().printerr(message),
@@ -285,16 +285,16 @@ pub struct __Platform_Console_<T>(pub T);
 
 /// What a `threadsafe platform handler` of `Console` implements [platform-abi].
 pub trait ConsolePlatformSync: Send + Sync {
-    fn print(&self, message: &String);
-    fn printerr(&self, message: &String);
+    fn print(&self, message: &str);
+    fn printerr(&self, message: &str);
     fn readln(&self) -> Option<String>;
 }
 
 impl<T: ConsolePlatformSync> __Stateless_Console_ for __Platform_Console_<T> {
-    fn print(&self, message: &String) {
+    fn print(&self, message: &str) {
         self.0.print(message)
     }
-    fn printerr(&self, message: &String) {
+    fn printerr(&self, message: &str) {
         self.0.printerr(message)
     }
     fn readln(&self) -> Option<String> {
@@ -310,7 +310,7 @@ impl __Platform_StdConsole_ {
     }
 }
 
-pub fn println__Str_(console_: &crate::std_core_console::Console, message: &String) {
+pub fn println__Str_(console_: &crate::std_core_console::Console, message: &str) {
     console_.print(message);
     console_.print(&String::from("\n"));
 }
@@ -1079,32 +1079,32 @@ pub fn empty_str_platform_() -> String {
     crate::platform_std_core_string::empty_str()
 }
 
-pub fn size_platform_(str: &String) -> i32 {
+pub fn size_platform_(str: &str) -> i32 {
     crate::platform_std_core_string::size(str)
 }
 
-pub fn byte_size_platform_(str: &String) -> i64 {
+pub fn byte_size_platform_(str: &str) -> i64 {
     crate::platform_std_core_string::byte_size(str)
 }
 
-pub fn char_at_platform_(str: &String, mut index: i32) -> Option<char> {
+pub fn char_at_platform_(str: &str, mut index: i32) -> Option<char> {
     crate::platform_std_core_string::char_at(str, index)
 }
 
-pub fn char_at(str: &String, mut index: i32) -> char {
+pub fn char_at(str: &str, mut index: i32) -> char {
     let mut char: Option<char> = crate::std_core_string::char_at_platform_(str, index);
-    if !(char.is_some()) { panic!("salvo: assertion failed at std.core.string:166:5") };
+    if !(char.is_some()) { panic!("salvo: assertion failed at std.core.string:167:5") };
     let mut char__1_ = char.unwrap();
     return char__1_;
 }
 
-pub fn iter(str: &String) -> crate::std_core_string::StrIter<'_> {
+pub fn iter(str: &str) -> crate::std_core_string::StrIter<'_> {
     return crate::std_core_string::StrIter { text: str, at: 0i32 };
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct StrIter<'s_> {
-    pub text: &'s_ String,
+    pub text: &'s_ str,
     pub at: i32,
 }
 
@@ -1118,63 +1118,63 @@ pub fn next(p: &mut crate::std_core_string::StrIter<'_>) -> crate::unions::Union
     return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<char>(chr__1_));
 }
 
-pub fn split_platform_(str: &String, sep: &String) -> Vec<String> {
+pub fn split_platform_(str: &str, sep: &str) -> Vec<String> {
     crate::platform_std_core_string::split(str, sep)
 }
 
-pub fn index_of_platform_(str: &String, needle: &String) -> Option<i32> {
+pub fn index_of_platform_(str: &str, needle: &str) -> Option<i32> {
     crate::platform_std_core_string::index_of(str, needle)
 }
 
-pub fn index_of(str: &String, needle: &String, mut from: i32) -> Option<i32> {
+pub fn index_of(str: &str, needle: &str, mut from: i32) -> Option<i32> {
     return crate::std_core_string::index_of_from_platform_(str, needle, from);
 }
 
-pub fn index_of_from_platform_(str: &String, needle: &String, mut from: i32) -> Option<i32> {
+pub fn index_of_from_platform_(str: &str, needle: &str, mut from: i32) -> Option<i32> {
     crate::platform_std_core_string::index_of_from(str, needle, from)
 }
 
-pub fn last_index_of_platform_(str: &String, needle: &String) -> Option<i32> {
+pub fn last_index_of_platform_(str: &str, needle: &str) -> Option<i32> {
     crate::platform_std_core_string::last_index_of(str, needle)
 }
 
-pub fn replace_platform_(str: &String, from: &String, to: &String) -> String {
+pub fn replace_platform_(str: &str, from: &str, to: &str) -> String {
     crate::platform_std_core_string::replace(str, from, to)
 }
 
-pub fn trim_start_platform_(str: &String) -> String {
+pub fn trim_start_platform_(str: &str) -> String {
     crate::platform_std_core_string::trim_start(str)
 }
 
-pub fn trim_end_platform_(str: &String) -> String {
+pub fn trim_end_platform_(str: &str) -> String {
     crate::platform_std_core_string::trim_end(str)
 }
 
-pub fn contains_platform_(str: &String, needle: &String) -> bool {
+pub fn contains_platform_(str: &str, needle: &str) -> bool {
     crate::platform_std_core_string::contains(str, needle)
 }
 
-pub fn starts_with_platform_(str: &String, prefix: &String) -> bool {
+pub fn starts_with_platform_(str: &str, prefix: &str) -> bool {
     crate::platform_std_core_string::starts_with(str, prefix)
 }
 
-pub fn ends_with_platform_(str: &String, suffix: &String) -> bool {
+pub fn ends_with_platform_(str: &str, suffix: &str) -> bool {
     crate::platform_std_core_string::ends_with(str, suffix)
 }
 
-pub fn trim_platform_(str: &String) -> String {
+pub fn trim_platform_(str: &str) -> String {
     crate::platform_std_core_string::trim(str)
 }
 
-pub fn trim_prefix_platform_(str: &String, prefix: &String) -> String {
+pub fn trim_prefix_platform_(str: &str, prefix: &str) -> String {
     crate::platform_std_core_string::trim_prefix(str, prefix)
 }
 
-pub fn trim_suffix_platform_(str: &String, suffix: &String) -> String {
+pub fn trim_suffix_platform_(str: &str, suffix: &str) -> String {
     crate::platform_std_core_string::trim_suffix(str, suffix)
 }
 
-pub fn substr_platform_(str: &String, mut start: i32, mut end: i32) -> Option<String> {
+pub fn substr_platform_(str: &str, mut start: i32, mut end: i32) -> Option<&str> {
     crate::platform_std_core_string::substr(str, start, end)
 }
 
@@ -1197,47 +1197,47 @@ impl crate::wire::__Wire_ for Span {
     }
 }
 
-pub fn SpanOf__Span_qualifies_(span: &crate::std_core_string::Span, str: &String) -> bool {
+pub fn SpanOf__Span_qualifies_(span: &crate::std_core_string::Span, str: &str) -> bool {
     return (((span.start >= 0i32) && (span.start <= span.end)) && (span.end <= crate::std_core_string::size_platform_(str)));
 }
 
-pub fn substr(str: &String, at: &crate::std_core_string::Span) -> String {
+pub fn substr<'a_>(str: &'a_ str, at: &crate::std_core_string::Span) -> &'a_ str {
     return {
-        let mut __pick1_: Option<String> = crate::std_core_string::substr_platform_(str, at.start, at.end);
+        let mut __pick1_: Option<&str> = crate::std_core_string::substr_platform_(str, at.start, at.end);
         if __pick1_.is_some() {
             let mut __pick1__1_ = __pick1_.unwrap();
             __pick1__1_
         } else {
-            panic!("salvo: unreachable at std.core.string:351:45")
+            panic!("salvo: unreachable at std.core.string:362:45")
         }
     };
 }
 
-pub fn to_upper_platform_(str: &String) -> String {
+pub fn to_upper_platform_(str: &str) -> String {
     crate::platform_std_core_string::to_upper(str)
 }
 
-pub fn to_lower_platform_(str: &String) -> String {
+pub fn to_lower_platform_(str: &str) -> String {
     crate::platform_std_core_string::to_lower(str)
 }
 
-pub fn join_platform_(parts: &Vec<String>, sep: &String) -> String {
+pub fn join_platform_(parts: &Vec<String>, sep: &str) -> String {
     crate::platform_std_core_string::join(parts, sep)
 }
 
-pub fn parse_int_platform_(str: &String) -> Option<i32> {
+pub fn parse_int_platform_(str: &str) -> Option<i32> {
     crate::platform_std_core_string::parse_int(str)
 }
 
-pub fn parse_long_platform_(str: &String) -> Option<i64> {
+pub fn parse_long_platform_(str: &str) -> Option<i64> {
     crate::platform_std_core_string::parse_long(str)
 }
 
-pub fn parse_double_platform_(str: &String) -> Option<f64> {
+pub fn parse_double_platform_(str: &str) -> Option<f64> {
     crate::platform_std_core_string::parse_double(str)
 }
 
-pub fn parse_bool(str: &String) -> Option<bool> {
+pub fn parse_bool(str: &str) -> Option<bool> {
     if (&str[..] == &String::from("true")[..]) {
         return Some(true);
     };
@@ -1247,27 +1247,27 @@ pub fn parse_bool(str: &String) -> Option<bool> {
     return None;
 }
 
-pub fn from_str__Str_StrOpt_(s: &String) -> Option<String> {
-    return Some((s).clone());
+pub fn from_str__Str_StrOpt_(s: &str) -> Option<String> {
+    return Some((s).to_string());
 }
 
-pub fn from_str__Str_IntOpt_(s: &String) -> Option<i32> {
+pub fn from_str__Str_IntOpt_(s: &str) -> Option<i32> {
     return crate::std_core_string::parse_int_platform_(s);
 }
 
-pub fn from_str__Str_LongOpt_(s: &String) -> Option<i64> {
+pub fn from_str__Str_LongOpt_(s: &str) -> Option<i64> {
     return crate::std_core_string::parse_long_platform_(s);
 }
 
-pub fn from_str__Str_DoubleOpt_(s: &String) -> Option<f64> {
+pub fn from_str__Str_DoubleOpt_(s: &str) -> Option<f64> {
     return crate::std_core_string::parse_double_platform_(s);
 }
 
-pub fn from_str__Str_BoolOpt_(s: &String) -> Option<bool> {
+pub fn from_str__Str_BoolOpt_(s: &str) -> Option<bool> {
     return crate::std_core_string::parse_bool(s);
 }
 
-pub fn append_platform_(str: &mut String, text: &String) {
+pub fn append_platform_(str: &mut String, text: &str) {
     crate::platform_std_core_string::append(str, text)
 }
 
@@ -1287,11 +1287,11 @@ pub fn clear_platform_(str: &mut String) {
     crate::platform_std_core_string::clear(str)
 }
 
-pub fn is_empty(str: &String) -> bool {
+pub fn is_empty(str: &str) -> bool {
     return (crate::std_core_string::size_platform_(str) == 0i32);
 }
 
-pub fn repeat(str: &String, mut n: i32) -> String {
+pub fn repeat(str: &str, mut n: i32) -> String {
     let mut out: String = crate::std_core_string::Mut_Str(vec![]);
     let mut i: i32 = 0i32;
     loop {
@@ -1304,7 +1304,7 @@ pub fn repeat(str: &String, mut n: i32) -> String {
     return out;
 }
 
-pub fn lines(str: &String) -> Vec<String> {
+pub fn lines(str: &str) -> Vec<String> {
     let mut parts: Vec<String> = crate::std_core_string::split_platform_(str, &String::from("\n"));
     if ((crate::std_core_list::size_platform_::<String>(&parts) > 1i32) && crate::std_core_string::ends_with_platform_(str, &String::from("\n"))) {
         let mut _end: Vec<String> = crate::std_core_list::remove_back::<String>(&mut parts, 1i32);
@@ -1316,12 +1316,12 @@ pub fn lines(str: &String) -> Vec<String> {
     return out;
 }
 
-pub fn split_once(str: &String, sep: &String) -> Option<(String, String)> {
+pub fn split_once(str: &str, sep: &str) -> Option<(String, String)> {
     let mut at: Option<i32> = crate::std_core_string::index_of_platform_(str, sep);
     if at.is_some() {
         let mut i = at.unwrap();
         let mut before: String = {
-            let mut __pick2_: Option<String> = crate::std_core_string::substr_platform_(str, 0i32, i);
+            let mut __pick2_: Option<String> = (crate::std_core_string::substr_platform_(str, 0i32, i)).map(|__s_| __s_.to_string());
             if __pick2_.is_some() {
                 let mut __pick2__1_ = __pick2_.unwrap();
                 __pick2__1_
@@ -1330,7 +1330,7 @@ pub fn split_once(str: &String, sep: &String) -> Option<(String, String)> {
             }
         };
         let mut after: String = {
-            let mut __pick3_: Option<String> = crate::std_core_string::substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str));
+            let mut __pick3_: Option<String> = (crate::std_core_string::substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str))).map(|__s_| __s_.to_string());
             if __pick3_.is_some() {
                 let mut __pick3__2_ = __pick3_.unwrap();
                 __pick3__2_
@@ -1343,12 +1343,12 @@ pub fn split_once(str: &String, sep: &String) -> Option<(String, String)> {
     return None;
 }
 
-pub fn split_last(str: &String, sep: &String) -> Option<(String, String)> {
+pub fn split_last(str: &str, sep: &str) -> Option<(String, String)> {
     let mut at: Option<i32> = crate::std_core_string::last_index_of_platform_(str, sep);
     if at.is_some() {
         let mut i = at.unwrap();
         let mut before: String = {
-            let mut __pick4_: Option<String> = crate::std_core_string::substr_platform_(str, 0i32, i);
+            let mut __pick4_: Option<String> = (crate::std_core_string::substr_platform_(str, 0i32, i)).map(|__s_| __s_.to_string());
             if __pick4_.is_some() {
                 let mut __pick4__1_ = __pick4_.unwrap();
                 __pick4__1_
@@ -1357,7 +1357,7 @@ pub fn split_last(str: &String, sep: &String) -> Option<(String, String)> {
             }
         };
         let mut after: String = {
-            let mut __pick5_: Option<String> = crate::std_core_string::substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str));
+            let mut __pick5_: Option<String> = (crate::std_core_string::substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str))).map(|__s_| __s_.to_string());
             if __pick5_.is_some() {
                 let mut __pick5__2_ = __pick5_.unwrap();
                 __pick5__2_
@@ -2033,12 +2033,12 @@ impl StdConsole {
 }
 
 impl crate::std_core_console::ConsolePlatformSync for StdConsole {
-    fn print(&self, message: &String) {
+    fn print(&self, message: &str) {
         let mut out = std::io::stdout().lock();
         let _ = out.write_all(message.as_bytes());
     }
 
-    fn printerr(&self, message: &String) {
+    fn printerr(&self, message: &str) {
         let mut err = std::io::stderr().lock();
         let _ = err.write_all(message.as_bytes());
     }
@@ -2234,13 +2234,14 @@ pub fn search_sorted_by<T>(list: &List<T>, elem: &T, cmp: &mut dyn FnMut(&T, &T)
 // ===== platform/std/core/string.rs =====
 // [platform-value-type] std's string, for `std.core.string`'s
 // `platform type Str canbe Mut` (ROADMAP 0.7). A `Str` is a `String`, and so
-// is a `Mut Str`, passed as `&mut`. Indices count characters, not bytes.
+// is a `Mut Str`, passed as `&mut`; a borrowed `Str` is a `&str`, which a
+// slice of one is too [rs-str-borrow]. Indices count characters, not bytes.
 
 pub type Str = String;
 pub type MutStr = String;
 
 // [platform-iterable] The host's loop over a string: its characters.
-pub fn each(str: &String) -> std::str::Chars<'_> {
+pub fn each(str: &str) -> std::str::Chars<'_> {
     str.chars()
 }
 
@@ -2248,20 +2249,20 @@ pub fn empty_str() -> MutStr {
     String::new()
 }
 
-pub fn size(str: &String) -> i32 {
+pub fn size(str: &str) -> i32 {
     str.chars().count() as i32
 }
 
 // The UTF-8 byte count, which the filesystem's offsets are in [fs-token].
-pub fn byte_size(str: &String) -> i64 {
+pub fn byte_size(str: &str) -> i64 {
     str.len() as i64
 }
 
-pub fn char_at(str: &String, index: i32) -> Option<char> {
+pub fn char_at(str: &str, index: i32) -> Option<char> {
     if index < 0 { None } else { str.chars().nth(index as usize) }
 }
 
-pub fn split(str: &String, sep: &String) -> Vec<String> {
+pub fn split(str: &str, sep: &str) -> Vec<String> {
     str.split(&sep[..]).map(|p| p.to_string()).collect()
 }
 
@@ -2269,12 +2270,12 @@ fn chars_before(s: &str, byte: usize) -> i32 {
     s[..byte].chars().count() as i32
 }
 
-pub fn index_of(str: &String, needle: &String) -> Option<i32> {
+pub fn index_of(str: &str, needle: &str) -> Option<i32> {
     str.find(&needle[..]).map(|b| chars_before(str, b))
 }
 
 // [str-search] From a character offset; below 0 is the start.
-pub fn index_of_from(str: &String, needle: &String, from: i32) -> Option<i32> {
+pub fn index_of_from(str: &str, needle: &str, from: i32) -> Option<i32> {
     let from = from.max(0) as usize;
     if from > str.chars().count() {
         return None;
@@ -2283,75 +2284,82 @@ pub fn index_of_from(str: &String, needle: &String, from: i32) -> Option<i32> {
     str[start..].find(&needle[..]).map(|k| chars_before(str, start + k))
 }
 
-pub fn last_index_of(str: &String, needle: &String) -> Option<i32> {
+pub fn last_index_of(str: &str, needle: &str) -> Option<i32> {
     str.rfind(&needle[..]).map(|b| chars_before(str, b))
 }
 
-pub fn replace(str: &String, from: &String, to: &String) -> String {
+pub fn replace(str: &str, from: &str, to: &str) -> String {
     str.replace(&from[..], &to[..])
 }
 
-pub fn trim_start(str: &String) -> String {
+pub fn trim_start(str: &str) -> String {
     str.trim_start().to_string()
 }
 
-pub fn trim_end(str: &String) -> String {
+pub fn trim_end(str: &str) -> String {
     str.trim_end().to_string()
 }
 
-pub fn contains(str: &String, needle: &String) -> bool {
+pub fn contains(str: &str, needle: &str) -> bool {
     str.contains(&needle[..])
 }
 
-pub fn starts_with(str: &String, prefix: &String) -> bool {
+pub fn starts_with(str: &str, prefix: &str) -> bool {
     str.starts_with(&prefix[..])
 }
 
-pub fn ends_with(str: &String, suffix: &String) -> bool {
+pub fn ends_with(str: &str, suffix: &str) -> bool {
     str.ends_with(&suffix[..])
 }
 
-pub fn trim(str: &String) -> String {
+pub fn trim(str: &str) -> String {
     str.trim().to_string()
 }
 
 // Unchanged when the affix is absent.
-pub fn trim_prefix(str: &String, prefix: &String) -> String {
+pub fn trim_prefix(str: &str, prefix: &str) -> String {
     str.strip_prefix(&prefix[..]).unwrap_or(str).to_string()
 }
 
-pub fn trim_suffix(str: &String, suffix: &String) -> String {
+pub fn trim_suffix(str: &str, suffix: &str) -> String {
     str.strip_suffix(&suffix[..]).unwrap_or(str).to_string()
 }
 
-// Out of range is `None`, not a panic.
-pub fn substr(str: &String, start: i32, end: i32) -> Option<String> {
-    let n = str.chars().count() as i32;
-    if start >= 0 && end >= start && end <= n {
-        Some(str.chars().skip(start as usize).take((end - start) as usize).collect())
-    } else {
-        None
+// [str-slice] A run of `str`'s characters, borrowed: the character indices
+// become byte offsets, which always fall on a character boundary. Out of
+// range is `None`, not a panic.
+pub fn substr(str: &str, start: i32, end: i32) -> Option<&str> {
+    if start < 0 || end < start {
+        return None;
     }
+    let a = byte_offset(str, start as usize)?;
+    let b = a + byte_offset(&str[a..], (end - start) as usize)?;
+    Some(&str[a..b])
 }
 
-pub fn to_upper(str: &String) -> String {
+// The byte offset of character `k`, or of the end when `k` is the count.
+fn byte_offset(s: &str, k: usize) -> Option<usize> {
+    s.char_indices().map(|(b, _)| b).chain(std::iter::once(s.len())).nth(k)
+}
+
+pub fn to_upper(str: &str) -> String {
     str.to_uppercase()
 }
 
-pub fn to_lower(str: &String) -> String {
+pub fn to_lower(str: &str) -> String {
     str.to_lowercase()
 }
 
-pub fn join(parts: &Vec<String>, sep: &String) -> String {
+pub fn join(parts: &Vec<String>, sep: &str) -> String {
     parts.join(&sep[..])
 }
 
-pub fn parse_int(str: &String) -> Option<i32> {
+pub fn parse_int(str: &str) -> Option<i32> {
     str.parse::<i32>().ok()
 }
 
 // [str-parse] An optional sign and decimal digits, as `parse_int`.
-pub fn parse_long(str: &String) -> Option<i64> {
+pub fn parse_long(str: &str) -> Option<i64> {
     str.parse::<i64>().ok()
 }
 
@@ -2359,7 +2367,7 @@ pub fn parse_long(str: &String) -> Option<i64> {
 // sign? (digits (`.` digits?)? | `.` digits) ([eE] sign? digits)?. Rust's own
 // parser also takes `inf`, `nan` and `infinity`; this refuses them, as the
 // Kotlin host does.
-pub fn parse_double(str: &String) -> Option<f64> {
+pub fn parse_double(str: &str) -> Option<f64> {
     if !is_decimal(str.as_bytes()) {
         return None;
     }
@@ -2403,7 +2411,7 @@ fn is_decimal(b: &[u8]) -> bool {
     i == b.len()
 }
 
-pub fn append(str: &mut String, text: &String) {
+pub fn append(str: &mut String, text: &str) {
     str.push_str(text);
 }
 

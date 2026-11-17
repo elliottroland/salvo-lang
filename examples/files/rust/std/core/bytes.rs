@@ -28,7 +28,7 @@ pub fn empty_bytes_platform_() -> crate::std_core_bytes::Bytes {
     crate::platform_std_core_bytes::empty_bytes()
 }
 
-pub fn to_bytes_platform_(str: &String) -> crate::std_core_bytes::Bytes {
+pub fn to_bytes_platform_(str: &str) -> crate::std_core_bytes::Bytes {
     crate::platform_std_core_bytes::to_bytes(str)
 }
 

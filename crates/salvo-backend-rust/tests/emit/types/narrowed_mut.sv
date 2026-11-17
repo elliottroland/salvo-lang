@@ -231,7 +231,7 @@ fn main() [use] {
 // the `Mut` arm out of it and mutating reaches the caller's value — as on
 // Kotlin. (Until 2026-10-10 the frame received it read-only, and this was a
 // reported error.)
-//~ emits: o: crate::unions::Union2<&mut Vec<i32>, &String>
+//~ emits: o: crate::unions::Union2<&mut Vec<i32>, &str>
 fn bump(o: Ok Mut List<Int> | Err Str) [] -> None {
     if o is Ok {
         o := -Ok

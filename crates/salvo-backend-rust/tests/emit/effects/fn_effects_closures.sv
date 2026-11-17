@@ -31,7 +31,7 @@ fn plain(s: Str) -> Str => s {
 }
 
 // No effect list of its own: `run_it` *inherits* `[Logger]` from `f`.
-//~ emits(main.rs): f: &mut dyn FnMut(&crate::Logger, &String) -> String
+//~ emits(main.rs): f: &mut dyn FnMut(&crate::Logger, &str) -> String
 fn run_it(f: (s: Str) [Logger] -> Str, value: Str) -> Str =>[f] s => value {
     return f(value)
 }
@@ -43,7 +43,7 @@ fn demo() [Console, Logger] -> None {
         log("in lambda ${s}")
         return "done ${s}"
     }, "x"))
-    //~ emits(main.rs): |__e0_: &crate::Logger, __a0_: &String| crate::shout(__e0_, __a0_)
+    //~ emits(main.rs): |__e0_: &crate::Logger, __a0_: &str| crate::shout(__e0_, __a0_)
     println(run_it(shout, "one"))
     //~ emits(main.rs): |mut __fx0_, mut __a0_| -> String {
     //~|         crate::plain(__a0_)

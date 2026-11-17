@@ -157,7 +157,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let lt = self.f.lt.clone().map(|l| format!("{l} ")).unwrap_or_default();
                     let m = if quals.iter().any(|q| q.name == "Mut") { "mut " } else { "" };
                     let saved = self.f.lt.take();
-                    let inner = self.unsized_ty(base);
+                    // A `Mut Str` lent mutably may grow: a `&mut String`.
+                    let inner = if !m.is_empty() && super::is_str_base(base) { self.ty(base) } else { self.unsized_ty(base) };
                     self.f.lt = saved;
                     return format!("&{lt}{m}{inner}");
                 }
@@ -205,6 +206,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     pub fn unsized_ty(&mut self, t: &Ty) -> String {
         match t.strip_quals() {
             Ty::Array(e) => format!("[{}]", self.ty(e)),
+            // [rs-str-borrow] A read-only borrow of a string is `&str`, so
+            // an owned `String` and a slice of one (`substr`) pass alike.
+            // A `Mut Str` is lent as `&mut String`: it may grow.
+            Ty::Named { name, args } if name == "Str" && args.is_empty() && !ty_carries_mut(t) => "str".to_string(),
             _ => self.ty(t),
         }
     }
@@ -255,7 +260,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 continue;
             }
             let tie = self.f.tie.iter().find(|(t, _)| *t == super::body::strip_all_pub(p)).map(|(_, l)| format!("{l} ")).unwrap_or_default();
-            let inner = if matches!(p.strip_quals(), Ty::Array(_)) && mode != PassMode::Moved { self.unsized_ty(p) } else { inner };
+            let inner = if (matches!(p.strip_quals(), Ty::Array(_)) || super::is_str(p)) && mode != PassMode::Moved { self.unsized_ty(p) } else { inner };
             ps.push(match mode {
                 PassMode::Moved => inner,
                 PassMode::Lent => format!("&{tie}{inner}"),

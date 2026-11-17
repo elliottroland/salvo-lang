@@ -15,7 +15,7 @@ pub fn empty_bytes() -> Bytes {
     Vec::new()
 }
 
-pub fn to_bytes(s: &String) -> Bytes {
+pub fn to_bytes(s: &str) -> Bytes {
     s.as_bytes().to_vec()
 }
 

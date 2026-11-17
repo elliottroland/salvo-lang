@@ -1437,6 +1437,22 @@ Conventions:
   `lines(str)` (split at `\n`, a `\r` before it dropped, no empty last line
   for a trailing newline), and `split_once(str, sep)` / `split_last(str, sep)`
   (`(before, after)?`, at the first or last `sep`).
+* [str-slice] **`substr` answers a slice of its string** (user decisions
+  2026-11-15, SCOPES_AND_REFS.md P2b-2; built 2026-11-17): `substr(s, a, b)
+  -> proj(s) Str?` (`None` when `0 <= a <= b <= size(s)` fails) and the
+  total `substr(s, at: SpanOf(s) Span) -> proj(s) Str`. A `Str` is
+  immutable, so a slice is always read-only: a concrete read-only
+  projection, so a reader, never a locator [proj-root]. It compares,
+  hashes, prints and interpolates like any `Str`; it is poisoned when its
+  root is reassigned [fate-poison]; returning it from a fn with an owned
+  `Str` result, storing it by move or annotating it `Str` is refused
+  ([proj-consume], [proj-local]); `copy` makes an owned one. Indexes count
+  characters ([str-search]), so a slice never splits one; out of range is
+  `None` on both backends, as before. Rust borrows the run, `&s[a..b]` over
+  byte offsets ([rs-str-borrow]); Kotlin's slice is `substring`
+  ([kt-str-slice]). std's other functions answering a run of their
+  argument (`trim`, `trim_start`, `trim_end`, `trim_prefix`, `trim_suffix`,
+  `split_once`, `split_last`) still answer owned strings (ROADMAP §0ca).
 * [str-char] **One character at a time** (user decision 2026-11-11):
   `char_at(str, index: Idx(str) Int) -> Char` is the total read at an index
   proven against that string [col-idx] (a `while ++i is Idx(str)` loop
@@ -12847,8 +12863,8 @@ between endpoints and delivers what arrives into the scheduler.
   this rule, naming the lambda (`let f = (i) -> (get(words, i) ?: unreachable!())`) evaded
   the discipline entirely: `eat(words)` was accepted with the view live.
   * Rust: a capture-rooted projection in a lambda tail stays the borrow
-    (`|i| all.get((*i) as usize).unwrap()` returning `&String` into a
-    `Vec<&String>`) — no clone [copy-opt-in].
+    (`|i| all.get((*i) as usize).unwrap()` returning `&str` into a
+    `Vec<&str>`) — no clone [copy-opt-in].
 * [iter-yield-proj] An iterator that walks data declares `: Next<self, proj T>` and
   its `next` returns `Emitted (proj(p) T) | Finished` — the element is
   a projection of the iterator, which projects the source; a generator declares

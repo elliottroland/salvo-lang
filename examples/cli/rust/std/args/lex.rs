@@ -73,7 +73,7 @@ pub fn lex(args: &Vec<String>) -> Vec<crate::unions::Union4<crate::std_args_lex:
     let mut out: Vec<crate::unions::Union4<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>> = vec![];
     let mut ended: bool = false;
     for mut arg in args.iter() {
-        let mut a: String = (arg).clone();
+        let mut a: String = (arg).to_string();
         if ended {
             crate::std_core_list::add_platform_::<crate::unions::Union4<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>>(&mut out, crate::unions::Union4::U3(crate::std_args_lex::WordToken { value: a }));
         } else if (&a[..] == &String::from("--")[..]) {
@@ -100,7 +100,7 @@ pub fn lex(args: &Vec<String>) -> Vec<crate::unions::Union4<crate::std_args_lex:
     return out;
 }
 
-pub fn is_number(a: &String) -> bool {
+pub fn is_number(a: &str) -> bool {
     let mut first: Option<char> = crate::std_core_string::char_at_platform_(a, 1i32);
     if first.is_none() {
         return false;

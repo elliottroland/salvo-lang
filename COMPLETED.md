@@ -153,6 +153,92 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — `substr` answers a slice of its string, and a borrowed string is `&str` on Rust (user decisions 2026-11-15, [str-slice] [rs-str-borrow] [kt-str-slice] [proj-consume] [proj-local])
+
+**P2b-2 of SCOPES_AND_REFS.md**, which finishes P2b. **Decided (user,
+2026-11-15; Q6 the agent's choice)**: `substr(s, a, b)` answers `proj(s)
+Str?` and the total `substr(s, at: SpanOf(s) Span)` answers `proj(s) Str`,
+a read-only view of the run with no copy; `proj Str` renders `&str` on Rust.
+Built as `docs/language/Projections.md` "Strings" describes it.
+
+- **std**: the two `substr` signatures, their docs, and the doc examples
+  that sliced a temporary literal (a view of a temporary is refused, so
+  they bind the string first). `split_once` / `split_last` copy their
+  halves (`copy(substr(…)) ?: ""`), `std.args` copies a bundled option's
+  value; `std.fs.mem` already copied. `string.test.sv` gains three slice
+  tests (multi-byte runs, an empty run at the end, a copied slice in a
+  `Set`).
+- **Rust** ([rs-str-borrow]): `unsized_ty` renders a read-only `Str` as
+  `str`, so every kept `Str` parameter, `proj Str`, `Vec<proj Str>`, union
+  arm and fn type's lent `Str` is `&str`; a `Mut Str` stays `&mut String`.
+  An owned copy of a borrowed string is `.to_string()` (`copy`, a read of a
+  kept parameter or a `proj Str` field into an owned slot, an owned copy of
+  a union arm), since `.clone()` of a `&str` is the reference. At a generic
+  call, a `&String` the callee answers for its `&T` at `T = Str` is
+  re-borrowed (`deref_scalar`'s new `strv` case: `String::as_str`, the
+  `Option`'s `.map`, arm by arm, a `Vec`'s collect); a `&str` argument at
+  such a slot is copied (`&(a).to_string()`); at `T = proj Str` an owned
+  argument is `&&(x)[..]` and a literal `&"def"`; an owned optional lent
+  into a kept `Str?` is `.as_deref()`, a union arm `String::as_str(__v_)`
+  (or `&**__v_` where the source holds the arm borrowed). The host's
+  string functions take `&str`; `substr` turns the character indices into
+  byte offsets (`char_indices`) and answers `&str[a..b]`, so a slice never
+  splits a character and out of range is `None`, as before. The other host
+  files taking `&String` (console, env, the filesystem host, routing,
+  `to_bytes`) take `&str`; so do four run-data platform files.
+- **Kotlin** ([kt-str-slice]): nothing changes. `substring` copies on the
+  JVM, which an immutable `String` cannot show.
+
+**The caller sweep** (`substr(` in 11 files): std's `split_once` /
+`split_last` (four results, each `copy`), `std.args` (one, moved into a
+struct field: `copy`), `std.fs.mem` (already `copy`); doc examples in
+`string.sv` (two) and `basic.sv` (one) bind the string; run data: two
+`fn word(s, at, n) -> Str?` became `-> proj(s) Str?` (returning the view
+is their intent), one `up(s) -> Str?` copies (its caller reassigns the
+result to a loop variable that outlives the argument); the emit data's
+`mut_str.sv` (both backends) and run data's `mut_str_is_a_string.sv` only
+read their slices. Of the kinds: 8 owned results returned or stored
+(`proj-consume:moved`, and a struct field's type mismatch in `std.args`),
+6 fixed with `copy` and 2 by keeping the projection in the signature; one
+`let word: Str? = substr(…)` annotation (`proj-local:owned-annotation`),
+in a `basic.sv` doc example, rewritten. The
+user's `demo/demo.sv` (copied to `tmp/`, not edited) compares its three
+`substr` results with `==` and needs no `copy`: it reports the same 10
+errors and 1 warning before and after.
+
+**Not done, recorded in ROADMAP §0ca**: the other run-answering string
+functions (`trim*`, `split_once`, `split_last`) stay owned, as candidates;
+defect 9b (`substr(…) ?: ""` is refused, the join `proj Str | Str`) is now
+on the main path; a DECISION on whether a projection result may have an
+owned arm (`proj(s) Str | Int`); a slice at a generic container's element
+(`contains(seen, word)`) is refused. Agent's calls there: every read-only
+string borrow is `&str` (kept parameters too); a `&str` at a generic `&T`
+at `T = Str` is copied rather than the call retagged.
+
+**Meaning sweep**: old (HEAD `0c3d18f7`, `target/base`) vs new `salvo dump
+--phase type-check --expr-types` over the 37 programs in the 13 test files
+that call `substr` or whose host files changed. 25 identical; 12 differ:
+`substr`'s result is `proj Str?` where it was `Str?` (four programs, the
+type and nothing else), the two `word` fns whose signature now says
+`proj(s) Str?` (which the old compiler refuses), one `copy` added, and the
+five new test programs. std's own callers are checked by its tests on
+both backends. No run output changed: every run-data program and example
+prints what it did, on both backends.
+
+**Tests**: check data `strings/slices.sv` (3 cases: the result types,
+`proj-consume:moved` and `proj-local:owned-annotation` with `copy` as the
+remedy, the root's reassignment poisoning a slice), run data
+`types/string_slices.sv` (2 programs, both backends: compared, ordered,
+interpolated, hashed into a `Set`, copied, multi-byte runs, out of range,
+the total form, a `List<proj Str>`, a `proj(s) Str?` result), emit data
+`strings/slices.sv` (`&str` in a signature, `Vec<&str>`, `.to_string()`),
+std's three slice tests. Emit data expectations (20 lines) and the twelve
+golden snapshots follow the new spelling (`&str`, `.to_string()`, std's
+line numbers); none changed meaning. 778 tests (data files). Warm `cargo nextest run --no-fail-fast`: 4m57
+on the first run (the emitter and std change missed every toolchain stamp;
+~55 Rust programs failed to compile), 2m28 on the second (twelve snapshots),
+1m50 and 778 green on the last.
+
 ### 2026-11-16 — Arrays slice: the range step `arr[a..b]`, `Mut Array<T>`, and `slice` over arrays and lists (user decisions 2026-11-15, [col-slice] [type-array] [place] [ref-disjoint] [rs-path] [kt-array])
 
 **P2b-1 of SCOPES_AND_REFS.md** (strings, P2b-2, not started: ROADMAP

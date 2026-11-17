@@ -239,7 +239,7 @@ fn main() [use] {
 "#;
     for (backend, sigs) in [
         ("kotlin", ["fun bail(why: String): Nothing {", "override fun halt(why: String): Nothing {"]),
-        ("rust", ["pub fn bail(why: &String) -> ! {", "fn halt(&mut self, why: &String) -> ! {"]),
+        ("rust", ["pub fn bail(why: &str) -> ! {", "fn halt(&mut self, why: &str) -> ! {"]),
     ] {
         let dir = work_dir(&format!("never_{backend}"));
         project(&dir);
@@ -453,7 +453,7 @@ fn main() [use] {
 "#;
     for (backend, sig) in [
         ("kotlin", "fun keep(hook: (Int, String) -> String)"),
-        ("rust", "pub fn keep(hook: fn(i32, &String) -> String)"),
+        ("rust", "pub fn keep(hook: fn(i32, &str) -> String)"),
     ] {
         let dir = work_dir(&format!("pkeep_{backend}"));
         project(&dir);
@@ -960,7 +960,7 @@ fn main() [use] {
     for (root, ext, todo) in [("kotlin", "kt", "TODO(\"implement shout\")"), ("rust", "rs", "todo!(\"implement shout\")")] {
         let host = fs::read_to_string(dir.join(root).join(format!("main.{ext}")))
             .unwrap_or_else(|e| panic!("{root}: no implementation file ({e}): {stderr}"));
-        let shout = if ext == "kt" { "fun shout(s: String): String {" } else { "pub fn shout(s: &String) -> String {" };
+        let shout = if ext == "kt" { "fun shout(s: String): String {" } else { "pub fn shout(s: &str) -> String {" };
         assert!(host.contains(shout) && host.contains(todo), "{host}");
         assert!(host.contains("HostClock") && host.contains("implement Clock.now"), "{host}");
         assert!(!dir.join("salvo/platform").exists(), "nothing under the source root");

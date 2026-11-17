@@ -381,7 +381,7 @@ qualifier SpanOf(str: Str) for Span {
     }
 }
 
-fn substr(str: Str, at: SpanOf(str) Span) -> Str     // total
+fn substr(str: Str, at: SpanOf(str) Span) -> proj(str) Str     // total, a slice
 ```
 
 A single claim over a two-field struct carries the cross-field fact

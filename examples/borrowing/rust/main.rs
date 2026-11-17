@@ -81,7 +81,7 @@ impl crate::wire::__Wire_ for Fighter {
     }
 }
 
-pub fn named<'a_>(roster: &'a_ Vec<crate::Fighter>, name: &String) -> Option<&'a_ crate::Fighter> {
+pub fn named<'a_>(roster: &'a_ Vec<crate::Fighter>, name: &str) -> Option<&'a_ crate::Fighter> {
     for mut f in roster.iter() {
         if (&f.name[..] == &name[..]) {
             return Some(f);
@@ -214,7 +214,7 @@ pub fn main() {
     };
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. found {}, hp {}", ada.name, ada.hp));
     let mut names: Vec<String> = vec![];
-    crate::std_core_list::add_platform_::<String>(&mut names, (ada.name).clone());
+    crate::std_core_list::add_platform_::<String>(&mut names, (ada.name).to_string());
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. copied out {}", crate::std_core_list::to_str::<String>(&names, &mut |__a0_: &String| format!("{}", __a0_))));
     let mut w: crate::Window<'_> = crate::window(&roster);
     w.at = 1i32;

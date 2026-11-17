@@ -111,7 +111,7 @@ impl crate::wire::__Wire_ for Note {
     }
 }
 
-pub fn by_len(a: &String, b: &String) -> i32 {
+pub fn by_len(a: &str, b: &str) -> i32 {
     return (Ord::cmp(&(crate::std_core_string::size_platform_(a)), &(crate::std_core_string::size_platform_(b))) as i32);
 }
 
@@ -151,7 +151,7 @@ pub fn main() {
     let mut labels: crate::std_core_map::Map<crate::Point, String> = crate::std_core_map::Mut_Map_platform_::<crate::Point, String>(vec![], &mut |__a0_: &crate::Point| crate::hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::eq__Point_Point_(__a0_, __a1_));
     crate::std_core_map::put_platform_::<crate::Point, String>(&mut labels, crate::Point { x: 1i32, y: 1i32 }, String::from("diagonal"), &mut |__a0_: &crate::Point| crate::hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::eq__Point_Point_(__a0_, __a1_));
     let mut __tmp1__ = crate::Point { x: 1i32, y: 1i32 };
-    let mut found: Option<&String> = { match crate::std_core_map::get_platform_(&labels, &__tmp1__, &mut |__a0_: &crate::Point| crate::hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::eq__Point_Point_(__a0_, __a1_)) { Some(__l2__) => Some(&labels[__l2__]), None => None } };
+    let mut found: Option<&str> = { match crate::std_core_map::get_platform_(&labels, &__tmp1__, &mut |__a0_: &crate::Point| crate::hash(__a0_), &mut |__a0_: &crate::Point, __a1_: &crate::Point| crate::eq__Point_Point_(__a0_, __a1_)) { Some(__l2__) => Some(&labels[__l2__]), None => None } };
     if found.is_some() {
         let mut found__4_ = found.unwrap();
         crate::std_core_console::println__Str_(&__handle__2_, &format!("3. looked up by value {}", found__4_));
@@ -176,7 +176,7 @@ pub fn main() {
     let mut lengths: crate::std_core_map::Map<String, i32> = crate::std_core_map::to_map::<String, String, i32, ()>(&(), &words, &mut |mut __leff0_, mut w| -> (String, i32) {
         {
             let mut __part__5_: i32 = crate::std_core_string::size_platform_(w);
-            (w.clone(), __part__5_)
+            (w.to_string(), __part__5_)
         }
     }, &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]));
     crate::std_core_console::println__Str_(&__handle__2_, &format!("5. to_map with a rule {}", crate::std_core_map::to_str::<String, i32>(&lengths, &mut |__a0_: &String| format!("{}", __a0_), &mut |__a0_: &i32| format!("{}", *__a0_), &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]))));
@@ -223,7 +223,7 @@ pub fn main() {
         if matches!(__step__12_, crate::unions::Union2::U1(_)) {
             let mut __emitted__13_ = match __step__12_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
             let mut __elem__14_: crate::std_core_map::MapEntry<'_, String, i32> = __emitted__13_;
-            let mut name: &String = __elem__14_.key;
+            let mut name: &str = __elem__14_.key;
             let mut age: i32 = *__elem__14_.value;
             crate::std_core_console::println__Str_(&__handle__2_, &format!("7. {} is {}", name, age));
         } else {

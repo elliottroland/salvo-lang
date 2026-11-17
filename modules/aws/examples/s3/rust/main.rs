@@ -164,7 +164,7 @@ pub fn size_of(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams, p
     };
 }
 
-pub fn upload(s3_: &crate::aws_s3::S3, fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Console, streams_: &crate::std_stream::Streams, bucket: &String, key: &String, path: &crate::std_fs_path::Path, mut length: Option<i64>) {
+pub fn upload(s3_: &crate::aws_s3::S3, fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Console, streams_: &crate::std_stream::Streams, bucket: &str, key: &str, path: &crate::std_fs_path::Path, mut length: Option<i64>) {
     let mut opened: crate::unions::Union2<crate::std_stream::InStream, crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> = fs_.open_read(path);
     if matches!(opened, crate::unions::Union2::U2(_)) {
         let mut opened__1_ = match opened { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
@@ -175,14 +175,14 @@ pub fn upload(s3_: &crate::aws_s3::S3, fs_: &crate::std_fs::Fs, console_: &crate
         let (mut r, __wid_) = crate::scheduler::salvo_waiter();
         crate::scheduler::salvo_waiter_decoder(__wid_, (|__b_: &[u8]| crate::wire::salvo_decode::<crate::unions::Union2<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>>(__b_).map(|__v_| std::boxed::Box::new(__v_) as crate::scheduler::SalvoMsg)));
         let mut opened__2_ = match opened { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
-        s3_.put_object(crate::aws_s3::PutObjectInput { acl: None, body: opened__2_, bucket: (bucket).clone(), cache_control: None, content_disposition: None, content_encoding: None, content_language: None, content_length: length, content_md5: None, content_type: None, checksum_algorithm: None, checksum_crc32: None, checksum_crc32_c: None, checksum_crc64_nvme: None, checksum_sha1: None, checksum_sha256: None, checksum_sha512: None, checksum_md5: None, checksum_xxhash64: None, checksum_xxhash3: None, checksum_xxhash128: None, if_match: None, if_none_match: None, grant_full_control: None, grant_read: None, grant_read_acp: None, grant_write_acp: None, key: (key).clone(), write_offset_bytes: None, metadata: None, server_side_encryption: None, storage_class: None, website_redirect_location: None, sse_customer_algorithm: None, sse_customer_key: None, sse_customer_key_md5: None, ssekms_key_id: None, ssekms_encryption_context: None, bucket_key_enabled: None, request_payer: None, tagging: None, object_lock_mode: None, object_lock_retain_until_date: None, object_lock_legal_hold_status: None, object_lock_event_hold: None, object_lock_event_hold_duration_days: None, object_lock_event_hold_duration_years: None, expected_bucket_owner: None }, r);
+        s3_.put_object(crate::aws_s3::PutObjectInput { acl: None, body: opened__2_, bucket: (bucket).to_string(), cache_control: None, content_disposition: None, content_encoding: None, content_language: None, content_length: length, content_md5: None, content_type: None, checksum_algorithm: None, checksum_crc32: None, checksum_crc32_c: None, checksum_crc64_nvme: None, checksum_sha1: None, checksum_sha256: None, checksum_sha512: None, checksum_md5: None, checksum_xxhash64: None, checksum_xxhash3: None, checksum_xxhash128: None, if_match: None, if_none_match: None, grant_full_control: None, grant_read: None, grant_read_acp: None, grant_write_acp: None, key: (key).to_string(), write_offset_bytes: None, metadata: None, server_side_encryption: None, storage_class: None, website_redirect_location: None, sse_customer_algorithm: None, sse_customer_key: None, sse_customer_key_md5: None, ssekms_key_id: None, ssekms_encryption_context: None, bucket_key_enabled: None, request_payer: None, tagging: None, object_lock_mode: None, object_lock_retain_until_date: None, object_lock_legal_hold_status: None, object_lock_event_hold: None, object_lock_event_hold_duration_days: None, object_lock_event_hold_duration_years: None, expected_bucket_owner: None }, r);
         *crate::scheduler::salvo_wait(__wid_).downcast::<crate::unions::Union2<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>>().expect("the awaited answer")
     };
     if matches!(put, crate::unions::Union2::U1(_)) {
         let mut put__3_ = match &put { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(console_, &format!("put {}: etag {}", key, if put__3_.e_tag.is_some() {
             let mut __narrowed__4_ = put__3_.e_tag.as_ref().unwrap();
-            __narrowed__4_.clone()
+            __narrowed__4_.to_string()
         } else {
             String::from("?")
         }));
@@ -194,11 +194,11 @@ pub fn upload(s3_: &crate::aws_s3::S3, fs_: &crate::std_fs::Fs, console_: &crate
     };
 }
 
-pub fn download(s3_: &crate::aws_s3::S3, fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Console, streams_: &crate::std_stream::Streams, bucket: &String, key: &String, path: &crate::std_fs_path::Path) {
+pub fn download(s3_: &crate::aws_s3::S3, fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Console, streams_: &crate::std_stream::Streams, bucket: &str, key: &str, path: &crate::std_fs_path::Path) {
     let mut got: crate::unions::Union2<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>> = {
         let (mut r, __wid_) = crate::scheduler::salvo_waiter();
         crate::scheduler::salvo_waiter_decoder(__wid_, (|_| None));
-        s3_.get_object(crate::aws_s3::GetObjectInput { bucket: (bucket).clone(), if_match: None, if_modified_since: None, if_none_match: None, if_unmodified_since: None, key: (key).clone(), range: None, response_cache_control: None, response_content_disposition: None, response_content_encoding: None, response_content_language: None, response_content_type: None, response_expires: None, version_id: None, sse_customer_algorithm: None, sse_customer_key: None, sse_customer_key_md5: None, request_payer: None, part_number: None, expected_bucket_owner: None, checksum_mode: None }, r);
+        s3_.get_object(crate::aws_s3::GetObjectInput { bucket: (bucket).to_string(), if_match: None, if_modified_since: None, if_none_match: None, if_unmodified_since: None, key: (key).to_string(), range: None, response_cache_control: None, response_content_disposition: None, response_content_encoding: None, response_content_language: None, response_content_type: None, response_expires: None, version_id: None, sse_customer_algorithm: None, sse_customer_key: None, sse_customer_key_md5: None, request_payer: None, part_number: None, expected_bucket_owner: None, checksum_mode: None }, r);
         *crate::scheduler::salvo_wait(__wid_).downcast::<crate::unions::Union2<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>>().expect("the awaited answer")
     };
     if matches!(got, crate::unions::Union2::U2(_)) {
@@ -245,9 +245,9 @@ pub fn download(s3_: &crate::aws_s3::S3, fs_: &crate::std_fs::Fs, console_: &cra
     };
 }
 
-pub fn round_trip(s3_: &crate::aws_s3::S3, fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Console, streams_: &crate::std_stream::Streams, key: &String) {
-    crate::upload(s3_, fs_, console_, streams_, &String::from("notes"), &(key).clone(), &crate::std_fs_path::path(&String::from("notes.txt")), crate::size_of(fs_, streams_, &crate::std_fs_path::path(&String::from("notes.txt"))));
-    crate::download(s3_, fs_, console_, streams_, &String::from("notes"), &(key).clone(), &crate::std_fs_path::path(&String::from("back.txt")));
+pub fn round_trip(s3_: &crate::aws_s3::S3, fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Console, streams_: &crate::std_stream::Streams, key: &str) {
+    crate::upload(s3_, fs_, console_, streams_, &String::from("notes"), &(key).to_string(), &crate::std_fs_path::path(&String::from("notes.txt")), crate::size_of(fs_, streams_, &crate::std_fs_path::path(&String::from("notes.txt"))));
+    crate::download(s3_, fs_, console_, streams_, &String::from("notes"), &(key).to_string(), &crate::std_fs_path::path(&String::from("back.txt")));
     let mut back: crate::unions::Union2<String, crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> = crate::std_fs::read_to_str(fs_, streams_, &crate::std_fs_path::path(&String::from("back.txt")));
     if matches!(back, crate::unions::Union2::U1(_)) {
         let mut back__1_ = match &back { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
