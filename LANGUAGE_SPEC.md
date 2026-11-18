@@ -12696,7 +12696,7 @@ between endpoints and delivers what arrives into the scheduler.
   `check_expr_inner`, `fate_move`'s moved-view branch, and the flow pass's
   `derived_message`.
 * [proj-slot-store] **A list into which both kinds flow is a fact of the
-  checker** (2026-11-17, WIP.md Q3b-2): a list of read-only projections
+  checker** (2026-11-17, the projections follow-up batch, Q3b-2): a list of read-only projections
   bound to a local of the body (not a parameter) that some store gives an
   owned value (or a projection that may hold one) holds both kinds (a
   string literal is a constant and counts only beside another owned

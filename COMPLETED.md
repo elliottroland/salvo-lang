@@ -155,6 +155,31 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — The projections follow-up batch, run unattended (WIP.md retired)
+
+**The user's batch of 2026-11-17**: the answers to the scopes-and-projections
+run's open calls, the semantic basis for read-only projections, the
+independence of parameters, `canbe proj` for generics, the platform-function
+rule, and per-position poisoning, built unattended from the working doc
+WIP.md against `docs/language/Projections.md` (rewritten first as the
+batch's target text). Each piece's own entry below holds its decisions,
+what it took and what fell out:
+`7f51c2c1` `de63f8d1` `4cd1293f` (Q1a: `fns Get`, `Disjoint`'s compiler
+tests only, `split_at` clamps, fns-group struct slots, a leading `.` always
+continues), `d5e4f8c0` `35d788f9` (Q1b: owned values in read-only
+projection slots, defect 9b, §0ca), `55209f22` `df4294f5` `b860e169` (Q2:
+parameters independent unless anchored, read-only anchors, `if`-joined
+results, fn-type roots, view fields as places, chains of views, struct-root
+anchors), `ed417fd3` (Q3a and Q4: `T canbe proj`, the platform rule, the std
+sweep, small fixes), `0a9aa292` `ed9ed35e` `34421931` `acb89702` `cbb765b6`
+`f6876112` (Q3b-1 to Q3b-6: Rust's one-shape emission, one Salvo-written
+`filter`, `Slot`, views passed, held, composed, over several roots, and
+four programs rustc refused), `8325b68a` (Q5: per-position poisoning). The
+agent's calls and DECISIONs it raised are ROADMAP §0ce and §0by. Final
+checks: a fresh nextest, 778 tests, 4m34 wall; `modules/aws/check.sh` all
+green; the demo's errors unchanged. Warm runs per piece took 2m01–4m28,
+over the ~100s flag, each after a core, syntax, std or runtime change.
+
 ### 2026-11-17 — A value holding several roots is poisoned per position, a struct root per field, and every written root anchors (Q5, user decision 2026-11-17, [fate-position] [fate-poison] [proj-infer] [proj-root-slot] [proj-anchor] [rs-proj-position])
 
 The user's call (2026-11-17, "we can move to per-position poisoning after
@@ -46987,6 +47012,68 @@ views and the overlap trap; P6 the docs. The order moved P3 before P2b
 commits are listed in the decision-log entry "The scopes-and-projections
 run". The run was unattended and delegated per piece; one sub-agent run of
 P3 was cancelled mid-piece and resumed from its uncommitted files.
+
+## Design record: the projections follow-up batch (WIP.md, retired 2026-11-17)
+
+What the batch's working doc decided, kept for the reasoning; each piece's
+decision-log entry has the detail, ROADMAP §0ce what is open.
+
+- **The semantic basis** (user, 2026-11-17, asked "is `X <: proj X` only
+  because of Rust?"): a read-only `proj X` is a value of `X` that may only
+  be read and is usable only while its root keeps its shape; no program can
+  tell it from a copy (it cannot be written, moved or compared by identity,
+  and anything that could change what it shows poisons it first). So `X <:
+  proj X` holds in storage as in arguments, except for linear `X`. A
+  writable `proj(c) Mut X` is a place: no subtyping with an owned `Mut X`;
+  they meet only by lending at a kept parameter. Rules that had come from
+  Rust's representation went with it: [proj-local]'s "a borrow or an owner
+  for its whole life", defect 9b, the refusal to store an owned value in a
+  `List<proj T>`; §0ca fell out. Rust then needs a hoisted owner for locals
+  and a `Slot` where both kinds flow into one container.
+- **`List<proj T>` and `List<T>`** (user question): `List<proj T> <:
+  List<T>` is false on any backend (a `List<T>` gives owned elements away);
+  the converse is sound read-only and unsound `Mut` (the array-store hole),
+  which is the variance DECISION's "covariant only while not `Mut`"; the
+  note is under that DECISION in ROADMAP.
+- **Parameters are independent unless anchored** (user, probing `fn
+  f<T>(list: Mut List<T>, t: T)`): a missing root on a parameter means
+  "independent of the other parameters", which the caller guarantees; to
+  say "`t` may be in `list`" the signature writes an anchor, read-only
+  anchors included. Three defects found by the probe (an accepted aliasing
+  call rustc refused and Kotlin ran stale; a generic one refused by
+  accident; read-only anchors unusable) were fixed by the call rule.
+- **`canbe proj`** (user, after weighing implicit instantiation): the
+  explicit spelling is semantic, not an emission hint, by the `linear`
+  analogy: `=> !x` cannot tell the call site whether the body stores `x`
+  in a `T` slot (fine for a view) or sends it away (not), so the body is
+  checked once under the assumption and callers rely on it. One opt-in for
+  read-only and writable. A bare kept `T` still lends. Rust: one shape per
+  function (hidden roots, `Proj` with a reflexive impl), not two copies.
+- **Platform functions** (user: "users will write platform fns, so assume
+  nothing is std-only"): explicit `proj` in a platform signature is fine,
+  read-only or writable, since the declared type fixes one host shape; a
+  writable root must have a concrete type; `canbe proj` on a platform type
+  parameter admits read-only projections only. Option (b), an opt-in for
+  host bodies to implement position forms, was rejected: two host versions
+  cannot be kept equivalent.
+- **A leading `.` always continues** (user, replacing an indentation rule
+  the scope work had used): consistent with `|>` and `?.`; inside a scope a
+  statement cannot begin with `.`. Local aliases may return later as their
+  own feature (ROADMAP "Recorded, not scheduled").
+- **Speed rules** (user asked during Q2 whether to batch more): measured
+  over Q1a–Q2 (254 min) reading took 23%, suites 18%, sweeps 14%. From Q3a
+  on: one commit and one warm nextest per piece; one scoped meaning sweep
+  per piece and none for emission work (run data already compares both
+  backends); regeneration once per piece; prompts carrying a code map of
+  the sites earlier pieces touched. Reading fell to 2–4% per piece; the
+  remaining time went to full suites (2m30–3m20 each, every core or
+  runtime change missing the stamps), review rounds forcing reruns, and
+  in Q5 a serial sweep that timed out before a parallel rerun.
+- **Explored and withdrawn**: splitting two views of one root written at
+  one call on Rust (Q3b-5): root matching by name was silently wrong for
+  two fields of one struct, and a wrong user `disjoint` would trap on Rust
+  but not on Kotlin, which does not check views. It needs the "written
+  through" fact in core, an IR-shape change to design with the user.
 
 ## Test inventory (all green: 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 

@@ -628,7 +628,10 @@ salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 
 ### 0ce — What the 2026-11-17 batch left (Q1a onward)
 
-From the 2026-11-17 projections follow-up batch (WIP.md while it runs).
+From the 2026-11-17 projections follow-up batch (WIP.md, retired at the
+batch's end; COMPLETED.md's "Design record: the projections follow-up
+batch"). Its agent's calls and DECISIONs below remain the user's to
+confirm or decide.
 Q1a's agent's calls, to confirm (COMPLETED.md's three Q1a entries):
 
 - **std's element `disjoint` is an intrinsic the checker limits**
@@ -717,7 +720,7 @@ Q2 found, not fixed (COMPLETED.md's Q2 entries):
 - *(Rust: a `Str` pick stored in a generic `proj T` field is refused
   since Q3b-2, `rs-proj-generic:str-field`; "Q3b-2 left" below.)*
 
-Q1b part 2 left (WIP.md; COMPLETED.md's Q1b part 2 entry):
+Q1b part 2 left (COMPLETED.md's Q1b part 2 entry):
 
 - *(Rust's `Slot` is built, Q3b-2: [rs-proj-slot]; what it left is below.)*
 - **A `Str` field given a projection** refuses it with
@@ -940,6 +943,10 @@ order they should be built:
   through" fact on Kotlin too: move `compute_view_writes` (a fact about
   the program, not Rust's) into core as an IR table, read by both. A
   window's `()` path is the whole root: two windows stay refused.
+  **To design with the user first** (an IR-shape change, per the user's
+  rule that compiler-architecture work is designed together): whether the
+  "written through" fact becomes a core IR table, and how Kotlin's
+  `salvoApart` checks views.
 - **An owned union stored whole into a union projection field whose arms
   are all projections** (`v: proj Str | proj Point` given a call's `Str |
   Point`), or whose arms it does not match one for one:

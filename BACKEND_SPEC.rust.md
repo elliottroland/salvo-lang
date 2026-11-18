@@ -752,7 +752,7 @@ the blanket rule:
   a handler member and an `init` alike);
   Kotlin runs it. Rendering it needs a lifetime per root (ROADMAP §0ce).
 * [rs-proj-owner] **An owned value held by a read-only projection slot
-  gets an owner** (2026-11-17, WIP.md Q1b; [proj-type]'s semantic basis):
+  gets an owner** (2026-11-17, the projections follow-up batch, Q1b; [proj-type]'s semantic basis):
   the checker marks the value (`ConvertStep::Held`, `ExprKind::Held`) and
   the slot keeps its borrow rendering. A string literal is a `&'static
   str`. Any other value is moved into an owner declared, uninitialised, at
