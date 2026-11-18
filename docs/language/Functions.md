@@ -498,8 +498,13 @@ the argument's arm, the same one a `when` compiles to.
   `u` before `next()` runs.
 - **A field read this way is a value**, not a place: `u.x` can be read, or
   passed on, but `u.x = 1` is still an error, since a union has no fields.
-- **Implicits are not dispatched**: `?show: (A | B) -> Str` is not made out
-  of a `show(A)` and a `show(B)`; a function value is found by its type.
+- **Implicits are dispatched too**, since an implicit is the call written
+  as a lambda: with no `show` over `A | B`, `?show: (A | B) -> Str` is filled
+  with `(x) -> when x { is A { show(x) } is B { show(x) } }`
+  ([Implicit parameters](Implicit-Parameters.md#how-a-call-resolves-an-implicit)).
+  An interpolated union is the call `to_str(u)`, so it is dispatched the
+  same way. A function value written by name (`apply(u, show)`) is found by
+  its type and is not.
 
 `?.` is the same dispatch over the arms it keeps
 ([reaching through](Data-and-Types.md#reaching-through-)), and so is a

@@ -351,11 +351,16 @@ directly: `println(point)` prints what `to_str(point)` answers, found the same
 way, so it says what `println("${point}")` does. A type with no text form is
 an error at the call.
 
-A union is the text of the arm it holds. It interpolates when every arm has a
-text form of its own (a scalar, `Str`, or a type with a `to_str`), and a
-`to_str` that takes the union itself takes precedence. `println(u)` needs that
-`to_str`, so it prints a named union that declares one; an anonymous union
-(`Int | Str`, or a `T?`) cannot have one, so write `println("${u}")`.
+A union is interpolated by the same call, `to_str(u)`. A `to_str` that takes
+the union whole is used (a named union may declare one); otherwise the call
+runs on whichever arm the value holds
+([a call over a union's arms](Functions.md#a-call-over-a-unions-arms)), so
+the union has a text form when every arm has one (a scalar, `Str`, or a type
+with a `to_str`), and an arm without one is an error naming it. `println(u)`
+fills its `?to_str` the same way, so `println(u)` and `println("${u}")` both
+print an `Int | Str`. A value that may be `None` is refused in an
+interpolation, and `println` of one finds nothing for its `None` arm: narrow
+it first, or default it with `?:`.
 
 **An interpolation may hold a string literal**, and that literal may
 interpolate in turn: `"${name ?: "unknown"}"` is an ordinary thing to write,

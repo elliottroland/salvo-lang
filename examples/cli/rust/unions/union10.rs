@@ -225,20 +225,6 @@ impl<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> Union10<T1, T2, T3, T4, T5, T6, T7
             Union10::U10(v) => Union10::U10(v),
         }
     }
-    pub fn to_str(&self, f1: &mut dyn FnMut(&T1) -> String, f2: &mut dyn FnMut(&T2) -> String, f3: &mut dyn FnMut(&T3) -> String, f4: &mut dyn FnMut(&T4) -> String, f5: &mut dyn FnMut(&T5) -> String, f6: &mut dyn FnMut(&T6) -> String, f7: &mut dyn FnMut(&T7) -> String, f8: &mut dyn FnMut(&T8) -> String, f9: &mut dyn FnMut(&T9) -> String, f10: &mut dyn FnMut(&T10) -> String) -> String {
-        match self {
-            Union10::U1(v) => f1(v),
-            Union10::U2(v) => f2(v),
-            Union10::U3(v) => f3(v),
-            Union10::U4(v) => f4(v),
-            Union10::U5(v) => f5(v),
-            Union10::U6(v) => f6(v),
-            Union10::U7(v) => f7(v),
-            Union10::U8(v) => f8(v),
-            Union10::U9(v) => f9(v),
-            Union10::U10(v) => f10(v),
-        }
-    }
 }
 
 impl<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> std::fmt::Display for Union10<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10>

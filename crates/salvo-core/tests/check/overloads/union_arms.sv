@@ -184,8 +184,7 @@ fn refused(u: A | B, v: C | D, w: A | C, o: Int?) [] -> None {
     let _h = u.twice()
     //~ error[call-resolve:no-overload]
     let _i = f(u, 1)
-    // An implicit is not filled per arm.
-    //~ error[implicit-resolve:no-fit]
+    // An implicit no candidate takes whole is filled per arm, as the call is.
     let _j = display(u)
 }
 

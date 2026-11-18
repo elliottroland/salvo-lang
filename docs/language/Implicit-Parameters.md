@@ -219,6 +219,21 @@ effects and ignores them.
   A chain longer than four is shortened in the middle (`… 6 more …`), and
   one that would nest more than 8 levels deep, or that needs itself, is
   refused the same way.
+- **A position over a union is filled arm by arm** when no function takes
+  the union whole, as a call is
+  ([a call over a union's arms](Functions.md#a-call-over-a-unions-arms)): an
+  implicit is a lambda the compiler writes for you, so `println(u)` on a
+  `u: Int | Point` fills `?to_str: (x: Int | Point) -> Str` with
+
+  ```salvo
+  (x) -> when x { is Int { to_str(x) } is Point { to_str(x) } }
+  ```
+
+  each arm's `to_str` chosen as that call would choose it. A function that
+  takes the union whole (a named union's own `to_str`) wins, and an arm with
+  none is one error naming the arms. The same goes for a position nested
+  below another, such as the element `to_str` printing a `List<Int | Point>`
+  needs.
 - **What the implicit resolves to can determine the call's type arguments.**
   Resolution runs *between* the arguments, not after them, so a variable that
   appears only in the implicit's type is still inferred. It is read off the

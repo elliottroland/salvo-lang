@@ -445,10 +445,6 @@ fn expr(x: &Expr, e: &mut impl FnMut(&Expr), t: &mut impl FnMut(&Ty)) {
         }
         ExprKind::Handle { instance } => expr(instance, e, t),
         ExprKind::AddrInstance { addr } => expr(addr, e, t),
-        ExprKind::UnionToStr { value, arms } => {
-            expr(value, e, t);
-            all(arms, e, t);
-        }
     }
 }
 

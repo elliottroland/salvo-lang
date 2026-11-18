@@ -1909,12 +1909,6 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
                 f(m);
             }
         }
-        ExprKind::UnionToStr { value, arms } => {
-            f(value);
-            for a in arms {
-                f(a);
-            }
-        }
         ExprKind::MakeUnion { value, .. }
         | ExprKind::Rewrap { value, .. }
         | ExprKind::DropMut { value }

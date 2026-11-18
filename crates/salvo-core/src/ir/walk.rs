@@ -193,10 +193,6 @@ fn expr(e: &mut Expr, f: &mut impl FnMut(&mut Expr)) {
         }
         ExprKind::Handle { instance } => expr(instance, f),
         ExprKind::AddrInstance { addr } => expr(addr, f),
-        ExprKind::UnionToStr { value, arms } => {
-            expr(value, f);
-            all(arms, f);
-        }
     }
     f(e);
 }
@@ -495,10 +491,6 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
         }
         ExprKind::Handle { instance } => expr_tys(instance, f),
         ExprKind::AddrInstance { addr } => expr_tys(addr, f),
-        ExprKind::UnionToStr { value, arms } => {
-            expr_tys(value, f);
-            exprs_tys(arms, f);
-        }
     }
 }
 

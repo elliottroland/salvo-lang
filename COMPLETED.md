@@ -155,6 +155,69 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-18 — An interpolated union is the call `to_str(u)`, and an implicit over a union no candidate takes whole is dispatched over its arms (R7, user decision D2 2026-11-18, [interp-to-str] [call-union-arms] [implicit-resolve])
+
+The user's D2: "I would like `"${u}"` to not do anything other than
+calling `to_str(u)` … it should use that same functionality [the
+`f(A | B)` dispatch], but for implicits", under the principle that
+implicits are lambdas selected automatically, so implicits and calls fit
+by one rule set. It also settles ROADMAP §0ce's DECISION "may an
+anonymous union be printed?": **yes, arm by arm, through the dispatch**
+(`println(u)` and `"${u}"` with `u: Str | Int`, and a mixed `proj(xs) Str
+| Str`).
+
+- **Built (checker)**: an implicit position of fn type `(x: A | B) -> R`
+  that no candidate fits whole (`resolve_implicit_value` misses with no
+  fit, not an ambiguity) is filled by `arm_dispatch_fill`: each arm of the
+  collapsed union [type-literal], `None` included, filled silently by
+  `fill_one_implicit` at `(x: A) -> R` (written, forwarded, resolved), and
+  recorded as the new `ImplicitArg::Arms { name, arms, want }`. Missing
+  arms are one `call-union-arms:unresolved` (inside a nested fill, the
+  chain's failure); an ambiguous arm is its own
+  `fn-overload-ambiguous:implicit`; only `None` failing, or no value arm
+  resolving, leaves the position's refusal; an arm whose fill's own
+  implicits fail is that `implicit-recursive:` chain. A binder is not
+  dispatched. The [implicit-fit] probe
+  (`some_fn_accepts`) counts the position fillable when a value arm is. A
+  position whose fn type performs an effect variable's row is not
+  dispatched. An interpolated union that no `to_str` takes whole is the
+  same fill at `?to_str: (U) -> Str`, recorded at the part's
+  `Key::INTERP_TEXT` with no call there.
+- **Built (IR)**: `arm_switch` lowers a dispatched fill to a `Switch` on
+  the value with one `Narrow` per runtime arm and a direct call of the
+  arm's fill (std's identity `to_str(Str)` is the value itself on an owned
+  arm); an `Arms` implicit is a `Lambda` over the union whose body is that
+  switch. Both backends emit it as any `when`; no backend change.
+- **Retired**: the `UnionToStr` IR node, `Checked::interp_union`,
+  `ArmText`, `InterpInfo`/`interp_info`, `interp_text_form`, each
+  backend's `UnionN.to_str` / `toStr` runtime helper (so `lib/platform`'s
+  and the examples' generated `unions` files and the golden snapshots lose
+  them), and the ids `interp-union:arm-no-text`,
+  `interp-union:lower-arm-no-to-str`, `interp-union:lower-arm-mismatch`;
+  added `call-union-arms:lower-arm-mismatch`. The `[interp-union]` rule
+  became a bullet of [interp-to-str].
+- **Fell out**: a whole-union `to_str` now wins for a union of native arms
+  too (before, all-native unions skipped it), which exposed a missing
+  rewrap when the whole `to_str`'s union orders the arms differently
+  (`"a" | Int` to `to_str(s: Shape)` over `Int | Str`): the part is now
+  rewrapped (`interp_rewrap`, a conversion at `Key::INTERP_TEXT`). The same
+  mismatch through a fn value (`println(c)`) is pre-existing and recorded
+  as "R7 left". `arm_switch` checks each arm against the runtime arm it
+  pairs with. No example's or run data's output changed; `lib` analyzes
+  clean.
+- **Tests**: checker data `strings/strings.sv` (an arm with no `to_str` at
+  an interpolation, at `println`'s implicit and at a list's element, in the
+  call and nested; no arm with one), `strings/interpolation_calls.sv` (an
+  arm's ambiguity), `implicits/println.sv` and `overloads/union_arms.sv`
+  (an `Int | Str` printed and a generic's implicit at a union now
+  accepted); run data `types/union_text.sv` (interpolation and `println`
+  of `Str | Int` and `P | Int`, a `List<Str | Int>`, a user generic's
+  `?to_str` at a union, an optional union narrowed, a named union's own
+  `to_str` winning and rewrapping, a literal arm, a mixed value printed,
+  a struct field's union, an arm filled by the enclosing generic's own
+  implicit); checker data also covers an incomplete arm. Agent's calls
+  and leftovers: ROADMAP §0ce "R7's agent's calls" and "R7 left".
+
 ### 2026-11-18 — Any platform function whose host gets no capability over `T` may hold places, and the chain through Salvo fns is refused (R6, user decision D1 (a) 2026-11-18 and the agreed chain refusal, [platform-proj])
 
 The user generalized Q3b-1's std-only exemption (D1 (a): "in the future

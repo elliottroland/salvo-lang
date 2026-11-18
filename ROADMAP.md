@@ -685,6 +685,8 @@ built yet):
 - **D2**: `"${u}"` must do nothing but call `to_str(u)`; an implicit over a
   union with no fitting candidate uses the per-arm dispatch
   [call-union-arms] already gives calls (`f(A | B)` → `f(A)` / `f(B)`).
+  *(Built 2026-11-18, R7: COMPLETED.md's R7 entry; "R7's agent's calls"
+  and "R7 left" below.)*
 - **Implicits**: Q3a's call "a `T` met only through implicit parameters
   needs no `canbe proj`" is reversed: such a body was never checked under
   the projection assumption (it could send or store a `T` that `next()`
@@ -753,12 +755,8 @@ Q1b's agent's calls, to confirm (COMPLETED.md's Q1b entries):
   is refused in a loop that assigns a projection local declared outside
   it, `rs-loop-temp:loop-owner`: COMPLETED.md's R3 entry.)*
 
-**DECISION: may an anonymous union be printed?** `println` of a `proj
-Str | Int` (the case §0ca named) finds no `to_str`, and neither does a
-plain `Str | Int`: only a named union has one (`auto`'s `to_str<T is
-Union>`). The run data prints the arms after an `is` test. Options: (a) a
-std `to_str` over an anonymous union, arm by arm; (b) as now, name the
-union or test its arms.
+*(May an anonymous union be printed: yes, arm by arm through the
+dispatch, decided by the user's D2 and built in R7: COMPLETED.md.)*
 
 *(Q1b's two Rust defects, a pick over a view of a temporary as an argument
 and `*saved = e`, were fixed in Q3b-2: COMPLETED.md.)*
@@ -872,9 +870,8 @@ R2 left (2026-11-18; COMPLETED.md's R2 entry):
   reading the tag of each element), which [fate-position]'s positions do
   not spell.
 - *(A loop's value is linked to its roots since R4: COMPLETED.md.)*
-- **A mixed value cannot be printed**: `println(get(xs, 0) ?: label(1))`
-  finds no `to_str` for `proj Str | Str` (the anonymous-union DECISION
-  above; R7's D2 settles it). The run data tests the arms first.
+- *(A mixed value prints since R7: `println(get(xs, 0) ?: label(1))`
+  dispatches over its arms, COMPLETED.md's R7 entry.)*
 - *(Rust `Slot` and the hoisted owner: removed in R3, with positions and
   named values as roots of their slots: COMPLETED.md's R3 entry.)*
 
@@ -1100,6 +1097,43 @@ R6 left (2026-11-18; COMPLETED.md's R6 entry):
   function** (`rs-pos-list:host` above): would need the host stub to take
   the root alongside, or the positions resolved to elements before the
   call.
+
+R7's agent's calls, to confirm (2026-11-18; COMPLETED.md's R7 entry):
+
+- **A fn value written by name is not dispatched**: `apply(u, show)` at
+  `(x: A | B) -> Str` with only `show(A)` and `show(B)` stays the fn
+  value's refusal. D2 named implicits ("automatically selected lambdas");
+  a name written by the user is found by its type ([fn-value]). The
+  dispatch is one helper (`arm_dispatch_fill`) a fn value could call.
+- **An arm whose fill is ambiguous reports that ambiguity**
+  (`fn-overload-ambiguous:implicit`), not `call-union-arms:unresolved`:
+  "no `to_str` takes `A`" would be wrong there.
+- **A binder position is not dispatched** (`?hash` of a keyed container):
+  its fill is an identity the container's type carries [cmp-carry], which
+  a dispatching lambda is not.
+- **An arm whose `to_str` is found but whose own implicits cannot be
+  filled reports that chain** (`implicit-recursive:incomplete`), as an
+  ambiguous arm reports its ambiguity.
+- **The [implicit-fit] probe counts a union position as fillable when one
+  value arm is**, mirroring a call's "viable try": a candidate whose other
+  arms have no fill then reports `call-union-arms:unresolved` at the
+  call, rather than dropping out as `implicit-fit:no-fill`.
+- **Only a position with exactly one parameter over a union of two or
+  more value arms is dispatched**, and not one whose fn type performs an
+  effect variable's row (`?Next<It, T, [E]>`-like): the dispatching lambda
+  is not adapted to pass a pack on, so such a position keeps its refusal
+  rather than risk wrong code.
+
+R7 left (2026-11-18; COMPLETED.md's R7 entry):
+
+- **A fn value whose union parameter is ordered differently is passed
+  without an adapter** (pre-existing): with `type Shape = Int | Str` and
+  `fn to_str(s: Shape)`, `println(c)` for `c: "a" | Int` (runtime `Str |
+  Int`) fills `?to_str` with `to_str@main` taking `Int | Str`, and kotlinc
+  refuses `::toStr` for the position (`inapplicable candidate(s): fun
+  toStr(s: Union2<Int, String>)`). An interpolation of the same value is
+  rewrapped since R7 (`Key::INTERP_TEXT`'s conversion); a fn value needs a
+  lambda that rewraps its argument.
 
 Q3b-1's agent's calls, to confirm (COMPLETED.md's Q3b-1 entry):
 

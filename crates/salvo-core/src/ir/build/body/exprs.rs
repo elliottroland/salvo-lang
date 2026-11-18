@@ -941,18 +941,26 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// or a union's per-arm dispatch; else natively. `None` when it has none.
     fn text_of(&mut self, value: Expr, span: Span) -> Option<Expr> {
         let str_ty = Ty::named("Str");
-        // [interp-union] A union is the text of the arm it holds: a switch on
-        // the value, each arm calling its own `to_str`.
-        if let Some(arms) = self.ctx.checked.interp_info(self.key(span)).union.cloned() {
-            return Some(self.interp_union(value, &arms, span));
-        }
         let key = self.key(span).synthetic(crate::check::Key::INTERP_TEXT);
+        // [call-union-arms] A union no `to_str` takes whole: the call,
+        // dispatched over its arms (no call is recorded: the fill is the
+        // part's text).
+        let dispatched = self.ctx.checked.call(key).is_none().then(|| self.ctx.checked.implicit_args.get(&key)).flatten();
+        if let Some([ImplicitArg::Arms { arms, .. }]) = dispatched.map(|v| v.as_slice()) {
+            let arms = arms.clone();
+            return Some(self.arm_switch(value, &arms, str_ty, span));
+        }
         let callee = self.ctx.checked.call(key).map(|c| c.callee.clone());
         if matches!(callee, Some(CalleeKind::Local { .. } | CalleeKind::Fn { .. } | CalleeKind::Member { .. })) {
             // std's identity `to_str(Str)` is the value itself.
             if self.ctx.checked.call_decl(key).is_some_and(|k| self.native_to_str(&Ty::named("Str")) == Some(k)) {
                 return Some(value);
             }
+            // [type-rewrap] A union to a `to_str` over its arms in another order.
+            let value = match self.ctx.checked.converts.get(&key) {
+                Some(c) => apply_convert(c, value, span),
+                None => value,
+            };
             return Some(self.for_call(key, vec![value], str_ty, span));
         }
         self.native_text(value, span)
@@ -968,50 +976,82 @@ impl<'a, 'p> Lower<'a, 'p> {
         Some(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), args: vec![value], moved: false } })
     }
 
-    /// [interp-union] `${u}` for a union `u`: the union's own `to_str`, given
-    /// the function that renders each arm (the backend dispatches on the arm
-    /// the value holds).
-    fn interp_union(&mut self, value: Expr, arms: &[crate::check::ArmText], span: Span) -> Expr {
-        use crate::check::ArmText;
-        let str_ty = Ty::named("Str");
-        let runtime: Vec<Ty> = value.ty.strip_quals().value_arms().into_iter().cloned().collect();
-        if runtime.len() != arms.len() {
-            self.error(span, messages::interp_union_lower_arm_mismatch(&value.ty));
-            return unsupported(str_ty, span, "interpolation of a union");
+    /// [call-union-arms] `value`, a union, handed to the fill of the arm it
+    /// holds: the switch `when value { is A { f_A(value) } … }` a dispatched
+    /// fill stands for, each arm's fill called on the value narrowed to it.
+    /// `arms` are the checker's, the collapsed union's in runtime order
+    /// [type-literal] (`None` among them when it is optional).
+    pub(crate) fn arm_switch(&mut self, value: Expr, arms: &[(Ty, ImplicitArg)], ret: Ty, span: Span) -> Expr {
+        let uty = value.ty.clone();
+        let runtime: Vec<Ty> = uty.strip_quals().value_arms().into_iter().cloned().collect();
+        let fills: Vec<&ImplicitArg> = arms.iter().filter(|(a, _)| !a.is_none_ty()).map(|(_, f)| f).collect();
+        let checked: Vec<Ty> = arms.iter().filter(|(a, _)| !a.is_none_ty()).map(|(a, _)| self.ctx.ir_ty(&crate::literal::collapse_ty(a))).collect();
+        let same = |a: &Ty, b: &Ty| crate::types::same_type(a.strip_quals(), b.strip_quals());
+        if runtime.len() != fills.len() || !checked.iter().zip(&runtime).all(|(a, b)| same(a, b)) {
+            self.error(span, messages::call_union_arms_lower_arm_mismatch(&uty));
+            return unsupported(ret, span, "dispatched fill");
         }
-        let mut fns = Vec::new();
-        for (arm_ty, text) in runtime.iter().zip(arms) {
-            let fn_ty = Ty::Fn { params: vec![arm_ty.clone()], ret: Box::new(str_ty.clone()), contract: None, effects: Vec::new() };
-            let f = match text {
-                ArmText::Call { callee: CalleeKind::Local { local, .. }, .. } => match self.local_callee(local, span) {
-                    Some(l) => Expr { ty: fn_ty, span, kind: ExprKind::FnValue(FnRef::Local(l)) },
-                    None => unsupported(fn_ty, span, "interpolation"),
-                },
-                ArmText::Call { callee: CalleeKind::Fn { decl, .. }, implicits } => {
-                    let arg = ImplicitArg::Resolved { name: "to_str".into(), key: *decl, adapt: None, nested: implicits.clone(), want: fn_ty, carried: false };
-                    self.implicit_list(&[arg], &[], span).pop().unwrap()
-                }
-                ArmText::Call { .. } => {
-                    self.error(span, messages::interp_union_lower_arm_no_to_str(&arm_ty));
-                    unsupported(fn_ty, span, "interpolation")
-                }
-                ArmText::Native if matches!(arm_ty.strip_quals(), Ty::Named { name, .. } if name == "Str") => {
-                    // A `Str` is its own text.
-                    let p = Param { local: Local("__s_".into()), ty: arm_ty.clone(), mode: PassMode::Lent, variadic: false, check: None, span };
-                    let read = Expr { ty: arm_ty.clone(), span, kind: ExprKind::Read { place: Place { root: p.local.clone(), steps: Vec::new() }, consume: false, moved: false } };
-                    Expr { ty: fn_ty, span, kind: ExprKind::Lambda { params: vec![p], ret: str_ty.clone(), body: Block { stmts: Vec::new(), value: Some(Box::new(read)), span }, captures: Vec::new() } }
-                }
-                ArmText::Native => match self.native_to_str(arm_ty) {
-                    Some(id) => Expr { ty: fn_ty, span, kind: ExprKind::FnValue(FnRef::Decl(id)) },
-                    None => {
-                        self.error(span, messages::interp_union_lower_arm_no_to_str(&arm_ty));
-                        unsupported(fn_ty, span, "interpolation")
-                    }
-                },
-            };
-            fns.push(f);
+        // A place is switched on where it is; anything else once, bound.
+        let mut prelude = Vec::new();
+        let place = match &value.kind {
+            ExprKind::Read { place, .. } if place.steps.is_empty() => place.clone(),
+            _ => {
+                let local = self.fresh("__arms");
+                let id = self.id();
+                prelude.push(Stmt::Let { id, local: local.clone(), ty: uty.clone(), value });
+                Place { root: local, steps: Vec::new() }
+            }
+        };
+        let read = |place: &Place, ty: &Ty| Expr { ty: ty.clone(), span, kind: ExprKind::Read { place: place.clone(), consume: false, moved: false } };
+        let sid = self.id();
+        let mut out = Vec::new();
+        for (i, arm_ty) in runtime.iter().enumerate() {
+            let local = self.fresh("__arm");
+            let nid = self.id();
+            let k = out.len();
+            let mut stmts = vec![Stmt::Narrow { id: nid, local: local.clone(), ty: arm_ty.clone(), from: place.clone(), from_ty: uty.clone(), because: Justification::Arm { switch: sid, arm: k } }];
+            let arg = read(&Place { root: local, steps: Vec::new() }, arm_ty);
+            let v = self.call_fill(fills[i], arg, &ret, &mut stmts, span);
+            out.push(SwitchArm { test: ArmTest::Arm(i), body: Block { stmts, value: Some(Box::new(v)), span } });
         }
-        Expr { ty: str_ty, span, kind: ExprKind::UnionToStr { value: Box::new(value), arms: fns } }
+        if let Some((_, fill)) = arms.iter().find(|(a, _)| a.is_none_ty()) {
+            let mut stmts = Vec::new();
+            let arg = Expr { ty: Ty::none(), span, kind: ExprKind::Unit };
+            let v = self.call_fill(fill, arg, &ret, &mut stmts, span);
+            out.push(SwitchArm { test: ArmTest::None, body: Block { stmts, value: Some(Box::new(v)), span } });
+        }
+        let trap = Expr { ty: Ty::Never, span, kind: ExprKind::Unreachable { message: Some(Box::new(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Str("unhandled union arm".into()) })), at: self.location(span) } };
+        out.push(SwitchArm { test: ArmTest::Else, body: Block { stmts: vec![Stmt::Expr(trap)], value: None, span } });
+        let switch = Expr { ty: ret, span, kind: ExprKind::Switch { id: sid, subject: Box::new(read(&place, &uty)), arms: out } };
+        if prelude.is_empty() {
+            switch
+        } else {
+            self.block_expr(prelude, switch, span)
+        }
+    }
+
+    /// [call-union-arms] The call of one arm's fill on `arg`: a declared fn
+    /// called directly (std's identity `to_str(Str)` is the value itself), a
+    /// fn value bound first; statements it needs go to `stmts`. A projection
+    /// arm is called on, not answered as itself: the switch answers an owned
+    /// `Str` on every arm.
+    fn call_fill(&mut self, fill: &ImplicitArg, arg: Expr, ret: &Ty, stmts: &mut Vec<Stmt>, span: Span) -> Expr {
+        if let ImplicitArg::Resolved { key, nested, adapt: None, .. } = fill {
+            if nested.is_empty() && arg.ty.quals().is_empty() && self.native_to_str(&Ty::named("Str")) == Some(*key) {
+                return arg;
+            }
+        }
+        let f = self.implicit_list(std::slice::from_ref(fill), &[], span).pop().unwrap_or_else(|| unsupported(Ty::Unknown, span, "dispatched fill"));
+        let target = match f.kind {
+            ExprKind::FnValue(r) => r,
+            _ => {
+                let local = self.fresh("__fill");
+                let id = self.id();
+                stmts.push(Stmt::Let { id, local: local.clone(), ty: f.ty.clone(), value: f });
+                FnRef::Local(local)
+            }
+        };
+        Expr { ty: ret.clone(), span, kind: ExprKind::Call { target, type_args: Vec::new(), args: vec![arg], moved: false } }
     }
 
     /// [iter-for] The call a `for` names (`next(it)`, `iter(c)`), lowered from
@@ -1437,6 +1477,19 @@ impl<'a, 'p> Lower<'a, 'p> {
                 }
                 ImplicitArg::Member { interface, index, instance, nested, want, .. } => {
                     out.push(self.member_value(*interface, *index, instance, nested, want, at));
+                }
+                // [call-union-arms] The lambda over the union whose body is
+                // the call dispatched over its arms.
+                ImplicitArg::Arms { arms, want, .. } => {
+                    let want = self.ctx.ir_ty(want);
+                    let Ty::Fn { params, ret, .. } = want.strip_quals().clone() else {
+                        out.push(unsupported(want, at, "dispatched fill"));
+                        continue;
+                    };
+                    let p = Param { local: self.fresh("__u"), ty: params[0].clone(), mode: PassMode::Lent, variadic: false, check: None, span: at };
+                    let read = Expr { ty: p.ty.clone(), span: at, kind: ExprKind::Read { place: Place { root: p.local.clone(), steps: Vec::new() }, consume: false, moved: false } };
+                    let body = self.arm_switch(read, arms, (*ret).clone(), at);
+                    out.push(Expr { ty: want, span: at, kind: ExprKind::Lambda { params: vec![p], ret: *ret, body: Block { stmts: Vec::new(), value: Some(Box::new(body)), span: at }, captures: Vec::new() } });
                 }
             }
         }
@@ -3811,12 +3864,6 @@ fn visit_reads(e: &Expr, f: &mut dyn FnMut(&Local)) {
         ExprKind::MemberCall { instance, args, .. } => {
             visit_reads(instance, f);
             for a in args {
-                visit_reads(a, f);
-            }
-        }
-        ExprKind::UnionToStr { value, arms } => {
-            visit_reads(value, f);
-            for a in arms {
                 visit_reads(a, f);
             }
         }

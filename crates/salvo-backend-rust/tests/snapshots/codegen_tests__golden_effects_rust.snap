@@ -1,5 +1,6 @@
 ---
 source: crates/salvo-backend-rust/tests/codegen_tests.rs
+assertion_line: 316
 expression: combined
 ---
 // ===== std/core/basic.rs =====
@@ -1487,12 +1488,6 @@ impl<T1, T2> Union2<T1, T2> {
         match self {
             Union2::U1(v) => Union2::U1(v),
             Union2::U2(v) => Union2::U2(v),
-        }
-    }
-    pub fn to_str(&self, f1: &mut dyn FnMut(&T1) -> String, f2: &mut dyn FnMut(&T2) -> String) -> String {
-        match self {
-            Union2::U1(v) => f1(v),
-            Union2::U2(v) => f2(v),
         }
     }
 }

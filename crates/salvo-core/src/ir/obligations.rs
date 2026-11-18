@@ -423,7 +423,7 @@ fn walk_expr(e: &Expr, f: &mut impl FnMut(&Expr)) {
                 walk_expr(j, f);
             }
         }
-        ExprKind::UnionToStr { value, .. } | ExprKind::AddrInstance { addr: value } | ExprKind::Handle { instance: value } => walk_expr(value, f),
+        ExprKind::AddrInstance { addr: value } | ExprKind::Handle { instance: value } => walk_expr(value, f),
         // A branch's conditions and a switch's subject are evaluated on the
         // *current* path (before the fork), so their consuming reads release
         // here. Arm bodies are separate paths, handled by `block` recursion —

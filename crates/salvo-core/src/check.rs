@@ -1560,10 +1560,6 @@ pub struct Checked {
     /// serves the parameters (roots, binding sites) as on-request detail
     /// (user decision 2026-09-02, progressive disclosure).
     pub fate_reads: KeyMap<Vec<FateRead>>,
-    /// [interp-union] An interpolated **union**: how each of its runtime arms
-    /// (in arm order) reaches text. The emitters call the arm's own `to_str`
-    /// on the arm the value is.
-    pub interp_union: KeyMap<Vec<ArmText>>,
     /// [proj-readonly-return] [proj-infer] [proj-anywhere] What each call's
     /// result borrows of its arguments, by the call (the pipeline record D2, a call's
     /// borrowed result): a view of them or a value holding borrows of them,
@@ -1664,6 +1660,16 @@ enum ImplicitMiss {
     /// [implicit-recursive] One was chosen, and its own implicits cannot be
     /// filled: the chain down to the position that failed, and why.
     Unfilled(Unfilled),
+}
+
+/// [call-union-arms] Why a position over a union was not filled arm by arm.
+enum ArmsMiss {
+    /// The dispatch says nothing: the position's own refusal stands.
+    Silent,
+    /// These arms have no fill, and another (not `None`) has one.
+    Missing(Vec<Ty>),
+    /// An arm's fill was ambiguous or incomplete, and that was reported.
+    Reported,
 }
 
 /// [implicit-recursive] Why the candidate chosen for a position could not be
@@ -1895,17 +1901,6 @@ pub struct ImplicitParam {
     pub local: String,
 }
 
-/// [interp-union] How one arm of an interpolated union reaches text.
-#[derive(Clone, Debug, PartialEq)]
-pub enum ArmText {
-    /// A scalar or `Str`, which the target renders natively.
-    Native,
-    /// The `to_str` call it takes, as a call's `Callee` (an implicit of the
-    /// enclosing fn, by its local's name; a declared fn), with the implicits
-    /// a declared one needs filled.
-    Call { callee: Callee, implicits: Vec<ImplicitArg> },
-}
-
 /// [effect-var] [implicit-group] An implicit filled where the callee's fn
 /// type takes an effect variable (`?Next<It, T, [E]>`): the callee calls it
 /// with the variable's pack, so the value is adapted, as a fn value passed
@@ -1978,6 +1973,13 @@ pub enum ImplicitArg {
     /// effect instance in scope; `nested` the member's own implicits
     /// [implicit-recursive]; `want` the fn type the position wanted.
     Member { name: String, effect: String, interface: DeclId, index: usize, instance: Instance, nested: Vec<ImplicitArg>, want: Ty },
+    /// [call-union-arms] A position over a union `(x: A | B) -> R` that no
+    /// candidate takes whole, filled arm by arm: the lambda `(x) -> when x {
+    /// is A { name(x) } is B { name(x) } }`, each arm's call selected by the
+    /// rule an implicit's fill is. `arms` pairs each arm of the collapsed
+    /// union [type-literal], in the runtime order, with its fill; `want` is
+    /// the position's fn type.
+    Arms { name: String, arms: Vec<(Ty, ImplicitArg)>, want: Ty },
 }
 
 /// [lsp-completion] One local binding declared in a file, for completion: its
@@ -2191,26 +2193,12 @@ impl Checked {
             captures: self.lambda_captures.get(&key),
         }
     }
-
-    /// [unify-checker] string-interpolation rendering facts at one span, in
-    /// one lookup (COMPLETED.md's unify-checker entry).
-    pub fn interp_info(&self, key: Key) -> InterpInfo<'_> {
-        InterpInfo { union: self.interp_union.get(&key) }
-    }
 }
 
 /// [unify-checker] A lambda's facts, at its span.
 pub struct LambdaInfo<'c> {
     pub effects: Option<&'c Vec<Ty>>,
     pub captures: Option<&'c Vec<LambdaCapture>>,
-}
-
-/// [unify-checker] string-interpolation rendering facts at one span
-/// (COMPLETED.md's unify-checker entry): a union's per-arm dispatch. Any other
-/// part is the call `to_str(part)`, whose facts are the call's, at the part's
-/// `Key::INTERP_TEXT` (the pipeline record B3.2).
-pub struct InterpInfo<'c> {
-    pub union: Option<&'c Vec<ArmText>>,
 }
 
 /// [platform-fn-value] [runtime-kept-fn] Whether platform fn `f` keeps its
@@ -8299,7 +8287,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     match &arg {
                         ImplicitArg::Given { .. } => "written here",
                         ImplicitArg::Forwarded { .. } => "forwarded from this function",
-                        ImplicitArg::Resolved { .. } | ImplicitArg::OriginNext { .. } | ImplicitArg::Member { .. } => {
+                        ImplicitArg::Resolved { .. } | ImplicitArg::OriginNext { .. } | ImplicitArg::Member { .. } | ImplicitArg::Arms { .. } => {
                             "resolved by name"
                         }
                     },
@@ -8582,6 +8570,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             if fixed.iter().zip(&want_params).all(|(h, w)| unify(h, w, &mut binding)) {
                 return true;
             }
+        }
+        // [call-union-arms] A position over a union nothing takes whole is
+        // filled arm by arm, so it is filled when an arm but `None` is.
+        if let Some(arms) = Self::dispatch_arms_of(want) {
+            return arms.iter().filter(|a| !a.is_none_ty()).any(|a| self.some_fn_accepts(name, &Self::arm_want(want, a)));
         }
         false
     }
@@ -8962,6 +8955,22 @@ impl<'p, 'r> Checker<'p, 'r> {
                     ))
                 }
                 Err(why) => {
+                    // [call-union-arms] Nothing takes the union whole: the
+                    // fill is the call, dispatched over its arms, as a call
+                    // written in the body is (user decision 2026-11-18, D2).
+                    // A binder's fill is an identity a container carries
+                    // [cmp-carry], which a dispatching lambda is not.
+                    if !imp.binder && matches!(why, ImplicitMiss::Unknown | ImplicitMiss::NearMiss(_)) {
+                        match self.arm_dispatch_fill(&imp.name, callee, &want, subst, span) {
+                            Ok(arg) => return Some((arg, None)),
+                            Err(ArmsMiss::Missing(missing)) => {
+                                self.report_arms_unresolved(&imp.name, &want, &missing, span);
+                                return None;
+                            }
+                            Err(ArmsMiss::Reported) => return None,
+                            Err(ArmsMiss::Silent) => {}
+                        }
+                    }
                     // [type-slot-resolve] [type-unknown-lenient] One mistake,
                     // one diagnostic: a written type of this declaration that
                     // could not resolve the same slot (`-> Set<Double>` over
@@ -9062,6 +9071,106 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         None
+    }
+
+    /// [call-union-arms] The union a fn type's one parameter is, as the
+    /// arms a dispatch switches on: the collapsed union's [type-literal], in
+    /// runtime order (`None` among them when it is optional). `None` when
+    /// the position is not one parameter over a union of two or more arms,
+    /// or performs an effect variable's row, which a dispatching lambda is
+    /// not adapted to pass on [effect-var].
+    fn dispatch_arms_of(want: &Ty) -> Option<Vec<Ty>> {
+        let Ty::Fn { params, effects, .. } = want.strip_quals() else { return None };
+        if effects.iter().any(|e| matches!(e, Ty::Var(_))) {
+            return None;
+        }
+        let [p] = params.as_slice() else { return None };
+        let collapsed = crate::literal::collapse_ty(p);
+        let Ty::Union(arms) = collapsed.strip_quals() else { return None };
+        (arms.iter().filter(|a| !a.is_none_ty()).count() >= 2).then(|| arms.clone())
+    }
+
+    /// [call-union-arms] `want` with its one parameter replaced by `arm`.
+    fn arm_want(want: &Ty, arm: &Ty) -> Ty {
+        match want.strip_quals() {
+            Ty::Fn { ret, contract, effects, .. } => Ty::Fn { params: vec![arm.clone()], ret: ret.clone(), contract: contract.clone(), effects: effects.clone() },
+            other => other.clone(),
+        }
+    }
+
+    /// [call-union-arms] An implicit position `name` at `(x: A | B) -> R`
+    /// that no candidate takes whole, filled as the call dispatched over the
+    /// arms: each arm's fill found by the ordinary rule at `(x: A) -> R`
+    /// (written, forwarded, resolved), silently. `Err` with the arms that no
+    /// fill takes when some other arm than `None` resolves and not only
+    /// `None` fails; `Err` with none when the position is not a union's, or
+    /// the dispatch says nothing (no arm but `None` resolves, or only `None`
+    /// fails), so the position's own refusal stands. An arm whose fill is
+    /// ambiguous [fn-overload-ambiguous], or whose chosen fill's own
+    /// implicits cannot be filled [implicit-recursive], is that refusal,
+    /// reported as it was made (`ArmsMiss::Reported`).
+    fn arm_dispatch_fill(&mut self, name: &str, callee: &str, want: &Ty, subst: &HashMap<String, Ty>, span: Span) -> Result<ImplicitArg, ArmsMiss> {
+        let Some(arms) = Self::dispatch_arms_of(want) else { return Err(ArmsMiss::Silent) };
+        let mut fills: Vec<(Ty, ImplicitArg)> = Vec::new();
+        let mut missing: Vec<Ty> = Vec::new();
+        let mut reported: Vec<FileDiagnostic> = Vec::new();
+        for arm in &arms {
+            let arm_want = Self::arm_want(want, arm);
+            let imp = ImplicitParam { name: name.to_string(), ty: arm_want.clone(), span, borrowed_arms: Vec::new(), slot: None, binder: false, bound: None, local: name.to_string() };
+            let errors = self.out.errors.len();
+            let misses = self.reported_slot_misses.clone();
+            let nested = self.nested_miss.take();
+            let silenced = self.silenced_miss;
+            let filled = self.fill_one_implicit(&imp, callee, &arm_want, &[], subst, span);
+            let failed = filled.is_none() || self.out.errors.len() > errors;
+            let made = self.out.errors.split_off(errors);
+            self.reported_slot_misses = misses;
+            self.nested_miss = nested;
+            self.silenced_miss = silenced;
+            // An arm whose fill was found and is ambiguous, or whose own
+            // implicits cannot be filled, is that refusal, not a missing
+            // `name`.
+            if failed {
+                if let Some(d) = made.into_iter().find(|d| d.id.is_some_and(|i| i.starts_with("fn-overload-ambiguous:") || i.starts_with("implicit-recursive:"))) {
+                    reported.push(d);
+                    continue;
+                }
+            }
+            match filled {
+                Some((arg, _)) if !failed => fills.push((arm.clone(), arg)),
+                _ => missing.push(arm.clone()),
+            }
+        }
+        if !reported.is_empty() {
+            self.out.errors.extend(reported);
+            return Err(ArmsMiss::Reported);
+        }
+        if missing.is_empty() {
+            return Ok(ImplicitArg::Arms { name: name.to_string(), arms: fills, want: want.clone() });
+        }
+        let some_resolve = fills.iter().any(|(a, _)| !a.is_none_ty());
+        let only_none = missing.iter().all(|a| a.is_none_ty());
+        Err(if some_resolve && !only_none { ArmsMiss::Missing(missing) } else { ArmsMiss::Silent })
+    }
+
+    /// [call-union-arms] The refusal of a dispatched implicit or text form
+    /// some of whose arms nothing takes: `call-union-arms:unresolved`, said
+    /// once at the site; inside a nested fill [implicit-recursive], the
+    /// opening one's to report as its chain's failure.
+    fn report_arms_unresolved(&mut self, name: &str, want: &Ty, missing: &[Ty], span: Span) {
+        let names = missing.iter().map(|a| format!("`{a}`")).collect::<Vec<_>>().join(", ");
+        let union = match want.strip_quals() {
+            Ty::Fn { params, .. } if params.len() == 1 => params[0].clone(),
+            other => other.clone(),
+        };
+        let text = messages::call_union_arms_unresolved(&name, &names, &union);
+        if self.resolve_depth > 0 {
+            let miss = Unfilled { links: vec![(name.to_string(), want.clone())], why: UnfilledWhy::Other(text.text.clone()) };
+            self.nested_miss.get_or_insert(miss);
+            self.error(span, messages::implicit_recursive_nested_unfilled(&name, &want));
+            return;
+        }
+        self.error(span, text);
     }
 
     /// [implicit-recursive] Fills the implicits of the candidate chosen for a
@@ -14469,78 +14578,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         )
     }
 
-    /// [interp-to-str] How a value of type `ty` reaches text when it is not
-    /// native: an implicit `to_str` of the enclosing fn, a `to_str` in scope
-    /// (its own implicits filled), or one that needs implicits of its own.
-    /// Nothing is recorded; `None` when there is no such form.
-    fn interp_text_form(&mut self, expr: &'p Expr, ty: &Ty) -> Option<ArmText> {
-        let want = Ty::Fn {
-            params: vec![ty.clone()],
-            ret: Box::new(Ty::named("Str")),
-            contract: None,
-            effects: Vec::new(),
-        };
-        // [implicit-resolve-body] An implicit `to_str` of the enclosing fn that
-        // takes this value renders it — the same rule a call to the name
-        // follows, the most specific among several (R10 D21).
-        let fits = |p: &ImplicitParam| {
-            matches!(p.ty.strip_quals(), Ty::Fn { params, .. }
-                if params.len() == 1 && Self::arg_fits_fn_value(ty, &params[0]))
-        };
-        match self.pick_own_implicit("to_str", &fits) {
-            Ok(Some(own)) => return Some(ArmText::Call { callee: Callee::Local { local: own.local.clone(), contract: Vec::new() }, implicits: Vec::new() }),
-            Ok(None) => {}
-            Err(tied) => {
-                self.own_implicit_tie("to_str", &tied, expr.span());
-                return Some(ArmText::Call { callee: Callee::Local { local: "to_str".to_string(), contract: Vec::new() }, implicits: Vec::new() });
-            }
-        }
-        self.resolve_as_call = true;
-        let resolved = self.resolve_implicit_fn_at("to_str", None, &want);
-        self.resolve_as_call = false;
-        if let Ok((key, _)) = resolved {
-            // A `to_str` with implicits of its own is filled here too.
-            let implicits = self.implicits_of_text_form(expr, key, ty);
-            return Some(ArmText::Call { callee: Callee::Fn { decl: key, type_args: Vec::new() }, implicits });
-        }
-        // [implicit-resolve] [fn-overload-ambiguous] Several fit and none is
-        // more specific: refused as at a call, with an interpolation's remedies.
-        // (Reported here, so the value reads as handled: one mistake, one
-        // diagnostic.) There is no other `to_str` to fall back on: the one
-        // resolution chose is the one, as for a call (user decision
-        // 2026-10-14; the first-declared `to_str` with implicits used to
-        // stand in when resolution found none).
-        if let Err(ImplicitMiss::Ambiguous(cands)) = resolved {
-            let text = Self::implicit_ambiguity("to_str", &cands, Some("`${to_str@{m}(…)}`"));
-            self.error(expr.span(), messages::interp_to_str_ambiguous(&ty, &text));
-            return Some(ArmText::Native);
-        }
-        None
-    }
-
-    /// The implicits `key` (a `to_str` overload) needs to take a `ty`, filled
-    /// at `expr`; empty for one with none.
-    fn implicits_of_text_form(&mut self, expr: &'p Expr, key: DeclId, ty: &Ty) -> Vec<ImplicitArg> {
-        let implicits = self.out.implicit_params.get(&Key::name_of(key)).cloned().unwrap_or_default();
-        if implicits.is_empty() {
-            return Vec::new();
-        }
-        let Some(entry) = self.overloads_of("to_str").into_iter().find(|e| e.key == key) else {
-            return Vec::new();
-        };
-        let decl = entry.decl;
-        let fixed: Vec<&ast::Param> = decl.params.iter().filter(|p| !p.implicit).collect();
-        let saved = self.enter_generics(&decl.generics);
-        let patterns: Vec<Ty> = fixed.iter().map(|p| self.lower_type(&p.ty)).collect();
-        self.generics = saved;
-        let mut subst: HashMap<String, Ty> = HashMap::new();
-        for p in &patterns {
-            unify(p, ty.strip_quals(), &mut subst);
-        }
-        let generics: HashSet<String> = decl.generics.iter().map(|g| g.name.clone()).collect();
-        self.fill_implicit_list(&implicits, "to_str", &mut subst, &generics, &[], expr.span()).unwrap_or_default()
-    }
-
     /// [interp-to-str] Whether anything would take the call `to_str(ty)`: an
     /// implicit `to_str` of the enclosing fn, or a visible fn or available
     /// member of the name (an ambiguity counts: the call reports it). Silent.
@@ -14606,40 +14643,58 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.pending_arg_tys = None;
         self.pending_typed_only = false;
         self.for_site = saved;
+        self.interp_rewrap(key, ty);
+    }
+
+    /// [type-rewrap] [interp-to-str] A union part passed to a `to_str` over a
+    /// union of other runtime arms, or of the same in another order (`"a" |
+    /// Int` to a `to_str(s: Shape)` over `Int | Str`), is rewrapped as a
+    /// call's argument is: recorded at the part's `Key::INTERP_TEXT`, which
+    /// the IR applies to the value before the call.
+    fn interp_rewrap(&mut self, key: Key, ty: &Ty) {
+        let Some(Callee::Fn { decl, .. }) = self.out.calls.get(&key).map(|c| c.callee.clone()) else { return };
+        let Some(fd) = self.fn_decl_by_key(decl) else { return };
+        let Some(p) = fd.params.iter().find(|p| !p.implicit) else { return };
+        let saved = self.enter_generics(&fd.generics);
+        let param = self.lower_type(&p.ty);
+        self.generics = saved;
+        let generics: HashSet<String> = fd.generics.iter().map(|g| g.name.clone()).collect();
+        let mut binding: HashMap<String, Ty> = HashMap::new();
+        unify(&param, ty.strip_quals(), &mut binding);
+        let param = substitute_vars(&param, &binding, &generics);
+        if ty_mentions_vars(&param, &generics) {
+            return;
+        }
+        let (from, to) = (crate::literal::collapse_ty(ty.strip_quals()), crate::literal::collapse_ty(param.strip_quals()));
+        if !from.is_wrapper_union() || !to.is_wrapper_union() || from.value_arms() == to.value_arms() {
+            return;
+        }
+        self.out.converts.insert(key, Convert::one(ConvertStep::Rewrap { from: ty.strip_quals().clone(), to }));
     }
 
     fn check_interpolable(&mut self, expr: &'p Expr, ty: &Ty) {
         if ty.is_unknown() || matches!(ty, Ty::Never) {
             return;
         }
-        // [interp-union] A union is text by the text of the arm it is: every
-        // arm needs a form of its own (the scalars and `Str` have one), and
-        // the emitters call it on the arm the value turns out to be — until a
-        // general union `to_str` exists (R10 D4, deferred).
-        let collapsed = crate::literal::collapse_ty(ty);
-        if let Ty::Union(arms) = collapsed.strip_quals() {
-            let arms: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
-            // A `to_str` that takes the union itself (`to_str(FsError)`) wins
-            // when the arms are not all natively text.
-            let whole = !arms.iter().all(|a| Self::interp_native(a));
-            if arms.len() >= 2 && whole && self.interp_has_text(ty) {
-                self.interp_call(expr, ty);
-                return;
-            }
-            if arms.len() >= 2 {
-                let mut forms: Vec<ArmText> = Vec::new();
-                for arm in &arms {
-                    if Self::interp_native(arm) {
-                        forms.push(ArmText::Native);
-                    } else if let Some(form) = self.interp_text_form(expr, arm) {
-                        forms.push(form);
-                    } else {
-                        self.error(expr.span(), messages::interp_union_arm_no_text(&ty, &arm));
-                        return;
-                    }
+        // [interp-to-str] [call-union-arms] The part is the call `to_str(part)`:
+        // a `to_str` taking a union whole wins; otherwise the call is
+        // dispatched over the union's arms, as the fill of an implicit
+        // `?to_str: (U) -> Str` is (user decision 2026-11-18, D2).
+        let want = Ty::Fn { params: vec![ty.clone()], ret: Box::new(Ty::named("Str")), contract: None, effects: Vec::new() };
+        if !self.interp_has_text(ty) && Self::dispatch_arms_of(&want).is_some() {
+            let span = expr.span();
+            match self.arm_dispatch_fill("to_str", "to_str", &want, &HashMap::new(), span) {
+                Ok(arg) => {
+                    let key = self.key(span).synthetic(Key::INTERP_TEXT);
+                    self.out.implicit_args.insert(key, vec![arg]);
+                    return;
                 }
-                self.out.interp_union.insert(self.key(expr.span()), forms);
-                return;
+                Err(ArmsMiss::Missing(missing)) => {
+                    self.report_arms_unresolved("to_str", &want, &missing, span);
+                    return;
+                }
+                Err(ArmsMiss::Reported) => return,
+                Err(ArmsMiss::Silent) => {}
             }
         }
         if self.interp_has_text(ty) {

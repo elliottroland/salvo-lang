@@ -555,7 +555,6 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
         | ExprKind::Spread { value }
-        | ExprKind::UnionToStr { value, .. }
         | ExprKind::AddrInstance { addr: value }
         | ExprKind::Handle { instance: value }
         | ExprKind::Throw { message: value } => f(value),

@@ -250,12 +250,21 @@ pub fn resolved_fn_keys(checked: &crate::check::Checked, file_idx: usize) -> Has
     // [implicit-resolve] What fills an implicit position — `?cmp`, `?hash`,
     // a group's `next` — is a function the emitted call hands over.
     fn walk(arg: &crate::check::ImplicitArg, out: &mut HashSet<crate::DeclId>) {
-        if let crate::check::ImplicitArg::Resolved { key, nested, .. } = arg {
-            out.insert(*key);
-            // [implicit-recursive] …and what fills its own implicits.
-            for n in nested {
-                walk(n, out);
+        match arg {
+            crate::check::ImplicitArg::Resolved { key, nested, .. } => {
+                out.insert(*key);
+                // [implicit-recursive] …and what fills its own implicits.
+                for n in nested {
+                    walk(n, out);
+                }
             }
+            // [call-union-arms] …and what fills each arm of a dispatched one.
+            crate::check::ImplicitArg::Arms { arms, .. } => {
+                for (_, n) in arms {
+                    walk(n, out);
+                }
+            }
+            _ => {}
         }
     }
     for (_, args) in checked.implicit_args.iter().filter(|(k, _)| mine(k)) {
@@ -266,17 +275,6 @@ pub fn resolved_fn_keys(checked: &crate::check::Checked, file_idx: usize) -> Has
     // [interp-to-str] [interp-struct] The text form an interpolation resolved
     // is a call fact like any (`calls` above, at the part's
     // `Key::INTERP_TEXT`).
-    // [interp-union] The text form of each arm of an interpolated union.
-    for (_, arms) in checked.interp_union.iter().filter(|(k, _)| mine(k)) {
-        for arm in arms {
-            if let crate::check::ArmText::Call { callee: crate::check::Callee::Fn { decl, .. }, implicits } = arm {
-                out.insert(*decl);
-                for arg in implicits {
-                    walk(arg, &mut out);
-                }
-            }
-        }
-    }
     // [iter-resolve] The `next` a `for` drives and the `iter` it mints with
     // are call facts like any (`calls` above, at the subject's
     // `Key::FOR_NEXT`/`Key::FOR_ITER`).

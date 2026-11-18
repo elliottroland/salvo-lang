@@ -428,10 +428,6 @@ pub(crate) fn walk_expr<'b>(e: &'b Expr, fs: &mut impl FnMut(&'b Stmt), fe: &mut
             sub(instance);
             args.iter().for_each(&mut sub);
         }
-        ExprKind::UnionToStr { value, arms } => {
-            sub(value);
-            arms.iter().for_each(&mut sub);
-        }
         ExprKind::HandlerCall { instance, args, .. } => {
             sub(instance);
             args.iter().for_each(&mut sub);
@@ -2315,15 +2311,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             ExprKind::Op { op, args } => self.op(e, *op, args, indent),
             ExprKind::HandlerCall { instance, member, args } => self.handler_call(instance, member, args, indent),
-            // [interp-union] `UnionN::to_str`, given the function of each arm.
-            ExprKind::UnionToStr { value, arms } => {
-                let v = self.raw(value, indent);
-                // The method is generic in each arm, so every arm function
-                // takes its payload by reference, whatever the arm's type.
-                let slot = Ty::Fn { params: vec![Ty::Var("T".into())], ret: Box::new(Ty::named("Str")), contract: None, effects: Vec::new() };
-                let fs: Vec<String> = arms.iter().map(|a| self.fn_arg(a, &slot, FnPos::DynParam, indent)).collect();
-                format!("{v}.to_str({})", fs.join(", "))
-            }
             ExprKind::Construct { fields } => self.construct(e, fields, indent),
             ExprKind::MakeUnion { arm, value } => {
                 let arms: Vec<Ty> = e.ty.strip_quals().value_arms().into_iter().cloned().collect();

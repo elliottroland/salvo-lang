@@ -4127,14 +4127,6 @@ messages! {
          -> Str` (or one that accepts it) and it will be used here{remedy}"
     );
 
-    // [interp-union]
-    /// A union with an arm that has no text form.
-    interp_union_arm_no_text = "interp-union:arm-no-text" (ty: &dyn std::fmt::Display, arm: &dyn std::fmt::Display) => format!(
-        "`{ty}` cannot be interpolated: its arm `{arm}` has no text form. Declare `fn \
-         to_str({arm}) -> Str` (or one that accepts it); a union is rendered by the \
-         `to_str` of the arm it holds"
-    );
-
     // [is-bind-once]
     /// A binding `is` on a subject that cannot be evaluated once.
     is_bind_once_not_hoistable = "is-bind-once:not-hoistable" (what: &dyn std::fmt::Display) => format!(
@@ -5770,16 +5762,6 @@ messages! {
         "no `to_str` for `{ty}` in an interpolation"
     );
 
-    // [interp-union]
-    /// The IR builder found no text form for an arm of an interpolated union.
-    interp_union_lower_arm_no_to_str = "interp-union:lower-arm-no-to-str" (ty: &dyn std::fmt::Display) => format!(
-        "no `to_str` for `{ty}` in an interpolation"
-    );
-    /// The IR builder found an interpolated union's arms unlike the text forms the checker recorded.
-    interp_union_lower_arm_mismatch = "interp-union:lower-arm-mismatch" (ty: &dyn std::fmt::Display) => format!(
-        "the arms of `{ty}` do not match the text forms the checker found"
-    );
-
     // [ir-build]
     /// The IR builder met an identifier the checker resolved to nothing.
     ir_build_unresolved_identifier = "ir-build:unresolved-identifier" (name: &dyn std::fmt::Display) => format!(
@@ -5829,6 +5811,10 @@ messages! {
     );
 
     // [call-union-arms]
+    /// The IR builder found a dispatched fill's union unlike the arms the checker filled.
+    call_union_arms_lower_arm_mismatch = "call-union-arms:lower-arm-mismatch" (ty: &dyn std::fmt::Display) => format!(
+        "the arms of `{ty}` do not match the ones the checker dispatched over"
+    );
     /// The IR builder met a dispatched node whose `when` could not be built.
     call_union_arms_lower_unbuilt = "call-union-arms:lower-unbuilt" () =>
         "internal: this node was dispatched over an operand's arms, but its `when` could not be built";

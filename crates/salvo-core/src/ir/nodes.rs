@@ -803,10 +803,6 @@ pub enum ExprKind {
     /// through a handle): a face's member, or one of the handler's own
     /// (`init`, a private `send fn`).
     HandlerCall { instance: Box<Expr>, member: HandlerMember, args: Vec<Expr> },
-    /// [interp-union] The text of a union value: the function of the arm it
-    /// holds is called on its payload. `arms[i]` is a value of type
-    /// `(arm i) -> Str`; the backend owns the dispatch (`UnionN`'s `to_str`).
-    UnionToStr { value: Box<Expr>, arms: Vec<Expr> },
     /// A construct the builder does not lower yet: never emitted silently.
     Unsupported(String),
 }
