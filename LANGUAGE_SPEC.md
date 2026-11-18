@@ -12667,7 +12667,13 @@ between endpoints and delivers what arrives into the scheduler.
   collected per file and marked once its bodies are walked
   (`Checker::finish_slots`). A struct's read-only `proj` field some literal
   gives an owned value other than a string literal holds both kinds too:
-  the IR builder reads it off the literals' `Held` marks (`ir::Field.slot`, `mark_slot_fields`). A
+  the IR builder reads it off the literals' `Held` marks (`ir::Field.slot`, `mark_slot_fields`),
+  through a union's or an optional's arm the value is made in (Q3b-5:
+  `Tagged { v: label(1) }` for `v: proj Str | Int`). So does a field whose
+  type is a read-only projection of a type parameter (`first: proj(a) T`)
+  some literal gives a Copy scalar, which is the number
+  [copy-scalar-free]; not a std struct's, whose layout a program does not
+  change. A
   backend whose read-only projections are object references reads neither;
   one whose projections are borrows represents such a slot per element
   ([rs-proj-slot]).

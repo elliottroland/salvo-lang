@@ -155,6 +155,73 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — Rust renders union and optional slot arms, and two rustc-refused programs are fixed (Q3b-5, user decisions 2026-11-17, [rs-proj-slot] [proj-slot-store] [copy-scalar-free] [rs-view] [rs-index-hoist])
+
+What the batch's Q3b-5 built on Rust (Kotlin ran all of it already), in
+the order it was done:
+
+- **Two rustc-refused programs fixed** (found in Q3b-4). An index
+  assignment whose index reads the indexed place's root
+  (`d.items[(d.head + 1) % size(d.items)].v = 9`, E0502) binds the value,
+  then every index step up to the last that reads the root, to locals
+  before the place is borrowed `&mut` ([rs-index-hoist],
+  `hoist_root_indices`). A Copy scalar stored in a
+  generic `proj T` field and returned (E0515: `&{copy}` of a temporary)
+  makes the field a `Slot<'s_, T, T>` owning the number: the IR builder's
+  `mark_slot_fields` marks a read-only `proj(a) T` field of a program's
+  struct (not std's, whose host code builds them) some literal gives
+  a scalar ([proj-slot-store], [copy-scalar-free]: the scalar is the
+  number), and the literal stores `Slot::Owned(x)`.
+- **A union's or an optional's projection arm of a struct's field given
+  an owned value** (`struct Tagged { v: proj Str | Int }` given
+  `label(1)`): `mark_slot_fields` sees the `Held` mark through the
+  `MakeUnion` / `Present` the value is made in; the field renders
+  `Union2<Slot<'s_, str, String>, i32>` (`Option<Slot<…>>`), a literal's arm
+  owns or borrows (`slot_union_store`), and `place_text` reads the field as
+  the union of borrows its type is everywhere else (`slot_union_read`), so
+  narrowing, `is`, `when`, `?:`, interpolation and passing it on needed no
+  change. An owned optional or union stored whole (a call's `Str?` or `Str
+  | Int`) has each present projection arm owned (found in review: the
+  optional was E0308). An arm neither a projection nor a scalar, and an
+  owned union not matching the field's arms one for one, stay refused.
+**Not built** (ROADMAP §0ce "Q3b-5 left", refused with their ids, Kotlin
+runs them): views over several root slots or roots of two types and a view
+over a field of its root (did not fit; the plan there lists the ~15
+`view_root_of` callers it touches), so P5c-2b's agent's call, "a view's
+root has its writable fields' type", still holds for every view; and two
+views of one root written at one call. **Explored and taken out in
+review:** splitting the root along two run views' runs
+(`salvo_split_ranges`, each view rebased to its part) rendered and ran,
+but the review found three faults: it matched the views' roots by name
+only (two fields of one struct would have been split as one array,
+silently wrong), it evaluated the call's other arguments under the split
+`&mut` (E0502 for `f(a, b, size(xs))`), and a lying `disjoint` trapped on
+Rust while Kotlin, which checks only `LentMut` projections apart, ran on.
+The first two are local fixes; the third needs Kotlin to check the two
+views' runs at the same calls, so the "written through" fact Rust computes
+(`compute_view_writes`) in core. The plan is in §0ce.
+**Found** (pre-existing): a `List<proj(xs) Str | Int>` given an owned value
+was rustc's E0308/E0277, not the `rs-proj-slot:unsupported` §0ce said; now
+refused with that id (its plan is in §0ce). Projections.md's sentence
+naming what Rust still refuses was shrunk to those shapes.
+
+Sites: Rust `ir_emit/body.rs` (`Assign` + `hoist_root_indices`;
+`slot_union_arms`, `slot_union_field`, `slot_union_read`, `place_text` →
+`place_text_raw`; `construct`'s slot branch: union arms via
+`slot_union_store`, the scalar at a generic field; the Read arm skips union
+slot fields; `scan` refuses a list of union slots; `held`'s message;
+`slot_union_opt`), `ir_emit/decls.rs` (`struct_decl`: union/optional
+`Slot` fields), `ir_emit/views.rs` (`view_root_arg`'s message); core
+`ir/build.rs` `mark_slot_fields`. Tests: run data
+`regressions/emitter_gaps.sv` (+1), `types/owned_in_projections.sv` (+3,
+one flipped to both backends); emit data `collections/array_std.sv` (+1),
+`types/owned_in_projections.sv` (+2, the union refusal replaced by its
+rendering and a list-of-unions refusal), `handles/views.sv` (+1, two run
+views refused beside the windows). 778 tests; warm `cargo
+nextest run --no-fail-fast`: 778 green, 2m46 (an emitter and core change:
+every stamp missed), 2m45 and 2m34 after two rounds of review fixes;
+`modules/aws/check.sh` passed.
+
 ### 2026-11-17 — Rust renders fn values over views, `enumerate` and `contains` over positions, and picks out of lists of views (Q3b-4, user decisions 2026-11-17, [rs-view] [rs-canbe-proj] [rs-loc] [proj-root-slot])
 
 **The user's decisions** (WIP.md Q3, "the root alongside on Rust"): the
@@ -207,7 +274,7 @@ already ran all of it; run data flipped or added on both backends):
   `view_shape_refusal` / `view_root_at` / `view_field_struct` read
   `view_in`), and a `for` over the field binds each element at its root.
 
-**Not built** (ROADMAP §0ce "Q3b-4 left", refused with their ids, Kotlin
+**Not built** (ROADMAP §0ce "Q3b-5 left" since Q3b-5, refused with their ids, Kotlin
 runs them): views over several root slots or roots of two types and a
 view over a field of its root (P5c-2b's agent's call, "a view's root has
 its writable fields' type", still holds for single-root views); two

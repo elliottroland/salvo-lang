@@ -277,10 +277,8 @@ fn main() [use] {
 //= 2
 
 // [proj-type] [rs-proj-slot] A union's projection arm given a computed owned
-// value: Kotlin runs it; Rust refuses it (`rs-proj-slot:unsupported`, the emit
-// data's), since the `Slot` would sit inside the union.
+// value: on Rust the arm is a `Slot` inside the union.
 //--- a_union_slot_holds_a_computed_owned_value
-// BACKENDS: kotlin
 struct Tagged { v: proj Str | Int }
 
 fn label(n: Int) [] -> Str {
@@ -356,3 +354,146 @@ fn main() [use] {
 }
 //= stdout
 //= a 2
+
+// [copy-scalar-free] [rs-proj-slot] A scalar pick stored in a generic `proj T`
+// field is the number, owned by the field: the struct may be returned, and a
+// `for` element and a literal fit beside it.
+//--- a_scalar_pick_in_a_generic_proj_field_is_returned
+struct Pair<T, U>(a, b) {
+    first: proj(a) T,
+    second: proj(b) U
+}
+
+fn both_heads(xs: List<Int>, ys: List<Int>) -> Pair<Int, Int>(xs, ys) {
+    return Pair { first: get(xs, 0) ?: unreachable!(), second: get(ys, 1) ?: unreachable!() }
+}
+
+fn pairs(xs: List<Int>, ys: List<Int>) [Console] -> None {
+    for x in xs {
+        for y in ys {
+            let p = Pair { first: x, second: y }
+            println("${p.first}${p.second}")
+        }
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List(1, 2)
+    let ys = List(3, 4)
+    let p = both_heads(xs, ys)
+    println("${p.first} ${p.second}")
+    let q = Pair { first: 5, second: p.second }
+    println(q.first + q.second)
+    pairs(List(7, 8), ys)
+}
+//= stdout
+//= 1 4
+//= 9
+//= 73
+//= 74
+//= 83
+//= 84
+
+// [proj-type] [rs-proj-slot] An optional's projection arm and a union's, given
+// computed owned values, borrows, `None` and scalars, read by narrowing, by
+// `?:`, by `when` and passed on.
+//--- optional_and_union_slots_are_read_every_way
+struct Tagged { v: proj Str | Int }
+struct Maybe(a) { v: proj(a) Str? }
+
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn show(v: proj Str | Int) [Console] -> None {
+    if v is Str { println("show ${v}") } else { println("show int ${v}") }
+}
+
+fn head_of(xs: List<Str>) -> Maybe(xs) {
+    return Maybe { v: get(xs, 0) }
+}
+
+fn retag(v: proj Str | Int) [Console] -> None {
+    let r = Tagged { v: v }
+    show(r.v)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a", "b")
+    let t = Tagged { v: label(1) }
+    let u = Tagged { v: get(xs, 0) ?: unreachable!() }
+    show(t.v)
+    show(u.v)
+    retag(t.v)
+    retag(7)
+    let m = Maybe { v: label(2) }
+    let n = Maybe { v: None }
+    let o = head_of(xs)
+    for x in List(m, n, o) {
+        if x.v is Str { println("some ${x.v}") } else { println("none") }
+        println(x.v ?: "dflt")
+    }
+    let k = t.v
+    when k {
+        is Str { println("k ${k}") }
+        is Int { println("k int ${k}") }
+    }
+}
+//= stdout
+//= show #1
+//= show a
+//= show #1
+//= show int 7
+//= some #2
+//= #2
+//= none
+//= dflt
+//= some a
+//= a
+//= k #1
+
+// [proj-type] [rs-proj-slot] An owned optional and an owned union stored whole
+// into optional and union projection fields: on Rust each present projection
+// arm is owned by its `Slot`.
+//--- owned_optionals_and_unions_fill_slot_fields_whole
+struct Tagged { v: proj Str | Int }
+struct Maybe(a) { v: proj(a) Str? }
+
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn find(n: Int) [] -> Str? {
+    if n > 1 { return "f${n}" }
+    return None
+}
+
+fn either(n: Int) [] -> Str | Int {
+    if n > 1 { return "e${n}" }
+    return n
+}
+
+fn main() [use] {
+    use StdConsole()
+    let a = Maybe { v: find(2) }
+    let b = Maybe { v: find(0) }
+    let c = Maybe { v: label(3) }
+    println(a.v ?: "none")
+    println(b.v ?: "none")
+    println(c.v ?: "none")
+    let t = Tagged { v: label(1) }
+    let u = Tagged { v: either(2) }
+    let w = Tagged { v: either(0) }
+    for x in List(t, u, w) {
+        if x.v is Int { println("int ${x.v}") } else { println("str ${x.v}") }
+    }
+}
+//= stdout
+//= f2
+//= none
+//= #3
+//= str #1
+//= str e2
+//= int 0

@@ -190,3 +190,29 @@ fn main() [use, spawn] {
 //= 13: 3 2
 //= 14: true
 //= 16: true s
+
+// [rs-index-hoist] An index assignment whose index reads the indexed
+// container, on a local and through a parameter: the index is computed before
+// the container is borrowed to be written.
+//--- an_index_that_reads_its_container_is_assigned
+struct Cell canbe Mut { v: Int }
+struct Deque canbe Mut { items: Mut Array<Mut Cell>, head: Int }
+
+fn bump(d: Mut Deque) -> None {
+    d.items[(d.head + 1) % size(d.items)].v = 9
+}
+
+fn main() [use] {
+    use StdConsole()
+    let d = Mut Deque { items: array_of(Mut Cell { v: 1 }, Mut Cell { v: 2 }), head: 0 }
+    d.items[(d.head + 1) % size(d.items)].v = 7
+    println(d.items[1].v)
+    bump(d)
+    println(d.items[1].v)
+    d.items[size(d.items) - 2].v += 4
+    println(d.items[0].v)
+}
+//= stdout
+//= 7
+//= 9
+//= 5

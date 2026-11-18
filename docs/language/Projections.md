@@ -1598,8 +1598,8 @@ carries every other shape a live `&mut` could not survive:
 
 Some of these shapes the Rust backend does not render yet, and refuses
 with an error where Kotlin runs them: a view over roots of two types or
-over a field of its root, two views of one root written at one call, and
-an owned value in a union's or an optional's projection arm.
+over a field of its root, two views of one root written at one call,
+and a list of unions or optionals of projections given an owned value.
 
 The cost is honest: a path is resolved per use, where a `&mut` is free,
 and the bounds check is paid unless a claim has removed it. A `get` read

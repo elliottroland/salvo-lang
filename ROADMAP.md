@@ -856,13 +856,8 @@ Q3b-2's agent's calls, to confirm (COMPLETED.md's Q3b-2 entry):
 
 Q3b-2 left (not built on Rust; Kotlin runs all):
 
-- **A union's or an optional's projection arm given an owned value**
-  (`struct Tagged { v: proj Str | Int }` given `label(1)`; a `List<proj(xs)
-  Str | Int>`): `rs-proj-slot:unsupported`. Projections.md's "What the
-  backends do" names a union arm among the slots that hold a tagged value;
-  on Rust the `Slot` would sit inside the union
-  (`Union2<Slot<'a, str, String>, i32>`), which every union conversion and
-  arm extraction would have to know.
+- *(A union's or an optional's projection arm of a struct's field: built,
+  Q3b-5, COMPLETED.md. A list of union projections: §0ce "Q3b-5 left".)*
 - **A list of `Slot`s the checker cannot follow**: one built by a literal or
   a call (`List(get(xs, 0) ?: …, label(1))`), or a parameter or field the
   owned value is stored into (`add(out, label(1))` with `out` a parameter):
@@ -890,63 +885,73 @@ Q3b-2 left (not built on Rust; Kotlin runs all):
   or the field generic over a `?Sized` element.
 
 
-Q3b-4 left (not built on Rust; Kotlin runs all). Built in Q3b-3: a view
-parameter anchored by its struct root; views in structs, lists and
-optionals; a view of a view. Built in Q3b-4 (COMPLETED.md): fn values and
-fn types taking or answering views (and over containers of views), a fn
-type answering a struct over two borrowed parameters (higher-ranked),
-`enumerate(hurt)` / `contains(hurt, p)` over a list of positions, a pick
-with a default out of a list of views, a list of views held in a struct's
-field. In the order they should be built:
+Q3b-5 left (not built on Rust; Kotlin runs all). Built in Q3b-5
+(COMPLETED.md): a union's or an optional's projection arm of a struct's
+field given an owned value (`Slot` inside the union), and the two
+rustc-refused programs Q3b-4 found (an index that reads its container,
+hoisted; a scalar in a generic `proj T` field, a `Slot` owning it). In the
+order they should be built:
 
 - **Views over several parameters or roots of two types** (`struct
   Pair<T, U>(a, b)` with writable fields into a `Deque` and an `Array`),
   and a view over a field of its root (`Window { deque: d.inner }`):
   `rs-view:unsupported` at the struct (fields of two root types) or at the
-  return (not the whole root). Plan: one hidden root per root slot,
-  generic over the root's type where a field's path is not empty
-  (`Proj<R, Deque<T>>`); this also retires P5c-2b's agent's call (§0cd
-  item 5), which still holds for single-root views. Today a struct with
-  two root slots whose views share one root type is rendered with one
-  root, and every literal or call making one must give views of one root
-  (refused otherwise). What it takes: `ViewBinding` gains one root per
-  root slot (a field's slot read off the struct's AST, since the IR's
-  field type drops the root's name), `bind_view_params` / `view_root_args`
-  one hidden root per slot, `view_fields` a path type per (slot root
-  type, field type), and the struct's Rust form a type parameter per
-  generic root path.
-- **Two views of one root written at one call** (`both(a, b)` / a
-  `swap_windows(left, right)` writing both): `rs-view:unsupported`. Plan:
-  split the root along their runs (`salvo_split_ranges`) where the views'
-  positions are runs, passing each callee root a sub-slice and each view
-  rebased to it (its runs less the split's start: the callee resolves
-  positions against the root it is given); refuse precisely where they
-  are not (`Window`'s `()` path is the whole root, so two `Window`s stay
-  refused). A fn value's call counts as writing through every view it is
-  given.
-- **A union's or optional's projection arm given an owned value**
-  (`struct Tagged { v: proj Str | Int }` given `label(1)`):
-  `rs-proj-slot:unsupported` (Q3b-2's entry above). Plan: the field
-  renders `Union2<Slot<'s_, str, String>, i32>` (`Option<Slot<…>>`), the
-  union wrapping at a construct calls `held` with the arm's `SlotStore`,
-  and every read of the arm (narrowing, `is`, interpolation, passing on)
-  reads through the slot (`slot_field`'s `(*x.v)` per arm). Not started:
-  the reads are spread over the narrowing and union-conversion code.
-
-Found while building Q3b-4 (pre-existing; rustc refuses programs Salvo
-accepts, Kotlin runs them):
-
-- **An index assignment whose index reads the indexed container**:
-  `d.items[(d.head + 1) % size(d.items)].v = 9` (on a local or a
-  parameter) is rustc's E0502: `SalvoIx`'s `IndexMut` borrows `d.items`
-  mutably before the index expression reads it. Fix: hoist an index that
-  mentions the place's root into a local first.
-- **A scalar pick stored in a generic `proj T` field and returned**:
-  `fn both_heads(xs: List<Int>, …) -> Pair<Int, Int>(xs, xs) { return Pair
-  { first: get(xs, 0) ?: unreachable!(), … } }` is rustc's E0515: the pick
-  copies the `i32` and the field borrows the temporary. The `Str` case is
-  refused (`rs-proj-generic:str-field`); this one should borrow the list's
-  element (`&xs[__l1__]`) or be refused the same way.
+  return (not the whole root). Not started in Q3b-5 (it did not fit beside
+  the rest). Plan: one hidden root per root slot, generic over the root's
+  type where a field's path is not empty (`Proj<R, Deque<T>>`); this also
+  retires P5c-2b's agent's call (§0cd item 5), which still holds for
+  single-root views. Today a struct with two root slots whose views share
+  one root type is rendered with one root, and every literal or call making
+  one must give views of one root (refused otherwise). What it takes:
+  `ViewBinding.root` becomes one `Handle` per root slot (a field's slot
+  read off the struct's AST, since the IR's field type drops the root's
+  name: an IR fact `Field.root_slot` from `salvo_syntax::parser`'s
+  `struct_root_names` is the clean way), `view_root_of` answers one handle
+  per slot (its ~15 callers: `view_root_arg`, `check_view_store`,
+  `check_view_return`, `common_view_root`, `split_view_roots`,
+  `check_root_captures`, the `let`/`for`/narrow binders), `norm_view`
+  picks the slot of the field it steps into, `bind_view_params` /
+  `view_root_args` / `fn_ty_view_roots` one hidden root per slot,
+  `view_fields` a path type per (slot root type, field type), the struct's
+  Rust form a type parameter per generic root path, and
+  `compute_view_writes` keyed per (parameter, slot).
+- **Two views of one root written at one call** (`swap_runs(a, b)` over
+  `Run<T>(a) { items: proj(a) Mut Array<T> }`, or two `Window`s):
+  `rs-view:unsupported`. Q3b-5 built the split and took it out in review:
+  a lying `disjoint` (`a.tag != b.tag` over overlapping runs) traps on Rust
+  in `salvo_split_ranges` while Kotlin runs it, since `apart_call` checks
+  only `LentMut` projections and a view parameter is lent read-only
+  (`salvoApart` would compare two `Run`s by identity anyway). Plan, both
+  halves in one piece: (a) Rust `split_view_roots` in `view_root_args`
+  (given the rendered arguments): where each view's one writable field is
+  a run of an array root (no held views), both arguments are bound views
+  not lent `&mut`, and the two normalized handles are *equal* (root and
+  steps: `c` over `bag.items` and `d` over `bag.other` share the name
+  `bag` only), bind every argument to a local in order, then `let (__sr1,
+  __sr2) = crate::index::salvo_split_ranges(&mut root[..], va.items,
+  vb.items, at)`, pass each view rebased (`Run { items: (0, v.items.1 -
+  v.items.0), ..v.clone() }`) and each part as its root; refuse where the
+  callee's result borrows either view parameter (its positions would be
+  relative to the part); (b) Kotlin checks the same calls' two views'
+  runs apart (`salvoApart(a.items, b.items)`), which needs the "written
+  through" fact on Kotlin too: move `compute_view_writes` (a fact about
+  the program, not Rust's) into core as an IR table, read by both. A
+  window's `()` path is the whole root: two windows stay refused.
+- **An owned union stored whole into a union projection field whose arms
+  are all projections** (`v: proj Str | proj Point` given a call's `Str |
+  Point`), or whose arms it does not match one for one:
+  `rs-proj-slot:unsupported` (found in Q3b-5's review). Plan: map the
+  owned union arm by arm into the field's `Slot`s, as `slot_union_store`
+  does for a union with a scalar arm, reordering by arm identity
+  [type-union-arm-identity].
+- **A list of union or optional projections given an owned value**
+  (`let vs: Mut List<proj(xs) Str | Int> = Mut List(); add(vs, label(1))`):
+  `rs-proj-slot:unsupported` (found in Q3b-5: it was rustc's E0308/E0277,
+  not the refusal §0ce claimed). Plan: the element type
+  `Union2<Slot<'_, str, String>, i32>`, each store wrapped per arm as
+  `slot_union_store` does for a field, and every read of an element
+  (`for`, `get`, `Holds`, a list-of-projections parameter) through the
+  per-arm reading `slot_union_read`.
 
 Q3b-4's agent's calls, to confirm (COMPLETED.md's Q3b-4 entry):
 
@@ -1116,8 +1121,8 @@ were P5c-2a's):
 5. *(Built, P5c-2b: the Rust rendering of views, [rs-view]; a view of a
    view and views held in a struct, a list or an optional built in Q3b-3,
    COMPLETED.md.)* What it still refuses (`rs-view:unsupported`) is in
-   §0ce's "Q3b-4 left". Agent's call, to confirm (still standing for
-   single-root views after Q3b-4): **a
+   §0ce's "Q3b-5 left". Agent's call, to confirm (still standing for
+   every view after Q3b-5, which did not build several roots): **a
    view's root is taken to be its writable fields' type**, so the path
    from the root is empty or one array run, decided by the field type
    alone; a view over a field of its root (`Window { deque: d.inner }`) is

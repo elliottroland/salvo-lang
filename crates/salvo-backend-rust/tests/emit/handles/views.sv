@@ -75,9 +75,39 @@ fn main() -> None {
     left[0] = 0
 }
 
-//--- two_views_of_one_root_written_at_one_call_are_refused
-// [rs-view] A fn writing through two views takes two roots, which Rust cannot
-// lend at once when they are one; refused rather than left to rustc.
+//--- two_run_views_of_one_root_written_at_one_call_are_refused
+// [rs-view] Two views of one root written at one call, even each one run of
+// an array root: splitting the root along their runs would trap where a
+// lying `disjoint` lets overlapping runs through, which Kotlin does not
+// check for views yet; refused rather than left to rustc.
+struct Run<T>(a) { items: proj(a) Mut Array<T>, tag: Int }
+
+fn run_of<T>(xs: Mut Array<T>, from: Int, to: Int, tag: Int) -> Run<T>(xs) {
+    return Run { items: xs[from..to], tag: tag }
+}
+
+fn disjoint<T>(a: Run<T>, b: Run<T>) -> Bool { return a.tag != b.tag }
+
+fn swap_runs(a: Run<Int>, b: Run<Int>) -> None {
+    let t = a.items[0]
+    a.items[0] = b.items[0]
+    b.items[0] = t
+}
+
+fn main() -> None {
+    let xs = array_of(1, 2, 3, 4)
+    let a = run_of(xs, 0, 2, 0)
+    let b = run_of(xs, 2, 4, 1)
+    if b is Disjoint(a) {
+        //~ refused[rs-view:unsupported]
+        swap_runs(a, b)
+    }
+}
+
+//--- two_whole_root_views_written_at_one_call_are_refused
+// [rs-view] A fn writing through two views takes two roots; where the views'
+// positions are the whole root (a window's) there is nothing to split, so
+// the call is refused rather than left to rustc.
 struct Cell canbe Mut { v: Int }
 
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }

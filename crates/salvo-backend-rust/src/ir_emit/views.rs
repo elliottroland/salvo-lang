@@ -210,7 +210,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         let root = self.norm_handle(root);
         if seen.iter().any(|(h, m)| h.root == root.root && (*m || mutable)) {
-            self.error(messages::rs_view_unsupported("two views of one root passed to one call that writes through one of them"));
+            self.error(messages::rs_view_unsupported("two views of one root passed to one call that writes through one of them (each would need the whole root lent `&mut`)"));
         }
         seen.push((root.clone(), mutable));
         if root.steps.is_empty() {

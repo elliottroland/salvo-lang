@@ -527,6 +527,12 @@ fn strip_all(t: &Ty) -> Ty {
     }
 }
 
+/// [rs-proj-slot] Whether a union `Slot` field's type is optional: its
+/// rendering is then an `Option` around the arms.
+pub(crate) fn slot_union_opt(t: &Ty) -> bool {
+    t.has_none_arm() || salvo_core::types::spread_union_quals(t).has_none_arm()
+}
+
 /// The arm of `from` a narrowed type `to` is: exact first, then alike.
 fn arm_of(from: &Ty, to: &Ty) -> Option<usize> {
     let arms: Vec<&Ty> = from.strip_quals().value_arms();
@@ -577,7 +583,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // owned value flows beside borrows needs an element that may be
         // either, which this backend does not render yet.
         if composite {
-            self.error(messages::rs_proj_slot_unsupported("an owned value stored into a read-only projection slot this backend does not render as a `Slot`: it renders a list bound to a local of the body and a struct's `proj` field, not a union's or an optional's arm, nor a list built elsewhere (a parameter, a literal)"));
+            self.error(messages::rs_proj_slot_unsupported("an owned value stored into a read-only projection slot this backend does not render as a `Slot`: it renders a list bound to a local of the body and a struct's `proj` field (a union's or an optional's arm of one too, given the arm's value), not a list built elsewhere (a parameter, a literal) nor a union whose arms are all projections given an owned union whole"));
             return self.value(value, indent);
         }
         if self.f.returning == Some(self.f.owners.len()) {
@@ -641,6 +647,82 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             format!("{slot_ty}::Owned(std::borrow::ToOwned::to_owned({v}))")
         } else {
             format!("{slot_ty}::Owned({v})")
+        }
+    }
+
+    /// [rs-proj-slot] A value stored into a union's or an optional's `Slot`
+    /// field: an arm made where it is stored owns what the checker marked
+    /// owned and borrows anything else; a union made elsewhere (a union of
+    /// borrows) has each projection arm borrowed.
+    fn slot_union_store(&mut self, v: &Expr, fty: &Ty, arms: &[(Ty, bool)], indent: usize) -> String {
+        self.s.needs_seq = true;
+        let opt = slot_union_opt(fty);
+        let n = arms.len();
+        let wrap = |i: usize, x: String| if n >= 2 { format!("crate::unions::Union{n}::U{}({x})", i + 1) } else { x };
+        let some = |x: String| if opt { format!("Some({x})") } else { x };
+        let mut e = v;
+        if let ExprKind::Present { value } = &e.kind {
+            e = value;
+        }
+        match &e.kind {
+            ExprKind::MakeNone if opt => "None".to_string(),
+            ExprKind::MakeUnion { arm, value } if n >= 2 && *arm < n => {
+                let (at, slot) = arms[*arm].clone();
+                let x = if !slot {
+                    self.value_into(value, &at, indent)
+                } else {
+                    let slot_ty = self.slot_ty(&at);
+                    match &value.kind {
+                        ExprKind::Held { value: inner, composite: true, .. } => self.slot_owned(inner, &slot_ty, indent),
+                        _ => {
+                            let b = self.value_into(value, &at, indent);
+                            format!("{slot_ty}::Borrowed({b})")
+                        }
+                    }
+                };
+                if n >= 2 { self.s.union_sizes.insert(n); }
+                some(wrap(*arm, x))
+            }
+            ExprKind::Held { value: inner, composite: true, .. } if n == 1 => {
+                let slot_ty = self.slot_ty(&arms[0].0);
+                // An owned optional stored whole: its value, if present.
+                if inner.ty.strip_quals().has_none_arm() {
+                    let v = self.value(inner, indent);
+                    return format!("({v}).map(|__a_| {slot_ty}::Owned(__a_))");
+                }
+                some(self.slot_owned(inner, &slot_ty, indent))
+            }
+            _ => {
+                // An owned union made elsewhere (a call's result): each
+                // projection arm owned by the `Slot`; a union of borrows:
+                // each borrowed.
+                let src = match &v.kind {
+                    ExprKind::Rewrap { value, .. } => value.as_ref(),
+                    _ => v,
+                };
+                let vt = salvo_core::types::spread_union_quals(&src.ty);
+                let owned = n >= 2 && !super::is_borrowed_union(&vt) && vt.value_arms().len() == n && vt.has_none_arm() == opt && vt.value_arms().iter().zip(arms).all(|(a, (b, _))| alike(a, b));
+                if !owned && !super::is_borrowed_union(&vt) && vt.value_arms().iter().any(|a| !is_copy_ty(a)) {
+                    self.error(messages::rs_proj_slot_unsupported("an owned union stored whole into a union projection field whose arms it does not match one for one"));
+                }
+                let code = if owned { self.value(src, indent) } else { self.value_into(v, fty, indent) };
+                let kind = if owned { "Owned" } else { "Borrowed" };
+                if n == 1 {
+                    let slot_ty = self.slot_ty(&arms[0].0);
+                    return format!("({code}).map(|__a_| {slot_ty}::Borrowed(__a_))");
+                }
+                self.s.union_sizes.insert(n);
+                let mut out = Vec::new();
+                for (i, (at, slot)) in arms.iter().enumerate() {
+                    let x = if *slot { format!("{}::{kind}(__a_)", self.slot_ty(at)) } else { "__a_".to_string() };
+                    let pat = format!("crate::unions::Union{n}::U{}(__a_)", i + 1);
+                    out.push(if opt { format!("Some({pat}) => Some({})", wrap(i, x)) } else { format!("{pat} => {}", wrap(i, x)) });
+                }
+                if opt {
+                    out.push("None => None".to_string());
+                }
+                format!("(match {code} {{ {} }})", out.join(", "))
+            }
         }
     }
 
@@ -736,8 +818,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 for a in args {
                     if let Some(st) = slot_store(a) {
                         let list = args.get(st.container).filter(|x| matches!(x.ty.strip_quals(), Ty::Named { name, .. } if name == "List"));
-                        match list.and_then(|x| bare(peel_wrappers(x))) {
-                            Some(l) => {
+                        match list.and_then(|x| bare(peel_wrappers(x)).map(|l| (l, x))) {
+                            // [rs-proj-slot] A list of union or optional
+                            // projections would hold a `Slot` per arm, which
+                            // its reads do not know yet.
+                            Some((_, x)) if matches!(x.ty.strip_quals(), Ty::Named { args, .. } if args.first().is_some_and(|e| { let e = salvo_core::types::spread_union_quals(e); e.has_none_arm() || e.value_arms().len() >= 2 })) => {
+                                self.error(messages::rs_proj_slot_unsupported("a list of union or optional projections given an owned value"));
+                            }
+                            Some((l, _)) => {
                                 self.f.slot_lists.insert(l.0.clone());
                             }
                             None => self.error(messages::rs_proj_slot_unsupported("a store into a list this backend could not find at the call")),
@@ -1040,8 +1128,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     Some(t) => self.value_into(value, &t, indent),
                     None => self.value(value, indent),
                 };
-                let p = self.lvalue(place, indent);
-                format!("{pad}{p} = {v};\n")
+                // [rs-index-hoist] An index that reads the place's own root
+                // is computed before the place is borrowed `&mut`, since
+                // `IndexMut` borrows the container ahead of its index (E0502).
+                // The value is computed first, as Rust's assignment does.
+                let (place, hoisted) = self.hoist_root_indices(place, indent);
+                let p = self.lvalue(&place, indent);
+                if hoisted.is_empty() {
+                    return format!("{pad}{p} = {v};\n");
+                }
+                let lets: String = hoisted.iter().map(|(n, i)| format!("let {n} = {i}; ")).collect();
+                let tmp = self.fresh("asg");
+                format!("{pad}{{ let {tmp} = {v}; {lets}{p} = {tmp}; }}\n")
             }
             Stmt::Expr(e) => {
                 let code = self.expr_stmt(e, indent);
@@ -1460,6 +1558,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// The place's text and the kind of its root.
     pub(crate) fn place_text(&mut self, p: &Place, indent: usize) -> (String, Kind) {
+        // [rs-proj-slot] A union `Slot` field reads as the union of borrows
+        // its type is everywhere else.
+        if let Some(fty) = self.slot_union_field(p) {
+            let (text, _) = self.place_text_raw(p, indent);
+            return (self.slot_union_read(&text, &fty), Kind::Owned);
+        }
+        self.place_text_raw(p, indent)
+    }
+
+    fn place_text_raw(&mut self, p: &Place, indent: usize) -> (String, Kind) {
         // [rs-pos-list] A list of positions is walked by `for` or measured
         // by `size`; any other use is refused rather than left to rustc.
         if self.f.pos_lists.contains_key(&p.root.0) && !(self.f.pos_list_size && p.steps.is_empty()) {
@@ -1620,6 +1728,97 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Ty::Named { name, .. } => self.s.struct_decl(name).is_some_and(|d| d.fields.iter().any(|x| &x.name == f && x.slot)),
             _ => false,
         }
+    }
+
+    /// [rs-proj-slot] A union's or an optional's projection field holding
+    /// owned values: its value arms, each with whether it is a `Slot` (a
+    /// projection that is not a scalar); `None` where an arm is neither a
+    /// projection nor a scalar, or the type is no union or optional.
+    pub(crate) fn slot_union_arms(&self, ty: &Ty) -> Option<Vec<(Ty, bool)>> {
+        let t = salvo_core::types::spread_union_quals(ty);
+        if !t.has_none_arm() && t.value_arms().len() < 2 {
+            return None;
+        }
+        t.value_arms()
+            .into_iter()
+            .map(|a| if is_proj(a) { Some((a.clone(), true)) } else if is_copy_ty(a) { Some((a.clone(), false)) } else { None })
+            .collect()
+    }
+
+    /// [rs-proj-slot] The declared type of the union or optional `Slot`
+    /// field a place ends at.
+    pub(crate) fn slot_union_field(&self, p: &Place) -> Option<Ty> {
+        if !self.slot_field(p) {
+            return None;
+        }
+        let Some(Step::Field(f)) = p.steps.last() else { return None };
+        let prefix = Place { root: p.root.clone(), steps: p.steps[..p.steps.len() - 1].to_vec() };
+        let t = salvo_core::ir::build::refs::storage(&self.place_ty_raw(&prefix)?);
+        let t = t.strip_quals().without_none();
+        let Ty::Named { name, .. } = t.strip_quals() else { return None };
+        let fty = self.s.struct_decl(name)?.fields.iter().find(|x| &x.name == f)?.ty.clone();
+        self.slot_union_arms(&fty).map(|_| fty)
+    }
+
+    /// [rs-proj-slot] A union `Slot` field read as the union of borrows the
+    /// field's type renders elsewhere: each `Slot` arm lent as what it
+    /// holds, each scalar arm copied.
+    fn slot_union_read(&mut self, text: &str, fty: &Ty) -> String {
+        let arms = self.slot_union_arms(fty).unwrap_or_default();
+        let opt = slot_union_opt(fty);
+        if arms.len() == 1 {
+            return format!("({text}).as_deref()");
+        }
+        let n = arms.len();
+        self.s.union_sizes.insert(n);
+        let mut out: Vec<String> = arms
+            .iter()
+            .enumerate()
+            .map(|(i, (_, slot))| {
+                let v = if *slot { "&**__a_" } else { "*__a_" };
+                let arm = |x: &str| format!("crate::unions::Union{n}::U{}({x})", i + 1);
+                if opt { format!("Some({}) => Some({})", arm("__a_"), arm(v)) } else { format!("{} => {}", arm("__a_"), arm(v)) }
+            })
+            .collect();
+        if opt {
+            out.push("None => None".to_string());
+        }
+        format!("(match &{text} {{ {} }})", out.join(", "))
+    }
+
+    /// [rs-index-hoist] `place` with each index step that reads the place's
+    /// root replaced by a read of a local, and the locals' values in order.
+    fn hoist_root_indices(&mut self, place: &Place, indent: usize) -> (Place, Vec<(String, String)>) {
+        let reads_root = |e: &Expr| {
+            let mut hit = false;
+            walk_expr(e, &mut |_| {}, &mut |x| {
+                if let ExprKind::Read { place: p, .. } = &x.kind {
+                    hit |= p.root == place.root;
+                }
+            });
+            hit
+        };
+        if !place.steps.iter().any(|s| matches!(s, Step::Index(e) if reads_root(e))) {
+            return (place.clone(), Vec::new());
+        }
+        // Up to the last index that reads the root: later ones keep their
+        // place after the indexing before them.
+        let last = place.steps.iter().rposition(|s| matches!(s, Step::Index(e) if reads_root(e))).unwrap_or(0);
+        let mut hoisted = Vec::new();
+        let mut steps = Vec::new();
+        for (k, s) in place.steps.iter().enumerate() {
+            match s {
+                Step::Index(e) if k <= last => {
+                    let n = self.fresh("ix");
+                    let v = self.value(e, indent);
+                    hoisted.push((rs_local(&n), v));
+                    let read = ExprKind::Read { place: Place { root: Local(n), steps: Vec::new() }, consume: false, moved: false };
+                    steps.push(Step::Index(Box::new(Expr { ty: e.ty.clone(), span: e.span, kind: read })));
+                }
+                other => steps.push(other.clone()),
+            }
+        }
+        (Place { root: place.root.clone(), steps }, hoisted)
     }
 
     fn lvalue(&mut self, p: &Place, indent: usize) -> String {
@@ -1833,7 +2032,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.f.place_mut = saved;
                 let bare = place.steps.is_empty();
                 // [rs-proj-slot] A `Slot` field reads as the value it holds.
-                if self.slot_field(place) {
+                if self.slot_field(place) && self.slot_union_field(place).is_none() {
                     let text = format!("(*{text})");
                     if is_proj(&e.ty) {
                         return format!("&{text}");
@@ -2264,6 +2463,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.s.needs_seq = true;
                 let slot_ty = "crate::seq::Slot".to_string();
                 let generic = matches!(fty.strip_top_proj().strip_quals(), Ty::Var(_));
+                if let Some(arms) = self.slot_union_arms(&fty) {
+                    self.slot_union_store(v, &fty, &arms, indent)
+                } else {
                 match &v.kind {
                     // At a generic field the `Slot`'s `B` is the instantiation's
                     // (`String`), which a `&'static str` is not.
@@ -2272,10 +2474,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         format!("{slot_ty}::Owned({lit})")
                     }
                     ExprKind::Held { value, composite: true, .. } => self.slot_owned(value, &slot_ty, indent),
+                    // [copy-scalar-free] A scalar at a generic field is the
+                    // number, owned by the slot.
+                    _ if generic && is_copy_ty(&v.ty) => {
+                        let x = self.value(v, indent);
+                        format!("{slot_ty}::Owned({x})")
+                    }
                     _ => {
                         let b = self.value_into(v, &fty, indent);
                         format!("{slot_ty}::Borrowed({b})")
                     }
+                }
                 }
             } else {
                 self.value_into(v, &fty, indent)

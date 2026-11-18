@@ -131,23 +131,71 @@ fn main() [use] {
     println(again(List("a")))
 }
 
-//--- a_union_slot_given_a_computed_value_is_refused
-// [rs-proj-slot] A union's projection arm given a computed owned value would
-// be a `Slot` inside the union, which Rust does not render yet; Kotlin runs it
-// (run data).
+//--- a_union_slot_holds_a_computed_value
+// [rs-proj-slot] A union's or an optional's projection arm given a computed
+// owned value is a `Slot` inside the union; a read of the field is the union
+// of borrows its type is elsewhere.
 struct Tagged { v: proj Str | Int }
+//~ emits: pub v: crate::unions::Union2<crate::seq::Slot<'s_, str, String>, i32>,
+struct Maybe(a) { v: proj(a) Str? }
+//~ emits: pub v: Option<crate::seq::Slot<'s_, str, String>>,
 
+fn label(n: Int) -> Str {
+    return "#${n}"
+}
+
+fn show(v: proj Str | Int) [Console] -> None {
+    if v is Str { println(v) }
+}
+
+fn find(n: Int) -> Str? {
+    if n > 1 { return "f${n}" }
+    return None
+}
+
+fn either(n: Int) -> Str | Int {
+    if n > 1 { return "e${n}" }
+    return n
+}
+
+fn head_of(xs: List<Str>) -> Maybe(xs) {
+    //~ emits: .map(|__a_| crate::seq::Slot::<str, String>::Borrowed(__a_)) };
+    return Maybe { v: get(xs, 0) }
+}
+
+fn main() [use] {
+    use StdConsole()
+    //~ emits: crate::Tagged { v: crate::unions::Union2::U1(crate::seq::Slot::<str, String>::Owned(crate::label(1i32))) };
+    let t = Tagged { v: label(1) }
+    //~ emits: crate::show(&__handle__2_, (match &t.v { crate::unions::Union2::U1(__a_) => crate::unions::Union2::U1(&**__a_), crate::unions::Union2::U2(__a_) => crate::unions::Union2::U2(*__a_) }).clone());
+    show(t.v)
+    //~ emits: crate::Maybe { v: Some(crate::seq::Slot::<str, String>::Owned(crate::label(2i32))) };
+    let m = Maybe { v: label(2) }
+    println(m.v ?: "none")
+    println(head_of(List("a")).v ?: "none")
+    //~ emits: crate::Maybe { v: (crate::find(2i32)).map(|__a_| crate::seq::Slot::<str, String>::Owned(__a_)) };
+    let f = Maybe { v: find(2) }
+    println(f.v ?: "none")
+    //~ emits: crate::Tagged { v: (match crate::either(2i32) { crate::unions::Union2::U1(__a_) => crate::unions::Union2::U1(crate::seq::Slot::<str, String>::Owned(__a_)), crate::unions::Union2::U2(__a_) => crate::unions::Union2::U2(__a_) }) };
+    let u = Tagged { v: either(2) }
+    show(u.v)
+}
+
+//--- a_list_of_union_slots_is_refused
+// [rs-proj-slot] A list of union or optional projections given an owned value
+// would hold a `Slot` per arm, which its reads do not know; Kotlin runs it.
 fn label(n: Int) -> Str {
     return "#${n}"
 }
 
 fn main() [use] {
     use StdConsole()
+    let xs = List("a", "b")
+    let vs: Mut List<proj(xs) Str | Int> = Mut List()
     //~ refused[rs-proj-slot:unsupported]
-    let t = Tagged { v: label(1) }
-    if t.v is Int {
-        println("int")
-    }
+    add(vs, label(1))
+    add(vs, 4)
+    for v in vs { println("${v}") }
 }
 
 //--- a_string_pick_in_a_generic_field_is_refused
@@ -229,4 +277,29 @@ fn main() [use] {
         i = i + 1
     }
     println(best)
+}
+
+//--- a_scalar_in_a_generic_proj_field_is_owned
+// [copy-scalar-free] [rs-proj-slot] A scalar stored in a generic `proj T`
+// field is the number: the field is a `Slot` owning it, so the struct may be
+// returned.
+struct Pair<T, U>(a, b) {
+    //~ emits: pub first: crate::seq::Slot<'s_, T, T>,
+    first: proj(a) T,
+    second: proj(b) U
+}
+
+fn both_heads(xs: List<Int>, ys: List<Int>) -> Pair<Int, Int>(xs, ys) {
+    //~ emits: return crate::Pair { first: crate::seq::Slot::Owned({
+    return Pair { first: get(xs, 0) ?: unreachable!(), second: get(ys, 1) ?: unreachable!() }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List(1)
+    let ys = List(2, 3)
+    let p = both_heads(xs, ys)
+    //~ emits: crate::Pair { first: crate::seq::Slot::Owned(5i32), second: crate::seq::Slot::Owned((*p.second).clone()) };
+    let q = Pair { first: 5, second: p.second }
+    println(q.first + q.second)
 }

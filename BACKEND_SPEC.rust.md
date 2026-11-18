@@ -80,6 +80,14 @@ Conventions:
   coherence lets both stand; a `&Vec`/`&mut Vec` reaches it by auto-deref.
   A split borrow of two handles into one array compares and splits by the
   positions (`usize::from`), and two `SalvoIx` are equal by position.
+* [rs-index-hoist] **An index assignment whose index reads the indexed
+  place's root computes the index first** (Q3b-5, 2026-11-17): `IndexMut`
+  borrows the container `&mut` before its index expression runs, so
+  `d.items[(d.head + 1) % size(d.items)].v = 9` was E0502. The emitter
+  (`hoist_root_indices`) binds the value, then every index step of the
+  place, to locals ahead of the write, in Rust's assignment order (value
+  first): `{ let __asg2__ = 9i32; let __ix1__ = …(d.items.len() as i32)…; d.items[crate::index::SalvoIx(((__ix1__) as usize), "…")].v = __asg2__; }`.
+  An index that does not read the root is written in place, as before.
 * [rs-opt-borrow] `expr ?: unreachable!()` on an owned `Option` held by a **local** reads it
   *through a borrow*: the block binds `let mut __nn_ = &x;` and
   `let mut __some_ = __nn_.as_ref().unwrap();`, and answers `__some_` where the
@@ -782,6 +790,34 @@ the blanket rule:
   `&String` as a `str`. Where only one kind flows in the slot stays a plain
   `&T` or `T`; a string literal is a constant and makes nothing a `Slot` on
   its own ([proj-slot-store]).
+  * **A union's or an optional's projection arm of a struct's field**
+    (Q3b-5, `struct Tagged { v: proj Str | Int }` given `label(1)`): the arm
+    is the `Slot`, `pub v: crate::unions::Union2<crate::seq::Slot<'s_, str, String>, i32>`
+    (`Option<crate::seq::Slot<…>>` for an optional); every other arm must be
+    a scalar (refused otherwise, `rs-proj-slot:unsupported`). A literal's
+    arm made where it is stored owns what the checker marked owned
+    (`Union2::U1(Slot::<str, String>::Owned(crate::label(1i32)))`) and
+    borrows anything else; a union of borrows made elsewhere is mapped arm
+    by arm (`(…).map(|__a_| Slot::<str, String>::Borrowed(__a_))`), and an
+    owned optional or union stored whole (a call's `Str?`, `Str | Int`)
+    has each present projection arm owned
+    (`(crate::find(2i32)).map(|__a_| Slot::<str, String>::Owned(__a_))`);
+    an owned union whose arms do not match the field's one for one, or
+    whose arms are all projections (no scalar arm, so the checker holds it
+    whole), is refused (`rs-proj-slot:unsupported`). A read
+    of the field (`place_text`, so narrowing, `is`, `?:`, interpolation and
+    passing it on alike) is the union of borrows the field's type renders
+    everywhere else, `(match &t.v { Union2::U1(__a_) => Union2::U1(&**__a_), Union2::U2(__a_) => Union2::U2(*__a_) })`,
+    or `(m.v).as_deref()` for an optional. Assigning the field stays
+    refused, as for any `Slot` field. A *list* of union or optional
+    projections given an owned value is refused (`rs-proj-slot:unsupported`):
+    its reads (`for`, `get`, `Holds`) would need the per-arm reading too.
+  * **A scalar in a generic `proj T` field** (Q3b-5, [copy-scalar-free]):
+    a Copy scalar is the number, so a struct of the program (not std's,
+    whose host code builds them) whose `proj(a) T` field some
+    literal gives one has a `Slot<'s_, T, T>` field, given
+    `Slot::Owned(x)` for the scalar and `Borrowed` for anything else; the
+    struct may then be returned (`&{copy}` was E0515).
   * **A list local** the checker marks [proj-slot-store] (`scan` collects
     the marked stores' containers into `FnState::slot_lists`): its element
     type is inferred (`let mut views = vec![];`), each store wraps
@@ -1166,7 +1202,8 @@ the blanket rule:
     the parameter its result's root names (a view over a field of its
     root, `Window { deque: o.inner }`), two views of one root passed
     to one call that writes through either (each would need the whole root
-    `&mut`; a fn value's call counts as writing), and a lambda reaching a
+    `&mut`; a fn value's call counts as writing; splitting the root along
+    two runs is planned, ROADMAP §0ce), and a lambda reaching a
     root its call lends alongside `&mut`. Kotlin runs all of them as
     object identities.
 * [rs-pos-list] **A list of writable projections is a list of positions**

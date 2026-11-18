@@ -415,10 +415,30 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let ctor = self.slot_ty(&f.ty);
                     let lt = if borrowing { "'s_, " } else { "" };
                     ctor.replacen("Slot::<", &format!("Slot<{lt}"), 1)
-                } else {
-                    if f.slot {
-                        self.error(messages::rs_proj_slot_unsupported("a struct's optional or union projection field given an owned value"));
+                } else if f.slot {
+                    // [rs-proj-slot] A union's or an optional's projection
+                    // arm both kinds flow into: the arm is the `Slot`.
+                    let lt = if borrowing { "'s_, " } else { "" };
+                    match self.slot_union_arms(&f.ty) {
+                        Some(arms) => {
+                            let arms: Vec<String> = arms
+                                .iter()
+                                .map(|(a, slot)| if *slot { self.slot_ty(a).replacen("Slot::<", &format!("Slot<{lt}"), 1) } else { self.ty(a) })
+                                .collect();
+                            let inner = if arms.len() >= 2 {
+                                self.s.union_sizes.insert(arms.len());
+                                format!("crate::unions::Union{}<{}>", arms.len(), arms.join(", "))
+                            } else {
+                                arms[0].clone()
+                            };
+                            if super::body::slot_union_opt(&f.ty) { format!("Option<{inner}>") } else { inner }
+                        }
+                        None => {
+                            self.error(messages::rs_proj_slot_unsupported("a struct's union projection field given an owned value, with an arm that is neither a projection nor a scalar"));
+                            self.ty(&f.ty)
+                        }
                     }
+                } else {
                     self.ty(&f.ty)
                 }
             };
