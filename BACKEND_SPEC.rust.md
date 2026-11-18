@@ -1286,11 +1286,15 @@ the blanket rule:
   into the root: `let __h1__: usize = { let __k_: i32 = i; if __k_ >= 0 &&
   (__k_ as usize) < hurt.len() { Some(hurt[__k_ as usize]) } else { None }
   }.expect(…)`, then `squad[__h1__].hp = 20`.
-  * Since Q3a (2026-11-17) `get(hurt, i)` and `size(hurt)` are std's Salvo
-    overloads over a `List<proj Mut T>` [platform-proj]: the backend renders
-    each call as above (`size` is `(hurt.len() as i32)`), and emits no body
-    for them (`ModuleEmitter::decl` skips a std fn with a list of positions
-    among its parameters).
+  * Since R8 (2026-11-18) `get(hurt, i)`, `size(hurt)` and the `Idx` form
+    are std's platform `get`, `size` and `get_at` at `T = proj(squad) Mut
+    Player` [platform-proj]: the backend renders each call as above
+    (`size` is `(hurt.len() as i32)`), O(1), and never calls the host's.
+    `first(hurt)` and `last(hurt)` are rendered the same way, as `get` at
+    `0` and at `(hurt.len() as i32 - 1)` (`ModuleEmitter::locator`), and `i is
+    Idx(hurt)` passes the positions as they are (`Idx`'s `qualifies` only
+    measures its container: `Idx__Int_qualifies_(i, &hurt, &mut |c|
+    (c.len() as i32))`).
   * **Passed on** (Q3b-1, 2026-11-17): a list of positions travels with its
     root. A parameter that is a list of places in the caller's root (`ps:
     List<proj Mut Player>`, [proj-type-arg-param]) takes that root as a

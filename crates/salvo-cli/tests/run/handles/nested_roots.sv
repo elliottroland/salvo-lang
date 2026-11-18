@@ -227,3 +227,50 @@ fn main() [use] {
 }
 //= stdout
 //= 1 3 7 9
+
+//--- get_and_size_over_a_list_of_places_index_it
+// [rs-pos-list] [platform-proj] [proj-type-arg-param] `get` and `size` over
+// a list of places are the platform ones, O(1): `get` answers a writable
+// place in the root, `None` out of range; an `Idx`-proven index answers the
+// place itself; `first` and `last` are `get` at the ends.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn heal_second(squad: List<Mut Player>) -> None {
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let p = get(hurt, 1) ?: return
+    p.hp = 10
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "a", hp: 3 }, Mut Player { name: "b", hp: 9 }, Mut Player { name: "c", hp: 1 }, Mut Player { name: "d", hp: 2 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    println(size(hurt))
+    let second = get(hurt, 1) ?: unreachable!()
+    second.hp = 20
+    println(get(hurt, 1)?.hp ?: -1)
+    println(get(hurt, 3)?.hp ?: -1)
+    println(get(hurt, -1)?.hp ?: -1)
+    let i = 2
+    if i is Idx(hurt) {
+        let p = get(hurt, i)
+        p.hp = 30
+    }
+    let l = last(hurt) ?: unreachable!()
+    l.hp = l.hp + 1
+    println(l.hp)
+    println((first(hurt) ?: unreachable!()).name)
+    heal_second(squad)
+    for p in squad { println(p.hp) }
+}
+//= stdout
+//= 3
+//= 20
+//= -1
+//= -1
+//= 31
+//= a
+//= 3
+//= 9
+//= 20
+//= 31

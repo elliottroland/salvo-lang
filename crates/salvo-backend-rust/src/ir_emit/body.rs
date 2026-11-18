@@ -5238,7 +5238,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if let FnRef::Decl(id) = target {
             // [rs-pos-list] `size(hurt)` over a list of positions: its length
             // is the list's.
-            // It is std's Salvo overload over a list of places, rendered here.
             if id.name() == "size" && id.module().to_string() == "std.core.list" && args.len() == 1 && is_pos_list(&args[0].ty) {
                 let mut l = &args[0];
                 while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } = &l.kind {
@@ -5409,8 +5408,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // passed where its root comes alongside: to a list-of-places
                 // parameter, or as a rooted `canbe proj` fn's list.
                 let rooted = self.rooted_vars(f);
+                // [rs-pos-list] `i is Idx(hurt)` measures the list alone
+                // (through its `size`, the list's length), so it takes the
+                // positions as they are.
+                let measures = id.name() == "qualifies"
+                    && id.module().to_string() == "std.core.index"
+                    && id.path().first().is_some_and(|q| q == "Idx");
                 let takes_pos_lists: Vec<usize> = (0..ps.len())
-                    .filter(|&i| is_pos_list(&ps[i].ty) || rooted.iter().any(|r| r.lists.contains(&i)))
+                    .filter(|&i| measures || is_pos_list(&ps[i].ty) || rooted.iter().any(|r| r.lists.contains(&i)))
                     .collect();
                 let pos_args: Vec<Option<String>> = args.iter().map(|x| self.pos_list_arg(x)).collect();
                 // [rs-pos-list] A user's host code is written against the

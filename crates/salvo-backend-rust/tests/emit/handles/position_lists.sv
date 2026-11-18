@@ -190,3 +190,34 @@ fn main() [use] {
     each_mut(hurt, (p) -> { p.hp = 9 })
     println("${size(squad)}")
 }
+
+//--- get_on_a_position_list_indexes_it
+// [rs-pos-list] [platform-proj] `get(hurt, i)` is std's platform `get`,
+// rendered as an index into the positions (O(1), no loop), and `last` as
+// `get` at the last index.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn heal(squad: Mut List<Mut Player>, i: Int) -> None {
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    //~ emits: let __h1__: Option<usize> = { let __k_: i32 = i; if __k_ >= 0 && (__k_ as usize) < hurt.len() { Some(hurt[__k_ as usize]) } else { None } };
+    let p = get(hurt, i) ?: return
+    p.hp = 10
+    //~ emits: { let __k_: i32 = (hurt.len() as i32 - 1); if __k_ >= 0 && (__k_ as usize) < hurt.len() { Some(hurt[__k_ as usize]) } else { None } }
+    let l = last(hurt) ?: return
+    l.hp = 11
+}
+
+//--- idx_over_a_position_list_measures_the_positions
+// [rs-pos-list] `i is Idx(hurt)` passes the positions to `Idx`'s
+// `qualifies`, which only measures them, and the proven `get` indexes.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn heal(squad: Mut List<Mut Player>, i: Int) -> None {
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    //~ emits: crate::std_core_index::Idx__Int_qualifies_(i, &hurt,
+    if i is Idx(hurt) {
+        //~ emits: = hurt[(i) as usize];
+        let p = get(hurt, i)
+        p.hp = 30
+    }
+}

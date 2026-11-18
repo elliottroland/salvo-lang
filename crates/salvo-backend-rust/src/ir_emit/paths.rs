@@ -842,9 +842,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     pub fn locator(&mut self, e: &salvo_core::ir::Expr, indent: usize) -> Option<LocatorUse> {
         use salvo_core::ir::{ExprKind, FnRef, PassMode, Stmt};
         // [rs-pos-list] `get(hurt, i)` over a list of positions: the
-        // position at `i`, a handle into the list's root (`squad[hurt[k]]`).
+        // position at `i`, a handle into the list's root (`squad[hurt[k]]`),
+        // an index into the list; `first` and `last` are `get` at `0` and at
+        // the last index.
         if let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &e.kind {
-            if id.name() == "get" && id.module().to_string() == "std.core.list" && args.len() == 2 {
+            let name = id.name();
+            let arity = match name {
+                "get" => 2,
+                "first" | "last" => 1,
+                _ => 0,
+            };
+            if arity > 0 && id.module().to_string() == "std.core.list" && args.len() == arity {
                 let mut l = &args[0];
                 while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } = &l.kind {
                     l = value;
@@ -853,7 +861,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     if let Some(root) = self.f.pos_lists.get(&local.0).cloned() {
                         let list = super::body::rs_local(&local.0);
                         let saved = std::mem::replace(&mut self.f.pos_list_size, true);
-                        let at = self.value(&args[1], indent);
+                        let at = match name {
+                            "get" => self.value(&args[1], indent),
+                            "first" => "0i32".to_string(),
+                            _ => format!("({list}.len() as i32 - 1)"),
+                        };
                         self.f.pos_list_size = saved;
                         let opt = e.ty.strip_quals().has_none_arm();
                         let code = if opt {

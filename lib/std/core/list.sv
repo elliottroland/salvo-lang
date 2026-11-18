@@ -265,7 +265,12 @@ export fn mut_list_by<T, [E]>(size: Int, init: (Int) [E] -> T) -> Mut List<T>
 // your own. Reshaping the list (`add`, `remove`, `sort`, …) ends the
 // projection; see the Projections topic for using two at once. An index
 // proven in range (`i is Idx(xs)`) picks the overload below, which answers
-// the element itself.
+// the element itself. It costs O(1).
+//
+// Over a list of places, such as [filter](seq.sv#fn-filter) answers over a
+// list of `Mut` elements, the element is itself a place in the value the
+// list's elements are in, and writing through it changes that value; it
+// still costs O(1).
 //
 // ```
 // let xs = List(10, 20, 30)
@@ -283,7 +288,17 @@ export fn mut_list_by<T, [E]>(size: Int, init: (Int) [E] -> T) -> Mut List<T>
 //     c.n = c.n + 1                        // the list's own counter changes
 // }
 // ```
-// @compilerrules [col-locate, proj-handle, rs-path]
+//
+// ```
+// struct Player canbe Mut { hp: Int }
+//
+// fn heal_second(squad: List<Mut Player>) -> None {
+//     let hurt = filter(squad, (p) -> p.hp < 5)
+//     let p = get(hurt, 1) ?: return
+//     p.hp = 10                            // the squad's own player changes
+// }
+// ```
+// @compilerrules [col-locate, proj-handle, rs-path, platform-proj, proj-type-arg-param]
 // @compilerknown
 export platform fn get<T canbe linear | proj>(list: List<T>, index: Int) [] -> (proj(list) T)? => list, index
 
@@ -318,37 +333,6 @@ export fn get<T canbe linear | proj>(list: List<T>, index: Idx(list) Int) [] -> 
 // The host's locator; the proven index is in range.
 // @compilerknown
 platform fn get_at<T canbe linear | proj>(list: List<T>, index: Int) [] -> proj(list) T => list, index
-
-// [get] over a list of places: the element at `index`, itself a place in
-// the value the list's elements are in, or `None` when `index` is out of
-// range.
-//
-// A list of places is what [filter](seq.sv#fn-filter) answers over a list of
-// `Mut` elements. Host code cannot answer a place held in its argument, so
-// this overload is written in Salvo and walks the list, costing time linear
-// in `index`.
-//
-// ```
-// struct Player canbe Mut { hp: Int }
-//
-// fn heal_second(squad: List<Mut Player>) -> None {
-//     let hurt = filter(squad, (p) -> p.hp < 5)
-//     let p = get(hurt, 1) ?: return
-//     p.hp = 10                            // the squad's own player changes
-// }
-// ```
-// @compilerrules [platform-proj, proj-type-arg-param]
-// @compilerknown
-export fn get<T>(list: List<proj Mut T>, index: Int) [] -> (proj(list) Mut T)? => list, index {
-    let at = 0
-    for p in list {
-        if at == index {
-            return p
-        }
-        at = at + 1
-    }
-    return None
-}
 
 // Exchanges two elements of a list, at indices proven in range.
 //
@@ -662,20 +646,8 @@ export fn first<T canbe linear | proj>(list: NonEmpty List<T>) [] -> proj(list) 
     return get(list, 0) ?: unreachable!()
 }
 
-// The number of elements in the list.
+// The number of elements in the list, in O(1), a list of places included.
 export platform fn size<T canbe linear | proj>(list: List<T>) [] -> Int => list
-
-// [size] of a list of places, such as [filter](seq.sv#fn-filter) answers
-// over a list of `Mut` elements: written in Salvo, since host code cannot
-// take places held in its argument. It walks the list.
-// @compilerrules [platform-proj, proj-type-arg-param]
-export fn size<T>(list: List<proj Mut T>) [] -> Int => list {
-    let n = 0
-    for _ in list {
-        n = n + 1
-    }
-    return n
-}
 
 // ===== the list surface written in Salvo =====
 //

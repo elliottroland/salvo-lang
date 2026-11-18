@@ -698,7 +698,8 @@ built yet):
   is checked under both, so it may neither drop a `T` nor send or store
   one past its root (fits `reverse`, `sort`, `zip`, `swap`; not
   `filter`). *(The spelling is built, 2026-11-18, R1.)*
-- **Agreed**: `get`/`size` over a list of positions O(1); refuse a
+- **Agreed**: `get`/`size` over a list of positions O(1) (*built
+  2026-11-18, R8*); refuse a
   writable instantiation of a platform `canbe proj` through a chain (a
   soundness hole; *built 2026-11-18, R6*); a guard for one-owner-per-site in loops; the four
   defects (`both(s.left, s.right)`, an owned-default pick as a read-only
@@ -792,9 +793,6 @@ Q3a's agent's calls, to confirm (COMPLETED.md's Q3a entry):
 - **A member call is host code when any `platform handler` of its effect
   exists** in the program, since the call cannot know which handler serves
   it; `canbe proj` on such a member admits read-only projections only.
-- **std's `get` and `size` over a list of places are Salvo overloads**
-  that walk the list (linear in `index`), as the user-approved reading of
-  item 6 says. Rust renders each call directly and emits no body for them.
 
 R1's agent's calls, to confirm (COMPLETED.md's R1 entry):
 

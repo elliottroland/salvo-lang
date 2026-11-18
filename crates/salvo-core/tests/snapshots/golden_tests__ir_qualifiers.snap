@@ -5,7 +5,7 @@ expression: text
 module main
 
 qualifies fn NonEmpty.qualifies@main<T>(lent list: List<T>) -> Bool {
-  return (call size(List<T>)@std.core.list<T>(read list) > 0)
+  return (call size@std.core.list<T>(read list) > 0)
 }
 
 fn head@main(lent list: List<Int>) -> Int {

@@ -155,6 +155,40 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-18 — `get` and `size` over a list of places are the platform ones, O(1) on both backends (R8, agreed with the user 2026-11-18, [platform-proj] [proj-type-arg-param] [rs-pos-list])
+
+- **Decided** (agreed 2026-11-18, §0ce): `get`/`size` over a list of
+  places (`List<proj(squad) Mut Player>`, what `filter` answers over a
+  list of `Mut` elements) cost O(1), not a walk. Q3a's walking Salvo
+  overloads existed because host code could not hold places; since R6 a
+  platform fn with no capability over `T` may, so they are deleted and the
+  platform `get`, `get_at` (the `Idx` form) and `size` take the list at `T
+  = proj(squad) Mut Player`. `get` answers `(proj(hurt) proj(squad) Mut
+  Player)?`, which writes through to `squad` (checked and run).
+- **Kotlin**: the host `get`/`size` over the list of element references,
+  O(1) as for any list. **Rust**: already rendered each `get(hurt, i)` as
+  an index into the `Vec<usize>` of positions resolved at the root and
+  `size` as its length, keyed on the name, so nothing changed there but
+  the dead skip in `ModuleEmitter::decl` (std fns with a list-of-places
+  parameter emitted no body), now removed.
+- **Fell out (Rust)**: `first(hurt)`, `last(hurt)` and `i is Idx(hurt)`
+  were refused (`rs-pos-list:unsupported`) before, through `last`'s
+  generic body and `Idx`'s `qualifies` taking the list. The locator now
+  renders `first`/`last` over positions as `get` at `0` and at
+  `hurt.len() - 1`, and `Idx`'s `qualifies` takes the positions as they
+  are (it only measures its container). Both are by name (std.core.list's
+  `first`/`last`, std.core.index's `Idx`), like `get` and `size`.
+- **Fell out (names)**: with the walking `get` gone, the `Idx` `get` is
+  std's only Salvo `get`, so its emitted name is plain `get`, not
+  `get__List_IdxInt_` (goldens, examples, modules/aws, emit annotations
+  updated).
+- **Tests**: run data `handles/nested_roots.sv`
+  `get_and_size_over_a_list_of_places_index_it` (read and write through
+  `get`, out of range and negative are `None`, an `Idx`-proven get,
+  `first`/`last`, a fn over `List<Mut Player>`); Rust emit data
+  `handles/position_lists.sv` `get_on_a_position_list_indexes_it` and
+  `idx_over_a_position_list_measures_the_positions` (an index, no loop).
+
 ### 2026-11-18 — An interpolated union is the call `to_str(u)`, and an implicit over a union no candidate takes whole is dispatched over its arms (R7, user decision D2 2026-11-18, [interp-to-str] [call-union-arms] [implicit-resolve])
 
 The user's D2: "I would like `"${u}"` to not do anything other than

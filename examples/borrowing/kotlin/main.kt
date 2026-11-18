@@ -316,10 +316,10 @@ fun main() {
                 f.energy = (f.energy + 1)
             })
             salvo.std.core.console.println__Str_(__handle__2_, "3. ${kotlin.run {
-                val __proj__20_: Fighter = salvo.std.core.list.get__List_IdxInt_(squad, i)
+                val __proj__20_: Fighter = salvo.std.core.list.get(squad, i)
                 __proj__20_.energy
             }} ${kotlin.run {
-                val __proj__21_: Fighter = salvo.std.core.list.get__List_IdxInt_(squad, j)
+                val __proj__21_: Fighter = salvo.std.core.list.get(squad, j)
                 __proj__21_.energy
             }} (total reads: `Idx` survived)")
         }

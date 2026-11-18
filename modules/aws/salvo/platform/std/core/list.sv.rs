@@ -62,7 +62,7 @@ pub fn get_platform_<T>(list: &Vec<T>, mut index: i32) -> Option<usize> {
     if index >= 0 && (index as usize) < list.len() { Some(index as usize) } else { None }
 }
 
-pub fn get__List_IdxInt_<T>(list: &Vec<T>, mut index: i32) -> usize {
+pub fn get<T>(list: &Vec<T>, mut index: i32) -> usize {
     return crate::std_core_list::get_at_platform_(list, i32::wrapping_add(index, 0i32));
 }
 
@@ -80,7 +80,7 @@ pub fn replace_platform_<T>(list: &mut Vec<T>, mut index: i32, mut value: T) -> 
 }
 
 pub fn update<T: Clone, E: Clone>(e_: &E, list: &mut Vec<T>, mut index: i32, f: &mut dyn FnMut(&E, &mut T)) {
-    f(e_, { let __l1__ = crate::std_core_list::get__List_IdxInt_(&*list, index); &mut list[__l1__] });
+    f(e_, { let __l1__ = crate::std_core_list::get(&*list, index); &mut list[__l1__] });
     return;
 }
 
@@ -125,7 +125,7 @@ pub fn drain<T, E: Clone>(e_: &E, mut list: Vec<T>, each: &mut dyn FnMut(&E, T))
                 let mut __pick1__1_ = __pick1_.unwrap();
                 __pick1__1_
             } else {
-                panic!("salvo: unreachable at std.core.list:617:32")
+                panic!("salvo: unreachable at std.core.list:601:32")
             }
         }; each(e_, __arg1__) };
     }
@@ -149,7 +149,7 @@ pub fn first__List_<T>(list: &Vec<T>) -> Option<usize> {
 }
 
 pub fn first__NonEmptyList_<T>(list: &Vec<T>) -> usize {
-    return crate::std_core_list::get_platform_(list, 0i32).expect("salvo: value is absent at std.core.list:662:28");
+    return crate::std_core_list::get_platform_(list, 0i32).expect("salvo: value is absent at std.core.list:646:28");
 }
 
 pub fn size_platform_<T>(list: &Vec<T>) -> i32 {
@@ -185,7 +185,7 @@ pub fn remove_front_while<T, E: Clone>(e_: &E, list: &mut Vec<T>, keep: &mut dyn
                 let __h2__ = __h1__.expect("salvo: value is absent");
                 &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:744:50")
+                panic!("salvo: unreachable at std.core.list:716:50")
             }
         }))) {
             break;
@@ -204,7 +204,7 @@ pub fn remove_back_while<T, E: Clone>(e_: &E, list: &mut Vec<T>, keep: &mut dyn 
                 let __h2__ = __h1__.expect("salvo: value is absent");
                 &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:763:47")
+                panic!("salvo: unreachable at std.core.list:735:47")
             }
         }))) {
             break;
@@ -215,11 +215,11 @@ pub fn remove_back_while<T, E: Clone>(e_: &E, list: &mut Vec<T>, keep: &mut dyn 
 }
 
 pub fn slice__List_<'a_, T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &'a_ Vec<T>, __r0_: &__R0_) -> &'a_ [T] {
-    return { let __r_ = crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std.core.list:806:12"); &(list)[__r_.0..__r_.1] };
+    return { let __r_ = crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std.core.list:778:12"); &(list)[__r_.0..__r_.1] };
 }
 
 pub fn slice__MutList_<T: Clone>(list: &Vec<T>) -> (usize, usize) {
-    return crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std.core.list:811:12");
+    return crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std.core.list:783:12");
 }
 
 pub fn find_first<T: Clone + crate::seq::Proj<__R0_, __E0_>, E: Clone, __R0_: ?Sized, __E0_: ?Sized>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &__E0_) -> bool, __r0_: &__R0_) -> Option<i32> {
@@ -230,7 +230,7 @@ pub fn find_first<T: Clone + crate::seq::Proj<__R0_, __E0_>, E: Clone, __R0_: ?S
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
             let mut __emitted__3_ = match &__step__2_ { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
             let mut i: i32 = __emitted__3_;
-            if pick(e_, { let __l1__ = crate::std_core_list::get__List_IdxInt_(list, i); &list[__l1__] }) {
+            if pick(e_, { let __l1__ = crate::std_core_list::get(list, i); &list[__l1__] }) {
                 return Some(i);
             };
         } else {
@@ -248,7 +248,7 @@ pub fn find_last<T: Clone + crate::seq::Proj<__R0_, __E0_>, E: Clone, __R0_: ?Si
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
             let mut __emitted__3_ = match &__step__2_ { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
             let mut i: i32 = __emitted__3_;
-            if pick(e_, { let __l1__ = crate::std_core_list::get__List_IdxInt_(list, i); &list[__l1__] }) {
+            if pick(e_, { let __l1__ = crate::std_core_list::get(list, i); &list[__l1__] }) {
                 return Some(i);
             };
         } else {
@@ -266,7 +266,7 @@ pub fn index_of<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_:
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
             let mut __emitted__3_ = match &__step__2_ { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
             let mut i: i32 = __emitted__3_;
-            if eq({ let __l1__ = crate::std_core_list::get__List_IdxInt_(list, i); &list[__l1__] }, elem) {
+            if eq({ let __l1__ = crate::std_core_list::get(list, i); &list[__l1__] }, elem) {
                 return Some(i);
             };
         } else {
@@ -284,7 +284,7 @@ pub fn last_index_of<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, _
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
             let mut __emitted__3_ = match &__step__2_ { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
             let mut i: i32 = __emitted__3_;
-            if eq({ let __l1__ = crate::std_core_list::get__List_IdxInt_(list, i); &list[__l1__] }, elem) {
+            if eq({ let __l1__ = crate::std_core_list::get(list, i); &list[__l1__] }, elem) {
                 return Some(i);
             };
         } else {
@@ -307,7 +307,7 @@ pub fn contains<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_:
                 let __h2__ = __h1__.expect("salvo: value is absent");
                 &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:893:31")
+                panic!("salvo: unreachable at std.core.list:865:31")
             }
         }, elem) {
             return true;
@@ -335,7 +335,7 @@ pub fn all<T: Clone + crate::seq::Proj<__R0_, __E0_>, E: Clone, __R0_: ?Sized, _
                 let __h2__ = __h1__.expect("salvo: value is absent");
                 &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:921:34")
+                panic!("salvo: unreachable at std.core.list:893:34")
             }
         })) {
             return false;
@@ -359,7 +359,7 @@ pub fn count<T: Clone + crate::seq::Proj<__R0_, __E0_>, E: Clone, __R0_: ?Sized,
                 let __h2__ = __h1__.expect("salvo: value is absent");
                 &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:940:33")
+                panic!("salvo: unreachable at std.core.list:912:33")
             }
         }) {
             n = i32::wrapping_add(n, 1i32);
@@ -377,7 +377,7 @@ pub fn partition<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut
         if !((i < crate::std_core_list::size_platform_::<T>(list))) {
             break;
         };
-        let __h1__: usize = crate::std_core_list::get_platform_(list, i).expect("salvo: value is absent at std.core.list:965:33");
+        let __h1__: usize = crate::std_core_list::get_platform_(list, i).expect("salvo: value is absent at std.core.list:937:33");
         if pick(e_, &list[__h1__]) {
             crate::std_core_list::add_platform_::<T>(&mut yes, copy(&list[__h1__]));
         } else {
@@ -547,7 +547,7 @@ pub fn eq<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Size
             let mut p: crate::std_core_list::Enumerated<'_, T> = __emitted__3_;
             let mut j: i32 = p.index;
             if crate::std_core_index::Idx__Int_qualifies_::<Vec<T>>(j, b, &mut |__a0_: &Vec<T>| crate::std_core_list::size_platform_(__a0_)) {
-                if !(eq(p.elem, { let __l1__ = crate::std_core_list::get__List_IdxInt_(b, j); &b[__l1__] })) {
+                if !(eq(p.elem, { let __l1__ = crate::std_core_list::get(b, j); &b[__l1__] })) {
                     return false;
                 };
             };
@@ -568,7 +568,7 @@ pub fn cmp<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Siz
             let mut p: crate::std_core_list::Enumerated<'_, T> = __emitted__3_;
             let mut j: i32 = p.index;
             if crate::std_core_index::Idx__Int_qualifies_::<Vec<T>>(j, b, &mut |__a0_: &Vec<T>| crate::std_core_list::size_platform_(__a0_)) {
-                let mut c: i32 = cmp(p.elem, { let __l1__ = crate::std_core_list::get__List_IdxInt_(b, j); &b[__l1__] });
+                let mut c: i32 = cmp(p.elem, { let __l1__ = crate::std_core_list::get(b, j); &b[__l1__] });
                 if (c != 0i32) {
                     return c;
                 };

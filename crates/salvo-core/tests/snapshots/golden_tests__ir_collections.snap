@@ -18,7 +18,7 @@ fn by_len@main(lent a: Str, lent b: Str) -> Int {
 }
 
 fn count_unique@main(lent xs: List<Int>) -> Int {
-  return call size(List<T>)@std.core.list<Int>(read xs)
+  return call size@std.core.list<Int>(read xs)
 }
 
 fn main@main() -> None {

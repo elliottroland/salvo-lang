@@ -13252,10 +13252,13 @@ between endpoints and delivers what arrives into the scheduler.
     through a std Salvo fn is seen: `sort` over places is refused (`sort` →
     `sort_by`, through `cmp`). Handler members' bodies record no `Passes`
     rows (R6 left, ROADMAP §0ce).
-  * std's readers of a list of places, `get(list: List<proj Mut T>, index)`
-    and `size(list: List<proj Mut T>)`, are Salvo overloads beside the
-    platform ones, since the platform `get`/`size` can no longer take
-    places [rs-pos-list].
+  * std's readers of a list of places are the platform `get`, `get_at`
+    and `size` themselves, taking a `List<proj(c) Mut X>` at `T = proj(c)
+    Mut X` (no capability over `T`, so allowed): `get` answers `(proj(list)
+    proj(c) Mut X)?`, a writable place in `c`, in O(1) on both backends —
+    Kotlin's list holds the element references, Rust's positions are
+    indexed and resolved at the root [rs-pos-list] (2026-11-18, R8: the
+    walking Salvo overloads are gone).
   * Implementation: `Checker::check_platform_proj_roots`
     (`check_platform_boundary`, `check_platform_handler`),
     `writable_proj_roots`; `check_proj_instantiation`, `host_capability`,

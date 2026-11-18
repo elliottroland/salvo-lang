@@ -36,22 +36,11 @@ fun<T, E> mutListBy(e_: E, size: Int, init: (E, Int) -> T): salvo.platform.std.c
 
 fun<T> getPlatform_(list: List<T>, index: Int): T? = salvo.platform.std.core.list.get(list, index)
 
-fun<T> get__List_IdxInt_(list: List<T>, index: Int): T {
+fun<T> get(list: List<T>, index: Int): T {
     return salvo.std.core.list.getAtPlatform_(list, (index + 0))
 }
 
 fun<T> getAtPlatform_(list: List<T>, index: Int): T = salvo.platform.std.core.list.getAt(list, index)
-
-fun<T> get__List_Int_(list: List<T>, index: Int): T? {
-    var at: Int = 0
-    for (p in salvo.platform.std.core.list.each(list)) {
-        if ((at == index)) {
-            return p
-        }
-        at = (at + 1)
-    }
-    return null
-}
 
 fun<T> swap__MutList_IdxInt_IdxInt_(list: salvo.platform.std.core.list.MutList<T>, i: Int, j: Int) {
     salvo.std.core.checked.ignore(salvo.std.core.list.swap__MutList_Int_Int_(list, (i + 0), (j + 0)))
@@ -62,7 +51,7 @@ fun<T> swap__MutList_IdxInt_IdxInt_(list: salvo.platform.std.core.list.MutList<T
 fun<T> replacePlatform_(list: salvo.platform.std.core.list.MutList<T>, index: Int, value: T): T = salvo.platform.std.core.list.replace(list, index, value)
 
 fun<T, E> update(e_: E, list: List<T>, index: Int, f: (E, T) -> Unit) {
-    f(e_, salvo.std.core.list.get__List_IdxInt_(list, index))
+    f(e_, salvo.std.core.list.get(list, index))
     null
     return
 }
@@ -98,7 +87,7 @@ fun<T, E> drain(e_: E, list: List<T>, each: (E, T) -> Unit) {
                     __pick1__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:617:32")
+                    throw AssertionError("salvo: unreachable at std.core.list:601:32")
                 }
             }
         })
@@ -125,21 +114,13 @@ fun<T> first__NonEmptyList_(list: List<T>): T {
                 __pick2__1_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at std.core.list:662:28")
+                throw AssertionError("salvo: unreachable at std.core.list:646:28")
             }
         }
     }
 }
 
 fun<T> sizePlatform_(list: List<T>): Int = salvo.platform.std.core.list.size(list)
-
-fun<T> size(list: List<T>): Int {
-    var n: Int = 0
-    for (__unused__1_ in salvo.platform.std.core.list.each(list)) {
-        n = (n + 1)
-    }
-    return n
-}
 
 fun<T> last(list: List<T>): T? {
     return salvo.std.core.list.getPlatform_(list, (salvo.std.core.list.sizePlatform_(list) - 1))
@@ -172,7 +153,7 @@ fun<T, E> removeFrontWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>,
                     __pick3__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:744:50")
+                    throw AssertionError("salvo: unreachable at std.core.list:716:50")
                 }
             }
         })))) {
@@ -194,7 +175,7 @@ fun<T, E> removeBackWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>, 
                     __pick4__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:763:47")
+                    throw AssertionError("salvo: unreachable at std.core.list:735:47")
                 }
             }
         })))) {
@@ -206,11 +187,11 @@ fun<T, E> removeBackWhile(e_: E, list: salvo.platform.std.core.list.MutList<T>, 
 }
 
 fun<T> slice__List_(list: List<T>): MutableList<T> {
-    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std.core.list:806:12")
+    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std.core.list:778:12")
 }
 
 fun<T> slice__MutList_(list: salvo.platform.std.core.list.MutList<T>): MutableList<T> {
-    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std.core.list:811:12")
+    return salvo.salvoSlice(list, 0, salvo.std.core.list.sizePlatform_(list), "std.core.list:783:12")
 }
 
 @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
@@ -222,7 +203,7 @@ fun<T, E> findFirst(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
             (__step__2_ is salvo.Union2.U1<*, *>) -> {
                 val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
                 val i: Int = __emitted__3_
-                if (pick(e_, salvo.std.core.list.get__List_IdxInt_(list, i))) {
+                if (pick(e_, salvo.std.core.list.get(list, i))) {
                     return i
                 }
             }
@@ -243,7 +224,7 @@ fun<T, E> findLast(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int? {
             (__step__2_ is salvo.Union2.U1<*, *>) -> {
                 val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
                 val i: Int = __emitted__3_
-                if (pick(e_, salvo.std.core.list.get__List_IdxInt_(list, i))) {
+                if (pick(e_, salvo.std.core.list.get(list, i))) {
                     return i
                 }
             }
@@ -264,7 +245,7 @@ fun<T> indexOf(list: List<T>, elem: T, eq: (T, T) -> Boolean): Int? {
             (__step__2_ is salvo.Union2.U1<*, *>) -> {
                 val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
                 val i: Int = __emitted__3_
-                if (eq(salvo.std.core.list.get__List_IdxInt_(list, i), elem)) {
+                if (eq(salvo.std.core.list.get(list, i), elem)) {
                     return i
                 }
             }
@@ -285,7 +266,7 @@ fun<T> lastIndexOf(list: List<T>, elem: T, eq: (T, T) -> Boolean): Int? {
             (__step__2_ is salvo.Union2.U1<*, *>) -> {
                 val __emitted__3_: Int = ((__step__2_ as salvo.Union2.U1<*, *>).value as Int)
                 val i: Int = __emitted__3_
-                if (eq(salvo.std.core.list.get__List_IdxInt_(list, i), elem)) {
+                if (eq(salvo.std.core.list.get(list, i), elem)) {
                     return i
                 }
             }
@@ -311,7 +292,7 @@ fun<T> contains(list: List<T>, elem: T, eq: (T, T) -> Boolean): Boolean {
                     __pick5__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:893:31")
+                    throw AssertionError("salvo: unreachable at std.core.list:865:31")
                 }
             }
         }, elem)) {
@@ -340,7 +321,7 @@ fun<T, E> all(e_: E, list: List<T>, pick: (E, T) -> Boolean): Boolean {
                     __pick6__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:921:34")
+                    throw AssertionError("salvo: unreachable at std.core.list:893:34")
                 }
             }
         }))) {
@@ -366,7 +347,7 @@ fun<T, E> count(e_: E, list: List<T>, pick: (E, T) -> Boolean): Int {
                     __pick7__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:940:33")
+                    throw AssertionError("salvo: unreachable at std.core.list:912:33")
                 }
             }
         })) {
@@ -393,7 +374,7 @@ fun<T, E> partition(e_: E, list: List<T>, pick: (E, T) -> Boolean, copy: (T) -> 
                     __pick8__1_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at std.core.list:965:33")
+                    throw AssertionError("salvo: unreachable at std.core.list:937:33")
                 }
             }
         }
@@ -553,7 +534,7 @@ fun<T> eq(a: List<T>, b: List<T>, eq: (T, T) -> Boolean): Boolean {
                 val p: Enumerated<T> = __emitted__3_
                 val j: Int = p.index
                 if (salvo.std.core.index.Idx_qualifies_(j, b, ::sizePlatform_)) {
-                    if (!(eq(p.elem, salvo.std.core.list.get__List_IdxInt_(b, j)))) {
+                    if (!(eq(p.elem, salvo.std.core.list.get(b, j)))) {
                         return false
                     }
                 }
@@ -577,7 +558,7 @@ fun<T> cmp(a: List<T>, b: List<T>, cmp: (T, T) -> Int): Int {
                 val p: Enumerated<T> = __emitted__3_
                 val j: Int = p.index
                 if (salvo.std.core.index.Idx_qualifies_(j, b, ::sizePlatform_)) {
-                    val c: Int = cmp(p.elem, salvo.std.core.list.get__List_IdxInt_(b, j))
+                    val c: Int = cmp(p.elem, salvo.std.core.list.get(b, j))
                     if ((c != 0)) {
                         return c
                     }
