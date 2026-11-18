@@ -100,16 +100,48 @@ fn heal(squad: Mut List<Mut Player>) -> None {
     }
 }
 
-//--- enumerating_a_position_list_is_refused
-// [rs-canbe-proj] `enumerate(hurt)` would hold the positions inside its
-// iterator, where their root cannot follow.
+//--- enumerating_a_position_list_loops_by_index
+// [rs-canbe-proj] `for e in enumerate(hurt)`: a loop by index over the list,
+// each pair holding the position, which `e.elem` resolves at the root.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn show(squad: Mut List<Mut Player>) [use] -> None {
+    use StdConsole()
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    //~ emits: for __pi1__ in 0..hurt.len() {
+    //~|         let e = crate::std_core_list::Enumerated { index: __pi1__ as i32, elem: &hurt[__pi1__] };
+    for e in enumerate(hurt) {
+        //~ emits: squad[(*e.elem)].hp
+        println(e.elem.hp)
+    }
+}
+
+//--- an_enumerate_pair_over_positions_used_whole_is_refused
+// [rs-canbe-proj] The pair holds a position, not the element: used whole it
+// would pass the position where the element is meant.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn show(squad: Mut List<Mut Player>) [use] -> None {
     use StdConsole()
     let hurt = filter(squad, (p) -> p.hp < 5)
     //~ refused[rs-canbe-proj:unsupported]
-    for e in enumerate(hurt) { println(e.elem.hp) }
+    for e in enumerate(hurt) {
+        let f = e
+        println(f.index)
+    }
+}
+
+//--- contains_over_a_position_list_takes_the_elements_position
+// [rs-canbe-proj] An element taken beside a list of positions passes as its
+// position in the list's root, read through the root as the list's are.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn has(squad: Mut List<Mut Player>) [use] -> None {
+    use StdConsole()
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let b = get(squad, 1) ?: unreachable!()
+    //~ emits: crate::std_core_list::contains::<usize, Vec<crate::main::Player>, crate::main::Player>(&hurt, &__h
+    println("${contains(hurt, b, eq = (x, y) -> x.name == y.name)}")
 }
 
 //--- a_writing_lambda_at_a_bare_callback_over_positions_is_refused
@@ -157,4 +189,30 @@ fn main() [use] {
     //~ refused[rs-canbe-proj:unsupported]
     each(hurt, (p) -> heal(p))
     println("${size(squad)}")
+}
+
+//--- contains_given_a_handle_into_another_root_is_refused
+// [rs-canbe-proj] An element beside a list of positions must be a handle into
+// the list's root; one into another list is refused.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn has(squad: Mut List<Mut Player>, bench: Mut List<Mut Player>) [use] -> None {
+    use StdConsole()
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let b = get(bench, 0) ?: unreachable!()
+    //~ refused[rs-canbe-proj:unsupported]
+    println("${contains(hurt, b, eq = (x, y) -> x.name == y.name)}")
+}
+
+//--- enumerate_over_positions_kept_as_a_value_is_refused
+// [rs-canbe-proj] Only a `for`'s own `enumerate(hurt)` is a loop by index;
+// the iterator kept as a value would carry positions with no root.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn show(squad: Mut List<Mut Player>) [use] -> None {
+    use StdConsole()
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    //~ refused[rs-canbe-proj:unsupported]
+    let it = enumerate(hurt)
+    println("${size(hurt)}")
 }

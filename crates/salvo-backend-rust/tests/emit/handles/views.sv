@@ -155,27 +155,151 @@ fn main() -> None {
     let w = inner_window(o)
 }
 
-//--- a_fn_type_answering_a_view_over_two_borrowed_parameters_is_refused
-// [rs-view] [proj-root-slot] A fn type's result struct names its lends, but
-// `dyn FnMut(&A, &B) -> S<'_>` names no lifetime: refused, where rustc
-// would say E0106.
+//--- a_fn_type_answering_a_struct_over_two_borrowed_parameters_is_higher_ranked
+// [rs-view] [proj-root-slot] A fn type's result struct names its lends; over
+// two borrowed parameters one higher-ranked lifetime ties them all, where
+// `dyn FnMut(&A, &B) -> S<'_>` names none (rustc's E0106).
+struct Num { n: Int }
+
 struct Pair<T, U>(a, b) {
     first: proj(a) T,
     second: proj(b) U
 }
 
-fn both_heads(xs: List<Int>, ys: List<Int>) -> Pair<Int, Int>(xs, xs) {
-    return Pair { first: get(xs, 0) ?: unreachable!(), second: get(xs, 1) ?: unreachable!() }
+fn both_heads(xs: List<Num>, ys: List<Num>) -> Pair<Num, Num>(xs, ys) {
+    return Pair { first: get(xs, 0) ?: unreachable!(), second: get(ys, 0) ?: unreachable!() }
 }
 
-//~ refused[rs-view:unsupported]
-fn use_pick(xs: List<Int>, ys: List<Int>, pick: (xs: List<Int>, ys: List<Int>) -> Pair<Int, Int>(xs, xs)) -> Int {
+//~ emits: pick: &mut dyn for<'__l> FnMut(&'__l Vec<crate::Num>, &'__l Vec<crate::Num>) -> crate::Pair<'__l, crate::Num, crate::Num>) -> i32 {
+fn use_pick(xs: List<Num>, ys: List<Num>, pick: (xs: List<Num>, ys: List<Num>) -> Pair<Num, Num>(xs, ys)) -> Int {
     let p = pick(xs, ys)
-    return p.first
+    return p.first.n
 }
 
 fn main() -> None {
-    let n = use_pick(List(1, 2), List(3), both_heads)
+    let n = use_pick(List(Num { n: 1 }), List(Num { n: 2 }), both_heads)
+}
+
+//--- a_fn_value_taking_a_view_takes_its_root_alongside
+// [rs-view] A fn type taking a view takes the view's root after its declared
+// parameters, `&mut` (a fn value may write through it); a lambda binds it
+// and a named fn is forwarded with it, and the call passes the root of the
+// view it is given.
+struct Cell canbe Mut { v: Int }
+
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int
+}
+
+fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from }
+}
+
+fn fill(w: Window<Mut Cell>, n: Int) -> None {
+    let k = w.from % size(w.deque.items)
+    w.deque.items[k].v = n
+}
+
+fn fill3(v: Window<Mut Cell>) -> None {
+    fill(v, 3)
+}
+
+//~ emits: pub fn apply(w: &crate::Window<crate::Cell>, f: &mut dyn FnMut(&crate::Window<crate::Cell>, &mut crate::Deque<crate::Cell>), __vr0_: &mut crate::Deque<crate::Cell>) {
+//~|     f(w, &mut *__vr0_);
+fn apply(w: Window<Mut Cell>, f: (v: Window<Mut Cell>) -> None) -> None {
+    f(w)
+}
+
+fn main() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }, Mut Cell { v: 2 }), head: 0, len: 2 }
+    let w = window(q, 0)
+    //~ emits: crate::apply(&w, &mut |mut v, __lvr1__| {
+    //~|         crate::fill(v, 7i32, &mut *__lvr1__)
+    apply(w, (v) -> fill(v, 7))
+    //~ emits: crate::apply(&w, &mut |__a0_: &crate::Window<crate::Cell>, __vr0_: &mut crate::Deque<crate::Cell>| crate::fill3(__a0_, &mut *__vr0_), &mut q);
+    apply(w, fill3)
+}
+
+//--- a_fn_value_answering_a_view_answers_positions_in_its_argument
+// [rs-view] A fn type answering a view over its one parameter: the view the
+// call answers looks into the argument at that parameter.
+struct Cell canbe Mut { v: Int }
+
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int
+}
+
+fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from }
+}
+
+fn bump(w: Window<Mut Cell>) -> None {
+    let k = w.from % size(w.deque.items)
+    w.deque.items[k].v += 10
+}
+
+fn make_and_bump(d: Mut Deque<Mut Cell>, mk: (d: Mut Deque<Mut Cell>) -> Window<Mut Cell>(d)) -> None {
+    let w = mk(d)
+    //~ emits: crate::bump(&w, &mut *d);
+    bump(w)
+}
+
+fn main() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }), head: 0, len: 1 }
+    make_and_bump(q, (d) -> window(d, 0))
+}
+
+//--- a_pick_with_a_default_out_of_a_list_of_views_looks_into_its_root
+// [rs-view] [proj-root-slot] `get(ws, 1) ?: unreachable!()` is a view of the
+// list's root (the path that never answers adds none); so is an element of a
+// list of views held in a struct's field.
+struct Cell canbe Mut { v: Int }
+
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int
+}
+
+//~ emits: pub ws: Vec<crate::Window<T>>,
+struct Bag<T>(d) {
+    ws: List<Window<T>(d)>,
+    n: Int
+}
+
+fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from }
+}
+
+fn bump(w: Window<Mut Cell>) -> None {
+    let k = w.from % size(w.deque.items)
+    w.deque.items[k].v += 10
+}
+
+//~ emits: pub fn bump_all(b: &crate::Bag<crate::Cell>, __vr0_: &mut crate::Deque<crate::Cell>) {
+fn bump_all(b: Bag<Mut Cell>) -> None {
+    for w in b.ws {
+        //~ emits: crate::bump(w, &mut *__vr0_);
+        bump(w)
+    }
+}
+
+fn main() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }, Mut Cell { v: 2 }), head: 0, len: 2 }
+    let ws = List(window(q, 0), window(q, 1))
+    let w = get(ws, 1) ?: unreachable!()
+    //~ emits: crate::bump(w, &mut q);
+    bump(w)
+    let b = Bag { ws: List(window(q, 0), window(q, 1)), n: 2 }
+    //~ emits: crate::bump_all(&b, &mut q);
+    bump_all(b)
 }
 
 //--- a_view_parameter_anchored_by_its_struct_root_takes_no_root_alongside
@@ -437,4 +561,124 @@ fn main() -> None {
     let ws = array_of(window(q, 0, 1))
     //~ refused[rs-view:unsupported]
     ws[0] = window(r, 0, 1)
+}
+//--- a_generic_fn_value_over_a_view_takes_the_instantiated_root
+// [rs-view] A generic callee's fn-typed slot is read at the call's
+// instantiation: the forwarding closure's root is the concrete deque.
+struct Cell canbe Mut { v: Int }
+
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int
+}
+
+fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from }
+}
+
+fn fill3(v: Window<Mut Cell>) -> None {
+    let k = v.from % size(v.deque.items)
+    v.deque.items[k].v = 3
+}
+
+fn apply<T>(w: Window<T>, f: (v: Window<T>) -> None) -> None {
+    f(w)
+}
+
+fn main() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }), head: 0, len: 1 }
+    let w = window(q, 0)
+    //~ emits: __vr0_: &mut crate::Deque<crate::Cell>| crate::fill3(__a0_, &mut *__vr0_), &mut q);
+    apply(w, fill3)
+}
+
+//--- a_lambda_reaching_the_root_lent_alongside_is_refused
+// [rs-view] The call lends the view's root `&mut` alongside; a lambda that
+// also reaches it would borrow it twice (rustc's E0499).
+struct Cell canbe Mut { v: Int }
+
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int
+}
+
+fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from }
+}
+
+fn fill3(v: Window<Mut Cell>) -> None {
+    let k = v.from % size(v.deque.items)
+    v.deque.items[k].v = 3
+}
+
+fn apply(w: Window<Mut Cell>, f: (v: Window<Mut Cell>) -> None) -> None {
+    f(w)
+}
+
+fn total(q: Deque<Mut Cell>) -> Int {
+    return q.len
+}
+
+fn main() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }), head: 0, len: 1 }
+    let w = window(q, 0)
+    //~ refused[rs-view:unsupported]
+    apply(w, (v) -> { fill3(v)
+        let n = total(q) })
+}
+
+//--- two_views_of_one_root_given_to_a_fn_value_are_refused
+// [rs-view] A fn value may write through every view it is given, so two
+// views of one root at a call that hands them to one need the root twice.
+struct Cell canbe Mut { v: Int }
+
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int
+}
+
+fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from }
+}
+
+fn both(a: Window<Mut Cell>, b: Window<Mut Cell>, f: (x: Window<Mut Cell>, y: Window<Mut Cell>) -> None) -> None {
+    f(a, b)
+}
+
+fn main() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }), head: 0, len: 1 }
+    //~ refused[rs-view:unsupported]
+    both(window(q, 0), window(q, 0), (x, y) -> { let n = x.from + y.from })
+}
+
+//--- a_lambda_reaching_the_root_a_fn_value_call_lends_is_refused
+// [rs-view] The same at a call of a fn value: its view's root comes
+// alongside `&mut`, so a lambda argument reaching it is refused.
+struct Cell canbe Mut { v: Int }
+
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int
+}
+
+fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from }
+}
+
+fn run(w: Window<Mut Cell>, f: (v: Window<Mut Cell>, g: () -> Int) -> None) -> None {
+    //~ refused[rs-view:unsupported]
+    f(w, () -> w.deque.len)
+}
+
+fn main() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }), head: 0, len: 1 }
+    run(window(q, 0), (v, g) -> { let n = g() })
 }

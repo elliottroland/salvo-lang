@@ -821,11 +821,10 @@ Q3b-1 left (not built):
   callback's element `&mut` where `T` is a place (a `ProjMut` root and
   `Path::resolve` at that instantiation), which the one shape cannot say
   for one instantiation alone.
-- **Rust: positions held inside a rooted fn's result or taken in another
-  parameter are refused** (`rs-canbe-proj:unsupported`): `enumerate(hurt)`
-  (its iterator would carry the positions, with no root; with Q3b-3's
-  views in structs) and `contains(hurt, p)` (the element parameter would
-  need the position, not the element). Kotlin runs both.
+- *(Built, Q3b-4: `enumerate(hurt)` as a `for`'s subject and
+  `contains(hurt, p)` over a list of positions, COMPLETED.md.)* Positions
+  held inside any other rooted fn's result stay refused
+  (`rs-canbe-proj:unsupported`).
 - **The call rule does not look into a struct's fields' structs**: a
   struct holding a view struct (not a `proj` field itself) is not counted
   (`ast_holds_projection` reads the fields' written types only).
@@ -891,42 +890,83 @@ Q3b-2 left (not built on Rust; Kotlin runs all):
   or the field generic over a `?Sized` element.
 
 
-Q3b-3 left (not built on Rust; Kotlin runs all; WIP.md's piece list, in
-its order, cases 4–8). Built: cases 1–3 (a view parameter anchored by its
-struct root; a view in a struct, a list or an optional; a view of a view).
+Q3b-4 left (not built on Rust; Kotlin runs all). Built in Q3b-3: a view
+parameter anchored by its struct root; views in structs, lists and
+optionals; a view of a view. Built in Q3b-4 (COMPLETED.md): fn values and
+fn types taking or answering views (and over containers of views), a fn
+type answering a struct over two borrowed parameters (higher-ranked),
+`enumerate(hurt)` / `contains(hurt, p)` over a list of positions, a pick
+with a default out of a list of views, a list of views held in a struct's
+field. In the order they should be built:
 
-- **4. A fn value or fn type taking or answering a view** (`apply(w, (v)
-  -> fill(v, 0))`; a fn type answering a borrowing struct over two
-  borrowed parameters): `rs-view:unsupported` at the fn type (now also
-  over a list or optional of views). Plan: the closure's signature gains
-  the root parameter, like locator closures (`fn_ty`, `lambda`, `fn_arg`
-  for a named fn, a local fn call passing its root); the root's mutability
-  needs `compute_view_writes` to see through calls of fn values.
-- **5. Views over several parameters or roots of two types** (`struct
+- **Views over several parameters or roots of two types** (`struct
   Pair<T, U>(a, b)` with writable fields into a `Deque` and an `Array`),
   and a view over a field of its root (`Window { deque: d.inner }`):
   `rs-view:unsupported` at the struct (fields of two root types) or at the
   return (not the whole root). Plan: one hidden root per root slot,
   generic over the root's type where a field's path is not empty
-  (`Proj<R, Deque<T>>`); this also retires P5c-2b's agent's call above.
-  Today a struct with two root slots whose views share one root type is
-  rendered with one root, and every literal or call making one must give
-  views of one root (refused otherwise).
-- **6. Two views of one root written at one call** (`both(a, b)` / a
+  (`Proj<R, Deque<T>>`); this also retires P5c-2b's agent's call (§0cd
+  item 5), which still holds for single-root views. Today a struct with
+  two root slots whose views share one root type is rendered with one
+  root, and every literal or call making one must give views of one root
+  (refused otherwise). What it takes: `ViewBinding` gains one root per
+  root slot (a field's slot read off the struct's AST, since the IR's
+  field type drops the root's name), `bind_view_params` / `view_root_args`
+  one hidden root per slot, `view_fields` a path type per (slot root
+  type, field type), and the struct's Rust form a type parameter per
+  generic root path.
+- **Two views of one root written at one call** (`both(a, b)` / a
   `swap_windows(left, right)` writing both): `rs-view:unsupported`. Plan:
   split the root along their runs (`salvo_split_ranges`) where the views'
-  positions are runs; refuse precisely where they are not (`Window`'s
-  `()` path is the whole root, so two `Window`s stay refused).
-- **7. `enumerate(hurt)` and `contains(hurt, p)` over a list of
-  positions**: `rs-canbe-proj:unsupported` (Q3b-1's entry above).
-- **8. A union's or optional's projection arm given an owned value**:
-  `rs-proj-slot:unsupported` (Q3b-2's entry above).
-- **A pick with a default out of a list of views** (`get(ws, 0) ?:
-  unreachable!()`): the view's root is not known through the pick's
-  branches (`rs-view:unsupported`); narrowing the optional works.
-- **A view held in a struct that is not itself a view type** (a
-  `List<Window<T>(d)>` field): its elements' root is not known
-  (`rs-view:unsupported` at the use).
+  positions are runs, passing each callee root a sub-slice and each view
+  rebased to it (its runs less the split's start: the callee resolves
+  positions against the root it is given); refuse precisely where they
+  are not (`Window`'s `()` path is the whole root, so two `Window`s stay
+  refused). A fn value's call counts as writing through every view it is
+  given.
+- **A union's or optional's projection arm given an owned value**
+  (`struct Tagged { v: proj Str | Int }` given `label(1)`):
+  `rs-proj-slot:unsupported` (Q3b-2's entry above). Plan: the field
+  renders `Union2<Slot<'s_, str, String>, i32>` (`Option<Slot<…>>`), the
+  union wrapping at a construct calls `held` with the arm's `SlotStore`,
+  and every read of the arm (narrowing, `is`, interpolation, passing on)
+  reads through the slot (`slot_field`'s `(*x.v)` per arm). Not started:
+  the reads are spread over the narrowing and union-conversion code.
+
+Found while building Q3b-4 (pre-existing; rustc refuses programs Salvo
+accepts, Kotlin runs them):
+
+- **An index assignment whose index reads the indexed container**:
+  `d.items[(d.head + 1) % size(d.items)].v = 9` (on a local or a
+  parameter) is rustc's E0502: `SalvoIx`'s `IndexMut` borrows `d.items`
+  mutably before the index expression reads it. Fix: hoist an index that
+  mentions the place's root into a local first.
+- **A scalar pick stored in a generic `proj T` field and returned**:
+  `fn both_heads(xs: List<Int>, …) -> Pair<Int, Int>(xs, xs) { return Pair
+  { first: get(xs, 0) ?: unreachable!(), … } }` is rustc's E0515: the pick
+  copies the `i32` and the field borrows the temporary. The `Str` case is
+  refused (`rs-proj-generic:str-field`); this one should borrow the list's
+  element (`&xs[__l1__]`) or be refused the same way.
+
+Q3b-4's agent's calls, to confirm (COMPLETED.md's Q3b-4 entry):
+
+- **A fn value's view roots are always `&mut`**: a fn type cannot say
+  whether a value written for it writes through the view, so its root is
+  lent `&mut`, and a view handed to a fn value's call counts as written
+  (over-approximate: a root counted as written is only lent `&mut` where
+  `&` would do; a view's root is always a `Mut` value).
+- **A fn type answering a view resolves it at one parameter**: the one
+  its contract lends, else its one borrowed parameter; a fn type that
+  names neither is refused (`rs-view:unsupported`).
+- **A lambda reaching a root its call lends alongside is refused**
+  (`apply(w, (v) -> { fill(v, 7); show(q) })` with `w` a view of `q`):
+  the closure would capture `q` while the call lends it `&mut`. Routing
+  the lambda's reads through the root parameter it is given would render
+  it; refused for now (`rs-view:unsupported`).
+- **An `enumerate` pair over positions is only read through its fields**
+  (`e.index`, `e.elem…`); one used whole (`let f = e`, passed on) is
+  refused (`rs-canbe-proj:unsupported`), since it would carry the
+  position where the element is meant.
 
 Q3b-3's agent's calls, to confirm (COMPLETED.md's Q3b-3 entry):
 
@@ -967,8 +1007,8 @@ P5 (writable views) was built in parts. P5a (a
 list of positions used only where Rust renders it) is built
 ([rs-pos-list]; COMPLETED.md's entry of that day). Left from P5a:
 
-- **A list of positions passed to a fn, and `enumerate(hurt)`**: item 7
-  below (`get(hurt, i)` is built).
+- *(A list of positions passed to a fn, Q3b-1, and `enumerate(hurt)`,
+  Q3b-4: built, COMPLETED.md.)*
 
 P5b (root slots on structs, rooted `proj` type arguments on user structs)
 is built ([proj-root-slot], [proj-type-arg], [proj-field], [proj-infer]).
@@ -1076,7 +1116,8 @@ were P5c-2a's):
 5. *(Built, P5c-2b: the Rust rendering of views, [rs-view]; a view of a
    view and views held in a struct, a list or an optional built in Q3b-3,
    COMPLETED.md.)* What it still refuses (`rs-view:unsupported`) is in
-   §0ce's "Q3b-3 left". Agent's call, to confirm (still standing): **a
+   §0ce's "Q3b-4 left". Agent's call, to confirm (still standing for
+   single-root views after Q3b-4): **a
    view's root is taken to be its writable fields' type**, so the path
    from the root is empty or one array run, decided by the field type
    alone; a view over a field of its root (`Window { deque: d.inner }`) is
@@ -1084,8 +1125,7 @@ were P5c-2a's):
 6. *(Built, P5c-2b: the overlap trap on Kotlin, `salvoApart`,
    COMPLETED.md.)*
 7. *(`get(hurt, i)` built, P5c-2b; passing a list of positions to a fn
-   built, Q3b-1, [rs-canbe-proj].)* `enumerate(hurt)` is §0ce's
-   (`rs-canbe-proj:unsupported`).
+   built, Q3b-1, [rs-canbe-proj]; `enumerate(hurt)` built, Q3b-4.)*
 
 ### 0cc — What P4b left (2026-11-17, scopes-and-projections run)
 

@@ -126,3 +126,32 @@ fn main() [use] {
 //= stdout
 //= 9
 //= 5
+
+// [rs-canbe-proj] `enumerate` and `contains` over a list of places: on Rust
+// the pairs hold positions resolved at the list's root, and `contains` is
+// given the element's position in that root.
+//--- enumerate_and_contains_over_places
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 5 }, Mut Player { name: "c", hp: 2 })
+    let hurt = filter(squad, (p) -> p.hp < 3)
+    for e in enumerate(hurt) {
+        println("${e.index} ${e.elem.name} ${e.elem.hp}")
+    }
+    for e in enumerate_rev(hurt) {
+        println("${e.index} ${e.elem.name}")
+    }
+    let b = get(squad, 1) ?: unreachable!()
+    println("${contains(hurt, b, eq = (x, y) -> x.name == y.name)}")
+    let c = get(squad, 2) ?: unreachable!()
+    println("${contains(hurt, c, eq = (x, y) -> x.name == y.name)}")
+}
+//= stdout
+//= 0 a 1
+//= 1 c 2
+//= 1 c
+//= 0 a
+//= false
+//= true

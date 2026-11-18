@@ -170,7 +170,7 @@ fn run(
                     if shared.view_structs.contains(&key) {
                         continue;
                     }
-                    if s.fields.iter().any(|f| views::writable_proj(&f.ty) || shared.view_of(&salvo_core::ir::build::refs::storage(&f.ty)).is_some()) {
+                    if s.fields.iter().any(|f| views::writable_proj(&f.ty) || shared.view_in(&salvo_core::ir::build::refs::storage(&f.ty)).is_some()) {
                         shared.view_structs.insert(key);
                         shared.view_structs.insert(s.name.clone());
                         grew = true;

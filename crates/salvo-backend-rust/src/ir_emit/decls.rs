@@ -243,17 +243,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let lends = self.s.fn_ty_lends_mut(t);
         let t = &self.s.unalias(t);
         let Ty::Fn { params, ret, effects, .. } = t.strip_quals() else { return self.ty(t) };
-        // [rs-view] A fn value has no place for a view's root alongside.
-        if params.iter().chain(std::iter::once(&**ret)).any(|p| self.s.view_in(p).is_some()) {
-            self.error(messages::rs_view_unsupported("a fn type taking or answering a writable view (a fn value has no place for the view's root)"));
+        // [rs-view] A fn value answering a view answers positions in the
+        // one parameter its result looks into; one taking a view takes the
+        // view's root alongside (below).
+        if self.s.view_in(ret).is_some() && self.fn_ty_view_result_param(t).is_none() {
+            self.error(messages::rs_view_unsupported("a fn type answering a writable view over no one parameter (its result's root is not known where it is called)"));
         }
         // [rs-view] `dyn FnMut(&A, &B) -> S<'_>` names no lifetime: a struct
-        // holding projections answered over more than one borrowed parameter.
+        // holding projections answered over more than one borrowed parameter
+        // is tied to all of them by one higher-ranked lifetime,
+        // `dyn for<'__l> FnMut(&'__l A, &'__l B) -> S<'__l>`.
         let answers_borrowing = matches!(ret.strip_quals(), Ty::Named { name, .. } if self.s.borrowing.contains(name));
-        if answers_borrowing && params.iter().filter(|p| !is_copy_ty(p)).count() > 1 {
-            self.error(messages::rs_view_unsupported("a fn type answering a struct that holds projections over more than one borrowed parameter (its result has no lifetime to name)"));
-        }
+        let hrtb = answers_borrowing && params.iter().filter(|p| !is_copy_ty(p)).count() > 1;
         let saved = self.f.lt.take();
+        let saved_tie = if hrtb { Some(std::mem::take(&mut self.f.tie)) } else { None };
         let mut ps: Vec<String> = Vec::new();
         // [throw] A throw is not threaded in: the value answers a
         // `ControlFlow` instead, as a named fn that may throw does
@@ -273,7 +276,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 ps.push(inner);
                 continue;
             }
-            let tie = self.f.tie.iter().find(|(t, _)| *t == super::body::strip_all_pub(p)).map(|(_, l)| format!("{l} ")).unwrap_or_default();
+            let tie = if hrtb { "'__l ".to_string() } else { self.f.tie.iter().find(|(t, _)| *t == super::body::strip_all_pub(p)).map(|(_, l)| format!("{l} ")).unwrap_or_default() };
             let inner = if (matches!(p.strip_quals(), Ty::Array(_)) || super::is_str(p)) && mode != PassMode::Moved { self.unsized_ty(p) } else { inner };
             ps.push(match mode {
                 PassMode::Moved => inner,
@@ -281,6 +284,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 PassMode::LentMut => format!("&{tie}mut {inner}"),
             });
         }
+        let fn_t = Ty::Fn { params: params.clone(), ret: ret.clone(), contract: None, effects: Vec::new() };
+        ps.extend(self.fn_ty_view_roots(&fn_t).into_iter().map(|(_, r)| r));
         let r = if lends {
             // [rs-path] A lending callback answers the path.
             let ret = ret.clone();
@@ -291,15 +296,23 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             format!(" -> std::ops::ControlFlow<{}, {v}>", self.ty(m))
         } else if ret.is_none_ty() {
             String::new()
+        } else if hrtb {
+            self.f.lt = Some("'__l".to_string());
+            let r = self.ty(ret);
+            format!(" -> {r}")
         } else {
             format!(" -> {}", self.ty(ret))
         };
         self.f.lt = saved;
+        if let Some(t) = saved_tie {
+            self.f.tie = t;
+        }
         let sig = format!("({}){r}", ps.join(", "));
+        let hr = if hrtb { "for<'__l> " } else { "" };
         match pos {
-            FnPos::Param | FnPos::DynParam | FnPos::Local => format!("&mut dyn FnMut{sig}"),
-            FnPos::Stored => format!("std::sync::Arc<dyn Fn{sig} + Send + Sync>"),
-            FnPos::Owned => format!("impl Fn{sig} + Send + Sync + 'static"),
+            FnPos::Param | FnPos::DynParam | FnPos::Local => format!("&mut dyn {hr}FnMut{sig}"),
+            FnPos::Stored => format!("std::sync::Arc<dyn {hr}Fn{sig} + Send + Sync>"),
+            FnPos::Owned => format!("impl {hr}Fn{sig} + Send + Sync + 'static"),
         }
     }
 

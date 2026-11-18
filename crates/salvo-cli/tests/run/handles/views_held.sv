@@ -306,3 +306,205 @@ fn main() [use] -> None {
 //= [1, 2, 0, 4, 5]
 //= [1, 0, 3, 4, 5]
 //= [1, 0, 3, 4, 5]
+
+//--- a_fn_value_taking_a_view_takes_its_root
+// [proj-root-slot] [rs-view] A lambda and a named fn given where a fn type
+// takes a view; on Rust the fn value takes the view's root alongside.
+struct Cell canbe Mut { v: Int }
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int
+}
+fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from }
+}
+fn fill(w: Window<Mut Cell>, n: Int) -> None {
+    let i = 0
+    while i < w.deque.len {
+        let k = (w.deque.head + w.from + i) % size(w.deque.items)
+        w.deque.items[k].v = n
+        i = i + 1
+    }
+}
+fn fill3(v: Window<Mut Cell>) -> None {
+    fill(v, 3)
+}
+fn apply(w: Window<Mut Cell>, f: (v: Window<Mut Cell>) -> None) -> None {
+    f(w)
+}
+fn show(q: Deque<Mut Cell>) [use] -> None {
+    use StdConsole()
+    for c in q.items {
+        println("${c.v}")
+    }
+}
+fn main() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }, Mut Cell { v: 2 }), head: 0, len: 2 }
+    let w = window(q, 0)
+    apply(w, (v) -> fill(v, 7))
+    show(q)
+    apply(w, fill3)
+    show(q)
+}
+//= stdout
+//= 7
+//= 7
+//= 3
+//= 3
+
+//--- a_fn_value_answering_a_view_answers_positions_in_its_argument
+// [proj-root-slot] [rs-view] A fn type answering a view over its one
+// parameter; the view the call answers looks into the argument. Also a fn
+// type over a list of views.
+struct Cell canbe Mut { v: Int }
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int
+}
+fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from }
+}
+fn front(d: Mut Deque<Mut Cell>) -> Window<Mut Cell>(d) {
+    return window(d, 1)
+}
+fn bump(w: Window<Mut Cell>) -> None {
+    let k = (w.deque.head + w.from) % size(w.deque.items)
+    w.deque.items[k].v += 10
+}
+fn make_and_bump(d: Mut Deque<Mut Cell>, mk: (d: Mut Deque<Mut Cell>) -> Window<Mut Cell>(d)) -> None {
+    let w = mk(d)
+    bump(w)
+}
+fn each(ws: List<Window<Mut Cell>>, f: (w: Window<Mut Cell>) -> None) -> None {
+    for w in ws {
+        f(w)
+    }
+}
+fn main() [use] {
+    use StdConsole()
+    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }, Mut Cell { v: 2 }, Mut Cell { v: 3 }), head: 0, len: 3 }
+    make_and_bump(q, (d) -> window(d, 0))
+    make_and_bump(q, front)
+    let ws = List(window(q, 2), window(q, 2))
+    each(ws, (w) -> bump(w))
+    each(ws, bump)
+    for c in q.items {
+        println("${c.v}")
+    }
+}
+//= stdout
+//= 11
+//= 12
+//= 43
+
+//--- a_fn_type_answering_a_struct_over_two_borrowed_parameters
+// [proj-root-slot] [rs-view] A fn type whose result holds projections of
+// both its parameters; on Rust one higher-ranked lifetime ties them.
+struct Num { n: Int }
+struct Pair<T, U>(a, b) {
+    first: proj(a) T,
+    second: proj(b) U
+}
+fn both_heads(xs: List<Num>, ys: List<Num>) -> Pair<Num, Num>(xs, ys) {
+    return Pair { first: get(xs, 0) ?: unreachable!(), second: get(ys, 0) ?: unreachable!() }
+}
+fn use_pick(xs: List<Num>, ys: List<Num>, pick: (xs: List<Num>, ys: List<Num>) -> Pair<Num, Num>(xs, ys)) -> Int {
+    let p = pick(xs, ys)
+    return p.first.n * 10 + p.second.n
+}
+fn main() [use] {
+    use StdConsole()
+    let n = use_pick(List(Num { n: 1 }), List(Num { n: 2 }), both_heads)
+    let m = use_pick(List(Num { n: 3 }), List(Num { n: 4 }), (a, b) -> Pair { first: get(a, 0) ?: unreachable!(), second: get(b, 0) ?: unreachable!() })
+    println("${n} ${m}")
+}
+//= stdout
+//= 12 34
+
+//--- a_pick_with_a_default_out_of_a_list_of_views
+// [proj-root-slot] [rs-view] `get(ws, 1) ?: unreachable!()` is a view of
+// the list's root; so is a list of views held in a struct's field.
+struct Cell canbe Mut { v: Int }
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int
+}
+struct Bag<T>(d) {
+    ws: List<Window<T>(d)>,
+    n: Int
+}
+fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from }
+}
+fn bump(w: Window<Mut Cell>) -> None {
+    let k = (w.deque.head + w.from) % size(w.deque.items)
+    w.deque.items[k].v += 10
+}
+fn bump_all(b: Bag<Mut Cell>) -> None {
+    for w in b.ws {
+        bump(w)
+    }
+}
+fn main() [use] {
+    use StdConsole()
+    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }, Mut Cell { v: 2 }), head: 0, len: 2 }
+    let ws = List(window(q, 0), window(q, 1))
+    let w = get(ws, 1) ?: unreachable!()
+    bump(w)
+    let b = Bag { ws: List(window(q, 0), window(q, 1)), n: 2 }
+    bump_all(b)
+    for v in b.ws {
+        bump(v)
+    }
+    let x = get(b.ws, 0) ?: unreachable!()
+    bump(x)
+    for c in q.items {
+        println("${c.v}")
+    }
+}
+//= stdout
+//= 31
+//= 32
+
+//--- a_generic_fn_value_over_a_view
+// [proj-root-slot] [rs-view] A generic higher-order fn over `Window<T>`,
+// given a named fn and a lambda: the slot is read at the call's type.
+struct Cell canbe Mut { v: Int }
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int
+}
+fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from }
+}
+fn fill3(v: Window<Mut Cell>) -> None {
+    let k = v.from % size(v.deque.items)
+    v.deque.items[k].v = 3
+}
+fn apply<T>(w: Window<T>, f: (v: Window<T>) -> None) -> None {
+    f(w)
+}
+fn show(q: Deque<Mut Cell>) [use] -> None {
+    use StdConsole()
+    for c in q.items {
+        println("${c.v}")
+    }
+}
+fn main() -> None {
+    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }, Mut Cell { v: 2 }), head: 0, len: 2 }
+    let w = window(q, 1)
+    apply(w, fill3)
+    show(q)
+    let u = window(q, 0)
+    apply(u, (v) -> fill3(v))
+    show(q)
+}
+//= stdout
+//= 1
+//= 3
+//= 3
+//= 3

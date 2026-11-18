@@ -155,6 +155,91 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — Rust renders fn values over views, `enumerate` and `contains` over positions, and picks out of lists of views (Q3b-4, user decisions 2026-11-17, [rs-view] [rs-canbe-proj] [rs-loc] [proj-root-slot])
+
+**The user's decisions** (WIP.md Q3, "the root alongside on Rust"): the
+view cases Q3b-3 left, built in order as far as the piece allowed.
+
+**Built** (`ir_emit/views.rs`, `body.rs`, `decls.rs`, `mod.rs`; Kotlin
+already ran all of it; run data flipped or added on both backends):
+
+- **Fn values and fn types taking a view** (`apply(w, (v) -> fill(v,
+  7))`, `apply(w, fill3)`, over a list of views too): the fn type gains a
+  `&mut` root per view parameter after its declared ones
+  (`fn_ty_view_roots`, as locator closures do, [rs-loc]); a lambda binds a
+  fresh root parameter and its view parameter to it, a named fn is
+  forwarded with it (`fn_value`), adapters pass it through (`fn_adapter`
+  and the stored-callback path in `fn_arg`), and a call of a fn value
+  passes each view argument's root (`fn_value_root_args`; one
+  `view_root_arg` with `view_root_args`, reporting any root it cannot
+  find). `compute_view_writes` counts a view handed to a fn value's call
+  as written. A generic callee's slot is read at the call's instantiation
+  (found in review: the closure's root was annotated `Deque<T>` at a call
+  where `T` is not in scope, rustc's E0412). A lambda argument reaching a
+  root the call also lends alongside `&mut`, at a named fn's call or a fn
+  value's, is refused (`check_root_captures`; found in review, rustc's
+  E0499).
+- **Fn types answering a view** (`mk: (d: Mut Deque<Mut Cell>) ->
+  Window<Mut Cell>(d)`): the view a call answers looks into the argument
+  at the one parameter its result looks into (`fn_ty_view_result_param`;
+  `view_root_of`'s `FnRef::Local` arm), and a lambda's result is checked
+  against it (`check_view_return`, shared with `return`).
+- **A fn type answering a struct holding projections over two borrowed
+  parameters** is higher-ranked, `dyn for<'__l> FnMut(&'__l A, &'__l B)
+  -> S<'__l>` (it was refused: `S<'_>` names no lifetime).
+- **`for e in enumerate(hurt)` / `enumerate_rev`** over a list of
+  positions: a loop by index (`enumerate_positions`, matched on the
+  desugared pass-and-loop as `search_loop` is), each pair built from the
+  position and bound as a view whose `elem` is held by reference
+  (`ViewBinding.deref`), so `e.elem.hp` is `squad[(*e.elem)].hp`. A pair
+  used whole is refused; the match takes only a `for`'s own pass (the
+  step is `next`, the iterator read nowhere else), so a kept
+  `enumerate(hurt)` is still refused.
+- **`contains(hurt, p)`**: an element taken beside a list of positions,
+  a handle one index step below the list's root, passes as that position
+  (`position_in`); the one-shape body already reads every `T` through the
+  root.
+- **A pick with a default out of a list of views** (`get(ws, 1) ?:
+  unreachable!()`): `view_root_of` reads a join's paths through its own
+  bindings (`view_leaves`), a path that never answers adding none.
+- **A list of views held in a struct's field** (`struct Bag<T>(d) { ws:
+  List<Window<T>(d)> }`): the struct is a view struct (registration and
+  `view_shape_refusal` / `view_root_at` / `view_field_struct` read
+  `view_in`), and a `for` over the field binds each element at its root.
+
+**Not built** (ROADMAP §0ce "Q3b-4 left", refused with their ids, Kotlin
+runs them): views over several root slots or roots of two types and a
+view over a field of its root (P5c-2b's agent's call, "a view's root has
+its writable fields' type", still holds for single-root views); two
+views of one root written at one call; an owned value in a union's or
+optional's projection arm. Projections.md's sentence naming what Rust
+refuses now names only these.
+
+**Found** (pre-existing, ROADMAP §0ce): an index assignment whose index
+reads the indexed container (`d.items[(d.head + 1) % size(d.items)].v =
+9`) is rustc's E0502; a scalar pick stored in a generic `proj T` field and
+returned is rustc's E0515. Both are programs Salvo accepts that rustc
+refuses; neither is fixed here.
+
+**Agent's calls** (ROADMAP §0ce "Q3b-4's agent's calls"): a fn value's
+view roots are always `&mut`; a fn type answering a view resolves it at
+its contract's one lent parameter, else its one borrowed parameter; an
+`enumerate` pair over positions is only read through its fields.
+
+**Tests**: run data `handles/views_held.sv` (five new programs: fn values
+taking and answering views, a generic one, the higher-ranked fn type, a
+pick and a struct-held list of views) and `handles/canbe_proj.sv`
+(`enumerate_and_contains_over_places`), both backends; emit goldens in
+`tests/emit/handles/views.sv` (the higher-ranked fn type, replacing its
+refusal; a fn value taking a view; a fn value answering one; the pick and
+the struct-held list; a generic slot; refusals for a lambda reaching the
+lent root and two views of one root given to a fn value) and
+`position_lists.sv` (`enumerate` replacing its refusal, a pair used whole
+and a kept iterator refused, `contains`, and `contains` given a handle
+into another root refused).
+Warm nextest: 778 passed, 2m47 (an emitter change: every Rust stamp
+missed), then 2m31 and 2m36 after two rounds of review fixes.
+
 ### 2026-11-17 — Rust renders a view anchored by its struct root, views held in structs, lists and optionals, and views of views (Q3b-3 cases 1–3, user decisions 2026-11-17, [rs-view] [proj-root-slot] [proj-anchor])
 
 **The user's decisions** (WIP.md Q3, "the root alongside on Rust"):

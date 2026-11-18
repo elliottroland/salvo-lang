@@ -1122,23 +1122,53 @@ the blanket rule:
     that fn directly (`crate::disjoint(&left, &right, &q, &q)`), so each
     view's root comes alongside; std's identity test takes the views as
     plain values.
+  * **A fn value taking a view takes its root alongside** (Q3b-4,
+    2026-11-17), as locator closures take their anchor ([rs-loc] "Fn
+    values"): a fn type gains one `&mut` root per view parameter (or list
+    or optional of views) after its declared ones, `&mut` always since a
+    fn value may write through any view it is given (so a view handed to a
+    fn value's call counts as written in `compute_view_writes`):
+    `f: &mut dyn FnMut(&crate::Window<crate::Cell>, &mut crate::Deque<crate::Cell>)`,
+    called `f(w, &mut *__vr0_)`. A lambda binds the root to a fresh
+    parameter (`&mut |mut v, __lvr1__| { crate::fill(v, 7i32, &mut *__lvr1__) }`),
+    a named fn is forwarded with it (`|__a0_: &…, __vr0_: &mut …| crate::fill3(__a0_, &mut *__vr0_)`),
+    and an adapter passes it through; a generic callee's slot is read at
+    the call's instantiation. A lambda argument that reaches a root the
+    same call lends alongside `&mut` (the root, a view or a handle into
+    it) is refused, since the root would be borrowed twice
+    (`check_root_captures`).
+  * **A fn value answering a view** answers positions in the one parameter
+    its result looks into (the one its contract lends, or its one borrowed
+    parameter; `fn_ty_view_result_param`): the call's view looks into the
+    argument there (`let w = mk(d)` binds `w` to `d`), and a lambda's
+    result is checked to look into that parameter, whole.
+  * **A fn type answering a struct holding projections over several
+    borrowed parameters** is higher-ranked (Q3b-4): one lifetime ties every
+    borrowed parameter and the result,
+    `&mut dyn for<'__l> FnMut(&'__l Vec<crate::Num>, &'__l Vec<crate::Num>) -> crate::Pair<'__l, crate::Num, crate::Num>`
+    (it was refused, since `dyn FnMut(&A, &B) -> S<'_>` names no lifetime).
+  * **A join answering a view** (a pick with a default out of a list of
+    views, `get(ws, 0) ?: unreachable!()`; Q3b-4) looks into the root every
+    path that answers looks into, through the join's own bindings; a path
+    that never answers adds none. **A list or optional of views held in a
+    struct's field** (`struct Bag<T>(d) { ws: List<Window<T>(d)> }`) makes
+    the struct a view of the same root, as a held view does; a `for` over
+    the field binds each element there.
   * **Refused** (`rs-view:unsupported`, each naming what it is): a view
     whose writable fields (or held views) differ in root type, whose
     writable field's type is a type parameter, or which also holds a
     read-only projection; a view whose root is not known where it is used
-    (a lambda's parameter, a view held in a struct that is not itself a
-    view type, or computed by anything but a call answering it, a literal,
-    a list or optional made of views, a field read, a `for` or a
-    narrowing, e.g. a pick `get(ws, 0) ?: …`), a view reassigned, a view
-    answered over more than one parameter, a list of views (or a literal)
+    (computed by anything but a call answering it, a literal, a list or
+    optional made of views, a join of those, a field read, a `for` or a
+    narrowing), a view reassigned, a view answered over more than one
+    parameter (by a fn or a fn value), a list of views (or a literal)
     over two roots, a view stored into a list of views over another root, a view returned that does not look into the whole of
     the parameter its result's root names (a view over a field of its
-    root, `Window { deque: o.inner }`), a fn type taking or answering a
-    view or a container of views, a fn type answering a struct that holds
-    projections over more than one borrowed parameter (`dyn FnMut(&A, &B)
-    -> S<'_>` names no lifetime; 2026-11-17, Q2), and two views of one
-    root passed to one call that writes through either (each would need
-    the whole root `&mut`). Kotlin runs all of them as object identities.
+    root, `Window { deque: o.inner }`), two views of one root passed
+    to one call that writes through either (each would need the whole root
+    `&mut`; a fn value's call counts as writing), and a lambda reaching a
+    root its call lends alongside `&mut`. Kotlin runs all of them as
+    object identities.
 * [rs-pos-list] **A list of writable projections is a list of positions**
   (P4b, 2026-11-17, [proj-type-arg]): `List<proj(xs) Mut X>` renders
   `Vec<usize>`, the indices of the elements in the list root `xs`, never
@@ -1151,9 +1181,9 @@ the blanket rule:
   render yet is refused (`rs-pos-list:unsupported`): a list of positions
   built in Salvo (`let out: Mut List<proj(xs) Mut X> = Mut List()`), bound
   from anything but such a call, or used other than as a `for`'s subject
-  or `size`'s argument (P5a, 2026-11-17): passing the list to a fn and
-  `enumerate(hurt)` are refused rather than left to rustc (Kotlin runs
-  them). An element the `for` binds is a handle, and may be passed on.
+  or `size`'s argument (P5a, 2026-11-17; passing the list to a fn is built
+  since Q3b-1, `enumerate(hurt)` and `contains(hurt, p)` since Q3b-4,
+  [rs-canbe-proj]). An element the `for` binds is a handle, and may be passed on.
   `get(hurt, i)` (P5c-2b) is the position the list holds at `i`, a handle
   into the root: `let __h1__: usize = { let __k_: i32 = i; if __k_ >= 0 &&
   (__k_ as usize) < hurt.len() { Some(hurt[__k_ as usize]) } else { None }
@@ -1225,14 +1255,26 @@ the blanket rule:
     callbacks cannot be rebound (one answering `T`, taking it moved or as
     `proj T`, kept or `once`), or with a writing callback beside another
     over `T`. A list of positions reaches none of them.
+  * **An element beside the list** (Q3b-4, 2026-11-17): a bare `T`
+    parameter given a handle one index step below the list's root
+    (`contains(hurt, p)`) is passed as that position, `&__h2__`, and read
+    through the root as the list's elements are
+    (`ModuleEmitter::position_in`).
+  * **`for e in enumerate(hurt)`** (and `enumerate_rev`, Q3b-4) is a loop by
+    index over the list of positions, each pair holding the position, which
+    every use of `e.elem` resolves at the root (`ModuleEmitter::enumerate_positions`;
+    the pair is bound as a view whose `elem` is held by reference):
+    `for __pi1__ in 0..hurt.len() { let e = crate::std_core_list::Enumerated { index: __pi1__ as i32, elem: &hurt[__pi1__] }; … squad[(*e.elem)].hp … }`.
   * **Refused** (`rs-canbe-proj:unsupported`, the call naming the callee):
     a list of positions given to a rooted fn whose result holds `T` other
-    than as `List<proj(list) T>` (`enumerate(hurt)`: the positions would
-    travel inside its iterator), or that takes an element in another
-    parameter (`contains(hurt, p)`), and a lambda that writes through its
+    than as `List<proj(list) T>`, except `enumerate` as a `for`'s subject
+    (the positions would travel inside a value, with no root), an
+    `enumerate` pair over positions used whole rather than through its
+    fields, an element beside the list that is not a handle into its root,
+    and a lambda that writes through its
     parameter given to a callback over the bare `T` (`each(hurt, (p) -> {
     p.hp = 9 })` with `f: (x: T)`: the one shape hands that callback the
-    element `&E`; was rustc's E0594 until Q3b-2). Kotlin runs all three.
+    element `&E`; was rustc's E0594 until Q3b-2). Kotlin runs all of them.
 * [rs-path] **A handle is a storage path** (user decisions 2026-10-10,
   COMPLETED.md's "Design record: group borrowing"; `ir_emit/paths.rs`): a position (a writable
   `proj(c)`, [proj-handle]) is the path from its container — field and tuple steps, list/deque/array
