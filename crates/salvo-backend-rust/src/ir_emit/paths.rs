@@ -262,6 +262,11 @@ impl<'p> Shared<'p> {
                     for p in &f.params {
                         seen_ty(&p.ty, &mut pairs);
                     }
+                    // [rs-view] [proj-anchor] An anchor holding its view's
+                    // root: the path from it is data.
+                    for (i, _) in &f.view_anchors {
+                        pairs.extend(self.anchor_root_pairs(f, *i).into_iter().flatten());
+                    }
                     if let Some(b) = &f.body {
                         let mut from_stmts: Vec<(Ty, Ty)> = Vec::new();
                         let mut from_exprs: Vec<(Ty, Ty)> = Vec::new();

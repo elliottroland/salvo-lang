@@ -910,6 +910,14 @@ R3 left (2026-11-18; COMPLETED.md's R3 entry):
   it since R4, and so is a call's result that holds what it stored
   (`List(p)`, unlinked too): COMPLETED.md.)*
 
+R5's agent's calls, to confirm (2026-11-18; COMPLETED.md's R5 entries):
+
+- *(none yet)*
+
+R5 left (2026-11-18; COMPLETED.md's R5 entries):
+
+- *(in progress)*
+
 R4's agent's calls, to confirm (2026-11-18; COMPLETED.md's R4 entry):
 
 - **K2 (b) concerns views that can write their root, decided by type**:
@@ -1090,11 +1098,6 @@ order they should be built:
     o.b }`), or one whose path from the parameter is not fields alone (`get(o.ds, i)`): the caller
     needs the path, which would then be a value the view carries (a path
     enum, as [rs-loc]'s) rather than a fact about the fn.
-  - **A view over a field of its root given to a parameter anchored in
-    that root** (`bump_at(o, w)` with `w: Window<Int>(o)` built over
-    `o.inner`): the callee resolves the view at `o` itself. Needs the
-    anchored parameter to take the path too (or the checker to say the
-    view looks into all of `o`).
   - **A fn answering a view over a field of its root, taken as a fn
     value** (`via(o, inner_window)`): a fn value's view resolves at its
     parameter whole; the fn type would have to carry the path.

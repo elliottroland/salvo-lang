@@ -167,6 +167,26 @@ impl<'p> Shared<'p> {
         Some(out.into_iter().map(|t| t.unwrap_or(Ty::Unknown)).collect())
     }
 
+    /// [rs-view] [proj-anchor] The (anchor type, root type) pair of each of
+    /// the view parameter `i`'s anchored slots, in slot order, where the
+    /// anchor is not of the slot's root type (`o: Mut Outer<T>` anchoring a
+    /// `Window<T>(o)` over a deque in it): the path from the anchor to the
+    /// root is then data the call passes. `None` for a slot whose anchor is
+    /// the root itself.
+    pub fn anchor_root_pairs(&self, f: &FnDecl, i: usize) -> Vec<Option<(Ty, Ty)>> {
+        let anchors: Vec<usize> = f.view_anchors.iter().filter(|(v, _)| *v == i).map(|(_, k)| *k).collect();
+        let roots = f.params.get(i).and_then(|p| self.view_roots_at(&p.ty)).unwrap_or_default();
+        anchors
+            .iter()
+            .enumerate()
+            .map(|(j, k)| {
+                let a = storage(&f.params.get(*k)?.ty);
+                let r = roots.get(j)?.clone();
+                (a != r).then_some((a, r))
+            })
+            .collect()
+    }
+
     /// [rs-view] The view struct a field of the view struct `name` holds,
     /// if it holds one: a view of the same root.
     pub fn view_field_struct(&self, name: &str, field: &str) -> Option<String> {
@@ -637,7 +657,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 continue;
             }
             if !loc && f.view_anchors.iter().any(|(v, _)| *v == i) {
-                self.check_anchored_view(f, i, args, indent);
+                out.extend(self.anchored_view_args(f, i, args, indent, pre));
                 continue;
             }
             let Some(a) = args.get(i) else { continue };
@@ -650,25 +670,91 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// [rs-view] [proj-anchor] A view given to a parameter anchored by its
     /// struct roots (`w: Window<T>(d)`) is read at the anchors' arguments
-    /// themselves, so it must look into each whole: one over a field of it
-    /// (`Window { deque: o.inner }` given with `o`), or one whose roots are
-    /// not known here (so might be over a field), is refused.
-    fn check_anchored_view(&mut self, f: &FnDecl, i: usize, args: &[Expr], indent: usize) {
+    /// themselves: each slot looks into its anchor whole, or, where the
+    /// anchor holds the root (`bump_at(o, w)` with `w` over `o.inner`), at
+    /// a path below it, passed as data (the callee's `__vp…_`). A view whose
+    /// roots are not known here, or that looks outside its anchor, is
+    /// refused. Answers the path arguments, in slot order.
+    fn anchored_view_args(&mut self, f: &FnDecl, i: usize, args: &[Expr], indent: usize, pre: &mut Vec<String>) -> Vec<String> {
         let anchors: Vec<usize> = f.view_anchors.iter().filter(|(v, _)| *v == i).map(|(_, k)| *k).collect();
-        let Some(a) = args.get(i) else { return };
-        // Read only: what this computes is not emitted.
+        let pairs = self.s.anchor_root_pairs(f, i);
+        let Some(a) = args.get(i) else { return Vec::new() };
+        // Read only: the view and its anchors are computed by the call's own
+        // arguments, so what this hoists is not emitted, and a path that
+        // would need it is refused.
         let (before, tmp) = (self.s.errors.len(), self.f.tmp);
-        let mut pre = Vec::new();
-        let roots = self.view_root_of(a, indent, &mut pre);
-        let expected: Option<Vec<Handle>> = anchors.iter().map(|k| args.get(*k).and_then(|x| self.anchor_handle(x, indent, &mut pre))).collect();
+        let mut scratch = Vec::new();
+        let roots = self.view_root_of(a, indent, &mut scratch);
+        let expected: Option<Vec<Handle>> = anchors.iter().map(|k| args.get(*k).and_then(|x| self.anchor_handle(x, indent, &mut scratch))).collect();
         self.s.errors.truncate(before);
-        self.f.tmp = tmp;
-        let whole = match (roots, expected) {
-            (Some(roots), Some(expected)) => self.same_roots(&expected, &roots),
-            _ => false,
+        let hoisted = !scratch.is_empty();
+        if hoisted {
+            self.f.tmp = tmp;
+        }
+        let refuse = |me: &mut Self| {
+            me.error(messages::rs_view_unsupported("a view given to a parameter anchored by its struct root that is not known to look into that argument"));
+            Vec::new()
         };
-        if !whole {
-            self.error(messages::rs_view_unsupported("a view given to a parameter anchored by its struct root that is not known to look into the whole of that argument (it may be a view over a field of it)"));
+        let (Some(roots), Some(expected)) = (roots, expected) else { return refuse(self) };
+        if roots.len() != expected.len() {
+            return refuse(self);
+        }
+        let mut out = Vec::new();
+        for (j, (r, x)) in roots.iter().zip(&expected).enumerate() {
+            let (r, x) = (self.norm_handle(r.clone()), self.norm_handle(x.clone()));
+            let rest = if r.root == x.root { self.strip_prefix(&r, &x) } else { None };
+            let Some(mut rest) = rest else { return refuse(self) };
+            // A subscript's position, checked here (at its own line) and
+            // passed bare.
+            let base = r.steps.len() - rest.len();
+            for k in 0..rest.len() {
+                if let SStep::Dyn(_, c) = &rest[k] {
+                    if c.starts_with("crate::index::SalvoIx(") {
+                        let c = c.clone();
+                        let at = self.render_path(&r.root, &r.steps[..base + k], false);
+                        rest[k] = SStep::Dyn(PStep::Index, format!("{{ let __i_ = {c}; let _ = &{at}[__i_]; __i_.0 }}"));
+                    }
+                }
+            }
+            match pairs.get(j) {
+                Some(Some((at, rt))) => {
+                    let Some(pt) = self.anchor_path_ty(at, rt) else { return Vec::new() };
+                    let Some(v) = self.path_value(&rest, &pt) else { return Vec::new() };
+                    if self.path_rust(&pt) != "()" {
+                        if hoisted {
+                            return refuse(self);
+                        }
+                        // A checked subscript reads the anchor: computed
+                        // ahead of the call, which lends it.
+                        if v.contains('{') {
+                            let t = self.fresh("vp");
+                            pre.push(format!("let {t} = {v};"));
+                            out.push(t);
+                        } else {
+                            out.push(v);
+                        }
+                    }
+                }
+                _ if rest.is_empty() => {}
+                _ => return refuse(self),
+            }
+        }
+        out
+    }
+
+    /// [rs-view] [proj-anchor] The path type from an anchor of type `a` to
+    /// a view root of type `r` it holds; reported where there is none.
+    pub fn anchor_path_ty(&mut self, a: &Ty, r: &Ty) -> Option<PathTy> {
+        match self.s.path_ty(a, r) {
+            Ok(pt) if pt.generic.is_none() => Some(pt),
+            Ok(_) => {
+                self.error(messages::rs_view_unsupported("a view anchored in a parameter of a type parameter's type that holds its root"));
+                None
+            }
+            Err(m) => {
+                self.error(m);
+                None
+            }
         }
     }
 
@@ -721,7 +807,26 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // its roots: no hidden root comes alongside.
             let anchored: Vec<usize> = anchors.iter().filter(|(v, _)| *v == i).map(|(_, k)| *k).collect();
             if !anchored.is_empty() {
-                let roots = anchored.iter().map(|k| Handle { root: super::rs_ident(&params[*k].local.0), steps: Vec::new() }).collect();
+                let pairs = self.s.fn_decl(id).map(|f| self.s.anchor_root_pairs(f, i)).unwrap_or_default();
+                let mut roots = Vec::new();
+                for (j, k) in anchored.iter().enumerate() {
+                    let mut h = Handle { root: super::rs_ident(&params[*k].local.0), steps: Vec::new() };
+                    // [rs-view] [proj-anchor] An anchor holding the root
+                    // (`o` for a window over `o.inner`): the path from it to
+                    // the root comes as data, when the types allow more than
+                    // one (`__vp1_0_`).
+                    if let Some(Some((a, r))) = pairs.get(j) {
+                        if let Some(pt) = self.anchor_path_ty(a, r) {
+                            let ty = self.path_rust(&pt);
+                            let name = format!("__vp{i}_{j}_");
+                            if ty != "()" {
+                                out.push(format!("{name}: {ty}"));
+                            }
+                            h.steps = self.steps_of_value(&pt, &name);
+                        }
+                    }
+                    roots.push(h);
+                }
                 self.f.views.insert(text, ViewBinding { roots, fields, name: name.clone(), deref: false });
                 continue;
             }

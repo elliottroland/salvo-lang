@@ -1125,6 +1125,17 @@ the blanket rule:
     call is computed first (with every argument before it, keeping the
     order), so `d`'s `&mut` is the call's only borrow:
     `{ let __arg1__ = crate::window::<i32>(&mut q); let __va2__ = &__arg1__; crate::bump(&mut q, __va2__) }`.
+    **An anchor that holds the root** (`o: Mut Outer<Int>` anchoring `w:
+    Window<Int>(o)`, given a window over `o.b`; R5, 2026-11-18, the user's
+    K3) passes the path from the anchor to the view's root as data, as a
+    locator answers one: a hidden `__vp{i}_{k}_` of the (anchor type, root
+    type) pair's path type [rs-path] follows the declared parameters, and
+    the callee resolves the view at the anchor through it
+    (`pub fn bump_at(o: &mut crate::Outer<i32>, w: &crate::Window<i32>, __vp1_0_: crate::__Proj_Outer_Int___Deque_Int__)`,
+    called `crate::bump_at(&mut o, &w, crate::__Proj_Outer_Int___Deque_Int__::V1)`).
+    A path with one shape and no positions passes nothing; an array
+    subscript on the way is checked at its own line, ahead of the call. An
+    anchor of a type parameter's type holding the root is refused.
   * **A value holding views is a view of their root** (Q3b-3): a struct
     with a field of a view type (`struct Halves<T>(d) { a: Window<T>(d),
     b: Window<T>(d) }`), an optional view and a list or array of views are
@@ -1214,9 +1225,10 @@ the blanket rule:
     another root, a view returned that does not look into the places its
     result's roots name (each parameter whole, or the one field path below
     it every return takes: returns over `o.a` and over `o.b` name none), a
-    view over a field of its root given to a parameter anchored in that
-    root (`bump_at(o, w)` with `w: Window<Int>(o)` over `o.inner`: the
-    callee resolves it at `o` itself), or whose roots are not known there, a fn answering a view over a field
+    view given to a parameter anchored in its root whose roots are not
+    known there (or that is computed in the call and needs a path), a view
+    anchored in a parameter of a type parameter's type that holds its
+    root, a fn answering a view over a field
     of its root taken as a fn value (`via(o, inner_window)`: a fn value's
     view resolves at its parameter whole), a view over several roots
     answered by a fn value, a view of a view over several roots (which of them it

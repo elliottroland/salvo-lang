@@ -155,6 +155,37 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-18 — Rust passes the path from an anchor to a view's root as data (R5 slice 1, user decision K3 2026-11-18, [rs-view] [rs-path] [proj-anchor])
+
+**K3** (user decision 2026-11-18): build the general fix, a view carries
+its path as data as locators do, so views and locators are treated alike.
+The first slice reaches the anchored parameter:
+
+- **A view over a field of its root given to a parameter anchored in that
+  root** (`bump_at(o, w)` with `w: Window<Int>(o)` over `o.b`) is no
+  longer `rs-view:unsupported`. Where the anchor's type is not the view
+  root's (`Outer<Int>` holding a `Deque<Int>`), the callee takes the path
+  from the anchor to the root as a hidden `__vp{i}_{k}_` of that pair's
+  path type, the same [rs-path] type a locator answers (an enum
+  `__Proj_Outer_Int___Deque_Int__` for two deques, a `usize` through an
+  array), and binds the view's root as the anchor followed by that path;
+  the caller strips the anchor's handle off the view's root and passes the
+  rest as a path value (`path_value`). A pair with one shape and no
+  positions passes nothing. The pairs are declared ahead in
+  `compute_paths` (`Shared::anchor_root_pairs`), so the enums exist before
+  any module names them.
+- **Fell out**: an array subscript on the way (`Window { deque: s.ds[i] }`)
+  is a `SalvoIx` in the handle, which a path value cannot hold; it is
+  checked at its own line and answered bare, hoisted ahead of the call
+  (which lends the anchor `&mut`), as a locator body checks its indices.
+  A view computed inside the call whose path needs positions is still
+  refused (what the check computes is not emitted), and so is an anchor of
+  a type parameter's type holding the root.
+- Tests: the emit-data refusal became
+  `a_view_over_a_field_given_to_an_anchored_parameter_passes_its_path`;
+  run data `handles/view_roots.sv#a_view_over_a_field_given_to_an_anchored_parameter`
+  (an enum path, a generic callee, an array index), both backends.
+
 ### 2026-11-18 — Two views of one root meet in one call only through anchored parameters, and the call rule's defects and three holes are closed (R4, user decision K2 (b) 2026-11-18, [proj-independent] [proj-anchor] [fate-elem-distinct] [generic-canbe-proj] [proj-generic-lend] [fate-link] [rs-view])
 
 **K2 (b)** (user decision 2026-11-18): two views of one root meet in one

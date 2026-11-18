@@ -142,3 +142,51 @@ fn main() [use] {
 //= stdout
 //= 42 3
 //= 51
+
+//--- a_view_over_a_field_given_to_an_anchored_parameter
+// [proj-anchor] [rs-view] `w: Window<Int>(o)` given a window over one of
+// `o`'s deques: the callee writes through it and through `o`. On Rust the
+// path from `o` to the deque comes alongside as data (an enum of `Outer`'s
+// two deques, an index into `Shelf`'s array).
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
+
+struct Outer<T> canbe Mut { a: Mut Deque<T>, b: Mut Deque<T>, tag: Int }
+
+struct Shelf canbe Mut { ds: Mut Array<Mut Deque<Int>>, tag: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>
+}
+
+fn bump_at(o: Mut Outer<Int>, w: Window<Int>(o)) -> None {
+    w.deque.items[0] += 10
+    o.tag += 1
+}
+
+fn set_at<T>(o: Mut Outer<T>, w: Window<T>(o), x: T) -> None {
+    w.deque.items[1] = x
+    o.tag += 1
+}
+
+fn bump_shelf(s: Mut Shelf, w: Window<Int>(s)) -> None {
+    w.deque.items[0] += 100
+    s.tag += 1
+}
+
+fn main() [use] {
+    use StdConsole()
+    let o = Mut Outer { a: Mut Deque { items: array_of(1, 2), head: 0 }, b: Mut Deque { items: array_of(5, 6), head: 0 }, tag: 3 }
+    let w = Window { deque: o.b }
+    bump_at(o, w)
+    bump_at(o, Window { deque: o.a })
+    set_at(o, Window { deque: o.b }, 9)
+    println("${o.a.items[0]} ${o.b.items[0]} ${o.b.items[1]} ${o.tag}")
+    let s = Mut Shelf { ds: array_of(Mut Deque { items: array_of(1), head: 0 }, Mut Deque { items: array_of(2), head: 0 }), tag: 0 }
+    let i = 1
+    let v = Window { deque: s.ds[i] }
+    bump_shelf(s, v)
+    println("${s.ds[0].items[0]} ${s.ds[1].items[0]} ${s.tag}")
+}
+//= stdout
+//= 11 15 9 6
+//= 1 102 1

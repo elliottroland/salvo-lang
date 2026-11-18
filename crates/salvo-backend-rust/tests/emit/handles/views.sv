@@ -212,26 +212,28 @@ fn main() -> None {
     let w = pick(o, false)
 }
 
-//--- a_view_over_a_field_given_to_an_anchored_parameter_is_refused
+//--- a_view_over_a_field_given_to_an_anchored_parameter_passes_its_path
 // [rs-view] [proj-anchor] An anchored view parameter resolves at the very
-// argument it names, whole; a view over a field of it would resolve wrong.
+// argument it names; a view over a field of it comes with the path from the
+// anchor to its root as data, here an enum of `Outer`'s two deques.
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
 
-struct Outer<T> canbe Mut { inner: Mut Deque<T>, tag: Int }
+struct Outer<T> canbe Mut { a: Mut Deque<T>, b: Mut Deque<T>, tag: Int }
 
 struct Window<T>(d) {
     deque: proj(d) Mut Deque<T>
 }
 
+//~ emits: pub fn bump_at(o: &mut crate::Outer<i32>, w: &crate::Window<i32>, __vp1_0_: crate::__Proj_Outer_Int___Deque_Int__) {
 fn bump_at(o: Mut Outer<Int>, w: Window<Int>(o)) -> None {
     w.deque.items[0] += 10
     o.tag += 1
 }
 
 fn main() -> None {
-    let o = Mut Outer { inner: Mut Deque { items: array_of(1, 2), head: 0 }, tag: 3 }
-    let w = Window { deque: o.inner }
-    //~ refused[rs-view:unsupported]
+    let o = Mut Outer { a: Mut Deque { items: array_of(1, 2), head: 0 }, b: Mut Deque { items: array_of(5), head: 0 }, tag: 3 }
+    let w = Window { deque: o.b }
+    //~ emits: crate::bump_at(&mut o, &w, crate::__Proj_Outer_Int___Deque_Int__::V1);
     bump_at(o, w)
 }
 
