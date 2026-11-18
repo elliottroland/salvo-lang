@@ -145,8 +145,8 @@ fn main() -> None {
 }
 
 //--- a_view_with_writable_fields_of_two_types_is_refused
-// [rs-view] A view's root is taken to be its writable fields' type; fields
-// of two types would need two.
+// [rs-view] A view's root has its writable fields' type, per root slot;
+// fields of two types over one root would need that root seen two ways.
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
 
 //~ refused[rs-view:unsupported]
@@ -164,9 +164,10 @@ fn main() -> None {
     let b = both(q)
 }
 
-//--- a_view_returned_over_a_field_of_its_root_is_refused
-// [rs-view] The caller resolves a returned view against the argument its
-// result's root names, whole; a view of a field of it is refused.
+//--- a_view_over_a_field_of_its_root_passes_that_field
+// [rs-view] [proj-root-slot] A view's root has its writable fields' type, so
+// a view over `o.inner` looks into `o.inner`: the fn answering it says so by
+// the path its returns take, and the caller passes that field alongside.
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
 
 struct Outer<T> canbe Mut { inner: Mut Deque<T> }
@@ -176,13 +177,206 @@ struct Window<T>(d) {
 }
 
 fn inner_window<T>(o: Mut Outer<T>) -> Window<T>(o) {
-    //~ refused[rs-view:unsupported]
+    //~ emits: return crate::Window { deque: (), __of_: std::marker::PhantomData };
     return Window { deque: o.inner }
+}
+
+fn bump(w: Window<Int>) -> None {
+    w.deque.items[0] += 1
 }
 
 fn main() -> None {
     let o = Mut Outer { inner: Mut Deque { items: array_of(1, 2), head: 0 } }
     let w = inner_window(o)
+    //~ emits: crate::bump(&w, &mut o.inner);
+    bump(w)
+    let v = Window { deque: o.inner }
+    //~ emits: crate::bump(&v, &mut o.inner);
+    bump(v)
+}
+
+//--- a_view_over_a_field_the_returns_disagree_on_is_refused
+// [rs-view] The caller passes the one field path every return takes; returns
+// over two fields name none, so the view is refused where it is returned
+// (one error for both returns).
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
+
+struct Outer<T> canbe Mut { a: Mut Deque<T>, b: Mut Deque<T> }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>
+}
+
+fn pick<T>(o: Mut Outer<T>, first: Bool) -> Window<T>(o) {
+    if first {
+        //~ refused[rs-view:unsupported]
+        return Window { deque: o.a }
+    }
+    return Window { deque: o.b }
+}
+
+fn main() -> None {
+    let o = Mut Outer { a: Mut Deque { items: array_of(1), head: 0 }, b: Mut Deque { items: array_of(2), head: 0 } }
+    let w = pick(o, false)
+}
+
+//--- a_view_over_a_field_given_to_an_anchored_parameter_is_refused
+// [rs-view] [proj-anchor] An anchored view parameter resolves at the very
+// argument it names, whole; a view over a field of it would resolve wrong.
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
+
+struct Outer<T> canbe Mut { inner: Mut Deque<T>, tag: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>
+}
+
+fn bump_at(o: Mut Outer<Int>, w: Window<Int>(o)) -> None {
+    w.deque.items[0] += 10
+    o.tag += 1
+}
+
+fn main() -> None {
+    let o = Mut Outer { inner: Mut Deque { items: array_of(1, 2), head: 0 }, tag: 3 }
+    let w = Window { deque: o.inner }
+    //~ refused[rs-view:unsupported]
+    bump_at(o, w)
+}
+
+//--- a_view_over_two_roots_takes_a_root_for_each
+// [rs-view] [proj-root-slot] One hidden root per root slot, each of its own
+// type: `__vr0_` for the first, `__vr0_1_` for the second.
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
+
+//~ emits: pub struct Mixed<T> {
+//~|     pub deque: (),
+//~|     pub extra: (usize, usize),
+struct Mixed<T>(d, a) {
+    deque: proj(d) Mut Deque<T>,
+    extra: proj(a) Mut Array<T>
+}
+
+fn mixed<T>(d: Mut Deque<T>, a: Mut Array<T>) -> Mixed<T>(d, a) {
+    return Mixed { deque: d, extra: a }
+}
+
+//~ emits: pub fn shift(m: &crate::Mixed<i32>, __vr0_: &mut crate::Deque<i32>, __vr0_1_: &mut [i32]) {
+fn shift(m: Mixed<Int>) -> None {
+    //~ emits: __vr0_1_[m.extra.0..m.extra.1][crate::index::SalvoIx(((0i32) as usize), "main:20:13")] = 0i32;
+    m.extra[0] = 0
+    m.deque.head += 1
+}
+
+//~ emits: pub fn each(ms: &Vec<crate::Mixed<i32>>, f: &mut dyn FnMut(&crate::Mixed<i32>, &mut crate::Deque<i32>, &mut [i32]), __vr0_: &mut crate::Deque<i32>, __vr0_1_: &mut [i32]) {
+fn each(ms: List<Mixed<Int>>, f: (m: Mixed<Int>) -> None) -> None {
+    for m in ms {
+        f(m)
+    }
+}
+
+fn main() -> None {
+    let q = Mut Deque { items: array_of(1, 2), head: 0 }
+    let a = array_of(5, 6)
+    let m = mixed(q, a)
+    //~ emits: crate::shift(&m, &mut q, &mut a);
+    shift(m)
+    each(List(mixed(q, a)), shift)
+}
+
+//--- a_view_over_two_roots_answered_by_a_fn_value_is_refused
+// [rs-view] A fn value answering a view answers positions in one parameter;
+// a view over two roots it answers is refused.
+struct Pair<T, U>(a, b) {
+    first: proj(a) Mut Array<T>,
+    second: proj(b) Mut Array<U>
+}
+
+fn pair_up(xs: Mut Array<Int>, ys: Mut Array<Int>) -> Pair<Int, Int>(xs, ys) {
+    return Pair { first: xs, second: ys }
+}
+
+fn bump(p: Pair<Int, Int>) -> None {
+    p.first[0] += 10
+}
+
+//~ refused[rs-view:unsupported]
+fn make(xs: Mut Array<Int>, ys: Mut Array<Int>, mk: (xs: Mut Array<Int>, ys: Mut Array<Int>) -> Pair<Int, Int>(xs, ys)) -> None {
+    //~ refused[rs-view:unsupported]
+    let p = mk(xs, ys)
+    //~ refused[rs-view:unsupported]
+    bump(p)
+}
+
+fn main() -> None {
+    make(array_of(1), array_of(2), pair_up)
+}
+
+//--- a_fn_answering_a_view_over_a_field_taken_as_a_fn_value_is_refused
+// [rs-view] A fn value's view result resolves at its parameter whole; a fn
+// whose view looks into a field of it would resolve at the wrong place.
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
+
+struct Outer<T> canbe Mut { inner: Mut Deque<T>, tag: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>
+}
+
+fn inner_window(o: Mut Outer<Int>) -> Window<Int>(o) {
+    return Window { deque: o.inner }
+}
+
+fn bump(w: Window<Int>) -> None {
+    w.deque.items[0] += 10
+}
+
+fn via(o: Mut Outer<Int>, mk: (o: Mut Outer<Int>) -> Window<Int>(o)) -> None {
+    bump(mk(o))
+}
+
+fn main() -> None {
+    let o = Mut Outer { inner: Mut Deque { items: array_of(1, 2), head: 0 }, tag: 3 }
+    //~ refused[rs-view:unsupported]
+    via(o, inner_window)
+}
+
+//--- a_view_returned_with_its_roots_swapped_is_refused
+// [rs-view] [proj-root-slot] Each root slot resolves at the parameter the
+// result names for it; a return giving them the other way round is refused.
+struct Pair<T, U>(a, b) {
+    first: proj(a) Mut Array<T>,
+    second: proj(b) Mut Array<U>
+}
+
+fn pair_up(xs: Mut Array<Int>, ys: Mut Array<Int>) -> Pair<Int, Int>(xs, ys) {
+    //~ refused[rs-view:unsupported]
+    return Pair { first: ys, second: xs }
+}
+
+fn main() -> None {
+    let xs = array_of(1)
+    let ys = array_of(2)
+    let p = pair_up(xs, ys)
+    p.first[0] = 3
+}
+
+//--- a_view_whose_two_roots_are_one_written_is_refused
+// [rs-view] Two root slots given one root would lend it `&mut` twice.
+struct Pair<T, U>(a, b) {
+    first: proj(a) Mut Array<T>,
+    second: proj(b) Mut Array<U>
+}
+
+fn bump(p: Pair<Int, Int>) -> None {
+    p.first[0] += 10
+    p.second[0] += 100
+}
+
+fn main() -> None {
+    let xs = array_of(1, 2, 3, 4)
+    let p = Pair { first: xs[0..2], second: xs[2..4] }
+    //~ refused[rs-view:unsupported]
+    bump(p)
 }
 
 //--- a_fn_type_answering_a_struct_over_two_borrowed_parameters_is_higher_ranked

@@ -66,9 +66,10 @@ pub(crate) struct FnState {
     /// [rs-view] View locals and parameters, by their Rust text: the root
     /// their writable fields' positions resolve against.
     pub views: HashMap<String, super::views::ViewBinding>,
-    /// [rs-view] A fn answering a view: the parameter its result's root
-    /// names, which every view it returns must look into, whole.
-    pub ret_view_root: Option<String>,
+    /// [rs-view] A fn answering a view: the places its result's roots
+    /// name, one per root slot, which every view it returns must look into
+    /// (a parameter whole, or the one field path below it its returns give).
+    pub ret_view_roots: Option<Vec<super::paths::Handle>>,
     /// [proj-disjoint] The location of the call whose arguments are being
     /// split: where two that are one place trap.
     pub split_at: Option<String>,
@@ -1020,6 +1021,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             out.push_str(&format!("{}return {code};\n", Self::pad(indent)));
         } else if let Some(v) = &b.value {
             let ret = self.f.ret.clone().unwrap_or(Ty::Unknown);
+            // [rs-view] A tail answering a view is a return of it.
+            self.check_view_return(v, &ret, indent);
             let code = if self.f.ret_slot { self.slot_return(v, &ret, indent) } else { self.returned(|s| s.value_into(v, &ret, indent)) };
             if self.f.throws.is_some() {
                 out.push_str(&format!("{}return std::ops::ControlFlow::Continue({code});\n", Self::pad(indent)));
@@ -1192,15 +1195,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
-    /// [rs-view] A view returned must look into the whole of the parameter
-    /// the result's root names: the caller resolves it there.
+    /// [rs-view] A view returned must look into the places the result's
+    /// roots name (`ret_view_roots`): the caller resolves it there.
     fn check_view_return(&mut self, e: &Expr, ret: &Ty, indent: usize) {
         if self.s.view_in(ret).is_some_and(|(name, _)| self.s.view_shape_refusal(&name).is_none()) {
             let mut pre = Vec::new();
-            let root = self.view_root_of(e, indent, &mut pre).map(|h| self.norm_handle(h));
-            let whole = matches!((&root, &self.f.ret_view_root), (Some(h), Some(r)) if h.steps.is_empty() && h.root == *r);
-            if root.is_some() && !whole {
-                self.error(messages::rs_view_unsupported("a view returned that does not look into the whole of the parameter its result's root names"));
+            let Some(roots) = self.view_root_of(e, indent, &mut pre) else { return };
+            let expected = self.f.ret_view_roots.clone().unwrap_or_default();
+            if !self.same_roots(&expected, &roots) {
+                self.error(messages::rs_view_unsupported("a view returned that does not look into the places its result's roots name (each parameter whole, or one path of fields below it that every return takes)"));
             }
         }
     }
@@ -2942,7 +2945,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [rs-view] A narrowed view looks where the value it narrows does.
         if from.steps.is_empty() {
             if let Some(v) = self.f.views.get(&rs_local(&from.root.0)).cloned() {
-                self.bind_view(&n, ty, v.root);
+                self.bind_view(&n, ty, v.roots);
             }
         }
         // [rs-path] Narrowing a handle: an optional one, once present, is
@@ -3203,7 +3206,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let text = rs_local(&place.root.0);
             if place.steps.is_empty() && self.s.view_in(ty).is_some() {
                 if let Some(v) = self.f.views.get(&text).cloned() {
-                    self.bind_view(&n, ty, v.root);
+                    self.bind_view(&n, ty, v.roots);
                 }
             } else if self.s.view_in(ty).is_some() && self.f.views.contains_key(&text) {
                 // A list of views held in a view's field: the same root.
@@ -3388,7 +3391,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Ty::Named { name, .. } => name.clone(),
             _ => String::new(),
         };
-        self.f.views.insert(n.clone(), super::views::ViewBinding { root, fields: vec![("elem".to_string(), pt)], name, deref: true });
+        self.f.views.insert(n.clone(), super::views::ViewBinding { roots: vec![root], fields: vec![("elem".to_string(), pt)], name, deref: true });
         let b = self.stmts(rest, indent + 1);
         self.f.kinds = saved.0;
         self.f.views = saved.1;
@@ -4232,8 +4235,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     (FnPos::Param | FnPos::DynParam, _) => {
                         // A stored callback into a lending slot, called through.
                         let (mut ps, _) = self.closure_params(slot);
-                        for (i, rt) in self.slot_view_roots(slot) {
-                            ps.push((format!("__vr{i}_"), rt));
+                        for (i, rts) in self.slot_view_roots(slot) {
+                            for (k, rt) in rts.into_iter().enumerate() {
+                                ps.push((super::views::view_root_name(i, k), rt));
+                            }
                         }
                         let names: Vec<String> = ps.iter().map(|(n, _)| n.clone()).collect();
                         let typed: Vec<String> = ps.iter().map(|(n, t)| format!("{n}: {t}")).collect();
@@ -4323,10 +4328,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         // [rs-view] Views' roots pass straight through.
         let mut conv = conv;
-        for (i, rt) in self.slot_view_roots(slot) {
-            let r = format!("__vr{i}_");
-            params.push(if concrete && (always || retagged) { format!("{r}: {rt}") } else { r.clone() });
-            conv.push(r);
+        for (i, rts) in self.slot_view_roots(slot) {
+            for (k, rt) in rts.into_iter().enumerate() {
+                let r = super::views::view_root_name(i, k);
+                params.push(if concrete && (always || retagged) { format!("{r}: {rt}") } else { r.clone() });
+                conv.push(r);
+            }
         }
         Some(format!("|{}| {callee}({})", params.join(", "), conv.join(", ")))
     }
@@ -4441,13 +4448,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         for p in params {
             self.f.views.remove(&rs_local(&p.local.0));
         }
-        for (i, rt) in self.slot_view_roots(slot) {
+        for (i, rts) in self.slot_view_roots(slot) {
             let Some(p) = params.get(i + slot_effects) else { continue };
-            let r = self.fresh("lvr");
-            ps.push(if annotate { format!("{r}: {rt}") } else { r.clone() });
-            self.f.kinds.insert(r.clone(), Kind::RefMut);
+            let mut roots = Vec::new();
+            for rt in rts {
+                let r = self.fresh("lvr");
+                ps.push(if annotate { format!("{r}: {rt}") } else { r.clone() });
+                self.f.kinds.insert(r.clone(), Kind::RefMut);
+                roots.push(super::paths::Handle { root: r, steps: Vec::new() });
+            }
             let ty = if self.s.view_in(&p.ty).is_some() { p.ty.clone() } else { inst_params.get(i + slot_effects).cloned().unwrap_or(Ty::Unknown) };
-            self.bind_view(&rs_local(&p.local.0), &ty, super::paths::Handle { root: r, steps: Vec::new() });
+            self.bind_view(&rs_local(&p.local.0), &ty, roots);
         }
         // A kept closure owns clones of what it captures, so inside it a
         // capture of a borrowed local is an owned value: passed on as `&x`,
@@ -4487,11 +4498,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // parameter its slot's result looks into.
         let view_ret = self.fn_ty_view_result_param(slot).and_then(|k| params.get(k + slot_effects)).map(|p| rs_local(&p.local.0));
         // A view of a view parameter looks into that view's root.
-        let view_ret = view_ret.map(|r| match self.f.views.get(&r).filter(|v| v.root.steps.is_empty()) {
-            Some(v) => v.root.root.clone(),
-            None => r,
-        });
-        let saved_vr = std::mem::replace(&mut self.f.ret_view_root, view_ret);
+        let view_ret = view_ret.map(|r| self.param_view_root(&r));
+        let saved_vr = std::mem::replace(&mut self.f.ret_view_roots, view_ret.map(|h| vec![h]));
         b.push_str(&self.stmts(&body.stmts, indent + 1));
         if let Some(v) = &body.value {
             self.check_view_return(v, ret, indent + 1);
@@ -4517,7 +4525,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.loc_index = saved_li;
         self.f.ref_handles = saved_handles;
         self.f.views = saved_views;
-        self.f.ret_view_root = saved_vr;
+        self.f.ret_view_roots = saved_vr;
         let lambda_pt = std::mem::replace(&mut self.f.loc_pt, saved_pt);
         self.f.kinds = saved_kinds;
         self.f.ret = saved_ret;
@@ -4559,6 +4567,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let FnRef::Local(l) = r else { unreachable!() };
             return rs_local(&l.0);
         };
+        // [rs-view] A fn value's view result is read at its parameter whole
+        // (`fn_ty_view_result_param`); a fn answering a view over a field of
+        // its root would be resolved at the wrong place.
+        if self.s.view_ret_steps.get(id).is_some_and(|steps| steps.iter().any(|x| !x.is_empty())) {
+            self.error(messages::rs_view_unsupported("a fn answering a view over a field of its root, taken as a fn value"));
+        }
         let (ps, modes) = self.closure_params_at(slot, &e.ty);
         let Ty::Fn { params, ret, effects, .. } = e.ty.strip_quals().clone() else {
             self.error(messages::rs_ir_fn_value_non_fn());
@@ -4608,14 +4622,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // takes after its declared parameters.
         let saved_views = self.f.views.clone();
         let mut roots: Vec<(String, String)> = Vec::new();
-        for (i, rt) in self.slot_view_roots(slot) {
+        for (i, rts) in self.slot_view_roots(slot) {
             let k = i + effects.len();
             let (Some((n, _)), Some(a)) = (ps.get(k), args.get(k)) else { continue };
-            let r = format!("__vr{i}_");
-            self.f.kinds.insert(r.clone(), Kind::RefMut);
             let (n, ty) = (n.clone(), a.ty.clone());
-            self.bind_view(&rs_local(&n), &ty, super::paths::Handle { root: r.clone(), steps: Vec::new() });
-            roots.push((r, rt));
+            let mut hs = Vec::new();
+            for (j, rt) in rts.into_iter().enumerate() {
+                let r = super::views::view_root_name(i, j);
+                self.f.kinds.insert(r.clone(), Kind::RefMut);
+                hs.push(super::paths::Handle { root: r.clone(), steps: Vec::new() });
+                roots.push((r, rt));
+            }
+            self.bind_view(&rs_local(&n), &ty, hs);
         }
         let want = match super::decls::subst_ty(slot, &self.f.call_subst).strip_quals() {
             Ty::Fn { ret: r, .. } if !super::body::foreign_var(r, &self.f.generics) || self.f.call_subst.is_empty() => (**r).clone(),

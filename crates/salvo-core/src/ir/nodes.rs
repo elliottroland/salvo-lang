@@ -180,6 +180,12 @@ pub struct Field {
     /// [struct-field-canbe-mut] `Mut` when the struct value is `Mut`.
     pub canbe_mut: bool,
     pub default: Option<Expr>,
+    /// [proj-root-slot] The struct's root slots this field looks into, by
+    /// index: one for a `proj(a)` field, and for a field holding a value of
+    /// a struct with roots (`Window<T>(a)`, `List<Pair<T, U>(a, b)>`) the
+    /// slot each of the held struct's roots names, in its order. Empty for
+    /// a field that names no root of its struct.
+    pub root_slots: Vec<usize>,
 }
 
 /// A named union type (`type Either = A | B`). Arms in identity order
@@ -357,6 +363,11 @@ pub struct FnDecl {
     /// parameter `.1` by a root written on its struct, so the view looks
     /// into the very `d` the caller passes.
     pub view_anchors: Vec<(usize, usize)>,
+    /// [proj-root-slot] The parameters a result struct's written roots
+    /// name, one per root slot in order (`-> Pair<T, U>(xs, ys)` is the
+    /// indices of `xs` and `ys`); empty when the result names none, or names
+    /// one that is not a parameter.
+    pub ret_roots: Vec<usize>,
     /// [throw] the message type this fn may throw, when it declares `[Throw<M>]`.
     pub throws: Option<Ty>,
     /// [platform-check] a platform fn's result check.

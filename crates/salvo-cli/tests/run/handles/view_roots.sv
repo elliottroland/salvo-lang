@@ -1,0 +1,144 @@
+// Writable views over several roots, roots of two types, and a field of
+// their root [proj-root-slot]. On Rust each root slot is a root of its own,
+// passed alongside the view, and a view over a field of its root passes
+// that field [rs-view].
+
+//--- a_pair_of_views_into_two_arrays
+// [proj-root-slot] [rs-view] `Pair<T, U>(a, b)` looks into two roots: passed
+// to a function, held in a struct, given to a fn value and a lambda, in a
+// list and picked out of it, each writes both arrays.
+struct Pair<T, U>(a, b) {
+    first: proj(a) Mut Array<T>,
+    second: proj(b) Mut Array<U>
+}
+
+struct Holder<T, U>(a, b) {
+    pair: Pair<T, U>(a, b),
+    n: Int
+}
+
+fn pair_up<T, U>(xs: Mut Array<T>, ys: Mut Array<U>) -> Pair<T, U>(xs, ys) {
+    return Pair { first: xs, second: ys }
+}
+
+fn bump(p: Pair<Int, Int>) -> None {
+    p.first[0] += 10
+    p.second[size(p.second) - 1] += 100
+}
+
+fn bump_held(h: Holder<Int, Int>) -> None {
+    bump(h.pair)
+    h.pair.first[1] += h.n
+}
+
+fn apply(p: Pair<Int, Int>, f: (p: Pair<Int, Int>) -> None) -> None {
+    f(p)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = array_of(1, 2, 3)
+    let ys = array_of(4, 5)
+    let p = pair_up(xs, ys)
+    bump(p)
+    apply(p, bump)
+    apply(p, (q) -> bump(q))
+    let h = Holder { pair: p, n: 7 }
+    bump_held(h)
+    let ps = List(pair_up(xs, ys), pair_up(xs, ys))
+    for q in ps {
+        bump(q)
+    }
+    let w = get(ps, 1) ?: unreachable!()
+    bump(w)
+    println("${xs[0]} ${xs[1]} ${ys[0]} ${ys[1]}")
+}
+//= stdout
+//= 71 9 4 705
+
+//--- a_view_into_a_deque_and_an_array
+// [proj-root-slot] [rs-view] Roots of two types: a `Deque` and an `Array`,
+// each passed alongside as its own root.
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
+
+struct Mixed<T>(d, a) {
+    deque: proj(d) Mut Deque<T>,
+    extra: proj(a) Mut Array<T>
+}
+
+fn mixed<T>(d: Mut Deque<T>, a: Mut Array<T>) -> Mixed<T>(d, a) {
+    return Mixed { deque: d, extra: a }
+}
+
+fn shift(m: Mixed<Int>) -> None {
+    m.deque.items[m.deque.head] += m.extra[0]
+    m.extra[0] += 1
+    m.deque.head += 1
+}
+
+fn main() [use] {
+    use StdConsole()
+    let q = Mut Deque { items: array_of(1, 2), head: 0 }
+    let a = array_of(5, 6)
+    let m = mixed(q, a)
+    shift(m)
+    let ms = List(mixed(q, a))
+    for x in ms {
+        shift(x)
+    }
+    println("${q.items[0]} ${q.items[1]} ${q.head} ${a[0]}")
+}
+//= stdout
+//= 6 8 2 7
+
+//--- a_view_over_a_field_of_its_root
+// [proj-root-slot] [rs-view] `Window { deque: o.inner }` looks into a field
+// of `o`: returned from a function, built in place, held in a list, given to
+// a fn value and a lambda, and made through a handle into a list.
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
+
+struct Outer<T> canbe Mut { inner: Mut Deque<T>, tag: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>
+}
+
+fn inner_window<T>(o: Mut Outer<T>) -> Window<T>(o) {
+    return Window { deque: o.inner }
+}
+
+fn again<T>(o: Mut Outer<T>) -> Window<T>(o) {
+    return inner_window(o)
+}
+
+fn bump(w: Window<Int>) -> None {
+    w.deque.items[w.deque.head] += 10
+}
+
+fn twice(w: Window<Int>, f: (w: Window<Int>) -> None) -> None {
+    f(w)
+    f(w)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let o = Mut Outer { inner: Mut Deque { items: array_of(1, 2), head: 1 }, tag: 3 }
+    let w = inner_window(o)
+    bump(w)
+    let v = Window { deque: o.inner }
+    bump(v)
+    let ws = List(inner_window(o), Window { deque: o.inner })
+    for x in ws {
+        bump(x)
+    }
+    println("${o.inner.items[1]} ${o.tag}")
+    let os = Mut List(Mut Outer { inner: Mut Deque { items: array_of(1, 2), head: 0 }, tag: 3 })
+    let p = get(os, 0) ?: unreachable!()
+    bump(again(p))
+    twice(inner_window(p), bump)
+    twice(inner_window(p), (u) -> bump(u))
+    println("${p.inner.items[0]}")
+}
+//= stdout
+//= 42 3
+//= 51

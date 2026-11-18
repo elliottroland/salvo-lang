@@ -120,6 +120,7 @@ fn run(
         slot_params: HashSet::new(),
         slot_answers: HashSet::new(),
         view_writes: HashSet::new(),
+        view_ret_steps: HashMap::new(),
         view_structs: HashSet::new(),
     };
     for m in &ir.modules {
@@ -186,6 +187,7 @@ fn run(
     shared.slot_params = slots::compute_params(&shared.decls);
     shared.slot_answers = slots::compute_answers(&shared.decls);
     shared.view_writes = views::compute_view_writes(&shared);
+    shared.view_ret_steps = views::compute_view_ret_steps(&shared);
     shared.compute_paths();
     if skeletons {
         let mut files = Vec::new();
@@ -506,6 +508,9 @@ pub(crate) struct Shared<'p> {
     pub slot_answers: HashSet<DeclId>,
     /// [rs-view] The view parameters whose root comes alongside `&mut`.
     pub view_writes: HashSet<(DeclId, usize)>,
+    /// [rs-view] Per fn answering a view over a field of its root, per root
+    /// slot, the field path from the parameter to that place.
+    pub view_ret_steps: HashMap<DeclId, Vec<Vec<String>>>,
 }
 
 impl<'p> Shared<'p> {

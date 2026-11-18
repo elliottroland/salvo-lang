@@ -61,28 +61,81 @@ impl<'p> Shared<'p> {
         }
     }
 
+    /// [rs-view] [proj-root-slot] The root slots a field of the struct
+    /// `name` looks into, in the order of the held struct's own slots (one
+    /// for a writable field). A field naming no root of its struct looks
+    /// into slot 0, every root of a view it holds included: a literal giving
+    /// those roots different places is refused (`view_root_of`).
+    pub fn field_slots(&self, name: &str, field: &str) -> Vec<usize> {
+        let Some(f) = self.struct_decl(name).and_then(|s| s.fields.iter().find(|f| f.name == field)) else { return vec![0] };
+        if !f.root_slots.is_empty() {
+            return f.root_slots.clone();
+        }
+        match self.view_in(&storage(&f.ty)) {
+            Some((inner, _)) if !writable_proj(&f.ty) => vec![0; self.view_slot_count(&inner)],
+            _ => vec![0],
+        }
+    }
+
+    /// [rs-view] [proj-root-slot] How many roots a view struct looks into:
+    /// one hidden root per root slot its writable fields (or held views)
+    /// name.
+    pub fn view_slot_count(&self, name: &str) -> usize {
+        let Some(s) = self.struct_decl(name) else { return 1 };
+        let n = s
+            .fields
+            .iter()
+            .filter(|f| writable_proj(&f.ty) || self.view_in(&storage(&f.ty)).is_some())
+            .flat_map(|f| self.field_slots(name, &f.name))
+            .max()
+            .map_or(1, |m| m + 1);
+        n.max(1)
+    }
+
     /// [rs-view] What keeps a view struct from rendering as positions, if
     /// anything: the struct's own shape, checked once at its declaration.
     pub fn view_shape_refusal(&self, name: &str) -> Option<&'static str> {
         let s = self.struct_decl(name)?;
-        let writable: Vec<&salvo_core::ir::Field> = s.fields.iter().filter(|f| writable_proj(&f.ty)).collect();
-        // A view field (a struct holding a view) looks into the same root.
-        let mut roots: Vec<Ty> = writable.iter().map(|f| storage(&f.ty)).collect();
+        let n = self.view_slot_count(name);
+        // Per root slot, the types its writable fields (and the roots of the
+        // views held in its fields) give it.
+        let mut roots: Vec<Vec<Ty>> = vec![Vec::new(); n];
+        for f in s.fields.iter().filter(|f| writable_proj(&f.ty)) {
+            let slots = self.field_slots(name, &f.name);
+            let [k] = slots.as_slice() else {
+                return Some("a view whose writable field looks into several roots");
+            };
+            roots[*k].push(storage(&f.ty));
+        }
         for f in s.fields.iter().filter(|f| !writable_proj(&f.ty)) {
             let t = storage(&f.ty);
             if let Some((inner, _)) = self.view_in(&t) {
                 if let Some(why) = self.view_shape_refusal(&inner) {
                     return Some(why);
                 }
-                roots.push(self.view_root_at(&t)?);
+                let inner_roots = self.view_roots_at(&t)?;
+                let slots = self.field_slots(name, &f.name);
+                if slots.len() != inner_roots.len() {
+                    return Some("a view holding a view whose roots its struct does not all name");
+                }
+                for (k, r) in slots.iter().zip(inner_roots) {
+                    roots[*k].push(r);
+                }
             }
         }
-        let first = roots.first()?.clone();
-        if roots.iter().any(|r| *r != first) {
-            return Some("a view whose writable fields have different types (so different roots, or one root seen two ways)");
+        if roots.iter().all(|r| r.is_empty()) {
+            return None;
         }
-        if matches!(first, Ty::Var(_)) {
-            return Some("a view whose writable field's type is a type parameter (its path from the root is not known)");
+        for slot in &roots {
+            let Some(first) = slot.first() else {
+                return Some("a view with a root slot that no writable field looks into");
+            };
+            if slot.iter().any(|r| r != first) {
+                return Some("a view whose writable fields over one root have different types (one root seen two ways)");
+            }
+            if matches!(first, Ty::Var(_)) {
+                return Some("a view whose writable field's type is a type parameter (its path from the root is not known)");
+            }
         }
         if s.fields.iter().any(|f| !writable_proj(&f.ty) && self.view_in(&storage(&f.ty)).is_none() && self.holds_proj(&f.ty)) {
             return Some("a view holding a read-only projection beside its writable one");
@@ -90,18 +143,28 @@ impl<'p> Shared<'p> {
         None
     }
 
-    /// [rs-view] The Salvo type of a view's root at a use of the view type:
-    /// its writable fields' type, or the root of a view it holds, at the
-    /// use's type arguments.
-    pub fn view_root_at(&self, t: &Ty) -> Option<Ty> {
+    /// [rs-view] The Salvo types of a view's roots at a use of the view
+    /// type, one per root slot: its writable fields' type there, or the root
+    /// of a view it holds, at the use's type arguments.
+    pub fn view_roots_at(&self, t: &Ty) -> Option<Vec<Ty>> {
         let (name, args) = self.view_in(t)?;
         let s = self.struct_decl(&name)?;
         let subst: HashMap<String, Ty> = s.type_params.iter().map(|t| t.name.clone()).zip(args).collect();
-        if let Some(f) = s.fields.iter().find(|f| writable_proj(&f.ty)) {
-            return Some(storage(&super::decls::subst_ty(&f.ty, &subst)));
+        let mut out: Vec<Option<Ty>> = vec![None; self.view_slot_count(&name)];
+        for f in &s.fields {
+            let slots = self.field_slots(&name, &f.name);
+            let ft = storage(&super::decls::subst_ty(&f.ty, &subst));
+            if writable_proj(&f.ty) {
+                if let Some(k) = slots.first() {
+                    out[*k].get_or_insert(ft);
+                }
+            } else if self.view_in(&ft).is_some() {
+                for (k, r) in slots.iter().zip(self.view_roots_at(&ft).unwrap_or_default()) {
+                    out[*k].get_or_insert(r);
+                }
+            }
         }
-        let f = s.fields.iter().find(|f| self.view_in(&storage(&f.ty)).is_some())?;
-        self.view_root_at(&storage(&super::decls::subst_ty(&f.ty, &subst)))
+        Some(out.into_iter().map(|t| t.unwrap_or(Ty::Unknown)).collect())
     }
 
     /// [rs-view] The view struct a field of the view struct `name` holds,
@@ -129,18 +192,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         out
     }
 
-    /// [rs-view] The Salvo type of a view's root at a use of the view type:
-    /// its writable fields' type, at the use's type arguments.
-    pub fn view_root_ty(&self, t: &Ty) -> Option<Ty> {
-        self.s.view_root_at(t)
-    }
-
-    /// [rs-view] A view's hidden root parameter's Rust type: the root
-    /// borrowed (an array root as the unsized `[T]`, so a run passes too).
-    pub fn view_root_param_ty(&mut self, t: &Ty, mutable: bool) -> String {
-        let root = self.view_root_ty(t).unwrap_or(Ty::Unknown);
-        let r = self.unsized_ty(&root);
-        if mutable { format!("&mut {r}") } else { format!("&{r}") }
+    /// [rs-view] A view's hidden root parameters' Rust types, one per root
+    /// slot: each root borrowed (an array root as the unsized `[T]`, so a
+    /// run passes too).
+    pub fn view_root_param_tys(&mut self, t: &Ty, mutable: bool) -> Vec<String> {
+        let roots = self.s.view_roots_at(t).unwrap_or_else(|| vec![Ty::Unknown]);
+        roots
+            .iter()
+            .map(|root| {
+                let r = self.unsized_ty(root);
+                if mutable { format!("&mut {r}") } else { format!("&{r}") }
+            })
+            .collect()
     }
 
     /// [rs-view] The parameter a fn type's view result looks into, whole:
@@ -163,20 +226,21 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     /// [rs-view] The hidden roots a fn type's view parameters take, after
-    /// its declared parameters, as each one's declared index and Rust type:
-    /// `&mut` always, since a fn value may write through any view it is
-    /// given (as locator closures take their anchor alongside, [rs-loc]).
-    pub fn fn_ty_view_roots(&mut self, t: &Ty) -> Vec<(usize, String)> {
+    /// its declared parameters, as each one's declared index and the Rust
+    /// types of its roots (one per root slot): `&mut` always, since a fn
+    /// value may write through any view it is given (as locator closures
+    /// take their anchor alongside, [rs-loc]).
+    pub fn fn_ty_view_roots(&mut self, t: &Ty) -> Vec<(usize, Vec<String>)> {
         let t = self.s.unalias(t);
         let Ty::Fn { params, .. } = t.strip_quals() else { return Vec::new() };
         let views: Vec<(usize, Ty)> = params.iter().enumerate().filter(|(_, p)| self.s.view_in(p).is_some()).map(|(i, p)| (i, p.clone())).collect();
-        views.into_iter().map(|(i, p)| (i, self.view_root_param_ty(&p, true))).collect()
+        views.into_iter().map(|(i, p)| (i, self.view_root_param_tys(&p, true))).collect()
     }
 
     /// [rs-view] The hidden roots of a callee's fn-typed slot, read at the
     /// call's instantiation (a closure written for `(v: Window<T>)` at `T =
     /// Cell` takes a `&mut Deque<Cell>`).
-    pub fn slot_view_roots(&mut self, slot: &Ty) -> Vec<(usize, String)> {
+    pub fn slot_view_roots(&mut self, slot: &Ty) -> Vec<(usize, Vec<String>)> {
         let inst = super::decls::subst_ty(&self.s.unalias(slot), &self.f.call_subst);
         self.fn_ty_view_roots(&inst)
     }
@@ -189,36 +253,46 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut seen: Vec<(Handle, bool)> = Vec::new();
         for (p, a) in ptys.iter().zip(args) {
             if self.s.view_in(p).is_some() {
-                out.push(self.view_root_arg(a, true, &mut seen, indent, pre));
+                out.extend(self.view_root_arg(a, true, &mut seen, indent, pre));
             }
         }
         self.check_root_captures(args, &seen);
         out
     }
 
-    /// [rs-view] The root a view argument passes alongside, borrowed `&mut`
-    /// where `mutable`; refused where its root is not known, or where an
-    /// earlier argument of the call (`seen`) is a view of the same root and
-    /// either is written through.
-    fn view_root_arg(&mut self, a: &Expr, mutable: bool, seen: &mut Vec<(Handle, bool)>, indent: usize, pre: &mut Vec<String>) -> String {
+    /// [rs-view] The roots a view argument passes alongside, one per root
+    /// slot, borrowed `&mut` where `mutable`; refused where its roots are not
+    /// known, or where an earlier root of the call (`seen`, another slot of
+    /// the same view included) is the same root and either is written
+    /// through.
+    fn view_root_arg(&mut self, a: &Expr, mutable: bool, seen: &mut Vec<(Handle, bool)>, indent: usize, pre: &mut Vec<String>) -> Vec<String> {
         let before = self.s.errors.len();
-        let Some(root) = self.view_root_of(a, indent, pre) else {
+        let Some(roots) = self.view_root_of(a, indent, pre) else {
             if self.s.errors.len() == before {
                 self.error(messages::rs_view_unsupported("a view whose root is not known here"));
             }
-            return "panic!()".to_string();
+            return vec!["panic!()".to_string()];
         };
-        let root = self.norm_handle(root);
-        if seen.iter().any(|(h, m)| h.root == root.root && (*m || mutable)) {
-            self.error(messages::rs_view_unsupported("two views of one root passed to one call that writes through one of them (each would need the whole root lent `&mut`)"));
+        let mut out = Vec::new();
+        let own = seen.len();
+        for root in roots {
+            let root = self.norm_handle(root);
+            if let Some(k) = seen.iter().position(|(h, m)| h.root == root.root && (*m || mutable)) {
+                self.error(messages::rs_view_unsupported(if k >= own {
+                    "a view whose two roots are one root, passed to a call that writes through it (each would need the root lent `&mut`)"
+                } else {
+                    "two views of one root passed to one call that writes through one of them (each would need the whole root lent `&mut`)"
+                }));
+            }
+            seen.push((root.clone(), mutable));
+            out.push(if root.steps.is_empty() {
+                self.proj_root(&root.root, mutable)
+            } else {
+                let place = self.render_path(&root.root, &root.steps, mutable);
+                if mutable { format!("&mut {place}") } else { format!("&{place}") }
+            });
         }
-        seen.push((root.clone(), mutable));
-        if root.steps.is_empty() {
-            self.proj_root(&root.root, mutable)
-        } else {
-            let place = self.render_path(&root.root, &root.steps, mutable);
-            if mutable { format!("&mut {place}") } else { format!("&{place}") }
-        }
+        out
     }
 
     /// [rs-canbe-proj] The position `arg` names in the list root `root`, if
@@ -238,11 +312,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     pub fn norm_view(&mut self, root: &str, steps: &[SStep]) -> (String, Vec<SStep>) {
         let Some(v) = self.f.views.get(root).cloned() else { return (root.to_string(), steps.to_vec()) };
         let Some(SStep::Field(f)) = steps.first() else { return (root.to_string(), steps.to_vec()) };
-        // A view held in a field of a view: a view of the same root.
+        let slots = self.s.field_slots(&v.name, f);
+        // A view held in a field of a view: a view of the same roots, each
+        // of its slots at the slot of the outer view it names.
         if let Some(inner) = self.s.view_field_struct(&v.name, f) {
             let text = format!("{root}.{}", super::rs_ident(f));
             let fields = self.view_fields(&inner);
-            let saved = self.f.views.insert(text.clone(), ViewBinding { root: v.root.clone(), fields, name: inner, deref: false });
+            let Some(roots) = slots.iter().map(|k| v.roots.get(*k).cloned()).collect::<Option<Vec<Handle>>>() else {
+                self.error(messages::rs_view_unsupported("a view whose roots are not known per slot here"));
+                return (root.to_string(), steps.to_vec());
+            };
+            let saved = self.f.views.insert(text.clone(), ViewBinding { roots, fields, name: inner, deref: false });
             let out = self.norm_view(&text, &steps[1..]);
             match saved {
                 Some(b) => self.f.views.insert(text, b),
@@ -251,11 +331,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return out;
         }
         let Some(pt) = v.fields.iter().find(|(n, _)| n == f).map(|(_, p)| p.clone()) else { return (root.to_string(), steps.to_vec()) };
-        let mut all = v.root.steps.clone();
+        let Some(at_root) = slots.first().and_then(|k| v.roots.get(*k)).cloned() else {
+            self.error(messages::rs_view_unsupported("a view whose roots are not known per slot here"));
+            return (root.to_string(), steps.to_vec());
+        };
+        let mut all = at_root.steps.clone();
         let at = if v.deref { format!("(*{root}.{})", super::rs_ident(f)) } else { format!("{root}.{}", super::rs_ident(f)) };
         all.extend(self.steps_of_value(&pt, &at));
         all.extend(steps[1..].iter().cloned());
-        self.norm_view(&v.root.root, &all)
+        self.norm_view(&at_root.root, &all)
     }
 
     /// [rs-view] A handle as one at its view's root, when it starts at a
@@ -265,17 +349,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         Handle { root, steps }
     }
 
-    /// [rs-view] The root a view-valued expression looks into: a view
-    /// local's, the argument a call answering a view is lent at its result's
-    /// root, or a literal's fields' common root. `None` (reported) for any
-    /// other.
-    pub fn view_root_of(&mut self, e: &Expr, indent: usize, pre: &mut Vec<String>) -> Option<Handle> {
+    /// [rs-view] The roots a view-valued expression looks into, one per
+    /// root slot of its view struct: a view local's, the arguments a call
+    /// answering a view is lent at its result's roots, or a literal's
+    /// fields' roots. `None` (reported) for any other.
+    pub fn view_root_of(&mut self, e: &Expr, indent: usize, pre: &mut Vec<String>) -> Option<Vec<Handle>> {
         match &e.kind {
             ExprKind::DropMut { value } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } => self.view_root_of(value, indent, pre),
-            // A list of views: every element looks into one root.
+            // A list of views: every element looks into the same roots.
             ExprKind::List(es) | ExprKind::Array(es) => self.common_view_root(es, indent, pre),
             // A list or optional answered from views (`List(a, b)`, `get(ws,
-            // i)`): every view it is given looks into one root.
+            // i)`): every view it is given looks into the same roots.
             // A constructor (no borrows) holds every view it is given; any
             // other call looks only into the parameters its result borrows.
             ExprKind::Call { target, args, .. } if self.s.view_of(&e.ty).is_none() && self.s.view_in(&e.ty).is_some() && !self.views_given(target, args).is_empty() => {
@@ -284,14 +368,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             ExprKind::Read { place, .. } if place.steps.iter().all(|s| matches!(s, salvo_core::ir::Step::Field(_))) => {
                 let text = self.place_text(&salvo_core::ir::Place { root: place.root.clone(), steps: Vec::new() }, indent).0;
-                // A view held in a view's field looks into the same root.
-                let mut name = self.f.views.get(&text).map(|v| v.name.clone());
+                // A view held in a view's field looks into the roots its
+                // slots name.
+                let mut at = self.f.views.get(&text).map(|v| (v.name.clone(), v.roots.clone()));
                 for s in &place.steps {
                     let salvo_core::ir::Step::Field(f) = s else { unreachable!() };
-                    name = name.and_then(|n| self.s.view_field_struct(&n, f));
+                    at = at.and_then(|(n, roots)| {
+                        let inner = self.s.view_field_struct(&n, f)?;
+                        let slots = self.s.field_slots(&n, f);
+                        let roots: Option<Vec<Handle>> = slots.iter().map(|k| roots.get(*k).cloned()).collect();
+                        Some((inner, roots?))
+                    });
                 }
-                match self.f.views.get(&text).filter(|_| name.is_some()) {
-                    Some(v) => Some(v.root.clone()),
+                match at {
+                    Some((_, roots)) => Some(roots),
                     None => {
                         self.error(messages::rs_view_unsupported("a view whose root is not known here (bound from something other than a call answering it or a literal)"));
                         None
@@ -306,6 +396,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.error(messages::rs_view_unsupported("a view answered by a fn value over no one parameter"));
                     return None;
                 };
+                if self.s.view_in(&e.ty).is_some_and(|(n, _)| self.s.view_slot_count(&n) > 1) {
+                    self.error(messages::rs_view_unsupported("a view over several roots answered by a fn value"));
+                    return None;
+                }
                 let n = match self.s.unalias(&ty).strip_quals() {
                     Ty::Fn { params, .. } => params.len(),
                     _ => 0,
@@ -315,16 +409,36 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     return None;
                 };
                 if self.s.view_in(&a.ty).is_some() {
-                    return self.view_root_of(&a, indent, pre);
+                    return self.one_view_root(&a, indent, pre);
                 }
                 let h = self.anchor_handle(&a, indent, pre);
                 if h.is_none() {
                     self.error(messages::rs_view_unsupported("a view answered by a fn value over an argument that is not a known place"));
                 }
-                h
+                h.map(|h| vec![h])
             }
             ExprKind::Call { target: FnRef::Decl(id), args, .. } => {
                 let f = self.s.fn_decl(id)?;
+                let slots = self.s.view_in(&e.ty).map_or(1, |(n, _)| self.s.view_slot_count(&n));
+                // [proj-root-slot] The result names a parameter per root
+                // slot (`-> Pair<T, U>(xs, ys)`): each slot looks into its
+                // argument, at the path the fn's returns give it.
+                if f.ret_roots.len() == slots && slots > 1 {
+                    let ret_roots = f.ret_roots.clone();
+                    let steps = self.s.view_ret_steps.get(id).cloned().unwrap_or_default();
+                    let mut out = Vec::new();
+                    for (k, p) in ret_roots.iter().enumerate() {
+                        let a = args.get(*p)?.clone();
+                        let mut h = self.slot_arg_root(&f.params[*p].ty, &a, indent, pre)?;
+                        h.steps.extend(steps.get(k).into_iter().flatten().map(|n| SStep::Field(n.clone())));
+                        out.push(h);
+                    }
+                    return Some(out);
+                }
+                if slots > 1 {
+                    self.error(messages::rs_view_unsupported("a view over several roots answered by a fn whose result does not name a parameter for each"));
+                    return None;
+                }
                 // Of the parameters the result looks into, the one holding
                 // views (a pick from a list of views also reads its index).
                 let viewish: Vec<usize> = f.borrows.iter().copied().filter(|k| args.get(*k).is_some_and(|a| self.s.view_in(&a.ty).is_some())).collect();
@@ -333,41 +447,55 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.error(messages::rs_view_unsupported("a view answered by a fn whose result looks into more than one parameter"));
                     return None;
                 };
-                let a = args.get(*k)?;
-                // A view of a view: positions in the argument view's root.
-                if self.s.view_in(&f.params[*k].ty).is_some() || self.s.view_in(&a.ty).is_some() {
-                    return self.view_root_of(a, indent, pre);
+                let (k, pty) = (*k, f.params[*k].ty.clone());
+                let a = args.get(k)?.clone();
+                let mut h = self.slot_arg_root(&pty, &a, indent, pre)?;
+                // [proj-root-slot] A view over a field of its root: the
+                // path from the argument to the place the view looks into.
+                if let Some((name, _)) = self.s.view_of(&e.ty) {
+                    if ret_slot_params(self.s, &f, &name).as_deref() == Some(&[k]) {
+                        let steps = self.s.view_ret_steps.get(id).and_then(|s| s.first().cloned()).unwrap_or_default();
+                        h.steps.extend(steps.into_iter().map(SStep::Field));
+                    }
                 }
-                self.anchor_handle(a, indent, pre)
+                Some(vec![h])
             }
             ExprKind::Construct { fields } => {
                 let (name, _) = self.s.view_of(&e.ty)?;
                 let vf = self.view_fields(&name);
-                let mut root: Option<Handle> = None;
+                let mut roots: Vec<Option<Handle>> = vec![None; self.s.view_slot_count(&name)];
                 for (n, v) in fields {
-                    let r = match vf.iter().find(|(f, _)| f == n) {
+                    let slots = self.s.field_slots(&name, n);
+                    let rs: Vec<Handle> = match vf.iter().find(|(f, _)| f == n) {
                         Some((_, pt)) => {
                             let pt = pt.clone();
-                            self.view_field_pos(v, &pt, indent, pre)?.0
+                            vec![self.view_field_pos(v, &pt, indent, pre)?.0]
                         }
-                        // A view held in the field: a view of the same root.
-                        None if self.s.view_field_struct(&name, n).is_some() => self.view_root_of(v, indent, pre).map(|h| self.norm_handle(h))?,
+                        // A view held in the field: a view of the roots its
+                        // slots name.
+                        None if self.s.view_field_struct(&name, n).is_some() => {
+                            let rs = self.view_root_of(v, indent, pre)?;
+                            rs.into_iter().map(|h| self.norm_handle(h)).collect()
+                        }
                         None => continue,
                     };
-                    match &root {
-                        None => root = Some(r),
-                        Some(prev) if prev.root == r.root && self.strip_prefix(prev, &r).is_some_and(|x| x.is_empty()) => {}
-                        Some(_) => {
-                            self.error(messages::rs_view_unsupported("a view literal whose writable fields look into different places"));
-                            return None;
+                    for (k, r) in slots.iter().zip(rs) {
+                        let Some(slot) = roots.get_mut(*k) else { continue };
+                        match slot {
+                            None => *slot = Some(r),
+                            Some(prev) if prev.root == r.root && self.strip_prefix(prev, &r).is_some_and(|x| x.is_empty()) => {}
+                            Some(_) => {
+                                self.error(messages::rs_view_unsupported("a view literal whose writable fields over one root look into different places"));
+                                return None;
+                            }
                         }
                     }
                 }
-                root
+                roots.into_iter().collect()
             }
             // A join (a pick with a default, `get(ws, 0) ?: …`): every path
-            // that answers a view looks into one root; a path that never
-            // answers (`unreachable!()`) adds none.
+            // that answers a view looks into the same roots; a path that
+            // never answers (`unreachable!()`) adds none.
             ExprKind::Branch { .. } | ExprKind::Switch { .. } => {
                 let mut leaves = Vec::new();
                 view_leaves(e, &mut HashMap::new(), &mut leaves);
@@ -378,6 +506,28 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 None
             }
         }
+    }
+
+    /// [rs-view] The root a fn's result slot looks into at the argument `a`
+    /// given the parameter of type `pty`: a view of a view looks into the
+    /// argument view's one root; any other argument is the root itself.
+    fn slot_arg_root(&mut self, pty: &Ty, a: &Expr, indent: usize, pre: &mut Vec<String>) -> Option<Handle> {
+        if self.s.view_in(pty).is_some() || self.s.view_in(&a.ty).is_some() {
+            return self.one_view_root(a, indent, pre).and_then(|v| v.into_iter().next());
+        }
+        self.anchor_handle(a, indent, pre)
+    }
+
+    /// [rs-view] The roots of a view that looks into one root: a view of a
+    /// view over several is refused (which of them it looks into is not
+    /// known).
+    fn one_view_root(&mut self, a: &Expr, indent: usize, pre: &mut Vec<String>) -> Option<Vec<Handle>> {
+        let roots = self.view_root_of(a, indent, pre)?;
+        if roots.len() != 1 {
+            self.error(messages::rs_view_unsupported("a view of a view over several roots"));
+            return None;
+        }
+        Some(roots)
     }
 
     /// [rs-view] The arguments holding views that a call answering a list or
@@ -399,28 +549,35 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// (`add(ws, v)`, `ws[i] = v`) must look into the root the binding
     /// resolves against; refused otherwise.
     pub fn check_view_store(&mut self, container: &str, value: &Expr, indent: usize) {
-        let Some(bound) = self.f.views.get(container).map(|v| v.root.clone()) else { return };
+        let Some(bound) = self.f.views.get(container).map(|v| v.roots.clone()) else { return };
         let mut pre = Vec::new();
-        let Some(r) = self.view_root_of(value, indent, &mut pre).map(|h| self.norm_handle(h)) else { return };
-        let bound = self.norm_handle(bound);
-        let same = bound.root == r.root && self.strip_prefix(&bound, &r).is_some_and(|x| x.is_empty());
-        if !same {
+        let Some(rs) = self.view_root_of(value, indent, &mut pre) else { return };
+        if !self.same_roots(&bound, &rs) {
             self.error(messages::rs_view_unsupported("a view stored into a list of views that look into another place"));
         }
     }
 
-    /// [rs-view] The one root a list's views look into.
-    fn common_view_root(&mut self, es: &[Expr], indent: usize, pre: &mut Vec<String>) -> Option<Handle> {
-        let mut root: Option<Handle> = None;
+    /// [rs-view] Whether two views' roots are the same places, slot by slot.
+    pub fn same_roots(&mut self, a: &[Handle], b: &[Handle]) -> bool {
+        a.len() == b.len()
+            && a.iter().zip(b).all(|(x, y)| {
+                let (x, y) = (self.norm_handle(x.clone()), self.norm_handle(y.clone()));
+                x.root == y.root && self.strip_prefix(&x, &y).is_some_and(|r| r.is_empty())
+            })
+    }
+
+    /// [rs-view] The roots a list's views all look into.
+    fn common_view_root(&mut self, es: &[Expr], indent: usize, pre: &mut Vec<String>) -> Option<Vec<Handle>> {
+        let mut root: Option<Vec<Handle>> = None;
         for x in es {
             // An empty variadic tail adds no view.
             if matches!(&x.kind, ExprKind::List(v) | ExprKind::Array(v) if v.is_empty()) {
                 continue;
             }
-            let r = self.view_root_of(x, indent, pre).map(|h| self.norm_handle(h))?;
+            let r: Vec<Handle> = self.view_root_of(x, indent, pre)?.into_iter().map(|h| self.norm_handle(h)).collect();
             match &root {
                 None => root = Some(r),
-                Some(prev) if prev.root == r.root && self.strip_prefix(prev, &r).is_some_and(|x| x.is_empty()) => {}
+                Some(prev) if self.same_roots(&prev.clone(), &r) => {}
                 Some(_) => {
                     self.error(messages::rs_view_unsupported("a list of views that look into different places"));
                     return None;
@@ -472,15 +629,43 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut out = Vec::new();
         let mut seen: Vec<(Handle, bool)> = Vec::new();
         for (i, p) in ps.iter().enumerate() {
-            if self.s.view_in(&p.ty).is_none() || (!loc && f.view_anchors.iter().any(|(v, _)| *v == i)) {
+            if self.s.view_in(&p.ty).is_none() {
+                continue;
+            }
+            if !loc && f.view_anchors.iter().any(|(v, _)| *v == i) {
+                self.check_anchored_view(f, i, args, indent);
                 continue;
             }
             let Some(a) = args.get(i) else { continue };
             let mutable = !loc && self.s.view_writes.contains(&(f.id.clone(), i));
-            out.push(self.view_root_arg(a, mutable, &mut seen, indent, pre));
+            out.extend(self.view_root_arg(a, mutable, &mut seen, indent, pre));
         }
         self.check_root_captures(args, &seen);
         out
+    }
+
+    /// [rs-view] [proj-anchor] A view given to a parameter anchored by its
+    /// struct roots (`w: Window<T>(d)`) is read at the anchors' arguments
+    /// themselves, so it must look into each whole: one over a field of it
+    /// (`Window { deque: o.inner }` given with `o`), or one whose roots are
+    /// not known here (so might be over a field), is refused.
+    fn check_anchored_view(&mut self, f: &FnDecl, i: usize, args: &[Expr], indent: usize) {
+        let anchors: Vec<usize> = f.view_anchors.iter().filter(|(v, _)| *v == i).map(|(_, k)| *k).collect();
+        let Some(a) = args.get(i) else { return };
+        // Read only: what this computes is not emitted.
+        let (before, tmp) = (self.s.errors.len(), self.f.tmp);
+        let mut pre = Vec::new();
+        let roots = self.view_root_of(a, indent, &mut pre);
+        let expected: Option<Vec<Handle>> = anchors.iter().map(|k| args.get(*k).and_then(|x| self.anchor_handle(x, indent, &mut pre))).collect();
+        self.s.errors.truncate(before);
+        self.f.tmp = tmp;
+        let whole = match (roots, expected) {
+            (Some(roots), Some(expected)) => self.same_roots(&expected, &roots),
+            _ => false,
+        };
+        if !whole {
+            self.error(messages::rs_view_unsupported("a view given to a parameter anchored by its struct root that is not known to look into the whole of that argument (it may be a view over a field of it)"));
+        }
     }
 
     /// [rs-view] A lambda argument that reaches a root the call also lends
@@ -504,7 +689,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let text = super::body::rs_local(&l);
             let mut roots = vec![text.clone()];
             if let Some(v) = self.f.views.get(&text).cloned() {
-                roots.push(self.norm_handle(v.root).root);
+                for r in v.roots {
+                    roots.push(self.norm_handle(r).root);
+                }
             }
             if let Some(super::paths::HandleBinding::Total(h)) = self.handle_of(&l) {
                 roots.push(self.norm_handle(h).root);
@@ -523,41 +710,80 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut out = Vec::new();
         for (i, p) in params.iter().enumerate() {
             let Some((name, _)) = self.s.view_in(&p.ty) else { continue };
-            // [proj-anchor] A view anchored by its struct root (`w:
-            // Window<T>(d)`) looks into the parameter `d` itself, which is
-            // its root: no hidden root comes alongside.
-            if let Some(&(_, k)) = anchors.iter().find(|(v, _)| *v == i) {
-                let fields = self.view_fields(&name);
-                let text = super::body::rs_local(&p.local.0);
-                let root = super::rs_ident(&params[k].local.0);
-                self.f.views.insert(text, ViewBinding { root: Handle { root, steps: Vec::new() }, fields, name: name.clone(), deref: false });
+            let fields = self.view_fields(&name);
+            let text = super::body::rs_local(&p.local.0);
+            // [proj-anchor] A view anchored by its struct roots (`w:
+            // Window<T>(d)`) looks into the parameters it names, which are
+            // its roots: no hidden root comes alongside.
+            let anchored: Vec<usize> = anchors.iter().filter(|(v, _)| *v == i).map(|(_, k)| *k).collect();
+            if !anchored.is_empty() {
+                let roots = anchored.iter().map(|k| Handle { root: super::rs_ident(&params[*k].local.0), steps: Vec::new() }).collect();
+                self.f.views.insert(text, ViewBinding { roots, fields, name: name.clone(), deref: false });
                 continue;
             }
             let mutable = !loc && self.s.view_writes.contains(&(id.clone(), i));
-            let r = format!("__vr{i}_");
-            let t = self.view_root_param_ty(&p.ty, mutable);
-            out.push(format!("{r}: {t}"));
-            self.f.kinds.insert(r.clone(), if mutable { Kind::RefMut } else { Kind::Ref });
-            let fields = self.view_fields(&name);
-            let text = super::body::rs_local(&p.local.0);
-            self.f.views.insert(text, ViewBinding { root: Handle { root: r, steps: Vec::new() }, fields, name: name.clone(), deref: false });
+            let mut roots = Vec::new();
+            for (k, t) in self.view_root_param_tys(&p.ty, mutable).into_iter().enumerate() {
+                let r = view_root_name(i, k);
+                out.push(format!("{r}: {t}"));
+                self.f.kinds.insert(r.clone(), if mutable { Kind::RefMut } else { Kind::Ref });
+                roots.push(Handle { root: r, steps: Vec::new() });
+            }
+            self.f.views.insert(text, ViewBinding { roots, fields, name: name.clone(), deref: false });
         }
         out
     }
 
-    /// [rs-view] Records a view local's root.
-    pub fn bind_view(&mut self, text: &str, ty: &Ty, root: Handle) {
+    /// [rs-view] The places a fn answering a view must return a view of,
+    /// one per root slot: the parameter the result names for the slot (a
+    /// view parameter's own root, for a view of a view), below it the field
+    /// path its returns agree on (`view_ret_steps`). `None` where the fn
+    /// answers no view.
+    pub fn expected_ret_roots(&mut self, f: &FnDecl, params: &[Param]) -> Option<Vec<Handle>> {
+        let (name, _) = self.s.view_in(&f.ret)?;
+        let Some(ps) = ret_slot_params(self.s, f, &name) else {
+            return Some(Vec::new());
+        };
+        let steps = if self.s.view_of(&f.ret).is_some() { self.s.view_ret_steps.get(&f.id).cloned().unwrap_or_default() } else { Vec::new() };
+        let mut out = Vec::new();
+        for (k, p) in ps.iter().enumerate() {
+            let text = super::body::rs_local(&params.get(*p)?.local.0);
+            let mut h = self.param_view_root(&text);
+            h.steps.extend(steps.get(k).into_iter().flatten().map(|n| SStep::Field(n.clone())));
+            out.push(h);
+        }
+        Some(out)
+    }
+
+    /// [rs-view] What a result slot naming the parameter `text` looks into:
+    /// the parameter, or the root of a view parameter over one root.
+    pub fn param_view_root(&mut self, text: &str) -> Handle {
+        match self.f.views.get(text).map(|v| v.roots.clone()) {
+            Some(roots) if roots.len() == 1 => self.norm_handle(roots[0].clone()),
+            _ => Handle { root: text.to_string(), steps: Vec::new() },
+        }
+    }
+
+    /// [rs-view] Records a view local's roots.
+    pub fn bind_view(&mut self, text: &str, ty: &Ty, roots: Vec<Handle>) {
         let Some((name, _)) = self.s.view_in(ty) else { return };
         let fields = self.view_fields(&name);
-        self.f.views.insert(text.to_string(), ViewBinding { root, fields, name, deref: false });
+        self.f.views.insert(text.to_string(), ViewBinding { roots, fields, name, deref: false });
     }
 }
 
-/// [rs-view] A view local or parameter: the root its writable fields'
-/// positions resolve against, and those fields' path types.
+/// [rs-view] The hidden root parameter of the `i`th parameter's root slot
+/// `k`: `__vr{i}_` for the first slot, `__vr{i}_{k}_` after it.
+pub fn view_root_name(i: usize, k: usize) -> String {
+    if k == 0 { format!("__vr{i}_") } else { format!("__vr{i}_{k}_") }
+}
+
+/// [rs-view] A view local or parameter: the roots its writable fields'
+/// positions resolve against, one per root slot, and those fields' path
+/// types.
 #[derive(Clone, Debug)]
 pub struct ViewBinding {
-    pub root: Handle,
+    pub roots: Vec<Handle>,
     pub fields: Vec<(String, PathTy)>,
     /// The view struct's name, to find the views its fields hold.
     pub name: String,
@@ -725,4 +951,128 @@ fn reaches(e: &Expr, names: &std::collections::HashSet<String>) -> bool {
         ExprKind::Construct { fields } => fields.iter().any(|(_, v)| reaches(v, names)),
         _ => false,
     }
+}
+
+/// [rs-view] [proj-root-slot] Per fn answering a view, per root slot of the
+/// view, the field path from the parameter the slot names (or from that
+/// parameter's root, when it is a view) to the place the view looks into,
+/// where every return agrees on one and it is not empty: `inner_window(o)`
+/// returning `Window { deque: o.inner }` looks into `o.inner`, so its caller
+/// passes `&mut o.inner` as the view's root. Read off the returns' literals
+/// before emission, since a caller may be emitted first; the return check
+/// (`check_view_return`) compares each return against it, so a return this
+/// misreads is refused, never rendered.
+pub(crate) fn compute_view_ret_steps(s: &Shared) -> HashMap<salvo_core::ir::DeclId, Vec<Vec<String>>> {
+    use salvo_core::ir::{Decl, Stmt};
+    let mut out: HashMap<salvo_core::ir::DeclId, Vec<Vec<String>>> = HashMap::new();
+    // A fn returning another's view is read after it: a fixpoint, bounded
+    // by the chain's length.
+    for _ in 0..8 {
+        let mut next = HashMap::new();
+        for d in s.decls.values() {
+            let Decl::Fn(f) = d else { continue };
+            let Some(body) = &f.body else { continue };
+            let Some((name, _)) = s.view_of(&f.ret) else { continue };
+            let Some(params) = ret_slot_params(s, f, &name) else { continue };
+            let mut rets: Vec<&Expr> = Vec::new();
+            super::body::walk_block(body, &mut |st| {
+                if let Stmt::Return(Some(e), _) = st {
+                    rets.push(e);
+                }
+            }, &mut |_| {});
+            rets.extend(body.value.as_deref());
+            let mut steps: Vec<Vec<String>> = Vec::new();
+            for (k, p) in params.iter().enumerate() {
+                let Some(param) = f.params.get(*p) else { continue };
+                let found: Vec<Option<Vec<String>>> = rets.iter().map(|e| ret_slot_steps(s, &out, e, &name, k, param)).collect();
+                let agreed = match found.first() {
+                    Some(Some(first)) if found.iter().all(|x| x.as_ref() == Some(first)) => first.clone(),
+                    _ => Vec::new(),
+                };
+                steps.push(agreed);
+            }
+            if steps.iter().any(|x| !x.is_empty()) {
+                next.insert(f.id.clone(), steps);
+            }
+        }
+        if next == out {
+            break;
+        }
+        out = next;
+    }
+    out
+}
+
+/// [rs-view] The parameter each root slot of a fn's view result names: the
+/// result's written roots, or (one slot) the one parameter it borrows.
+pub(crate) fn ret_slot_params(s: &Shared, f: &FnDecl, name: &str) -> Option<Vec<usize>> {
+    let slots = s.view_slot_count(name);
+    if f.ret_roots.len() == slots {
+        return Some(f.ret_roots.clone());
+    }
+    match (f.borrows.as_slice(), slots) {
+        ([p], 1) => Some(vec![*p]),
+        _ => None,
+    }
+}
+
+/// [rs-view] The field path below `param` a read of it by fields alone
+/// names (`o.inner`), past a view parameter's writable field (its root).
+fn param_field_steps(s: &Shared, e: &Expr, param: &Param) -> Option<Vec<String>> {
+    let ExprKind::Read { place, .. } = &super::body::peel_wrappers(e).kind else { return None };
+    if place.root != param.local {
+        return None;
+    }
+    let mut names: Vec<String> = Vec::new();
+    for st in &place.steps {
+        let salvo_core::ir::Step::Field(x) = st else { return None };
+        names.push(x.clone());
+    }
+    if let Some((vn, _)) = s.view_of(&param.ty) {
+        let first = names.first()?;
+        let vf = s.struct_decl(&vn)?.fields.iter().find(|f| f.name == *first)?;
+        if !writable_proj(&vf.ty) || s.view_slot_count(&vn) != 1 {
+            return None;
+        }
+        names.remove(0);
+    }
+    Some(names)
+}
+
+/// [rs-view] The field path a returned view's slot `k` looks into below
+/// `param`: a literal's writable fields of that slot each read off `param`
+/// by fields alone, at one path, or a call answering a view whose slot's
+/// argument is such a read (the callee's own path, `steps`, after it).
+/// `None` for anything else.
+fn ret_slot_steps(s: &Shared, steps: &HashMap<salvo_core::ir::DeclId, Vec<Vec<String>>>, e: &Expr, name: &str, k: usize, param: &Param) -> Option<Vec<String>> {
+    let e = super::body::peel_wrappers(e);
+    if let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &e.kind {
+        let callee = s.fn_decl(id)?;
+        let (cn, _) = s.view_of(&callee.ret)?;
+        if cn != name {
+            return None;
+        }
+        let p = *ret_slot_params(s, callee, &cn)?.get(k)?;
+        let mut names = param_field_steps(s, args.get(p)?, param)?;
+        if s.view_of(&callee.params.get(p)?.ty).is_some() {
+            return None;
+        }
+        names.extend(steps.get(id).and_then(|x| x.get(k)).cloned().unwrap_or_default());
+        return Some(names);
+    }
+    let ExprKind::Construct { fields } = &e.kind else { return None };
+    let mut found: Option<Vec<String>> = None;
+    for (n, v) in fields {
+        let Some(f) = s.struct_decl(name).and_then(|d| d.fields.iter().find(|f| f.name == *n)) else { continue };
+        if !writable_proj(&f.ty) || s.field_slots(name, n) != [k] {
+            continue;
+        }
+        let names = param_field_steps(s, v, param)?;
+        match &found {
+            None => found = Some(names),
+            Some(prev) if *prev == names => {}
+            Some(_) => return None,
+        }
+    }
+    found
 }

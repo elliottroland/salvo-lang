@@ -13243,6 +13243,12 @@ between endpoints and delivers what arrives into the scheduler.
     caller passes. Anywhere else in a parameter (a nested struct, a root
     naming no other parameter) they are `proj-root-slot:param`.
     (`Checker::param_anchors`; the IR's `FnDecl::view_anchors`.)
+  * **The IR keeps which slot is which** (Q3b-6, 2026-11-17): a struct
+    field's `Field.root_slots` are the slots it looks into (one for a
+    `proj(a)` field, one per root of a view it holds, in that view's slot
+    order), and a fn's `FnDecl.ret_roots` the parameter its result names
+    for each slot, so a backend can give each root of a view its own place
+    (Rust passes one per slot, [rs-view]).
   * **On a `let`** they are inferred, or written and checked: each names a
     value in scope (`proj-root-slot:not-a-value`) and the value's fate
     roots must be among them (`proj-root-slot:mismatch`); like poisoning,

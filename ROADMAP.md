@@ -892,29 +892,38 @@ rustc-refused programs Q3b-4 found (an index that reads its container,
 hoisted; a scalar in a generic `proj T` field, a `Slot` owning it). In the
 order they should be built:
 
-- **Views over several parameters or roots of two types** (`struct
-  Pair<T, U>(a, b)` with writable fields into a `Deque` and an `Array`),
-  and a view over a field of its root (`Window { deque: d.inner }`):
-  `rs-view:unsupported` at the struct (fields of two root types) or at the
-  return (not the whole root). Not started in Q3b-5 (it did not fit beside
-  the rest). Plan: one hidden root per root slot, generic over the root's
-  type where a field's path is not empty (`Proj<R, Deque<T>>`); this also
-  retires P5c-2b's agent's call (§0cd item 5), which still holds for
-  single-root views. Today a struct with two root slots whose views share
-  one root type is rendered with one root, and every literal or call making
-  one must give views of one root (refused otherwise). What it takes:
-  `ViewBinding.root` becomes one `Handle` per root slot (a field's slot
-  read off the struct's AST, since the IR's field type drops the root's
-  name: an IR fact `Field.root_slot` from `salvo_syntax::parser`'s
-  `struct_root_names` is the clean way), `view_root_of` answers one handle
-  per slot (its ~15 callers: `view_root_arg`, `check_view_store`,
-  `check_view_return`, `common_view_root`, `split_view_roots`,
-  `check_root_captures`, the `let`/`for`/narrow binders), `norm_view`
-  picks the slot of the field it steps into, `bind_view_params` /
-  `view_root_args` / `fn_ty_view_roots` one hidden root per slot,
-  `view_fields` a path type per (slot root type, field type), the struct's
-  Rust form a type parameter per generic root path, and
-  `compute_view_writes` keyed per (parameter, slot).
+- *(Views over several root slots, roots of two types, and a view over a
+  field of its root: built, Q3b-6, COMPLETED.md.)* What Q3b-6 left on Rust
+  (`rs-view:unsupported`; Kotlin runs all):
+  - **One root slot whose writable fields have different types**
+    (`struct Both<T>(d) { deque: proj(d) Mut Deque<T>, items: proj(d) Mut
+    Array<T> }`): one root seen two ways. Rendering it needs the root
+    generic over its type (`Proj<R, Deque<T>>`), each field's path then
+    from that root, which the struct's declaration does not know.
+  - **A view over a field that a fn's returns do not all take the same
+    way** (`if c { return Window { deque: o.a } } return Window { deque:
+    o.b }`), or one whose path from the parameter is not fields alone (`get(o.ds, i)`): the caller
+    needs the path, which would then be a value the view carries (a path
+    enum, as [rs-loc]'s) rather than a fact about the fn.
+  - **A view over a field of its root given to a parameter anchored in
+    that root** (`bump_at(o, w)` with `w: Window<Int>(o)` built over
+    `o.inner`): the callee resolves the view at `o` itself. Needs the
+    anchored parameter to take the path too (or the checker to say the
+    view looks into all of `o`).
+  - **A fn answering a view over a field of its root, taken as a fn
+    value** (`via(o, inner_window)`): a fn value's view resolves at its
+    parameter whole; the fn type would have to carry the path.
+  - **A fn value answering a view over several roots**, and **a view of a
+    view over several roots** (which one the result looks into).
+  - **Two root slots of one view given one root and written** (`Pair {
+    first: xs[0..2], second: xs[2..4] }`): `&mut` twice. The run split of
+    the next item would serve it.
+- **A parameter anchored by two struct roots is refused at the call**
+  (checker; found in Q3b-6): `fn anchored(xs: Mut Array<Int>, ys: Mut
+  Array<Int>, p: Pair<Int, Int>(xs, ys))` called `anchored(xs, ys, p)` is
+  "this argument is rooted in `ys`, which `ys` takes mutably in the same
+  call": the call rule counts only the first root as the anchor. Rust
+  binds every anchor (`bind_view_params`), untested end to end.
 - **Two views of one root written at one call** (`swap_runs(a, b)` over
   `Run<T>(a) { items: proj(a) Mut Array<T> }`, or two `Window`s):
   `rs-view:unsupported`. Q3b-5 built the split and took it out in review:
@@ -952,6 +961,31 @@ order they should be built:
   `slot_union_store` does for a field, and every read of an element
   (`for`, `get`, `Holds`, a list-of-projections parameter) through the
   per-arm reading `slot_union_read`.
+
+Q3b-6's agent's calls, to confirm (COMPLETED.md's Q3b-6 entry):
+
+- **Every root slot of a view is a root of its own on Rust**, also where
+  two slots share a type (Q3b-5 rendered such a struct with one root and
+  required its views to look into one root): `Pair<T, U>(a, b)` takes
+  `__vr0_` and `__vr0_1_`. Two slots given one root and written are
+  refused, as two views of one root at one call are.
+- **A fn answering a view over a field of its root says so by its
+  returns**: the field path below the parameter its result names that
+  every return takes (fields alone; a literal or a call answering such a
+  view), read off the IR before emission and checked at each return. A
+  path that differs between returns, or is not fields alone, is refused
+  rather than carried in the view.
+- **A written view parameter lends every slot `&mut`**: the "written
+  through" fixpoint (`compute_view_writes`) stays per parameter, not per
+  slot (over-approximate: a slot only read is lent `&mut`).
+- **A view over a field given to an anchored view parameter is refused**
+  (`rs-view:unsupported`), since the callee resolves it at the anchor
+  whole; so is one whose roots the emitter does not know there (found in
+  review: it might be over a field). The checker already refuses the
+  shapes probed (`ws[0]`, a `for` element over a list literal). Found in Q3b-6: a view literal over `o.inner` given to one was
+  already rendered resolving at `o` (rustc's E0609 on `o.items`, or the
+  wrong place where `o` has a field of that name), and fns answering
+  views over a field would have made it common.
 
 Q3b-4's agent's calls, to confirm (COMPLETED.md's Q3b-4 entry):
 
@@ -1121,12 +1155,14 @@ were P5c-2a's):
 5. *(Built, P5c-2b: the Rust rendering of views, [rs-view]; a view of a
    view and views held in a struct, a list or an optional built in Q3b-3,
    COMPLETED.md.)* What it still refuses (`rs-view:unsupported`) is in
-   §0ce's "Q3b-5 left". Agent's call, to confirm (still standing for
-   every view after Q3b-5, which did not build several roots): **a
-   view's root is taken to be its writable fields' type**, so the path
-   from the root is empty or one array run, decided by the field type
-   alone; a view over a field of its root (`Window { deque: d.inner }`) is
-   refused rather than rendered generic over the root.
+   §0ce's "Q3b-5 left". Agent's call, to confirm (still standing after
+   Q3b-6, now per root slot): **a view's root is taken to be its writable
+   fields' type**, so the path from the root is empty or one array run,
+   decided by the field type alone. Q3b-6 kept it rather than rendering
+   the root generic: a view over a field of its root (`Window { deque:
+   d.inner }`) is rooted at the field, `d.inner`, which the caller passes
+   (resolving the path at the root), and several slots are one root each.
+   What it still refuses is one slot whose fields have two types.
 6. *(Built, P5c-2b: the overlap trap on Kotlin, `salvoApart`,
    COMPLETED.md.)*
 7. *(`get(hurt, i)` built, P5c-2b; passing a list of positions to a fn

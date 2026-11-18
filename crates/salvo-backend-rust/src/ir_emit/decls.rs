@@ -285,7 +285,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             });
         }
         let fn_t = Ty::Fn { params: params.clone(), ret: ret.clone(), contract: None, effects: Vec::new() };
-        ps.extend(self.fn_ty_view_roots(&fn_t).into_iter().map(|(_, r)| r));
+        ps.extend(self.fn_ty_view_roots(&fn_t).into_iter().flat_map(|(_, r)| r));
         let r = if lends {
             // [rs-path] A lending callback answers the path.
             let ret = ret.clone();
@@ -1441,16 +1441,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 rebinds.push_str(&self.rebind_callback(p, &t, &rooted, &format!("{pad}    ")));
             }
         }
-        if self.s.view_in(&f.ret).is_some() {
-            if let [k] = f.borrows.as_slice() {
-                self.f.ret_view_root = params.get(*k).map(|p| super::body::rs_local(&p.local.0));
-                // [rs-view] A view of a view parameter is positions in that
-                // view's root, which comes alongside.
-                if let Some(v) = self.f.ret_view_root.as_ref().and_then(|r| self.f.views.get(r)).filter(|v| v.root.steps.is_empty()) {
-                    self.f.ret_view_root = Some(v.root.root.clone());
-                }
-            }
-        }
+        self.f.ret_view_roots = self.expected_ret_roots(f, &params);
         let body_tie = std::mem::take(&mut self.f.tie);
         let _ = body_tie;
         self.f.lt = lt.as_ref().map(|(l, _)| l.clone());

@@ -1094,14 +1094,39 @@ the blanket rule:
   Projections.md "What the backends do"; `ir_emit/views.rs`). A struct
   with a `proj(d) Mut X` field stores, for that field, the path from the
   view's root to the field's place, never a borrow: the root is taken to be
-  of the field's own type, so the path is `()` for the whole root
+  of the field's own type (one root per root slot, below), so the path is
+  `()` for the whole root
   (`Window<T>`'s `deque`) and `(usize, usize)` for a run of an array root
   (`Split<T>`'s halves) [rs-path]; read-only and owned fields render as
   before, and a `__of_: PhantomData<fn() -> (T, …)>` field keeps the type
   parameters the positions do not mention:
   `pub struct Window<T> { pub deque: (), pub from: i32, pub len: i32, pub __of_: std::marker::PhantomData<fn() -> (T,)> }`.
+  * **A view over several root slots takes a root for each** (Q3b-6,
+    2026-11-17, [proj-root-slot]): `struct Mixed<T>(d, a) { deque: proj(d)
+    Mut Deque<T>, extra: proj(a) Mut Array<T> }` is one root of each
+    slot's own type (the IR's `Field.root_slots` says which slot a field,
+    or each root of a view it holds, looks into), so roots of two types and
+    several roots of one type render alike: each view binding holds one
+    handle per slot, a fn taking the view takes one hidden root per slot
+    (`__vr0_`, then `__vr0_1_`), and a call answering one resolves each
+    slot at the argument its result names there (`FnDecl.ret_roots`, `->
+    Mixed<T>(d, a)`):
+    `pub fn shift(m: &crate::Mixed<i32>, __vr0_: &mut crate::Deque<i32>, __vr0_1_: &mut [i32])`,
+    called `crate::shift(&m, &mut q, &mut a)`. Within one slot the fields
+    must share a type: a slot over a `Deque` and its `items` is refused.
+  * **A view over a field of its root passes that field** (Q3b-6): the
+    hidden root has the writable fields' type, so a view over `o.inner` is
+    rooted at `o.inner` and the caller passes `&mut o.inner`. A literal
+    knows it from its fields; a fn answering one (`inner_window(o) ->
+    Window<T>(o)` returning `Window { deque: o.inner }`) says it by the
+    field path every return takes below the parameter its result names (a
+    literal's fields read off it by fields alone, or a call answering such
+    a view), read off the IR before emission (`compute_view_ret_steps`,
+    since a caller may be emitted first); each return is checked against
+    it, so a return it misreads is refused, never rendered:
+    `let w = inner_window(o); bump(w)` is `crate::bump(&w, &mut o.inner)`.
   * **A fn taking a view takes its root alongside**, one hidden parameter
-    per view parameter after the declared ones, `&` in a locator and where
+    per view parameter (and root slot) after the declared ones, `&` in a locator and where
     the fn does not write through the view, `&mut` where it does: lent
     mutably, written through in the body, or handed (itself, a field, an
     element, a narrowing, or a view, struct or list made from it) to a call
@@ -1191,16 +1216,27 @@ the blanket rule:
     the struct a view of the same root, as a held view does; a `for` over
     the field binds each element there.
   * **Refused** (`rs-view:unsupported`, each naming what it is): a view
-    whose writable fields (or held views) differ in root type, whose
+    whose writable fields (or held views) over one root slot differ in
+    type, whose writable field looks into several slots, which has a slot
+    no writable field looks into, whose
     writable field's type is a type parameter, or which also holds a
     read-only projection; a view whose root is not known where it is used
     (computed by anything but a call answering it, a literal, a list or
     optional made of views, a join of those, a field read, a `for` or a
-    narrowing), a view reassigned, a view answered over more than one
-    parameter (by a fn or a fn value), a list of views (or a literal)
-    over two roots, a view stored into a list of views over another root, a view returned that does not look into the whole of
-    the parameter its result's root names (a view over a field of its
-    root, `Window { deque: o.inner }`), two views of one root passed
+    narrowing), a view reassigned, a view over one root answered over
+    more than one parameter (by a fn or a fn value), a list of views (or a
+    literal) over two roots, a view stored into a list of views over
+    another root, a view returned that does not look into the places its
+    result's roots name (each parameter whole, or the one field path below
+    it every return takes: returns over `o.a` and over `o.b` name none), a
+    view over a field of its root given to a parameter anchored in that
+    root (`bump_at(o, w)` with `w: Window<Int>(o)` over `o.inner`: the
+    callee resolves it at `o` itself), or whose roots are not known there, a fn answering a view over a field
+    of its root taken as a fn value (`via(o, inner_window)`: a fn value's
+    view resolves at its parameter whole), a view over several roots
+    answered by a fn value, a view of a view over several roots (which of them it
+    looks into is not known), two roots of one view given one root and
+    written, two views of one root passed
     to one call that writes through either (each would need the whole root
     `&mut`; a fn value's call counts as writing; splitting the root along
     two runs is planned, ROADMAP §0ce), and a lambda reaching a

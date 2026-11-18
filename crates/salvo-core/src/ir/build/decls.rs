@@ -259,6 +259,7 @@ fn fields(
                 // [proj-slot-store] Set once every literal is built.
                 slot: false,
                 canbe_mut: f.canbe_mut,
+                root_slots: Vec::new(),
                 // [ir-analyze] A broken declaration's defaults are not built.
                 default: f.default.as_ref().filter(|_| bodies).map(|d| {
                     let mut lower = Lower::new(ctx, file_idx, None);
@@ -291,7 +292,18 @@ fn struct_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, s: &ast::StructDecl, 
             t.effect = s.effect_generics.iter().any(|e| e.name == t.name);
             t
         }).collect(),
-        fields: fields(ctx, file_idx, &s.fields, false, &[], bodies, errors),
+        fields: {
+            let mut fs = fields(ctx, file_idx, &s.fields, false, &[], bodies, errors);
+            // [proj-root-slot] The root slots each field looks into.
+            let roots: Vec<&str> = crate::check::struct_roots(s).iter().map(|r| r.name.as_str()).collect();
+            if !roots.is_empty() {
+                for (f, d) in fs.iter_mut().zip(&s.fields) {
+                    let Some(t) = &d.ty else { continue };
+                    f.root_slots = field_root_names(ctx, t).iter().filter_map(|n| roots.iter().position(|r| r == n)).collect();
+                }
+            }
+            fs
+        },
         // [actor-message] A message arm owes through its fields.
         linear: s.linear || (s.message_arm.is_some() && crate::linear::message_arm_linear(ctx.symbols, ctx.symbols.key_or(s, &s.name.name))),
         opaque: s.opaque,
@@ -663,16 +675,20 @@ fn fn_decl(
             base.value_args
                 .iter()
                 .take(roots)
-                .filter_map(|w| match w {
-                    ast::Type::Named { qualifiers, base: b } if qualifiers.is_empty() && b.args.is_empty() && b.value_args.is_empty() && b.name.name != p.name.name => {
-                        let anchor = f.params.iter().find(|q| !q.implicit && q.name.name == b.name.name)?;
-                        Some((at?, params.iter().position(|q| q.local.0 == anchor.name.name)?))
-                    }
-                    _ => None,
+                .filter_map(|w| {
+                    let n = bare_root_arg(w).filter(|n| *n != p.name.name)?;
+                    let anchor = f.params.iter().find(|q| !q.implicit && q.name.name == n)?;
+                    Some((at?, params.iter().position(|q| q.local.0 == anchor.name.name)?))
                 })
                 .collect()
         })
         .collect();
+    // [proj-root-slot] The parameters the result struct's roots name.
+    let ret_roots: Vec<usize> = {
+        let names = f.return_type.as_ref().map(|t| result_root_names(ctx, t)).unwrap_or_default();
+        let found: Vec<usize> = names.iter().filter_map(|n| params.iter().position(|p| p.local.0 == *n)).collect();
+        if found.len() == names.len() { found } else { Vec::new() }
+    };
     FnDecl {
         id,
         name: f.name.name.clone(),
@@ -696,6 +712,7 @@ fn fn_decl(
         holds,
         ref_anchors,
         view_anchors,
+        ret_roots,
         throws,
         result_check: if f.platform { ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, f.name.span)).and_then(|b| b.check.clone()) } else { None },
         factories: if f.platform { ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, f.name.span)).and_then(|b| b.factories.clone()) } else { None },
@@ -720,6 +737,62 @@ fn param_links(ctx: &Ctx, file_idx: usize, f: &ast::FnDecl, fate: &mut FateFacts
 pub(crate) fn _unused(_: &HashMap<String, Ty>) {}
 
 /// The names every `proj(…)`/`proj(…)` in a written type borrows from.
+/// [proj-root-slot] The roots a field's written type names, in its held
+/// struct's slot order: `proj(a)`'s `a`, or the bare value arguments of a
+/// struct type with roots (`Window<T>(a)`), found through type arguments
+/// (`List<Pair<T, U>(a, b)>`) and optionals.
+fn field_root_names(ctx: &Ctx<'_>, t: &ast::Type) -> Vec<String> {
+    fn walk(ctx: &Ctx<'_>, t: &ast::Type, out: &mut Vec<String>) {
+        match t {
+            ast::Type::Named { qualifiers, base } => {
+                if let Some(p) = qualifiers.iter().find(|q| q.name.name == "proj") {
+                    out.extend(p.from.iter().map(|f| f.name.clone()));
+                    return;
+                }
+                let roots = ctx.symbols.structs.get(ctx.checked.written_key(base)).map(|d| crate::check::struct_roots(d).len()).unwrap_or(0);
+                let bare: Vec<String> = base.value_args.iter().take(roots).filter_map(|a| bare_root_arg(a).map(str::to_string)).collect();
+                if !bare.is_empty() {
+                    out.extend(bare);
+                    return;
+                }
+                for a in &base.args {
+                    walk(ctx, a, out);
+                }
+            }
+            ast::Type::QualifiedGroup { qualifiers, base, .. } => {
+                if let Some(p) = qualifiers.iter().find(|q| q.name.name == "proj") {
+                    out.extend(p.from.iter().map(|f| f.name.clone()));
+                    return;
+                }
+                walk(ctx, base, out)
+            }
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } => walk(ctx, inner, out),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(ctx, t, &mut out);
+    out
+}
+
+/// [proj-root-slot] A struct use's value argument that is a bare name (a
+/// root it names), not a type or a fn identity.
+fn bare_root_arg(a: &ast::Type) -> Option<&str> {
+    match a {
+        ast::Type::Named { qualifiers, base: b } if qualifiers.is_empty() && b.args.is_empty() && b.value_args.is_empty() && !b.binder && b.at.is_none() => Some(&b.name.name),
+        _ => None,
+    }
+}
+
+/// [proj-root-slot] The roots a result type's struct names, in slot order
+/// (`-> Pair<T, U>(xs, ys)`, `-> List<Window<T>(d)>`); not deduplicated.
+fn result_root_names(ctx: &Ctx<'_>, t: &ast::Type) -> Vec<String> {
+    match t {
+        ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } if qualifiers.iter().any(|q| q.name.name == "proj") => Vec::new(),
+        _ => field_root_names(ctx, t),
+    }
+}
+
 fn proj_from(t: &ast::Type, out: &mut Vec<String>) {
     fn in_ref(r: &ast::TypeRef, out: &mut Vec<String>) {
         if is_proj_name(&r.name.name) {

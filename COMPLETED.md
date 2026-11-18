@@ -155,6 +155,57 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — Rust renders views over several roots, roots of two types, and a view over a field of its root (Q3b-6, user decisions 2026-11-17, [rs-view] [proj-root-slot] [proj-anchor])
+
+What Q3b-6 built on Rust (Kotlin ran all of it already):
+
+- **One root per root slot.** The IR records which root slot a struct's
+  field looks into (`Field.root_slots`: one for a `proj(a)` field, one per
+  root of a view it holds, read off the written type) and which parameter
+  a fn's result names for each slot (`FnDecl.ret_roots`, `-> Pair<T,
+  U>(xs, ys)`). The Rust emitter's view binding holds one handle per slot
+  (`ViewBinding.roots`), every `view_root_of` caller compares or passes
+  them slot by slot, a fn takes one hidden root per slot (`__vr0_`,
+  `__vr0_1_`, each of its slot's type), and a fn type, a lambda and a
+  forwarded fn value take them the same way. Roots of two types (a view
+  into a `Deque` and an `Array`) and several roots of one type render
+  alike; a struct's Rust form is unchanged (each field's path from its
+  slot's root).
+- **A view over a field of its root passes that field.** A view's root
+  keeps its writable fields' type (P5c-2b's agent's call holds, per slot),
+  so `Window { deque: o.inner }` is rooted at `o.inner` and the caller
+  passes `&mut o.inner`. A fn answering such a view says so by the field
+  path below the parameter its result names that every return takes,
+  read off the IR before emission (`compute_view_ret_steps`, a small
+  fixpoint so a fn returning another's view follows it); each return is
+  checked against it (`check_view_return` over `expected_ret_roots`), so a
+  return the reading misses is refused, never rendered.
+- **Found and refused:** a view literal over a field given to a parameter
+  anchored in that root (`bump_at(o, w)`, `w: Window<Int>(o)`) was already
+  rendered resolving at `o` (rustc's E0609, or the wrong place where `o`
+  has a field of the same name); now `rs-view:unsupported`
+  (`check_anchored_view`), as is an anchored view whose roots the emitter
+  does not know at the call. And, in the checker, a parameter anchored by
+  two struct roots (`p: Pair<Int, Int>(xs, ys)`) is refused at the call
+  (only the first root counts as its anchor): ROADMAP §0ce.
+
+Left (ROADMAP §0ce "Q3b-5 left", refused with `rs-view:unsupported`,
+Kotlin runs them): one slot whose fields have two types; a field path the
+returns disagree on or that is not fields alone; a view over a field given
+to an anchored parameter; a fn answering a view over a field taken as a fn
+value; a fn value answering, or a view of a view over, several roots; two
+slots of one view given one root and written. In review: a fn body's tail
+value is checked as a return, a field's slot out of range is refused
+rather than read at slot 0, and the bare-root predicate is shared by
+`root_slots` and `view_anchors`. Agent's
+calls in §0ce "Q3b-6's agent's calls". Tests: run data
+`handles/view_roots.sv` (three programs, both backends: Projections.md's
+`Pair<T, U>(a, b)` over two arrays, a `Deque` and an `Array`, a view over
+`o.inner`; each passed to a fn, held in a value, given to fn values,
+listed), emit `handles/views.sv` (two goldens, six refusals; the
+field-of-root refusal became a golden). Projections.md's backend
+paragraph names what is still refused.
+
 ### 2026-11-17 — Rust renders union and optional slot arms, and two rustc-refused programs are fixed (Q3b-5, user decisions 2026-11-17, [rs-proj-slot] [proj-slot-store] [copy-scalar-free] [rs-view] [rs-index-hoist])
 
 What the batch's Q3b-5 built on Rust (Kotlin ran all of it already), in

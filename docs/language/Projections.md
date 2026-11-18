@@ -1588,7 +1588,9 @@ carries every other shape a live `&mut` could not survive:
   receives the root alongside, the way a function taking two projections
   into one root does. A list of writable projections is a `Vec<usize>`,
   read as `squad[hurt[k]]`, and it travels the same way: into a function,
-  inside a struct or an optional, through a closure.
+  inside a struct or an optional, through a closure. A view over several
+  roots (`Pair<T, U>(a, b)`) takes each root alongside, and a view over a
+  field of its root (`Window { deque: o.inner }`) takes that field.
 - **A `canbe proj` function** is emitted once, generic over how its
   elements are held: it takes the root alongside (nothing, for owned values
   or borrows) and reads each element through the runtime's `Proj` trait,
@@ -1597,9 +1599,13 @@ carries every other shape a live `&mut` could not survive:
   the program.
 
 Some of these shapes the Rust backend does not render yet, and refuses
-with an error where Kotlin runs them: a view over roots of two types or
-over a field of its root, two views of one root written at one call,
-and a list of unions or optionals of projections given an owned value.
+with an error where Kotlin runs them: a view whose writable fields over
+one root have different types; a view over a field of its root that its
+function's returns do not all take the same way, that is given to a
+parameter anchored in that root, or whose function is taken as a fn value;
+a fn value answering a view over several roots; two views of one root, or two roots of one view given the same
+root, written at one call; and a list of unions or optionals of
+projections given an owned value.
 
 The cost is honest: a path is resolved per use, where a `&mut` is free,
 and the bounds check is paid unless a claim has removed it. A `get` read
