@@ -45,12 +45,30 @@ exists, and Kotlin never needs a path.
   with no borrow inside, and a fn taking one receives the root alongside as
   a hidden parameter, the rendering anchored `proj(c)` parameters have
   always had.
+- A **read-only local that stays partly usable** after a change to one of
+  its roots (user decisions K1 (a) and K4 (C), 2026-11-18; built R3) is
+  positions too (`[rs-proj-partial]`): a value over several roots (a tuple
+  of picks, `zip`'s pairs, a `Pair<T, U>(xs, ys)`) or a mixed one
+  (`proj(xs) Str | Str`), wherever the flow pass lets a read of it stand
+  after such a change. A borrow has one lifetime for everything it holds,
+  so after a change to one root rustc refuses every later read of the
+  value; a position (`crate::seq::At`: an index into a list root, or a
+  constant) holds no borrow, and the local's binding knows each position's
+  root. A call's borrows are turned into positions where the local is
+  bound (each element's index, from its address), so functions keep one
+  Rust type per Salvo type: parameters and results stay borrows.
 
-So writable projections are positions and read-only held projections are
-borrows. The alternative considered was **paths everywhere**: every held
-projection a position, read-only ones included.
+So writable projections and partly-usable read-only locals are positions,
+and every other read-only held projection is a borrow. The alternative
+considered was **paths everywhere**: every held projection a position,
+read-only ones included.
 
 ## Why not paths everywhere
+
+The partly-usable locals above are positions without paying these costs:
+their roots are the locals the binding names (cost 1), nothing passes them
+to a function as positions (costs 2 and 4), and a value no position can be
+taken of (cost 3) leaves its function refused on Rust rather than held.
 
 Parameters are unaffected either way. The costs fall on held read-only
 projections, and most of them are visible in the language, not just in the

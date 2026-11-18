@@ -243,18 +243,28 @@ through an **owner**, something that keeps the value where the slot can
 look at it:
 
 - a **literal**, which is a constant and never changes;
-- a **named value**, a variable or a field of one;
+- a **named value**, a variable or a field of one, which the slot then
+  projects: the name is one of the slot's roots.
 
 ```salvo
 let k = get(xs, 0)                      // proj(xs) Str?
 k = "none"                              // fine: a literal
 let name = get(xs, 1) ?: "anonymous"    // proj(xs) Str: a view, or the literal
-let views: Mut List<proj(xs) Str> = Mut List()
+let d = label(3)
+let views: Mut List<proj(xs, d) Str> = Mut List()
 add(views, get(xs, 0) ?: unreachable!())
 add(views, "extra")                     // fine: a literal
-let d = label(3)
-add(views, d)                           // fine: `d` moves into the list
+add(views, d)                           // fine: the list views `d`
+println(d)                              // `d` is still here
 ```
+
+Because the slot views the name, the name is not given away, and the slot
+may live no longer than the name: the list must be declared where the name
+is (or in a block inside it), never outside the block that declares the
+name, and never be a parameter's list. Where the slot's type names its
+roots, it names the name too (`proj(xs, d) Str`); a slot whose type names
+other roots only is an error, as a projection of the wrong root is, and one
+whose roots are left off has them inferred.
 
 A value computed on the spot has no owner, so it is refused, and the error
 names the two ways out: bind it with `let` first and give the name, or say
@@ -291,7 +301,6 @@ let mixed: Mut List<proj(xs) Str | Str> = Mut List()
 add(mixed, label(6))                    // fine: the owned arm
 ```
 
-A slot holding an owned value owns it, and drops it as it would any value.
 A **linear** value never fits a projection's place, named or not: a linear
 value must be used, and nothing may consume a projection, so an owned one
 fits a projection only as an argument the callee keeps.
@@ -1583,24 +1592,35 @@ a `List<proj(xs) Str>` is a `Vec<&str>`, a read-only parameter
 is `&T`, and a read-only view struct carries a lifetime (`ListIter<'s, T>`)
 that a lent parameter ties (`iter<'a, T>(list: &'a Vec<T>) -> ListIter<'a,
 T>` where elision cannot). A function whose result is a concrete read-only
-projection answers a plain `&T`.
+projection answers a plain `&T`. A mixed value, `proj(xs) Str | Str`, is
+an ordinary union enum, `Union2<&str, String>`: one arm a borrow, the other
+owned. A literal held by a projection is a `&'static str`, and a named
+value a slot views is borrowed where it is.
 
-A value holding borrows of several roots (a `zip`'s pairs, a `Pair<T, U>(xs,
-ys)`) carries one lifetime for all of them, so Rust does not yet run a read
-of it, or of something read out of it, after a change to one of its roots:
-such a function is refused with a message, and the Kotlin backend runs it.
-Read before the change, or copy what you need, and Rust renders it.
+A borrow carries one lifetime for everything it holds, so a value holding
+borrows of several roots (a `zip`'s pairs, a `Pair<T, U>(xs, ys)`), or a
+mixed value, could not be read after a change to one of its roots, even
+where that change leaves the part read alone. So a **local** that the
+program reads after such a change is held as **positions** instead: each
+projection in it is the index of its element in its root (or a constant),
+looked up again at each read, and the root is the local's to know. A call's
+pairs become indices where the call is bound, a mixed pick keeps the index
+its lookup found, and reading `p.first` is `xs[i]`. Functions do not see
+the difference: parameters and results keep their borrows.
 
-A mixed value, `proj(xs) Str | Str`, is an ordinary union enum on Rust,
-`Union2<&str, String>`: one arm a borrow, the other owned. A literal held
-by a projection is a `&'static str`. A list of projections that a named
-value was moved into holds a small tagged value per element, owned or
-borrowed, read through the same accessor as either; where only one kind
-flows in it stays a plain `&T`. Functions do not see the difference: a
-parameter that reads a list of projections takes either representation.
-A mixed value is one borrow of its root whichever arm it holds, so Rust
-does not yet run a read of its owned arm after a change to the root; such
-a function is refused with a message, and the Kotlin backend runs it.
+```salvo
+let pairs = zip(names, tags)            // on Rust: the pairs' indices
+let first = get(pairs, 1) ?: unreachable!()
+add(tags, "z")
+println(first.0)                        // names[i]: fine on both backends
+```
+
+Not every value can be held so yet. A tuple of projection variables, a
+pick straight out of a call's list, a map's values and a value of a
+function that answers no list element are not, and a function that reads
+one of them after such a change is refused with a message on Rust; the
+Kotlin backend runs it. Read before the change, or copy what you need,
+and Rust renders it.
 
 ### A writable projection is a path
 

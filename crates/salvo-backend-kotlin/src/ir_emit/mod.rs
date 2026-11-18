@@ -1623,8 +1623,22 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     _ => v,
                 }
             }
-            // [proj-type] An object reference is the projection already.
-            ExprKind::Held { value, .. } => self.expr(value, indent),
+            // [proj-type] An object reference is the projection already; a
+            // named mixed value lent to a slot of its projection arm is the
+            // value its arm holds, whichever arm.
+            ExprKind::Held { value, .. } => {
+                let v = self.expr(value, indent);
+                let from = salvo_core::types::spread_union_quals(&value.ty);
+                let to = salvo_core::types::spread_union_quals(&e.ty);
+                if from.value_arms().len() >= 2 && !from.has_none_arm() && to.value_arms().len() == 1 && !to.has_none_arm() {
+                    let at = self.ty(&e.ty);
+                    let n = from.value_arms().len();
+                    let stars = vec!["*"; n].join(", ");
+                    format!("((({v}) as salvo.Union{n}<{stars}>).value as {at})")
+                } else {
+                    v
+                }
+            }
             ExprKind::DropMut { value } => {
                 let v = self.expr(value, indent);
                 match value.ty.strip_quals() {

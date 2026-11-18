@@ -28,10 +28,51 @@ pub(crate) enum Kind {
     Elem,
 }
 
+/// [rs-proj-partial] A local held as positions: for each of its
+/// projection positions (a union arm, a tuple element), the root it is read
+/// in, as Rust text (`None`: a constant only).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Partial {
+    pub arms: HashMap<usize, Option<String>>,
+    pub elems: HashMap<usize, Option<String>>,
+    /// A struct's projection fields, by name: the tuple element holding
+    /// each, and its root.
+    pub fields: HashMap<String, (usize, Option<String>)>,
+    /// A list of tuples: each element's positions' roots.
+    pub list: Option<HashMap<usize, Option<String>>>,
+}
+
 /// Per-fn state.
 #[derive(Default)]
 pub(crate) struct FnState {
     pub kinds: HashMap<String, Kind>,
+    /// [rs-proj-partial] The locals whose reads the flow pass let stand
+    /// after a change to one of their roots (`Decision::spared_locals`):
+    /// each is held as positions, or the fn is refused.
+    pub spared: std::collections::BTreeSet<String>,
+    /// [rs-proj-partial] The locals held as positions.
+    pub partials: HashMap<String, Partial>,
+    /// [rs-proj-partial] The fn's binding links (`FateFacts::binds`), where
+    /// a local is held as positions: which root each position holds.
+    pub binds: HashMap<u32, Vec<salvo_core::check::FlowLink>>,
+    /// The `Let` being rendered, by its node.
+    pub cur_let: Option<u32>,
+    /// Rendering a value the fn returns.
+    pub in_return: bool,
+    /// [rs-loop-temp] Inside a loop whose body assigns a projection local
+    /// declared outside it.
+    pub loop_keeps_outer: bool,
+    /// [rs-proj-partial] The locals to hold as positions: the spared ones,
+    /// and the locals they are read out of (a list of pairs a spared pair
+    /// was picked from).
+    pub need_positions: std::collections::BTreeSet<String>,
+    /// [rs-proj-partial] Spared locals that are a single borrow read out of
+    /// a position (`let name = first.0`): a borrow of that root alone.
+    pub resolved: HashSet<String>,
+    /// [rs-proj-partial] Spared locals some binding of which held positions
+    /// (or a borrow read out of one), and ones some binding of which did not.
+    pub positioned: HashSet<String>,
+    pub unpositioned: HashSet<String>,
     pub tys: HashMap<String, Ty>,
     /// The lifetime a `proj` type renders with, while one is being spelled.
     pub lt: Option<String>,
@@ -118,29 +159,15 @@ pub(crate) struct FnState {
     /// [rs-fn-lend] Parameter types a callback's result may borrow from,
     /// with the named lifetime they share in the signature.
     pub tie: Vec<(Ty, String)>,
-    /// [rs-proj-owner] The owners of owned values held by read-only
-    /// projections, one frame per body being rendered (a fn's, a
-    /// lambda's): declared at the frame's top, so each lives as long as
-    /// any local of the body that may borrow from it.
+    /// [rs-loop-temp] The owners of temporaries a block expression's value
+    /// borrows, one frame per body being rendered (a fn's, a lambda's):
+    /// declared at the frame's top, so each lives as long as any local of
+    /// the body that may borrow from it.
     pub owners: Vec<Vec<String>>,
-    /// [rs-proj-owner] The owners frame whose result is being rendered: an
-    /// owner there would die with the call its borrow is returned from.
-    pub returning: Option<usize>,
     /// [rs-loop-temp] Inside a block expression's value: a temporary a
     /// binding there borrows is an owner of the body, since the block's
     /// value may outlive the block.
     pub value_blocks: usize,
-    /// [rs-proj-slot] Locals and parameters that are lists of `Slot`s (both
-    /// owned values and borrows flow into them).
-    pub slot_lists: HashSet<String>,
-    /// [rs-proj-slot] Of those, the parameters (generic over the element).
-    pub slot_param_lists: HashSet<String>,
-    /// [rs-proj-owner] The fn answers a `Slot`: an owned value it computes
-    /// may flow out of its read-only projection result.
-    pub ret_slot: bool,
-    /// [rs-proj-owner] Rendering a call of a fn answering a `Slot` for the
-    /// `Slot` itself (passed on as a result), not the value it holds.
-    pub want_slot: bool,
     /// Locals some `Assign` writes.
     pub assigned: HashSet<String>,
     /// [rs-narrow-mut] Of those, the ones written as a whole (`k = …`), and
@@ -273,13 +300,46 @@ pub(crate) fn assigned_roots(b: Option<&Block>) -> HashSet<String> {
     out
 }
 
-/// [rs-proj-slot] The checker's mark on a store into a list of `Slot`s, under
-/// any conversion around it.
-pub(crate) fn slot_store(e: &Expr) -> Option<salvo_core::check::SlotStore> {
-    match &peel_wrappers(e).kind {
-        ExprKind::Held { slot, .. } => *slot,
-        _ => None,
+/// [rs-proj-partial] The locals a body holds as positions: each spared local
+/// (`Decision::spared_locals`), and each local one of them is linked to
+/// (by its binding's fate links) whose own binding is in the body, to a
+/// fixpoint.
+pub(crate) fn need_positions(b: &Block, spared: &std::collections::BTreeSet<String>, binds: &HashMap<u32, Vec<salvo_core::check::FlowLink>>) -> std::collections::BTreeSet<String> {
+    let mut bound: HashMap<String, Vec<u32>> = HashMap::new();
+    walk_block(b, &mut |s| match s {
+        Stmt::Let { id, local, .. } | Stmt::ForEach { id, local, .. } => bound.entry(local.0.clone()).or_default().push(id.0),
+        _ => {}
+    }, &mut |_| {});
+    let mut need = spared.clone();
+    loop {
+        let before = need.len();
+        let roots: Vec<String> = need
+            .iter()
+            .flat_map(|l| bound.get(l).into_iter().flatten())
+            .flat_map(|id| binds.get(id).into_iter().flatten())
+            .map(|l| l.root.clone())
+            .filter(|r| bound.contains_key(r))
+            .collect();
+        need.extend(roots);
+        if need.len() == before {
+            return need;
+        }
     }
+}
+
+/// [rs-loop-temp] Whether a loop body assigns a whole local declared outside
+/// it whose type holds a borrow.
+pub(crate) fn assigns_outer_proj(body: &Block, tys: &HashMap<String, Ty>) -> bool {
+    let mut inner: HashSet<String> = HashSet::new();
+    let mut assigned: Vec<String> = Vec::new();
+    walk_block(body, &mut |s| match s {
+        Stmt::Let { local, .. } | Stmt::ForEach { local, .. } | Stmt::Narrow { local, .. } | Stmt::Alias { local, .. } => {
+            inner.insert(local.0.clone());
+        }
+        Stmt::Assign { place, .. } if place.steps.is_empty() => assigned.push(place.root.0.clone()),
+        _ => {}
+    }, &mut |_| {});
+    assigned.iter().any(|l| !inner.contains(l) && tys.get(l).is_some_and(|t| is_proj(t) || t.value_arms().iter().any(|a| is_proj(a))))
 }
 
 /// An expression under the representation changes the checker recorded on it.
@@ -523,12 +583,6 @@ fn strip_all(t: &Ty) -> Ty {
     }
 }
 
-/// [rs-proj-slot] Whether a union `Slot` field's type is optional: its
-/// rendering is then an `Option` around the arms.
-pub(crate) fn slot_union_opt(t: &Ty) -> bool {
-    t.has_none_arm() || salvo_core::types::spread_union_quals(t).has_none_arm()
-}
-
 /// The arm of `from` a narrowed type `to` is: exact first, then alike.
 fn arm_of(from: &Ty, to: &Ty) -> Option<usize> {
     let arms: Vec<&Ty> = from.strip_quals().value_arms();
@@ -544,203 +598,453 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         "    ".repeat(indent)
     }
 
-    /// [rs-proj-owner] An owned value kept by a read-only projection slot
-    /// (`ty`, a borrow here): a string literal is a `&'static str`, and any
-    /// other value goes into an owner declared at the top of the body being
-    /// rendered (a place read as a copy, as an owned join of places is), so
-    /// the borrow lives as long as the slot can. The owner is assigned on the path that makes
-    /// the value, which is all a join needs (`get(xs, i) ?: label(i)`): no
-    /// tag says which kind the slot holds, since each path knows.
-    fn returned(&mut self, render: impl FnOnce(&mut Self) -> String) -> String {
-        let saved = self.f.returning.replace(self.f.owners.len());
-        let code = render(self);
-        self.f.returning = saved;
-        code
-    }
-
-    fn held(&mut self, value: &Expr, ty: &Ty, composite: bool, slot: Option<salvo_core::check::SlotStore>, indent: usize) -> String {
-        // [rs-proj-slot] A store into a list of `Slot`s: an owned value (or a
-        // copy of a projection that may hold one) is owned by the element;
-        // a borrow is borrowed, a string literal included.
-        if let Some(s) = slot {
-            self.s.needs_seq = true;
-            let slot_ty = self.slot_ty(ty);
-            if !s.owned {
-                let v = self.value_into(value, ty, indent);
-                return format!("{slot_ty}::Borrowed({v})");
-            }
-            return self.slot_owned(value, &slot_ty, indent);
-        }
-        let str_slot = matches!(ty.strip_quals(), Ty::Named { name, .. } if name == "Str");
+    /// [proj-type] [proj-mixed] A value kept by a read-only projection slot
+    /// (`ty`, a borrow here): a string literal is a `&'static str`, and a
+    /// named value lent to the slot is borrowed where it is (the name is a
+    /// root of the slot, so it outlives the slot) [rs-proj-named].
+    fn held(&mut self, value: &Expr, ty: &Ty, indent: usize) -> String {
+        let str_slot = matches!(ty.strip_top_proj().strip_quals(), Ty::Named { name, .. } if name == "Str");
         if let (ExprKind::Str(s), true) = (&value.kind, str_slot) {
             return format!("{s:?}");
         }
-        // [rs-proj-slot] A list's element or a struct's field into which an
-        // owned value flows beside borrows needs an element that may be
-        // either, which this backend does not render yet.
-        if composite {
-            self.error(messages::rs_proj_slot_unsupported("an owned value stored into a read-only projection slot this backend does not render as a `Slot`: it renders a list bound to a local of the body and a struct's `proj` field (a union's or an optional's arm of one too, given the arm's value), not a list built elsewhere (a parameter, a literal) nor a union whose arms are all projections given an owned union whole"));
-            return self.value(value, indent);
+        // A named mixed value lent to a slot of its projection arm: each arm
+        // lent as that projection.
+        let vt = salvo_core::types::spread_union_quals(&value.ty);
+        let slot_arms = salvo_core::types::spread_union_quals(ty);
+        if vt.value_arms().len() >= 2 && !vt.has_none_arm() && slot_arms.value_arms().len() == 1 && !slot_arms.has_none_arm() {
+            let n = vt.value_arms().len();
+            self.s.union_sizes.insert(n);
+            let code = self.borrow(value, indent);
+            let arms: Vec<String> = vt
+                .value_arms()
+                .iter()
+                .enumerate()
+                .map(|(i, a)| {
+                    let x = if is_proj(a) { "*__a_".to_string() } else if super::is_str(a) { "__a_.as_str()".to_string() } else { "__a_".to_string() };
+                    format!("crate::unions::Union{n}::U{}(__a_) => {x}", i + 1)
+                })
+                .collect();
+            return format!("(match {code} {{ {} }})", arms.join(", "));
         }
-        if self.f.returning == Some(self.f.owners.len()) {
-            self.error(messages::rs_proj_owner_unsupported("an owned value returned as a read-only projection result (it would need an owner that outlives the call)"));
+        // A named string is lent as a `&str`, the element type of a list of
+        // string projections whatever else is stored in it.
+        if str_slot && matches!(value.kind, ExprKind::Read { .. }) && super::is_str(&value.ty) && !is_proj(&value.ty) {
+            let b = self.borrow(value, indent);
+            return format!("&({b})[..]");
         }
-        let v = self.value(value, indent);
-        if self.f.owners.is_empty() {
-            self.error(messages::rs_proj_owner_unsupported("an owned value held by a projection outside any function body"));
-            return v;
-        }
-        let o = self.fresh("own");
-        self.f.owners.last_mut().unwrap().push(o.clone());
-        let value_arms = ty.value_arms();
-        if value_arms.len() > 1 {
-            self.error(messages::rs_proj_owner_unsupported("an owned union held by a projection of a union"));
-            return v;
-        }
-        let str_slot = value_arms.first().is_some_and(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Str"));
-        match (ty.has_none_arm(), str_slot) {
-            (true, true) => format!("{{ {o} = {v}; {o}.as_deref() }}"),
-            (true, false) => format!("{{ {o} = {v}; {o}.as_ref() }}"),
-            (false, true) => format!("{{ {o} = {v}; {o}.as_str() }}"),
-            (false, false) => format!("{{ {o} = {v}; &{o} }}"),
-        }
+        self.value_into(value, ty, indent)
     }
 
-    /// [rs-proj-slot] The `Slot` type a read-only projection slot of `ty`
-    /// is, spelled for a constructor: `crate::seq::Slot::<str, String>`.
-    pub(crate) fn slot_ty(&mut self, ty: &Ty) -> String {
-        self.s.needs_seq = true;
-        let base = ty.strip_top_proj();
-        let base = base.strip_quals();
-        if matches!(base, Ty::Named { name, .. } if name == "Str") {
-            return "crate::seq::Slot::<str, String>".to_string();
+    /// [rs-proj-partial] A pick over a list locator whose projection arm is a
+    /// mixed union's (`get(xs, i) ?: label(n)`), held as positions: the arm
+    /// holds the element's index in its root, `crate::seq::At::Ix`, and the
+    /// owned arm the value. The pick's text, the projection arm and the
+    /// root's text.
+    fn partial_pick(&mut self, value: &Expr, ty: &Ty, indent: usize) -> Option<(String, usize, String)> {
+        let ExprKind::Branch { arms, otherwise: None, .. } = &value.kind else { return None };
+        let [(cond, block)] = arms.as_slice() else { return None };
+        if !matches!(cond.kind, ExprKind::Bool(true)) {
+            return None;
         }
-        let b = self.ty(base);
-        format!("crate::seq::Slot::<{b}, {b}>")
+        let [Stmt::Let { local: pick, value: call, .. }] = block.stmts.as_slice() else { return None };
+        let ExprKind::Switch { subject, arms: sarms, .. } = &block.value.as_ref()?.kind else { return None };
+        if bare(subject).map(|l| &l.0) != Some(&pick.0) {
+            return None;
+        }
+        let [hit, miss] = sarms.as_slice() else { return None };
+        let ExprKind::MakeUnion { arm: k, value: hv } = &hit.body.value.as_ref()?.kind else { return None };
+        let [Stmt::Narrow { local: nar, .. }] = hit.body.stmts.as_slice() else { return None };
+        if bare(hv).map(|l| &l.0) != Some(&nar.0) {
+            return None;
+        }
+        let vt = salvo_core::types::spread_union_quals(ty);
+        let arms_t: Vec<Ty> = vt.value_arms().into_iter().cloned().collect();
+        if vt.has_none_arm() || arms_t.len() < 2 || !arms_t.get(*k).is_some_and(|a| is_proj(a) && !is_mut_borrow(a)) {
+            return None;
+        }
+        let ExprKind::MakeUnion { arm: j, .. } = &miss.body.value.as_ref()?.kind else { return None };
+        if arms_t.get(*j).is_some_and(is_proj) {
+            return None;
+        }
+        let m = self.locator(call, indent)?;
+        if m.pt.enum_name.is_some() || m.pt.generic.is_some() || m.pt.shapes.len() != 1 || m.pt.shapes[0].len() != 1 || !matches!(m.pt.shapes[0][0], super::paths::PStep::Index) || !m.opt {
+            return None;
+        }
+        let root = self.render_path(&m.prefix.root, &m.prefix.steps, false);
+        let n = arms_t.len();
+        self.s.union_sizes.insert(n);
+        self.s.needs_seq = true;
+        let miss_code = self.block(&miss.body, Some(ty), indent);
+        let x = self.fresh("l");
+        let pre: String = m.pre.iter().map(|l| format!("{l} ")).collect();
+        let code = format!("{{ {pre}match {} {{ Some({x}) => crate::unions::Union{n}::U{}(crate::seq::At::Ix({x})), None => {miss_code} }} }}", m.code, k + 1);
+        Some((code, *k, root))
     }
 
-    /// [rs-proj-slot] The accessor reading an element of a list of `Slot`s (or
-    /// of a parameter that may be one) as the value: `crate::seq::Holds::<str>::held`.
-    pub(crate) fn slot_holds(&mut self, list_or_elem: &Ty) -> String {
-        self.s.needs_seq = true;
-        let elem = match list_or_elem.strip_quals() {
-            Ty::Named { name, args } if name == "List" && args.len() == 1 => args[0].clone(),
-            _ => list_or_elem.without_none(),
+    /// [rs-proj-partial] The Rust type of a projection arm held as a
+    /// position: `crate::seq::At<str>` for a string, `At<X>` otherwise.
+    pub(crate) fn at_ty(&mut self, arm: &Ty) -> String {
+        let base = arm.strip_top_proj();
+        let b = if super::is_str(&base) { "str".to_string() } else { self.ty(base.strip_quals()) };
+        format!("crate::seq::At<{b}>")
+    }
+
+    /// [copy-scalar-free] [rs-proj-generic] A Copy scalar picked out of a list
+    /// (`get(xs, 0) ?: unreachable!()`), as a borrow of the element: what a
+    /// generic `proj T` field (a `&T`) at a scalar holds.
+    fn pick_borrow(&mut self, e: &Expr, indent: usize) -> Option<String> {
+        let ExprKind::Branch { arms, otherwise: None, .. } = &e.kind else { return None };
+        let [(cond, block)] = arms.as_slice() else { return None };
+        if !matches!(cond.kind, ExprKind::Bool(true)) {
+            return None;
+        }
+        let [Stmt::Let { local: pick, value: call, .. }] = block.stmts.as_slice() else { return None };
+        let ExprKind::Switch { subject, arms: sarms, .. } = &block.value.as_ref()?.kind else { return None };
+        if bare(subject).map(|l| &l.0) != Some(&pick.0) {
+            return None;
+        }
+        let [hit, miss] = sarms.as_slice() else { return None };
+        let [Stmt::Narrow { local: nar, .. }] = hit.body.stmts.as_slice() else { return None };
+        if bare(hit.body.value.as_ref()?).map(|l| &l.0) != Some(&nar.0) || !miss.body.stmts.is_empty() {
+            return None;
+        }
+        let dflt = miss.body.value.as_ref()?;
+        let miss_code = match &dflt.kind {
+            ExprKind::Int(_) | ExprKind::Bool(_) | ExprKind::Float(_) | ExprKind::Char(_) => format!("&{}", self.value(dflt, indent)),
+            _ if diverges(dflt) => self.value(dflt, indent),
+            _ => return None,
         };
-        let base = elem.strip_top_proj();
-        let b = if matches!(base.strip_quals(), Ty::Named { name, .. } if name == "Str") { "str".to_string() } else { self.ty(base.strip_quals()) };
-        format!("crate::seq::Holds::<{b}>::held")
+        let m = self.locator(call, indent)?;
+        if m.pt.enum_name.is_some() || m.pt.generic.is_some() || m.pt.shapes.len() != 1 || m.pt.shapes[0].len() != 1 || !matches!(m.pt.shapes[0][0], super::paths::PStep::Index) || !m.opt {
+            return None;
+        }
+        let root = self.render_path(&m.prefix.root, &m.prefix.steps, false);
+        let x = self.fresh("l");
+        let pre: String = m.pre.iter().map(|l| format!("{l} ")).collect();
+        Some(format!("{{ {pre}match {} {{ Some({x}) => &{root}[{x}], None => {miss_code} }} }}", m.code))
     }
 
-    /// [rs-proj-slot] An owned value stored into a `Slot`: a projection that
-    /// may hold one is copied, as a place joined into a projection is.
-    fn slot_owned(&mut self, value: &Expr, slot_ty: &str, indent: usize) -> String {
-        if let ExprKind::Str(s) = &value.kind {
-            return format!("{slot_ty}::Borrowed({s:?})");
-        }
-        let v = self.value(value, indent);
-        if is_proj(&value.ty) {
-            format!("{slot_ty}::Owned(std::borrow::ToOwned::to_owned({v}))")
-        } else {
-            format!("{slot_ty}::Owned({v})")
-        }
-    }
-
-    /// [rs-proj-slot] A value stored into a union's or an optional's `Slot`
-    /// field: an arm made where it is stored owns what the checker marked
-    /// owned and borrows anything else; a union made elsewhere (a union of
-    /// borrows) has each projection arm borrowed.
-    fn slot_union_store(&mut self, v: &Expr, fty: &Ty, arms: &[(Ty, bool)], indent: usize) -> String {
-        self.s.needs_seq = true;
-        let opt = slot_union_opt(fty);
-        let n = arms.len();
-        let wrap = |i: usize, x: String| if n >= 2 { format!("crate::unions::Union{n}::U{}({x})", i + 1) } else { x };
-        let some = |x: String| if opt { format!("Some({x})") } else { x };
-        let mut e = v;
-        if let ExprKind::Present { value } = &e.kind {
+    /// [rs-proj-partial] A read-only projection held as a position: a pick
+    /// over a list locator (`get(xs, i) ?: unreachable!()`, a literal
+    /// default a constant), or a string literal. Its `At` and its root (none
+    /// for a constant).
+    fn proj_position(&mut self, e: &Expr, indent: usize) -> Option<(String, Option<String>)> {
+        let mut e = e;
+        while let ExprKind::Held { value, .. } = &e.kind {
             e = value;
         }
-        match &e.kind {
-            ExprKind::MakeNone if opt => "None".to_string(),
-            ExprKind::MakeUnion { arm, value } if n >= 2 && *arm < n => {
-                let (at, slot) = arms[*arm].clone();
-                let x = if !slot {
-                    self.value_into(value, &at, indent)
-                } else {
-                    let slot_ty = self.slot_ty(&at);
-                    match &value.kind {
-                        ExprKind::Held { value: inner, composite: true, .. } => self.slot_owned(inner, &slot_ty, indent),
-                        _ => {
-                            let b = self.value_into(value, &at, indent);
-                            format!("{slot_ty}::Borrowed({b})")
-                        }
-                    }
-                };
-                if n >= 2 { self.s.union_sizes.insert(n); }
-                some(wrap(*arm, x))
-            }
-            ExprKind::Held { value: inner, composite: true, .. } if n == 1 => {
-                let slot_ty = self.slot_ty(&arms[0].0);
-                // An owned optional stored whole: its value, if present.
-                if inner.ty.strip_quals().has_none_arm() {
-                    let v = self.value(inner, indent);
-                    return format!("({v}).map(|__a_| {slot_ty}::Owned(__a_))");
-                }
-                some(self.slot_owned(inner, &slot_ty, indent))
-            }
-            _ => {
-                // An owned union made elsewhere (a call's result): each
-                // projection arm owned by the `Slot`; a union of borrows:
-                // each borrowed.
-                let src = match &v.kind {
-                    ExprKind::Rewrap { value, .. } => value.as_ref(),
-                    _ => v,
-                };
-                let vt = salvo_core::types::spread_union_quals(&src.ty);
-                let owned = n >= 2 && !super::is_borrowed_union(&vt) && vt.value_arms().len() == n && vt.has_none_arm() == opt && vt.value_arms().iter().zip(arms).all(|(a, (b, _))| alike(a, b));
-                if !owned && !super::is_borrowed_union(&vt) && vt.value_arms().iter().any(|a| !is_copy_ty(a)) {
-                    self.error(messages::rs_proj_slot_unsupported("an owned union stored whole into a union projection field whose arms it does not match one for one"));
-                }
-                let code = if owned { self.value(src, indent) } else { self.value_into(v, fty, indent) };
-                let kind = if owned { "Owned" } else { "Borrowed" };
-                if n == 1 {
-                    let slot_ty = self.slot_ty(&arms[0].0);
-                    return format!("({code}).map(|__a_| {slot_ty}::Borrowed(__a_))");
-                }
-                self.s.union_sizes.insert(n);
-                let mut out = Vec::new();
-                for (i, (at, slot)) in arms.iter().enumerate() {
-                    let x = if *slot { format!("{}::{kind}(__a_)", self.slot_ty(at)) } else { "__a_".to_string() };
-                    let pat = format!("crate::unions::Union{n}::U{}(__a_)", i + 1);
-                    out.push(if opt { format!("Some({pat}) => Some({})", wrap(i, x)) } else { format!("{pat} => {}", wrap(i, x)) });
-                }
-                if opt {
-                    out.push("None => None".to_string());
-                }
-                format!("(match {code} {{ {} }})", out.join(", "))
-            }
+        if let ExprKind::Str(s) = &e.kind {
+            self.s.needs_seq = true;
+            return Some((format!("crate::seq::At::Const({s:?})"), None));
+        }
+        let ExprKind::Branch { arms, otherwise: None, .. } = &e.kind else { return None };
+        let [(cond, block)] = arms.as_slice() else { return None };
+        if !matches!(cond.kind, ExprKind::Bool(true)) {
+            return None;
+        }
+        let [Stmt::Let { local: pick, value: call, .. }] = block.stmts.as_slice() else { return None };
+        let ExprKind::Switch { subject, arms: sarms, .. } = &block.value.as_ref()?.kind else { return None };
+        if bare(subject).map(|l| &l.0) != Some(&pick.0) {
+            return None;
+        }
+        let [hit, miss] = sarms.as_slice() else { return None };
+        let [Stmt::Narrow { local: nar, .. }] = hit.body.stmts.as_slice() else { return None };
+        if bare(hit.body.value.as_ref()?).map(|l| &l.0) != Some(&nar.0) || !miss.body.stmts.is_empty() {
+            return None;
+        }
+        let mut dflt: &Expr = miss.body.value.as_ref()?;
+        while let ExprKind::Held { value, .. } = &dflt.kind {
+            dflt = value;
+        }
+        let miss_code = match &dflt.kind {
+            ExprKind::Str(s) => format!("crate::seq::At::Const({s:?})"),
+            _ if diverges(dflt) => self.value(dflt, indent),
+            _ => return None,
+        };
+        let m = self.locator(call, indent)?;
+        if m.pt.enum_name.is_some() || m.pt.generic.is_some() || m.pt.shapes.len() != 1 || m.pt.shapes[0].len() != 1 || !matches!(m.pt.shapes[0][0], super::paths::PStep::Index) || !m.opt {
+            return None;
+        }
+        let root = self.render_path(&m.prefix.root, &m.prefix.steps, false);
+        self.s.needs_seq = true;
+        let x = self.fresh("l");
+        let pre: String = m.pre.iter().map(|l| format!("{l} ")).collect();
+        Some((format!("{{ {pre}match {} {{ Some({x}) => crate::seq::At::Ix({x}), None => {miss_code} }} }}", m.code), Some(root)))
+    }
+
+    /// [rs-proj-partial] The root a value's link holds at `at` (a position
+    /// of the value), as Rust text: a local of the body or a parameter.
+    fn link_root(&mut self, links: &[salvo_core::check::FlowLink], at: &[salvo_core::place::Step], indent: usize) -> Option<String> {
+        let l = links.iter().find(|l| !l.apart && l.at.as_deref() == Some(at))?;
+        let root = l.root.clone();
+        let t = self.f.tys.get(&root).cloned()?;
+        if !matches!(t.strip_quals(), Ty::Named { name, .. } if name == "List") {
+            return None;
+        }
+        Some(self.place_text(&Place { root: Local(root), steps: Vec::new() }, indent).0)
+    }
+
+    /// [rs-proj-partial] A borrow `x` of an element of the list `root`, as
+    /// the element's position.
+    fn position_code(&mut self, root: &str, elem: &Ty, x: &str) -> String {
+        self.s.needs_seq = true;
+        let at = self.at_ty(elem).replacen("At<", "At::<", 1);
+        if super::is_str(&elem.strip_top_proj()) {
+            format!("{at}::Ix(crate::seq::index_of::<str, _>(&{root}, {x}))")
+        } else {
+            format!("{at}::Ix(crate::seq::index_in(&{root}, {x}))")
         }
     }
 
-    /// [rs-proj-owner] A value returned by a fn that answers a `Slot`: an
-    /// owned value it computed is owned by the result, the result of another
-    /// such fn passed on as it is, anything else borrowed. An owned value
-    /// inside a join is refused where it is held, as before.
-    fn slot_return(&mut self, e: &Expr, ret: &Ty, indent: usize) -> String {
-        let slot_ty = self.slot_ty(ret);
-        match &peel_wrappers(e).kind {
-            ExprKind::Held { value, slot: None, .. } => self.slot_owned(value, &slot_ty, indent),
-            ExprKind::Call { target: FnRef::Decl(id), .. } if self.s.slot_answers.contains(id) => {
-                let saved = std::mem::replace(&mut self.f.want_slot, true);
-                let code = self.value(peel_wrappers(e), indent);
-                self.f.want_slot = saved;
-                code
-            }
-            _ => {
-                let v = self.returned(|s| s.value_into(e, ret, indent));
-                format!("{slot_ty}::Borrowed({v})")
-            }
+    /// [rs-proj-partial] A call answering a tuple of projections, a struct
+    /// whose fields project several roots, or a list of such tuples, bound
+    /// to a local held as positions: the borrows it answers become positions
+    /// in the roots the binding's links name (by address, or identity for a
+    /// string), each re-resolved at a read; the call's borrows end with the
+    /// statement. The code, the positions and the local's Rust type.
+    fn partial_call(&mut self, value: &Expr, ty: &Ty, links: &[salvo_core::check::FlowLink], indent: usize) -> Option<(String, Partial, String)> {
+        use salvo_core::place::Step as PS;
+        let call = peel_wrappers(value);
+        if !matches!(call.kind, ExprKind::Call { .. }) {
+            return None;
         }
+        let read_only = |t: &Ty| is_proj(t) && !is_mut_borrow(t) && !t.has_none_arm() && t.value_arms().len() == 1;
+        match ty.strip_quals() {
+            Ty::Tuple(ts) if ts.iter().any(read_only) => {
+                let mut part = Partial::default();
+                let mut codes = Vec::new();
+                let mut tys = Vec::new();
+                for (i, t) in ts.iter().enumerate() {
+                    if read_only(t) {
+                        let root = self.link_root(links, &[PS::Index(i)], indent)?;
+                        codes.push(self.position_code(&root, t, &format!("__r_.{i}")));
+                        tys.push(self.at_ty(t));
+                        part.elems.insert(i, Some(root));
+                    } else if is_proj(t) || self.s.holds_proj(t) {
+                        return None;
+                    } else {
+                        codes.push(format!("__r_.{i}"));
+                        tys.push(self.ty(t));
+                    }
+                }
+                let code = self.value(call, indent);
+                Some((format!("{{ let __r_ = {code}; ({},) }}", codes.join(", ")), part, format!("({},)", tys.join(", "))))
+            }
+            Ty::Named { name, args } if name == "List" && args.len() == 1 && matches!(args[0].strip_quals(), Ty::Tuple(ts) if ts.iter().any(read_only)) => {
+                let Ty::Tuple(ts) = args[0].strip_quals().clone() else { return None };
+                let mut roots = HashMap::new();
+                let mut codes = Vec::new();
+                let mut tys = Vec::new();
+                for (i, t) in ts.iter().enumerate() {
+                    if read_only(t) {
+                        let root = self.link_root(links, &[PS::Element, PS::Index(i)], indent)?;
+                        codes.push(self.position_code(&root, t, &format!("__r_.{i}")));
+                        tys.push(self.at_ty(t));
+                        roots.insert(i, Some(root));
+                    } else if is_proj(t) || self.s.holds_proj(t) {
+                        return None;
+                    } else {
+                        codes.push(format!("__r_.{i}"));
+                        tys.push(self.ty(t));
+                    }
+                }
+                let code = self.value(call, indent);
+                let part = Partial { list: Some(roots), ..Partial::default() };
+                Some((format!("({code}).into_iter().map(|__r_| ({},)).collect::<Vec<_>>()", codes.join(", ")), part, format!("Vec<({},)>", tys.join(", "))))
+            }
+            Ty::Named { name, .. } => {
+                let decl = self.s.struct_decl(name)?;
+                let fields: Vec<(String, Ty)> = decl.fields.iter().map(|f| (f.name.clone(), f.ty.clone())).collect();
+                let targs: HashMap<String, Ty> = match ty.strip_quals() {
+                    Ty::Named { args, .. } => decl.type_params.iter().map(|t| t.name.clone()).zip(args.iter().cloned()).collect(),
+                    _ => HashMap::new(),
+                };
+                let mut part = Partial::default();
+                let mut codes = Vec::new();
+                let mut tys = Vec::new();
+                for (f, ft) in &fields {
+                    let ft = super::decls::subst_ty(ft, &targs);
+                    if !read_only(&ft) {
+                        return None;
+                    }
+                    let root = self.link_root(links, &[PS::Field(f.clone())], indent)?;
+                    let k = codes.len();
+                    codes.push(self.position_code(&root, &ft, &format!("__r_.{}", rs_ident(f))));
+                    tys.push(self.at_ty(&ft));
+                    part.fields.insert(f.clone(), (k, Some(root)));
+                }
+                if part.fields.len() < 2 {
+                    return None;
+                }
+                let code = self.value(call, indent);
+                Some((format!("{{ let __r_ = {code}; ({},) }}", codes.join(", ")), part, format!("({},)", tys.join(", "))))
+            }
+            _ => None,
+        }
+    }
+
+    /// [rs-proj-partial] A `for` over a list held as positions, or over a
+    /// call answering a list of tuples of projections (converted first):
+    /// each element is a tuple of positions in the list's roots.
+    fn partial_for(&mut self, local: &Local, ty: &Ty, iterable: &Expr, body: &Block, indent: usize) -> Option<String> {
+        use salvo_core::place::Step as PS;
+        let pad = Self::pad(indent);
+        let n = rs_local(&local.0);
+        let (subject, roots) = if let Some(l) = bare(peel_wrappers(iterable)).filter(|l| self.f.partials.get(&l.0).is_some_and(|p| p.list.is_some())) {
+            let roots = self.f.partials.get(&l.0)?.list.clone()?;
+            (format!("{}.iter().copied()", rs_local(&l.0)), roots)
+        } else {
+            // The element's links, at the element, are the list's at each
+            // element.
+            let links: Vec<salvo_core::check::FlowLink> = self
+                .f
+                .cur_let
+                .and_then(|i| self.f.binds.get(&i))
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|mut l| {
+                    l.at = l.at.map(|a| std::iter::once(PS::Element).chain(a).collect());
+                    l
+                })
+                .collect();
+            let lt = Ty::Named { name: "List".to_string(), args: vec![ty.clone()] };
+            let (code, part, _) = self.partial_call(iterable, &lt, &links, indent)?;
+            (code, part.list?)
+        };
+        self.f.partials.insert(local.0.clone(), Partial { elems: roots, ..Partial::default() });
+        self.f.kinds.insert(local.0.clone(), Kind::Owned);
+        let b = self.stmts(&body.stmts, indent + 1);
+        Some(format!("{pad}for mut {n} in {subject} {{\n{b}{pad}}}\n"))
+    }
+
+    /// [rs-proj-partial] A pick out of a list held as positions
+    /// (`get(pairs, 1) ?: unreachable!()`): the element, a tuple of
+    /// positions in the list's roots.
+    fn partial_list_pick(&mut self, value: &Expr, indent: usize) -> Option<(String, Partial)> {
+        let ExprKind::Branch { arms, otherwise: None, .. } = &value.kind else { return None };
+        let [(cond, block)] = arms.as_slice() else { return None };
+        if !matches!(cond.kind, ExprKind::Bool(true)) {
+            return None;
+        }
+        let [Stmt::Let { local: pick, value: call, .. }] = block.stmts.as_slice() else { return None };
+        let ExprKind::Switch { subject, arms: sarms, .. } = &block.value.as_ref()?.kind else { return None };
+        if bare(subject).map(|l| &l.0) != Some(&pick.0) {
+            return None;
+        }
+        let [hit, miss] = sarms.as_slice() else { return None };
+        let [Stmt::Narrow { local: nar, .. }] = hit.body.stmts.as_slice() else { return None };
+        if bare(hit.body.value.as_ref()?).map(|l| &l.0) != Some(&nar.0) || !miss.body.stmts.is_empty() {
+            return None;
+        }
+        let dflt = miss.body.value.as_ref()?;
+        if !diverges(dflt) {
+            return None;
+        }
+        let ExprKind::Call { args, .. } = &call.kind else { return None };
+        let list = bare(peel_wrappers(args.first()?))?.0.clone();
+        let roots = self.f.partials.get(&list)?.list.clone()?;
+        let m = self.locator(call, indent)?;
+        if m.pt.enum_name.is_some() || m.pt.generic.is_some() || m.pt.shapes.len() != 1 || m.pt.shapes[0].len() != 1 || !matches!(m.pt.shapes[0][0], super::paths::PStep::Index) || !m.opt {
+            return None;
+        }
+        let miss_code = self.value(dflt, indent);
+        let x = self.fresh("l");
+        let pre: String = m.pre.iter().map(|l| format!("{l} ")).collect();
+        let l = rs_local(&list);
+        let part = Partial { elems: roots, ..Partial::default() };
+        Some((format!("{{ {pre}match {} {{ Some({x}) => {l}[{x}], None => {miss_code} }} }}", m.code), part))
+    }
+
+    /// [rs-proj-partial] A local the flow pass reads after a change to one of
+    /// its roots, held as positions where its value's shape allows: a mixed
+    /// pick over a list locator, or a tuple of projections that are
+    /// positions. `None` leaves it to the ordinary rendering (and the fn is
+    /// refused, [rs-proj-position]).
+    fn partial_let(&mut self, local: &Local, ty: &Ty, value: &Expr, indent: usize) -> Option<String> {
+        let name = rs_local(&local.0);
+        let pad = Self::pad(indent);
+        let links = self.f.cur_let.and_then(|i| self.f.binds.get(&i)).cloned().unwrap_or_default();
+        if let Some((code, part, rty)) = self.partial_call(value, ty, &links, indent) {
+            self.f.partials.insert(local.0.clone(), part);
+            self.f.tys.insert(local.0.clone(), ty.clone());
+            self.f.kinds.insert(local.0.clone(), Kind::Owned);
+            return Some(format!("{pad}let mut {name}: {rty} = {code};\n"));
+        }
+        if let Some((code, part)) = self.partial_list_pick(value, indent) {
+            self.f.partials.insert(local.0.clone(), part);
+            self.f.tys.insert(local.0.clone(), ty.clone());
+            self.f.kinds.insert(local.0.clone(), Kind::Owned);
+            return Some(format!("{pad}let mut {name} = {code};\n"));
+        }
+        // A struct literal whose fields project several roots: the tuple of
+        // its fields' positions, read by field name.
+        if let ExprKind::Construct { fields } = &peel_wrappers(value).kind {
+            let Ty::Named { name: sname, args } = ty.strip_quals() else { return None };
+            let decl = self.s.struct_decl(sname)?;
+            let targs: HashMap<String, Ty> = decl.type_params.iter().map(|t| t.name.clone()).zip(args.iter().cloned()).collect();
+            let decl_fields: Vec<(String, Ty)> = decl.fields.iter().map(|f| (f.name.clone(), super::decls::subst_ty(&f.ty, &targs))).collect();
+            let mut part = Partial::default();
+            let mut codes = Vec::new();
+            let mut tys = Vec::new();
+            for (f, ft) in &decl_fields {
+                if !(is_proj(ft) && !is_mut_borrow(ft) && !ft.has_none_arm() && ft.value_arms().len() == 1) {
+                    return None;
+                }
+                let v = fields.iter().find(|(n, _)| n == f).map(|(_, v)| v)?;
+                let (code, root) = self.proj_position(v, indent)?;
+                part.fields.insert(f.clone(), (codes.len(), root));
+                codes.push(code);
+                tys.push(self.at_ty(ft));
+            }
+            if part.fields.len() < 2 {
+                return None;
+            }
+            self.f.partials.insert(local.0.clone(), part);
+            self.f.tys.insert(local.0.clone(), ty.clone());
+            self.f.kinds.insert(local.0.clone(), Kind::Owned);
+            return Some(format!("{pad}let mut {name}: ({},) = ({},);\n", tys.join(", "), codes.join(", ")));
+        }
+        if let (ExprKind::Tuple(xs), Ty::Tuple(ts)) = (&peel_wrappers(value).kind, ty.strip_quals()) {
+            if xs.len() != ts.len() {
+                return None;
+            }
+            let mut p = Partial::default();
+            let mut codes = Vec::new();
+            let mut tys = Vec::new();
+            for (i, (x, t)) in xs.iter().zip(ts).enumerate() {
+                if is_proj(t) && !is_mut_borrow(t) && !t.has_none_arm() && t.value_arms().len() == 1 {
+                    let (code, root) = self.proj_position(x, indent)?;
+                    p.elems.insert(i, root);
+                    codes.push(code);
+                    tys.push(self.at_ty(t));
+                } else {
+                    let slot = t.clone();
+                    codes.push(self.value_into(x, &slot, indent));
+                    tys.push(self.ty(t));
+                }
+            }
+            if p.elems.is_empty() {
+                return None;
+            }
+            self.f.partials.insert(local.0.clone(), p);
+            self.f.tys.insert(local.0.clone(), ty.clone());
+            self.f.kinds.insert(local.0.clone(), Kind::Owned);
+            let tt = if tys.len() == 1 { format!("({},)", tys[0]) } else { format!("({})", tys.join(", ")) };
+            let tc = if codes.len() == 1 { format!("({},)", codes[0]) } else { format!("({})", codes.join(", ")) };
+            return Some(format!("{pad}let mut {name}: {tt} = {tc};\n"));
+        }
+        let (code, k, root) = self.partial_pick(value, ty, indent)?;
+        let vt = salvo_core::types::spread_union_quals(ty);
+        let arms_t: Vec<Ty> = vt.value_arms().into_iter().cloned().collect();
+        let n = arms_t.len();
+        let rendered: Vec<String> = arms_t.iter().enumerate().map(|(i, a)| if i == k { self.at_ty(a) } else { self.ty(a) }).collect();
+        let mut p = Partial::default();
+        p.arms.insert(k, Some(root));
+        self.f.partials.insert(local.0.clone(), p);
+        self.f.tys.insert(local.0.clone(), ty.clone());
+        self.f.kinds.insert(local.0.clone(), Kind::Owned);
+        Some(format!("{pad}let mut {name}: crate::unions::Union{n}<{}> = {code};\n", rendered.join(", ")))
     }
 
     pub(crate) fn fresh(&mut self, base: &str) -> String {
@@ -807,31 +1111,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::Call { .. } | ExprKind::MemberCall { .. } => calls.push(e.clone()),
             _ => {}
         });
-        // [rs-proj-slot] A list some store marks as holding both kinds is a
-        // list of `Slot`s.
-        for c in &calls {
-            if let ExprKind::Call { args, .. } | ExprKind::MemberCall { args, .. } = &c.kind {
-                for a in args {
-                    if let Some(st) = slot_store(a) {
-                        let list = args.get(st.container).filter(|x| matches!(x.ty.strip_quals(), Ty::Named { name, .. } if name == "List"));
-                        match list.and_then(|x| bare(peel_wrappers(x)).map(|l| (l, x))) {
-                            // [rs-proj-slot] A list of union or optional
-                            // projections would hold a `Slot` per arm, which
-                            // its reads do not know yet.
-                            Some((_, x)) if matches!(x.ty.strip_quals(), Ty::Named { args, .. } if args.first().is_some_and(|e| { let e = salvo_core::types::spread_union_quals(e); e.has_none_arm() || e.value_arms().len() >= 2 })) => {
-                                self.error(messages::rs_proj_slot_unsupported("a list of union or optional projections given an owned value"));
-                            }
-                            Some((l, _)) => {
-                                self.f.slot_lists.insert(l.0.clone());
-                            }
-                            None => self.error(messages::rs_proj_slot_unsupported("a store into a list this backend could not find at the call")),
-                        }
-                    }
-                }
-            }
-        }
-        self.slot_escapes(b);
-        self.slot_answer_escapes(b);
         for c in &calls {
             let (params, args): (Vec<Param>, &Vec<Expr>) = match &c.kind {
                 ExprKind::Call { target: FnRef::Decl(id), args, .. } => (self.s.fn_decl(id).map(|f| self.s.unalias_params(&f.params)).unwrap_or_default(), args),
@@ -856,124 +1135,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
-    /// [rs-proj-owner] The result of a fn answering a `Slot` is owned by the
-    /// body that reads it (an owner declared at its top): it may be read,
-    /// lent and bound, and returned directly by a fn that answers a `Slot`
-    /// too, but kept anywhere that outlives the body it would not be.
-    fn slot_answer_escapes(&mut self, b: &Block) {
-        if self.s.slot_answers.is_empty() {
-            return;
-        }
-        let answers = &self.s.slot_answers;
-        let decls = &self.s.decls;
-        let is_call = |e: &Expr| matches!(&peel_wrappers(e).kind, ExprKind::Call { target: FnRef::Decl(id), .. } if answers.contains(id));
-        let mut names: HashSet<String> = HashSet::new();
-        // A local bound to such a call, or to a join one path of which is one.
-        walk_block(b, &mut |s| {
-            if let Stmt::Let { local, value, .. } = s {
-                let mut holds = false;
-                walk_expr(value, &mut |_| {}, &mut |e| holds |= is_call(e));
-                if holds {
-                    names.insert(local.0.clone());
-                }
-            }
-        }, &mut |_| {});
-        let unheld = |e: &Expr| -> Expr {
-            match &peel_wrappers(e).kind {
-                ExprKind::Held { value, .. } => (**value).clone(),
-                _ => e.clone(),
-            }
-        };
-        let named = |e: &Expr| bare(peel_wrappers(&unheld(e))).is_some_and(|l| names.contains(&l.0));
-        let kept = |e: &Expr| named(e) || is_call(e);
-        let why: std::cell::Cell<Option<&'static str>> = std::cell::Cell::new(None);
-        walk_block(b, &mut |s| match s {
-            Stmt::Return(Some(e), _) if named(e) => why.set(Some("returned from a local")),
-            Stmt::Let { value, .. } if named(value) => why.set(Some("bound to another name")),
-            Stmt::Assign { value, .. } if kept(value) => why.set(Some("assigned")),
-            _ => {}
-        }, &mut |e| match &e.kind {
-            ExprKind::Construct { fields } if fields.iter().any(|(_, v)| kept(v)) => why.set(Some("stored in a struct")),
-            ExprKind::FnValue(FnRef::Decl(id)) if answers.contains(id) => why.set(Some("taken as a fn value")),
-            ExprKind::Lambda { captures, .. } if captures.iter().any(|c| names.contains(&c.local.0)) => why.set(Some("captured by a lambda")),
-            ExprKind::Tuple(xs) | ExprKind::List(xs) | ExprKind::Array(xs) if xs.iter().any(kept) => why.set(Some("stored in a collection")),
-            ExprKind::MemberCall { args, .. } | ExprKind::Send { args, .. } | ExprKind::SelfSend { args, .. } if args.iter().any(kept) => why.set(Some("passed to an effect member")),
-            ExprKind::Call { target: FnRef::Decl(id), args, .. } => {
-                let Some(salvo_core::ir::Decl::Fn(f)) = decls.get(id) else { return };
-                if args.iter().enumerate().any(|(i, a)| kept(a) && f.params.get(i).is_none_or(|p| p.mode == PassMode::Moved)) {
-                    why.set(Some("stored by the function it is passed to"));
-                }
-            }
-            _ => {}
-        });
-        if b.value.as_ref().is_some_and(|v| named(v)) {
-            why.set(Some("returned from a local"));
-        }
-        if let Some(w) = why.get() {
-            self.error(messages::rs_proj_owner_unsupported(&format!("the result of a function that may answer an owned value, {w} (it is owned by the body that reads it)")));
-        }
-    }
-
-    /// [rs-proj-slot] A list of `Slot`s is walked, measured, read, stored
-    /// into and passed to a parameter that reads a list of projections (or
-    /// to std's generic host functions); anywhere else it would need its
-    /// representation spelled, which this backend does not do yet.
-    fn slot_escapes(&mut self, b: &Block) {
-        if self.f.slot_lists.is_empty() {
-            return;
-        }
-        let lists = self.f.slot_lists.clone();
-        let params = self.f.slot_param_lists.clone();
-        let is_slot = |e: &Expr| bare(peel_wrappers(e)).is_some_and(|l| lists.contains(&l.0));
-        let why: std::cell::RefCell<Vec<String>> = std::cell::RefCell::new(Vec::new());
-        let say = |w: &str| why.borrow_mut().push(w.to_string());
-        let decls = &self.s.decls;
-        let slot_params = &self.s.slot_params;
-        // A list of `Slot`s starts empty: an element the constructor is
-        // given is not one of the stores the checker marked.
-        let empty = |e: &Expr| match &peel_wrappers(e).kind {
-            ExprKind::Call { args, .. } => args.iter().all(|a| matches!(&a.kind, ExprKind::List(xs) | ExprKind::Array(xs) if xs.is_empty())),
-            ExprKind::List(xs) | ExprKind::Array(xs) => xs.is_empty(),
-            _ => false,
-        };
-        walk_block(b, &mut |s| match s {
-            Stmt::Return(Some(e), _) if is_slot(e) => say("returned"),
-            Stmt::Let { local, value, .. } if lists.contains(&local.0) && !empty(value) => say("given elements where it is made (start it empty and `add` them)"),
-            Stmt::Let { value, .. } if is_slot(value) => say("bound to another name"),
-            Stmt::Assign { place, value } if is_slot(value) || (place.steps.is_empty() && lists.contains(&place.root.0)) => say("assigned"),
-            Stmt::Assign { place, .. } if lists.contains(&place.root.0) => say("written by index"),
-            _ => {}
-        }, &mut |e| match &e.kind {
-            ExprKind::Construct { fields } if fields.iter().any(|(_, v)| is_slot(v)) => say("stored in a struct"),
-            ExprKind::Lambda { captures, .. } if captures.iter().any(|c| lists.contains(&c.local.0)) => say("captured by a lambda"),
-            ExprKind::MemberCall { args, .. } | ExprKind::Send { args, .. } | ExprKind::SelfSend { args, .. } if args.iter().any(is_slot) => say("passed to an effect member"),
-            ExprKind::Tuple(xs) | ExprKind::List(xs) | ExprKind::Array(xs) if xs.iter().any(is_slot) => say("stored in a collection"),
-            ExprKind::Call { target: FnRef::Decl(id), args, .. } => {
-                let Some(salvo_core::ir::Decl::Fn(f)) = decls.get(id) else { return };
-                // The call that stores into it (the checker marked the store),
-                // `size`, `get`, a parameter that reads a list of projections,
-                // and, in the body that made it, printing it: the uses whose
-                // spelling follows the element.
-                let stores = args.iter().any(|a| slot_store(a).is_some());
-                for (i, a) in args.iter().enumerate() {
-                    let Some(l) = bare(peel_wrappers(a)).filter(|l| lists.contains(&l.0)) else { continue };
-                    let printed = matches!(f.name.as_str(), "println" | "print" | "to_str") && !params.contains(&l.0);
-                    if !(stores || slot_params.contains(&(id.clone(), i)) || matches!(f.name.as_str(), "size" | "get") || printed) {
-                        why.borrow_mut().push(format!("passed to `{}`", f.name));
-                    }
-                }
-            }
-            _ => {}
-        });
-        if b.value.as_ref().is_some_and(|v| is_slot(v)) {
-            say("returned");
-        }
-        let whys = why.into_inner();
-        if let Some(w) = whys.first() {
-            self.error(messages::rs_proj_slot_unsupported(&format!("a list holding owned values beside projections, {w}")));
-        }
-    }
-
     pub fn member_decl(&self, m: &salvo_core::ir::MemberRef) -> Option<&'p salvo_core::ir::Member> {
         match self.s.decls.get(&m.interface) {
             Some(salvo_core::ir::Decl::Interface(i)) => i.members.get(m.index),
@@ -994,7 +1155,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.with_owners(out, indent)
     }
 
-    /// [rs-proj-owner] `body` with the owners its frame collected declared
+    /// [rs-loop-temp] `body` with the owners its frame collected declared
     /// at its top (the frame is popped).
     fn with_owners(&mut self, body: String, indent: usize) -> String {
         let owners = self.f.owners.pop().unwrap_or_default();
@@ -1018,7 +1179,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let ret = self.f.ret.clone().unwrap_or(Ty::Unknown);
             // [rs-view] A tail answering a view is a return of it.
             self.check_view_return(v, &ret, indent);
-            let code = if self.f.ret_slot { self.slot_return(v, &ret, indent) } else { self.returned(|s| s.value_into(v, &ret, indent)) };
+            let saved = std::mem::replace(&mut self.f.in_return, true);
+            let code = self.value_into(v, &ret, indent);
+            self.f.in_return = saved;
             if self.f.throws.is_some() {
                 out.push_str(&format!("{}return std::ops::ControlFlow::Continue({code});\n", Self::pad(indent)));
             } else {
@@ -1076,11 +1239,28 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let pad = Self::pad(indent);
         match s {
             Stmt::Loop { body, .. } => {
+                // [rs-loop-temp] An owner of the body assigned in this loop
+                // is assigned again each turn: a borrow of the previous value
+                // may not survive it, so no local from outside the loop may be
+                // given one here.
+                let saved = self.f.loop_keeps_outer;
+                self.f.loop_keeps_outer |= assigns_outer_proj(body, &self.f.tys);
                 let b = self.stmts(&body.stmts, indent + 1);
+                self.f.loop_keeps_outer = saved;
                 format!("{pad}loop {{\n{b}{pad}}}\n")
             }
-            Stmt::ForEach { local, ty, iterable, body, .. } => self.for_each(local, ty, iterable, body, indent),
-            Stmt::Let { local, ty, value, .. } => self.let_stmt(local, ty, value, indent),
+            Stmt::ForEach { id, local, ty, iterable, body } => {
+                self.f.cur_let = Some(id.0);
+                let saved = self.f.loop_keeps_outer;
+                self.f.loop_keeps_outer |= assigns_outer_proj(body, &self.f.tys);
+                let code = self.for_each(local, ty, iterable, body, indent);
+                self.f.loop_keeps_outer = saved;
+                code
+            }
+            Stmt::Let { id, local, ty, value } => {
+                self.f.cur_let = Some(id.0);
+                self.let_stmt(local, ty, value, indent)
+            }
             Stmt::Narrow { local, ty, from, from_ty, because, .. } => self.narrow(local, ty, from, from_ty, because, indent),
             Stmt::Unpack { locals, from, from_ty, variant, .. } => {
                 // [actor-dispatch] The payload of the variant just tested.
@@ -1175,10 +1355,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // an `Arc<dyn Fn>`.
                 let code = if matches!(ret.strip_quals(), Ty::Fn { .. }) {
                     self.fn_arg(e, &ret, FnPos::Stored, indent)
-                } else if self.f.ret_slot {
-                    self.slot_return(e, &ret, indent)
                 } else {
-                    self.returned(|s| s.value_into(e, &ret, indent))
+                    let saved = std::mem::replace(&mut self.f.in_return, true);
+                    let code = self.value_into(e, &ret, indent);
+                    self.f.in_return = saved;
+                    code
                 };
                 format!("{pad}return {code};\n")
             }
@@ -1222,6 +1403,31 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // resolved against the root at each use.
         if is_pos_list(ty) {
             return self.pos_list_let(local, ty, value, indent);
+        }
+        self.f.partials.remove(&local.0);
+        // [rs-proj-partial] A local read after a change to one of its roots
+        // is held as positions.
+        self.f.resolved.remove(&local.0);
+        if self.f.need_positions.contains(&local.0) {
+            if let Some(code) = self.partial_let(local, ty, value, indent) {
+                self.f.positioned.insert(local.0.clone());
+                return code;
+            }
+            // A borrow read out of a position is a borrow of that root alone.
+            if let ExprKind::Read { place, .. } = &peel_wrappers(value).kind {
+                let at = match (self.f.partials.get(&place.root.0), place.steps.first()) {
+                    (Some(part), Some(Step::Tuple(i))) => part.elems.contains_key(i),
+                    (Some(part), Some(Step::Field(f))) => part.fields.contains_key(f),
+                    _ => false,
+                };
+                if at {
+                    self.f.resolved.insert(local.0.clone());
+                    self.f.positioned.insert(local.0.clone());
+                }
+            }
+            if self.f.spared.contains(&local.0) && !self.f.positioned.contains(&local.0) {
+                self.f.unpositioned.insert(local.0.clone());
+            }
         }
         let pad = Self::pad(indent);
         let n = rs_local(&local.0);
@@ -1390,7 +1596,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [rs-repoint] A view split into several variables has no later
         // assignment left to infer its type from: said when it can be.
         let split = self.f.repoint.values().any(|x| x.names(&local.0));
-        let annot = if self.annotatable(ty) && (!self.nested_proj(ty) || (split && self.concrete(ty))) { format!(": {}", self.ty(ty)) } else { String::new() };
+        // [rs-str-borrow] An empty list of string projections says it is one,
+        // so a `&String` stored in it (a `for` element, a named value) is
+        // lent as the `&str` the list holds.
+        let empty_str_list = matches!(&value.kind, ExprKind::Call { args, .. } if args.is_empty())
+            && matches!(ty.strip_quals(), Ty::Named { name, args } if name == "List" && args.len() == 1 && is_proj(&args[0]) && !is_mut_borrow(&args[0]) && super::is_str(&args[0].strip_top_proj()) && args[0].value_arms().len() == 1 && !args[0].has_none_arm());
+        let annot = if self.annotatable(ty) && (!self.nested_proj(ty) || (split && self.concrete(ty)) || empty_str_list) { format!(": {}", self.ty(ty)) } else { String::new() };
         format!("{pad}let mut {n}{annot} = {code};\n")
     }
 
@@ -1488,6 +1699,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // outlive the block (`println(substr("hello", 1, 3) ?: "")`):
                 // the temporary is an owner of the body, assigned here.
                 if self.f.value_blocks > 0 && !self.f.owners.is_empty() {
+                    if self.f.loop_keeps_outer {
+                        self.error(messages::rs_loop_temp_loop_owner());
+                    }
                     self.f.owners.last_mut().unwrap().push(t.clone());
                     pre.push_str(&format!("{}{t} = {v};\n", Self::pad(indent)));
                 } else {
@@ -1556,12 +1770,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// The place's text and the kind of its root.
     pub(crate) fn place_text(&mut self, p: &Place, indent: usize) -> (String, Kind) {
-        // [rs-proj-slot] A union `Slot` field reads as the union of borrows
-        // its type is everywhere else.
-        if let Some(fty) = self.slot_union_field(p) {
-            let (text, _) = self.place_text_raw(p, indent);
-            return (self.slot_union_read(&text, &fty), Kind::Owned);
-        }
         self.place_text_raw(p, indent)
     }
 
@@ -1570,6 +1778,29 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // by `size`; any other use is refused rather than left to rustc.
         if self.f.pos_lists.contains_key(&p.root.0) && !(self.f.pos_list_size && p.steps.is_empty()) {
             self.error(messages::rs_pos_list_unsupported("used here"));
+        }
+        // [rs-proj-partial] A tuple element or a struct's field held as a
+        // position: read in its root (a constant reads as itself).
+        let at_elem = match (self.f.partials.get(&p.root.0), p.steps.first()) {
+            (Some(part), Some(Step::Tuple(i))) => part.elems.get(i).cloned().map(|r| (*i, r)),
+            (Some(part), Some(Step::Field(f))) => part.fields.get(f).cloned(),
+            _ => None,
+        };
+        if let Some((i, root)) = at_elem {
+            {
+                let mut out = match root {
+                    Some(r) => format!("{}.{i}.of(&{r})", rs_local(&p.root.0)),
+                    None => format!("{}.{i}.of(&[] as &[String])", rs_local(&p.root.0)),
+                };
+                for st in &p.steps[1..] {
+                    match st {
+                        Step::Field(f) => out = format!("{out}.{}", rs_ident(f)),
+                        Step::Tuple(j) => out = format!("{out}.{j}"),
+                        Step::Index(_) => self.error(messages::rs_proj_partial_unsupported("an element held as a position, indexed")),
+                    }
+                }
+                return (out, if p.steps.len() == 1 { Kind::Ref } else { Kind::Elem });
+            }
         }
         // [mod-use] A module's static, through its accessor.
         if !self.f.kinds.contains_key(&p.root.0) && self.s.statics.get(&self.module.path).is_some_and(|s| s.contains(&p.root.0)) {
@@ -1711,79 +1942,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         Some(t)
     }
 
-    /// [rs-proj-slot] Whether an expression reads a list of `Slot`s.
-    pub(crate) fn is_slot_list(&self, e: &Expr) -> bool {
-        bare(peel_wrappers(e)).is_some_and(|l| self.f.slot_lists.contains(&l.0))
-    }
-
-    /// [rs-proj-slot] Whether a place ends at a struct's `Slot` field.
-    pub(crate) fn slot_field(&self, p: &Place) -> bool {
-        let Some(Step::Field(f)) = p.steps.last() else { return false };
-        let prefix = Place { root: p.root.clone(), steps: p.steps[..p.steps.len() - 1].to_vec() };
-        let Some(t) = self.place_ty_raw(&prefix) else { return false };
-        let t = salvo_core::ir::build::refs::storage(&t);
-        match t.strip_quals().without_none().strip_quals() {
-            Ty::Named { name, .. } => self.s.struct_decl(name).is_some_and(|d| d.fields.iter().any(|x| &x.name == f && x.slot)),
-            _ => false,
-        }
-    }
-
-    /// [rs-proj-slot] A union's or an optional's projection field holding
-    /// owned values: its value arms, each with whether it is a `Slot` (a
-    /// projection that is not a scalar); `None` where an arm is neither a
-    /// projection nor a scalar, or the type is no union or optional.
-    pub(crate) fn slot_union_arms(&self, ty: &Ty) -> Option<Vec<(Ty, bool)>> {
-        let t = salvo_core::types::spread_union_quals(ty);
-        if !t.has_none_arm() && t.value_arms().len() < 2 {
-            return None;
-        }
-        t.value_arms()
-            .into_iter()
-            .map(|a| if is_proj(a) { Some((a.clone(), true)) } else if is_copy_ty(a) { Some((a.clone(), false)) } else { None })
-            .collect()
-    }
-
-    /// [rs-proj-slot] The declared type of the union or optional `Slot`
-    /// field a place ends at.
-    pub(crate) fn slot_union_field(&self, p: &Place) -> Option<Ty> {
-        if !self.slot_field(p) {
-            return None;
-        }
-        let Some(Step::Field(f)) = p.steps.last() else { return None };
-        let prefix = Place { root: p.root.clone(), steps: p.steps[..p.steps.len() - 1].to_vec() };
-        let t = salvo_core::ir::build::refs::storage(&self.place_ty_raw(&prefix)?);
-        let t = t.strip_quals().without_none();
-        let Ty::Named { name, .. } = t.strip_quals() else { return None };
-        let fty = self.s.struct_decl(name)?.fields.iter().find(|x| &x.name == f)?.ty.clone();
-        self.slot_union_arms(&fty).map(|_| fty)
-    }
-
-    /// [rs-proj-slot] A union `Slot` field read as the union of borrows the
-    /// field's type renders elsewhere: each `Slot` arm lent as what it
-    /// holds, each scalar arm copied.
-    fn slot_union_read(&mut self, text: &str, fty: &Ty) -> String {
-        let arms = self.slot_union_arms(fty).unwrap_or_default();
-        let opt = slot_union_opt(fty);
-        if arms.len() == 1 {
-            return format!("({text}).as_deref()");
-        }
-        let n = arms.len();
-        self.s.union_sizes.insert(n);
-        let mut out: Vec<String> = arms
-            .iter()
-            .enumerate()
-            .map(|(i, (_, slot))| {
-                let v = if *slot { "&**__a_" } else { "*__a_" };
-                let arm = |x: &str| format!("crate::unions::Union{n}::U{}({x})", i + 1);
-                if opt { format!("Some({}) => Some({})", arm("__a_"), arm(v)) } else { format!("{} => {}", arm("__a_"), arm(v)) }
-            })
-            .collect();
-        if opt {
-            out.push("None => None".to_string());
-        }
-        format!("(match &{text} {{ {} }})", out.join(", "))
-    }
-
     /// [rs-index-hoist] `place` with each index step that reads the place's
     /// root replaced by a read of a local, and the locals' values in order.
     fn hoist_root_indices(&mut self, place: &Place, indent: usize) -> (Place, Vec<(String, String)>) {
@@ -1820,9 +1978,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn lvalue(&mut self, p: &Place, indent: usize) -> String {
-        if self.slot_field(p) {
-            self.error(messages::rs_proj_slot_unsupported("a struct's field that holds owned values beside projections, assigned"));
-        }
         let saved = std::mem::replace(&mut self.f.place_mut, true);
         let (text, kind) = self.place_text(p, indent);
         self.f.place_mut = saved;
@@ -2049,18 +2204,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::Unit => "()".to_string(),
             ExprKind::MakeNone => "None".to_string(),
             ExprKind::Read { place, consume, .. } => {
+                // [rs-proj-partial] A local held as positions is read by
+                // narrowing it; whole, it would need its roots alongside.
+                if place.steps.is_empty() && self.f.partials.contains_key(&place.root.0) {
+                    self.error(messages::rs_proj_partial_unsupported("a value held as positions, used whole (it is read by narrowing it or by reading its elements)"));
+                }
                 let saved = std::mem::replace(&mut self.f.place_mut, is_proj(&e.ty) && is_mut_borrow(&e.ty));
                 let (text, kind) = self.place_text(place, indent);
                 self.f.place_mut = saved;
                 let bare = place.steps.is_empty();
-                // [rs-proj-slot] A `Slot` field reads as the value it holds.
-                if self.slot_field(place) && self.slot_union_field(place).is_none() {
-                    let text = format!("(*{text})");
-                    if is_proj(&e.ty) {
-                        return format!("&{text}");
-                    }
-                    return if super::is_str(&e.ty) { format!("{text}.to_string()") } else { format!("{text}.clone()") };
-                }
                 if is_copy_ty(&e.ty) {
                     // A scalar stored as a borrow (a `proj T` field at `T = Int`).
                     let stored_ref = !bare && self.place_ty_raw(place).is_some_and(|t| is_proj(&t));
@@ -2121,7 +2273,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::MakeUnion { arm, value } => {
                 let arms: Vec<Ty> = e.ty.strip_quals().value_arms().into_iter().cloned().collect();
                 let at = arms.get(*arm).cloned().unwrap_or(Ty::Unknown);
-                let v = self.value_into(value, &at, indent);
+                // [rs-proj-named] A value held by a read-only projection arm
+                // is held as that arm: a named string lent as a `&str`.
+                let v = match &value.kind {
+                    ExprKind::Held { value: inner, .. } if is_proj(&at) && !is_mut_borrow(&at) && !is_proj(&value.ty) => self.held(inner, &at, indent),
+                    _ => self.value_into(value, &at, indent),
+                };
                 let wrapped = if arms.len() >= 2 {
                     self.s.union_sizes.insert(arms.len());
                     format!("crate::unions::Union{}::U{}({v})", arms.len(), arm + 1)
@@ -2143,7 +2300,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::DropMut { value } => self.value(value, indent),
             // [var-drop-assign] `Mut` erases on this backend.
             ExprKind::IntoMut { value } => self.value(value, indent),
-            ExprKind::Held { value, composite, slot } => self.held(value, &e.ty, *composite, *slot, indent),
+            ExprKind::Held { value, .. } => self.held(value, &e.ty, indent),
             // [rs-opt-borrow] Outside an argument slot (which lends it, see
             // `lend_value`): the union of borrows of what it reads.
             ExprKind::BorrowAs { value, .. } => {
@@ -2476,38 +2633,30 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.error(messages::rs_proj_generic_str_field(n));
                 }
             }
-            let code = if matches!(fty.strip_quals(), Ty::Fn { .. }) {
-                self.fn_arg(v, &fty, FnPos::Stored, indent)
-            } else if decl.and_then(|d| d.fields.iter().find(|f| f.name == *n)).is_some_and(|f| f.slot) {
-                // [rs-proj-slot] A `Slot` field: what the checker marked owned
-                // is owned by it, anything else borrowed (the field's type
-                // says which `Slot`).
-                self.s.needs_seq = true;
-                let slot_ty = "crate::seq::Slot".to_string();
-                let generic = matches!(fty.strip_top_proj().strip_quals(), Ty::Var(_));
-                if let Some(arms) = self.slot_union_arms(&fty) {
-                    self.slot_union_store(v, &fty, &arms, indent)
+            // [copy-scalar-free] [rs-proj-generic] A generic `proj T` field (a
+            // `&T`) at a Copy scalar: a literal is a constant, a place other
+            // than a local of the body is borrowed, and a pick out of a list
+            // borrows the element. Any other scalar would be a borrow of a
+            // temporary or of a local, which the struct may outlive.
+            let generic_proj = fty.is_proj() && !is_mut_borrow(&fty) && matches!(fty.strip_top_proj().strip_quals(), Ty::Var(_));
+            let scalar_borrow = if generic_proj && is_copy_ty(&v.ty) {
+                let lit = matches!(peel_wrappers(v).kind, ExprKind::Int(_) | ExprKind::Long(_) | ExprKind::Float(_) | ExprKind::Double(_) | ExprKind::Bool(_) | ExprKind::Char(_));
+                let place = matches!(&peel_wrappers(v).kind, ExprKind::Read { place, .. } if !self.f.in_return || !matches!(self.f.kinds.get(&place.root.0), Some(Kind::Owned) | None) || !place.steps.is_empty());
+                if lit || place {
+                    None
+                } else if let Some(code) = self.pick_borrow(peel_wrappers(v), indent) {
+                    Some(code)
                 } else {
-                match &v.kind {
-                    // At a generic field the `Slot`'s `B` is the instantiation's
-                    // (`String`), which a `&'static str` is not.
-                    ExprKind::Held { value, composite: true, .. } if generic && matches!(value.kind, ExprKind::Str(_)) => {
-                        let lit = self.value(value, indent);
-                        format!("{slot_ty}::Owned({lit})")
-                    }
-                    ExprKind::Held { value, composite: true, .. } => self.slot_owned(value, &slot_ty, indent),
-                    // [copy-scalar-free] A scalar at a generic field is the
-                    // number, owned by the slot.
-                    _ if generic && is_copy_ty(&v.ty) => {
-                        let x = self.value(v, indent);
-                        format!("{slot_ty}::Owned({x})")
-                    }
-                    _ => {
-                        let b = self.value_into(v, &fty, indent);
-                        format!("{slot_ty}::Borrowed({b})")
-                    }
+                    self.error(messages::rs_proj_generic_scalar_field(n));
+                    None
                 }
-                }
+            } else {
+                None
+            };
+            let code = if let Some(code) = scalar_borrow {
+                code
+            } else if matches!(fty.strip_quals(), Ty::Fn { .. }) {
+                self.fn_arg(v, &fty, FnPos::Stored, indent)
             } else {
                 self.value_into(v, &fty, indent)
             };
@@ -2961,6 +3110,27 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let n = rs_local(&local.0);
         self.f.tys.insert(local.0.clone(), ty.clone());
         self.f.ref_handles.remove(&local.0);
+        // [rs-proj-partial] Narrowing a local held as positions: its
+        // projection arm is read in its root, a borrow of that root alone;
+        // any other arm is the value it holds.
+        if from.steps.is_empty() {
+            if let Some(p) = self.f.partials.get(&from.root.0).cloned() {
+                let ft = salvo_core::types::spread_union_quals(from_ty);
+                let arms = ft.value_arms().len();
+                if arms >= 2 && !ft.has_none_arm() && ty.strip_quals().value_arms().len() == 1 && !ty.strip_quals().has_none_arm() {
+                    let i = arm_of(&ft, ty).unwrap_or(0);
+                    let src = rs_local(&from.root.0);
+                    self.s.union_sizes.insert(arms);
+                    if let Some(Some(root)) = p.arms.get(&i) {
+                        self.f.kinds.insert(local.0.clone(), Kind::Ref);
+                        return format!("{pad}let mut {n} = match &{src} {{ crate::unions::Union{arms}::U{}(__v_) => __v_.of(&{root}), _ => unreachable!() }};\n", i + 1);
+                    }
+                    self.f.kinds.insert(local.0.clone(), Kind::Ref);
+                    return format!("{pad}let mut {n} = match &{src} {{ crate::unions::Union{arms}::U{}(__v_) => __v_, _ => unreachable!() }};\n", i + 1);
+                }
+                self.error(messages::rs_proj_partial_unsupported("a value held as positions, narrowed to more than one arm"));
+            }
+        }
         // [rs-view] A narrowed view looks where the value it narrows does.
         if from.steps.is_empty() {
             if let Some(v) = self.f.views.get(&rs_local(&from.root.0)).cloned() {
@@ -3219,6 +3389,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let n = rs_local(&local.0);
         self.f.tys.insert(local.0.clone(), ty.clone());
         self.f.ref_handles.remove(&local.0);
+        self.f.partials.remove(&local.0);
+        // [rs-proj-partial] An element read after a change to one of its
+        // roots: the list walked is held as positions, each element a tuple
+        // of positions in the list's roots.
+        if self.f.need_positions.contains(&local.0) {
+            if let Some(code) = self.partial_for(local, ty, iterable, body, indent) {
+                self.f.positioned.insert(local.0.clone());
+                return code;
+            }
+            if self.f.spared.contains(&local.0) {
+                self.f.unpositioned.insert(local.0.clone());
+            }
+        }
         // [rs-view] Each element of a list of views looks into the list's root.
         self.f.views.remove(&n);
         if let ExprKind::Read { place, .. } = &iterable.kind {
@@ -3257,17 +3440,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         if is_pos_list(&iterable.ty) {
             self.error(messages::rs_pos_list_unsupported("walked here"));
-        }
-        // [rs-proj-slot] Over a list of `Slot`s, each element is the value it
-        // holds, read through the slot.
-        if let Some(l) = bare(peel_wrappers(iterable)).filter(|l| self.f.slot_lists.contains(&l.0)) {
-            let list = rs_local(&l.0);
-            let saved = self.f.kinds.clone();
-            self.f.kinds.insert(local.0.clone(), Kind::Ref);
-            let b = self.stmts(&body.stmts, indent + 1);
-            self.f.kinds = saved;
-            let held = self.slot_holds(&iterable.ty);
-            return format!("{pad}for mut {n} in {list}.iter().map(|__s_| {held}(__s_)) {{\n{b}{pad}}}\n");
         }
         // [rs-loc] [rs-path] Over a list in the anchor, a locator loops by
         // position: each element is the path to it.
@@ -4441,7 +4613,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let saved_tries = std::mem::take(&mut self.f.tries);
         let saved_lt = self.f.ret_lt;
         self.f.ret_lt = false;
-        let saved_ret_slot = std::mem::replace(&mut self.f.ret_slot, false);
         let slot_effects = match slot.strip_quals() {
             Ty::Fn { effects, .. } => salvo_core::threaded_effects(effects).len(),
             _ => 0,
@@ -4540,9 +4711,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let code = if lends {
                 let opt = ret.strip_quals().has_none_arm();
                 self.loc_expr(v, opt, indent + 1)
-            } else if self.s.holds_proj(ret) {
-                // [rs-proj-owner] An owner of the closure dies with its call.
-                self.returned(|s| s.value_into(v, ret, indent + 1))
             } else {
                 self.value_into(v, ret, indent + 1)
             };
@@ -4564,7 +4732,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.kinds = saved_kinds;
         self.f.ret = saved_ret;
         self.f.ret_lt = saved_lt;
-        self.f.ret_slot = saved_ret_slot;
         self.f.throws = saved_throws;
         self.f.tries = saved_tries;
         let r = if lends {
@@ -4991,8 +5158,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     pub(crate) fn call(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
-        // [rs-proj-owner] Whether this call's `Slot` is wanted as it is.
-        let want_slot = std::mem::take(&mut self.f.want_slot);
         // [col-slice] [proj-disjoint] `b is Disjoint(a)` over arrays tests the
         // runs directly: the generic `qualifies` would take each slice as a
         // `&Vec`, which a run of one is not.
@@ -5317,10 +5482,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.s.erased.fns.contains(&(fi, af.name.span))
                 });
                 let impl_params = self.stores_callbacks_pub(f);
-                // [rs-proj-slot] A list of `Slot`s is not the `Vec<&T>` its type
-                // says: a type argument holding a projection is rustc's to infer.
-                let slot_arg = args.iter().any(|x| self.is_slot_list(x));
-                let spell = |s: &mut Self, t: &Ty| if slot_arg && s.s.holds_proj(t) { "_".to_string() } else { s.ty(t) };
+                let spell = |s: &mut Self, t: &Ty| s.ty(t);
                 let ta = if !rooted.is_empty() {
                     // [rs-canbe-proj] Spelled whole: each root's type and
                     // element, the representation where it is a position.
@@ -5375,20 +5537,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 } else {
                     code
                 };
-                // [rs-proj-owner] A `Slot` answered is owned by the body, so the
-                // value it holds lives as long as any local of the body; passed
-                // on as a result, it is the `Slot` itself.
-                if self.s.slot_answers.contains(id) && !want_slot {
-                    if self.f.returning == Some(self.f.owners.len()) {
-                        self.error(messages::rs_proj_owner_unsupported("the result of a function that may answer an owned value, inside a value returned (a join, or a closure's result: return the call on its own path)"));
-                    }
-                    if !self.f.owners.is_empty() {
-                        let o = self.fresh("own");
-                        self.f.owners.last_mut().unwrap().push(o.clone());
-                        return format!("{{ {o} = {code}; &*{o} }}");
-                    }
-                    self.error(messages::rs_proj_owner_unsupported("the result of a function that may answer an owned value, read outside any function body"));
-                }
                 let ret = self.callee_ret(f);
                 // [generic-union-span] Flatten a nested span result back to
                 // the call's own (flat) type before anything else uses it.

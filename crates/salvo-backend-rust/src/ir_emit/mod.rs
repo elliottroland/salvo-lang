@@ -29,7 +29,6 @@ mod paths;
 mod repoint;
 mod rooted;
 mod send;
-mod slots;
 mod skeleton;
 mod views;
 
@@ -117,8 +116,6 @@ fn run(
         path_pairs: Vec::new(),
         needs_proj: false,
         send_bounds: HashMap::new(),
-        slot_params: HashSet::new(),
-        slot_answers: HashSet::new(),
         view_writes: HashSet::new(),
         view_ret_steps: HashMap::new(),
         view_structs: HashSet::new(),
@@ -184,8 +181,6 @@ fn run(
         }
     }
     shared.send_bounds = send::compute(&shared.decls);
-    shared.slot_params = slots::compute_params(&shared.decls);
-    shared.slot_answers = slots::compute_answers(&shared.decls);
     shared.view_writes = views::compute_view_writes(&shared);
     shared.view_ret_steps = views::compute_view_ret_steps(&shared);
     shared.compute_paths();
@@ -501,11 +496,6 @@ pub(crate) struct Shared<'p> {
     /// [rs-fn-field-send] Per generic fn, the type parameters a closure it
     /// keeps (or one a callee keeps) needs `Send + Sync + 'static`.
     pub send_bounds: HashMap<DeclId, HashSet<String>>,
-    /// [rs-proj-slot] Parameters given a list of `Slot`s (generic over the
-    /// element).
-    pub slot_params: HashSet<(DeclId, usize)>,
-    /// [rs-proj-owner] Fns whose read-only projection result is a `Slot`.
-    pub slot_answers: HashSet<DeclId>,
     /// [rs-view] The view parameters whose root comes alongside `&mut`.
     pub view_writes: HashSet<(DeclId, usize)>,
     /// [rs-view] Per fn answering a view over a field of its root, per root

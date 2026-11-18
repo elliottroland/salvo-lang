@@ -643,7 +643,9 @@ built yet):
   projections from several roots, picks and unions with arms from
   different roots, map values, nestings), and so does one with an owned
   arm beside projection arms (K4). Single-root read-only values with no
-  owned arm stay borrows; writable ones are positions already.
+  owned arm stay borrows; writable ones are positions already. *(Built
+  2026-11-18, R3: COMPLETED.md's R3 entry; positions per spared local, not
+  per type, "R3's agent's calls" and "R3 left" below.)*
 - **K2 (b)**: two views of one root may meet in one call only through
   parameters anchored in that root, on both backends; `Disjoint` stays the
   proof for separate calls and element projections.
@@ -664,10 +666,9 @@ built yet):
   declared slot or result is where the type must say so. On Rust a
   read-only value that stays partly usable after one root changes (several
   roots, or an owned arm beside projection arms) renders as positions, the
-  same mechanism as K1. *(Built for the checker and Kotlin 2026-11-18, R2:
-  COMPLETED.md; Rust refuses the reads that need positions, and `Slot`
-  stays for R3. Its calls and leftovers are "R2's agent's calls" and "R2
-  left" below.)*
+  same mechanism as K1. *(Built for the checker and Kotlin 2026-11-18, R2,
+  and on Rust in R3, which removed `Slot`: COMPLETED.md. R2's calls and
+  leftovers are "R2's agent's calls" and "R2 left" below.)*
 - **K5 (a)**: a bare-`T` callback parameter `f: (x: T)` lends its element
   read-only even when `T` is a place; a writing lambda needs `f: (x: Mut
   T)`. Fix with it the invariance bug that refuses a lambda in a `(x: Mut
@@ -743,10 +744,10 @@ Q1b's agent's calls, to confirm (COMPLETED.md's Q1b entries):
   projection copied on Rust: superseded by K4 (C), built in R2. Only a
   literal is free in a read-only result, and a join of a projection and a
   named value keeps both arms.)*
-- **The owner is per site, declared at the top of the body**: a loop runs
-  its site again and reassigns the owner, which rustc refuses if a borrow
-  of the previous value is still alive. No program in the repository does
-  that; the repro below is blocked by the defect after it.
+- *(The owner is per site: closed in R3. The held-value owner went with
+  `Slot`, and the one per-site owner left, the [rs-loop-temp] temporary,
+  is refused in a loop that assigns a projection local declared outside
+  it, `rs-loop-temp:loop-owner`: COMPLETED.md's R3 entry.)*
 
 **DECISION: may an anonymous union be printed?** `println` of a `proj
 Str | Int` (the case §0ca named) finds no `to_str`, and neither does a
@@ -777,7 +778,7 @@ Q2 found, not fixed (COMPLETED.md's Q2 entries):
 
 Q1b part 2 left (COMPLETED.md's Q1b part 2 entry):
 
-- *(Rust's `Slot` is built, Q3b-2: [rs-proj-slot]; what it left is below.)*
+- *(Rust's `Slot` was built in Q3b-2 and removed in R3: COMPLETED.md.)*
 - *(A `Str` field given a projection is `proj-consume:moved` since R2:
   COMPLETED.md.)*
 
@@ -838,7 +839,9 @@ R2's agent's calls, to confirm (2026-11-18; COMPLETED.md's R2 entry):
   `let v: proj(xs) Str = d` take it as a struct field and a local always
   took a name (a field borrows it, a local holds it). A name is an owner
   only outside a result: `return d` from `-> proj(xs) Str` is
-  `proj-type:owned-value`, since a local dies with the call.
+  `proj-type:owned-value`, since a local dies with the call. *(R3
+  tightened "moved in": the name is lent, a root of the slot; "R3's
+  agent's calls" below.)*
 - **A named mixed value is an owner too**: `let e = get(xs, 9) ?:
   label(4)` then `add(views, e)` into a `Mut List<proj(xs) Str>` is
   accepted (the name holds its owned arm), while the same pick written in
@@ -884,11 +887,40 @@ R2 left (2026-11-18; COMPLETED.md's R2 entry):
 - **A mixed value cannot be printed**: `println(get(xs, 0) ?: label(1))`
   finds no `to_str` for `proj Str | Str` (the anonymous-union DECISION
   above; R7's D2 settles it). The run data tests the arms first.
-- **Rust `Slot` remains** for a list local given a named owned value
-  (`add(views, d)`), and for a Copy scalar in a generic `proj T` field
-  (`Pair { first: 5, … }`); the hoisted owner ([rs-proj-owner]) for a
-  named value held by a projection local (`let v: proj(xs) Str = d`). R3
-  removes them with positions.
+- *(Rust `Slot` and the hoisted owner: removed in R3, with positions and
+  named values as roots of their slots: COMPLETED.md's R3 entry.)*
+
+R3's agent's calls, to confirm (2026-11-18; COMPLETED.md's R3 entry):
+
+- **Positions per spared local, not per type**: the conversion to
+  positions happens where a spared local (one the flow pass reads only by
+  per-position or per-arm precision, `Decision::spared_locals`) is bound;
+  parameters and results keep their borrows, so there is one Rust type per
+  Salvo type at every fn boundary. Per type would need the roots beside
+  every parameter and a path type per root slot, the "paths everywhere"
+  costs in Projection-Rendering.md.
+- **A named value stored in a projection slot is a root of it**: lent, not
+  moved (`add(views, d)` leaves `d` usable). It must not outlive the
+  holder (`proj-type:named-escapes`), and a declared root list must name it
+  (`Mut List<proj(xs, d) Str>`, else `proj-local:root-mismatch`).
+
+R3 left (2026-11-18; COMPLETED.md's R3 entry):
+
+- **Not held as positions, so the fn is still refused on Rust**
+  (`rs-proj-position:unsupported`; Kotlin runs all): a tuple of projection
+  locals `(a, b)`, a pick straight out of a call's list (`get(zip(…),
+  0)`), map values, a reader's result, and a spared local in a handler
+  member or `init`.
+- **`List<proj(xs, ys) Str>` and cross-root picks stay borrows**: a single
+  projection over two roots is never partly usable (a change to either
+  root may reach any element), which is the reading taken of the user's
+  rule that a value naming several roots is positions.
+- **A list declared `Mut List<proj Str>` (no roots written) is not linked
+  to what is stored in it** (pre-existing): `let vs: Mut List<proj Str> =
+  Mut List()`, `add(vs, get(ys, 0) ?: "x")`, `add(ys, "z")`, `println(vs)`
+  passes the checker; Kotlin runs it, rustc refuses the borrow. The store
+  needs to link the list to its element's roots as a declared root list
+  does.
 
 R1 left (2026-11-18; COMPLETED.md's R1 entry):
 
@@ -982,54 +1014,24 @@ Q3b-1 left (not built):
 
 Q3b-2's agent's calls, to confirm (COMPLETED.md's Q3b-2 entry):
 
-- **A parameter given a list of `Slot`s is bound `S: crate::seq::Holds<B>`**
-  (a runtime trait reading the element as the value, implemented by `Slot`,
-  `&B` and `&String` as `str`), not `S: Proj<(), B>` as [rs-proj-slot]'s
-  design said: the reflexive `Proj<(), E> for E` gives a `&str` the element
-  `&str`, not `str`, and a `&String` (a `filter`'s answer) the element
-  `&String`, so no one `Proj` bound covers every list of projections.
-  `Slot` itself reads through `Proj` by the reflexive impl (element `Slot`,
-  which derefs).
-- **A string literal is a constant** [proj-slot-store]: it makes no list or
-  field hold both kinds on its own (a list given borrows and a literal
-  stays a `Vec<&str>`); beside a computed owned value it is
-  `Slot::Borrowed("…")` (`Slot::Owned(String::from(…))` in a generic field
-  at `T = Str`).
+- *(The `Holds` bound and a string literal as `Slot::Borrowed`:
+  superseded in R3, which removed `Slot`: COMPLETED.md's R3 entry.)*
 - **The two rustc-refused programs not fixed are refused** (the task
   allowed either): a `Str` pick in a generic `proj T` field at `T = Str`
   (`rs-proj-generic:str-field`) and a writing lambda at a bare-`T` callback
   over places (`rs-canbe-proj:unsupported`). Both run on Kotlin.
-- **The result of a fn answering a `Slot` is owned by the reading body**:
-  it may be read, lent and bound; kept beyond the body (a local holding it
-  returned, rebound, stored, captured; the call stored by a consuming
-  parameter) it is `rs-proj-owner:unsupported`, since the owner dies with
-  the body. A fn that returns the call directly answers a `Slot` itself.
+- *(The result of a fn answering a `Slot`: superseded in R3, which
+  removed `Slot`.)*
 
 Q3b-2 left (not built on Rust; Kotlin runs all):
 
 - *(A union's or an optional's projection arm of a struct's field: built,
   Q3b-5, COMPLETED.md. A list of union projections: §0ce "Q3b-5 left".)*
-- **A list of `Slot`s the checker cannot follow**: one built by a literal or
-  a call (`List(get(xs, 0) ?: …, label(1))`), or a parameter or field the
-  owned value is stored into (`add(out, label(1))` with `out` a parameter):
-  `rs-proj-slot:unsupported`. Needs the container fact on parameters (the
-  caller's list then a `Slot` list too) and on a constructor's result.
-- **A list of `Slot`s returned, rebound, stored, captured, sent, given
-  elements where it is made, written by index, or passed to a call other
-  than its marked stores, `size`, `get`, a list-of-projections parameter
-  and (where it was made) printing it** (`contains`, `filter`, `map`,
-  `sort`, `==`; inside a parameter that may be one, printing too), and a
-  `Slot` field assigned: `rs-proj-slot:unsupported`. Returning one needs
-  the fn's result type to say `Slot`; a std call over its elements needs
-  its callbacks typed over the `Slot` (or the parameter's `Holds` bound
-  extended with the traits the call uses).
-- **The result of a fn answering a `Slot`, kept beyond the reading body**
-  (above; also inside a returned join or a closure's result, and taken as
-  a fn value): needs the reading fn to answer a `Slot` too, or its stores to be
-  `Slot` stores, from a whole-program fact about which values may hold one.
-- **An owned value inside a join returned** (`return if c { get(xs, 0) ?:
-  … } else { label(1) }`): `rs-proj-owner:unsupported`; returning on each
-  path renders.
+- *(Lists of `Slot`s, results answering one, and an owned value inside a
+  returned join (`rs-proj-slot:unsupported`, `rs-proj-owner:unsupported`):
+  superseded in R3, which removed `Slot` and the hidden owner; since R2 an
+  owned value enters a projection slot only through an owner or a mixed
+  type: COMPLETED.md's R3 entry.)*
 - **A `Str` pick in a generic `proj T` field at `T = Str`**
   (`rs-proj-generic:str-field`): the field is `&String`, the pick `&str`.
   Rendering it needs the pick to keep the `&String` it reads from the list,
@@ -1040,7 +1042,8 @@ Q3b-5 left (not built on Rust; Kotlin runs all). Built in Q3b-5
 (COMPLETED.md): a union's or an optional's projection arm of a struct's
 field given an owned value (`Slot` inside the union), and the two
 rustc-refused programs Q3b-4 found (an index that reads its container,
-hoisted; a scalar in a generic `proj T` field, a `Slot` owning it). In the
+hoisted; a scalar in a generic `proj T` field, a `Slot` owning it; `Slot`
+removed in R3). In the
 order they should be built:
 
 - *(Views over several root slots, roots of two types, and a view over a
@@ -1095,21 +1098,13 @@ order they should be built:
   rule that compiler-architecture work is designed together): whether the
   "written through" fact becomes a core IR table, and how Kotlin's
   `salvoApart` checks views.
-- **An owned union stored whole into a union projection field whose arms
-  are all projections** (`v: proj Str | proj Point` given a call's `Str |
-  Point`), or whose arms it does not match one for one:
-  `rs-proj-slot:unsupported` (found in Q3b-5's review). Plan: map the
-  owned union arm by arm into the field's `Slot`s, as `slot_union_store`
-  does for a union with a scalar arm, reordering by arm identity
-  [type-union-arm-identity].
-- **A list of union or optional projections given an owned value**
-  (`let vs: Mut List<proj(xs) Str | Int> = Mut List(); add(vs, label(1))`):
-  `rs-proj-slot:unsupported` (found in Q3b-5: it was rustc's E0308/E0277,
-  not the refusal §0ce claimed). Plan: the element type
-  `Union2<Slot<'_, str, String>, i32>`, each store wrapped per arm as
-  `slot_union_store` does for a field, and every read of an element
-  (`for`, `get`, `Holds`, a list-of-projections parameter) through the
-  per-arm reading `slot_union_read`.
+- *(An owned union stored whole into a union projection field, and a list
+  of union or optional projections given an owned value
+  (`rs-proj-slot:unsupported`, both planned over `Slot`): superseded. Since
+  R2 an owned value enters such a slot only through an owner or a mixed
+  type; R3 removed `Slot`, and a named value lent into a list of union
+  projections, `add(vs, d)` into `Mut List<proj(xs, d) Str | Int>`, runs
+  on both backends: COMPLETED.md's R3 entry.)*
 
 Q5's agent's calls, to confirm (COMPLETED.md's Q5 entry):
 

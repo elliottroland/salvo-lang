@@ -511,22 +511,6 @@ pub struct Convert {
     pub steps: Vec<ConvertStep>,
 }
 
-/// [proj-slot-store] A store into a list local, until the file's bodies are
-/// done: the list's local, the stored value, whether it is owned, the
-/// call's argument that is the list, and the value's type after the store.
-struct SlotPending {
-    /// The list's local: its id and where it is declared (ids restart per
-    /// declaration [node-id]).
-    var: (u32, Span),
-    at: Span,
-    owned: bool,
-    /// A string literal: a constant, which no slot needs to own, so it does
-    /// not make a list hold both kinds on its own.
-    constant: bool,
-    container: usize,
-    to: Ty,
-}
-
 /// One representation change of a [`Convert`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConvertStep {
@@ -590,32 +574,17 @@ pub enum ConvertStep {
     Promote { to: Ty },
     /// [proj-type] [proj-mixed] An owned value with an owner (a literal, a
     /// named value) stored where a read-only projection is kept: a local or
-    /// a join of paths
-    /// (`get(xs, i) ?: "default"`), a returned arm, a projection slot of a
-    /// list, a struct or a union. The slot owns the value from here on. `to`
-    /// is the projection it stands for. Always the first step. A backend
-    /// whose projections are object references renders nothing; one whose
-    /// read-only projections are borrows gives the value an owner that lives
-    /// as long as the slot. `composite` when the slot is a list's element or
-    /// a struct's field (an argument the callee stores, a literal's field):
-    /// both kinds may then flow into one value, and the step also marks a
-    /// projection that *may* hold an owned value (a local or a join some
-    /// path of which held one) stored there. `slot` when the slot is the
-    /// element of a list into which both kinds flow [proj-slot-store]: every
-    /// store into such a list carries it, a borrow too.
-    Held { to: Ty, composite: bool, slot: Option<SlotStore> },
-}
-
-/// [proj-slot-store] A store into a list of read-only projections into
-/// which both owned values and projections flow: the list is a value that
-/// may hold either kind in each element, which a backend whose read-only
-/// projections are borrows represents per element. `owned` when this store
-/// gives the list an owned value (or a projection that may hold one);
-/// `container` the call's argument that is the list.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SlotStore {
-    pub owned: bool,
-    pub container: usize,
+    /// a join of paths (`get(xs, i) ?: "default"`), a returned arm, a
+    /// projection slot of a list, a struct or a union. `to` is the
+    /// projection it stands for. Always the first step. A literal is a
+    /// constant place; a named value is **lent** (`lent`): the slot is a
+    /// projection of the name, which stays where it is (`add(views, d)`
+    /// does not consume `d`). A backend whose projections are object
+    /// references renders nothing; one whose read-only projections are
+    /// borrows borrows the value. `composite` when the slot is a list's
+    /// element or a struct's field (an argument the callee stores, a
+    /// literal's field).
+    Held { to: Ty, composite: bool, lent: bool },
 }
 
 impl Convert {
@@ -2971,7 +2940,6 @@ fn walk_bodies<'p>(
         checker.put_iface(std::mem::take(&mut ifaces[file_idx]));
         checker.check_module(ast);
         checker.finish_fate();
-        checker.finish_slots();
         let logs = checker.take_logs();
         drop(checker);
         steps.note(file_idx, BODIES, marks, out, logs);
@@ -4241,9 +4209,15 @@ struct Checker<'p, 'r> {
     /// because of it: what `may_hold_owned` answers.
     held_at: Vec<(usize, u32, u32)>,
     maybe_owned: HashSet<u32>,
-    /// [proj-slot-store] Stores into lists of read-only projections that are
-    /// locals of this file's bodies, for [`Checker::finish_slots`].
-    slot_pending: Vec<SlotPending>,
+    /// [proj-mixed] Call arguments that lend a named value to a read-only
+    /// projection slot the callee stores (`add(views, d)`): the name is a
+    /// root of the slot, so the contract's consumption is suppressed for
+    /// exactly those arguments.
+    lent_args: HashSet<Span>,
+    /// [proj-mixed] The roots a local's annotation names (`let views: Mut
+    /// List<proj(xs) Str>`), by the local's id: a named value lent to it
+    /// must be among them.
+    written_lends: HashMap<u32, Vec<String>>,
     /// [proj-anywhere] Every source of the fn's wholesale `proj` return
     /// (`proj(a, b) T`): a returned value may derive from any of them.
     own_derived_sources: Vec<String>,
@@ -4666,7 +4640,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             reader_bound: HashMap::new(),
             held_at: Vec::new(),
             maybe_owned: HashSet::new(),
-            slot_pending: Vec::new(),
+            lent_args: HashSet::new(),
+            written_lends: HashMap::new(),
             own_derived_sources: Vec::new(),
             lends_memo: HashMap::new(),
             own_lends: Vec::new(),
@@ -13225,6 +13200,17 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.locals.iter().rev().find_map(|s| s.get(name))
     }
 
+    /// [proj-mixed] Whether the variable `holder` may hold a projection of
+    /// the variable `name`: it goes out of scope no later than `name`, being
+    /// declared in `name`'s scope or one inside it.
+    fn dies_before(&self, holder: &str, name: &str) -> bool {
+        let at = |n: &str| self.locals.iter().enumerate().rev().find_map(|(i, s)| s.get(n).map(|_| i));
+        match (at(holder), at(name)) {
+            (Some(hi), Some(ni)) => hi >= ni,
+            _ => false,
+        }
+    }
+
     /// A name read as a value: a local, a handler, a fn passed by name —
     /// or, for a template's `name@[site]` [comptime-hygiene], what the bare
     /// name would be at the stamping site.
@@ -14016,6 +14002,37 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
+        // [fate-position] A tuple holding projections is derived from what
+        // each element stores, at that element (`(get(xs, 0) ?: …, b)` holds
+        // `xs` at `.0`): a change to one root leaves the others' elements
+        // readable.
+        if let Expr::Tuple { elems, span } = value {
+            let elem_tys: Vec<Ty> = match self.out.ty_of(self.file_idx, *span).map(|t| t.strip_quals().clone()) {
+                Some(Ty::Tuple(ts)) => ts,
+                _ => Vec::new(),
+            };
+            if elem_tys.len() == elems.len() && elem_tys.iter().any(|t| self.ty_holds_proj(t) || holds_top_borrow(t)) {
+                let mut links: Vec<FateLink> = Vec::new();
+                for (i, (e, t)) in elems.iter().zip(&elem_tys).enumerate() {
+                    if !(self.ty_holds_proj(t) || holds_top_borrow(t)) {
+                        continue;
+                    }
+                    for mut l in self.links_for_value(e, bind_span) {
+                        l.borrowed = true;
+                        if !l.apart {
+                            l.at = Some(vec![Step::Index(i)]);
+                        }
+                        l.held = true;
+                        if let Some(x) = links.iter_mut().find(|x| x.root_id == l.root_id) {
+                            x.merge_reach_of(&l);
+                        } else {
+                            links.push(l);
+                        }
+                    }
+                }
+                return links;
+            }
+        }
         // [proj-anchor] A field of a view a call handed back is part of what
         // it views (`at(lib.albums, i)!.tracks` is in `lib`): it carries the
         // view's links, at the view's (conservative) path.
@@ -14730,7 +14747,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // A projection consumed is stored, not given away
                 // [proj-consume]: its root stays where it is. So is a value
                 // of a `canbe proj` parameter of this fn, which may be one.
-                let stored_view = self.out.ty_of(self.file_idx, a.span()).is_some_and(|t| holds_top_borrow(t) || self.is_own_proj_generic(t));
+                // [proj-mixed] A named value lent to a projection slot stays.
+                let stored_view = self.lent_args.contains(&a.span()) || self.out.ty_of(self.file_idx, a.span()).is_some_and(|t| holds_top_borrow(t) || self.is_own_proj_generic(t));
                 for l in roots[j].iter().filter(|l| !l.borrowed && !stored_view) {
                     t.push((l.root_id, l.root_name.clone(), l.path.clone(), Take::Consume));
                 }
@@ -16053,66 +16071,109 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.note_held_in(span, value, slot, false);
     }
 
+    /// [proj-mixed] A named value (owned, or mixed) given to a read-only
+    /// projection local whose owned arm the local would hold (`let v:
+    /// proj(xs, d) Str = d`): lent, the name a root of the local, which
+    /// must be among the roots the local's type names, when it names any.
+    /// Whether it was lent (or refused as unnamed).
+    fn note_lent(&mut self, value: &Expr, value_ty: &Ty, slot: &Ty, written: Option<Vec<String>>, holder: Option<&str>) -> bool {
+        let Expr::Ident(id) = value else { return false };
+        if self.lookup(&id.name).is_none() || !self.owned_needs_owner(value_ty, slot) {
+            return false;
+        }
+        // An assigned local declared outside the name's scope outlives it.
+        if holder.is_some_and(|h| !self.dies_before(h, &id.name)) {
+            self.error(value.span(), messages::proj_type_named_escapes(&id.name, slot));
+            return true;
+        }
+        if let Some(written) = written.filter(|w| !w.is_empty()) {
+            if !written.iter().any(|w| *w == id.name) {
+                self.error(value.span(), messages::proj_local_root_mismatch(&written.join(", "), &format!("`{}`, a root of its own", id.name)));
+                return true;
+            }
+        }
+        let key = self.key(value.span());
+        let c = self.out.converts.entry(key).or_insert_with(|| Convert { steps: Vec::new() });
+        if !c.steps.iter().any(|s| matches!(s, ConvertStep::Held { .. })) {
+            c.steps.insert(0, ConvertStep::Held { to: slot.clone(), composite: false, lent: true });
+        }
+        true
+    }
+
     /// [proj-type] An argument a callee stores, or a literal's field, kept by
-    /// a read-only projection slot of a list or a struct: an owned value is
-    /// held there (`note_held`), and so is a projection that may hold one
-    /// (`may_hold_owned`), which the backends must know apart from a plain
-    /// borrow, since both kinds then flow into one value.
+    /// a read-only projection slot of a list or a struct. A literal is held
+    /// there (`note_held`, a constant place). A named value is a root of the
+    /// slot [proj-mixed]: a call that stores it (`add(views, d)`) is lent it,
+    /// not given it, so the name stays where it is, and the list it is stored
+    /// into must be a local of this body whose type, where it names its
+    /// roots, names this one too (`Mut List<proj(xs, d) Str>`); a literal's
+    /// field borrows it, as it borrows any place. A computed owned value has
+    /// no owner and is refused.
     ///
-    /// `into` names the list a call argument is stored into, when it is a
-    /// local of this body (the call's argument index and the local's id):
-    /// the store is remembered, and [`Self::finish_slots`] marks every
-    /// store into a list given an owned value [proj-slot-store].
-    fn note_stored(&mut self, value: &Expr, value_ty: &Ty, slot: &Ty, into: Option<(usize, (u32, Span))>, moved_in: bool) {
+    /// `into` is the list a call argument is stored into, when it is a local
+    /// of this body: the local's id and name. It must die no later than the
+    /// name (`dies_before`).
+    fn note_stored(&mut self, value: &Expr, value_ty: &Ty, slot: &Ty, into: Option<(u32, String)>, moved_in: bool) {
         if !holds_top_borrow(slot) || value_ty.is_unknown() {
             return;
         }
-        let owned = if !holds_top_borrow(value_ty) {
-            // A place stored so is a borrow of it, as before: the value the
-            // slot holds is linked to the place [proj-field]. An owned local
-            // named whole and given to a call that stores it (`add(views,
-            // d)`) is moved in [proj-mixed]: the slot owns it, as it owns a
-            // literal.
-            let links = self.links_for_value(value, value.span());
-            let named_owned = moved_in && !self.is_own_proj_generic(value_ty) && matches!(value, Expr::Ident(id) if links.iter().all(|l| l.root_name == id.name && !l.borrowed && l.path.as_deref().is_some_and(|p| p.is_empty())));
-            if !links.is_empty() && !named_owned {
-                false
-            } else if !self.is_owner(value) && self.owned_needs_owner(value_ty, slot) {
-                // [proj-mixed] [proj-slot-store] A computed owned value has
-                // no owner the slot could borrow: refused, naming the
-                // remedies (bind it, or the mixed element type).
-                self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), false));
-                false
-            } else {
-                self.note_held_in(value.span(), value_ty, slot, true)
+        // [proj-mixed] A named value (owned, or mixed) whose owned arm the
+        // slot would hold: lent, the name a root of the slot.
+        if moved_in && !self.is_own_proj_generic(value_ty) {
+            if let Expr::Ident(id) = value {
+                if self.lookup(&id.name).is_some() && self.owned_needs_owner(value_ty, slot) {
+                    // Lent even where refused below: one mistake, one
+                    // diagnostic.
+                    self.lent_args.insert(value.span());
+                    let key = self.key(value.span());
+                    let c = self.out.converts.entry(key).or_insert_with(|| Convert { steps: Vec::new() });
+                    if !c.steps.iter().any(|s| matches!(s, ConvertStep::Held { .. })) {
+                        c.steps.insert(0, ConvertStep::Held { to: slot.clone(), composite: true, lent: true });
+                    }
+                    let into = into.filter(|(_, holder)| self.dies_before(holder, &id.name));
+                    match into.map(|(v, _)| self.written_lends.get(&v).cloned()) {
+                        None => {
+                            self.error(value.span(), messages::proj_type_named_escapes(&id.name, slot));
+                            return;
+                        }
+                        Some(Some(written)) if !written.iter().any(|w| *w == id.name) => {
+                            self.error(value.span(), messages::proj_local_root_mismatch(&written.join(", "), &format!("`{}`, a root of its own", id.name)));
+                            return;
+                        }
+                        _ => {}
+                    }
+                    return;
+                }
             }
+        }
+        if !holds_top_borrow(value_ty) {
+            // A place stored so is a borrow of it, as before: the value the
+            // slot holds is linked to the place [proj-field].
+            let links = self.links_for_value(value, value.span());
+            if !links.is_empty() {
+                return;
+            }
+            if !self.is_owner(value) && self.owned_needs_owner(value_ty, slot) {
+                // [proj-mixed] A computed owned value has no owner the slot
+                // could borrow: refused, naming the remedies (bind it, or the
+                // mixed element type).
+                self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), false));
+                return;
+            }
+            self.note_held_in(value.span(), value_ty, slot, true);
         } else if !self.is_owner(value) && self.owned_needs_owner(value_ty, slot) {
             // [proj-mixed] A mixed value no name holds (`get(xs, i) ?:
             // label(n)`): its owned arm has no owner the slot could borrow.
             self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), false));
-            false
-        } else if self.may_hold_owned(value) {
-            let key = self.key(value.span());
-            let c = self.out.converts.entry(key).or_insert_with(|| Convert { steps: Vec::new() });
-            if !c.steps.iter().any(|s| matches!(s, ConvertStep::Held { .. })) {
-                c.steps.insert(0, ConvertStep::Held { to: value_ty.clone(), composite: true, slot: None });
-            }
-            true
-        } else {
-            false
-        };
-        if let Some((container, var)) = into {
-            let constant = matches!(value, Expr::Str { parts, .. } if parts.iter().all(|p| matches!(p, salvo_syntax::ast::StrExprPart::Text { .. })));
-            self.slot_pending.push(SlotPending { var, at: value.span(), owned, constant, container, to: slot.clone() });
         }
     }
 
-    /// [proj-slot-store] The list a consumed argument at `i` is stored into:
+    /// [proj-mixed] The list a consumed argument at `i` is stored into:
     /// another argument whose parameter is written (`Mut`) and holds the
     /// stored argument's type (`add(list: Mut List<T>, elem: T)`), when it
-    /// is a local of this body (not a parameter: its caller's list would
-    /// have to be one too).
-    fn slot_container(&self, i: usize, pt: &Ty, pairings: &[(usize, Ty)], args: &[&Expr]) -> Option<(usize, (u32, Span))> {
+    /// is a local of this body (not a parameter: its caller's list outlives
+    /// the body's names): the local's id and name.
+    fn slot_container(&self, i: usize, pt: &Ty, pairings: &[(usize, Ty)], args: &[&Expr]) -> Option<(u32, String)> {
         fn holds(t: &Ty, e: &Ty) -> bool {
             crate::types::same_but_spelling(t, e)
                 || match t {
@@ -16125,24 +16186,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let (j, _) = pairings.iter().find(|(j, pj)| *j != i && pj.quals().iter().any(|q| q.name == "Mut") && holds(pj.strip_quals(), pt))?;
         let Expr::Ident(id) = args.get(*j)? else { return None };
         let v = self.lookup(&id.name)?;
-        (!v.is_param).then_some((*j, (v.id, v.decl_span)))
-    }
-
-    /// [proj-slot-store] After a file's bodies: every store into a list one
-    /// of whose stores held an owned value is marked with the list, a
-    /// borrow too, so a backend knows the list holds both kinds.
-    fn finish_slots(&mut self) {
-        let pending = std::mem::take(&mut self.slot_pending);
-        let mixed: HashSet<(u32, Span)> = pending.iter().filter(|p| p.owned && !p.constant).map(|p| p.var).collect();
-        for p in pending.into_iter().filter(|p| mixed.contains(&p.var)) {
-            let key = self.key(p.at);
-            let c = self.out.converts.entry(key).or_insert_with(|| Convert { steps: Vec::new() });
-            let mark = Some(SlotStore { owned: p.owned, container: p.container });
-            match c.steps.iter_mut().find(|s| matches!(s, ConvertStep::Held { .. })) {
-                Some(ConvertStep::Held { slot, .. }) => *slot = mark,
-                _ => c.steps.insert(0, ConvertStep::Held { to: p.to, composite: false, slot: mark }),
-            }
-        }
+        (!v.is_param && !v.is_handler_state).then(|| (v.id, id.name.clone()))
     }
 
     /// [proj-type] A local bound or assigned a value that may be owned on
@@ -16253,7 +16297,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let key = self.key(span);
         let c = self.out.converts.entry(key).or_insert_with(|| Convert { steps: Vec::new() });
         if !c.steps.iter().any(|s| matches!(s, ConvertStep::Held { .. })) {
-            c.steps.insert(0, ConvertStep::Held { to, composite, slot: None });
+            c.steps.insert(0, ConvertStep::Held { to, composite, lent: false });
         }
         self.held_at.push((self.file_idx, span.start, span.end));
         true
@@ -26537,7 +26581,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Some(ann) = annotated.as_ref().filter(|_| !ann_refused) {
                     // [proj-mixed] An owned value enters a read-only
                     // projection local only through an owner.
-                    if !self.refuse_linear_into_proj(value.span(), &value_ty, ann) && !self.refuse_ownerless(value, &value_ty, ann) {
+                    if !self.refuse_linear_into_proj(value.span(), &value_ty, ann) && !self.refuse_ownerless(value, &value_ty, ann) && !self.note_lent(value, &value_ty, ann, ty.as_ref().and_then(local_written_roots).map(|(w, _)| w), None) {
                         self.note_held(value.span(), &value_ty, ann);
                     }
                 }
@@ -26629,6 +26673,27 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
                 self.declare_pattern(pattern, declared, links);
+                // [proj-mixed] The roots the annotation names, which a named
+                // value lent to the local must be among.
+                if let Pattern::Ident(pid) = pattern {
+                    let mut written = Vec::new();
+                    if let Some(ann_ast) = ty.as_ref().filter(|_| !ann_refused) {
+                        written = nested_written_roots(ann_ast);
+                        for r in local_written_roots(ann_ast).map(|(w, _)| w).unwrap_or_default() {
+                            if !written.contains(&r) {
+                                written.push(r);
+                            }
+                        }
+                    }
+                    if let Some(v) = self.lookup(&pid.name) {
+                        let vid = v.id;
+                        if written.is_empty() {
+                            self.written_lends.remove(&vid);
+                        } else {
+                            self.written_lends.insert(vid, written);
+                        }
+                    }
+                }
                 self.mark_maybe_owned(pattern, value);
                 Ty::none()
             }
@@ -26690,7 +26755,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // an owner (a literal, a named value): the variable holds
                     // it from here on. A linear one cannot be held so, since
                     // nothing consumes a projection.
-                    if !self.refuse_linear_into_proj(value.span(), &value_ty, &target_ty) && !self.refuse_ownerless(value, &value_ty, &target_ty) {
+                    if !self.refuse_linear_into_proj(value.span(), &value_ty, &target_ty) && !self.refuse_ownerless(value, &value_ty, &target_ty) && !self.note_lent(value, &value_ty, &target_ty, self.lookup(&id.name).and_then(|v| self.written_lends.get(&v.id).cloned()), Some(&id.name)) {
                         self.note_held(value.span(), &value_ty, &target_ty);
                     }
                     self.mark_maybe_owned(&Pattern::Ident(id.clone()), value);
@@ -27383,7 +27448,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             if !self.refuse_linear_into_proj(at, value_ty, target_ty) {
                 match tuple_elem(value, path) {
                     Some(el) => {
-                        if !self.refuse_ownerless(el, value_ty, target_ty) {
+                        if !self.refuse_ownerless(el, value_ty, target_ty) && !self.note_lent(el, value_ty, target_ty, None, None) {
                             self.note_held(el.span(), value_ty, target_ty);
                         }
                     }
@@ -37529,7 +37594,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // so nothing is moved here. Only a real constructive
                 // qualifier call (`-> T as Q`) lends — anything else keeps
                 // its contract and the return check reports.
-                let lends = self.lending_ctor == Some(span) && decl.constructs.is_some();
+                // [proj-mixed] So is a named value lent to a projection slot
+                // the callee stores (`add(views, d)`).
+                let lends = (self.lending_ctor == Some(span) && decl.constructs.is_some()) || self.lent_args.contains(&arg.span());
                 let d = if lends {
                     &crate::deduce::ParamDeduction {
                         kept: true,
@@ -37594,7 +37661,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // bound the slot to a projection (`add(out, x)` into a
                 // `Mut List<proj(xs) T>`) is held there, not given away:
                 // the overload accepted it only into a projection slot.
-                if !d.kept && !arg_once && self.out.ty_of(self.file_idx, arg.span()).is_some_and(holds_top_borrow) {
+                // So is a tuple made of projections ([fate-position]).
+                if !d.kept && !arg_once && self.out.ty_of(self.file_idx, arg.span()).is_some_and(|t| holds_top_borrow(t) || tuple_of_borrows(t)) {
                     continue;
                 }
                 if !d.kept || arg_once {
@@ -39245,6 +39313,15 @@ fn nested_written_roots(ty: &ast::Type) -> Vec<String> {
 /// [proj-local] The roots written on a local's own projection (`proj(xs)
 /// Str`, `(proj(xs) Str)?`), and where: the value itself or a union arm,
 /// never a type argument.
+/// [fate-position] A tuple whose every element is a read-only projection
+/// (or a tuple of them): stored, it is held, as a projection is.
+fn tuple_of_borrows(t: &Ty) -> bool {
+    match t.strip_quals() {
+        Ty::Tuple(es) => !es.is_empty() && es.iter().all(|e| (holds_top_borrow(e) && !e.is_ref()) || tuple_of_borrows(e)),
+        _ => false,
+    }
+}
+
 fn local_written_roots(ty: &ast::Type) -> Option<(Vec<String>, Span)> {
     match ty {
         ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } => qualifiers

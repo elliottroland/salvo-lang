@@ -199,6 +199,8 @@ impl<'a, 'p> Lower<'a, 'p> {
         // borrow — e.g. `return present(read f)` for a `proj(..)` element — and
         // marking that read consuming would move a reference.)
         match &mut e.kind {
+            // [proj-mixed] A named value lent to a projection slot is read.
+            ExprKind::Held { lent: true, .. } => return,
             ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::Rewrap { value, .. } => {
                 return self.consume_if_owned(value);
             }

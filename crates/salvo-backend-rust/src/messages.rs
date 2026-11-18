@@ -228,21 +228,19 @@ salvo_syntax::messages! {
     /// A read that stands only by per-position poisoning: the value holds
     /// borrows of several roots, and Rust renders them with one lifetime.
     rs_proj_position_unsupported = "rs-proj-position:unsupported" (name: &str) => format!(
-        "fn `{name}` reads a value after a change to one of the roots it holds borrows of, at a position that root does not reach; the Rust backend renders the value as one borrow of all its roots, so it cannot be read there yet (the Kotlin backend runs it). Read what you need out of the value before the change into a variable of its own with `copy(...)`, or make the change after the last read"
+        "fn `{name}` reads a value after a change to one of the roots it holds borrows of, at a position (or an arm) that root does not reach; the Rust backend holds such a value as positions only where it is a local made by a pick over a list or a tuple of such picks, so it cannot be read there yet (the Kotlin backend runs it). Read what you need out of the value before the change into a variable of its own with `copy(...)`, or make the change after the last read"
     );
 
-    // [rs-proj-owner]
-    /// An owned value held by a read-only projection where no owner can be
-    /// declared to outlive it.
-    rs_proj_owner_unsupported = "rs-proj-owner:unsupported" (what: &str) => format!(
-        "this is {what}, which the Rust backend cannot give an owner yet (the Kotlin backend runs it)"
-    );
+    // [rs-loop-temp]
+    /// A temporary a loop's value block borrows, in a loop that keeps a
+    /// borrow in a local from outside it.
+    rs_loop_temp_loop_owner = "rs-loop-temp:loop-owner" () =>
+        "this borrows a temporary inside a loop that gives a local from outside the loop a projection; the Rust backend keeps such a temporary in one variable of the function, which the next turn replaces while the outer local may still borrow it (the Kotlin backend runs it). Bind the temporary with `let` before the loop, or copy what the outer local keeps";
 
-    // [rs-proj-slot]
-    /// A store into a read-only projection slot that the backend cannot
-    /// render as a `Slot`.
-    rs_proj_slot_unsupported = "rs-proj-slot:unsupported" (what: &str) => format!(
-        "this is {what}, where owned values and projections both flow into one read-only projection slot, which the Rust backend cannot render yet (the Kotlin backend runs it); a list of owned values (`copy` the projections) renders"
+    // [rs-proj-partial]
+    /// A value held as positions used in a way the backend does not render.
+    rs_proj_partial_unsupported = "rs-proj-partial:unsupported" (what: &str) => format!(
+        "this is {what}, which the Rust backend cannot render yet for a value it holds as positions (the Kotlin backend runs it)"
     );
 
     // [rs-proj-generic]
@@ -250,6 +248,12 @@ salvo_syntax::messages! {
     /// `T = Str`, which is a `&String`.
     rs_proj_generic_str_field = "rs-proj-generic:str-field" (field: &str) => format!(
         "this gives the field `{field}` (a `proj T` at `T = Str`) a string projection that is not a list's element, which the Rust backend cannot render yet (the Kotlin backend runs it); `copy` it into a struct whose field is `Str`, or bind the element with `for`"
+    );
+
+    /// A computed Copy scalar given to a generic `proj T` field, which is a
+    /// `&T`.
+    rs_proj_generic_scalar_field = "rs-proj-generic:scalar-field" (field: &str) => format!(
+        "this gives the field `{field}` (a `proj T` at a scalar type) a computed value or a local of this body, which the Rust backend holds as a borrow the struct could outlive, so it cannot render it yet (the Kotlin backend runs it); give it a literal, a parameter's place or an element picked out of a list, or use a struct whose field is the scalar type"
     );
 
     // [rs-pos-list]

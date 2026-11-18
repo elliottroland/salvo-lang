@@ -256,8 +256,6 @@ fn fields(
             };
             Field {
                 name: f.name.name.clone(),
-                // [proj-slot-store] Set once every literal is built.
-                slot: false,
                 canbe_mut: f.canbe_mut,
                 root_slots: Vec::new(),
                 // [ir-analyze] A broken declaration's defaults are not built.

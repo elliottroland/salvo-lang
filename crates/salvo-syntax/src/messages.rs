@@ -4853,6 +4853,14 @@ messages! {
             format!("Bind it with `let` and give the name, or write the type with an owned arm: `{slot} | {value_ty}`")
         }
     );
+    /// A named value given to a read-only projection slot that outlives it.
+    proj_type_named_escapes = "proj-type:named-escapes" (name: &dyn std::fmt::Display, slot: &dyn std::fmt::Display) => format!(
+        "`{name}` cannot be held as a `{slot}` here: a slot holding projections only borrows a \
+         named value, and this one outlives `{name}` (a parameter's list, a value this function \
+         does not hold, or a local declared outside the block that declares `{name}`). Store \
+         `copy({name})` in a slot with an owned arm (`{slot} | …`), or declare the holder where \
+         `{name}` is"
+    );
     /// An owned linear value stored into a read-only projection slot.
     proj_type_linear_owned = "proj-type:linear-owned" (slot: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
         "an owned `{value_ty}` cannot be held as a `{slot}`: `{value_ty}` is linear, so it \

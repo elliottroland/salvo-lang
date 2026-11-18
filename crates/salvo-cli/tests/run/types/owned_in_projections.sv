@@ -50,14 +50,12 @@ fn main() [use] {
 //= view bo
 //= own #2
 
-// [proj-mixed] [fate-mixed-arm] A change to the root poisons only the arms
-// that might be projections: the tag test stays legal after it, and a value
-// narrowed to the owned arm reads, narrowed before the change or after it.
-// On Rust the value is one borrow of its root until it renders as
-// positions (`rs-proj-position:unsupported`, the emit data's); Kotlin runs
-// it.
+// [proj-mixed] [fate-mixed-arm] [rs-proj-partial] A change to the root
+// poisons only the arms that might be projections: the tag test stays legal
+// after it, and a value narrowed to the owned arm reads, narrowed before the
+// change or after it. On Rust the value is held as positions (its
+// projection arm an index into the root).
 //--- a_mixed_value_reads_its_owned_arm_after_a_change_to_the_root
-// BACKENDS: kotlin
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
@@ -148,7 +146,7 @@ fn main() [use] {
 //= int 3
 //= str word
 
-// [proj-type] [rs-proj-owner] A list of read-only projections and a struct's
+// [proj-type] A list of read-only projections and a struct's
 // `proj` field hold literals beside projections. A string literal is a
 // `&'static str` on Rust, so these run on both backends.
 //--- a_projection_slot_holds_a_literal_beside_a_projection
@@ -178,11 +176,10 @@ fn main() [use] {
 //= [a, extra]
 //= own b
 
-// [proj-mixed] [rs-proj-slot] [proj-slot-store] A named owned value stored
-// into a list of projections moves into it, and a struct's `proj` field
-// borrows one: the list holds both kinds (on Rust a `Slot`, read like the
-// value), printed and passed to a function that reads a list of
-// projections.
+// [proj-mixed] A named value stored into a list of projections is a root of
+// the list, which names it (`proj(xs, l3, e)`): the list borrows it, and a
+// struct's `proj` field borrows one too. The list is printed and passed to
+// a function that reads a list of projections.
 //--- a_projection_slot_holds_a_named_owned_value
 struct Holder { elem: proj Str }
 
@@ -203,11 +200,11 @@ fn head_of(vs: List<proj Str>) [] -> Str {
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let views: Mut List<proj(xs) Str> = Mut List()
-    add(views, get(xs, 0) ?: unreachable!())
     let l3 = label(3)
-    add(views, l3)
     let e = label(4)
+    let views: Mut List<proj(xs, l3, e) Str> = Mut List()
+    add(views, get(xs, 0) ?: unreachable!())
+    add(views, l3)
     add(views, e)
     show_all(views)
     println(views)
@@ -250,11 +247,10 @@ fn main() [use] {
 //= own #4
 //= 3
 
-// [proj-type] [rs-proj-slot] A parameter that reads a list of projections
-// takes a list holding owned values, a list `filter` answers and a list of
-// `for` elements alike; a second fn's list local is its own (not a `Slot`
-// list), and a generic `proj T` field given a named owned value and a
-// literal.
+// [proj-type] A parameter that reads a list of projections takes a list
+// holding borrows of named values, a list `filter` answers and a list of
+// `for` elements alike; a second fn's list local is its own, and a generic
+// `proj T` field given a named owned value and a literal.
 //--- a_list_of_projections_parameter_takes_every_kind
 struct Box2<T> { item: proj T, tag: T }
 
@@ -278,8 +274,8 @@ fn other(xs: List<Str>) [] -> List<proj(xs) Str> {
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let views: Mut List<proj(xs) Str> = Mut List()
     let l1 = label(1)
+    let views: Mut List<proj(xs, l1) Str> = Mut List()
     views.add(l1)
     add(views, get(xs, 1) ?: unreachable!())
     show_all(views)
@@ -438,9 +434,9 @@ fn main() [use] {
 //= stdout
 //= a 2
 
-// [copy-scalar-free] [rs-proj-slot] A scalar pick stored in a generic `proj T`
-// field is the number, owned by the field: the struct may be returned, and a
-// `for` element and a literal fit beside it.
+// [copy-scalar-free] [rs-proj-generic] A scalar pick stored in a generic
+// `proj T` field: on Rust the field borrows the element picked, so the
+// struct may be returned, and a `for` element and a literal fit beside it.
 //--- a_scalar_pick_in_a_generic_proj_field_is_returned
 struct Pair<T, U>(a, b) {
     first: proj(a) T,
@@ -478,7 +474,7 @@ fn main() [use] {
 //= 83
 //= 84
 
-// [proj-type] [rs-proj-slot] An optional's projection arm and a union's, given
+// [proj-type] An optional's projection arm and a union's, given
 // named owned values, borrows, `None` and scalars, read by narrowing, by
 // `?:`, by `when` and passed on.
 //--- optional_and_union_slots_are_read_every_way
@@ -635,3 +631,45 @@ fn main() [use] {
 //= view b
 //= f3
 //= own #4
+
+//--- a_named_value_is_lent_into_a_list_of_union_projections
+// [rs-proj-named] A named value stored in a list of union projections is a
+// root of it: the arm borrows the name (a string as a `&str`), never a copy.
+struct Num { n: Int }
+
+fn show(r: Str | Int) [Console] -> None {
+    if r is Int { println("int ${r}") } else { println("str ${r}") }
+}
+
+fn tell(r: Num | Int) [Console] -> None {
+    if r is Int { println("int ${r}") } else { println("num ${r.n}") }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = Mut List("a", "b")
+    let d: Str = "dee"
+    let vs: Mut List<proj(xs, d) Str | Int> = Mut List()
+    add(vs, d)
+    add(vs, 3)
+    add(vs, get(xs, 0) ?: unreachable!())
+    for v in vs {
+        show(v)
+    }
+    let ns = Mut List(Num { n: 1 })
+    let e = Num { n: 7 }
+    let ws: Mut List<proj(ns, e) Num | Int> = Mut List()
+    add(ws, e)
+    add(ws, get(ns, 0) ?: unreachable!())
+    for w in ws {
+        tell(w)
+    }
+    println(e.n)
+}
+//= stdout
+//= str dee
+//= int 3
+//= str a
+//= num 7
+//= num 1
+//= 7

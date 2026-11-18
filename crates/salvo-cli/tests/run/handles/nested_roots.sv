@@ -150,11 +150,11 @@ fn main() [use] {
 //= 20
 
 //--- a_zip_and_a_pair_read_after_a_change_to_one_root
-// BACKENDS: kotlin
-// [fate-position] A change to one root leaves the positions and fields that
-// answer to the other readable: the `.0` of a pair `zip` made, what was
-// read out of it, and a `Pair`'s `first`. Rust renders such a value as one
-// borrow of all its roots and refuses the read ([rs-proj-position]).
+// [fate-position] [rs-proj-partial] A change to one root leaves the
+// positions and fields that answer to the other readable: the `.0` of a
+// pair `zip` made, what was read out of it, a pair walked while the other
+// root grows, and a `Pair`'s `first`. On Rust each is held as positions in
+// its roots.
 fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
     let out: Mut List<(proj T, proj U)> = Mut List()
     let i = 0

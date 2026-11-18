@@ -325,13 +325,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     // ------------------------------------------------------------- decls --
 
     pub fn decl(&mut self, d: &Decl) {
-        // [rs-proj-position] A value holding borrows of several roots has one
-        // lifetime for all of them here, so a read the checker accepts after
-        // a change to one root (at a position it does not reach) is one
-        // rustc refuses: a fn, a handler member or an `init` with one is
-        // refused.
+        // [rs-proj-position] A read the checker lets stand after a change to
+        // one of a value's roots needs the value held as positions
+        // [rs-proj-partial]: a fn's locals are checked where it is emitted;
+        // a handler member or an `init` with one is refused.
         let bodies: Vec<&FnDecl> = match d {
-            Decl::Fn(f) => vec![f],
             Decl::Impl(h) => h.init.iter().chain(h.members.iter()).collect(),
             _ => Vec::new(),
         };
@@ -424,38 +422,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if opaque {
                     opaque_fields.push(f.name.clone());
                 }
-                // [rs-proj-slot] A read-only projection field both kinds flow
-                // into owns an owned value or borrows.
-                if f.slot && is_proj(&f.ty) && !f.ty.has_none_arm() && f.ty.value_arms().len() == 1 {
-                    let ctor = self.slot_ty(&f.ty);
-                    let lt = if borrowing { "'s_, " } else { "" };
-                    ctor.replacen("Slot::<", &format!("Slot<{lt}"), 1)
-                } else if f.slot {
-                    // [rs-proj-slot] A union's or an optional's projection
-                    // arm both kinds flow into: the arm is the `Slot`.
-                    let lt = if borrowing { "'s_, " } else { "" };
-                    match self.slot_union_arms(&f.ty) {
-                        Some(arms) => {
-                            let arms: Vec<String> = arms
-                                .iter()
-                                .map(|(a, slot)| if *slot { self.slot_ty(a).replacen("Slot::<", &format!("Slot<{lt}"), 1) } else { self.ty(a) })
-                                .collect();
-                            let inner = if arms.len() >= 2 {
-                                self.s.union_sizes.insert(arms.len());
-                                format!("crate::unions::Union{}<{}>", arms.len(), arms.join(", "))
-                            } else {
-                                arms[0].clone()
-                            };
-                            if super::body::slot_union_opt(&f.ty) { format!("Option<{inner}>") } else { inner }
-                        }
-                        None => {
-                            self.error(messages::rs_proj_slot_unsupported("a struct's union projection field given an owned value, with an arm that is neither a projection nor a scalar"));
-                            self.ty(&f.ty)
-                        }
-                    }
-                } else {
-                    self.ty(&f.ty)
-                }
+                self.ty(&f.ty)
             };
             fields.push_str(&format!("    pub {}: {fty},\n", rs_ident(&f.name)));
         }
@@ -1247,6 +1214,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let pad = "    ".repeat(indent);
         self.f = super::body::FnState::default();
+        self.f.spared = self.s.ir.decision.spared_locals.get(&f.id).cloned().unwrap_or_default();
+        if !self.f.spared.is_empty() {
+            self.f.binds = f.fate.binds.clone();
+            if let Some(b) = &f.body {
+                self.f.need_positions = super::body::need_positions(b, &self.f.spared, &self.f.binds);
+            }
+        }
         // [rs-fn-field] A fn whose result holds its callbacks takes them owned.
         let stores = self.stores_callbacks(f);
         let core_platform = f.kind == FnKind::Platform && f.id.module().is_std_core() && self.s.program.files.iter().any(|x| x.module == *f.id.module() && x.is_std);
@@ -1404,20 +1378,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     format!("fn{sig}")
                 };
             }
-            // [rs-proj-slot] Given a list of `Slot`s somewhere, the list is
-            // generic over how its elements are held: `Slot`s or borrows,
-            // both read as the value.
-            if !loc && recv.is_none() && self.s.slot_params.contains(&(f.id.clone(), i)) {
-                if let Some(base) = super::slots::slot_param_ty(&p.ty) {
-                    let g = format!("__S{i}_");
-                    let b = if matches!(base.strip_quals(), Ty::Named { name, .. } if name == "Str") { "str".to_string() } else { self.ty(&base) };
-                    self.s.needs_seq = true;
-                    tps.push(format!("{g}: crate::seq::Holds<{b}>"));
-                    t = format!("&Vec<{g}>");
-                    self.f.slot_lists.insert(p.local.0.clone());
-                    self.f.slot_param_lists.insert(p.local.0.clone());
-                }
-            }
             self.f.lt = None;
             let mut kind = self.f.bind_param(&p.local.0, p);
             if pos == FnPos::Owned && matches!(p.ty.strip_quals(), Ty::Fn { .. }) {
@@ -1471,14 +1431,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let vt = if f.ret.is_none_ty() { "()".to_string() } else { self.ty(&f.ret) };
                     format!(" -> std::ops::ControlFlow<{mt}, {vt}>")
                 }
-                // [rs-proj-owner] A read-only projection result that may be
-                // an owned value the body computes is a `Slot`.
-                None if recv.is_none() && rooted.is_empty() && self.s.slot_answers.contains(&f.id) => {
-                    self.f.ret_slot = true;
-                    let l = self.f.lt.clone().unwrap_or_else(|| "'_".to_string());
-                    let ctor = self.slot_ty(&f.ret);
-                    format!(" -> {}", ctor.replacen("Slot::<", &format!("Slot<{l}, "), 1))
-                }
                 None => self.ret_ty(&f.ret),
             },
         };
@@ -1497,6 +1449,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let Some(b) = &f.body else { return String::new() };
         let _ = is_main;
         let mut body = self.fn_body(b, indent + 1);
+        // [rs-proj-position] Every local read after a change to one of its
+        // roots is held as positions [rs-proj-partial], or the fn is refused.
+        if self.s.ir.decision.spared.contains(&f.id) && (self.f.spared.is_empty() || !self.f.unpositioned.is_empty() || self.f.spared.iter().any(|l| !self.f.positioned.contains(l))) {
+            self.error(messages::rs_proj_position_unsupported(&f.name));
+        }
         body = format!("{rebinds}{body}");
         if is_main && indent == 0 && !loc {
             body = format!("{}{body}", self.protocol_prelude());

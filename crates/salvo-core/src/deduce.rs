@@ -242,6 +242,7 @@ pub(crate) fn infer<'p>(
             &proj_fields,
             expr_ty,
             call_arms,
+            &checked.converts,
             decls,
         );
         let contract = &states[&f.key];
@@ -286,6 +287,7 @@ pub(crate) fn infer<'p>(
                     &proj_fields,
                     expr_ty,
                     call_arms,
+                    &checked.converts,
                     decls,
                 );
                 validate_contract(file_idx, m, &contract, &inferred, &mut by_file.entry(file_idx).or_default()[2]);
@@ -619,6 +621,7 @@ fn infer_body<'a, 'p>(
     proj_fields: &'a HashMap<String, HashSet<String>>,
     expr_ty: &'a crate::check::KeyMap<Ty>,
     call_arms: &'a crate::check::KeyMap<crate::check::CallArms>,
+    converts: &'a crate::check::KeyMap<crate::check::Convert>,
     decls: &'a crate::decl_id::DeclIndex,
 ) -> Vec<ParamDeduction> {
     let mut walk = Walk {
@@ -639,6 +642,7 @@ fn infer_body<'a, 'p>(
         proj_fields,
         expr_ty,
         call_arms,
+        converts,
     };
     walk.block(body);
     walk.params
@@ -775,6 +779,9 @@ struct Walk<'a, 'p> {
     /// [call-union-arms] The nodes dispatched over an operand's arms: the
     /// `when` they stand for is what runs, so it is what is walked.
     call_arms: &'a crate::check::KeyMap<crate::check::CallArms>,
+    /// [proj-mixed] The checker's conversions: a named value lent to a
+    /// projection slot a callee stores is kept, not moved.
+    converts: &'a crate::check::KeyMap<crate::check::Convert>,
 }
 
 /// The parameter an argument passes *itself* (spreads forward the value
@@ -1462,7 +1469,8 @@ impl<'p> Walk<'_, 'p> {
                 continue;
             };
             let Some(ded) = state.get(pidx) else { continue };
-            if !ded.kept {
+            let lent = self.converts.get(&self.key(a.span())).is_some_and(|c| c.steps.iter().any(|s| matches!(s, crate::check::ConvertStep::Held { lent: true, .. })));
+            if !ded.kept && !lent {
                 self.mark_moved(&name);
                 continue;
             }

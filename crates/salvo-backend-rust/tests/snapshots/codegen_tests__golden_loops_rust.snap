@@ -2132,8 +2132,8 @@ pub fn salvo_pair_mut<T>(xs: &mut [T], i: usize, j: usize) -> Option<(&mut T, &m
 /// its root `C` know: an owned value or a borrow (root `()`), or a position
 /// into `C`. Code generic over how its elements are held (a `canbe proj`
 /// fn) reads each through it, its root alongside. Both results are tied to
-/// the holder as well as the root, so a holder that owns its element (or a
-/// slot that may) answers it too.
+/// the holder as well as the root, so a holder that owns its element
+/// answers it too.
 pub trait Proj<C: ?Sized, E: ?Sized> {
     /// The element, for reading.
     fn elem<'a>(&'a self, c: &'a C) -> &'a E;
@@ -2160,104 +2160,65 @@ pub trait Path<C: ?Sized, E: ?Sized>: ProjMut<C, E> + Copy + PartialEq {
     fn resolve_split<'a>(&self, other: &Self, c: &'a mut C) -> Option<(&'a mut E, &'a mut E)>;
 }
 
-/// [rs-proj-slot] A read-only projection slot into which both owned values
-/// and borrows flow (a list's element, a struct's field, a fn's result): it
-/// owns an owned value and drops it as any value. It reads like the value
-/// (`Deref`), so a `&Slot` passes wherever a `&B` does, and code generic
-/// over how its elements are held reads it through `Proj` as any element.
-pub enum Slot<'a, B: ?Sized, O> {
-    Owned(O),
-    Borrowed(&'a B),
+/// [rs-proj-partial] A read-only projection held by a value that can stay
+/// partly usable after a change to one of its roots (a mixed value, a
+/// value over several roots): its position in its list root, re-resolved
+/// at each read, or a constant. The root comes from where the value is
+/// known, never from the position, so a change to another root leaves it
+/// readable.
+pub enum At<B: ?Sized + 'static> {
+    Ix(usize),
+    Const(&'static B),
 }
 
-impl<'a, B: ?Sized, O: std::borrow::Borrow<B>> Slot<'a, B, O> {
-    /// The value, owned or borrowed.
-    pub fn read(&self) -> &B {
+impl<B: ?Sized + 'static> At<B> {
+    /// The value, read in its root.
+    pub fn of<'a, E: std::borrow::Borrow<B>>(self, root: &'a [E]) -> &'a B {
         match self {
-            Slot::Owned(o) => o.borrow(),
-            Slot::Borrowed(b) => b,
+            At::Ix(i) => root[i].borrow(),
+            At::Const(c) => c,
         }
     }
 }
 
-impl<'a, B: ?Sized, O: std::borrow::Borrow<B>> std::ops::Deref for Slot<'a, B, O> {
-    type Target = B;
-    fn deref(&self) -> &B {
-        self.read()
-    }
-}
-
-/// [rs-proj-slot] What a list of read-only projections holds, read as the
-/// value: a `Slot`, or a borrow (a `&String` reads as a `str`). A parameter
-/// that reads such a list is generic over it, so a list of `Slot`s and a
-/// list of borrows both fit.
-pub trait Holds<B: ?Sized> {
-    fn held(&self) -> &B;
-}
-
-impl<'a, B: ?Sized, O: std::borrow::Borrow<B>> Holds<B> for Slot<'a, B, O> {
-    fn held(&self) -> &B {
-        self.read()
-    }
-}
-
-impl<'a, B: ?Sized> Holds<B> for &'a B {
-    fn held(&self) -> &B {
-        self
-    }
-}
-
-impl<'a> Holds<str> for &'a String {
-    fn held(&self) -> &str {
-        self.as_str()
-    }
-}
-
-impl<'a, B: ?Sized, O: Clone> Clone for Slot<'a, B, O> {
+impl<B: ?Sized + 'static> Clone for At<B> {
     fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<B: ?Sized + 'static> Copy for At<B> {}
+
+impl<B: ?Sized + 'static> std::fmt::Debug for At<B> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Slot::Owned(o) => Slot::Owned(o.clone()),
-            Slot::Borrowed(b) => Slot::Borrowed(b),
+            At::Ix(i) => write!(f, "At::Ix({i})"),
+            At::Const(_) => write!(f, "At::Const"),
         }
     }
 }
 
-impl<'a, B: ?Sized + std::fmt::Debug, O: std::borrow::Borrow<B>> std::fmt::Debug for Slot<'a, B, O> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.read().fmt(f)
+/// [rs-proj-partial] The position in its list root of the element a borrow
+/// of the element's own type points at: its index, from the two addresses
+/// (no element is read). Traps when it points outside the root.
+pub fn index_in<E>(root: &[E], e: &E) -> usize {
+    let size = std::mem::size_of::<E>();
+    if size == 0 {
+        return 0;
     }
+    let base = root.as_ptr() as usize;
+    let at = e as *const E as usize;
+    let off = at.wrapping_sub(base);
+    let i = off / size;
+    assert!(at >= base && off % size == 0 && i < root.len(), "salvo: a projection outside its root");
+    i
 }
 
-impl<'a, B: ?Sized + std::fmt::Display, O: std::borrow::Borrow<B>> std::fmt::Display for Slot<'a, B, O> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.read().fmt(f)
-    }
-}
-
-impl<'a, B: ?Sized + PartialEq, O: std::borrow::Borrow<B>> PartialEq for Slot<'a, B, O> {
-    fn eq(&self, other: &Self) -> bool {
-        self.read() == other.read()
-    }
-}
-
-impl<'a, B: ?Sized + Eq, O: std::borrow::Borrow<B>> Eq for Slot<'a, B, O> {}
-
-impl<'a, B: ?Sized + std::hash::Hash, O: std::borrow::Borrow<B>> std::hash::Hash for Slot<'a, B, O> {
-    fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
-        self.read().hash(h)
-    }
-}
-
-impl<'a, B: ?Sized + PartialOrd, O: std::borrow::Borrow<B>> PartialOrd for Slot<'a, B, O> {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        self.read().partial_cmp(other.read())
-    }
-}
-
-impl<'a, B: ?Sized + Ord, O: std::borrow::Borrow<B>> Ord for Slot<'a, B, O> {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.read().cmp(other.read())
-    }
+/// [rs-proj-partial] The position in its list root of the element a borrow
+/// of what the element holds (`&str` of a `String`) points at, found by
+/// identity. Traps when no element holds it.
+pub fn index_of<B: ?Sized, E: std::borrow::Borrow<B>>(root: &[E], b: &B) -> usize {
+    root.iter().position(|e| std::ptr::eq(e.borrow(), b)).expect("salvo: a projection outside its root")
 }
 
 /// [rs-canbe-proj] An owned value, or a borrow (`E = &X`), is its own

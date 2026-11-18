@@ -177,7 +177,10 @@ fn main() -> None {
     //~ error[proj-type:owned-value]
     let _w: proj(xs) Str = label(3)
     let e = label(4)
+    // A named value is a root of the slot: a written root set names it.
+    //~ error[proj-local:root-mismatch]
     let _x: proj(xs) Str = e
+    let _x2: proj(xs, e) Str = e
     let _m: proj(xs) Str | Str = label(5)
     let _name = get(xs, 1) ?: "anonymous"
     //~ type[proj(xs) Str]
@@ -236,8 +239,12 @@ fn main() -> None {
     //~ error[proj-type:owned-value]
     add(views, get(xs, 9) ?: label(4))
     let e = get(xs, 9) ?: label(4)
+    //~ error[proj-local:root-mismatch]
     add(views, e)
-    let _n = show_all(views)
+    let named: Mut List<proj(xs, e) Str> = Mut List()
+    add(named, e)
+    add(named, get(xs, 0) ?: unreachable!())
+    let _n = show_all(views) + show_all(named)
     let mixed: Mut List<proj(xs) Str | Str> = Mut List()
     add(mixed, label(3))
     add(mixed, get(xs, 0) ?: unreachable!())
@@ -505,4 +512,27 @@ fn pick_named(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs, ys) Str {
 fn pick_one(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs) Str? {
     //~ error[proj-readonly-return:not-derived]
     return if left { get(xs, 0) } else { get(ys, 0) }
+}
+
+//--- a_named_value_is_lent_to_the_list_that_holds_it
+// [proj-mixed] A named value stored into a list of read-only projections is
+// lent, not given: the name stays usable, and the list must be a local of
+// the body (a parameter's list outlives the name).
+fn label(n: Int) -> Str {
+    return "#${n}"
+}
+
+fn into(vs: Mut List<proj Str>, d: Str) -> None {
+    //~ error[proj-type:named-escapes]
+    add(vs, d)
+}
+
+fn main() -> None {
+    let xs = List("a")
+    let d = label(1)
+    let views: Mut List<proj Str> = Mut List()
+    add(views, d)
+    add(views, get(xs, 0) ?: unreachable!())
+    let _again = size(d)
+    let _n = size(views)
 }

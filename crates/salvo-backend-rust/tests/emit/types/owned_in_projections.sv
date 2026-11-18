@@ -46,18 +46,15 @@ fn main() [use] {
     }
 }
 
-//--- a_list_of_projections_given_a_named_value_is_a_list_of_slots
-// [rs-proj-slot] [proj-slot-store] A named owned value stored into a list of
-// read-only projections moves into it: the list holds both kinds, a list
-// of `Slot`s, the named value owned and the literal borrowed. A parameter
-// that reads a list of projections and is given one is generic over the
-// element, and reads each through it.
+//--- a_list_of_projections_given_a_named_value_borrows_it
+// [proj-mixed] A named value stored into a list of read-only projections is
+// a root of the list (its type names it): the list borrows it, and a
+// parameter that reads a list of projections takes the list as it is.
 fn label(n: Int) -> Str {
     return "#${n}"
 }
 
-//~ emits: pub fn show_all<__S1_: crate::seq::Holds<str>>(console_: &crate::std_core_console::Console, vs: &Vec<__S1_>) {
-//~|     for mut v in vs.iter().map(|__s_| crate::seq::Holds::<str>::held(__s_)) {
+//~ emits: pub fn show_all(console_: &crate::std_core_console::Console, vs: &Vec<&str>) {
 fn show_all(vs: List<proj Str>) [Console] -> None {
     for v in vs {
         println(v)
@@ -67,17 +64,14 @@ fn show_all(vs: List<proj Str>) [Console] -> None {
 fn main() [use] {
     use StdConsole()
     let xs = List("a")
-    let views: Mut List<proj(xs) Str> = Mut List()
     let d = label(1)
-    //~ emits: crate::std_core_list::add_platform_(&mut views, crate::seq::Slot::<str, String>::Owned(d));
+    let views: Mut List<proj(xs, d) Str> = Mut List()
+    //~ emits: crate::std_core_list::add_platform_(&mut views, &(&d)[..]);
     add(views, d)
-    //~ emits: crate::std_core_list::add_platform_(&mut views, crate::seq::Slot::<str, String>::Borrowed("extra"));
+    //~ emits: crate::std_core_list::add_platform_(&mut views, "extra");
     add(views, "extra")
     show_all(views)
-    //~ emits: Some(__l
-    //~ emits: => Some(crate::seq::Holds::<str>::held(&views[__l
-    println(get(views, 0) ?: "")
-    println("${size(views)}")
+    println(d)
 }
 
 //--- a_mixed_field_is_a_union
@@ -122,19 +116,24 @@ fn main() [use] {
     }
 }
 
-//--- a_mixed_value_read_after_a_change_to_its_root_is_refused
-// [rs-proj-position] [fate-mixed-arm] A mixed value narrowed to its owned
-// arm is readable after a shape change of its root, but on Rust the value
-// is one borrow of the root until it renders as positions; Kotlin runs it.
+//--- a_mixed_value_read_after_a_change_to_its_root_is_held_as_positions
+// [rs-proj-partial] [fate-mixed-arm] A mixed value narrowed to its owned arm
+// is readable after a shape change of its root: it is held as positions, its
+// projection arm the element's index, read in the root when narrowed to it.
 fn label(n: Int) -> Str {
     return "#${n}"
 }
 
-//~ refused[rs-proj-position:unsupported]
 fn main() [use] {
     use StdConsole()
     let xs = Mut List("a")
+    //~ emits: let mut p: crate::unions::Union2<crate::seq::At<str>, String> = { match crate::std_core_list::get_platform_(&xs, 5i32) { Some(__l1__) => crate::unions::Union2::U1(crate::seq::At::Ix(__l1__)), None => {
     let p = get(xs, 5) ?: label(3)
+    when p {
+        //~ emits: crate::unions::Union2::U1(__v_) => __v_.of(&xs)
+        is proj Str { println(p) }
+        is Str { println("own") }
+    }
     add(xs, "b")
     if p is Str { println(p) }
 }
@@ -160,18 +159,18 @@ fn main() [use] {
     println("${q.first}")
 }
 
-//--- a_scalar_in_a_generic_proj_field_is_owned
-// [copy-scalar-free] [rs-proj-slot] A scalar stored in a generic `proj T`
-// field is the number: the field is a `Slot` owning it, so the struct may be
-// returned.
+//--- a_scalar_in_a_generic_proj_field_is_borrowed
+// [copy-scalar-free] [rs-proj-generic] A generic `proj T` field is a `&T`: a
+// scalar pick borrows the element picked, so the struct may be returned; a
+// literal is a constant.
 struct Pair<T, U>(a, b) {
-    //~ emits: pub first: crate::seq::Slot<'s_, T, T>,
+    //~ emits: pub first: &'s_ T,
     first: proj(a) T,
     second: proj(b) U
 }
 
 fn both_heads(xs: List<Int>, ys: List<Int>) -> Pair<Int, Int>(xs, ys) {
-    //~ emits: return crate::Pair { first: crate::seq::Slot::Owned({
+    //~ emits: return crate::Pair { first: { match crate::std_core_list::get_platform_(xs, 0i32) { Some(__l1__) => &xs[__l1__], None => panic!(
     return Pair { first: get(xs, 0) ?: unreachable!(), second: get(ys, 1) ?: unreachable!() }
 }
 
@@ -180,7 +179,23 @@ fn main() [use] {
     let xs = List(1)
     let ys = List(2, 3)
     let p = both_heads(xs, ys)
-    //~ emits: crate::Pair { first: crate::seq::Slot::Owned(5i32), second: crate::seq::Slot::Owned((*p.second).clone()) };
+    //~ emits: crate::Pair { first: &5i32, second: &p.second };
     let q = Pair { first: 5, second: p.second }
+    println(q.first + q.second)
+}
+
+//--- a_computed_scalar_in_a_generic_proj_field_is_refused
+// [rs-proj-generic] A computed scalar would be a borrow of a temporary the
+// struct outlives.
+struct Pair<T, U>(a, b) {
+    first: proj(a) T,
+    second: proj(b) U
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List(1)
+    //~ refused[rs-proj-generic:scalar-field]
+    let q = Pair { first: size(xs) + 1, second: 2 }
     println(q.first + q.second)
 }

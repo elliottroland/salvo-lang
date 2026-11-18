@@ -155,6 +155,95 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-18 — Rust holds partly usable read-only locals as positions, and a named value is a root of the slot that holds it (R3, user decisions K1 (a) and K4 (C) 2026-11-18, [rs-proj-partial] [rs-proj-position] [rs-proj-named] [rs-proj-generic] [rs-loop-temp] [proj-mixed] [fate-position])
+
+The user's K1 answer (a value that can stay partly usable after one of its
+roots changes renders as positions on Rust; one rule, by type) and the Rust
+half of K4 (C) (`Slot` goes), built as far as the backend can follow the
+value:
+
+- **Positions** ([rs-proj-partial]): `crate::seq::At<B>` (`Ix(usize)`, an
+  index into a list root, or `Const(&'static B)`), read `at.of(&root)`.
+  The flow pass now names the locals whose reads stand only by
+  per-position or per-arm precision (`Decision::spared_locals`, beside
+  `spared`; backend-neutral: which locals, never how), and the Rust
+  emitter holds each such local, and the locals it is read out of
+  (`need_positions`, through the bindings' fate links), as positions where
+  its value is a mixed pick over a list locator, a tuple of picks or
+  literals, a struct literal over several roots, a call answering a tuple,
+  a multi-root struct or a list of tuples (converted where the local is
+  bound: each borrow's index from its address, `crate::seq::index_in`, or
+  for a string by identity, `index_of`), a pick out of such a list, or a
+  `for` over one. The root of each position is the binding's (its fate
+  links at `[.0]`, `[.first]`, `[[?], .1]`). A fn with a spared local held
+  no such way stays `rs-proj-position:unsupported`; a handler member or an
+  `init` with one too. Run data that was Kotlin-only for this runs on both:
+  `a_zip_and_a_pair_read_after_a_change_to_one_root`,
+  `a_mixed_value_reads_its_owned_arm_after_a_change_to_the_root`, and the
+  new `handles/partial_positions.sv`.
+- **Agent's call: per local, not per type.** The user's rule is by type;
+  what is built converts at the binding of a local the program reads after
+  such a change, so a function's parameters and results keep their borrow
+  rendering (one Rust type per Salvo type at every boundary) and no value
+  is ever converted back. Rendering every value of such a type as
+  positions would have needed the root alongside at every parameter, a
+  path type per root slot in generic structs, and positions for values no
+  position can be taken of (a reader's result): the costs
+  Projection-Rendering.md lists against paths everywhere. ROADMAP §0ce, "R3's
+  agent's calls".
+- **A named value is a root of the slot** ([proj-mixed], [rs-proj-named]),
+  tightening R2's "moved in": `add(views, d)` lends `d` (the contract's
+  consumption suppressed for that argument, `Checker::lent_args`, and
+  deduction's inference reads the `ConvertStep::Held { lent: true }` mark,
+  so a parameter lent so stays kept); `d` stays usable. The list must die
+  no later than the name (`dies_before`: declared in the name's scope or
+  inside it) and be a local of the body, else the new
+  `proj-type:named-escapes`; where the list's or local's type names roots
+  (`Mut List<proj(xs) Str>`, `let v: proj(xs) Str = d`) they must name it
+  (`proj(xs, d) Str`), else `proj-local:root-mismatch` (`written_lends`).
+  A named mixed value lent to a slot of its projection arm is lent arm by
+  arm on both backends. Rust borrows the name where it is (`&(&d)[..]` for
+  a string; an empty list of string projections is annotated `Vec<&str>` so
+  a `for` element's `&String` fits).
+- **`Slot` and the hidden owner are gone**: `crate::seq::Slot`, `Holds`,
+  `ir_emit/slots.rs`, the `Slot` fields, lists, parameters and results,
+  `ExprKind::Held`'s `slot`, `ir::Field.slot` and `mark_slot_fields`,
+  `SlotStore`, `finish_slots`, and the per-site owner of a held value
+  ([rs-proj-owner], [rs-proj-slot] and [proj-slot-store] retired; the
+  `rs-proj-owner:unsupported` and `rs-proj-slot:unsupported` ids with
+  them). A Copy scalar in a generic `proj T` field (a `&'s_ T`) is a
+  literal (`&5i32`), a borrowed place, or a pick that borrows the element
+  it picks (`pick_borrow`, so `both_heads` still returns one); a computed
+  one is the new `rs-proj-generic:scalar-field`.
+- **The Q1b loop hazard**: the held-value owner is gone with `Slot`. The
+  other per-site owner, the [rs-loop-temp] temporary of a pick in a value
+  block, had the same hazard (reproduced: `saved = k` in a loop with `k =
+  substr(label(i), 0, 1) ?: ""`, E0506 on a conditional assignment), so a
+  loop whose body assigns a projection local declared outside it refuses
+  such an owner, the new `rs-loop-temp:loop-owner` (the agreed guard).
+- **A checker hole closed**: a tuple literal holding projections was linked
+  to nothing, so `let w: (proj Str, proj Str) = (a, b)`, `add(ys, …)`,
+  `println(w.1)` passed (Kotlin printed a stale view, rustc refused).
+  `links_for_value` now links each element at `[.i]`, and a tuple made of
+  read-only projections stored by a consuming call is held there, as a
+  projection is (`tuple_of_borrows`).
+- Kotlin: a named mixed value lent to a slot of its projection arm is the
+  value its arm holds (`(v as UnionN<…>).value`).
+- **A named value lent into a list of union projections** (`let vs: Mut
+  List<proj(xs, d) Str | Int>`, `add(vs, d)`) was `Union2::U1(&d.clone())`
+  on Rust (a borrow of a temporary, and a `&String` arm where the list's
+  picks are `&str`; rustc refused). A `make_union` whose value is held by
+  a read-only projection arm now holds it as that arm (`held` given the
+  arm, not the union): `Union2::U1(&(&d)[..])`, a struct borrowed where it
+  is. Run data `a_named_value_is_lent_into_a_list_of_union_projections`.
+
+Gotchas: the fate links' positions use `place::Step::Index(i)` for a tuple
+element and `Element` for a list's (not the IR's `Tuple`); names are
+reused across bindings in one fn (`p` a loop's element and a later `let
+p`), so a check of which spared locals were held as positions is per
+binding (`positioned` / `unpositioned`), not by name at the end; `At::Ix`
+needs its `B` spelled where nothing annotates it (`At::<str>::Ix`).
+
 ### 2026-11-18 — A slot typed `proj(xs) T` holds only projections; mixed values are unions told apart by a test (R2, user decision K4 (C) 2026-11-18, [proj-mixed] [fate-mixed-arm] [proj-type] [proj-local] [proj-consume] [proj-slot-store] [rs-proj-mixed] [rs-proj-position])
 
 The user's K4 answer (option C, ROADMAP §0ce, with the confirmations of
@@ -48555,6 +48644,15 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **A fn's local names are reused across its bindings** (2026-11-18, R3): a
+  `for p in …` and a later `let p = …` are two bindings of one storage
+  name, so a per-local fact checked by name at the end of the body (which
+  spared locals the backend held as positions) passes on the wrong one.
+  Record it per binding, as it is made (`positioned` / `unpositioned`).
+- **Fate link positions are `place::Step`s** (2026-11-18, R3): a tuple
+  element is `Step::Index(i)` and a list's element `Step::Element`, not
+  the IR's `Step::Tuple` / `Step::Index(expr)`; `FlowLink::at` reads that
+  way (`[Element, Index(1)]` is `.1` of every element of a list of pairs).
 - **`proj` erased for arm identity picks the wrong arm of a mixed union**
   (2026-11-18, R2): every place that finds "the arm of this type" by
   erasing qualifiers (`erase_eq`, `alike`, `read_arm_map`'s key, the

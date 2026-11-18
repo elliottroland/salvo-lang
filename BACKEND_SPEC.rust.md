@@ -742,21 +742,65 @@ the blanket rule:
     (which also settles a union arm the source never builds), or `&**__v_`
     where the source holds it borrowed already; an owned optional is lent
     with `.as_deref()`.
-* [rs-proj-position] **A read that stands only by per-position poisoning
-  is refused** (Q5, 2026-11-17, [fate-position]): a value holding borrows
-  of several roots (`zip`'s `Vec<(&'a_ T, &'a_ U)>`, a `Pair<'s_, T, U>`)
-  has one lifetime for all of them, so after a change to one root rustc
-  refuses any later read of the value, at whatever position, and of
-  anything read out of it (E0502). A fn the flow pass records in
-  `Decision::spared` is `rs-proj-position:unsupported` (`decl`, for a fn,
-  a handler member and an `init` alike);
-  Kotlin runs it. Rendering it needs a lifetime per root (ROADMAP §0ce).
-  * **A mixed value read after a change to its root** ([fate-mixed-arm],
-    2026-11-18): a `proj(xs) Str | Str` is a `Union2<&str, String>`, one
-    borrow of `xs` whichever arm it holds, so a read the flow pass lets
-    stand because the value is narrowed to its owned arm (or reads its tag)
-    after a shape change of `xs` is recorded in `Decision::spared` and
-    refused the same way; R3 renders such values as positions.
+* [rs-proj-position] **A read that stands only by per-position or per-arm
+  poisoning needs its value held as positions** (Q5, 2026-11-17,
+  [fate-position]; per arm since R2, [fate-mixed-arm]; refined R3,
+  2026-11-18): a value borrowing several roots (`zip`'s `Vec<(&'a T, &'a
+  U)>`, a `Pair<'s_, T, U>`) or a mixed one (`Union2<&str, String>`) has one
+  lifetime for all of them, so after a change to one root rustc refuses any
+  later read of it, at whatever position. The flow pass names the locals
+  read so (`Decision::spared_locals`); each binding of one is held as
+  positions [rs-proj-partial] (or is a borrow read out of a position, `let
+  name = first.0`, a borrow of that root alone), and a fn where one is not
+  is `rs-proj-position:unsupported` (`fn_decl_mode`; a handler member and
+  an `init` are refused whenever they hold such a read, `decl`). Kotlin
+  runs them all.
+* [rs-proj-partial] **A local that stays partly usable after a change to one
+  of its roots is held as positions** (user decision K1 (a) and K4 (C),
+  2026-11-18; built R3): each read-only projection in it is a
+  `crate::seq::At<B>`, `Ix(usize)` (the element's index in its list root)
+  or `Const(&'static B)` (a literal), re-resolved at each read,
+  `at.of(&root)` (`B` is `str` for a string, read in a `&[String]` through
+  `Borrow`). The root is the backend's to know, never the position's: the
+  local's binding names it (`FnState::partials`, by each position's root as
+  Rust text), so a change to another root leaves the position readable. A
+  local is held so where the flow pass needs it, or where a local it needs
+  is read out of it (`need_positions`, through the bindings' fate links),
+  and where its value is one of:
+  * **a mixed pick over a list locator** (`get(xs, i) ?: label(n)`): a
+    `Union2<At<str>, String>`, the projection arm `At::Ix` of the locator's
+    index, the owned arm the value (`partial_pick`);
+  * **a tuple of picks or literals** (`(get(xs, 0) ?: unreachable!(),
+    get(ys, 0) ?: "none")`): `(At<str>, At<str>)` (`proj_position`);
+  * **a call answering a tuple of projections, a struct whose fields
+    project several roots, or a list of such tuples** (`pair_up(xs, ys)`,
+    `zip(names, tags)`, `partial_call`): the call's borrows become positions
+    in the roots the binding's links name at each position (`[.0]`,
+    `[.first]`, `[[?], .1]`), by address (`crate::seq::index_in(&root, e)`,
+    no element read) or, for a string, by identity
+    (`crate::seq::index_of::<str, _>`), and the call's borrows end with the
+    statement: `{ let __r_ = crate::pair_up::<String, String>(&xs, &ys);
+    (At::<str>::Ix(index_of::<str, _>(&xs, __r_.first)), …) }`, a list
+    mapped element by element. A struct is held as the tuple of its
+    projection fields' positions, read by field name;
+  * **a pick out of a list held so** (`get(pairs, 1) ?: unreachable!()`):
+    the element, a tuple of positions in the list's roots
+    (`partial_list_pick`); and a **`for` element** over one, or over a call
+    answering a list of tuples (converted first, `partial_for`).
+  Reads: a narrowing to the projection arm is `match &p { U1(__v_) =>
+  __v_.of(&xs), … }`, a borrow of `xs` alone; to another arm, the value it
+  holds; a tag test reads the tag; a tuple element or field `t.1.of(&ys)`.
+  Values crossing a fn boundary are unchanged: a fn's parameters and
+  results keep their borrow rendering, so the conversion happens where the
+  local is bound. The cost: a read is an index check, a conversion from a
+  call one address computation per position (a scan of the list for a
+  string, which is O(n)).
+  * **Refused** (`rs-proj-partial:unsupported`): such a local used whole (it
+    is read by narrowing it or by its elements), narrowed to more than one
+    arm, or an element of one indexed. A spared local whose value is none
+    of the shapes above (a tuple of projection locals, `(a, b)`; a pick
+    straight out of a call's list; a value of a reader that answers no
+    list element) leaves its fn refused ([rs-proj-position]).
 * [rs-proj-mixed] **A mixed union is an ordinary union enum** (user
   decision K4 (C), 2026-11-18, [proj-mixed]): `proj(xs) Str | Str` is
   `crate::unions::Union2<&str, String>`, its projection arm a borrow and
@@ -766,127 +810,34 @@ the blanket rule:
   one erased type pair in order, `read_arm_map`). An owned optional or
   union named into a field of borrowed arms (`Maybe { v: f }` for `v:
   proj(a) Str?`) is lent arm by arm (`(&f).as_deref()`, `value_into`).
-* [rs-proj-owner] **An owned value held by a read-only projection slot
-  gets an owner** (2026-11-17, the projections follow-up batch, Q1b; [proj-type]'s semantic basis;
-  since K4 (C), 2026-11-18, only literals and named values are held so
-  [proj-mixed], and a computed result says it is mixed, so the hoisted
-  owner and the `Slot` answer below are reached by no program the checker
-  accepts but a named value held by a projection local; R3 removes them):
-  the checker marks the value (`ConvertStep::Held`, `ExprKind::Held`) and
-  the slot keeps its borrow rendering. A string literal is a `&'static
-  str`. Any other value is moved into an owner declared, uninitialised, at
-  the top of the body being rendered (a fn's, a lambda's, an actor
-  member's) and assigned on the path that makes it, `{ __own3__ =
-  label(n); __own3__.as_str() }` (`.as_deref()` / `.as_ref()` for an
-  optional, `&__own3__` otherwise): which kind a local or a join holds is
-  known per path, so there is no tag. A place read held so is copied into
-  the owner, as an owned join of places is. Since the owner lives as long
-  as the body, it outlives every local that may borrow from it.
-  * **A computed owned value returned as a read-only projection result**
-    (Q3b-2): a plain fn whose result is a read-only `proj X` (not optional,
-    not a union, no `canbe proj` type parameter, no throw) and one of whose
-    returns is a held owned value or a call of such a fn answers a `Slot`
-    ([rs-proj-slot]; `slots::compute_answers`, a fixpoint): `fn label(xs:
-    &Vec<String>, i: i32) -> crate::seq::Slot<'_, str, String>`, each
-    return `Slot::Owned(v)`, `Slot::Borrowed(v)`, or the inner call passed
-    on as it is. The caller owns the `Slot` in an owner of its body, `{
-    __own2__ = crate::label(&xs, 3i32); &*__own2__ }`, so it may read, lend
-    and bind it; kept beyond the body (a local holding it, or a join one
-    path of which is it, returned, assigned, stored, captured; the call
-    stored by a consuming parameter, taken as a fn value, or inside a value
-    returned or a closure's result) it is `rs-proj-owner:unsupported`
-    (`slot_answer_escapes`, the call's own check of `returning`). A literal still renders `&'static str` in a
-    fn that answers no computed value.
-  * **Refused** (`rs-proj-owner:unsupported`): an owned value inside a join
-    returned (`if c { get(xs, 0) ?: … } else { label(1) }` as one return
-    value: return on each path instead), an owned union held by a
-    projection of a union, and the escapes above. Kotlin runs them.
-  * **One owner per site**: a site run again (a loop) reassigns its owner,
-    which rustc refuses if a borrow of the previous value is still alive
-    (copied into a local declared outside the loop, say).
-* [rs-proj-slot] **A list's element or a struct's field into which owned
-  values flow beside borrows is a `Slot`** (designed 2026-11-17, Q1b part
-  2; built Q3b-2; since K4 (C), 2026-11-18, its remaining uses are a list
-  local given a named owned value, `add(views, d)`, and a Copy scalar in a
-  generic `proj T` field: a computed value is refused by the checker, a
-  named one in a struct field borrowed [proj-mixed]; R3 removes it): the runtime's `crate::seq::Slot<'a, B: ?Sized, O> {
-  Owned(O), Borrowed(&'a B) }` (`Slot<'a, str, String>` for a string, `B =
-  O = X` otherwise; not `Cow`, which needs `ToOwned`), which owns an owned
-  value and reads like the value: `Deref<Target = B>` (and `read()`), with
-  `Clone`, `Debug`, `Display`, `PartialEq`, `Eq`, `Hash`, `PartialOrd`,
-  `Ord` delegating to `B`, so a `&Slot` passes wherever a `&B` does and a
-  `canbe proj` fn reads it through the reflexive `Proj<(), Slot>` as any
-  element. `crate::seq::Holds<B>` reads an element of a list of
-  projections as the value whatever holds it: a `Slot`, a `&B`, a
-  `&String` as a `str`. Where only one kind flows in the slot stays a plain
-  `&T` or `T`; a string literal is a constant and makes nothing a `Slot` on
-  its own ([proj-slot-store]).
-  * **A union's or an optional's projection arm of a struct's field**
-    (Q3b-5, `struct Tagged { v: proj Str | Int }` given `label(1)`): the arm
-    is the `Slot`, `pub v: crate::unions::Union2<crate::seq::Slot<'s_, str, String>, i32>`
-    (`Option<crate::seq::Slot<…>>` for an optional); every other arm must be
-    a scalar (refused otherwise, `rs-proj-slot:unsupported`). A literal's
-    arm made where it is stored owns what the checker marked owned
-    (`Union2::U1(Slot::<str, String>::Owned(crate::label(1i32)))`) and
-    borrows anything else; a union of borrows made elsewhere is mapped arm
-    by arm (`(…).map(|__a_| Slot::<str, String>::Borrowed(__a_))`), and an
-    owned optional or union stored whole (a call's `Str?`, `Str | Int`)
-    has each present projection arm owned
-    (`(crate::find(2i32)).map(|__a_| Slot::<str, String>::Owned(__a_))`);
-    an owned union whose arms do not match the field's one for one, or
-    whose arms are all projections (no scalar arm, so the checker holds it
-    whole), is refused (`rs-proj-slot:unsupported`). A read
-    of the field (`place_text`, so narrowing, `is`, `?:`, interpolation and
-    passing it on alike) is the union of borrows the field's type renders
-    everywhere else, `(match &t.v { Union2::U1(__a_) => Union2::U1(&**__a_), Union2::U2(__a_) => Union2::U2(*__a_) })`,
-    or `(m.v).as_deref()` for an optional. Assigning the field stays
-    refused, as for any `Slot` field. A *list* of union or optional
-    projections given an owned value is refused (`rs-proj-slot:unsupported`):
-    its reads (`for`, `get`, `Holds`) would need the per-arm reading too.
-  * **A scalar in a generic `proj T` field** (Q3b-5, [copy-scalar-free]):
-    a Copy scalar is the number, so a struct of the program (not std's,
-    whose host code builds them) whose `proj(a) T` field some
-    literal gives one has a `Slot<'s_, T, T>` field, given
-    `Slot::Owned(x)` for the scalar and `Borrowed` for anything else; the
-    struct may then be returned (`&{copy}` was E0515).
-  * **A list local** the checker marks [proj-slot-store] (`scan` collects
-    the marked stores' containers into `FnState::slot_lists`): its element
-    type is inferred (`let mut views = vec![];`), each store wraps
-    (`add_platform_(&mut views, crate::seq::Slot::<str,
-    String>::Owned(crate::label(1i32)))`, a borrow or a literal `Borrowed`,
-    a projection that may hold an owned value copied with
-    `ToOwned::to_owned`); a `for` reads each element as the value
-    (`views.iter().map(|__s_| crate::seq::Holds::<str>::held(__s_))`), so
-    does `get` (`Some(crate::seq::Holds::<str>::held(&views[__l1__]))`), and
-    a call given the list leaves the type arguments that hold a projection
-    to rustc (`println__T_::<_>`).
-  * **A parameter given such a list** (`slots::compute_params`, a fixpoint
-    over calls): a plain fn's read-only `List<proj X>` of a concrete `X`
-    renders generic over how its elements are held, `vs: &Vec<__S1_>` with
-    `__S1_: crate::seq::Holds<str>`, and reads it as a slot list, so a
-    `Vec<Slot>`, a `Vec<&str>` and the `Vec<&String>` a `filter` answers all
-    fit. A parameter generic over the list (`List<T>`) takes the `Slot`s as
-    its `T`.
-  * **A struct field** marked `ir::Field.slot`: `pub elem:
-    crate::seq::Slot<'s_, str, String>`; every literal fills it
-    (`Slot::Owned(v)` where the checker marked the value held, `Borrowed`
-    otherwise) and a read of it reads the value (`&(*h.elem)`, a copy
-    `(*h.elem).clone()`).
-  * **Refused** (`rs-proj-slot:unsupported`, Kotlin runs them): a union's or
-    an optional's projection arm given an owned value (the `Slot` would sit
-    inside the union), a list the checker cannot follow (a parameter, a
-    list built by a literal or a call), a slot list given elements where it
-    is made, written by index, returned, bound to another name, assigned,
-    stored in a struct or a collection, captured, passed to an effect member,
-    or passed to any call but the stores the checker marked, `size`, `get`,
-    a parameter that reads a list of projections and (in the body that made
-    it) printing it (`slot_escapes`), and a `Slot` field assigned.
+  Held as positions where a read needs it [rs-proj-partial].
+* [rs-proj-named] **A named value a read-only projection slot holds is
+  borrowed where it is** (2026-11-18, R3, [proj-mixed]: the name is a root
+  of the slot): `add(views, d)` is `add_platform_(&mut views, &(&d)[..])`
+  (a string is lent as the `&str` a list of string projections holds; an
+  empty one is annotated `Vec<&str>` so a `for` element's `&String` is
+  lent so too), `let v: proj(xs, d) Str = d` is `let mut v: &str =
+  &(&d)[..]`, and a named mixed value
+  is lent arm by arm, `(match &e { Union2::U1(__a_) => *__a_,
+  Union2::U2(__a_) => __a_.as_str() })` (`held`). A string literal is a
+  `&'static str`. Nothing is owned by a slot, so there is no `Slot` and no
+  hidden owner (the Q1b/Q3b-2 `crate::seq::Slot`, its `Holds` reader and
+  the per-site owner are retired; COMPLETED.md, R3).
 * [rs-proj-generic] **A string projection rendered `&str` given to a
   generic `proj T` field at `T = Str`** (`Pair { first: get(xs, 0) ?:
   unreachable!(), … }` over `List<Str>`, the field a `&'s_ String`) is
   `rs-proj-generic:str-field` (2026-11-17, Q3b-2; was rustc's E0308): a
   `&str` cannot become a `&String`. An element a `for` binds over a
   `List<Str>` is a `&String` already and renders. Kotlin runs both.
+* [rs-proj-generic] **A Copy scalar given to a generic `proj T` field**
+  (the field a `&'s_ T`, [copy-scalar-free]; R3, 2026-11-18, replacing the
+  `Slot` field): a literal is a constant (`&5i32`), a place is borrowed (a
+  local of the body only outside a value returned), and a pick out of a
+  list borrows the element picked, `{ match get_platform_(xs, 0i32) {
+  Some(__l1__) => &xs[__l1__], None => … } }` (`pick_borrow`), so the
+  struct may be returned. Any other scalar (computed, `size(xs) + 1`) would
+  be a borrow of a temporary: `rs-proj-generic:scalar-field`. Kotlin runs
+  it.
 * [rs-proj-generic] `proj T` over a **bare generic parameter at its
   definition site**, with no lifetime context, renders owned `T`: a generic
   body treats `T` uniformly, and whether a use borrows is the
@@ -1333,7 +1284,7 @@ the blanket rule:
   any generic and rustc monomorphizes it.
   * **The runtime** (`runtime/seq.rs`): `Proj<C, E>` (`elem(&'a self, &'a C)
     -> &'a E`, tied to the holder as well as the root, so a holder that owns
-    its element, or Q3b-2's `Slot`, answers through it), `ProjMut<C, E>:
+    its element answers through it), `ProjMut<C, E>:
     Proj<C, E>` (`elem_mut(&'a mut self, &'a mut C)`), and `Path<C, E>:
     ProjMut<C, E> + Copy + PartialEq` (`resolve`, `resolve_ref`,
     `resolve_split`, untied to the path, which is data) for positions [rs-path].
@@ -1658,7 +1609,12 @@ the blanket rule:
   `println(substr("hello", 1, 3) ?: "")`) the hoisted temporary is an owner
   of the body, declared at its top and assigned there (`__tmp1__ =
   String::from("hello");`), since the block's value outlives the block
-  (2026-11-17, Q3b-2; was E0597). A `for` over a pass *binds* the pass, and a `let` can keep a
+  (2026-11-17, Q3b-2; was E0597). One owner per site: a loop runs its site
+  again and reassigns the owner, which rustc refuses while a local from
+  outside the loop still borrows the previous value (E0506), so a loop
+  (`loop` or `for`) whose body assigns a projection local declared outside
+  it refuses such an owner, `rs-loop-temp:loop-owner` (R3, 2026-11-18, the
+  guard ROADMAP §0ce agreed; `assigns_outer_proj`). Kotlin runs it. A `for` over a pass *binds* the pass, and a `let` can keep a
   borrow (a view, an optional projection), so a Rust temporary the value
   borrows would die at the end of the statement it was written in (E0716) —
   while the language allows the shape deliberately ("a view of a temporary

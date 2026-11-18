@@ -302,7 +302,8 @@ pub fn decide(decl: &Decl, out: &mut Decision) -> bool {
         }
         w.walk_block(body, &mut moved);
         if w.spared_read {
-            out.spared.insert(f.id);
+            out.spared.insert(f.id.clone());
+            out.spared_locals.entry(f.id.clone()).or_default().extend(w.spared_locals.iter().cloned());
         }
         for stamp in &w.decided {
             any = true;
@@ -568,6 +569,8 @@ struct Walker<'f> {
     /// [fate-position] A read stood only because an event poisoned another
     /// position of the value, or a value holding the root elsewhere.
     spared_read: bool,
+    /// [fate-position] The locals (by their storage) whose reads stood so.
+    spared_locals: std::collections::BTreeSet<String>,
     /// [fate-mixed-arm] Each narrowing binding's narrowed type.
     narrow_ty: HashMap<String, Ty>,
     /// [fate-mixed-arm] Walking the subject of an `is` test or a `when`:
@@ -831,6 +834,14 @@ impl<'f> Walker<'f> {
         }
     }
 
+    /// [fate-position] A read of `local` that stands only by per-position or
+    /// per-arm precision (`Decision::spared`).
+    fn note_spared(&mut self, local: &str) {
+        self.spared_read = true;
+        let s = self.storage(local).to_string();
+        self.spared_locals.insert(s);
+    }
+
     /// [fate-mixed-arm] A read of `local`, a value of a mixed type a change
     /// to a root poisoned on its projection arms: it stands when it reads
     /// the tag (an `is` test, a `when`'s subject), or when the local is
@@ -845,13 +856,13 @@ impl<'f> Walker<'f> {
         // position's is: a backend whose projections are borrows cannot keep
         // the value across the change ([fate-position], `Decision::spared`).
         if self.tag_read && whole {
-            self.spared_read = true;
+            self.note_spared(local);
             return false;
         }
         let narrowed = self.narrow_ty.get(local).or_else(|| self.decl_ty.get(local));
         let views = self.views();
         if narrowed.is_some_and(|t| !holds_proj(t, views)) || (whole && !holds_proj(read_ty, views)) {
-            self.spared_read = true;
+            self.note_spared(local);
             return false;
         }
         let written = written_name(self.storage(local)).to_string();
@@ -886,7 +897,8 @@ impl<'f> Walker<'f> {
         let hit = moved.poisoned_at.get(&root).and_then(|ps| ps.iter().find(|(p, _)| overlaps(p, &path)).map(|(_, g)| g.clone()));
         let Some(gone) = hit else {
             if moved.spared.contains(&root) || moved.spared.contains(self.storage(local)) {
-                self.spared_read = true;
+                let at = if moved.spared.contains(&root) { root.clone() } else { self.storage(local).to_string() };
+                self.note_spared(&at);
             }
             return false;
         };

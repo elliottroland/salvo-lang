@@ -290,58 +290,12 @@ pub fn build_files_gated<'p>(
     let generated = actors::generate(&ctx, &mut out);
     // [proj-handle] Every `ref` names its container's type.
     refs::annotate(&mut out);
-    mark_slot_fields(&mut out, symbols);
     out.names = ctx.names;
     out.names.extend(generated);
     out.decision = ctx.decision;
     (out, errors, failed)
 }
 
-/// [proj-slot-store] A struct's read-only projection field into which some
-/// literal stores an owned value other than a string literal (the checker's
-/// `Held` mark on the field's value) holds both kinds: every value of the struct may then hold either
-/// in it.
-fn mark_slot_fields(program: &mut Program, symbols: &Symbols<'_>) {
-    let mut fields: HashSet<(String, String)> = HashSet::new();
-    // [copy-scalar-free] A Copy scalar is the number, so one stored into a
-    // field whose type is a projection of a type parameter is owned there
-    // (the field's other instantiations may borrow). Not std's structs,
-    // whose layout a program does not change (their host code builds them).
-    let mut scalars: HashSet<(String, String)> = HashSet::new();
-    super::walk::exprs_mut(program, &mut |e| {
-        if let (ExprKind::Construct { fields: fs }, Ty::Named { name, .. }) = (&e.kind, e.ty.strip_quals().without_none().strip_quals()) {
-            for (f, v) in fs {
-                // A string literal is a constant no slot needs to own. A
-                // union's or an optional's arm holds what is stored in it.
-                let mut v = v;
-                while let ExprKind::MakeUnion { value, .. } | ExprKind::Present { value } = &v.kind {
-                    v = value;
-                }
-                if matches!(&v.kind, ExprKind::Held { composite: true, value, .. } if !matches!(value.kind, ExprKind::Str(_))) {
-                    fields.insert((name.clone(), f.clone()));
-                } else if crate::types::moves_for_free(&v.ty) {
-                    scalars.insert((name.clone(), f.clone()));
-                }
-            }
-        }
-    });
-    if fields.is_empty() && scalars.is_empty() {
-        return;
-    }
-    for m in &mut program.modules {
-        let std = m.path.is_std_rooted();
-        for d in &mut m.decls {
-            if let Decl::Struct(s) = d {
-                let key = symbols.key_of_id(s.id.clone()).unwrap_or(&s.name).to_string();
-                for f in &mut s.fields {
-                    let k = (key.clone(), f.name.clone());
-                    let generic = f.ty.is_proj() && !f.ty.quals().iter().any(|q| q.name == "Mut") && matches!(f.ty.strip_quals(), Ty::Var(_));
-                    f.slot = fields.contains(&k) || (generic && !std && scalars.contains(&k));
-                }
-            }
-        }
-    }
-}
 
 pub(crate) fn unsupported(ty: Ty, span: Span, what: impl Into<String>) -> Expr {
     Expr { ty, span, kind: ExprKind::Unsupported(what.into()) }

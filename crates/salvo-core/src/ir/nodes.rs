@@ -174,9 +174,6 @@ pub struct StructDecl {
 pub struct Field {
     pub name: String,
     pub ty: Ty,
-    /// [proj-slot-store] A read-only projection field some literal gives an
-    /// owned value: both kinds flow into it.
-    pub slot: bool,
     /// [struct-field-canbe-mut] `Mut` when the struct value is `Mut`.
     pub canbe_mut: bool,
     pub default: Option<Expr>,
@@ -505,6 +502,9 @@ pub struct Decision {
     /// value derived from another position: a backend that renders such a
     /// value as one borrow of every root refuses them.
     pub spared: std::collections::HashSet<DeclId>,
+    /// [fate-position] Of those, the locals (by their storage) whose reads
+    /// stood so: what such a backend renders as positions.
+    pub spared_locals: std::collections::HashMap<DeclId, std::collections::BTreeSet<String>>,
 }
 
 #[derive(Clone)]
@@ -725,15 +725,12 @@ pub enum ExprKind {
     /// storage's type): the reverse of `DropMut`.
     IntoMut { value: Box<Expr> },
     /// [proj-type] an owned value with an owner (a literal, a named value,
-    /// [proj-mixed]) kept where a read-only projection `ty` is: the slot
-    /// owns it. Nothing on Kotlin; on
-    /// Rust the value gets an owner the borrow is taken from. `composite`:
-    /// the slot is a list's element or a struct's field, where both kinds
-    /// may flow into one value (the value may then be a projection that
-    /// may hold an owned value). `slot`: a store into a list local into
-    /// which both kinds flow [proj-slot-store] (the value is then a borrow
-    /// when the mark says it is not owned).
-    Held { value: Box<Expr>, composite: bool, slot: Option<crate::check::SlotStore> },
+    /// [proj-mixed]) kept where a read-only projection `ty` is. A literal is
+    /// a constant place; a named value is `lent`: the slot is a projection
+    /// of the name, which is read, never moved, here. Nothing on Kotlin; on
+    /// Rust a borrow of the value. `composite`: the slot is a list's element
+    /// or a struct's field.
+    Held { value: Box<Expr>, composite: bool, lent: bool },
     /// [ir-coerce] a value placed into an optional's present arm (`ty` is
     /// the optional): Rust's `Some`, nothing on Kotlin.
     Present { value: Box<Expr> },

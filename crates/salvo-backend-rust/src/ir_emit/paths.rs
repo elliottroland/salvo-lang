@@ -1011,11 +1011,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut steps = m.prefix.steps.clone();
         steps.extend(self.steps_of_value(&m.pt, &x));
         let place = self.render_path(&m.prefix.root, &steps, mutable);
-        // [rs-proj-slot] An element of a list of `Slot`s is the value it holds.
-        let slot = !mutable && m.prefix.steps.is_empty() && self.f.slot_lists.contains(&m.prefix.root);
         let r = if mutable { "&mut " } else if scalar { "" } else { "&" };
         let pre = if m.pre.is_empty() { String::new() } else { format!("{} ", m.pre.join(" ")) };
-        let read = if slot { format!("{}(&{place})", self.slot_holds(ty)) } else { format!("{r}{place}") };
+        let read = format!("{r}{place}");
         if m.opt {
             format!("{{ {pre}match {} {{ Some({x}) => Some({read}), None => None }} }}", m.code)
         } else {
