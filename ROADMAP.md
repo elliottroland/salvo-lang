@@ -648,7 +648,8 @@ built yet):
   per type, "R3's agent's calls" and "R3 left" below.)*
 - **K2 (b)**: two views of one root may meet in one call only through
   parameters anchored in that root, on both backends; `Disjoint` stays the
-  proof for separate calls and element projections.
+  proof for separate calls and element projections. *(Built 2026-11-18,
+  R4: COMPLETED.md's R4 entry; "R4's agent's calls" and "R4 left" below.)*
 - **K3**: build the general fix (a view carries its path as data, as
   locators do), so views and locators are treated alike.
 - **K4 (C)**: a slot typed `proj(xs) T` holds only projections; `X <:
@@ -761,13 +762,8 @@ and `*saved = e`, were fixed in Q3b-2: COMPLETED.md.)*
 
 Q2 found, not fixed (COMPLETED.md's Q2 entries):
 
-- **Both fields of a `Split` at one call**: `both(s.left, s.right)` is
-  `fate-elem-distinct:two-handles`, while `let { left, right } = s` then
-  `both(left, right)` passes: the sibling claim `right: Disjoint(left)` is
-  rooted between destructured locals, and a field read carries no identity
-  the pair rule could match. Needs the pair rule to read a field's claim
-  about its sibling field off the struct (`root_sibling_claims` at the
-  call).
+- *(Both fields of a `Split` at one call, `both(s.left, s.right)`, pass
+  and run on both backends since R4: COMPLETED.md.)*
 - *(Rust: a view parameter anchored by its struct's root, `w:
   Window<T>(d)`, renders since Q3b-3: COMPLETED.md.)*
 
@@ -878,12 +874,7 @@ R2 left (2026-11-18; COMPLETED.md's R2 entry):
   to poison a container's element positions per arm (a `for` over the list
   reading the tag of each element), which [fate-position]'s positions do
   not spell.
-- **A loop's value is not linked to its roots** (pre-existing; joins of
-  `if`, `when`, picks and blocks are since R2): `let v = while i < 3 { i =
-  i + 1; if i == 2 { break get(xs, 0) ?: "x" } } else { "none" }`, then
-  `add(xs, "z")` and `let _w = v` passes the checker; Kotlin runs it and
-  rustc refuses the borrow. `join_tails` needs the `break` values (the
-  loop's `LoopCtx::breaks` tails) and the `else` tail.
+- *(A loop's value is linked to its roots since R4: COMPLETED.md.)*
 - **A mixed value cannot be printed**: `println(get(xs, 0) ?: label(1))`
   finds no `to_str` for `proj Str | Str` (the anonymous-union DECISION
   above; R7's D2 settles it). The run data tests the arms first.
@@ -915,26 +906,66 @@ R3 left (2026-11-18; COMPLETED.md's R3 entry):
   projection over two roots is never partly usable (a change to either
   root may reach any element), which is the reading taken of the user's
   rule that a value naming several roots is positions.
-- **A list declared `Mut List<proj Str>` (no roots written) is not linked
-  to what is stored in it** (pre-existing): `let vs: Mut List<proj Str> =
-  Mut List()`, `add(vs, get(ys, 0) ?: "x")`, `add(ys, "z")`, `println(vs)`
-  passes the checker; Kotlin runs it, rustc refuses the borrow. The store
-  needs to link the list to its element's roots as a declared root list
-  does.
+- *(A list declared `Mut List<proj Str>` is linked to what is stored in
+  it since R4, and so is a call's result that holds what it stored
+  (`List(p)`, unlinked too): COMPLETED.md.)*
+
+R4's agent's calls, to confirm (2026-11-18; COMPLETED.md's R4 entry):
+
+- **K2 (b) concerns views that can write their root, decided by type**:
+  two views of one root at one call are refused when either has a writable
+  projection field (however deep); two read-only views share freely. A
+  writable view beside a read-only view of the same root is refused too.
+- **A writable view takes its root mutably at a call**, whatever its
+  parameter's mode, so a projection of the root beside it
+  (`f(window(q, 0), get(q.items, 0) ?: unreachable!())`) is
+  `proj-independent:shared` (Kotlin printed the callee's write through the
+  view in the independent parameter; rustc refused).
+- **A view a parameter consumes is not written by the call**: `List(a, b)`
+  of two windows of one deque stores them and is accepted, as before.
+- **In an anchored body, a write through one view spares the parameters
+  anchored with it** (the views themselves, not positions taken through
+  them), as anchored handles spare each other; without it the remedy K2
+  (b) names could not write both.
+- **"The call rule not looking into nested view structs" was read as**
+  `struct Holder<T> { w: Window<T> }` (a struct holding a view, no roots
+  of its own) not counting as a view: it passed a generic without `canbe
+  proj`, and a writable nested view was not counted writable. Both now
+  count, through `struct_holds_projection`.
+- **`(x: Mut T)` at a `T` with no `Mut` is refused whatever the argument**
+  (`proj-generic-lend:not-writable`), Copy scalars included, where `T` is
+  an element of a non-fn value parameter and no parameter writes `Mut T`.
+- **A stored projection links its list from the list's declaration**, as a
+  declared root list does: a change to the root before the first store
+  poisons the list too (conservative; there is no flow fact for a link
+  made at a call).
+
+R4 left (2026-11-18; COMPLETED.md's R4 entry):
+
+- **`proj-generic-lend:not-writable` stops at a generic caller**: `fn
+  g<U canbe proj>(xs: Mut List<U>) { each_mut(xs, (p) -> { … }) }` passes
+  (the binding is `U`), and `g(plain)` is not refused. Needs a per-fn
+  summary of the type parameters a body hands to a `Mut` callback.
+- **The two-views rule looks at a struct's declaration only**: `is_view`
+  does not walk type arguments, so two `List<Window<…>>` of one root (or
+  a generic struct whose `T` is a view) at one call's non-consuming
+  parameters are not refused; Rust's defensive `rs-view:unsupported` or
+  rustc stands behind it. Walk `Ty::Named` arguments, unions and tuples as
+  `ty_is_or_holds_projection` does, after a meaning sweep.
+- **`break q` of a `for` element consumes the iterated list**: `let k =
+  for q in qs { if q == "b" { break q } } else { "none" }` then a use of
+  `qs` is `flow-use-after-move:consumed` (pre-existing; the `break`'s
+  `fate_move` treats the element's root as moved).
+- *(R1's named fn at `(x: Mut T)` over places and Rust's
+  `rs-canbe-proj:elem-written` are unchanged: "R1 left" below; the first
+  is not cheap, since the fit would let `Mut Player` take a place and Rust
+  would need an adapter resolving the position at its root.)*
 
 R1 left (2026-11-18; COMPLETED.md's R1 entry):
 
-- **An element of a `List<T>` at a `T` with no `Mut`, handed to `x: Mut
-  T`, writes a value nothing made writable**, on both backends: the
-  [generic-canbe-proj] body rule lets a `canbe proj` body pass a `for`
-  element to a `Mut T` callback (right when `T` is a place or a `Mut`
-  type), and the call `each_mut(plain, (p) -> { p.hp = 7 })` with `plain:
-  Mut List<Player>` (`Player`, not `Mut Player`) checks. Repro:
-  `struct Player canbe Mut { hp: Int }`, `fn each_mut<T canbe
-  proj>(xs: Mut List<T>, f: (x: Mut T) -> None) -> None => xs: Mut { for x
-  in xs { f(x) } }`, then that call. It needs the call to know the body
-  hands elements to a writer (a per-fn summary, like `param_mutations`),
-  or the body rule to ask for `List<Mut T>`; the user's call.
+- *(An element of a `List<T>` at a `T` with no `Mut` handed to `x: Mut
+  T` is refused at the call since R4, `proj-generic-lend:not-writable`:
+  COMPLETED.md; what it left is "R4 left" above.)*
 - **Rust: a read-only `List<T>` whose elements are handed to a writing
   position** is `rs-canbe-proj:elem-written` (Kotlin runs it): the list
   must be walked with `iter_mut()`, and core lends a `List<T>` parameter
@@ -1070,34 +1101,18 @@ order they should be built:
   - **A fn value answering a view over several roots**, and **a view of a
     view over several roots** (which one the result looks into).
   - **Two root slots of one view given one root and written** (`Pair {
-    first: xs[0..2], second: xs[2..4] }`): `&mut` twice. The run split of
-    the next item would serve it.
-- **Two views of one root written at one call** (`swap_runs(a, b)` over
-  `Run<T>(a) { items: proj(a) Mut Array<T> }`, or two `Window`s):
-  `rs-view:unsupported`. Q3b-5 built the split and took it out in review:
-  a lying `disjoint` (`a.tag != b.tag` over overlapping runs) traps on Rust
-  in `salvo_split_ranges` while Kotlin runs it, since `apart_call` checks
-  only `LentMut` projections and a view parameter is lent read-only
-  (`salvoApart` would compare two `Run`s by identity anyway). Plan, both
-  halves in one piece: (a) Rust `split_view_roots` in `view_root_args`
-  (given the rendered arguments): where each view's one writable field is
-  a run of an array root (no held views), both arguments are bound views
-  not lent `&mut`, and the two normalized handles are *equal* (root and
-  steps: `c` over `bag.items` and `d` over `bag.other` share the name
-  `bag` only), bind every argument to a local in order, then `let (__sr1,
-  __sr2) = crate::index::salvo_split_ranges(&mut root[..], va.items,
-  vb.items, at)`, pass each view rebased (`Run { items: (0, v.items.1 -
-  v.items.0), ..v.clone() }`) and each part as its root; refuse where the
-  callee's result borrows either view parameter (its positions would be
-  relative to the part); (b) Kotlin checks the same calls' two views'
-  runs apart (`salvoApart(a.items, b.items)`), which needs the "written
-  through" fact on Kotlin too: move `compute_view_writes` (a fact about
-  the program, not Rust's) into core as an IR table, read by both. A
-  window's `()` path is the whole root: two windows stay refused.
-  **To design with the user first** (an IR-shape change, per the user's
-  rule that compiler-architecture work is designed together): whether the
-  "written through" fact becomes a core IR table, and how Kotlin's
-  `salvoApart` checks views.
+    first: xs[0..2], second: xs[2..4] }`): `&mut` twice. Needs the root
+    split along the two slots' runs (`salvo_split_ranges` on the root, each
+    part passed as its slot's root, refused where the result borrows the
+    view), with Kotlin checking the runs apart as it does two slices; the
+    split was planned for two views at one call, which K2 (b) made the
+    checker's instead (R4).
+- *(Two views of one root written at one call, `swap_runs(a, b)`:
+  superseded by K2 (b), built in R4. Such a call is the checker's
+  `proj-independent:two-views` unless both parameters are anchored in the
+  root, and anchored views take the root once on Rust, so neither the run
+  split nor moving `compute_view_writes` into core is needed for it.
+  COMPLETED.md's R4 entry.)*
 - *(An owned union stored whole into a union projection field, and a list
   of union or optional projections given an owned value
   (`rs-proj-slot:unsupported`, both planned over `Slot`): superseded. Since

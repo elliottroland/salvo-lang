@@ -277,6 +277,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let own = seen.len();
         for root in roots {
             let root = self.norm_handle(root);
+            // Two views of one root at one call where one can write it are
+            // the checker's (`proj-independent:two-views`) unless anchored
+            // together, and anchored views take their root once; the
+            // `k < own` refusal is kept as a defensive one.
             if let Some(k) = seen.iter().position(|(h, m)| h.root == root.root && (*m || mutable)) {
                 self.error(messages::rs_view_unsupported(if k >= own {
                     "a view whose two roots are one root, passed to a call that writes through it (each would need the root lent `&mut`)"

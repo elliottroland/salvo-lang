@@ -75,20 +75,19 @@ fn main() -> None {
     left[0] = 0
 }
 
-//--- two_run_views_of_one_root_written_at_one_call_are_refused
-// [rs-view] Two views of one root written at one call, even each one run of
-// an array root: splitting the root along their runs would trap where a
-// lying `disjoint` lets overlapping runs through, which Kotlin does not
-// check for views yet; refused rather than left to rustc.
+//--- two_run_views_anchored_in_one_root_take_the_root_once
+// [rs-view] [proj-independent] [proj-anchor] Two views of one root meet in
+// one call only through parameters anchored in that root (two unanchored
+// ones are the checker's `proj-independent:two-views`): the root is passed
+// once, `&mut`, and each view resolves its positions there.
 struct Run<T>(a) { items: proj(a) Mut Array<T>, tag: Int }
 
 fn run_of<T>(xs: Mut Array<T>, from: Int, to: Int, tag: Int) -> Run<T>(xs) {
     return Run { items: xs[from..to], tag: tag }
 }
 
-fn disjoint<T>(a: Run<T>, b: Run<T>) -> Bool { return a.tag != b.tag }
-
-fn swap_runs(a: Run<Int>, b: Run<Int>) -> None {
+//~ emits: pub fn swap_in(xs: &mut [i32], a: &crate::Run<i32>, b: &crate::Run<i32>) {
+fn swap_in(xs: Mut Array<Int>, a: Run<Int>(xs), b: Run<Int>(xs)) -> None {
     let t = a.items[0]
     a.items[0] = b.items[0]
     b.items[0] = t
@@ -97,17 +96,14 @@ fn swap_runs(a: Run<Int>, b: Run<Int>) -> None {
 fn main() -> None {
     let xs = array_of(1, 2, 3, 4)
     let a = run_of(xs, 0, 2, 0)
-    let b = run_of(xs, 2, 4, 1)
-    if b is Disjoint(a) {
-        //~ refused[rs-view:unsupported]
-        swap_runs(a, b)
-    }
+    let b = run_of(xs, 1, 3, 1)
+    //~ emits: crate::swap_in(&mut xs, &a, &b);
+    swap_in(xs, a, b)
 }
 
-//--- two_whole_root_views_written_at_one_call_are_refused
-// [rs-view] A fn writing through two views takes two roots; where the views'
-// positions are the whole root (a window's) there is nothing to split, so
-// the call is refused rather than left to rustc.
+//--- two_windows_anchored_in_one_root_take_the_root_once
+// [rs-view] [proj-independent] [proj-anchor] Two windows of one deque, both
+// anchored in it: one `&mut` root, no split.
 struct Cell canbe Mut { v: Int }
 
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
@@ -125,9 +121,7 @@ fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
 
-fn disjoint<T>(a: Window<T>, b: Window<T>) -> Bool { return a.from != b.from }
-
-fn both(a: Window<Mut Cell>, b: Window<Mut Cell>) -> None {
+fn both(q: Mut Deque<Mut Cell>, a: Window<Mut Cell>(q), b: Window<Mut Cell>(q)) -> None {
     let c = get(a, 0)
     c.v = 1
     let d = get(b, 0)
@@ -138,10 +132,8 @@ fn main() -> None {
     let q = Mut Deque { items: array_of(Mut Cell { v: 1 }, Mut Cell { v: 2 }), head: 0, len: 2 }
     let a = window(q, 0)
     let b = window(q, 1)
-    if b is Disjoint(a) {
-        //~ refused[rs-view:unsupported]
-        both(a, b)
-    }
+    //~ emits: crate::both(&mut q, &a, &b);
+    both(q, a, b)
 }
 
 //--- a_view_with_writable_fields_of_two_types_is_refused
@@ -816,93 +808,4 @@ fn main() -> None {
     let w = window(q, 0)
     //~ emits: __vr0_: &mut crate::Deque<crate::Cell>| crate::fill3(__a0_, &mut *__vr0_), &mut q);
     apply(w, fill3)
-}
-
-//--- a_lambda_reaching_the_root_lent_alongside_is_refused
-// [rs-view] The call lends the view's root `&mut` alongside; a lambda that
-// also reaches it would borrow it twice (rustc's E0499).
-struct Cell canbe Mut { v: Int }
-
-struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
-
-struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
-    from: Int
-}
-
-fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
-    return Window { deque: d, from: from }
-}
-
-fn fill3(v: Window<Mut Cell>) -> None {
-    let k = v.from % size(v.deque.items)
-    v.deque.items[k].v = 3
-}
-
-fn apply(w: Window<Mut Cell>, f: (v: Window<Mut Cell>) -> None) -> None {
-    f(w)
-}
-
-fn total(q: Deque<Mut Cell>) -> Int {
-    return q.len
-}
-
-fn main() -> None {
-    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }), head: 0, len: 1 }
-    let w = window(q, 0)
-    //~ refused[rs-view:unsupported]
-    apply(w, (v) -> { fill3(v)
-        let n = total(q) })
-}
-
-//--- two_views_of_one_root_given_to_a_fn_value_are_refused
-// [rs-view] A fn value may write through every view it is given, so two
-// views of one root at a call that hands them to one need the root twice.
-struct Cell canbe Mut { v: Int }
-
-struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
-
-struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
-    from: Int
-}
-
-fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
-    return Window { deque: d, from: from }
-}
-
-fn both(a: Window<Mut Cell>, b: Window<Mut Cell>, f: (x: Window<Mut Cell>, y: Window<Mut Cell>) -> None) -> None {
-    f(a, b)
-}
-
-fn main() -> None {
-    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }), head: 0, len: 1 }
-    //~ refused[rs-view:unsupported]
-    both(window(q, 0), window(q, 0), (x, y) -> { let n = x.from + y.from })
-}
-
-//--- a_lambda_reaching_the_root_a_fn_value_call_lends_is_refused
-// [rs-view] The same at a call of a fn value: its view's root comes
-// alongside `&mut`, so a lambda argument reaching it is refused.
-struct Cell canbe Mut { v: Int }
-
-struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
-
-struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
-    from: Int
-}
-
-fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
-    return Window { deque: d, from: from }
-}
-
-fn run(w: Window<Mut Cell>, f: (v: Window<Mut Cell>, g: () -> Int) -> None) -> None {
-    //~ refused[rs-view:unsupported]
-    f(w, () -> w.deque.len)
-}
-
-fn main() -> None {
-    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }), head: 0, len: 1 }
-    run(window(q, 0), (v, g) -> { let n = g() })
 }

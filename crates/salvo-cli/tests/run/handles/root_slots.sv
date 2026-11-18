@@ -295,3 +295,60 @@ fn main() [use] -> None {
 //= stdout
 //= 22
 //= 1
+
+//--- two_views_anchored_in_one_root_at_one_call
+// [proj-independent] [proj-anchor] Two views of one root meet in one call
+// through parameters anchored in it: overlapping runs, one run twice and two
+// windows, each written through, the same on both backends.
+struct Cell canbe Mut { v: Int }
+struct Run<T>(a) { items: proj(a) Mut Array<T> }
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>,
+    from: Int
+}
+fn run_of<T>(xs: Mut Array<T>, from: Int, to: Int) -> Run<T>(xs) {
+    return Run { items: xs[from..to] }
+}
+fn swap_in(xs: Mut Array<Int>, a: Run<Int>(xs), b: Run<Int>(xs)) -> None {
+    let t = a.items[0]
+    a.items[0] = b.items[0]
+    b.items[0] = t
+}
+fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from }
+}
+fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+    return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
+}
+fn bump_both(q: Mut Deque<Mut Cell>, a: Window<Mut Cell>(q), b: Window<Mut Cell>(q)) -> None {
+    let c = get(a, 0)
+    c.v = c.v + 10
+    let d = get(b, 0)
+    d.v = d.v + 100
+}
+fn main() [use] {
+    use StdConsole()
+    let xs = array_of(1, 2, 3, 4)
+    swap_in(xs, run_of(xs, 0, 2), run_of(xs, 2, 4))
+    println(to_str(xs))
+    let a = run_of(xs, 0, 2)
+    let b = run_of(xs, 1, 3)
+    swap_in(xs, a, b)
+    println(to_str(xs))
+    let c = run_of(xs, 3, 4)
+    swap_in(xs, c, c)
+    println(to_str(xs))
+    let q = Mut Deque { items: array_of(Mut Cell { v: 1 }, Mut Cell { v: 2 }), head: 0, len: 2 }
+    let w = window(q, 1)
+    bump_both(q, w, w)
+    bump_both(q, window(q, 0), window(q, 1))
+    println((get(q.items, 0) ?: unreachable!()).v)
+    println((get(q.items, 1) ?: unreachable!()).v)
+}
+//= stdout
+//= [3, 2, 1, 4]
+//= [2, 3, 1, 4]
+//= [2, 3, 1, 4]
+//= 11
+//= 212

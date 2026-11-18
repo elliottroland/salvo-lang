@@ -230,3 +230,40 @@ fn calls() -> None {
     //~ error[call-resolve:no-overload]
     both(m, p)
 }
+
+//--- a_mut_callback_needs_writable_elements
+// [proj-generic-lend] A `(x: Mut T)` callback the callee hands its `T`
+// elements to writes them: refused where `T` is bound to a type with no
+// `Mut` (a `Mut List<Player>`'s players are not writable in place, the
+// container's `Mut` is its shape's), fine at `Mut Player`, at a place, and
+// where the container itself says `Mut T`.
+struct Player canbe Mut { hp: Int }
+
+fn each_mut<T canbe proj>(xs: Mut List<T>, f: (x: Mut T) -> None) -> None => xs: Mut {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn each_live<T>(xs: List<Mut T>, f: (x: Mut T) -> None) -> None {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn apply<T>(x: Mut T, f: (x: Mut T) -> None) -> None => x: Mut {
+    f(x)
+}
+
+fn main() -> None {
+    let plain: Mut List<Player> = Mut List(Player { hp: 1 })
+    //~ error[proj-generic-lend:not-writable]
+    each_mut(plain, (p) -> { p.hp = 7 })
+    let live: Mut List<Mut Player> = Mut List(Mut Player { hp: 1 })
+    each_mut(live, (p) -> { p.hp = 7 })
+    each_live(live, (p) -> { p.hp = 8 })
+    let hurt = filter(live, (p) -> p.hp > 5)
+    each_mut(hurt, (p) -> { p.hp = 9 })
+    let one = Mut Player { hp: 2 }
+    apply(one, (p) -> { p.hp = 3 })
+}

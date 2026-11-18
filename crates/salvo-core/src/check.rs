@@ -4136,6 +4136,10 @@ struct Checker<'p, 'r> {
     /// block, with its links taken while the local is in scope: a join
     /// holding the tail is linked through them (`join_tails`).
     tail_links: HashMap<Key, Vec<FateLink>>,
+    /// [fate-link] What a call stored of its arguments into a projection
+    /// slot, by the call's span: its result holds it where it holds a
+    /// projection (`List(p)`).
+    stored_links: HashMap<Key, Vec<FateLink>>,
     /// [fn-uniform] The calls being checked as `x.f(a)` read as `f(x, a)`:
     /// marked before the call resolves, so its `Call` records the spelling.
     dot_keys: HashSet<Key>,
@@ -4623,6 +4627,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             own_contract: None,
             lit_spans: HashMap::new(),
             tail_links: HashMap::new(),
+            stored_links: HashMap::new(),
             dot_keys: HashSet::new(),
             own_discharges: std::collections::HashSet::new(),
             own_written: Vec::new(),
@@ -14192,6 +14197,27 @@ impl<'p, 'r> Checker<'p, 'r> {
         // does: `get(xs, i) ?: label(n)` and `if c { get(xs, 0) ?: … } else
         // { b }` are linked to `xs`, so a change to `xs` poisons them (on
         // their projection arms only, [fate-mixed-arm]).
+        // [fate-link] A loop's value holds what its `break` values and its
+        // tails do, linked when the loop was checked.
+        if matches!(value, Expr::While { .. } | Expr::For { .. }) {
+            return self
+                .tail_links
+                .get(&self.key(value.span()))
+                .map(|ls| {
+                    let mut links: Vec<FateLink> = Vec::new();
+                    for l in ls.iter().cloned().map(|l| FateLink { bind_span, ..l }) {
+                        if let Some(e) = links.iter_mut().find(|e| e.root_id == l.root_id) {
+                            e.merge_reach_of(&l);
+                            e.held |= l.held;
+                            e.borrowed |= l.borrowed;
+                        } else {
+                            links.push(l);
+                        }
+                    }
+                    links
+                })
+                .unwrap_or_default();
+        }
         if let Some(tails) = join_tails(value) {
             let mut links: Vec<FateLink> = Vec::new();
             for t in tails {
@@ -14319,6 +14345,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                     },
                     &mut links,
                 );
+            }
+        }
+        // [fate-link] A call's result holds what it stored of its arguments
+        // (`List(p)`), recorded where the call was checked.
+        if matches!(value, Expr::Call { .. }) && self.out.ty_of(self.file_idx, value.span()).is_some_and(|t| ty_mentions_proj(t) || self.ty_holds_proj(t)) {
+            if let Some(stored) = self.stored_links.get(&self.key(value.span())) {
+                for l in stored {
+                    if !links.iter().any(|e| e.root_id == l.root_id) {
+                        links.push(FateLink { bind_span, ..l.clone() });
+                    }
+                }
             }
         }
         links
@@ -14656,6 +14693,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // Two positions of two views proven apart: a view's claim
                 // can only come from its type's own test.
                 let prev_views = prev_view.clone();
+                let sibling = l.path.is_some()
+                    && *prev_path != l.path
+                    && (self.sibling_claim_apart(args[i], args[prev_param]) || self.sibling_claim_apart(args[prev_param], args[i]));
                 let mut proven_apart = |a: Option<u32>, b: Option<u32>| match (a, b) {
                     (Some(a), Some(b)) if a != b && same_place => proven_pairs
                         .get_or_insert_with(|| self.live_distinct_pairs())
@@ -14663,7 +14703,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     _ => false,
                 };
                 // Two elements proven apart, or two views of either chain.
-                let proven = proven_apart(*prev_idx, l.elem_idx)
+                let proven = sibling
+                    || proven_apart(*prev_idx, l.elem_idx)
                     || prev_views.iter().any(|a| l.views.iter().any(|b| proven_apart(Some(*a), Some(*b))));
                 // One proven pair per call: the pair is what a backend
                 // splits the container for.
@@ -14677,6 +14718,49 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+
+    /// [proj-anchor] A write at `span` to `root` through the views `acting`:
+    /// the parameters anchored in the same root as any of them may overlap
+    /// it by the signature (`fn f(q: Mut Deque<T>, a: Window<T>(q), b:
+    /// Window<T>(q))`), so the write leaves them standing, as a write through
+    /// an anchored handle leaves its siblings. Positions taken through them
+    /// are not spared.
+    fn spare_anchored_siblings(&mut self, span: Span, root: &str, acting: &[u32]) {
+        let groups: Vec<u32> = acting.iter().filter_map(|v| self.anchored_params.get(v).copied()).collect();
+        if groups.is_empty() {
+            return;
+        }
+        let siblings: Vec<String> = self
+            .locals
+            .iter()
+            .flat_map(|frame| frame.iter())
+            .filter(|(_, v)| !acting.contains(&v.id) && self.anchored_params.get(&v.id).is_some_and(|g| groups.contains(g)))
+            .map(|(n, _)| n.clone())
+            .collect();
+        let key = self.key(span);
+        if let Some(facts) = self.out.fate_mutations.get_mut(&key) {
+            for fact in facts.iter_mut().filter(|f| f.root == root) {
+                for n in &siblings {
+                    if !fact.spared.contains(n) {
+                        fact.spared.push(n.clone());
+                    }
+                }
+            }
+        }
+    }
+
+    /// [fate-elem-distinct] [qual-depend-field] The argument `arg` reads a
+    /// field whose type claims it apart from the place `other` reads
+    /// (`s.right`, typed `Disjoint(s.left)` by its struct's sibling claim
+    /// `right: Disjoint(left)`), so the two fields at one call are proven
+    /// apart as two destructured halves are.
+    fn sibling_claim_apart(&self, arg: &Expr, other: &Expr) -> bool {
+        let Some((oroots, oat)) = self.place_of(other).and_then(|p| self.claim_identity(&p)) else { return false };
+        let Some(Ty::Qualified { quals, .. }) = self.out.ty_of(self.file_idx, arg.span()) else { return false };
+        quals.iter().filter(|q| q.name == DISJOINT).flat_map(|q| q.args.iter()).any(|a| {
+            matches!(a, Ty::ValueRef { roots, at, .. } if crate::types::same_identity(roots, at, &oroots, &oat))
+        })
+    }
 
     /// [proj-independent] Parameters with no root are independent of each
     /// other, and the caller guarantees it: an argument rooted in `r` (a
@@ -14730,6 +14814,23 @@ impl<'p, 'r> Checker<'p, 'r> {
                 other => self.links_for_value(other, other.span()),
             })
             .collect();
+        // [proj-independent] Two views of one root, one of which can write
+        // it (decided by type), meet in one call only through parameters
+        // anchored together (user decision 2026-11-18, K2 (b)): `Disjoint`
+        // proves views apart for separate calls, never for one. A view a
+        // parameter consumes is stored (`List(window(q, 0), window(q,
+        // 1))`), not written through by the call.
+        let views: Vec<Option<bool>> = args
+            .iter()
+            .enumerate()
+            .map(|(k, a)| {
+                if consumed.get(k).copied().unwrap_or(false) {
+                    return None;
+                }
+                let ty = self.out.ty_of(self.file_idx, a.span())?;
+                self.is_view(ty).then(|| self.is_writable_view(ty))
+            })
+            .collect();
         let mut takes: Vec<Vec<(u32, String, Option<Vec<Step>>, Take)>> = Vec::with_capacity(args.len());
         for (j, a) in args.iter().enumerate() {
             let mut t = Vec::new();
@@ -14741,6 +14842,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             }) || matches!(a, Expr::Ident(id) if self.lookup(&id.name).is_some_and(|v| self.anchored_params.contains_key(&v.id)));
             if mut_kept.get(j).copied().unwrap_or(false) {
                 for l in roots[j].iter().filter(|l| !l.held || writes_root) {
+                    t.push((l.root_id, l.root_name.clone(), l.path.clone(), Take::Mut));
+                }
+            } else if !consumed.get(j).copied().unwrap_or(false) && views[j] == Some(true) {
+                // A view that can write its root takes it mutably, whatever
+                // its parameter's mode: the callee may write through it and
+                // then read another argument rooted there.
+                for l in roots[j].iter() {
                     t.push((l.root_id, l.root_name.clone(), l.path.clone(), Take::Mut));
                 }
             } else if consumed.get(j).copied().unwrap_or(false) {
@@ -14772,6 +14880,29 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .is_some_and(|t| t.is_ref() && Self::carries_mut(t))
         };
         let mut reported: HashSet<(usize, usize)> = HashSet::new();
+        for j in 0..args.len() {
+            let Some(wj) = views[j] else { continue };
+            'earlier: for i in 0..j {
+                let Some(wi) = views[i] else { continue };
+                if !(wi || wj) || anchored_together(i, j) {
+                    continue;
+                }
+                for l in &roots[j] {
+                    if let Some(k) = roots[i].iter().find(|k| k.root_id == l.root_id && l.overlaps_event(k.path.as_deref())) {
+                        let param = names.get(i).cloned().unwrap_or_else(|| format!("argument {}", i + 1));
+                        self.error(args[j].span(), messages::proj_independent_two_views(&k.root_name, &param));
+                        // One report per argument: every view it meets is
+                        // answered by it.
+                        for i2 in 0..j {
+                            if views[i2].is_some() && roots[i2].iter().any(|k| roots[j].iter().any(|l| k.root_id == l.root_id)) {
+                                reported.insert((i2, j));
+                            }
+                        }
+                        break 'earlier;
+                    }
+                }
+            }
+        }
         for i in 0..args.len() {
             'links: for l in &roots[i] {
                 // A value this argument moves is a move: a second mention
@@ -15968,12 +16099,57 @@ impl<'p, 'r> Checker<'p, 'r> {
             // field is a place.
             Ty::Named { name, args } => {
                 args.iter().any(|a| self.ty_is_or_holds_projection(a, writable))
-                    || self.symbols.structs.get(name.as_str()).is_some_and(|d| {
-                        (!writable && !struct_roots(d).is_empty()) || d.fields.iter().any(|f| f.ty.as_ref().is_some_and(|t| ast_holds_projection(t, writable)))
-                    })
+                    || self.symbols.structs.get(name.as_str()).is_some_and(|d| self.struct_holds_projection(d, writable, &mut Vec::new()))
             }
             Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| self.ty_is_or_holds_projection(a, writable)),
             Ty::Array(elem) => self.ty_is_or_holds_projection(elem, writable),
+            _ => false,
+        }
+    }
+
+    /// [generic-canbe-proj] [proj-independent] Whether a value of the
+    /// struct `d` holds a projection (a writable one where `writable`): it
+    /// declares roots (read-only only), a written field type spells one, or
+    /// a field is itself such a struct, however deep (`struct Holder<T> {
+    /// w: Window<T> }` holds what its window does).
+    fn struct_holds_projection(&self, d: &StructDecl, writable: bool, seen: &mut Vec<String>) -> bool {
+        if seen.contains(&d.name.name) {
+            return false;
+        }
+        seen.push(d.name.name.clone());
+        (!writable && !struct_roots(d).is_empty())
+            || d.fields.iter().any(|f| f.ty.as_ref().is_some_and(|t| ast_holds_projection(t, writable) || self.ast_names_view(t, writable, seen)))
+    }
+
+    /// The written type `t` names a struct that holds a projection
+    /// [`Self::struct_holds_projection`], at any depth of its arguments.
+    fn ast_names_view(&self, t: &ast::Type, writable: bool, seen: &mut Vec<String>) -> bool {
+        match t {
+            ast::Type::Named { base, .. } => {
+                self.named(base).structure.is_some_and(|d| self.struct_holds_projection(d, writable, seen))
+                    || base.args.iter().any(|a| self.ast_names_view(a, writable, seen))
+            }
+            ast::Type::QualifiedGroup { base, .. } => self.ast_names_view(base, writable, seen),
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => self.ast_names_view(inner, writable, seen),
+            ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| self.ast_names_view(a, writable, seen)),
+            _ => false,
+        }
+    }
+
+    /// [proj-independent] A view that can write its root, by its type: a
+    /// struct one of whose fields, however deep, is a writable projection.
+    fn is_writable_view(&self, ty: &Ty) -> bool {
+        match ty.strip_quals() {
+            Ty::Named { name, .. } => self.symbols.structs.get(name.as_str()).is_some_and(|d| self.struct_holds_projection(d, true, &mut Vec::new())),
+            _ => false,
+        }
+    }
+
+    /// [proj-independent] A view, by its type: a struct with roots, or one
+    /// holding a projection, however deep.
+    fn is_view(&self, ty: &Ty) -> bool {
+        match ty.strip_quals() {
+            Ty::Named { name, .. } => self.symbols.structs.get(name.as_str()).is_some_and(|d| self.struct_holds_projection(d, false, &mut Vec::new())),
             _ => false,
         }
     }
@@ -16017,6 +16193,23 @@ impl<'p, 'r> Checker<'p, 'r> {
                 || decl.return_type.as_ref().is_some_and(|t| type_mentions_generic(t, var))
         };
         let platform = decl.platform || host;
+        // [proj-generic-lend] A `(x: Mut T)` callback the callee hands its
+        // `T` elements to writes them, so the elements must be writable:
+        // `T` bound to a `Mut` type or a place, or the container saying
+        // `Mut T` itself (`update`'s `List<Mut T>`). A `Mut List<Player>`'s
+        // players are not (the `Mut` on a container is its shape's).
+        for p in decl.params.iter().filter(|p| !p.implicit) {
+            let ast::Type::Fn { params: cb, .. } = &p.ty else { continue };
+            for g in cb.iter().filter_map(|t| mut_bare_var(t)).filter(|g| generics.contains(*g)) {
+                let elem = decl.params.iter().any(|q| !q.implicit && !matches!(q.ty, ast::Type::Fn { .. }) && !Self::type_is_bare_var(&q.ty, g) && type_mentions_generic(&q.ty, g));
+                let writable_by_sig = decl.params.iter().any(|q| !q.implicit && !matches!(q.ty, ast::Type::Fn { .. }) && ast_has_mut_var(&q.ty, g));
+                let Some(ty) = subst.get(g) else { continue };
+                if elem && !writable_by_sig && !ty.is_unknown() && !crate::types::mentions_var(ty) && !Self::carries_mut(ty) {
+                    self.error(span, messages::proj_generic_lend_not_writable(&g, &callee, ty));
+                    return;
+                }
+            }
+        }
         let opted: HashSet<&str> = decl
             .generic_canbe
             .iter()
@@ -16166,6 +16359,27 @@ impl<'p, 'r> Checker<'p, 'r> {
             // label(n)`): its owned arm has no owner the slot could borrow.
             self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), false));
         }
+    }
+
+    /// [fate-link] The local `vid` (a list a call stores projections into)
+    /// holds `links` too, from its declaration on: a change to their roots
+    /// poisons it, as a root written in its type would.
+    fn link_container(&mut self, vid: u32, links: &[FateLink]) {
+        let Some(decl_span) = self.var_by_id(vid).map(|v| v.decl_span) else { return };
+        let added: Vec<FateLink> = links.iter().filter(|l| l.root_id != vid).map(|l| FateLink { bind_span: decl_span, ..l.clone() }).collect();
+        let mut fresh = Vec::new();
+        for frame in self.locals.iter_mut().rev() {
+            if let Some(v) = frame.values_mut().find(|v| v.id == vid) {
+                for l in &added {
+                    if !v.links.iter().any(|e| e.root_id == l.root_id) {
+                        v.links.push(l.clone());
+                        fresh.push(l.clone());
+                    }
+                }
+                break;
+            }
+        }
+        self.record_fate_bind(decl_span, &fresh);
     }
 
     /// [proj-mixed] The list a consumed argument at `i` is stored into:
@@ -19880,13 +20094,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                     _ => false,
                 };
                 if through_field {
+                    // [proj-anchor] Views anchored in one root may overlap
+                    // by their signature: a write through one leaves the
+                    // others standing, as it does anchored handles.
                     for l in links.clone() {
                         self.record_param_mutation(&l.root_name);
                         let mut chain = l.views.clone();
                         if !chain.contains(&id) {
                             chain.push(id);
                         }
-                        self.record_mutation(l.root_id, &l.root_name, span, l.path.as_deref(), id, None, chain, false);
+                        self.record_mutation(l.root_id, &l.root_name, span, l.path.as_deref(), id, None, chain.clone(), false);
+                        self.spare_anchored_siblings(span, &l.root_name, &chain);
                     }
                     return;
                 }
@@ -19970,6 +20188,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         l.views.clone(),
                         false,
                     );
+                    self.spare_anchored_siblings(span, &l.root_name, &l.views);
                     let spare: Vec<String> = holders.iter().filter(|(_, roots)| roots.contains(&l.root_id)).map(|(n, _)| n.clone()).collect();
                     if !spare.is_empty() {
                         let key = self.key(span);
@@ -26143,6 +26362,10 @@ struct LoopCtx {
     entry_depth: usize,
     /// `break value` contributions (span of the value expression).
     breaks: Vec<TailInfo>,
+    /// [fate-link] The links of each `break value` that may hold a
+    /// projection, taken at the `break` while its block's locals are in
+    /// scope: the loop's value holds what they do.
+    break_links: Vec<FateLink>,
     /// A bare `break` or a `continue` occurred: an iteration may end
     /// without producing a value, so `None` joins the loop's value type.
     may_skip_value: bool,
@@ -28809,6 +29032,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // it moved.
                         self.fate_move(v, "break with", *span);
                         let repr = self.repr_of(v, &vty);
+                        let links = if ty_mentions_proj(&vty) || self.ty_holds_proj(&vty) { self.links_for_value(v, v.span()) } else { Vec::new() };
+                        if let Some(ctx) = self.loop_stack.last_mut() {
+                            ctx.break_links.extend(links);
+                        }
                         if let Some(ctx) = self.loop_stack.last_mut() {
                             ctx.breaks.push(TailInfo {
                                 span: v.span(),
@@ -29100,7 +29327,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 cond,
                 body,
                 else_block,
-                ..
+                span: loop_span,
             } => {
                 // [loop-while-value] The loop is an expression: its value is the
                 // body's tail (last iteration), a `break value`, or the
@@ -29176,7 +29403,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if infinite {
                     return Ty::Never;
                 }
-                self.finish_loop_value(body_ty, body_tail, ctx, else_ty, else_tail)
+                self.finish_loop_value(*loop_span, body_ty, body_tail, ctx, else_ty, else_tail)
             }
             // [loop-do] A statement: the body runs, then the condition is
             // tested, and the loop goes round while it holds.
@@ -29436,7 +29663,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Some(b) = else_block {
                     self.reset_assigned(b);
                 }
-                self.finish_loop_value(body_ty, body_tail, ctx, else_ty, else_tail)
+                self.finish_loop_value(*for_span, body_ty, body_tail, ctx, else_ty, else_tail)
             }
             Expr::Lambda { params, effects, deductions, ret, body, span } => self.check_lambda(
                 params,
@@ -33184,6 +33411,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// Tails and break values are coerced to the join like `if` branches.
     fn finish_loop_value(
         &mut self,
+        at: Span,
         body_ty: Ty,
         body_tail: Option<TailInfo>,
         ctx: LoopCtx,
@@ -33201,6 +33429,18 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let tail_refs: Vec<&TailInfo> = body_tail.iter().chain(ctx.breaks.iter()).chain(else_tail.iter()).collect();
         let join = self.join_union(arms, &tail_refs);
+        // [fate-link] The loop's value holds what its breaks and tails hold
+        // (`join_tails` reads them by the loop's span).
+        let mut links = ctx.break_links.clone();
+        for t in body_tail.iter().chain(else_tail.iter()) {
+            if let Some(ls) = self.tail_links.get(&self.key(t.span)) {
+                links.extend(ls.iter().cloned());
+            }
+        }
+        if !links.is_empty() {
+            let key = self.key(at);
+            self.tail_links.insert(key, links);
+        }
         for tail in body_tail.into_iter().chain(ctx.breaks).chain(else_tail) {
             self.coerce_tail(&tail, &join);
         }
@@ -37202,7 +37442,37 @@ impl<'p, 'r> Checker<'p, 'r> {
             // List<proj(xs) Str>`): the slot owns an owned value.
             if best.consumed.contains(&i) {
                 let into = self.slot_container(i, &pt, &pairings, args);
-                self.note_stored(args[i], &logical, &pt, into, true);
+                self.note_stored(args[i], &logical, &pt, into.clone(), true);
+                // [fate-link] What a projection slot stores holds the
+                // stored value's roots: the list it is added to (`add(vs,
+                // get(ys, 0) ?: "x")` links `vs` to `ys`, from its
+                // declaration, as a root written in its type does), and the
+                // call's result where it holds one (`List(p)`).
+                if holds_top_borrow(&pt) || ty_mentions_proj(&pt) {
+                    let own = match args[i] {
+                        Expr::Ident(id) => self.lookup(&id.name).map(|v| v.id),
+                        _ => None,
+                    };
+                    let found = self.links_for_value(args[i], args[i].span());
+                    let links: Vec<FateLink> = self
+                        .ultimate_links(&found)
+                        .into_iter()
+                        .filter(|l| Some(l.root_id) != own)
+                        .map(|l| FateLink { held: true, borrowed: true, at: None, apart: false, ..l })
+                        .collect();
+                    if !links.is_empty() {
+                        if let Some((vid, _)) = &into {
+                            self.link_container(*vid, &links);
+                        }
+                        let key = self.key(span);
+                        let entry = self.stored_links.entry(key).or_default();
+                        for l in links {
+                            if !entry.iter().any(|e| e.root_id == l.root_id) {
+                                entry.push(l);
+                            }
+                        }
+                    }
+                }
             }
         }
         // [iter-mut-param] The callback half of the rule: a callee that
@@ -40138,6 +40408,30 @@ fn mentions_message(ty: &Ty) -> bool {
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(mentions_message),
         Ty::Array(e) => mentions_message(e),
         Ty::Fn { params, ret, .. } => params.iter().any(mentions_message) || mentions_message(ret),
+        _ => false,
+    }
+}
+
+/// [proj-generic-lend] The type variable a written `Mut T` names, when the
+/// type is exactly that (a callback's `x: Mut T`).
+fn mut_bare_var(t: &ast::Type) -> Option<&str> {
+    match t {
+        ast::Type::Named { qualifiers, base } if qualifiers.iter().any(|q| q.name.name == "Mut") && base.args.is_empty() && base.value_args.is_empty() => Some(base.name.name.as_str()),
+        _ => None,
+    }
+}
+
+/// [proj-generic-lend] Whether the written type `t` holds a `Mut g`
+/// anywhere outside a fn type (`List<Mut T>`).
+fn ast_has_mut_var(t: &ast::Type, g: &str) -> bool {
+    match t {
+        ast::Type::Named { base, .. } => mut_bare_var(t) == Some(g) || base.args.iter().any(|a| ast_has_mut_var(a, g)),
+        ast::Type::QualifiedGroup { qualifiers, base, .. } => {
+            (qualifiers.iter().any(|q| q.name.name == "Mut") && matches!(&**base, ast::Type::Named { base: b, .. } if b.name.name == g && b.args.is_empty()))
+                || ast_has_mut_var(base, g)
+        }
+        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => ast_has_mut_var(inner, g),
+        ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| ast_has_mut_var(a, g)),
         _ => false,
     }
 }

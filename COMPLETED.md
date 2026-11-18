@@ -155,6 +155,95 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-18 — Two views of one root meet in one call only through anchored parameters, and the call rule's defects and three holes are closed (R4, user decision K2 (b) 2026-11-18, [proj-independent] [proj-anchor] [fate-elem-distinct] [generic-canbe-proj] [proj-generic-lend] [fate-link] [rs-view])
+
+**K2 (b)** (user decision 2026-11-18): two views of one root meet in one
+call only through parameters anchored in that root, on both backends;
+`Disjoint` stays the proof for separate calls and element projections.
+
+- **The rule** (`check_independent_args`): two arguments that are views
+  (`is_view`: a struct with roots or holding a projection) linked to one
+  root at overlapping paths, either of which can write it
+  (`is_writable_view`, by type), are the new `proj-independent:two-views`
+  unless anchored together; a `Disjoint` proof does not lift it, and a fn
+  value's call is the same rule. Kotlin no longer runs `swap_runs(a, b)`
+  over two `Run`s or two `Window`s. Two read-only views share freely; a
+  view a parameter consumes (`List(a, b)`) is stored, not written.
+- **Anchored views are writable together** (agent's call): in `fn
+  swap_in(xs: Mut Array<Int>, a: Run<Int>(xs), b: Run<Int>(xs))` a write
+  through `a.items` poisoned `b`, so the remedy the rule names could not be
+  used. A write through a view anchored in a root now spares the other
+  parameters anchored in it (`spare_anchored_siblings`, also for a write
+  through a position the view answered), as anchored handles spare each
+  other. Overlapping runs, one run twice and two windows run on both
+  backends; Rust passes the root once (`crate::swap_in(&mut xs, &a, &b)`).
+- **A writable view takes its root mutably** at any parameter that does
+  not consume it, so a projection of the root beside it is
+  `proj-independent:shared` (found building this: `f(window(q, 0),
+  get(q.items, 0) ?: …)` printed the callee's write in the independent
+  parameter on Kotlin; rustc refused). A lambda capturing the root, or the
+  view itself, beside such a view is refused the same way, so Rust's two
+  `check_root_captures` emit cases (`rs-view:unsupported`) moved to the
+  checker's data.
+- **Rust**: the `rs-view:unsupported` refusal of two views of one root at
+  one call (`view_root_arg`, `k < own`) is unreachable from checked
+  programs and kept as a defensive refusal. The planned run split
+  (`split_view_roots`) and moving `compute_view_writes` into core for it
+  are not needed; ROADMAP's item is marked superseded.
+
+**The defects**:
+
+- **`both(s.left, s.right)`** was `fate-elem-distinct:two-handles` while
+  the destructured halves passed. The pair rule now reads a field's
+  sibling claim at the call (`sibling_claim_apart`: the argument's type
+  carries `Disjoint(s.left)`, whose identity matches the other argument's
+  `claim_identity`). Rust treats a view's writable field at a call as a
+  handle into the view's root (`call_args_with`), so the two split as two
+  destructured halves do (`salvo_split_ranges`); it was E0499 before.
+- **Nested view structs** (agent's reading): a struct holding a view with
+  no roots of its own (`struct Holder<T> { w: Window<T> }`) was not a view
+  to the [generic-canbe-proj] call rule (it passed `keep_all<T>` without
+  `canbe proj`), and a struct holding a writable view was not counted
+  writable. `struct_holds_projection` now looks through fields to the
+  structs they name, for `ty_is_or_holds_projection` and for K2 (b).
+
+**The holes**:
+
+- **R1's `each_mut(plain, …)`**: Collections and Projections.md say a
+  `Mut List<Player>`'s players are not writable in place (the container's
+  `Mut` is its shape's), so it was a hole. A call binding the `T` of an
+  `(x: Mut T)` callback slot, where `T` is an element of a value parameter
+  and no parameter writes `Mut T` (`update`'s `List<Mut T>` does), to a
+  type with no `Mut` is the new `proj-generic-lend:not-writable`, for a
+  lambda or a named fn (`check_proj_instantiation`). R1's `unify` shortcut
+  and K5's lend are untouched: they agree (a `Mut T` slot at a place or at
+  `Mut Player` still checks).
+- **Linking** (both pre-existing): an argument a call stores into a slot
+  holding a borrow now links the local list it is stored into, from the
+  list's declaration (`link_container`; `add(vs, get(ys, 0) ?: "x")` into a
+  `Mut List<proj Str>`), and the call's result where it holds a projection
+  (`stored_links`: `List(p)` was unlinked too, which R3 did not list). A
+  loop's value holds what its `break` values and its tails do
+  (`LoopCtx::break_links`, stored by the loop's span). Each read after a
+  root change is now `fate-poison:shared-root`.
+
+Left: R1's named fn at `(x: Mut T)` over places (not cheap: the fit would
+need a Rust adapter resolving the position), and the not-writable rule
+stopping at a generic caller; ROADMAP §0ce "R4 left".
+
+Tests: check data `places/independent.sv` (two views at one call, anchored
+ones written in the body, read-only and stored views, a fn value, a view
+beside a projection; a holder of a view), `places/splits.sv` (both fields
+of a `Split` at one call), `places/canbe_proj.sv` (writable elements for a
+`Mut T` callback), `places/projections.sv` (stored projections and a
+loop's value linked); run data `handles/root_slots.sv` (anchored runs and
+windows), `collections/slices.sv` (`both(s.left, s.right)`); Rust emit data
+`handles/views.sv` (the two refused cases are now anchored renders; the fn
+value case and the two lambda-reaching-the-root cases moved to the
+checker's data). 778 tests; warm `cargo nextest run --no-fail-fast`:
+778 green, 2m05 (the first run, 3m16 after a `salvo-core` rebuild, failed
+the two Rust emit cases above).
+
 ### 2026-11-18 — Rust holds partly usable read-only locals as positions, and a named value is a root of the slot that holds it (R3, user decisions K1 (a) and K4 (C) 2026-11-18, [rs-proj-partial] [rs-proj-position] [rs-proj-named] [rs-proj-generic] [rs-loop-temp] [proj-mixed] [fate-position])
 
 The user's K1 answer (a value that can stay partly usable after one of its

@@ -3769,6 +3769,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             .filter(|(_, a)| {
                 bare(a).is_some_and(|r| matches!(self.handle_of(&r.0), Some(super::paths::HandleBinding::Total(_))))
                     || self.lends_loc(a)
+                    // [rs-view] A view's writable field (`s.left`): a place
+                    // at the view's root, as a destructured half is.
+                    || matches!(&a.kind, ExprKind::Read { place, .. } if matches!(place.steps.first(), Some(salvo_core::ir::Step::Field(_))) && self.f.views.contains_key(&place.root.0))
                     || matches!(&a.kind, ExprKind::Branch { arms, .. } if arms.len() == 1 && arms[0].1.stmts.len() == 1 && matches!(&arms[0].1.stmts[0], Stmt::Let { value, .. } if self.lends_loc(value)))
             })
             .map(|(i, _)| i)

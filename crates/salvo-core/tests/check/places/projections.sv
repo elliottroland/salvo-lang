@@ -536,3 +536,53 @@ fn main() -> None {
     let _again = size(d)
     let _n = size(views)
 }
+
+//--- what_a_list_stores_and_a_loop_answers_is_linked
+// [fate-link] [fate-poison] A list holds the roots of what is stored in it,
+// declared with no roots (`Mut List<proj Str>`) or built by a call (`List(p)`):
+// a shape change of the root poisons it. A loop's value holds what its
+// `break` values and its tails do.
+fn main() [use] {
+    use StdConsole()
+    let ys: Mut List<Str> = Mut List("a", "b")
+    let vs: Mut List<proj Str> = Mut List()
+    add(vs, get(ys, 0) ?: "x")
+    add(ys, "z")
+    //~ error[fate-poison:shared-root]
+    println(vs)
+    let zs: Mut List<Str> = Mut List("a", "b")
+    let p = get(zs, 0) ?: unreachable!()
+    let ws = List(p)
+    add(zs, "z")
+    //~ error[fate-poison:shared-root]
+    println(ws)
+    let xs: Mut List<Str> = Mut List("a", "b")
+    let i = 0
+    let v = while i < 3 {
+        i = i + 1
+        if i == 2 {
+            break get(xs, 0) ?: "x"
+        }
+    } else {
+        "none"
+    }
+    add(xs, "z")
+    //~ error[fate-poison:shared-root]
+    let _w = v
+    let ks: Mut List<Str> = Mut List("a", "b")
+    let us: Mut List<proj Str> = Mut List()
+    add(us, get(ks, 0) ?: "x")
+    println(us)
+    let qs: Mut List<Str> = Mut List("a", "b")
+    let k = for n in List(1, 2) {
+        if n == 2 {
+            break get(qs, 0) ?: "x"
+        }
+    } else {
+        "none"
+    }
+    let _k = k
+    add(qs, "z")
+    //~ error[fate-poison:shared-root]
+    let _l = k
+}

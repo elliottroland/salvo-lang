@@ -129,3 +129,21 @@ fn main() [use] {
 //= -2: 0 3 [1, 1, 1]
 //= 9: 3 0 [0, 0, 0]
 //= 1: 1 2 [0, 1, 1]
+
+//--- both_fields_of_a_split_at_one_call
+// [fate-elem-distinct] [qual-depend-field] A `Split`'s halves read as fields
+// at one call: the sibling claim proves them apart, and both are written.
+fn both(a: Mut Array<Int>, b: Mut Array<Int>) -> None => a: Mut, b: Mut {
+    fill(a, 0)
+    fill(b, 1)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = array_of(5, 6, 7, 8, 9)
+    let s = split_at(xs, 2)
+    both(s.left, s.right)
+    println(to_str(xs))
+}
+//= stdout
+//= [0, 0, 1, 1, 1]

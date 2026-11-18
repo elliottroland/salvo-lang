@@ -1179,7 +1179,10 @@ the blanket rule:
     the call's instantiation. A lambda argument that reaches a root the
     same call lends alongside `&mut` (the root, a view or a handle into
     it) is refused, since the root would be borrowed twice
-    (`check_root_captures`).
+    (`check_root_captures`). Since R4 (2026-11-18) the checker refuses it
+    first beside a view that can write the root (`proj-independent:shared`:
+    a writable view takes its root mutably), so the Rust refusal is a
+    defensive one there.
   * **A fn value answering a view** answers positions in the one parameter
     its result looks into (the one its contract lends, or its one borrowed
     parameter; `fn_ty_view_result_param`): the call's view looks into the
@@ -1218,12 +1221,16 @@ the blanket rule:
     view resolves at its parameter whole), a view over several roots
     answered by a fn value, a view of a view over several roots (which of them it
     looks into is not known), two roots of one view given one root and
-    written, two views of one root passed
-    to one call that writes through either (each would need the whole root
-    `&mut`; a fn value's call counts as writing; splitting the root along
-    two runs is planned, ROADMAP §0ce), and a lambda reaching a
+    written, and a lambda reaching a
     root its call lends alongside `&mut`. Kotlin runs all of them as
-    object identities.
+    object identities. Two views of one root at one call where either can
+    write it are the checker's since 2026-11-18 (`proj-independent:two-views`,
+    [proj-independent]) unless anchored together, and anchored views take
+    the root once (`crate::swap_in(&mut xs, &a, &b)`), so `view_root_arg`'s
+    refusal of them stays only as a defensive one.
+  * **A view's writable field at a call** (`both(s.left, s.right)`, R4) is
+    a handle into the view's root, as a destructured half is: two of them
+    split as two handles do (`salvo_split_ranges`).
 * [rs-pos-list] **A list of writable projections is a list of positions**
   (P4b, 2026-11-17, [proj-type-arg]): `List<proj(xs) Mut X>` renders
   `Vec<usize>`, the indices of the elements in the list root `xs`, never

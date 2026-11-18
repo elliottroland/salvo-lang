@@ -11878,6 +11878,15 @@ between endpoints and delivers what arrives into the scheduler.
     expressions are independent.
   * Links are flow state: they union across branch merges (may-be-linked
     is linked) and survive loop back-edge re-checking.
+  * **What a projection slot stores links its holder** (2026-11-18, R4):
+    an argument a call consumes into a slot holding a borrow links the
+    local list it is stored into (`add(vs, get(ys, 0) ?: "x")` into a `Mut
+    List<proj Str>` with no roots written), from the list's declaration on
+    as a root written in its type does (`link_container`), and the call's
+    result where it holds a projection (`List(p)`, `stored_links`). A
+    loop's value holds what its `break` values and its tails hold
+    (`LoopCtx::break_links`, read by the loop's span). All three were
+    unlinked: Kotlin ran a read after a root change that rustc refused.
   * Tooling presentation (user decision 2026-09-02): a derived variable
     is rendered with a compiler-inserted `proj` qualifier — bare on
     the type line, with its parameters (the fate roots and binding
@@ -13053,6 +13062,28 @@ between endpoints and delivers what arrives into the scheduler.
   * A view's root is received mutably only through a view with root slots
     [proj-root-slot] (or an anchored parameter); a holder's own fields are
     its own.
+  * **Two views of one root meet in one call only through anchored
+    parameters** (user decision 2026-11-18, K2 (b); Projections.md
+    "Parameters that share a root"): two arguments that are views (a struct
+    with roots or holding a projection, however deep: a struct whose field
+    is a view is one) linked to one root at overlapping paths, at least one
+    of which can write it (a writable projection field, by type; no
+    "written through" analysis), are `proj-independent:two-views` unless
+    their parameters are anchored together [proj-anchor]. A `Disjoint`
+    proof does not lift it: it is the proof for separate calls and for
+    element projections ([fate-elem-distinct]'s pair rule), never for two
+    views at one call. A fn value's call is the same rule (no anchors).
+    Two read-only views share freely, and a view a parameter consumes is
+    stored, not written by the call (`List(a, b)`). A view that can write
+    its root takes it mutably at any parameter it is not consumed by, so a
+    projection of the root beside it is `proj-independent:shared`. In the
+    body, a write
+    through a view anchored in a root spares every other parameter anchored
+    in it (`spare_anchored_siblings`), as anchored handles spare each other;
+    positions taken through them are not spared. Implementation:
+    `check_independent_args` (`is_view`, `is_writable_view`,
+    `struct_holds_projection`); the Rust emitter passes the root once and
+    keeps `view_root_arg`'s two-views refusal as a defensive one [rs-view].
   * Implementation: `Checker::check_independent_args`, called beside
     `check_elem_handle_pairs` at named calls and in
     `apply_call_contract` (fn values, effect members).
@@ -13086,6 +13117,17 @@ between endpoints and delivers what arrives into the scheduler.
     Implementation: `lent_ro_pending` set at the lambda argument in
     `select_among`, read by `check_lambda`; `lent_ro_root` at the
     field-write check and at the no-overload path.
+  * **An `(x: Mut T)` callback needs writable elements** (2026-11-18, R4;
+    Projections.md "Projections and generics"): where `T` is an element
+    the callee hands the callback (inside a non-fn value parameter's type)
+    and no value parameter writes it `Mut T` (`update`'s `List<Mut T>`), a
+    call binding `T` to a type with no `Mut` (not a `Mut` type, not a
+    place) is `proj-generic-lend:not-writable`, whatever the argument
+    (a lambda or a named fn), since a `Mut List<Player>`'s players are not
+    writable in place. A call that binds `T` to a type variable of its own
+    fn passes (the hole moves to that fn's callers: ROADMAP §0ce "R4
+    left"). Implementation: `check_proj_instantiation` (`mut_bare_var`,
+    `ast_has_mut_var`).
   * **`Mut T` at a `T` that already says `Mut`** (2026-11-18, the
     [fn-erased-variance] invariance defect of K5): unifying the pattern
     `Mut T` with an argument when `T` is already bound to a type carrying
@@ -13297,7 +13339,10 @@ between endpoints and delivers what arrives into the scheduler.
     (either orientation). Anything short of the full proof poisons as
     before [fate-poison].
   * **One call may take two proven handles** — `if d is Disjoint(a) {
-    attack(a, d) }`, one proven pair per call. An **unproven** pair is
+    attack(a, d) }`, one proven pair per call. Two fields of one value read
+    at the call are proven by the struct's sibling claim (`both(s.left,
+    s.right)` with `right: Disjoint(left)`, `sibling_claim_apart`), as the
+    destructured halves are [qual-depend-field]. An **unproven** pair is
     refused at the second argument, naming the remedy.
   * **A write through a handle keeps its container's claims**: an `Idx(xs)`
     on an index survives a call that mutates an element of `xs` through a

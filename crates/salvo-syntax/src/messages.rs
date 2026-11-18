@@ -4319,6 +4319,13 @@ messages! {
          argument, even where `T` is a `Mut` type or a place. Declare the callback `f: (x: \
          Mut T)` on `{callee}` if it may write, or `copy(…)` the value to change your own"
     );
+    proj_generic_lend_not_writable = "proj-generic-lend:not-writable" (var_name: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "`{callee}` hands its `{var_name}` elements to a callback that may write them (`(x: Mut \
+         {var_name})`), but here `{var_name}` is `{ty}`, whose values are not writable in place: \
+         the `Mut` on a container is the right to change its shape, not its elements. Declare \
+         the elements `Mut {ty}` if they are meant to change, or call a function whose \
+         callback only reads"
+    );
     /// [platform-proj] A writable projection held by a platform function.
     platform_proj_writable_held = "platform-proj:writable-held" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
         "`{name}` is host code and would hold places in the caller's values as its \
@@ -5229,6 +5236,14 @@ messages! {
          the callee's parameters are independent, so it may change `{param}` and then read \
          this one. Pass `copy(...)`, compute it in a statement of its own, or anchor the \
          parameter in `{param}` (`proj({param}) …`) if the callee means to share it"
+    );
+
+    proj_independent_two_views = "proj-independent:two-views" (root: &dyn std::fmt::Display, param: &dyn std::fmt::Display) => format!(
+        "this argument is a view of `{root}`, and so is the one `{param}` takes in the same \
+         call, and one of them can write `{root}`: two views of one root meet in one call only \
+         through parameters anchored in that root, so the callee knows they may overlap. Anchor \
+         both parameters in a parameter taking `{root}` (`fn f(c: Mut C, a: View(c), b: View(c))`), \
+         or pass them to separate calls (where `Disjoint` proves them apart)"
     );
 
     proj_anchor_not_a_handle = "proj-anchor:not-a-handle" () =>

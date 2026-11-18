@@ -835,7 +835,10 @@ f(ws, copy(get(ws, 0) ?: unreachable!()))   // fine: a copy is independent
 ```
 
 A capturing lambda counts as what it captures, so a lambda that writes `ws`
-passed beside a projection into `ws` is refused the same way. Two
+passed beside a projection into `ws` is refused the same way. So is a view
+that can write its root (see [Writable views](#writable-views)) passed
+beside a projection into that root, as a parameter taking the root mutably
+would be. Two
 parameters that only read may share a root freely.
 
 ### Parameters that share a root
@@ -930,6 +933,46 @@ fn swap_in(lib: Library, al: proj(lib) Mut Album, a: proj(al) Mut Track, b: proj
 let al = get(lib.albums, 0) ?: unreachable!()
 swap_in(lib, al, get(al.tracks, 0) ?: unreachable!(), get(al.tracks, 1) ?: unreachable!())
 ```
+
+Two **views** of one root (see [Writable views](#writable-views)) meet in
+one call the same way, and only that way, when either can write the root: a
+function that takes both declares them anchored in a parameter taking the
+root, and its body may write through either, overlapping or not. A call
+handing two such views to parameters that are not anchored together is
+refused, even when `Disjoint` has proven them apart, since the callee could
+not know they share a root. Pass them to separate calls instead, where
+`Disjoint` lets both stand. Two views that only read may share a root
+freely, and a call that stores them (`List(a, b)`) is not writing through
+them.
+
+```salvo
+struct Run<T>(a) { items: proj(a) Mut Array<T> }
+
+fn run_of<T>(xs: Mut Array<T>, from: Int, to: Int) -> Run<T>(xs) {
+    return Run { items: xs[from..to] }
+}
+
+fn swap_runs(a: Run<Int>, b: Run<Int>) -> None {
+    let t = a.items[0]
+    a.items[0] = b.items[0]
+    b.items[0] = t
+}
+
+fn swap_in(xs: Mut Array<Int>, a: Run<Int>(xs), b: Run<Int>(xs)) -> None {
+    let t = a.items[0]
+    a.items[0] = b.items[0]           // fine: `b` is anchored with `a`
+    b.items[0] = t
+}
+
+let xs = array_of(1, 2, 3, 4)
+let a = run_of(xs, 0, 2)
+let b = run_of(xs, 1, 3)
+swap_runs(a, b)                       // error: two views of `xs` at one call
+swap_in(xs, a, b)                     // fine: the signature allows it
+```
+
+A struct that holds a view is a view of the same root, however deeply it is
+held, so it counts here as the view does.
 
 ## Slices: projecting a range
 
@@ -1410,7 +1453,10 @@ applied to the whole value:
   that is to be proven apart declares its own `disjoint`, which `Disjoint`
   then finds. Without one, `right is Disjoint(left)` is an error, since the
   compiler's own tests (element identity, array ranges) say nothing about
-  what a window looks at. For a window the author writes:
+  what a window looks at. The proof lets the two be used in **separate
+  calls**; one call takes both only through parameters anchored in their
+  root ([Parameters that share a root](#parameters-that-share-a-root)).
+  For a window the author writes:
 
 ```salvo
 fn disjoint<T>(a: Window<T>, b: Window<T>) -> Bool {    // what `Disjoint` tests for windows
@@ -1430,7 +1476,11 @@ does for arrays: its result type states `right: Disjoint(left)`, and the
 body asserts the test before building the value. Destructuring the result
 binds both views with the claim between them, and reading them as fields
 does the same: `s.left` is a field step off the place `s`, so
-`fill(s.left, 0); fill(s.right, 1)` writes both.
+`fill(s.left, 0); fill(s.right, 1)` writes both. The halves of
+[`split_at`](../../lib/std/core/array.sv#fn-split_at) are array slices,
+which `Disjoint` proves apart at one call too, so `both(s.left, s.right)`
+takes the two halves at once, as `both(left, right)` does after
+destructuring.
 
 A view of a view lies within it, and a claim about either reaches the
 positions each answers: with `Disjoint` between two windows, positions taken
@@ -1516,6 +1566,13 @@ let hurt = filter(squad, (p) -> p.hp < 5)    // Mut List<proj(squad) Mut Player>
 each(hurt, (p) -> { p.hp = 10 })              // error: `each` lends `p` read-only
 each_mut(hurt, (p) -> { p.hp = 10 })          // fine: writes `squad`
 ```
+
+The elements handed to an `(x: Mut T)` callback must themselves be
+writable: `T` a `Mut` type or a place, or the container's own element type
+written `Mut T`, as [update](../../lib/std/core/list.sv#fn-update)'s `List<Mut
+T>` is. A `Mut List<Player>` holds players that are never changed in place
+(its `Mut` is the right to change its shape), so `each_mut` over one is
+refused at the call, whatever the callback does.
 
 Without `canbe proj`, a projection cannot instantiate `T`, with one
 exception: a projection passed to a bare parameter `x: T` that the function
@@ -1621,6 +1678,10 @@ function that answers no list element are not, and a function that reads
 one of them after such a change is refused with a message on Rust; the
 Kotlin backend runs it. Read before the change, or copy what you need,
 and Rust renders it.
+
+Two views of one root at one call where either can write it are always
+anchored in a parameter taking that root, so Rust passes the root once, `&mut`, and each view finds
+its places there; no split is needed, and views that overlap are fine.
 
 ### A writable projection is a path
 

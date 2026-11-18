@@ -97,3 +97,21 @@ fn main() [use] -> None {
         println(size(a) + size(b))
     }
 }
+
+//--- both_fields_of_a_split_at_one_call
+// [fate-elem-distinct] [qual-depend-field] The two halves read as fields at
+// one call are proven apart by the struct's sibling claim, as destructured
+// halves are; one half twice is not.
+fn both(a: Mut Array<Int>, b: Mut Array<Int>) -> None => a: Mut, b: Mut {
+    fill(a, 0)
+    fill(b, 1)
+}
+
+fn main() -> None {
+    let xs = array_of(1, 2, 3, 4)
+    let s = split_at(xs, 2)
+    both(s.left, s.right)
+    both(s.right, s.left)
+    //~ error[fate-elem-distinct:two-handles]
+    both(s.left, s.left)
+}
