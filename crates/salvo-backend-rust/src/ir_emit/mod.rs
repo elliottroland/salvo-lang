@@ -119,6 +119,8 @@ fn run(
         view_writes: HashSet::new(),
         view_ret_steps: HashMap::new(),
         view_structs: HashSet::new(),
+        view_root_structs: HashSet::new(),
+        root_enums: HashSet::new(),
     };
     for m in &ir.modules {
         for d in &m.decls {
@@ -183,6 +185,10 @@ fn run(
     shared.send_bounds = send::compute(&shared.decls);
     shared.view_writes = views::compute_view_writes(&shared);
     shared.view_ret_steps = views::compute_view_ret_steps(&shared);
+    shared.view_root_structs = views::compute_view_root_structs(&shared);
+    if !shared.view_root_structs.is_empty() {
+        shared.needs_seq = true;
+    }
     shared.compute_paths();
     if skeletons {
         let mut files = Vec::new();
@@ -501,6 +507,12 @@ pub(crate) struct Shared<'p> {
     /// [rs-view] Per fn answering a view over a field of its root, per root
     /// slot, the field path from the parameter to that place.
     pub view_ret_steps: HashMap<DeclId, Vec<Vec<String>>>,
+    /// [rs-view] The view structs some fn answers over a field of its root:
+    /// each carries, per root slot, the path from the parameter its result
+    /// names to the root (`__root{k}_`, a `crate::seq::Root`).
+    pub view_root_structs: HashSet<String>,
+    /// [rs-view] The path enums a view's carried path is erased from.
+    pub root_enums: HashSet<String>,
 }
 
 impl<'p> Shared<'p> {

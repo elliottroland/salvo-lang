@@ -1807,6 +1807,9 @@ carries every other shape a live `&mut` could not survive:
   field of its root (`Window { deque: o.inner }`) takes that field; given
   to a parameter anchored in that root (`bump_at(o, w)`), it takes the root
   and the path from it to the field, as data, as a locator answers one.
+  A function whose returns pick the field at run time (`o.a` or `o.b`, an
+  element of an array in `o`) answers a view carrying that path, which the
+  caller resolves at its argument.
 - **A `canbe proj` function** is emitted once, generic over how its
   elements are held: it takes the root alongside (nothing, for owned values
   or borrows) and reads each element through the runtime's `Proj` trait,
@@ -1816,9 +1819,7 @@ carries every other shape a live `&mut` could not survive:
 
 Some of these shapes the Rust backend does not render yet, and refuses
 with an error where Kotlin runs them: a view whose writable fields over
-one root have different types; a view over a field of its root that its
-function's returns do not all take the same way, or whose function is
-taken as a fn value;
+one root have different types;
 a fn value answering a view over several roots; two views of one root, or two roots of one view given the same
 root, written at one call; and a list of unions or optionals of
 projections given an owned value.

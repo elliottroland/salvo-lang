@@ -232,6 +232,7 @@ impl<'p> Shared<'p> {
     /// computed ahead so an enum is declared before any module names it.
     pub fn compute_paths(&mut self) {
         let mut pairs: Vec<(Ty, Ty)> = Vec::new();
+        let mut root_pairs: Vec<(Ty, Ty)> = Vec::new();
         let seen_ty = |t: &Ty, pairs: &mut Vec<(Ty, Ty)>| {
             collect_handles(t, pairs);
         };
@@ -267,6 +268,11 @@ impl<'p> Shared<'p> {
                     for (i, _) in &f.view_anchors {
                         pairs.extend(self.anchor_root_pairs(f, *i).into_iter().flatten());
                     }
+                    // [rs-view] A view result carrying the path from its
+                    // parameter, and a fn type answering one.
+                    let carried: Vec<(Ty, Ty)> = self.ret_root_pairs(f).into_iter().flatten().chain(f.params.iter().filter_map(|p| self.fn_ty_root_pair(&p.ty))).collect();
+                    root_pairs.extend(carried.iter().cloned());
+                    pairs.extend(carried);
                     if let Some(b) = &f.body {
                         let mut from_stmts: Vec<(Ty, Ty)> = Vec::new();
                         let mut from_exprs: Vec<(Ty, Ty)> = Vec::new();
@@ -318,6 +324,11 @@ impl<'p> Shared<'p> {
                 }
             }
             self.paths.insert(key, r);
+        }
+        for (c, e) in root_pairs {
+            if let Some(Ok(PathTy { enum_name: Some(n), .. })) = self.paths.get(&path_key(&c, &e)) {
+                self.root_enums.insert(n.clone());
+            }
         }
     }
 }
@@ -714,6 +725,26 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 })
                 .collect();
             out.push_str(&format!("\n/// [rs-path] The paths to a handle's element.\n#[derive(Clone, Copy, PartialEq, Eq, Debug)]\npub enum {n} {{ {} }}\n", variants.join(", ")));
+            // [rs-view] Erased to a view's carried path and back.
+            if self.s.root_enums.contains(n) {
+                let mut to = Vec::new();
+                let mut from = Vec::new();
+                for (v, sh) in pt.shapes.iter().enumerate() {
+                    let k = dyn_count(sh);
+                    let bs: Vec<String> = (0..k).map(|j| format!("__p{j}")).collect();
+                    let pat = if k == 0 { format!("{n}::V{v}") } else { format!("{n}::V{v}({})", bs.join(", ")) };
+                    let mut xs = vec![format!("{v}usize")];
+                    xs.extend(bs.iter().cloned());
+                    to.push(format!("{pat} => crate::seq::Root::of(&[{}])", xs.join(", ")));
+                    let got: Vec<String> = (0..k).map(|j| format!("r.at({})", j + 1)).collect();
+                    from.push(if k == 0 { format!("{v} => {n}::V{v}") } else { format!("{v} => {n}::V{v}({})", got.join(", ")) });
+                }
+                out.push_str(&format!(
+                    "\nimpl {n} {{\n    pub fn __root(self) -> crate::seq::Root {{\n        match self {{ {} }}\n    }}\n    pub fn __from_root(r: crate::seq::Root) -> Self {{\n        match r.at(0) {{ {}, _ => unreachable!() }}\n    }}\n}}\n",
+                    to.join(", "),
+                    from.join(", ")
+                ));
+            }
         }
         out
     }

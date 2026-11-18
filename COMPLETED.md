@@ -155,6 +155,54 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-18 — A Rust view answered over a field of its root carries its path (R5 slice 2, user decision K3 2026-11-18, [rs-view] [rs-path])
+
+The second K3 slice: a view carries the path from the parameter its
+result names to its root, so its caller no longer needs the path as a fact
+about the fn.
+
+- **Built**: a view struct some fn answers over a field of its root
+  (`Shared::ret_root_pairs`: the slot's parameter is not a view and not of
+  the root's type; `view_root_structs`) gets `pub __root{k}_:
+  crate::seq::Root` per slot. Every return of such a fn writes the path
+  (`check_view_return` now answers the statements, `with_view_path` wraps
+  the value: `{ let mut __r = …; __r.__root0_ = …; __r }`), computed from
+  the returned view's roots less the parameter's handle by `path_value`
+  and erased by `encode_root`. A caller whose callee's returns agree on no
+  path of fields decodes it below the argument (`decode_root`, an enum
+  path through its generated `__from_root`), and so does a fn value's
+  caller (`fn_ty_root_pair`). Closed: returns over `o.a` and `o.b`, a
+  view over an element of an array in the parameter, a chain (`again`
+  returning `pick(o, false)` re-encodes into its own path type), and a fn
+  answering a view over a field taken as a fn value (`via(o,
+  inner_window)`).
+- **Runtime**: `crate::seq::Root`, a variant index and up to 8 positions,
+  `Copy`, equal to any other (it records how a view was answered, not
+  what it views). Path enums a carried path uses get `__root` /
+  `__from_root`; the enums of `Outer<T>` and `Outer<Int>` are distinct
+  Rust types of one shape and erase alike, which is what lets a generic
+  callee's path reach a concrete caller.
+- **Fell out**: the codes read off a call's value are written with a
+  placeholder (`VIEW_SELF`) until the value is named: `bind_view` names it
+  for a direct view, a return names it `__r`, and a call given straight
+  to another (or a list of such views) is refused (R5 left). The static
+  field path stays in use where the returns agree, so `bump(inner_window(o))`
+  is unchanged.
+- **Review fixes**: a fn value's caller decodes with the fn type's
+  (parameter, root) pair while the fn encodes with its declaration's,
+  and a generic pair (`P<T>`, whose `x: T` is no way to a deque) numbers
+  its enum's ways differently from an instantiated one (`P<Mut
+  Deque<Int>>`): such a fn taken as a fn value is refused unless the two
+  pairs' shapes are equal. A path type needing more than 8 positions, and
+  an enum no carried path was declared for (`root_enums`), are refused at
+  emission rather than trapping or failing rustc.
+- Tests: emit data `a_view_over_a_field_the_returns_disagree_on_carries_its_path`,
+  `a_generic_fn_carrying_its_path_taken_as_a_fn_value_of_another_shape_is_refused`,
+  `a_fn_answering_a_view_over_a_field_taken_as_a_fn_value_carries_its_path`,
+  `a_view_carrying_its_path_given_where_it_is_answered_is_refused`; run data
+  `handles/view_roots.sv#a_view_over_a_field_its_returns_take_different_ways`,
+  both backends.
+
 ### 2026-11-18 — Rust passes the path from an anchor to a view's root as data (R5 slice 1, user decision K3 2026-11-18, [rs-view] [rs-path] [proj-anchor])
 
 **K3** (user decision 2026-11-18): build the general fix, a view carries

@@ -190,3 +190,69 @@ fn main() [use] {
 //= stdout
 //= 11 15 9 6
 //= 1 102 1
+
+//--- a_view_over_a_field_its_returns_take_different_ways
+// [proj-root-slot] [rs-view] `pick` answers a window over either of `o`'s
+// deques, `at` one over an element of an array in `s`, and `inner_a` is
+// taken as a fn value. On Rust each view carries the path from the
+// parameter to its root, which the caller (or the fn value's) resolves.
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
+
+struct Outer<T> canbe Mut { a: Mut Deque<T>, b: Mut Deque<T>, tag: Int }
+
+struct Shelf canbe Mut { ds: Mut Array<Mut Deque<Int>>, tag: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>
+}
+
+fn pick<T>(o: Mut Outer<T>, first: Bool) -> Window<T>(o) {
+    if first {
+        return Window { deque: o.a }
+    }
+    return Window { deque: o.b }
+}
+
+fn again(o: Mut Outer<Int>) -> Window<Int>(o) {
+    return pick(o, false)
+}
+
+fn at(s: Mut Shelf, i: Int) -> Window<Int>(s) {
+    return Window { deque: s.ds[i] }
+}
+
+fn inner_a(o: Mut Outer<Int>) -> Window<Int>(o) {
+    return Window { deque: o.a }
+}
+
+fn bump(w: Window<Int>) -> None {
+    w.deque.items[0] += 10
+}
+
+fn via(o: Mut Outer<Int>, mk: (o: Mut Outer<Int>) -> Window<Int>(o)) -> None {
+    let w = mk(o)
+    bump(w)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let o = Mut Outer { a: Mut Deque { items: array_of(1, 2), head: 0 }, b: Mut Deque { items: array_of(5, 6), head: 0 }, tag: 3 }
+    let w = pick(o, true)
+    bump(w)
+    let v = pick(o, false)
+    bump(v)
+    let u = again(o)
+    bump(u)
+    println("${o.a.items[0]} ${o.b.items[0]}")
+    via(o, inner_a)
+    via(o, again)
+    println("${o.a.items[0]} ${o.b.items[0]}")
+    let s = Mut Shelf { ds: array_of(Mut Deque { items: array_of(1), head: 0 }, Mut Deque { items: array_of(2), head: 0 }), tag: 0 }
+    let x = at(s, 1)
+    bump(x)
+    println("${s.ds[0].items[0]} ${s.ds[1].items[0]}")
+}
+//= stdout
+//= 11 25
+//= 21 35
+//= 1 12

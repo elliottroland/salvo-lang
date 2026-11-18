@@ -2062,6 +2062,47 @@ pub trait Path<C: ?Sized, E: ?Sized>: ProjMut<C, E> + Copy + PartialEq {
     fn resolve_split<'a>(&self, other: &Self, c: &'a mut C) -> Option<(&'a mut E, &'a mut E)>;
 }
 
+/// [rs-view] The path from the place a fn's view result names (its
+/// parameter) to the view's root, erased to its positions: an enum path's
+/// variant first, then each position (a run's two bounds). A view struct
+/// answered over a field of its root carries one per root slot, so the
+/// caller (or a fn value's) resolves the view there. It is how the view was
+/// answered, not what it views: any two are equal.
+#[derive(Clone, Copy, Debug)]
+pub struct Root {
+    n: usize,
+    v: [usize; 8],
+}
+
+impl Root {
+    /// No positions: the whole parameter, or a path of fields alone.
+    pub const NONE: Root = Root { n: 0, v: [0; 8] };
+
+    pub fn of(xs: &[usize]) -> Root {
+        assert!(xs.len() <= 8, "salvo: a view's path holds more than 8 positions");
+        let mut v = [0; 8];
+        v[..xs.len()].copy_from_slice(xs);
+        Root { n: xs.len(), v }
+    }
+
+    pub fn at(self, i: usize) -> usize {
+        assert!(i < self.n, "salvo: a view's path read past its positions");
+        self.v[i]
+    }
+}
+
+impl PartialEq for Root {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Root {}
+
+impl std::hash::Hash for Root {
+    fn hash<H: std::hash::Hasher>(&self, _: &mut H) {}
+}
+
 /// [rs-proj-partial] A read-only projection held by a value that can stay
 /// partly usable after a change to one of its roots (a mixed value, a
 /// value over several roots): its position in its list root, re-resolved

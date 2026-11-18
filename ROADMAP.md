@@ -912,11 +912,70 @@ R3 left (2026-11-18; COMPLETED.md's R3 entry):
 
 R5's agent's calls, to confirm (2026-11-18; COMPLETED.md's R5 entries):
 
-- *(none yet)*
+- **A view's carried path is erased, and any two compare equal**: a view
+  struct some fn answers over a field of its root holds a
+  `crate::seq::Root` per slot (a variant index and up to 8 positions; a
+  path type needing more is refused at emission) rather than a typed path, since the path's type
+  depends on the parameter's type, which the struct's declaration does
+  not know; its `PartialEq` is always true, so a view's equality stays
+  what it views. Making the struct generic over its path type instead
+  would put a type parameter on every view-taking signature.
+- **A view carrying its path is read off the name it is bound to**: a
+  call answering one whose returns agree on no path of fields, given
+  straight to another call or put in a list or optional before it is
+  bound, is refused (`rs-view:unsupported`) rather than hoisted.
 
 R5 left (2026-11-18; COMPLETED.md's R5 entries):
 
-- *(in progress)*
+- **A view carrying its path given straight to a call**: `bump(pick(o,
+  false))` (pick's returns over `o.a` / `o.b`) is `rs-view:unsupported`;
+  binding it first works. Needs the argument hoisted so its path can be
+  read off it (emit data
+  `handles/views.sv#a_view_carrying_its_path_given_where_it_is_answered_is_refused`).
+- **One root slot whose writable fields have different types** (refusal
+  1, `struct Both<T>(d) { deque: proj(d) Mut Deque<T>, items: proj(d) Mut
+  Array<T> }`, emit data `a_view_with_writable_fields_of_two_types_is_refused`)
+  is still refused: the slot's root is one place seen two ways, so its
+  Rust type is not either field's. The carried path does not reach it:
+  the struct would need a type parameter per slot for its root (and the
+  fields' paths from it as `Path<R, Deque<T>>` / `Path<R, [T]>`), so every
+  fn taking the view becomes generic over it. A Rust rendering change,
+  but one that reshapes every view signature; not started. Until then
+  R4/Q3b-6's agent's call ("a view's root is taken to be its writable
+  fields' type") stands.
+- **A view of a view over several roots** (`fn first_of(p: Pair<Int,
+  Int>) -> Run<Int>(p)` returning `Run { items: p.first }`) is still
+  refused: which of `p`'s slots the result looks into is a fact of the
+  fn's returns (as `view_ret_steps` is), derivable from the IR; the
+  caller would then take that slot's root, and the callee's return check
+  that slot's hidden root.
+- **DECISION (to design with the user): a fn type's result roots by
+  parameter.** A fn value answering a view over several roots (`mk: (xs:
+  Mut Array<Int>, ys: Mut Array<Int>) -> Pair<Int, Int>(xs, ys)`, emit
+  data `a_view_over_two_roots_answered_by_a_fn_value_is_refused`) is still
+  refused, since `Ty::Fn` does not say which parameter each of its
+  result's root slots names (a fn declaration has `FnDecl::ret_roots`,
+  read off the syntax; a fn type keeps only per-parameter `lent`, whose
+  order need not be the slots'). Options: (a) the fn type carries its
+  result's root names (a new core fact on `Ty::Fn`, like the contract's
+  names), and Rust maps each slot to its argument; (b) the view a fn
+  value answers carries, per slot, which parameter it looks into (the
+  `Root` gains a parameter index), resolved by the caller at run time;
+  (c) keep the refusal. Recommendation: (a), since the type already
+  states it in the source and Kotlin needs nothing.
+- **DECISION: may two root slots of one view be given overlapping runs
+  of one root?** `let p = Pair { first: xs[0..3], second: xs[2..4] }`
+  then a call writing through both is refused on Rust (refusal 6, emit
+  data `a_view_whose_two_roots_are_one_written_is_refused`) and runs on
+  Kotlin, which aliases (`11 2 103 4`). Rust can split the root along the
+  two runs (`salvo_split_ranges`, the view's positions rebased into the
+  parts) only where the runs are apart, so parity needs a rule: (a) the
+  checker asks for the two slots of one view over one root to be proven
+  apart (`Disjoint`, as two writable handles at one call are), or (b)
+  both backends check the runs apart where the view is given to a
+  writing call, Kotlin trapping as Rust's split does, or (c) keep the
+  Rust refusal. Recommendation: (a), which keeps the check static; it is
+  a language rule, so the user's call.
 
 R4's agent's calls, to confirm (2026-11-18; COMPLETED.md's R4 entry):
 
@@ -1093,14 +1152,6 @@ order they should be built:
     Array<T> }`): one root seen two ways. Rendering it needs the root
     generic over its type (`Proj<R, Deque<T>>`), each field's path then
     from that root, which the struct's declaration does not know.
-  - **A view over a field that a fn's returns do not all take the same
-    way** (`if c { return Window { deque: o.a } } return Window { deque:
-    o.b }`), or one whose path from the parameter is not fields alone (`get(o.ds, i)`): the caller
-    needs the path, which would then be a value the view carries (a path
-    enum, as [rs-loc]'s) rather than a fact about the fn.
-  - **A fn answering a view over a field of its root, taken as a fn
-    value** (`via(o, inner_window)`): a fn value's view resolves at its
-    parameter whole; the fn type would have to carry the path.
   - **A fn value answering a view over several roots**, and **a view of a
     view over several roots** (which one the result looks into).
   - **Two root slots of one view given one root and written** (`Pair {

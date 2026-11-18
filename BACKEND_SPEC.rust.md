@@ -1107,6 +1107,26 @@ the blanket rule:
     since a caller may be emitted first); each return is checked against
     it, so a return it misreads is refused, never rendered:
     `let w = inner_window(o); bump(w)` is `crate::bump(&w, &mut o.inner)`.
+  * **A view carries its path where its fn's returns take different ways**
+    (R5, 2026-11-18, the user's K3): a view struct some fn answers over a
+    field of its root (the parameter the slot names is not of the root's
+    type) gets a `pub __root{k}_: crate::seq::Root` per root slot, the path
+    from that parameter to the root erased to its positions (an enum
+    path's variant, then each position; any two compare equal, since it is
+    how the view was answered, not what it views). Each return writes it,
+    `{ let mut __r = …; __r.__root0_ = (crate::__Proj_Outer_T___Deque_T__::V0).__root(); __r }`
+    (a literal's own `Root::NONE` stands where the path has no positions),
+    and a call whose returns do not agree on one path of fields (`if c {
+    return Window { deque: o.a } } return Window { deque: o.b }`, or
+    `Window { deque: s.ds[i] }`) is resolved below its argument through
+    it, read off the name the view is bound to:
+    `crate::bump(&w, &mut (*match crate::__Proj_Outer_T___Deque_T__::__from_root(w.__root0_) { … }))`.
+    A fn value answering such a view (`via(o, inner_window)`) is read the
+    same way, so a fn whose returns agree on a path of fields may be one
+    too. A path enum used so gets `__root`/`__from_root`; two enums of one
+    shape (`Outer<T>`'s and `Outer<Int>`'s) erase alike. Where the
+    returns agree on a path of fields the caller still uses that path, so
+    such a view may be given straight to a call.
   * **A fn taking a view takes its root alongside**, one hidden parameter
     per view parameter (and root slot) after the declared ones, `&` in a locator and where
     the fn does not write through the view, `&mut` where it does: lent
@@ -1223,14 +1243,18 @@ the blanket rule:
     more than one parameter (by a fn or a fn value), a list of views (or a
     literal) over two roots, a view stored into a list of views over
     another root, a view returned that does not look into the places its
-    result's roots name (each parameter whole, or the one field path below
-    it every return takes: returns over `o.a` and over `o.b` name none), a
+    result's roots name (each parameter whole, or a place below a
+    parameter not of the root's type), a view carrying its path (its fn's
+    returns take no one path of fields) given to a call where it is
+    answered, or held in a list or optional, before it is bound, a fn
+    carrying its path taken as a fn value whose type reaches the root
+    another way (a generic fn's pair numbers its ways without a field of a
+    type parameter that the instantiated pair counts), a carried path of
+    more than 8 positions, a
     view given to a parameter anchored in its root whose roots are not
     known there (or that is computed in the call and needs a path), a view
     anchored in a parameter of a type parameter's type that holds its
-    root, a fn answering a view over a field
-    of its root taken as a fn value (`via(o, inner_window)`: a fn value's
-    view resolves at its parameter whole), a view over several roots
+    root, a view over several roots
     answered by a fn value, a view of a view over several roots (which of them it
     looks into is not known), two roots of one view given one root and
     written, and a lambda reaching a

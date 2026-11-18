@@ -169,7 +169,7 @@ struct Window<T>(d) {
 }
 
 fn inner_window<T>(o: Mut Outer<T>) -> Window<T>(o) {
-    //~ emits: return crate::Window { deque: (), __of_: std::marker::PhantomData };
+    //~ emits: return crate::Window { deque: (), __of_: std::marker::PhantomData, __root0_: crate::seq::Root::NONE };
     return Window { deque: o.inner }
 }
 
@@ -187,10 +187,41 @@ fn main() -> None {
     bump(v)
 }
 
-//--- a_view_over_a_field_the_returns_disagree_on_is_refused
-// [rs-view] The caller passes the one field path every return takes; returns
-// over two fields name none, so the view is refused where it is returned
-// (one error for both returns).
+//--- a_view_over_a_field_the_returns_disagree_on_carries_its_path
+// [rs-view] Returns over two fields name no one path, so the view carries
+// the path from the parameter to its root (`__root0_`, the erased enum
+// path) and the caller resolves it there.
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
+
+struct Outer<T> canbe Mut { a: Mut Deque<T>, b: Mut Deque<T> }
+
+//~ emits: pub __root0_: crate::seq::Root,
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>
+}
+
+fn pick<T>(o: Mut Outer<T>, first: Bool) -> Window<T>(o) {
+    if first {
+        //~ emits: return { let mut __r = crate::Window { deque: (), __of_: std::marker::PhantomData, __root0_: crate::seq::Root::NONE }; __r.__root0_ = (crate::__Proj_Outer_T___Deque_T__::V0).__root(); __r };
+        return Window { deque: o.a }
+    }
+    return Window { deque: o.b }
+}
+
+fn bump(w: Window<Int>) -> None {
+    w.deque.items[0] += 1
+}
+
+fn main() -> None {
+    let o = Mut Outer { a: Mut Deque { items: array_of(1), head: 0 }, b: Mut Deque { items: array_of(2), head: 0 } }
+    let w = pick(o, false)
+    //~ emits: crate::bump(&w, &mut (*match crate::__Proj_Outer_T___Deque_T__::__from_root(w.__root0_) { crate::__Proj_Outer_T___Deque_T__::V0 => &mut o.a, crate::__Proj_Outer_T___Deque_T__::V1 => &mut o.b }));
+    bump(w)
+}
+
+//--- a_view_carrying_its_path_given_where_it_is_answered_is_refused
+// [rs-view] The path is read off the value, which a call given straight to
+// another has no name for yet.
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
 
 struct Outer<T> canbe Mut { a: Mut Deque<T>, b: Mut Deque<T> }
@@ -201,15 +232,19 @@ struct Window<T>(d) {
 
 fn pick<T>(o: Mut Outer<T>, first: Bool) -> Window<T>(o) {
     if first {
-        //~ refused[rs-view:unsupported]
         return Window { deque: o.a }
     }
     return Window { deque: o.b }
 }
 
+fn bump(w: Window<Int>) -> None {
+    w.deque.items[0] += 1
+}
+
 fn main() -> None {
     let o = Mut Outer { a: Mut Deque { items: array_of(1), head: 0 }, b: Mut Deque { items: array_of(2), head: 0 } }
-    let w = pick(o, false)
+    //~ refused[rs-view:unsupported]
+    bump(pick(o, false))
 }
 
 //--- a_view_over_a_field_given_to_an_anchored_parameter_passes_its_path
@@ -305,9 +340,9 @@ fn main() -> None {
     make(array_of(1), array_of(2), pair_up)
 }
 
-//--- a_fn_answering_a_view_over_a_field_taken_as_a_fn_value_is_refused
-// [rs-view] A fn value's view result resolves at its parameter whole; a fn
-// whose view looks into a field of it would resolve at the wrong place.
+//--- a_fn_answering_a_view_over_a_field_taken_as_a_fn_value_carries_its_path
+// [rs-view] A fn value's view result carries the path from its parameter,
+// read off the value where the fn value is called.
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
 
 struct Outer<T> canbe Mut { inner: Mut Deque<T>, tag: Int }
@@ -325,13 +360,48 @@ fn bump(w: Window<Int>) -> None {
 }
 
 fn via(o: Mut Outer<Int>, mk: (o: Mut Outer<Int>) -> Window<Int>(o)) -> None {
-    bump(mk(o))
+    let w = mk(o)
+    //~ emits: crate::bump(&w, &mut o.inner);
+    bump(w)
 }
 
 fn main() -> None {
     let o = Mut Outer { inner: Mut Deque { items: array_of(1, 2), head: 0 }, tag: 3 }
-    //~ refused[rs-view:unsupported]
     via(o, inner_window)
+}
+
+//--- a_generic_fn_carrying_its_path_taken_as_a_fn_value_of_another_shape_is_refused
+// [rs-view] `pick`'s path type is over `P<T>`, whose `x: T` is no way to
+// a deque; the fn value's is over `P<Mut Deque<Int>>`, where it is one, so the
+// two number their ways differently and the path cannot pass between them.
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
+
+struct P<T> canbe Mut { x: T, a: Mut Deque<Int>, b: Mut Deque<Int> }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Deque<T>
+}
+
+fn pick<T>(p: Mut P<T>, left: Bool) -> Window<Int>(p) {
+    if left {
+        return Window { deque: p.a }
+    }
+    return Window { deque: p.b }
+}
+
+fn bump(w: Window<Int>) -> None {
+    w.deque.items[0] += 1
+}
+
+fn via(p: Mut P<Mut Deque<Int>>, f: (p: Mut P<Mut Deque<Int>>, left: Bool) -> Window<Int>(p)) -> None {
+    let w = f(p, true)
+    bump(w)
+}
+
+fn main() -> None {
+    let p = Mut P { x: Mut Deque { items: array_of(0), head: 0 }, a: Mut Deque { items: array_of(1), head: 0 }, b: Mut Deque { items: array_of(2), head: 0 } }
+    //~ refused[rs-view:unsupported]
+    via(p, pick)
 }
 
 //--- a_view_returned_with_its_roots_swapped_is_refused

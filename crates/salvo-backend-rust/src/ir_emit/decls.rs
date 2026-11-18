@@ -430,6 +430,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if view && !tp_names.is_empty() {
             fields.push_str(&format!("    pub __of_: std::marker::PhantomData<fn() -> ({},)>,\n", tp_names.join(", ")));
         }
+        // [rs-view] The path from the parameter a fn's result names to each
+        // root, where some fn answers it over a field of its root.
+        if view && self.s.view_root_structs.contains(&key) {
+            for k in 0..self.s.view_slot_count(&key) {
+                fields.push_str(&format!("    pub __root{k}_: crate::seq::Root,\n"));
+            }
+        }
         self.f.lt = saved;
         let derives = if opaque_fields.is_empty() {
             "#[derive(Clone, Debug, PartialEq)]\n"
@@ -1417,6 +1424,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         self.f.ret_view_roots = self.expected_ret_roots(f, &params);
+        self.f.ret_root_paths = self.ret_root_paths(f, &params);
         let body_tie = std::mem::take(&mut self.f.tie);
         let _ = body_tie;
         self.f.lt = lt.as_ref().map(|(l, _)| l.clone());

@@ -111,6 +111,10 @@ pub(crate) struct FnState {
     /// name, one per root slot, which every view it returns must look into
     /// (a parameter whole, or the one field path below it its returns give).
     pub ret_view_roots: Option<Vec<super::paths::Handle>>,
+    /// [rs-view] A fn answering a view that carries its path: per root
+    /// slot, the parameter the slot names and the path type from it to the
+    /// root, which each return writes into the view's `__root{k}_`.
+    pub ret_root_paths: Option<Vec<Option<(super::paths::Handle, super::paths::PathTy)>>>,
     /// [proj-disjoint] The location of the call whose arguments are being
     /// split: where two that are one place trap.
     pub split_at: Option<String>,
@@ -1178,9 +1182,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         } else if let Some(v) = &b.value {
             let ret = self.f.ret.clone().unwrap_or(Ty::Unknown);
             // [rs-view] A tail answering a view is a return of it.
-            self.check_view_return(v, &ret, indent);
+            let fix = self.check_view_return(v, &ret, indent);
             let saved = std::mem::replace(&mut self.f.in_return, true);
-            let code = self.value_into(v, &ret, indent);
+            let code = Self::with_view_path(self.value_into(v, &ret, indent), fix);
             self.f.in_return = saved;
             if self.f.throws.is_some() {
                 out.push_str(&format!("{}return std::ops::ControlFlow::Continue({code});\n", Self::pad(indent)));
@@ -1350,7 +1354,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 // [rs-view] A view returned looks into the parameter the
                 // result's root names, whole: the caller resolves it there.
-                self.check_view_return(e, &ret, indent);
+                let fix = self.check_view_return(e, &ret, indent);
                 // [rs-fn-field] A fn value returned is stored: the fn answers
                 // an `Arc<dyn Fn>`.
                 let code = if matches!(ret.strip_quals(), Ty::Fn { .. }) {
@@ -1359,7 +1363,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let saved = std::mem::replace(&mut self.f.in_return, true);
                     let code = self.value_into(e, &ret, indent);
                     self.f.in_return = saved;
-                    code
+                    Self::with_view_path(code, fix)
                 };
                 format!("{pad}return {code};\n")
             }
@@ -1372,15 +1376,66 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     /// [rs-view] A view returned must look into the places the result's
-    /// roots name (`ret_view_roots`): the caller resolves it there.
-    fn check_view_return(&mut self, e: &Expr, ret: &Ty, indent: usize) {
-        if self.s.view_in(ret).is_some_and(|(name, _)| self.s.view_shape_refusal(&name).is_none()) {
-            let mut pre = Vec::new();
-            let Some(roots) = self.view_root_of(e, indent, &mut pre) else { return };
-            let expected = self.f.ret_view_roots.clone().unwrap_or_default();
+    /// roots name (`ret_view_roots`): the caller resolves it there. Where
+    /// the result carries its path (`ret_root_paths`), a slot looks
+    /// anywhere below its parameter, and the answer is the statements that
+    /// write that path into the returned value `__r`.
+    fn check_view_return(&mut self, e: &Expr, ret: &Ty, indent: usize) -> Option<String> {
+        if !self.s.view_in(ret).is_some_and(|(name, _)| self.s.view_shape_refusal(&name).is_none()) {
+            return None;
+        }
+        let mut pre = Vec::new();
+        let roots = self.view_root_of(e, indent, &mut pre)?;
+        let expected = self.f.ret_view_roots.clone().unwrap_or_default();
+        let paths = self.f.ret_root_paths.clone();
+        let Some(paths) = paths.filter(|_| self.s.view_of(ret).is_some()) else {
             if !self.same_roots(&expected, &roots) {
                 self.error(messages::rs_view_unsupported("a view returned that does not look into the places its result's roots name (each parameter whole, or one path of fields below it that every return takes)"));
             }
+            return None;
+        };
+        let mut fix = String::new();
+        for (k, r) in roots.iter().enumerate() {
+            let r = self.norm_handle(r.clone());
+            let r = super::paths::Handle { steps: super::views::name_self(&r.steps, "__r"), root: r.root };
+            let Some(Some((param, pt))) = paths.get(k).cloned() else {
+                if !expected.get(k).is_some_and(|x| self.same_roots(&[x.clone()], &[r.clone()])) {
+                    self.error(messages::rs_view_unsupported("a view returned that does not look into the places its result's roots name (each parameter whole, or one path of fields below it that every return takes)"));
+                    return None;
+                }
+                continue;
+            };
+            // A slot the returns agree on still matches that path.
+            if expected.get(k).is_some_and(|x| !x.steps.is_empty()) && !self.same_roots(&[expected[k].clone()], &[r.clone()]) {
+                self.error(messages::rs_view_unsupported("a view returned that does not look into the places its result's roots name (each parameter whole, or one path of fields below it that every return takes)"));
+                return None;
+            }
+            let Some(rest) = self.strip_prefix(&r, &param) else {
+                self.error(messages::rs_view_unsupported("a view returned that does not look into the parameter its result's root names"));
+                return None;
+            };
+            let rest = self.bare_positions(&r, rest);
+            let v = self.path_value(&rest, &pt)?;
+            if v != "()" && !pre.is_empty() {
+                self.error(messages::rs_view_unsupported("a view returned whose path from its parameter is computed in the return"));
+                return None;
+            }
+            let code = self.encode_root(&pt, &v);
+            // A literal is made with no positions in its path.
+            if code == "crate::seq::Root::NONE" && matches!(peel_wrappers(e).kind, ExprKind::Construct { .. }) {
+                continue;
+            }
+            fix.push_str(&format!("__r.__root{k}_ = {code}; "));
+        }
+        Some(fix)
+    }
+
+    /// The code returned: `code`, with the path a view carries written in
+    /// (`check_view_return`'s statements).
+    fn with_view_path(code: String, fix: Option<String>) -> String {
+        match fix {
+            Some(f) if !f.is_empty() => format!("{{ let mut __r = {code}; {f}__r }}"),
+            _ => code,
         }
     }
 
@@ -2574,6 +2629,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             if decl.is_some_and(|d| !d.type_params.is_empty()) {
                 fs.push("__of_: std::marker::PhantomData".to_string());
+            }
+            if self.s.view_root_structs.contains(&name) {
+                for k in 0..self.s.view_slot_count(&name) {
+                    fs.push(format!("__root{k}_: crate::seq::Root::NONE"));
+                }
             }
             let lit = format!("{path} {{ {} }}", fs.join(", "));
             return if pre.is_empty() { lit } else { format!("{{ {} {lit} }}", pre.join(" ")) };
@@ -4708,6 +4768,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // A view of a view parameter looks into that view's root.
         let view_ret = view_ret.map(|r| self.param_view_root(&r));
         let saved_vr = std::mem::replace(&mut self.f.ret_view_roots, view_ret.map(|h| vec![h]));
+        let saved_rp = self.f.ret_root_paths.take();
         b.push_str(&self.stmts(&body.stmts, indent + 1));
         if let Some(v) = &body.value {
             self.check_view_return(v, ret, indent + 1);
@@ -4731,6 +4792,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.ref_handles = saved_handles;
         self.f.views = saved_views;
         self.f.ret_view_roots = saved_vr;
+        self.f.ret_root_paths = saved_rp;
         let lambda_pt = std::mem::replace(&mut self.f.loc_pt, saved_pt);
         self.f.kinds = saved_kinds;
         self.f.ret = saved_ret;
@@ -4774,7 +4836,29 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [rs-view] A fn value's view result is read at its parameter whole
         // (`fn_ty_view_result_param`); a fn answering a view over a field of
         // its root would be resolved at the wrong place.
-        if self.s.view_ret_steps.get(id).is_some_and(|steps| steps.iter().any(|x| !x.is_empty())) {
+        // Since K3 such a view carries its path (`__root{k}_`), which the fn
+        // value's caller reads.
+        let carries = self.s.fn_decl(id).and_then(|f| self.s.view_of(&f.ret)).is_some_and(|(n, _)| self.s.view_root_structs.contains(&n));
+        // The fn writes the path of its own (parameter, root) pair and the
+        // fn value's caller reads that of the slot's: the two must number
+        // their shapes alike (a field of a type parameter is no shape of
+        // the generic pair).
+        if carries {
+            let decl = self.s.fn_decl(id).and_then(|f| self.s.ret_root_pairs(f).into_iter().next().flatten());
+            let at = self.s.fn_ty_root_pair(&super::decls::subst_ty(&self.s.unalias(slot), &self.f.call_subst));
+            let same = match (decl, at) {
+                (None, None) => true,
+                (Some((a, r)), Some((b, q))) => match (self.s.path_ty(&a, &r), self.s.path_ty(&b, &q)) {
+                    (Ok(x), Ok(y)) => x.shapes == y.shapes,
+                    _ => false,
+                },
+                _ => false,
+            };
+            if !same {
+                self.error(messages::rs_view_unsupported("a fn answering a view over a field of its root, taken as a fn value whose type reaches the root another way"));
+            }
+        }
+        if !carries && self.s.view_ret_steps.get(id).is_some_and(|steps| steps.iter().any(|x| !x.is_empty())) {
             self.error(messages::rs_view_unsupported("a fn answering a view over a field of its root, taken as a fn value"));
         }
         let (ps, modes) = self.closure_params_at(slot, &e.ty);

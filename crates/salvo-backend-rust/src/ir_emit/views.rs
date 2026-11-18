@@ -187,6 +187,66 @@ impl<'p> Shared<'p> {
             .collect()
     }
 
+    /// [rs-view] Per root slot of a fn's view result, the (parameter type,
+    /// root type) pair where the parameter the slot names is not a view and
+    /// not of the root's type (`o: Mut Outer<T>` answering a `Window<T>(o)`
+    /// over a deque in it): the result then carries the path from the
+    /// parameter to its root (`__root{k}_`).
+    pub fn ret_root_pairs(&self, f: &FnDecl) -> Vec<Option<(Ty, Ty)>> {
+        let Some((name, _)) = self.view_of(&f.ret) else { return Vec::new() };
+        let Some(ps) = ret_slot_params(self, f, &name) else { return Vec::new() };
+        let roots = self.view_roots_at(&f.ret).unwrap_or_default();
+        ps.iter()
+            .enumerate()
+            .map(|(k, p)| {
+                let pty = &f.params.get(*p)?.ty;
+                if self.view_in(pty).is_some() {
+                    return None;
+                }
+                let (a, r) = (storage(pty), roots.get(k)?.clone());
+                (a != r && r != Ty::Unknown).then_some((a, r))
+            })
+            .collect()
+    }
+
+    /// [rs-view] The parameter a fn type's view result looks into, whole:
+    /// the one its contract lends (`(d: Mut Deque<T>) -> Window<T>(d)`), or
+    /// its one borrowed parameter. `None` when the type answers no view or
+    /// names no one parameter.
+    pub fn fn_ty_view_result_param(&self, t: &Ty) -> Option<usize> {
+        let t = self.unalias(t);
+        let Ty::Fn { params, ret, contract, .. } = t.strip_quals() else { return None };
+        self.view_in(ret)?;
+        let lent: Vec<usize> = contract.iter().flatten().enumerate().filter(|(_, c)| c.lent).map(|(i, _)| i).collect();
+        if let [k] = lent.as_slice() {
+            return Some(*k);
+        }
+        let borrowed: Vec<usize> = params.iter().enumerate().filter(|(_, p)| !super::is_copy_ty(p)).map(|(i, _)| i).collect();
+        match borrowed.as_slice() {
+            [k] => Some(*k),
+            _ => None,
+        }
+    }
+
+    /// [rs-view] The (parameter type, root type) pair of a fn type answering
+    /// a view over one root that carries its path (`view_root_structs`),
+    /// where the parameter its result looks into is not of the root's type.
+    pub fn fn_ty_root_pair(&self, t: &Ty) -> Option<(Ty, Ty)> {
+        let k = self.fn_ty_view_result_param(t)?;
+        let t = self.unalias(t);
+        let Ty::Fn { params, ret, .. } = t.strip_quals() else { return None };
+        let (name, _) = self.view_of(ret)?;
+        if !self.view_root_structs.contains(&name) || self.view_slot_count(&name) != 1 {
+            return None;
+        }
+        let pty = params.get(k)?;
+        if self.view_in(pty).is_some() {
+            return None;
+        }
+        let (a, r) = (storage(pty), self.view_roots_at(ret)?.first()?.clone());
+        (a != r && r != Ty::Unknown).then_some((a, r))
+    }
+
     /// [rs-view] The view struct a field of the view struct `name` holds,
     /// if it holds one: a view of the same root.
     pub fn view_field_struct(&self, name: &str, field: &str) -> Option<String> {
@@ -231,18 +291,101 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// its one borrowed parameter. `None` when the type answers no view or
     /// names no one parameter.
     pub fn fn_ty_view_result_param(&self, t: &Ty) -> Option<usize> {
-        let t = self.s.unalias(t);
-        let Ty::Fn { params, ret, contract, .. } = t.strip_quals() else { return None };
-        self.s.view_in(ret)?;
-        let lent: Vec<usize> = contract.iter().flatten().enumerate().filter(|(_, c)| c.lent).map(|(i, _)| i).collect();
-        if let [k] = lent.as_slice() {
-            return Some(*k);
+        self.s.fn_ty_view_result_param(t)
+    }
+
+    /// [rs-view] [rs-path] The erased form of a path value `v` of type `pt`,
+    /// as a view's `__root{k}_` holds it: an enum's variant and positions,
+    /// or the positions themselves.
+    pub fn encode_root(&mut self, pt: &PathTy, v: &str) -> String {
+        if pt.enum_name.is_some() {
+            return format!("({v}).__root()");
         }
-        let borrowed: Vec<usize> = params.iter().enumerate().filter(|(_, p)| !super::is_copy_ty(p)).map(|(i, _)| i).collect();
-        match borrowed.as_slice() {
-            [k] => Some(*k),
-            _ => None,
+        let shape = &pt.shapes[0];
+        let dyns: Vec<&PStep> = shape.iter().filter(|s| matches!(s, PStep::Index | PStep::Slot | PStep::Range)).collect();
+        if dyns.is_empty() {
+            return "crate::seq::Root::NONE".to_string();
         }
+        let mut comps = Vec::new();
+        for (j, d) in dyns.iter().enumerate() {
+            let base = if dyns.len() == 1 { "__p".to_string() } else { format!("__p.{j}") };
+            match d {
+                PStep::Range => comps.extend([format!("{base}.0"), format!("{base}.1")]),
+                _ => comps.push(base),
+            }
+        }
+        format!("{{ let __p = {v}; crate::seq::Root::of(&[{}]) }}", comps.join(", "))
+    }
+
+    /// [rs-view] [rs-path] The steps the erased path `code` (a view's
+    /// `__root{k}_`) stands for, of type `pt`.
+    pub fn decode_root(&mut self, pt: &PathTy, code: &str) -> Vec<SStep> {
+        if pt.enum_name.is_some() {
+            let name = self.path_rust(pt);
+            return vec![SStep::Opaque(pt.clone(), format!("{name}::__from_root({code})"))];
+        }
+        let mut at = 0;
+        pt.shapes[0]
+            .iter()
+            .map(|s| match s {
+                PStep::Field(f) => SStep::Field(f.clone()),
+                PStep::Tuple(i) => SStep::Tuple(*i),
+                PStep::Range => {
+                    at += 2;
+                    SStep::Dyn(PStep::Range, format!("({code}.at({}), {code}.at({}))", at - 2, at - 1))
+                }
+                d => {
+                    at += 1;
+                    SStep::Dyn(d.clone(), format!("{code}.at({})", at - 1))
+                }
+            })
+            .collect()
+    }
+
+    /// [rs-view] The path type from a parameter of type `a` to a view root of
+    /// type `r` it holds, for a view result's `__root{k}_`.
+    pub fn root_path_ty(&mut self, a: &Ty, r: &Ty) -> Option<PathTy> {
+        let pt = self.anchor_path_ty(a, r)?;
+        // `crate::seq::Root` holds 8 positions, the variant first.
+        let width = |sh: &Vec<PStep>| sh.iter().map(|s| match s { PStep::Range => 2, PStep::Index | PStep::Slot => 1, _ => 0 }).sum::<usize>();
+        let most = pt.shapes.iter().map(width).max().unwrap_or(0) + usize::from(pt.enum_name.is_some());
+        if most > 8 {
+            self.error(messages::rs_view_unsupported("a view whose path from its parameter holds more than 8 positions"));
+            return None;
+        }
+        if let Some(n) = &pt.enum_name {
+            if !self.s.root_enums.contains(n) {
+                self.error(messages::rs_view_unsupported("a view carrying its path through a fn value whose type is not a parameter's"));
+                return None;
+            }
+        }
+        Some(pt)
+    }
+
+    /// [rs-view] The steps a call answering a view adds below its slot's
+    /// argument when the result carries its path (`__root{k}_`, read off
+    /// the call's value, written `VIEW_SELF` until the value is named).
+    fn carried_steps(&mut self, pair: &Option<(Ty, Ty)>, k: usize) -> Option<Vec<SStep>> {
+        let (a, r) = pair.as_ref()?;
+        let pt = self.root_path_ty(a, r)?;
+        Some(self.decode_root(&pt, &format!("{VIEW_SELF}.__root{k}_")))
+    }
+
+    /// [rs-view] The positions of `rest`, the steps below an anchor of the
+    /// handle `r`, with each array subscript (`SalvoIx`) checked at its own
+    /// line and answered bare, as a path value holds it.
+    pub fn bare_positions(&mut self, r: &Handle, mut rest: Vec<SStep>) -> Vec<SStep> {
+        let base = r.steps.len() - rest.len();
+        for k in 0..rest.len() {
+            if let SStep::Dyn(_, c) = &rest[k] {
+                if c.starts_with("crate::index::SalvoIx(") {
+                    let c = c.clone();
+                    let at = self.render_path(&r.root, &r.steps[..base + k], false);
+                    rest[k] = SStep::Dyn(PStep::Index, format!("{{ let __i_ = {c}; let _ = &{at}[__i_]; __i_.0 }}"));
+                }
+            }
+        }
+        rest
     }
 
     /// [rs-view] The hidden roots a fn type's view parameters take, after
@@ -297,6 +440,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let own = seen.len();
         for root in roots {
             let root = self.norm_handle(root);
+            if steps_hold_self(&root.steps) {
+                self.error(messages::rs_view_unsupported("a view over a field of its root that its fn's returns do not take the same way, given where it is answered (bind it first)"));
+                return vec!["panic!()".to_string()];
+            }
             // Two views of one root at one call where one can write it are
             // the checker's (`proj-independent:two-views`) unless anchored
             // together, and anchored views take their root once; the
@@ -439,7 +586,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if h.is_none() {
                     self.error(messages::rs_view_unsupported("a view answered by a fn value over an argument that is not a known place"));
                 }
-                h.map(|h| vec![h])
+                let mut h = h?;
+                // A view carrying its path from the argument (`via(o,
+                // inner_window)`): read off the value.
+                if let Some(pair) = self.s.fn_ty_root_pair(&ty) {
+                    h.steps.extend(self.carried_steps(&Some(pair), 0)?);
+                }
+                Some(vec![h])
             }
             ExprKind::Call { target: FnRef::Decl(id), args, .. } => {
                 let f = self.s.fn_decl(id)?;
@@ -450,11 +603,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if f.ret_roots.len() == slots && slots > 1 {
                     let ret_roots = f.ret_roots.clone();
                     let steps = self.s.view_ret_steps.get(id).cloned().unwrap_or_default();
+                    let pairs = self.s.ret_root_pairs(f);
                     let mut out = Vec::new();
                     for (k, p) in ret_roots.iter().enumerate() {
                         let a = args.get(*p)?.clone();
                         let mut h = self.slot_arg_root(&f.params[*p].ty, &a, indent, pre)?;
-                        h.steps.extend(steps.get(k).into_iter().flatten().map(|n| SStep::Field(n.clone())));
+                        match steps.get(k).filter(|x| !x.is_empty()) {
+                            Some(st) => h.steps.extend(st.iter().map(|n| SStep::Field(n.clone()))),
+                            None => {
+                                if let Some(pair) = pairs.get(k).filter(|p| p.is_some()) {
+                                    h.steps.extend(self.carried_steps(pair, k)?);
+                                }
+                            }
+                        }
                         out.push(h);
                     }
                     return Some(out);
@@ -479,6 +640,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if let Some((name, _)) = self.s.view_of(&e.ty) {
                     if ret_slot_params(self.s, &f, &name).as_deref() == Some(&[k]) {
                         let steps = self.s.view_ret_steps.get(id).and_then(|s| s.first().cloned()).unwrap_or_default();
+                        // [rs-view] Returns that do not agree on one path of
+                        // fields: the view carries its path (`__root0_`).
+                        let pair = self.s.ret_root_pairs(f).into_iter().next().flatten();
+                        if steps.is_empty() && pair.is_some() {
+                            h.steps.extend(self.carried_steps(&pair, 0)?);
+                        }
                         h.steps.extend(steps.into_iter().map(SStep::Field));
                     }
                 }
@@ -703,19 +870,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         for (j, (r, x)) in roots.iter().zip(&expected).enumerate() {
             let (r, x) = (self.norm_handle(r.clone()), self.norm_handle(x.clone()));
             let rest = if r.root == x.root { self.strip_prefix(&r, &x) } else { None };
-            let Some(mut rest) = rest else { return refuse(self) };
-            // A subscript's position, checked here (at its own line) and
-            // passed bare.
-            let base = r.steps.len() - rest.len();
-            for k in 0..rest.len() {
-                if let SStep::Dyn(_, c) = &rest[k] {
-                    if c.starts_with("crate::index::SalvoIx(") {
-                        let c = c.clone();
-                        let at = self.render_path(&r.root, &r.steps[..base + k], false);
-                        rest[k] = SStep::Dyn(PStep::Index, format!("{{ let __i_ = {c}; let _ = &{at}[__i_]; __i_.0 }}"));
-                    }
-                }
+            let Some(rest) = rest else { return refuse(self) };
+            if steps_hold_self(&rest) {
+                return refuse(self);
             }
+            let rest = self.bare_positions(&r, rest);
             match pairs.get(j) {
                 Some(Some((at, rt))) => {
                     let Some(pt) = self.anchor_path_ty(at, rt) else { return Vec::new() };
@@ -864,6 +1023,29 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         Some(out)
     }
 
+    /// [rs-view] Per root slot of a fn answering a view that carries its
+    /// path, the parameter the slot names and the path type from it to the
+    /// root (`ret_root_pairs`). `None` where the result carries none.
+    pub fn ret_root_paths(&mut self, f: &FnDecl, params: &[Param]) -> Option<Vec<Option<(Handle, PathTy)>>> {
+        let (name, _) = self.s.view_of(&f.ret)?;
+        if !self.s.view_root_structs.contains(&name) {
+            return None;
+        }
+        let ps = ret_slot_params(self.s, f, &name)?;
+        let pairs = self.s.ret_root_pairs(f);
+        let mut out = Vec::new();
+        for (k, p) in ps.iter().enumerate() {
+            out.push(match pairs.get(k).cloned().flatten() {
+                Some((a, r)) => {
+                    let pt = self.root_path_ty(&a, &r)?;
+                    Some((Handle { root: super::body::rs_local(&params.get(*p)?.local.0), steps: Vec::new() }, pt))
+                }
+                None => None,
+            });
+        }
+        Some(out)
+    }
+
     /// [rs-view] What a result slot naming the parameter `text` looks into:
     /// the parameter, or the root of a view parameter over one root.
     pub fn param_view_root(&mut self, text: &str) -> Handle {
@@ -876,9 +1058,59 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-view] Records a view local's roots.
     pub fn bind_view(&mut self, text: &str, ty: &Ty, roots: Vec<Handle>) {
         let Some((name, _)) = self.s.view_in(ty) else { return };
+        // A view carrying its path, read off the name it is bound to.
+        let roots: Vec<Handle> = if self.s.view_of(ty).is_some() {
+            roots.into_iter().map(|h| Handle { steps: name_self(&h.steps, text), root: h.root }).collect()
+        } else if roots.iter().any(|h| steps_hold_self(&h.steps)) {
+            self.error(messages::rs_view_unsupported("a list or optional of views over fields of their roots answered by calls"));
+            return;
+        } else {
+            roots
+        };
         let fields = self.view_fields(&name);
         self.f.views.insert(text.to_string(), ViewBinding { roots, fields, name, deref: false });
     }
+}
+
+/// [rs-view] Stands for the value of a call answering a view that carries
+/// its path, in the steps read off it, until the value is named.
+pub const VIEW_SELF: &str = "\u{1}view\u{1}";
+
+/// [rs-view] Whether a handle's steps read a view's carried path off a call
+/// whose value is not named yet.
+pub fn steps_hold_self(steps: &[SStep]) -> bool {
+    steps.iter().any(|s| match s {
+        SStep::Dyn(_, c) | SStep::Opaque(_, c) | SStep::Proj(c) => c.contains(VIEW_SELF),
+        _ => false,
+    })
+}
+
+/// [rs-view] The steps with the carried path read off `text`.
+pub fn name_self(steps: &[SStep], text: &str) -> Vec<SStep> {
+    steps
+        .iter()
+        .map(|s| match s {
+            SStep::Dyn(k, c) => SStep::Dyn(k.clone(), c.replace(VIEW_SELF, text)),
+            SStep::Opaque(p, c) => SStep::Opaque(p.clone(), c.replace(VIEW_SELF, text)),
+            SStep::Proj(c) => SStep::Proj(c.replace(VIEW_SELF, text)),
+            x => x.clone(),
+        })
+        .collect()
+}
+
+/// [rs-view] The view structs some fn answers over a field of its root
+/// (`ret_root_pairs`): they carry their path.
+pub(crate) fn compute_view_root_structs(s: &Shared) -> std::collections::HashSet<String> {
+    let mut out = std::collections::HashSet::new();
+    for d in s.decls.values() {
+        let salvo_core::ir::Decl::Fn(f) = d else { continue };
+        if s.ret_root_pairs(f).iter().any(|p| p.is_some()) {
+            if let Some((name, _)) = s.view_of(&f.ret) {
+                out.insert(name);
+            }
+        }
+    }
+    out
 }
 
 /// [rs-view] The hidden root parameter of the `i`th parameter's root slot
