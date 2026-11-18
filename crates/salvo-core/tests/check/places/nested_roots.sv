@@ -24,9 +24,10 @@ fn main() [use] {
 }
 
 //--- two_roots_on_two_positions
-// [proj-infer] A tuple position per root: the result lends both. A change
-// to either poisons the whole list (per-position poisoning, which would
-// leave the `.0`s readable after a change to `ys`, is not built).
+// [proj-infer] [fate-position] A tuple position per root: the result lends
+// both, and a change to one root poisons its own positions only. After a
+// change to `tags` the `.0` of every pair stands, read off an element or
+// bound before; the `.1`s and every use of the whole list are poisoned.
 fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
     let out: Mut List<(proj T, proj U)> = Mut List()
     let i = 0
@@ -48,13 +49,65 @@ fn main() [use] {
     for p in pairs {
         println("${p.0} ${p.1}")
     }
+    let first = get(pairs, 0) ?: unreachable!()
+    let name = first.0
+    let tag = first.1
+    let (n, t) = first
     add(tags, "z")
+    println(first.0)
+    println(name)
+    println(n)
+    //~ error[fate-poison:shared-root]
+    println(first.1)
+    //~ error[fate-poison:shared-root]
+    println(tag)
+    //~ error[fate-poison:shared-root]
+    println(t)
     //~ error[fate-poison:shared-root]
     println(size(pairs))
     let again = zip(names, tags)
     add(names, "cy")
     //~ error[fate-poison:shared-root]
     println(size(again))
+}
+
+//--- a_loop_element_of_a_zip_answers_per_position
+// [fate-position] The element of a list of pairs holds each root at its own
+// position: a change to `tags` in the body leaves the element's `.0`.
+fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
+    let out: Mut List<(proj T, proj U)> = Mut List()
+    let i = 0
+    for x in xs {
+        let y = get(ys, i)
+        if y is None { return out }
+        let pair: (proj T, proj U) = (x, y)
+        add(out, pair)
+        i = i + 1
+    }
+    return out
+}
+
+fn main() [use] {
+    use StdConsole()
+    let names = Mut List("ada", "bo")
+    let tags = Mut List("x", "y")
+    for p in zip(names, tags) {
+        add(tags, "z")
+        println(p.0)
+    }
+    for p in zip(names, tags) {
+        add(tags, "w")
+        //~ error[fate-poison:shared-root]
+        println(p.1)
+    }
+    for p in zip(names, tags) {
+        if p.1 is Str tag {
+            add(tags, "v")
+            println(p.0)
+            //~ error[fate-poison:shared-root]
+            println(tag)
+        }
+    }
 }
 
 //--- a_root_must_cover_what_the_body_lends

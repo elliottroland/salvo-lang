@@ -333,7 +333,8 @@ fn main() -> None {
 //--- a_views_writable_field_is_a_place
 // [place] [proj-root-slot] Reading a writable projection field off a view
 // is a place: `sort(s.left)` writes the array, and a write through
-// `left.deque` is a write to `q`, poisoning the other window into it.
+// `left.deque` is a write to `q`, poisoning the other window's field into
+// it; the window's own fields stand [fate-position].
 struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 struct Window<T>(d) {
@@ -360,8 +361,9 @@ fn windows() -> None {
     let left = window(q, 0, 1)
     let right = window(q, 1, 1)
     rotate(left.deque)
-    //~ error[fate-poison:shared-root]
     let _n = right.len
+    //~ error[fate-poison:shared-root]
+    let _h = right.deque.head
 }
 
 //--- a_claim_about_a_sub_view_reaches_its_positions

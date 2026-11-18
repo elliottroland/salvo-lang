@@ -497,6 +497,11 @@ pub struct Decision {
     pub decided: std::collections::HashSet<crate::check::Key>,
     pub modes: std::collections::HashSet<crate::check::Key>,
     pub virtual_binds: std::collections::HashMap<crate::check::Key, String>,
+    /// [fate-position] The fns where a read stands only because an event on a
+    /// root poisoned another position of the value read, or nothing in a
+    /// value derived from another position: a backend that renders such a
+    /// value as one borrow of every root refuses them.
+    pub spared: std::collections::HashSet<DeclId>,
 }
 
 #[derive(Clone)]

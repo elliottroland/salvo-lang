@@ -742,6 +742,15 @@ the blanket rule:
     (which also settles a union arm the source never builds), or `&**__v_`
     where the source holds it borrowed already; an owned optional is lent
     with `.as_deref()`.
+* [rs-proj-position] **A read that stands only by per-position poisoning
+  is refused** (Q5, 2026-11-17, [fate-position]): a value holding borrows
+  of several roots (`zip`'s `Vec<(&'a_ T, &'a_ U)>`, a `Pair<'s_, T, U>`)
+  has one lifetime for all of them, so after a change to one root rustc
+  refuses any later read of the value, at whatever position, and of
+  anything read out of it (E0502). A fn the flow pass records in
+  `Decision::spared` is `rs-proj-position:unsupported` (`decl`, for a fn,
+  a handler member and an `init` alike);
+  Kotlin runs it. Rendering it needs a lifetime per root (ROADMAP §0ce).
 * [rs-proj-owner] **An owned value held by a read-only projection slot
   gets an owner** (2026-11-17, WIP.md Q1b; [proj-type]'s semantic basis):
   the checker marks the value (`ConvertStep::Held`, `ExprKind::Held`) and

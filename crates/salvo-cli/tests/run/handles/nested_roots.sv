@@ -148,3 +148,82 @@ fn main() [use] {
 //= 3
 //= 9
 //= 20
+
+//--- a_zip_and_a_pair_read_after_a_change_to_one_root
+// BACKENDS: kotlin
+// [fate-position] A change to one root leaves the positions and fields that
+// answer to the other readable: the `.0` of a pair `zip` made, what was
+// read out of it, and a `Pair`'s `first`. Rust renders such a value as one
+// borrow of all its roots and refuses the read ([rs-proj-position]).
+fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
+    let out: Mut List<(proj T, proj U)> = Mut List()
+    let i = 0
+    for x in xs {
+        let y = get(ys, i)
+        if y is None { return out }
+        let pair: (proj T, proj U) = (x, y)
+        add(out, pair)
+        i = i + 1
+    }
+    return out
+}
+
+struct Pair<T, U>(a, b) {
+    first: proj(a) T,
+    second: proj(b) U
+}
+
+fn pair_up<T, U>(xs: List<T>, ys: List<U>) -> Pair<T, U>(xs, ys) {
+    return Pair { first: get(xs, 0) ?: unreachable!(), second: get(ys, 0) ?: unreachable!() }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let names = Mut List("ada", "bo")
+    let tags = Mut List("x", "y")
+    let pairs = zip(names, tags)
+    let first = get(pairs, 1) ?: unreachable!()
+    let name = first.0
+    add(tags, "z")
+    println(first.0)
+    println(name)
+    for p in zip(names, tags) {
+        add(tags, "w")
+        println(p.0)
+    }
+    let p = pair_up(names, tags)
+    add(tags, "v")
+    println(p.first)
+    println(size(tags))
+}
+//= stdout
+//= bo
+//= bo
+//= ada
+//= bo
+//= ada
+//= 6
+
+//--- a_pair_anchored_by_both_its_roots
+// [proj-anchor] A parameter anchored by two struct roots takes a pair into
+// the very arrays passed beside it.
+struct Pair<T, U>(a, b) {
+    first: proj(a) Mut Array<T>,
+    second: proj(b) Mut Array<U>
+}
+
+fn sort_both(xs: Mut Array<Int>, ys: Mut Array<Int>, p: Pair<Int, Int>(xs, ys)) -> None {
+    sort(p.first)
+    sort(p.second)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = array_of(3, 1, 2)
+    let ys = array_of(9, 7, 8)
+    let p = Pair { first: xs[0..3], second: ys[0..3] }
+    sort_both(xs, ys, p)
+    println("${xs[0]} ${xs[2]} ${ys[0]} ${ys[2]}")
+}
+//= stdout
+//= 1 3 7 9

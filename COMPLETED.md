@@ -155,6 +155,73 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-17 — A value holding several roots is poisoned per position, a struct root per field, and every written root anchors (Q5, user decision 2026-11-17, [fate-position] [fate-poison] [proj-infer] [proj-root-slot] [proj-anchor] [rs-proj-position])
+
+The user's call (2026-11-17, "we can move to per-position poisoning after
+we've gone through all of these items"): a change to `ys` poisons the `.1`
+of every pair `zip` made and leaves the `.0`s readable; a `Pair<T, U>(xs,
+ys)`'s `second` and leaves its `first`. Projections.md already said so;
+it is now true. What it took:
+
+- **A link knows where in the value its root sits.** `FateLink` (and the
+  flow pass's `FlowLink`) gained `at`, the position in the derived value
+  (`[[?], .1]` for `ys` in `zip`'s result, `[.second]` in a `Pair`), and
+  `apart`, for a value derived from another position (`let a = pair.0`)
+  that holds none of that root. A lending call's result takes the position
+  from the roots its return type writes (`Checker::root_position`, read off
+  the written type: a list's or an array's element, a tuple index, the
+  fields of a struct projecting the slot a root is given; recorded per
+  argument on `Borrow::at`), a struct literal the field storing the value,
+  and every derivation moves it down (`reach_below`: a read below the
+  position keeps the rest, above it the whole value, beside it `apart`);
+  `get(pairs, 0)` is the list's element because its signature says so
+  (`view_part`). Joins take the common prefix (`merge_reach`).
+- **The flow pass poisons at the position** (`Moved::poisoned_at`): a read
+  that overlaps a poisoned position (a read of the whole value always
+  does) is [fate-poison]'s use, and any other stands. Nothing else read
+  from links changed, so the precision only accepts: the scoped sweep (808
+  programs with nested roots, `zip`s, `Pair`s and root slots, old and new
+  `salvo analyze` and `dump --phase type-check --expr-types`) differed only
+  where a refusal became an acceptance the design asks for (one more case
+  names a later event than before, now kept the same).
+- **Rust refuses what only this precision accepts** ([rs-proj-position],
+  `rs-proj-position:unsupported`): a value holding several roots has one
+  lifetime there, and rustc refuses any read of it after a change to one
+  root (E0502). The flow pass records such fns (`Decision::spared`), and
+  the emitter's `decl` refuses them (fns, handler members and `init`s);
+  Kotlin runs them. A lifetime per root is
+  ROADMAP §0ce "Q5 left".
+- **Every root written on a parameter's struct anchors it** (Q3b-6's
+  checker defect): `sort_both(xs, ys, p)` with `p: Pair<Int, Int>(xs, ys)`
+  was refused, since the call rule ([proj-independent]) took only the first
+  root as the anchor. `check_independent_args` now takes every anchor per
+  parameter and lets an argument share with what it is anchored in,
+  transitively, and two arguments anchored in one third; the two anchors
+  of one parameter stay independent (`sort_both(xs, xs, q)` is refused: a
+  union of anchor groups, built first, accepted it, and the review caught
+  it).
+
+A view's own fields (a `Window`'s `len`) stand after a change to its root,
+since they project nothing (agent's call, §0ce "Q5's agent's calls", with
+the Rust refusal, the element reading of a view call, and the event named).
+The review found five more holes, closed before the commit: a struct
+field holding a borrow that names no slot (a rootless `proj T`, also inside
+a tuple field beside a rooted one) makes every root the whole value
+(`holds_unslotted_borrow`); a held argument's other roots are the whole
+value of the result (only its own variables sit where the result names
+the parameter); a `for` strips the element step only over a list, deque or
+array; an `Alias` binding finds its own positional poison; and handler
+members are refused on Rust as fns are.
+Tests: check data `places/nested_roots.sv` (`two_roots_on_two_positions`
+rewritten, a loop element case), `places/root_slots.sv` (per field over a
+call, a literal and a destructured pair; two-root anchors, and their two
+anchors independent; a field naming no root; the first case's read of
+`first` now stands), `places/views.sv` (a window's own field stands); run
+data `handles/nested_roots.sv` (a zip and a `Pair` read after a change,
+Kotlin only; a pair anchored by both roots, both backends); Rust emit data
+`handles/per_position.sv` (three refusals, a handler member's among them,
+and one rendering).
+
 ### 2026-11-17 — Rust renders views over several roots, roots of two types, and a view over a field of its root (Q3b-6, user decisions 2026-11-17, [rs-view] [proj-root-slot] [proj-anchor])
 
 What Q3b-6 built on Rust (Kotlin ran all of it already):
@@ -187,7 +254,7 @@ What Q3b-6 built on Rust (Kotlin ran all of it already):
   (`check_anchored_view`), as is an anchored view whose roots the emitter
   does not know at the call. And, in the checker, a parameter anchored by
   two struct roots (`p: Pair<Int, Int>(xs, ys)`) is refused at the call
-  (only the first root counts as its anchor): ROADMAP §0ce.
+  (only the first root counts as its anchor): fixed in Q5.
 
 Left (ROADMAP §0ce "Q3b-5 left", refused with `rs-view:unsupported`,
 Kotlin runs them): one slot whose fields have two types; a field path the

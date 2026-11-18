@@ -325,6 +325,21 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     // ------------------------------------------------------------- decls --
 
     pub fn decl(&mut self, d: &Decl) {
+        // [rs-proj-position] A value holding borrows of several roots has one
+        // lifetime for all of them here, so a read the checker accepts after
+        // a change to one root (at a position it does not reach) is one
+        // rustc refuses: a fn, a handler member or an `init` with one is
+        // refused.
+        let bodies: Vec<&FnDecl> = match d {
+            Decl::Fn(f) => vec![f],
+            Decl::Impl(h) => h.init.iter().chain(h.members.iter()).collect(),
+            _ => Vec::new(),
+        };
+        for f in bodies {
+            if self.s.ir.decision.spared.contains(&f.id) {
+                self.error(messages::rs_proj_position_unsupported(&f.name));
+            }
+        }
         match d {
             Decl::Struct(s) => self.struct_decl(s),
             Decl::Union(u) => {

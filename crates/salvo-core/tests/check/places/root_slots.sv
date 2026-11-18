@@ -3,9 +3,9 @@
 // [proj-root-slot] [proj-field] [proj-infer].
 
 //--- a_result_names_its_roots
-// [proj-root-slot] `-> Pair<T, U>(xs, ys)` lends `xs` and `ys`, and not
-// `log`: a shape change of either root poisons the pair, one of `log` does
-// not.
+// [proj-root-slot] [fate-position] `-> Pair<T, U>(xs, ys)` lends `xs` and
+// `ys`, and not `log`: a shape change of a root poisons the field that
+// projects it (and every use of the whole pair), one of `log` nothing.
 struct Pair<T, U>(a, b) {
     first: proj(a) T,
     second: proj(b) U
@@ -30,8 +30,116 @@ fn main() [use] -> None {
     add(log, "more")
     show(p)
     add(ys, 2)
-    //~ error[fate-poison:shared-root]
     println(p.first)
+    //~ error[fate-poison:shared-root]
+    println(p.second)
+    //~ error[fate-poison:shared-root]
+    show(p)
+}
+
+//--- each_field_answers_to_its_own_root
+// [fate-position] [proj-root-slot] A field answers to the root it projects:
+// a change to one root poisons that field of a pair bound from a call, of a
+// literal and of a destructured pair, and leaves the other field (and what
+// was read out of it) readable. A use of the whole pair is poisoned.
+struct Pair<T, U>(a, b) {
+    first: proj(a) T,
+    second: proj(b) U
+}
+
+fn pair_up<T, U>(xs: List<T>, ys: List<U>) -> Pair<T, U>(xs, ys) {
+    return Pair { first: get(xs, 0) ?: unreachable!(), second: get(ys, 0) ?: unreachable!() }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = Mut List("a")
+    let ys = Mut List("b")
+    let p = pair_up(xs, ys)
+    let f = p.first
+    let { first, second } = p
+    add(ys, "c")
+    println(p.first)
+    println(f)
+    println(first)
+    //~ error[fate-poison:shared-root]
+    println(p.second)
+    //~ error[fate-poison:shared-root]
+    println(second)
+    //~ error[fate-poison:shared-root]
+    let _q = p
+    let lit = Pair { first: get(xs, 0) ?: unreachable!(), second: get(ys, 0) ?: unreachable!() }
+    add(xs, "d")
+    println(lit.second)
+    //~ error[fate-poison:shared-root]
+    println(lit.first)
+}
+
+//--- a_parameter_anchored_by_two_roots
+// [proj-anchor] [proj-independent] Every root written on a parameter's
+// struct anchors it: `p: Pair<Int, Int>(xs, ys)` beside `xs` and `ys` takes
+// a pair into those very arrays, and the call is not refused for sharing
+// either.
+struct Pair<T, U>(a, b) {
+    first: proj(a) Mut Array<T>,
+    second: proj(b) Mut Array<U>
+}
+
+fn sort_both(xs: Mut Array<Int>, ys: Mut Array<Int>, p: Pair<Int, Int>(xs, ys)) -> None {
+    sort(p.first)
+    sort(p.second)
+}
+
+fn main() -> None {
+    let xs = array_of(3, 1, 2)
+    let ys = array_of(9, 7, 8)
+    let p = Pair { first: xs[0..3], second: ys[0..3] }
+    sort_both(xs, ys, p)
+    // The two anchors are still independent of each other.
+    let q = Pair { first: xs[0..1], second: xs[1..2] }
+    //~ error[proj-independent:shared]
+    sort_both(xs, xs, q)
+}
+
+//--- a_field_naming_no_root_holds_every_root
+// [fate-position] A read-only `proj T` field beside rooted ones may hold any
+// root the body chose, so each root is the whole value's: a change to
+// either poisons every field.
+struct Trio<T>(a, b) {
+    first: proj(a) T,
+    other: proj T,
+    second: proj(b) T
+}
+
+fn trio<T>(xs: List<T>, ys: List<T>) -> Trio<T>(xs, ys) {
+    let x = get(xs, 0) ?: unreachable!()
+    return Trio { first: x, other: x, second: get(ys, 0) ?: unreachable!() }
+}
+
+struct Mixed<T>(a, b) {
+    t: (proj(a) T, proj T),
+    second: proj(b) T
+}
+
+fn mixed<T>(xs: List<T>, ys: List<T>) -> Mixed<T>(xs, ys) {
+    let y = get(ys, 0) ?: unreachable!()
+    return Mixed { t: (get(xs, 0) ?: unreachable!(), y), second: y }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = Mut List("a")
+    let ys = Mut List("b")
+    let t = trio(xs, ys)
+    add(xs, "c")
+    //~ error[fate-poison:shared-root]
+    println(t.other)
+    //~ error[fate-poison:shared-root]
+    println(t.second)
+    let m = mixed(xs, ys)
+    add(ys, "d")
+    //~ error[fate-poison:shared-root]
+    println(m.t.1)
 }
 
 //--- a_local_names_its_roots_and_is_checked

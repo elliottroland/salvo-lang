@@ -853,6 +853,11 @@ pub struct Borrow {
     /// [proj-anywhere] Some borrowed argument is a temporary: the result may
     /// be used within the statement, not bound, returned or stored.
     pub temporary: bool,
+    /// [fate-position] Parallel to `from` (missing is unknown): for a held
+    /// borrow, where in the result the borrow of that argument sits
+    /// (`[[?], .1]` for `zip`'s `ys`); for a view, which part of the
+    /// argument the result is (`[[?]]`, an element, for `get`).
+    pub at: Vec<Option<Vec<Step>>>,
 }
 
 /// How a call's result borrows (`Borrow::kind`).
@@ -2029,6 +2034,10 @@ pub struct FlowLink {
     /// S1 error says, and whether a move is a derived use at all.
     pub borrowed: bool,
     pub held: bool,
+    /// [fate-position] Where in the derived value the root's borrow sits
+    /// (`None` the whole value), and whether it sits nowhere in it.
+    pub at: Option<Vec<Step>>,
+    pub apart: bool,
 }
 
 /// [fate-move-mode] One link-carrying binding (`Checked::bind_facts`).
@@ -3579,9 +3588,62 @@ struct FateLink {
     /// field (`let { str } = parsing` is `parsing.str` to an `Idx`).
     /// `None` when the derivation is not a projection chain.
     claim: Option<Vec<Step>>,
+    /// [fate-position] **Where in this value** the borrow of the root sits,
+    /// for a value holding borrows of several roots at different positions:
+    /// `zip`'s `Mut List<(proj(xs) T, proj(ys) U)>` links to `ys` at
+    /// `[[?], .1]`, a `Pair<T, U>(xs, ys)` at `[.second]`. `None` is the
+    /// whole value (every other derivation). An event on the root poisons
+    /// only that position of the value, so a read elsewhere in it stands.
+    at: Option<Vec<Step>>,
+    /// [fate-position] The value was derived from one holding the root's
+    /// borrow at another position (`let a = pair.0`, with `.1` the borrow):
+    /// it holds none of the root, and an event on the root poisons nothing
+    /// in it. Kept as a link so every other fact read from links (the call
+    /// rule, moves, escapes) is what it was, and so the flow pass can say
+    /// which reads only this precision accepts.
+    apart: bool,
+}
+
+/// [fate-position] Where a link's borrow sits in a value derived at `steps`
+/// out of one where it sat at `at` (with `apart`): below the step it is
+/// the rest of the position, above it the whole value, beside it nowhere
+/// (`apart`). An unknown derivation or position is the whole value.
+fn reach_below(at: &Option<Vec<Step>>, apart: bool, steps: Option<&[Step]>) -> (Option<Vec<Step>>, bool) {
+    if apart {
+        return (None, true);
+    }
+    let (Some(a), Some(s)) = (at.as_deref(), steps) else { return (None, false) };
+    if !a.iter().zip(s).all(|(x, y)| x.may_alias(y)) {
+        return (None, true);
+    }
+    if s.len() >= a.len() {
+        return (None, false);
+    }
+    (Some(a[s.len()..].to_vec()), false)
+}
+
+/// [fate-position] Two reaches of one root joined (two positions of a value
+/// both holding it, or two walks of one binding): the common prefix of the
+/// positions; an `apart` reach adds nothing.
+fn merge_reach(a: (Option<Vec<Step>>, bool), b: (Option<Vec<Step>>, bool)) -> (Option<Vec<Step>>, bool) {
+    if a.1 {
+        return b;
+    }
+    if b.1 {
+        return a;
+    }
+    let (Some(x), Some(y)) = (a.0, b.0) else { return (None, false) };
+    let common: Vec<Step> = x.iter().zip(&y).take_while(|(p, q)| p == q).map(|(p, _)| p.clone()).collect();
+    (if common.is_empty() { None } else { Some(common) }, false)
 }
 
 impl FateLink {
+    /// [fate-position] Joins `other`'s reach (a link to the same root) into
+    /// this one's.
+    fn merge_reach_of(&mut self, other: &FateLink) {
+        (self.at, self.apart) = merge_reach((self.at.clone(), self.apart), (other.at.clone(), other.apart));
+    }
+
     /// [fate-field-disjoint] Whether an event on `event_path` reaches this
     /// link. Either path unknown is conservative (they overlap): a
     /// derivation the analysis cannot spell must not be given precision it
@@ -11645,6 +11707,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                         elem_idx: None,
                         views: Vec::new(),
                         claim: None,
+                        at: None,
+                        apart: false,
                     })
                 })
                 .collect();
@@ -13364,6 +13428,136 @@ impl<'p, 'r> Checker<'p, 'r> {
             .collect()
     }
 
+    /// [fate-position] Where in a value of the written type `ty` the borrows
+    /// of the parameter `root` sit: the common prefix of every position
+    /// that names it (`[[?], .1]` for `ys` in `Mut List<(proj(xs) T,
+    /// proj(ys) U)>`, `[.second]` for `ys` in `Pair<T, U>(xs, ys)` with
+    /// `second: proj(b) U`), or `None` for the whole value (or none named).
+    fn root_position(&self, ty: &ast::Type, root: &str) -> Option<Vec<Step>> {
+        let mut out = Vec::new();
+        self.root_positions(ty, root, &mut Vec::new(), &mut out);
+        out.into_iter()
+            .map(|p| (if p.is_empty() { None } else { Some(p) }, false))
+            .reduce(merge_reach)
+            .and_then(|(p, _)| p)
+    }
+
+    fn root_positions(&self, ty: &ast::Type, root: &str, at: &mut Vec<Step>, out: &mut Vec<Vec<Step>>) {
+        let names = |r: &TypeRef| (r.name.name == "proj" || r.name.name == "ref") && r.from.iter().any(|f| f.name == root);
+        match ty {
+            ast::Type::Named { qualifiers, base } => {
+                if qualifiers.iter().any(names) || names(base) {
+                    out.push(at.clone());
+                    return;
+                }
+                let structure = self.named(base).structure;
+                if let Some(d) = structure {
+                    // A struct's roots name its fields' borrows: each field
+                    // projecting the slot given `root` holds it.
+                    let declared = struct_roots(d);
+                    let (written, _) = self.split_roots(base);
+                    // A field holding a borrow that names none of the slots
+                    // (a read-only `proj T`, a view written without roots)
+                    // may hold any root the body chose: the whole value.
+                    let slots: Vec<&str> = declared.iter().map(|r| r.name.as_str()).collect();
+                    let unslotted = d.fields.iter().filter_map(|f| f.ty.as_ref()).any(|t| self.holds_unslotted_borrow(t, &slots));
+                    if unslotted && written.iter().any(|w| matches!(w, ast::Type::Named { base: b, .. } if b.name.name == root)) {
+                        out.push(at.clone());
+                        return;
+                    }
+                    for (k, w) in written.iter().enumerate() {
+                        let ast::Type::Named { base: b, .. } = w else { continue };
+                        let Some(slot) = declared.get(k) else { continue };
+                        if b.name.name != root {
+                            continue;
+                        }
+                        for f in &d.fields {
+                            if f.ty.as_ref().is_some_and(|t| type_mentions_root(t, &slot.name)) {
+                                at.push(Step::Field(f.name.name.clone()));
+                                out.push(at.clone());
+                                at.pop();
+                            }
+                        }
+                    }
+                    if base.args.iter().any(|a| type_mentions_root(a, root)) {
+                        out.push(at.clone());
+                    }
+                    return;
+                }
+                if matches!(base.name.name.as_str(), "List" | "Deque") {
+                    for a in &base.args {
+                        at.push(Step::Element);
+                        self.root_positions(a, root, at, out);
+                        at.pop();
+                    }
+                } else if base.args.iter().chain(&base.value_args).any(|a| type_mentions_root(a, root)) {
+                    out.push(at.clone());
+                }
+            }
+            ast::Type::QualifiedGroup { qualifiers, base, .. } => {
+                if qualifiers.iter().any(names) {
+                    out.push(at.clone());
+                    return;
+                }
+                self.root_positions(base, root, at, out);
+            }
+            ast::Type::Union { arms, .. } => {
+                for a in arms {
+                    self.root_positions(a, root, at, out);
+                }
+            }
+            ast::Type::Nullable { inner, .. } => self.root_positions(inner, root, at, out),
+            ast::Type::Tuple { elems, .. } => {
+                if elems.iter().any(|e| matches!(e, ast::Type::Spread { .. })) {
+                    if type_mentions_root(ty, root) {
+                        out.push(at.clone());
+                    }
+                    return;
+                }
+                for (i, e) in elems.iter().enumerate() {
+                    at.push(Step::Index(i));
+                    self.root_positions(e, root, at, out);
+                    at.pop();
+                }
+            }
+            ast::Type::Array { elem, .. } => {
+                at.push(Step::Element);
+                self.root_positions(elem, root, at, out);
+                at.pop();
+            }
+            ast::Type::Spread { .. } | ast::Type::Literal { .. } | ast::Type::Fn { .. } => {
+                if type_mentions_root(ty, root) {
+                    out.push(at.clone());
+                }
+            }
+        }
+    }
+
+    /// [fate-position] Whether a written field type holds, at some position,
+    /// a borrow that names none of its struct's `slots`: a rootless `proj T`
+    /// or `ref`, one naming something else, or a view struct whose written
+    /// roots name no slot.
+    fn holds_unslotted_borrow(&self, t: &ast::Type, slots: &[&str]) -> bool {
+        let names_slot = |r: &TypeRef| r.from.iter().any(|f| slots.contains(&f.name.as_str()));
+        let qual = |q: &TypeRef| (q.name.name == "proj" || q.name.name == "ref") && !names_slot(q);
+        let in_base = |b: &TypeRef| -> bool {
+            if self.named(b).structure.is_some_and(|d| !struct_roots(d).is_empty()) {
+                let (written, _) = self.split_roots(b);
+                if !written.iter().any(|w| matches!(w, ast::Type::Named { base: x, .. } if slots.contains(&x.name.name.as_str()))) {
+                    return true;
+                }
+            }
+            b.args.iter().any(|a| self.holds_unslotted_borrow(a, slots))
+        };
+        match t {
+            ast::Type::Named { qualifiers, base } => qualifiers.iter().any(qual) || in_base(base),
+            ast::Type::QualifiedGroup { qualifiers, base, .. } => qualifiers.iter().any(qual) || self.holds_unslotted_borrow(base, slots),
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => self.holds_unslotted_borrow(inner, slots),
+            ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| self.holds_unslotted_borrow(a, slots)),
+            ast::Type::Literal { .. } | ast::Type::Fn { .. } => false,
+        }
+    }
+
     fn split_roots<'t>(&self, base: &'t TypeRef) -> (&'t [ast::Type], &'t [ast::Type]) {
         let n = self.named(base).structure.map(|d| struct_roots(d).len()).unwrap_or(0);
         let bare = |t: &ast::Type| matches!(t, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && !base.binder && base.at.is_none() && base.args.is_empty() && base.value_args.is_empty());
@@ -13706,9 +13900,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let holds = self.ty_holds_proj(struct_ty);
                 if !proj_fields.is_empty() || holds {
                     let mut links: Vec<FateLink> = Vec::new();
+                    // [fate-position] A root two fields hold sits in both.
                     let push = |l: FateLink, links: &mut Vec<FateLink>| {
-                        if !links.iter().any(|e| e.root_id == l.root_id) {
+                        if let Some(e) = links.iter_mut().find(|e| e.root_id == l.root_id) {
+                            e.merge_reach_of(&l);
+                        } else {
                             links.push(l);
+                        }
+                    };
+                    // [fate-position] What a field stores sits at that field.
+                    let at_field = |l: &mut FateLink, name: &str| {
+                        if !l.apart {
+                            l.at = Some(vec![Step::Field(name.to_string())]);
                         }
                     };
                     for f in fields {
@@ -13720,6 +13923,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                                     // a borrow of that value's roots.
                                     for mut l in self.links_for_value(value, bind_span) {
                                         l.borrowed = true;
+                                        at_field(&mut l, &name.name);
                                         // [qual-depend-field] A held link's
                                         // claim path is the root's projection
                                         // the holder's `proj` field stores.
@@ -13737,6 +13941,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                                     // nothing.
                                     for mut l in self.links_for_value(value, bind_span) {
                                         if l.held {
+                                            at_field(&mut l, &name.name);
                                             // [qual-depend-field] Not through
                                             // a `proj` field: no projection.
                                             l.claim = None;
@@ -13752,6 +13957,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                                 let proj_written = fields.iter().any(|g| matches!(&g.kind, StructLitFieldKind::Named { name, .. } if proj_fields.contains(&name.name)));
                                 for mut l in self.links_for_value(inner, bind_span) {
                                     if l.held {
+                                        // [fate-position] The spread's fields
+                                        // are this literal's: positions stay.
                                         if proj_written {
                                             l.claim = None;
                                         }
@@ -13770,9 +13977,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [proj-anchor] A field of a view a call handed back is part of what
         // it views (`at(lib.albums, i)!.tracks` is in `lib`): it carries the
         // view's links, at the view's (conservative) path.
-        if let Expr::Field { base, .. } = value {
+        if let Expr::Field { base, field, .. } = value {
             let mut b = base.as_ref();
-            while let Expr::Field { base, .. } = b {
+            // [fate-position] The fields read, outermost last.
+            let mut steps = vec![Step::Field(field.name.clone())];
+            while let Expr::Field { base, field, .. } = b {
+                steps.insert(0, Step::Field(field.name.clone()));
                 b = base.as_ref();
             }
             let call = match b.presence_unwrapped() {
@@ -13780,7 +13990,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 None => matches!(b, Expr::Call { .. }),
             };
             if call {
-                return self.links_for_value(b, bind_span);
+                let mut links = self.links_for_value(b, bind_span);
+                for l in &mut links {
+                    (l.at, l.apart) = reach_below(&l.at, l.apart, Some(&steps));
+                }
+                return links;
             }
         }
         // [proj-readonly-return] `get(xs, i) ?: unreachable!()` is still the
@@ -13815,10 +14029,29 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 let call_args = self.call_args(callee, args, *span);
                 let mut links: Vec<FateLink> = Vec::new();
-                for idx in borrow.from {
+                for (k, idx) in borrow.from.iter().copied().enumerate() {
                     let Some(arg) = call_args.get(idx).copied() else { continue };
+                    let part = borrow.at.get(k).cloned().flatten();
+                    // The argument's own variables: a held borrow of one of
+                    // them sits where the result names the parameter; what
+                    // the argument holds of other roots may sit anywhere the
+                    // parameter's type variables do.
+                    let mut own = Vec::new();
+                    Self::provenance(arg, &mut own);
+                    let own: Vec<u32> = own.iter().filter_map(|id| self.lookup(&id.name).map(|v| v.id)).collect();
                     for mut l in self.links_for_value(arg, bind_span) {
                         l.borrowed = true;
+                        // [fate-position] A held borrow sits where the result
+                        // type names the argument's root (the argument's own
+                        // positions are inside it); a view is the part of the
+                        // argument the signature says, so a borrow the
+                        // argument holds sits below that part.
+                        (l.at, l.apart) = match borrow.kind {
+                            _ if l.apart => (None, true),
+                            BorrowKind::Held if own.contains(&l.root_id) => (part.clone(), false),
+                            BorrowKind::Held => (None, false),
+                            BorrowKind::View => reach_below(&l.at, false, part.as_deref()),
+                        };
                         match borrow.kind {
                             // [proj-infer] The result of a lending call holds
                             // borrows of the lent arguments: an owned value (a
@@ -13848,7 +14081,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                                 l.claim = None;
                             }
                         }
-                        if !links.iter().any(|e| e.root_id == l.root_id) {
+                        if let Some(e) = links.iter_mut().find(|e| e.root_id == l.root_id) {
+                            e.merge_reach_of(&l);
+                        } else {
                             links.push(l);
                         }
                     }
@@ -13876,6 +14111,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                             elem_idx: l.elem_idx,
                             views: l.views.clone(),
                             crosses: l.crosses,
+                            // [fate-position] A closure is no position of what it captures.
+                            at: None,
+                            apart: l.apart,
                         })
                         .collect()
                 })
@@ -13921,6 +14159,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     borrowed: src_borrowed,
                     held: false,
                     elem_idx: None,
+                    at: None,
+                    apart: false,
                     views: Vec::new(),
                     // [deduce-field] Inline storage exactly when the whole
                     // derivation is a field chain (or a plain alias) of a
@@ -13977,11 +14217,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if l.held && !views.contains(&var.id) {
                     views.push(var.id);
                 }
+                // [fate-position] The part of the source read is the part of
+                // its borrows' positions left below it.
+                let (at, apart) = reach_below(&l.at, l.apart, extra.as_deref());
                 push(
                     FateLink {
                         path: composed,
                         claim,
                         views,
+                        at,
+                        apart,
                         // [deduce-field] Crossing is inherited: a field of
                         // something already reached through contents is
                         // still through contents.
@@ -14364,23 +14609,35 @@ impl<'p, 'r> Checker<'p, 'r> {
         names: &[String],
         mut_kept: &[bool],
         consumed: &[bool],
-        anchors: &[Option<usize>],
+        anchors: &[Vec<usize>],
     ) {
         #[derive(PartialEq)]
         enum Take {
             Mut,
             Consume,
         }
-        let group = |mut j: usize| -> usize {
-            let mut seen = 0;
-            while let Some(k) = anchors.get(j).copied().flatten() {
-                j = k;
-                seen += 1;
-                if seen > anchors.len() {
-                    break;
+        // [proj-anchor] What each argument is anchored in, transitively
+        // (every root written on a parameter's struct anchors it: `p:
+        // Pair<Int, Int>(xs, ys)` is anchored in `xs` and in `ys`). Two
+        // arguments may share when one is anchored in the other, or both in
+        // a third (two positions into one container); two anchors of one
+        // argument are still independent of each other.
+        let reach: Vec<Vec<usize>> = (0..args.len())
+            .map(|i| {
+                let mut seen: Vec<usize> = Vec::new();
+                let mut todo: Vec<usize> = anchors.get(i).cloned().unwrap_or_default();
+                while let Some(k) = todo.pop() {
+                    if k != i && !seen.contains(&k) {
+                        seen.push(k);
+                        todo.extend(anchors.get(k).cloned().unwrap_or_default());
+                    }
                 }
-            }
-            j
+                seen
+            })
+            .collect();
+        let anchored_together = |i: usize, j: usize| -> bool {
+            let (ri, rj) = (&reach[i], &reach[j]);
+            ri.contains(&j) || rj.contains(&i) || ri.iter().any(|k| rj.contains(k))
         };
         let roots: Vec<Vec<FateLink>> = args
             .iter()
@@ -14436,7 +14693,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     continue;
                 }
                 for (j, tj) in takes.iter().enumerate() {
-                    if j == i || group(i) == group(j) || reported.contains(&(i.min(j), i.max(j))) {
+                    if j == i || anchored_together(i, j) || reported.contains(&(i.min(j), i.max(j))) {
                         continue;
                     }
                     if handle(self, i) && handle(self, j) {
@@ -14792,7 +15049,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         let eligible = self.may_take_ownership(links);
         let entry = self.fate_log.entry(at).or_insert_with(|| (bind_span, Vec::new()));
         for l in links {
-            if !entry.1.iter().any(|e| e.root_id == l.root_id && e.bind_span == l.bind_span) {
+            if let Some(e) = entry.1.iter_mut().find(|e| e.root_id == l.root_id && e.bind_span == l.bind_span) {
+                // [fate-position] Another walk of the binding may reach the
+                // root elsewhere in the value: both are kept.
+                e.merge_reach_of(l);
+            } else {
                 entry.1.push(l.clone());
             }
         }
@@ -14815,7 +15076,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         for (at, (bind_span, links)) in std::mem::take(&mut self.fate_log) {
             let links: Vec<FlowLink> = links
                 .iter()
-                .map(|l| FlowLink { root: l.root_name.clone(), path: l.path.clone(), crosses: l.crosses, stamp: self.key(l.bind_span), borrowed: l.borrowed, held: l.held })
+                .map(|l| FlowLink { root: l.root_name.clone(), path: l.path.clone(), crosses: l.crosses, stamp: self.key(l.bind_span), borrowed: l.borrowed, held: l.held, at: l.at.clone(), apart: l.apart })
                 .collect();
             if links.is_empty() {
                 continue;
@@ -20609,7 +20870,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let mut links: Vec<FateLink> = Vec::new();
                 for s in &states {
                     for l in &s.links {
-                        if !links.iter().any(|e| e.root_id == l.root_id) {
+                        if let Some(e) = links.iter_mut().find(|e| e.root_id == l.root_id) {
+                            // [fate-position] Reached elsewhere on another path.
+                            e.merge_reach_of(l);
+                        } else {
                             links.push(l.clone());
                         }
                     }
@@ -26512,12 +26776,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         links
             .iter()
             .map(|l| {
+                // [fate-position] The binding is the source's part at `step`.
+                let (at, apart) = reach_below(&l.at, l.apart, Some(std::slice::from_ref(&step)));
                 if !l.held {
-                    FateLink { path: extend(&l.path), claim: marked(&l.claim, false), ..l.clone() }
+                    FateLink { path: extend(&l.path), claim: marked(&l.claim, false), at, apart, ..l.clone() }
                 } else if the_proj_field && l.claim.as_deref().is_some_and(|c| !claim_marked(c)) {
-                    FateLink { held: false, ..l.clone() }
+                    FateLink { held: false, at, apart, ..l.clone() }
                 } else {
-                    FateLink { claim: marked(&l.claim, true), ..l.clone() }
+                    FateLink { claim: marked(&l.claim, true), at, apart, ..l.clone() }
                 }
             })
             .collect()
@@ -28741,7 +29007,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // with the binding (`claim_marked`), so an index proven for
                 // one element serves neither the collection nor another
                 // loop's element.
-                let links: Vec<FateLink> = links.into_iter().map(|l| FateLink { claim: Some(vec![Step::Element]), ..l }).collect();
+                // [fate-position] An element of what the loop walks in place
+                // holds what sits below its element step; a pass's element,
+                // what the pass holds anywhere.
+                let walks_sequence = !(drives_pass || drives_in_place)
+                    && (matches!(iter_ty.strip_quals(), Ty::Named { name, .. } if name == "List" || name == "Deque") || matches!(iter_ty.strip_quals(), Ty::Array(_)));
+                let links: Vec<FateLink> = links
+                    .into_iter()
+                    .map(|l| {
+                        let (at, apart) = if walks_sequence { reach_below(&l.at, l.apart, Some(&[Step::Element])) } else { (None, l.apart) };
+                        FateLink { claim: Some(vec![Step::Element]), at, apart, ..l }
+                    })
+                    .collect();
                 // [proj-type] Elements are projections of what the loop walks
                 // — unless the loop *owns* what it walks: a temporary
                 // (`for s in List("x", "y")`) or a pass moved into the loop
@@ -30135,6 +30412,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // [qual-depend-field] A closure is no projection.
                     claim: None,
                     borrowed: true,
+                    at: None,
+                    apart: false,
                 });
             }
             if let Some(var) = self.var_by_id(cap.var_id) {
@@ -34628,7 +34907,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         sources.truncate(1);
                     }
                     if !sources.is_empty() {
-                        self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::View, from: sources, temporary: false });
+                        self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::View, from: sources, temporary: false, at: Vec::new() });
                     }
                 }
                 // [proj-infer] A fn value has no body to read: its result
@@ -34660,7 +34939,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // A result that holds borrows is the held kind, whatever
                     // its wholesale shape (written over the view above).
                     if !lent.is_empty() {
-                        self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: lent, temporary: false });
+                        self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: lent, temporary: false, at: Vec::new() });
                     }
                 }
                 // [fn-once] Calling a `once` fn consumes it: the IR flow
@@ -36784,6 +37063,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                 })
                 .collect();
             self.check_elem_handle_pairs(args, &mut_kept, &anchors);
+            // [proj-anchor] Every parameter each one is anchored in.
+            let all_anchors: Vec<Vec<usize>> = decl
+                .params
+                .iter()
+                .filter(|p| !p.implicit)
+                .map(|p| {
+                    self.param_anchors(p, &decl.params)
+                        .into_iter()
+                        .filter_map(|c| decl.params.iter().filter(|q| !q.implicit).position(|q| q.name.name == c))
+                        .collect()
+                })
+                .collect();
             // [proj-independent] What each argument's parameter does with it.
             let tail_consumed = decl
                 .params
@@ -36803,7 +37094,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 })
                 .collect();
             let names: Vec<String> = decl.params.iter().filter(|p| !p.implicit).map(|p| p.name.name.clone()).collect();
-            self.check_independent_args(args, &names, &mut_kept, &consumed, &anchors);
+            self.check_independent_args(args, &names, &mut_kept, &consumed, &all_anchors);
         }
         if let Some(contract) = contract {
             let fixed_count = decl
@@ -37116,7 +37407,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // consult the flag. A declaration's parameter index is the
                 // argument's position: implicit parameters come last.
                 let temporary = sources.iter().any(|&i| args.get(i).copied().is_some_and(|a| self.is_temporary(a)));
-                self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::View, from: sources, temporary });
+                let at = sources.iter().map(|&i| view_part(decl, i)).collect();
+                self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::View, from: sources, temporary, at });
             }
         }
         // [deduce-syntax] Re-pointing entries — `v.items: proj(other)`
@@ -37155,13 +37447,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                         l.held = true;
                         // [qual-depend-field] Stored into an unknown field.
                         l.claim = None;
+                        // [fate-position] At an unknown position, too.
+                        l.at = None;
                         new_links.push(l);
                     }
                 }
                 let target_name = target_id.name.clone();
                 if let Some(var) = self.lookup_mut(&target_name) {
                     for l in new_links {
-                        if !var.links.iter().any(|e| e.root_id == l.root_id) {
+                        if let Some(e) = var.links.iter_mut().find(|e| e.root_id == l.root_id) {
+                            e.merge_reach_of(&l);
+                        } else {
                             var.links.push(l);
                         }
                     }
@@ -37209,6 +37505,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             if !lent.is_empty() {
+                // [fate-position] Where in the result each lent argument's
+                // borrows sit, from the roots the return type writes on its
+                // positions.
+                let mut at: Vec<Option<Vec<Step>>> = Vec::new();
                 let positional: Vec<usize> = lent
                     .iter()
                     .filter_map(|&pi| {
@@ -37217,12 +37517,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                         if decl.params[pi].implicit {
                             None
                         } else {
+                            at.push(decl.return_type.as_ref().and_then(|rt| self.root_position(rt, &decl.params[pi].name.name)));
                             Some(pi - before)
                         }
                     })
                     .collect();
                 let temporary = positional.iter().any(|&i| args.get(i).copied().is_some_and(|a| self.is_temporary(a)));
-                self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: positional, temporary });
+                self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: positional, temporary, at });
             }
         }
         // [effect-var] What each fn value is called with where the callee's
@@ -38114,7 +38415,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         {
             let lent = crate::lends::declared_lends(member).unwrap_or_else(|| crate::lends::kept_params(member));
             if !lent.is_empty() {
-                self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: lent, temporary: false });
+                self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: lent, temporary: false, at: Vec::new() });
             }
         }
         if let Some(instance) = &resolved {
@@ -39315,6 +39616,60 @@ fn ast_holds_projection(t: &ast::Type, writable: bool) -> bool {
         ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| ast_holds_projection(a, writable)),
         _ => false,
     }
+}
+
+/// [fate-position] Whether the written type `ty` names `root` anywhere: a
+/// `proj(root)` or `ref(root)`, or a bare value argument (a struct's root
+/// slot, a nested view's).
+fn type_mentions_root(ty: &ast::Type, root: &str) -> bool {
+    let in_ref = |r: &TypeRef| {
+        ((r.name.name == "proj" || r.name.name == "ref") && r.from.iter().any(|f| f.name == root))
+            || r.value_args.iter().any(|a| matches!(a, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.name.name == root) || type_mentions_root(a, root))
+            || r.args.iter().any(|a| type_mentions_root(a, root))
+    };
+    match ty {
+        ast::Type::Named { qualifiers, base } => qualifiers.iter().any(in_ref) || in_ref(base),
+        ast::Type::QualifiedGroup { qualifiers, base, .. } => qualifiers.iter().any(in_ref) || type_mentions_root(base, root),
+        ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| type_mentions_root(a, root)),
+        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => type_mentions_root(inner, root),
+        ast::Type::Literal { .. } | ast::Type::Fn { .. } => false,
+    }
+}
+
+/// [fate-position] Which part of its parameter `i` a derived return of
+/// `decl` is, when the signature says: an element (`[[?]]`) for a result
+/// of the element type of a list, deque or array parameter (`get(list:
+/// List<T>, i: Int) -> proj(list) T?`). `None` when it does not.
+fn view_part(decl: &FnDecl, i: usize) -> Option<Vec<Step>> {
+    fn bare(t: &ast::Type) -> Option<&str> {
+        match t {
+            ast::Type::Named { base, .. } if base.args.is_empty() && base.value_args.is_empty() => Some(base.name.name.as_str()),
+            _ => None,
+        }
+    }
+    fn elem_of(t: &ast::Type) -> Option<&str> {
+        match t {
+            ast::Type::Named { base, .. } if matches!(base.name.name.as_str(), "List" | "Deque") && base.args.len() == 1 => bare(&base.args[0]),
+            ast::Type::QualifiedGroup { base, .. } => elem_of(base),
+            ast::Type::Array { elem, .. } => bare(elem),
+            _ => None,
+        }
+    }
+    fn answers(t: &ast::Type, elem: &str) -> bool {
+        match t {
+            ast::Type::Nullable { inner, .. } => answers(inner, elem),
+            ast::Type::Union { arms, .. } => arms.iter().all(|a| answers(a, elem) || bare(a) == Some("None")),
+            ast::Type::Named { qualifiers, base } => {
+                qualifiers.iter().any(|q| q.name.name == "proj" || q.name.name == "ref") && base.args.is_empty() && base.name.name == elem
+            }
+            _ => false,
+        }
+    }
+    let elem = elem_of(&decl.params.get(i)?.ty)?;
+    if !decl.generics.iter().any(|g| g.name == elem) {
+        return None;
+    }
+    answers(decl.return_type.as_ref()?, elem).then(|| vec![Step::Element])
 }
 
 /// [proj-root-slot] A struct's roots, the leading bare names of its

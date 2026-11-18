@@ -301,6 +301,9 @@ pub fn decide(decl: &Decl, out: &mut Decision) -> bool {
             moved.set_links(local, Some(links));
         }
         w.walk_block(body, &mut moved);
+        if w.spared_read {
+            out.spared.insert(f.id);
+        }
         for stamp in &w.decided {
             any = true;
             out.decided.insert(*stamp);
@@ -357,6 +360,14 @@ struct Moved {
     /// with their own links (`FateFacts::narrow_binds`): a use of one is
     /// derived through these, not through its subject's storage.
     own_links: BTreeMap<String, Vec<FlowLink>>,
+    /// [fate-position] The positions of a local an event on a root it holds
+    /// a borrow of only there poisoned (`zip`'s `.1`s after a change to
+    /// `ys`): a read overlapping one is a poisoned use, any other stands.
+    poisoned_at: BTreeMap<String, Vec<(Path, Gone)>>,
+    /// [fate-position] The locals such an event spared: poisoned at a
+    /// position, or derived from a value holding the root elsewhere (an
+    /// `apart` link). A read of one stands only through this precision.
+    spared: std::collections::BTreeSet<String>,
 }
 
 /// Why a local is unusable, and where it happened: moved, poisoned
@@ -417,6 +428,8 @@ impl Moved {
         self.parts.remove(local);
         self.links.remove(local);
         self.own_links.remove(local);
+        self.poisoned_at.remove(local);
+        self.spared.remove(local);
         // A link names the variable it was made to: the checker's links are
         // by variable, so one to an earlier binding of this name (an earlier
         // iteration's `let`) is not to this one. It stays as a link to no
@@ -546,6 +559,9 @@ struct Walker<'f> {
     /// S1 errors, whose move is then not made (one mistake, one
     /// diagnostic).
     refused: HashSet<Span>,
+    /// [fate-position] A read stood only because an event poisoned another
+    /// position of the value, or a value holding the root elsewhere.
+    spared_read: bool,
 }
 
 impl<'f> Walker<'f> {
@@ -658,7 +674,7 @@ impl<'f> Walker<'f> {
     /// covering it, puts it back (`revive_parts`), and a sibling is not
     /// affected. Reported at the target's root as written.
     fn report_write_into(&mut self, local: &str, steps: &[Step], span: Span, moved: &Moved) {
-        if self.report_use(local, span, moved) {
+        if self.report_use(local, span, moved) || self.report_position_use(local, steps, span, moved) {
             return;
         }
         let Some((root, path)) = self.place_of(local, steps, false) else { return };
@@ -728,35 +744,96 @@ impl<'f> Walker<'f> {
     /// [fate-elem-distinct].
     fn poison(&self, root: &str, path: Option<&[crate::place::Step]>, event: &'static str, span: Span, m: Option<&FlowMutation>, moved: &mut Moved) {
         let contents_only = m.is_some_and(|m| m.contents_only);
-        let victims: Vec<String> = moved
+        // Each victim with the links the event reaches.
+        let victims: Vec<(String, Vec<FlowLink>)> = moved
             .links
             .iter()
             .filter(|(v, _)| v.as_str() != root)
             .filter(|(v, _)| !m.is_some_and(|m| m.exempt.as_deref() == Some(v.as_str()) || m.spared.iter().any(|s| s == *v)))
-            .filter(|(_, ls)| {
-                ls.iter().any(|l| {
-                    if l.root != root || !overlaps_opt(l.path.as_deref(), path) {
-                        return false;
-                    }
-                    // A contents mutation spares an inline handle at
-                    // exactly the mutated place.
-                    if contents_only && !l.crosses {
-                        if let (Some(link), Some(ev)) = (l.path.as_deref(), path) {
-                            if !link.is_empty() && link == ev {
-                                return false;
+            .map(|(v, ls)| {
+                let hit: Vec<FlowLink> = ls
+                    .iter()
+                    .filter(|l| {
+                        if l.root != root || !overlaps_opt(l.path.as_deref(), path) {
+                            return false;
+                        }
+                        // A contents mutation spares an inline handle at
+                        // exactly the mutated place.
+                        if contents_only && !l.crosses {
+                            if let (Some(link), Some(ev)) = (l.path.as_deref(), path) {
+                                if !link.is_empty() && link == ev {
+                                    return false;
+                                }
                             }
                         }
-                    }
-                    true
-                })
+                        true
+                    })
+                    .cloned()
+                    .collect();
+                (v.clone(), hit)
             })
-            .map(|(v, _)| v.clone())
+            .filter(|(_, hit)| !hit.is_empty())
             .collect();
-        for v in victims {
+        for (v, hit) in victims {
+            let gone = Gone { span, why: Why::Poisoned { root: root.to_string(), event } };
+            // [fate-position] A link that holds the root at one position of
+            // the value poisons that position; one that holds it nowhere
+            // poisons nothing, but the reads it spares are noted.
+            let whole = hit.iter().any(|l| !l.apart && l.at.as_ref().is_none_or(|p| p.is_empty()));
             for g in self.group(&v) {
-                moved.whole.insert(g, Gone { span, why: Why::Poisoned { root: root.to_string(), event } });
+                if whole {
+                    moved.whole.insert(g, gone.clone());
+                    continue;
+                }
+                for l in hit.iter().filter(|l| !l.apart) {
+                    let at: Path = l.at.clone().unwrap_or_default();
+                    let list = moved.poisoned_at.entry(g.clone()).or_default();
+                    // The latest event is the one named, as for a whole
+                    // poisoning.
+                    match list.iter_mut().find(|(p, _)| *p == at) {
+                        Some(e) => e.1 = gone.clone(),
+                        None => list.push((at, gone.clone())),
+                    }
+                }
+                moved.spared.insert(g);
             }
         }
+    }
+
+    /// [fate-position] A read of `steps` out of `local` that a position an
+    /// event poisoned overlaps: reported as the poisoned use it is; whether
+    /// it was. A read that overlaps none, of a local an event spared, is
+    /// noted when deciding (`Decision::spared`).
+    fn report_position_use(&mut self, local: &str, steps: &[Step], span: Span, moved: &Moved) -> bool {
+        // A binding of a projection that is a variable of its own (an
+        // `Alias`) is poisoned by its own links, at its own positions.
+        let (root, path) = self
+            .place_of(local, steps, false)
+            .unwrap_or_else(|| (self.storage(local).to_string(), steps.iter().map(place_step).collect()));
+        let hit = moved.poisoned_at.get(&root).and_then(|ps| ps.iter().find(|(p, _)| overlaps(p, &path)).map(|(_, g)| g.clone()));
+        let Some(gone) = hit else {
+            if moved.spared.contains(&root) || moved.spared.contains(self.storage(local)) {
+                self.spared_read = true;
+            }
+            return false;
+        };
+        let written = written_name(self.storage(&root)).to_string();
+        if written.starts_with("__") {
+            return false;
+        }
+        if !self.reported.insert(span) {
+            return true;
+        }
+        let poison = match gone.why {
+            Why::Poisoned { root, event } => Some(PoisonUse::Shared { root, event }),
+            _ => None,
+        };
+        let message = match &poison {
+            Some(p) => poison_message(&written, p, ""),
+            None => messages::flow_use_after_move_consumed(&written, None),
+        };
+        self.out.push(FlowDiagnostic { poison, ..FlowDiagnostic::new(span, message, written, gone.span) });
+        true
     }
 
     /// [fate-poison] The mutation events the checker placed at `span`.
@@ -1046,6 +1123,8 @@ impl<'f> Walker<'f> {
     fn revive(&self, local: &str, moved: &mut Moved) {
         for l in self.group(local) {
             moved.whole.remove(&l);
+            moved.poisoned_at.remove(&l);
+            moved.spared.remove(&l);
         }
     }
 
@@ -1365,7 +1444,7 @@ impl<'f> Walker<'f> {
                         self.note_by_value(&root, moved);
                     }
                 }
-                if !self.report_use(&place.root.0, e.span, moved) {
+                if !self.report_use(&place.root.0, e.span, moved) && !self.report_position_use(&place.root.0, &place.steps, e.span, moved) {
                     self.report_part_use(&place.root.0, &place.steps, e.span, moved);
                 }
                 if self.refused.contains(&e.span) {
@@ -1391,7 +1470,9 @@ impl<'f> Walker<'f> {
             // recorded as consuming it (a `once` fn) is its move, after the
             // arguments.
             ExprKind::Call { target: FnRef::Local(l), args, moved: consumes, .. } => {
-                self.report_use(&l.0, e.span, moved);
+                if !self.report_use(&l.0, e.span, moved) {
+                    self.report_position_use(&l.0, &[], e.span, moved);
+                }
                 let mut flow = Flow::FallsThrough;
                 for a in args {
                     if self.walk_expr(a, moved) == Flow::Leaves {
@@ -1407,7 +1488,9 @@ impl<'f> Walker<'f> {
                 flow
             }
             ExprKind::FnValue(FnRef::Local(l)) => {
-                self.report_use(&l.0, e.span, moved);
+                if !self.report_use(&l.0, e.span, moved) {
+                    self.report_position_use(&l.0, &[], e.span, moved);
+                }
                 Flow::FallsThrough
             }
             ExprKind::Branch { id, arms, otherwise } => {
@@ -1545,11 +1628,24 @@ fn join_into(acc: &mut Moved, other: Moved) {
     for (k, ls) in other.links {
         let have = acc.links.entry(k).or_default();
         for l in ls {
-            if !have.iter().any(|e| same_link_root(e, &l)) {
-                have.push(l);
+            match have.iter_mut().find(|e| same_link_root(e, &l)) {
+                // [fate-position] Reached elsewhere on the other path: the
+                // positions' common prefix.
+                Some(e) => merge_reach(e, &l),
+                None => have.push(l),
             }
         }
     }
+    // [fate-position] Poisoned at a position, or spared, on either path.
+    for (k, list) in other.poisoned_at {
+        let have = acc.poisoned_at.entry(k).or_default();
+        for (p, g) in list {
+            if !have.iter().any(|(q, _)| *q == p) {
+                have.push((p, g));
+            }
+        }
+    }
+    acc.spared.extend(other.spared);
     for (root, list) in other.parts {
         for (path, span) in list {
             acc.add_part(&root, path, span);
@@ -1570,6 +1666,26 @@ const GONE: &str = "~gone";
 /// link to a binding gone from scope is its own, by the binding that made it.
 fn same_link_root(a: &FlowLink, b: &FlowLink) -> bool {
     a.root == b.root && (!a.root.ends_with(GONE) || a.stamp == b.stamp)
+}
+
+/// [fate-position] `b`'s reach of the root joined into `a`'s: the common
+/// prefix of the positions; one that reaches nowhere adds nothing.
+fn merge_reach(a: &mut FlowLink, b: &FlowLink) {
+    if b.apart {
+        return;
+    }
+    if a.apart {
+        a.apart = false;
+        a.at = b.at.clone();
+        return;
+    }
+    a.at = match (&a.at, &b.at) {
+        (Some(x), Some(y)) => {
+            let common: Path = x.iter().zip(y).take_while(|(p, q)| p == q).map(|(p, _)| p.clone()).collect();
+            if common.is_empty() { None } else { Some(common) }
+        }
+        _ => None,
+    };
 }
 
 fn dedupe_links(ls: &mut Vec<FlowLink>) {

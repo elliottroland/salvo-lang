@@ -1459,6 +1459,12 @@ that a lent parameter ties (`iter<'a, T>(list: &'a Vec<T>) -> ListIter<'a,
 T>` where elision cannot). A function whose result is a concrete read-only
 projection answers a plain `&T`.
 
+A value holding borrows of several roots (a `zip`'s pairs, a `Pair<T, U>(xs,
+ys)`) carries one lifetime for all of them, so Rust does not yet run a read
+of it, or of something read out of it, after a change to one of its roots:
+such a function is refused with a message, and the Kotlin backend runs it.
+Read before the change, or copy what you need, and Rust renders it.
+
 A read-only slot that may hold either an owned value or a borrowed one
 costs nothing where the compiler can see which: a local stays `&T`,
 borrowing from an owner hoisted onto the path that made the owned value

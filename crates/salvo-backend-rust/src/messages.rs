@@ -224,6 +224,13 @@ salvo_syntax::messages! {
         "this is {what}, which the Rust backend cannot render as a writable view's positions yet (the Kotlin backend runs it)"
     );
 
+    // [rs-proj-position]
+    /// A read that stands only by per-position poisoning: the value holds
+    /// borrows of several roots, and Rust renders them with one lifetime.
+    rs_proj_position_unsupported = "rs-proj-position:unsupported" (name: &str) => format!(
+        "fn `{name}` reads a value after a change to one of the roots it holds borrows of, at a position that root does not reach; the Rust backend renders the value as one borrow of all its roots, so it cannot be read there yet (the Kotlin backend runs it). Read what you need out of the value before the change into a variable of its own with `copy(...)`, or make the change after the last read"
+    );
+
     // [rs-proj-owner]
     /// An owned value held by a read-only projection where no owner can be
     /// declared to outlive it.

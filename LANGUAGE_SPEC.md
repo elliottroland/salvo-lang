@@ -11864,7 +11864,9 @@ between endpoints and delivers what arrives into the scheduler.
   new variable to its source: they share fate. Links are directed
   (derived → root), transitive (flattened to the ultimate roots at the
   binding), and carry **which projection of the root** the value came from
-  ([fate-field-disjoint]). Reads never consume and
+  ([fate-field-disjoint]) and, for a value holding borrows of several
+  roots, **where in the value** each sits ([fate-position]). Reads never
+  consume and
   never poison, on any member, at any time. Function results are
   independent — unless the fn declares a derived return
   (`proj(p)` [proj-readonly-return]), in which case the result
@@ -12062,6 +12064,44 @@ between endpoints and delivers what arrives into the scheduler.
     local — Salvo's precision and rustc's coincide, so the newly legal
     programs compile clone-free [rs-borrow-locals]. Kotlin aliases
     regardless.
+* [fate-position] **A value holding several roots is poisoned per
+  position** (Q5, 2026-11-17). A link records, besides the projection of
+  the root it came from, **where in the derived value** the root's borrow
+  sits (`FateLink::at`, `FlowLink::at`): a held result names it on its
+  positions (`zip`'s `Mut List<(proj(xs) T, proj(ys) U)>` holds `ys` at
+  `[[?], .1]`, a `Pair<T, U>(xs, ys)` with `second: proj(b) U` at
+  `[.second]`; `Checker::root_position`, recorded per lent argument on
+  `Borrow::at`), and a struct literal at the field that stores it. The
+  position follows the value through derivations (`reach_below`): an
+  element of a list of pairs holds `ys` at `[.1]`, a read of `.1` holds it
+  whole, and a read of `.0` (bound, destructured, or a field of a call's
+  result) holds it **nowhere** (`apart`). A view call whose signature makes
+  its result an element of the lent list (`get(list: List<T>, …) ->
+  proj(list) T?`, `view_part`) answers what sits below the element. Two
+  positions of one root join to their common prefix (`merge_reach`), at a
+  branch join, a loop re-walk and between the fields of a literal.
+  * The flow pass poisons an event's victim **at the position** its link
+    holds the root (`Moved::poisoned_at`): a read overlapping it
+    ([`Place::overlaps`], so a read of the whole value always does) is the
+    poisoned use, [fate-poison]'s message; any other read stands. An
+    `apart` link poisons nothing.
+  * Everything else read from links is unchanged: an `apart` link is still
+    a link (the call rule, moves, escapes and `proj-root-slot:mismatch`
+    read it as before), so the precision only accepts reads [fate-poison]
+    refused, never refuses one.
+  * The flow pass records, per fn, a read that stands only by this
+    precision (`Decision::spared`): the backends see which fns read a value
+    after a change to a root it holds elsewhere. Rust renders such a value
+    as one borrow of all its roots and refuses those fns
+    ([rs-proj-position]); Kotlin runs them.
+  * A user struct's type argument, a map's, and any position the analysis
+    cannot spell are the whole value: conservative, as an unknown path is
+    [fate-field-disjoint]. So is every root of a struct with a field that
+    holds a borrow naming no slot (a read-only `proj T` beside rooted
+    fields), what a held argument holds of other roots (only the
+    argument's own variables sit where the result names the parameter),
+    and the element of anything a `for` walks other than a list, deque or
+    array.
 * [fate-partial-move] **Moving one part leaves the rest** (L5's move half,
   2026-09-10). A move of a projection (a consuming call, a move-mode
   binding, a store) records the path as *moved out* of its root; the root
@@ -12566,9 +12606,11 @@ between endpoints and delivers what arrives into the scheduler.
     on a result: written, it names the lend (`-> Mut List<proj(list) T>`
     lends `list` only, and the roots of every nested position together are
     the result's lends); unwritten, the result follows the default and
-    borrows from every kept non-scalar parameter. A change to any of the
-    roots poisons the whole value (per-position poisoning, so that a change
-    to `ys` leaves the `.0` of a `zip`'s pairs readable, is ROADMAP §0cc's).
+    borrows from every kept non-scalar parameter. A change to a root
+    poisons the positions that name it [fate-position] (Q5, 2026-11-17):
+    after a change to `ys` the `.1` of every pair of `zip`'s `Mut
+    List<(proj(xs) T, proj(ys) U)>` is poisoned and the `.0`s stand; a use
+    of the whole value is poisoned by either root.
     On a user struct a `proj` type argument must name its root
     (`Box<proj(xs) Str>`, P5b 2026-11-17): the root is then a declared lend,
     as on a list's element; a rootless one (`Box<proj Str>`) is refused,
@@ -13233,16 +13275,25 @@ between endpoints and delivers what arrives into the scheduler.
     `split_roots`; the type itself does not carry them (the fate links do).
   * **On a result** they name parameters (`proj-root-slot:not-a-value`)
     and are the result's written lends ([proj-infer]): a shape change of
-    any of them poisons the whole value, as for nested roots (per-field
-    precision is ROADMAP §0cd's).
+    one poisons the fields that project its slot, and a use of the whole
+    value [fate-position] (Q5, 2026-11-17): after a change to `ys`, a
+    `Pair<T, U>(xs, ys)`'s `second` is poisoned and its `first` (and its
+    own fields, which project nothing) stand.
   * **On a parameter** they are usually left off (`p: Pair<T, U>` takes a
     pair into whatever the caller has, independent of the other
     parameters [proj-independent]); written on the parameter's own struct,
     each naming another parameter, they **anchor** it (2026-11-17, Q2,
     [proj-anchor]): `w: Window<T>(d)` takes a window into the very `d` the
-    caller passes. Anywhere else in a parameter (a nested struct, a root
-    naming no other parameter) they are `proj-root-slot:param`.
-    (`Checker::param_anchors`; the IR's `FnDecl::view_anchors`.)
+    caller passes. Every root written so anchors it (Q5, 2026-11-17): `p:
+    Pair<Int, Int>(xs, ys)` beside `xs` and `ys` is anchored in both, and
+    the call rule [proj-independent] lets an argument share with what it is
+    anchored in, transitively, and two arguments anchored in one third (it
+    counted only the first root until then, refusing `sort_both(xs, ys,
+    p)`); the two anchors stay independent of each other (`sort_both(xs,
+    xs, q)` is refused). Anywhere else
+    in a parameter (a nested struct, a root naming no other parameter) they
+    are `proj-root-slot:param`. (`Checker::param_anchors`; the IR's
+    `FnDecl::view_anchors`.)
   * **The IR keeps which slot is which** (Q3b-6, 2026-11-17): a struct
     field's `Field.root_slots` are the slots it looks into (one for a
     `proj(a)` field, one per root of a view it holds, in that view's slot

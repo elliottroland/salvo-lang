@@ -918,12 +918,6 @@ order they should be built:
   - **Two root slots of one view given one root and written** (`Pair {
     first: xs[0..2], second: xs[2..4] }`): `&mut` twice. The run split of
     the next item would serve it.
-- **A parameter anchored by two struct roots is refused at the call**
-  (checker; found in Q3b-6): `fn anchored(xs: Mut Array<Int>, ys: Mut
-  Array<Int>, p: Pair<Int, Int>(xs, ys))` called `anchored(xs, ys, p)` is
-  "this argument is rooted in `ys`, which `ys` takes mutably in the same
-  call": the call rule counts only the first root as the anchor. Rust
-  binds every anchor (`bind_view_params`), untested end to end.
 - **Two views of one root written at one call** (`swap_runs(a, b)` over
   `Run<T>(a) { items: proj(a) Mut Array<T> }`, or two `Window`s):
   `rs-view:unsupported`. Q3b-5 built the split and took it out in review:
@@ -961,6 +955,37 @@ order they should be built:
   `slot_union_store` does for a field, and every read of an element
   (`for`, `get`, `Holds`, a list-of-projections parameter) through the
   per-arm reading `slot_union_read`.
+
+Q5's agent's calls, to confirm (COMPLETED.md's Q5 entry):
+
+- **A view's own fields stand after a change to its root**: a
+  `Window<T>(d)`'s `len` is the window's, and only `deque` (the field
+  projecting `d`) is poisoned by a change to `d`; a use of the whole window
+  is poisoned as before. Read off "each field answers to its own root" for
+  a field that answers to none.
+- **Rust refuses a fn whose read stands only by per-position poisoning**
+  (`rs-proj-position:unsupported`), the whole fn, rather than rendering it:
+  a value holding several roots has one lifetime there, so rustc refuses
+  every such read (E0502). Kotlin runs them. Run data for the zip and
+  `Pair` reads is Kotlin-only for that reason.
+- **A view call answers an element when its signature says so**: a
+  derived return of the element type of a `List`/`Deque`/`Array` parameter
+  (`get(list: List<T>, i) -> proj(list) T?`) is that list's element, so
+  `get(pairs, 0)` holds `ys` at `.1`; any other derived return holds what
+  its argument holds, whole.
+- **The event named is the latest**, at a position as for a whole
+  poisoning.
+
+Q5 left (not built):
+
+- **Rust: a lifetime per root** for values holding several (`zip<'a, 'b>`
+  answering `Vec<(&'a T, &'b U)>`, `Pair<'a, 'b, T, U>`), so a value read
+  out of the untouched position before the change compiles; a read of the
+  value itself after the change stays refused (rustc keeps every region of
+  a live value's type live).
+- **Positions inside a user struct's type argument or a map** are the whole
+  value (`Box<proj(xs) T>`, `Map<K, proj(ys) V>`): no field or entry step is
+  recorded for them.
 
 Q3b-6's agent's calls, to confirm (COMPLETED.md's Q3b-6 entry):
 
@@ -1039,8 +1064,8 @@ items below that they settle say so):
   2026-11-17), not as a kind of projection: recorded under "Recorded, not
   scheduled".
 - **The §0cd leftovers**: the agent's proposals of 2026-11-17 are agreed
-  ("most"; exceptions to be named); per-position poisoning (§0cc, and per
-  field for struct roots) comes after them.
+  ("most"; exceptions to be named). *(Per-position poisoning, per field for
+  struct roots too, came after them: built in Q5, COMPLETED.md.)*
 
 P5 (writable views) was built in parts. P5a (a
 list of positions used only where Rust renders it) is built
@@ -1072,8 +1097,6 @@ Agent's calls, to confirm:
 
 Left from P5b:
 
-- **Per-field poisoning**: a change to `ys` poisons a whole `Pair<T,
-  U>(xs, ys)`, as for nested roots (§0cc).
 - **DECISION: Projections.md's `struct HashMap<K, V>(?hash, ?eq)`.** A
   struct's fn slot is declared with its type (`?hash: (K) -> Long`); the
   short `?hash` form is not the root-slot parser change (a root has no
@@ -1178,12 +1201,6 @@ P4b-1 (roots on nested positions, `holds` retired) is built ([proj-infer],
 [proj-anywhere], [proj-type-arg]; COMPLETED.md's entry of that day,
 piece P4b). Agent's calls, to confirm:
 
-- **Poisoning by a nested root is whole-value**: a change to either root of
-  `zip`'s `Mut List<(proj(xs) T, proj(ys) U)>` poisons the whole list. The
-  design (Projections.md "In a list") has a change to `ys` poison only the
-  `.1`s. Building it needs fate links per tuple position (a `FateLink` with
-  a position path, and a use of `p.0` checking only the links of `.0`);
-  sound as is, only less precise.
 - **`holds proj(a)` is a parse error by the qualifier chain**,
   `proj-type:missing-type` (a chain ending at `proj(…)` has no type), not a
   dedicated "`holds` is gone" message.
@@ -1203,7 +1220,7 @@ confirm:
 
 Left (P4b-2):
 
-- **Per-position poisoning** for nested roots (above).
+- *(Per-position poisoning for nested roots: built in Q5, COMPLETED.md.)*
 - **The Rust backend renders a list of positions bound from a call
   answering one** (walked, measured, read by `get`, passed on since Q3b-1).
   Built in Salvo outside a `canbe proj` body (`let out: Mut List<proj(xs)
@@ -3875,8 +3892,6 @@ nor hides this.
     (every shape change poisons). Possible soundly only if every projection
     is a path ("paths everywhere"); reopen then, from
     docs/compiler/Projection-Rendering.md, which records the costs.
-  - **Per-position poisoning** of values holding several roots (`zip`'s
-    pairs, a `Pair<T, U>(xs, ys)`): §0cc and §0cd.
 
 - **A join under a written union of claims** (user, 2026-11-11: refused,
   may come back with a good use case): `let y: Idx(a.str) Int | Idx(b.str)
