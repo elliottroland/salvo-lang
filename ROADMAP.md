@@ -632,6 +632,68 @@ From the 2026-11-17 projections follow-up batch (WIP.md, retired at the
 batch's end; COMPLETED.md's "Design record: the projections follow-up
 batch"). Its agent's calls and DECISIONs below remain the user's to
 confirm or decide.
+
+**The user's answers of 2026-11-18** (to the orchestrator's K/D list; not
+built yet):
+
+- **K1 (a)**: render a value holding several roots as positions on Rust,
+  so per-position reads run there too. Settled: the rule is by type, not by
+  construction: every read-only held value whose type names more than one
+  root renders as positions (tuples, multi-root structs, lists of
+  projections from several roots, picks and unions with arms from
+  different roots, map values, nestings), and so does one with an owned
+  arm beside projection arms (K4). Single-root read-only values with no
+  owned arm stay borrows; writable ones are positions already.
+- **K2 (b)**: two views of one root may meet in one call only through
+  parameters anchored in that root, on both backends; `Disjoint` stays the
+  proof for separate calls and element projections.
+- **K3**: build the general fix (a view carries its path as data, as
+  locators do), so views and locators are treated alike.
+- **K4 (C)**: a slot typed `proj(xs) T` holds only projections; `X <:
+  proj X` is retired. An owned value enters only through an owner (a
+  literal, a `let` name, a container) or through an explicitly mixed type,
+  `proj(xs) Str | Str`, an ordinary union whose arms a test tells apart;
+  the user accepts that the difference is observable there. `Slot` goes
+  (no `ProjRO`); Q1b's silent mixing is reversed. **Poisoning applies only
+  to what might be a projection**: a value proven to be on an owned arm is
+  not poisoned by a shape change of the root. Settled with the user: the
+  owned arm is tested `v is Str`, the projection arm `v is proj Str` (also
+  in `when` arms; the root is not repeated); the test is allowed after the
+  change (the tag survives) and narrowing to the owned arm reads; a pick
+  `get(xs, i) ?: label(n)` infers `proj(xs) Str | Str` (no fold) and a
+  declared slot or result is where the type must say so. On Rust a
+  read-only value that stays partly usable after one root changes (several
+  roots, or an owned arm beside projection arms) renders as positions, the
+  same mechanism as K1.
+- **K5 (a)**: a bare-`T` callback parameter `f: (x: T)` lends its element
+  read-only even when `T` is a place; a writing lambda needs `f: (x: Mut
+  T)`. Fix with it the invariance bug that refuses a lambda in a `(x: Mut
+  T)` slot at a position (`fn each<T canbe proj>(xs: List<T>, f: (x: Mut
+  T) -> None)`; also `Mut List<T>` at `T = Mut X`, [fn-erased-variance]).
+  *(Built 2026-11-18, R1: COMPLETED.md; what it left is "R1 left" below.)*
+- **D1 (a)**: generalize the std exemption: a platform function whose host
+  body gets no callback, implicit or bound over a held `T` may hold places
+  in it. Keep all these rules in Projections.md or a Platform functions page.
+- **D2**: `"${u}"` must do nothing but call `to_str(u)`; an implicit over a
+  union with no fitting candidate uses the per-arm dispatch
+  [call-union-arms] already gives calls (`f(A | B)` → `f(A)` / `f(B)`).
+- **Implicits**: Q3a's call "a `T` met only through implicit parameters
+  needs no `canbe proj`" is reversed: such a body was never checked under
+  the projection assumption (it could send or store a `T` that `next()`
+  answered), so it needs `canbe proj` like any other. *(Built 2026-11-18,
+  R1.)*
+- **Linear**: a projection is never linear (it is never consumed). `T
+  canbe linear | proj` (the spelling; replaces `canbe linear canbe proj`)
+  means `T` is a linear owned value or a projection, never both: the body
+  is checked under both, so it may neither drop a `T` nor send or store
+  one past its root (fits `reverse`, `sort`, `zip`, `swap`; not
+  `filter`). *(The spelling is built, 2026-11-18, R1.)*
+- **Agreed**: `get`/`size` over a list of positions O(1); refuse a
+  writable instantiation of a platform `canbe proj` through a chain (a
+  soundness hole); a guard for one-owner-per-site in loops; the four
+  defects (`both(s.left, s.right)`, an owned-default pick as a read-only
+  result, the `Str`-field error id, the call rule not looking into nested
+  view structs).
 Q1a's agent's calls, to confirm (COMPLETED.md's three Q1a entries):
 
 - **std's element `disjoint` is an intrinsic the checker limits**
@@ -730,11 +792,6 @@ Q1b part 2 left (COMPLETED.md's Q1b part 2 entry):
 
 Q3a's agent's calls, to confirm (COMPLETED.md's Q3a entry):
 
-- **A `T` met only through implicit parameters needs no `canbe proj`**:
-  `fn total<C, It, T>(c: C, ?iter: (c: C) -> Mut It, ?Next<It, T>) -> Int`
-  reads the elements a `Next` answers in its body, for the call, as a lent
-  `x: T` does; nothing of `T` outlives the call. "Held" is: in a value
-  parameter's type other than as the bare type, or in the result.
 - **A `canbe proj` parameter of the caller passed on to a platform
   function's `canbe proj` one is accepted** at the definition: the
   platform rule refuses places it can see (a concrete `proj(c) Mut X`
@@ -752,12 +809,60 @@ Q3a's agent's calls, to confirm (COMPLETED.md's Q3a entry):
 - **A member call is host code when any `platform handler` of its effect
   exists** in the program, since the call cannot know which handler serves
   it; `canbe proj` on such a member admits read-only projections only.
-- **`T canbe linear canbe proj`** is the spelling for both opt-ins (each
-  its own `canbe`, as a struct's `canbe Mut` list is not): it means both
-  and nothing more.
 - **std's `get` and `size` over a list of places are Salvo overloads**
   that walk the list (linear in `index`), as the user-approved reading of
   item 6 says. Rust renders each call directly and emits no body for them.
+
+R1's agent's calls, to confirm (COMPLETED.md's R1 entry):
+
+- **The opt-ins are order-free**: `T canbe proj | linear` is accepted as
+  `T canbe linear | proj`; a second `canbe` (`T canbe linear canbe proj`)
+  is the parse error `syntax-expected:token` ("expected `|`"), reported
+  once.
+- **An implicit's mention of a bare kept value parameter's type stays
+  lent**: in `total<C, It, T>(c: C, ?iter: (c: C) -> Mut It, ?Next<It,
+  T>)`, `It` and `T` are held (they need `canbe proj`) and `C` is not, as
+  the iterator `?iter` mints is the body's while `c` is only handed to the
+  implicit. Every combinator over `?Iter<C, It, T>` now needs `It canbe
+  proj`, since the iterator of even an owned list is a view of it.
+- **K5 (a) applies to any `T` with `Mut`**, not only places: `each(squad,
+  (p) -> { p.hp = 9 })` with `f: (x: T)` at `T = Mut Player` is refused
+  too (it was rustc's E0594 on Rust, and Kotlin wrote the element). It
+  applies where `T` is an element the callee hands the callback (inside a
+  value parameter's type, or an implicit group's), not to an accumulator
+  met only bare (`reduce`'s `init: A`, which a lambda may write). Only
+  lambdas are checked; a named fn passed there is fitted by type.
+
+R1 left (2026-11-18; COMPLETED.md's R1 entry):
+
+- **An element of a `List<T>` at a `T` with no `Mut`, handed to `x: Mut
+  T`, writes a value nothing made writable**, on both backends: the
+  [generic-canbe-proj] body rule lets a `canbe proj` body pass a `for`
+  element to a `Mut T` callback (right when `T` is a place or a `Mut`
+  type), and the call `each_mut(plain, (p) -> { p.hp = 7 })` with `plain:
+  Mut List<Player>` (`Player`, not `Mut Player`) checks. Repro:
+  `struct Player canbe Mut { hp: Int }`, `fn each_mut<T canbe
+  proj>(xs: Mut List<T>, f: (x: Mut T) -> None) -> None => xs: Mut { for x
+  in xs { f(x) } }`, then that call. It needs the call to know the body
+  hands elements to a writer (a per-fn summary, like `param_mutations`),
+  or the body rule to ask for `List<Mut T>`; the user's call.
+- **Rust: a read-only `List<T>` whose elements are handed to a writing
+  position** is `rs-canbe-proj:elem-written` (Kotlin runs it): the list
+  must be walked with `iter_mut()`, and core lends a `List<T>` parameter
+  immutably by its type (`param_mode::kept_mode`). The roadmap's own
+  example (`fn each<T canbe proj>(xs: List<T>, f: (x: Mut T) -> None)`) is
+  this shape; `Mut List<T>` runs on both. Needs core to lend such a
+  parameter mutably (a Salvo fact: the body writes its elements), which
+  the defect above also wants settled.
+- **A named fn passed to `(x: Mut T)` at a place**: `each_mut(hurt,
+  bump)` with `fn bump(p: Mut Player)` and `hurt` a list of places is
+  "no matching overload" (`Mut Player` does not fit `proj Mut Player` as a
+  fn value's parameter); a lambda checks.
+- **`check_proj_instantiation`'s "no callback over `T`" test never sees a
+  callback**: `type_mentions_generic` does not look into fn types, so
+  `opaque` holds for every std callee, callbacks or not, and
+  `platform-proj:writable-held` never fires at a std platform fn that
+  takes one. For R6 (the platform chain), which rewrites that rule.
 
 Q3b-1's agent's calls, to confirm (COMPLETED.md's Q3b-1 entry):
 
@@ -806,24 +911,10 @@ Q3b-1's agent's calls, to confirm (COMPLETED.md's Q3b-1 entry):
 
 Q3b-1 left (not built):
 
-- **A lambda given to an `x: Mut T` callback at a position does not
-  check**: `fn each<T canbe proj>(xs: List<T>, f: (x: Mut T) -> None)`
-  called `each(hurt, (p) -> { p.hp = 1 })` is "no matching overload" (the
-  lambda's parameter is typed `proj Mut Player`, the slot `Mut T` at `T =
-  proj(squad) Mut Player` a position, and fn parameters are invariant
-  [fn-erased-variance]); and `fn each2<T>(xs: Mut List<T>, f: (x: Mut T)
-  -> None)` called over a `Mut List<Mut Player>` fails the same way
-  (`Mut T` at `T = Mut Player`), pre-existing. The body side is built (a
-  `for` element over a `canbe proj` `T` may be handed to the callback) and
-  so is Rust's (`ProjMut`, `elem_mut`), untested end to end.
-- **Rust: a lambda that writes through its parameter, given to an `(x:
-  T)` callback at a position** (`each(hurt, (p) -> { p.hp = 1 })` with `f:
-  (x: T)`, which checks: `T` is itself a place) is refused since Q3b-2
-  (`rs-canbe-proj:unsupported`; it was rustc's E0594): the rooted callback
-  hands the element over `&E`. Kotlin runs it. Rendering it needs the
-  callback's element `&mut` where `T` is a place (a `ProjMut` root and
-  `Path::resolve` at that instantiation), which the one shape cannot say
-  for one instantiation alone.
+- *(Built 2026-11-18, R1: a lambda in an `x: Mut T` slot at a position or
+  at `T = Mut X` checks and runs on both backends over a `Mut List<T>`;
+  a writing lambda at an `(x: T)` callback is the checker's
+  `proj-generic-lend:writing-callback`. COMPLETED.md; "R1 left" above.)*
 - *(Built, Q3b-4: `enumerate(hurt)` as a `for`'s subject and
   `contains(hurt, p)` over a list of positions, COMPLETED.md.)* Positions
   held inside any other rooted fn's result stay refused

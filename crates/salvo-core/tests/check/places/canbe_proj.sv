@@ -59,9 +59,19 @@ fn answer<T canbe proj>(out: Reply<T>, x: T) -> None => !out, !x {
     send(out, x)
 }
 
-// Both opt-ins, each its own `canbe`.
-fn both<T canbe linear canbe proj>(xs: List<T>) -> Int => xs {
+// Both opt-ins, one `canbe` joined by `|`, in either order.
+fn both<T canbe linear | proj>(xs: List<T>) -> Int => xs {
     return size(xs)
+}
+
+fn both_again<T canbe proj | linear>(xs: List<T>) -> Int => xs {
+    return size(xs)
+}
+
+fn both_calls() -> Int {
+    let words = Mut List("a", "bbbb")
+    let long = filter(words, (w) -> size(w) > 3)
+    return both(long) + both_again(long)
 }
 
 //--- a_view_sent_to_an_actor
@@ -109,4 +119,114 @@ fn calls(words: List<Str>, cells: Mut List<Int>) -> Int => words, cells: Mut {
     //~ error[generic-canbe-proj:not-opted]
     let c = keep(ws)
     return a + b + c
+}
+
+//--- a_t_met_only_through_implicits_is_held
+// A `T` that only an implicit parameter mentions is held too: the body
+// could keep or send the `T` that `next()` answers.
+fn total<C, It, T>(c: C, ?iter: (c: C) -> Mut It, ?Next<It, T>) -> Int => c {
+    let it = iter(c)
+    let n = 0
+    for _x in it { n = n + 1 }
+    return n
+}
+
+fn total_views<C, It canbe proj, T canbe proj>(c: C, ?iter: (c: C) -> Mut It, ?Next<It, T>) -> Int => c {
+    let it = iter(c)
+    let n = 0
+    for _x in it { n = n + 1 }
+    return n
+}
+
+fn calls(words: Mut List<Str>) -> Int => words: Mut {
+    let long = filter(words, (w) -> size(w) > 3)
+    //~ error[generic-canbe-proj:not-opted]
+    let a = total(long)
+    // The iterator `?iter` mints over an owned list is a view of it too.
+    //~ error[generic-canbe-proj:not-opted]
+    let b = total(words)
+    return a + b + total_views(long) + total_views(words)
+}
+
+//--- a_second_canbe_is_a_parse_error
+// Several opt-ins are one `canbe`: a second `canbe` does not parse.
+//~ error[syntax-expected:token]
+fn both<T canbe linear canbe proj>(xs: List<T>) -> Int => xs {
+    return size(xs)
+}
+
+//--- a_bare_callback_lends_read_only
+// [proj-generic-lend] A callback parameter written as a bare `T` lends its
+// argument read-only, whatever `T` is bound to: a `Mut` element or a place.
+// A lambda that writes through it needs `f: (x: Mut T)`.
+struct Player canbe Mut { hp: Int }
+
+fn each<T canbe proj>(xs: List<T>, f: (x: T) -> None) -> None => xs {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn heal(p: Mut Player) -> None => p: Mut {
+    p.hp = 9
+}
+
+fn calls(squad: Mut List<Mut Player>, lists: Mut List<Mut List<Int>>) -> None => squad: Mut, lists: Mut {
+    let hurt = filter(squad, (p) -> p.hp < 3)
+    //~ error[proj-generic-lend:writing-callback]
+    each(hurt, (p) -> { p.hp = 9 })
+    //~ error[proj-generic-lend:writing-callback]
+    each(hurt, (p) -> heal(p))
+    //~ error[proj-generic-lend:writing-callback]
+    each(squad, (p) -> { p.hp = 9 })
+    //~ error[proj-generic-lend:writing-callback]
+    each(lists, (l) -> { add(l, 2) })
+    // Reading is what the position is for.
+    each(hurt, (p) -> { let _n = p.hp })
+    each(squad, (p) -> { let _n = p.hp })
+}
+
+//--- a_mut_callback_writes_at_a_place_and_at_a_mut_element
+// [proj-generic-lend] [fn-erased-variance] `f: (x: Mut T)` takes a writing
+// lambda where `T` is a place (`Mut T` is that place) and where `T` is a
+// `Mut` element type (`Mut T` is `Mut Player`, not `Mut Mut Player`).
+struct Player canbe Mut { hp: Int }
+
+fn each_mut<T canbe proj>(xs: Mut List<T>, f: (x: Mut T) -> None) -> None => xs: Mut {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn calls(squad: Mut List<Mut Player>) -> None => squad: Mut {
+    let hurt = filter(squad, (p) -> p.hp < 3)
+    each_mut(hurt, (p) -> { p.hp = 9 })
+    each_mut(squad, (p) -> { p.hp = p.hp + 1 })
+}
+
+//--- an_accumulator_is_not_lent_read_only
+// [proj-generic-lend] Only an element a callback is handed is lent
+// read-only: `reduce`'s accumulator is the caller's own `init`, so a
+// lambda may write a `Mut` one.
+fn sum_into(xs: List<Int>) -> Int {
+    let out = reduce(xs, Mut List<Int>(), (acc, x) -> {
+        add(acc, x)
+        return acc
+    })
+    return size(out)
+}
+
+//--- mut_t_never_widens_its_binding
+// [fn-erased-variance] `Mut T` at a `T` bound to `Mut Player` takes a
+// `Mut Player`, not a plain one.
+struct Player canbe Mut { hp: Int }
+
+fn both<T>(a: T, b: Mut T) -> None => a, b: Mut {
+}
+
+fn calls() -> None {
+    let m = Mut Player { hp: 1 }
+    let p = Player { hp: 2 }
+    //~ error[call-resolve:no-overload]
+    both(m, p)
 }

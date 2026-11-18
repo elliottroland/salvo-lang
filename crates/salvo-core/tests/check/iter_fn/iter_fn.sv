@@ -242,7 +242,7 @@ iter fn iter(s: S13) -> Emitted Int | Finished {
 //
 // Before the learning sweep ran after the arguments were typed, `next` was
 // reported as ambiguous with `It` still `?`.
-fn total<C, It>(c: C, ?iter: (c: C) -> Mut It, ?Next<It, Int>) -> Int =>[iter] c => c {
+fn total<C, It canbe proj>(c: C, ?iter: (c: C) -> Mut It, ?Next<It, Int>) -> Int =>[iter] c => c {
     let sum = 0
     let p = iter(c)
     for n in p {
@@ -357,7 +357,7 @@ fn next(b: Mut Both) -> Emitted Int | Finished => b: Mut {
 // `?Iter<C, It, T>`: `for x in c` mints with the `iter` implicit and drives
 // with the `next` beside it, and a call fills the pair from whatever `C`
 // turns out to be — an `iter fn`'s minter, a named struct's, or std's own.
-fn total_spread<C, It>(c: C, ?Iter<C, It, Int>) -> Int => c {
+fn total_spread<C, It canbe proj>(c: C, ?Iter<C, It, Int>) -> Int => c {
     let sum = 0
     for n in c {
         sum = sum + n
@@ -378,7 +378,7 @@ fn count_it<It>(it: Mut It, ?Next<It, Int>) -> Int => it: Mut {
     }
     return n
 }
-fn count<C, It>(c: C, ?Iter<C, It, Int>) -> Int => c {
+fn count<C, It canbe proj>(c: C, ?Iter<C, It, Int>) -> Int => c {
     let p = iter(c)
     return count_it(p)
 }

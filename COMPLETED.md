@@ -155,6 +155,83 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-18 — Paired opt-ins are `canbe linear | proj`, a `T` met through implicits needs `canbe proj`, and a bare-`T` callback lends read-only (R1, user decisions 2026-11-18, [generic-canbe-proj] [proj-generic-lend] [fn-erased-variance] [rs-canbe-proj])
+
+The user's answers of 2026-11-18 (ROADMAP §0ce), three of them built here:
+
+- **The spelling** (the "Linear" answer): `T canbe linear | proj` replaces
+  `T canbe linear canbe proj`. It means what the pair meant: `T` is a
+  linear owned value or a projection, never both (a projection is never
+  consumed), and the body is checked under both. The parser reads one
+  `canbe` and its opt-ins joined by `|` (`parse_generics_all`), pushing one
+  `generic_canbe` entry each, so the checker did not change; the printer
+  writes the `|` back (`generics`, `type_fn_name`). A second `canbe` is
+  `syntax-expected:token` ("expected `|`"), reported once and read past.
+  Swept: `lib/std/core/{list,map,iterator,array,seq}.sv` (56 lines),
+  Generics-and-Aliases.md, `places/canbe_proj.sv`; the parser snapshots of
+  std moved by spans only.
+- **Implicits** (reversing Q3a's agent's call): a `T` an implicit parameter
+  or group mentions is held, so it needs `canbe proj` when a projection
+  instantiates it; the body could keep or send what `next()` answers.
+  `check_proj_instantiation`'s `held` now looks into implicit parameters'
+  fn types and `implicit_groups` (`type_mentions_generic` does not look into
+  fn types, hence a local `mentions`), except for a `T` that is also a bare
+  kept value parameter's type (`c: C` handed to `?iter: (c: C) -> Mut It`
+  stays lent). What fell out: the iterator `?iter` mints over even an owned
+  list is a view of it (`ListIter<Str>`, a user `BagIter`), so every
+  combinator over a source needs `It canbe proj`, and one over `?Next<It,
+  T>` of a list of `Str` needs `T canbe proj` (`next` answers `proj Str`).
+  std already said so everywhere (Q3a's sweep); the fallout was user code:
+  the iterator.sv doc example, Iterators.md, Iteration.md, the iteration
+  example, LANGUAGE_SPEC.md's two `total`s and seven test programs. A
+  combinator taking the iterator itself (`it: Mut It`) is unchanged, `It`
+  being a bare value parameter.
+- **K5 (a)**: a callback parameter written as a bare `T`, `f: (x: T)`, lends
+  read-only. A lambda passed there that writes through its parameter
+  (assigns through it, or passes it where every candidate writes) is the new
+  `proj-generic-lend:writing-callback`, on both backends. Before, Kotlin ran
+  it and Rust refused it (`rs-canbe-proj:unsupported`, at places) or failed
+  in rustc (E0594, at owned `Mut` elements, which nothing had refused);
+  both refusals are gone, and with them `lambda_writes_param`. Built by
+  declaring the lambda's parameter without its `Mut` in the body while its
+  fn type keeps the position's (`lent_ro_pending`, set in `select_among`
+  and read by `check_lambda`), and reporting through `lent_ro_root` where a
+  read-only write would have been refused. Only an element is lent so (`T`
+  inside a value parameter's type or an implicit group's): `reduce`'s bare
+  accumulator `A` stays writable, which the first cut broke (found in
+  review, with a `unify` shortcut that could widen a binding to a plain
+  `Player`; both now have check data).
+- **The `(x: Mut T)` invariance defect**: `unify`'s qualified-pattern arm
+  now meets a variable already bound to a type carrying the pattern's
+  qualifiers whole, so `Mut T` at `T = Mut Player` is `Mut Player` and at a
+  place `proj(squad) Mut Player` that place: a writing lambda for `f: (x:
+  Mut T)` over `Mut List<T>` checks at a list of places and at a `Mut
+  List<Mut Player>`. On Rust the `for` over such a list walked it with
+  `iter()` and handed `f(&mut *x)` a shared element (rustc E0596): a `for`
+  element of a type parameter handed to a writing position now walks the
+  list with `iter_mut()` (`hands_to_writer`), which resolves a position
+  through `elem_mut` and lends an owned `Mut` element `&mut`. Over a
+  read-only `List<T>` that is the new `rs-canbe-proj:elem-written`.
+
+Agent's calls (ROADMAP §0ce "R1's agent's calls"): the opt-ins are
+order-free; a bare kept value parameter's type stays lent though an
+implicit mentions it; K5 (a) covers every `T` with `Mut`, not only places,
+and checks lambdas only. Found and left (§0ce "R1 left"): an element of a
+`List<T>` at a `T` with no `Mut` handed to `x: Mut T` writes an unwritable
+value on both backends (the Q3b-1 body rule); Rust refuses a read-only
+`List<T>` whose elements are written; a named fn for `(x: Mut T)` at a place
+does not fit; `check_proj_instantiation`'s `opaque` test never sees a
+callback. Tests: `places/canbe_proj.sv` (both orders, the parse error, a `T`
+through implicits, the read-only bare callback, the `Mut T` callback, a
+`Mut` accumulator, `Mut T` not widening), the LSP hover test's `hold` (now
+`canbe linear | proj`, which `lsp.rs`'s signature renderer and so the wiki
+print as one `canbe`), run
+data `handles/canbe_proj.sv#a_writing_lambda_at_a_mut_callback` (both
+backends; the Kotlin-only writing-lambda case is gone), Rust emit data
+`position_lists.sv` (two refusals out, `elem-written` in). 778 tests; warm
+`cargo nextest run --no-fail-fast`: 778 green, 3m31 wall (after a syntax,
+core, std and Rust-emitter change).
+
 ### 2026-11-17 — The projections follow-up batch, run unattended (WIP.md retired)
 
 **The user's batch of 2026-11-17**: the answers to the scopes-and-projections
@@ -695,8 +772,9 @@ code takes projections written in its signature, writable ones only over a
 concrete root, and its `canbe proj` admits read-only ones only; `get(hurt,
 i)` is a Salvo-written std overload. What it took:
 
-- **The opt-in** parses as its own `canbe` (`T canbe linear canbe proj`;
-  `parse_generics_all` loops), is accepted on fns and effect members
+- **The opt-in** parses as its own `canbe` (then `T canbe linear canbe proj`;
+  `parse_generics_all` loops; spelled `T canbe linear | proj` since
+  2026-11-18, the R1 entry), is accepted on fns and effect members
   (`FnSig.proj_generics`, `Checker::own_proj_generics`), and the
   with-clause message names both words.
 - **The call rule** (`Checker::check_proj_instantiation`, at named calls

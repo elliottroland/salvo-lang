@@ -1387,13 +1387,49 @@ writable one. The body is checked once, as if `T` may be a projection:
   it may pass one to a callback that takes `x: Mut T`, and with `T` a
   writable projection that writes the caller's root.
 
+With both opt-ins, `T canbe linear | proj` (in either order), `T` is a
+linear owned value or a projection, never both, since a projection is never
+consumed: the body is checked under both assumptions, so it may neither drop
+a `T` nor send or store one past its root. std's
+[reverse](../../lib/std/core/list.sv#fn-reverse),
+[remove_at](../../lib/std/core/list.sv#fn-remove_at) and `add` say it: they
+move elements within the list or out of it and drop none.
+
+A callback parameter written as a bare `T`, `f: (x: T)`, only reads its
+argument, even where `T` is a `Mut` type or a place: a lambda passed there
+may not write through `x`, and the callback must say `f: (x: Mut T)` for one
+that does. This holds where `T` is an element the function hands the
+callback (it appears inside another parameter's type, such as `xs:
+List<T>`, or in an implicit): an accumulator passed in bare, like
+[reduce](../../lib/std/core/seq.sv#fn-reduce)'s `init: A`, is the caller's
+own value, and a lambda may write it.
+
+```salvo
+fn each<T canbe proj>(xs: List<T>, f: (x: T) -> None) -> None => xs {
+    for x in xs { f(x) }
+}
+
+fn each_mut<T canbe proj>(xs: Mut List<T>, f: (x: Mut T) -> None) -> None => xs: Mut {
+    for x in xs { f(x) }
+}
+
+let hurt = filter(squad, (p) -> p.hp < 5)    // Mut List<proj(squad) Mut Player>
+each(hurt, (p) -> { p.hp = 10 })              // error: `each` lends `p` read-only
+each_mut(hurt, (p) -> { p.hp = 10 })          // fine: writes `squad`
+```
+
 Without `canbe proj`, a projection cannot instantiate `T`, with one
 exception: a projection passed to a bare parameter `x: T` that the function
 keeps is lent for the call, and `T` is bound to the projected type. A kept
 `T` and a `proj T` are two spellings of one thing, so `fn show<T>(x: T)`
 takes `get(xs, 0) ?: unreachable!()` with `T = Str`. What needs the opt-in
 is a projection *held* by the function: inside a `List<T>`, a field, or the
-result.
+result, and a `T` that only its implicit parameters mention. A `T` that
+`?Next<It, T>` answers, or an `It` that `?iter: (c: C) -> Mut It` mints, is
+the body's to keep or send like any other, so `fn total<C, It canbe proj, T
+canbe proj>(c: C, ?iter: (c: C) -> Mut It, ?Next<It, T>)` says so; the
+iterator of even an owned list is a view of it. The `C` of a bare `c: C`
+handed to such an implicit is still only lent.
 
 A parameter written `proj T` accepts both an owned value and a projection,
 and binds `T` to the underlying type either way, so

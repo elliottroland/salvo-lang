@@ -117,7 +117,7 @@ export platform type Map<K, V canbe linear>(?hash: (K) -> Long, ?eq: (K, K) -> B
 // let twice = Map("a": 1, "b": 2, "a": 3)  // {a: 3, b: 2}
 // ```
 // @compilerrules [deduce-syntax, fn-type-named, col-duplicate-keys]
-export platform fn Map<K canbe proj, V canbe linear canbe proj>(...entries: Array<(K, V)>, ?Hashed<K>) [] -> Map<K, V>(?hash, ?eq) => !entries
+export platform fn Map<K canbe proj, V canbe linear | proj>(...entries: Array<(K, V)>, ?Hashed<K>) [] -> Map<K, V>(?hash, ?eq) => !entries
 
 // The constructor **is** the type-named function: `Map(...)` resolves to
 // this declaration (canonical key `Map`; `Mut_Map` for the mutable pair),
@@ -129,7 +129,7 @@ export platform fn Map<K canbe proj, V canbe linear canbe proj>(...entries: Arra
 // let seen: Mut Map<Str, Int> = Mut Map()
 // put(seen, "a", 1)
 // ```
-export platform fn Mut Map<K canbe proj, V canbe linear canbe proj>(
+export platform fn Mut Map<K canbe proj, V canbe linear | proj>(
     ...entries: Array<(K, V)>,
     ?Hashed<K>
 ) [] -> Mut Map<K, V>(?hash, ?eq) => !entries
@@ -144,7 +144,7 @@ export platform fn Mut Map<K canbe proj, V canbe linear canbe proj>(
 // let squares = map_by(3, (i) -> (i, i * i))   // {0: 0, 1: 1, 2: 4}
 // ```
 // @compilerrules [col-by]
-export platform fn map_by<K canbe proj, V canbe linear canbe proj, [E]>(
+export platform fn map_by<K canbe proj, V canbe linear | proj, [E]>(
     size: Int,
     init: (Int) [E] -> (K, V),
     ?Hashed<K>
@@ -152,7 +152,7 @@ export platform fn map_by<K canbe proj, V canbe linear canbe proj, [E]>(
 => size, init
 
 // [map_by], answering a mutable map.
-export platform fn mut_map_by<K canbe proj, V canbe linear canbe proj, [E]>(
+export platform fn mut_map_by<K canbe proj, V canbe linear | proj, [E]>(
     size: Int,
     init: (Int) [E] -> (K, V),
     ?Hashed<K>
@@ -250,7 +250,7 @@ export platform fn put<K canbe proj, V canbe proj>(map: Mut Map<K, V>(?hash, ?eq
 // let new = replace(m, "b", 3)             // None
 // ```
 // @compilerrules [linear-container]
-export platform fn replace<K canbe proj, V canbe linear canbe proj>(map: Mut Map<K, V>(?hash, ?eq), key: K, value: V) [] -> V?
+export platform fn replace<K canbe proj, V canbe linear | proj>(map: Mut Map<K, V>(?hash, ?eq), key: K, value: V) [] -> V?
 => map: Mut, !key, !value
 
 // Removes the entry under a key and answers its value, or `None` when there
@@ -265,7 +265,7 @@ export platform fn replace<K canbe proj, V canbe linear canbe proj>(map: Mut Map
 // let a = remove(m, "a")                   // 1; m is {b: 2}
 // ```
 // @compilerrules [linear-container, linear-union-arm]
-export platform fn remove<K canbe proj, V canbe linear canbe proj>(map: Mut Map<K, V>(?hash, ?eq), key: K) [] -> V? => map: Mut, key
+export platform fn remove<K canbe proj, V canbe linear | proj>(map: Mut Map<K, V>(?hash, ?eq), key: K) [] -> V? => map: Mut, key
 
 // Whether the map holds an entry under a key.
 //
@@ -316,7 +316,7 @@ export fn get<K canbe proj, V canbe proj>(map: Map<K, V>(?hash, ?eq), key: KeyOf
 }
 
 // The number of entries in the map.
-export platform fn size<K canbe proj, V canbe linear canbe proj>(map: Map<K, V>) [] -> Int => map
+export platform fn size<K canbe proj, V canbe linear | proj>(map: Map<K, V>) [] -> Int => map
 
 // Consumes the map and hands every value to a function, in insertion order.
 //
@@ -435,14 +435,14 @@ export fn hash<K canbe proj, V canbe proj>(value: Map<K, V>(?hash, ?eq), ?hash: 
 // }
 // ```
 // @compilerrules [iter-mint, kt-copy, col-key-eligible, col-map-iter]
-export fn keys<K canbe proj, V canbe linear canbe proj>(map: Map<K, V>) [] -> Mut MapKeyIter<K> => map {
+export fn keys<K canbe proj, V canbe linear | proj>(map: Map<K, V>) [] -> Mut MapKeyIter<K> => map {
     // A snapshot rather than a borrow, as a set's walk is: the keys are
     // copied once, and the map stays free to change.
     return Mut MapKeyIter<K> { items: key_list(map), at: 0 }
 }
 
 // The keys, copied, in insertion order: what [keys] walks.
-platform fn key_list<K canbe proj, V canbe linear canbe proj>(map: Map<K, V>) [] -> List<K> => map
+platform fn key_list<K canbe proj, V canbe linear | proj>(map: Map<K, V>) [] -> List<K> => map
 
 // The iterator [keys] answers: a copy of a map's keys, owned by the
 // iterator, and a position in it.

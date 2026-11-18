@@ -1613,10 +1613,14 @@ impl<'n> Printer<'n> {
             } else {
                 p.ident(g);
             }
+            // [generic-canbe-proj] Several opt-ins are one `canbe`, joined
+            // by `|`: `T canbe linear | proj`.
+            let mut first = true;
             for (n, q) in canbe {
                 if n.name == g.name {
-                    p.push(" canbe ");
+                    p.push(if first { " canbe " } else { " | " });
                     p.type_ref(q);
+                    first = false;
                 }
             }
         });
@@ -2342,10 +2346,12 @@ impl<'n> Printer<'n> {
             self.list(&base.args, ", ", |p, a| {
                 p.ty(a);
                 if let Type::Named { base: b, .. } = a {
+                    let mut first = true;
                     for (n, q) in canbe {
                         if n.name == b.name.name {
-                            p.push(" canbe ");
+                            p.push(if first { " canbe " } else { " | " });
                             p.type_ref(q);
+                            first = false;
                         }
                     }
                 }

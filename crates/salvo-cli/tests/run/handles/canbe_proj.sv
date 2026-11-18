@@ -100,15 +100,13 @@ fn main() [use] {
 //= dddd
 //= 2
 
-// [rs-canbe-proj] A lambda that writes through its parameter, given to a
-// callback over a bare `T` at a list of places (`T` is itself a place):
-// Kotlin runs it; Rust refuses it (`rs-canbe-proj:unsupported`, the emit
-// data's), since the one shape hands the callback the element read-only.
-//--- a_writing_lambda_at_a_bare_callback_over_places
-// BACKENDS: kotlin
+// [proj-generic-lend] [rs-canbe-proj] A `(x: Mut T)` callback takes a
+// writing lambda where `T` is a place (on Rust each position resolves
+// against its root mutably) and where `T` is a `Mut` element type.
+//--- a_writing_lambda_at_a_mut_callback
 struct Player canbe Mut { hp: Int }
 
-fn each<T canbe proj>(xs: List<T>, f: (x: T) -> None) -> None {
+fn each_mut<T canbe proj>(xs: Mut List<T>, f: (x: Mut T) -> None) -> None => xs: Mut {
     for x in xs {
         f(x)
     }
@@ -118,14 +116,15 @@ fn main() [use] {
     use StdConsole()
     let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 5 })
     let hurt = filter(squad, (p) -> p.hp < 3)
-    each(hurt, (p) -> { p.hp = 9 })
+    each_mut(hurt, (p) -> { p.hp = 9 })
+    each_mut(squad, (p) -> { p.hp = p.hp + 1 })
     for p in squad {
         println("${p.hp}")
     }
 }
 //= stdout
-//= 9
-//= 5
+//= 10
+//= 6
 
 // [rs-canbe-proj] `enumerate` and `contains` over a list of places: on Rust
 // the pairs hold positions resolved at the list's root, and `contains` is

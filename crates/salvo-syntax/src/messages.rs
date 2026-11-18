@@ -4311,6 +4311,14 @@ messages! {
          not say `canbe proj`: declare `<{var_name} canbe proj>` on `{name}` if it may hold \
          views of the caller's values, or pass `copy(…)`"
     );
+    // [proj-generic-lend]
+    /// A lambda writing through what a bare-`T` callback position lends it.
+    proj_generic_lend_writing_callback = "proj-generic-lend:writing-callback" (param: &dyn std::fmt::Display, callee: &dyn std::fmt::Display) => format!(
+        "this lambda writes through `{param}`, which `{callee}` lends it read-only: a \
+         callback parameter written as a bare type parameter (`f: (x: T)`) only reads its \
+         argument, even where `T` is a `Mut` type or a place. Declare the callback `f: (x: \
+         Mut T)` on `{callee}` if it may write, or `copy(…)` the value to change your own"
+    );
     /// [platform-proj] A writable projection held by a platform function.
     platform_proj_writable_held = "platform-proj:writable-held" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
         "`{name}` is host code and would hold places in the caller's values as its \

@@ -6261,7 +6261,7 @@ Conventions:
       neither backend accepts, while `total([1, 2, 3])` had always worked.
   * **Repeated until it stops learning, and once more after every argument is
     typed** (user decision 2026-09-10). That is what makes a *container*-shaped
-    combinator work — `total<C, It>(c: C, ?iter: (c: C) -> Mut It,
+    combinator work — `total<C, It canbe proj>(c: C, ?iter: (c: C) -> Mut It,
     ?Next<It, Int>) -> Int => c`, where nothing but
     the chosen `iter` says what `It` is (and the fn type's opaque return
     lends `c` by inference [proj-infer-fn-type]):
@@ -6646,7 +6646,7 @@ Conventions:
     (user decision 2026-10-20, R3). A struct declaring both `: Iter` and `:
     Next` is refused: `for x in s` would have two answers (drive `s`, or mint
     from it).
-  * **The spread writes it too**: `fn total<C, It>(c: C, ?Iter<C, It, Int>)`
+  * **The spread writes it too**: `fn total<C, It canbe proj>(c: C, ?Iter<C, It, Int>)`
     brings in `iter: (C) -> Mut It` and `next: (Mut It) -> Emitted T |
     Finished` — the 2026-09-10 container-shaped combinator. `iter`'s return is
     a group parameter no member parameter mentions, so it lends every kept
@@ -12975,21 +12975,57 @@ between endpoints and delivers what arrives into the scheduler.
   a projection are unified after the others. Implementation: the candidate unification in `select_overload`'s
   scoring loop (`kept_bare`). What needs `canbe proj` instead is
   [generic-canbe-proj]'s.
+  * **A bare-`T` callback parameter lends read-only** (user decision
+    2026-11-18, K5 (a); Projections.md "Projections and generics"): `f: (x:
+    T)` reads its argument even where `T` is bound to a `Mut` type or a
+    place, so a lambda passed there that writes through `x` (assigns
+    through it, or passes it where every candidate writes) is
+    `proj-generic-lend:writing-callback`; a writing callback is declared
+    `f: (x: Mut T)`. Only where `T` is an element the callee hands the
+    callback: `T` appears inside a value parameter's type (`xs: List<T>`)
+    or an implicit group's; an accumulator met only bare (`reduce`'s
+    `init: A`) is the caller's own value and may be written. The lambda's parameter is declared without `Mut` in
+    its body; its fn type keeps the position's, so the call binds as before.
+    Only lambdas: a named fn passed there is fitted by type. On Rust the
+    position hands the element `&E` either way, so this was rustc's E0594
+    (owned `Mut` elements) and `rs-canbe-proj:unsupported` (places).
+    Implementation: `lent_ro_pending` set at the lambda argument in
+    `select_among`, read by `check_lambda`; `lent_ro_root` at the
+    field-write check and at the no-overload path.
+  * **`Mut T` at a `T` that already says `Mut`** (2026-11-18, the
+    [fn-erased-variance] invariance defect of K5): unifying the pattern
+    `Mut T` with an argument when `T` is already bound to a type carrying
+    `Mut` (`Mut Player`, a place `proj(xs) Mut Player`) meets the binding
+    whole, so `Mut List<T>` at `T = Mut Player` and a `(x: Mut T)` lambda
+    over a list of places check (`unify`'s qualified-pattern arm). The
+    argument must fit the binding as it is; it never widens it (`both<T>(a:
+    T, b: Mut T)` given a `Mut Player` and a plain `Player` stays
+    `call-resolve:no-overload`).
 * [generic-canbe-proj] **A type parameter stands for a projection only
   where it says `canbe proj`** (user decisions 2026-11-17, Q3a;
   Projections.md "Projections and generics"), as for a linear value with
   `canbe linear` [linear-generics]. One opt-in covers read-only and
-  writable projections; several opt-ins are several `canbe`s (`T canbe
-  linear canbe proj`), and together they mean no more than each.
+  writable projections; both opt-ins are one `canbe` joined by `|`, in
+  either order (`T canbe linear | proj`, user decision 2026-11-18; it was
+  `T canbe linear canbe proj`, now a parse error): `T` is then a linear
+  owned value or a projection, never both (a projection is never consumed),
+  and the body is checked under both, so it may neither drop a `T` nor send
+  or store one past its root. The parser pushes one `generic_canbe` entry
+  per opt-in, so nothing after it sees the spelling.
   * **The call rule**: a type argument that is or holds a projection (a
     `proj` or a position anywhere in it, or a `canbe proj` parameter of the
     calling fn) binds a `T` the callee *holds* only if `T` says `canbe
     proj`; otherwise `generic-canbe-proj:not-opted` at the call. `T` is held
     when it appears in a value parameter's type other than as the bare
     type (`List<T>`, `T?`, `Reply<T>`), or in the result. A bare kept `x:
-    T` is lent instead [proj-generic-lend], and a `T` met only through
-    implicit parameters (`?Next<It, T>`) is read in the body for the call,
-    as a lent one is (agent's call, ROADMAP §0ce). The same at effect
+    T` is lent instead [proj-generic-lend]. A `T` an implicit parameter or
+    group mentions is held too (user decision 2026-11-18, reversing Q3a's
+    agent's call): a `T` that `?Next<It, T>` answers, or an `It` that
+    `?iter: (c: C) -> Mut It` mints, is the body's to keep or send, so
+    `total<C, It, T>(c: C, ?iter: …, ?Next<It, T>)` needs `It canbe proj`
+    (the iterator of an owned list is a view of it) and `T canbe proj`;
+    the exception is a `T` that is also a bare kept value parameter's type
+    (the `C` of `c: C`), which stays lent. The same at effect
     members' own generics. Types opt in already: struct root slots, the
     intrinsic containers. **A view struct counts** (2026-11-17, Q3b-1): a
     struct with roots or a `proj` field is a projection of what it looks
@@ -13003,8 +13039,11 @@ between endpoints and delivers what arrives into the scheduler.
     one to an actor is [proj-send]'s. Nothing writes through a `T` itself;
     a position over `T` (a `for` element) may be handed to an `x: Mut T`
     callback, which writes the caller's root when `T` is a place (2026-11-17,
-    Q3b-1). A call passing such a callback a lambda at a position does not
-    check yet (ROADMAP §0ce).
+    Q3b-1). Such a callback takes a writing lambda at a position since
+    2026-11-18 ([proj-generic-lend]'s `Mut T` bullet); a bare `(x: T)` one
+    lends read-only. Unsound still: the element of a `List<T>` at `T = X`
+    with no `Mut` handed to `x: Mut T` writes a value nothing made writable
+    (ROADMAP §0ce).
   * **std** says `canbe proj` on its generics that read or keep views:
     `map`, `filter`, `reduce`, the iterators and their combinators (`It`,
     `T` and `U`), `iter`/`next`, `size`, `get`, `to_str`, `eq`, `cmp`,

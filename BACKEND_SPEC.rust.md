@@ -1352,11 +1352,17 @@ the blanket rule:
     than as `List<proj(list) T>`, except `enumerate` as a `for`'s subject
     (the positions would travel inside a value, with no root), an
     `enumerate` pair over positions used whole rather than through its
-    fields, an element beside the list that is not a handle into its root,
-    and a lambda that writes through its
+    fields, and an element beside the list that is not a handle into its
+    root. Kotlin runs all of them. A lambda that writes through its
     parameter given to a callback over the bare `T` (`each(hurt, (p) -> {
-    p.hp = 9 })` with `f: (x: T)`: the one shape hands that callback the
-    element `&E`; was rustc's E0594 until Q3b-2). Kotlin runs all of them.
+    p.hp = 9 })` with `f: (x: T)`) is the checker's error on both backends
+    (2026-11-18), `proj-generic-lend:writing-callback`.
+  * **A `for` element of a type parameter handed to a writing position**
+    (`f(x)` with `f: (x: Mut T)`, or a parameter lent mutably) walks the
+    list with `iter_mut()`, so a `Mut` element is `&mut` and a position
+    resolves its root mutably through the `elem_mut` adapter; over a
+    read-only `List<T>` that is `rs-canbe-proj:elem-written` (Kotlin runs
+    it; ROADMAP §0ce). `body.rs`'s `hands_to_writer`.
 * [rs-path] **A handle is a storage path** (user decisions 2026-10-10,
   COMPLETED.md's "Design record: group borrowing"; `ir_emit/paths.rs`): a position (a writable
   `proj(c)`, [proj-handle]) is the path from its container — field and tuple steps, list/deque/array

@@ -171,7 +171,7 @@ export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIt
 // let more = List(0, ...array_of(4, 5))    // [0, 4, 5]
 // ```
 // @compilerrules [col-of-nonempty, fn-variadic, fn-type-named, deduce-syntax, qual-refn-type, linear-container]
-export fn List<T canbe linear canbe proj>() [] -> List<T> {
+export fn List<T canbe linear | proj>() [] -> List<T> {
     // The constructor **is** the type-named function: `List(...)` resolves
     // to this declaration, whose canonical key is `List` (and `Mut_List` for
     // the mutable pair). There is no separate lowercase constructor.
@@ -179,7 +179,7 @@ export fn List<T canbe linear canbe proj>() [] -> List<T> {
 }
 
 // [List] with at least one element: the answer is known non-empty.
-export fn List<T canbe linear canbe proj>(first: T, ...rest: Array<T>) [] -> NonEmpty List<T> => !first, !rest {
+export fn List<T canbe linear | proj>(first: T, ...rest: Array<T>) [] -> NonEmpty List<T> => !first, !rest {
     // Nothing tests the claim at the call: `add` establishes it, by `List`'s
     // own refinement above, and `append` keeps it.
     return Mut List(first, ...rest)
@@ -200,10 +200,10 @@ export fn List<T canbe linear canbe proj>(first: T, ...rest: Array<T>) [] -> Non
 // let seven = first(xs)                    // 7, an Int: add made xs NonEmpty
 // ```
 // @compilerrules [qual-subject, qual-refn, backend-intrinsic, linear-container]
-export intrinsic fn Mut List<T canbe linear canbe proj>() [] -> Mut List<T>
+export intrinsic fn Mut List<T canbe linear | proj>() [] -> Mut List<T>
 
 // `Mut List` with at least one element: the answer is known non-empty.
-export fn Mut List<T canbe linear canbe proj>(first: T, ...rest: Array<T>) [] -> NonEmpty Mut List<T> => !first, !rest {
+export fn Mut List<T canbe linear | proj>(first: T, ...rest: Array<T>) [] -> NonEmpty Mut List<T> => !first, !rest {
     let list = Mut List<T>()
     list.add(first)
     list.append(rest)
@@ -226,7 +226,7 @@ export fn Mut List<T canbe linear canbe proj>(first: T, ...rest: Array<T>) [] ->
 // @param list   the list to extend
 // @param items  the array whose elements are moved onto the end
 // @compilerrules [linear-container]
-export platform fn append<T canbe linear canbe proj>(list: Mut List<T>, items: Array<T>) [] -> None => list: Mut, !items
+export platform fn append<T canbe linear | proj>(list: Mut List<T>, items: Array<T>) [] -> None => list: Mut, !items
 
 // Builds a list of a given size, each element computed from its index.
 //
@@ -285,7 +285,7 @@ export fn mut_list_by<T, [E]>(size: Int, init: (Int) [E] -> T) -> Mut List<T>
 // ```
 // @compilerrules [col-locate, proj-handle, rs-path]
 // @compilerknown
-export platform fn get<T canbe linear canbe proj>(list: List<T>, index: Int) [] -> (proj(list) T)? => list, index
+export platform fn get<T canbe linear | proj>(list: List<T>, index: Int) [] -> (proj(list) T)? => list, index
 
 // `Idx`, the claim about an index, is `std.core.index`'s: one `Idx` serves
 // every container with a `size`.
@@ -307,7 +307,7 @@ export platform fn get<T canbe linear canbe proj>(list: List<T>, index: Int) [] 
 // ```
 // @compilerrules [col-idx, fn-overload-rank, col-of-nonempty]
 // @compilerknown
-export fn get<T canbe linear canbe proj>(list: List<T>, index: Idx(list) Int) [] -> proj(list) T
+export fn get<T canbe linear | proj>(list: List<T>, index: Idx(list) Int) [] -> proj(list) T
 => list, index {
     // The host's position is the element itself: going through the optional
     // [get] and `!` would read a stored `None` of a `List<T?>` as absence on a
@@ -317,7 +317,7 @@ export fn get<T canbe linear canbe proj>(list: List<T>, index: Idx(list) Int) []
 
 // The host's locator; the proven index is in range.
 // @compilerknown
-platform fn get_at<T canbe linear canbe proj>(list: List<T>, index: Int) [] -> proj(list) T => list, index
+platform fn get_at<T canbe linear | proj>(list: List<T>, index: Int) [] -> proj(list) T => list, index
 
 // [get] over a list of places: the element at `index`, itself a place in
 // the value the list's elements are in, or `None` when `index` is out of
@@ -472,7 +472,7 @@ export fn update<T, [E]>(list: List<Mut T>, index: Idx(list) Int, f: (elem: Mut 
 // add(xs, "b")                             // [a, b]
 // ```
 // @compilerrules [deduce-syntax]
-export platform fn add<T canbe linear canbe proj>(list: Mut List<T>, elem: T) [] -> None => list: Mut, !elem
+export platform fn add<T canbe linear | proj>(list: Mut List<T>, elem: T) [] -> None => list: Mut, !elem
 
 // Takes the first element out of the list, or answers `None` when it is
 // empty.
@@ -490,7 +490,7 @@ export platform fn add<T canbe linear canbe proj>(list: Mut List<T>, elem: T) []
 // }
 // ```
 // @compilerrules [linear-container, linear-union-arm]
-export platform fn remove_first<T canbe linear canbe proj>(list: Mut List<T>) [] -> T? => list: Mut
+export platform fn remove_first<T canbe linear | proj>(list: Mut List<T>) [] -> T? => list: Mut
 
 // Takes the element at an index out of the list, or answers `None` when the
 // index is out of range.
@@ -503,7 +503,7 @@ export platform fn remove_first<T canbe linear canbe proj>(list: Mut List<T>) []
 // let b = remove_at(xs, 1)                 // "b"; xs is [a, c]
 // ```
 // @compilerrules [linear-container]
-export platform fn remove_at<T canbe linear canbe proj>(list: Mut List<T>, index: Int) [] -> T?
+export platform fn remove_at<T canbe linear | proj>(list: Mut List<T>, index: Int) [] -> T?
 => list: Mut, index
 
 // Puts an element at an index, shifting the elements from there on up by
@@ -522,7 +522,7 @@ export platform fn remove_at<T canbe linear canbe proj>(list: Mut List<T>, index
 // @returns  `None` when the element went in; the element itself when the
 //           index was out of range
 // @compilerrules [col-insert, linear-container]
-export platform fn insert_at<T canbe linear canbe proj>(list: Mut List<T>, index: Int, elem: T) [] -> T?
+export platform fn insert_at<T canbe linear | proj>(list: Mut List<T>, index: Int, elem: T) [] -> T?
 => list: Mut, index, !elem
 
 // Takes the elements from one index up to (not including) another out of
@@ -560,7 +560,7 @@ export platform fn remove_range<T canbe linear>(list: Mut List<T>, from: Int, to
 // ignore(swap(xs, 0, 1))                   // [2, 1]
 // ```
 // @compilerrules [linear-container, col-bounds]
-export fn swap<T canbe linear canbe proj>(list: Mut List<T>, i: Int, j: Int) [] -> Checked<Bool>
+export fn swap<T canbe linear | proj>(list: Mut List<T>, i: Int, j: Int) [] -> Checked<Bool>
 => list: Mut, i, j {
     // A `Bool` rather than a silent no-op because a swap that quietly did
     // nothing is a reordering bug with no symptom at the call, and rather
@@ -573,7 +573,7 @@ export fn swap<T canbe linear canbe proj>(list: Mut List<T>, i: Int, j: Int) [] 
 }
 
 // The host's exchange, answering whether both indices were in range.
-platform fn swap_at<T canbe linear canbe proj>(list: Mut List<T>, i: Int, j: Int) [] -> Bool => list: Mut, i, j
+platform fn swap_at<T canbe linear | proj>(list: Mut List<T>, i: Int, j: Int) [] -> Bool => list: Mut, i, j
 
 // There is deliberately **no** positional write for a list at an unproven
 // index. `replace(list, index, elem) -> T?` looks like the map's, but a
@@ -635,7 +635,7 @@ platform fn end_empty<T canbe linear>(list: Mut List<T>) [] -> None => !list
 // let three = remove_last(xs)              // 3; xs is [1, 2]
 // ```
 // @compilerrules [linear-container]
-export platform fn remove_last<T canbe linear canbe proj>(list: Mut List<T>) [] -> T? => list: Mut
+export platform fn remove_last<T canbe linear | proj>(list: Mut List<T>) [] -> T? => list: Mut
 
 // The first element, borrowed, or `None` when the list is empty.
 //
@@ -648,13 +648,13 @@ export platform fn remove_last<T canbe linear canbe proj>(list: Mut List<T>) [] 
 // let ys = List(1, 2)
 // let one = first(ys)                      // 1, an Int
 // ```
-export fn first<T canbe linear canbe proj>(list: List<T>) [] -> proj(list) T? => list {
+export fn first<T canbe linear | proj>(list: List<T>) [] -> proj(list) T? => list {
     return get(list, 0)
 }
 
 // [first] of a list known non-empty: answers the element itself.
 // @compilerrules [col-nonempty, fn-overload-rank]
-export fn first<T canbe linear canbe proj>(list: NonEmpty List<T>) [] -> proj(list) T => list {
+export fn first<T canbe linear | proj>(list: NonEmpty List<T>) [] -> proj(list) T => list {
     // It delegates to `get`, not to `first`: `first@core.list(list)` would
     // pick *this* overload again (the scope selector names the module, and
     // within it a `NonEmpty` argument still ranks this one first) and recurse
@@ -663,7 +663,7 @@ export fn first<T canbe linear canbe proj>(list: NonEmpty List<T>) [] -> proj(li
 }
 
 // The number of elements in the list.
-export platform fn size<T canbe linear canbe proj>(list: List<T>) [] -> Int => list
+export platform fn size<T canbe linear | proj>(list: List<T>) [] -> Int => list
 
 // [size] of a list of places, such as [filter](seq.sv#fn-filter) answers
 // over a list of `Mut` elements: written in Salvo, since host code cannot
@@ -685,13 +685,13 @@ export fn size<T>(list: List<proj Mut T>) [] -> Int => list {
 
 // The last element, borrowed, or `None` when the list is empty.
 // @compilerrules [col-salvo]
-export fn last<T canbe linear canbe proj>(list: List<T>) [] -> proj(list) T? => list {
+export fn last<T canbe linear | proj>(list: List<T>) [] -> proj(list) T? => list {
     return get(list, size(list) - 1)
 }
 
 // Whether the list has no elements.
 // @compilerrules [col-salvo]
-export fn is_empty<T canbe linear canbe proj>(list: List<T>) [] -> Bool => list {
+export fn is_empty<T canbe linear | proj>(list: List<T>) [] -> Bool => list {
     return size(list) == 0
 }
 
@@ -984,7 +984,7 @@ export fn partition<T canbe proj, [E]>(list: List<T>, pick: (x: T) [E] -> Bool, 
 // reverse(xs)                              // [3, 2, 1]
 // ```
 // @compilerrules [col-salvo]
-export fn reverse<T canbe linear canbe proj>(list: Mut List<T>) [] -> None => list: Mut {
+export fn reverse<T canbe linear | proj>(list: Mut List<T>) [] -> None => list: Mut {
     let i = 0
     let j = size(list) - 1
     while i < j {

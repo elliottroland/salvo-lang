@@ -1777,7 +1777,8 @@ impl<'s> Parser<'s> {
 
     /// Type parameters with optional per-parameter `canbe` opt-ins
     /// [linear-generics] [qual-canbe-optin]: `<T canbe linear, U>` — one
-    /// qualifier per `canbe` (the comma separates parameters) — and
+    /// `canbe` per parameter, several opt-ins joined by `|` (`T canbe
+    /// linear | proj`; the comma separates parameters) — and
     /// [effect-var] effect variables, `[E]`.
     fn parse_generics_canbe(&mut self) -> (Vec<Ident>, Vec<(Ident, TypeRef)>, Vec<Ident>) {
         let (generics, canbe, slots, effect_vars) = self.parse_generics_all();
@@ -1871,12 +1872,24 @@ impl<'s> Parser<'s> {
                             // an implicit parameter trails the ordinary ones.
                             self.error(messages::cmp_carry_type_param_after_slot(), id.span);
                         }
-                        // [generic-canbe-proj] Each opt-in is its own
-                        // `canbe`: `T canbe linear canbe proj`.
-                        while self.eat(&TokenKind::KwCanbe).is_some() {
-                            match self.parse_type_ref() {
-                                Some(q) => canbe.push((id.clone(), q)),
-                                None => break,
+                        // [generic-canbe-proj] One `canbe`, its opt-ins
+                        // joined by `|` in either order: `T canbe linear |
+                        // proj`. A second `canbe` is a parse error.
+                        if self.eat(&TokenKind::KwCanbe).is_some() {
+                            loop {
+                                match self.parse_type_ref() {
+                                    Some(q) => canbe.push((id.clone(), q)),
+                                    None => break,
+                                }
+                                if self.eat(&TokenKind::Pipe).is_none() {
+                                    break;
+                                }
+                            }
+                            if self.at(&TokenKind::KwCanbe) {
+                                // One error, then read on past the opt-in.
+                                self.expect(&TokenKind::Pipe);
+                                self.bump();
+                                let _ = self.parse_type_ref();
                             }
                         }
                         generics.push(id);

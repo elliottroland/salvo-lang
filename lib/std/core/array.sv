@@ -63,7 +63,7 @@
 // let primes = array_of(2, 3, 5, 7)
 // ```
 // @compilerrules [fn-variadic, col-no-literal]
-export intrinsic fn array_of<T canbe linear canbe proj>(...elems: Array<T>) [] -> Mut Array<T> => !elems
+export intrinsic fn array_of<T canbe linear | proj>(...elems: Array<T>) [] -> Mut Array<T> => !elems
 
 // Builds an array of [size] elements, each made from its index by a
 // function, which is called once per index, in order from `0`.
@@ -78,7 +78,7 @@ export intrinsic fn array_of<T canbe linear canbe proj>(...elems: Array<T>) [] -
 export intrinsic fn array_by<T, [E]>(size: Int, init: (Int) [E] -> T) [E] -> Mut Array<T> => size, init
 
 // The number of elements in an array.
-export intrinsic fn size<T canbe linear canbe proj>(array: Array<T>) [] -> Int => array
+export intrinsic fn size<T canbe linear | proj>(array: Array<T>) [] -> Int => array
 
 // The element at [index], or `None` when the index is out of range
 // (negative, or not less than the size).

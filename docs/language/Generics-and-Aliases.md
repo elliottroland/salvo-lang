@@ -67,14 +67,15 @@ missing one from.
 ### What a type parameter may stand for: `canbe`
 
 A type parameter stands for an ordinary owned value unless it says more. Two
-opt-ins widen it, each written as its own `canbe` after the parameter:
+opt-ins widen it, written after `canbe` and joined by `|` when both are
+wanted (in either order):
 
 ```salvo
 fn count_all<T canbe proj>(xs: List<T>) -> Int => xs {
     return size(xs)
 }
 
-fn both<T canbe linear canbe proj>(xs: List<T>) -> Int => xs {
+fn both<T canbe linear | proj>(xs: List<T>) -> Int => xs {
     return size(xs)
 }
 ```
@@ -84,7 +85,10 @@ then honor (see [Linear types](Linear-Types.md)). `canbe proj` lets `T` be a
 projection, a view of the caller's value, which the function may hold in a
 `List<T>`, a field or its result: `count_all(filter(words, keep))` passes a
 list of views. Without it, a projection is lent only to a bare `x: T`
-parameter, for the call. The rules the body then follows are in
+parameter, for the call. `canbe linear | proj` lets `T` be either, never
+both at once (a projection is never linear): the body is checked under
+both, so it may neither drop a `T` nor send or store one past its root.
+The rules the body then follows are in
 [Projections and generics](Projections.md#projections-and-generics).
 
 ### A result type from generic qualifiers

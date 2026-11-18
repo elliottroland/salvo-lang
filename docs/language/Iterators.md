@@ -294,7 +294,7 @@ A combinator over any source spreads the group, writing the iterator type
 as a generic of its own:
 
 ```salvo
-fn total<C, It>(c: C, ?Iter<C, It, Int>) -> Int => c {
+fn total<C, It canbe proj>(c: C, ?Iter<C, It, Int>) -> Int => c {
     let sum = 0
     for n in c { sum = sum + n }    // mints with `iter`, drives with `next`
     return sum
@@ -303,6 +303,8 @@ fn total<C, It>(c: C, ?Iter<C, It, Int>) -> Int => c {
 
 `total(bag)` learns `It` from the `iter` that fills the pair (`BagIter`) and
 `total(bag, iter = other, next = other_next)` from the one written there.
+`It` says `canbe proj` since the iterator is a view of `c`: a type parameter
+only the implicit parameters mention is held by the body like any other.
 Over an iterator rather than a source, the spread is `?Next<It, T>` with the
 iterator as a parameter: `fn first<It>(it: Mut It, ?Next<It, Int>)`.
 [Iteration](Iteration.md#iterating-anything-next) has more on writing

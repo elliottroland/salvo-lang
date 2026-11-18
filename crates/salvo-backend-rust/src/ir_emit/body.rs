@@ -290,24 +290,19 @@ pub(crate) fn peel_wrappers(e: &Expr) -> &Expr {
     }
 }
 
-/// [rs-canbe-proj] Whether a lambda writes through one of its parameters:
-/// assigns through it, or lends it to a call that may write through it.
-fn lambda_writes_param(e: &Expr, decls: &HashMap<salvo_core::ir::DeclId, &salvo_core::ir::Decl>) -> bool {
-    let ExprKind::Lambda { params, body, .. } = &e.kind else { return false };
-    let names: HashSet<&str> = params.iter().map(|p| p.local.0.as_str()).collect();
+/// [rs-canbe-proj] Whether `body` hands the local `name` to a position that
+/// writes through it: a parameter lent mutably, or a `Mut` parameter of a fn
+/// value (`f: (x: Mut T)`), whose types `tys` holds.
+fn hands_to_writer(body: &Block, name: &str, decls: &HashMap<salvo_core::ir::DeclId, &salvo_core::ir::Decl>, tys: &HashMap<String, Ty>) -> bool {
     let writes = std::cell::Cell::new(false);
-    walk_block(body, &mut |s| {
-        if let Stmt::Assign { place, .. } = s {
-            if !place.steps.is_empty() && names.contains(place.root.0.as_str()) {
-                writes.set(true);
-            }
-        }
-    }, &mut |e| {
-        let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &e.kind else { return };
-        let Some(salvo_core::ir::Decl::Fn(f)) = decls.get(id) else { return };
+    walk_block(body, &mut |_| {}, &mut |e| {
+        let ExprKind::Call { target, args, .. } = &e.kind else { return };
+        let written = |i: usize| match target {
+            FnRef::Decl(id) => matches!(decls.get(id), Some(salvo_core::ir::Decl::Fn(f)) if f.params.get(i).is_some_and(|p| p.mode == PassMode::LentMut)),
+            FnRef::Local(l) => matches!(tys.get(&l.0).map(|t| t.strip_quals()), Some(Ty::Fn { params, .. }) if params.get(i).is_some_and(is_mut)),
+        };
         for (i, a) in args.iter().enumerate() {
-            let rooted = matches!(&a.kind, ExprKind::Read { place, .. } if names.contains(place.root.0.as_str()));
-            if rooted && f.params.get(i).is_some_and(|p| p.mode != PassMode::Lent) {
+            if matches!(&a.kind, ExprKind::Read { place, .. } if place.root.0 == name && place.steps.is_empty()) && written(i) {
                 writes.set(true);
             }
         }
@@ -3270,7 +3265,22 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let it_ty = iterable.ty.strip_quals().clone();
         let consumed = matches!(&iterable.kind, ExprKind::Read { consume: true, .. }) || !matches!(iterable.kind, ExprKind::Read { .. } | ExprKind::DropMut { .. });
+        // [rs-canbe-proj] An element of a type parameter handed to a writing
+        // position (`f: (x: Mut T)`): the list is walked mutably, so a `Mut`
+        // element is `&mut` and a position resolves against its root
+        // mutably.
+        let mut writer = None;
+        if over_list && is_proj(ty) && !is_mut(ty) && matches!(ty.strip_quals(), Ty::Var(_)) && hands_to_writer(body, &local.0, &self.s.decls, &self.f.tys) {
+            if is_mut(&iterable.ty) {
+                let b = self.borrow_mut(iterable, indent);
+                writer = Some((format!("({b}).iter_mut()"), Kind::RefMut));
+            } else {
+                let shown = bare(peel_wrappers(iterable)).map(|l| l.0.clone()).unwrap_or_else(|| "the list".to_string());
+                self.error(messages::rs_canbe_proj_elem_written(&shown));
+            }
+        }
         let (head, kind) = match &it_ty {
+            _ if writer.is_some() => writer.take().unwrap(),
             Ty::Named { name, .. } if name == "Str" => {
                 let r = self.raw(iterable, indent);
                 (format!("{r}.chars()"), Kind::Owned)
@@ -5234,16 +5244,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             let callee = f.name.clone();
                             let why = if held { "answers them held inside a value (an iterator over the list, say)" } else { "takes one of its elements in another parameter" };
                             self.error(messages::rs_canbe_proj_unsupported(&callee, why));
-                        }
-                        // [rs-canbe-proj] The one shape hands a callback over
-                        // a bare `T` the element read-only; a lambda that
-                        // writes through it, where `T` is a place, would need
-                        // the element `&mut`.
-                        let writes = !r.mutable && args.iter().enumerate().any(|(i, x)| {
-                            matches!(self.s.unalias(&ps[i].ty).strip_quals(), Ty::Fn { .. }) && super::rooted::mentions(&ps[i].ty, &r.var) && lambda_writes_param(x, &self.s.decls)
-                        });
-                        if writes {
-                            self.error(messages::rs_canbe_proj_unsupported(&f.name, "is given a lambda that writes through an element a callback over its bare type parameter receives"));
                         }
                     }
                     let bound = ti.and_then(|ti| type_args.get(ti)).cloned();

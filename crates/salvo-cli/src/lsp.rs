@@ -4384,9 +4384,12 @@ pub(crate) fn generic_list_with_bounds(
                 return format!("[{name}]");
             }
             let mut out = name.clone();
+            // [generic-canbe-proj] One `canbe`, its opt-ins joined by `|`.
+            let mut first = true;
             for (g, bound) in bounds {
                 if &g.name == name {
-                    out.push_str(&format!(" canbe {bound}"));
+                    out.push_str(&format!("{}{bound}", if first { " canbe " } else { " | " }));
+                    first = false;
                 }
             }
             out

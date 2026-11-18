@@ -1640,7 +1640,7 @@ fn redeem(ticket: Ticket) -> Int => !ticket {
     return id
 }
 
-fn hold<T canbe linear>(value: T) -> T => !value {
+fn hold<T canbe linear | proj>(value: T) -> T => !value {
     return value
 }
 
@@ -1700,10 +1700,11 @@ fn main() [use] -> None {
         "expected the linear modifier at a use, and no `export`: {value}"
     );
 
-    // [lsp-hover-linear] A generic that may be handed an obligation says so.
+    // [lsp-hover-linear] [generic-canbe-proj] A generic that may be handed an
+    // obligation says so, its paired opt-ins as one `canbe`.
     let value = hover(&mut lsp, 42, &uri, 10, 4);
     assert!(
-        value.contains("fn hold<T canbe linear>"),
+        value.contains("fn hold<T canbe linear | proj>"),
         "expected the canbe bound in the signature: {value}"
     );
 

@@ -4160,6 +4160,14 @@ struct Checker<'p, 'r> {
     /// scope-frame boundary of each (locals below it are *captures*)
     /// plus the captures recorded so far. Innermost last.
     lambda_ctx: Vec<LambdaCtx>,
+    /// [proj-generic-lend] The lambda about to be checked as a call's
+    /// argument (its span), the parameters a bare-`T` callback position
+    /// lends it read-only (`f: (x: T)` at a `T` that carries `Mut`), and
+    /// the callee's name.
+    lent_ro_pending: Option<(Span, Vec<usize>, String)>,
+    /// [proj-generic-lend] Lambda parameters lent read-only so, by binding
+    /// id: the callee whose `(x: T)` position lent them.
+    lent_ro_params: HashMap<u32, String>,
     /// Fate links carried by lambda *values* [fate-lambda]: a lambda is
     /// derived from the transitively-mutable variables it reads (keyed
     /// by the lambda expression's span, this file only).
@@ -4613,6 +4621,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             own_discharges: std::collections::HashSet::new(),
             own_written: Vec::new(),
             lambda_ctx: Vec::new(),
+            lent_ro_pending: None,
+            lent_ro_params: HashMap::new(),
             lambda_links: HashMap::new(),
             anchored_params: HashMap::new(),
             is_std,
@@ -15876,13 +15886,23 @@ impl<'p, 'r> Checker<'p, 'r> {
         generics: &HashSet<String>,
     ) {
         // A `T` the function holds: in a value parameter's type other than
-        // as the bare kept type, or in the result. One met only through
-        // implicit parameters (`?Next<It, T>`) lives in the body's locals,
-        // for the call, as a lent one does.
+        // as the bare kept type, or in the result; and one an implicit
+        // parameter or group mentions, unless a value parameter is a bare
+        // kept `T` (a `T` that `?Next<It, T>` answers, or an `It` that
+        // `?iter` mints, is the body's to keep or send; a `c: C` handed to
+        // `?iter: (c: C) -> Mut It` is still only lent).
+        fn mentions(ty: &ast::Type, var: &str) -> bool {
+            match ty {
+                ast::Type::Fn { params, ret, .. } => params.iter().any(|p| mentions(p, var)) || mentions(ret, var),
+                _ => type_mentions_generic(ty, var),
+            }
+        }
         let held = |var: &str| {
-            decl.params.iter().filter(|p| !p.implicit).any(|p| {
-                !Self::type_is_bare_var(&p.ty, var) && type_mentions_generic(&p.ty, var)
-            }) || decl.return_type.as_ref().is_some_and(|t| type_mentions_generic(t, var))
+            let lent = decl.params.iter().any(|p| !p.implicit && Self::type_is_bare_var(&p.ty, var));
+            decl.params.iter().any(|p| {
+                if p.implicit { !lent && mentions(&p.ty, var) } else { !Self::type_is_bare_var(&p.ty, var) && type_mentions_generic(&p.ty, var) }
+            }) || (!lent && decl.implicit_groups.iter().any(|g| g.args.iter().any(|a| mentions(a, var))))
+                || decl.return_type.as_ref().is_some_and(|t| type_mentions_generic(t, var))
         };
         let platform = decl.platform || host;
         let opted: HashSet<&str> = decl
@@ -26843,6 +26863,20 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [proj-handle] The type of the first base on a written place's path
     /// that is a projection carrying `Mut` but no place (a `proj`, not a
     /// position): a borrow from an iterator, a lambda, or a host reader.
+    /// [proj-generic-lend] The lambda parameter a place is rooted in, when
+    /// a bare-`T` callback position lent it read-only, and that position's
+    /// callee.
+    fn lent_ro_root(&self, e: &Expr) -> Option<(String, String)> {
+        match e {
+            Expr::Ident(id) => {
+                let v = self.lookup(&id.name)?;
+                self.lent_ro_params.get(&v.id).map(|c| (id.name.clone(), c.clone()))
+            }
+            Expr::Field { base, .. } | Expr::Index { base, .. } => self.lent_ro_root(base),
+            _ => None,
+        }
+    }
+
     fn write_through_no_place(&self, base: &Expr) -> Option<(Ty, bool)> {
         let mut e = base;
         loop {
@@ -26914,7 +26948,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if self.symbols.structs.contains_key(name.as_str())
             );
             let has_mut = base_ty.quals().iter().any(|q| q.name == "Mut");
-            if is_struct && !has_mut && base_ty.presents_proj() {
+            if let (Some((param, callee)), false) = (self.lent_ro_root(base), has_mut) {
+                // [proj-generic-lend] Written through what a bare-`T`
+                // callback position lent read-only.
+                self.error(field.span, messages::proj_generic_lend_writing_callback(&param, &callee));
+            } else if is_struct && !has_mut && base_ty.presents_proj() {
                 // [proj-readonly] A read-only projection's element: the two
                 // ways out are a `Mut` element type and a copy.
                 self.error(field.span, messages::proj_readonly_field_write(&field.name, &base_ty));
@@ -30083,6 +30121,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             captures: Vec::new(),
         });
         self.locals.push(HashMap::new());
+        let lent_ro = self.lent_ro_pending.take().filter(|(at, _, _)| *at == span);
         let mut param_tys = Vec::new();
         for (i, p) in params.iter().enumerate() {
             let ty =
@@ -30090,7 +30129,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .map(|t| self.lower_type(t))
                     .or_else(|| exp_params.as_ref().and_then(|ps| ps.get(i).cloned()))
                     .unwrap_or(Ty::Unknown);
-            self.declare(&p.name, ty.clone());
+            // [proj-generic-lend] Lent read-only by a bare-`T` callback
+            // position: the body sees the value without its `Mut`; the
+            // lambda's type keeps the position's.
+            match lent_ro.as_ref().filter(|(_, js, _)| js.contains(&i)) {
+                Some((_, _, callee)) => {
+                    let ro = ty.clone().remove_quals(&HashSet::from(["Mut".to_string()]));
+                    self.declare(&p.name, ro);
+                    if let Some(id) = self.lookup(&p.name.name).map(|v| v.id) {
+                        self.lent_ro_params.insert(id, callee.clone());
+                    }
+                }
+                None => self.declare(&p.name, ty.clone()),
+            }
             // [fn-contract] A parameter the expected contract *keeps*
             // belongs to the closure's caller: never consumable inside
             // the body. [fn-lambda-sig] A written clause decides instead.
@@ -33624,6 +33675,20 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             },
             _,
         ) => {
+            // [fn-erased-variance] [generic-canbe-proj] A qualifier on a
+            // variable already bound to a type that carries it adds nothing:
+            // `Mut T` at `T = Mut Player` is `Mut Player`, and at `T =
+            // proj(xs) Mut Player` (a place) that place. The argument then
+            // fits the binding as it is; it never widens it (a plain
+            // `Player` there is not a `Mut T`).
+            if let Ty::Var(g) = &**pb {
+                if let Some(bound) = subst.get(g) {
+                    let bq = bound.quals();
+                    if pq.iter().all(|q| q.args.is_empty() && !q.effect && bq.iter().any(|b| b.name == q.name)) && is_subtype(arg, bound) {
+                        return true;
+                    }
+                }
+            }
             let arg_quals: Vec<&str> = arg.quals().iter().map(|q| q.name.as_str()).collect();
             // [fn-once] A `once` requirement is satisfied by any fn
             // (inverted subtyping: plain fns may be treated as
@@ -36079,7 +36144,39 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                 }
-                Expr::Lambda { .. } => self.check_expr(a, exp.as_ref()),
+                Expr::Lambda { .. } => {
+                    // [proj-generic-lend] A bare-`T` callback position lends
+                    // its argument read-only where `T` is an element the
+                    // callee hands it (`T` inside a value parameter's type,
+                    // `xs: List<T>`, or met through an implicit), whatever
+                    // `T` is bound to: a lambda that writes through it needs
+                    // `(x: Mut T)`. An accumulator (`reduce`'s bare `init:
+                    // A`) is the caller's own value, and is not lent so.
+                    let elem_var = |pi: usize, g: &str| match &candidates[pool[pi].index] {
+                        CallCand::Fn(entry) => {
+                            entry.decl.params.iter().any(|p| !p.implicit && !matches!(p.ty, ast::Type::Fn { .. }) && !Self::type_is_bare_var(&p.ty, g) && type_mentions_generic(&p.ty, g))
+                                || entry.decl.implicit_groups.iter().any(|r| r.args.iter().any(|a| type_mentions_generic(a, g)))
+                        }
+                        _ => false,
+                    };
+                    let lent: Vec<usize> = match (lead, exp.as_ref().map(|t| t.strip_quals())) {
+                        (Some(pi), Some(Ty::Fn { params: eps, .. })) => match pool[pi].rank.patterns.get(i).map(|p| p.strip_quals()) {
+                            Some(Ty::Fn { params: pps, .. }) => pps
+                                .iter()
+                                .zip(eps)
+                                .enumerate()
+                                .filter(|(_, (p, e))| matches!(p, Ty::Var(g) if pool[pi].generics.contains(g) && elem_var(pi, g)) && e.quals().iter().any(|q| q.name == "Mut"))
+                                .map(|(j, _)| j)
+                                .collect(),
+                            _ => Vec::new(),
+                        },
+                        _ => Vec::new(),
+                    };
+                    let saved = std::mem::replace(&mut self.lent_ro_pending, (!lent.is_empty()).then(|| (a.span(), lent, name.to_string())));
+                    let t = self.check_expr(a, exp.as_ref());
+                    self.lent_ro_pending = saved;
+                    t
+                }
                 // [call-type-args] A *concrete* parameter type flows
                 // into a nested call, so that call can infer its own
                 // type arguments from where its result is going
@@ -36482,6 +36579,21 @@ impl<'p, 'r> Checker<'p, 'r> {
 
         if viable.is_empty() {
             let shown: Vec<String> = arg_tys.iter().map(|t| t.to_string()).collect();
+            // [proj-generic-lend] What a bare-`T` callback position lent
+            // read-only, passed where every candidate writes it.
+            let lent_written = args.iter().enumerate().find_map(|(i, a)| {
+                let lent = self.lent_ro_root(a)?;
+                let writes = !candidates.is_empty()
+                    && candidates.iter().all(|c| match c {
+                        CallCand::Fn(entry) => entry.decl.params.iter().filter(|p| !p.implicit).nth(i).is_some_and(|p| crate::param_mode::type_has_mut(&p.ty)),
+                        _ => false,
+                    });
+                writes.then_some(lent)
+            });
+            if let Some((param, callee)) = lent_written {
+                self.error(span, messages::proj_generic_lend_writing_callback(&param, &callee));
+                return None;
+            }
             if let Some((module, missing)) = unfillable.first() {
                 self.error(
                     span,

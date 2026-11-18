@@ -3,7 +3,7 @@
 // return says for itself whether it borrows. Neither writes anything.
 
 //--- an_opaque_slot_lends_without_saying_so
-fn total<C, It, T>(c: C, ?iter: (c: C) -> Mut It, ?Next<It, T>) -> Int
+fn total<C, It canbe proj, T canbe proj>(c: C, ?iter: (c: C) -> Mut It, ?Next<It, T>) -> Int
 => c {
     let n = 0
     for _ in iter(c) {
