@@ -829,7 +829,20 @@ pub fn read_arm_map(from: &Ty, to: &Ty) -> Option<Vec<(Option<Ty>, Ty)>> {
     if fv.iter().any(|f| !tv.iter().any(|t| key(t) == key(f))) {
         return None;
     }
-    Some(tv.iter().map(|t| (fv.iter().find(|f| key(f) == key(t)).cloned(), t.clone())).collect())
+    // [proj-mixed] Arms of one key land in order: the projection and the
+    // owned arm of `proj(xs) Str | Str` are two arms, each its own.
+    let mut used: Vec<bool> = vec![false; fv.len()];
+    Some(
+        tv.iter()
+            .map(|t| {
+                let at = fv.iter().enumerate().position(|(i, f)| !used[i] && key(f) == key(t)).or_else(|| fv.iter().position(|f| key(f) == key(t)));
+                if let Some(i) = at {
+                    used[i] = true;
+                }
+                (at.map(|i| fv[i].clone()), t.clone())
+            })
+            .collect(),
+    )
 }
 
 /// [qual-depend] [qual-depend-field] Whether two rooted place identities
@@ -1015,7 +1028,9 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         // A non-union is a subtype of a union when it fits some arm.
         (_, Ty::Union(arms)) => arms.iter().any(|arm| is_subtype(a, arm)),
         // [proj-type] `X <: proj X`: an owned value fits a projected position
-        // (the borrow of an owned value is a borrow), never the reverse. The
+        // (the borrow of an owned value is a borrow), never the reverse; in
+        // storage only through an owner, which the checker asks for at the
+        // store [proj-mixed]. The
         // value's own top-level `proj`, if any, is matched by the
         // qualified/qualified arm; here `a` has none.
         (_, Ty::Qualified { quals, .. })

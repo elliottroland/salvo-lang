@@ -386,6 +386,9 @@ pub struct FnDecl {
 /// checker's tables, keyed by what the IR carries. Flow-only.
 #[derive(Clone, Default)]
 pub struct FateFacts {
+    /// [fate-mixed-arm] The struct types that are views, program-wide: an
+    /// arm of one may hold a projection though its type spells none.
+    pub view_structs: std::sync::Arc<std::collections::HashSet<String>>,
     /// A borrow-mode binding's fate links, by its statement's `NodeId` (a
     /// `Let`, an `Alias`, a `ForEach`): the roots it shares fate with, at
     /// the projection it came from [fate-link] [fate-field-disjoint].
@@ -721,8 +724,9 @@ pub enum ExprKind {
     /// [var-drop-assign] a plain value stored into `Mut` storage (`ty`, the
     /// storage's type): the reverse of `DropMut`.
     IntoMut { value: Box<Expr> },
-    /// [proj-type] an owned value kept where a read-only projection `ty` is
-    /// (`X <: proj X` in storage): the slot owns it. Nothing on Kotlin; on
+    /// [proj-type] an owned value with an owner (a literal, a named value,
+    /// [proj-mixed]) kept where a read-only projection `ty` is: the slot
+    /// owns it. Nothing on Kotlin; on
     /// Rust the value gets an owner the borrow is taken from. `composite`:
     /// the slot is a list's element or a struct's field, where both kinds
     /// may flow into one value (the value may then be a projection that

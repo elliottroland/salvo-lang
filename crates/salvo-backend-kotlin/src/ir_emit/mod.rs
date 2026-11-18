@@ -1410,7 +1410,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if n >= 2 {
             // A wrapper union: one arm's payload (the arm may itself be a
             // union), or a sub-union rewrapped.
-            if let Some(i) = from_arms.iter().position(|a| erase_eq(a, ty)) {
+            // [proj-mixed] The arm itself first, then one of its runtime
+            // type: `proj(xs) Str | Str` keeps a projection arm beside the
+            // owned arm of the same erased type, told apart by projectness.
+            let at = from_arms
+                .iter()
+                .position(|a| a == ty)
+                .or_else(|| from_arms.iter().position(|a| erase_eq(a, ty) && a.is_proj() == ty.is_proj()))
+                .or_else(|| from_arms.iter().position(|a| erase_eq(a, ty)));
+            if let Some(i) = at {
                 let stars = vec!["*"; n].join(", ");
                 let t = self.ty(ty);
                 return format!("(({src} as salvo.Union{n}.U{}<{stars}>).value as {t})", i + 1);
@@ -2405,7 +2413,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // the same Kotlin type and agree on `None` — is a no-op. (Flattening
         // means `(A|B|C)` and a nested `((A|B|C))` both render identically,
         // so this also absorbs a single-arm wrapper around the same union.)
-        if self.ty(from) == self.ty(to) && from.strip_quals().has_none_arm() == to.strip_quals().has_none_arm() {
+        // [proj-mixed] Unless it reorders arms Kotlin renders alike: `Str |
+        // proj Str` into `proj Str | Str` swaps the wrapper's tags.
+        let permuted = from_arms.len() == to_arms.len()
+            && from_arms.len() >= 2
+            && from_arms.iter().any(|a| a.is_proj())
+            && from_arms.iter().map(|a| a.is_proj()).ne(to_arms.iter().map(|a| a.is_proj()));
+        if !permuted && self.ty(from) == self.ty(to) && from.strip_quals().has_none_arm() == to.strip_quals().has_none_arm() {
             return code.to_string();
         }
         if to_arms.len() < 2 {

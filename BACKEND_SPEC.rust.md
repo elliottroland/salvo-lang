@@ -751,8 +751,27 @@ the blanket rule:
   `Decision::spared` is `rs-proj-position:unsupported` (`decl`, for a fn,
   a handler member and an `init` alike);
   Kotlin runs it. Rendering it needs a lifetime per root (ROADMAP §0ce).
+  * **A mixed value read after a change to its root** ([fate-mixed-arm],
+    2026-11-18): a `proj(xs) Str | Str` is a `Union2<&str, String>`, one
+    borrow of `xs` whichever arm it holds, so a read the flow pass lets
+    stand because the value is narrowed to its owned arm (or reads its tag)
+    after a shape change of `xs` is recorded in `Decision::spared` and
+    refused the same way; R3 renders such values as positions.
+* [rs-proj-mixed] **A mixed union is an ordinary union enum** (user
+  decision K4 (C), 2026-11-18, [proj-mixed]): `proj(xs) Str | Str` is
+  `crate::unions::Union2<&str, String>`, its projection arm a borrow and
+  its owned arm owned, in declared arm order; a field of that type
+  `Union2<&'s_ str, String>`. A kept parameter of the type lends both arms
+  (`Union2<&str, &str>`, the owned arm through `String::as_str`; arms of
+  one erased type pair in order, `read_arm_map`). An owned optional or
+  union named into a field of borrowed arms (`Maybe { v: f }` for `v:
+  proj(a) Str?`) is lent arm by arm (`(&f).as_deref()`, `value_into`).
 * [rs-proj-owner] **An owned value held by a read-only projection slot
-  gets an owner** (2026-11-17, the projections follow-up batch, Q1b; [proj-type]'s semantic basis):
+  gets an owner** (2026-11-17, the projections follow-up batch, Q1b; [proj-type]'s semantic basis;
+  since K4 (C), 2026-11-18, only literals and named values are held so
+  [proj-mixed], and a computed result says it is mixed, so the hoisted
+  owner and the `Slot` answer below are reached by no program the checker
+  accepts but a named value held by a projection local; R3 removes them):
   the checker marks the value (`ConvertStep::Held`, `ExprKind::Held`) and
   the slot keeps its borrow rendering. A string literal is a `&'static
   str`. Any other value is moved into an owner declared, uninitialised, at
@@ -787,7 +806,10 @@ the blanket rule:
     (copied into a local declared outside the loop, say).
 * [rs-proj-slot] **A list's element or a struct's field into which owned
   values flow beside borrows is a `Slot`** (designed 2026-11-17, Q1b part
-  2; built Q3b-2): the runtime's `crate::seq::Slot<'a, B: ?Sized, O> {
+  2; built Q3b-2; since K4 (C), 2026-11-18, its remaining uses are a list
+  local given a named owned value, `add(views, d)`, and a Copy scalar in a
+  generic `proj T` field: a computed value is refused by the checker, a
+  named one in a struct field borrowed [proj-mixed]; R3 removes it): the runtime's `crate::seq::Slot<'a, B: ?Sized, O> {
   Owned(O), Borrowed(&'a B) }` (`Slot<'a, str, String>` for a string, `B =
   O = X` otherwise; not `Cow`, which needs `ToOwned`), which owns an owned
   value and reads like the value: `Deref<Target = B>` (and `read()`), with

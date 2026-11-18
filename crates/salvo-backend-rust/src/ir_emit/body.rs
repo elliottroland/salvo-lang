@@ -1878,6 +1878,30 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if is_proj(slot) && !is_proj(&e.ty) && !matches!(e.kind, ExprKind::MakeNone) {
             return if is_mut(slot) { self.borrow_mut(e, indent) } else { self.borrow(e, indent) };
         }
+        // [rs-proj-mixed] An owned optional or union named into a field of
+        // borrowed arms (`Maybe { v: f }` for `v: proj(a) Str?`) is lent arm
+        // by arm: the field borrows the name.
+        let lent = match &e.kind {
+            ExprKind::Rewrap { value, .. } if matches!(value.kind, ExprKind::Read { .. }) => Some(value.as_ref()),
+            ExprKind::Read { .. } => Some(e),
+            _ => None,
+        };
+        if let Some(src) = lent {
+            let sty = match &src.kind {
+                ExprKind::Read { place, .. } => self.place_ty(place).filter(|t| !matches!(t, Ty::Var(_)) && !t.is_unknown()).map(|t| self.s.unalias(&t)).unwrap_or_else(|| src.ty.clone()),
+                _ => src.ty.clone(),
+            };
+            if salvo_core::types::has_borrowed_arm(slot)
+                && !salvo_core::types::has_borrowed_arm(&sty)
+                && !is_proj(&sty)
+                && !is_copy_ty(&sty)
+                && matches!(sty.strip_quals(), Ty::Union(_))
+                && !slot.strip_quals().value_arms().iter().any(|a| is_mut_borrow(a))
+            {
+                let code = self.borrow(src, indent);
+                return self.lend_union(&code, &sty, slot, false);
+            }
+        }
         self.value(e, indent)
     }
 

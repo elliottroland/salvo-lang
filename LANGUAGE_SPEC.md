@@ -12102,6 +12102,34 @@ between endpoints and delivers what arrives into the scheduler.
     argument's own variables sit where the result names the parameter),
     and the element of anything a `for` walks other than a list, deque or
     array.
+* [fate-mixed-arm] **A change to a root poisons only the arms that might
+  be projections** (user decision K4 (C), 2026-11-18: "only apply
+  poisoning on values which might be projections"). An event that would
+  poison a local wholly poisons it **on its projection arms** when its
+  declared type is mixed (a union with an arm that may hold a projection
+  beside a value arm holding none: `proj(xs) Str | Str`, `proj(xs) Str |
+  Int`; an arm may hold one when its type spells a `proj`, is a view struct
+  (`FateFacts::view_structs`, the structs with roots or a `proj` field), or
+  is a type variable) and every link the event reaches is a view's, not a
+  borrow a value holds (`!held`: a struct literal's field, a lending
+  call's result), which poisons wholly (`ir::flow`'s `Moved::arm_poisoned`,
+  `is_mixed`). Then:
+  * the tag test stays legal after the change: an `is` test of the local,
+    and a `when` over it (`Walker::tag_read`);
+  * a read of the local narrowed to arms that hold no projection reads
+    normally, narrowed before the change or after it (the narrowing's type,
+    `Walker::narrow_ty`, or the read's own type);
+  * a read narrowed to the projection arm is the poisoned use, and so is an
+    un-narrowed read ([fate-poison]'s message, `report_arm_use`).
+  * A value whose type has no projection arm was never linked, so never
+    poisoned. A read that stands only by this rule is noted as a spared
+    read (`Decision::spared`), as [fate-position]'s are: a backend whose
+    projections are borrows refuses those fns ([rs-proj-position]).
+  * Not built (ROADMAP §0ce, "R2 left"): through containers and fields by
+    type. A `List<proj(xs) Str | Str>` after `add(xs, …)` cannot be used
+    whole (it is linked to `xs` [proj-local]), and so cannot be walked
+    either; a struct whose mixed field holds a projection is poisoned
+    whole, its tag test included.
 * [fate-partial-move] **Moving one part leaves the rest** (L5's move half,
   2026-09-10). A move of a projection (a consuming call, a move-mode
   binding, a store) records the path as *moved out* of its root; the root
@@ -12493,8 +12521,11 @@ between endpoints and delivers what arrives into the scheduler.
   Finished` are the checker's types: they print in diagnostics and hover,
   and a generic binds through them (`Emitted T` against
   `Emitted (proj Str)` gives `T = proj Str`).
-  * Subtyping: `X <: proj X` — an owned value satisfies a projected
-    position (it can do strictly more). The reverse never holds, and
+  * Subtyping: `X <: proj X` **as an argument** — an owned value satisfies a
+    projected parameter (the caller's value is the owner for the call). In
+    storage and results it no longer holds (user decision K4 (C),
+    2026-11-18): a slot typed `proj(xs) T` holds only projections, and an
+    owned value enters one only through an owner [proj-mixed]. The reverse never holds, and
     `proj` is **never dropped implicitly**: it is a *never-drop* qualifier
     (like `Linear`; unlike `Ok`). Argument acceptance is **kept-aware**: a
     kept, non-`Mut` parameter only reads its argument, so a *top-level*
@@ -12512,29 +12543,89 @@ between endpoints and delivers what arrives into the scheduler.
     backends, so a program's legality never depends on the target.
   * `proj` on a Copy scalar erases: `proj Int` *is* `Int` — the number is
     the value itself on both backends [copy-scalar-free].
-  * **The semantic basis** (user, 2026-11-17): a read-only `proj X` is a
-    value of `X` that may only be read and is usable only while its root
-    keeps its shape; a program cannot tell it from a copy. So `X <: proj X`
-    holds **in storage as in arguments**: an owned value in a read-only
-    projection slot is owned by the slot, and dropped as any value
-    (`ConvertStep::Held` at the value, `ExprKind::Held` in the IR; the
-    backends decide how the slot owns it [rs-proj-owner]). The exception is
-    a **linear** `X`: an owned linear value fits a projection only as an
-    argument the callee keeps, never in a slot, since nothing may consume a
-    projection (`proj-type:linear-owned`; a composite holds no linear value
-    at all [linear-composite]). A writable `proj(c) Mut X` is a place: an
-    owned `Mut X` never is one, so writable slots hold places only.
-  * **A join of `proj X` and `X` is `proj X`** (defect 9b, closed
-    2026-11-17): one arm, so `get(xs, i) ?: "default"` and `substr(s, a, b)
-    ?: ""` are a `proj(xs) Str` / `proj(s) Str`, and an `if`/`when` joining
-    a projection and an owned value of its type is the projection. A literal
-    folds as its base; a position (writable) never absorbs an owned value
-    (`fold_owned_into_proj` in `join_union`).
-  * [proj-local] **A projection local may be given an owned value** (user,
-    2026-11-17, replacing "a variable is a borrow or an owner for its whole
-    life" of 2026-10-20): `let k = get(xs, 0); k = "none"` is fine, and so
-    is `let v: proj(xs) Str = "literal"`. The variable owns what it is
-    given; a linear value is the exception above.
+  * **The semantic basis** (user decision K4 (C), 2026-11-18, withdrawing
+    the 2026-11-17 reading that a read-only projection cannot be told from
+    a copy): a read-only `proj X` is a view of a value of `X` in its root,
+    usable only while the root keeps its shape, and a program may observe
+    that it is one (`v is proj Str`). An owned value is held by a
+    read-only projection slot only where it has an owner [proj-mixed]: a
+    literal (a constant place) or a named value; it is then owned by the
+    slot, and dropped as any value (`ConvertStep::Held` at the value,
+    `ExprKind::Held` in the IR; the backends decide how the slot owns it
+    [rs-proj-owner]). A **linear** `X` is refused there with its own error,
+    `proj-type:linear-owned` (kept: a name does not rescue a linear value,
+    since nothing may consume a projection; a composite holds no linear
+    value at all [linear-composite]). A writable `proj(c) Mut X` is a
+    place: an owned `Mut X` never is one, so writable slots hold places
+    only.
+  * **A join of `proj X` and a literal of `X` is `proj X`** (defect 9b,
+    2026-11-17; narrowed to literals by K4 (C), 2026-11-18): `get(xs, i) ?:
+    "default"` and `substr(s, a, b) ?: ""` are a `proj(xs) Str` / `proj(s)
+    Str`. A join of a projection and any other owned value keeps both arms
+    (`get(xs, i) ?: label(n)` is `proj(xs) Str | Str`, and so is an
+    `if`/`when` joining the two); a named value too (agent's call, ROADMAP
+    §0ce "R2's agent's calls": it is no `proj(xs, d) Str`, since a join sees
+    types only). A position (writable) never absorbs a value
+    (`fold_owned_into_proj` in `join_union`, given the tails that are no
+    literal). A join of paths keeps the two arms too: `join_narrowed` never
+    drops `proj` from one path's type to meet another's.
+  * [proj-mixed] **A slot typed `proj(xs) T` holds only projections**
+    (user decision K4 (C), 2026-11-18). An owned value enters a read-only
+    projection local, assignment, field, list element or result only
+    through an **owner**: a **literal** (a constant place: `let v: proj(xs)
+    Str = "literal"`, `add(views, "extra")`, `return "none"`), or, except in
+    a result, a **named value** (a variable or a field of one: `let d =
+    label(n)` then `add(views, d)`, which moves `d` in, or `Holder { elem:
+    d }`, which borrows it). Otherwise the type must say it is **mixed**:
+    `proj(xs) Str | Str`, an ordinary union whose two arms are distinct. A
+    computed owned value given to a `proj(xs) T` slot or result is
+    `proj-type:owned-value`, naming the remedies (bind it with `let`, or
+    write the mixed type); so is a mixed value no name holds (`add(views,
+    get(xs, i) ?: label(n))` into a `Mut List<proj(xs) Str>`), and a mixed
+    value returned where only the projection is answered (`let v = get(xs,
+    0) ?: label(n); return v` from `-> proj(xs) Str`: a local dies with the
+    call). Implementation: `Checker::owned_needs_owner`, `is_owner`,
+    `refuse_ownerless`, `note_stored`, `check_derived_return_value`.
+    * **Arguments keep lending**: an owned argument to a read-only kept
+      `proj T` / bare `T` parameter is fine, and overload ranking (an owned
+      position beats a projected one) is unchanged.
+    * **The arms stay apart**: union dedupe compares by `same_but_spelling`,
+      which keeps `proj Str` and `Str` two arms, and arm identity is
+      positional over them [type-union-arm-identity]. An owned value
+      converts into the owned arm and a projection into the projection arm
+      (`maybe_coerce` breaks the tie by projectness); a join's arm lands on
+      the declared arm of its projectness first (`join_types_on_paths`).
+      Kotlin's narrowing picks the arm by equality, then by projectness
+      (`narrow_code`), and a rewrap that permutes arms Kotlin renders alike
+      is not a no-op; Rust's `read_arm_map` pairs arms of one key in order.
+    * **Tests**: `v is Str` tests the owned arm, `v is proj Str` the
+      projection arm (the root is not repeated: the type names it), as
+      `when` heads too. A test naming no `proj` matches a projection arm
+      only where the union has no owned arm of its type (`is Str` on `proj
+      Str | Int`), `Checker::arm_matches_among`.
+    * **A pick with a literal default is a read-only result** (Q2's
+      defect, closed 2026-11-18): `fn f(xs: List<Str>, ys: List<Str>) ->
+      proj(xs, ys) Str { return get(ys, 0) ?: "none" }` passes; a pick is
+      checked arm by arm, as an `if` is.
+    * **A join is linked to what it joins** (2026-11-18): a binding of an
+      `if` with an `else`, a `when`, a pick or a block expression carries
+      the links of each of its tails (`join_tails`; a tail's links are taken
+      while its block's locals are in scope, `Checker::tail_links`), so `let
+      q = get(xs, 0) ?: "x"; add(xs, "c"); q` is poisoned (it was not, and
+      rustc refused it). A loop's value is not linked yet (ROADMAP §0ce "R2
+      left").
+  * [proj-local] **A projection local may be given an owned value through
+    an owner** (user, 2026-11-17; narrowed by K4 (C), 2026-11-18): `let k =
+    get(xs, 0); k = "none"` is fine, and so are `let v: proj(xs) Str =
+    "literal"` and `k = d` for a named `d`; `k = to_str(3)` into an inferred
+    or declared `proj(xs) Str` local is `proj-type:owned-value`
+    [proj-mixed]. The variable owns what it is given; a linear value is the
+    exception above.
+    * **A root written inside a local's type arguments is a declared lend**
+      (2026-11-18): `let views: Mut List<proj(xs) Str> = Mut List()` links
+      `views` to `xs` from its declaration (`nested_written_roots`), so a
+      shape change of `xs` poisons `views` whatever was stored in it (it was
+      not linked at all, and rustc refused the read).
     * **A local's root is checked when written** (option D, user decision
       2026-11-15; Projections.md "Checking a local's root"): `let s: proj(xs)
       Str = get(xs, 0) ?: unreachable!()` is accepted, and every borrowed
@@ -12570,9 +12661,12 @@ between endpoints and delivers what arrives into the scheduler.
     [deduce-infer]); every returned projection must derive from one of the
     sources (its link chain terminates there); returns of projections do
     not consume. **Other values are free** (§0ca option (a), user
-    2026-11-17): `None`, an owned value in a read-only result, and an owned
-    arm of a result union (`-> proj(s) Str | Int` may `return n`); an owned
-    value returned is moved out, and the caller owns it. A writable result
+    2026-11-17; narrowed by K4 (C), 2026-11-18): `None`, a literal in a
+    read-only result, and an owned arm of a result union (`-> proj(s) Str |
+    Int` may `return n`, `-> proj(xs) Str | Str` a computed `Str`); any
+    other owned value where only a projection is answered is
+    `proj-type:owned-value` [proj-mixed]. An owned value returned is moved
+    out, and the caller owns it. A writable result
     (`-> proj(c) Mut X`) answers places only. A forwarded projected call (`return first(persons)`) validates
     through the same links. **A join of borrows is a borrow of every root
     it joins** (2026-11-17, Q2): an `if` expression returned is checked
@@ -12687,16 +12781,21 @@ between endpoints and delivers what arrives into the scheduler.
   a Copy scalar is exempt [copy-scalar-free]. **Storing a projection into
   a projection slot is not giving it away** (2026-11-17, Q1b): `add(views,
   get(xs, 0) ?: …)` into a `Mut List<proj(xs) Str>`, a `proj T` field, a
-  union arm of either, which may also be given owned values ([proj-type];
+  union arm of either, which may also be given owners ([proj-mixed];
   `ConvertStep::Held { composite: true }` marks such a store of an owned
-  value, or of a projection that may hold one, `Checker::note_stored`). One diagnostic per mistake: a
+  value, or of a projection that may hold one, `Checker::note_stored`). An
+  owned field given a projection (`Owner { elem: get(xs, 0) ?: … }` for
+  `elem: Str`) is `proj-consume:moved` too, naming `copy`, as the generic
+  store is (it was `struct-decl:field-mismatch` until 2026-11-18). One diagnostic per mistake: a
   return the result type refuses is not reported again by the move check
   ([fate-derived-readonly] keeps the *mutate* case of a derived view).
   Implementation: `ProjBlock::Consumes` at a call, the `return` check in
   `check_expr_inner`, `fate_move`'s moved-view branch, and the flow pass's
   `derived_message`.
 * [proj-slot-store] **A list into which both kinds flow is a fact of the
-  checker** (2026-11-17, the projections follow-up batch, Q3b-2): a list of read-only projections
+  checker** (2026-11-17, the projections follow-up batch, Q3b-2; since K4
+  (C), 2026-11-18, the owned values are named ones moved in, `add(views,
+  d)`, as a computed one is refused [proj-mixed]): a list of read-only projections
   bound to a local of the body (not a parameter) that some store gives an
   owned value (or a projection that may hold one) holds both kinds (a
   string literal is a constant and counts only beside another owned
@@ -12708,7 +12807,9 @@ between endpoints and delivers what arrives into the scheduler.
   and holds the stored one's type, `Checker::slot_container`). Stores are
   collected per file and marked once its bodies are walked
   (`Checker::finish_slots`). A struct's read-only `proj` field some literal
-  gives an owned value other than a string literal holds both kinds too:
+  gives an owned value other than a string literal holds both kinds too
+  (since K4 (C) only a Copy scalar at a generic field reaches this, a named
+  value being borrowed):
   the IR builder reads it off the literals' `Held` marks (`ir::Field.slot`, `mark_slot_fields`),
   through a union's or an optional's arm the value is made in (Q3b-5:
   `Tagged { v: label(1) }` for `v: proj Str | Int`). So does a field whose

@@ -230,25 +230,76 @@ let b = get(counters, 1) ?: unreachable!()
 println("${a.n} ${b.n}")          // two live projections, both read: fine
 ```
 
-Since an owned value can stand wherever a read-only projection can, a
-projection's slot may hold either. A variable bound to a projection may
-later be assigned an owned value, a pick may fall back to one, and a list
-of projections may hold some:
+A projection passed to a parameter is lent, and so is an owned value: a
+function that only reads `p: proj Str` takes a `Str` of yours as well, for
+the length of the call.
+
+### Owned values in a projection's place
+
+Storing is stricter than passing. A variable, a field, a list element or a
+result typed `proj(xs) Str` holds **only projections**, so that what it
+holds can be trusted to be a view of `xs`. An owned value gets in only
+through an **owner**, something that keeps the value where the slot can
+look at it:
+
+- a **literal**, which is a constant and never changes;
+- a **named value**, a variable or a field of one;
 
 ```salvo
 let k = get(xs, 0)                      // proj(xs) Str?
-k = "none"                              // fine: k now holds an owned Str
+k = "none"                              // fine: a literal
 let name = get(xs, 1) ?: "anonymous"    // proj(xs) Str: a view, or the literal
 let views: Mut List<proj(xs) Str> = Mut List()
 add(views, get(xs, 0) ?: unreachable!())
-add(views, "extra")                     // fine: the list owns this one
+add(views, "extra")                     // fine: a literal
+let d = label(3)
+add(views, d)                           // fine: `d` moves into the list
 ```
 
-The slot owns an owned value it holds, and drops it as it would any value.
-Nothing can tell the two apart. The one exception is a **linear** type: a
-linear value must be used, and nothing may consume a projection, so an
-owned linear value fits a projection only as an argument the callee keeps,
-never in a slot.
+A value computed on the spot has no owner, so it is refused, and the error
+names the two ways out: bind it with `let` first and give the name, or say
+in the type that the value may be either.
+
+```salvo
+add(views, label(4))                    // error: no owner
+fn tag(xs: List<Str>, i: Int) -> proj(xs) Str {
+    return to_str(i)                    // error: no owner
+}
+```
+
+The second way is a **mixed** type, `proj(xs) Str | Str`: an ordinary
+union of a projection and an owned value, whose two arms are kept apart.
+A pick or a branch that joins a projection with a computed value has that
+type (a literal default still gives the projection), and a test tells the
+arms apart: `v is Str` is the owned arm, `v is proj Str` the projection
+(the root is not repeated: the type names it).
+
+```salvo
+fn tag(xs: List<Str>, i: Int) -> proj(xs) Str | Str {
+    if i < size(xs) {
+        return get(xs, i) ?: unreachable!()
+    }
+    return to_str(i)                    // fine: the owned arm
+}
+
+let v = get(xs, 5) ?: label(5)          // proj(xs) Str | Str
+when v {
+    is proj Str { println("a view: ${v}") }
+    is Str { println("our own: ${v}") }
+}
+let mixed: Mut List<proj(xs) Str | Str> = Mut List()
+add(mixed, label(6))                    // fine: the owned arm
+```
+
+A slot holding an owned value owns it, and drops it as it would any value.
+A **linear** value never fits a projection's place, named or not: a linear
+value must be used, and nothing may consume a projection, so an owned one
+fits a projection only as an argument the callee keeps.
+
+This is where Salvo differs from a language with references. In Rust a
+`&str` and a `String` are different types and a `Cow<str>` holds either;
+in Salvo the mixed union is that `Cow`, written out, and the plain
+`proj(xs) Str` is the `&str`.
 
 ## Writing through a projection
 
@@ -573,9 +624,13 @@ its caller access to a parameter's data without taking it (see
 [Why returning a parameter is a move](Deductions-and-Ownership.md#why-returning-a-parameter-is-a-move)).
 Every projection such a function returns must be a projection of one of its
 roots (a place in it, an element, or another projection of it), and a root
-must be a parameter the function keeps. Other values are free: `None`, an
-owned value in a read-only result, and an owned arm of a result union
-(`-> proj(s) Str | Int` may return an `Int`).
+must be a parameter the function keeps. Other values are free: `None`, a
+literal in a read-only result, and an owned arm of a result union (`->
+proj(s) Str | Int` may return an `Int`, `-> proj(xs) Str | Str` a string
+it computes; see [Owned values in a projection's
+place](#owned-values-in-a-projections-place)). A pick answers for each of
+its arms, so `return get(ys, 0) ?: "none"` from a `-> proj(xs, ys) Str` is
+fine.
 
 ## Projections and changes to the root
 
@@ -613,6 +668,30 @@ the same element.
 The same rule applies to a projection of a field: reassigning `team.roster`
 poisons every projection into the old roster, while writing
 `team.coach = "x"` leaves them alone.
+
+### Mixed values and changes to the root
+
+A change poisons only what might be a projection. A mixed value
+(`proj(xs) Str | Str`) that a test has shown to hold its owned arm is not
+a view of anything, so a change to `xs` leaves it readable; the test itself
+stays legal after the change, because which arm a value holds does not
+depend on the root.
+
+```salvo
+let v = get(xs, 5) ?: label(5)          // proj(xs) Str | Str
+add(xs, "c")                            // poisons v's projection arm
+if v is Str {
+    println(v)                          // fine: the owned arm
+} else {
+    println(v)                          // error: v was poisoned by the add
+}
+let w = v                               // error: v might still be a view
+```
+
+The value may be narrowed before the change or after it. A value whose
+type has no projection arm is never poisoned. A list of mixed values is
+poisoned whole by a change to its root, as any list of projections is: its
+elements cannot be read one by one after the change yet.
 
 ### Two projections at once
 
@@ -1111,7 +1190,13 @@ heal_all(hurt)                                  // to a function of your own as 
 ```
 
 A list of writable projections holds only places: an owned `Mut Player` is
-not a place in `squad`, so it cannot be added to one.
+not a place in `squad`, so it cannot be added to one. A list of read-only
+projections holds projections, literals and named values (see [Owned
+values in a projection's place](#owned-values-in-a-projections-place)); a
+list that also takes values computed on the spot says so in its element
+type, `Mut List<proj(xs) Str | Str>`. Writing the root in a list's type
+makes the list a view of it from its declaration: a change to `xs` poisons
+`views` whatever was stored in it.
 
 Projections held in **one value** differ from the same projections held in
 separate variables in one way. Separate variables might be the same
@@ -1166,6 +1251,11 @@ Roots come first in the parentheses, followed by the type's fn slots, which
 `?` marks. A slot is declared with its type (`?hash: (K) -> Long`) or as a
 fns group, which declares each of its members (`?Hashed<K>` declares `hash`
 and `eq`), and named at a use (`Lookup<K, V>(m, ?hash)`).
+
+A `proj` field takes what a `proj` variable takes: a projection, a literal,
+or a named value, which the struct then borrows (`Holder { elem: d }` is a
+view of `d`). A field that may hold a value of its own is written mixed,
+`elem: proj Str | Str`.
 
 A view is an ordinary owned object otherwise: its `Mut` is real (an
 iterator is advanced in place), its fields that are not projections are its
@@ -1501,15 +1591,16 @@ of it, or of something read out of it, after a change to one of its roots:
 such a function is refused with a message, and the Kotlin backend runs it.
 Read before the change, or copy what you need, and Rust renders it.
 
-A read-only slot that may hold either an owned value or a borrowed one
-costs nothing where the compiler can see which: a local stays `&T`,
-borrowing from an owner hoisted onto the path that made the owned value
-(`let k = get(xs, 1) ?: "anonymous"`). A list, a field or a union arm into
-which both kinds flow holds a small tagged value instead, owned or
+A mixed value, `proj(xs) Str | Str`, is an ordinary union enum on Rust,
+`Union2<&str, String>`: one arm a borrow, the other owned. A literal held
+by a projection is a `&'static str`. A list of projections that a named
+value was moved into holds a small tagged value per element, owned or
 borrowed, read through the same accessor as either; where only one kind
-flows in it stays a plain `&T` or `T`. Functions do not see the
-difference: a parameter that reads a list of projections takes either
-representation.
+flows in it stays a plain `&T`. Functions do not see the difference: a
+parameter that reads a list of projections takes either representation.
+A mixed value is one borrow of its root whichever arm it holds, so Rust
+does not yet run a read of its owned arm after a change to the root; such
+a function is refused with a message, and the Kotlin backend runs it.
 
 ### A writable projection is a path
 

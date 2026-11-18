@@ -111,7 +111,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             in_condition: false,
             place_aliases: Vec::new(),
             scoped_aliases: Vec::new(),
-            fate: FateFacts::default(),
+            fate: FateFacts { view_structs: ctx.view_structs.clone(), ..FateFacts::default() },
             key_hint: std::cell::Cell::new(0),
             splice: Default::default(),
             retired: Vec::new(),

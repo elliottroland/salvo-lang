@@ -1,13 +1,20 @@
-// [proj-type] [proj-local] [rs-proj-owner] A read-only projection is a value
-// of its type a program cannot tell from a copy, so an owned value stands
-// wherever one does, stored as well as passed: a pick falls back to one, a
-// projection local is assigned one, and a result union answers one in an
-// owned arm. On Rust the owned value gets an owner that lives as long as the
-// binding, assigned on the path that makes it.
+// [proj-mixed] [proj-local] A slot typed `proj(xs) T` holds only
+// projections: an owned value enters one through a literal (a constant
+// place) or a name, and a value that may be either says so in its type,
+// `proj(xs) Str | Str`, an ordinary union whose arms a test tells apart. A
+// pick falls back to a literal as a projection, and to a computed value as
+// the mixed union; a result union answers an owned arm.
 
-//--- a_pick_falls_back_to_an_owned_value
+//--- a_pick_falls_back_to_a_literal_or_keeps_both_arms
 fn label(n: Int) [] -> Str {
     return "#${n}"
+}
+
+fn say(v: proj Str | Str) [Console] -> None {
+    when v {
+        is proj Str { println("view ${v}") }
+        is Str { println("own ${v}") }
+    }
 }
 
 fn main() [use] {
@@ -17,31 +24,66 @@ fn main() [use] {
     let missing = get(xs, 5) ?: "anonymous"
     println("${name} ${missing}")
     let computed = get(xs, 7) ?: label(size(xs))
-    println(computed)
+    say(computed)
     let text = "hello"
     let part = substr(text, 1, 3) ?: ""
     let none = substr(text, 4, 9) ?: label(size(text))
-    println("${part} ${none} [${substr(text, 9, 2) ?: ""}]")
+    println("${part} [${substr(text, 9, 2) ?: ""}]")
+    say(none)
     let c = size(xs) > 1
     let joined = if c { label(3) } else { get(xs, 0) ?: unreachable!() }
-    println(joined)
+    say(joined)
     let i = 0
     while i < 3 {
         let e = get(xs, i) ?: label(i)
-        println(e)
+        say(e)
         i = i + 1
     }
 }
 //= stdout
 //= bo anonymous
-//= #2
-//= el #5 []
-//= #3
-//= ada
-//= bo
-//= #2
+//= own #2
+//= el []
+//= own #5
+//= own #3
+//= view ada
+//= view bo
+//= own #2
 
-//--- a_projection_local_is_assigned_an_owned_value
+// [proj-mixed] [fate-mixed-arm] A change to the root poisons only the arms
+// that might be projections: the tag test stays legal after it, and a value
+// narrowed to the owned arm reads, narrowed before the change or after it.
+// On Rust the value is one borrow of its root until it renders as
+// positions (`rs-proj-position:unsupported`, the emit data's); Kotlin runs
+// it.
+//--- a_mixed_value_reads_its_owned_arm_after_a_change_to_the_root
+// BACKENDS: kotlin
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = Mut List("a", "b")
+    let p = get(xs, 0) ?: label(3)
+    let q = get(xs, 9) ?: label(4)
+    if q is Str {
+        add(xs, "c")
+        println("early ${q}")
+    }
+    add(xs, "d")
+    if p is Str { println("own ${p}") } else { println("p was a view") }
+    when q {
+        is proj Str { println("q was a view") }
+        is Str { println("own ${q}") }
+    }
+}
+//= stdout
+//= early #4
+//= p was a view
+//= own #4
+
+//--- a_projection_local_is_assigned_a_literal_or_a_mixed_value
 fn up(s: Str) [] -> Str? {
     if size(s) > 1 {
         return copy(substr(s, 1, size(s)))
@@ -50,10 +92,13 @@ fn up(s: Str) [] -> Str? {
 }
 
 fn walk_list(xs: List<Str>) [] -> Int => xs {
-    let k = get(xs, 0)
+    let k: (proj(xs) Str | Str)? = get(xs, 0)
     let n = 0
     while k !is None {
-        let here = copy(k)
+        let here = when k {
+            is proj Str { copy(k) }
+            is Str { copy(k) }
+        }
         n = n + 1
         k = up(here)
     }
@@ -104,7 +149,7 @@ fn main() [use] {
 //= str word
 
 // [proj-type] [rs-proj-owner] A list of read-only projections and a struct's
-// `proj` field hold owned values beside projections. A string literal is a
+// `proj` field hold literals beside projections. A string literal is a
 // `&'static str` on Rust, so these run on both backends.
 //--- a_projection_slot_holds_a_literal_beside_a_projection
 struct Holder { elem: proj Str }
@@ -133,12 +178,12 @@ fn main() [use] {
 //= [a, extra]
 //= own b
 
-// [proj-type] [rs-proj-slot] [proj-slot-store] A computed owned value in a
-// list of projections or a struct's `proj` field, and a projection local that
-// may hold one stored in the list: the slot may hold either kind (on Rust a
-// `Slot`, read like the value), printed and passed to a function that reads
-// a list of projections.
-//--- a_projection_slot_holds_a_computed_owned_value
+// [proj-mixed] [rs-proj-slot] [proj-slot-store] A named owned value stored
+// into a list of projections moves into it, and a struct's `proj` field
+// borrows one: the list holds both kinds (on Rust a `Slot`, read like the
+// value), printed and passed to a function that reads a list of
+// projections.
+//--- a_projection_slot_holds_a_named_owned_value
 struct Holder { elem: proj Str }
 
 fn label(n: Int) [] -> Str {
@@ -160,13 +205,15 @@ fn main() [use] {
     let xs = List("a", "b")
     let views: Mut List<proj(xs) Str> = Mut List()
     add(views, get(xs, 0) ?: unreachable!())
-    add(views, label(3))
-    let e = get(xs, 9) ?: label(4)
+    let l3 = label(3)
+    add(views, l3)
+    let e = label(4)
     add(views, e)
     show_all(views)
     println(views)
     println("${head_of(views)} ${get(views, 1) ?: "?"}")
-    let h = Holder { elem: label(5) }
+    let l5 = label(5)
+    let h = Holder { elem: l5 }
     let g = Holder { elem: get(xs, 1) ?: unreachable!() }
     println("${h.elem} ${g.elem} ${size(views)}")
 }
@@ -178,10 +225,36 @@ fn main() [use] {
 //= a #3
 //= #5 b 3
 
+// [proj-mixed] A list of projections given computed values is written
+// mixed: `List<proj(xs) Str | Str>` holds both, told apart by a test.
+//--- a_list_of_mixed_values_holds_both_kinds
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a", "b")
+    let views: Mut List<proj(xs) Str | Str> = Mut List()
+    add(views, get(xs, 0) ?: unreachable!())
+    add(views, label(3))
+    add(views, get(xs, 9) ?: label(4))
+    for v in views {
+        if v is Str { println("own ${v}") } else { println("view ${v}") }
+    }
+    println(size(views))
+}
+//= stdout
+//= view a
+//= own #3
+//= own #4
+//= 3
+
 // [proj-type] [rs-proj-slot] A parameter that reads a list of projections
 // takes a list holding owned values, a list `filter` answers and a list of
 // `for` elements alike; a second fn's list local is its own (not a `Slot`
-// list), and a generic `proj T` field given an owned value and a literal.
+// list), and a generic `proj T` field given a named owned value and a
+// literal.
 //--- a_list_of_projections_parameter_takes_every_kind
 struct Box2<T> { item: proj T, tag: T }
 
@@ -206,7 +279,8 @@ fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
     let views: Mut List<proj(xs) Str> = Mut List()
-    views.add(label(1))
+    let l1 = label(1)
+    views.add(l1)
     add(views, get(xs, 1) ?: unreachable!())
     show_all(views)
     show_all(filter(xs, (s) -> s == "a"))
@@ -217,7 +291,8 @@ fn main() [use] {
     show_all(ws)
     println(other(xs))
     let b = Box2 { item: "lit", tag: "q" }
-    let c = Box2 { item: label(3), tag: "r" }
+    let l3 = label(3)
+    let c = Box2 { item: l3, tag: "r" }
     println("${b.item} ${c.item} ${b.tag}${c.tag}")
 }
 //= stdout
@@ -232,72 +307,80 @@ fn main() [use] {
 //= [a]
 //= lit #3 qr
 
-// [proj-type] [rs-proj-owner] A read-only projection result may be an owned
-// value the function computes (on Rust a `Slot` the caller owns), and a
-// function returning such a call passes it on.
-//--- a_read_only_result_answers_a_computed_owned_value
-fn label(xs: List<Str>, i: Int) [] -> proj(xs) Str {
+// [proj-mixed] A result that may be a projection or an owned value the
+// function computes says so, `-> proj(xs) Str | Str`, and a function
+// returning such a call passes it on.
+//--- a_mixed_result_answers_a_computed_owned_value
+fn label(xs: List<Str>, i: Int) [] -> proj(xs) Str | Str {
     if i < size(xs) {
         return get(xs, i) ?: unreachable!()
     }
     return to_str(i)
 }
 
-fn relabel(xs: List<Str>, i: Int) [] -> proj(xs) Str {
+fn relabel(xs: List<Str>, i: Int) [] -> proj(xs) Str | Str {
     return label(xs, i + 1)
 }
 
-fn show(s: Str) [Console] -> None {
-    println("<${s}>")
+fn show(v: proj Str | Str) [Console] -> None {
+    when v {
+        is proj Str { println("<${v}>") }
+        is Str { println("(${v})") }
+    }
 }
 
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    println(label(xs, 0))
-    println(label(xs, 7))
+    show(label(xs, 0))
+    show(label(xs, 7))
     let r = label(xs, 9)
     show(r)
     show(relabel(xs, 0))
     show(relabel(xs, 5))
     let i = 0
     while i < 3 {
-        println(label(xs, i))
+        show(label(xs, i))
         i = i + 1
     }
 }
 //= stdout
-//= a
-//= 7
-//= <9>
+//= <a>
+//= (7)
+//= (9)
 //= <b>
-//= <6>
-//= a
-//= b
-//= 2
+//= (6)
+//= <a>
+//= <b>
+//= (2)
 
-// [proj-type] [rs-proj-slot] A union's projection arm given a computed owned
-// value: on Rust the arm is a `Slot` inside the union.
-//--- a_union_slot_holds_a_computed_owned_value
+// [proj-type] [proj-mixed] A union's projection arm given a named owned
+// value borrows it.
+//--- a_union_slot_holds_a_named_owned_value
 struct Tagged { v: proj Str | Int }
 
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
+fn tell(x: Tagged) [Console] -> None {
+    if x.v is Int {
+        println("int ${x.v}")
+    } else {
+        println("str ${x.v}")
+    }
+}
+
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let t = Tagged { v: label(1) }
+    let l1 = label(1)
+    let t = Tagged { v: l1 }
     let u = Tagged { v: get(xs, 0) ?: unreachable!() }
     let w = Tagged { v: 3 }
-    for x in List(t, u, w) {
-        if x.v is Int {
-            println("int ${x.v}")
-        } else {
-            println("str ${x.v}")
-        }
-    }
+    tell(t)
+    tell(u)
+    tell(w)
 }
 //= stdout
 //= str #1
@@ -396,7 +479,7 @@ fn main() [use] {
 //= 84
 
 // [proj-type] [rs-proj-slot] An optional's projection arm and a union's, given
-// computed owned values, borrows, `None` and scalars, read by narrowing, by
+// named owned values, borrows, `None` and scalars, read by narrowing, by
 // `?:`, by `when` and passed on.
 //--- optional_and_union_slots_are_read_every_way
 struct Tagged { v: proj Str | Int }
@@ -419,22 +502,28 @@ fn retag(v: proj Str | Int) [Console] -> None {
     show(r.v)
 }
 
+fn tell(x: Maybe) [Console] -> None {
+    if x.v is Str { println("some ${x.v}") } else { println("none") }
+    println(x.v ?: "dflt")
+}
+
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let t = Tagged { v: label(1) }
+    let l1 = label(1)
+    let t = Tagged { v: l1 }
     let u = Tagged { v: get(xs, 0) ?: unreachable!() }
     show(t.v)
     show(u.v)
     retag(t.v)
     retag(7)
-    let m = Maybe { v: label(2) }
+    let l2 = label(2)
+    let m = Maybe { v: l2 }
     let n = Maybe { v: None }
     let o = head_of(xs)
-    for x in List(m, n, o) {
-        if x.v is Str { println("some ${x.v}") } else { println("none") }
-        println(x.v ?: "dflt")
-    }
+    tell(m)
+    tell(n)
+    tell(o)
     let k = t.v
     when k {
         is Str { println("k ${k}") }
@@ -454,10 +543,9 @@ fn main() [use] {
 //= a
 //= k #1
 
-// [proj-type] [rs-proj-slot] An owned optional and an owned union stored whole
-// into optional and union projection fields: on Rust each present projection
-// arm is owned by its `Slot`.
-//--- owned_optionals_and_unions_fill_slot_fields_whole
+// [proj-type] [proj-mixed] A named owned optional and a named owned union
+// stored whole into optional and union projection fields borrow them.
+//--- named_optionals_and_unions_fill_projection_fields_whole
 struct Tagged { v: proj Str | Int }
 struct Maybe(a) { v: proj(a) Str? }
 
@@ -475,20 +563,30 @@ fn either(n: Int) [] -> Str | Int {
     return n
 }
 
+fn tell(x: Tagged) [Console] -> None {
+    if x.v is Int { println("int ${x.v}") } else { println("str ${x.v}") }
+}
+
 fn main() [use] {
     use StdConsole()
-    let a = Maybe { v: find(2) }
-    let b = Maybe { v: find(0) }
-    let c = Maybe { v: label(3) }
+    let f2 = find(2)
+    let f0 = find(0)
+    let l3 = label(3)
+    let a = Maybe { v: f2 }
+    let b = Maybe { v: f0 }
+    let c = Maybe { v: l3 }
     println(a.v ?: "none")
     println(b.v ?: "none")
     println(c.v ?: "none")
-    let t = Tagged { v: label(1) }
-    let u = Tagged { v: either(2) }
-    let w = Tagged { v: either(0) }
-    for x in List(t, u, w) {
-        if x.v is Int { println("int ${x.v}") } else { println("str ${x.v}") }
-    }
+    let l1 = label(1)
+    let e2 = either(2)
+    let e0 = either(0)
+    let t = Tagged { v: l1 }
+    let u = Tagged { v: e2 }
+    let w = Tagged { v: e0 }
+    tell(t)
+    tell(u)
+    tell(w)
 }
 //= stdout
 //= f2
@@ -497,3 +595,43 @@ fn main() [use] {
 //= str #1
 //= str e2
 //= int 0
+
+// [proj-mixed] [rs-proj-mixed] A mixed field is read through its arms, a
+// named optional is lent into a field of borrowed arms, and a join whose
+// arms come in the other order is rewrapped into a mixed parameter.
+//--- a_mixed_field_and_a_lent_optional
+struct Holder { elem: proj Str | Str }
+struct Maybe(a) { v: proj(a) Str? }
+
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn find(n: Int) [] -> Str? {
+    if n > 1 { return "f${n}" }
+    return None
+}
+
+fn say(v: proj Str | Str) [Console] -> None {
+    if v is proj Str { println("view ${v}") } else { println("own ${v}") }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a", "b")
+    let h = Holder { elem: label(2) }
+    let g = Holder { elem: get(xs, 1) ?: unreachable!() }
+    if h.elem is Str { println("own ${h.elem}") }
+    if g.elem is proj Str { println("view ${g.elem}") }
+    let f = find(3)
+    let m = Maybe { v: f }
+    println(m.v ?: "none")
+    let c = size(xs) > 1
+    let joined = if c { label(4) } else { get(xs, 0) ?: unreachable!() }
+    say(joined)
+}
+//= stdout
+//= own #2
+//= view b
+//= f3
+//= own #4

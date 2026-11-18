@@ -155,6 +155,96 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-18 — A slot typed `proj(xs) T` holds only projections; mixed values are unions told apart by a test (R2, user decision K4 (C) 2026-11-18, [proj-mixed] [fate-mixed-arm] [proj-type] [proj-local] [proj-consume] [proj-slot-store] [rs-proj-mixed] [rs-proj-position])
+
+The user's K4 answer (option C, ROADMAP §0ce, with the confirmations of
+2026-11-18), built for the checker and Kotlin, with Rust kept green:
+
+- **`X <: proj X` is retired in storage** (the 2026-11-17 semantic basis,
+  that a read-only projection cannot be told from a copy, is withdrawn). An
+  owned value enters a read-only projection local, assignment, field, list
+  element or result only through an owner: a literal (a constant place),
+  or outside a result a named value. Otherwise it is the new
+  `proj-type:owned-value`, naming both remedies (bind it with `let`, or the
+  mixed type `proj(xs) T | T`). `fn label(xs: List<Str>, i: Int) ->
+  proj(xs) Str { return to_str(i) }` is refused; `-> proj(xs) Str | Str`
+  takes it. Arguments still lend, and overload ranking did not change.
+  Built at the places that already noted an owned value held by a slot
+  (`owned_needs_owner`, `is_owner`, `refuse_ownerless`, `note_stored`, the
+  `owned` branch of `check_derived_return_value`).
+- **Mixed unions** keep their two arms: `union_of` already kept `proj Str`
+  and `Str` apart (`same_but_spelling`); what picked one arm for both was
+  conversion (`maybe_coerce`'s "matches multiple arms", now broken by
+  projectness), the join of paths (`join_narrowed` dropped `proj` when one
+  path held a projection and another an owned value of its type; the
+  declared-arm landing now prefers projectness), Kotlin's narrowing
+  (`narrow_code` took the first arm of the erased type) and rewrap (a
+  permutation Kotlin renders alike was a no-op), and Rust's lend of a
+  union (`read_arm_map` mapped both arms of one key to the first). The
+  tests: `v is Str` is the owned arm, `v is proj Str` the projection arm,
+  `when` heads too (`arm_matches_among`); a bare test still matches a
+  projection arm where the union has no owned arm of its type.
+- **Picks and joins keep both arms**: `fold_owned_into_proj` folds only
+  literals, told by the join's tails (`join_union` takes them):
+  `get(xs, i) ?: label(n)` is `proj(xs) Str | Str`, `?: "none"` stays
+  `proj(xs) Str`.
+- **Joins and declared lists are linked** (a soundness hole found on the
+  way, pre-existing): a binding of an `if`/`when`/pick carried no links
+  unless it was `?: unreachable!()`, so `let q = get(xs, 0) ?: "x"; add(xs,
+  "c"); q` passed the checker, ran on Kotlin and failed rustc (E0502); and
+  `let views: Mut List<proj(xs) Str>` built by `add` was never linked to
+  `xs`. `join_tails` gives a join (and a block expression) the links of
+  its tails, taken while each block's locals were in scope (`tail_links`;
+  the review found tails through block locals unlinked, nested ones too);
+  a root written in a local's type arguments is a declared lend
+  (`nested_written_roots`). A loop's value is still unlinked (§0ce "R2
+  left").
+  `check_independent_args` no longer counts storing a `canbe proj` value
+  as consuming its root (std's `filter` tripped it once `out` was linked).
+- **Per-arm poisoning** ([fate-mixed-arm]): an event poisons a local of a
+  mixed type on its projection arms only (`Moved::arm_poisoned`), unless a
+  link it reaches is a held borrow (a struct literal's view, a lending
+  call's result), and a view struct's arm counts as holding a projection
+  (`FateFacts::view_structs`, from the checker's symbols); the tag
+  test and a `when` over it stay legal after the change (`tag_read`), a
+  read narrowed to an arm with no projection stands, before or after the
+  change (`narrow_ty`), and a read narrowed to the projection arm or not
+  narrowed is the poisoned use. A read standing so is a spared read, so
+  Rust refuses its fn with `rs-proj-position:unsupported` until R3 renders
+  such values as positions.
+- **Defects closed**: Q2's "a pick with an owned default is refused as a
+  read-only result" (a pick is now checked arm by arm, so `return get(ys,
+  0) ?: "none"` from `-> proj(xs, ys) Str` passes, and a computed default
+  needs the mixed result); Q1b part 2's "a `Str` field given a projection"
+  is `proj-consume:moved`, naming `copy`.
+- **Rust**: a mixed union is an ordinary `Union2<&str, String>`
+  ([rs-proj-mixed]); a named owned optional or union lent into a field of
+  borrowed arms (`(&f).as_deref()`, `value_into`). `Slot` stays: its
+  remaining uses are a list local given a named owned value (`add(views,
+  d)`, which moves `d` in) and a Copy scalar in a generic `proj T` field;
+  the hoisted owner remains for a named value held by a projection local.
+  No std API signature changed: std returned no computed owned value as a
+  projection.
+
+Agent's calls (ROADMAP §0ce "R2's agent's calls"): a name in a join keeps
+its own arm (no `proj(xs, d)`); a named value is moved into a list and
+borrowed by a field, as before, and is no owner in a result; a named mixed
+value is an owner; `proj-type:linear-owned` is kept; mixedness is read off
+the `proj` qualifiers a type spells; Rust reuses `rs-proj-position`; a
+declared list root is a lend. Left (§0ce "R2 left"): per-arm poisoning
+through lists and struct fields; printing a mixed value; `Slot` and the
+hoisted owner. Tests: check data `places/projections.sv` (four cases
+rewritten or new: the owner rule, list/struct slots, arm tests, per-arm
+poisoning, the literal-default pick), `fate/proj.sv`, `deduce/clauses.sv`;
+run data `types/owned_in_projections.sv` (rewritten for the rule, with a
+Kotlin-only per-arm program and a mixed-field program); Rust emit data
+`types/owned_in_projections.sv` (mixed unions, a list of `Slot`s from a
+name, the refusal; the `Slot`-list refusals that no program reaches are
+gone). Projections.md: "Owned values in a projection's place", "Mixed
+values and changes to the root", and the list, struct, root and backend
+sections. 778 tests; warm `cargo nextest run --no-fail-fast`: 778 green,
+4m01 wall (after a core, flow, both-emitter change).
+
 ### 2026-11-18 — Paired opt-ins are `canbe linear | proj`, a `T` met through implicits needs `canbe proj`, and a bare-`T` callback lends read-only (R1, user decisions 2026-11-18, [generic-canbe-proj] [proj-generic-lend] [fn-erased-variance] [rs-canbe-proj])
 
 The user's answers of 2026-11-18 (ROADMAP §0ce), three of them built here:
@@ -48465,6 +48555,14 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **`proj` erased for arm identity picks the wrong arm of a mixed union**
+  (2026-11-18, R2): every place that finds "the arm of this type" by
+  erasing qualifiers (`erase_eq`, `alike`, `read_arm_map`'s key, the
+  declared-arm landing of a join, `is_subtype` with `X <: proj X`) finds
+  the projection arm of `proj Str | Str` for a `Str` too. Look for an exact
+  match, then for one of the same projectness, before the erased one. And a
+  join's types cannot tell a literal from a computed value (both are `Str`
+  there), which is why `join_union` takes its tails.
 - **No test type-checks `docs/language/`'s fences** (2026-11-17, P6): only
   std's doc examples are checked (`std_doc_examples_check`), and the parser
   corpus holds a few pages' examples. A page fence that stopped matching the

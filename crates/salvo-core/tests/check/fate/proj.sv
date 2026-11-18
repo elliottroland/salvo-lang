@@ -5,8 +5,9 @@
 // [proj-readonly-return] L7c: `-> proj(p) T?` marks a derived
 // return — the callee may return projections/elements of the kept
 // parameter `p` without `copy`, and the caller's result fate-links to
-// the argument; an independent (owned) value is free in a read-only
-// result. Violations: returning a projection of another value, annotating
+// the argument; an independent (owned) value is free in an owned arm of
+// the result only [proj-mixed]. Violations: returning a computed owned value
+// where only a projection is answered, a projection of another value, annotating
 // a moved or unknown parameter; and the caller-side discipline holds —
 // mutating the argument poisons the result, and the borrowed result
 // can never be moved (move-mode refuses borrowed links).
@@ -32,6 +33,11 @@ fn forwarded(persons: List<Person>, tag: Str) -> proj(persons) Person? => person
 }
 
 fn independent(persons: List<Person>) -> proj(persons) Person? => persons {
+    //~ error[proj-type:owned-value]
+    return Person {name: "made up", age: 1}
+}
+
+fn independent_mixed(persons: List<Person>) -> proj(persons) Person | Person => persons {
     return Person {name: "made up", age: 1}
 }
 

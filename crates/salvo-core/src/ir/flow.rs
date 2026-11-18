@@ -368,6 +368,11 @@ struct Moved {
     /// position, or derived from a value holding the root elsewhere (an
     /// `apart` link). A read of one stands only through this precision.
     spared: std::collections::BTreeSet<String>,
+    /// [fate-mixed-arm] The locals of a mixed type (`proj(xs) Str | Str`)
+    /// an event poisoned on the arms that might be projections only: the
+    /// tag test stays legal, and a read of the value narrowed to an owned
+    /// arm stands.
+    arm_poisoned: BTreeMap<String, Gone>,
 }
 
 /// Why a local is unusable, and where it happened: moved, poisoned
@@ -430,6 +435,7 @@ impl Moved {
         self.own_links.remove(local);
         self.poisoned_at.remove(local);
         self.spared.remove(local);
+        self.arm_poisoned.remove(local);
         // A link names the variable it was made to: the checker's links are
         // by variable, so one to an earlier binding of this name (an earlier
         // iteration's `let`) is not to this one. It stays as a link to no
@@ -562,9 +568,23 @@ struct Walker<'f> {
     /// [fate-position] A read stood only because an event poisoned another
     /// position of the value, or a value holding the root elsewhere.
     spared_read: bool,
+    /// [fate-mixed-arm] Each narrowing binding's narrowed type.
+    narrow_ty: HashMap<String, Ty>,
+    /// [fate-mixed-arm] Walking the subject of an `is` test or a `when`:
+    /// a read of the tag, which a change to a root leaves standing.
+    tag_read: bool,
 }
 
 impl<'f> Walker<'f> {
+    /// [fate-mixed-arm] The program's view structs.
+    fn views(&self) -> &'f HashSet<String> {
+        static NONE: std::sync::OnceLock<HashSet<String>> = std::sync::OnceLock::new();
+        match self.fate {
+            Some(f) => &f.view_structs,
+            None => NONE.get_or_init(HashSet::new),
+        }
+    }
+
     /// The storage a local names: itself, or the local a chain of whole
     /// narrowings and aliases leads to.
     fn storage<'a>(&'a self, local: &'a str) -> &'a str {
@@ -780,7 +800,18 @@ impl<'f> Walker<'f> {
             // the value poisons that position; one that holds it nowhere
             // poisons nothing, but the reads it spares are noted.
             let whole = hit.iter().any(|l| !l.apart && l.at.as_ref().is_none_or(|p| p.is_empty()));
+            // [fate-mixed-arm] A value of a mixed type is poisoned on the
+            // arms that might be projections only.
+            // A held link (a view the value holds, a lending call's result)
+            // may sit in an arm whose type spells no projection: wholly.
+            let mixed = hit.iter().all(|l| !l.held) && self.decl_ty.get(self.storage(&v)).is_some_and(|t| is_mixed(t, self.views()));
             for g in self.group(&v) {
+                if whole && mixed {
+                    if !moved.whole.contains_key(&g) {
+                        moved.arm_poisoned.insert(g, gone.clone());
+                    }
+                    continue;
+                }
                 if whole {
                     moved.whole.insert(g, gone.clone());
                     continue;
@@ -798,6 +829,48 @@ impl<'f> Walker<'f> {
                 moved.spared.insert(g);
             }
         }
+    }
+
+    /// [fate-mixed-arm] A read of `local`, a value of a mixed type a change
+    /// to a root poisoned on its projection arms: it stands when it reads
+    /// the tag (an `is` test, a `when`'s subject), or when the local is
+    /// narrowed to arms that hold no projection (the read's own type says
+    /// so, for a whole read); otherwise it is the poisoned use. Whether it
+    /// reported.
+    fn report_arm_use(&mut self, local: &str, read_ty: &Ty, whole: bool, span: Span, moved: &Moved) -> bool {
+        let Some(gone) = moved.arm_poisoned.get(local).or_else(|| moved.arm_poisoned.get(self.storage(local))).cloned() else {
+            return false;
+        };
+        // A read that stands only by this precision is noted, as a spared
+        // position's is: a backend whose projections are borrows cannot keep
+        // the value across the change ([fate-position], `Decision::spared`).
+        if self.tag_read && whole {
+            self.spared_read = true;
+            return false;
+        }
+        let narrowed = self.narrow_ty.get(local).or_else(|| self.decl_ty.get(local));
+        let views = self.views();
+        if narrowed.is_some_and(|t| !holds_proj(t, views)) || (whole && !holds_proj(read_ty, views)) {
+            self.spared_read = true;
+            return false;
+        }
+        let written = written_name(self.storage(local)).to_string();
+        if written.starts_with("__") {
+            return false;
+        }
+        if !self.reported.insert(span) {
+            return true;
+        }
+        let poison = match gone.why {
+            Why::Poisoned { root, event } => Some(PoisonUse::Shared { root, event }),
+            _ => None,
+        };
+        let message = match &poison {
+            Some(p) => poison_message(&written, p, ""),
+            None => messages::flow_use_after_move_consumed(&written, None),
+        };
+        self.out.push(FlowDiagnostic { poison, ..FlowDiagnostic::new(span, message, written, gone.span) });
+        true
     }
 
     /// [fate-position] A read of `steps` out of `local` that a position an
@@ -1125,6 +1198,7 @@ impl<'f> Walker<'f> {
             moved.whole.remove(&l);
             moved.poisoned_at.remove(&l);
             moved.spared.remove(&l);
+            moved.arm_poisoned.remove(&l);
         }
     }
 
@@ -1178,6 +1252,7 @@ impl<'f> Walker<'f> {
             }
             Stmt::Narrow { id, local, ty, from, because, .. } => {
                 self.walk_steps(from, moved);
+                self.narrow_ty.insert(local.0.clone(), ty.clone());
                 let fresh = from.steps.is_empty() && self.tested_here(because, &from.root.0);
                 self.bind_view(&local.0, ty, from, fresh, true, moved);
                 self.note_own_links(*id, &local.0, moved);
@@ -1346,6 +1421,9 @@ impl<'f> Walker<'f> {
                     moved.whole.insert(local.to_string(), gone);
                 }
             }
+            if let Some(gone) = moved.arm_poisoned.get(self.storage(&root)).cloned() {
+                moved.arm_poisoned.insert(local.to_string(), gone);
+            }
             self.alias_of.insert(local.to_string(), root);
         } else {
             self.decl_ty.insert(local.to_string(), ty.clone());
@@ -1444,7 +1522,10 @@ impl<'f> Walker<'f> {
                         self.note_by_value(&root, moved);
                     }
                 }
-                if !self.report_use(&place.root.0, e.span, moved) && !self.report_position_use(&place.root.0, &place.steps, e.span, moved) {
+                if !self.report_use(&place.root.0, e.span, moved)
+                    && !self.report_arm_use(&place.root.0, &e.ty, place.steps.is_empty(), e.span, moved)
+                    && !self.report_position_use(&place.root.0, &place.steps, e.span, moved)
+                {
                     self.report_part_use(&place.root.0, &place.steps, e.span, moved);
                 }
                 if self.refused.contains(&e.span) {
@@ -1534,10 +1615,14 @@ impl<'f> Walker<'f> {
                 flow
             }
             ExprKind::Switch { id, subject, arms } => {
-                if let Some(t) = self.subject_of(subject) {
+                let tag = self.subject_of(subject);
+                if let Some(t) = tag.clone() {
                     self.switches.insert(id.0, t);
                 }
+                // [fate-mixed-arm] A `when` over a whole local reads its tag.
+                let was = std::mem::replace(&mut self.tag_read, tag.is_some());
                 self.walk_expr(subject, moved);
+                self.tag_read = was;
                 let mut falls: Vec<Moved> = Vec::new();
                 for arm in arms {
                     let mut path = moved.clone();
@@ -1575,17 +1660,22 @@ impl<'f> Walker<'f> {
                 Flow::FallsThrough
             }
             _ => {
+                let mut tag = false;
                 if let ExprKind::Test { id, subject, .. } = &e.kind {
                     if let Some(t) = self.subject_of(subject) {
                         self.tests.insert(id.0, t);
+                        tag = true;
                     }
                 }
+                // [fate-mixed-arm] An `is` test of a whole local reads its tag.
+                let was = std::mem::replace(&mut self.tag_read, tag);
                 let mut flow = Flow::FallsThrough;
                 each_operand(e, &mut |sub| {
                     if self.walk_expr(sub, moved) == Flow::Leaves {
                         flow = Flow::Leaves;
                     }
                 });
+                self.tag_read = was;
                 if matches!(e.kind, ExprKind::Throw { .. } | ExprKind::Unreachable { .. }) || e.ty == Ty::Never {
                     flow = Flow::Leaves;
                 }
@@ -1646,6 +1736,12 @@ fn join_into(acc: &mut Moved, other: Moved) {
         }
     }
     acc.spared.extend(other.spared);
+    // [fate-mixed-arm] Poisoned on its projection arms on either path.
+    for (k, g) in other.arm_poisoned {
+        if !acc.whole.contains_key(&k) {
+            acc.arm_poisoned.entry(k).or_insert(g);
+        }
+    }
     for (root, list) in other.parts {
         for (path, span) in list {
             acc.add_part(&root, path, span);
@@ -1835,5 +1931,28 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
         | ExprKind::Lambda { .. }
         | ExprKind::Try { .. }
         | ExprKind::WaitFor { .. } => {}
+    }
+}
+
+/// [fate-mixed-arm] Whether a type may hold a projection: a `proj` (or
+/// position) qualifier on it or inside it, a view struct (`views`, which
+/// holds one in a field), or a type variable, which may be one.
+fn holds_proj(t: &Ty, views: &HashSet<String>) -> bool {
+    match t {
+        Ty::Qualified { quals, base } => quals.iter().any(|q| crate::types::is_proj_name(&q.name)) || holds_proj(base, views),
+        Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| holds_proj(a, views)),
+        Ty::Named { name, args } => views.contains(name) || args.iter().any(|a| holds_proj(a, views)),
+        Ty::Array(e) => holds_proj(e, views),
+        Ty::Var(_) | Ty::Unknown => true,
+        _ => false,
+    }
+}
+
+/// [fate-mixed-arm] A mixed type: a union with an arm that might be a
+/// projection beside a value arm that holds none (`proj(xs) Str | Str`).
+fn is_mixed(t: &Ty, views: &HashSet<String>) -> bool {
+    match t {
+        Ty::Union(arms) => arms.iter().any(|a| holds_proj(a, views)) && arms.iter().any(|a| !a.is_none_ty() && !holds_proj(a, views)),
+        _ => false,
     }
 }

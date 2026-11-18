@@ -41,6 +41,10 @@ pub struct Ctx<'p> {
     /// [ir-analyze] What the program's errors broke: those declarations are
     /// built without their code, a broken file not at all.
     pub gate: &'p super::gate::Gate,
+    /// [fate-mixed-arm] The struct types that are views (declare roots, or
+    /// hold a `proj` field): an arm of one of them may hold a projection
+    /// though its type spells none.
+    pub view_structs: std::sync::Arc<std::collections::HashSet<String>>,
 }
 
 impl<'p> Ctx<'p> {
@@ -232,7 +236,8 @@ pub fn build_files_gated<'p>(
         v.sort_by_key(|f| f.stamp.span);
     }
     let decision = Decision::default();
-    let mut ctx = Ctx { program, symbols, resolution, checked, names: Ctx::compute_names(program, &resolution.decls), decision, facts_by_decl, gate };
+    let view_structs = std::sync::Arc::new(crate::check::view_struct_names(symbols));
+    let mut ctx = Ctx { program, symbols, resolution, checked, names: Ctx::compute_names(program, &resolution.decls), decision, facts_by_decl, gate, view_structs };
     let mut out = Program { modules: Vec::new(), names: HashMap::new(), member_names: Ctx::compute_member_names(program, &resolution.decls), decision: Decision::default() };
     let mut errors = Vec::new();
     let mut failed: HashSet<(usize, usize)> = HashSet::new();

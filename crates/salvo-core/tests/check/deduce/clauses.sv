@@ -186,7 +186,9 @@ fn forward<T>(list: List<T>, index: Int) -> proj(list) List<T> {
     return list.pick(index)
 }
 
+// [proj-mixed] A computed owned value has no owner in a read-only result.
 fn copied<T>(list: List<T>) -> proj(list) List<T> {
+    //~ error[proj-type:owned-value]
     return owned(list)
 }
 

@@ -664,7 +664,10 @@ built yet):
   declared slot or result is where the type must say so. On Rust a
   read-only value that stays partly usable after one root changes (several
   roots, or an owned arm beside projection arms) renders as positions, the
-  same mechanism as K1.
+  same mechanism as K1. *(Built for the checker and Kotlin 2026-11-18, R2:
+  COMPLETED.md; Rust refuses the reads that need positions, and `Slot`
+  stays for R3. Its calls and leftovers are "R2's agent's calls" and "R2
+  left" below.)*
 - **K5 (a)**: a bare-`T` callback parameter `f: (x: T)` lends its element
   read-only even when `T` is a place; a writing lambda needs `f: (x: Mut
   T)`. Fix with it the invariance bug that refuses a lambda in a `(x: Mut
@@ -736,16 +739,10 @@ Not built:
 
 Q1b's agent's calls, to confirm (COMPLETED.md's Q1b entries):
 
-- **An owned value is free in a read-only result too**, not only in an
-  owned arm of a result union (Projections.md "Naming the root" says so):
-  `fn pick(s: Str, n: Int) -> proj(s) Str` may `return "big"`, and the
-  caller owns it. On Rust a string literal renders (`&'static str`); a
-  computed one makes the fn answer a `Slot` (built Q3b-2, [rs-proj-owner]).
-- **A place joined into a projection is copied on Rust**: `if c { get(xs,
-  0) ?: unreachable!() } else { t }` puts `t.clone()` into the owner, as an
-  owned join of places (`if c { t } else { u }`) already clones; nothing
-  links the join to `t`, so a borrow of `t` would be refused by rustc the
-  moment `t` changed.
+- *(An owned value free in a read-only result, and a place joined into a
+  projection copied on Rust: superseded by K4 (C), built in R2. Only a
+  literal is free in a read-only result, and a join of a projection and a
+  named value keeps both arms.)*
 - **The owner is per site, declared at the top of the body**: a loop runs
   its site again and reassigns the owner, which rustc refuses if a borrow
   of the previous value is still alive. No program in the repository does
@@ -773,22 +770,16 @@ Q2 found, not fixed (COMPLETED.md's Q2 entries):
 - *(Rust: a view parameter anchored by its struct's root, `w:
   Window<T>(d)`, renders since Q3b-3: COMPLETED.md.)*
 
-- **A pick with an owned default is refused as a read-only result**:
-  `fn f(xs: List<Str>, ys: List<Str>) -> proj(xs, ys) Str { return
-  get(ys, 0) ?: "none" }` is `proj-readonly-return:not-derived`, though a
-  join of a projection and an owned value is `proj Str` (Q1b's semantic
-  basis); bound to a local first and returned, it is refused too. Rust
-  would then need the owner of a computed default (`rs-proj-owner`).
+- *(A pick with a literal default as a read-only result passes since R2;
+  a computed default needs the mixed result type: COMPLETED.md.)*
 - *(Rust: a `Str` pick stored in a generic `proj T` field is refused
   since Q3b-2, `rs-proj-generic:str-field`; "Q3b-2 left" below.)*
 
 Q1b part 2 left (COMPLETED.md's Q1b part 2 entry):
 
 - *(Rust's `Slot` is built, Q3b-2: [rs-proj-slot]; what it left is below.)*
-- **A `Str` field given a projection** refuses it with
-  `struct-decl:field-mismatch`, not `proj-consume:moved` (naming `copy`).
-  The generic store (`add(owned, get(xs, 0) ?: …)`) is `proj-consume:moved`
-  since Q2 part 1.
+- *(A `Str` field given a projection is `proj-consume:moved` since R2:
+  COMPLETED.md.)*
 
 Q3a's agent's calls, to confirm (COMPLETED.md's Q3a entry):
 
@@ -832,6 +823,72 @@ R1's agent's calls, to confirm (COMPLETED.md's R1 entry):
   value parameter's type, or an implicit group's), not to an accumulator
   met only bare (`reduce`'s `init: A`, which a lambda may write). Only
   lambdas are checked; a named fn passed there is fitted by type.
+
+R2's agent's calls, to confirm (2026-11-18; COMPLETED.md's R2 entry):
+
+- **A named value in a join keeps its own arm**: `let d = label(n)` then
+  `get(xs, i) ?: d` is `proj(xs) Str | Str`, not the `proj(xs, d) Str` the
+  owner rule suggested: a join sees its arms' types, and a `Str` that is a
+  name and one that was computed are one type there. A literal still folds
+  (the join is told which of its tails are literals).
+- **A named owned value given to a projection slot is moved in or
+  borrowed, as the slot already took a name**: `add(views, d)` moves `d`
+  into the list (the call consumes its element, so `d` is gone after it,
+  and on Rust the list is a list of `Slot`s); `Holder { elem: d }` and
+  `let v: proj(xs) Str = d` take it as a struct field and a local always
+  took a name (a field borrows it, a local holds it). A name is an owner
+  only outside a result: `return d` from `-> proj(xs) Str` is
+  `proj-type:owned-value`, since a local dies with the call.
+- **A named mixed value is an owner too**: `let e = get(xs, 9) ?:
+  label(4)` then `add(views, e)` into a `Mut List<proj(xs) Str>` is
+  accepted (the name holds its owned arm), while the same pick written in
+  place is refused. Returned from `-> proj(xs) Str` it is refused.
+- **`proj-type:linear-owned` is kept**, as the more specific error for a
+  linear value, which no name rescues; `proj-type:owned-value` is the new
+  id for every other owned value with no owner.
+- **A mixed type is one whose union has an arm that may hold a projection
+  beside a value arm holding none** (`ir::flow::is_mixed`): `proj(xs) Str
+  | Int` is mixed too, so its `Int` arm reads after a change to `xs`. An arm
+  may hold one when its type spells a `proj`, is a view struct or a type
+  variable; and a value is poisoned on its arms only when every link the
+  change reaches is a view's (a held borrow, a struct literal's field or a
+  lending call's result, poisons it wholly, its tag test included).
+- **Rust reuses `rs-proj-position:unsupported`** for a mixed value read
+  after a change to its root (its message speaks of positions), rather than
+  a new id: R3 lifts both together.
+- **A root written in a local's type arguments is a declared lend**: `let
+  views: Mut List<proj(xs) Str> = Mut List()` is linked to `xs` from its
+  declaration, so a change to `xs` poisons it even while it is empty (it
+  was not linked at all, and rustc refused the later read).
+
+R2 left (2026-11-18; COMPLETED.md's R2 entry):
+
+- **Per-arm poisoning through containers and fields.** A `Mut
+  List<proj(xs) Str | Str>` after `add(xs, …)` cannot be used whole, so it
+  cannot be walked either, and its elements' owned arms cannot be read:
+  `let vs: Mut List<proj(xs) Str | Str> = Mut List(); add(vs, label(1));
+  add(xs, "c"); for v in vs { if v is Str { println(v) } }` is
+  `fate-poison:shared-root` at `vs`. A struct whose mixed field holds a
+  projection (`struct Mixed { elem: proj Str | Str }`, `let m = Mixed {
+  elem: get(xs, 0) ?: unreachable!() }`) is poisoned whole: even the tag
+  test `m.elem is Str` after `add(xs, "c")` is refused. Needs the flow pass
+  to poison a container's element positions per arm (a `for` over the list
+  reading the tag of each element), which [fate-position]'s positions do
+  not spell.
+- **A loop's value is not linked to its roots** (pre-existing; joins of
+  `if`, `when`, picks and blocks are since R2): `let v = while i < 3 { i =
+  i + 1; if i == 2 { break get(xs, 0) ?: "x" } } else { "none" }`, then
+  `add(xs, "z")` and `let _w = v` passes the checker; Kotlin runs it and
+  rustc refuses the borrow. `join_tails` needs the `break` values (the
+  loop's `LoopCtx::breaks` tails) and the `else` tail.
+- **A mixed value cannot be printed**: `println(get(xs, 0) ?: label(1))`
+  finds no `to_str` for `proj Str | Str` (the anonymous-union DECISION
+  above; R7's D2 settles it). The run data tests the arms first.
+- **Rust `Slot` remains** for a list local given a named owned value
+  (`add(views, d)`), and for a Copy scalar in a generic `proj T` field
+  (`Pair { first: 5, … }`); the hoisted owner ([rs-proj-owner]) for a
+  named value held by a projection local (`let v: proj(xs) Str = d`). R3
+  removes them with positions.
 
 R1 left (2026-11-18; COMPLETED.md's R1 entry):
 

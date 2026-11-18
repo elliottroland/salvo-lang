@@ -4842,6 +4842,17 @@ messages! {
     );
 
     // [proj-type]
+    /// [proj-mixed] A computed owned value given to a read-only projection
+    /// slot or result: it has no owner.
+    proj_type_owned_value = "proj-type:owned-value" (slot: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, result: bool) => format!(
+        "an owned `{value_ty}` cannot be held as a `{slot}`: a projection slot holds only \
+         projections, and this value is neither a literal nor a named value. {}",
+        if result {
+            format!("Give the result an owned arm: `{slot} | {value_ty}`")
+        } else {
+            format!("Bind it with `let` and give the name, or write the type with an owned arm: `{slot} | {value_ty}`")
+        }
+    );
     /// An owned linear value stored into a read-only projection slot.
     proj_type_linear_owned = "proj-type:linear-owned" (slot: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
         "an owned `{value_ty}` cannot be held as a `{slot}`: `{value_ty}` is linear, so it \
