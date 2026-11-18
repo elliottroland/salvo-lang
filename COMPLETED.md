@@ -155,6 +155,65 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-18 — Any platform function whose host gets no capability over `T` may hold places, and the chain through Salvo fns is refused (R6, user decision D1 (a) 2026-11-18 and the agreed chain refusal, [platform-proj])
+
+The user generalized Q3b-1's std-only exemption (D1 (a): "in the future
+users will do this for interoperability"): what makes a place safe in host
+code is that the host receives no capability over the held `T`, not that
+the function is std's. The agreed second half closes the soundness hole Q3a
+left: a Salvo fn's `canbe proj` parameter passed on to such host code.
+
+- **Built (checker)**: `check_proj_instantiation` drops `std_callee` and
+  asks `host_capability(decl, var)`: a parameter whose type holds a fn type
+  mentioning `T` (`fn_type_over`, which looks inside other types too, so
+  `List<(x: T) -> Int>` counts; this fixes R1's note that
+  `type_mentions_generic` never saw callbacks), an implicit parameter or
+  group over `T`, or a fn slot of a parameter's type over `T`
+  (`host_type_reaches`: a `Set<T>(?hash, ?eq)` hashes `T`, a `Map<K,
+  V>(?hash, ?eq)` its `K`, never `V`; a qualifier's slots; a field of a
+  struct parameter's type holding a callback or a slot over `T`). With one, places held there are
+  `platform-proj:writable-held` (the message now names the capability);
+  without one they are accepted, for a user's platform fn as for std's.
+  Platform-handler members go through the same test on the member's
+  signature.
+- **Built (the chain)**: the call rule records `Checked::host_reach` rows,
+  `Passes` (the calling fn's own `canbe proj` parameter held by the
+  callee, with the capability when the callee is host code that can reach
+  it) and `Places` (places instantiating a Salvo fn's held `canbe proj`
+  parameter). `check_host_chains`, a program check after every body, grows
+  the reaching set to a fixed point and refuses each `Places` call into it
+  as `platform-proj:writable-held`, naming the chain (`` `names` →
+  `tally_by` (through the callback `weight`) ``). The rows travel like
+  `task_sends`: `StepRows`/`StepMarks` in `check_cache.rs`, every
+  exhaustive destructure in `partition.rs`, so std's rows from the cached
+  check are read with the program's, and a chain through a std Salvo fn is
+  seen (`sort` over places → `sort_by` through `cmp`). No new phase and no
+  change to the cache's shape beyond the one table.
+- **Built (Rust)**: a list of places passed to a user's platform fn is
+  `rs-pos-list:host` (Kotlin runs it): the host stub is written against
+  the element type and would receive positions into a root it is not
+  given.
+- **Fell out**: `places/views.sv`'s writable view as a map key is now
+  refused at `Mut Map<…>()` and `put` as `writable-held` (the host hashes
+  keys) instead of the later `fate-derived-readonly:shares-fate`. Nothing
+  in std, the examples, the run data or `modules/aws` changed; `lib`
+  analyzes clean.
+- **Docs**: Projections.md "Platform functions" holds all the rules
+  (explicit `proj` in a signature, the concrete writable root, the
+  capability test, the chain, platform-handler members, Rust's refusal);
+  Backends.md and Effects-and-Handlers.md point there.
+- Tests: checker data `platform/boundary.sv` (no capability holds places;
+  a callback and a callback inside a list refused; the chain one and two
+  hops; a chain to a capability-free host fn accepted; a `Set` slot, an
+  implicit group, a struct field's callback refused, a map's values
+  accepted; std's `sort` over places refused through the chain, over
+  values and read-only projections accepted), `places/views.sv` (a
+  read-only view key keeps `fate-derived-readonly:shares-fate`);
+  Rust emit data `platform/missing_host.sv#a_list_of_places_passed_to_a_user_platform_fn_is_refused`;
+  run data `platform/boundary.sv#a_user_platform_fn_without_a_capability_holds_places`
+  (Kotlin). Agent's calls and leftovers: ROADMAP §0ce "R6's agent's calls"
+  and "R6 left".
+
 ### 2026-11-18 — A Rust view answered over a field of its root carries its path (R5 slice 2, user decision K3 2026-11-18, [rs-view] [rs-path])
 
 The second K3 slice: a view carries the path from the parameter its

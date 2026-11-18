@@ -1307,6 +1307,12 @@ the blanket rule:
     or passed to a parameter that takes no root, is refused
     (`rs-pos-list:unsupported`); a list built in Salvo outside a `canbe
     proj` body (`let out: Mut List<proj(xs) Mut X> = Mut List()`) still is.
+  * **To a user's platform function** (R6, 2026-11-18): such a function
+    may hold places since D1 (a) [platform-proj], but its host code is
+    written against the element type (`pub fn count<T>(xs: &Vec<T>)`) and
+    would receive positions into a root it is not given, so the call is
+    refused (`rs-pos-list:host`; the Kotlin backend runs it). std's host
+    `size`, `get` and `add` are rendered as above instead.
   * The positions are indices into a list of the element: the root's type
     is `Vec<E>` (`rooted::pos_list_root`), and the runtime implements the
     position traits for `usize` into any `Vec<E>` once

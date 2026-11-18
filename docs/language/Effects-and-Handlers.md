@@ -204,7 +204,8 @@ A member's own type parameters follow a function's rules: a projection binds
 one only where it says `canbe proj` (see
 [Projections and generics](Projections.md#projections-and-generics)). When a
 `platform handler` serves the effect, its members are host code, and their
-`canbe proj` admits read-only projections only; a member answering a place
+`canbe proj` admits places only where the member's signature gives the host
+no callback, implicit or fn slot over the type parameter; a member answering a place
 (`-> proj(c) Mut T`) needs `c` to have a concrete type (see
 [Platform functions](Projections.md#platform-functions)).
 

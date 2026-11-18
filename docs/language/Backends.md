@@ -404,7 +404,10 @@ which calls the implementation; the wrapper is where the boundary checks run
 A platform fn takes no implicit parameters and declares no effects, and two
 platform fns may not overload each other (a platform fn may share its name
 with ordinary fns). It may have type parameters, which are opaque to the host:
-the host may store a `T`, move it and hand it back, and nothing more.
+the host may store a `T`, move it and hand it back, and nothing more. How a
+type parameter meets projections, and when places may instantiate it, is in
+[Platform functions](Projections.md#platform-functions) on the Projections
+page.
 
 ### Function values
 

@@ -29,19 +29,87 @@ platform fn into<C>(
 ) [] -> None => c, unit
 
 // [platform-proj] `canbe proj` on a platform function's type parameter admits
-// read-only projections only: places held by host code are refused at the
-// call; a place lent to a bare kept `T` is not held.
+// places where the host body gets no capability over it (no callback,
+// implicit, group or fn slot over `T`): it can only store and hand back what
+// it was given. Where it can reach elements, places held there are refused at
+// the call; a place lent to a bare kept `T` is not held.
 platform fn tally<T canbe proj>(xs: List<T>) [] -> Int => xs
+platform fn tally_by<T canbe proj>(xs: List<T>, weight: (x: T) -> Int) [] -> Int => xs, weight
+platform fn tally_each<T canbe proj>(xs: List<T>, weights: List<(x: T) -> Int>) [] -> Int => xs, weights
+platform fn tally_set<T canbe proj>(xs: List<T>, seen: Set<T>(?hash, ?eq)) [] -> Int => xs, seen
+platform fn tally_ranked<T canbe proj>(xs: List<T>, ?Ordered<T>) [] -> Int => xs
+struct Weigher<T> { f: (x: T) -> Int }
+platform fn tally_weigher<T canbe proj>(xs: List<T>, w: Weigher<T>) [] -> Int => xs, w
+platform fn tally_values<K canbe proj, V canbe proj>(m: Map<K, V>(?hash, ?eq)) [] -> Int => m
 platform fn weigh<T>(x: T) [] -> Int => x
+fn hp_of(u: Unit) -> Int { return u.hp }
 
 fn use_tally(words: List<Str>, units: List<Mut Unit>) [Console] -> None {
     let long = filter(words, (w) -> size(w) > 3)
     println(tally(long))
+    println(tally_by(long, size))
     let hurt = filter(units, (u) -> u.hp < 5)
-    //~ error[platform-proj:writable-held]
     println(tally(hurt))
+    //~ error[platform-proj:writable-held]
+    println(tally_by(hurt, (u) -> u.hp))
+    //~ error[platform-proj:writable-held]
+    println(tally_each(hurt, List()))
+    // The empty `Set()` of places is refused itself (the host hashes them
+    // through `?Hashed<T>`), and so is `tally_set` (through `seen`'s slots).
+    //~ error[implicit-resolve:no-fit]
+    //~ error[platform-proj:writable-held]
+    //~ error[platform-proj:writable-held]
+    println(tally_set(hurt, Set()))
+    //~ error[platform-proj:writable-held]
+    println(tally_weigher(hurt, Weigher { f: (u) -> u.hp }))
+    let by_name = Mut Map<Str, proj(units) Mut Unit>()
+    println(tally_values(by_name))
     let u = get(units, 0) ?: return
     println(weigh(u))
+    println(hp_of(u))
+}
+
+// [platform-proj] The chain rule: a Salvo fn's `canbe proj` parameter passed
+// on to host code that can reach its elements is accepted at the definition,
+// and places instantiating it are refused at the call, one hop or more; one
+// passed on to host code that cannot reach them is not.
+fn names<T canbe proj>(xs: List<T>, weight: (x: T) -> Int) -> Int {
+    return tally_by(xs, weight)
+}
+fn names_twice<T canbe proj>(xs: List<T>, weight: (x: T) -> Int) -> Int {
+    return names(xs, weight) + names(xs, weight)
+}
+fn count_of<T canbe proj>(xs: List<T>) -> Int {
+    return tally(xs)
+}
+
+fn use_chain(words: List<Str>, units: List<Mut Unit>) [Console] -> None {
+    let hurt = filter(units, (u) -> u.hp < 5)
+    //~ error[platform-proj:writable-held]
+    println(names(hurt, (u) -> u.hp))
+    //~ error[platform-proj:writable-held]
+    println(names_twice(hurt, (u) -> u.hp))
+    println(count_of(hurt))
+    println(names(filter(words, (w) -> size(w) > 3), size))
+}
+
+// [platform-proj] std's rows are read with the program's: `sort` hands its
+// list to the host `sort_by` with the `cmp` it found, so sorting places is
+// refused; sorting the list itself, or read-only projections, is not. A
+// user's platform fn with an implicit group over `T` reaches its elements.
+struct Rank : Ordered<self> by auto canbe Mut { n: Int }
+
+fn use_std_chain(ranks: List<Mut Rank>, fixed: List<Rank>) [Console] -> None {
+    let low = filter(ranks, (r) -> r.n < 5)
+    // (No `cmp` takes places either: a stamped `cmp` is over the values.)
+    //~ error[implicit-resolve:no-fit]
+    //~ error[platform-proj:writable-held]
+    println(size(sort(low)))
+    println(size(sort(ranks)))
+    println(size(sort(filter(fixed, (r) -> r.n < 5))))
+    //~ error[platform-proj:writable-held]
+    println(tally_ranked(low))
+    println(tally_ranked(filter(fixed, (r) -> r.n < 5)))
 }
 
 // [platform-check] D10 C2: the host builds a keyed container by its own

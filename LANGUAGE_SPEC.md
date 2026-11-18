@@ -13195,29 +13195,46 @@ between endpoints and delivers what arrives into the scheduler.
   `proj(c) T` over a type parameter, a place when `T` is `Mut`) with `c: C`
   a type parameter is `platform-proj:generic-root` at the declaration, for
   a `platform fn` and for each member of an effect a `platform handler`
-  serves. `canbe proj` on a host-implemented type parameter admits
-  read-only projections only: a place held there is
-  `platform-proj:writable-held` at the call (a bare kept `T` is still
-  lent). A member call counts as host code when any `platform handler` of
-  its effect exists, since the call cannot know which handler serves it.
-  Nothing here is std-only.
-  * **A `canbe proj` parameter of the calling fn passed on to a platform
-    function's** is accepted at the definition (agent's call, ROADMAP
-    §0ce): whether it may be a place is its own callers' question. Refusing
-    the caller's instantiation at a place (the recommended answer) is not
-    built yet (ROADMAP §0ce).
-  * **std's container primitives** (2026-11-17, Q3b-1, agent's call): a
-    std platform function with no callback over the held `T` (`add`,
-    `size`, the host `get`) never reads an element, so a place held there is
-    an opaque element on every backend and is not `writable-held`; this is
-    what lets the Salvo-written `filter` collect places.
+  serves. `canbe proj` on a host-implemented type parameter admits places
+  only where the host body receives **no capability over a held `T`**
+  (user decision 2026-11-18, D1 (a)): a callback whose type mentions `T`,
+  as a parameter or inside one's type (`List<(x: T) -> Int>`); a fn slot of
+  a parameter's type or of a qualifier on it over `T` (`Set<T>(?hash,
+  ?eq)`, a map's keys, `Sorted<T>(?cmp)`); a field of a parameter's struct
+  type holding a callback or such a slot over `T`; an implicit parameter
+  or group over `T`. Without one the host can only store
+  and hand back what it was given, so a place is as good as a value there,
+  for std's platform functions (`add`, `size`, the host `get`, which is
+  what lets the Salvo-written `filter` collect places) and a user's alike.
+  With one, a place held there is `platform-proj:writable-held` at the call
+  (a bare kept `T` is still lent). A member call counts as host code when
+  any `platform handler` of its effect exists, since the call cannot know
+  which handler serves it; the same capability test reads the member's
+  signature. Nothing here is std-only.
+  * **The chain rule** (agreed 2026-11-18, R6): a `canbe proj` parameter of
+    a Salvo fn passed on to a callee's held `canbe proj` parameter is
+    accepted at the definition, and the call records it
+    (`Checked::host_reach`, a `Passes` row, with the capability when the
+    callee is host code that can reach elements). Places instantiating a
+    Salvo fn's held `canbe proj` parameter are recorded too (`Places`).
+    After every body, `check_host_chains` grows the set of parameters that
+    reach such host code to a fixed point and refuses each `Places` call
+    into one as `platform-proj:writable-held`, naming the chain (`names` →
+    `tally_by` (through the callback `weight`)). One message,
+    `platform_proj_writable_held`, serves both, its `how` saying which.
+    std's rows are a cached
+    file's rows like any other ([lsp-check-cache] `StepRows`), so a chain
+    through a std Salvo fn is seen: `sort` over places is refused (`sort` →
+    `sort_by`, through `cmp`). Handler members' bodies record no `Passes`
+    rows (R6 left, ROADMAP §0ce).
   * std's readers of a list of places, `get(list: List<proj Mut T>, index)`
     and `size(list: List<proj Mut T>)`, are Salvo overloads beside the
     platform ones, since the platform `get`/`size` can no longer take
     places [rs-pos-list].
   * Implementation: `Checker::check_platform_proj_roots`
     (`check_platform_boundary`, `check_platform_handler`),
-    `writable_proj_roots`.
+    `writable_proj_roots`; `check_proj_instantiation`, `host_capability`,
+    `check_host_chains`.
 * [proj-send] **No projection reaches an actor** (2026-11-17, Q3a/Q4): a
   value that is or holds a projection, or a `canbe proj` type parameter's
   value, given to std's `send` of a reply is `proj-send:view`. A message

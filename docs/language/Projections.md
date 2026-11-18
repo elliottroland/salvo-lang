@@ -1604,29 +1604,76 @@ The standard library's generic functions that should accept views say
 
 A `platform fn` is declared in Salvo and implemented by host code, one body
 per backend, and a `platform handler` implements an effect's members the
-same way. Host code is written against one shape for each parameter and
-result, so a platform function's generics are more limited than a Salvo
-function's:
+same way (see [Backends](Backends.md#platform-functions)). Host code is
+written against one shape for each parameter and result, and Salvo cannot
+see what it does, so projections meet it under rules of their own. They are
+the same for the standard library's platform functions and for yours.
 
-- **A projection written in the signature is fine**, read-only or writable,
-  because the declared type fixes its shape: `-> proj(list) T?` over a
-  `List<T>`, `xs: List<proj(c) Mut Player>` beside `c`, `-> proj(xs) Str`.
-  `salvo platform generate` writes the host stub to match. A writable
-  projection's root must have a concrete type, since host code cannot build
-  a position into a type it does not know: `-> proj(c) Mut T` with `c: C` a
-  type parameter is an error at the declaration.
-- **`canbe proj` on a platform function's type parameter admits read-only
-  projections only.** A writable projection never instantiates a platform
-  function's type parameter where the function would hold it (inside an
-  argument, or in the result); the call is the error. A writable projection
-  passed to a bare kept `T` is still lent for the call, as for any function.
+**A projection written in the signature is fine**, read-only or writable,
+because the declared type fixes its shape: `-> proj(list) T?` over a
+`List<T>`, `xs: List<proj(c) Mut Player>` beside `c`, `-> proj(xs) Str`.
+`salvo platform generate` writes the host stub to match.
+
+**A writable projection's root must have a concrete type**, since host code
+cannot build a position into a type it does not know: `-> proj(c) Mut T`, or
+a parameter `unit: proj(c) Mut Unit`, with `c: C` a type parameter is an
+error at the declaration.
+
+**`canbe proj` admits places only where the host cannot reach the
+elements.** Host code gets hold of a `T`'s contents through a capability
+over `T`:
+
+- a callback whose type mentions `T`, as a parameter (`weight: (x: T) ->
+  Int`) or inside one (`weights: List<(x: T) -> Int>`);
+- a fn slot of a parameter's type over `T`: a `Set<T>(?hash, ?eq)` hashes
+  its elements, and a map its keys;
+- a field of a parameter's struct type that holds either (`w: Weigher<T>`
+  with `struct Weigher<T> { f: (x: T) -> Int }`);
+- an implicit parameter or group over `T`, where the declaration has one
+  (`?Hashed<T>`).
+
+With none, the host can only store the `T`s it was given and hand them
+back, so a place is as good as a value there, and places may instantiate
+`T`. With one, the host could read through a place or keep it, so places
+held there are an error at the call; read-only projections are fine. A place
+passed to a bare kept `T` is only lent for the call either way.
 
 ```salvo
-platform fn tally<T canbe proj>(xs: List<T>) -> Int => xs
+platform fn tally<T canbe proj>(xs: List<T>) [] -> Int => xs
+platform fn tally_by<T canbe proj>(xs: List<T>, weight: (x: T) -> Int) [] -> Int => xs, weight
 
-tally(filter(words, (w) -> size(w) > 3))        // fine: read-only projections
-tally(filter(squad, (p) -> p.hp < 5))           // error: places in `squad` held by a platform function
+let hurt = filter(squad, (p) -> p.hp < 5)            // places in `squad`
+tally(hurt)                                          // fine: the host only counts them
+tally_by(hurt, (p) -> p.hp)                          // error: the host calls `weight` on them
+tally_by(filter(words, (w) -> size(w) > 3), size)    // fine: read-only projections
 ```
+
+**The rule follows a type parameter through Salvo functions.** A Salvo
+function's own `canbe proj` parameter passed on to such a platform function
+is accepted where it is written, since whether it may be a place is its
+callers' question. Places that instantiate it are then an error at the call
+that gives them, naming the chain, however many Salvo functions lie between:
+
+```salvo
+fn names<T canbe proj>(xs: List<T>, weight: (x: T) -> Int) -> Int {
+    return tally_by(xs, weight)                      // fine here
+}
+
+names(hurt, (p) -> p.hp)        // error: `names` → `tally_by` (through the callback `weight`)
+```
+
+The standard library's [sort](../../lib/std/core/list.sv#fn-sort) is such a
+chain: it hands its list to the host's sort with the `cmp` it found, so
+sorting places is refused; sorting the list itself, or a list of read-only
+projections, is not.
+
+**An effect's member is host code at every call when any `platform handler`
+implements the effect**, since the call cannot know which handler serves it;
+the same test applies to the member's signature.
+
+A list of places given to a platform function of your own runs on Kotlin; on
+Rust it is refused for now, since there it is a list of positions into a
+root the host code is not given.
 
 ## What the backends do
 

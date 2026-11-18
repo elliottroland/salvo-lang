@@ -54,8 +54,10 @@ fn main() -> None {
 }
 
 //--- a_view_cannot_outlive_its_root_or_be_a_key
-// [proj-infer] [fate-move] A view of a local cannot be returned, and it
-// cannot be moved into a map as a key.
+// [proj-infer] [fate-move] [platform-proj] A view of a local cannot be
+// returned, and it cannot be moved into a map as a key: a writable one is
+// refused where the map is made (the host map hashes its keys, so it can
+// reach them), a read-only one where it is moved.
 struct Cell canbe Mut { v: Int }
 
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
@@ -81,7 +83,28 @@ fn leak() -> Window<Mut Cell> {
 fn main() -> None {
     let q = Mut Deque { items: array_of(Mut Cell { v: 1 }), head: 0, len: 1 }
     let w = window(q, 0)
+    //~ error[platform-proj:writable-held]
     let m = Mut Map<Window<Mut Cell>, Int>()
+    //~ error[platform-proj:writable-held]
+    put(m, w, 1)
+}
+
+struct Peek<T>(d) {
+    deque: proj(d) Deque<T>,
+    from: Int
+}
+
+fn peek<T>(d: Deque<T>, from: Int) -> Peek<T>(d) {
+    return Peek { deque: d, from: from }
+}
+
+fn hash(w: Peek<Cell>) -> Long { return 1 }
+fn eq(a: Peek<Cell>, b: Peek<Cell>) -> Bool { return a.from == b.from }
+
+fn keyed() -> None {
+    let q = Deque { items: array_of(Cell { v: 1 }), head: 0, len: 1 }
+    let w = peek(q, 0)
+    let m = Mut Map<Peek<Cell>, Int>()
     //~ error[fate-derived-readonly:shares-fate]
     put(m, w, 1)
 }

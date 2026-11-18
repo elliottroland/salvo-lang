@@ -1259,6 +1259,31 @@ pub struct PredicateArg {
     pub copy: bool,
 }
 
+/// [platform-proj] One call the chain rule reads (`Checked::host_reach`):
+/// a call of `callee` that instantiates its held `canbe proj` type
+/// parameter `var`.
+#[derive(Clone)]
+pub struct HostReach {
+    /// The callee, when it is a fn declaration (an effect member is host
+    /// code or not at the call, and is never a link of a chain).
+    pub callee: Option<DeclId>,
+    pub callee_name: String,
+    pub var: String,
+    pub kind: HostReachKind,
+    /// The call's site.
+    pub key: Key,
+}
+
+#[derive(Clone)]
+pub enum HostReachKind {
+    /// The calling fn's own `canbe proj` type parameter `var` is what the
+    /// callee holds; `host` is the capability over it, when the callee is
+    /// host code that can reach its elements.
+    Passes { from: DeclId, var: String, host: Option<String> },
+    /// Places (of type `ty`) instantiate a Salvo callee's parameter.
+    Places { ty: String },
+}
+
 /// The checker's output.
 #[derive(Clone, Default)]
 pub struct Checked {
@@ -1433,6 +1458,11 @@ pub struct Checked {
     /// mint's `replyto` span, so a row belongs to the file it was written in
     /// [lsp-check-cache].
     pub task_mints: Vec<(DeclId, DeclId, Key)>,
+    /// [platform-proj] What the chain rule reads after every body: each
+    /// call that hands a callee's held `canbe proj` type parameter either the
+    /// calling fn's own `canbe proj` parameter, or places. Recorded in the
+    /// order the calls are checked, with the call's site.
+    pub host_reach: Vec<HostReach>,
     /// [ir-nodes] Every written type the checker lowered, keyed by the
     /// **address of the AST node** (`written_type_key`): what a declaration's
     /// parameters, fields and results *are*, so the IR builder copies the
@@ -2953,12 +2983,64 @@ fn program_checks(program: &Program, symbols: &Symbols<'_>, out: &mut Checked, p
     check_intrinsic_is_std_only(program, out);
     check_module_uses(program, out);
     check_runtime_layers(program, out);
+    check_host_chains(out);
     // [actor-deadlock-cycle] The static deadlock baseline, over the whole
     // program: a cycle of waiting actors is an error, a cycle of blocking
     // sends a warning. Last, because it reads what this walk recorded
     // (`actor_gates`, `actor_sends`).
     out.parking_handlers = parking_handlers.clone();
     crate::deadlock::check(program, symbols, out);
+}
+
+/// [platform-proj] The chain rule: places that instantiate a Salvo fn's
+/// `canbe proj` type parameter must not reach, through the fns that pass it
+/// on, host code that can reach its elements. Which parameters reach such
+/// host code is a summary over the whole program (std's rows included),
+/// grown to a fixed point from the calls `check_proj_instantiation`
+/// recorded; each call that hands one of them places is refused, naming the
+/// chain.
+fn check_host_chains(out: &mut Checked) {
+    // (fn, its type parameter) -> the chain of callees, ending at the host
+    // function and its capability.
+    let mut reach: HashMap<(DeclId, String), Vec<String>> = HashMap::new();
+    for r in &out.host_reach {
+        if let HostReachKind::Passes { from, var, host: Some(cap) } = &r.kind {
+            reach.entry((*from, var.clone())).or_insert_with(|| vec![format!("`{}` (through {cap})", r.callee_name)]);
+        }
+    }
+    loop {
+        let mut grew = false;
+        for r in &out.host_reach {
+            let (HostReachKind::Passes { from, var, host: None }, Some(callee)) = (&r.kind, r.callee) else { continue };
+            if reach.contains_key(&(*from, var.clone())) {
+                continue;
+            }
+            if let Some(chain) = reach.get(&(callee, r.var.clone())) {
+                let mut chain = chain.clone();
+                chain.insert(0, format!("`{}`", r.callee_name));
+                reach.insert((*from, var.clone()), chain);
+                grew = true;
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
+    if reach.is_empty() {
+        return;
+    }
+    let mut seen: HashSet<Key> = HashSet::new();
+    let mut errors = Vec::new();
+    for r in &out.host_reach {
+        let (HostReachKind::Places { ty }, Some(callee)) = (&r.kind, r.callee) else { continue };
+        let Some(chain) = reach.get(&(callee, r.var.clone())) else { continue };
+        if !seen.insert(r.key) {
+            continue;
+        }
+        let path = std::iter::once(format!("`{}`", r.callee_name)).chain(chain.iter().cloned()).collect::<Vec<_>>().join(" → ");
+        errors.push(FileDiagnostic::error(r.key.file(), r.key.span, messages::platform_proj_writable_held(&r.var, &r.callee_name, ty, &format!("it passes them on: {path}"))));
+    }
+    out.errors.extend(errors);
 }
 
 /// [platform-intrinsic-std-only] `intrinsic` marks a declaration the *compiler*
@@ -16167,9 +16249,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         span: Span,
         callee: &str,
         decl: &FnDecl,
+        callee_id: Option<DeclId>,
         host: bool,
         is_send: bool,
-        std_callee: bool,
         subst: &HashMap<String, Ty>,
         generics: &HashSet<String>,
     ) {
@@ -16219,7 +16301,30 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut instantiations: Vec<(&String, &Ty)> = subst.iter().filter(|(g, _)| generics.contains(*g)).collect();
         instantiations.sort_by(|a, b| a.0.cmp(b.0));
         for (var_name, ty) in instantiations {
-            if !self.ty_is_or_holds_projection(ty, false) || !held(var_name) {
+            let holds = held(var_name);
+            // The chain rule's links: the calling fn's own `canbe proj`
+            // parameter held by this callee as its `var_name`. Read after
+            // every body (`check_host_chains`), since whether that parameter
+            // may be a place is decided at its own callers.
+            if holds && !is_send && opted.contains(var_name.as_str()) {
+                if let Some(from) = self.own_fn {
+                    let mut own: Vec<String> = self.own_proj_generics.iter().filter(|g| ty_names_generic(ty, g)).cloned().collect();
+                    own.sort();
+                    let host = if platform { self.host_capability(decl, var_name) } else { None };
+                    if host.is_some() || (!platform && callee_id.is_some()) {
+                        for g in own {
+                            self.out.host_reach.push(HostReach {
+                                callee: callee_id,
+                                callee_name: callee.to_string(),
+                                var: var_name.clone(),
+                                kind: HostReachKind::Passes { from, var: g, host: host.clone() },
+                                key: self.key(span),
+                            });
+                        }
+                    }
+                }
+            }
+            if !self.ty_is_or_holds_projection(ty, false) || !holds {
                 continue;
             }
             if is_send {
@@ -16230,14 +16335,98 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(span, messages::generic_canbe_proj_not_opted(&var_name, &callee, &ty));
                 return;
             }
-            // std's container primitives with no callback over `T` (`add`,
-            // `size`, the host `get`) never read an element: a position is
-            // an opaque element to them, on every backend.
-            let opaque = std_callee && !decl.params.iter().any(|p| matches!(&p.ty, ast::Type::Fn { .. }) && type_mentions_generic(&p.ty, var_name));
-            if platform && !opaque && self.ty_is_or_holds_projection(ty, true) {
-                self.error(span, messages::platform_proj_writable_held(&var_name, &callee, &ty));
-                return;
+            if !self.ty_is_or_holds_projection(ty, true) {
+                continue;
             }
+            // Host code with no capability over `T` (no callback, implicit,
+            // group or fn slot over it) can only store and hand back what it
+            // was given, so a place is as good as a value there.
+            if platform {
+                if let Some(cap) = self.host_capability(decl, var_name) {
+                    self.error(span, messages::platform_proj_writable_held(&var_name, &callee, &ty, &format!("`{callee}` is host code, through {cap}")));
+                    return;
+                }
+            } else if callee_id.is_some() {
+                self.out.host_reach.push(HostReach {
+                    callee: callee_id,
+                    callee_name: callee.to_string(),
+                    var: var_name.clone(),
+                    kind: HostReachKind::Places { ty: format!("{ty}") },
+                    key: self.key(span),
+                });
+            }
+        }
+    }
+
+    /// [platform-proj] What a host body receives over its type parameter
+    /// `var` that lets it reach a held `var`'s elements, described for a
+    /// message: a callback whose type mentions `var` (anywhere in a
+    /// parameter's type), an implicit parameter or group over it, or a fn a
+    /// parameter's type carries over it (`host_type_reaches`: `Map<K, V>(?hash,
+    /// ?eq)` hashes its `K`). `None`: the host can only store and hand back what it was given.
+    fn host_capability(&mut self, decl: &FnDecl, var: &str) -> Option<String> {
+        for p in &decl.params {
+            if p.implicit && Self::type_mentions_var(&p.ty, var) {
+                return Some(format!("the implicit `?{}`", p.name.name));
+            }
+            if fn_type_over(&p.ty, var) {
+                return Some(format!("the callback `{}`", p.name.name));
+            }
+        }
+        if let Some(g) = decl.implicit_groups.iter().find(|g| g.args.iter().any(|a| Self::type_mentions_var(a, var))) {
+            return Some(format!("the implicit `?{}`", ast::Type::Named { qualifiers: Vec::new(), base: g.clone() }));
+        }
+        for p in decl.params.iter().filter(|p| !p.implicit) {
+            if self.host_type_reaches(&p.ty, var, &mut Vec::new()) {
+                return Some(format!("the fns `{}`'s type carries", p.name.name));
+            }
+        }
+        None
+    }
+
+    /// [platform-proj] Whether a written type gives the host a fn over
+    /// `var` other than a callback written in it: a fn slot of a slotted
+    /// type over the type parameter `var` is an argument of
+    /// (`Map<K, V>(?hash, ?eq)`: its `K`), a qualifier's slots (`Sorted<T>(?cmp)`),
+    /// or a struct's field that holds a callback or such a slot over the
+    /// struct's type parameter `var` is an argument of, however deep. A
+    /// slotted type the checker cannot find counts as over every argument.
+    fn host_type_reaches(&mut self, ty: &ast::Type, var: &str, seen: &mut Vec<String>) -> bool {
+        match ty {
+            ast::Type::Named { qualifiers, base } => {
+                for r in qualifiers.iter().chain(std::iter::once(base)) {
+                    if r.args.iter().any(|a| self.host_type_reaches(a, var, seen)) {
+                        return true;
+                    }
+                }
+                if qualifiers.iter().any(|q| !q.value_args.is_empty() && q.args.iter().any(|a| Self::type_mentions_var(a, var))) {
+                    return true;
+                }
+                let key = Self::key_in(self.symbols, self.scope_of(base), &base.name.name);
+                if !base.value_args.is_empty() {
+                    let Some((_, decl_generics)) = self.slotted_type(&key) else {
+                        return base.args.iter().any(|a| Self::type_mentions_var(a, var));
+                    };
+                    let slots = self.type_fn_slots(&key);
+                    if decl_generics.iter().zip(&base.args).any(|(g, a)| {
+                        Self::type_mentions_var(a, var) && slots.iter().any(|s| ty_names_generic(&s.ty, &g.name))
+                    }) {
+                        return true;
+                    }
+                }
+                let Some(decl) = self.symbols.structs.get(key.as_str()).copied() else { return false };
+                if seen.contains(&key) {
+                    return false;
+                }
+                seen.push(key);
+                let over: Vec<&str> = decl.generics.iter().zip(&base.args).filter(|(_, a)| Self::type_mentions_var(a, var)).map(|(g, _)| g.name.as_str()).collect();
+                over.iter().any(|g| decl.fields.iter().filter_map(|f| f.ty.as_ref()).any(|t| fn_type_over(t, g) || self.host_type_reaches(t, g, seen)))
+            }
+            ast::Type::QualifiedGroup { base, .. } | ast::Type::Nullable { inner: base, .. } | ast::Type::Array { elem: base, .. } | ast::Type::Spread { inner: base, .. } => {
+                self.host_type_reaches(base, var, seen)
+            }
+            ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| self.host_type_reaches(a, var, seen)),
+            ast::Type::Literal { .. } | ast::Type::Fn { .. } => false,
         }
     }
 
@@ -37414,7 +37603,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         let subst = best.subst.clone();
         let decl = best.decl;
         let best_key = best.key;
-        let best_module = best.module.clone();
         // [linear-defer] The escape check: in a mixed send member, a
         // reply parameter handed to any callee but the discharge (std's
         // `send`, whose first argument is the token being fulfilled) leaves
@@ -37715,8 +37903,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         // [generic-canbe-proj] [platform-proj] [proj-send]
         let is_send = decl.intrinsic && decl.name.name == "send";
-        let std_callee = best_module.starts_with("std.");
-        self.check_proj_instantiation(span, name, decl, false, is_send, std_callee, &subst, &callee_generics);
+        self.check_proj_instantiation(span, name, decl, best_key, false, is_send, &subst, &callee_generics);
         // [deduce-consume] Deduction lists are a contract, enforced
         // flow-sensitively on bare identifier arguments: parameters *not*
         // kept are consumed (moved) — the variable narrows to `Never`
@@ -39096,7 +39283,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let host = self.symbols.handlers.values().any(|h| {
             h.platform && matches!(h.of.first(), Some(ast::Type::Named { base, .. }) if base.name.name == effect.name.name)
         });
-        self.check_proj_instantiation(span, &member.name.name, member, host, false, false, &subst, &member_generics);
+        self.check_proj_instantiation(span, &member.name.name, member, None, host, false, &subst, &member_generics);
         // [fn-param-default] A named argument filling an ordinary parameter:
         // checked against it, as at a fn call, so the IR reads its type.
         let fixed_names: HashSet<String> =
@@ -39776,6 +39963,36 @@ fn ast_mentions_effect_var(ty: &ast::Type, name: &str) -> bool {
         ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } => ast_mentions_effect_var(inner, name),
         ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| ast_mentions_effect_var(a, name)),
         _ => false,
+    }
+}
+
+/// [platform-proj] Whether a written type holds a fn type that mentions the
+/// type parameter `var`: a callback over it, as a parameter or inside one.
+fn fn_type_over(ty: &ast::Type, var: &str) -> bool {
+    match ty {
+        ast::Type::Fn { .. } => Checker::type_mentions_var(ty, var),
+        ast::Type::Named { qualifiers, base } => {
+            qualifiers.iter().chain(std::iter::once(base)).any(|r| r.args.iter().chain(&r.value_args).any(|a| fn_type_over(a, var)))
+        }
+        ast::Type::QualifiedGroup { base: inner, .. } | ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => {
+            fn_type_over(inner, var)
+        }
+        ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| fn_type_over(a, var)),
+        ast::Type::Literal { .. } => false,
+    }
+}
+
+/// [platform-proj] Whether a lowered type names the type parameter `g`: as a
+/// variable, or as the bare name a signature lowers it to.
+fn ty_names_generic(ty: &Ty, g: &str) -> bool {
+    match ty {
+        Ty::Named { name, args } if args.is_empty() => name == g,
+        Ty::Named { args, .. } => args.iter().any(|a| ty_names_generic(a, g)),
+        Ty::Qualified { quals, base } => ty_names_generic(base, g) || quals.iter().any(|q| q.args.iter().any(|a| ty_names_generic(a, g))),
+        Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| ty_names_generic(a, g)),
+        Ty::Array(elem) => ty_names_generic(elem, g),
+        Ty::Fn { params, ret, .. } => params.iter().any(|p| ty_names_generic(p, g)) || ty_names_generic(ret, g),
+        _ => ty_mentions_var(ty, g),
     }
 }
 

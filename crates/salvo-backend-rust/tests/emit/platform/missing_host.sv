@@ -35,3 +35,21 @@ fn main() [use] {
     use DefaultClock()
     println(stamp("boot"))
 }
+
+//--- a_list_of_places_passed_to_a_user_platform_fn_is_refused
+// [rs-pos-list] A user's platform function may hold places (no capability
+// over its `T`), but its Rust host code is written against the element type:
+// it would receive positions into a root it is not given. (Emit data has no
+// platform root, so the host file is missing too.)
+struct Fighter canbe Mut { hp: Int }
+
+//~ refused[platform-tree:missing-host-file]
+platform fn count<T canbe proj>(xs: List<T>) [] -> Int => xs
+
+fn main() [use] {
+    use StdConsole()
+    let squad: List<Mut Fighter> = List(Mut Fighter { hp: 3 }, Mut Fighter { hp: 9 })
+    let hurt = filter(squad, (f) -> f.hp < 5)
+    //~ refused[rs-pos-list:host]
+    println(count(hurt))
+}

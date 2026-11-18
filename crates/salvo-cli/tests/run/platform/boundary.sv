@@ -891,3 +891,50 @@ fun peek(b: Box): String {
 }
 //= stdout
 //= inside
+
+// [platform-proj] A user's platform function whose host body gets no
+// capability over its `canbe proj` `T` (no callback, implicit, group or fn
+// slot over it) may hold places: the host only stores and hands back what it
+// was given, and the place it hands back reads the caller's root. Kotlin
+// only: on Rust such a list is positions into a root the host is not given
+// (`rs-pos-list:host`, in the Rust backend's emit data).
+//--- a_user_platform_fn_without_a_capability_holds_places
+// BACKENDS: kotlin
+// FILE: salvo.toml
+[project]
+name = "case"
+
+[build]
+platform = "platform"
+// FILE: platform/main.kt
+package salvo.platform.main
+
+import salvo.main.*
+fun<T> count(xs: List<T>): Int {
+    return xs.size
+}
+fun<T> finalOf(xs: List<T>): T? {
+    return xs.lastOrNull()
+}
+// FILE: main.sv
+struct Fighter canbe Mut { hp: Int }
+
+platform fn count<T canbe proj>(xs: List<T>) [] -> Int => xs
+platform fn final_of<T canbe proj>(xs: List<T>) [] -> (proj(xs) T)? => xs
+
+fn main() [use] {
+    use StdConsole()
+    let squad: List<Mut Fighter> = List(Mut Fighter { hp: 3 }, Mut Fighter { hp: 9 }, Mut Fighter { hp: 1 })
+    let hurt = filter(squad, (f) -> f.hp < 5)
+    for f in hurt {
+        f.hp = f.hp + 10
+    }
+    println(count(hurt))
+    let l = final_of(hurt) ?: return
+    println(l.hp)
+    println(get(squad, 0)?.hp ?: 0)
+}
+//= stdout
+//= 2
+//= 11
+//= 13

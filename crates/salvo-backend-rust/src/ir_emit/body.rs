@@ -5426,8 +5426,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     .filter(|&i| is_pos_list(&ps[i].ty) || rooted.iter().any(|r| r.lists.contains(&i)))
                     .collect();
                 let pos_args: Vec<Option<String>> = args.iter().map(|x| self.pos_list_arg(x)).collect();
+                // [rs-pos-list] A user's host code is written against the
+                // element type, not a position into a root it is not given.
+                let host = self.s.ast_fn(id).is_some_and(|af| af.platform) && !id.module().is_std_rooted();
                 for (i, l) in pos_args.iter().enumerate() {
-                    if l.is_some() && !takes_pos_lists.contains(&i) {
+                    if l.is_some() && host && !takes_pos_lists.contains(&i) {
+                        self.error(messages::rs_pos_list_host(&f.name));
+                    } else if l.is_some() && !takes_pos_lists.contains(&i) {
                         self.error(messages::rs_pos_list_unsupported("passed to a parameter that does not take its root alongside"));
                     }
                 }

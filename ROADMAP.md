@@ -679,6 +679,9 @@ built yet):
 - **D1 (a)**: generalize the std exemption: a platform function whose host
   body gets no callback, implicit or bound over a held `T` may hold places
   in it. Keep all these rules in Projections.md or a Platform functions page.
+  *(Built 2026-11-18, R6: COMPLETED.md's R6 entry; the rules are in
+  Projections.md "Platform functions"; "R6's agent's calls" and "R6 left"
+  below.)*
 - **D2**: `"${u}"` must do nothing but call `to_str(u)`; an implicit over a
   union with no fitting candidate uses the per-arm dispatch
   [call-union-arms] already gives calls (`f(A | B)` → `f(A)` / `f(B)`).
@@ -695,7 +698,7 @@ built yet):
   `filter`). *(The spelling is built, 2026-11-18, R1.)*
 - **Agreed**: `get`/`size` over a list of positions O(1); refuse a
   writable instantiation of a platform `canbe proj` through a chain (a
-  soundness hole); a guard for one-owner-per-site in loops; the four
+  soundness hole; *built 2026-11-18, R6*); a guard for one-owner-per-site in loops; the four
   defects (`both(s.left, s.right)`, an owned-default pick as a read-only
   result, the `Str`-field error id, the call rule not looking into nested
   view structs).
@@ -785,15 +788,9 @@ Q3a's agent's calls, to confirm (COMPLETED.md's Q3a entry):
   platform rule refuses places it can see (a concrete `proj(c) Mut X`
   argument), and leaves a type parameter to its own callers, so std's
   `next(ListIter)` and `count` may call the platform `get`/`size`. Q3b-1
-  decided the writable instantiation (agent's call, to confirm): **refused
-  at the instantiating call**, as `platform-proj:writable-held`, naming the
-  chain (`names(hurt)` → `tally`). **Not built**: the call cannot see the
-  callee's body, so it needs a whole-program summary of which `canbe proj`
-  parameters reach host code (transitively, through std's cached check
-  too), checked after every body. Since Q3b-1 std's own container
-  primitives with no callback over `T` are exempt (below), which leaves
-  only callbacks-free user platform functions and host code that inspects
-  elements.
+  decided the writable instantiation: **refused at the instantiating
+  call**, as `platform-proj:writable-held`, naming the chain (agreed
+  2026-11-18; *built 2026-11-18, R6*: COMPLETED.md's R6 entry).
 - **A member call is host code when any `platform handler` of its effect
   exists** in the program, since the call cannot know which handler serves
   it; `canbe proj` on such a member admits read-only projections only.
@@ -1045,11 +1042,64 @@ R1 left (2026-11-18; COMPLETED.md's R1 entry):
   bump)` with `fn bump(p: Mut Player)` and `hurt` a list of places is
   "no matching overload" (`Mut Player` does not fit `proj Mut Player` as a
   fn value's parameter); a lambda checks.
-- **`check_proj_instantiation`'s "no callback over `T`" test never sees a
-  callback**: `type_mentions_generic` does not look into fn types, so
-  `opaque` holds for every std callee, callbacks or not, and
-  `platform-proj:writable-held` never fires at a std platform fn that
-  takes one. For R6 (the platform chain), which rewrites that rule.
+- *(`check_proj_instantiation`'s "no callback over `T`" test now looks
+  into fn types and slots: R6, COMPLETED.md's R6 entry.)*
+
+R6's agent's calls, to confirm (2026-11-18; COMPLETED.md's R6 entry):
+
+- **A fn slot of a parameter's type over `T` is a capability**, like a
+  callback: a `Set<T>(?hash, ?eq)` hashes its elements and a
+  `Map<K, V>(?hash, ?eq)` its keys, so a writable view as a map key (or a
+  set of places) is `platform-proj:writable-held` at the map's constructor
+  and at `put` (`places/views.sv`, which before reported the later
+  `fate-derived-readonly:shares-fate`). The values of a map (`V`) are not
+  reached. A slotted type the checker cannot find counts as over all its
+  arguments; a qualifier with slots (`Sorted<T>(?cmp)`) counts as over all
+  of its arguments; a struct parameter's field holding a callback or a
+  slot over `T` counts (`Weigher<T> { f: (x: T) -> Int }`).
+- **std's `sort` (and `mut_sort`, `binary_search`) over places is refused
+  through the chain**: `sort` hands its list to the host `sort_by` with
+  the `cmp` it found. Nothing in std, the examples, the run data or
+  `modules/aws` sorted places.
+- **The platform-handler member case is unchanged in kind**: a member of an
+  effect any `platform handler` implements is host code at every call,
+  and the same capability test reads the member's signature.
+- **Rust refuses a list of places passed to a user's platform function**,
+  `rs-pos-list:host` (Kotlin runs it): its host code is written against
+  the element type and would receive positions into a root it is not
+  given. std's host `size`/`get`/`add` keep their own rendering.
+- **An implicit parameter over `T` on a platform fn cannot occur**
+  (`platform-fn:not-allowed`), so that capability matters for implicit
+  groups (std's `?Hashed<T>`) and effect members only.
+
+R6 left (2026-11-18; COMPLETED.md's R6 entry):
+
+- **A handler member's body is no chain link**: `own_fn` is `None` in a
+  member body, so a member that passes its own `canbe proj` `T` on to host
+  code that can reach it records no `Passes` row, and places given to the
+  member are accepted. Repro: `effect Tally { fn each<T canbe proj>(xs:
+  List<T>, f: (x: T) -> Int) -> Int => xs, f }`, a Salvo `handler` whose
+  `each` returns `tally_by(xs, f)` (a platform fn with the callback), and
+  `each(filter(squad, (p) -> p.hp < 5), (p) -> p.hp)` checks clean.
+- **A `Places` row recorded during a speculative check is not rolled
+  back** with the errors (`errors.truncate` sites), so a chain refusal
+  could name a call of a discarded trial; not seen in the suite.
+- **A chain refusal inside a stamped body is placed at the expanded span**
+  (`check_host_chains` reports from the row's key, without
+  `render_origin`).
+- **The capability test does not look through a named union's or an
+  alias's arms** (only struct fields): `platform fn f<T canbe proj>(xs:
+  List<T>, w: Either<T>)` with `type Either<T> = W<T> | None` and `struct
+  W<T> { f: (x: T) -> Int }` would accept places.
+- **std's `sort` over places also fails implicit resolution**
+  (`implicit-resolve:no-fit`: a stamped `cmp` takes values, not `proj Mut`
+  ones), and a hand-written `fn by_n(a: proj Mut Rank, b: proj Mut Rank)
+  => a, b` is `implicit-override:does-not-fit` ("mutates `a`"), so the
+  chain refusal comes beside a second error there.
+- **Rust rendering of a list of places given to a user's platform
+  function** (`rs-pos-list:host` above): would need the host stub to take
+  the root alongside, or the positions resolved to elements before the
+  call.
 
 Q3b-1's agent's calls, to confirm (COMPLETED.md's Q3b-1 entry):
 
@@ -1060,26 +1110,9 @@ Q3b-1's agent's calls, to confirm (COMPLETED.md's Q3b-1 entry):
   places. In a `canbe proj` body a `for` over `c` binds positions over
   `T`, and a position over a bare `T` and a borrow of it are one type until
   a call instantiates `T`.
-- **std's container primitives may hold places**: a std platform function
-  with no callback over the held `T` (`add`, `size`, the host `get`) never
-  reads an element, so `platform-proj:writable-held` does not apply; this
-  is what lets the Salvo-written `filter` collect places. User platform
-  functions keep the rule (`tally(filter(squad, …))` is still refused).
-  **DECISION (raised by the orchestrator, 2026-11-17): this exemption is
-  std-only, which the user asked to avoid** ("I would like to avoid
-  assuming anything about them can be limited to std"; users will write
-  platform functions for interop). What makes it sound is not that the
-  function is std's, but that its host body gets no capability over `T`:
-  generic over an opaque `T` with no callback or implicit over it, the host
-  can only store and hand back what it was given, so a position is as good
-  as a value there. Options: (a) **generalize**: any platform function
-  whose host body receives no capability over a held `T` may hold places
-  in it (user platform functions included); `writable-held` applies only
-  where the host can read elements (agent recommends: same rule for
-  everyone, and it is what the std case already relies on); (b) make std's
-  container primitives `intrinsic` (std-only by
-  [platform-intrinsic-std-only]), leaving the platform rule exceptionless;
-  (c) keep the std-only exemption as built.
+- *(std's container primitives may hold places: generalized by the user's
+  D1 (a), 2026-11-18, to every platform function whose host body gets no
+  capability over the held `T`; built in R6, COMPLETED.md's R6 entry.)*
 - **A projection local stored into a projection slot is held, not moved**
   (`add(out, x)` with `x` a `for` element or a pick, into a `Mut
   List<proj(xs) T>`); before, only a non-identifier expression could be.

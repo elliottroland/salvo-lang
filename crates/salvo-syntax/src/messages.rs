@@ -4327,11 +4327,11 @@ messages! {
          callback only reads"
     );
     /// [platform-proj] A writable projection held by a platform function.
-    platform_proj_writable_held = "platform-proj:writable-held" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
-        "`{name}` is host code and would hold places in the caller's values as its \
-         `{var_name}` (`{ty}`): host code is written against one shape, so a platform \
-         function's `canbe proj` admits read-only projections only. Pass `copy(…)`, or \
-         call a Salvo function"
+    platform_proj_writable_held = "platform-proj:writable-held" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display, how: &dyn std::fmt::Display) => format!(
+        "`{name}` would hold places in the caller's values as its `{var_name}` (`{ty}`) \
+         where host code can reach them ({how}): host code is written against one \
+         shape, so where it can reach elements a platform function's `canbe proj` \
+         admits read-only projections only. Pass `copy(…)`, or do that part in Salvo"
     );
     /// [platform-proj] A writable projection in host code rooted in a generic type.
     platform_proj_generic_root = "platform-proj:generic-root" (what: &dyn std::fmt::Display, root: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
