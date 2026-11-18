@@ -155,6 +155,56 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-18 — The projections K-batch, run unattended (WIP.md retired)
+
+**The user's answers of 2026-11-18** to the follow-up batch's open list,
+built unattended from the working doc WIP.md. The decisions: K1 (a), read-only
+values over several roots render as positions on Rust, the rule by type;
+K2 (b), two writable views of one root meet in one call only through
+anchored parameters, on both backends; K3, a view carries its path as data;
+K4 (C), a `proj(xs) T` slot holds only projections, an owned value enters
+through an owner or a mixed type `proj(xs) T | T` told apart by `is Str` /
+`is proj Str`, and poisoning applies only to arms that might be projections;
+K5 (a), a bare-`T` callback lends read-only; D1 (a), any platform function
+whose host gets no capability over `T` may hold places; D2, `"${u}"` is
+exactly `to_str(u)` and an implicit over a union dispatches per arm; a `T`
+met through implicits needs `canbe proj`; the spelling `T canbe linear |
+proj`; and the agreed items (O(1) `get`/`size` over places, the platform
+chain refusal, the loop-owner guard, four defects). Each piece's own entry
+below holds what it took and what fell out: `49915290` (R1: opt-ins,
+implicits, K5), `ac8e1772` (R2: K4 in the checker and on Kotlin, per-arm
+poisoning), `6abd0051` (R3: K1 and K4 on Rust, `Slot` removed, a named
+value is a root of its slot), `b2cd1568` (R4: K2, the call-rule defects,
+three linking holes), `3c9d4273` `56c22404` (R5: K3, three of Q3b-6's six
+Rust refusals gone), `be9d2b21` (R6: D1 and the chain refusal),
+`4504463c` (R7: D2; `UnionToStr` retired), `833847eb` (R8: O(1) `get` and
+`size` over places).
+
+- **Holes found and closed on the way** (each accepted a program Kotlin ran
+  and rustc refused, or both backends ran wrongly): joins, picks and block
+  values carried no fate links (R2); tuple literals of projections were
+  unlinked (R3); a writable view did not take its root mutably at a call,
+  a `Mut List<proj Str>` with no written roots and a loop's value were not
+  linked to their contents (R4); `(x: Mut T)` callbacks accepted elements
+  that are not writable in place (R4); a whole-union `to_str` over arms in
+  another order lacked a rewrap (R7).
+- **Agent's calls and leftovers** are ROADMAP §0ce, "R1's agent's calls"
+  through "R7 left". The deviation worth the user's eye: R3 renders
+  positions per spared local, not per type, so every fn boundary keeps one
+  Rust type per Salvo type. **Two DECISIONs** were raised in R5 (a fn
+  type's result roots by parameter; overlapping runs in two root slots of
+  one view).
+- **Final checks**: a fresh nextest, 778 tests, 4m52 wall (289s nextest);
+  `modules/aws/check.sh` all green (2m10); the demo's 10 errors and 1
+  warning unchanged. Warm runs per piece took 2m05–4m57, over the ~100s
+  flag, each after a core, std, runtime or emitter change.
+- **Where the time went** (about 9h40 of logged time, sub-agents
+  included): reading 20%, suite runs 15%, targeted tests 14%, docs 11%,
+  git 7%, core and Rust edits 7% each, debugging 6%. Reading rose from the
+  previous batch's 2–4% per piece: K3, R4 and R6 each needed a scratch
+  repro per item before a fix, and R3 was delegated three times (a network
+  failure, a turn limit, then a narrow finish).
+
 ### 2026-11-18 — `get` and `size` over a list of places are the platform ones, O(1) on both backends (R8, agreed with the user 2026-11-18, [platform-proj] [proj-type-arg-param] [rs-pos-list])
 
 - **Decided** (agreed 2026-11-18, §0ce): `get`/`size` over a list of

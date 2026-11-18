@@ -633,78 +633,14 @@ batch's end; COMPLETED.md's "Design record: the projections follow-up
 batch"). Its agent's calls and DECISIONs below remain the user's to
 confirm or decide.
 
-**The user's answers of 2026-11-18** (to the orchestrator's K/D list; not
-built yet):
+**The user's answers of 2026-11-18** (K1–K5, D1, D2, the implicits and
+linear questions, and the agreed items) are built: the K-batch, R1–R8,
+COMPLETED.md's "The projections K-batch" entry and the entries under it.
+What they left is below, piece by piece ("R*n*'s agent's calls", "R*n*
+left"); the two DECISIONs R5 raised (a fn type's result roots by parameter,
+overlapping runs in two root slots of one view) are under "R5's agent's
+calls".
 
-- **K1 (a)**: render a value holding several roots as positions on Rust,
-  so per-position reads run there too. Settled: the rule is by type, not by
-  construction: every read-only held value whose type names more than one
-  root renders as positions (tuples, multi-root structs, lists of
-  projections from several roots, picks and unions with arms from
-  different roots, map values, nestings), and so does one with an owned
-  arm beside projection arms (K4). Single-root read-only values with no
-  owned arm stay borrows; writable ones are positions already. *(Built
-  2026-11-18, R3: COMPLETED.md's R3 entry; positions per spared local, not
-  per type, "R3's agent's calls" and "R3 left" below.)*
-- **K2 (b)**: two views of one root may meet in one call only through
-  parameters anchored in that root, on both backends; `Disjoint` stays the
-  proof for separate calls and element projections. *(Built 2026-11-18,
-  R4: COMPLETED.md's R4 entry; "R4's agent's calls" and "R4 left" below.)*
-- **K3**: build the general fix (a view carries its path as data, as
-  locators do), so views and locators are treated alike.
-- **K4 (C)**: a slot typed `proj(xs) T` holds only projections; `X <:
-  proj X` is retired. An owned value enters only through an owner (a
-  literal, a `let` name, a container) or through an explicitly mixed type,
-  `proj(xs) Str | Str`, an ordinary union whose arms a test tells apart;
-  the user accepts that the difference is observable there. `Slot` goes
-  (no `ProjRO`); Q1b's silent mixing is reversed. **Poisoning applies only
-  to what might be a projection**: a value proven to be on an owned arm is
-  not poisoned by a shape change of the root. Settled with the user: the
-  owned arm is tested `v is Str`, the projection arm `v is proj Str` (also
-  in `when` arms; the root is not repeated); the test is allowed after the
-  change (the tag survives) and narrowing to the owned arm reads; a pick
-  `get(xs, i) ?: label(n)` infers `proj(xs) Str | Str` (no fold) and a
-  declared slot or result is where the type must say so. On Rust a
-  read-only value that stays partly usable after one root changes (several
-  roots, or an owned arm beside projection arms) renders as positions, the
-  same mechanism as K1. *(Built for the checker and Kotlin 2026-11-18, R2,
-  and on Rust in R3, which removed `Slot`: COMPLETED.md. R2's calls and
-  leftovers are "R2's agent's calls" and "R2 left" below.)*
-- **K5 (a)**: a bare-`T` callback parameter `f: (x: T)` lends its element
-  read-only even when `T` is a place; a writing lambda needs `f: (x: Mut
-  T)`. Fix with it the invariance bug that refuses a lambda in a `(x: Mut
-  T)` slot at a position (`fn each<T canbe proj>(xs: List<T>, f: (x: Mut
-  T) -> None)`; also `Mut List<T>` at `T = Mut X`, [fn-erased-variance]).
-  *(Built 2026-11-18, R1: COMPLETED.md; what it left is "R1 left" below.)*
-- **D1 (a)**: generalize the std exemption: a platform function whose host
-  body gets no callback, implicit or bound over a held `T` may hold places
-  in it. Keep all these rules in Projections.md or a Platform functions page.
-  *(Built 2026-11-18, R6: COMPLETED.md's R6 entry; the rules are in
-  Projections.md "Platform functions"; "R6's agent's calls" and "R6 left"
-  below.)*
-- **D2**: `"${u}"` must do nothing but call `to_str(u)`; an implicit over a
-  union with no fitting candidate uses the per-arm dispatch
-  [call-union-arms] already gives calls (`f(A | B)` → `f(A)` / `f(B)`).
-  *(Built 2026-11-18, R7: COMPLETED.md's R7 entry; "R7's agent's calls"
-  and "R7 left" below.)*
-- **Implicits**: Q3a's call "a `T` met only through implicit parameters
-  needs no `canbe proj`" is reversed: such a body was never checked under
-  the projection assumption (it could send or store a `T` that `next()`
-  answered), so it needs `canbe proj` like any other. *(Built 2026-11-18,
-  R1.)*
-- **Linear**: a projection is never linear (it is never consumed). `T
-  canbe linear | proj` (the spelling; replaces `canbe linear canbe proj`)
-  means `T` is a linear owned value or a projection, never both: the body
-  is checked under both, so it may neither drop a `T` nor send or store
-  one past its root (fits `reverse`, `sort`, `zip`, `swap`; not
-  `filter`). *(The spelling is built, 2026-11-18, R1.)*
-- **Agreed**: `get`/`size` over a list of positions O(1) (*built
-  2026-11-18, R8*); refuse a
-  writable instantiation of a platform `canbe proj` through a chain (a
-  soundness hole; *built 2026-11-18, R6*); a guard for one-owner-per-site in loops; the four
-  defects (`both(s.left, s.right)`, an owned-default pick as a read-only
-  result, the `Str`-field error id, the call rule not looking into nested
-  view structs).
 Q1a's agent's calls, to confirm (COMPLETED.md's three Q1a entries):
 
 - **std's element `disjoint` is an intrinsic the checker limits**
