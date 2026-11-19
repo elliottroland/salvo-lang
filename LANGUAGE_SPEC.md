@@ -2669,6 +2669,8 @@ Conventions:
     read at runtime). Every value holding it includes a claim on a union's
     arm (`(Idx(xs) Int)?`) and on a place's narrowing (`p.i is Idx(xs)`)
     (defect fixed 2026-11-10: both kept the claim across the mutation).
+    A write through a projection is a mutation of each link of its chain,
+    so it strips these claims about the link too [proj-write-claims].
   * One kind of slot per qualifier for now: fn slots [cmp-carry] or value
     slots, not both (nothing in std or the design's catalog mixes them).
   * **Every value slot is filled in a type too**, as in an `is` test (user
@@ -13601,6 +13603,47 @@ between endpoints and delivers what arrives into the scheduler.
     array is clamped, a negative one to 0 and one past the end to
     `size(xs)`, so one half is empty, as at `split_at(xs, 0)` and
     `split_at(xs, size(xs))`.
+* [proj-write-claims] **A write through a projection is a mutation of
+  every link of its chain** (user, 2026-11-18, point 18, replacing point
+  9's value/shape split; built 2026-11-18, P3): for each link, its
+  **state** qualifiers are dropped as a call taking the link `Mut` drops
+  them (provenance, a borrow's flavour and `Disjoint` stay), and the
+  **dependent** claims other values hold about it (an index's `Idx(xs)`)
+  are stripped. A plain write has no `preserve`, so it keeps nothing; a
+  call keeps only what its signature preserves about the argument it is
+  given (`update(squad, i, f)` keeps `Idx(squad)`), and nothing about the
+  links behind a projection it is lent. "A write through a projection" is
+  a field write or step (`p.hp = 1`, `p.hp++`) through a writable element
+  handle, a write through a view's writable projection field, a call
+  lending a projection to a `Mut` position (`bump(get(squad, i))`), a call
+  lending a value that holds writable positions to a `Mut` position (a list
+  of places, whatever the callee does with it), a call handing a value with
+  `Mut` elements to a parameter whose type arguments are `Mut` or to a
+  callee taking a callback with a `Mut` parameter (`update(xs, i, f)`:
+  `Sorted` and `NonEmpty` go, `Idx` is preserved; the enclosing fn's own
+  `preserve` promise is checked there), and a `for` over the list writing
+  its elements. So
+  `let xs = sort(List(Mut P { hp: 1 })); let p = get(xs, 0) ?: return;
+  p.hp = 99` leaves `xs` a plain `List<Mut P>`, which a `Sorted<T>(?cmp)
+  List<T>` parameter refuses.
+  * **The links are the real ones.** A link held apart by a collapse
+    [proj-chain] is not mutated: after `q := get(hurt, j)` a write through
+    `q` lands in `squad` and `hurt` keeps its claims (`Idx(hurt)`), its
+    positions not having moved. Claims are matched by the link's place
+    (`claim_identity`'s `(root, at)`): a claim about a value derived from
+    the root, marked with its binding (`hurt` over `squad`), is that
+    value's and stays; one about the root at, above or below the written
+    place falls.
+  * Implementation: `Checker::mutate_link`, called for each link where
+    `fate_mutation_kind` records the write on a handle's or a view's roots,
+    by `fate_mutation_through_kind` for the links of a projection the
+    written expression makes, and by `mutate_lent_links` for a value
+    holding positions lent `Mut`; the element-writing callee is in the
+    call's argument loop (`ast_args_carry_mut`, `takes_mut_callback`,
+    `holds_mut_elements`). The written value's *own* state qualifiers are
+    not touched (an element handle's `Healthy Mut P` stays after
+    `p.hp = -1`, as an owned `s.hp = -1` keeps `s`'s today): ROADMAP §0ce
+    "P3 left".
 * [fate-lambda-view] **A capturing lambda is a view** (user decision
   2026-09-12): the closure holds a borrow of every non-Copy capture its
   body only reads, exactly as a struct holds its `proj` fields

@@ -20374,6 +20374,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                         self.record_mutation(l.root_id, &l.root_name, span, l.path.as_deref(), id, None, chain.clone(), false);
                         self.spare_anchored_siblings(span, &l.root_name, &chain);
+                        self.mutate_link(&l);
                     }
                     return;
                 }
@@ -20458,6 +20459,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                         false,
                     );
                     self.spare_anchored_siblings(span, &l.root_name, &l.views);
+                    // [proj-write-claims] The write mutates the link.
+                    self.mutate_link(&l);
                     let spare: Vec<String> = holders.iter().filter(|(_, roots)| roots.contains(&l.root_id)).map(|(n, _)| n.clone()).collect();
                     if !spare.is_empty() {
                         let key = self.key(span);
@@ -20505,6 +20508,83 @@ impl<'p, 'r> Checker<'p, 'r> {
             Vec::new(),
             contents_only,
         );
+    }
+
+    /// [proj-write-claims] A write through a projection is a mutation of
+    /// every link of its chain, under the rules a call taking the link `Mut`
+    /// follows: the link's state qualifiers are dropped (provenance, a
+    /// borrow's flavour and `Disjoint` stay, as `survives_calls` says), and
+    /// the dependent claims other values hold about it are stripped. A link
+    /// held apart by a collapse ([proj-chain]) is not one: the write lands
+    /// in the element's own root, and the list of places is unchanged.
+    /// Nothing is preserved here: a callee's `preserve` is about the
+    /// parameter it names, which the caller's own path handles.
+    fn mutate_link(&mut self, link: &FateLink) {
+        if link.apart {
+            return;
+        }
+        self.drop_state_quals(&link.root_name, link.root_id);
+        // The claims about the link at its place, above it or below it; a
+        // claim about a value derived from it (a marked position: `hurt`
+        // over `squad`) is that value's, and the write leaves it.
+        let mut wrote = String::new();
+        for step in link.path.iter().flatten() {
+            match step {
+                Step::Field(f) => wrote = if wrote.is_empty() { f.clone() } else { format!("{wrote}.{f}") },
+                Step::Index(i) => wrote = if wrote.is_empty() { i.to_string() } else { format!("{wrote}.{i}") },
+                Step::Element => break,
+            }
+        }
+        let root = link.root_id;
+        let stale = |q: &Qual| {
+            q.name != DISJOINT
+                && q.args.iter().any(|a| match a {
+                    Ty::ValueRef { roots, at, .. } => roots.iter().enumerate().any(|(i, r)| {
+                        let path = at.get(i).map(String::as_str).unwrap_or("");
+                        *r == root
+                            && !path.starts_with('?')
+                            && (wrote.is_empty() || path.is_empty() || path == wrote || path.starts_with(&format!("{wrote}.")) || wrote.starts_with(&format!("{path}.")))
+                    }),
+                    _ => false,
+                })
+        };
+        for scope in self.locals.iter_mut() {
+            for v in scope.values_mut() {
+                v.narrowed = strip_quals_where(&v.narrowed, &stale);
+                for n in v.place_narrows.iter_mut() {
+                    n.narrowed = strip_quals_where(&n.narrowed, &stale);
+                }
+            }
+        }
+    }
+
+    /// [proj-write-claims] Drops the state qualifiers of the variable
+    /// `name` (by `id`) as a call taking it `Mut` with no entry of its own
+    /// would: provenance, a borrow's flavour and `Disjoint` stay.
+    fn drop_state_quals(&mut self, name: &str, id: u32) {
+        let Some(var) = self.var_by_id(id) else { return };
+        let have: Vec<String> = var.narrowed.quals().iter().map(|q| q.name.clone()).collect();
+        let removed = QualEffect::Exhaustive(vec!["Mut".to_string()]).removal_set(&have, |q| self.survives_calls(q));
+        let removed = self.widen_removal(removed, &have);
+        if removed.is_empty() {
+            return;
+        }
+        if let Some(var) = self.lookup_mut(name).filter(|v| v.id == id) {
+            var.narrowed = var.narrowed.clone().remove_quals(&removed);
+        }
+    }
+
+    /// [proj-write-claims] A value holding writable positions (a list of
+    /// places, `hurt` over `squad`) lent to a `Mut` position: the callee may
+    /// write through them, which mutates the links behind them.
+    fn mutate_lent_links(&mut self, name: &str) {
+        let Some(var) = self.lookup(name) else { return };
+        if var.links.is_empty() || !(self.ty_is_or_holds_projection(&var.narrowed, true) || holds_mut_proj(&var.narrowed)) {
+            return;
+        }
+        for l in var.links.clone() {
+            self.mutate_link(&l);
+        }
     }
 
     // ================= place narrowing [flow-place] =================
@@ -20593,6 +20673,15 @@ impl<'p, 'r> Checker<'p, 'r> {
         for name in &names {
             self.fate_mutation_kind(name, span, event_path, contents_only);
         }
+        // [proj-write-claims] A place reached through a projection the
+        // expression makes (`bump(get(squad, i))`) mutates the links of its
+        // chain; the expression's own variables answered for themselves
+        // above.
+        for l in self.links_for_value(expr, span) {
+            if !l.held && !names.contains(&l.root_name) {
+                self.mutate_link(&l);
+            }
+        }
         match &place {
             Some(place) => self.invalidate_place_narrows(place),
             // Not a place rooted in a variable (a call result, say): the
@@ -20610,6 +20699,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// falls [flow-place-invalidate].
     fn fate_mutation_root(&mut self, name: &str, span: Span) {
         self.fate_mutation(name, span);
+        self.mutate_lent_links(name);
         self.invalidate_place_narrows(&Place::root(name));
         self.strip_dependent_claims(name, &[DISJOINT.to_string()]);
     }
@@ -20667,6 +20757,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// **preserves** some dependent claims: those survive the strip.
     fn fate_mutation_root_preserving(&mut self, name: &str, span: Span, preserve: &[String]) {
         self.fate_mutation(name, span);
+        self.mutate_lent_links(name);
         self.invalidate_place_narrows(&Place::root(name));
         self.strip_dependent_claims(name, &with_identity(preserve));
     }
@@ -20691,6 +20782,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 path: path.clone(),
             });
         }
+        self.mutate_lent_links(name);
         // Claims about the value are stripped as ever: a claim's own
         // precision is the follow-on (qualifiers on struct fields).
         self.strip_dependent_claims(name, &with_identity(preserve));
@@ -20741,9 +20833,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         let Some(var) = self.lookup(name) else { return };
         let mut mutated: Vec<u32> = var.links.iter().map(|l| l.root_id).collect();
         mutated.push(var.id);
-        // [proj-handle] A write through a handle changes its *element*, not
-        // the container's shape: only claims about the handle itself (its
-        // identity, or a place under it) fall, not an `Idx` of its container.
+        // [proj-handle] Here only claims about the handle itself (its
+        // identity, or a place under it) fall; the claims about its
+        // container are the links', which `mutate_link` strips
+        // [proj-write-claims].
         let handle = has_ref_arm(&var.narrowed).then_some(var.id);
         let name = name.to_string();
         // [qual-depend] Stale: a claim bound to the mutated value. On a
@@ -38304,6 +38397,38 @@ impl<'p, 'r> Checker<'p, 'r> {
                             .fate_mutation_fields_preserving(&name, span, &preserved, &paths),
                         _ => self.fate_mutation_root_preserving(&name, span, &preserved),
                     }
+                } else if (ast_args_carry_mut(&param.ty) || takes_mut_callback(decl))
+                    && self.lookup(&id.name).is_some_and(|v| holds_mut_elements(&v.narrowed))
+                {
+                    // [proj-write-claims] A callee given a value whose
+                    // elements it may write — its parameter's type arguments
+                    // are `Mut` (`update`'s `list: List<Mut T>`), or it takes
+                    // a callback taking a `Mut` parameter — counts as writing
+                    // into the argument's elements, whether or not it does:
+                    // for claims, a mutation keeping what the callee
+                    // preserves.
+                    let name = id.name.clone();
+                    let have_now: Vec<String> = self
+                        .lookup(&name)
+                        .map(|v| v.narrowed.quals().iter().map(|q| q.name.clone()).collect())
+                        .unwrap_or_default();
+                    let preserved = self.preserved_claims(best.key, decl, &param.name.name, &have_now);
+                    // [qual-preserve] The enclosing fn's own promise holds of
+                    // this write as of any `Mut` use.
+                    if self.lookup(&name).is_some_and(|v| v.is_param) {
+                        if let Some(owed) = self.own_preserve.get(&name).cloned() {
+                            for q in owed {
+                                if !preserved.contains(&q) {
+                                    self.error(span, messages::qual_preserve_call_invalidates(&q, &name));
+                                }
+                            }
+                        }
+                    }
+                    if let Some(var_id) = self.lookup(&name).map(|v| v.id) {
+                        self.drop_state_quals(&name, var_id);
+                    }
+                    self.strip_dependent_claims(&name, &with_identity(&preserved));
+                    self.mutate_lent_links(&name);
                 }
                 // [deduce-syntax] Computed against what the argument
                 // actually carries: an exhaustive list drops qualifiers
@@ -40471,6 +40596,53 @@ const DISJOINT: &str = salvo_syntax::known::DISJOINT_QUALIFIER;
 /// binds beside the claim's holder, until the local is declared
 /// (`declare_bindings`): no variable has this id.
 const PENDING_LOCAL: u32 = u32::MAX;
+
+/// [proj-write-claims] Whether a type's type arguments carry `Mut`
+/// (`List<Mut P>`): elements a callee may hand out to be written.
+fn holds_mut_elements(ty: &Ty) -> bool {
+    match ty.strip_quals() {
+        Ty::Named { args, .. } => args.iter().any(|a| a.quals().iter().any(|q| q.name == "Mut") || holds_mut_elements(a)),
+        Ty::Array(elem) => elem.quals().iter().any(|q| q.name == "Mut") || holds_mut_elements(elem),
+        _ => false,
+    }
+}
+
+/// [proj-write-claims] Whether a written type's type arguments carry `Mut`
+/// (`List<Mut T>`, not `Mut List<T>`).
+fn ast_args_carry_mut(ty: &ast::Type) -> bool {
+    fn carries(t: &ast::Type) -> bool {
+        match t {
+            ast::Type::Named { qualifiers, .. } if qualifiers.iter().any(|q| q.name.name == "Mut") => true,
+            other => ast_args_carry_mut(other),
+        }
+    }
+    match ty {
+        ast::Type::Named { base, .. } => base.args.iter().any(carries),
+        ast::Type::Array { elem, .. } => carries(elem),
+        ast::Type::Nullable { inner, .. } => ast_args_carry_mut(inner),
+        _ => false,
+    }
+}
+
+/// [proj-write-claims] Whether a function takes a callback with a `Mut`
+/// parameter (`f: (elem: Mut T) -> None`).
+fn takes_mut_callback(decl: &ast::FnDecl) -> bool {
+    decl.params.iter().any(|p| match &p.ty {
+        ast::Type::Fn { params, .. } => params.iter().any(|t| crate::deduce::declared_quals(t).iter().any(|q| q == "Mut")),
+        _ => false,
+    })
+}
+
+/// [proj-write-claims] Whether a type holds a writable projection among its
+/// type arguments (`List<proj(squad) Mut P>`).
+fn holds_mut_proj(ty: &Ty) -> bool {
+    match ty.strip_quals() {
+        Ty::Named { args, .. } => args.iter().any(|a| (a.is_proj() && a.quals().iter().any(|q| q.name == "Mut")) || holds_mut_proj(a)),
+        Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| (a.is_proj() && a.quals().iter().any(|q| q.name == "Mut")) || holds_mut_proj(a)),
+        Ty::Array(elem) => (elem.is_proj() && elem.quals().iter().any(|q| q.name == "Mut")) || holds_mut_proj(elem),
+        _ => false,
+    }
+}
 
 fn with_identity(preserve: &[String]) -> Vec<String> {
     let mut p = preserve.to_vec();

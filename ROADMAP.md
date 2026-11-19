@@ -819,12 +819,103 @@ P1 left:
 - **Rootless local types and struct fields** (above) and the `canbe proj`
   wording in compiler comments and in [proj-type-var]'s bullets (P7).
 
-Found 2026-11-18 (after the K-batch), not fixed:
+**DECISION (raised by the orchestrator in the explicit-roots run, to
+design with the user): roots in the checker's types.** P1 built root slots
+as a syntax-level lowering onto the old `canbe proj` machinery
+(`salvo_syntax::roots`), because the checker's `Ty` carries no roots (a
+`proj` qualifier has none; roots live in fate links and the AST). That
+runs everything P1 needed, but the checker then reasons in the old model:
+a slot's identity is lost after lowering, so the `root = x` override, a
+slot bound to a set of roots, one slot shared by a fn type and its
+enclosing signature, and fn types naming their result's roots by
+parameter (the decided option (a) of R5's DECISION) have nothing to hang
+on. Options: (a) keep the lowering as the implementation and carry slot
+identity beside it (a side table from slot to the lowered opt-in and to
+the parameters naming it, consulted by overrides and call checks), with
+`Ty::Fn` gaining result root indices as its own small change; (b) make
+roots part of `Ty` (a `proj` qualifier carries a root set, slots are type
+variables over roots, `Ty::Fn` names its result's roots), retiring the
+lowering and most of the fate-link root inference. Agent's lean: (b) is
+the model the user asked for and makes the remaining pieces direct; it is
+a change to the type representation, so it is designed with the user
+first (standing rule). The explicit-roots run continues with the pieces
+that do not need it and leaves the override, slot root sets and fn-type
+result roots unbuilt.
 
-- **A write through an element keeps the container's value claims**:
-  `let xs = sort(List(Mut P { hp: 1 }, Mut P { hp: 2 })); let p = get(xs,
-  0) ?: return; p.hp = 99` leaves `xs` a `Sorted<Mut P>(cmp) List<Mut P>`,
-  which a `Sorted<T>(?cmp) List<T>` parameter then accepts (Kotlin runs it).
+**Built 2026-11-18 (P3, COMPLETED.md, [proj-write-claims]):** point 18
+(a write through a projection mutates every real link of its chain; the
+`Sorted` repro of "Found 2026-11-18" is closed).
+
+P3's agent's calls (explicit-roots run), to confirm:
+
+- **A plain write strips dependent claims** (the agent's reading in the
+  user answers): `p.hp = 1` through `get(squad, 0)` strips every
+  `Idx(squad)`, whichever element it names. std, the examples and
+  `modules/aws` needed nothing; five test programs that wrote by a proven
+  index and then used the index again needed it proven again (see the
+  DECISION below).
+- **A collapsed chain's list is not a link**: after `q := get(hurt, j)` a
+  write through `q` mutates `squad` only, so `hurt` keeps its state
+  qualifiers and `Idx(hurt)`, as it is not poisoned either.
+- **A callee's `preserve` covers the argument only**: the roots behind a
+  lent projection get no `preserve` (a callee preserving `Idx` for a
+  handle `h := get(lists, 0)` keeps `Idx(h)` and strips `Idx(lists)`).
+- **A callee that may write an argument's elements counts as writing
+  them**: a call passing a value whose type arguments carry `Mut`
+  (`List<Mut P>`) to a parameter whose written type arguments carry `Mut`
+  (`update`'s `list: List<Mut T>`), or to a callee taking a callback with
+  a `Mut` parameter, drops the argument's state qualifiers and strips its
+  dependent claims, keeping what the callee preserves: `update(xs, i, f)`
+  drops `Sorted` and `NonEmpty` and keeps `Idx(xs)`. The test is on the
+  signature's shape, whatever the body does.
+- **Any `Mut` lend of a value holding writable positions** (a list of
+  places, a view with a writable field) counts as a write through them,
+  whatever the callee does: `add(hurt, …)` drops `squad`'s `Sorted` and
+  `NonEmpty` and strips `Idx(squad)` (Projections.md: "whether or not it
+  does so on a given run"). A finer rule needs the callee to say it does
+  not write through its elements.
+
+**DECISION (raised by P3's agent, explicit-roots run): a write by a proven
+index loses the proof.** With point 18 as built, `if i is Idx(xs) { let a
+= get(xs, i); a.hp = 1; println(get(xs, i).hp) }` is refused: the write
+strips `Idx(xs)`, so the second `get` is the optional one. Five test
+programs did exactly this and were rewritten to prove the index again
+after each write (`run/regressions/the_defect_round_of_2026_09_25.sv`'s
+`the_total_at`, `deque_handles_and_the_total_map_at` (a `KeyOf(m)` after
+`v.n = …`) and `the_update_family`; the Rust `emit/handles/lending_paths.sv`
+`the_total_at`; and `check/elem_distinct/elem_distinct.sv`'s two `duel`
+calls). Options: (a) keep it (sound, simple, the user's rule as read; the
+cost is a re-proof after a write, or `update`); (b) a `preserve` on a
+direct write, spelled at the write (new syntax); (c) dependent claims kept
+by writes that are not shape changes, i.e. point 9's split back for
+dependent claims only, with state qualifiers still dropped. Agent's lean:
+(c), since an element write moves no position, so no `Idx`/`KeyOf` claim
+can be falsified by it, and (a) makes every index-driven update loop
+re-prove. Built: (a).
+
+P3 left:
+
+- **A field write keeps the written value's own state qualifiers**: an
+  owned `s: Healthy Mut P` keeps `Healthy` after `s.hp = -1`, and so does
+  an element handle (`p: proj(squad) Healthy Mut P`), and so does the
+  root's element type (`List<Healthy Mut P>` after `p.hp = -1`). This is
+  the ordinary rule for a field write today, not P3's; making it drop them
+  is a language call (it would strip every struct-level claim at every
+  field write).
+- **A fn's own `preserve` promise is checked only at calls passing the
+  parameter**, not at writes through a projection of it: `update`'s body
+  writes through `f(get(list, index))` and promises `preserve Idx`
+  unchecked against that write.
+- **A call through a fn value is not counted as an element write**: the
+  rule above lives in the declared-fn argument loop only, so passing
+  `update` as a value and calling it keeps the argument's `Sorted`.
+- **An `&&` narrowing loses both claims when one is stripped, in a
+  collapsed chain**: `let hurt = filter(squad, …); if j is Idx(hurt) && k
+  is Idx(squad) { let q = get(hurt, j); q.hp = 5; type?(j) }` reports
+  `Int` for `j`, where nested `if`s keep `Idx(hurt)` (not traced; a
+  `remove_first` on an unrelated list keeps the other conjunct's claim).
+
+Found 2026-11-18 (after the K-batch), not fixed:
 
 - **Rust refuses a bound local given to an anchored parameter**: `fn
   bump(squad: List<Mut Player>, p: proj(squad) Mut Player)`, then `let p =

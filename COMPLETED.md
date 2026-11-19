@@ -155,6 +155,59 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-18 — A write through a projection is a mutation of every link of its chain (P3 of the explicit-roots run, user decision 2026-11-18, ROADMAP §0ce point 18, [proj-write-claims] [qual-depend])
+
+The user replaced point 9's split (value claims dropped, shape claims kept)
+with no classification at all: a write through a projection mutates each
+link of its chain under the ordinary qualifier rules, so every state
+qualifier of the link is dropped (provenance stays) and every dependent
+claim other values hold about it is stripped unless a `preserve` keeps it.
+The agent's reading, to confirm with the user: a plain write has no
+`preserve`, so `p.hp = 1` strips an index's `Idx(squad)` too.
+
+- **Built** as `Checker::mutate_link` (check.rs), which drops the link's
+  state qualifiers through the same `removal_set` a `=> x: Mut` call uses
+  and strips the claims bound to the link at its place. It runs where the
+  fate walk already records a write on a link: a handle's roots and a
+  view's roots in `fate_mutation_kind`, the links of a projection an
+  expression makes in `fate_mutation_through_kind` (`bump(get(squad,
+  i))`), and, through `mutate_lent_links`, the roots behind a list of
+  places or a view lent to a `Mut` position (`each_mut(hurt, (p) -> { p.hp
+  = 9 })`). A call handing a value with `Mut` elements to a parameter
+  whose type arguments are `Mut`, or to a callee taking a callback with a
+  `Mut` parameter, is a write into its elements too: `update(xs, i, f)`
+  drops `Sorted` and keeps the `Idx` it preserves (before, it kept
+  `Sorted`, the same hole as the repro), and the enclosing fn's own
+  `preserve` promise is checked at it. The ROADMAP repro is closed: after `p.hp = 99` through `get(xs,
+  0)`, `xs` is a plain `List<Mut P>` and a `Sorted<T>(?cmp) List<T>`
+  parameter refuses it.
+- **Collapsed chains**: a link held apart (`FateLink::apart`, [proj-chain])
+  is not mutated, matching what poisoning does: after `q := get(hurt, j)`,
+  `q.hp = 5` strips `Idx(squad)` and keeps `Idx(hurt)`. That needed the
+  strip to match the link's *place* rather than its root id, since a
+  claim about `hurt` is bound to `squad`'s id with a marked position
+  (`claim_identity`'s `(root, at)`): a marked claim belongs to the derived
+  value and stays.
+- **What a callee preserves** applies to the argument it names, as before;
+  the links behind a lent projection get no `preserve` (the conservative
+  reading: `preserve Idx` on `list` says nothing about the `lists` a handle
+  came from).
+- **Fell out**: std, the examples and `modules/aws` needed nothing. Five
+  test programs wrote by a proven index (or key) and used it again, and
+  now prove it again after each write: `elem_distinct.sv`'s two `duel`
+  calls, the run data's `the_total_at`, `deque_handles_and_the_total_map_at`
+  (`KeyOf(m)` after `v.n = …`) and `the_update_family`, and the Rust emit
+  data's `the_total_at`. That is the cost of reading a plain write as
+  preserving nothing, so a DECISION is raised in ROADMAP §0ce (keep it, a
+  `preserve` at the write, or dependent claims kept by writes that are not
+  shape changes).
+- **Not done** (ROADMAP §0ce "P3 left"): the written value's own state
+  qualifiers, and the qualifiers in a root's element type, are not dropped
+  by a field write (an owned `s.hp = -1` keeps `Healthy` on `s` today, and
+  P3 kept that rule for handles); a fn's own `preserve` promise is checked
+  only at calls passing the parameter, not at writes through projections
+  of it (`update`'s body writes through `get(list, index)`).
+
 ### 2026-11-18 — Every projection type in a signature names its root, and `canbe proj` is a root slot (P1 of the explicit-roots run, user and orchestrator's model of 2026-11-18, ROADMAP §0ce points 1–19, [proj-root-slot] [proj-type-var] [proj-chain] [proj-root] [copy-fn] [rs-canbe-proj])
 
 The user's model of 2026-11-18 (ROADMAP §0ce, "explicit roots across

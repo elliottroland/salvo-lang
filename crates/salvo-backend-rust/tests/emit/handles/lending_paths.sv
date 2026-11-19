@@ -386,14 +386,22 @@ export fn main() [use] -> None {
     let xs: List<Mut E> = List(Mut E { hp: 10 }, Mut E { hp: 20 })
     let i = 0
     let j = 1
+    // Each write through an element strips the indices' `Idx(xs)`, so each
+    // step proves them again; `update` preserves them.
+    if i is Idx(xs) {
+        //~ emits: let __h1__: usize = crate::std_core_list::get(&xs, i);
+        let a = get(xs, i)
+        a.hp = a.hp + 5
+    }
+    if j is Idx(xs) {
+        //~ emits: crate::bump({ let __l2__ = crate::std_core_list::get(&xs, j); &mut xs[__l2__] });
+        bump(get(xs, j))
+    }
+    if i is Idx(xs) {
+        hit(xs, get(xs, i), get(xs, i))
+    }
     if i is Idx(xs) {
         if j is Idx(xs) {
-            //~ emits: let __h1__: usize = crate::std_core_list::get(&xs, i);
-            let a = get(xs, i)
-            a.hp = a.hp + 5
-            //~ emits: crate::bump({ let __l2__ = crate::std_core_list::get(&xs, j); &mut xs[__l2__] });
-            bump(get(xs, j))
-            hit(xs, get(xs, i), get(xs, i))
             // `update` materializes the total handle with no `Option` match.
             //~ emits(std/core/list.rs): f(e_, { let __l1__ = crate::std_core_list::get(&*list, index); &mut list[__l1__] });
             update(xs, i, (e: Mut E) -> { e.hp = e.hp * 2 })

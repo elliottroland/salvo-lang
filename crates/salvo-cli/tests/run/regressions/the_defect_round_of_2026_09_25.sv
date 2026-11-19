@@ -296,6 +296,9 @@ fn main() [use] {
     if k is KeyOf(m) {
         let v = get(m, k)
         v.n = v.n * 3
+    }
+    // The write through `v` strips `KeyOf(m)`: prove it again.
+    if k is KeyOf(m) {
         bump(get(m, k))
     }
     println("${(get(m, "a") ?: unreachable!()).n}")
@@ -2006,12 +2009,20 @@ export fn main() [use] -> None {
     let xs: List<Mut E> = List(Mut E { hp: 10 }, Mut E { hp: 20 })
     let i = 0
     let j = 1
+    // Each write through an element strips the indices' `Idx(xs)`, so each
+    // step proves them again; `update` preserves them.
+    if i is Idx(xs) {
+        let a = get(xs, i)
+        a.hp = a.hp + 5
+    }
+    if j is Idx(xs) {
+        bump(get(xs, j))
+    }
+    if i is Idx(xs) {
+        hit(xs, get(xs, i), get(xs, i))
+    }
     if i is Idx(xs) {
         if j is Idx(xs) {
-            let a = get(xs, i)
-            a.hp = a.hp + 5
-            bump(get(xs, j))
-            hit(xs, get(xs, i), get(xs, i))
             update(xs, i, (e: Mut E) -> { e.hp = e.hp * 2 })
             let p = get(xs, i)
             let q = get(xs, j)
@@ -2206,7 +2217,8 @@ fn main() [use] {
                 a.hp = a.hp + 100
                 b.hp = b.hp + 200
             }
-            println("${get(es, i).hp} ${get(es, j).hp}")
+            // The writes strip `Idx(es)`, so the reads are the optional `get`.
+            println("${(get(es, i) ?: unreachable!()).hp} ${(get(es, j) ?: unreachable!()).hp}")
         }
     }
 }

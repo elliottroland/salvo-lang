@@ -165,10 +165,14 @@ fn duel(c: List<Mut Entity>, a: proj(c) Mut Entity, d: proj(c) Mut Entity) [] ->
 // [proj-anchor] ④b — a callee whose two handle parameters are both `proj(c)`
 // takes two element handles of one container with **no disjointness proof**:
 // the same-call rule stands down exactly for the pair anchored at one
-// container parameter — including the self-strike.
+// container parameter — including the self-strike. (The first call writes
+// through `es`'s elements and preserves nothing, so `i` is proven again
+// [proj-write-claims].)
 fn a_covered_pair_needs_no_proof(es: List<Mut Entity>, i: Idx(es) Int, j: Idx(es) Int) [] -> None {
     duel(es, get(es, i), get(es, j))
-    duel(es, get(es, i), get(es, i))
+    if i is Idx(es) {
+        duel(es, get(es, i), get(es, i))
+    }
     return None
 }
 
