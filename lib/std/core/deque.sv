@@ -336,23 +336,23 @@ export fn to_deque<T>(list: List<T>, ?copy: (v: T) -> T) [] -> Deque<T> => list 
 // A `for` loop over a deque needs no `iter`; it is what the functions of
 // `std.core.seq` take.
 // @compilerrules [iter-mint]
-export fn iter<T>(d: Deque<T>) [] -> Mut DequeIter<T> => d {
+export fn iter<T>(d: Deque<T>) [] -> Mut DequeIter<T>(d) => d {
     return Mut DequeIter<T> { items: d, at: 0 }
 }
 
 // The iterator [iter] answers over a deque: the deque, borrowed, and a
 // position in it.
 // @compilerrules [iter-protocol]
-export struct DequeIter<T> : Next<self, proj T> canbe Mut {
+export struct DequeIter<T>(l) : Next<self, proj(l) T> canbe Mut {
     // The deque being walked, borrowed.
-    items: proj Deque<T>
+    items: proj(l) Deque<T>
     // The index of the next element to emit.
     at: Int
 }
 
 // Answers the element at the iterator's position and moves past it, or the
 // end once every element has been emitted.
-export fn next<T>(p: Mut DequeIter<T>) [] -> Emitted (proj(p) T) | Finished => p: Mut {
+export fn next<T>(p: Mut DequeIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -370,23 +370,23 @@ export fn next<T>(p: Mut DequeIter<T>) [] -> Emitted (proj(p) T) | Finished => p
 // }
 // ```
 // @compilerrules [col-reversed]
-export fn reversed<T>(d: Deque<T>) [] -> Mut DequeReversedIter<T> => d {
+export fn reversed<T>(d: Deque<T>) [] -> Mut DequeReversedIter<T>(d) => d {
     return Mut DequeReversedIter<T> { items: d, at: size(d) - 1 }
 }
 
 // The iterator [reversed] answers over a deque: the deque, borrowed, and
 // the index of the next element to emit, counting down.
-export struct DequeReversedIter<T> : Next<self, proj T> canbe Mut {
+export struct DequeReversedIter<T>(l) : Next<self, proj(l) T> canbe Mut {
     // The deque being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    items: proj Deque<T>
+    items: proj(l) Deque<T>
     // The index of the next element; `-1` is the end.
     at: Int
 }
 
 // Answers the element at the walk's position and moves one back, or the
 // end once the front element has been emitted.
-export fn next<T>(p: Mut DequeReversedIter<T>) [] -> Emitted (proj(p) T) | Finished => p: Mut {
+export fn next<T>(p: Mut DequeReversedIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()

@@ -121,8 +121,32 @@ fn lower_fn(f: &mut FnDecl, diags: &mut Vec<Diagnostic>) {
             }
         }
     }
+    // [proj-root-slot] The slots some `proj(..)` names: on a struct type
+    // (`ListIter<proj(?root) T>(?l)`) such a slot binds the struct's root.
+    let mut proj_slots: BTreeSet<String> = BTreeSet::new();
+    {
+        let mut all = Vec::new();
+        for p in &f.params {
+            proj_slots_in(&p.ty, &mut all);
+        }
+        if let Some(t) = &f.return_type {
+            proj_slots_in(t, &mut all);
+        }
+        for g in &f.implicit_groups {
+            for a in &g.args {
+                proj_slots_in(a, &mut all);
+            }
+        }
+        proj_slots.extend(all);
+    }
+    // The slots bound to a struct's root (`ListIter<T>(?l)`): a projection
+    // over one is rooted at that parameter, whatever its base.
+    let mut struct_slots: BTreeSet<String> = BTreeSet::new();
+    for p in &f.params {
+        struct_root_slots_in(&p.ty, &vars, &mut struct_slots);
+    }
     let mut opted: BTreeSet<String> = BTreeSet::new();
-    let mut lw = Lower { vars: &vars, opted: &mut opted, result_roots: None, keep_top: false };
+    let mut lw = Lower { vars: &vars, opted: &mut opted, result_roots: None, keep_top: false, proj_slots: &proj_slots, struct_slots: &struct_slots };
     for p in &mut f.params {
         // Transitional (WIP.md): an intrinsic's top-level slot over a type
         // variable stays the rootless `proj T` it was (`copy`), until a
@@ -191,6 +215,41 @@ fn slots_in(t: &Type, out: &mut Vec<String>) {
     crate::visit::walk_type(&mut Find(out), t);
 }
 
+/// The slots a type's `proj(..)` qualifiers name.
+fn proj_slots_in(t: &Type, out: &mut Vec<String>) {
+    struct Find<'a>(&'a mut Vec<String>);
+    impl crate::visit::Visitor for Find<'_> {
+        fn visit_type_ref(&mut self, r: &TypeRef) {
+            if is_proj_qual(r) {
+                for f in r.from.iter().filter(|f| is_slot(f)) {
+                    self.0.push(f.name.clone());
+                }
+            }
+        }
+    }
+    crate::visit::walk_type(&mut Find(out), t);
+}
+
+/// The binder value arguments of struct types (not type variables) in `t`.
+fn struct_root_slots_in(t: &Type, vars: &BTreeSet<String>, out: &mut BTreeSet<String>) {
+    struct Find<'a>(&'a BTreeSet<String>, &'a mut BTreeSet<String>);
+    impl crate::visit::Visitor for Find<'_> {
+        fn visit_type_ref(&mut self, r: &TypeRef) {
+            if r.args.is_empty() && self.0.contains(&r.name.name) {
+                return;
+            }
+            for a in &r.value_args {
+                if let Type::Named { qualifiers, base } = a {
+                    if qualifiers.is_empty() && base.binder {
+                        self.1.insert(format!("{SLOT_PREFIX}{}", base.name.name));
+                    }
+                }
+            }
+        }
+    }
+    crate::visit::walk_type(&mut Find(vars, out), t);
+}
+
 /// Reports every `proj` with no root in a signature's or a local's type.
 fn report_rootless(t: &Type, diags: &mut Vec<Diagnostic>) {
     struct Find<'a>(&'a mut Vec<Diagnostic>);
@@ -224,6 +283,10 @@ struct Lower<'a> {
     /// The next type is a parameter's own, and keeps a top-level slot's
     /// `proj`.
     keep_top: bool,
+    /// The slots some `proj(..)` in the signature names.
+    proj_slots: &'a BTreeSet<String>,
+    /// The slots bound to a struct parameter's root.
+    struct_slots: &'a BTreeSet<String>,
 }
 
 impl Lower<'_> {
@@ -273,7 +336,8 @@ impl Lower<'_> {
             }
             // Only slots.
             let innermost = qualifiers[i + 1..].iter().all(|q| !is_proj_qual(q));
-            if let (Some(v), true) = (base_is_var, innermost) {
+            let struct_root = slots.iter().any(|s| self.struct_slots.contains(&s.name));
+            if let (Some(v), true, false) = (base_is_var, innermost, struct_root) {
                 self.opted.insert(v.to_string());
                 if std::mem::take(&mut self.keep_top) {
                     qualifiers[i].from.clear();
@@ -307,6 +371,15 @@ impl Lower<'_> {
         match t {
             Type::Named { qualifiers, base } => {
                 self.slotted_var(base);
+                // [proj-root-slot] A struct's root bound to a slot
+                // (`ListIter<T>(?l)`) is the struct's view of whatever the
+                // argument looks into: the struct type itself.
+                if !self.is_var(base) && !base.value_args.is_empty() {
+                    base.value_args.retain(|a| {
+                        !matches!(a, Type::Named { qualifiers, base } if qualifiers.is_empty() && base.binder
+                            && self.proj_slots.contains(&format!("{SLOT_PREFIX}{}", base.name.name)))
+                    });
+                }
                 let var = self.is_var(base).then(|| base.name.name.clone());
                 self.keep_top = top;
                 self.quals(qualifiers, var.as_deref());

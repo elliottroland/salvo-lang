@@ -101,7 +101,7 @@ export intrinsic fn first<T>(array: Array<proj(?root) T>) [] -> proj(array) proj
 // let big = count(filtering(iter(xs), (x) -> x > 2))   // 2
 // ```
 // @compilerrules [iter-mint, proj-field, proj-infer]
-export fn iter<T>(array: Array<proj(?root) T>) [] -> Mut ArrayIter<T> => array {
+export fn iter<T>(array: Array<proj(?root) T>) [] -> Mut ArrayIter<proj(?root) T>(array) => array {
     return Mut ArrayIter<T> { items: array, at: 0 }
 }
 
@@ -110,17 +110,17 @@ export fn iter<T>(array: Array<proj(?root) T>) [] -> Mut ArrayIter<T> => array {
 //
 // It is the array form of [std.core.list]'s [ListIter].
 // @compilerrules [iter-protocol, iter-for-native]
-export struct ArrayIter<T> : Next<self, proj T> canbe Mut {
+export struct ArrayIter<T>(l) : Next<self, proj(l) T> canbe Mut {
     // The array being walked, borrowed.
     // @compilerrules [proj-field]
-    items: proj Array<T>
+    items: proj(l) Array<T>
     // The index of the next element to emit.
     at: Int
 }
 
 // Advances the iterator: the element at its position, or the end of the
 // array.
-export fn next<T>(p: Mut ArrayIter<proj(?root) T>) [] -> Emitted (proj(p) proj(?root) T) | Finished => p: Mut {
+export fn next<T>(p: Mut ArrayIter<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
     // The backends keep their native loop for a `for` over an array; this
     // shape is what combinators see [iter-for-native].
     let elem = get(p.items, p.at)

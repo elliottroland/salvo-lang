@@ -979,7 +979,7 @@ export fn reverse<T canbe linear>(list: Mut List<proj(?root) T>) [] -> None => l
 // }
 // ```
 // @compilerrules [iter-mint, proj-field, copy-opt-in]
-export fn iter<T>(list: List<proj(?root) T>) [] -> Mut ListIter<T> => list {
+export fn iter<T>(list: List<proj(?root) T>) [] -> Mut ListIter<proj(?root) T>(list) => list {
     return Mut ListIter<T> { items: list, at: 0 }
 }
 
@@ -988,10 +988,10 @@ export fn iter<T>(list: List<proj(?root) T>) [] -> Mut ListIter<T> => list {
 // An ordinary struct with an ordinary `next`: there is no special container
 // protocol.
 // @compilerrules [iter-protocol, iter-for-native]
-export struct ListIter<T> : Next<self, proj T> canbe Mut {
+export struct ListIter<T>(l) : Next<self, proj(l) T> canbe Mut {
     // The list being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    items: proj List<T>
+    items: proj(l) List<T>
     // The index of the next element to emit.
     at: Int
 }
@@ -1003,7 +1003,7 @@ export struct ListIter<T> : Next<self, proj T> canbe Mut {
 
 // Answers the element at the iterator's position and moves past it, or the
 // end once the position is past the last element.
-export fn next<T>(p: Mut ListIter<proj(?root) T>) [] -> Emitted (proj(p) proj(?root) T) | Finished => p: Mut {
+export fn next<T>(p: Mut ListIter<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
     // Out of range is the end: [get] answers `None` past the last index, so
     // the bound is read rather than remembered.
     let elem = get(p.items, p.at)
@@ -1028,23 +1028,23 @@ export fn next<T>(p: Mut ListIter<proj(?root) T>) [] -> Emitted (proj(p) proj(?r
 // }
 // ```
 // @compilerrules [col-reversed, proj-field]
-export fn reversed<T>(list: List<proj(?root) T>) [] -> Mut ListReversedIter<T> => list {
+export fn reversed<T>(list: List<proj(?root) T>) [] -> Mut ListReversedIter<proj(?root) T>(list) => list {
     return Mut ListReversedIter<T> { items: list, at: size(list) - 1 }
 }
 
 // The iterator [reversed] answers: the list, borrowed, and the index of the
 // next element to emit, counting down.
-export struct ListReversedIter<T> : Next<self, proj T> canbe Mut {
+export struct ListReversedIter<T>(l) : Next<self, proj(l) T> canbe Mut {
     // The list being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    items: proj List<T>
+    items: proj(l) List<T>
     // The index of the next element to emit; `-1` is the end.
     at: Int
 }
 
 // Answers the element at the walk's position and moves one back, or the
 // end once the first element has been emitted.
-export fn next<T>(p: Mut ListReversedIter<proj(?root) T>) [] -> Emitted (proj(p) proj(?root) T) | Finished => p: Mut {
+export fn next<T>(p: Mut ListReversedIter<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
     // `-1` reads as `None` like any out-of-range index.
     let elem = get(p.items, p.at)
     if elem is None {
@@ -1089,7 +1089,7 @@ export struct Enumerated<T> {
 // }
 // ```
 // @compilerrules [col-enumerate]
-export fn enumerate<T>(list: List<proj(?root) T>) [] -> Mut ListEnumerateIter<T> => list {
+export fn enumerate<T>(list: List<proj(?root) T>) [] -> Mut ListEnumerateIter<proj(?root) T>(list) => list {
     return Mut ListEnumerateIter<T> { items: list, at: 0, step: 1 }
 }
 
@@ -1102,16 +1102,16 @@ export fn enumerate<T>(list: List<proj(?root) T>) [] -> Mut ListEnumerateIter<T>
 // }
 // ```
 // @compilerrules [col-enumerate]
-export fn enumerate_rev<T>(list: List<proj(?root) T>) [] -> Mut ListEnumerateIter<T> => list {
+export fn enumerate_rev<T>(list: List<proj(?root) T>) [] -> Mut ListEnumerateIter<proj(?root) T>(list) => list {
     return Mut ListEnumerateIter<T> { items: list, at: size(list) - 1, step: -1 }
 }
 
 // The iterator [enumerate] and [enumerate_rev] answer: the list, borrowed,
 // the index of the next element, and the direction.
-export struct ListEnumerateIter<T> : Next<self, Enumerated<T>> canbe Mut {
+export struct ListEnumerateIter<T>(l) : Next<self, Enumerated<T>> canbe Mut {
     // The list being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    items: proj List<T>
+    items: proj(l) List<T>
     // The index of the next element to emit.
     at: Int
     // `1` front to back, `-1` back to front.

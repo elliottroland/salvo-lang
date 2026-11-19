@@ -512,16 +512,16 @@ export struct MapEntry<K, V> {
 // let first = next(walk)                   // the entry ada: 3
 // ```
 // @compilerrules [iter-mint, col-map-entries, col-map-iter]
-export fn iter<K, V>(map: Map<proj(?k) K, proj(?v) V>) [] -> Mut MapEntriesIter<K, V> => map {
+export fn iter<K, V>(map: Map<proj(?k) K, proj(?v) V>) [] -> Mut MapEntriesIter<proj(?k) K, proj(?v) V>(map) => map {
     return Mut MapEntriesIter<K, V> { map: map, at: 0 }
 }
 
 // The iterator [iter] answers: the map, borrowed, and the next slot to
 // look at.
-export struct MapEntriesIter<K, V> : Next<self, MapEntry<K, V>> canbe Mut {
+export struct MapEntriesIter<K, V>(l) : Next<self, MapEntry<K, V>> canbe Mut {
     // The map being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    map: proj Map<K, V>
+    map: proj(l) Map<K, V>
     // The next slot to look at.
     at: Int
 }
@@ -554,16 +554,16 @@ export fn next<K, V>(p: Mut MapEntriesIter<proj(?k) K, proj(?v) V>) [] -> Emitte
 // }
 // ```
 // @compilerrules [col-map-entries]
-export fn values<K, V>(map: Map<proj(?k) K, proj(?v) V>) [] -> Mut MapValuesIter<K, V> => map {
+export fn values<K, V>(map: Map<proj(?k) K, proj(?v) V>) [] -> Mut MapValuesIter<proj(?k) K, proj(?v) V>(map) => map {
     return Mut MapValuesIter<K, V> { map: map, at: 0 }
 }
 
 // The iterator [values] answers: the map, borrowed, and the next slot to
 // look at.
-export struct MapValuesIter<K, V> : Next<self, proj V> canbe Mut {
+export struct MapValuesIter<K, V>(l) : Next<self, proj(l) V> canbe Mut {
     // The map being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    map: proj Map<K, V>
+    map: proj(l) Map<K, V>
     // The next slot to look at.
     at: Int
 }
@@ -571,7 +571,7 @@ export struct MapValuesIter<K, V> : Next<self, proj V> canbe Mut {
 // Answers the next value and moves past it, or the end once every value has
 // been emitted.
 // @compilerrules [col-map-entries]
-export fn next<K, V>(p: Mut MapValuesIter<proj(?k) K, proj(?v) V>) [] -> Emitted (proj(p) proj(?v) V) | Finished => p: Mut {
+export fn next<K, V>(p: Mut MapValuesIter<proj(?k) K, proj(?v) V>(?l)) [] -> Emitted (proj(?l) proj(?v) V) | Finished => p: Mut {
     // Removed slots are skipped.
     while p.at < slot_count(p.map) {
         let here = p.at.copy()

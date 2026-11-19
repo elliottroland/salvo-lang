@@ -201,16 +201,16 @@ export platform fn to_hex(data: Bytes) [] -> Str => data
 // A fresh iterator over the bytes of [data], in order. This is what lets a
 // `for` loop and every function of `std.core.seq` walk a buffer.
 // @compilerrules [iter-mint]
-export fn iter(data: Bytes) [] -> Mut BytesIter => data {
+export fn iter(data: Bytes) [] -> Mut BytesIter(data) => data {
     return Mut BytesIter { data: data, at: 0 }
 }
 
 // The iterator [iter] answers: a buffer and a position in it. It borrows the
 // buffer rather than copying it.
 // @compilerrules [iter-protocol, proj-field]
-export struct BytesIter : Next<self, Byte> canbe Mut {
+export struct BytesIter(d) : Next<self, Byte> canbe Mut {
     // The buffer being walked.
-    data: proj Bytes
+    data: proj(d) Bytes
     // The index of the next byte to emit.
     at: Int
 }

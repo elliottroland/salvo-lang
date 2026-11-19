@@ -179,16 +179,16 @@ export fn clear(buf: Mut LongBuffer, fill: Long) [] -> None => buf: Mut, fill {
 // let total = reduce(iter(b), 0, (acc, x) -> acc + x)   // 6
 // ```
 // @compilerrules [platform-iterable]
-export fn iter(buf: IntBuffer) [] -> Mut IntBufferIter => buf {
+export fn iter(buf: IntBuffer) [] -> Mut IntBufferIter(buf) => buf {
     return Mut IntBufferIter { buf: buf, at: 0 }
 }
 
 // The iterator [iter] answers over an `IntBuffer`: the buffer, borrowed,
 // and the next slot.
-export struct IntBufferIter : Next<self, Int> canbe Mut {
+export struct IntBufferIter(b) : Next<self, Int> canbe Mut {
     // The buffer being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    buf: proj IntBuffer
+    buf: proj(b) IntBuffer
     // The next slot to emit.
     at: Int
 }
@@ -205,16 +205,16 @@ export fn next(p: Mut IntBufferIter) [] -> Emitted Int | Finished => p: Mut {
 }
 
 // [iter] over a `LongBuffer`.
-export fn iter(buf: LongBuffer) [] -> Mut LongBufferIter => buf {
+export fn iter(buf: LongBuffer) [] -> Mut LongBufferIter(buf) => buf {
     return Mut LongBufferIter { buf: buf, at: 0 }
 }
 
 // The iterator [iter] answers over a `LongBuffer`: the buffer, borrowed,
 // and the next slot.
-export struct LongBufferIter : Next<self, Long> canbe Mut {
+export struct LongBufferIter(b) : Next<self, Long> canbe Mut {
     // The buffer being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    buf: proj LongBuffer
+    buf: proj(b) LongBuffer
     // The next slot to emit.
     at: Int
 }
