@@ -919,7 +919,8 @@ P3 left:
 [rs-iter-place]):** point 15's struct form for std's iterators (rooted
 `ListIter<T>(l)` and the rest), elements living in the source (advancing
 poisons nothing handed out), and places handed out by a `for` over an
-iterator (Kotlin; refused on Rust).
+iterator (Kotlin; refused on Rust); point 14's refusal of a bare type
+variable at a struct type declaring roots (`proj-type-var:rooted`).
 
 P5's agent's calls (explicit-roots run), to confirm:
 
@@ -965,10 +966,12 @@ P5 left:
   stripped, so `Filtering<It, T>`'s `Emitted T` is owned. Needs `T` bound
   to the projection type (or `e` carried), which is the slots-in-the-
   checker DECISION's ground.
-- **Not built**: point 14's refusal of a bare `It` at a rooted type
-  (`fn sum<It>(it: Mut It, ?Next<It, Int>)` still takes `iter(xs)`; P1's
-  lowering opts `It` in only where slotted, and a bare `It` takes a view
-  as before); point 15's `each_mut` and the consumers' `?Next<It, proj(?e)
+- **Point 14 is built only for struct types declaring roots**
+  (`proj-type-var:rooted`): a bare `T` bound to a list of projections
+  (`List<proj Str>`, roots in a type argument) is not refused when only
+  lent, since the checker's types carry no roots to read (the DECISION
+  "roots in the checker's types").
+- **Not built**: point 15's `each_mut` and the consumers' `?Next<It, proj(?e)
   T>` element roots (`filter(iter(hurt), …)` answers a `List<proj(it) …>`
   linked to `hurt`); point 17's `List<E> : Iter<self, ListIter<E>(self),
   proj(self) E>` and `total<C, It, T>(c: C(?s), ?Iter<C, It, proj(?e)

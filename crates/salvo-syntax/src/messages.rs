@@ -4297,6 +4297,10 @@ messages! {
          honor the use obligation"
     );
     // [proj-type-var]
+    /// A bare type variable bound to a type with roots.
+    proj_type_var_rooted = "proj-type-var:rooted" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "`{name}`'s `{var_name}` would bind `{ty}`, a type with roots, and a type variable written without a slot binds only types with none: write `{var_name}(?i)` in `{name}`'s signature to take a value with roots"
+    );
     /// A projection a generic's type variable would bind.
     proj_type_var_held = "proj-type-var:held" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
         "`{name}` would hold a projection as its `{var_name}` (`{ty}`), and a type variable never \

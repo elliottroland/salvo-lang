@@ -13184,8 +13184,14 @@ between endpoints and delivers what arrives into the scheduler.
   below were written for (`generic_canbe`'s `proj` entry, which no program
   can write), so they read "a type variable written with a slot" for
   "`canbe proj`". Transitional (WIP.md): a type variable written with a
-  slot may stand for a view struct type with roots until the iterator
-  rewrite builds `It(?i)`'s own binding.
+  slot may stand for a view struct type with roots until the slots reach
+  the checker.
+  * **A bare type variable refuses a type with roots** (point 14, built
+    2026-11-18, P5): a type variable with no slot written on it, even one
+    only lent (`fn sum_rootless<It>(it: Mut It, ?Next<It, Int>)`), bound to
+    a struct type declaring roots (`iter(xs)`'s `ListIter<Int>(xs)`) is
+    `proj-type-var:rooted` at the call, naming `It(?i)`; a generator
+    (`range(1, 4)`) has none and binds.
   * **The call rule**: a type argument that is or holds a projection (a
     `proj` or a position anywhere in it, or a `canbe proj` parameter of the
     calling fn) binds a `T` the callee *holds* only if `T` says `canbe

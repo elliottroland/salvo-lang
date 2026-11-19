@@ -15613,6 +15613,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [proj-type-var] Whether `ty` is a struct type declaring roots.
+    fn declares_roots(&self, ty: &Ty) -> bool {
+        let Ty::Named { name, .. } = ty.strip_quals() else { return false };
+        self.symbols.structs.get(name.as_str()).is_some_and(|d| d.fn_slots.iter().any(|s| matches!(s, ast::SlotDecl::Root(_))))
+    }
+
     /// [iter-yield-proj] [proj-root-slot] Whether a value of `ty` views only
     /// its declared roots: a struct declaring roots whose every field is a
     /// projection into one of them, a Copy scalar or a fn. A projection
@@ -16469,6 +16475,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                 }
+            }
+            // [proj-type-var] A type variable binds only types with no roots
+            // unless a slot is written on it (`It(?i)`): a bare one, even
+            // lent, refuses a type declaring roots (`iter(xs)`'s
+            // `ListIter<Int>(xs)`).
+            if !holds && !opted.contains(var_name.as_str()) && !is_send && self.declares_roots(ty) {
+                self.error(span, messages::proj_type_var_rooted(&var_name, &callee, &ty));
+                return;
             }
             if !self.ty_is_or_holds_projection(ty, false) || !holds {
                 continue;

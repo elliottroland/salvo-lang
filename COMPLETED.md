@@ -196,9 +196,14 @@ hand out writable places ("iterator elements read-only" reversed).
   adaptor's element (`filtering`, `taking`) is *owned* in the checker,
   since `?Next<It, proj(?e) T>` binds `T` with its `proj` stripped; Kotlin
   writes through it unseen and rustc refuses it (E0308), pre-existing.
+- **A bare type variable refuses a type with roots** (point 14): `fn
+  sum_rootless<It>(it: Mut It, ?Next<It, Int>)` takes `range(1, 4)` and
+  refuses `iter(xs)` (`proj-type-var:rooted`, naming `It(?i)`), read off
+  the bound struct's declared roots; two checker programs in
+  `fate/proj.sv` wrote a bare `It` over `iter(words)` and now write
+  `It(?i)`.
 - **Not built** (ROADMAP §0ce "P5 left"): `next(it)` results as places
-  outside a `for`, adaptors' places, `each_mut`, the bare-`It` refusal of
-  point 14, point 17's container `Iter` instance, Rust positions for
+  outside a `for`, adaptors' places, `each_mut`, point 17's container `Iter` instance, Rust positions for
   iterators.
 - Tests: run data `iteration/iterators_hand_out_places.sv` (writing is
   Kotlin-only), checker data `places/iterators.sv`, Rust emit data
