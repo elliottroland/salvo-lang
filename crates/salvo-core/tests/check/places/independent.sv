@@ -194,7 +194,7 @@ fn main() -> None {
 }
 
 //--- a_holder_of_a_view_is_a_view
-// [proj-independent] [generic-canbe-proj] A struct whose field is a view is a
+// [proj-independent] [proj-type-var] A struct whose field is a view is a
 // view of the same root, however deep and with roots or without: the call
 // rule counts it beside another view, and a generic holding one needs
 // `canbe proj`.
@@ -237,7 +237,7 @@ fn main() -> None {
     beside(window(q, 0), get(q.items, 0) ?: unreachable!())
     beside(window(p, 0), get(q.items, 0) ?: unreachable!())
     let hs = List(Holder { w: window(q, 0), tag: 2 })
-    //~ error[generic-canbe-proj:not-opted]
+    //~ error[proj-type-var:held]
     let _k = keep_all(hs)
 }
 

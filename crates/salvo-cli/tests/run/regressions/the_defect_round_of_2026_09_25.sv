@@ -773,7 +773,7 @@ fn print_one(w: Word) [Console] => w {
     println(w.text)
 }
 
-fn maybe_print(w: (proj Word)?) [Console] => w {
+fn maybe_print(w: (proj(?root) Word)?) [Console] => w {
     if w is Word {
         println(w.text)
     }
@@ -1795,7 +1795,7 @@ fn next(p: Mut Sib) -> Emitted Int | Finished => p: Mut {
     return emitted(p.at)
 }
 
-fn total<C, It canbe proj>(c: C, ?iter: (c: C) -> Mut It, ?Next<It, Int>) -> Int => c {
+fn total<C, It>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, Int>) -> Int => c {
     let t = 0
     for x in iter(c) {
         t = t + x

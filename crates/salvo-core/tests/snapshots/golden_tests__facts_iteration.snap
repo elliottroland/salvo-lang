@@ -241,7 +241,7 @@ sum_of(Mut #0) -> Int@main
   182:5   `return total`                 Never
   182:12  `total`                        Int
 total(#0) -> Int@main
-  188:28  `c`                            C
+  188:17  `c`                            C
   189:9   `total`                        Int
   189:17  `0`                            Int
   190:5   `for n in c {…`                None

@@ -10,7 +10,7 @@ platform fn grouped(a: NonEmpty (List<Int>?), b: (Mut Str)?) -> (proj(xs) T)?
 
 // The array's own qualifiers stand before `Array`, a `?` after it is the
 // whole qualified array's, and a written pair keeps the other reading.
-platform fn arrays(a: Mut Array<T>, b: Mut Array<T>?, c: Mut (Array<T>?), d: proj Array<T>) -> None
+platform fn arrays(a: Mut Array<T>, b: Mut Array<T>?, c: Mut (Array<T>?), d: proj(?root) Array<T>) -> None
 
 // A fn type after a qualifier needs none; under `?` and in a union it does.
 platform fn fn_types(f: once () -> Q, g: once (t: T) [Console] -> None, h: (() -> Q)?, i: A | (() -> B) | C) -> None
@@ -45,6 +45,6 @@ platform fn literals(d: Ok (1, 2), e: Ok(1, 2) Int, f: Ok ((1, 2))) -> None
 
 // After `proj(c)` a qualifier still reads value arguments touching it; a fn type
 // whose first parameter is a literal type stands after the space as it is.
-platform fn value_args(a: proj(c) (1, 2), b: Ok (1) -> R, c: proj (A, B), d: Heap<T>(?cmp) Mut List<T>) -> None
+platform fn value_args(a: proj(c) (1, 2), b: Ok (1) -> R, c: proj(?root) (A, B), d: Heap<T>(?cmp) Mut List<T>) -> None
 
 platform fn unions(a: Ok (Ok Str | Err Int), b: List<Ok A | Err B>, c: Map<Str, Int | Str>) -> Ok (A, B) | Errs E

@@ -3888,7 +3888,7 @@ struct FnSig {
     lends: Vec<String>,
     proj_arms: Vec<String>,
     linear_generics: HashSet<String>,
-    /// [generic-canbe-proj] Type parameters written `T canbe proj`.
+    /// [proj-type-var] Type parameters written `T canbe proj`.
     proj_generics: HashSet<String>,
     /// What the body's returns are checked against: the written return
     /// type with established claims stripped [deduce-reapply]; `None` for a
@@ -4257,7 +4257,7 @@ struct Checker<'p, 'r> {
     /// as linear in the body, and callers may instantiate them with
     /// linear types.
     own_linear_generics: HashSet<String>,
-    /// [generic-canbe-proj] Type parameters of the current fn written
+    /// [proj-type-var] Type parameters of the current fn written
     /// `T canbe proj`: a `T` may be a projection of the caller's, so the
     /// body may not send one to an actor or hand it to a generic that does
     /// not opt in.
@@ -11509,7 +11509,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .filter(|(_, q)| q.name.name == "linear")
             .map(|(id, _)| id.name.clone())
             .collect();
-        // [generic-canbe-proj] `<T canbe proj>`: `T` may be instantiated at
+        // [proj-type-var] `<T canbe proj>`: `T` may be instantiated at
         // a projection the function holds.
         let proj_generics: HashSet<String> = f
             .generic_canbe
@@ -14284,6 +14284,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 let call_args = self.call_args(callee, args, *span);
                 let mut links: Vec<FateLink> = Vec::new();
+                // [proj-chain] A view of a slot that holds a projection is
+                // that projection: `get(hurt, 0)` over a `List<proj(squad)
+                // Mut Player>` is `proj(squad) Mut Player`, so the result
+                // keeps the element's roots and not the list's (a change to
+                // `hurt` leaves it standing). Only where the argument's
+                // elements are projections whose roots are known, and the
+                // result is a projection.
+                let result_proj = self.out.ty_of(self.file_idx, *span).is_some_and(|t| {
+                    t.is_proj() || matches!(crate::types::spread_union_quals(t), Ty::Union(arms) if arms.iter().any(|a| a.is_proj()))
+                });
                 for (k, idx) in borrow.from.iter().copied().enumerate() {
                     let Some(arg) = call_args.get(idx).copied() else { continue };
                     let part = borrow.at.get(k).cloned().flatten();
@@ -14294,7 +14304,22 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let mut own = Vec::new();
                     Self::provenance(arg, &mut own);
                     let own: Vec<u32> = own.iter().filter_map(|id| self.lookup(&id.name).map(|v| v.id)).collect();
-                    for mut l in self.links_for_value(arg, bind_span) {
+                    let arg_links = self.links_for_value(arg, bind_span);
+                    let collapse = borrow.kind == BorrowKind::View
+                        && result_proj
+                        && self.out.ty_of(self.file_idx, arg.span()).is_some_and(|t| match t.strip_quals() {
+                            Ty::Named { args, .. } => !args.is_empty() && args.iter().all(|a| a.is_proj()),
+                            _ => false,
+                        })
+                        && arg_links.iter().any(|l| !own.contains(&l.root_id) && !l.apart);
+                    for mut l in arg_links {
+                        // The list stays a link of the chain (a write
+                        // through the result is a write through its
+                        // element), held apart: a change to it poisons
+                        // nothing the result reads.
+                        if collapse && own.contains(&l.root_id) {
+                            l.apart = true;
+                        }
                         l.borrowed = true;
                         // [fate-position] A held borrow sits where the result
                         // type names the argument's root (the argument's own
@@ -16199,7 +16224,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.ty_own_linear_guarded(ty, 0)
     }
 
-    /// [generic-canbe-proj] [proj-type-arg] Whether a projection's element is
+    /// [proj-type-var] [proj-type-arg] Whether a projection's element is
     /// a `canbe proj` type parameter of the current fn: walking a list of
     /// them hands out positions in the list, as for `Mut` elements, since a
     /// call may instantiate it at one.
@@ -16211,7 +16236,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [generic-canbe-proj] Whether a type argument is, or holds, a
+    /// [proj-type-var] Whether a type argument is, or holds, a
     /// projection — a `proj` (or position) qualifier anywhere in it, or a
     /// type parameter of the current fn written `canbe proj`, which may be
     /// one. `writable` asks only for positions (`proj(c) Mut X`).
@@ -16244,7 +16269,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [generic-canbe-proj] [proj-independent] Whether a value of the
+    /// [proj-type-var] [proj-independent] Whether a value of the
     /// struct `d` holds a projection (a writable one where `writable`): it
     /// declares roots (read-only only), a written field type spells one, or
     /// a field is itself such a struct, however deep (`struct Holder<T> {
@@ -16291,7 +16316,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [generic-canbe-proj] [platform-proj] [proj-send] The call rule for
+    /// [proj-type-var] [platform-proj] [proj-send] The call rule for
     /// projections instantiating a callee's type parameters: a projection
     /// (or a value holding one) binds a `T` only where `T` says `canbe
     /// proj` — a bare kept `T` is lent instead and never binds one
@@ -16387,7 +16412,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return;
             }
             if !opted.contains(var_name.as_str()) {
-                self.error(span, messages::generic_canbe_proj_not_opted(&var_name, &callee, &ty));
+                self.error(span, messages::proj_type_var_held(&var_name, &callee, &ty));
                 return;
             }
             if !self.ty_is_or_holds_projection(ty, true) {
@@ -20383,7 +20408,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // for the emitter (P-9: mode is inferred per binding).
             // An optional handle is one too: what mutates is its present
             // arm, handed to a `Mut T?` position [proj-opt-slot].
-            // [generic-canbe-proj] A `canbe proj` body's element is a
+            // [proj-type-var] A `canbe proj` body's element is a
             // position over `T`, which it may hand to an `x: Mut T` callback.
             let own_proj = self.own_proj_generics.clone();
             let handle_ty = |t: &Ty| {
@@ -34500,7 +34525,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             },
             _,
         ) => {
-            // [fn-erased-variance] [generic-canbe-proj] A qualifier on a
+            // [fn-erased-variance] [proj-type-var] A qualifier on a
             // variable already bound to a type that carries it adds nothing:
             // `Mut T` at `T = Mut Player` is `Mut Player`, and at `T =
             // proj(xs) Mut Player` (a place) that place. The argument then
@@ -37956,7 +37981,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             break;
         }
-        // [generic-canbe-proj] [platform-proj] [proj-send]
+        // [proj-type-var] [platform-proj] [proj-send]
         let is_send = decl.intrinsic && decl.name.name == "send";
         self.check_proj_instantiation(span, name, decl, best_key, false, is_send, &subst, &callee_generics);
         // [deduce-consume] Deduction lists are a contract, enforced
@@ -39330,7 +39355,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
-        // [generic-canbe-proj] As at a fn call, over the member's own
+        // [proj-type-var] As at a fn call, over the member's own
         // generics.
         let member_generics: HashSet<String> = member.generics.iter().map(|g| g.name.clone()).collect();
         // A member a `platform handler` may serve is host code at every
@@ -40711,7 +40736,7 @@ fn ast_has_mut_var(t: &ast::Type, g: &str) -> bool {
 /// [actor-message] [`Checker::expand_message`] over the symbol tables:
 /// every `Message<E>` with a concrete actor effect `E`, at any depth, as the
 /// union of `E`'s arms.
-/// [generic-canbe-proj] Whether a written field type holds a projection
+/// [proj-type-var] Whether a written field type holds a projection
 /// (`writable`: a writable one, a place) at any depth.
 fn ast_holds_projection(t: &ast::Type, writable: bool) -> bool {
     match t {

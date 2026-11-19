@@ -1521,6 +1521,9 @@ pub fn lower_module(module: &mut Module) -> Vec<Diagnostic> {
     // (the struct-fn hoist, the `iter fn` expansion, resolve, check, the
     // emitters) sees the module.
     let mut diags = flatten_namespaces(module);
+    // [proj-root-slot] Before the `iter fn` expansion, which copies
+    // signatures' types.
+    diags.extend(crate::roots::lower(module));
     // [expr-scope] Before the other sugar, which a scope's body may hold.
     diags.extend(lower_scopes(module));
     // Before every expansion after it, so they read only the code it stands for.

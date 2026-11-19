@@ -33,7 +33,7 @@ fn main() [use] -> None {
     println("any ${any(vs, eat)}")
     //~ error[var-let-infer:annotation-mismatch]
     //~ warning[var-unused:never-used]
-    let k: (proj Str) -> Bool = eat
+    let k: (proj(eat) Str) -> Bool = eat
     //~ error[implicit-override:does-not-fit]
     println("has ${contains(vs, "ab", eq = same)}")
     let ls = List(Mut List("p"), Mut List("q"))

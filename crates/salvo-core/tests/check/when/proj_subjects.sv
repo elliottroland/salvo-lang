@@ -12,7 +12,7 @@ type ABC = A | B | C
 
 fn len(s: Str) [] -> Int => s { return s.size() }
 
-fn plain(v: proj ABC) [] -> Int {
+fn plain(v: proj(?root) ABC) [] -> Int {
     return when v {
         is A { v.x + len(v.name) }
         is B { len(v.s) }
@@ -21,7 +21,7 @@ fn plain(v: proj ABC) [] -> Int {
 }
 
 // A union head, a binding, and the binding form over a borrowed subject.
-fn heads(v: proj ABC) [] -> Str {
+fn heads(v: proj(?root) ABC) [] -> Str {
     return when v {
         is A a { a.name }
         is B | C { "other" }
@@ -36,7 +36,7 @@ fn bound(xs: List<ABC>) [] -> Str => xs {
 }
 
 // A branch that leaves takes its arms with it [is-narrow-guard].
-fn guard(v: proj ABC) [] -> Int {
+fn guard(v: proj(?root) ABC) [] -> Int {
     when v {
         is C { return 0 }
         is A | B { }
@@ -74,14 +74,14 @@ struct A { x: Int }
 struct B {}
 type AB = A | B
 
-fn missing(v: proj AB) [] -> Int {
+fn missing(v: proj(?root) AB) [] -> Int {
     //~ error[when-exhaustive:missing-arms]
     return when v {
         is A { v.x }
     }
 }
 
-fn dead(v: proj AB) [] -> Int {
+fn dead(v: proj(?root) AB) [] -> Int {
     return when v {
         is A | B { 0 }
         //~ error[when-exhaustive:dead-branch]
@@ -89,7 +89,7 @@ fn dead(v: proj AB) [] -> Int {
     }
 }
 
-fn several(v: proj AB) [] -> Int {
+fn several(v: proj(?root) AB) [] -> Int {
     return when v {
         //~ error[is-union:binding]
         is A | B both { 0 }
@@ -105,7 +105,7 @@ fn keep(a: A) [] -> None => !a {}
 
 fn bump(a: Mut A) [] -> None => a: Mut { a.x = a.x + 1 }
 
-fn moves(v: proj AB) [] -> None {
+fn moves(v: proj(?root) AB) [] -> None {
     when v {
         is A {
             //~ error[call-resolve:no-overload]
@@ -158,20 +158,20 @@ fn walk() [] -> Int {
 struct A {}
 struct B {}
 
-fn whole(v: proj (A | B)) [] -> Int {
+fn whole(v: proj(?root) (A | B)) [] -> Int {
     return when v {
         is A { 0 }
         is B { 1 }
     }
 }
 
-fn arms(v: (proj A) | (proj B)) [] -> Int {
+fn arms(v: (proj(?root) A) | (proj(?root) B)) [] -> Int {
     return when v {
         is A { 0 }
         is B { 1 }
     }
 }
 
-fn forward(v: proj (A | B)) [] -> Int {
+fn forward(v: proj(?root) (A | B)) [] -> Int {
     return arms(v)
 }

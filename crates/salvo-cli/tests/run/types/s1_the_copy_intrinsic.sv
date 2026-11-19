@@ -262,7 +262,7 @@ fn eq<T>(a: Bag<T>, b: Bag<T>, ?Eq<T>) [] -> Bool => a, b {
     return true
 }
 
-fn contains_eq<T>(xs: proj List<T>, x: proj T, ?Eq<T>) [] -> Bool => xs, x {
+fn contains_eq<T>(xs: proj(?root) List<T>, x: T, ?Eq<T>) [] -> Bool => xs, x {
     for y in xs {
         if eq(x, y) {
             return true

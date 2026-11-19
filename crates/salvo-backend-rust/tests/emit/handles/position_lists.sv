@@ -48,7 +48,7 @@ fn heal_first(squad: Mut List<Mut Player>) -> None {
 struct Player canbe Mut { name: Str, hp: Int }
 
 //~ emits: pub fn names<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(xs: &Vec<T>, to_str: &mut dyn FnMut(&__E0_) -> String, __r0_: &__R0_) -> String {
-fn names<T canbe proj>(xs: List<T>, ?to_str: (T) -> Str) -> Str => xs {
+fn names<T>(xs: List<proj(?root) T>, ?to_str: (T) -> Str) -> Str => xs {
     //~ emits: let to_str: &mut dyn FnMut(&T) -> String = &mut |__x0_| to_str(__x0_.elem(&*__r0_));
     let out = Mut Str()
     for x in xs {
@@ -73,7 +73,7 @@ fn show(squad: Mut List<Mut Player>) -> Str {
 struct Player canbe Mut { name: Str, hp: Int }
 
 //~ emits: pub fn heal_all(ps: &mut Vec<usize>, __pr0_: &mut Vec<crate::main::Player>) {
-fn heal_all(ps: List<proj Mut Player>) -> None {
+fn heal_all(ps: List<proj(?root) Mut Player>) -> None {
     for p in ps {
         //~ emits: __pr0_[ps[__pi1__]].hp = 10i32;
         p.hp = 10
@@ -176,7 +176,7 @@ fn show(squad: Mut List<Mut Player>) [use] -> None {
 // Kotlin runs it.
 struct Player canbe Mut { hp: Int }
 
-fn each_mut<T canbe proj>(xs: List<T>, f: (x: Mut T) -> None) -> None => xs {
+fn each_mut<T>(xs: List<proj(?root) T>, f: (x: Mut T) -> None) -> None => xs {
     for x in xs {
         //~ refused[rs-canbe-proj:elem-written]
         f(x)

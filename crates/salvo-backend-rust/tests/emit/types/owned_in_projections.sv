@@ -55,7 +55,7 @@ fn label(n: Int) -> Str {
 }
 
 //~ emits: pub fn show_all(console_: &crate::std_core_console::Console, vs: &Vec<&str>) {
-fn show_all(vs: List<proj Str>) [Console] -> None {
+fn show_all(vs: List<proj(?root) Str>) [Console] -> None {
     for v in vs {
         println(v)
     }

@@ -58,7 +58,7 @@ fn main() [use] {
 struct Player canbe Mut { name: Str, hp: Int }
 struct Team canbe Mut { coach: Str, roster: List<Mut Player> }
 
-fn leader(team: Team) -> proj Mut Player? {
+fn leader(team: Team) -> proj(team) Mut Player? {
     return get(team.roster, 0)
 }
 
@@ -97,7 +97,7 @@ fn strike(squad: List<Mut Player>, a: proj(squad) Mut Player, d: proj(squad) Mut
     d.hp = d.hp - 2
 }
 
-fn heal(p: proj Mut Player) -> None {
+fn heal(p: proj(?root) Mut Player) -> None {
     p.hp = p.hp + 1
 }
 

@@ -149,7 +149,7 @@ fn names() [] -> Int {
 fn annotated(p: Mut P) [] -> None => p: Mut {
     //~ error[proj-handle:annotation-not-ref]
     let _q: proj Mut Inner = Mut Inner { n: 0 }
-    let _pos: proj Int = p.pos
+    let _pos: proj(p) Int = p.pos
 }
 
 //--- not_a_place

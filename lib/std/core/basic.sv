@@ -175,7 +175,7 @@ export intrinsic fn to_int(value: Byte) [] -> Int => value
 // println("${a} ${b}")                                 // [1, 2] [1, 2, 3]
 // ```
 // @compilerrules [platform-intrinsic-fn, copy-fn]
-export intrinsic fn copy<T canbe proj>(value: proj T) [] -> T => value
+export intrinsic fn copy<T>(value: proj(?root) T) [] -> T => value
 
 // What linear means, for the declarations that use it: a type declares
 // itself with the `linear struct` modifier, and its obligation (use the
@@ -229,14 +229,14 @@ export intrinsic fn to_str(value: Float) [] -> Str => value
 //
 // @param to_str  found at the call site: the text of each part
 // @compilerrules [interp-to-str, implicit-recursive]
-export fn to_str<A canbe proj, B canbe proj>(value: (A, B), ?to_str: (x: A) -> Str, ?to_str: (x: B) -> Str) [] -> Str => value {
+export fn to_str<A, B>(value: (proj(?a) A, proj(?b) B), ?to_str: (x: A) -> Str, ?to_str: (x: B) -> Str) [] -> Str => value {
     return "(${to_str(value.0)}, ${to_str(value.1)})"
 }
 
 // The text of a triple, each part by its own `to_str`: `(1, "a", true)` is
 // `(1, a, true)`.
-export fn to_str<A canbe proj, B canbe proj, C canbe proj>(
-    value: (A, B, C),
+export fn to_str<A, B, C>(
+    value: (proj(?a) A, proj(?b) B, proj(?c) C),
     ?to_str: (x: A) -> Str,
     ?to_str: (x: B) -> Str,
     ?to_str: (x: C) -> Str
@@ -308,7 +308,7 @@ export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b
 //
 // @param eq  found at the call site: the equality of present values
 // @compilerrules [op-equality, op-optional-operand, op-unique-shape]
-export fn eq<T canbe proj>(a: T?, b: T?, ?eq: (T, T) -> Bool) -> Bool
+export fn eq<T>(a: proj(?root) T?, b: proj(?root) T?, ?eq: (T, T) -> Bool) -> Bool
 => a, b, eq {
     return (a is None && b is None) || (a !is None && b !is None && a == b)
 }
@@ -405,13 +405,13 @@ export intrinsic fn pow(base: Double, exponent: Double) [] -> Double => base, ex
 //
 // @param eq  found at the call site: the equality of each part
 // @compilerrules [col-hashed-ordered, implicit-recursive, op-unique-shape]
-export fn eq<A canbe proj, B canbe proj>(a: (A, B), b: (A, B), ?eq: (x: A, y: A) -> Bool, ?eq: (x: B, y: B) -> Bool) [] -> Bool => a, b {
+export fn eq<A, B>(a: (proj(?a) A, proj(?b) B), b: (proj(?a) A, proj(?b) B), ?eq: (x: A, y: A) -> Bool, ?eq: (x: B, y: B) -> Bool) [] -> Bool => a, b {
     return eq(a.0, b.0) && eq(a.1, b.1)
 }
 
 // Orders two pairs lexicographically: by the first part, and by the second
 // when the first parts tie, each by its own type's `cmp`.
-export fn cmp<A canbe proj, B canbe proj>(a: (A, B), b: (A, B), ?cmp: (x: A, y: A) -> Int, ?cmp: (x: B, y: B) -> Int) [] -> Int => a, b {
+export fn cmp<A, B>(a: (proj(?a) A, proj(?b) B), b: (proj(?a) A, proj(?b) B), ?cmp: (x: A, y: A) -> Int, ?cmp: (x: B, y: B) -> Int) [] -> Int => a, b {
     let c = cmp(a.0, b.0)
     if c != 0 {
         return c
@@ -421,9 +421,9 @@ export fn cmp<A canbe proj, B canbe proj>(a: (A, B), b: (A, B), ?cmp: (x: A, y: 
 
 // Whether two triples are equal: every part equal, each by its own type's
 // `eq`.
-export fn eq<A canbe proj, B canbe proj, C canbe proj>(
-    a: (A, B, C),
-    b: (A, B, C),
+export fn eq<A, B, C>(
+    a: (proj(?a) A, proj(?b) B, proj(?c) C),
+    b: (proj(?a) A, proj(?b) B, proj(?c) C),
     ?eq: (x: A, y: A) -> Bool,
     ?eq: (x: B, y: B) -> Bool,
     ?eq: (x: C, y: C) -> Bool
@@ -433,9 +433,9 @@ export fn eq<A canbe proj, B canbe proj, C canbe proj>(
 
 // Orders two triples lexicographically, part by part, each by its own
 // type's `cmp`.
-export fn cmp<A canbe proj, B canbe proj, C canbe proj>(
-    a: (A, B, C),
-    b: (A, B, C),
+export fn cmp<A, B, C>(
+    a: (proj(?a) A, proj(?b) B, proj(?c) C),
+    b: (proj(?a) A, proj(?b) B, proj(?c) C),
     ?cmp: (x: A, y: A) -> Int,
     ?cmp: (x: B, y: B) -> Int,
     ?cmp: (x: C, y: C) -> Int
@@ -453,9 +453,9 @@ export fn cmp<A canbe proj, B canbe proj, C canbe proj>(
 
 // Whether two 4-tuples are equal: every part equal, each by its own
 // type's `eq`.
-export fn eq<A canbe proj, B canbe proj, C canbe proj, D canbe proj>(
-    a: (A, B, C, D),
-    b: (A, B, C, D),
+export fn eq<A, B, C, D>(
+    a: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D),
+    b: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D),
     ?eq: (x: A, y: A) -> Bool,
     ?eq: (x: B, y: B) -> Bool,
     ?eq: (x: C, y: C) -> Bool,
@@ -466,9 +466,9 @@ export fn eq<A canbe proj, B canbe proj, C canbe proj, D canbe proj>(
 
 // Orders two 4-tuples lexicographically, part by part, each by its own
 // type's `cmp`.
-export fn cmp<A canbe proj, B canbe proj, C canbe proj, D canbe proj>(
-    a: (A, B, C, D),
-    b: (A, B, C, D),
+export fn cmp<A, B, C, D>(
+    a: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D),
+    b: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D),
     ?cmp: (x: A, y: A) -> Int,
     ?cmp: (x: B, y: B) -> Int,
     ?cmp: (x: C, y: C) -> Int,
@@ -491,9 +491,9 @@ export fn cmp<A canbe proj, B canbe proj, C canbe proj, D canbe proj>(
 
 // Whether two 5-tuples are equal: every part equal, each by its own
 // type's `eq`.
-export fn eq<A canbe proj, B canbe proj, C canbe proj, D canbe proj, E canbe proj>(
-    a: (A, B, C, D, E),
-    b: (A, B, C, D, E),
+export fn eq<A, B, C, D, E>(
+    a: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D, proj(?e) E),
+    b: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D, proj(?e) E),
     ?eq: (x: A, y: A) -> Bool,
     ?eq: (x: B, y: B) -> Bool,
     ?eq: (x: C, y: C) -> Bool,
@@ -505,9 +505,9 @@ export fn eq<A canbe proj, B canbe proj, C canbe proj, D canbe proj, E canbe pro
 
 // Orders two 5-tuples lexicographically, part by part, each by its own
 // type's `cmp`.
-export fn cmp<A canbe proj, B canbe proj, C canbe proj, D canbe proj, E canbe proj>(
-    a: (A, B, C, D, E),
-    b: (A, B, C, D, E),
+export fn cmp<A, B, C, D, E>(
+    a: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D, proj(?e) E),
+    b: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D, proj(?e) E),
     ?cmp: (x: A, y: A) -> Int,
     ?cmp: (x: B, y: B) -> Int,
     ?cmp: (x: C, y: C) -> Int,
@@ -535,9 +535,9 @@ export fn cmp<A canbe proj, B canbe proj, C canbe proj, D canbe proj, E canbe pr
 
 // Whether two 6-tuples are equal: every part equal, each by its own
 // type's `eq`.
-export fn eq<A canbe proj, B canbe proj, C canbe proj, D canbe proj, E canbe proj, F canbe proj>(
-    a: (A, B, C, D, E, F),
-    b: (A, B, C, D, E, F),
+export fn eq<A, B, C, D, E, F>(
+    a: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D, proj(?e) E, proj(?f) F),
+    b: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D, proj(?e) E, proj(?f) F),
     ?eq: (x: A, y: A) -> Bool,
     ?eq: (x: B, y: B) -> Bool,
     ?eq: (x: C, y: C) -> Bool,
@@ -550,9 +550,9 @@ export fn eq<A canbe proj, B canbe proj, C canbe proj, D canbe proj, E canbe pro
 
 // Orders two 6-tuples lexicographically, part by part, each by its own
 // type's `cmp`.
-export fn cmp<A canbe proj, B canbe proj, C canbe proj, D canbe proj, E canbe proj, F canbe proj>(
-    a: (A, B, C, D, E, F),
-    b: (A, B, C, D, E, F),
+export fn cmp<A, B, C, D, E, F>(
+    a: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D, proj(?e) E, proj(?f) F),
+    b: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D, proj(?e) E, proj(?f) F),
     ?cmp: (x: A, y: A) -> Int,
     ?cmp: (x: B, y: B) -> Int,
     ?cmp: (x: C, y: C) -> Int,

@@ -4384,10 +4384,11 @@ pub(crate) fn generic_list_with_bounds(
                 return format!("[{name}]");
             }
             let mut out = name.clone();
-            // [generic-canbe-proj] One `canbe`, its opt-ins joined by `|`.
+            // [linear-generics] One `canbe`, its opt-ins joined by `|`;
+            // [proj-type-var] never the `proj` the root-slot lowering adds.
             let mut first = true;
             for (g, bound) in bounds {
-                if &g.name == name {
+                if &g.name == name && bound.name.name != "proj" {
                     out.push_str(&format!("{}{bound}", if first { " canbe " } else { " | " }));
                     first = false;
                 }

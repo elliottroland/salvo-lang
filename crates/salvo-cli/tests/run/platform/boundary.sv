@@ -919,8 +919,8 @@ fun<T> finalOf(xs: List<T>): T? {
 // FILE: main.sv
 struct Fighter canbe Mut { hp: Int }
 
-platform fn count<T canbe proj>(xs: List<T>) [] -> Int => xs
-platform fn final_of<T canbe proj>(xs: List<T>) [] -> (proj(xs) T)? => xs
+platform fn count<T>(xs: List<proj(?root) T>) [] -> Int => xs
+platform fn final_of<T>(xs: List<proj(?root) T>) [] -> (proj(xs) proj(?root) T)? => xs
 
 fn main() [use] {
     use StdConsole()

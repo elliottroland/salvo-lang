@@ -12955,7 +12955,11 @@ between endpoints and delivers what arrives into the scheduler.
     an owned object carries [proj-infer].
 * [proj-root] **The root of a projection result** (user decisions
   2026-11-15, Projections.md "Naming the root", the scopes-and-projections design record (COMPLETED.md)):
-  on a **read-only** result, `proj T` with no root borrows from every kept
+  every written projection names its root since 2026-11-18 ([proj-root-slot]'s
+  signature slots; a rootless one is `proj-type:rootless`), so what follows is
+  the fill-in for the rootless projections the root-slot lowering leaves (a
+  result slot over a concrete type that no parameter names). On a
+  **read-only** result, `proj T` with no root borrows from every kept
   non-Copy-scalar, non-implicit parameter ([proj-infer]'s default, filled in
   by `salvo_syntax::positions`), and `proj(p) T` narrows; `proj(a, b) X` is
   "from either". On a **writable** result (`proj Mut X`, or `proj T` over a
@@ -13124,7 +13128,7 @@ between endpoints and delivers what arrives into the scheduler.
   used to widen to `proj Str` and blame `owned`. Bare-`T` patterns given
   a projection are unified after the others. Implementation: the candidate unification in `select_overload`'s
   scoring loop (`kept_bare`). What needs `canbe proj` instead is
-  [generic-canbe-proj]'s.
+  [proj-type-var]'s.
   * **A bare-`T` callback parameter lends read-only** (user decision
     2026-11-18, K5 (a); Projections.md "Projections and generics"): `f: (x:
     T)` reads its argument even where `T` is bound to a `Mut` type or a
@@ -13162,21 +13166,26 @@ between endpoints and delivers what arrives into the scheduler.
     argument must fit the binding as it is; it never widens it (`both<T>(a:
     T, b: Mut T)` given a `Mut Player` and a plain `Player` stays
     `call-resolve:no-overload`).
-* [generic-canbe-proj] **A type parameter stands for a projection only
-  where it says `canbe proj`** (user decisions 2026-11-17, Q3a;
-  Projections.md "Projections and generics"), as for a linear value with
-  `canbe linear` [linear-generics]. One opt-in covers read-only and
-  writable projections; both opt-ins are one `canbe` joined by `|`, in
-  either order (`T canbe linear | proj`, user decision 2026-11-18; it was
-  `T canbe linear canbe proj`, now a parse error): `T` is then a linear
-  owned value or a projection, never both (a projection is never consumed),
-  and the body is checked under both, so it may neither drop a `T` nor send
-  or store one past its root. The parser pushes one `generic_canbe` entry
-  per opt-in, so nothing after it sees the spelling.
+* [proj-type-var] **A function's type variable never binds a projection
+  type** (user and orchestrator, 2026-11-18, point 7; it was
+  `[generic-canbe-proj]`, `T canbe proj`, user decisions 2026-11-17 Q3a):
+  projection-ness is written, as a root slot beside the type variable
+  (`List<proj(?root) T>`, [proj-root-slot]), or a slot on a type variable
+  that binds a view (`It(?i)`). `canbe proj` is no opt-in
+  (`proj-type-var:canbe-proj` at the parse); `canbe linear` stays, and `T
+  canbe linear | proj` is `T canbe linear` with the slot written. Type
+  constructors (`List`, `Map`, a user's struct) may be instantiated at
+  projection types. A bare type-variable parameter lends
+  ([proj-generic-lend]). The slots are lowered onto the opt-in the rules
+  below were written for (`generic_canbe`'s `proj` entry, which no program
+  can write), so they read "a type variable written with a slot" for
+  "`canbe proj`". Transitional (WIP.md): a type variable written with a
+  slot may stand for a view struct type with roots until the iterator
+  rewrite builds `It(?i)`'s own binding.
   * **The call rule**: a type argument that is or holds a projection (a
     `proj` or a position anywhere in it, or a `canbe proj` parameter of the
     calling fn) binds a `T` the callee *holds* only if `T` says `canbe
-    proj`; otherwise `generic-canbe-proj:not-opted` at the call. `T` is held
+    proj`; otherwise `proj-type-var:held` at the call. `T` is held
     when it appears in a value parameter's type other than as the bare
     type (`List<T>`, `T?`, `Reply<T>`), or in the result. A bare kept `x:
     T` is lent instead [proj-generic-lend]. A `T` an implicit parameter or
@@ -13490,7 +13499,44 @@ between endpoints and delivers what arrives into the scheduler.
   `proj-root-slot:after-slot` otherwise), and only a struct declares one
   (`proj-root-slot:not-a-struct`). Each field may name one of them
   ([proj-field]). A struct whose projections are all read-only may declare
-  none and follow the read-only default.
+  none and follow the read-only default (transitional, WIP.md: a struct
+  field may still be a rootless `proj T` until the iterator rewrite).
+  * **A signature's root slots** (user and orchestrator, 2026-11-18,
+    Projections.md "Naming the root"; built 2026-11-18, P1 of the
+    explicit-roots run). Every projection type in a fn signature names its
+    roots: a parameter (`proj(squad) Mut Player`), or a **root slot**
+    `proj(?root) T`, written `?root` at every occurrence in the signature
+    (parameters, implicits, groups, fn types inside it, the result) and
+    bound at each call from the arguments' types, as `Sorted<T>(?cmp)` is;
+    an owned argument binds it to `None`, and `proj(None) T` is `T`. A
+    type variable that binds a type with roots (a view) is slotted
+    `It(?i)`. A projection type with no root in a signature is
+    `proj-type:rootless`; a slot written outside a signature (a local's
+    type) is `proj-root-slot:outside-signature`. A written local type may
+    still be a rootless `proj` (transitional, WIP.md).
+  * **Lowering** (`salvo_syntax::roots`, run by `desugar::lower_module`
+    before `positions::lower`): the checker keeps no roots in its types, so
+    a slot over one of the fn's own type variables `V` (`proj(?r) V`,
+    `V(?r)`) is `V` with the internal opt-in that lets `V` bind a
+    projection ([proj-type-var]); a slot over any other type is the
+    rootless parameter projection (`proj X`); a result's slot over a
+    concrete type is rooted at the first parameter naming it; an inner
+    slot of a chain (`proj(list) proj(?root) T`) is the chain
+    `proj(list) T` ([proj-chain]). Transitional (WIP.md): an intrinsic's
+    top-level `value: proj(?root) T` stays `proj T` (`copy`). The printer
+    writes a lowered signature back with slots, so the tree round-trips.
+* [proj-chain] **A chain collapses at the caller** (user and orchestrator,
+  2026-11-18, points 2 and 13; built 2026-11-18, P1): `get<T>(list:
+  List<proj(?root) T>, index: Idx(list) Int) -> proj(list) proj(?root) T`
+  is a view of a slot of `list` that holds a projection into `root`; where
+  the argument's elements are projections whose roots are known (`hurt :=
+  filter(squad, …)`), the result is the inner projection, `proj(squad) Mut
+  Player`: it keeps the links of the elements' roots, and its link to the
+  list is held apart (`FateLink::apart`), so a change to `hurt` leaves it
+  standing, a change to `squad` poisons it, and a write through it is still
+  a write through an element of `hurt` (which does not poison `hurt`). Where the roots are not known (a generic body, a parameter), the
+  result stays linked to the list. Implementation: the `collapse` test in
+  `links_for_value`'s derived-return arm.
   * **A use names the roots first in its parentheses**, all or none
     (`proj-root-slot:arity`): the struct's `n` roots are the leading bare
     names of the use's value arguments, and the fn-slot arguments follow
@@ -13703,8 +13749,11 @@ between endpoints and delivers what arrives into the scheduler.
     FnMut(&T) -> T>` field, members call `(self.copy)(&v)`, the `use` site
     passes a `move` adapter; `copy` at a retagged element position is the
     identity [rs-proj-arm].
-* [copy-fn] `std.core.copy` — `intrinsic fn copy<T>(value: proj T) -> T =>
-  value` — duplicates a value: the argument is kept untouched, and the
+* [copy-fn] `std.core.copy` — `intrinsic fn copy<T>(value: proj(?root) T)
+  -> T => value`, which takes a plain parameter in the model (`fn
+  copy<T>(value: T) -> T`, point 19) and is written with a slot until a
+  kept bare `T` lends a union of projections (transitional, WIP.md) —
+  duplicates a value: the argument is kept untouched, and the
   result is a fresh owned value with no fate links. The parameter says
   `proj T` because a projection is exactly what `copy` is *for* — and
   `X <: proj X` [proj-type] means an owned value is accepted too. The

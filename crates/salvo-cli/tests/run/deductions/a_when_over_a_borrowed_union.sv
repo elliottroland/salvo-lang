@@ -19,7 +19,7 @@ namespace Json {
 
 type Json = Json.Object | Json.Array | Json.Str | Json.Number | Json.Bool | Json.Null
 
-fn to_str(json: proj Json) -> Str {
+fn to_str(json: proj(?root) Json) -> Str {
     return when json {
         is .Object { json.to_str() }
         is .Array { json.to_str() }
@@ -84,7 +84,7 @@ namespace Json {
 }
 
 type Json = Json.Object | Json.Array | Json.Str | Json.Number | Json.Bool | Json.Null {
-    fn to_str(json: proj Json) -> Str {
+    fn to_str(json: proj(?root) Json) -> Str {
         return when json {
             is .Object { json.to_str() }
             is .Array { json.to_str() }
@@ -152,14 +152,14 @@ type ABC = A | B | C
 
 fn len(s: Str) [] -> Int => s { return s.size() }
 
-fn label(v: proj ABC) [] -> Str {
+fn label(v: proj(?root) ABC) [] -> Str {
     return when v {
         is A a { "A${a.x}" }
         is B | C { "other" }
     }
 }
 
-fn guard(v: proj ABC) [] -> Str {
+fn guard(v: proj(?root) ABC) [] -> Str {
     when v {
         is C { return "c" }
         is A | B { }
@@ -199,7 +199,7 @@ fn main() [use] {
 //--- a_borrowed_optional
 struct A { x: Int, name: Str }
 
-fn describe(a: proj A) [] -> Str { return "d${a.x}" }
+fn describe(a: proj(?root) A) [] -> Str { return "d${a.x}" }
 
 fn main() [use] {
     use StdConsole()
@@ -227,7 +227,7 @@ type ABC = A | B | C
 
 fn takes_int(n: Int) [] -> Int { return n + 1 }
 
-fn spread(v: (proj A) | (proj B) | (proj C)) [] -> Str {
+fn spread(v: (proj(?root) A) | (proj(?root) B) | (proj(?root) C)) [] -> Str {
     return when v {
         is A { "A${v.x}" }
         is B { v.s }
@@ -235,18 +235,18 @@ fn spread(v: (proj A) | (proj B) | (proj C)) [] -> Str {
     }
 }
 
-fn opt_param(o: proj (A?)) [] -> Int {
+fn opt_param(o: proj(?root) (A?)) [] -> Int {
     return o?.x ?: -1
 }
 
-fn pair(v: proj (A | B)) [] -> Str {
+fn pair(v: proj(?root) (A | B)) [] -> Str {
     return when v {
         is A { "pa" }
         is B { "pb" }
     }
 }
 
-fn narrowed_on(v: proj ABC) [] -> Str {
+fn narrowed_on(v: proj(?root) ABC) [] -> Str {
     when v {
         is C { return "nc" }
         is A | B { }
@@ -259,7 +259,7 @@ fn main() [use] {
     let l = List<ABC>(A { x: 1 }, B { s: "bee" }, C {})
     for v in l {
         println(spread(v))
-        let w: (proj A) | (proj B) | (proj C) = v
+        let w: (proj(v) A) | (proj(v) B) | (proj(v) C) = v
         println(spread(w))
         println(narrowed_on(v))
     }

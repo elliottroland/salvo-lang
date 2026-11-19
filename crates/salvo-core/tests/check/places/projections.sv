@@ -55,7 +55,7 @@ fn writes_a_locator_value(live: List<Mut Player>, pick: (c: List<Mut Player>) ->
 // writable projection or an owned `Mut Player`.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn relabel(p: proj Mut Player) -> None {
+fn relabel(p: proj(?root) Mut Player) -> None {
     p.name = "x"
 }
 
@@ -91,15 +91,15 @@ fn feed(xs: List<Player>) -> None {
 struct Player canbe Mut { name: Str, hp: Int }
 struct Team canbe Mut { coach: Str, roster: List<Mut Player> }
 
-fn leader(team: Team) -> proj Mut Player? {
+fn leader(team: Team) -> proj(team) Mut Player? {
     return get(team.roster, 0)
 }
 
-fn nth(team: Team, i: Int) -> proj Mut Player? {
+fn nth(team: Team, i: Int) -> proj(team) Mut Player? {
     return get(team.roster, i)
 }
 
-fn pick(a: List<Str>, b: List<Str>, left: Bool) -> proj Str? {
+fn pick(a: List<Str>, b: List<Str>, left: Bool) -> proj(a, b) Str? {
     if left { return get(a, 0) }
     return get(b, 0)
 }
@@ -119,8 +119,8 @@ fn uses(team: Team) -> None {
 //--- a_writable_root_is_required_with_two_candidates
 struct Player canbe Mut { name: Str, hp: Int }
 
-//~ error[proj-root:ambiguous]
-fn either(a: List<Mut Player>, b: List<Mut Player>) -> proj Mut Player? {
+//~ error[proj-root:several]
+fn either(a: List<Mut Player>, b: List<Mut Player>) -> proj(a, b) Mut Player? {
     return get(a, 0)
 }
 
@@ -135,7 +135,7 @@ fn both(a: List<Mut Player>, b: List<Mut Player>) -> proj(a, b) Mut Player? {
 //--- a_writable_projection_needs_a_root
 struct Player canbe Mut { name: Str, hp: Int }
 
-//~ error[proj-infer:return-no-source]
+//~ error[proj-type:rootless]
 fn nowhere(n: Int) -> proj Mut Player? {
     return None
 }
@@ -225,7 +225,7 @@ fn label(n: Int) -> Str {
     return "#${n}"
 }
 
-fn show_all(vs: List<proj Str>) -> Int {
+fn show_all(vs: List<proj(?root) Str>) -> Int {
     return size(vs)
 }
 
@@ -303,7 +303,7 @@ fn label(n: Int) -> Str {
     return "#${n}"
 }
 
-fn take(v: proj Str | Str) -> Int {
+fn take(v: proj(?root) Str | Str) -> Int {
     return 1
 }
 
@@ -373,7 +373,7 @@ linear struct Handle { fd: Int }
 
 fn close(h: Handle) [] -> None => !h {}
 
-fn peek(h: proj Handle) [] -> Int {
+fn peek(h: proj(?root) Handle) [] -> Int {
     return h.fd
 }
 
@@ -501,7 +501,7 @@ fn newest(r: Roster) -> proj(r) Mut Player {
 // [proj-readonly-return] A join of borrows is a borrow of every root it
 // joins: each branch answers for itself, so a branch from a root the
 // result does not name is refused there.
-fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj Str? {
+fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs, ys) Str? {
     return if left { get(xs, 0) } else { get(ys, 0) }
 }
 
@@ -522,7 +522,7 @@ fn label(n: Int) -> Str {
     return "#${n}"
 }
 
-fn into(vs: Mut List<proj Str>, d: Str) -> None {
+fn into(vs: Mut List<proj(?root) Str>, d: Str) -> None {
     //~ error[proj-type:named-escapes]
     add(vs, d)
 }

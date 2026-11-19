@@ -7,7 +7,7 @@ struct Person canbe Mut {
 
 // [proj-anywhere] `proj(p)` is an ordinary qualifier now, writable
 // wherever a type appears: the old return prefix and the union-arm spelling
-// mean the same thing, and a parameter may be a bare `proj`.
+// mean the same thing, and a parameter may take a root slot, `proj(?root)`.
 fn head_a(list: List<Person>) [] -> proj(list) Person? => list {
     return first(list)
 }
@@ -16,18 +16,13 @@ fn head_b(list: List<Person>) [] -> (proj(list) Person)? => list {
     return first(list)
 }
 
-fn hold(p: proj Person) [] -> Int => p {
+fn hold(p: proj(?root) Person) [] -> Int => p {
     return 1
 }
 
 // [proj-root] A read-only `proj` result with no root borrows from every
 // kept non-scalar parameter; one that keeps none has nothing to borrow from.
-fn head_c(list: List<Person>) [] -> proj Person? => list {
-    return None
-}
-
-//~ error[proj-infer:return-no-source]
-fn head_e(n: Int) [] -> proj Person? => n {
+fn head_c(list: List<Person>) [] -> proj(list) Person? => list {
     return None
 }
 
@@ -43,7 +38,7 @@ fn head_d(list: List<Person>) [] -> (proj(nope) Person)? => list {
 // into a consuming position.
 fn eat_person(p: Person) [] -> None => !p {}
 
-fn hold_and_move(p: proj Person) [] -> Int => p {
+fn hold_and_move(p: proj(?root) Person) [] -> Int => p {
     //~ error[proj-consume:moved]
     eat_person(p)
     return 1
@@ -113,7 +108,7 @@ fn a_read_only_projection_may_not(vs: List<View<Int>>) {
 // [proj-readonly] A parameter written with a top-level `proj Mut` is a
 // writable projection the caller hands in, the same as a kept `Mut`
 // parameter: the body may write through it.
-fn rename_through(p: proj Mut Person) -> None {
+fn rename_through(p: proj(?root) Mut Person) -> None {
     p.name = "x"
 }
 
@@ -123,7 +118,7 @@ fn rename_both(vs: List<Mut Person>) -> None {
     rename_through(mine)
 }
 
-fn read_nested(xs: List<proj Mut Str>) -> Int {
+fn read_nested(xs: List<proj(?root) Mut Str>) -> Int {
     return 0
 }
 

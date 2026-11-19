@@ -1872,12 +1872,17 @@ impl<'s> Parser<'s> {
                             // an implicit parameter trails the ordinary ones.
                             self.error(messages::cmp_carry_type_param_after_slot(), id.span);
                         }
-                        // [generic-canbe-proj] One `canbe`, its opt-ins
-                        // joined by `|` in either order: `T canbe linear |
-                        // proj`. A second `canbe` is a parse error.
+                        // [linear-generics] One `canbe`, its opt-ins
+                        // joined by `|`. A second `canbe` is a parse error.
+                        // [proj-type-var] `canbe proj` is no opt-in: a type
+                        // variable never binds a projection type, which a
+                        // signature writes as `proj(?root) T`.
                         if self.eat(&TokenKind::KwCanbe).is_some() {
                             loop {
                                 match self.parse_type_ref() {
+                                    Some(q) if q.name.name == "proj" => {
+                                        self.error(messages::proj_type_var_canbe_proj(&id.name), q.span)
+                                    }
                                     Some(q) => canbe.push((id.clone(), q)),
                                     None => break,
                                 }
@@ -4789,18 +4794,31 @@ impl<'s> Parser<'s> {
         // are value names (lowercase, by [name-casing]), which is what tells
         // them from a qualified group (`proj (Ok Str | Err Int)` — a type
         // inside).
+        // [proj-root-slot] A root may also be a signature's **root slot**
+        // `?r`, kept as the name `?r` (a name no program can write), or
+        // `None`, a projection into nothing (`proj(None) T` is `T`); both
+        // are lowered by `roots::lower`.
         let mut from = Vec::new();
-        if name.name == "proj"
-            && self.at(&TokenKind::LParen)
-            && self.same_line()
-            && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()))
-            && matches!(self.peek_at(2).kind, TokenKind::Comma | TokenKind::RParen)
-        {
+        let root_at = |p: &Self, i: usize| match &p.peek_at(i).kind {
+            TokenKind::Ident(n) => n.starts_with(|c: char| c.is_lowercase()) || n == "None",
+            _ => false,
+        };
+        let first_root = (root_at(self, 1) && matches!(self.peek_at(2).kind, TokenKind::Comma | TokenKind::RParen))
+            || (matches!(self.peek_at(1).kind, TokenKind::Question)
+                && root_at(self, 2)
+                && matches!(self.peek_at(3).kind, TokenKind::Comma | TokenKind::RParen));
+        if name.name == "proj" && self.at(&TokenKind::LParen) && self.same_line() && first_root {
             // [syntax-space] `proj (c)` is refused and read as `proj(c)`.
             self.args_touch();
             self.bump(); // (
             loop {
-                from.push(self.ident()?);
+                let slot = self.eat(&TokenKind::Question).map(|t| t.span);
+                let mut root = self.ident()?;
+                if let Some(q) = slot {
+                    root.name = format!("{}{}", crate::roots::SLOT_PREFIX, root.name);
+                    root.span = q.to(root.span);
+                }
+                from.push(root);
                 if self.eat(&TokenKind::Comma).is_none() {
                     break;
                 }

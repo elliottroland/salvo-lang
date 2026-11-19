@@ -27,7 +27,7 @@ fn iter(bag: Bag) -> Mut ListIter<Int> => bag {
     return iter(bag.items)
 }
 
-fn total<C, It canbe proj>(c: C, ?iter: (c: C) -> Mut It, ?Next<It, Int>) -> Int =>[iter] c => c {
+fn total<C, It>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, Int>) -> Int =>[iter] c => c {
     let sum = 0
     let p = iter(c)
     for n in p {

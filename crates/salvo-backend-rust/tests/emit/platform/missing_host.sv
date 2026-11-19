@@ -44,7 +44,7 @@ fn main() [use] {
 struct Fighter canbe Mut { hp: Int }
 
 //~ refused[platform-tree:missing-host-file]
-platform fn count<T canbe proj>(xs: List<T>) [] -> Int => xs
+platform fn count<T>(xs: List<proj(?root) T>) [] -> Int => xs
 
 fn main() [use] {
     use StdConsole()

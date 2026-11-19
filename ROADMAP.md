@@ -641,6 +641,204 @@ left"); the two DECISIONs R5 raised (a fn type's result roots by parameter,
 overlapping runs in two root slots of one view) are under "R5's agent's
 calls".
 
+**Agreed (user and orchestrator, 2026-11-18): explicit roots across
+function boundaries.** Written into docs/language/Projections.md as target
+text; not built. The model:
+
+1. **Every projection type names its roots**, read-only ones too: no
+   anonymous `proj T` (parameters, fields, element types, written local
+   types). `proj(None) T` is `T`: a projection into nothing is the value
+   itself, and an owned argument binds a root slot to `None`.
+2. **`proj(a, b) T` is "one of"** (from joins), poisoned by a change to
+   either. **Nesting is a chain**: `proj(list) proj(root) T` is a view of a
+   slot of `list` holding a projection into `root`; a change to any link
+   poisons it; writes land in the innermost link that is not `None`;
+   `proj(a) proj(None) T` is `proj(a) T`. **A chain whose inner root is
+   known to be real collapses** to the inner projection (copying a
+   projection is free), so chains stay only in generic bodies.
+3. **Materializing**: a projection passed to a plain parameter is lent for
+   the call; binding or storing at a type with fewer outer links reads them
+   off, free when what is read is a projection; dropping the last link at a
+   `let` or store is `copy(...)`. No `deref` function for now (in generic
+   code it would be a hidden value copy; Kotlin would need a `?copy`).
+4. **A plain parameter borrows a materialized value for the call; a
+   `proj(r)` parameter holds the projection** relative to `r`.
+5. **Roots**: an explicit root parameter when the body uses the root as a
+   value (`fn bump(squad: List<Mut Player>, p: proj(squad) Mut Player)`);
+   an implicit root slot `?root` in a projection type when it only passes
+   it on (`fn total<T>(list: List<proj(?root) T>, f: (x: T) -> Int)`),
+   written `?root` at every occurrence in the signature and `root` in the
+   body. Slots are bound by unification from argument types (as
+   `Sorted<T>(?cmp)`), not looked up by name: one name per signature
+   (nested fn types included) is one slot, another name is another slot,
+   no aliases. A written override `root = squad`.
+6. **Fn types follow the same rules**: `(x: T)` receives a materialized
+   read-only value, `(x: Mut T)` a writable one (only at writable
+   elements), `(x: proj(?root) T)` the projection (the body checks it only
+   gives projections into that root). A lambda cannot capture a root its
+   call lends (independence applied to captures).
+7. **A function's type variable never binds a projection type**:
+   projection-ness is written. Type constructors (`List`, `Map`, a user's
+   struct) may be instantiated at projection types. `canbe proj` goes;
+   `canbe linear` stays (`T canbe linear | proj` becomes `T canbe
+   linear`): a body over `List<proj(?root) T>` never consumes an element,
+   so `None`-rooted linear elements stay where they are.
+8. **Parameters are independent unless anchored**; the root at a call must
+   be the root the types name (identity); a temporary is no root.
+9. **Writing through an element needs `Mut` on the element type only.** A
+   callee able to write through a `proj(r) Mut X` counts at the call as
+   writing into `r`'s elements. A write poisons other projections that
+   might name the same element, and counts as a content change of every
+   link of its chain: value claims (`Sorted`) not preserved are dropped,
+   shape claims (`NonEmpty`, `Idx`) stand.
+10. **Element reads**: `get<T>(list: List<proj(?root) T>, index: Idx(list)
+    Int) -> proj(list) proj(?root) T`, collapsing at the caller.
+11. **Mixed values and the owner rule stay** (`proj(xs) Str | Str`; a
+    literal, a `let` name, a container, or a mixed type).
+12. **Platform functions: the host never resolves a projection.** Plain
+    parameters are materialized; `proj(?root)` elements are opaque to the
+    host (store, move, clone, return, drop) and no root is passed to it;
+    callbacks are wrapped by the compiler (Rust: `cmp(&squad[*a],
+    &squad[*b])`); a host answers projections only into values of its own
+    platform types (locators; a chain through opaque elements is fine); a
+    projection with a concrete element type cannot be given to a host
+    (refused at the signature); host authors must not use an element's own
+    equality, hashing or printing. R6's capability test and chain rule
+    retire. Platform-handler members follow the same rules.
+13. **Collapsing** (agreed after the rewrite): a chain whose inner root is
+    known to be real collapses to the inner projection, so outside generic
+    bodies `get(hurt, 0)` is `proj(squad) Mut Player`; no `deref` function.
+    A root names a value; a projection is a place at or below it; reaching
+    into a projection extends its path (same root), and a chain appears
+    only where the value *stored* at a place is itself a projection.
+14. **Type variables and roots** (option (a), user 2026-11-18): a type's
+    roots are every root named anywhere in it. A type variable binds only
+    types with no roots unless written with a slot, `It(?i)`, which binds
+    the set of the type's roots (`None` if none). A bare type variable
+    parameter lends; one with a slot holds. This retracts the rewrite's
+    "a type variable may stand for a view struct type, roots included"
+    (Projections.md's generics section still says it; replace it).
+15. **Iterators**: a struct declares a root per value it views, and element
+    roots travel in type arguments: `struct ListIter<E>(l) : Next<self,
+    proj(l) E> { items: proj(l) List<E>, at: Int }`, `fn iter<T>(list:
+    List<proj(?r) T>) -> Mut ListIter<proj(?r) T>(list)`. Elements live in
+    the source, not the iterator, so advancing poisons nothing it handed
+    out. Iterators may hand out writable places (Projections.md's "an
+    iterator's element may only be read" goes). `Next` is unchanged;
+    consumers instantiate it with their own slots, each slot written once
+    in a signature: `fn map<It, T, U>(it: Mut It(?i), f: (x: T) -> U,
+    ?Next<It, proj(?e) T>)`. That `e` lies within `i` (or is `None`)
+    follows from `next` having one parameter, so a write through an
+    element is a write through the iterator's own roots and readers and
+    writers look alike.
+16. **Rust: one root bundle per generic call** (user: "try this out for a
+    while"): every generic function takes one hidden bundle of the roots
+    its slots bind, a tuple of references (`()` when none), as it takes
+    the effect bundle; the caller puts each distinct root in it once, so
+    overlapping slots share an entry and no root is passed twice; each
+    slot gets a zero-sized selector type parameter (`Select<B>`, `get` /
+    `get_mut`, the latter only for `&mut` entries) picking its entry, so
+    values are never rewritten (a position stays a `Pos` into its own
+    root); nested calls pass the bundle down and map their slots onto its
+    entries; the caller fills `?Next` with a wrapper that knows the layout
+    (`|it, b| next(it, b.0)`). A "one of" projection rendered as a
+    position carries a runtime tag, as today. `ListIter` keeps its root
+    outside (positions plus the bundle). Positions become a newtype `Pos`
+    so an owned element's `Proj` impl does not overlap a position's.
+    Record in docs/compiler/Projection-Rendering.md when built.
+
+17. **A container's `Iter` instance** names its own type parameter, which
+    may be a projection type: `List<E> : Iter<self, ListIter<E>(self),
+    proj(self) E>`; a consumer writes `fn total<C, It, T>(c: C(?s),
+    ?Iter<C, It, proj(?e) T>)`, and the checker collapses the chain before
+    binding slots (`hurt` gives `e := squad`).
+18. **Claims and writes** (user, replacing point 9's value/shape split): no
+    hard-coded classification. A write through a projection is a mutation
+    of every link of its chain under the existing qualifier rules: every
+    state qualifier the link carries is dropped (provenance stays), and a
+    dependent claim another value holds about the link is stripped unless a
+    `preserve` says otherwise, as for any mutation. A `preserve` rule for
+    the qualifiers a write keeps comes later, once more cases are seen.
+19. **The rewrite's choices** (user: agreed): plain parameters beat
+    `proj(r)` ones in overloading; `copy` takes a plain parameter; one root
+    per writable link; one slot name twice is one shared root; the `root =
+    squad` override; captures follow independence; struct roots positional
+    and possibly `None`; two root slots of one view over one root checked at
+    the writing call; a temporary's projection lent within its statement;
+    `is proj Str` without roots; a callee keeps only the claims its
+    signature preserves. Reversed: "an iterator's element may only be
+    read" (point 15).
+
+Not in the build: the convenience for unwritten slots, `deref`, ARENAs.md.
+
+**Built 2026-11-18 (P1, COMPLETED.md):** points 1 (signatures), 5 (slots
+bound by unification, as the old opt-in), 7 (`canbe proj` gone, as a
+lowering onto the old opt-in), 10 (`get`'s chain), 13 (collapse of a
+`get` over a list of places), the std sweep.
+
+P1's agent's calls (explicit-roots run), to confirm:
+
+- **Slots are lowered onto the old opt-in, not given to the checker**
+  (`salvo_syntax::roots`): the checker has no roots in `Ty`, so a type
+  variable slotted anywhere in a signature is opted in whole, and a bare
+  `T` beside `List<proj(?root) T>` still stands for the projection where
+  the model has it materialized. Conservative: it accepts and runs what
+  `canbe proj` did. P2 (and P5 for `It(?i)`) move the slots into the
+  checker.
+- **A slot over a concrete type is the rootless parameter projection**
+  (`p: proj(?root) Mut Player` is today's `p: proj Mut Player`, a position
+  the caller materializes); in a result it is rooted at the first
+  parameter whose type names it.
+- **A written local type may still be rootless, and so may a struct
+  field** (WIP.md "Transitional"): naming a local's roots changes the
+  links it carries (R2/R3's declared lends), and the std iterator structs
+  are P5's.
+- **`copy` keeps a slot**, `copy<T>(value: proj(?root) T) -> T`, since a
+  kept bare `T` does not lend a union of projections: `copy(get(xs, 0))`
+  would bind `T = (proj Str)?` and answer a projection. The model's plain
+  `copy<T>(value: T)` needs [proj-generic-lend] over union arms (and the
+  Rust emitter to materialize an `Option<&T>` there).
+- **Collapse only where the argument's every type argument is a
+  projection and its roots are known** (`links_for_value`); a mixed element
+  (`proj(xs) Str | Str`), a parameter or a generic body keeps the link to
+  the list. The collapsed value keeps its link to the list *apart*
+  (poisoning nothing), so a write through it still spares the list.
+- **`proj-root:ambiguous` and `proj-infer:struct-type-arg` stay**, reached
+  only through the lowering's own rootless projections; their test cases
+  now expect `proj-root:several` / `proj-type:rootless`.
+
+P1 left:
+
+- **The `root = x` override** (point 5) is not built (P2).
+- **Rust: a list of places given to a mutating platform function**
+  (`remove_first(hurt)`) is `rs-pos-list:unsupported`, as before P1; run data
+  `handles/canbe_proj.sv#a_collapsed_element_survives_a_change_to_its_list`
+  is Kotlin-only.
+- **A slot's set of roots** (point 14, `proj(a, b)` "one of" bound to a
+  slot) is not checked: the lowering forgets which slot a root went to.
+- **Rootless local types and struct fields** (above) and the `canbe proj`
+  wording in compiler comments and in [proj-type-var]'s bullets (P7).
+
+Found 2026-11-18 (after the K-batch), not fixed:
+
+- **A write through an element keeps the container's value claims**:
+  `let xs = sort(List(Mut P { hp: 1 }, Mut P { hp: 2 })); let p = get(xs,
+  0) ?: return; p.hp = 99` leaves `xs` a `Sorted<Mut P>(cmp) List<Mut P>`,
+  which a `Sorted<T>(?cmp) List<T>` parameter then accepts (Kotlin runs it).
+
+- **Rust refuses a bound local given to an anchored parameter**: `fn
+  bump(squad: List<Mut Player>, p: proj(squad) Mut Player)`, then `let p =
+  get(squad, 0) ?: unreachable!(); bump(squad, p)` is
+  `proj-anchor:not-into-anchor` with no span (`anchored_args` in the Rust
+  `ir_emit/body.rs`: the bound handle is not a `HandleBinding::Total`);
+  Kotlin runs it, and the call with the `get` written inline renders on
+  Rust (`bump(&mut squad, __c2__)`).
+- **A projection local reassigned from a `for` element is not derived**:
+  `fn b(names: List<Str>) -> proj(names) Str { let best = get(names, 0) ?:
+  return ""; for n in names { best = n }; return best }` is
+  `proj-readonly-return:not-derived`, with or without `best: proj(names)
+  Str` written.
+
 Q1a's agent's calls, to confirm (COMPLETED.md's three Q1a entries):
 
 - **std's element `disjoint` is an intrinsic the checker limits**
@@ -877,7 +1075,8 @@ R5 left (2026-11-18; COMPLETED.md's R5 entries):
   fn's returns (as `view_ret_steps` is), derivable from the IR; the
   caller would then take that slot's root, and the callee's return check
   that slot's hidden root.
-- **DECISION (to design with the user): a fn type's result roots by
+- **Decided (user, 2026-11-18): option (a); the shape to design with the
+  user before building. A fn type's result roots by
   parameter.** A fn value answering a view over several roots (`mk: (xs:
   Mut Array<Int>, ys: Mut Array<Int>) -> Pair<Int, Int>(xs, ys)`, emit
   data `a_view_over_two_roots_answered_by_a_fn_value_is_refused`) is still
@@ -891,8 +1090,8 @@ R5 left (2026-11-18; COMPLETED.md's R5 entries):
   `Root` gains a parameter index), resolved by the caller at run time;
   (c) keep the refusal. Recommendation: (a), since the type already
   states it in the source and Kotlin needs nothing.
-- **DECISION: may two root slots of one view be given overlapping runs
-  of one root?** `let p = Pair { first: xs[0..3], second: xs[2..4] }`
+- **Decided (user, 2026-11-18): option (a), proven apart. May two root
+  slots of one view be given overlapping runs of one root?** `let p = Pair { first: xs[0..3], second: xs[2..4] }`
   then a call writing through both is refused on Rust (refusal 6, emit
   data `a_view_whose_two_roots_are_one_written_is_refused`) and runs on
   Kotlin, which aliases (`11 2 103 4`). Rust can split the root along the
@@ -4093,12 +4292,8 @@ nor hides this.
     name). Design the path type so a step may select several positions.
     Key-range views over a sorted map (`subMap`, `BTreeMap::range`) are the
     next case after it. Projections.md "What a projection is not, yet".
-  - **`Arena<T>` and `Key<T>` in std**: generational keys (`(slot,
-    generation)`, a stale key answers `None`) for a reference that must
-    outlive the flow the compiler sees: struct fields, handler or actor
-    state, map keys, messages, graphs. `get(arena, key) -> proj(arena) Mut
-    T?` is an ordinary locator. A candidate std addition (relates to §15
-    item 0's slot-map follow-up).
+  - **`Arena<T>` and `Key<T>` in std**: moved to ARENAs.md (2026-11-18),
+    the option-space document for arenas, keys and generational checks.
   - **Multi-dimensional arrays** (user, Q8: parked): a native `Array<T, N>`
     with `m[i, j]` and strided sub-rectangles, versus a `Grid<T>` written in
     std over a flat `Array<T>` as a writable view (possible since P5). The

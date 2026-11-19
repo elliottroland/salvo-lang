@@ -1,8 +1,9 @@
-// [generic-canbe-proj] A generic that says `canbe proj` takes lists of
-// projections: read-only ones, and places, whose writes reach the root.
+// [proj-type-var] [proj-root-slot] A generic over `List<proj(?root) T>`
+// takes lists of projections: read-only ones, and places, whose writes
+// reach the root; an owned list binds the slot to `None`.
 
 //--- a_generic_over_read_only_projections
-fn names<T canbe proj>(xs: List<T>, ?to_str: (T) -> Str) -> Str => xs {
+fn names<T>(xs: List<proj(?root) T>, ?to_str: (T) -> Str) -> Str => xs {
     let out = Mut Str()
     for x in xs {
         append(out, to_str(x))
@@ -31,7 +32,7 @@ fn main() [use] {
 // a list-of-places parameter: on Rust the positions travel with their root.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn names<T canbe proj>(xs: List<T>, ?to_str: (T) -> Str) -> Str => xs {
+fn names<T>(xs: List<proj(?root) T>, ?to_str: (T) -> Str) -> Str => xs {
     let out = Mut Str()
     for x in xs {
         append(out, to_str(x))
@@ -40,7 +41,7 @@ fn names<T canbe proj>(xs: List<T>, ?to_str: (T) -> Str) -> Str => xs {
     return out
 }
 
-fn heal_all(ps: List<proj Mut Player>) -> None {
+fn heal_all(ps: List<proj(?root) Mut Player>) -> None {
     for p in ps {
         p.hp = 10
     }
@@ -63,7 +64,7 @@ fn main() [use] {
 //= 10
 
 //--- one_filter_over_every_kind_of_list
-// [proj-type-arg] [generic-canbe-proj] The one `filter`: over owned values
+// [proj-type-arg] [proj-type-var] The one `filter`: over owned values
 // it answers borrows, over `Mut` elements places, and over a list of places
 // the same places, in the same root.
 struct Player canbe Mut { name: Str, hp: Int }
@@ -106,7 +107,7 @@ fn main() [use] {
 //--- a_writing_lambda_at_a_mut_callback
 struct Player canbe Mut { hp: Int }
 
-fn each_mut<T canbe proj>(xs: Mut List<T>, f: (x: Mut T) -> None) -> None => xs: Mut {
+fn each_mut<T>(xs: Mut List<proj(?root) T>, f: (x: Mut T) -> None) -> None => xs: Mut {
     for x in xs {
         f(x)
     }
@@ -154,3 +155,54 @@ fn main() [use] {
 //= 0 a
 //= false
 //= true
+
+//--- a_root_slot_bound_to_a_root_and_to_none
+// [proj-root-slot] One signature, two calls: `hurt` binds the slot to
+// `squad`, `names` to `None`.
+struct Player canbe Mut { hp: Int }
+
+fn total<T>(list: List<proj(?root) T>, f: (x: T) -> Int) -> Int => list {
+    let n = 0
+    for x in list {
+        n = n + f(x)
+    }
+    return n
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 2 }, Mut Player { hp: 1 })
+    let hurt = filter(squad, (p) -> p.hp < 2)
+    println(total(hurt, (p) -> p.hp))
+    let names = List("a", "bb")
+    println(total(names, (s) -> size(s)))
+    let p = get(hurt, 0) ?: return
+    p.hp = 7
+    println(total(squad, (q) -> q.hp))
+}
+//= stdout
+//= 2
+//= 3
+//= 10
+
+//--- a_collapsed_element_survives_a_change_to_its_list
+// [proj-chain] `get(hurt, 0)` is a projection into `squad`, so taking an
+// element off `hurt` leaves it standing. Kotlin only: Rust refuses a list
+// of places given to `remove_first` (`rs-pos-list:unsupported`, ROADMAP
+// §0ce "P1 left").
+// BACKENDS: kotlin
+struct Player canbe Mut { hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 2 }, Mut Player { hp: 1 })
+    let hurt = filter(squad, (p) -> p.hp < 2)
+    let p = get(hurt, 0) ?: return
+    let _gone = remove_first(hurt)
+    p.hp = 7
+    println(size(hurt))
+    println(get(squad, 0)?.hp ?: 0)
+}
+//= stdout
+//= 1
+//= 7

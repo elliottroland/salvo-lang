@@ -13,7 +13,7 @@ fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<proj(ws) Str> => ws, 
     return out
 }
 
-fn count(xs: List<proj Str>) [] -> Int {
+fn count(xs: List<proj(?root) Str>) [] -> Int {
     return size(xs)
 }
 

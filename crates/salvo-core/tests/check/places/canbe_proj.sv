@@ -1,4 +1,4 @@
-// [generic-canbe-proj] [proj-generic-lend] [proj-send] A type parameter
+// [proj-type-var] [proj-generic-lend] [proj-send] A type parameter
 // stands for a projection only where it says `canbe proj`: a projection the
 // function would hold (inside a `List<T>`, in its result) needs the opt-in,
 // and one passed to a bare kept `x: T` is lent for the call.
@@ -8,7 +8,7 @@ fn keep<T>(xs: List<T>) -> Int => xs {
     return 0
 }
 
-fn keep_views<T canbe proj>(xs: List<T>) -> Int => xs {
+fn keep_views<T>(xs: List<proj(?root) T>) -> Int => xs {
     return 0
 }
 
@@ -23,7 +23,7 @@ fn first_of<T>(xs: List<T>) -> T? => xs {
 fn calls() [Console] -> None {
     let words = Mut List("a", "bbbb", "cccc")
     let long = filter(words, (w) -> size(w) > 3)
-    //~ error[generic-canbe-proj:not-opted]
+    //~ error[proj-type-var:held]
     println(keep(long))
     println(keep_views(long))
     // A list of owned values needs no opt-in.
@@ -31,7 +31,7 @@ fn calls() [Console] -> None {
     // Lent to a bare kept `T`: `T = Str`.
     show(get(words, 0) ?: unreachable!())
     // A `T` only in the result is held too.
-    //~ error[generic-canbe-proj:not-opted]
+    //~ error[proj-type-var:held]
     let _f = first_of(long)
 }
 
@@ -43,28 +43,28 @@ fn keep<T>(xs: List<T>) -> Int => xs {
     return 0
 }
 
-fn wrap<T canbe proj>(x: T) -> Mut List<T> => !x {
+fn wrap<T>(x: proj(?root) T) -> Mut List<T> => !x {
     let out = Mut List<T>()
     add(out, x)
     return out
 }
 
-fn pass_on<T canbe proj>(xs: List<T>) -> Int => xs {
-    //~ error[generic-canbe-proj:not-opted]
+fn pass_on<T>(xs: List<proj(?root) T>) -> Int => xs {
+    //~ error[proj-type-var:held]
     return keep(xs)
 }
 
-fn answer<T canbe proj>(out: Reply<T>, x: T) -> None => !out, !x {
+fn answer<T>(out: Reply<proj(?root) T>, x: proj(?root) T) -> None => !out, !x {
     //~ error[proj-send:view]
     send(out, x)
 }
 
 // Both opt-ins, one `canbe` joined by `|`, in either order.
-fn both<T canbe linear | proj>(xs: List<T>) -> Int => xs {
+fn both<T canbe linear>(xs: List<proj(?root) T>) -> Int => xs {
     return size(xs)
 }
 
-fn both_again<T canbe proj | linear>(xs: List<T>) -> Int => xs {
+fn both_again<T canbe linear>(xs: List<proj(?root) T>) -> Int => xs {
     return size(xs)
 }
 
@@ -104,19 +104,19 @@ fn keep<T>(xs: List<T>) -> Int => xs {
     return 0
 }
 
-fn keep_views<T canbe proj>(xs: List<T>) -> Int => xs {
+fn keep_views<T>(xs: List<proj(?root) T>) -> Int => xs {
     return 0
 }
 
 fn calls(words: List<Str>, cells: Mut List<Int>) -> Int => words, cells: Mut {
     let p = Pair { first: get(words, 0) ?: unreachable!(), second: get(words, 1) ?: unreachable!() }
     let ps = List(p)
-    //~ error[generic-canbe-proj:not-opted]
+    //~ error[proj-type-var:held]
     let a = keep(ps)
     let b = keep_views(ps)
     let w = Window { deque: cells, from: 0 }
     let ws = List(w)
-    //~ error[generic-canbe-proj:not-opted]
+    //~ error[proj-type-var:held]
     let c = keep(ws)
     return a + b + c
 }
@@ -124,14 +124,14 @@ fn calls(words: List<Str>, cells: Mut List<Int>) -> Int => words, cells: Mut {
 //--- a_t_met_only_through_implicits_is_held
 // A `T` that only an implicit parameter mentions is held too: the body
 // could keep or send the `T` that `next()` answers.
-fn total<C, It, T>(c: C, ?iter: (c: C) -> Mut It, ?Next<It, T>) -> Int => c {
+fn total<C, It, T>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, T>) -> Int => c {
     let it = iter(c)
     let n = 0
     for _x in it { n = n + 1 }
     return n
 }
 
-fn total_views<C, It canbe proj, T canbe proj>(c: C, ?iter: (c: C) -> Mut It, ?Next<It, T>) -> Int => c {
+fn total_views<C, It, T>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, proj(?e) T>) -> Int => c {
     let it = iter(c)
     let n = 0
     for _x in it { n = n + 1 }
@@ -140,10 +140,10 @@ fn total_views<C, It canbe proj, T canbe proj>(c: C, ?iter: (c: C) -> Mut It, ?N
 
 fn calls(words: Mut List<Str>) -> Int => words: Mut {
     let long = filter(words, (w) -> size(w) > 3)
-    //~ error[generic-canbe-proj:not-opted]
+    //~ error[proj-type-var:held]
     let a = total(long)
     // The iterator `?iter` mints over an owned list is a view of it too.
-    //~ error[generic-canbe-proj:not-opted]
+    //~ error[proj-type-var:held]
     let b = total(words)
     return a + b + total_views(long) + total_views(words)
 }
@@ -161,7 +161,7 @@ fn both<T canbe linear canbe proj>(xs: List<T>) -> Int => xs {
 // A lambda that writes through it needs `f: (x: Mut T)`.
 struct Player canbe Mut { hp: Int }
 
-fn each<T canbe proj>(xs: List<T>, f: (x: T) -> None) -> None => xs {
+fn each<T>(xs: List<proj(?root) T>, f: (x: T) -> None) -> None => xs {
     for x in xs {
         f(x)
     }
@@ -192,7 +192,7 @@ fn calls(squad: Mut List<Mut Player>, lists: Mut List<Mut List<Int>>) -> None =>
 // `Mut` element type (`Mut T` is `Mut Player`, not `Mut Mut Player`).
 struct Player canbe Mut { hp: Int }
 
-fn each_mut<T canbe proj>(xs: Mut List<T>, f: (x: Mut T) -> None) -> None => xs: Mut {
+fn each_mut<T>(xs: Mut List<proj(?root) T>, f: (x: Mut T) -> None) -> None => xs: Mut {
     for x in xs {
         f(x)
     }
@@ -239,7 +239,7 @@ fn calls() -> None {
 // where the container itself says `Mut T`.
 struct Player canbe Mut { hp: Int }
 
-fn each_mut<T canbe proj>(xs: Mut List<T>, f: (x: Mut T) -> None) -> None => xs: Mut {
+fn each_mut<T>(xs: Mut List<proj(?root) T>, f: (x: Mut T) -> None) -> None => xs: Mut {
     for x in xs {
         f(x)
     }
@@ -266,4 +266,68 @@ fn main() -> None {
     each_mut(hurt, (p) -> { p.hp = 9 })
     let one = Mut Player { hp: 2 }
     apply(one, (p) -> { p.hp = 3 })
+}
+
+//--- canbe_proj_is_no_opt_in
+// [proj-type-var] A type variable never binds a projection type, so there
+// is no `canbe proj` to write: the signature names a root slot instead.
+//~ error[proj-type-var:canbe-proj]
+fn keep<T canbe proj>(xs: List<T>) -> Int => xs {
+    return size(xs)
+}
+
+//--- a_projection_type_names_its_root
+// [proj-root-slot] Every projection type in a signature names its root: a
+// parameter, a struct's root, or a slot `?r` bound at the call.
+struct Player canbe Mut { hp: Int }
+
+//~ error[proj-type:rootless]
+fn heal(p: proj Mut Player) -> None => p: Mut {
+    p.hp = 1
+}
+
+//~ error[proj-type:rootless]
+fn names(xs: List<proj Str>) -> Int => xs {
+    return size(xs)
+}
+
+//--- a_root_slot_is_written_only_in_a_signature
+fn main() -> None {
+    let xs = List("a")
+    //~ error[proj-root-slot:outside-signature]
+    let v: proj(?r) Str = get(xs, 0) ?: ""
+    let _n = size(v)
+}
+
+//--- a_root_slot_binds_none_or_a_root
+// [proj-root-slot] One signature serves an owned list (the slot binds
+// `None`) and a list of places (it binds `squad`); `proj(None) T` is `T`.
+// [proj-chain] `get(hurt, 0)` collapses to a projection into `squad`, so a
+// change to `hurt` leaves it standing, and a change to `squad` does not.
+struct Player canbe Mut { hp: Int }
+
+fn total<T>(list: List<proj(?root) T>, f: (x: T) -> Int) -> Int => list {
+    let n = 0
+    for x in list {
+        n = n + f(x)
+    }
+    return n
+}
+
+fn plain(x: proj(None) Int) -> Int {
+    return x
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 2 })
+    let hurt = filter(squad, (p) -> p.hp < 2)
+    let _a = total(hurt, (p) -> p.hp)
+    let names = List("a", "bb")
+    let _b = total(names, (s) -> size(s)) + plain(1)
+    let p = get(hurt, 0) ?: return
+    let _gone = remove_first(hurt)
+    p.hp = 7
+    add(squad, Mut Player { hp: 3 })
+    //~ error[fate-poison:shared-root]
+    p.hp = 8
 }

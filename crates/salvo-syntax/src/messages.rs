@@ -4296,12 +4296,30 @@ messages! {
          `{ty}`: `{name}` does not declare `<{var_name} canbe linear>`, so it does not \
          honor the use obligation"
     );
-    // [generic-canbe-proj]
-    /// A projection held by a generic that does not opt in.
-    generic_canbe_proj_not_opted = "generic-canbe-proj:not-opted" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
-        "`{name}` would hold a projection as its `{var_name}` (`{ty}`), and `{var_name}` does \
-         not say `canbe proj`: declare `<{var_name} canbe proj>` on `{name}` if it may hold \
-         views of the caller's values, or pass `copy(…)`"
+    // [proj-type-var]
+    /// A projection a generic's type variable would bind.
+    proj_type_var_held = "proj-type-var:held" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "`{name}` would hold a projection as its `{var_name}` (`{ty}`), and a type variable never \
+         binds a projection type: write the position as `proj(?root) {var_name}` in `{name}`'s \
+         signature (`{var_name}(?r)` where it binds a view) if it may hold views of the \
+         caller's values, or pass `copy(…)`"
+    );
+    /// `T canbe proj`, which is no longer an opt-in.
+    proj_type_var_canbe_proj = "proj-type-var:canbe-proj" (var_name: &str) => format!(
+        "`canbe proj` is not an opt-in: a type variable never binds a projection type; write \
+         where `{var_name}` may be a projection as `proj(?root) {var_name}` (a root slot, \
+         bound at each call)"
+    );
+    // [proj-root-slot]
+    /// A projection type that names no root.
+    proj_type_rootless = "proj-type:rootless" () =>
+        "a projection type names its root: write `proj(r) T` for a parameter `r` (or a \
+         struct root), a root slot `proj(?r) T` bound at each call, or a plain parameter \
+         type, which the call lends".to_string();
+    /// A root slot written outside a signature.
+    proj_root_slot_outside_signature = "proj-root-slot:outside-signature" (slot: &str) => format!(
+        "the root slot `?{slot}` is written only in a function's signature; in its body, \
+         name the root `{slot}`"
     );
     // [proj-generic-lend]
     /// A lambda writing through what a bare-`T` callback position lends it.
@@ -4322,7 +4340,7 @@ messages! {
     platform_proj_writable_held = "platform-proj:writable-held" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display, how: &dyn std::fmt::Display) => format!(
         "`{name}` would hold places in the caller's values as its `{var_name}` (`{ty}`) \
          where host code can reach them ({how}): host code is written against one \
-         shape, so where it can reach elements a platform function's `canbe proj` \
+         shape, so where it can reach elements a platform function's root slot \
          admits read-only projections only. Pass `copy(…)`, or do that part in Salvo"
     );
     /// [platform-proj] A writable projection in host code rooted in a generic type.

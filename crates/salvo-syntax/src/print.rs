@@ -147,6 +147,7 @@ pub fn print_module(module: &Module) -> Printed {
 pub fn print_module_with<'a>(module: &'a Module, notes: &'a dyn Notes, reading: Reading) -> Printed {
     let mut p = Printer::new(notes, reading);
     p.wrap = reading == Reading::Source;
+    p.lowered = module.trivia.lowered;
     if !module.trivia.is_empty() && (!module.trivia.lowered || reading == Reading::Dump) {
         p.trivia = Some(&module.trivia);
         p.file = module.file_tag;
@@ -318,6 +319,12 @@ fn type_fn_callee(name: &str) -> Option<String> {
     Some(name.split('_').collect::<Vec<_>>().join(" "))
 }
 
+/// [proj-root-slot] See `Printer::sig`.
+struct SigPrint {
+    result: bool,
+    opted: Vec<String>,
+}
+
 struct Printer<'n> {
     out: String,
     nodes: HashMap<NodeKey, Placed>,
@@ -340,6 +347,14 @@ struct Printer<'n> {
     /// [expr-terminal-scope] The terminal body the statement being printed
     /// holds, printed after it.
     pending_rest: Option<Block>,
+    /// [proj-root-slot] Inside a fn signature: a rootless `proj` there is
+    /// one a root slot was lowered to, printed back as a slot (`?root` in a
+    /// parameter, `?out` in the result), and the type variables the
+    /// lowering opted into binding projections are printed once each with
+    /// a slot, so the printed signature lowers to the same tree.
+    sig: Option<SigPrint>,
+    /// The module printed has been lowered (`desugar::lower_module`).
+    lowered: bool,
     /// [fmt-comments] The module's trivia, when it has any: its comments
     /// are printed among the nodes, and its blank lines kept.
     trivia: Option<&'n Trivia>,
@@ -459,6 +474,8 @@ impl<'n> Printer<'n> {
             reading,
             quiet_origin: false,
             pending_rest: None,
+            sig: None,
+            lowered: false,
             trivia: None,
             file: crate::span::NO_FILE,
             next_comment: 0,
@@ -1613,11 +1630,12 @@ impl<'n> Printer<'n> {
             } else {
                 p.ident(g);
             }
-            // [generic-canbe-proj] Several opt-ins are one `canbe`, joined
-            // by `|`: `T canbe linear | proj`.
+            // [linear-generics] Several opt-ins are one `canbe`, joined
+            // by `|`. [proj-type-var] The `proj` entry the root-slot
+            // lowering adds is no written opt-in.
             let mut first = true;
             for (n, q) in canbe {
-                if n.name == g.name {
+                if n.name == g.name && q.name.name != "proj" {
                     p.push(if first { " canbe " } else { " | " });
                     p.type_ref(q);
                     first = false;
@@ -2240,6 +2258,10 @@ impl<'n> Printer<'n> {
         }
         let bound = f.compfn.as_ref().and_then(|c| c.bound.as_ref()).map(|(_, p)| p.clone());
         let named = after_generics(f.name.span, &f.generics, &f.generic_canbe);
+        self.sig = self.lowered.then(|| SigPrint {
+            result: false,
+            opted: f.generic_canbe.iter().filter(|(_, q)| q.name.name == "proj").map(|(g, _)| g.name.clone()).collect(),
+        });
         self.params(&f.params, &f.implicit_groups, after_generics(named, bound.as_slice(), &[]));
         if let Some(effects) = &f.effects {
             self.push(" ");
@@ -2258,9 +2280,13 @@ impl<'n> Printer<'n> {
                 }
             }
             if let Some(t) = &f.return_type {
+                if let Some(sig) = &mut self.sig {
+                    sig.result = true;
+                }
                 self.ty(t);
             }
         }
+        self.sig = None;
         let own: Vec<&Deduction> = f.deductions.iter().flatten().filter(|d| !matches!(d.target, DeductionTarget::Opaque)).collect();
         if !own.is_empty() {
             // [deduce-syntax] [fmt-width] After the parameters, which come
@@ -2348,7 +2374,8 @@ impl<'n> Printer<'n> {
                 if let Type::Named { base: b, .. } = a {
                     let mut first = true;
                     for (n, q) in canbe {
-                        if n.name == b.name.name {
+                        // [proj-type-var] Never the lowering's own `proj`.
+                        if n.name == b.name.name && q.name.name != "proj" {
                             p.push(if first { " canbe " } else { " | " });
                             p.type_ref(q);
                             first = false;
@@ -2602,6 +2629,19 @@ impl<'n> Printer<'n> {
         let s = self.at();
         match t {
             Type::Named { qualifiers, base } => {
+                // [proj-root-slot] A type variable the signature opted in.
+                if let Some(sig) = &mut self.sig {
+                    if base.args.is_empty() && base.value_args.is_empty() {
+                        if let Some(i) = sig.opted.iter().position(|v| *v == base.name.name) {
+                            sig.opted.remove(i);
+                            let rootless = qualifiers.iter().any(|q| crate::positions::is_projection(&q.name.name) && q.from.is_empty());
+                            if !rootless {
+                                let slot = if base.name.name == "T" { "root".to_string() } else { base.name.name.to_lowercase() };
+                                self.push(&format!("proj(?{slot}) "));
+                            }
+                        }
+                    }
+                }
                 // [actor-message] `Message<E>` is written `message[E]`.
                 for q in qualifiers {
                     self.type_ref(q);
@@ -2766,6 +2806,11 @@ impl<'n> Printer<'n> {
                 self.push("(");
                 self.list(&r.from, ", ", |p, id| p.ident(id));
                 self.push(")");
+            } else if let Some(sig) = &self.sig {
+                // [proj-root-slot] A slot the lowering made rootless.
+                if crate::positions::is_projection(&r.name.name) && r.args.is_empty() {
+                    self.push(if sig.result { "(?out)" } else { "(?root)" });
+                }
             }
             if !r.args.is_empty() {
                 // [fmt-comments] A comment among the type arguments breaks

@@ -155,6 +155,64 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-18 — Every projection type in a signature names its root, and `canbe proj` is a root slot (P1 of the explicit-roots run, user and orchestrator's model of 2026-11-18, ROADMAP §0ce points 1–19, [proj-root-slot] [proj-type-var] [proj-chain] [proj-root] [copy-fn] [rs-canbe-proj])
+
+The user's model of 2026-11-18 (ROADMAP §0ce, "explicit roots across
+function boundaries"; docs/language/Projections.md, its target text): every
+projection type names its roots; a signature names a parameter or a root
+slot `proj(?root) T` bound at the call by unification (an owned argument
+binds it to `None`, `proj(None) T` is `T`); a function's type variable never
+binds a projection type, so `canbe proj` goes; nesting is a chain, which
+collapses at the caller when the inner root is known. P1 built the surface
+and the std sweep over today's machinery:
+
+- **Syntax**: `proj(?r)` and `proj(None)` parse (a slot is kept as the
+  name `?r`); `T canbe proj` is `proj-type-var:canbe-proj` at the parse.
+- **Lowering, not a new checker model**: the checker has no roots in its
+  types (a projection's roots are fate links), so the new pass
+  `salvo_syntax::roots::lower` (in `desugar::lower_module`, before
+  `positions::lower`) maps each signature's slots onto the opt-in the
+  `canbe proj` rules were written for (`generic_canbe`'s `proj` entry,
+  which no program can write now), a concrete slot onto the rootless
+  parameter projection, an inner chain slot onto the chain, and drops
+  `proj(None)`. It reports `proj-type:rootless` in signatures (and drops
+  the projection, one mistake one diagnostic) and
+  `proj-root-slot:outside-signature`. The printer skips the internal
+  opt-in and writes a lowered signature back with slots (`Printer::sig`,
+  only for a lowered module), so the expanded tree round-trips.
+- **Collapse** (`[proj-chain]`): `get(hurt, 0)` over a list of places
+  keeps the links of the elements' roots and holds its link to the list
+  apart (dropping that link made a write through the element poison
+  `hurt`, five run-data programs), so it survives
+  `remove_first(hurt)` (Kotlin; Rust refuses `remove_first` over a list of
+  places, unchanged) and is poisoned by a change to `squad`.
+- **Renamed**: `[generic-canbe-proj]` is `[proj-type-var]`, and
+  `generic-canbe-proj:not-opted` is `proj-type-var:held` (its remedy names
+  the slot).
+- **std**: every `canbe proj` / `canbe linear | proj` signature rewritten
+  to slots (list, seq, array, map, set, index, iterator, basic):
+  `get<T>(list: List<proj(?root) T>, index: Idx(list) Int) -> proj(list)
+  proj(?root) T`, `add<T canbe linear>(list: Mut List<proj(?root) T>,
+  elem: proj(?root) T)`, `filter<T, [E]>(list: List<proj(?root) T>, keep:
+  (T) [E] -> Bool) -> Mut List<proj(list) proj(?root) T>`, iterator
+  consumers `map<It canbe linear, T, U, [E]>(it: Mut It(?i), …, ?Next<It,
+  proj(?e) T, [E]>)`, tuples `(proj(?a) A, proj(?b) B)`. The iterator
+  structs keep their rootless fields (P5's).
+- **Tests**: every `canbe proj` and every rootless signature projection in
+  the test data, examples and inline sources rewritten (a parameter's
+  rootless `proj X` became `proj(?root) X`, a type variable's `proj T`
+  the plain `T`, a result's root the kept parameter it borrowed from);
+  the `proj-root:ambiguous` and `proj-infer:return-no-source` cases became
+  `proj-root:several` and `proj-type:rootless`. New checker data
+  (`places/canbe_proj.sv`) and run data (`handles/canbe_proj.sv`) for the
+  new errors, slots bound to `None` and to a root, and the collapse.
+
+What it left (WIP.md "Transitional", ROADMAP §0ce "P1 left"): the slots
+are not yet the checker's own (a bare `T` beside a slotted one still
+stands for the projection), struct fields and written local types may
+still be rootless, `copy` keeps a slot until a kept bare `T` lends a
+union of projections, the `root = x` override is P2's.
+
 ### 2026-11-18 — The projections K-batch, run unattended (WIP.md retired)
 
 **The user's answers of 2026-11-18** to the follow-up batch's open list,

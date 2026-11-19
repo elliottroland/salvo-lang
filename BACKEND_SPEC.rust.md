@@ -1322,9 +1322,15 @@ the blanket rule:
     position traits for `usize` into any `Vec<E>` once
     (`impl<E> crate::seq::Path<Vec<E>, E> for usize`), so `proj_impls` no
     longer emits those pairs.
-* [rs-canbe-proj] **A `canbe proj` fn is emitted once, generic over how its
-  elements are held** (user decision 2026-11-17, Q3b-1; Projections.md "What
-  the backends do"; `ir_emit/rooted.rs`). Each `canbe proj` type parameter
+* [rs-canbe-proj] **A fn over a root slot is emitted once, generic over how
+  its elements are held** (user decision 2026-11-17, Q3b-1; Projections.md "What
+  the backends do"; `ir_emit/rooted.rs`). Since 2026-11-18 (P1 of the
+  explicit-roots run) the source writes a root slot, `xs: List<proj(?root)
+  T>`, where it wrote `T canbe proj`; the slot is lowered onto the same
+  opt-in [proj-root-slot], so this rendering maps each slot onto the hidden
+  root below (`None` is the root `()`, `impl<E> Proj<(), E> for E`) until
+  the root bundle replaces it. Below, "a `canbe proj` type parameter" is
+  one written with a slot. Each `canbe proj` type parameter
   that a list parameter holds as its element (`xs: List<T>`) is **rooted**:
   the fn takes type parameters `__R{k}_: ?Sized, __E{k}_: ?Sized`, the
   bound `T: crate::seq::Proj<__R{k}_, __E{k}_>` (`ProjMut` when a callback

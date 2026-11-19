@@ -1039,7 +1039,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         {
             is_subtype(a, &b.clone().remove_quals(&proj_names()))
         }
-        // [generic-canbe-proj] A position over a bare type parameter is a
+        // [proj-type-var] A position over a bare type parameter is a
         // borrow of it until a call instantiates the parameter: `List<proj(xs)
         // T>` read as a body's borrows and as a `canbe proj` result's
         // positions is one type.

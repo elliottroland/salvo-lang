@@ -10,7 +10,7 @@ fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn say(v: proj Str | Str) [Console] -> None {
+fn say(v: proj(?root) Str | Str) [Console] -> None {
     when v {
         is proj Str { println("view ${v}") }
         is Str { println("own ${v}") }
@@ -152,7 +152,7 @@ fn main() [use] {
 //--- a_projection_slot_holds_a_literal_beside_a_projection
 struct Holder { elem: proj Str }
 
-fn show_all(vs: List<proj Str>) [Console] -> None {
+fn show_all(vs: List<proj(?root) Str>) [Console] -> None {
     for v in vs {
         println(v)
     }
@@ -187,13 +187,13 @@ fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn show_all(vs: List<proj Str>) [Console] -> None {
+fn show_all(vs: List<proj(?root) Str>) [Console] -> None {
     for v in vs {
         println(v)
     }
 }
 
-fn head_of(vs: List<proj Str>) [] -> Str {
+fn head_of(vs: List<proj(?root) Str>) [] -> Str {
     return copy(get(vs, 0) ?: "")
 }
 
@@ -258,7 +258,7 @@ fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn show_all(vs: List<proj Str>) [Console] -> None {
+fn show_all(vs: List<proj(?root) Str>) [Console] -> None {
     for v in vs {
         println(v)
     }
@@ -318,7 +318,7 @@ fn relabel(xs: List<Str>, i: Int) [] -> proj(xs) Str | Str {
     return label(xs, i + 1)
 }
 
-fn show(v: proj Str | Str) [Console] -> None {
+fn show(v: proj(?root) Str | Str) [Console] -> None {
     when v {
         is proj Str { println("<${v}>") }
         is Str { println("(${v})") }
@@ -485,7 +485,7 @@ fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn show(v: proj Str | Int) [Console] -> None {
+fn show(v: proj(?root) Str | Int) [Console] -> None {
     if v is Str { println("show ${v}") } else { println("show int ${v}") }
 }
 
@@ -493,7 +493,7 @@ fn head_of(xs: List<Str>) -> Maybe(xs) {
     return Maybe { v: get(xs, 0) }
 }
 
-fn retag(v: proj Str | Int) [Console] -> None {
+fn retag(v: proj(?root) Str | Int) [Console] -> None {
     let r = Tagged { v: v }
     show(r.v)
 }
@@ -608,7 +608,7 @@ fn find(n: Int) [] -> Str? {
     return None
 }
 
-fn say(v: proj Str | Str) [Console] -> None {
+fn say(v: proj(?root) Str | Str) [Console] -> None {
     if v is proj Str { println("view ${v}") } else { println("own ${v}") }
 }
 

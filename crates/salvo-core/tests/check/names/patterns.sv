@@ -235,12 +235,12 @@ fn leaks_at_depth() [] -> Str {
     return tag
 }
 
-fn reads_a_borrow(h: proj Holder) [] -> Str {
+fn reads_a_borrow(h: proj(?root) Holder) [] -> Str {
     let { slot: { handle, tag }, pos: (x, _) } = h
     return "${tag}${handle.fd}${x}"
 }
 
-fn moves_out_of_a_borrow(h: proj Holder) [] -> None {
+fn moves_out_of_a_borrow(h: proj(?root) Holder) [] -> None {
     let { slot: { handle } } = h
     //~ error[fate-derived-readonly:shares-fate]
     close(handle)

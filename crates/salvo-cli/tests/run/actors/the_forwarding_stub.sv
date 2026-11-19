@@ -65,7 +65,7 @@ fn iter(list: List<Str>, step: Int) [] -> Mut Stepped => list, step {
 }
 
 // No root written on either slot.
-fn count<C, K, It canbe proj, T canbe proj>(c: C, k: K, ?iter: (c: C, k: K) -> Mut It, ?Next<It, T>) -> Int
+fn count<C, K, It, T>(c: C, k: K, ?iter: (c: C, k: K) -> Mut It(?i), ?Next<It, proj(?e) T>) -> Int
 => c, k {
     let n = 0
     for _ in iter(c, k) {
@@ -74,7 +74,7 @@ fn count<C, K, It canbe proj, T canbe proj>(c: C, k: K, ?iter: (c: C, k: K) -> M
     return n
 }
 
-fn total<C, It canbe proj, T canbe proj>(c: C, ?iter: (c: C) -> Mut It, ?Next<It, T>) -> Int => c {
+fn total<C, It, T>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, proj(?e) T>) -> Int => c {
     let n = 0
     for _ in iter(c) {
         n = n + 1

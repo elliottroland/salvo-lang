@@ -569,7 +569,7 @@ fn print_one(w: Word) [Console] => w {
     println(w.text)
 }
 
-fn maybe_print(w: (proj Word)?) [Console] => w {
+fn maybe_print(w: (proj(?root) Word)?) [Console] => w {
     if w is Word {
         println(w.text)
     }

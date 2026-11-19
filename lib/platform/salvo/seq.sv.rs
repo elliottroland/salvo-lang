@@ -26,8 +26,8 @@ pub fn salvo_pair_mut<T>(xs: &mut [T], i: usize, j: usize) -> Option<(&mut T, &m
 
 /// [rs-path] [rs-canbe-proj] An element held in a way only the holder and
 /// its root `C` know: an owned value or a borrow (root `()`), or a position
-/// into `C`. Code generic over how its elements are held (a `canbe proj`
-/// fn) reads each through it, its root alongside. Both results are tied to
+/// into `C`. Code generic over how its elements are held (a fn over
+/// `List<proj(?root) T>`) reads each through it, its root alongside. Both results are tied to
 /// the holder as well as the root, so a holder that owns its element
 /// answers it too.
 pub trait Proj<C: ?Sized, E: ?Sized> {

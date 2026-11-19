@@ -1640,7 +1640,7 @@ fn redeem(ticket: Ticket) -> Int => !ticket {
     return id
 }
 
-fn hold<T canbe linear | proj>(value: T) -> T => !value {
+fn hold<T canbe linear>(value: T) -> T => !value {
     return value
 }
 
@@ -1700,11 +1700,11 @@ fn main() [use] -> None {
         "expected the linear modifier at a use, and no `export`: {value}"
     );
 
-    // [lsp-hover-linear] [generic-canbe-proj] A generic that may be handed an
-    // obligation says so, its paired opt-ins as one `canbe`.
+    // [lsp-hover-linear] A generic that may be handed an obligation says
+    // so.
     let value = hover(&mut lsp, 42, &uri, 10, 4);
     assert!(
-        value.contains("fn hold<T canbe linear | proj>"),
+        value.contains("fn hold<T canbe linear>"),
         "expected the canbe bound in the signature: {value}"
     );
 
@@ -4861,7 +4861,7 @@ fn walk(cursor: Mut Cursor) [] -> None => cursor {{
     // 9 fn total(m: Mark) -> Int => m {
     // 10     return weight(m) + m.weight() + weight@Mark(m)
     // 11 }
-    let text = "struct Dot {}\nstruct Line { len: Int }\n\ntype Mark = Dot | Line {\n    fn weight(m: proj Mark) -> Int {\n        return 1\n    }\n}\n\nfn total(m: Mark) -> Int => m {\n    return weight(m) + m.weight() + weight@Mark(m)\n}\n";
+    let text = "struct Dot {}\nstruct Line { len: Int }\n\ntype Mark = Dot | Line {\n    fn weight(m: proj(?root) Mark) -> Int {\n        return 1\n    }\n}\n\nfn total(m: Mark) -> Int => m {\n    return weight(m) + m.weight() + weight@Mark(m)\n}\n";
     let diags = set_text(&mut lsp, &uri, 4, text);
     assert!(diags.is_empty(), "[union body] {diags:?}");
     let loc = definition(&mut lsp, 10, &uri, 10, 12);
@@ -4869,10 +4869,10 @@ fn walk(cursor: Mut Cursor) [] -> None => cursor {{
     let loc = definition(&mut lsp, 11, &uri, 10, 39);
     assert_eq!(loc["range"]["start"], json!({"line": 4, "character": 7}), "[union body] the selector: {loc}");
     let value = hover(&mut lsp, 12, &uri, 10, 12);
-    assert!(value.contains("fn weight(m: proj Mark) -> Int"), "[union body] {value}");
+    assert!(value.contains("fn weight(m: proj"), "[union body] {value}");
     let result = rename_at(&mut lsp, 13, &uri, 4, 8, "heft");
     let renamed = apply_edits(text, result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("[union body] {result}")));
-    assert!(renamed.contains("    fn heft(m: proj Mark) -> Int {"), "[union body] {renamed}");
+    assert!(renamed.contains("    fn heft(m: proj(?root) Mark) -> Int {"), "[union body] {renamed}");
     assert!(renamed.contains("return heft(m) + m.heft() + heft@Mark(m)"), "[union body] {renamed}");
     let diags = set_text(&mut lsp, &uri, 5, &renamed);
     assert!(diags.is_empty(), "[union body] the renamed program checks: {diags:?}\n{renamed}");

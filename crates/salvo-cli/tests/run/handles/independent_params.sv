@@ -49,7 +49,7 @@ fn main() [use] -> None {
 //--- a_read_only_result_answered_by_an_if
 // [proj-readonly-return] Projections.md's `pick`: a join of borrows of two
 // roots, answered by one `if`.
-fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj Str? {
+fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs, ys) Str? {
     return if left { get(xs, 0) } else { get(ys, 0) }
 }
 

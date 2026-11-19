@@ -134,8 +134,9 @@ fn gone<T>(a: List<T>) -> Mut List<proj(a) T> => !a {
 // borrow when it names its root; without one it is refused.
 struct Box<T> { value: T }
 
-//~ error[proj-infer:struct-type-arg]
+//~ error[proj-type:rootless]
 fn boxed(xs: List<Str>) -> Box<proj Str> {
+    //~ error[proj-consume:moved]
     return Box { value: get(xs, 0) ?: unreachable!() }
 }
 

@@ -33,14 +33,14 @@ platform fn into<C>(
 // implicit, group or fn slot over `T`): it can only store and hand back what
 // it was given. Where it can reach elements, places held there are refused at
 // the call; a place lent to a bare kept `T` is not held.
-platform fn tally<T canbe proj>(xs: List<T>) [] -> Int => xs
-platform fn tally_by<T canbe proj>(xs: List<T>, weight: (x: T) -> Int) [] -> Int => xs, weight
-platform fn tally_each<T canbe proj>(xs: List<T>, weights: List<(x: T) -> Int>) [] -> Int => xs, weights
-platform fn tally_set<T canbe proj>(xs: List<T>, seen: Set<T>(?hash, ?eq)) [] -> Int => xs, seen
-platform fn tally_ranked<T canbe proj>(xs: List<T>, ?Ordered<T>) [] -> Int => xs
+platform fn tally<T>(xs: List<proj(?root) T>) [] -> Int => xs
+platform fn tally_by<T>(xs: List<proj(?root) T>, weight: (x: T) -> Int) [] -> Int => xs, weight
+platform fn tally_each<T>(xs: List<proj(?root) T>, weights: List<(x: T) -> Int>) [] -> Int => xs, weights
+platform fn tally_set<T>(xs: List<proj(?root) T>, seen: Set<proj(?root) T>(?hash, ?eq)) [] -> Int => xs, seen
+platform fn tally_ranked<T>(xs: List<proj(?root) T>, ?Ordered<T>) [] -> Int => xs
 struct Weigher<T> { f: (x: T) -> Int }
-platform fn tally_weigher<T canbe proj>(xs: List<T>, w: Weigher<T>) [] -> Int => xs, w
-platform fn tally_values<K canbe proj, V canbe proj>(m: Map<K, V>(?hash, ?eq)) [] -> Int => m
+platform fn tally_weigher<T>(xs: List<proj(?root) T>, w: Weigher<proj(?root) T>) [] -> Int => xs, w
+platform fn tally_values<K, V>(m: Map<proj(?k) K, proj(?v) V>(?hash, ?eq)) [] -> Int => m
 platform fn weigh<T>(x: T) [] -> Int => x
 fn hp_of(u: Unit) -> Int { return u.hp }
 
@@ -73,13 +73,13 @@ fn use_tally(words: List<Str>, units: List<Mut Unit>) [Console] -> None {
 // on to host code that can reach its elements is accepted at the definition,
 // and places instantiating it are refused at the call, one hop or more; one
 // passed on to host code that cannot reach them is not.
-fn names<T canbe proj>(xs: List<T>, weight: (x: T) -> Int) -> Int {
+fn names<T>(xs: List<proj(?root) T>, weight: (x: T) -> Int) -> Int {
     return tally_by(xs, weight)
 }
-fn names_twice<T canbe proj>(xs: List<T>, weight: (x: T) -> Int) -> Int {
+fn names_twice<T>(xs: List<proj(?root) T>, weight: (x: T) -> Int) -> Int {
     return names(xs, weight) + names(xs, weight)
 }
-fn count_of<T canbe proj>(xs: List<T>) -> Int {
+fn count_of<T>(xs: List<proj(?root) T>) -> Int {
     return tally(xs)
 }
 

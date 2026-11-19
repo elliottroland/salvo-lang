@@ -151,7 +151,7 @@ fn lower_fn(f: &mut FnDecl, generics: &[String], host: bool, diags: &mut Vec<Dia
         .filter(|p| !p.implicit && !moved.contains(&p.name.name) && !crate::is_copy_scalar_type(&p.ty) && !scalar_under_quals(&p.ty))
         .map(|p| p.name.clone())
         .collect();
-    // [proj-type-arg] [generic-canbe-proj] The parameters that hold a `canbe
+    // [proj-type-arg] [proj-type-var] The parameters that hold a `canbe
     // proj` type parameter as their element (`list: List<T>`): a
     // `proj(list) T` held in the result is a position at a `Mut`
     // instantiation. (Over a parameter without the opt-in it stays a
@@ -294,7 +294,7 @@ fn mark_held_positions(ty: &mut Type, inside_arg: bool, candidates: &[Ident], di
     }
 }
 
-/// [proj-type-arg] [generic-canbe-proj] Marks a `proj(list) T` held inside a
+/// [proj-type-arg] [proj-type-var] Marks a `proj(list) T` held inside a
 /// result's type argument as a position when `list` holds `T` as its
 /// element (`filter`'s `Mut List<proj(list) T>`): at `T = Mut X` each is a
 /// place in `list`, as a top-level `proj(list) T` is; at a read-only `T` it

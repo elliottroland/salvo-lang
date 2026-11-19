@@ -134,7 +134,7 @@ fn main() [use] {
 // The phase-2b regression set, closed 2026-09-12.
 fn eat(xs: List<Str>) -> None => !xs {}
 
-fn keep(w: proj Str) -> proj(w) Str => w {
+fn keep(w: proj(?root) Str) -> proj(w) Str => w {
     return w
 }
 
@@ -186,8 +186,8 @@ fn main() [use] {
 // since R8 piece 3c.
 fn eat(xs: List<Str>) -> None => !xs {}
 
-// [generic-canbe-proj] It holds the projections it is given.
-fn keep_all<It, T canbe proj>(it: Mut It, ?Next<It, T>) -> Mut List<T> => it: Mut {
+// [proj-type-var] It holds the projections it is given.
+fn keep_all<It, T>(it: Mut It, ?Next<It, proj(?e) T>) -> Mut List<T> => it: Mut {
     let out = Mut List<T>()
     for x in it {
         add(out, x)
@@ -211,7 +211,7 @@ fn main() [use] {
 // flows through the named source.
 fn eat(xs: List<Str>) -> None => !xs {}
 
-fn keep_all<It, T canbe proj>(it: Mut It, labels: List<Str>, ?Next<It, T>) -> Mut List<proj(it) T> => it: Mut, labels {
+fn keep_all<It, T>(it: Mut It, labels: List<Str>, ?Next<It, T>) -> Mut List<proj(it) proj(?root) T> => it: Mut, labels {
     let out: Mut List<proj T> = Mut List()
     for x in it {
         add(out, x)
