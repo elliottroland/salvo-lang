@@ -224,6 +224,12 @@ salvo_syntax::messages! {
         "this is {what}, which the Rust backend cannot render as a writable view's positions yet (the Kotlin backend runs it)"
     );
 
+    // [rs-iter-place]
+    /// A writable element an iterator hands out, on Rust.
+    rs_iter_place_unsupported = "rs-iter-place:unsupported" () => format!(
+        "this iterator hands out writable places, and the Rust backend's iterators hold a borrow of what they walk rather than positions in it, so it cannot write through them yet (the Kotlin backend runs it). Walk the list itself (`for p in squad`), or use `get(squad, i)` by index"
+    );
+
     // [rs-proj-position]
     /// A read that stands only by per-position poisoning: the value holds
     /// borrows of several roots, and Rust renders them with one lifetime.

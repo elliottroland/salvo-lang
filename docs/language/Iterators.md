@@ -318,9 +318,29 @@ next(it)` drives it, and `for x in iter(it)` mints an iterator from it.
 ## std's iterators
 
 std's containers are sources through their `iter` (`fn iter<T>(list:
-List<T>) -> Mut ListIter<T>`, and the same for arrays, `Str`, `Set`, `Map`);
-each answers a named struct with an ordinary `next`, so nothing about
-container iteration is special-cased. A map's `iter` answers a
+List<proj(?root) T>) -> Mut ListIter<proj(?root) T>(list)`, and the same for
+arrays, `Str`, `Set`, `Map`); each answers a named struct with an ordinary
+`next`, so nothing about container iteration is special-cased. An iterator
+that walks data declares the value it views as its root and answers
+projections into it, not into itself:
+
+```salvo
+struct ListIter<T>(l) : Next<self, proj(l) T> canbe Mut {
+    items: proj(l) List<T>,
+    at: Int
+}
+
+fn next<T>(p: Mut ListIter<proj(?root) T>(?l)) -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut
+```
+
+So advancing an iterator poisons nothing it has handed out, and over a list
+of writable elements a walk hands out places
+([Projections](Projections.md#iterators-borrow)):
+
+```salvo
+for p in iter(squad) { p.hp = 10 }      // writes squad's players
+```
+ A map's `iter` answers a
 `MapEntriesIter`, whose elements are the map's entries. The backends keep
 their native loop as a fast path for a `for` straight over a list, an array
 or a string: their spelling of `next(iter(xs))` when those are std's own

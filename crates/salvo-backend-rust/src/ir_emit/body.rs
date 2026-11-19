@@ -46,6 +46,9 @@ pub(crate) struct Partial {
 #[derive(Default)]
 pub(crate) struct FnState {
     pub kinds: HashMap<String, Kind>,
+    /// [rs-iter-place] The locals holding an element an iterator handed out
+    /// as a writable place: read-only borrows here, so a write is refused.
+    pub iter_places: HashSet<String>,
     /// [rs-proj-partial] The locals whose reads the flow pass let stand
     /// after a change to one of their roots (`Decision::spared_locals`):
     /// each is held as positions, or the fn is refused.
@@ -1259,9 +1262,35 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             Stmt::Let { id, local, ty, value } => {
                 self.f.cur_let = Some(id.0);
+                // [rs-iter-place] A writable place an iterator hands out:
+                // the iterator holds a borrow of its source, not positions in
+                // it, so the element is read through that borrow and a write
+                // through it is refused.
+                if let ExprKind::Read { place, .. } = &peel_wrappers(value).kind {
+                    if self.f.iter_places.contains(&place.root.0) && ref_mut_arm(ty) {
+                        self.f.iter_places.insert(local.0.clone());
+                        let read = demote_refs(ty);
+                        return self.let_stmt(local, &read, value, indent);
+                    }
+                }
+                if let ExprKind::Call { target: FnRef::Decl(callee), .. } = &peel_wrappers(value).kind {
+                    let declared_ref = self.s.fn_decl(callee).is_some_and(|f| ref_mut_arm(&f.ret) || f.ret.is_ref());
+                    let next = self.s.fn_decl(callee).is_some_and(|f| f.name == "next" && f.kind != FnKind::Platform);
+                    if next && ref_mut_arm(ty) && !declared_ref {
+                        self.f.iter_places.insert(local.0.clone());
+                        let read = demote_refs(ty);
+                        return self.let_stmt(local, &read, value, indent);
+                    }
+                }
                 self.let_stmt(local, ty, value, indent)
             }
-            Stmt::Narrow { local, ty, from, from_ty, because, .. } => self.narrow(local, ty, from, from_ty, because, indent),
+            Stmt::Narrow { local, ty, from, from_ty, because, .. } => {
+                if self.f.iter_places.contains(&from.root.0) {
+                    self.f.iter_places.insert(local.0.clone());
+                    return self.narrow(local, &demote_refs(ty), from, &demote_refs(from_ty), because, indent);
+                }
+                self.narrow(local, ty, from, from_ty, because, indent)
+            }
             Stmt::Unpack { locals, from, from_ty, variant, .. } => {
                 // [actor-dispatch] The payload of the variant just tested.
                 let (text, _) = self.place_text(from, indent);
@@ -1293,6 +1322,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 String::new()
             }
             Stmt::Assign { place, value } => {
+                if !place.steps.is_empty() && self.f.iter_places.contains(&place.root.0) {
+                    self.error(messages::rs_iter_place_unsupported());
+                }
                 // [rs-view] A view's root is fixed where it is bound.
                 if place.steps.is_empty() && self.f.views.contains_key(&rs_local(&place.root.0)) {
                     self.error(messages::rs_view_unsupported("a view reassigned (its root is fixed where it is bound; bind a new name)"));
@@ -2291,7 +2323,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     format!("{text}.clone()")
                 }
             }
-            ExprKind::Call { target, type_args, args, .. } => self.call(e, target, type_args, args, indent),
+            ExprKind::Call { target, type_args, args, .. } => {
+                // [rs-iter-place] An iterator's element lent to a writer.
+                if let FnRef::Decl(id) = target {
+                    let writes = |i: usize| self.s.fn_decl(id).is_some_and(|f| f.params.get(i).is_some_and(|p| p.mode == PassMode::LentMut));
+                    if args.iter().enumerate().any(|(i, a)| matches!(&peel_wrappers(a).kind, ExprKind::Read { place, .. } if self.f.iter_places.contains(&place.root.0)) && writes(i)) {
+                        self.error(messages::rs_iter_place_unsupported());
+                    }
+                }
+                self.call(e, target, type_args, args, indent)
+            }
             ExprKind::MemberCall { instance, member, args, .. } => {
                 let inst = self.raw(instance, indent);
                 let Some(m) = self.member_decl(member) else {
@@ -5879,6 +5920,30 @@ fn bind_type_vars(pat: &Ty, conc: &Ty, tps: &HashSet<String>, map: &mut HashMap<
         }
         (Ty::Array(p), Ty::Array(c)) => bind_type_vars(p, c, tps, map),
         _ => {}
+    }
+}
+
+/// [rs-iter-place] The type with every writable `ref` read-only.
+fn demote_refs(t: &Ty) -> Ty {
+    match t {
+        Ty::Union(arms) => Ty::Union(arms.iter().map(demote_refs).collect()),
+        Ty::Qualified { quals, base } => Ty::Qualified {
+            quals: quals
+                .iter()
+                .filter(|q| q.name != "Mut" || !t.is_ref())
+                .map(|q| if q.name == "ref" { salvo_core::types::Qual { name: "proj".to_string(), ..q.clone() } } else { q.clone() })
+                .collect(),
+            base: Box::new(demote_refs(base)),
+        },
+        other => other.clone(),
+    }
+}
+
+/// [rs-iter-place] Whether a type is a writable `ref`, or a union with one.
+fn ref_mut_arm(t: &Ty) -> bool {
+    match t {
+        Ty::Union(arms) => arms.iter().any(ref_mut_arm),
+        _ => t.is_ref() && t.quals().iter().any(|q| q.name == "Mut"),
     }
 }
 

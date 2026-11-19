@@ -915,6 +915,67 @@ P3 left:
   `Int` for `j`, where nested `if`s keep `Idx(hurt)` (not traced; a
   `remove_first` on an unrelated list keeps the other conjunct's claim).
 
+**Built 2026-11-18 (P5, partly; COMPLETED.md, [iter-yield-proj]
+[rs-iter-place]):** point 15's struct form for std's iterators (rooted
+`ListIter<T>(l)` and the rest), elements living in the source (advancing
+poisons nothing handed out), and places handed out by a `for` over an
+iterator (Kotlin; refused on Rust).
+
+P5's agent's calls (explicit-roots run), to confirm:
+
+- **"Elements live in the source" is decided by the view's declaration,
+  not by the written slot**: a projection answered by a call taking a view
+  `Mut` (an advancing call) whose struct declares roots and has no field
+  but projections into them, Copy scalars and fns carries the view's
+  links and not a link to the view. The written `proj(?l)` and `proj(p)`
+  lower alike (the checker has no slots), so the struct shape is what
+  makes it sound: such a view owns nothing a projection could point into.
+  A read-only locator over a view (`get(w: Window<T>, i) -> proj(w) T`)
+  keeps its link to the view, as before (dropping it lost the sibling
+  rule's spare of `w` for a write through the element).
+- **A write through an iterator's element spares the iterator** (the
+  element's link names the pass among its `views`; the handle-write path
+  spares every view it names): an iterator over a place holds a borrow of
+  its shape, which an element write leaves as it was.
+- **Rust reads through the borrow it has**: a `next` result and what is
+  narrowed from it are spelled with their `ref` read-only
+  (`FnState::iter_places`), and a field write through one is
+  `rs-iter-place:unsupported` rather than positions, until P4's bundle;
+  so is lending one to a `Mut` parameter (`heal(p)`). A write reached
+  another way (an alias bound by destructuring, a callback) is not traced
+  and would reach rustc.
+- **std's iterators over a snapshot stay rootless** (`MapKeyIter`,
+  `SetIter`: they own a copied list), and so do the element structs
+  `Enumerated`, `MapEntry` and seq.sv's adaptors.
+
+P5 left:
+
+- **A `next(it)` result written through outside a `for`** is
+  `proj-handle:no-place-write`: `let a = next(it); if a is Emitted { a.hp =
+  5 }`. Making it a place makes `next` a locator (positions.rs: an
+  `Emitted (proj(c) T) | Finished` result is a borrow today), and on Rust
+  the body would have to answer positions.
+- **An adaptor's element is owned, not a projection** (a hole, found by
+  P5): `for p in filtering(iter(squad), (q) -> q.hp < 5) { p.hp = 10 }` types
+  `p` as an owned `Mut Player`, so the checker accepts the write without
+  counting it as a write into `squad` (claims stay), Kotlin writes squad's
+  player, and rustc refuses (E0308 `Filtering<ListIter<Player>, &Player>`;
+  `taking(iter(squad), 1)` over a struct list too, even read-only). Cause:
+  `?Next<It, proj(?e) T>` binds `T` to the element type with its `proj`
+  stripped, so `Filtering<It, T>`'s `Emitted T` is owned. Needs `T` bound
+  to the projection type (or `e` carried), which is the slots-in-the-
+  checker DECISION's ground.
+- **Not built**: point 14's refusal of a bare `It` at a rooted type
+  (`fn sum<It>(it: Mut It, ?Next<It, Int>)` still takes `iter(xs)`; P1's
+  lowering opts `It` in only where slotted, and a bare `It` takes a view
+  as before); point 15's `each_mut` and the consumers' `?Next<It, proj(?e)
+  T>` element roots (`filter(iter(hurt), …)` answers a `List<proj(it) …>`
+  linked to `hurt`); point 17's `List<E> : Iter<self, ListIter<E>(self),
+  proj(self) E>` and `total<C, It, T>(c: C(?s), ?Iter<C, It, proj(?e)
+  T>)`; point 16's iterator part on Rust (positions plus the root). The
+  `rs-canbe-proj:unsupported` refusal "answers them held inside a value"
+  stands.
+
 Found 2026-11-18 (after the K-batch), not fixed:
 
 - **Rust refuses a bound local given to an anchored parameter**: `fn

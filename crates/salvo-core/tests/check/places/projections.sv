@@ -6,7 +6,7 @@
 // [proj-handle] A `get` on a `List<Mut X>` answers a position, which may be
 // written through and passed where a `Mut X` is expected; one on a
 // `List<X>` is read-only [proj-readonly]; a `proj Mut X` with no known
-// place (an iterator's element, a lambda's result) may only be read.
+// place (a lambda's result, a host reader's) may only be read.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal(p: Mut Player) -> None {
@@ -26,9 +26,9 @@ fn refuses_a_read_only_element(fixed: List<Player>) -> None {
     a.hp = 1
 }
 
-fn refuses_an_iterator_element(live: List<Mut Player>) -> None {
+fn writes_an_iterator_element(live: List<Mut Player>) -> None {
+    // [iter-yield-proj] An iterator's element is a place in its source.
     for p in iter(live) {
-        //~ error[proj-handle:no-place-write]
         p.hp = 3
     }
 }

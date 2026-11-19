@@ -95,3 +95,30 @@ fn main() [use] {
         println("bag element ${n}")
     }
 }
+
+//--- an_iterators_place_written_is_refused
+// [rs-iter-place] An iterator holds a borrow of its source: a write through
+// a place it handed out is refused, a read is not.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    for p in iter(squad) {
+        //~ refused[rs-iter-place:unsupported]
+        p.hp = 3
+    }
+}
+
+//--- an_iterators_place_lent_to_a_writer_is_refused
+// [rs-iter-place] Lent to a `Mut` parameter, the place would be written.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn heal(p: Mut Player) -> None { p.hp = p.hp + 1 }
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    for p in iter(squad) {
+        //~ refused[rs-iter-place:unsupported]
+        heal(p)
+    }
+}

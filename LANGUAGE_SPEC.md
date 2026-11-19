@@ -2081,9 +2081,11 @@ Conventions:
 * [iter-for-elem-write] **A `for` body may write a field of its element** (user
   decision 2026-10-04): `for a in xs { a.dead = true }` over a `Mut List<Mut
   T>` changes the list's elements. The element of an in-place walk over a
-  place is a position, `proj(xs) Mut T` [proj-handle]; the element of a walk
-  over an iterator (`for p in iter(xs)`) has no known place, and a write
-  through it is refused (`proj-handle:no-place-write`).
+  place is a position, `proj(xs) Mut T` [proj-handle]; so, since
+  2026-11-18 (P5 of the explicit-roots run), is the element of a walk over
+  an iterator viewing a place (`for p in iter(xs)`, `for p in it`): what an
+  iterator hands out lives in its roots [iter-yield-proj]. On Rust a write
+  through an iterator's element is still refused (BACKEND_SPEC.rust.md).
   Rust iterates `iter_mut()` when the body assigns through the element;
   Kotlin needed nothing.
 * [var-let-destructure] `let (a, b) = ...` and `let {field, field: name} = ...`
@@ -13664,15 +13666,32 @@ between endpoints and delivers what arrives into the scheduler.
   * Rust: a capture-rooted projection in a lambda tail stays the borrow
     (`|i| all.get((*i) as usize).unwrap()` returning `&str` into a
     `Vec<&str>`) — no clone [copy-opt-in].
-* [iter-yield-proj] An iterator that walks data declares `: Next<self, proj T>` and
-  its `next` returns `Emitted (proj(p) T) | Finished` — the element is
-  a projection of the iterator, which projects the source; a generator declares
-  `: Next<self, T>` and emits owned values (user decision 2026-09-11: one
-  `Next` group, the element type argument carrying `proj`). The
-  obligation and the member must agree — `proj` on one and not the other
-  is an error naming the fix. Reading combinators (`?Next<It, T>`) accept
-  both. std's `ListIter`/`ArrayIter`/`StrIter` borrow (`items: proj
-  List<T>`; `StrIter` emits owned `Char`); an `iter fn`'s generated struct
+* [iter-yield-proj] An iterator that walks data declares a root per value
+  it views and `: Next<self, proj(l) T>` (explicit-roots run, P5,
+  2026-11-18: `struct ListIter<T>(l) : Next<self, proj(l) T> { items:
+  proj(l) List<T>, at: Int }`), and its `next` answers a projection into
+  that root, not into the iterator: `fn next<T>(p: Mut
+  ListIter<proj(?root) T>(?l)) -> Emitted (proj(?l) proj(?root) T) |
+  Finished`. A struct's root bound to a slot at a parameter (`(?l)`) is
+  lowered away and a `proj(?l)` over it is rooted at that parameter
+  (`salvo_syntax::roots`). **Elements live in the source**: a projection
+  answered by a call advancing (`Mut`) a view that owns nothing it could
+  project into (a struct declaring roots whose every other field is a Copy
+  scalar or a fn, `views_only_its_roots`) carries the view's own links,
+  not a link to the view (`links_for_value`), so advancing poisons nothing
+  it handed out and a change to the source poisons it all. **Iterators hand
+  out places**: a `for` over a pass whose element is a projection with
+  `Mut` binds a position in the pass's roots (a write through it mutates
+  the source [proj-write-claims] and spares the pass, which the element's
+  link names among its views); the element of a pass whose element type is
+  a projection is linked to the pass's roots, never owned. A generator
+  declares `: Next<self, T>` and emits owned values (user decision
+  2026-09-11: one `Next` group, the element type argument carrying
+  `proj`). The obligation and the member must agree — `proj` on one and
+  not the other is an error naming the fix. Reading combinators
+  (`?Next<It, T>`) accept both. Not built yet (ROADMAP §0ce "P5 left"):
+  a `next(it)` result written through outside a `for`, an adaptor's
+  element (`Filtering`'s `Emitted T`) as a place. An `iter fn`'s generated struct
   borrows its parameters (`list: proj List<T>`, `proj` snapshot fields, Copy
   scalars owned) and names the parameter as the elements' source
   (`Emitted (proj(list) T)`), which the desugar redirects to the struct
@@ -13680,7 +13699,7 @@ between endpoints and delivers what arrives into the scheduler.
   Enumerated<T>`, `Emitted MapEntry<K, V>`) writes no root: it borrows from
   its one kept parameter by the default [proj-infer]. Rust: the element
   generic is retagged to `&T` at call sites whose filled `next` borrows
-  [rs-proj-arm].
+  [rs-proj-arm]; a place it hands out is read-only there (BACKEND_SPEC.rust.md).
 * [copy-opt-in] **A copy never happens without the program opting in**
   (user decision 2026-09-11, the principle behind phase 2b): `copy(x)` where
   a copy is wanted, a `_to` function that fills a destination the caller

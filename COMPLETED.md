@@ -155,6 +155,56 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-18 — Iterators are rooted at what they walk, elements live in the source, and a walk hands out places (P5 of the explicit-roots run, partly; user decisions 2026-11-18, ROADMAP §0ce points 15–16, [iter-yield-proj] [iter-for-elem-write] [proj-root-slot] [rs-iter-place])
+
+The user's model (point 15): an iterator struct declares a root per value it
+views, its `next` answers projections into that root rather than into the
+iterator, so advancing poisons nothing it handed out, and an iterator may
+hand out writable places ("iterator elements read-only" reversed).
+
+- **std's iterators are rooted**: `struct ListIter<T>(l) : Next<self,
+  proj(l) T> { items: proj(l) List<T>, at: Int }`, `fn iter<T>(list:
+  List<proj(?root) T>) -> Mut ListIter<proj(?root) T>(list)`, `fn
+  next<T>(p: Mut ListIter<proj(?root) T>(?l)) -> Emitted (proj(?l)
+  proj(?root) T) | Finished`; the same for `ListReversedIter`,
+  `ListEnumerateIter`, `ArrayIter`, `DequeIter` (and reversed),
+  `MapEntriesIter`, `MapValuesIter`, `IndicesIter`, `IntBufferIter`,
+  `LongBufferIter`, `BytesIter`. `salvo_syntax::roots` lowers a struct's
+  root bound to a slot at a parameter (`(?l)`, recognized because some
+  `proj(?l)` in the signature names it) away, and roots `proj(?l)` at that
+  parameter even over a type variable.
+- **Elements live in the source**: `links_for_value` gives a projection
+  answered by a call advancing (`Mut`) a view that owns nothing to project
+  into (`views_only_its_roots`: a struct declaring roots whose other fields
+  are Copy scalars or fns) the view's links, not a link to the view, and
+  names the view among the links' `views`. `let a = next(it); let b =
+  next(it)` keeps `a` (Rust too: `next` answers `&'s T`).
+- **A walk hands out places**: a `for` over a pass whose element is a
+  `Mut` projection binds a position (`ref`), linked to the pass's roots as
+  data (`held` off), so a write through it mutates the source
+  ([proj-write-claims]: `Sorted` drops) and spares the pass (the
+  handle-write path spares every view the link names). The element of a
+  pass whose element type is a projection is linked rather than owned.
+- **Rust**: the iterator still holds a borrow, so a place it hands out is
+  spelled read-only (`FnState::iter_places`), and a write through one, or
+  lending one to a `Mut` parameter, is `rs-iter-place:unsupported`; reads
+  run as before. Kotlin needed nothing.
+- **Fell out**: a first attempt rerouted every `proj(w)` through a rooted
+  view, `get(w: Window<T>, i)` included; that dropped the link through
+  which a write spared `w` (`root_slots.sv#a_window_onto_a_ring_buffer`
+  failed), so it is limited to advancing calls. Found, not fixed: an
+  adaptor's element (`filtering`, `taking`) is *owned* in the checker,
+  since `?Next<It, proj(?e) T>` binds `T` with its `proj` stripped; Kotlin
+  writes through it unseen and rustc refuses it (E0308), pre-existing.
+- **Not built** (ROADMAP §0ce "P5 left"): `next(it)` results as places
+  outside a `for`, adaptors' places, `each_mut`, the bare-`It` refusal of
+  point 14, point 17's container `Iter` instance, Rust positions for
+  iterators.
+- Tests: run data `iteration/iterators_hand_out_places.sv` (writing is
+  Kotlin-only), checker data `places/iterators.sv`, Rust emit data
+  `iteration/sequences.sv`'s two refusals; `projections.sv`'s
+  `refuses_an_iterator_element` became `writes_an_iterator_element`.
+
 ### 2026-11-18 — A write through a projection is a mutation of every link of its chain (P3 of the explicit-roots run, user decision 2026-11-18, ROADMAP §0ce point 18, [proj-write-claims] [qual-depend])
 
 The user replaced point 9's split (value claims dropped, shape claims kept)

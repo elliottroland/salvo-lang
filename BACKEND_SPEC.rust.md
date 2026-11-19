@@ -1322,6 +1322,18 @@ the blanket rule:
     position traits for `usize` into any `Vec<E>` once
     (`impl<E> crate::seq::Path<Vec<E>, E> for usize`), so `proj_impls` no
     longer emits those pairs.
+* [rs-iter-place] **An iterator holds a borrow of its source, not positions
+  in it** (explicit-roots run, P5, 2026-11-18; until the root bundle).
+  std's iterator structs declare a root (`ListIter<T>(l)`) and their
+  `next` answers a projection into it, which the checker makes a place
+  when the element type carries `Mut` ([iter-yield-proj]). On Rust the
+  struct still holds `&'s Vec<T>` and `next` answers `&'s T`: the element
+  read through it stays a read-only borrow (`ir_emit/body.rs`, the `Let`
+  of a `next` result and the locals narrowed from it are spelled with
+  their `ref` read-only, `FnState::iter_places`), and a field write
+  through one, or lending one to a `Mut` parameter, is
+  `rs-iter-place:unsupported`. Positions with the root
+  alongside replace it with the root bundle.
 * [rs-canbe-proj] **A fn over a root slot is emitted once, generic over how
   its elements are held** (user decision 2026-11-17, Q3b-1; Projections.md "What
   the backends do"; `ir_emit/rooted.rs`). Since 2026-11-18 (P1 of the

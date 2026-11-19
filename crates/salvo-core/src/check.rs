@@ -14312,7 +14312,42 @@ impl<'p, 'r> Checker<'p, 'r> {
                             _ => false,
                         })
                         && arg_links.iter().any(|l| !own.contains(&l.root_id) && !l.apart);
+                    // [iter-yield-proj] [proj-root-slot] A projection answered
+                    // by a call advancing (`Mut`) a view that owns nothing it
+                    // could project into (a
+                    // struct declaring roots, every other field a Copy
+                    // scalar or a fn) is a projection into those roots: the
+                    // view is a link held apart, so advancing an iterator
+                    // poisons nothing it handed out.
+                    let advances = self
+                        .out
+                        .call_decl(self.key(*span))
+                        .and_then(|k| self.fn_decl_by_key(k))
+                        .and_then(|f| f.params.get(idx))
+                        .is_some_and(|p| crate::deduce::declared_quals(&p.ty).iter().any(|q| q == "Mut"));
+                    let through_roots = borrow.kind == BorrowKind::View
+                        && advances
+                        && result_proj
+                        && self.out.ty_of(self.file_idx, arg.span()).is_some_and(|t| self.views_only_its_roots(t))
+                        && arg_links.iter().any(|l| !own.contains(&l.root_id));
+                    let collapse = collapse || through_roots;
                     for mut l in arg_links {
+                        // [iter-yield-proj] Through a view of its roots only,
+                        // the view itself is no link at all: the element
+                        // outlives it (moved, dropped or advanced), on every
+                        // backend.
+                        if through_roots && own.contains(&l.root_id) {
+                            continue;
+                        }
+                        // [fate-elem-distinct] Reached through the view: a
+                        // write through the result spares it.
+                        if through_roots {
+                            for v in &own {
+                                if !l.views.contains(v) {
+                                    l.views.push(*v);
+                                }
+                            }
+                        }
                         // The list stays a link of the chain (a write
                         // through the result is a write through its
                         // element), held apart: a change to it poisons
@@ -15366,6 +15401,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// The name a live local is bound under, by its id.
+    fn name_of_id(&self, id: u32) -> Option<String> {
+        self.locals.iter().rev().find_map(|frame| frame.iter().find(|(_, v)| v.id == id).map(|(n, _)| n.clone()))
+    }
+
     fn var_by_id(&self, id: u32) -> Option<&LocalVar> {
         self.locals
             .iter()
@@ -15571,6 +15611,32 @@ impl<'p, 'r> Checker<'p, 'r> {
             Expr::Call { args, .. } if args.len() == 1 => &args[0],
             _ => value,
         }
+    }
+
+    /// [iter-yield-proj] [proj-root-slot] Whether a value of `ty` views only
+    /// its declared roots: a struct declaring roots whose every field is a
+    /// projection into one of them, a Copy scalar or a fn. A projection
+    /// through such a value lies in its roots.
+    fn views_only_its_roots(&self, ty: &Ty) -> bool {
+        let Ty::Named { name, .. } = ty.strip_quals() else { return false };
+        let Some(decl) = self.symbols.structs.get(name.as_str()) else { return false };
+        let roots: Vec<&str> = decl
+            .fn_slots
+            .iter()
+            .filter_map(|s| match s {
+                ast::SlotDecl::Root(r) => Some(r.name.as_str()),
+                _ => None,
+            })
+            .collect();
+        !roots.is_empty()
+            && decl.fields.iter().all(|f| match &f.ty {
+                Some(t @ (ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. })) => {
+                    qualifiers.iter().any(|q| q.name.name == "proj" && !q.from.is_empty() && q.from.iter().all(|r| roots.contains(&r.name.as_str())))
+                        || salvo_syntax::is_copy_scalar_type(t)
+                }
+                Some(ast::Type::Fn { .. }) => true,
+                _ => false,
+            })
     }
 
     /// [proj-field] The names of a struct type's `proj` fields (empty
@@ -20461,7 +20527,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.spare_anchored_siblings(span, &l.root_name, &l.views);
                     // [proj-write-claims] The write mutates the link.
                     self.mutate_link(&l);
-                    let spare: Vec<String> = holders.iter().filter(|(_, roots)| roots.contains(&l.root_id)).map(|(n, _)| n.clone()).collect();
+                    let mut spare: Vec<String> = holders.iter().filter(|(_, roots)| roots.contains(&l.root_id)).map(|(n, _)| n.clone()).collect();
+                    // [iter-yield-proj] A view the handle was reached through
+                    // (an iterator that handed it out) holds positions or a
+                    // borrow of the root's shape, which a write through the
+                    // handle leaves as it was.
+                    for v in &l.views {
+                        if let Some(n) = self.name_of_id(*v) {
+                            if !spare.contains(&n) {
+                                spare.push(n);
+                            }
+                        }
+                    }
                     if !spare.is_empty() {
                         let key = self.key(span);
                         if let Some(facts) = self.out.fate_mutations.get_mut(&key) {
@@ -29899,11 +29976,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                     other => self.links_for_value(other, other.span()),
                 };
                 let is_view = !view_links.is_empty();
+                let pass_id = match iterable.as_ref() {
+                    Expr::Ident(id) => self.lookup(&id.name).map(|v| v.id),
+                    _ => None,
+                };
                 let links = if drives_pass || drives_in_place {
                     if drives_pass && !is_view {
                         self.fate_move(iterable, "iterate", iterable.span());
                     }
-                    if next_borrows && is_view {
+                    // [iter-yield-proj] An element whose type is a
+                    // projection (an adaptor's `Emitted T` at a projection
+                    // `T`) lives in the pass's roots as a borrowing `next`'s
+                    // does: it is not the loop's to own.
+                    if (next_borrows || elem.is_proj()) && is_view {
                         // The element is a borrow of what the pass walks: it
                         // links to the pass's own links (its source), and the
                         // `borrowed` flag keeps it from ever taking ownership
@@ -29912,6 +29997,21 @@ impl<'p, 'r> Checker<'p, 'r> {
                             .into_iter()
                             .map(|mut l| {
                                 l.borrowed = true;
+                                // [proj-write-claims] The element is the
+                                // source's data, not a value holding a
+                                // borrow of it: a write through it is a
+                                // write into the source.
+                                if Self::carries_mut(&elem) {
+                                    l.held = false;
+                                    l.crosses = true;
+                                }
+                                // [fate-elem-distinct] Reached through the
+                                // pass: a write through the element spares it.
+                                if let Some(v) = pass_id {
+                                    if !l.views.contains(&v) {
+                                        l.views.push(v);
+                                    }
+                                }
                                 l
                             })
                             .collect()
@@ -29977,13 +30077,23 @@ impl<'p, 'r> Checker<'p, 'r> {
                 } else {
                     elem
                 };
-                let elem = if !drives_pass
-                    && !drives_in_place
-                    && !walks_borrows
+                // [iter-yield-proj] [iter-for-elem-write] A pass over writable
+                // elements hands out places too: what it emits lies in its
+                // roots, which the loop's element is a position in.
+                let pass_places = (drives_pass || drives_in_place)
+                    && is_view
                     && !links.is_empty()
                     && elem.is_proj()
                     && !elem.is_ref()
-                    && (Self::carries_mut(&elem) || self.is_own_proj_generic(&elem))
+                    && Self::carries_mut(&elem);
+                let elem = if pass_places
+                    || (!drives_pass
+                        && !drives_in_place
+                        && !walks_borrows
+                        && !links.is_empty()
+                        && elem.is_proj()
+                        && !elem.is_ref()
+                        && (Self::carries_mut(&elem) || self.is_own_proj_generic(&elem)))
                 {
                     promote_proj_to_ref(elem)
                 } else {
