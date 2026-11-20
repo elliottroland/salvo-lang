@@ -3236,6 +3236,13 @@ impl<'a, 'p> Lower<'a, 'p> {
         self.loop_results.push(result.as_ref().map(|(r, _)| r.clone()));
         let loop_id = self.id();
         self.fate.loop_spans.insert(loop_id.0, span);
+        // [fate-poison] A loop that walks by value owns what it walks: its
+        // pass is a view of nothing.
+        let by_value = driver.is_none() && matches!(subject.kind, ExprKind::Read { consume: true, .. });
+        let pass_links = if by_value { Vec::new() } else { self.ctx.pass_links(self.key(iterable.span())) };
+        if !pass_links.is_empty() {
+            self.fate.pass_links.insert(loop_id.0, pass_links);
+        }
         let mut stmts = Vec::new();
         let bind_pattern = |me: &mut Self, value: Expr, stmts: &mut Vec<Stmt>| match pattern {
             Pattern::Ident(id) => {

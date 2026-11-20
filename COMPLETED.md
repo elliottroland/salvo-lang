@@ -155,6 +155,58 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-20 — A narrowed projection and a `for`'s pass are poisoned by a change to their root (P5c of the explicit-roots run; two defects P5b found closed; [fate-poison] [fate-mixed-arm])
+
+**A narrowed projection survived a change to its root**, and the backends
+disagreed: `let h = get(xs, 0); if h !is None { remove_front(xs, 1); h.hp
+= 50 }` was accepted, Kotlin wrote the removed player (printing `2`), Rust
+index 0 (`50`). The cause was not the view link's `at` (P5b's guess: the
+change poisoned `h` wholly) but the narrowing: `bind_view` lets a *fresh*
+narrowing (one its own test makes) start alive, and the builder places the
+`Narrow` at the narrowed local's first use, after the change, so `h~3`
+never inherited `h`'s poison. The flow pass now keeps each tested local's
+state at its latest `is`/`when` test (`Moved::at_test`, joined "alive on
+either path"), and a fresh narrowing inherits a poison made since. `is P`
+and `when` arms were already caught (their narrowing lands at the test);
+`!is None`, `!(… is None)`, `&&` conditions and `while … !is None` were
+not. A sibling: a write through a value narrowed to the projection arm of a
+mixed type (`if a !is Finished { add(xs, …); a.hp = 5 }`, a `next` result)
+was accepted while the read was refused: `report_write_into` now asks
+`report_arm_use` too.
+
+**A source changed inside its own loop** was accepted: `for _p in iter(xs) {
+add(xs, …) }` printed on Kotlin and reached rustc as E0502; `for _p in xs`
+(native) was accepted the same way, and so were `swap(xs, …)` inside a
+native `for` (raw rustc E0499), `add(t.items, …)` inside `for _ in
+t.items`, `put(m, …)` inside `for e in m` and reassigning the walked list.
+Only a named iterator (`for p in it`) was refused, as a poisoned local. The
+checker now records each `for`'s pass as a view of what it walks
+(`record_pass_links`: an iterator's or adaptor's view links, a list walked
+in place's non-held links, at `crosses` so a contents change at that place
+reaches it) in `bind_facts` at the subject's new `Key::FOR_PASS`; the
+builder hands them to the flow pass by loop id (`FateFacts::pass_links`),
+which binds them to a local of the loop's (`start_pass`) and refuses a
+poisoned pass at each back edge (`report_pass`,
+`fate-poison:loop-source`, at the loop, naming the place and the change).
+A `break`/`return` after the change leaves no back edge, so it stands. A
+write through an element handle keeps the shape of what holds the element
+(`FlowMutation::shape_kept`, set by the checker's `keep_shape`) and spares
+a pass walking that place or one above it, but not one walking inside the
+element (`for t in teams { for q in t.items { add(t.items, …) } }` is
+refused); a write through a view's writable field may reorder its root and
+spares nothing; a loop that walks by value owns what it walks and has no pass; a
+temporary holding borrows (`for p in zip(names, tags) { add(tags, …) }`) is
+the loop's own and is not a view of `tags` (its elements are poisoned per
+position, as before).
+
+Nothing in std, the examples, `modules/aws`, the run data or the checker
+data was newly refused. Tests: check/places/root_changes.sv (four
+programs: every narrowing form refused, the fetch-again neighbour, the loop
+refusals (`continue`, an inner loop, a handle into a nested list), the
+loops that stand (`break`/`return`, element writes, a part moved and put
+back, another handle's write, a temporary holding borrows));
+run/handles/root_changes.sv (two programs, both backends agree).
+
 ### 2026-11-18 — What `next` answers over writable elements is a place in the source (P5b item 2a of the explicit-roots run; [iter-yield-proj] [iter-for-elem-write] [rs-iter-place])
 
 `let a = next(it); if a is Emitted { a.hp = 5 }` was

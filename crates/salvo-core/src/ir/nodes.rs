@@ -420,6 +420,10 @@ pub struct FateFacts {
     /// [linear-obligation] A written loop's span, by its `Loop`/`ForEach`
     /// id: where a join over its exits points.
     pub loop_spans: std::collections::HashMap<u32, Span>,
+    /// [fate-poison] A `for`'s pass as a view of what it walks, by the
+    /// `Loop`/`ForEach` id: the links a change inside the loop poisons it
+    /// through, for the loop's next step to find.
+    pub pass_links: std::collections::HashMap<u32, Vec<crate::check::FlowLink>>,
     /// [linear-state] The fn's name, where "cannot end this member" points.
     pub name_span: Span,
     /// [linear-state] In a handler member: the state fields holding

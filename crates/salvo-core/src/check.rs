@@ -107,6 +107,10 @@ impl Key {
     /// node: `next(c)` for an iterator, `next(iter(c))`'s for a source.
     pub const FOR_NEXT: u32 = 61;
 
+    /// [fate-poison] The `n` of a `for`'s pass, as the view of what it walks
+    /// (`Checked::bind_facts`), at the subject's node.
+    pub const FOR_PASS: u32 = 60;
+
     /// [node-id] The `n`th node the checker makes at this one, which no
     /// tree holds (a `qualifies` call an `is` test implies, the `to_str`
     /// call an interpolated value does): a key of the same declaration no
@@ -2112,6 +2116,12 @@ pub struct FlowMutation {
     /// fields it mutates: Rust still lends the whole value `&mut`, so what
     /// survives linked at a field path cannot be a live borrow there.
     pub fields: bool,
+    /// [fate-poison] A write through an element handle into the root: the
+    /// shape of what holds the element stays, so a `for`'s pass walking it
+    /// (or a place above it) is not poisoned (`Checker::keep_shape`). A
+    /// write through a view's writable field may reorder its root, and is
+    /// not one.
+    pub shape_kept: bool,
 }
 
 /// One captured variable of a lambda [fate-lambda]: the outer local the
@@ -15356,10 +15366,23 @@ impl<'p, 'r> Checker<'p, 'r> {
             exempt: exempt_name,
             spared: elem_spared,
             fields: false,
+            shape_kept: false,
         };
         let at = self.out.fate_mutations.entry(key).or_default();
         if !at.contains(&fact) {
             at.push(fact);
+        }
+    }
+
+    /// [fate-poison] The events at `span` on `root` are writes through an
+    /// element handle into it: the shape of what holds the element stays,
+    /// and a pass walking it stands.
+    fn keep_shape(&mut self, span: Span, root: &str) {
+        let key = self.key(span);
+        if let Some(facts) = self.out.fate_mutations.get_mut(&key) {
+            for fact in facts.iter_mut().filter(|f| f.root == root) {
+                fact.shape_kept = true;
+            }
         }
     }
 
@@ -15494,6 +15517,27 @@ impl<'p, 'r> Checker<'p, 'r> {
             if !meta.1.contains(&o) {
                 meta.1.push(o);
             }
+        }
+    }
+
+    /// [fate-poison] A `for`'s pass over `iterable`, as a view of the roots
+    /// its links name (wholly: the pass may be anywhere in them), into
+    /// `Checked::bind_facts` at the subject's `Key::FOR_PASS`: the flow pass
+    /// poisons it as it would a binding, and a loop whose next step reads a
+    /// poisoned pass is refused. Every walk of the loop adds what it found.
+    fn record_pass_links(&mut self, iterable: Span, links: &[FateLink]) {
+        let key = self.key(iterable).synthetic(Key::FOR_PASS);
+        let fact = self.out.bind_facts.entry(key).or_insert_with(|| BindFact { stamp: key, links: Vec::new(), eligible: false, origins: Vec::new() });
+        for l in links.iter().filter(|l| !l.apart) {
+            if fact.links.iter().any(|e| e.root == l.root_name) {
+                continue;
+            }
+            // `crosses`: the pass walks the place's contents, so a contents
+            // change there (`add(t.items, …)`) reaches it [deduce-field].
+            fact.links.push(FlowLink { root: l.root_name.clone(), path: l.path.clone(), crosses: true, stamp: key, borrowed: l.borrowed, held: l.held, at: None, apart: false });
+        }
+        if fact.links.is_empty() {
+            self.out.bind_facts.remove(&key);
         }
     }
 
@@ -20596,6 +20640,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         l.views.clone(),
                         false,
                     );
+                    self.keep_shape(span, &l.root_name);
                     self.spare_anchored_siblings(span, &l.root_name, &l.views);
                     // [proj-write-claims] The write mutates the link.
                     self.mutate_link(&l);
@@ -30052,6 +30097,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Expr::Ident(id) => self.lookup(&id.name).map(|v| v.id),
                     _ => None,
                 };
+                // [fate-poison] The pass is a view of what it walks: a change
+                // to that while the loop runs poisons the pass, which the
+                // loop's next step reads (a named pass is a local of its own).
+                let pass_view: Vec<FateLink> = if drives_pass || drives_in_place {
+                    if matches!(iterable.as_ref(), Expr::Ident(_)) { Vec::new() } else { view_links.clone() }
+                } else {
+                    Vec::new()
+                };
                 let links = if drives_pass || drives_in_place {
                     if drives_pass && !is_view {
                         self.fate_move(iterable, "iterate", iterable.span());
@@ -30103,6 +30156,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // each iteration binds a new element [deduce-consume].
                     self.links_for_value(iterable, iterable.span())
                 };
+                // A list the loop walks in place is a view of its roots; a
+                // temporary holding borrows of them (`zip(names, tags)`) is
+                // the loop's own, its borrows the elements'.
+                let pass_view = if drives_pass || drives_in_place { pass_view } else { links.iter().filter(|l| !l.held).cloned().collect() };
+                self.record_pass_links(iterable.span(), &pass_view);
                 // [qual-depend-field] An element is not what the loop walks:
                 // a claim about the binding is about this element, marked
                 // with the binding (`claim_marked`), so an index proven for

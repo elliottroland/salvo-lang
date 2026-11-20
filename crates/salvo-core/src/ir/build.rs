@@ -80,6 +80,11 @@ impl<'p> Ctx<'p> {
         }
         Some((decided(fact.stamp), links))
     }
+    /// [fate-poison] A `for`'s pass as a view of what it walks, at its
+    /// subject's node (`Checker::record_pass_links`).
+    pub fn pass_links(&self, subject: crate::check::Key) -> Vec<crate::check::FlowLink> {
+        self.checked.bind_facts.get(&subject.synthetic(crate::check::Key::FOR_PASS)).map(|f| f.links.clone()).unwrap_or_default()
+    }
     pub fn fn_by_key(&self, key: DeclId) -> Option<&'p ast::FnDecl> {
         self.resolution.decls.fn_decl(&self.program.modules, key)
     }

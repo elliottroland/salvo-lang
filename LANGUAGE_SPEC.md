@@ -12051,6 +12051,26 @@ between endpoints and delivers what arrives into the scheduler.
     a projection, and `++`. Whole-variable reassignment (`x = ...`,
     `x++`) is revival for `x` itself but poisons `x`'s previous
     derivatives (the old value is gone).
+  * **A narrowing starts from its test** (P5c, 2026-11-20): a fresh
+    narrowing of a local (`if h !is None`, `is P`, a `when` arm) is alive
+    at its test, but the builder places it at the narrowed local's first
+    use, so the flow pass keeps each tested local's state at its test
+    (`Moved::at_test`) and a narrowing inherits a poison made since. Before,
+    `if h !is None { remove_front(xs, 1); h.hp = 50 }` was accepted and the
+    backends wrote different elements. A write through a value narrowed to
+    a projection arm of a mixed type is a use of that arm, as a read is
+    [fate-mixed-arm].
+  * **A `for`'s pass is a view of what it walks** (P5c, 2026-11-20): the
+    checker records the pass's links (a list walked in place: its non-held
+    links; an iterator or adaptor of a temporary: the view's), as
+    `bind_facts` at the subject's `Key::FOR_PASS`; the flow pass binds them
+    to a local of the loop's and, at every back edge, refuses a poisoned
+    pass (`fate-poison:loop-source`, at the loop). A write through an
+    element handle keeps the shape of what holds the element
+    (`FlowMutation::shape_kept`) and spares a pass walking that place or
+    one above it, not one inside the element; a loop that walks by value owns what it walks and has none. A
+    named iterator (`for p in it`) is a local of its own and is poisoned as
+    one.
   * The discipline is uniform across all types and purely static: on
     Kotlin nothing physically prevents the rejected programs — it is the
     same protocol on both backends, and it is what makes clone-vs-alias

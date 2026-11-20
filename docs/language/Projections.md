@@ -873,6 +873,29 @@ The same rule applies to a projection of a field: reassigning `team.roster`
 poisons every projection into the old roster, while writing
 `team.coach = "x"` leaves them alone.
 
+Narrowing a projection does not make it a new value: after `if first !is
+None { … }` or `when first { is Player { … } }`, a shape change of `squad`
+inside the block poisons `first` there as it would anywhere.
+
+A `for` loop is a view of what it walks, whether it walks the list itself
+or an iterator over it, so changing the list's shape inside the loop is
+refused when the loop could take another step afterwards. Stopping right
+after the change (`break`, `return`) is fine, and so are writes through the
+loop's elements, which leave the list's shape alone:
+
+```salvo
+for p in squad {
+    p.hp = p.hp + 1                                   // fine
+    if p.hp > 9 {
+        add(squad, Mut Player { name: "Dee", hp: 1 }) // fine: the loop stops
+        break
+    }
+}
+for p in squad {
+    add(squad, Mut Player { name: "Eve", hp: 1 })     // error: the loop steps on over the changed `squad`
+}
+```
+
 ### Mixed values and changes to the root
 
 A change poisons only what might be a projection. A mixed value

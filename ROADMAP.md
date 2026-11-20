@@ -1007,28 +1007,10 @@ P5b's agent's calls (explicit-roots run), to confirm:
 
 P5b left:
 
-- **A source changed while a pass over it is driven** is accepted, over an
-  adaptor or not (pre-existing; the element is poisoned, the pass is not):
-  `let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 }); for _p in iter(xs)
-  { if size(xs) < 4 { add(xs, Mut P { hp: 3 }) } }` prints `4` on Kotlin
-  and reaches rustc as E0502 (no Salvo diagnostic).
 - **A list collected from an iterator over places is a list of borrows**
   (`filter(iter(squad), …)`, `to_list(taking(iter(squad), 2))`): writing
   through its elements is `proj-handle:no-place-write`, conservatively.
   Point 15's consumer element roots would make them places.
-- **A narrowed projection survives a change to its root (pre-existing,
-  found by P5b; silent backend divergence)**: `let xs = Mut List(Mut P {
-  hp: 1 }, Mut P { hp: 2 }); let h = get(xs, 0); if h !is None { let _gone
-  = remove_front(xs, 1); h.hp = 50 }; for p in xs { println("${p.hp}") }`
-  is accepted and prints `2` on Kotlin (the removed player was written) and
-  `50` on Rust (index 0 was written). A read through `h` there is accepted
-  too, and so is either through a narrowed `next` result (`if a is Emitted
-  { add(xs, …); a.hp = 5 }`; Rust refuses that write, `rs-iter-place`).
-  The change poisons `h` by position (`ir/flow.rs` `poison`: the view
-  link's `at` is the element of `xs` it is, read there as a position in
-  `h`), so `h.hp` reads as a sibling and is spared. The same event before
-  the narrowing is caught (the test reads `h`). Needs a fix in the flow
-  pass's position poisoning for view links; not attempted in P5b.
 - **Two places `next` answered from one iterator are not apart**: after
   `let a = next(it); let b = next(it)`, a write through `a` poisons `b`
   (`fate-poison:shared-root`), conservatively: their links reach the list
@@ -1039,6 +1021,23 @@ P5b left:
   Rust refusing `rs-iter-place:unsupported`; (c) point 17's `List<E> :
   Iter<self, ListIter<E>(self), proj(self) E>` and a generic `for x in c`
   over a list of places.
+
+(P5b's two flow-pass defects — a narrowed projection surviving a change
+to its root, and a source changed inside its own loop — are closed:
+COMPLETED.md, 2026-11-20, P5c.)
+
+P5c's agent's calls (explicit-roots run), to confirm:
+
+- **A change to what a `for` walks, inside the loop, is refused when the
+  loop may step again** (`fate-poison:loop-source`), for a list walked in
+  place, an iterator or adaptor over it, a map, and a field walked in
+  place; `break`/`return` right after the change stands. Writes through
+  any element handle into the walked list (the loop's element or another
+  one) spare the pass: they are not shape changes of it. Conservative where Kotlin
+  would run it (an `add` that the loop then walks over).
+- **A temporary list holding borrows is not a view of their roots for its
+  pass** (`for p in zip(names, tags) { add(tags, …) }` stands, as it ran
+  before on both backends): the pass walks the loop's own list.
 
 Found 2026-11-18 (after the K-batch), not fixed:
 

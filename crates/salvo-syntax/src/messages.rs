@@ -5741,6 +5741,13 @@ messages! {
     );
 
     // [fate-poison]
+    /// A `for` whose next step would walk a place changed inside the loop; `at` names the change (" at line 3"), or is empty.
+    fate_poison_loop_source = "fate-poison:loop-source" (root: &dyn std::fmt::Display, event: &dyn std::fmt::Display, at: &dyn std::fmt::Display) => format!(
+        "this loop walks `{root}`, and `{root}` was {event}{at} inside it: the loop's next step would read `{root}` through a pass that \
+         change ended; make the change after the loop, `break` right after it, or walk a `copy(...)`"
+    );
+
+    // [fate-poison]
     /// A use of a derived value whose root an event ended; `at` names the event (" at line 3"), or is empty.
     fate_poison_shared_root = "fate-poison:shared-root" (x: &dyn std::fmt::Display, root: &dyn std::fmt::Display, event: &dyn std::fmt::Display, at: &dyn std::fmt::Display) => format!(
         "`{x}` cannot be used here: it was bound from `{root}` and shares its fate, and `{root}` was {event}{at} \
