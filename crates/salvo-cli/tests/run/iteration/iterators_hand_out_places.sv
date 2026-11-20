@@ -54,3 +54,77 @@ fn main() [use] {
 //= stdout
 //= ada 20
 //= bo 80
+
+//--- an_adaptor_hands_out_what_its_source_does
+// [iter-yield-proj] An adaptor holds the view it was given: its elements are
+// the source's own, read through on both backends, over a named list and
+// over a temporary the loop keeps alive.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ada", hp: 3 }, Mut Player { name: "bo", hp: 7 }, Mut Player { name: "cy", hp: 1 })
+    for p in filtering(iter(squad), (q) -> q.hp < 5) { println(p.name) }
+    for p in taking(iter(squad), 2) { println("${p.name} ${p.hp}") }
+    for p in taking(filtering(iter(squad), (q) -> q.hp < 5), 1) { println(p.name) }
+    for p in skipping_while(iter(squad), (q) -> q.hp < 5) { println(p.name) }
+    let names = List("x", "y", "z")
+    for n in taking(filtering(iter(names), (s) -> s != "x"), 3) { println(n) }
+    for p in filtering(iter(List(Mut Player { name: "dee", hp: 2 })), (q) -> q.hp < 5) { println(p.name) }
+    println("${count(filtering(iter(squad), (q) -> q.hp < 5))}")
+}
+//= stdout
+//= ada
+//= cy
+//= ada 3
+//= bo 7
+//= ada
+//= bo
+//= cy
+//= y
+//= z
+//= dee
+//= 2
+
+//--- a_bound_iterator_given_to_an_adaptor_and_detached
+// [iter-yield-proj] A view bound to a local travels into the adaptor that
+// takes it over, and back out through `detach`.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List(1, 2, 3, 4, 5)
+    let first = taking(iter(xs), 2)
+    for x in first { println("${x}") }
+    let rest = detach(first)
+    println("${count(rest)} more")
+    let squad = Mut List(Mut Player { name: "ada", hp: 3 }, Mut Player { name: "bo", hp: 7 })
+    let it = iter(squad)
+    let hurt = filtering(it, (q) -> q.hp < 5)
+    for p in hurt { println(p.name) }
+}
+//= stdout
+//= 1
+//= 2
+//= 3 more
+//= ada
+
+//--- writing_through_an_adaptors_elements
+// BACKENDS: kotlin
+// [iter-for-elem-write] An adaptor's element is a place in the source: the
+// write lands in `squad`. Rust refuses it (`rs-iter-place`).
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn heal(p: Mut Player) -> None { p.hp = p.hp + 100 }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ada", hp: 3 }, Mut Player { name: "bo", hp: 7 }, Mut Player { name: "cy", hp: 1 })
+    for p in filtering(iter(squad), (q) -> q.hp < 5) { p.hp = 10 }
+    for p in taking(iter(squad), 1) { heal(p) }
+    for p in squad { println("${p.name} ${p.hp}") }
+}
+//= stdout
+//= ada 110
+//= bo 7
+//= cy 10

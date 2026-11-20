@@ -13695,9 +13695,23 @@ between endpoints and delivers what arrives into the scheduler.
   2026-09-11: one `Next` group, the element type argument carrying
   `proj`). The obligation and the member must agree — `proj` on one and
   not the other is an error naming the fix. Reading combinators
-  (`?Next<It, T>`) accept both. Not built yet (ROADMAP §0ce "P5 left"):
-  a `next(it)` result written through outside a `for`, an adaptor's
-  element (`Filtering`'s `Emitted T`) as a place. An `iter fn`'s generated struct
+  (`?Next<It, T>`) accept both. **An adaptor holds the view it is given**
+  (P5b, 2026-11-18): a call that moves an argument holding borrows (a view,
+  or a view of a temporary) into a result whose type names the argument's
+  type variable (`filtering(it: It(?i), …) -> Mut Filtering<It(?i), T> =>
+  !it`) answers a value holding what the argument held, never a link to the
+  argument (`Borrow::moved`; a local holding only held links, `let it =
+  iter(squad)`, is moved into it as an owned object when no other
+  parameter the callee may write, `Mut` or a fn, names that type variable,
+  and stays a derived use refused otherwise), so the adaptor is a view of
+  the source and
+  its elements are places in it: `for p in filtering(iter(squad), …) {
+  p.hp = 10 }` writes into `squad` (its state qualifiers dropped, its
+  dependent claims stripped [proj-write-claims], a projection of it held
+  across poisoned), and an adaptor over a temporary (`filtering(iter(List(…)),
+  …)`) may be driven but not bound [proj-anywhere], its elements still
+  borrows the loop only reads. Not built yet (ROADMAP §0ce "P5b left"): a
+  `next(it)` result written through outside a `for`. An `iter fn`'s generated struct
   borrows its parameters (`list: proj List<T>`, `proj` snapshot fields, Copy
   scalars owned) and names the parameter as the elements' source
   (`Emitted (proj(list) T)`), which the desugar redirects to the struct

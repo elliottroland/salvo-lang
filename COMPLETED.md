@@ -155,6 +155,68 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-18 — An adaptor holds the view it is given, so its elements are places in the source (P5b of the explicit-roots run; closes the hole P5 found; [iter-yield-proj] [rs-iter-place] [rs-loop-temp])
+
+P5 found that `for p in filtering(iter(squad), (q) -> q.hp < 5) { p.hp =
+10 }` typed `p` as an owned `Mut Player`: the checker accepted the write
+without counting it as a write into `squad` (its `Sorted` kept, a
+read-only projection of the same player left readable), Kotlin wrote the
+player unseen, and rustc refused (E0308, also for read-only
+`taking(iter(squad), 1)` over a struct list).
+
+- **Cause**: not P1's lowering. `?Next<It, proj(?e) T>` binds `T` to the
+  projection type exactly as `T canbe proj` did. The adaptor call
+  `filtering(it: It(?i), …) => !it` *moves* its view, and the call
+  recorded no borrow (the "instantiation holds borrows" fallback counted
+  kept parameters only), so the adaptor carried no links and the `for`
+  took it for an owned temporary pass, whose elements are the loop's
+  (`strip_top_proj`).
+- **Fix**: a call consuming an argument that holds borrows (held links, or
+  a view of a temporary) into a result whose type names that argument's
+  type variable, or whose instantiation holds borrows (`last(it) -> T?` at
+  `T = proj Mut P`), records a held borrow of it, marked `Borrow::moved`
+  (`salvo dump --rows` shows `holds arg 0 (moved)`), and
+  `links_for_value` gives the result what the argument held, never a link
+  to the argument. The adaptor is then a view of `squad`: the `for` hands
+  out places [iter-for-elem-write], a write drops `Sorted` and poisons a
+  held projection [proj-write-claims], a change to `squad` poisons the
+  adaptor. An adaptor over a temporary is refused when bound
+  (`proj-anywhere:temporary`) and keeps its elements as borrows when
+  driven. A local holding only held borrows now moves into a consuming
+  parameter whose type variable the result names, as an owned object (`let
+  it = iter(xs); filtering(it, …)`, `detach(first)`); std's own `detach`
+  doc example needed it. Into any other consuming parameter (`stash(it,
+  out)`, `put(m, w, 1)`), or where another parameter the callee may write
+  names the same type variable (`stash_too<It>(it: It(?i), out: Mut
+  List<It>) -> It?`), it stays `fate-derived-readonly:shares-fate`, since
+  nothing would link what the callee keeps.
+- **Rust**: writes and `Mut` lends through an adaptor's element are
+  `rs-iter-place:unsupported`, like an iterator's; reads run.
+  `hoist_borrowed_temps` recurses into a view moved into the result
+  (`filtering(iter(List(…)))`'s list is bound first), and a closure
+  forwarding an adaptor's `next` leaves the borrows its parameter type holds
+  as type arguments to inference (`infer_nested_borrows`), since written
+  each `&str` is a fresh lifetime the answer cannot outlive.
+- **Checked over places**: the adaptors `Mapping`, `Filtering`, `Taking`,
+  `TakingWhile`, `Skipping`, `SkippingWhile` and stacks of them (all were
+  owned before; all are views now), and the consumers `map`, `filter`,
+  `reduce`, `count`, `to_list`, `map_to` over them (std has no
+  iterator `any`/`all`/`find`/`zip`/`enumerate`; the list ones take the
+  list). A user consumer moving its iterator and answering an element
+  (`last<It, T>(it: It(?i), …) -> T? => !it`) answered an unlinked
+  projection before; it is linked now. The std consumers were never
+  stripped: they lend the iterator
+  (`it: Mut`), and the lists `filter`/`to_list` answer are lists of
+  borrows, read-only (ROADMAP §0ce "P5b left").
+- Tests: check/places/iterators.sv `an_adaptor_hands_out_places_in_the_source`
+  (writes, claims, poisoning, consumers, `stash`/`last`, temporaries);
+  run/iteration/iterators_hand_out_places.sv (three cases, one Kotlin-only);
+  Rust emit/iteration/sequences.sv (two refusals).
+- **Gotcha**: the call-argument move path (`d.kept == false` in the
+  call check) and `fate_move` judged a held view differently: the second
+  let it travel, the first recorded an S1 derived use, which the flow pass
+  then refused. They agree now.
+
 ### 2026-11-18 — Iterators are rooted at what they walk, elements live in the source, and a walk hands out places (P5 of the explicit-roots run, partly; user decisions 2026-11-18, ROADMAP §0ce points 15–16, [iter-yield-proj] [iter-for-elem-write] [proj-root-slot] [rs-iter-place])
 
 The user's model (point 15): an iterator struct declares a root per value it

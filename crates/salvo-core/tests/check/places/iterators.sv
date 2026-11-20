@@ -67,3 +67,153 @@ fn main() -> None {
     let _c = sum(iter(xs))
     let _d = sum(range(1, 4))
 }
+
+//--- an_adaptor_hands_out_places_in_the_source
+// [iter-yield-proj] An adaptor holds the view it was given (`=> !it`, `It`
+// in its result), so what it hands out is a projection into the view's
+// source: a write through an element is a write into the list, which
+// drops its `Sorted` [proj-write-claims] and poisons a read-only
+// projection of the list held across it.
+struct P canbe Mut {
+    hp: Int
+
+    fn cmp(a: P, b: P) [] -> Int => a, b {
+        return a.hp - b.hp
+    }
+}
+
+fn sorted_dropped() -> None {
+    let xs = sort(List(Mut P { hp: 1 }, Mut P { hp: 2 }))
+    for p in filtering(iter(xs), (q) -> q.hp < 5) {
+        //~ type[proj Mut P]
+        type?(p)
+        p.hp = 99
+        //~ type[List<Mut P>]
+        type?(xs)
+    }
+}
+
+fn every_adaptor() -> None {
+    let xs = sort(List(Mut P { hp: 1 }, Mut P { hp: 2 }))
+    for p in taking(iter(xs), 1) { p.hp = 9 }
+    for p in taking_while(iter(xs), (q) -> q.hp < 5) { p.hp = 9 }
+    for p in skipping(iter(xs), 1) { p.hp = 9 }
+    for p in skipping_while(iter(xs), (q) -> q.hp < 5) { p.hp = 9 }
+    for p in taking(filtering(iter(xs), (q) -> q.hp < 5), 1) {
+        //~ type[proj Mut P]
+        type?(p)
+        p.hp = 9
+    }
+    //~ type[List<Mut P>]
+    type?(xs)
+}
+
+fn a_projection_held_across_is_poisoned() -> None {
+    let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
+    let a = get(xs, 0) ?: unreachable!("two elements")
+    for p in filtering(iter(xs), (q) -> q.hp < 5) {
+        p.hp = 99
+    }
+    //~ error[fate-poison:shared-root]
+    let _h = a.hp
+}
+
+fn a_change_to_the_source_poisons_the_adaptor() -> None {
+    let xs = Mut List(Mut P { hp: 1 })
+    let f = filtering(iter(xs), (q) -> q.hp < 5)
+    add(xs, Mut P { hp: 3 })
+    //~ error[fate-poison:shared-root]
+    for p in f { let _h = p.hp }
+}
+
+fn a_bound_view_travels_into_the_adaptor() -> None {
+    let xs = Mut List(Mut P { hp: 1 })
+    let it = iter(xs)
+    let f = filtering(it, (q) -> q.hp < 5)
+    add(xs, Mut P { hp: 3 })
+    //~ error[fate-poison:shared-root]
+    let _g = detach(f)
+}
+
+fn consumers_over_an_adaptor_read_the_source() -> None {
+    let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
+    let hps = map(mapping(iter(xs), (q) -> q), (q) -> q.hp)
+    let _t = reduce(skipping(iter(xs), 1), 0, (acc, q) -> acc + q.hp)
+    let _d = map_to(Mut List<Int>(), taking(iter(xs), 1), (q) -> q.hp)
+    let kept = to_list(filtering(iter(xs), (q) -> q.hp > 1))
+    add(xs, Mut P { hp: 3 })
+    let _n = size(hps)
+    //~ error[fate-poison:shared-root]
+    let _k = size(kept)
+}
+
+fn a_collected_list_of_borrows_has_no_places() -> None {
+    let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
+    let picked = filter(taking(iter(xs), 2), (q) -> q.hp > 0)
+    //~ error[proj-handle:no-place-write]
+    for p in picked { p.hp = 5 }
+}
+
+fn stash<It>(it: It(?i), out: Mut List<It>) -> None => !it, out: Mut {
+    add(out, it)
+}
+
+fn last<It, T>(it: It(?i), ?Next<It, proj(?e) T>) -> T? => !it {
+    let src = it
+    let out: T? = None
+    for x in src { out = x }
+    return out
+}
+
+fn stash_too<It>(it: It(?i), out: Mut List<It>) -> It? => !it, out: Mut {
+    add(out, it)
+    return None
+}
+
+fn a_view_a_writable_parameter_could_keep_stays_refused() -> None {
+    let xs = Mut List(Mut P { hp: 1 })
+    let out = Mut List<Mut ListIter<Mut P>>()
+    let it = iter(xs)
+    //~ error[fate-derived-readonly:shares-fate]
+    let _r = stash_too(it, out)
+}
+
+fn a_view_given_where_no_result_holds_it_stays_refused() -> None {
+    let xs = Mut List(Mut P { hp: 1 })
+    let out = Mut List<Mut ListIter<Mut P>>()
+    let it = iter(xs)
+    //~ error[fate-derived-readonly:shares-fate]
+    stash(it, out)
+}
+
+fn a_result_reached_through_the_views_elements_holds_its_source() -> None {
+    let xs = Mut List(Mut P { hp: 1 })
+    let l = last(iter(xs))
+    add(xs, Mut P { hp: 3 })
+    //~ error[fate-poison:shared-root]
+    if l is P { let _h = l.hp }
+}
+
+fn an_adaptor_over_a_temporary_is_not_bound() -> None {
+    //~ error[proj-anywhere:temporary]
+    let f = filtering(iter(List(Mut P { hp: 1 })), (q) -> q.hp < 5)
+    for p in f { let _h = p.hp }
+    for p in filtering(iter(List(Mut P { hp: 1 })), (q) -> q.hp < 5) {
+        //~ error[proj-handle:no-place-write]
+        p.hp = 2
+    }
+}
+
+fn main() -> None {
+    sorted_dropped()
+    every_adaptor()
+    a_projection_held_across_is_poisoned()
+    a_change_to_the_source_poisons_the_adaptor()
+    a_bound_view_travels_into_the_adaptor()
+    consumers_over_an_adaptor_read_the_source()
+    a_collected_list_of_borrows_has_no_places()
+    a_view_given_where_no_result_holds_it_stays_refused()
+    a_view_a_writable_parameter_could_keep_stays_refused()
+    a_result_reached_through_the_views_elements_holds_its_source()
+    an_adaptor_over_a_temporary_is_not_bound()
+}

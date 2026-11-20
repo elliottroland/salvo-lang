@@ -1332,8 +1332,14 @@ the blanket rule:
   of a `next` result and the locals narrowed from it are spelled with
   their `ref` read-only, `FnState::iter_places`), and a field write
   through one, or lending one to a `Mut` parameter, is
-  `rs-iter-place:unsupported`. Positions with the root
-  alongside replace it with the root bundle.
+  `rs-iter-place:unsupported`. An adaptor's elements are the same
+  places (P5b): written or lent `Mut`, refused alike; read, they are the
+  source's `&T`, and a closure forwarding an adaptor's `next` leaves the
+  borrows its parameter type holds as type arguments to inference
+  (`&mut Filtering<ListIter<'_, String>, _, ()>`, `infer_nested_borrows`):
+  written, each `&str` there is a lifetime of its own, which the answer
+  cannot outlive. Positions with the root alongside replace it with the
+  root bundle.
 * [rs-canbe-proj] **A fn over a root slot is emitted once, generic over how
   its elements are held** (user decision 2026-11-17, Q3b-1; Projections.md "What
   the backends do"; `ir_emit/rooted.rs`). Since 2026-11-18 (P1 of the
@@ -1695,7 +1701,9 @@ the blanket rule:
   `let mut __tmp1__ = vec![1i32, 2i32];`
   `let mut __pass__3_: crate::std_core_list::ListIter<'_, i32> = crate::std_core_list::iter::<i32>(&__tmp1__);`.
   * **Which temporaries**: every argument of the call that is **lent and not
-    a place**, when the call's result holds a borrow. An owned (consumed)
+    a place**, when the call's result holds a borrow, and those of a view
+    the call moves into its result (`filtering(iter(List(…)), …)`'s list,
+    P5b). An owned (consumed)
     position needs nothing — a moved value is not borrowed from anywhere —
     and a native container loop needs no hoist at all (the temporary lives
     to the end of the `for` statement there, which includes the body).

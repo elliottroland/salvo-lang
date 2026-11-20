@@ -951,21 +951,11 @@ P5's agent's calls (explicit-roots run), to confirm:
 
 P5 left:
 
-- **A `next(it)` result written through outside a `for`** is
-  `proj-handle:no-place-write`: `let a = next(it); if a is Emitted { a.hp =
+- **A `next(it)` result written through outside a `for`** (still open
+  after P5b) is `proj-handle:no-place-write`: `let a = next(it); if a is Emitted { a.hp =
   5 }`. Making it a place makes `next` a locator (positions.rs: an
   `Emitted (proj(c) T) | Finished` result is a borrow today), and on Rust
   the body would have to answer positions.
-- **An adaptor's element is owned, not a projection** (a hole, found by
-  P5): `for p in filtering(iter(squad), (q) -> q.hp < 5) { p.hp = 10 }` types
-  `p` as an owned `Mut Player`, so the checker accepts the write without
-  counting it as a write into `squad` (claims stay), Kotlin writes squad's
-  player, and rustc refuses (E0308 `Filtering<ListIter<Player>, &Player>`;
-  `taking(iter(squad), 1)` over a struct list too, even read-only). Cause:
-  `?Next<It, proj(?e) T>` binds `T` to the element type with its `proj`
-  stripped, so `Filtering<It, T>`'s `Emitted T` is owned. Needs `T` bound
-  to the projection type (or `e` carried), which is the slots-in-the-
-  checker DECISION's ground.
 - **Point 14 is built only for struct types declaring roots**
   (`proj-type-var:rooted`): a bare `T` bound to a list of projections
   (`List<proj Str>`, roots in a type argument) is not refused when only
@@ -978,6 +968,59 @@ P5 left:
   T>)`; point 16's iterator part on Rust (positions plus the root). The
   `rs-canbe-proj:unsupported` refusal "answers them held inside a value"
   stands.
+
+**Built 2026-11-18 (P5b, COMPLETED.md, [iter-yield-proj] [rs-iter-place]
+[rs-loop-temp]):** the adaptor-element hole of "P5 left" is closed: an
+adaptor holds the view it is moved, so `for p in filtering(iter(squad), …)
+{ p.hp = 10 }` writes into `squad` (claims dropped, projections of it
+poisoned) on Kotlin and is `rs-iter-place:unsupported` on Rust; read-only
+adaptor walks over struct and string lists run on both backends.
+
+P5b's agent's calls (explicit-roots run), to confirm:
+
+- **The hole was not the lowering**: `?Next<It, proj(?e) T>` binds `T` to
+  the projection type as `T canbe proj` did (`filtering(iter(squad), …)` is
+  a `Filtering<ListIter<Mut Player>, proj Mut Player>`). The adaptor call
+  moved its view (`=> !it`) and recorded no borrow, so the `for` took the
+  adaptor for an owned temporary pass and stripped the element's `proj`.
+  Built: a call that consumes an argument holding borrows (held links, or
+  a view of a temporary) into a result whose type names that argument's
+  type variable answers a value holding what the argument held
+  (`Borrow::moved`), whatever the callee's body does. A callee that drops
+  the view and answers something unrelated of the same type variable would
+  be linked conservatively.
+- **A local holding only held borrows moves as an owned object into a
+  consuming parameter whose type variable the result names** (`let it =
+  iter(xs); filtering(it, …)`, `detach(first)`): before P5b this was
+  `fate-derived-readonly:shares-fate`, and std's own doc example
+  (`detach(first)` in seq.sv) needed it once adaptors carried links. Into
+  any other consuming parameter, or where another `Mut` or fn parameter
+  names the same type variable, it stays refused.
+- **A consumed argument holding borrows is linked to a result the
+  instantiation makes hold borrows** even when no type variable is shared
+  (`last<It, T>(it: It(?i), ?Next<It, proj(?e) T>) -> T? => !it`), as the
+  kept ones already were.
+- **An adaptor over a temporary may be driven, not bound**
+  (`proj-anywhere:temporary` on `let f = filtering(iter(List(…)), …)`, as
+  for `iter(List(…))` itself), and its elements stay read-only borrows.
+
+P5b left:
+
+- **A source changed while a pass over it is driven** is accepted, over an
+  adaptor or not (pre-existing; the element is poisoned, the pass is not):
+  `let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 }); for _p in iter(xs)
+  { if size(xs) < 4 { add(xs, Mut P { hp: 3 }) } }` prints `4` on Kotlin
+  and reaches rustc as E0502 (no Salvo diagnostic).
+- **A list collected from an iterator over places is a list of borrows**
+  (`filter(iter(squad), …)`, `to_list(taking(iter(squad), 2))`): writing
+  through its elements is `proj-handle:no-place-write`, conservatively.
+  Point 15's consumer element roots would make them places.
+- **Item 2 of P5b not reached**: (a) a `next(it)` result written through
+  outside a `for` (above); (b) `each_mut<It, T>(it: Mut It(?i), f: (x: Mut
+  T) -> None, ?Next<It, proj(?e) Mut T>)` in seq.sv, Kotlin running it and
+  Rust refusing `rs-iter-place:unsupported`; (c) point 17's `List<E> :
+  Iter<self, ListIter<E>(self), proj(self) E>` and a generic `for x in c`
+  over a list of places.
 
 Found 2026-11-18 (after the K-batch), not fixed:
 

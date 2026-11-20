@@ -122,3 +122,29 @@ fn main() -> None {
         heal(p)
     }
 }
+
+//--- an_adaptors_place_written_is_refused
+// [rs-iter-place] An adaptor over an iterator hands out the source's places
+// too: written or lent to a writer, refused.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    for p in filtering(iter(squad), (q) -> q.hp < 5) {
+        //~ refused[rs-iter-place:unsupported]
+        p.hp = 3
+    }
+}
+
+//--- an_adaptors_place_lent_to_a_writer_is_refused
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn heal(p: Mut Player) -> None { p.hp = p.hp + 1 }
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    for p in taking(iter(squad), 1) {
+        //~ refused[rs-iter-place:unsupported]
+        heal(p)
+    }
+}

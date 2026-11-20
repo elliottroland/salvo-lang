@@ -828,6 +828,10 @@ pub struct Borrow {
     /// (`[[?], .1]` for `zip`'s `ys`); for a view, which part of the
     /// argument the result is (`[[?]]`, an element, for `get`).
     pub at: Vec<Option<Vec<Step>>>,
+    /// [iter-yield-proj] Of `from`, the arguments the call **moves** into its
+    /// result (a view given to an adaptor, `filtering(iter(squad), …)`): the
+    /// result holds what each holds, never the argument itself.
+    pub moved: Vec<usize>,
 }
 
 /// How a call's result borrows (`Borrow::kind`).
@@ -14332,6 +14336,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                         && arg_links.iter().any(|l| !own.contains(&l.root_id));
                     let collapse = collapse || through_roots;
                     for mut l in arg_links {
+                        // [iter-yield-proj] An argument moved into the
+                        // result is no link of it: the result holds what
+                        // the argument held.
+                        if borrow.moved.contains(&idx) && own.contains(&l.root_id) {
+                            continue;
+                        }
                         // [iter-yield-proj] Through a view of its roots only,
                         // the view itself is no link at all: the element
                         // outlives it (moved, dropped or advanced), on every
@@ -30067,7 +30077,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // (`for s in List("x", "y")`) or a pass moved into the loop
                 // dies with it, so its elements are the loop's to give away.
                 // Nothing to share fate with means nothing to borrow from.
-                let elem = if links.is_empty() {
+                // [iter-yield-proj] Except an adaptor holding a view of a
+                // temporary (`filtering(iter(List(…)), …)`): its elements
+                // are still borrows of that temporary, which the loop keeps
+                // alive, so they stay projections the loop may only read.
+                let over_temp_view = matches!(iterable.presence_unwrapped().unwrap_or(iterable.as_ref()), Expr::Call { span, .. }
+                    if self.out.borrows.get(&self.key(*span)).is_some_and(|b| b.temporary && !b.moved.is_empty()));
+                let elem = if links.is_empty() && !over_temp_view {
                     elem.strip_top_proj()
                 } else {
                     elem
@@ -36039,7 +36055,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         sources.truncate(1);
                     }
                     if !sources.is_empty() {
-                        self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::View, from: sources, temporary: false, at: Vec::new() });
+                        self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::View, from: sources, temporary: false, at: Vec::new(), moved: Vec::new() });
                     }
                 }
                 // [proj-infer] A fn value has no body to read: its result
@@ -36071,7 +36087,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // A result that holds borrows is the held kind, whatever
                     // its wholesale shape (written over the view above).
                     if !lent.is_empty() {
-                        self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: lent, temporary: false, at: Vec::new() });
+                        self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: lent, temporary: false, at: Vec::new(), moved: Vec::new() });
                     }
                 }
                 // [fn-once] Calling a `once` fn consumes it: the IR flow
@@ -38430,7 +38446,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                     };
                     if !links.is_empty() {
                         let name = id.name.clone();
-                        if !self.note_derived_use(id.span, "move", &name) {
+                        // [proj-infer] [iter-yield-proj] A held view (a
+                        // pass minted here, an adaptor over one) moved into
+                        // a result that holds it (an adaptor, `detach`)
+                        // travels as an owned object: the result carries
+                        // its links (`Borrow::moved`).
+                        let into_result = links.iter().all(|l| l.held) && moves_only_into_result(decl, param);
+                        if !into_result && !self.note_derived_use(id.span, "move", &name) {
                             continue;
                         }
                     }
@@ -38650,7 +38672,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // argument's position: implicit parameters come last.
                 let temporary = sources.iter().any(|&i| args.get(i).copied().is_some_and(|a| self.is_temporary(a)));
                 let at = sources.iter().map(|&i| view_part(decl, i)).collect();
-                self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::View, from: sources, temporary, at });
+                self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::View, from: sources, temporary, at, moved: Vec::new() });
             }
         }
         // [deduce-syntax] Re-pointing entries — `v.items: proj(other)`
@@ -38719,16 +38741,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             // *which* argument, the result is linked to every kept one —
             // conservative, exact for the one-source case, and nothing for a
             // generator (`T = Int`).
+            let ret_sub = decl.return_type.as_ref().map(|rt| {
+                let saved = self.enter_generics(&decl.generics);
+                let lowered = self.lower_type(rt);
+                self.generics = saved;
+                substitute_vars(&lowered, &subst, &callee_generics)
+            });
+            let generic_ret_holds_proj = ret_sub
+                .as_ref()
+                .is_some_and(|r| strip_all_proj(r) != *r && !r.is_proj());
             if lent.is_empty() {
-                let ret_sub = decl.return_type.as_ref().map(|rt| {
-                    let saved = self.enter_generics(&decl.generics);
-                    let lowered = self.lower_type(rt);
-                    self.generics = saved;
-                    substitute_vars(&lowered, &subst, &callee_generics)
-                });
-                let generic_ret_holds_proj = ret_sub
-                    .as_ref()
-                    .is_some_and(|r| strip_all_proj(r) != *r && !r.is_proj());
                 if generic_ret_holds_proj {
                     let contract = self.effective_contract(best_key, decl);
                     lent = decl
@@ -38745,6 +38767,42 @@ impl<'p, 'r> Checker<'p, 'r> {
                         .map(|(i, _)| i)
                         .collect();
                 }
+            }
+            // [iter-yield-proj] A view **moved** into the result (an adaptor
+            // taking over its source: `filtering(iter(squad), …)`, `=> !it`
+            // with `It` in the result type) leaves the result holding what
+            // the view held, so the elements it hands out stay projections
+            // into `squad`. The result is the view's new owner: it carries
+            // the view's links, never a link to the moved argument.
+            let mut moved: Vec<usize> = Vec::new();
+            let mut moved_temporary = false;
+            if decl.return_type.is_some() {
+                let contract = self.effective_contract(best_key, decl);
+                for (pi, p) in decl.params.iter().enumerate() {
+                    if p.implicit || lent.contains(&pi) {
+                        continue;
+                    }
+                    let consumed = contract
+                        .as_ref()
+                        .and_then(|c| c.iter().find(|d| d.param == p.name.name))
+                        .is_some_and(|d| !d.kept);
+                    // A result the instantiation makes hold borrows
+                    // (`last(it) -> T?` at `T = proj Mut P`, a `?Next`
+                    // filled from a borrowing pass) may hold the view's,
+                    // reached through the callee's type variables.
+                    if !consumed || !(moves_into_result(decl, p) || generic_ret_holds_proj) {
+                        continue;
+                    }
+                    let before = decl.params[..pi].iter().filter(|q| q.implicit).count();
+                    let Some(arg) = args.get(pi - before).copied() else { continue };
+                    let temp_view = self.out.borrows.get(&self.key(arg.span())).is_some_and(|b| b.temporary);
+                    if temp_view || self.links_for_value(arg, span).iter().any(|l| l.held) {
+                        lent.push(pi);
+                        moved.push(pi - before);
+                        moved_temporary |= temp_view;
+                    }
+                }
+                lent.sort_unstable();
             }
             if !lent.is_empty() {
                 // [fate-position] Where in the result each lent argument's
@@ -38764,8 +38822,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     })
                     .collect();
-                let temporary = positional.iter().any(|&i| args.get(i).copied().is_some_and(|a| self.is_temporary(a)));
-                self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: positional, temporary, at });
+                let temporary = moved_temporary || positional.iter().any(|&i| !moved.contains(&i) && args.get(i).copied().is_some_and(|a| self.is_temporary(a)));
+                self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: positional, temporary, at, moved });
             }
         }
         // [effect-var] What each fn value is called with where the callee's
@@ -39657,7 +39715,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         {
             let lent = crate::lends::declared_lends(member).unwrap_or_else(|| crate::lends::kept_params(member));
             if !lent.is_empty() {
-                self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: lent, temporary: false, at: Vec::new() });
+                self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: lent, temporary: false, at: Vec::new(), moved: Vec::new() });
             }
         }
         if let Some(instance) = &resolved {
@@ -40323,6 +40381,33 @@ fn ty_names_generic(ty: &Ty, g: &str) -> bool {
         Ty::Fn { params, ret, .. } => params.iter().any(|p| ty_names_generic(p, g)) || ty_names_generic(ret, g),
         _ => ty_mentions_var(ty, g),
     }
+}
+
+/// [iter-yield-proj] Whether a value given to `param` may be held by the
+/// call's result: one of the fn's type variables names both (`filtering(it:
+/// It(?i), …) -> Mut Filtering<It(?i), T>`).
+fn moves_into_result(decl: &FnDecl, param: &ast::Param) -> bool {
+    decl.return_type.as_ref().is_some_and(|rt| {
+        decl.generics.iter().any(|g| type_mentions_generic(&param.ty, &g.name) && type_mentions_generic(rt, &g.name))
+    })
+}
+
+/// [iter-yield-proj] Whether the result is the only place a value given to
+/// `param` can end up: it may be held by the result (`moves_into_result`),
+/// and no other parameter the callee may write names its type variables
+/// (`stash<It>(it: It(?i), out: Mut List<It>) -> It?` could keep it in
+/// `out`, which nothing would link).
+fn moves_only_into_result(decl: &FnDecl, param: &ast::Param) -> bool {
+    if !moves_into_result(decl, param) {
+        return false;
+    }
+    let vars: Vec<&str> = decl.generics.iter().map(|g| g.name.as_str()).filter(|g| type_mentions_generic(&param.ty, g)).collect();
+    !decl.params.iter().any(|q| {
+        !std::ptr::eq(q, param)
+            && !q.implicit
+            && vars.iter().any(|g| type_mentions_generic(&q.ty, g))
+            && (crate::deduce::declared_quals(&q.ty).iter().any(|x| x == "Mut") || matches!(q.ty, ast::Type::Fn { .. }))
+    })
 }
 
 /// [iter-yield-proj] Whether a written type mentions a generic parameter by name.

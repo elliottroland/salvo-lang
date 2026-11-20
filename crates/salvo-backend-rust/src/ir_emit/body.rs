@@ -202,6 +202,24 @@ pub(crate) fn strip_all_pub(t: &Ty) -> Ty {
     strip_all(t)
 }
 
+/// [rs-iter-place] A closure parameter's type with every borrow held as a
+/// type argument (`Filtering<ListIter<'_, String>, &str, ()>`'s `&str`)
+/// left to inference: written, each would be a lifetime of its own, which
+/// an adaptor's `next` answering that borrow could not satisfy.
+fn infer_nested_borrows(t: &Ty) -> Ty {
+    match t {
+        Ty::Named { name, args } => Ty::Named {
+            name: name.clone(),
+            args: args.iter().map(|a| if is_proj(a) && !is_copy_ty(a) { Ty::Var("_".to_string()) } else { infer_nested_borrows(a) }).collect(),
+        },
+        Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(infer_nested_borrows(base)) },
+        Ty::Tuple(es) => Ty::Tuple(es.iter().map(infer_nested_borrows).collect()),
+        Ty::Union(arms) => Ty::Union(arms.iter().map(infer_nested_borrows).collect()),
+        Ty::Array(e) => Ty::Array(Box::new(infer_nested_borrows(e))),
+        other => other.clone(),
+    }
+}
+
 /// Whether `t` names a type variable outside `scope` (an annotation would
 /// not resolve).
 pub(crate) fn foreign_var(t: &Ty, scope: &HashSet<String>) -> bool {
@@ -1775,6 +1793,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         for (i, a) in args.iter().enumerate() {
             let lent = f.params.get(i).is_some_and(|p| p.mode != PassMode::Moved && !is_copy_ty(&p.ty) && !matches!(p.ty.strip_quals(), Ty::Fn { .. }));
             let place = matches!(a.kind, ExprKind::Read { .. } | ExprKind::DropMut { .. } | ExprKind::FnValue(_) | ExprKind::Lambda { .. });
+            // [rs-loop-temp] [iter-yield-proj] A view moved into the result
+            // (an adaptor over `iter(List(…))`) keeps its own temporaries'
+            // borrows: they are bound first too.
+            let moved_view = !lent && f.params.get(i).is_some_and(|p| p.mode == PassMode::Moved) && matches!(a.kind, ExprKind::Call { .. }) && self.s.holds_proj(&a.ty);
+            if moved_view {
+                let (inner_pre, inner) = self.hoist_borrowed_temps(a, indent);
+                pre.push_str(&inner_pre);
+                new_args.push(inner);
+                continue;
+            }
             if lent && !place && !is_proj(&a.ty) {
                 let t = self.fresh("tmp");
                 let v = self.value(a, indent);
@@ -4664,7 +4692,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if lends && mode == PassMode::LentMut {
                 mode = PassMode::Lent;
             }
-            let inner = self.ty(&ip[i]);
+            let inner = self.ty(&infer_nested_borrows(&ip[i]));
             let by_value = is_copy_ty(p) || is_proj(p) || matches!(p.strip_quals(), Ty::Fn { .. });
             let (rt, m) = if by_value {
                 (inner, PassMode::Moved)
