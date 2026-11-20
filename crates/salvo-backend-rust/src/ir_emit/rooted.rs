@@ -412,8 +412,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         use super::body::{peel_wrappers, walk_block};
         let mut iters: HashSet<String> = HashSet::new();
         walk_block(b, &mut |s| {
-            if let Stmt::Let { local, ty, value, .. } = s {
-                if list_walk_call(value).is_some() && walks_writable(ty) {
+            if let Stmt::Let { local, value, .. } = s {
+                if self.adaptor_chain(value).is_some() {
                     iters.insert(local.0.clone());
                 }
             }
@@ -423,10 +423,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let next_of = |value: &salvo_core::ir::Expr| -> Option<String> {
             let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &value.kind else { return None };
-            if id.name() != "next" || id.module().to_string() != "std.core.list" || args.len() != 1 {
+            if id.name() != "next" || !matches!(id.module().to_string().as_str(), "std.core.list" | "std.core.seq") {
                 return None;
             }
-            match &peel_wrappers(&args[0]).kind {
+            // An adaptor's `next` takes its effect pack first.
+            let effects = self.s.fn_decl(id).map(|g| g.effect_params).unwrap_or(0);
+            if args.len() != effects + 1 {
+                return None;
+            }
+            match &peel_wrappers(&args[effects]).kind {
                 ExprKind::Read { place, .. } if place.steps.is_empty() => Some(place.root.0.clone()),
                 _ => None,
             }
@@ -516,6 +521,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     if !place.steps.is_empty() {
                         continue;
                     }
+                    // [rs-root-bundle] A walk handed to a bundled fn that
+                    // writes through its elements (`each_mut(it, f)`).
+                    if iters.contains(&place.root.0) {
+                        if let Some(g) = self.s.fn_decl(id).filter(|g| self.walk_param(g) == Some(i) && self.bundled_fn(g) && self.bundled_fn_mut(g)) {
+                            let _ = g;
+                            *ok.borrow_mut().entry(place.root.0.clone()).or_default() += 1;
+                            written.borrow_mut().insert(place.root.0.clone());
+                        }
+                    }
                     if let Some(its) = elems.get(&place.root.0) {
                         *ok.borrow_mut().entry(place.root.0.clone()).or_default() += 1;
                         let lends_mut = decls.get(id).and_then(|d| match d {
@@ -565,6 +579,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let pad = "    ".repeat(indent);
         let n = super::body::rs_local(&local.0);
         if self.f.pos_walks.contains(&local.0) {
+            // [rs-root-bundle] An adaptor over a walk of positions: rendered
+            // positioned, its positions bound ahead of it.
+            if list_walk_call(value).is_none() {
+                let inner = self.adaptor_chain(value)?.clone();
+                let (h, _) = self.walk_root(&inner, indent)?;
+                self.f.force_pos.insert(super::body::peel_wrappers(value) as *const salvo_core::ir::Expr as usize);
+                let v = self.value(value, indent);
+                let binds: String = std::mem::take(&mut self.f.walk_binds).into_iter().map(|b| format!("{pad}{b}\n")).collect();
+                self.f.tys.insert(local.0.clone(), ty.clone());
+                self.f.kinds.insert(local.0.clone(), super::body::Kind::Owned);
+                self.f.pos_iters.insert(local.0.clone(), h);
+                return Some(format!("{binds}{pad}let mut {n} = {v};\n"));
+            }
             let (id, list) = list_walk_call(value)?;
             let (id, list) = (id.clone(), list.clone());
             let (ps, bind, h) = self.walk_positions(&list, indent)?;
@@ -577,15 +604,29 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let pv = super::body::peel_wrappers(value);
         if let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &pv.kind {
-            if id.name() == "next" && args.len() == 1 {
-                if let ExprKind::Read { place, .. } = &super::body::peel_wrappers(&args[0]).kind {
+            let effects = self.s.fn_decl(id).map(|g| g.effect_params).unwrap_or(0);
+            if id.name() == "next" && args.len() == effects + 1 {
+                if let ExprKind::Read { place, .. } = &super::body::peel_wrappers(&args[effects]).kind {
                     if let Some(h) = self.f.pos_iters.get(&place.root.0).cloned().filter(|_| place.steps.is_empty()) {
                         let it = super::body::rs_local(&place.root.0);
                         let path = self.fn_path(id);
                         self.f.tys.insert(local.0.clone(), ty.clone());
                         self.f.kinds.insert(local.0.clone(), super::body::Kind::Owned);
-                        self.f.pos_steps.insert(local.0.clone(), h);
-                        return Some(format!("{pad}let mut {n} = {path}(&mut {it});\n"));
+                        self.f.pos_steps.insert(local.0.clone(), h.clone());
+                        // [rs-root-bundle] An adaptor's `next` takes its
+                        // effect pack first and the root as its bundle.
+                        let g = self.s.fn_decl(id).filter(|g| self.bundled_fn(g));
+                        let Some(g) = g else {
+                            return Some(format!("{pad}let mut {n} = {path}(&mut {it});\n"));
+                        };
+                        let ps = self.s.unalias_params(&g.params);
+                        let (lets, mut a) = self.call_args(&ps[..effects], &args[..effects], indent);
+                        a.push(format!("&mut {it}"));
+                        let r = self.root_arg(&h, self.bundled_fn_mut(g));
+                        a.push(r);
+                        let call = format!("{path}({})", a.join(", "));
+                        let call = if lets.is_empty() { call } else { format!("{{ {} {call} }}", lets.join(" ")) };
+                        return Some(format!("{pad}let mut {n} = {call};\n"));
                     }
                 }
             }
@@ -623,62 +664,188 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 }
 
-/// [rs-iter-place] A walk of writable places handed to a generic fn whose
-/// callback writes its elements (`each_mut(iter(squad), f)`): the walk is
-/// over the positions, and the callback is wrapped at the call to resolve
-/// each against the root.
+/// [rs-iter-place] [rs-root-bundle] A walk of writable places handed to a
+/// bundled fn (`each_mut(iter(squad), f)`, `filtering(iter(squad), keep)`):
+/// the walk is over the positions, the root is the call's bundle, and each
+/// callback over the elements is wrapped at the call to resolve them there.
 #[derive(Clone, Debug)]
 pub struct WalkCall {
-    /// The parameter given the walk, and the walk's maker (`iter`).
+    /// The parameter given the walk, and how the walk is made.
     pub idx: usize,
-    pub maker: salvo_core::ir::DeclId,
+    pub walk: WalkArg,
     /// The element's type parameter, the root and the element.
     pub t_var: String,
     pub root: super::paths::Handle,
     pub elem: Ty,
-    /// The `?Next` fills: the parameter, the `next` they call and how many
-    /// parameters the fill takes.
-    pub fills: Vec<(usize, salvo_core::ir::DeclId, usize)>,
-    /// The one callback over the element.
-    pub callback: usize,
-    /// The positions walked, and their binding when they are made here.
-    pub positions: String,
-    pub bind: Option<String>,
+    /// The `?Next` fills: the parameter, the `next` they call, how many
+    /// parameters the fill takes, and the effect packs the fill hands the
+    /// `next` (by the fill's parameter it reads, or rendered).
+    pub fills: Vec<(usize, salvo_core::ir::DeclId, usize, Vec<Result<usize, String>>)>,
+    /// The callbacks over the elements.
+    pub callbacks: Vec<usize>,
+    /// Whether the callee lends its bundle writable.
+    pub mutable: bool,
+    /// Whether the caller holds the walk as positions (a bound walk, or an
+    /// adaptor given to another positioned call): the positions' binding
+    /// goes ahead of the statement, not inside the call.
+    pub forced: bool,
+}
+
+/// [rs-iter-place] How a positioned call's walk argument is made.
+#[derive(Clone, Debug)]
+pub enum WalkArg {
+    /// `iter(xs)` or `reversed(xs)`, made here over the positions (bound
+    /// first when they are a copy).
+    Make { maker: salvo_core::ir::DeclId, positions: String, bind: Option<String> },
+    /// A local walk held as positions already.
+    Local(String),
+    /// An adaptor over such a walk, rendered positioned by its own call.
+    Adaptor,
+}
+
+/// [rs-iter-place] Where a positioned walk's elements come from.
+enum WalkSrc<'e> {
+    Make(&'e salvo_core::ir::DeclId, &'e salvo_core::ir::Expr),
+    Local(String),
+    Adaptor(&'e salvo_core::ir::Expr),
 }
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
-    /// [rs-iter-place] How a walk of writable places reaches `f` (see
-    /// [`WalkCall`]): `None` when no argument is one or no callback over its
-    /// elements writes them (the call renders as any other), else the call's
-    /// shape or why it cannot be rendered.
-    pub fn walk_call(&mut self, f: &FnDecl, ps: &[Param], args: &[salvo_core::ir::Expr], indent: usize) -> Option<Result<WalkCall, &'static str>> {
+    /// [rs-iter-place] The innermost walk of an adaptor chain over writable
+    /// places (`taking(filtering(iter(squad), …), 2)` is `iter(squad)`), or
+    /// a walk itself.
+    pub(crate) fn adaptor_chain<'e>(&self, value: &'e salvo_core::ir::Expr) -> Option<&'e salvo_core::ir::Expr> {
         use salvo_core::ir::{ExprKind, FnRef};
-        let idx = args.iter().position(|a| list_walk_call(a).is_some() && walks_writable(&a.ty))?;
-        let it_var = f.type_params.iter().find(|t| !t.effect && is_bare_var(&ps[idx].ty, &t.name)).map(|t| t.name.clone());
+        let v = super::body::peel_wrappers(value);
+        if list_walk_call(v).is_some() {
+            return walks_writable(&v.ty).then_some(v);
+        }
+        let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &v.kind else { return None };
+        let g = self.s.fn_decl(id)?;
+        if !self.bundled_fn(g) || !self.names_bundled(&g.ret) {
+            return None;
+        }
+        // Only an adaptor handing out its source's elements (`filtering`,
+        // `taking`): its result's element is the type parameter its source's
+        // step answers. One answering values of its own (`mapping`, a pair)
+        // is not.
+        let vars: Vec<&str> = g.type_params.iter().filter(|t| !t.effect).map(|t| t.name.as_str()).collect();
+        let makes_values = g.params.iter().any(|p| {
+            let t = self.s.unalias(&p.ty);
+            matches!(t.strip_quals(), Ty::Fn { ret, .. } if !super::bundle::is_step(&t) && vars.iter().any(|v| mentions(ret, v)))
+        });
+        let source_elem = g.params.iter().find_map(|p| {
+            let t = self.s.unalias(&p.ty);
+            let Ty::Fn { ret, .. } = t.strip_quals() else { return None };
+            if !super::bundle::is_step(&t) {
+                return None;
+            }
+            let Ty::Union(arms) = ret.strip_quals() else { return None };
+            arms.iter().find(|a| !matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished")).and_then(|a| match a.strip_quals() {
+                Ty::Named { name, args } if name == "Emitted" => args.first().cloned(),
+                x => Some(x.clone()),
+            })
+        });
+        let passes_through = match (&source_elem, g.ret.strip_quals()) {
+            (Some(e), Ty::Named { args, .. }) => args.get(1).is_some_and(|x| x.strip_quals() == e.strip_quals() && vars.iter().any(|v| super::rooted::is_bare_var(x, v))),
+            _ => false,
+        };
+        if makes_values || !passes_through {
+            return None;
+        }
+        self.adaptor_chain(args.get(self.walk_param(g)?)?)
+    }
+
+    fn walk_src<'e>(&self, a: &'e salvo_core::ir::Expr) -> Option<WalkSrc<'e>> {
+        use salvo_core::ir::ExprKind;
+        let v = super::body::peel_wrappers(a);
+        if let Some((id, list)) = list_walk_call(v) {
+            return walks_writable(&v.ty).then_some(WalkSrc::Make(id, list));
+        }
+        if let ExprKind::Read { place, .. } = &v.kind {
+            if place.steps.is_empty() && self.f.pos_iters.contains_key(&place.root.0) {
+                return Some(WalkSrc::Local(place.root.0.clone()));
+            }
+            return None;
+        }
+        self.adaptor_chain(v).map(|_| WalkSrc::Adaptor(v))
+    }
+
+    /// [rs-iter-place] The root and element of a positioned walk argument.
+    fn walk_root(&mut self, a: &salvo_core::ir::Expr, indent: usize) -> Option<(super::paths::Handle, Ty)> {
+        let elem_of = |t: &Ty| match salvo_core::ir::build::refs::storage(t).strip_quals() {
+            Ty::Named { args: xs, .. } => xs.first().map(salvo_core::ir::build::refs::storage).unwrap_or(Ty::Unknown),
+            _ => Ty::Unknown,
+        };
+        match self.walk_src(a)? {
+            WalkSrc::Make(_, list) => {
+                let elem = elem_of(&list.ty);
+                if let Some(l) = self.pos_list_arg(list) {
+                    return Some((self.f.pos_lists.get(&l).cloned()?, elem));
+                }
+                let mut pre = Vec::new();
+                let h = self.anchor_handle(list, indent, &mut pre).filter(|_| pre.is_empty())?;
+                Some((self.norm_handle(h), elem))
+            }
+            WalkSrc::Local(n) => {
+                let h = self.f.pos_iters.get(&n).cloned()?;
+                let t = self.f.tys.get(&n).cloned().unwrap_or(Ty::Unknown);
+                Some((h, elem_of(&t)))
+            }
+            WalkSrc::Adaptor(v) => {
+                let inner = self.adaptor_chain(v)?.clone();
+                self.walk_root(&inner, indent)
+            }
+        }
+    }
+
+    /// [rs-iter-place] [rs-root-bundle] How a walk of writable places
+    /// reaches `f` (see [`WalkCall`]): `None` when no argument is one, or
+    /// (unless `forced`, for a walk the caller holds as positions) no
+    /// callback over its elements writes them, so the call renders as any
+    /// other; else the call's shape or why it cannot be rendered.
+    pub fn walk_call(&mut self, f: &FnDecl, ps: &[Param], args: &[salvo_core::ir::Expr], forced: bool, indent: usize) -> Option<Result<WalkCall, &'static str>> {
+        use salvo_core::ir::{ExprKind, FnRef};
+        let idx = self.walk_param(f).filter(|&i| args.get(i).is_some_and(|a| self.walk_src(a).is_some()))?;
+        if self.bundle_vars_of(f).is_none() {
+            return None;
+        }
+        let it_var = f.type_params.iter().find(|t| !t.effect && is_bare_var(&ps[idx].ty, &t.name)).map(|t| t.name.clone())?;
         let mut fills = Vec::new();
         let mut callbacks = Vec::new();
-        let mut t_var: Option<String> = None;
         let mut writes = false;
         let mut why: Option<&'static str> = None;
-        let it_var = it_var?;
+        // The element: what the fill's step answers besides `Finished`.
+        let mut t_var: Option<String> = None;
+        for p in ps.iter().skip(f.effect_params) {
+            let t = self.s.unalias(&p.ty);
+            if !super::bundle::is_step(&t) || !mentions(&t, &it_var) {
+                continue;
+            }
+            if let Ty::Fn { ret, .. } = t.strip_quals() {
+                t_var = f.type_params.iter().find(|tp| !tp.effect && tp.name != it_var && mentions(ret, &tp.name)).map(|tp| tp.name.clone());
+            }
+        }
+        let t_var = t_var?;
         for (j, p) in ps.iter().enumerate().skip(f.effect_params) {
             if j == idx {
                 continue;
             }
             let t = self.s.unalias(&p.ty);
-            let vars: Vec<String> = f.type_params.iter().filter(|tp| !tp.effect && tp.name != it_var && mentions(&t, &tp.name)).map(|tp| tp.name.clone()).collect();
-            if !mentions(&t, &it_var) && vars.is_empty() {
+            let over_it = mentions(&t, &it_var);
+            let over_t = mentions(&t, &t_var);
+            if !over_it && !over_t {
                 continue;
             }
             let Ty::Fn { params, ret, .. } = t.strip_quals() else {
                 why = Some("takes the walk, or one of its elements, in another parameter");
                 continue;
             };
-            if self.s.kept_param(f, j).is_some() || self.s.once_param(f, j) || p.mode == PassMode::Moved {
-                why = Some("keeps a callback over the walk");
+            if self.s.kept_param(f, j).is_some() || self.s.once_param(f, j) {
+                why = Some("keeps a callback over the walk past the call");
                 continue;
             }
-            if mentions(&t, &it_var) {
+            if over_it {
                 // A `?Next` fill: `(e, it) -> next(it)`.
                 let fill = match &super::body::peel_wrappers(&args[j]).kind {
                     ExprKind::Lambda { params: lps, body, .. } => {
@@ -689,30 +856,47 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         });
                         match call.map(|c| &super::body::peel_wrappers(c).kind) {
                             Some(ExprKind::Call { target: FnRef::Decl(nid), args: nargs, .. })
-                                if nid.name() == "next" && nargs.len() == 1 && matches!(&super::body::peel_wrappers(&nargs[0]).kind, ExprKind::Read { place, .. } if place.steps.is_empty() && Some(&place.root.0) == last.as_ref()) =>
+                                if nid.name() == "next" && nargs.last().is_some_and(|x| matches!(&super::body::peel_wrappers(x).kind, ExprKind::Read { place, .. } if place.steps.is_empty() && Some(&place.root.0) == last.as_ref())) =>
                             {
-                                Some((j, nid.clone(), lps.len()))
+                                let (nid, nargs, lps) = (nid.clone(), nargs.clone(), lps.clone());
+                                let fx: Vec<Result<usize, String>> = nargs[..nargs.len() - 1]
+                                    .iter()
+                                    .map(|x| match &super::body::peel_wrappers(x).kind {
+                                        ExprKind::Read { place, .. } if place.steps.is_empty() && lps.iter().any(|p| p.local == place.root) => Ok(lps.iter().position(|p| p.local == place.root).unwrap_or(0)),
+                                        _ => Err(format!("&{}", self.value(x, indent))),
+                                    })
+                                    .collect();
+                                Some((j, nid, lps.len(), fx))
                             }
                             _ => None,
                         }
                     }
+                    // A named `next` given as it is.
+                    ExprKind::FnValue(FnRef::Decl(nid)) if nid.name() == "next" => {
+                        let n = match t.strip_quals() {
+                            Ty::Fn { params, effects, .. } => salvo_core::threaded_effects(effects).len() + params.len(),
+                            _ => 1,
+                        };
+                        let fx = (0..n.saturating_sub(1)).map(Ok).collect();
+                        Some((j, nid.clone(), n, fx))
+                    }
                     _ => None,
                 };
                 match fill {
-                    Some(x) if vars.len() <= 1 => fills.push(x),
-                    _ => why = Some("steps the walk other than by its own `next`"),
+                    Some(x) => fills.push(x),
+                    None => why = Some("steps the walk other than by its own `next`"),
                 }
                 continue;
             }
-            if vars.len() > 1 || mentions(ret, &vars[0]) {
-                why = Some("hands a callback something other than an element, or has one answer one");
+            if mentions(ret, &t_var) {
+                why = Some("has a callback answer an element");
                 continue;
             }
             for (k, x) in params.iter().enumerate() {
-                if !mentions(x, &vars[0]) {
+                if !mentions(x, &t_var) {
                     continue;
                 }
-                if !is_bare_var(x, &vars[0]) {
+                if !is_bare_var(x, &t_var) {
                     why = Some("hands a callback something other than an element");
                 }
                 match fn_ty_param_mode(t.strip_quals(), k) {
@@ -721,101 +905,150 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     PassMode::Moved => why = Some("moves an element into a callback"),
                 }
             }
-            t_var = Some(vars[0].clone());
             callbacks.push(j);
         }
-        if !writes {
+        if !writes && !forced {
             return None;
         }
         if let Some(why) = why {
             return Some(Err(why));
         }
-        let t_var = t_var?;
-        if mentions(&f.ret, &it_var) || mentions(&f.ret, &t_var) {
+        if (mentions(&f.ret, &it_var) || mentions(&f.ret, &t_var)) && !self.names_bundled(&f.ret) {
             return Some(Err("answers the walk, or its elements"));
         }
-        if callbacks.len() != 1 {
-            return Some(Err("hands the elements to two callbacks"));
+        if args.iter().enumerate().any(|(i, a)| i != idx && self.walk_src(a).is_some()) {
+            return Some(Err("takes a second walk of writable places (two roots in one bundle)"));
         }
-        let (maker, list) = list_walk_call(&args[idx])?;
-        let (maker, list) = (maker.clone(), list.clone());
-        let Some((positions, bind, root)) = self.walk_positions(&list, indent) else {
+        let Some((root, elem)) = self.walk_root(&args[idx], indent) else {
             return Some(Err("walks a list that is not a place"));
         };
-        // The root is borrowed for the whole call, so the callback may not
-        // read it too.
-        if let ExprKind::Lambda { body, .. } = &super::body::peel_wrappers(&args[callbacks[0]]).kind {
-            let mut reads = false;
-            super::body::walk_block(body, &mut |_| {}, &mut |e| {
-                if let ExprKind::Read { place, .. } = &e.kind {
-                    if super::body::rs_local(&place.root.0) == root.root {
-                        reads = true;
+        // The root is the call's bundle, so no callback may read it too.
+        for a in args {
+            if let ExprKind::Lambda { body, .. } = &super::body::peel_wrappers(a).kind {
+                let mut reads = false;
+                super::body::walk_block(body, &mut |_| {}, &mut |e| {
+                    if let ExprKind::Read { place, .. } = &e.kind {
+                        if super::body::rs_local(&place.root.0) == root.root {
+                            reads = true;
+                        }
                     }
+                });
+                if reads {
+                    return Some(Err("is handed a callback that reads the walked list itself"));
                 }
-            });
-            if reads {
-                return Some(Err("is handed a callback that reads the walked list itself"));
             }
         }
-        let elem = match salvo_core::ir::build::refs::storage(&list.ty).strip_quals() {
-            Ty::Named { args: xs, .. } => xs.first().map(salvo_core::ir::build::refs::storage).unwrap_or(Ty::Unknown),
-            _ => Ty::Unknown,
+        let walk = match self.walk_src(&args[idx]) {
+            Some(WalkSrc::Make(maker, list)) => {
+                let (maker, list) = (maker.clone(), list.clone());
+                let Some((positions, bind, _)) = self.walk_positions(&list, indent) else {
+                    return Some(Err("walks a list that is not a place"));
+                };
+                WalkArg::Make { maker, positions, bind }
+            }
+            Some(WalkSrc::Local(n)) => WalkArg::Local(n),
+            Some(WalkSrc::Adaptor(v)) => {
+                self.f.force_pos.insert(v as *const salvo_core::ir::Expr as usize);
+                WalkArg::Adaptor
+            }
+            None => return None,
         };
-        Some(Ok(WalkCall { idx, maker, t_var, root, elem, fills, callback: callbacks[0], positions, bind }))
+        let mutable = self.bundled_fn_mut(f);
+        Some(Ok(WalkCall { idx, walk, t_var, root, elem, fills, callbacks, mutable, forced }))
     }
 
-    /// [rs-iter-place] Rewrites a walk call's arguments (see [`WalkCall`]):
-    /// `let __ps1__: Vec<usize> = (0..squad.len()).collect(); let __wr2__ =
-    /// &mut squad; let __wcb3__: … = <callback over the element>;
-    /// crate::std_core_seq::each_mut(&(), &mut crate::std_core_list::iter::<usize, (), _>(&__ps1__, &()),
-    /// &mut |__f0_, __x0_| __wcb3__(__f0_, crate::seq::Path::resolve(*__x0_, &mut *__wr2__)),
-    /// &mut |__p0_, __p1_| crate::std_core_list::next__ListIter_(&mut *__p1_))`.
-    pub fn render_walk_call(&mut self, w: &WalkCall, ps: &[Param], lets: &mut Vec<String>, a: &mut [String]) {
-        if let Some(b) = &w.bind {
-            lets.insert(0, b.clone());
+    /// [rs-iter-place] [rs-root-bundle] Rewrites a walk call's arguments (see
+    /// [`WalkCall`]): the walk over the positions, each `?Next` fill a
+    /// closure handing the bundle on, each callback over the elements bound
+    /// over the element and handed on inside a closure resolving it in the
+    /// bundle, and the root itself as the bundle:
+    /// `crate::std_core_seq::each_mut(&(), &mut crate::std_core_list::iter::<usize, (), _>(&__ps1__, &()),
+    /// &mut |__f0_, __x0_, __b_| __wcb3__(__f0_, crate::seq::Path::resolve(*__x0_, &mut *__b_)),
+    /// &mut |__p0_, __p1_, __b_| crate::std_core_list::next__ListIter_(&mut *__p1_), &mut squad)`.
+    pub fn render_walk_call(&mut self, w: &WalkCall, ps: &[Param], lets: &mut Vec<String>, a: &mut Vec<String>) {
+        let lend = match ps[w.idx].mode {
+            PassMode::LentMut => "&mut ",
+            PassMode::Lent => "&",
+            PassMode::Moved => "",
+        };
+        match &w.walk {
+            WalkArg::Make { maker, positions, bind } => {
+                if let Some(b) = bind {
+                    if w.forced {
+                        self.f.walk_binds.push(b.clone());
+                    } else {
+                        lets.insert(0, b.clone());
+                    }
+                }
+                let maker = self.fn_path(maker);
+                a[w.idx] = format!("{lend}{maker}::<usize, (), _>({positions}, &())");
+            }
+            WalkArg::Local(n) => a[w.idx] = format!("{lend}{}", super::body::rs_local(n)),
+            WalkArg::Adaptor => {}
         }
-        let maker = self.fn_path(&w.maker);
-        a[w.idx] = format!("&mut {maker}::<usize, (), _>({}, &())", w.positions);
-        for (j, nid, n) in &w.fills {
+        for (j, nid, n, fxs) in &w.fills {
             let next = self.fn_path(nid);
             let mut xs: Vec<String> = (0..*n).map(|k| format!("__p{k}_")).collect();
             xs.push("__b_".to_string());
-            a[*j] = format!("&mut |{}| {next}(&mut *__p{}_)", xs.join(", "), n.saturating_sub(1));
-        }
-        let r = self.fresh("wr");
-        let root = self.root_arg(&w.root, true);
-        lets.push(format!("let {r} = {root};"));
-        let j = w.callback;
-        let t = self.s.unalias(&ps[j].ty);
-        let Ty::Fn { params, effects, .. } = t.strip_quals() else { return };
-        let cb = self.fresh("wcb");
-        let mut subst = self.f.call_subst.clone();
-        subst.insert(w.t_var.clone(), w.elem.clone());
-        let over = super::decls::subst_ty(&t, &subst);
-        let over = self.fn_ty(&over, super::decls::FnPos::DynParam);
-        lets.push(format!("let {cb}: {over} = {};", a[j]));
-        let fx = salvo_core::threaded_effects(effects).len();
-        let mut xs = Vec::new();
-        let mut call = Vec::new();
-        for k in 0..fx {
-            xs.push(format!("__f{k}_"));
-            call.push(format!("__f{k}_"));
-        }
-        for (k, x) in params.iter().enumerate() {
-            let n = format!("__x{k}_");
-            xs.push(n.clone());
-            if is_bare_var(x, &w.t_var) {
-                if fn_ty_param_mode(t.strip_quals(), k) == PassMode::LentMut {
-                    call.push(format!("crate::seq::Path::resolve(*{n}, &mut *{r})"));
-                } else {
-                    call.push(format!("crate::seq::Path::resolve_ref(*{n}, &*{r})"));
+            let it = format!("&mut *__p{}_", n.saturating_sub(1));
+            let call = match self.s.fn_decl(nid).filter(|g| self.bundled_fn(g)) {
+                Some(g) => {
+                    let mut xa: Vec<String> = fxs.iter().take(g.effect_params).map(|x| match x {
+                        Ok(k) => format!("__p{k}_"),
+                        Err(code) => code.clone(),
+                    }).collect();
+                    xa.push(it);
+                    xa.push(if self.bundled_fn_mut(g) { "&mut *__b_".to_string() } else { "&*__b_".to_string() });
+                    format!("{next}({})", xa.join(", "))
                 }
-            } else {
-                call.push(n);
-            }
+                None => format!("{next}({it})"),
+            };
+            let stored = ps[*j].mode == PassMode::Moved;
+            a[*j] = if stored { format!("move |{}| {call}", xs.join(", ")) } else { format!("&mut |{}| {call}", xs.join(", ")) };
         }
-        xs.push("__b_".to_string());
-        a[j] = format!("&mut |{}| {cb}({})", xs.join(", "), call.join(", "));
+        for &j in &w.callbacks {
+            let t = self.s.unalias(&ps[j].ty);
+            let Ty::Fn { params, effects, .. } = t.strip_quals() else { continue };
+            let cb = self.fresh("wcb");
+            let stored = ps[j].mode == PassMode::Moved;
+            if stored {
+                lets.push(format!("let {cb} = {};", a[j]));
+            } else {
+                let mut subst = self.f.call_subst.clone();
+                subst.insert(w.t_var.clone(), w.elem.clone());
+                let over = super::decls::subst_ty(&t, &subst);
+                let saved = (std::mem::take(&mut self.f.bundle_vars), self.f.callee_bundle.take());
+                let over = self.fn_ty(&over, super::decls::FnPos::DynParam);
+                (self.f.bundle_vars, self.f.callee_bundle) = saved;
+                lets.push(format!("let {cb}: {over} = {};", a[j]));
+            }
+            let fx = salvo_core::threaded_effects(effects).len();
+            let mut xs = Vec::new();
+            let mut call = Vec::new();
+            for k in 0..fx {
+                xs.push(format!("__f{k}_"));
+                call.push(format!("__f{k}_"));
+            }
+            for (k, x) in params.iter().enumerate() {
+                let n = format!("__x{k}_");
+                xs.push(n.clone());
+                if is_bare_var(x, &w.t_var) {
+                    if fn_ty_param_mode(t.strip_quals(), k) == PassMode::LentMut {
+                        call.push(format!("crate::seq::Path::resolve(*{n}, &mut *__b_)"));
+                    } else {
+                        call.push(format!("crate::seq::Path::resolve_ref(*{n}, &*__b_)"));
+                    }
+                } else {
+                    call.push(n);
+                }
+            }
+            xs.push("__b_".to_string());
+            a[j] = if stored {
+                format!("move |{}| {cb}({})", xs.join(", "), call.join(", "))
+            } else {
+                format!("&mut |{}| {cb}({})", xs.join(", "), call.join(", "))
+            };
+        }
     }
 }
 

@@ -55,10 +55,20 @@ pub(crate) struct FnState {
     pub pos_iters: HashMap<String, super::paths::Handle>,
     pub pos_steps: HashMap<String, super::paths::Handle>,
     pub pos_elems: HashMap<String, super::paths::Handle>,
-    /// [rs-iter-place] While a walk call's arguments render, the body of
-    /// its callback (by address): it takes the element itself (`&mut
-    /// Player`), not a borrow of a borrow, so its parameters are not peeled.
-    pub walk_elem: Option<usize>,
+    /// [rs-iter-place] While a walk call's arguments render, the bodies of
+    /// its callbacks over the elements (by address): each takes the element
+    /// itself (`&mut Player`), not a borrow of a borrow, so its parameters
+    /// are not peeled, and no bundle (its wrapper takes that).
+    pub walk_elems: HashSet<usize>,
+    /// [rs-iter-place] The same callbacks' arguments (by address), however
+    /// written (a lambda, a named fn, a local).
+    pub walk_cb_args: HashSet<usize>,
+    /// [rs-iter-place] The walk arguments (by address) to render positioned:
+    /// adaptors handed to a positioned call, a bound walk's value.
+    pub force_pos: HashSet<usize>,
+    /// [rs-iter-place] Positions bound for a positioned walk the caller
+    /// holds, to go ahead of the statement.
+    pub walk_binds: Vec<String>,
     /// [rs-iter-place] Set while a walk call's arguments render.
     pub walk_args: bool,
     /// [rs-iter-place] Set once a walk call was refused, so its callback is
@@ -1291,6 +1301,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     out.push_str(&self.stmt(s, indent));
                 }
                 None => out.push_str(&self.stmt(s, indent)),
+            }
+            // [rs-root-bundle] A `for` over an adaptor drops its pass as the
+            // loop ends: the adaptor's stored callbacks have drop glue, which
+            // would hold the walk's borrow of its source to the end of the
+            // scope.
+            if let (Stmt::Loop { .. }, Some(Stmt::Let { local, ty, .. })) = (s, k.checked_sub(1).and_then(|j| stmts.get(j))) {
+                if local.0.starts_with("__pass") && self.names_bundled(ty) {
+                    out.push_str(&format!("{}std::mem::drop({});\n", Self::pad(indent), rs_local(&local.0)));
+                }
             }
         }
         out
@@ -3936,7 +3955,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// A call's arguments, with [rs-mut-arg-hoist]: a value read of a place
     /// a `LentMut` argument also borrows is evaluated first, into a temp.
-    fn call_args(&mut self, params: &[Param], args: &[Expr], indent: usize) -> (Vec<String>, Vec<String>) {
+    pub(crate) fn call_args(&mut self, params: &[Param], args: &[Expr], indent: usize) -> (Vec<String>, Vec<String>) {
         self.call_args_with(params, args, &[], indent)
     }
 
@@ -4558,6 +4577,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// A fn value passed to a fn-typed slot at `pos`.
     pub fn fn_arg(&mut self, a: &Expr, slot: &Ty, pos: FnPos, indent: usize) -> String {
+        // [rs-iter-place] A walk call's callback over the elements takes no
+        // bundle: its wrapper does.
+        if self.f.walk_cb_args.contains(&(a as *const Expr as usize)) {
+            let saved = self.f.callee_bundle.take();
+            let c = self.fn_arg_inner(a, slot, pos, indent);
+            self.f.callee_bundle = saved;
+            return c;
+        }
+        self.fn_arg_inner(a, slot, pos, indent)
+    }
+
+    fn fn_arg_inner(&mut self, a: &Expr, slot: &Ty, pos: FnPos, indent: usize) -> String {
         if let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &a.kind {
             if args.len() == 1 && self.s.ast_fn(id).is_some_and(|f| f.intrinsic && f.name.name == "copy") && matches!(self.s.unalias(&args[0].ty).strip_quals(), Ty::Fn { .. }) {
                 return self.fn_arg(&args[0], slot, pos, indent);
@@ -4836,7 +4867,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let inst = Ty::Fn { params: params.iter().skip(slot_effects).map(|p| p.ty.clone()).collect(), ret: Box::new(ret.clone()), contract: None, effects: Vec::new() };
         let (cps, modes) = self.closure_params_at(slot, &inst);
         let annotate = !matches!(pos, FnPos::Param | FnPos::DynParam);
-        let walk_elem = self.f.walk_elem == Some(body as *const Block as usize);
+        let walk_elem = self.f.walk_elems.contains(&(body as *const Block as usize));
+        // [rs-iter-place] A wrapped callback is typed over the element its
+        // wrapper resolves.
+        let (cps, modes) = if walk_elem { self.closure_params_at(slot, &inst_slot) } else { (cps, modes) };
         // A walk call's flags are for its own arguments, not a body inside one.
         let saved_wa = std::mem::replace(&mut self.f.walk_args, false);
         // [rs-iter-place] A lambda handed places it writes renders only as a
@@ -4892,7 +4926,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [rs-root-bundle] A closure at a bundled callee's callback over its
         // type parameters takes the call's bundle, last.
         let saved_cb = self.f.callee_bundle.take();
-        let takes_bundle = saved_cb.as_ref().filter(|(vars, _)| self.fn_ty_takes_bundle(slot, vars)).map(|(vars, b)| (b.clone(), self.fn_ty_bundle_mut(slot, vars)));
+        let takes_bundle = saved_cb.as_ref().filter(|(vars, _)| !walk_elem && self.fn_ty_takes_bundle(slot, vars)).map(|(vars, b)| (b.clone(), self.fn_ty_bundle_mut(slot, vars)));
         let saved_bundle = (self.f.bundle.clone(), self.f.bundle_mut);
         if let Some((bt, m)) = &takes_bundle {
             ps.push(if annotate { format!("__b_: {}", Self::bundle_param_ty(bt, *m)) } else { "__b_".to_string() });
@@ -5663,17 +5697,23 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                     }
                 }
-                // [rs-iter-place] A walk of writable places whose elements a
-                // callback writes: the walk is over positions, the callback
-                // wrapped.
+                // [rs-iter-place] [rs-root-bundle] A walk of writable places
+                // whose elements a callback writes (or one the caller holds
+                // as positions): the walk is over positions, its root the
+                // call's bundle, the callbacks over the elements wrapped.
+                let forced = self.f.force_pos.remove(&(e as *const Expr as usize));
                 let walk = if platform || !rooted.is_empty() {
                     None
                 } else {
-                    match self.walk_call(f, &ps, args, indent) {
+                    match self.walk_call(f, &ps, args, forced, indent) {
                         Some(Ok(w)) => Some(w),
                         Some(Err(why)) => {
                             self.error(messages::rs_iter_place_call(&f.name, why));
                             self.f.walk_refused = true;
+                            None
+                        }
+                        None if forced => {
+                            self.error(messages::rs_iter_place_call(&f.name, "is not a fn the backend renders over positions"));
                             None
                         }
                         None => None,
@@ -5682,23 +5722,40 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if let Some(w) = &walk {
                     self.f.call_subst.insert(w.t_var.clone(), w.elem.clone());
                 }
-                let cb_body = walk.as_ref().and_then(|w| match &peel_wrappers(&args[w.callback]).kind {
-                    ExprKind::Lambda { body, .. } => Some(body as *const Block as usize),
-                    _ => None,
-                });
-                let saved_we = std::mem::replace(&mut self.f.walk_elem, cb_body);
+                let cb_bodies: HashSet<usize> = walk
+                    .iter()
+                    .flat_map(|w| w.callbacks.iter())
+                    .filter_map(|&j| match &peel_wrappers(&args[j]).kind {
+                        ExprKind::Lambda { body, .. } => Some(body as *const Block as usize),
+                        _ => None,
+                    })
+                    .collect();
+                let cb_args: HashSet<usize> = walk.iter().flat_map(|w| w.callbacks.iter()).flat_map(|&j| [&args[j] as *const Expr as usize, peel_wrappers(&args[j]) as *const Expr as usize]).collect();
+                let saved_wca = std::mem::replace(&mut self.f.walk_cb_args, cb_args);
+                let saved_we = std::mem::replace(&mut self.f.walk_elems, cb_bodies);
                 let saved_wa = std::mem::replace(&mut self.f.walk_args, walk.is_some());
                 // [rs-root-bundle] A bundled callee's callbacks take the
-                // call's bundle: the one in scope, or none.
+                // call's bundle: the one in scope, the root of a walk of
+                // positions, or none.
                 let bundle_vars = if platform { None } else { self.bundle_vars_of(f) };
-                let call_bundle_ty = self.f.bundle.clone().unwrap_or_else(|| "()".to_string());
-                let saved_cb = std::mem::replace(&mut self.f.callee_bundle, bundle_vars.clone().filter(|_| walk.is_none()).map(|v| (v, call_bundle_ty.clone())));
+                let call_bundle_ty = match &walk {
+                    Some(w) => format!("Vec<{}>", self.ty(&w.elem)),
+                    None => self.f.bundle.clone().unwrap_or_else(|| "()".to_string()),
+                };
+                let saved_cb = std::mem::replace(&mut self.f.callee_bundle, bundle_vars.clone().map(|v| (v, call_bundle_ty.clone())));
                 let (mut lets, mut a) = if f.ref_anchors.is_empty() { self.call_args(&ps, args, indent) } else { self.anchored_args(f, &ps, args, indent) };
                 self.f.callee_bundle = saved_cb;
-                self.f.walk_elem = saved_we;
+                self.f.walk_elems = saved_we;
+                self.f.walk_cb_args = saved_wca;
                 self.f.walk_args = saved_wa;
                 if let Some(w) = &walk {
                     self.render_walk_call(w, &ps, &mut lets, &mut a);
+                    if !w.forced {
+                        let binds = std::mem::take(&mut self.f.walk_binds);
+                        for (k, b) in binds.into_iter().enumerate() {
+                            lets.insert(k, b);
+                        }
+                    }
                 }
                 self.f.pos_list_size = saved_pl;
                 for h in &host_pos {
@@ -5823,7 +5880,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 }
                 // [rs-root-bundle] The bundle, last.
-                if bundle_vars.is_some() {
+                if let Some(w) = &walk {
+                    let r = self.root_arg(&w.root, w.mutable);
+                    a.push(r);
+                } else if bundle_vars.is_some() {
                     match self.bundle_arg_here(self.bundled_fn_mut(f)) {
                         Some(b) => a.push(b),
                         None => self.error(messages::rs_root_bundle_unsupported("a fn writing through the elements is called where the roots are held read-only")),
@@ -5889,6 +5949,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 let code = if lets.is_empty() {
                     format!("{path}{ta}({})", a.join(", "))
+                } else if walk.is_some() {
+                    // [rs-iter-place] A statement of its own, so the call's
+                    // temporaries (an adaptor over the positions) are gone
+                    // before the positions are.
+                    format!("{{ {} let __wv_ = {path}{ta}({}); __wv_ }}", lets.join(" "), a.join(", "))
                 } else {
                     format!("{{ {} {path}{ta}({}) }}", lets.join(" "), a.join(", "))
                 };

@@ -1380,33 +1380,50 @@ the blanket rule:
     `squad[*__emitted__3_].hp = 3i32`. The positions are a copy made where
     the walk is bound, O(n); the checker refuses a shape change of the
     source while the walk lives ([fate-poison]), so they stay valid.
-  * **A walk handed to a generic fn whose one callback writes its
-    elements** (std's `each_mut(iter(squad), f)`; `ModuleEmitter::walk_call`)
-    is over positions too, and the call is wrapped as a host call's is
-    [rs-host-wrap]: the callback is bound first, typed over the element,
-    the root borrowed `&mut` once, and the callback handed on inside a
-    closure that resolves each position there; the `?Next` fill becomes a
-    closure over the positions' iterator, and the type arguments are left
-    to rustc:
-    `let __wr2__ = &mut squad; let __wcb3__: &mut dyn FnMut(&(), &mut crate::Player) = &mut |…| …;
-    crate::std_core_seq::each_mut(&(), &mut crate::std_core_list::iter::<usize, (), _>(&__ps1__, &()),
-    &mut |__f0_, __x0_| __wcb3__(__f0_, crate::seq::Path::resolve(*__x0_, &mut *__wr2__)),
-    &mut |__p0_, __p1_| crate::std_core_list::next__ListIter_(&mut *__p1_))`.
-    A shape the wrapper cannot render is `rs-iter-place:call`, naming why:
-    a second callback over the elements, a kept callback, a callback
-    answering an element, the walk or an element in another parameter, a
-    step other than the walk's own `next`, or a result holding them.
+  * **A walk handed to a bundled fn whose callback writes its elements**
+    (std's `each_mut(iter(squad), f)`; `ModuleEmitter::walk_call`), and
+    **an adaptor over such a walk** (`for p in filtering(iter(squad), keep)
+    { p.hp = 10 }`, `taking`, chains of them, `each_mut(filtering(…), f)`;
+    P4b, 2026-11-21), are over positions too, with the root as the call's
+    bundle [rs-root-bundle]: each callback over the elements is bound
+    first, typed over the element, and handed on inside a closure that
+    resolves each position in the bundle it is handed (`resolve_ref` for
+    `(x: T)`, `resolve` for `(x: Mut T)`); each `?Next` fill becomes a
+    closure over the positions' iterator, handing the bundle on to a
+    bundled `next`; the root is passed once, last, `&squad` or `&mut
+    squad` as the callee lends its bundle; the type arguments are left to
+    rustc:
+    `let __wcb2__: &mut dyn FnMut(&(), &mut crate::Player) = &mut |…| …;
+    let __wv_ = crate::std_core_seq::each_mut(&(), &mut crate::std_core_list::iter::<usize, (), _>(&__ps1__, &()),
+    &mut |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve(*__x0_, &mut *__b_)),
+    &mut |__p0_, __p1_, __b_| crate::std_core_list::next__ListIter_(&mut *__p1_), &mut squad); __wv_`.
+    A stored callback (an adaptor's `keep`) is moved into its wrapper,
+    `move |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve_ref(*__x0_, &*__b_))`;
+    a bound adaptor's steps are `next__Filtering_(&(), &mut __pass__1_,
+    &squad)`, and its element a handle (`squad[*__emitted__3_].hp`). Since
+    no callback holds the root, several callbacks over the elements and an
+    adaptor's own `keep` beside the caller's writes need nothing more. A
+    walk bound first (`let it = iter(squad); each_mut(it, f)`) is handed on
+    as it is. The call is a statement of its own inside its block (`let
+    __wv_ = …; __wv_`), so an adaptor temporary is dropped before the
+    positions it borrows. A shape the wrapper cannot render is
+    `rs-iter-place:call`, naming why: a kept (runtime) or `once` callback,
+    a callback answering an element, the walk or an element in another
+    parameter, a second walk of writable places, a step other than the
+    walk's own `next`, a callback reading the walked list itself, or a
+    result holding them other than an adaptor. An adaptor answering values
+    of its own (`mapping`) is no positioned adaptor: its walk keeps its
+    borrow. The pass of a `for` over an adaptor is dropped as the loop
+    ends (`std::mem::drop(__pass__1_);`): the adaptor's stored callbacks have drop
+    glue, which would otherwise hold a borrowed walk to the end of the
+    scope.
   * **Not built** (still `rs-iter-place:unsupported`, Kotlin runs them): a
-    write through an adaptor's elements (`filtering`, `taking`): an adaptor
-    keeps its callbacks and its source's `next`, so a root captured for them
-    would be held across the loop body's writes; the root bundle (ROADMAP
-    §0ce point 16) is what would pass it to each step. A walk used any other
-    way than above (given to an adaptor, returned, captured) keeps its
-    borrow, and a write through it is refused the same way. A read-only
-    adaptor walk reads the source's `&T`, and a closure forwarding an
-    adaptor's `next` leaves the borrows its parameter type holds as type
-    arguments to inference (`&mut Filtering<ListIter<'_, String>, _, ()>`,
-    `infer_nested_borrows`).
+    walk used any other way than above (given to an adaptor after being
+    bound, returned, captured) keeps its borrow, and a write through it is
+    refused. A read-only adaptor walk reads the source's `&T`, and a
+    closure forwarding an adaptor's `next` leaves the borrows its parameter
+    type holds as type arguments to inference (`&mut Filtering<ListIter<'_,
+    String>, _, (), ()>`, `infer_nested_borrows`).
 * [rs-root-bundle] **A generic fn over an iterator takes its roots as one
   bundle** (explicit-roots run, P4b, 2026-11-21; ROADMAP §0ce point 16,
   `ir_emit/bundle.rs`). A Salvo fn with a body that takes an iterator's
@@ -1430,9 +1447,20 @@ the blanket rule:
   it. Platform fns never take it (the host resolves no projection,
   [rs-host-wrap]), and a list-rooted fn keeps its roots one per slot
   [rs-canbe-proj].
+  * **Positions in it** [rs-iter-place]: where a walk over a list's
+    writable places is held as positions, the bundle is that list itself
+    (`__B_ = Vec<Player>`, passed `&squad` / `&mut squad`), one root,
+    passed once however many of the callee's slots bind it (an adaptor's
+    `It(?i)` and its element's `proj(?e) T` both bind `squad`). The
+    closures the caller writes resolve the positions in the bundle they are
+    handed; a step borrows the root for the step only, so the loop body
+    writes it between steps. A call handed two walks of writable places
+    (two roots in one bundle) is refused, `rs-iter-place:call`.
   * **No selectors**: the bundle's layout is known only where it is made,
     and only the closures made there resolve positions through it; a
-    generic body hands it on without reading it.
+    generic body hands it on without reading it. Positions stay `usize`
+    (no `Pos` newtype): no generic body resolves through `Proj` over the
+    bundle, so a position's impls and an owned element's never meet.
   * Refused (`rs-root-bundle:unsupported`): a callback or bundled fn that
     writes through the elements, called where the bundle in scope is held
     read-only.

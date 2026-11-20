@@ -61,15 +61,24 @@ exists, and Kotlin never needs a path.
   places are written (`[rs-iter-place]`, P4 of the explicit-roots run): it
   walks a copy of its source's positions, its `next` answers a position, and
   each element is a handle into the source. Handed to a generic fn whose
-  callback writes the elements (`each_mut`), the walk is positions too and
-  the callback is wrapped at the call to resolve each one, the root borrowed
-  there once. The **root bundle** (one hidden tuple of the roots a generic
-  fn's slots bind, a zero-sized `Select<B>` selector per slot picking its
-  entry, positions a `Pos` newtype) is the planned rendering for the rest
-  (ROADMAP §0ce point 16): an adaptor keeps its callbacks and its source's
-  `next`, so its elements can be written only if each step is handed the
-  root, which a bundle passed to every call of `next` does. Not built: a
-  generic fn over a list takes one hidden root per slot today.
+  callback writes the elements (`each_mut`), or to an adaptor (`filtering`,
+  `taking`), the walk is positions too, and the root is the call's **root
+  bundle** (`[rs-root-bundle]`, P4b): every generic fn that steps an
+  iterator, and every adaptor struct, takes one hidden bundle parameter
+  (`__b_: &__B_`, `&mut` where a callback writes) and hands it to each
+  callback, stored callback and `?Next` it calls, as it hands on the effect
+  pack. Outside a walk of positions the bundle is `()`. Over one, it is the
+  root list itself, passed once however many of the callee's slots bind it;
+  the closures the caller writes (wrapped callbacks, `?Next` fills) resolve
+  the positions in the bundle they are handed. No callback holds the root,
+  so an adaptor's `keep` reads it at each step while the loop body writes it
+  between steps. Built differently from the plan: no `Select<B>` selectors
+  (no generic body reads the bundle, so nothing generic picks an entry),
+  no `Pos` newtype, and the bundle is the root itself rather than a tuple
+  (a tuple of borrows would put their lifetime into the adaptor's type, so
+  the root would stay borrowed for the adaptor's life); a call handed two
+  walks of writable places is refused. A generic fn over a list keeps one hidden
+  root per slot (`[rs-canbe-proj]`).
 
 So writable projections and partly-usable read-only locals are positions,
 and every other read-only held projection is a borrow. The alternative

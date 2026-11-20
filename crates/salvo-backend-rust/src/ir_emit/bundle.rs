@@ -90,6 +90,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         f.params.iter().any(|p| self.fn_ty_bundle_mut(&p.ty, &vars))
     }
 
+    /// [rs-root-bundle] The parameter of `f` that is the walk it steps: the
+    /// first whose type is a bare type parameter one of its steps mentions
+    /// (`it: It(?i)` beside `?Next<It, …>`).
+    pub fn walk_param(&self, f: &FnDecl) -> Option<usize> {
+        let steps: Vec<Ty> = f.params.iter().map(|p| self.s.unalias(&p.ty)).filter(is_step).collect();
+        f.params.iter().enumerate().skip(f.effect_params).find_map(|(i, p)| {
+            let v = f.type_params.iter().find(|t| !t.effect && super::rooted::is_bare_var(&p.ty, &t.name))?;
+            steps.iter().any(|s| mentions(s, &v.name)).then_some(i)
+        })
+    }
+
     /// [rs-root-bundle] The type parameters of `f` whose fn types take the
     /// bundle, if `f` is bundled.
     pub fn bundle_vars_of(&self, f: &FnDecl) -> Option<Vec<String>> {

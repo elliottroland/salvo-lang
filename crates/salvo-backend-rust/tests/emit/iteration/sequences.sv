@@ -118,20 +118,23 @@ fn main() -> None {
     }
 }
 
-//--- an_adaptors_place_written_is_refused
-// [rs-iter-place] An adaptor over an iterator hands out the source's places
-// too: written or lent to a writer, refused.
+//--- an_adaptors_place_written_is_a_position
+// [rs-iter-place] [rs-root-bundle] An adaptor over a walk of writable places
+// walks their positions too: its callbacks resolve them in the bundle each
+// step is handed (the root itself), and the element is a handle into it.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    //~ emits: crate::std_core_seq::filtering(crate::std_core_list::iter::<usize, (), _>(&__ps1__, &()), move |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve_ref(*__x0_, &*__b_)), move |__p0_, __p1_, __b_| crate::std_core_list::next__ListIter_(&mut *__p1_), &squad)
+    //~ emits: let mut __step__2_ = crate::std_core_seq::next__Filtering_(&(), &mut __pass__1_, &squad);
     for p in filtering(iter(squad), (q) -> q.hp < 5) {
-        //~ refused[rs-iter-place:unsupported]
+        //~ emits: squad[*__emitted__3_].hp = 3i32;
         p.hp = 3
     }
 }
 
-//--- an_adaptors_place_lent_to_a_writer_is_refused
+//--- an_adaptors_place_lent_to_a_writer_is_a_position
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal(p: Mut Player) -> None { p.hp = p.hp + 1 }
@@ -139,7 +142,7 @@ fn heal(p: Mut Player) -> None { p.hp = p.hp + 1 }
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     for p in taking(iter(squad), 1) {
-        //~ refused[rs-iter-place:unsupported]
+        //~ emits: crate::heal(&mut squad[*__emitted__3_]);
         heal(p)
     }
 }
@@ -161,19 +164,20 @@ fn main() -> None {
 }
 
 //--- each_mut_wraps_its_callback
-// [rs-iter-place] A walk handed to `each_mut`: positions walked, the callback
-// bound over the element and wrapped to resolve each against the root.
+// [rs-iter-place] [rs-root-bundle] A walk handed to `each_mut`: positions
+// walked, the root passed as the bundle, and the callback bound over the
+// element and wrapped to resolve each position in the bundle.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
-    //~ emits: let __wr2__ = &mut squad;
-    //~ emits: &mut |__f0_, __x0_, __b_| __wcb3__(__f0_, crate::seq::Path::resolve(*__x0_, &mut *__wr2__))
+    //~ emits: &mut |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve(*__x0_, &mut *__b_)), &mut |__p0_, __p1_, __b_| crate::std_core_list::next__ListIter_(&mut *__p1_), &mut squad); __wv_ }
     each_mut(iter(squad), (p) -> { p.hp = 3 })
 }
 
-//--- each_mut_beside_a_second_callback_is_refused
-// [rs-iter-place] Two callbacks over the elements would each hold the root.
+//--- two_callbacks_over_the_elements_share_the_bundle
+// [rs-root-bundle] Two callbacks over the elements, one writing: neither holds
+// the root, each is handed the bundle.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn both<It, T>(it: Mut It(?i), f: (x: Mut T) -> None, g: (x: T) -> None, ?Next<It, proj(?e) Mut T>) -> None => it: Mut {
@@ -185,21 +189,23 @@ fn both<It, T>(it: Mut It(?i), f: (x: Mut T) -> None, g: (x: T) -> None, ?Next<I
 
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
-    //~ refused[rs-iter-place:call]
+    //~ emits: pub fn both<It: Clone, T: Clone, __B_>(it: &mut It, f: &mut dyn FnMut(&mut T, &mut __B_), g: &mut dyn FnMut(&T, &__B_), next: &mut dyn FnMut(&mut It, &__B_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __b_: &mut __B_) {
+    //~ emits: f(&mut x, &mut *__b_);
+    //~ emits: g(&x, &*__b_);
     both(iter(squad), (p) -> { p.hp = 3 }, (p) -> {})
 }
 
-//--- a_writing_callback_over_an_adaptor_is_refused
-// [rs-iter-place] Over an adaptor, or a walk bound first, the callback's
-// places would be the adaptor's borrows: refused until the root bundle.
+//--- a_writing_callback_over_an_adaptor_has_one_bundle_entry
+// [rs-root-bundle] Over an adaptor of a walk, the adaptor's slot and the
+// element's both bind `squad`: one root, passed once, as the bundle.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
-    // (one message, reported once for both calls)
-    //~ refused[rs-iter-place:unsupported]
+    //~ emits: &mut |__p0_, __p1_, __b_| crate::std_core_seq::next__Filtering_(&(), &mut *__p1_, &*__b_), &mut squad); __wv_ }
     each_mut(filtering(iter(squad), (q) -> q.hp < 5), (p) -> { p.hp = 3 })
     let it = iter(squad)
+    //~ emits: crate::std_core_seq::each_mut(&(), &mut it,
     each_mut(it, (p) -> { p.hp = 4 })
 }
 
@@ -230,4 +236,36 @@ fn main() [use] {
         for q in iter(hurt) { println(q.name) }
         p.hp = 1
     })
+}
+
+//--- an_adaptor_over_a_walk_bound_first_is_refused
+// [rs-iter-place] An adaptor over a walk bound first keeps the walk's borrow:
+// a write through its elements is refused.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    let it = iter(squad)
+    for p in filtering(it, (q) -> q.hp < 5) {
+        //~ refused[rs-iter-place:unsupported]
+        p.hp = 3
+    }
+}
+
+//--- two_walks_of_places_in_one_call_are_refused
+// [rs-iter-place] [rs-root-bundle] Two walks of writable places would need
+// two roots in one bundle.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn two<I, J, T, U>(a: Mut I(?i), b: Mut J(?j), f: (x: Mut T) -> None, ?Next<I, proj(?e) Mut T>, ?Next<J, proj(?g) U>) -> None => a: Mut, b: Mut {
+    for x in a {
+        f(x)
+    }
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    let team = Mut List(Mut Player { name: "bo", hp: 2 })
+    //~ refused[rs-iter-place:call]
+    two(iter(squad), iter(team), (p) -> { p.hp = 1 })
 }

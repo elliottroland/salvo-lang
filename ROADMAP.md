@@ -942,7 +942,8 @@ P5's agent's calls (explicit-roots run), to confirm:
 - **Rust reads through the borrow it has**: a `next` result and what is
   narrowed from it are spelled with their `ref` read-only
   (`FnState::iter_places`), and a field write through one is
-  `rs-iter-place:unsupported` rather than positions, until P4's bundle;
+  `rs-iter-place:unsupported` where the walk is not held as positions
+  (P4's walks, P4b's adaptors and [rs-root-bundle] render the rest);
   so is lending one to a `Mut` parameter (`heal(p)`). A write reached
   another way (an alias bound by destructuring, a callback) is not traced
   and would reach rustc.
@@ -962,7 +963,7 @@ P5 left:
   point 17's `List<E> : Iter<self, ListIter<E>(self), proj(self) E>` and
   `total<C, It, T>(c: C(?s), ?Iter<C, It, proj(?e) T>)`. (`each_mut` and
   Rust positions for written walks: P4, COMPLETED.md 2026-11-21; adaptors
-  still refused there, "P4 left".) The `rs-canbe-proj:unsupported` refusal
+  over them: P4b, [rs-root-bundle].) The `rs-canbe-proj:unsupported` refusal
   "answers them held inside a value" stands where the walk is not bound or
   handed to a writing callback.
 
@@ -1147,13 +1148,9 @@ P4's agent's calls (explicit-roots run), to confirm:
 
 P4 left:
 
-- **The root bundle** (point 16): one hidden tuple per generic fn,
-  `Select<B>` selectors, `Pos`; `ListIter` holding positions with the root
-  from the bundle. Needed for writes through adaptors' elements on Rust:
-  `for p in filtering(iter(squad), (q) -> q.hp < 5) { p.hp = 10 }` and `for
-  p in taking(iter(squad), 1) { heal(p) }` are `rs-iter-place:unsupported`
-  (Kotlin runs them; run case `writing_through_an_adaptors_elements`).
-  Then `infer_nested_borrows` / `hoist_borrowed_temps` can go.
+- *(The root bundle and writes through adaptors' elements on Rust: built,
+  P4b, COMPLETED.md 2026-11-21, [rs-root-bundle]; what it left is under "P4b
+  left".)*
 - **Point 17** (container `Iter` instances, `total` over sources) and the
   decided **two root slots of one view proven apart** (option (a)): not
   reached; Rust refusal 6 stands.
@@ -1184,14 +1181,36 @@ P4b's agent's calls (explicit-roots run), to confirm:
 - **The bundle is `&mut` when a callback writes through a type parameter
   of the fn** (`(x: Mut T)`, or `(d: Mut D)` of a sink: conservative), else
   `&`; a step `(s: Mut It) -> Emitted T | Finished` only reads it.
+- **The bundle is the root itself, not a tuple of borrows**: an adaptor
+  stores callbacks typed over the bundle, so a tuple `(&'a Vec<P>,)` would
+  put `'a` into the adaptor's type and keep the root borrowed for the
+  adaptor's whole life, against the loop body's writes; a lifetime-free
+  root type is borrowed per step. A call handed two walks of writable places is refused
+  (`rs-iter-place:call`; none in the repository; Kotlin runs it).
+- **A written walk still steps through a copy of its positions** (O(n),
+  P4's rendering): a walk answering positions by value from an index would
+  be a second element shape (`usize` beside `&usize` from a list of
+  positions) through every wrapper and step; the bundle does not need it.
+- **`infer_nested_borrows` and `hoist_borrowed_temps` stay**: they serve
+  read-only adaptor walks, which still borrow their source.
 
 P4b left:
 
-- **A read-only `for` over an adaptor of a borrowed walk, then a mutable use
-  of the list in the same scope** (`for p in filtering(iter(squad), …) {
-  println(p.name) }; for p in squad { p.hp = 1 }`) is rustc E0502:
-  the pass's `Arc<dyn Fn>` fields have drop glue, so the walk's borrow lasts
-  to the end of the scope. Pre-existing (Kotlin runs it).
+- **An adaptor over a walk bound first** (`let it = iter(squad); for p in
+  filtering(it, …) { p.hp = 1 }`) is `rs-iter-place:unsupported` (Kotlin
+  runs it): `positioned_walks` holds a bound walk as positions only when
+  it is stepped or handed to a writing bundled fn, not moved into an
+  adaptor. Run data none; emit data
+  `iteration/sequences.sv#an_adaptor_over_a_walk_bound_first_is_refused`.
+- **Point 17** (`List<E> : Iter<self, ListIter<E>(self), proj(self) E>`,
+  `total<C, It, T>` over sources) and P4's defect `each_mut(iter(xs), (l)
+  -> add(l, 0))` over `Mut List<Mut List<Int>>` were not reached.
+- **A named fn or a local fn value as `each_mut`'s callback over places**
+  (`each_mut(iter(squad), heal)` with `heal(p: Mut Player)`) is the
+  checker's `implicit` error on both backends ("no `next` fits": the
+  callback binds `T = Mut Player`, not the projection); only lambdas reach
+  the emitter. The Rust walk call already renders such callbacks without a
+  bundle of their own (`walk_cb_args`), untested.
 
 Found 2026-11-18 (after the K-batch), not fixed:
 

@@ -109,9 +109,9 @@ fn main() [use] {
 //= ada
 
 //--- writing_through_an_adaptors_elements
-// BACKENDS: kotlin
-// [iter-for-elem-write] An adaptor's element is a place in the source: the
-// write lands in `squad`. Rust refuses it (`rs-iter-place`).
+// [iter-for-elem-write] [rs-root-bundle] An adaptor's element is a place in
+// the source: the write lands in `squad` (on Rust, a position the adaptor's
+// callbacks resolve in the root its steps are handed).
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal(p: Mut Player) -> None { p.hp = p.hp + 100 }
@@ -173,9 +173,8 @@ fn main() [use] {
 //= bo 9
 
 //--- each_mut_over_an_adaptor
-// BACKENDS: kotlin
-// [iter-yield-proj] `each_mut` over an adaptor writes the places it lets
-// through; Rust refuses it until the root bundle (`rs-iter-place`).
+// [iter-yield-proj] [rs-root-bundle] `each_mut` over an adaptor writes the
+// places it lets through, and over a walk bound first.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn main() [use] {
@@ -188,4 +187,57 @@ fn main() [use] {
 }
 //= stdout
 //= ada 51
+//= bo 8
+
+//--- two_slots_over_one_root_share_one_bundle_entry
+// [rs-root-bundle] The adaptor's slot (`?i`) and the element's (`?e`) both
+// bind `squad`, through a chain of two adaptors and into a fn of the
+// program's own with two callbacks over the elements: Rust passes `squad`
+// once, as the bundle every callback and step is handed.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn both<It, T, [E]>(it: Mut It(?i), f: (x: Mut T) [E] -> None, g: (x: T) [E] -> None, ?Next<It, proj(?e) Mut T, [E]>) [E] -> None => it: Mut {
+    for x in it {
+        f(x)
+        g(x)
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 7 }, Mut Player { name: "cy", hp: 2 })
+    each_mut(taking(filtering(iter(squad), (q) -> q.hp < 5), 1), (p) -> { p.hp = p.hp + 40 })
+    both(filtering(iter(squad), (q) -> q.hp > 5), (p) -> { p.hp = p.hp * 2 }, (p) -> println("saw ${p.name}"))
+    for p in reversed(squad) { p.hp = p.hp + 1 }
+    for p in squad { println("${p.name} ${p.hp}") }
+}
+//= stdout
+//= saw ada
+//= saw bo
+//= ada 83
+//= bo 15
+//= cy 3
+
+//--- an_adaptors_own_values_are_no_places
+// [rs-iter-place] [rs-root-bundle] `mapping` answers values of its own, so
+// writing one leaves the source alone, and its walk stays a borrow; on Rust
+// the pass is dropped as the loop ends, so the list may be written after it.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 7 })
+    for m in mapping(iter(squad), (q) -> Mut Player { name: q.name, hp: 0 }) {
+        m.hp = 3
+        println("${m.name} ${m.hp}")
+    }
+    for p in filtering(iter(squad), (q) -> q.hp > 5) { println("big ${p.name}") }
+    for p in squad { p.hp = p.hp + 1 }
+    for p in squad { println("${p.name} ${p.hp}") }
+}
+//= stdout
+//= ada 3
+//= bo 3
+//= big bo
+//= ada 2
 //= bo 8

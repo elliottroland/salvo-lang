@@ -155,6 +155,49 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-21 — Writes through an adaptor's elements run on Rust, the root passed as the bundle (P4b of the explicit-roots run, slice 2; ROADMAP §0ce point 16, [rs-root-bundle] [rs-iter-place])
+
+What was built: a walk of writable places handed to a bundled fn, or held
+in a `for`'s pass or a `let` as an adaptor over one, is over positions,
+and the call's bundle is the root list itself: `for p in
+filtering(iter(squad), (q) -> q.hp < 5) { p.hp = 10 }`, `for p in
+taking(iter(squad), 1) { heal(p) }`, `each_mut(filtering(iter(squad), …),
+f)`, chains (`taking(filtering(…))`), a walk bound first given to
+`each_mut`, and a program's own fn with two callbacks over the elements
+render and run on both backends (`walk_call`, `render_walk_call`,
+`adaptor_chain`, `positioned_let`; the callbacks are bound over the element
+and wrapped to resolve in the bundle they are handed, the fills hand it on
+to a bundled `next`, steps are handed `&squad` for the step only). P4's
+`each_mut` rendering lost its captured root (`__wr2__`) and its
+one-callback limit. Run data: `writing_through_an_adaptors_elements` and
+`each_mut_over_an_adaptor` flipped to both backends; new
+`two_slots_over_one_root_share_one_bundle_entry`. Rust emit data: the
+adaptor refusals became emits; new refusal for an adaptor over a walk
+bound first.
+
+Also fixed (pre-existing, found in slice 1): a read-only `for` over an
+adaptor of a borrowed walk followed by a write to the list in the same
+scope was rustc E0502, the pass's `Arc<dyn Fn>` drop glue holding the
+walk's borrow to the end of the scope; the pass of a `for` over an adaptor
+is now dropped as its loop ends (run case
+`an_adaptors_own_values_are_no_places`). `mapping` (an adaptor answering
+values of its own) is no positioned adaptor; a second written walk in one
+call is `rs-iter-place:call` (two roots in one bundle). An adaptor is
+positioned only when its result's element is the type parameter its
+source's step answers and no callback of its answers a type parameter.
+Reviewed twice (gpu-reviewer: non-lambda callbacks taking a bundle, element
+-changing adaptors, an unqualified `drop`, untested refusals: fixed). 778
+tests; warm `cargo nextest run --no-fail-fast`: 778 green, 2m42 (slice 1:
+2m39).
+
+Gotchas: a block's tail-expression temporaries outlive its `let`s, so an
+adaptor temporary built over a positions copy bound in the same block
+(`{ let __ps1__ = …; each_mut(&mut filtering(iter(&__ps1__), …), …) }`)
+was E0597; the call is now a `let __wv_ = …; __wv_` statement. A fill with
+no effects reaches the emitter as the named `next`, not a lambda. A fill
+must hand the adaptor's `next` its own effect pack (the IR's argument),
+not the caller's: they differ when the callee's `[E]` is wider.
+
 ### 2026-11-21 — A generic fn over an iterator takes its roots as one bundle on Rust (P4b of the explicit-roots run, slice 1; ROADMAP §0ce point 16, [rs-root-bundle])
 
 What was built: the bundle's ABI, with nothing in it yet. A Salvo fn that

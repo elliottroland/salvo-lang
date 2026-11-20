@@ -2245,16 +2245,22 @@ receives projections, `(x: proj(?root) T)`, is given the bundle alongside:
 is reading the position out of its slot: `hurt[i]` gives a `Pos` into
 `squad`.
 
-**As built so far**, the bundle and selectors are not: a generic function
-over a list takes one hidden root per slot, `()` when the slot binds none,
-and positions are plain `usize`. An iterator holds a borrow of its source,
-and a walk whose places are written steps through a copy of the source's
-positions instead: `for p in iter(squad) { p.hp = 10 }` writes
-`squad[i].hp`, and so do a bound walk's `next` results and `each_mut`, whose
-callback is wrapped at the call to resolve each position in `squad`. A
-write through an adaptor's elements (`filtering(iter(squad), …)`) needs the
-root at each step, which only the bundle gives, and is refused on Rust for
-now; the Kotlin backend runs it.
+**As built**, the bundle differs from that sketch. Only functions that
+step an iterator (a `?Next`, an adaptor's stored step) and the adaptor
+structs take it; a generic function over a list takes one hidden root per
+slot, `()` when the slot binds none. There are no selectors and no `Pos`:
+the bundle is the one root list itself (`()` when there is none), the
+positions are plain `usize`, and only the wrappers the caller writes read
+it, so no generic body ever picks an entry. A walk only read holds a borrow
+of its source; a walk whose places are written
+steps through a copy of the source's positions (`ListIter` over them, not
+an index with its root in the bundle). So `for p in iter(squad) { p.hp = 10
+}`, a bound walk's `next` results, `each_mut`, and the elements of adaptors
+over such walks (`for p in filtering(iter(squad), (q) -> q.hp < 5) { p.hp =
+10 }`, `each_mut(taking(…), f)`) all write `squad[i].hp`: each step is
+handed `squad` for the step only, so the loop body writes it in between. A
+call handed two walks of writable places, and an adaptor over a walk bound first, are
+refused on Rust for now; the Kotlin backend runs them.
 
 A borrow carries one lifetime for everything it holds, so a value holding
 borrows of several roots (a `zip`'s pairs, a `Pair<T, U>(xs, ys)`), or a
