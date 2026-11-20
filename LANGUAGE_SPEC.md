@@ -12939,7 +12939,7 @@ between endpoints and delivers what arrives into the scheduler.
     is a locator its handlers implement. A `platform handler` implements
     one as any platform function answers a projection (since 2026-11-17,
     Q3a: the host answers the element of `c`, a `&mut` borrow on Rust),
-    as long as `c`'s type is concrete [platform-proj]; an `actor effect`'s
+    as long as `c`'s type is a platform type [platform-proj]; an `actor effect`'s
     members cannot return one, as they cannot return any projection (user
     decision 2026-10-10).
   * A writable `proj(c) Mut X` **satisfies a kept `Mut X` position**
@@ -13252,56 +13252,72 @@ between endpoints and delivers what arrives into the scheduler.
   * Implementation: `Checker::check_proj_instantiation` (called at named
     calls beside the [linear-generics] loop, and in `finish_member_call`),
     `ty_is_or_holds_projection`, `own_proj_generics`.
-* [platform-proj] **Host code and projections** (user decision
-  2026-11-17, Q3a; Projections.md "Platform functions"). A projection
-  written in a platform signature is fine, read-only or writable. A
-  writable one's root must have a concrete type: `-> proj(c) Mut T` (or a
-  `proj(c) T` over a type parameter, a place when `T` is `Mut`) with `c: C`
-  a type parameter is `platform-proj:generic-root` at the declaration, for
-  a `platform fn` and for each member of an effect a `platform handler`
-  serves. `canbe proj` on a host-implemented type parameter admits places
-  only where the host body receives **no capability over a held `T`**
-  (user decision 2026-11-18, D1 (a)): a callback whose type mentions `T`,
-  as a parameter or inside one's type (`List<(x: T) -> Int>`); a fn slot of
-  a parameter's type or of a qualifier on it over `T` (`Set<T>(?hash,
-  ?eq)`, a map's keys, `Sorted<T>(?cmp)`); a field of a parameter's struct
-  type holding a callback or such a slot over `T`; an implicit parameter
-  or group over `T`. Without one the host can only store
-  and hand back what it was given, so a place is as good as a value there,
-  for std's platform functions (`add`, `size`, the host `get`, which is
-  what lets the Salvo-written `filter` collect places) and a user's alike.
-  With one, a place held there is `platform-proj:writable-held` at the call
-  (a bare kept `T` is still lent). A member call counts as host code when
-  any `platform handler` of its effect exists, since the call cannot know
-  which handler serves it; the same capability test reads the member's
-  signature. Nothing here is std-only.
-  * **The chain rule** (agreed 2026-11-18, R6): a `canbe proj` parameter of
-    a Salvo fn passed on to a callee's held `canbe proj` parameter is
-    accepted at the definition, and the call records it
-    (`Checked::host_reach`, a `Passes` row, with the capability when the
-    callee is host code that can reach elements). Places instantiating a
-    Salvo fn's held `canbe proj` parameter are recorded too (`Places`).
-    After every body, `check_host_chains` grows the set of parameters that
-    reach such host code to a fixed point and refuses each `Places` call
-    into one as `platform-proj:writable-held`, naming the chain (`names` →
-    `tally_by` (through the callback `weight`)). One message,
-    `platform_proj_writable_held`, serves both, its `how` saying which.
-    std's rows are a cached
-    file's rows like any other ([lsp-check-cache] `StepRows`), so a chain
-    through a std Salvo fn is seen: `sort` over places is refused (`sort` →
-    `sort_by`, through `cmp`). Handler members' bodies record no `Passes`
-    rows (R6 left, ROADMAP §0ce).
-  * std's readers of a list of places are the platform `get`, `get_at`
-    and `size` themselves, taking a `List<proj(c) Mut X>` at `T = proj(c)
-    Mut X` (no capability over `T`, so allowed): `get` answers `(proj(list)
-    proj(c) Mut X)?`, a writable place in `c`, in O(1) on both backends —
-    Kotlin's list holds the element references, Rust's positions are
-    indexed and resolved at the root [rs-pos-list] (2026-11-18, R8: the
-    walking Salvo overloads are gone).
+* [platform-proj] **The host never resolves a projection** (user decision
+  2026-11-18, explicit-roots point 12, replacing Q3a's concrete-root rule
+  and R6's capability test; Projections.md "Platform functions"). The same
+  for a `platform fn`, std's or a user's, and for each member of an effect a
+  `platform handler` serves (host code at every call, since the call cannot
+  know which handler serves it). Nothing here is std-only.
+  * **Plain parameters are materialized**: a projection given to a host's
+    plain `p: Player` (or a top-level `p: proj(?r) Player`) is lent the
+    value, `&squad[pos]` on Rust.
+  * **Elements typed `proj(?root) T` over a type parameter are opaque**: the
+    host may store, move, clone, return and drop them, and no root is passed
+    to it, so places instantiate a host's slot as a Salvo fn's
+    ([proj-type-var]); there is no capability test and no chain rule (R6's
+    `host_capability`, `check_host_chains` and `Checked::host_reach` are
+    gone, and so is `platform-proj:writable-held`). A Salvo fn passing its
+    slot on to host code is a call checked against the host's signature.
+  * **Callbacks see the element**: a callback over the host's `T` is wrapped
+    by the compiler, so the Salvo lambda (or named fn) receives the element
+    resolved at its root: materialized read-only for `(x: T)`, writable for
+    `(x: Mut T)`. A named fn whose parameter is the plain element type fills
+    a callback or an implicit over places (`cmp(a: Rank, b: Rank)` for
+    `?cmp` at `T = proj(squad) Mut Rank`, [fn-kept-borrow]
+    `types::read_of_borrow`), so std's `sort`, `mut_sort` and
+    `binary_search` take places. A `Mut` borrow (not a place) stays
+    invariant [fn-erased-variance].
+  * **A host answers projections only into values of its own platform
+    types**: a projection in a host signature, read-only or writable, is
+    rooted in a parameter whose type is an `intrinsic type` or a `platform
+    type` (`List`, `Map`, `Str`, a user's `platform type`); rooted in a
+    type parameter it is `platform-proj:generic-root`, in a Salvo type (a
+    struct, a union) `platform-proj:salvo-root`, at the root's name. A chain
+    through opaque elements is fine: `get` over `List<proj(?root) T>`
+    answers `proj(list) proj(?root) T`.
+  * **A projection of a concrete type cannot be given to a host**: a `proj`
+    below a parameter's top level over anything but one of the fn's type
+    parameters (`xs: List<proj(?r) Player>`, an `Array<…>` or tuple element)
+    is `platform-proj:concrete-element` at the declaration, naming the
+    remedies (plain values, a generic host with a callback, a Salvo fn).
+    The check reads the signature as the checker sees it, where a slot over
+    a type parameter is the bare variable (P1's lowering) and one over a
+    concrete type keeps its `proj`.
+  * **Host authors must not use an element's own equality, hashing or
+    printing** (documented, not checkable): an opaque element may be a
+    position on Rust. std's hosts go through `cmp` and `?hash`/`?eq`;
+    their `canonical_*` paths are for intrinsic keys, never positions.
+  * std's readers of a list of places are the platform `get`, `get_at` and
+    `size` themselves, at `T = proj(c) Mut X`: `get` answers `(proj(list)
+    proj(c) Mut X)?`, O(1) on both backends — Kotlin's list holds the
+    element references, Rust renders them by name over the positions
+    [rs-pos-list] (2026-11-18, R8).
   * Implementation: `Checker::check_platform_proj_roots`
-    (`check_platform_boundary`, `check_platform_handler`),
-    `writable_proj_roots`; `check_proj_instantiation`, `host_capability`,
-    `check_host_chains`.
+    (`check_platform_boundary`, `check_platform_handler`), `proj_roots_in`,
+    `concrete_proj_element`; `check_proj_instantiation` (no host case);
+    `value_fit` and `types::fn_param_reads_borrow` for the callback fit.
+* [col-key-place] **A writable place is no key** (explicit-roots run, P6,
+  2026-11-20; agent's call, ROADMAP §0ce): a call instantiating a type
+  variable with a type that is or holds a writable projection is
+  `col-key-place:writable` when the callee's written parameters or result name a
+  container keyed by fn slots over that variable (`Set<T>(?hash, ?eq)`, a
+  `Map<K, V>(?hash, ?eq)`'s `K` but not its `V`, `SortedSet<T>(?cmp)`; a
+  slotted type the checker cannot find counts as keyed by every argument):
+  the container hashes or orders each key's value, which a write through
+  the place would change while it is a key. A qualifier carrying an
+  ordering (`Sorted<T>(?cmp)`) is not a key: a write through an element
+  drops it [proj-write-claims]. `Checker::keyed_by_slots`, in
+  `check_proj_instantiation`.
 * [proj-send] **No projection reaches an actor** (2026-11-17, Q3a/Q4): a
   value that is or holds a projection, or a `canbe proj` type parameter's
   value, given to std's `send` of a reply is `proj-send:view`. A message

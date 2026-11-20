@@ -4340,18 +4340,34 @@ messages! {
          the elements `Mut {ty}` if they are meant to change, or call a function whose \
          callback only reads"
     );
-    /// [platform-proj] A writable projection held by a platform function.
-    platform_proj_writable_held = "platform-proj:writable-held" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display, how: &dyn std::fmt::Display) => format!(
-        "`{name}` would hold places in the caller's values as its `{var_name}` (`{ty}`) \
-         where host code can reach them ({how}): host code is written against one \
-         shape, so where it can reach elements a platform function's root slot \
-         admits read-only projections only. Pass `copy(…)`, or do that part in Salvo"
+    /// [col-key-place] A writable place as a keyed container's key.
+    col_key_place_writable = "col-key-place:writable" (var_name: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, ty: &dyn std::fmt::Display, container: &dyn std::fmt::Display) => format!(
+        "`{callee}` would key a `{container}` by places in the caller's values (its \
+         `{var_name}` is `{ty}`): the container hashes or orders each key's value, which a \
+         write through the place would change while it is a key. Key it by `copy(…)` of \
+         the value, or by an index"
+    );
+    /// [platform-proj] A projection of a concrete type given to host code.
+    platform_proj_concrete_element = "platform-proj:concrete-element" (what: &dyn std::fmt::Display, param: &dyn std::fmt::Display) => format!(
+        "{what} takes projections of a concrete type in `{param}`: host code never \
+         resolves a projection, so it could not read through them. Take plain values \
+         (a caller with projections copies them first), make the function generic over \
+         the element with a callback that reads it (the compiler resolves each element \
+         for the callback), or write it in Salvo"
     );
     /// [platform-proj] A writable projection in host code rooted in a generic type.
     platform_proj_generic_root = "platform-proj:generic-root" (what: &dyn std::fmt::Display, root: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
-        "{what} answers a place in `{root}`, whose type `{ty}` is a type parameter: host \
-         code cannot build a position into a type it does not know. Give `{root}` a \
-         concrete type, or write the function in Salvo"
+        "{what} answers a projection into `{root}`, whose type `{ty}` is a type parameter: \
+         host code answers projections only into values of its own platform types, and \
+         cannot build a position into a type it does not know. Give `{root}` a platform \
+         type, or write the function in Salvo"
+    );
+    /// [platform-proj] A projection in host code rooted in a Salvo type.
+    platform_proj_salvo_root = "platform-proj:salvo-root" (what: &dyn std::fmt::Display, root: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "{what} answers a projection into `{root}` (`{ty}`), which is not a platform type: \
+         host code answers projections only into values whose representation it defines \
+         (a `List`, a `Map`, a `Str`, a `platform type`). Write the function in Salvo, or \
+         answer a copy"
     );
     /// [proj-send] A projection, or a value holding one, sent to an actor.
     proj_send_view = "proj-send:view" (ty: &dyn std::fmt::Display) => format!(

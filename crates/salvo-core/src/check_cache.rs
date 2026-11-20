@@ -56,7 +56,6 @@ pub(crate) struct StepRows {
     pub actor_sends: Vec<(crate::DeclId, String, Key)>,
     pub task_sends: Vec<(crate::DeclId, String, Key)>,
     pub task_mints: Vec<(crate::DeclId, crate::DeclId, Key)>,
-    pub host_reach: Vec<crate::check::HostReach>,
 }
 
 impl StepRows {
@@ -89,9 +88,6 @@ impl StepRows {
         for (_, _, k) in self.actor_sends.iter_mut().chain(self.task_sends.iter_mut()) {
             *k = k.with_file(at(k.file()));
         }
-        for r in &mut self.host_reach {
-            r.key = r.key.with_file(at(r.key.file()));
-        }
         ok
     }
 
@@ -114,7 +110,6 @@ impl StepRows {
         out.actor_sends.extend(self.actor_sends.iter().cloned());
         out.task_sends.extend(self.task_sends.iter().cloned());
         out.task_mints.extend(self.task_mints.iter().cloned());
-        out.host_reach.extend(self.host_reach.iter().cloned());
     }
 }
 
@@ -127,7 +122,6 @@ pub(crate) struct StepMarks {
     actor_sends: usize,
     task_sends: usize,
     task_mints: usize,
-    host_reach: usize,
 }
 
 impl StepMarks {
@@ -140,7 +134,6 @@ impl StepMarks {
             actor_sends: out.actor_sends.len(),
             task_sends: out.task_sends.len(),
             task_mints: out.task_mints.len(),
-            host_reach: out.host_reach.len(),
         }
     }
 
@@ -158,7 +151,6 @@ impl StepMarks {
             actor_sends: out.actor_sends[self.actor_sends..].to_vec(),
             task_sends: out.task_sends[self.task_sends..].to_vec(),
             task_mints: out.task_mints[self.task_mints..].to_vec(),
-            host_reach: out.host_reach[self.host_reach..].to_vec(),
         }
     }
 }

@@ -1311,17 +1311,52 @@ the blanket rule:
     or passed to a parameter that takes no root, is refused
     (`rs-pos-list:unsupported`); a list built in Salvo outside a `canbe
     proj` body (`let out: Mut List<proj(xs) Mut X> = Mut List()`) still is.
-  * **To a user's platform function** (R6, 2026-11-18): such a function
-    may hold places since D1 (a) [platform-proj], but its host code is
-    written against the element type (`pub fn count<T>(xs: &Vec<T>)`) and
-    would receive positions into a root it is not given, so the call is
-    refused (`rs-pos-list:host`; the Kotlin backend runs it). std's host
-    `size`, `get` and `add` are rendered as above instead.
+  * **To a platform function** (explicit-roots run, P6, 2026-11-18,
+    [rs-host-wrap]): the positions are the host's `T`, opaque, and its
+    callbacks are wrapped at the call. Before P6 a user's platform fn given
+    places was `rs-pos-list:host` outright.
+  * **Answered by a call** inside another call (`sort(filter(squad, …))`): the
+    inner call's positions are rooted where its own argument's are
+    (`ModuleEmitter::call_pos_root`, recursive; `temp_pos_list` registers
+    them for the outer call), so the outer call passes them on as it would a
+    local list of positions.
   * The positions are indices into a list of the element: the root's type
     is `Vec<E>` (`rooted::pos_list_root`), and the runtime implements the
     position traits for `usize` into any `Vec<E>` once
     (`impl<E> crate::seq::Path<Vec<E>, E> for usize`), so `proj_impls` no
     longer emits those pairs.
+* [rs-host-wrap] **Host code holds positions; the call wraps its
+  callbacks** (explicit-roots run, P6, 2026-11-18, [platform-proj]). A list of
+  positions given to a platform fn's `List<T>` (`T` a type parameter, the
+  element bare or `Mut`) passes as it is, so the host's generic `T` is
+  `usize`, and each callback over `T` is wrapped where the call is written:
+  the Salvo callback is bound first, typed over the element, then handed on
+  inside a closure over the positions that resolves each against the root,
+  `elem` for `(x: T)` and `elem_mut` for `(x: Mut T)` (the root then
+  captured `&mut`): `let __hr1__ = &squad; let __hcb2__: &mut dyn
+  FnMut(&crate::Fighter) -> i32 = &mut |f| …; crate::tally_by_platform_(&hurt,
+  &mut |__x0_| __hcb2__(crate::seq::Proj::elem(__x0_, &*__hr1__)))`. The host
+  is unchanged. A result that is a list of the host's `T` is a list of
+  positions in the same root (`call_pos_root`). The callback renders over
+  the element because the call's substitution binds the type parameter to
+  the element while the arguments are emitted (`call_subst`, as for a
+  rooted Salvo fn's callbacks [rs-canbe-proj]).
+  `ModuleEmitter::host_positions`, `wrap_host_callbacks` (`ir_emit/rooted.rs`).
+  * **Refused** (`rs-pos-list:host`, saying why; Kotlin runs them): the
+    positions given to something other than a list of a bare type parameter;
+    another parameter holding a `T` (an element beside the list); a
+    callback that answers a `T`, is kept or `once`, takes a `T` other than
+    bare, or consumes it; a writing callback beside another over the same
+    `T`, or one writing two elements; a callback over two lists of
+    positions; a callback computed by an expression (only a lambda, a named
+    fn or a local is wrapped, since the wrapper's binding runs ahead of the
+    call's other arguments); a result holding `T` other than as a list of them
+    (`(proj(xs) proj(?root) T)?`: a position handed back with no root); two
+    roots for one type parameter.
+  * A user's platform wrapper bounds its type parameters `Send + 'static`
+    only, so a user's host cannot `clone` a `T` (std's core platform fns
+    are bounded `Clone`): a host answering a list of its `T` must be std's
+    for now (ROADMAP §0ce "P6 left").
 * [rs-iter-place] **An iterator holds a borrow of its source, not positions
   in it** (explicit-roots run, P5, 2026-11-18; until the root bundle).
   std's iterator structs declare a root (`ListIter<T>(l)`) and their

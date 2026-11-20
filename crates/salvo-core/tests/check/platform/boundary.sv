@@ -14,12 +14,14 @@ platform fn scrub(s: Str) [] -> Clean Str => s
 platform fn tiers() [] -> List<"a" | "b">
 platform fn tier() [] -> "a" | "b"
 
-// [platform-proj] A projection written in a platform signature is fine,
-// read-only or writable: the declared type fixes its shape. A writable one's
-// root must have a concrete type, which host code can build a position into.
+// [platform-proj] The host never resolves a projection. A projection in a
+// platform signature is rooted only in a value of a platform type the host
+// represents (a `List`, a `Str`): not in a value of a type parameter, nor
+// in a Salvo struct, read-only or writable.
 struct Box { v: Str }
 struct Unit canbe Mut { hp: Int }
 
+//~ error[platform-proj:salvo-root]
 platform fn peek(b: Box) [] -> proj(b) Str => b
 platform fn pick(units: List<Mut Unit>, i: Int) [] -> (proj(units) Mut Unit)? => units, i
 platform fn first_of<T>(xs: List<T>) [] -> (proj(xs) T)? => xs
@@ -27,17 +29,29 @@ platform fn into<C>(
 //~ error[platform-proj:generic-root]
     c: C, unit: proj(c) Mut Unit
 ) [] -> None => c, unit
+//~ error[platform-proj:generic-root]
+platform fn look<C>(c: C) [] -> proj(c) Str => c
 
-// [platform-proj] `canbe proj` on a platform function's type parameter admits
-// places where the host body gets no capability over it (no callback,
-// implicit, group or fn slot over `T`): it can only store and hand back what
-// it was given. Where it can reach elements, places held there are refused at
-// the call; a place lent to a bare kept `T` is not held.
+// [platform-proj] A projection of a concrete type cannot be given to a host,
+// which would have to read through it; over a type parameter it is an
+// opaque element. A projection parameter itself is materialized at the call.
+//~ error[platform-proj:concrete-element]
+platform fn total_hp(xs: List<proj(?r) Unit>) [] -> Int => xs
+//~ error[platform-proj:concrete-element]
+platform fn total_hp_of(xs: Array<proj(?r) Mut Unit>) [] -> Int => xs
+//~ error[platform-proj:concrete-element]
+platform fn named(xs: List<(Str, proj(?r) Unit)>) [] -> Int => xs
+platform fn hp(u: proj(?r) Unit) [] -> Int => u
+
+// [platform-proj] Places are opaque elements to a generic host, whatever it
+// is given beside them: a callback (the compiler resolves each element for
+// it), a callback inside a list, a slotted set, an implicit group, a struct
+// holding a callback. A place lent to a bare kept `T` is materialized.
 platform fn tally<T>(xs: List<proj(?root) T>) [] -> Int => xs
 platform fn tally_by<T>(xs: List<proj(?root) T>, weight: (x: T) -> Int) [] -> Int => xs, weight
 platform fn tally_each<T>(xs: List<proj(?root) T>, weights: List<(x: T) -> Int>) [] -> Int => xs, weights
-platform fn tally_set<T>(xs: List<proj(?root) T>, seen: Set<proj(?root) T>(?hash, ?eq)) [] -> Int => xs, seen
 platform fn tally_ranked<T>(xs: List<proj(?root) T>, ?Ordered<T>) [] -> Int => xs
+platform fn tally_set<T>(xs: List<proj(?root) T>, seen: Set<proj(?root) T>(?hash, ?eq)) [] -> Int => xs, seen
 struct Weigher<T> { f: (x: T) -> Int }
 platform fn tally_weigher<T>(xs: List<proj(?root) T>, w: Weigher<proj(?root) T>) [] -> Int => xs, w
 platform fn tally_values<K, V>(m: Map<proj(?k) K, proj(?v) V>(?hash, ?eq)) [] -> Int => m
@@ -50,64 +64,56 @@ fn use_tally(words: List<Str>, units: List<Mut Unit>) [Console] -> None {
     println(tally_by(long, size))
     let hurt = filter(units, (u) -> u.hp < 5)
     println(tally(hurt))
-    //~ error[platform-proj:writable-held]
     println(tally_by(hurt, (u) -> u.hp))
-    //~ error[platform-proj:writable-held]
+    println(tally_by(hurt, hp_of))
     println(tally_each(hurt, List()))
-    // The empty `Set()` of places is refused itself (the host hashes them
-    // through `?Hashed<T>`), and so is `tally_set` (through `seen`'s slots).
-    //~ error[implicit-resolve:no-fit]
-    //~ error[platform-proj:writable-held]
-    //~ error[platform-proj:writable-held]
-    println(tally_set(hurt, Set()))
-    //~ error[platform-proj:writable-held]
     println(tally_weigher(hurt, Weigher { f: (u) -> u.hp }))
+    // [col-key-place] A writable place is no key: the set hashes its value,
+    // which a write through the place would change.
+    //~ error[implicit-resolve:no-fit]
+    //~ error[col-key-place:writable]
+    //~ error[col-key-place:writable]
+    println(tally_set(hurt, Set()))
     let by_name = Mut Map<Str, proj(units) Mut Unit>()
     println(tally_values(by_name))
     let u = get(units, 0) ?: return
     println(weigh(u))
     println(hp_of(u))
+    println(hp(u))
 }
 
-// [platform-proj] The chain rule: a Salvo fn's `canbe proj` parameter passed
-// on to host code that can reach its elements is accepted at the definition,
-// and places instantiating it are refused at the call, one hop or more; one
-// passed on to host code that cannot reach them is not.
+// [platform-proj] A Salvo fn passing its slot on to host code is a call
+// checked against the host's signature, one hop or more.
 fn names<T>(xs: List<proj(?root) T>, weight: (x: T) -> Int) -> Int {
     return tally_by(xs, weight)
 }
 fn names_twice<T>(xs: List<proj(?root) T>, weight: (x: T) -> Int) -> Int {
     return names(xs, weight) + names(xs, weight)
 }
-fn count_of<T>(xs: List<proj(?root) T>) -> Int {
-    return tally(xs)
-}
 
 fn use_chain(words: List<Str>, units: List<Mut Unit>) [Console] -> None {
     let hurt = filter(units, (u) -> u.hp < 5)
-    //~ error[platform-proj:writable-held]
     println(names(hurt, (u) -> u.hp))
-    //~ error[platform-proj:writable-held]
     println(names_twice(hurt, (u) -> u.hp))
-    println(count_of(hurt))
     println(names(filter(words, (w) -> size(w) > 3), size))
 }
 
-// [platform-proj] std's rows are read with the program's: `sort` hands its
-// list to the host `sort_by` with the `cmp` it found, so sorting places is
-// refused; sorting the list itself, or read-only projections, is not. A
-// user's platform fn with an implicit group over `T` reaches its elements.
+// [platform-proj] std's `sort`, `mut_sort` and `binary_search` over places:
+// `cmp` reads each place as the value it is, and the host's `sort_by` holds
+// the places opaque. A user's platform fn with an implicit group over `T`
+// takes places too.
 struct Rank : Ordered<self> by auto canbe Mut { n: Int }
 
-fn use_std_chain(ranks: List<Mut Rank>, fixed: List<Rank>) [Console] -> None {
+fn use_std_sort(ranks: List<Mut Rank>, fixed: List<Rank>) [Console] -> None {
     let low = filter(ranks, (r) -> r.n < 5)
-    // (No `cmp` takes places either: a stamped `cmp` is over the values.)
-    //~ error[implicit-resolve:no-fit]
-    //~ error[platform-proj:writable-held]
-    println(size(sort(low)))
+    let sorted = sort(low)
+    println(size(sorted))
+    println(size(mut_sort(low)))
+    for r in sorted {
+        println(binary_search(sorted, r) ?: -1)
+    }
     println(size(sort(ranks)))
     println(size(sort(filter(fixed, (r) -> r.n < 5))))
-    //~ error[platform-proj:writable-held]
     println(tally_ranked(low))
     println(tally_ranked(filter(fixed, (r) -> r.n < 5)))
 }

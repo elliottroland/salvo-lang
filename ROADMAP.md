@@ -811,7 +811,8 @@ P1 left:
 
 - **The `root = x` override** (point 5) is not built (P2).
 - **Rust: a list of places given to a mutating platform function**
-  (`remove_first(hurt)`) is `rs-pos-list:unsupported`, as before P1; run data
+  (`remove_first(hurt)`) is `rs-pos-list:host` since P6 (it answers one
+  of the positions it holds, `T?`, outside a list; "P6 left"); run data
   `handles/canbe_proj.sv#a_collapsed_element_survives_a_change_to_its_list`
   is Kotlin-only.
 - **A slot's set of roots** (point 14, `proj(a, b)` "one of" bound to a
@@ -1039,6 +1040,81 @@ P5c's agent's calls (explicit-roots run), to confirm:
   pass** (`for p in zip(names, tags) { add(tags, …) }` stands, as it ran
   before on both backends): the pass walks the loop's own list.
 
+**Built 2026-11-20 (P6, COMPLETED.md, [platform-proj] [rs-host-wrap]):**
+point 12: the host never resolves a projection; places are opaque to host
+code (std's and a user's), R6's capability test and chain rule are retired,
+callbacks over a host's `T` are wrapped (Rust: positions as the host's `T`),
+`platform-proj:concrete-element` and `platform-proj:salvo-root` refuse what
+the host could not answer or read; `sort`/`mut_sort`/`binary_search` over
+places run on both backends.
+
+P6's agent's calls (explicit-roots run), to confirm:
+
+- **A projection rooted in a Salvo struct is refused in a host signature,
+  read-only too** (`platform-proj:salvo-root`), as Projections.md's target
+  text says: `platform fn peek(b: Box) -> proj(b) Str` ran on both
+  backends before (a `&str` borrowed from a field on Rust); its run case now
+  answers into a `Str`. A root is accepted when its parameter's type is an
+  `intrinsic type` or a `platform type` (std's or a user's).
+- **A top-level projection parameter is materialized, not refused**:
+  `platform fn hp(u: proj(?r) Unit)` is accepted (a lent value, as a plain
+  `u: Unit`); only a projection below the top level of a parameter's type
+  (a list's, an array's, a tuple's element, a type argument) is
+  `concrete-element`. Fn types inside a parameter are not looked into.
+- **A named fn over the plain element fills a callback or an implicit over
+  places**, through a new read rule: a place (`ref`) read by a plain
+  parameter drops `Mut` with the `proj` (`types::read_of_borrow`). A `Mut`
+  *borrow* (an iterator-collected `proj Mut List<Str>`) stays invariant, so
+  `kept_borrow_slots.sv`'s `any(big, peek)` is still `no-overload`.
+- **Rust refuses what a wrapper cannot express** (`rs-pos-list:host`, with
+  the reason; Kotlin runs them): an element beside the list, a callback
+  answering, keeping or consuming a `T`, a writing callback beside another
+  over the same `T`, one callback writing two elements, one callback over
+  two lists of positions, a callback computed by an expression the call
+  would have to run ahead of earlier arguments (only a lambda, a named fn
+  or a local is wrapped), and a result holding `T` other than as a list of
+  them (a host's `final_of(hurt) -> (proj(xs) proj(?root) T)?` would hand
+  back a bare position).
+- **A writable place is no key** (`col-key-place:writable`, new): the R6 capability
+  test refused places reaching a host's `?hash`/`?eq`; with it gone, a
+  named `hash`/`eq`/`cmp` over the plain element resolves at a place type
+  too, so a `Set`, a map's key or a `SortedSet` of places would be
+  constructible and a write through a place would change a key's hash.
+  Refused at the call whose signature names a container keyed by slots over
+  the place's type variable (`Set()`, `Mut Map<…>()`, `put`, `to_set`); a
+  `Sorted` claim is not a key (a write drops it, [proj-write-claims]), so
+  `sort` takes places.
+
+P6 left:
+
+- **A user's host cannot clone a `T` on Rust**: user platform wrappers are
+  bounded `T: Send + 'static` (std's core platform fns `Clone`), so a host
+  answering a list of its `T` (`keep_by<T>(xs, keep) -> List<proj(?root)
+  T>`, `xs.iter().filter(..).cloned()`) fails rustc's `T: Clone` (E0277).
+  Point 12 says the host may clone; bounding user wrappers `Clone` is an
+  ABI change (every instantiating Salvo type must be `Clone` in Rust).
+- **`binary_search(s, q)` with `q` a bound `get` handle** is
+  `rs-canbe-proj:unsupported` ("takes one of its elements in another
+  parameter"): `position_in` reads only an element the `for` binds; Kotlin
+  runs it. `for f in s { binary_search(s, f) }` renders.
+- **A callback receiving projections** (`(x: proj(?root) T)`, handed the
+  root by the wrapper) is not built: `host_positions` refuses a callback
+  taking a `T` other than bare; P4's root bundle.
+- **A list of places given to an effect member on Rust** is
+  `rs-pos-list:unsupported` ("passed to an effect member"): the member-call
+  path does not wrap callbacks (its handler may be host code); the checker
+  accepts it and Kotlin runs it.
+- **A chain to a keyed container is not seen**: `col-key-place:writable` refuses
+  places keying a `Set`/`Map`/`SortedSet` at the call that instantiates the
+  container's key, but a Salvo fn over `List<proj(?root) T>` that builds a
+  `Set<T>` inside is accepted with places (the body's `T` is no place).
+- **A root typed by an alias of a platform type** (`type Squad =
+  List<Unit>`) is `platform-proj:salvo-root`: the check reads the written
+  name, not the alias's body.
+- **A host answering one of its places on Rust** (`final_of` above) needs
+  the answered position resolved at the root after the call (point 12's
+  "a chain through opaque elements is fine").
+
 Found 2026-11-18 (after the K-batch), not fixed:
 
 - **Rust refuses a bound local given to an anchored parameter**: `fn
@@ -1141,7 +1217,8 @@ Q3a's agent's calls, to confirm (COMPLETED.md's Q3a entry):
   2026-11-18; *built 2026-11-18, R6*: COMPLETED.md's R6 entry).
 - **A member call is host code when any `platform handler` of its effect
   exists** in the program, since the call cannot know which handler serves
-  it; `canbe proj` on such a member admits read-only projections only.
+  it; *(since P6, 2026-11-20, host code holds places as opaque elements:
+  [platform-proj])*.
 
 R1's agent's calls, to confirm (COMPLETED.md's R1 entry):
 
@@ -1390,61 +1467,9 @@ R1 left (2026-11-18; COMPLETED.md's R1 entry):
 - *(`check_proj_instantiation`'s "no callback over `T`" test now looks
   into fn types and slots: R6, COMPLETED.md's R6 entry.)*
 
-R6's agent's calls, to confirm (2026-11-18; COMPLETED.md's R6 entry):
-
-- **A fn slot of a parameter's type over `T` is a capability**, like a
-  callback: a `Set<T>(?hash, ?eq)` hashes its elements and a
-  `Map<K, V>(?hash, ?eq)` its keys, so a writable view as a map key (or a
-  set of places) is `platform-proj:writable-held` at the map's constructor
-  and at `put` (`places/views.sv`, which before reported the later
-  `fate-derived-readonly:shares-fate`). The values of a map (`V`) are not
-  reached. A slotted type the checker cannot find counts as over all its
-  arguments; a qualifier with slots (`Sorted<T>(?cmp)`) counts as over all
-  of its arguments; a struct parameter's field holding a callback or a
-  slot over `T` counts (`Weigher<T> { f: (x: T) -> Int }`).
-- **std's `sort` (and `mut_sort`, `binary_search`) over places is refused
-  through the chain**: `sort` hands its list to the host `sort_by` with
-  the `cmp` it found. Nothing in std, the examples, the run data or
-  `modules/aws` sorted places.
-- **The platform-handler member case is unchanged in kind**: a member of an
-  effect any `platform handler` implements is host code at every call,
-  and the same capability test reads the member's signature.
-- **Rust refuses a list of places passed to a user's platform function**,
-  `rs-pos-list:host` (Kotlin runs it): its host code is written against
-  the element type and would receive positions into a root it is not
-  given. std's host `size`/`get`/`add` keep their own rendering.
-- **An implicit parameter over `T` on a platform fn cannot occur**
-  (`platform-fn:not-allowed`), so that capability matters for implicit
-  groups (std's `?Hashed<T>`) and effect members only.
-
-R6 left (2026-11-18; COMPLETED.md's R6 entry):
-
-- **A handler member's body is no chain link**: `own_fn` is `None` in a
-  member body, so a member that passes its own `canbe proj` `T` on to host
-  code that can reach it records no `Passes` row, and places given to the
-  member are accepted. Repro: `effect Tally { fn each<T canbe proj>(xs:
-  List<T>, f: (x: T) -> Int) -> Int => xs, f }`, a Salvo `handler` whose
-  `each` returns `tally_by(xs, f)` (a platform fn with the callback), and
-  `each(filter(squad, (p) -> p.hp < 5), (p) -> p.hp)` checks clean.
-- **A `Places` row recorded during a speculative check is not rolled
-  back** with the errors (`errors.truncate` sites), so a chain refusal
-  could name a call of a discarded trial; not seen in the suite.
-- **A chain refusal inside a stamped body is placed at the expanded span**
-  (`check_host_chains` reports from the row's key, without
-  `render_origin`).
-- **The capability test does not look through a named union's or an
-  alias's arms** (only struct fields): `platform fn f<T canbe proj>(xs:
-  List<T>, w: Either<T>)` with `type Either<T> = W<T> | None` and `struct
-  W<T> { f: (x: T) -> Int }` would accept places.
-- **std's `sort` over places also fails implicit resolution**
-  (`implicit-resolve:no-fit`: a stamped `cmp` takes values, not `proj Mut`
-  ones), and a hand-written `fn by_n(a: proj Mut Rank, b: proj Mut Rank)
-  => a, b` is `implicit-override:does-not-fit` ("mutates `a`"), so the
-  chain refusal comes beside a second error there.
-- **Rust rendering of a list of places given to a user's platform
-  function** (`rs-pos-list:host` above): would need the host stub to take
-  the root alongside, or the positions resolved to elements before the
-  call.
+*(R6's agent's calls and "R6 left" are retired with R6's capability test
+and chain rule: P6, 2026-11-20, COMPLETED.md; what stands of them is in
+"P6's agent's calls" and "P6 left" above.)*
 
 R7's agent's calls, to confirm (2026-11-18; COMPLETED.md's R7 entry):
 

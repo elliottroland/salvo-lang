@@ -36,20 +36,55 @@ fn main() [use] {
     println(stamp("boot"))
 }
 
-//--- a_list_of_places_passed_to_a_user_platform_fn_is_refused
-// [rs-pos-list] A user's platform function may hold places (no capability
-// over its `T`), but its Rust host code is written against the element type:
-// it would receive positions into a root it is not given. (Emit data has no
-// platform root, so the host file is missing too.)
+//--- a_list_of_places_reaches_a_generic_host_as_its_positions
+// [rs-host-wrap] [platform-proj] The host never resolves a projection: a
+// list of places given to a generic platform fn's `List<T>` is the host's
+// `T` (positions), and the compiler wraps each callback over `T` so the
+// Salvo lambda sees the element resolved at the root: nothing but the
+// missing host file is refused (emit data has no platform root; run data
+// `platform/boundary.sv` runs it).
 struct Fighter canbe Mut { hp: Int }
 
 //~ refused[platform-tree:missing-host-file]
-platform fn count<T>(xs: List<proj(?root) T>) [] -> Int => xs
+platform fn tally_by<T>(xs: List<proj(?root) T>, weight: (x: T) -> Int) [] -> Int => xs, weight
+
+fn main() [use] {
+    use StdConsole()
+    let squad: List<Mut Fighter> = List(Mut Fighter { hp: 3 }, Mut Fighter { hp: 9 })
+    let hurt = filter(squad, (f) -> f.hp < 5)
+    println(tally_by(hurt, (f) -> f.hp))
+}
+
+//--- a_host_answering_one_of_its_places_is_refused
+// [rs-host-wrap] What the call cannot wrap stays refused: a host answering
+// one of the positions it holds, outside a list of them, would hand back a
+// position with no root.
+struct Fighter canbe Mut { hp: Int }
+
+//~ refused[platform-tree:missing-host-file]
+platform fn last_of<T>(xs: List<proj(?root) T>) [] -> (proj(xs) proj(?root) T)? => xs
 
 fn main() [use] {
     use StdConsole()
     let squad: List<Mut Fighter> = List(Mut Fighter { hp: 3 }, Mut Fighter { hp: 9 })
     let hurt = filter(squad, (f) -> f.hp < 5)
     //~ refused[rs-pos-list:host]
-    println(count(hurt))
+    println(last_of(hurt)?.hp ?: 0)
+}
+
+//--- a_writing_callback_beside_another_is_refused
+// [rs-host-wrap] Two wrapped callbacks capture the root, so a writing one
+// beside another would need it `&mut` twice: refused, as is one callback
+// writing two elements at once.
+struct Fighter canbe Mut { hp: Int }
+
+//~ refused[platform-tree:missing-host-file]
+platform fn heal_by<T>(xs: List<proj(?root) Mut T>, f: (x: Mut T) -> None, w: (x: T) -> Int) [] -> None => xs, f, w
+
+fn main() [use] {
+    use StdConsole()
+    let squad: List<Mut Fighter> = List(Mut Fighter { hp: 3 }, Mut Fighter { hp: 9 })
+    let hurt = filter(squad, (f) -> f.hp < 5)
+    //~ refused[rs-pos-list:host]
+    heal_by(hurt, (f) -> { f.hp = 1 }, (f) -> f.hp)
 }

@@ -858,16 +858,15 @@ fn main() [use] {
 //= salvo: deadlock: nothing can run while main waits
 
 //--- a_platform_fn_answers_a_projection
-// [platform-proj] A projection written in a platform signature is fine: the
-// declared type fixes its shape, a `&str` borrowed from `b` on Rust.
-struct Box { v: Str }
-
-platform fn peek(b: Box) [] -> proj(b) Str => b
+// [platform-proj] A projection written in a platform signature is fine
+// where it is into a value of a platform type the host represents: a
+// `&str` borrowed from `s` on Rust.
+platform fn tail(s: Str) [] -> proj(s) Str => s
 
 fn main() [use] {
     use StdConsole()
-    let b = Box { v: "inside" }
-    println(peek(b))
+    let word = "inside"
+    println(tail(word))
 }
 // FILE: salvo.toml
 [project]
@@ -878,27 +877,103 @@ platform = "platform"
 // FILE: platform/main.rs
 use crate::*;
 
-pub fn peek(b: &crate::Box) -> &str {
-    &b.v
+pub fn tail(s: &str) -> &str {
+    &s[1..]
 }
 // FILE: platform/main.kt
 package salvo.platform.main
 
 import salvo.main.*
 
-fun peek(b: Box): String {
-    return b.v
+fun tail(s: String): String {
+    return s.substring(1)
 }
 //= stdout
-//= inside
+//= nside
 
-// [platform-proj] A user's platform function whose host body gets no
-// capability over its `canbe proj` `T` (no callback, implicit, group or fn
-// slot over it) may hold places: the host only stores and hands back what it
-// was given, and the place it hands back reads the caller's root. Kotlin
-// only: on Rust such a list is positions into a root the host is not given
-// (`rs-pos-list:host`, in the Rust backend's emit data).
-//--- a_user_platform_fn_without_a_capability_holds_places
+// [platform-proj] [rs-host-wrap] The host never resolves a projection: a
+// list of places reaches a generic host as opaque elements (positions on
+// Rust, the element references on Kotlin), and the compiler wraps each
+// callback over them, read-only or `Mut`, so the Salvo lambda sees the
+// element. A projection given to a plain parameter is materialized. std's
+// `sort` over places sorts the places (`cmp` reads each as its value), and
+// a write through the sorted list lands in `squad`.
+//--- a_generic_host_holds_places_and_its_callbacks_see_the_elements
+// FILE: salvo.toml
+[project]
+name = "case"
+
+[build]
+platform = "platform"
+// FILE: platform/main.rs
+use crate::*;
+
+pub fn count<T>(xs: &Vec<T>) -> i32 {
+    xs.len() as i32
+}
+pub fn tally_by<T>(xs: &Vec<T>, weight: &mut dyn FnMut(&T) -> i32) -> i32 {
+    xs.iter().map(|x| weight(x)).sum()
+}
+pub fn each_of<T>(xs: &mut Vec<T>, f: &mut dyn FnMut(&mut T)) {
+    for x in xs.iter_mut() {
+        f(x)
+    }
+}
+pub fn shown(f: &Fighter) -> i32 {
+    f.hp
+}
+// FILE: platform/main.kt
+package salvo.platform.main
+
+import salvo.main.*
+fun<T> count(xs: List<T>): Int = xs.size
+fun<T> tallyBy(xs: List<T>, weight: (T) -> Int): Int = xs.sumOf { weight(it) }
+fun<T> eachOf(xs: List<T>, f: (T) -> Unit) {
+    for (x in xs) f(x)
+}
+fun shown(f: Fighter): Int = f.hp
+// FILE: main.sv
+struct Fighter : Ordered<self> by auto canbe Mut { hp: Int }
+
+platform fn count<T>(xs: List<proj(?root) T>) [] -> Int => xs
+platform fn tally_by<T>(xs: List<proj(?root) T>, weight: (x: T) -> Int) [] -> Int => xs, weight
+platform fn each_of<T>(xs: List<proj(?root) Mut T>, f: (x: Mut T) -> None) [] -> None => xs, f
+platform fn shown(f: Fighter) [] -> Int => f
+
+fn main() [use] {
+    use StdConsole()
+    let squad: List<Mut Fighter> = List(Mut Fighter { hp: 3 }, Mut Fighter { hp: 9 }, Mut Fighter { hp: 1 })
+    let hurt = filter(squad, (f) -> f.hp < 5)
+    println(count(hurt))
+    println(tally_by(hurt, (f) -> f.hp))
+    let p = get(hurt, 0) ?: return
+    println(shown(p))
+    each_of(hurt, (f) -> { f.hp = f.hp + 1 })
+    println(get(squad, 0)?.hp ?: 0)
+    let s = sort(filter(squad, (f) -> f.hp < 9))
+    for f in s {
+        println("${f.hp} at ${binary_search(s, f) ?: -1}")
+    }
+    for f in s {
+        f.hp = f.hp * 10
+    }
+    println("${get(squad, 0)?.hp ?: 0} ${get(squad, 2)?.hp ?: 0}")
+}
+//= stdout
+//= 2
+//= 4
+//= 3
+//= 4
+//= 2 at 0
+//= 4 at 1
+//= 40 20
+
+// [platform-proj] A host answering one of the places it holds, as a
+// projection into its own list (`proj(xs) proj(?root) T`): what it hands
+// back reads the caller's root. Kotlin only: on Rust the host would
+// hand back a position outside a list of them (`rs-pos-list:host`, in the
+// Rust backend's emit data).
+//--- a_host_answers_one_of_the_places_it_holds
 // BACKENDS: kotlin
 // FILE: salvo.toml
 [project]
@@ -910,16 +985,12 @@ platform = "platform"
 package salvo.platform.main
 
 import salvo.main.*
-fun<T> count(xs: List<T>): Int {
-    return xs.size
-}
 fun<T> finalOf(xs: List<T>): T? {
     return xs.lastOrNull()
 }
 // FILE: main.sv
 struct Fighter canbe Mut { hp: Int }
 
-platform fn count<T>(xs: List<proj(?root) T>) [] -> Int => xs
 platform fn final_of<T>(xs: List<proj(?root) T>) [] -> (proj(xs) proj(?root) T)? => xs
 
 fn main() [use] {
@@ -929,12 +1000,8 @@ fn main() [use] {
     for f in hurt {
         f.hp = f.hp + 10
     }
-    println(count(hurt))
     let l = final_of(hurt) ?: return
     println(l.hp)
-    println(get(squad, 0)?.hp ?: 0)
 }
 //= stdout
-//= 2
 //= 11
-//= 13

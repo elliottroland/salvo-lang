@@ -1434,15 +1434,30 @@ pub fn fn_param_fits(have: &Ty, want: &Ty) -> bool {
 /// differently from the owned value.
 pub fn fn_param_reads_borrow(have: &Ty, want: &Ty) -> bool {
     let Ty::Qualified { quals, base } = want else { return false };
-    if matches!(**base, Ty::Union(_)) || !quals.iter().any(|q| q.name == "proj") || quals.iter().any(|q| q.name == "ref") {
+    if matches!(**base, Ty::Union(_)) || !quals.iter().any(|q| is_proj_name(&q.name)) {
         return false;
     }
     if have.quals().iter().any(|q| is_proj_name(&q.name)) || matches!(have.strip_quals(), Ty::Union(_)) {
         return false;
     }
-    let owned = want.clone().remove_quals(&proj_names());
+    let owned = read_of_borrow(want);
     let plain = |t: &Ty| strip_erased_quals(t).quals().is_empty();
     plain(have) && plain(&owned) && fn_param_fits(have, &owned)
+}
+
+/// [fn-kept-borrow] [platform-proj] The value a fn value's owned parameter
+/// reads through the borrow `want`: `want` without its `proj`, and, for a
+/// place (a writable projection held as a position, `ref`), without the
+/// `Mut` beside it, since a plain parameter is a read-only look at a place
+/// (`cmp(a: Rank, b: Rank)` fills `?cmp: (proj Mut Rank, proj Mut Rank) ->
+/// Int` over places; the backend resolves each place for it). A `Mut`
+/// borrow stays invariant [fn-erased-variance].
+pub fn read_of_borrow(want: &Ty) -> Ty {
+    let mut names = proj_names();
+    if want.quals().iter().any(|q| q.name == "ref") {
+        names.insert("Mut".to_string());
+    }
+    want.clone().remove_quals(&names)
 }
 
 /// [fn-kept-borrow] Whether a fn value with contract `c` keeps its parameter
@@ -2252,7 +2267,10 @@ mod tests {
         assert!(is_subtype(&fn_of(list.clone(), None), &fn_of(q(&q(&list, "NonEmpty"), "proj"), None)), "with an erased claim dropped");
         assert!(!is_subtype(&fn_of(list.clone(), None), &fn_of(q(&q(&list, "Mut"), "proj"), None)), "`Mut` stays invariant");
         assert!(!is_subtype(&fn_of(q(&list, "Mut"), None), &fn_of(q(&q(&list, "Mut"), "proj"), None)), "a `Mut` parameter does not read a view");
-        assert!(!is_subtype(&owned, &fn_of(q(&s, "ref"), None)), "not a `ref` handle");
+        // [platform-proj] A place (a `ref` handle) is read as its value, its
+        // `Mut` dropped: a plain parameter is a read-only look at it.
+        assert!(is_subtype(&owned, &fn_of(q(&s, "ref"), None)), "a `ref` handle is read");
+        assert!(is_subtype(&fn_of(list.clone(), None), &fn_of(q(&q(&list, "Mut"), "ref"), None)), "a writable place, read-only");
         let nested = |t: Ty| Ty::Named { name: "List".to_string(), args: vec![t] };
         assert!(!is_subtype(&fn_of(nested(s.clone()), None), &fn_of(nested(view.clone()), None)), "not inside a type argument");
     }

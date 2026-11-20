@@ -201,12 +201,12 @@ fn random_numbers() [Random<Int>, Random<Double>] -> None {
 ```
 
 A member's own type parameters follow a function's rules: a projection binds
-one only where it says `canbe proj` (see
+one only where a root slot is written on it (see
 [Projections and generics](Projections.md#projections-and-generics)). When a
-`platform handler` serves the effect, its members are host code, and their
-`canbe proj` admits places only where the member's signature gives the host
-no callback, implicit or fn slot over the type parameter; a member answering a place
-(`-> proj(c) Mut T`) needs `c` to have a concrete type (see
+`platform handler` serves the effect, its members are host code and follow
+a platform function's rules: the host holds projections as opaque elements
+and never resolves one, and a member answering a projection answers it into
+a value of a platform type (see
 [Platform functions](Projections.md#platform-functions)).
 
 ## Two effects, one member name

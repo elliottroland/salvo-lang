@@ -155,6 +155,90 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-20 — The host never resolves a projection: places are opaque to host code, callbacks are wrapped, and R6's capability test is gone (P6 of the explicit-roots run; user decision 2026-11-18, ROADMAP §0ce point 12, [platform-proj] [rs-host-wrap] [rs-pos-list] [fn-kept-borrow])
+
+- **Decided** (user, 2026-11-18, point 12; "users will do this for
+  interoperability, so avoid assuming anything about platform functions can
+  be limited to std"): plain parameters are materialized; elements typed
+  `proj(?root) T` are opaque to the host (store, move, clone, return,
+  drop) and no root is passed; callbacks are wrapped by the compiler; a host
+  answers projections only into values of its own platform types; a
+  projection of a concrete type cannot be given to a host; host authors
+  must not use an element's own equality, hashing or printing.
+- **Retired (checker)**: R6's capability test and chain rule —
+  `host_capability`, `host_type_reaches`, `fn_type_over`,
+  `ty_names_generic`, `check_host_chains`, `Checked::host_reach`,
+  `HostReach`/`HostReachKind`, their `StepRows`/`StepMarks` rows in
+  `check_cache.rs` and every destructure in `partition.rs`, and the id
+  `platform-proj:writable-held`. `check_proj_instantiation` has no host
+  case (its `callee_id`/`host` parameters went): a Salvo fn passing its
+  slot to host code is a call checked against the signature.
+- **Built (checker)**: `check_platform_proj_roots` refuses a projection
+  below a parameter's top level over a concrete type
+  (`platform-proj:concrete-element`, `concrete_proj_element`, over the
+  signature as the checker sees it: a slot over a type parameter is the
+  bare variable, one over a concrete type keeps its `proj`), and roots every projection in a host signature, read-only too,
+  in a parameter of an `intrinsic`/`platform type` (`generic-root` for a
+  type parameter as before, new `platform-proj:salvo-root` for a Salvo
+  struct or union; `proj_roots_in`). A named fn over the plain element fits
+  a callback or implicit over places: `types::read_of_borrow` reads a place
+  (`ref`) as the value without `proj` and `Mut`, `fn_param_reads_borrow`
+  accepts places, and `value_fit` unifies a candidate's parameter through
+  it, so `cmp(a: Rank, b: Rank)` fills `sort`'s `?cmp` at `T = proj(squad)
+  Mut Rank`. A `Mut` borrow that is not a place stays invariant
+  (`deduce/kept_borrow_slots.sv`'s `any(big, peek)` is still refused).
+  Since a named `hash`/`eq` over the element now resolves at a place type
+  too, keys are refused explicitly: `col-key-place:writable` (new, [col-key-place])
+  at a call whose signature names a container keyed by slots over the
+  place's type variable (`Set()`, `Mut Map<…>()`, `put`, `to_set`).
+- **Built (Rust, [rs-host-wrap])**: a list of positions given to a
+  platform fn's `List<T>` is the host's `T`; each callback over `T` is
+  bound typed over the element and handed on in a closure resolving each
+  position at the root (`elem`, or `elem_mut` with the root `&mut` for
+  `(x: Mut T)`); the host is unchanged (`ModuleEmitter::host_positions`,
+  `wrap_host_callbacks`). A callback over a rooted Salvo fn's or a host's
+  `T` given positions renders over the element (`call_subst` binds the
+  variable to it), which also fixed the named `cmp` adapter at `sort`'s
+  rooted call. A list of positions answered by a call inside another call
+  (`sort(filter(squad, …))`) is rooted where the inner call's are
+  (`call_pos_root`, `temp_pos_list`); a host's list result is positions in
+  its argument's root (the argument given to a list of the result's own
+  type variable, every such argument agreeing). What the call cannot wrap
+  stays `rs-pos-list:host`, now saying why; a list of places given to an
+  effect member is `rs-pos-list:unsupported`.
+- **Fell out**: `sort`, `mut_sort` and `binary_search` over places run on
+  both backends (R6 refused them through the chain); `places/views.sv`'s
+  writable view as a map key is `col-key-place:writable` at the map's constructor
+  and at `put` (R6 refused both as `writable-held`). The run case
+  `platform/boundary.sv#a_platform_fn_answers_a_projection` answered `proj(b)
+  Str` into a Salvo struct `Box`; it is now refused (`salvo-root`), and the
+  case answers into a `Str` instead (agent's call, ROADMAP §0ce).
+- **Host files checked (item 8)**: std's Rust and Kotlin hosts compare,
+  hash and search through the `cmp`/`?hash`/`?eq` they are given
+  (`sort_by`, `search_sorted_by`, `Set`/`Map` with `HashFn`/`EqFn`); the
+  `canonical_*` fast paths (JVM `hashCode`/`==`, Rust `Hash`) serve
+  intrinsic keys only, never a position (a read-only `proj Str` key is a
+  `&str` on Rust). Nothing needed rerouting.
+- Nothing in std, the examples or `modules/aws` changed; `lib` and
+  `modules/aws` analyze clean.
+- Tests: checker data `platform/boundary.sv` (salvo-root, generic-root for
+  a read-only projection, concrete-element in a list, an array and a tuple,
+  a top-level projection parameter accepted; places to callbacks, a list of
+  callbacks, a struct with a callback, an implicit group, a map's values,
+  and a named fn over the element accepted; chains through Salvo fns
+  accepted; std `sort`/`mut_sort`/`binary_search` over places accepted);
+  run data `platform/boundary.sv`
+  `a_generic_host_holds_places_and_its_callbacks_see_the_elements` (both
+  backends: `count`, `tally_by`, a `Mut` callback, plain-parameter
+  materialization, `sort(filter(squad, …))`, `binary_search`, writes
+  through the sorted list) and `a_host_answers_one_of_the_places_it_holds`
+  (Kotlin); Rust emit data `platform/missing_host.sv` (wrapped call
+  renders; a host answering one place, and a writing callback beside
+  another, refused); checker data for `col-key-place:writable` (`Set()` of places,
+  `tally_set`, `places/views.sv`'s map of writable views).
+- Agent's calls and leftovers: ROADMAP §0ce "P6's agent's calls
+  (explicit-roots run)" and "P6 left".
+
 ### 2026-11-20 — A narrowed projection and a `for`'s pass are poisoned by a change to their root (P5c of the explicit-roots run; two defects P5b found closed; [fate-poison] [fate-mixed-arm])
 
 **A narrowed projection survived a change to its root**, and the backends

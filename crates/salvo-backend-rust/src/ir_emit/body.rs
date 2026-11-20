@@ -2374,6 +2374,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                     self.error(messages::rs_path_lending_member_not_place());
                 }
+                // [rs-host-wrap] A member's handler may be host code, and no
+                // member call wraps callbacks over positions yet.
+                if args.iter().any(|a| is_pos_list(&a.ty)) {
+                    self.error(messages::rs_pos_list_unsupported("passed to an effect member"));
+                }
                 let ps = self.s.unalias_params(&m.params);
                 let a = self.args(&ps, args, FnPos::DynParam, indent);
                 format!("{inst}.{}({})", rs_ident(&m.emitted_name), a.join(", "))
@@ -5486,21 +5491,47 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let takes_pos_lists: Vec<usize> = (0..ps.len())
                     .filter(|&i| measures || is_pos_list(&ps[i].ty) || rooted.iter().any(|r| r.lists.contains(&i)))
                     .collect();
-                let pos_args: Vec<Option<String>> = args.iter().map(|x| self.pos_list_arg(x)).collect();
-                // [rs-pos-list] A user's host code is written against the
-                // element type, not a position into a root it is not given.
-                let host = self.s.ast_fn(id).is_some_and(|af| af.platform) && !id.module().is_std_rooted();
+                let pos_args: Vec<Option<String>> = args.iter().map(|x| self.pos_list_arg(x).or_else(|| self.temp_pos_list(x, indent))).collect();
+                // [rs-host-wrap] Host code never resolves a projection: a
+                // list of positions given to a host fn's `List<T>` is the
+                // host's `T`, and its callbacks are wrapped below.
+                let platform = self.s.ast_fn(id).is_some_and(|af| af.platform);
+                let host_pos = if platform && pos_args.iter().any(|l| l.is_some()) {
+                    match self.host_positions(f, &ps, args, &pos_args) {
+                        Ok(h) => h,
+                        Err(why) => {
+                            self.error(messages::rs_pos_list_host(&f.name, why));
+                            Vec::new()
+                        }
+                    }
+                } else {
+                    Vec::new()
+                };
                 for (i, l) in pos_args.iter().enumerate() {
-                    if l.is_some() && host && !takes_pos_lists.contains(&i) {
-                        self.error(messages::rs_pos_list_host(&f.name));
-                    } else if l.is_some() && !takes_pos_lists.contains(&i) {
+                    if host_pos.iter().any(|h| h.lists.contains(&i)) || platform {
+                        continue;
+                    }
+                    if l.is_some() && !takes_pos_lists.contains(&i) {
                         self.error(messages::rs_pos_list_unsupported("passed to a parameter that does not take its root alongside"));
                     }
                 }
                 let pl = self.f.pos_list_size || pos_args.iter().any(|l| l.is_some());
                 let saved_pl = std::mem::replace(&mut self.f.pos_list_size, pl);
+                // [rs-canbe-proj] [rs-host-wrap] A callback over a `T` given
+                // positions is rendered over the element they resolve to: the
+                // rooted callee rebinds it, the host call wraps it.
+                for (var, li) in rooted.iter().map(|r| (&r.var, r.lists[0])).chain(host_pos.iter().map(|h| (&h.var, h.lists[0]))) {
+                    if pos_args.get(li).is_some_and(|l| l.is_some()) {
+                        if let Some((_, el)) = super::rooted::pos_list_root(&args[li].ty) {
+                            self.f.call_subst.insert(var.clone(), el);
+                        }
+                    }
+                }
                 let (mut lets, mut a) = if f.ref_anchors.is_empty() { self.call_args(&ps, args, indent) } else { self.anchored_args(f, &ps, args, indent) };
                 self.f.pos_list_size = saved_pl;
+                for h in &host_pos {
+                    self.wrap_host_callbacks(h, &f.name, &ps, args, &mut lets, &mut a);
+                }
                 self.f.split_at = saved_at;
                 // [rs-view] A view argument's root, alongside.
                 // [rs-view] A view stored into a list or optional of views
@@ -6002,24 +6033,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn pos_list_let(&mut self, local: &Local, ty: &Ty, value: &Expr, indent: usize) -> String {
         let pad = Self::pad(indent);
         let n = rs_local(&local.0);
-        let root = match &value.kind {
-            ExprKind::Call { target: FnRef::Decl(id), args, .. } => {
-                let name = self.s.ast_fn(id).and_then(pos_list_root_param);
-                let k = name.and_then(|n| self.s.fn_decl(id)?.params.iter().position(|p| p.local.0 == n));
-                let mut pre = Vec::new();
-                let mut a = k.and_then(|k| args.get(k));
-                while let Some(ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. }) = a.map(|a| &a.kind) {
-                    a = Some(value);
-                }
-                // [rs-canbe-proj] Over a list of positions, the answer's
-                // positions are in that list's root.
-                match a.and_then(|a| self.pos_list_arg(a)) {
-                    Some(l) => self.f.pos_lists.get(&l).cloned(),
-                    None => a.and_then(|a| self.anchor_handle(a, indent, &mut pre)).filter(|_| pre.is_empty()),
-                }
-            }
-            _ => None,
-        };
+        let root = self.call_pos_root(value, indent);
         let Some(root) = root else {
             self.error(messages::rs_pos_list_unsupported("built here"));
             return String::new();
@@ -6029,6 +6043,79 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.kinds.insert(local.0.clone(), Kind::Owned);
         self.f.pos_lists.insert(local.0.clone(), root);
         format!("{pad}let mut {n}: {t} = {code};\n")
+    }
+
+    /// [rs-pos-list] The root of the positions a call answers: the root
+    /// written on its result's nested position, through that parameter's
+    /// argument (a list of positions, a call answering one, or a place).
+    pub(crate) fn call_pos_root(&mut self, value: &Expr, indent: usize) -> Option<super::paths::Handle> {
+        let mut value = value;
+        while let ExprKind::DropMut { value: v } | ExprKind::BorrowAs { value: v, .. } | ExprKind::Rewrap { value: v, .. } = &value.kind {
+            value = v;
+        }
+        let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &value.kind else { return None };
+        let name = self.s.ast_fn(id).and_then(pos_list_root_param);
+        let k = name.and_then(|n| self.s.fn_decl(id)?.params.iter().position(|p| p.local.0 == n));
+        let mut pre = Vec::new();
+        let mut a = k.and_then(|k| args.get(k));
+        while let Some(ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. }) = a.map(|a| &a.kind) {
+            a = Some(value);
+        }
+        // [rs-host-wrap] A host fn answering a list of its `T` over a list
+        // of positions answers positions in that list's root; so does a
+        // rooted fn answering a list of its `T` [rs-canbe-proj].
+        // The argument is one given to a list of the type variable the
+        // result is a list of, and every such argument must agree on the root.
+        let answers_positions = self.s.ast_fn(id).is_some_and(|af| af.platform) || self.s.fn_decl(id).is_some_and(|f| !self.rooted_vars(f).is_empty());
+        if a.is_none() && answers_positions {
+            let f = self.s.fn_decl(id)?;
+            let v = match f.ret.strip_quals() {
+                Ty::Named { name, args: ra } if name == "List" && ra.len() == 1 => f.type_params.iter().find(|t| super::rooted::is_bare_var(&ra[0], &t.name)).map(|t| t.name.clone()),
+                _ => None,
+            }?;
+            let ps = f.params.clone();
+            let mut found: Option<(&Expr, super::paths::Handle)> = None;
+            for (i, x) in args.iter().enumerate() {
+                let over_v = ps.get(i).and_then(|p| super::rooted::list_elem(&p.ty)).is_some_and(|e| super::rooted::is_bare_var(e, &v));
+                if !over_v || !is_pos_list(&x.ty) {
+                    continue;
+                }
+                let h = match self.pos_list_arg(x) {
+                    Some(l) => self.f.pos_lists.get(&l).cloned(),
+                    None if matches!(peel_wrappers(x).kind, ExprKind::Call { .. }) => self.call_pos_root(x, indent),
+                    None => None,
+                }?;
+                match &found {
+                    Some((_, g)) if g.root != h.root || !g.steps.is_empty() || !h.steps.is_empty() => return None,
+                    Some(_) => {}
+                    None => found = Some((x, h)),
+                }
+            }
+            return found.map(|(_, h)| h);
+        }
+        let a = a?;
+        // [rs-canbe-proj] Over a list of positions, the answer's positions
+        // are in that list's root.
+        if let Some(l) = self.pos_list_arg(a) {
+            return self.f.pos_lists.get(&l).cloned();
+        }
+        if is_pos_list(&a.ty) && matches!(peel_wrappers(a).kind, ExprKind::Call { .. }) {
+            return self.call_pos_root(a, indent);
+        }
+        self.anchor_handle(a, indent, &mut pre).filter(|_| pre.is_empty())
+    }
+
+    /// [rs-pos-list] A call argument answering a list of positions, named for
+    /// the call's bookkeeping: the root of its positions is registered under
+    /// a fresh name (never rendered; the argument renders as the call).
+    fn temp_pos_list(&mut self, a: &Expr, indent: usize) -> Option<String> {
+        if !is_pos_list(&a.ty) || !matches!(peel_wrappers(a).kind, ExprKind::Call { .. }) {
+            return None;
+        }
+        let root = self.call_pos_root(a, indent)?;
+        let n = self.fresh("tpl");
+        self.f.pos_lists.insert(n.clone(), root);
+        Some(n)
     }
 }
 

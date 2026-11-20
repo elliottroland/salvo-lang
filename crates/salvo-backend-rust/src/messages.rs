@@ -268,9 +268,10 @@ salvo_syntax::messages! {
         "a list of writable projections (`List<proj(xs) Mut X>`) is {where_}, which the Rust backend cannot render yet: it renders one answered by `filter`, walked by a `for`, measured by `size`, read by `get`, and passed to a list-of-places parameter or a generic over `List<proj(?root) T>`; bind an element in the `for` to pass it on, or `copy` the elements for a list of your own"
     );
 
-    /// A list of positions handed to a platform function's host code.
-    rs_pos_list_host = "rs-pos-list:host" (callee: &str) => format!(
-        "a list of writable projections (`List<proj(xs) Mut X>`) is passed to `{callee}`, a platform function, whose Rust host code would receive positions into a root it is not given, so the Rust backend cannot render it yet (the Kotlin backend runs it): `copy` the elements for a list of your own, or write `{callee}` in Salvo"
+    /// [rs-host-wrap] A list of positions handed to a platform function's
+    /// host code in a shape the call cannot wrap.
+    rs_pos_list_host = "rs-pos-list:host" (callee: &str, why: &str) => format!(
+        "a list of writable projections (`List<proj(xs) Mut X>`) is passed to `{callee}`, a platform function, which {why}: its Rust host code holds the positions as opaque elements, and the call can resolve them only for a callback over the bare element, so the Rust backend cannot render it yet (the Kotlin backend runs it): `copy` the elements for a list of your own, or write `{callee}` in Salvo"
     );
 
     // [rs-canbe-proj]
