@@ -15629,6 +15629,54 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.symbols.structs.get(name.as_str()).is_some_and(|d| d.fn_slots.iter().any(|s| matches!(s, ast::SlotDecl::Root(_))))
     }
 
+    /// [iter-yield-proj] [iter-for-elem-write] Whether a call answers places
+    /// in the roots of a view it advances: its result borrows (a view, by
+    /// its signature) an argument it takes `Mut` whose type views only its
+    /// roots (`views_only_its_roots`) and whose links reach a root, and a
+    /// projection arm of the result carries `Mut` (`next(it)` at `it =
+    /// iter(squad)` over `Mut Player`s).
+    fn answers_places_in_roots(&self, decl: &FnDecl, args: &[&Expr], span: Span, result: &Ty) -> bool {
+        // The Rust backend reads a `next` result through the iterator's
+        // borrow ([rs-iter-place] keys on the name): another advancing fn
+        // answering places waits for positions there.
+        if decl.platform || decl.intrinsic || decl.name.name != "next" {
+            return false;
+        }
+        let arms: Vec<&Ty> = match result {
+            Ty::Union(arms) => arms.iter().collect(),
+            other => vec![other],
+        };
+        if !arms.iter().any(|a| a.is_proj() && !a.is_ref() && Self::carries_mut(a)) {
+            return false;
+        }
+        let Some(borrow) = self.out.borrows.get(&self.key(span)) else { return false };
+        if borrow.kind != BorrowKind::View || borrow.from.is_empty() {
+            return false;
+        }
+        let positional: Vec<&ast::Param> = decl.params.iter().filter(|p| !p.implicit).collect();
+        borrow.from.iter().all(|&idx| {
+            let Some(arg) = args.get(idx).copied() else { return false };
+            let advances = positional.get(idx).is_some_and(|p| crate::deduce::declared_quals(&p.ty).iter().any(|q| q == "Mut"));
+            let mut own = Vec::new();
+            Self::provenance(arg, &mut own);
+            let own: Vec<u32> = own.iter().filter_map(|id| self.lookup(&id.name).map(|v| v.id)).collect();
+            advances
+                && self.out.ty_of(self.file_idx, arg.span()).is_some_and(|t| self.views_only_its_roots(t) && !self.views_a_list_of_borrows(t))
+                && self.links_for_value(arg, span).iter().any(|l| !own.contains(&l.root_id))
+        })
+    }
+
+    /// [proj-type-arg] [iter-yield-proj] Whether a pass walks a list of
+    /// borrows: it is, or holds as a type argument (an adaptor's source), a
+    /// view of its roots only over a borrowed element type
+    /// (`ListIter<proj(xs) Mut P>` over `filter(iter(xs), …)`'s answer).
+    /// Such a list holds no places, so neither does the pass.
+    fn views_a_list_of_borrows(&self, ty: &Ty) -> bool {
+        let Ty::Named { args, .. } = ty.strip_quals() else { return false };
+        (self.views_only_its_roots(ty) && args.iter().any(|a| a.is_proj() && !a.is_ref()))
+            || args.iter().any(|a| matches!(a.strip_quals(), Ty::Named { .. }) && self.views_a_list_of_borrows(a))
+    }
+
     /// [iter-yield-proj] [proj-root-slot] Whether a value of `ty` views only
     /// its declared roots: a struct declaring roots whose every field is a
     /// projection into one of them, a Copy scalar or a fn. A projection
@@ -30115,7 +30163,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     && !links.is_empty()
                     && elem.is_proj()
                     && !elem.is_ref()
-                    && Self::carries_mut(&elem);
+                    && Self::carries_mut(&elem)
+                    && !self.views_a_list_of_borrows(&iter_ty);
                 let elem = if pass_places
                     || (!drives_pass
                         && !drives_in_place
@@ -38907,6 +38956,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.refuse_noremote_protocol(&effect, "protocol", span);
             }
         }
+        // [iter-yield-proj] [iter-for-elem-write] An advancing call over a
+        // view of its roots only (`next(it)` at `it = iter(squad)`) answers
+        // a projection into those roots: over writable elements, a place
+        // there, as the `for` element over the same pass is.
+        let result = if !typed_only && self.answers_places_in_roots(decl, args, span, &result) {
+            let promoted = promote_proj_to_ref(result);
+            self.out.expr_ty.insert(self.key(span), promoted.clone());
+            promoted
+        } else {
+            result
+        };
         // [cmp-carry] An ordering is fixed **at construction**, and a keyed
         // container's constructor cannot publish one (its element may be a tuple,
         // which has no `cmp` to resolve — see COMPLETED.md), so the identity flows

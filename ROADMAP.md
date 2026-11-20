@@ -951,11 +951,6 @@ P5's agent's calls (explicit-roots run), to confirm:
 
 P5 left:
 
-- **A `next(it)` result written through outside a `for`** (still open
-  after P5b) is `proj-handle:no-place-write`: `let a = next(it); if a is Emitted { a.hp =
-  5 }`. Making it a place makes `next` a locator (positions.rs: an
-  `Emitted (proj(c) T) | Finished` result is a borrow today), and on Rust
-  the body would have to answer positions.
 - **Point 14 is built only for struct types declaring roots**
   (`proj-type-var:rooted`): a bare `T` bound to a list of projections
   (`List<proj Str>`, roots in a type argument) is not refused when only
@@ -1000,6 +995,12 @@ P5b's agent's calls (explicit-roots run), to confirm:
   instantiation makes hold borrows** even when no type variable is shared
   (`last<It, T>(it: It(?i), ?Next<It, proj(?e) T>) -> T? => !it`), as the
   kept ones already were.
+- **Only a fn named `next` answers places in its view's roots**
+  (`answers_places_in_roots`): the Rust backend reads a `next` result
+  through the iterator's borrow by that name ([rs-iter-place]); another
+  advancing fn over a rooted view still answers a read-only borrow. An
+  adaptor's own `next` (`next(filtering(…))`) answers a read-only borrow
+  too: the adaptor holds its source as a field, not a projection.
 - **An adaptor over a temporary may be driven, not bound**
   (`proj-anywhere:temporary` on `let f = filtering(iter(List(…)), …)`, as
   for `iter(List(…))` itself), and its elements stay read-only borrows.
@@ -1015,8 +1016,25 @@ P5b left:
   (`filter(iter(squad), …)`, `to_list(taking(iter(squad), 2))`): writing
   through its elements is `proj-handle:no-place-write`, conservatively.
   Point 15's consumer element roots would make them places.
-- **Item 2 of P5b not reached**: (a) a `next(it)` result written through
-  outside a `for` (above); (b) `each_mut<It, T>(it: Mut It(?i), f: (x: Mut
+- **A narrowed projection survives a change to its root (pre-existing,
+  found by P5b; silent backend divergence)**: `let xs = Mut List(Mut P {
+  hp: 1 }, Mut P { hp: 2 }); let h = get(xs, 0); if h !is None { let _gone
+  = remove_front(xs, 1); h.hp = 50 }; for p in xs { println("${p.hp}") }`
+  is accepted and prints `2` on Kotlin (the removed player was written) and
+  `50` on Rust (index 0 was written). A read through `h` there is accepted
+  too, and so is either through a narrowed `next` result (`if a is Emitted
+  { add(xs, …); a.hp = 5 }`; Rust refuses that write, `rs-iter-place`).
+  The change poisons `h` by position (`ir/flow.rs` `poison`: the view
+  link's `at` is the element of `xs` it is, read there as a position in
+  `h`), so `h.hp` reads as a sibling and is spared. The same event before
+  the narrowing is caught (the test reads `h`). Needs a fix in the flow
+  pass's position poisoning for view links; not attempted in P5b.
+- **Two places `next` answered from one iterator are not apart**: after
+  `let a = next(it); let b = next(it)`, a write through `a` poisons `b`
+  (`fate-poison:shared-root`), conservatively: their links reach the list
+  at no known position. Advancing between them (`a` written before `b` is
+  taken) runs.
+- **Item 2 of P5b not reached**: (b) `each_mut<It, T>(it: Mut It(?i), f: (x: Mut
   T) -> None, ?Next<It, proj(?e) Mut T>)` in seq.sv, Kotlin running it and
   Rust refusing `rs-iter-place:unsupported`; (c) point 17's `List<E> :
   Iter<self, ListIter<E>(self), proj(self) E>` and a generic `for x in c`

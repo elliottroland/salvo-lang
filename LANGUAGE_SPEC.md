@@ -13710,8 +13710,14 @@ between endpoints and delivers what arrives into the scheduler.
   dependent claims stripped [proj-write-claims], a projection of it held
   across poisoned), and an adaptor over a temporary (`filtering(iter(List(…)),
   …)`) may be driven but not bound [proj-anywhere], its elements still
-  borrows the loop only reads. Not built yet (ROADMAP §0ce "P5b left"): a
-  `next(it)` result written through outside a `for`. An `iter fn`'s generated struct
+  borrows the loop only reads. **What `next` answers is a place too**
+  (P5b): a call to a `next` advancing a view of its roots only
+  (`views_only_its_roots`) whose result's projection arm carries `Mut`
+  answers it as a position (`answers_places_in_roots`; only a fn named
+  `next`, as the Rust backend reads its result through the iterator's
+  borrow [rs-iter-place], and not over a list of borrows, which holds no
+  places [proj-type-arg]), so `let a = next(it); if a is Emitted { a.hp =
+  5 }` writes into the source. An `iter fn`'s generated struct
   borrows its parameters (`list: proj List<T>`, `proj` snapshot fields, Copy
   scalars owned) and names the parameter as the elements' source
   (`Emitted (proj(list) T)`), which the desugar redirects to the struct

@@ -148,3 +148,17 @@ fn main() -> None {
         heal(p)
     }
 }
+
+//--- a_next_result_written_is_refused
+// [rs-iter-place] What `next` answers is read through the iterator's borrow.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    let it = iter(squad)
+    let a = next(it)
+    if a is Emitted {
+        //~ refused[rs-iter-place:unsupported]
+        a.hp = 3
+    }
+}

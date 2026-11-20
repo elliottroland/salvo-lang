@@ -128,3 +128,23 @@ fn main() [use] {
 //= ada 110
 //= bo 7
 //= cy 10
+
+//--- writing_through_what_next_answers
+// BACKENDS: kotlin
+// [iter-for-elem-write] `next` over writable elements answers a place in the
+// source; Rust refuses the write (`rs-iter-place`).
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 7 })
+    let it = iter(squad)
+    let a = next(it)
+    if a is Emitted { a.hp = 50 }
+    let b = next(it)
+    if b is Emitted { b.hp = b.hp + 1 }
+    for p in squad { println("${p.name} ${p.hp}") }
+}
+//= stdout
+//= ada 50
+//= bo 8

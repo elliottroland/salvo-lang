@@ -155,6 +155,31 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-18 — What `next` answers over writable elements is a place in the source (P5b item 2a of the explicit-roots run; [iter-yield-proj] [iter-for-elem-write] [rs-iter-place])
+
+`let a = next(it); if a is Emitted { a.hp = 5 }` was
+`proj-handle:no-place-write` while the same write in `for p in it` was a
+place. Now a call to a `next` that advances a view of its roots only
+(`views_only_its_roots`: std's rooted iterators) and whose result's
+projection arm carries `Mut` answers it as a position
+(`Checker::answers_places_in_roots`, promoted where the call's type is
+settled): the write is a write into the list (`Sorted` dropped, a held
+projection poisoned), Kotlin runs it, and Rust refuses it with
+`rs-iter-place:unsupported` through the `next`-result path P5 had built
+(`FnState::iter_places`). Restricted to fns named `next`, since that path
+keys on the name. Not over a list of borrows (`iter(filter(iter(xs),
+…))`, `views_a_list_of_borrows`), which holds no places [proj-type-arg]:
+the same guard now keeps a `for` over such a pass (`for p in
+iter(picked)`, P5's `pass_places`) from handing out places, which it did
+since bff2f283. A `next` result chosen by an `if` is a join, no place.
+Two places taken from one iterator before either is written are not
+apart, and a narrowed projection survives a change to its root (a
+pre-existing flow-pass defect, Kotlin and Rust disagree; ROADMAP §0ce "P5b
+left"). Tests: check/places
+`a_next_result_is_a_place_in_the_source` (with its refusals), run/iteration
+`writing_through_what_next_answers` (Kotlin), Rust emit
+`a_next_result_written_is_refused`.
+
 ### 2026-11-18 — An adaptor holds the view it is given, so its elements are places in the source (P5b of the explicit-roots run; closes the hole P5 found; [iter-yield-proj] [rs-iter-place] [rs-loop-temp])
 
 P5 found that `for p in filtering(iter(squad), (q) -> q.hp < 5) { p.hp =

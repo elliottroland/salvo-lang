@@ -217,3 +217,83 @@ fn main() -> None {
     a_result_reached_through_the_views_elements_holds_its_source()
     an_adaptor_over_a_temporary_is_not_bound()
 }
+
+//--- a_next_result_is_a_place_in_the_source
+// [iter-yield-proj] [iter-for-elem-write] Outside a `for`, what `next`
+// answers over writable elements is a place in the iterator's source, as
+// the `for` element is: a write through it is a write into the list.
+struct P canbe Mut {
+    hp: Int
+
+    fn cmp(a: P, b: P) [] -> Int => a, b {
+        return a.hp - b.hp
+    }
+}
+
+fn heal(p: Mut P) -> None { p.hp = p.hp + 1 }
+
+fn main() -> None {
+    let xs = sort(List(Mut P { hp: 1 }, Mut P { hp: 2 }))
+    let held = get(xs, 1) ?: unreachable!("two elements")
+    let it = iter(xs)
+    let a = next(it)
+    if a is Emitted {
+        a.hp = 5
+        heal(a)
+    }
+    //~ type[List<Mut P>]
+    type?(xs)
+    //~ error[fate-poison:shared-root]
+    let _h = held.hp
+}
+
+fn not_over_a_list_of_borrows() -> None {
+    let xs = sort(List(Mut P { hp: 1 }, Mut P { hp: 2 }))
+    let picked = filter(iter(xs), (q) -> q.hp > 0)
+    let it = iter(picked)
+    let a = next(it)
+    if a is Emitted {
+        //~ error[proj-handle:no-place-write]
+        a.hp = 100
+    }
+}
+
+fn not_over_read_only_elements() -> None {
+    let xs = List(P { hp: 1 })
+    let it = iter(xs)
+    let a = next(it)
+    if a is Emitted {
+        //~ error[proj-readonly:field-write]
+        a.hp = 100
+    }
+}
+
+fn not_through_an_adaptors_next() -> None {
+    let xs = Mut List(Mut P { hp: 1 })
+    let f = filtering(iter(xs), (q) -> q.hp > 0)
+    let a = next(f)
+    if a is Emitted {
+        //~ error[proj-handle:no-place-write]
+        a.hp = 100
+    }
+}
+
+fn not_when_chosen_by_an_if() -> None {
+    let xs = Mut List(Mut P { hp: 1 })
+    let it = iter(xs)
+    let it2 = iter(xs)
+    let a = if size(xs) > 0 { next(it) } else { next(it2) }
+    if a is Emitted {
+        //~ error[proj-handle:no-place-write]
+        a.hp = 3
+    }
+}
+
+fn not_through_an_iterator_over_a_list_of_borrows() -> None {
+    let xs = Mut List(Mut P { hp: 1 })
+    let picked = filter(iter(xs), (q) -> q.hp > 0)
+    //~ error[proj-handle:no-place-write]
+    for p in iter(picked) { p.hp = 5 }
+    //~ error[proj-handle:no-place-write]
+    for p in taking(iter(picked), 1) { p.hp = 5 }
+}
