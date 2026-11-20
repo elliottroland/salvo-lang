@@ -527,9 +527,10 @@ impl<'p> Shared<'p> {
     pub fn holds_proj(&self, t: &Ty) -> bool {
         match t {
             Ty::Qualified { quals, base } => (quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name)) && !is_copy_ty(base)) || self.holds_proj(base),
-            Ty::Named { name, args } => self.borrowing.contains(name) || args.iter().any(|a| self.holds_proj(a)),
+            Ty::Named { name, args, .. } => self.borrowing.contains(name) || args.iter().any(|a| self.holds_proj(a)),
             Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| self.holds_proj(a)),
             Ty::Array(e) => self.holds_proj(e),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
         }
     }
@@ -611,9 +612,10 @@ impl<'p> Shared<'p> {
     pub fn unalias(&self, t: &Ty) -> Ty {
         let (quals, base) = match t {
             Ty::Qualified { quals, base } => (quals.clone(), (**base).clone()),
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => (Vec::new(), other.clone()),
             other => (Vec::new(), other.clone()),
         };
-        if let Ty::Named { name, args } = &base {
+        if let Ty::Named { name, args, .. } = &base {
             if let Some(alias) = self.symbols.type_aliases.get(name.as_str()) {
                 if let Some(target) = alias.alias.as_ref() {
                     let subst: HashMap<String, Ty> = alias.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
@@ -679,6 +681,7 @@ impl<'p> Shared<'p> {
     pub fn fn_ty_lends_mut(&self, t: &Ty) -> bool {
         match self.unalias(t).strip_quals() {
             Ty::Fn { ret, .. } => salvo_core::ir::build::refs::has_ref(ret),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
         }
     }
@@ -820,12 +823,13 @@ fn host_imports(body: &str) -> String {
 
 pub(crate) fn mentions_var(t: &Ty, v: &str) -> bool {
     match t {
-        Ty::Var(x) => x == v,
-        Ty::Named { name, args } => (args.is_empty() && name == v) || args.iter().any(|a| mentions_var(a, v)),
+        Ty::Var(x) | Ty::RootedVar { name: x, .. } => x == v,
+        Ty::Named { name, args, .. } => (args.is_empty() && name == v) || args.iter().any(|a| mentions_var(a, v)),
         Ty::Qualified { base, .. } => mentions_var(base, v),
         Ty::Union(a) | Ty::Tuple(a) => a.iter().any(|x| mentions_var(x, v)),
         Ty::Array(e) => mentions_var(e, v),
         Ty::Fn { params, ret, .. } => params.iter().any(|x| mentions_var(x, v)) || mentions_var(ret, v),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
         _ => false,
     }
 }
@@ -839,14 +843,15 @@ pub(crate) fn strip_nested_var_proj_in(t: &Ty, nested: bool, generics: &HashSet<
     match t {
         Ty::Qualified { quals, base } => {
             let b = strip_nested_var_proj(base, nested);
-            let var = matches!(&b, Ty::Var(v) if !held.contains(v)) || matches!(&b, Ty::Named { name, args } if args.is_empty() && generics.contains(name) && !held.contains(name));
+            let var = matches!(&b, Ty::Var(v) if !held.contains(v)) || matches!(&b, Ty::Named { name, args, .. } if args.is_empty() && generics.contains(name) && !held.contains(name));
             let q: Vec<salvo_core::types::Qual> = quals.iter().filter(|q| !(nested && var && salvo_core::types::is_proj_name(&q.name))).cloned().collect();
             b.qualify(q)
         }
-        Ty::Named { name, args } => Ty::Named { name: name.clone(), args: args.iter().map(|a| strip_nested_var_proj(a, true)).collect() },
+        Ty::Named { .. } => t.map_args(|a| strip_nested_var_proj(a, true)),
         Ty::Union(a) => Ty::Union(a.iter().map(|x| strip_nested_var_proj(x, nested)).collect()),
         Ty::Tuple(a) => Ty::Tuple(a.iter().map(|x| strip_nested_var_proj(x, true)).collect()),
         Ty::Array(e) => Ty::Array(Box::new(strip_nested_var_proj(e, true))),
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
 }
@@ -857,17 +862,19 @@ pub(crate) fn strip_plain_proj(t: &Ty, vars: &HashSet<String>) -> Ty {
         Ty::Qualified { quals, base } => {
             let b = strip_plain_proj(base, vars);
             let plain = match &b {
-                Ty::Var(v) => vars.contains(v),
-                Ty::Named { name, args } => args.is_empty() && vars.contains(name),
+                Ty::Var(v) | Ty::RootedVar { name: v, .. } => vars.contains(v),
+                Ty::Named { name, args, .. } => args.is_empty() && vars.contains(name),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
                 _ => false,
             };
             let q: Vec<salvo_core::types::Qual> = quals.iter().filter(|q| !(plain && salvo_core::types::is_proj_name(&q.name))).cloned().collect();
             b.qualify(q)
         }
-        Ty::Named { name, args } => Ty::Named { name: name.clone(), args: args.iter().map(|a| strip_plain_proj(a, vars)).collect() },
+        Ty::Named { .. } => t.map_args(|a| strip_plain_proj(a, vars)),
         Ty::Union(a) => Ty::Union(a.iter().map(|x| strip_plain_proj(x, vars)).collect()),
         Ty::Tuple(a) => Ty::Tuple(a.iter().map(|x| strip_plain_proj(x, vars)).collect()),
         Ty::Array(e) => Ty::Array(Box::new(strip_plain_proj(e, vars))),
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
 }
@@ -882,20 +889,21 @@ thread_local! {
 /// one a borrow renders `&str`, so its owned copy is `.to_string()`, not
 /// `.clone()` (which copies the reference).
 pub(crate) fn is_str(t: &Ty) -> bool {
-    matches!(t.strip_quals(), Ty::Named { name, args } if name == "Str" && args.is_empty()) && !decls::ty_carries_mut(t)
+    matches!(t.strip_quals(), Ty::Named { name, args, .. } if name == "Str" && args.is_empty()) && !decls::ty_carries_mut(t)
 }
 
 /// Whether `t` is a string, `Mut` or not: a `String` when owned.
 pub(crate) fn is_str_base(t: &Ty) -> bool {
-    matches!(t.strip_quals(), Ty::Named { name, args } if name == "Str" && args.is_empty())
+    matches!(t.strip_quals(), Ty::Named { name, args, .. } if name == "Str" && args.is_empty())
 }
 
 pub(crate) fn is_copy_ty(t: &Ty) -> bool {
     match t.strip_quals() {
         // [copy-scalar-free] The Copy scalars, and a pool's index.
-        Ty::Named { name, args } if args.is_empty() => salvo_syntax::is_copy_scalar_name(name) || name == "Pool",
+        Ty::Named { name, args, .. } if args.is_empty() => salvo_syntax::is_copy_scalar_name(name) || name == "Pool",
         // [runtime-handles] an actor's addr is a scheduler index.
-        Ty::Named { name, args } if name == "Eff" => !matches!(args.first().map(|a| a.strip_quals()), Some(Ty::Named { name: e, .. }) if PLAIN_EFFECTS.with(|p| p.borrow().contains(e))),
+        Ty::Named { name, args, .. } if name == "Eff" => !matches!(args.first().map(|a| a.strip_quals()), Some(Ty::Named { name: e, .. }) if PLAIN_EFFECTS.with(|p| p.borrow().contains(e))),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }

@@ -1038,6 +1038,13 @@ pub fn handle_leaves(ty: &Ty) -> Option<Vec<(Vec<usize>, Ty)>> {
                 path.pop();
                 ok
             }),
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => match addr_effect(other) {
+                Some(effect) => {
+                    out.push((path.clone(), effect));
+                    true
+                }
+                None => false,
+            },
             other => match addr_effect(other) {
                 Some(effect) => {
                     out.push((path.clone(), effect));
@@ -1053,7 +1060,8 @@ pub fn handle_leaves(ty: &Ty) -> Option<Vec<(Vec<usize>, Ty)>> {
 
 fn addr_effect(ty: &Ty) -> Option<Ty> {
     match ty.strip_quals() {
-        Ty::Named { name, args } if name == EFF_TYPE && args.len() == 1 => Some(args[0].clone()),
+        Ty::Named { name, args, .. } if name == EFF_TYPE && args.len() == 1 => Some(args[0].clone()),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }
@@ -1063,7 +1071,7 @@ fn addr_effect(ty: &Ty) -> Option<Ty> {
 /// face `E` would be recorded as no type at all.
 fn face_shown(of: &ast::Type) -> Ty {
     match of {
-        ast::Type::Named { base, .. } => Ty::Named { name: base.name.name.clone(), args: Vec::new() },
+        ast::Type::Named { base, .. } => Ty::named_plain(base.name.name.clone(), Vec::new()),
         _ => Ty::Unknown,
     }
 }
@@ -1111,6 +1119,7 @@ fn handle_leaf_claims(ty: &Ty) -> Vec<Vec<Qual>> {
     fn walk(ty: &Ty, out: &mut Vec<Vec<Qual>>) {
         match ty.strip_quals() {
             Ty::Tuple(elems) => elems.iter().for_each(|e| walk(e, out)),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => out.push(addr_claims(ty)),
             _ => out.push(addr_claims(ty)),
         }
     }
@@ -1139,6 +1148,7 @@ fn claimed_handle_over(effects: &[Ty], claims_of: &[(Ty, Vec<Qual>)]) -> Ty {
 fn subst_slot_refs(t: &Ty, map: &HashMap<String, Ty>) -> Ty {
     match t {
         Ty::ValueRef { path, .. } => map.get(path).cloned().unwrap_or_else(|| t.clone()),
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
 }
@@ -1146,7 +1156,7 @@ fn subst_slot_refs(t: &Ty, map: &HashMap<String, Ty>) -> Ty {
 /// [effect-claim] A single handle of [effect] making [claims]: the `Eff`,
 /// qualified by them.
 fn claimed_addr(effect: Ty, claims: Vec<Qual>) -> Ty {
-    Ty::Named { name: EFF_TYPE.to_string(), args: vec![effect] }.qualify(claims)
+    Ty::named_plain(EFF_TYPE.to_string(), vec![effect]).qualify(claims)
 }
 
 /// [effect-claim] Whether a binding claiming [have] makes every claim in
@@ -2418,6 +2428,7 @@ pub(crate) fn holds_top_borrow(t: &Ty) -> bool {
     let top = |t: &Ty| t.quals().iter().any(|q| crate::types::is_proj_name(&q.name));
     match t.strip_quals() {
         Ty::Union(arms) => top(t) || arms.iter().any(top),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => top(t),
         _ => top(t),
     }
 }
@@ -3141,6 +3152,7 @@ fn strip_dependent_deep(ty: &Ty) -> Ty {
         .collect();
     let base = match ty.strip_quals() {
         Ty::Union(arms) => Ty::Union(arms.iter().map(strip_dependent_deep).collect()),
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     };
     let kept: Vec<Qual> = ty.quals().iter().filter(|q| !dependent.contains(&q.name)).cloned().collect();
@@ -3159,6 +3171,7 @@ fn value_ref_paths(t: &Ty, out: &mut Vec<String>) {
         }
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| value_ref_paths(a, out)),
         Ty::Array(e) => value_ref_paths(e, out),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
         _ => {}
     }
 }
@@ -3170,6 +3183,7 @@ fn ty_mentions_proj(t: &Ty) -> bool {
         Ty::Qualified { quals, base } => quals.iter().any(|q| crate::types::is_proj_name(&q.name)) || ty_mentions_proj(base),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(ty_mentions_proj),
         Ty::Array(e) => ty_mentions_proj(e),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
@@ -3197,6 +3211,7 @@ fn identity_claims_only(t: &Ty, sib: &str) -> bool {
             }
             Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| go(a, sib, ok)),
             Ty::Array(e) => go(e, sib, ok),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
             _ => {}
         }
     }
@@ -3216,6 +3231,7 @@ fn rooted_value_refs(t: &Ty, out: &mut Vec<(String, Identity)>) {
         }
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| rooted_value_refs(a, out)),
         Ty::Array(e) => rooted_value_refs(e, out),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
         _ => {}
     }
 }
@@ -3232,14 +3248,16 @@ fn map_rooted_value_refs(t: &Ty, respell: &mut dyn FnMut(&str, &[u32], &[String]
         Ty::Qualified { quals, base } => Ty::Qualified {
             quals: quals
                 .iter()
-                .map(|q| Qual { effect: q.effect, name: q.name.clone(), args: q.args.iter().map(|a| map_rooted_value_refs(a, respell)).collect() })
+                .map(|q| q.map_tys(|a| map_rooted_value_refs(a, respell)))
                 .collect(),
             base: Box::new(map_rooted_value_refs(base, respell)),
         },
-        Ty::Named { name, args } => Ty::Named { name: name.clone(), args: args.iter().map(|a| map_rooted_value_refs(a, respell)).collect() },
+        Ty::Named { .. } => t.map_named(|a| map_rooted_value_refs(a, respell)),
         Ty::Union(arms) => Ty::Union(arms.iter().map(|a| map_rooted_value_refs(a, respell)).collect()),
         Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(|e| map_rooted_value_refs(e, respell)).collect()),
         Ty::Array(e) => Ty::Array(Box::new(map_rooted_value_refs(e, respell))),
+        Ty::Link(roots) => Ty::Link(roots.iter().map(|r| map_rooted_value_refs(r, respell)).collect()),
+        other @ (Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
 }
@@ -3282,14 +3300,16 @@ fn drop_claims_about(t: &Ty, dead: &[Identity]) -> (Ty, bool) {
                     continue;
                 }
                 let (args, d) = all(&q.args);
-                dropped |= d;
-                kept.push(Qual { effect: q.effect, name: q.name.clone(), args });
+                let (links, dl) = all(&q.links);
+                dropped |= d || dl;
+                kept.push(Qual { effect: q.effect, name: q.name.clone(), args, links });
             }
             (base.qualify(kept), dropped)
         }
-        Ty::Named { name, args } => {
+        Ty::Named { name, roots, args } => {
+            let (roots, dropped_roots) = all(roots);
             let (args, dropped) = all(args);
-            (Ty::Named { name: name.clone(), args }, dropped)
+            (Ty::Named { name: name.clone(), roots, args }, dropped || dropped_roots)
         }
         Ty::Union(arms) => {
             let parts: Vec<(Ty, bool)> = flat_arms(arms.clone()).iter().map(|a| drop_claims_about(a, dead)).collect();
@@ -3306,6 +3326,7 @@ fn drop_claims_about(t: &Ty, dead: &[Identity]) -> (Ty, bool) {
             let (e, dropped) = drop_claims_about(e, dead);
             (Ty::Array(Box::new(e)), dropped)
         }
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => (other.clone(), false),
         other => (other.clone(), false),
     }
 }
@@ -3320,6 +3341,7 @@ fn has_droppable_claim(t: &Ty) -> bool {
         }
         Ty::Named { args: ts, .. } | Ty::Union(ts) | Ty::Tuple(ts) => ts.iter().any(has_droppable_claim),
         Ty::Array(e) => has_droppable_claim(e),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
@@ -3333,13 +3355,14 @@ fn erase_claims(t: &Ty) -> Ty {
             quals
                 .iter()
                 .filter(|q| !droppable_claim(q))
-                .map(|q| Qual { effect: q.effect, name: q.name.clone(), args: q.args.iter().map(erase_claims).collect() })
+                .map(|q| q.map_tys(erase_claims))
                 .collect(),
         ),
-        Ty::Named { name, args } => Ty::Named { name: name.clone(), args: args.iter().map(erase_claims).collect() },
+        Ty::Named { .. } => t.map_named(erase_claims),
         Ty::Union(arms) => Ty::Union(arms.iter().map(erase_claims).collect()),
         Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(erase_claims).collect()),
         Ty::Array(e) => Ty::Array(Box::new(erase_claims(e))),
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
 }
@@ -3359,7 +3382,7 @@ fn common_claims(a: &Ty, b: &Ty) -> Ty {
                 .collect();
             common_claims(a.strip_quals(), b.strip_quals()).qualify(kept)
         }
-        (Ty::Named { name, args: xs }, Ty::Named { args: ys, .. }) if xs.len() == ys.len() => Ty::Named { name: name.clone(), args: zip(xs, ys) },
+        (Ty::Named { name, roots, args: xs }, Ty::Named { args: ys, .. }) if xs.len() == ys.len() => Ty::Named { name: name.clone(), roots: roots.clone(), args: zip(xs, ys) },
         (Ty::Union(xs), Ty::Union(ys)) if xs.len() == ys.len() => Ty::Union(zip(xs, ys)),
         (Ty::Tuple(xs), Ty::Tuple(ys)) if xs.len() == ys.len() => Ty::Tuple(zip(xs, ys)),
         (Ty::Array(x), Ty::Array(y)) => Ty::Array(Box::new(common_claims(x, y))),
@@ -3375,6 +3398,7 @@ fn flat_arms(arms: Vec<Ty>) -> Vec<Ty> {
     arms.into_iter()
         .flat_map(|a| match a {
             Ty::Union(inner) => flat_arms(inner),
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![other],
             other => vec![other],
         })
         .collect()
@@ -3494,6 +3518,7 @@ fn strip_quals_where(ty: &Ty, stale: &dyn Fn(&Qual) -> bool) -> Ty {
             }
         }
         Ty::Union(arms) => Ty::Union(arms.iter().map(|a| strip_quals_where(a, stale)).collect()),
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
 }
@@ -5542,7 +5567,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                         for p in &f.params {
                             let ty = self.lower_type(&p.ty);
-                            if let Ty::Named { name, args } = ty.strip_quals() {
+                            if let Ty::Named { name, args, .. } = ty.strip_quals() {
                                 if name == "Reply" && args.len() == 1 {
                                     let what = format!(
                                         "what the host sends on `{}.{}`'s `{}`",
@@ -5623,6 +5648,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .iter()
             .filter_map(|a| match a {
                 Ty::FnName(id) => Some(id.clone()),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                 _ => None,
             })
             .collect();
@@ -5788,7 +5814,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 (!out.is_empty()).then_some(C::Tuple { arity, elems: out })
             }
             Ty::Array(e) => self.boundary_plan(e, what, span, visiting).map(|c| C::Elems(Box::new(c))),
-            Ty::Named { name, args } if matches!(name.as_str(), known::SET_TYPE | known::SORTED_SET_TYPE | known::MAP_TYPE | known::SORTED_MAP_TYPE)
+            Ty::Named { name, args, .. } if matches!(name.as_str(), known::SET_TYPE | known::SORTED_SET_TYPE | known::MAP_TYPE | known::SORTED_MAP_TYPE)
                 && !self.keyed_canonically(name, args) =>
             {
                 // [platform-check] D10 C2: the host cannot build a container
@@ -5797,7 +5823,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(span, messages::platform_check_custom_key(&what, &ty));
                 None
             }
-            Ty::Named { name, args } => match name.as_str() {
+            Ty::Named { name, args, .. } => match name.as_str() {
                 "List" if args.len() == 1 => {
                     let elem = args[0].clone();
                     self.boundary_plan(&elem, what, span, visiting).map(|c| C::Elems(Box::new(c)))
@@ -5840,6 +5866,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     (!fields.is_empty()).then(|| C::Struct { name: name.clone(), fields })
                 }
             },
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         }
     }
@@ -6464,6 +6491,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             .zip(&ob.args)
                             .any(|(g, a)| first_proj_span(a).is_some() && ty_mentions_var(ret, &g.name)),
                     ),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => (false, false),
                     _ => (false, false),
                 };
                 let mut found = false;
@@ -6859,7 +6887,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 arms.iter().any(|a| self.ty_holds_fn(a, depth + 1))
             }
             Ty::Array(elem) => self.ty_holds_fn(elem, depth + 1),
-            Ty::Named { name, args } => {
+            Ty::Named { name, args, .. } => {
                 if args.iter().any(|a| self.ty_holds_fn(a, depth + 1)) {
                     return true;
                 }
@@ -6872,6 +6900,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let fields: Vec<&ast::Type> = decl.fields.iter().filter_map(|f| f.ty.as_ref()).collect();
                 fields.iter().any(|t| self.ast_type_holds_fn(t, depth + 1))
             }
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
         }
     }
@@ -7677,6 +7706,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn implicit_fill_effects(&mut self, arg: &ImplicitArg, want: &Ty, named: &'p [ast::NamedArg]) -> (Vec<Ty>, Vec<usize>) {
         let own_of = |t: &Ty| match t.strip_quals() {
             Ty::Fn { effects, .. } => crate::threaded_effects(effects),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Vec::new(),
             _ => Vec::new(),
         };
         match arg {
@@ -7693,6 +7723,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             Ty::Var(g) if decl.effect_generics.iter().any(|v| v.name == *g) => {
                                 crate::threaded_effects(&fit.binding.get(g).map(effect_row_of).unwrap_or_default()).len()
                             }
+                            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => 1,
                             _ => 1,
                         })
                         .collect()
@@ -7730,6 +7761,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .iter()
             .map(|e| match e {
                 Ty::Var(g) if evars.contains(g) => EffectSlot::Pack(crate::threaded_effects(&subst.get(g).map(effect_row_of).unwrap_or_default())),
+                other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => EffectSlot::One(substitute_vars(other, subst, callee_generics)),
                 other => EffectSlot::One(substitute_vars(other, subst, callee_generics)),
             })
             .collect();
@@ -7897,6 +7929,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let names: HashSet<String> = m.effect.generics.iter().map(|g| g.name.clone()).collect();
         let bind: HashMap<String, Ty> = match &m.instance.ty {
             Ty::Named { args, .. } => m.effect.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect(),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => HashMap::new(),
             _ => HashMap::new(),
         };
         (bind, names)
@@ -8042,7 +8075,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         // `iter` rendered a `FnMut(&C) -> It` with no lifetime tying the two,
         // and rustc refused the fill.
         let opaque_ret = match ret.strip_quals() {
-            Ty::Var(g) => self.generics.contains(g) && !params.iter().any(|p| ty_mentions_var(p, g)),
+            Ty::Var(g) | Ty::RootedVar { name: g, .. } => self.generics.contains(g) && !params.iter().any(|p| ty_mentions_var(p, g)),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
             _ => false,
         };
         let contract = if facts.is_some() || opaque_ret {
@@ -8220,6 +8254,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let want = substitute_vars(&imp.ty, subst, callee_generics);
             let binder_key = match want.strip_quals() {
                 Ty::Fn { params, .. } if imp.binder => params.first().map(|p| format!("{}", p.strip_quals())),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                 _ => None,
             };
             if binder_key.as_ref().is_some_and(|k| failed_binder_keys.contains(k)) {
@@ -8580,6 +8615,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .map(|p| crate::types::RankedCandidate {
                 patterns: match p.ty.strip_quals() {
                     Ty::Fn { params, .. } => params.clone(),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Vec::new(),
                     _ => Vec::new(),
                 },
                 variadic: false,
@@ -8806,6 +8842,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             contract: contract.clone(),
                             effects: effects.clone(),
                         },
+                        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
                         other => other.clone(),
                     };
                     is_subtype(got, want) || is_subtype(&read, want)
@@ -8837,6 +8874,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         name: imp.name.clone(),
                         arity: match want.strip_quals() {
                             Ty::Fn { params, .. } => params.len(),
+                            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => 0,
                             _ => 0,
                         },
                     },
@@ -8904,7 +8942,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         .is_some_and(|d| d.intrinsic && d.name.name == "protocol")
                     {
                         if let Ty::Fn { ret, .. } = want.strip_quals() {
-                            if let Ty::Named { name: pn, args } = ret.strip_quals() {
+                            if let Ty::Named { name: pn, args, .. } = ret.strip_quals() {
                                 if pn == known::PROTOCOL_STRUCT {
                                     if let Some(Ty::Named { name: effect, .. }) =
                                         args.first().map(|a| a.strip_quals())
@@ -9068,6 +9106,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn arm_want(want: &Ty, arm: &Ty) -> Ty {
         match want.strip_quals() {
             Ty::Fn { ret, contract, effects, .. } => Ty::Fn { params: vec![arm.clone()], ret: ret.clone(), contract: contract.clone(), effects: effects.clone() },
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
             other => other.clone(),
         }
     }
@@ -9135,6 +9174,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let names = missing.iter().map(|a| format!("`{a}`")).collect::<Vec<_>>().join(", ");
         let union = match want.strip_quals() {
             Ty::Fn { params, .. } if params.len() == 1 => params[0].clone(),
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
             other => other.clone(),
         };
         let text = messages::call_union_arms_unresolved(&name, &names, &union);
@@ -9217,6 +9257,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Ty::Fn { params, .. } if !params.is_empty() => {
                     format!("({})", params.iter().map(|p| format!("{p}")).collect::<Vec<_>>().join(", "))
                 }
+                other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => format!("{other}"),
                 other => format!("{other}"),
             };
             if n == name { format!("`{inner}`") } else { format!("`?{n}: {inner}`") }
@@ -9918,6 +9959,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                         packs.push(row.len());
                         flat.extend(row);
                     }
+                    other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => {
+                        packs.push(1);
+                        flat.push(other.clone());
+                    },
                     other => {
                         packs.push(1);
                         flat.push(other.clone());
@@ -11596,6 +11641,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let errors_before = self.out.errors.len();
                     let key = subject.as_ref().and_then(|b| match self.lower_type(b) {
                         Ty::Named { name, .. } => Some(name),
+                        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                         _ => None,
                     });
                     self.out.errors.truncate(errors_before);
@@ -11608,6 +11654,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Ty::Union(arms) => Ty::union_of(
                         arms.into_iter().map(|a| a.remove_quals(&strip)).collect(),
                     ),
+                    other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.remove_quals(&strip),
                     other => other.remove_quals(&strip),
                 };
             }
@@ -12199,6 +12246,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .effects
                 .get(name.as_str())
                 .is_some_and(|e| e.is_actor),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
         });
         // [actor-mixed-handler] A mixed handler's servant has a mailbox too: its
@@ -12327,6 +12375,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             for m in self.expand_effect_refs(std::slice::from_ref(p), false) {
                 let target = match m.ty.strip_quals() {
                     Ty::Named { name, .. } => self.symbols.effects.get(name.as_str()).copied(),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                     _ => None,
                 };
                 if let Some(t) = target {
@@ -12364,7 +12413,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [effect-prereq] Whether following prerequisites from effect [key]
     /// comes back to the first effect of [seen]; [chain] is the path, by name.
     fn prereq_cycle(&mut self, key: &str, seen: &mut Vec<String>, chain: &mut Vec<String>) -> bool {
-        let ty = Ty::Named { name: key.to_string(), args: Vec::new() };
+        let ty = Ty::named_plain(key.to_string(), Vec::new());
         for (implied, _) in self.prerequisites_of(&ty) {
             let Ty::Named { name, .. } = implied.strip_quals() else { continue };
             let plain = crate::typekey::plain(name).to_string();
@@ -12483,7 +12532,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// each with the effect's name. Diagnostics about the list are the
     /// declaration's, so none are reported here.
     fn prerequisites_of(&mut self, ty: &Ty) -> Vec<(Ty, String)> {
-        let Ty::Named { name, args } = ty.strip_quals() else { return Vec::new() };
+        let Ty::Named { name, args, .. } = ty.strip_quals() else { return Vec::new() };
         let Some(decl) = self.symbols.effects.get(name.as_str()).copied() else { return Vec::new() };
         if decl.prereqs.is_empty() {
             return Vec::new();
@@ -13329,18 +13378,18 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// in a fusion frame). Refused at the second `use`, naming the fix: a
     /// nested block, since a binding lasts for its scope.
     fn refuse_erased_sibling(&mut self, effect: &Ty, span: Span) {
-        let Ty::Named { name, args } = effect.strip_quals() else { return };
+        let Ty::Named { name, args, .. } = effect.strip_quals() else { return };
         if args.is_empty() {
             return;
         }
         let effect_only = args.iter().all(|a| {
-            matches!(a, Ty::Named { name, args } if args.is_empty() && self.symbols.effects.contains_key(name.as_str()))
+            matches!(a, Ty::Named { name, args, .. } if args.is_empty() && self.symbols.effects.contains_key(name.as_str()))
         });
         if !effect_only {
             return;
         }
         let sibling = self.visible_avail().into_iter().find(|a| {
-            matches!(a.ty.strip_quals(), Ty::Named { name: n, args: other } if n == name && other != args)
+            matches!(a.ty.strip_quals(), Ty::Named { name: n, args: other, .. } if n == name && other != args)
         });
         if let Some(sibling) = sibling {
             self.error(
@@ -14099,7 +14148,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // parameter the literal instantiates at a projection (`Box {
                 // item: get(xs, 0) … }`, a `Box<proj Str>`) holds that borrow
                 // as a declared `proj` field does.
-                if let Ty::Named { name, args } = struct_ty.strip_quals() {
+                if let Ty::Named { name, args, .. } = struct_ty.strip_quals() {
                     if let Some(decl) = self.symbols.structs.get(name.as_str()).copied() {
                         let borrowed: Vec<&str> = decl
                             .generics
@@ -14304,6 +14353,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         && result_proj
                         && self.out.ty_of(self.file_idx, arg.span()).is_some_and(|t| match t.strip_quals() {
                             Ty::Named { args, .. } => !args.is_empty() && args.iter().all(|a| a.is_proj()),
+                            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
                             _ => false,
                         })
                         && arg_links.iter().any(|l| !own.contains(&l.root_id) && !l.apart);
@@ -14629,7 +14679,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         matches!(
             ty.strip_quals(),
-            Ty::Named { name, args }
+            Ty::Named { name, args, .. }
                 if args.is_empty()
                     && matches!(
                         name.as_str(),
@@ -14770,6 +14820,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 " — declare `: ToStr<self> by auto` on `{name}` for the field-wise one, or a \
                  `to_str` of your own"
             ),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => String::new(),
             _ => String::new(),
         };
         self.error(expr.span(), messages::interp_to_str_no_text(&ty, &remedy));
@@ -15036,6 +15087,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // own fields are its own.
             let writes_root = self.out.ty_of(self.file_idx, a.span()).is_some_and(|ty| match ty.strip_quals() {
                 Ty::Named { name, .. } => self.symbols.structs.get(name.as_str()).is_some_and(|d| !struct_roots(d).is_empty()),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
                 _ => false,
             }) || matches!(a, Expr::Ident(id) if self.lookup(&id.name).is_some_and(|v| self.anchored_params.contains_key(&v.id)));
             if mut_kept.get(j).copied().unwrap_or(false) {
@@ -15185,6 +15237,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let mutable = matches!(t, Ty::Qualified { quals, .. } if quals.iter().any(|q| q.name == "Mut"));
             let view = match t.strip_quals() {
                 Ty::Named { name, .. } => me.symbols.structs.get(name.as_str()).is_some_and(|d| !struct_roots(d).is_empty()),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
                 _ => false,
             };
             mutable && !view
@@ -15669,6 +15722,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let arms: Vec<&Ty> = match result {
             Ty::Union(arms) => arms.iter().collect(),
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![other],
             other => vec![other],
         };
         if !arms.iter().any(|a| a.is_proj() && !a.is_ref() && Self::carries_mut(a)) {
@@ -15763,6 +15817,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Ty::Qualified { base, .. } => names(base, out),
                 Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().for_each(|a| names(a, out)),
                 Ty::Array(elem) => names(elem, out),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
                 _ => {}
             }
         }
@@ -16357,7 +16412,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return true;
         }
         match ty.strip_quals() {
-            Ty::Named { name, args } => {
+            Ty::Named { name, args, .. } => {
                 if args.iter().any(|a| self.ty_transitively_mut(a, visited)) {
                     return true;
                 }
@@ -16374,6 +16429,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             Ty::Array(elem) => self.ty_transitively_mut(elem, visited),
             Ty::Tuple(elems) => elems.iter().any(|e| self.ty_transitively_mut(e, visited)),
             Ty::Union(arms) => arms.iter().any(|a| self.ty_transitively_mut(a, visited)),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
         }
     }
@@ -16401,8 +16457,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// call may instantiate it at one.
     fn is_own_proj_generic(&self, ty: &Ty) -> bool {
         match ty.strip_quals() {
-            Ty::Var(v) => self.own_proj_generics.contains(v),
-            Ty::Named { name, args } => args.is_empty() && self.own_proj_generics.contains(name),
+            Ty::Var(v) | Ty::RootedVar { name: v, .. } => self.own_proj_generics.contains(v),
+            Ty::Named { name, args, .. } => args.is_empty() && self.own_proj_generics.contains(name),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
             _ => false,
         }
     }
@@ -16416,7 +16473,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // A `canbe proj` parameter of the current fn may be a
             // projection; whether it may be a place is its own callers'
             // question, so it is not counted writable here.
-            Ty::Var(v) => !writable && self.own_proj_generics.contains(v),
+            Ty::Var(v) | Ty::RootedVar { name: v, .. } => !writable && self.own_proj_generics.contains(v),
             Ty::Qualified { quals, base } => {
                 let proj = quals.iter().any(|q| crate::types::is_proj_name(&q.name));
                 if !writable {
@@ -16430,12 +16487,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             // A view struct (one with roots, or `proj` fields) is a
             // projection of what it looks into: a writable one where a
             // field is a place.
-            Ty::Named { name, args } => {
+            Ty::Named { name, args, .. } => {
                 args.iter().any(|a| self.ty_is_or_holds_projection(a, writable))
                     || self.symbols.structs.get(name.as_str()).is_some_and(|d| self.struct_holds_projection(d, writable, &mut Vec::new()))
             }
             Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| self.ty_is_or_holds_projection(a, writable)),
             Ty::Array(elem) => self.ty_is_or_holds_projection(elem, writable),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
             _ => false,
         }
     }
@@ -16474,6 +16532,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn is_writable_view(&self, ty: &Ty) -> bool {
         match ty.strip_quals() {
             Ty::Named { name, .. } => self.symbols.structs.get(name.as_str()).is_some_and(|d| self.struct_holds_projection(d, true, &mut Vec::new())),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
         }
     }
@@ -16483,6 +16542,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn is_view(&self, ty: &Ty) -> bool {
         match ty.strip_quals() {
             Ty::Named { name, .. } => self.symbols.structs.get(name.as_str()).is_some_and(|d| self.struct_holds_projection(d, false, &mut Vec::new())),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
         }
     }
@@ -16768,6 +16828,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Ty::Qualified { base, .. } => holds(base, e),
                     Ty::Named { args, .. } | Ty::Tuple(args) | Ty::Union(args) => args.iter().any(|a| holds(a, e)),
                     Ty::Array(x) => holds(x, e),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
                     _ => false,
                 }
         }
@@ -17033,6 +17094,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // call `cmp(a, b)` asks [cmp-binder].
         let fits = |p: &ImplicitParam| match p.ty.strip_quals() {
             Ty::Fn { params, .. } => params.len() == 2 && tys.iter().zip(params).all(|(a, q)| Self::arg_fits_fn_value(a, q)),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => p.ty.is_unknown(),
             _ => p.ty.is_unknown(),
         };
         let is_member = |p: &ImplicitParam| p.name == member;
@@ -17079,6 +17141,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             Some(Ty::Fn { params, ret, contract, effects }) => (params, *ret, contract, effects),
             _ => match own.ty.strip_quals().clone() {
                 Ty::Fn { params, ret, contract, effects } => (params, *ret, contract, effects),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => return Ty::Unknown,
                 _ => return Ty::Unknown,
             },
         };
@@ -17124,13 +17187,17 @@ impl<'p, 'r> Checker<'p, 'r> {
             _ => known::ORDERED_GROUP,
         };
         match base {
-            Ty::Var(v) => format!(
+            Ty::Var(v) | Ty::RootedVar { name: v, .. } => format!(
                 " — nothing is knowable about `{v}` unless the signature asks: add \
                  `?{group}<{v}>` (or `?{member}: …`) to this function's parameters"
             ),
             Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()) => format!(
                 " — declare a `{member}` inside `{name}`'s body, or ask for the \
                  structural one with `: …<self> by auto` on `{name}`"
+            ),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => format!(
+                " — declare a `{member}` for it, or ask for the structural one with \
+                 `: …<self> by auto` where the type is declared"
             ),
             _ => format!(
                 " — declare a `{member}` for it, or ask for the structural one with \
@@ -17218,6 +17285,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // name, when the operands fit it.
         let fits = |p: &ImplicitParam| match p.ty.strip_quals() {
             Ty::Fn { params, .. } => params.len() == 2 && tys.iter().zip(params).all(|(a, q)| Self::arg_fits_fn_value(a, q)),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => p.ty.is_unknown(),
             _ => p.ty.is_unknown(),
         };
         let named = |p: &ImplicitParam| p.name == member;
@@ -17258,6 +17326,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let tys = vec![tw.clone()];
         let fits = |p: &ImplicitParam| match p.ty.strip_quals() {
             Ty::Fn { params, .. } => params.len() == 1 && Self::arg_fits_fn_value(&tys[0], &params[0]),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => p.ty.is_unknown(),
             _ => p.ty.is_unknown(),
         };
         match self.pick_own_implicit("neg", &fits) {
@@ -17277,13 +17346,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             " — a `Byte` is an octet, not a number: compute with `to_int` and come back with `to_byte`".to_string()
         } else {
             match &tb {
-                Ty::Var(v) => format!(
+                Ty::Var(v) | Ty::RootedVar { name: v, .. } => format!(
                     " — nothing is knowable about `{v}` unless the signature asks: add `?neg: (a: {v}) -> {v}` \
                      to this function's parameters"
                 ),
                 Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()) => {
                     format!(" — declare a `neg` taking `({tw})` in `{name}`'s own file")
                 }
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => String::new(),
                 _ => String::new(),
             }
         };
@@ -17317,13 +17387,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .to_string();
         }
         match l.strip_quals() {
-            Ty::Var(v) => format!(
+            Ty::Var(v) | Ty::RootedVar { name: v, .. } => format!(
                 " — nothing is knowable about `{v}` unless the signature asks: add `?{member}: \
                  (a: {v}, b: {r}) -> {v}` to this function's parameters"
             ),
             Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()) => format!(
                 " — declare a `{member}` taking `({l}, {r})` in `{name}`'s own file"
             ),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => String::new(),
             _ => String::new(),
         }
     }
@@ -17453,7 +17524,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .map(|a| self.lower_type_subst(a, &empty, 0))
             .collect();
         let span = base.args.first().map(|a| a.span()).unwrap_or(base.span);
-        let shown = Ty::Named { name: base.name.name.clone(), args: type_args.clone() };
+        let shown = Ty::named_plain(base.name.name.clone(), type_args.clone());
         for (at, slot) in slots.iter().enumerate().skip(base.value_args.len()) {
             let Some(want) = self.type_slot_ty(&name, &type_args, at) else {
                 continue;
@@ -17511,6 +17582,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let params: Vec<String> = params.iter().map(|p| format!("{}", p.strip_quals())).collect();
                 format!("{name} ({})", params.join(", "))
             }
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => format!("{name} {other}"),
             other => format!("{name} {other}"),
         }
     }
@@ -17919,8 +17991,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             Ty::Named { name, .. } => Some(name.clone()),
             Ty::Union(arms) => arms.iter().find_map(|a| match a.strip_quals() {
                 Ty::Named { name, .. } if self.has_auto_linear(name) => Some(name.clone()),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                 _ => None,
             }),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         };
         let set = name.as_deref().map(|n| self.discharge_set(n)).unwrap_or_default();
@@ -18271,7 +18345,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // looked for a `Throw` handler, so a `try` around `f(n)` saw
             // nothing that could throw).
             if record {
-                if let Ty::Named { name: eff, args } = want {
+                if let Ty::Named { name: eff, args, .. } = want {
                     if eff == THROW_EFFECT && !visible.iter().any(|c| c.ty == *want) {
                         let message = args.first().cloned().unwrap_or(Ty::Unknown);
                         self.record_throw(span, message, false);
@@ -18316,9 +18390,10 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `[Throw<M>]`.
     fn declared_throw_message(&self) -> Option<Ty> {
         self.effect_env.iter().find_map(|e| match &e.ty {
-            Ty::Named { name, args } if name == THROW_EFFECT => {
+            Ty::Named { name, args, .. } if name == THROW_EFFECT => {
                 Some(args.first().cloned().unwrap_or(Ty::Unknown))
             }
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         })
     }
@@ -18508,12 +18583,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             Expr::TupleIndex { base, index, .. } => match self.peek_place_ty(base)?.strip_quals() {
                 Ty::Tuple(elems) => elems.get(*index).cloned(),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                 _ => None,
             },
             // [col-index-resolve] Only arrays are subscriptable, so this is the
             // whole of element access as a place.
             Expr::Index { base, .. } => match self.peek_place_ty(base)?.strip_quals() {
                 Ty::Array(elem) => Some((**elem).clone()),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                 _ => None,
             },
             _ => None,
@@ -18550,6 +18627,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let effect_name = match instance.strip_quals() {
             Ty::Named { name, .. } => name.clone(),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => return Ty::Unknown,
             _ => return Ty::Unknown,
         };
         let Some(effect) = self.symbols.effects.get(effect_name.as_str()).copied() else {
@@ -18649,7 +18727,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return;
         }
         let of = match addr_effect(&gty) {
-            Some(Ty::Named { name, args }) if name == known::ACTOR_GROUP_EFFECT && args.len() == 1 => args[0].clone(),
+            Some(Ty::Named { name, args, .. }) if name == known::ACTOR_GROUP_EFFECT && args.len() == 1 => args[0].clone(),
             _ => {
                 self.error(group.span(), messages::actor_group_not_a_group(&gty));
                 return;
@@ -18657,6 +18735,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         let faces: Vec<Ty> = match spawned {
             Ty::Tuple(elems) => elems.iter().filter_map(addr_effect).collect(),
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => addr_effect(other).into_iter().collect(),
             other => addr_effect(other).into_iter().collect(),
         };
         match faces.iter().position(|f| *f == of) {
@@ -19446,7 +19525,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // candidate fitted by them and by the token the position wants.
         let tys: Vec<Ty> = captures.iter().map(|c| self.check_expr(c, None)).collect();
         let token: Option<Ty> = match expected.map(|t| t.strip_quals()) {
-            Some(Ty::Named { name, args }) if name == REPLY_TYPE && args.len() == 1 && !args[0].is_unknown() => {
+            Some(Ty::Named { name, args, .. }) if name == REPLY_TYPE && args.len() == 1 && !args[0].is_unknown() => {
                 Some(args[0].clone())
             }
             _ => None,
@@ -19669,10 +19748,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.out.fn_refs.insert(self.key(member.span), key);
         self.resolve_task_effects(target, span);
         let answer = param_tys.last().cloned().unwrap_or(Ty::Unknown);
-        Ty::Named {
-            name: REPLY_TYPE.to_string(),
-            args: vec![answer],
-        }
+        Ty::named_plain(REPLY_TYPE.to_string(), vec![answer])
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -19871,10 +19947,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .last()
             .cloned()
             .unwrap_or(Ty::Unknown);
-        Ty::Named {
-            name: REPLY_TYPE.to_string(),
-            args: vec![answer],
-        }
+        Ty::named_plain(REPLY_TYPE.to_string(), vec![answer])
     }
 
     /// [waitfor-effect] `waitfor out: Reply<T> { ... }` — the bridge into the
@@ -19936,7 +20009,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let ty = self.lower_type(&param.ty);
                     let is_reply = matches!(
                         &ty,
-                        Ty::Named { name, args } if name == REPLY_TYPE && args.len() == 1
+                        Ty::Named { name, args, .. } if name == REPLY_TYPE && args.len() == 1
                     );
                     if is_reply && !found.contains(&ty) {
                         found.push(ty);
@@ -19995,10 +20068,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             None => self.infer_waitfor_ty(binding, body, span),
         };
         let payload = match &token {
-            Ty::Named { name, args } if name == REPLY_TYPE && args.len() == 1 => {
+            Ty::Named { name, args, .. } if name == REPLY_TYPE && args.len() == 1 => {
                 args[0].clone()
             }
-            other => {
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | _) => {
                 if !other.is_unknown() {
                     self.error(
                         ty.as_ref().map(|t| t.span()).unwrap_or(span),
@@ -20125,6 +20198,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 effect: false,
                 name: name.to_string(),
                 args: Vec::new(),
+                links: Vec::new(),
             }),
             None => {
                 self.error(span, messages::throw_try_core_qualifier_missing(&name));
@@ -20520,8 +20594,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             let own_proj = self.own_proj_generics.clone();
             let handle_ty = |t: &Ty| {
                 let generic = |t: &Ty| match t.strip_quals() {
-                    Ty::Var(v) => own_proj.contains(v),
-                    Ty::Named { name, args } => args.is_empty() && own_proj.contains(name),
+                    Ty::Var(v) | Ty::RootedVar { name: v, .. } => own_proj.contains(v),
+                    Ty::Named { name, args, .. } => args.is_empty() && own_proj.contains(name),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
                     _ => false,
                 };
                 let one = |t: &Ty| t.is_ref() && (Self::carries_mut(t) || generic(t));
@@ -20663,6 +20738,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             && !path.starts_with('?')
                             && (wrote.is_empty() || path.is_empty() || path == wrote || path.starts_with(&format!("{wrote}.")) || wrote.starts_with(&format!("{path}.")))
                     }),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
                     _ => false,
                 })
         };
@@ -20970,6 +21046,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         Some(id) => roots.contains(&id) || path.split('.').next() == Some(name.as_str()),
                         None => roots.iter().any(|r| mutated.contains(r)),
                     },
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
                     _ => false,
                 })
         };
@@ -22202,6 +22279,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     effect: false,
                     name: self.written_qual_key(q, subject),
                     args,
+                    links: Vec::new(),
                 });
                 continue;
             }
@@ -22408,7 +22486,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 self.collect_binder_slots(base, span, out);
             }
-            Ty::Named { name, args } => {
+            Ty::Named { name, args, .. } => {
                 let slots = self.type_fn_slots(name);
                 let arity = args.len().saturating_sub(slots.len());
                 for (i, arg) in args.iter().enumerate() {
@@ -22445,6 +22523,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 self.collect_binder_slots(ret, span, out);
             }
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
             _ => {}
         }
     }
@@ -23104,6 +23183,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             }
                         }))
                         .collect(),
+                    links: Vec::new(),
                 }
             })
             .collect()
@@ -23299,6 +23379,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 };
                 match lowered {
                     Ty::Tuple(elems) => leaves.extend(elems),
+                    t @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => leaves.push(single(t)),
                     t => leaves.push(single(t)),
                 }
             }
@@ -23336,9 +23417,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             let args: Vec<Ty> = listed.into_iter().map(|e| e.ty).collect();
             if args.len() > 1 {
-                return Ty::Tuple(args.into_iter().map(|a| Ty::Named { name: EFF_TYPE.to_string(), args: vec![a] }).collect());
+                return Ty::Tuple(args.into_iter().map(|a| Ty::named_plain(EFF_TYPE.to_string(), vec![a])).collect());
             }
-            return Ty::Named { name: EFF_TYPE.to_string(), args };
+            return Ty::named_plain(EFF_TYPE.to_string(), args);
         }
         let args: Vec<Ty> = {
             // [cmp-carry] A keyed container names the ordering (or hash) its
@@ -23404,14 +23485,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         if name == EFF_TYPE && args.len() > 1 {
             return Ty::Tuple(
                 args.into_iter()
-                    .map(|a| Ty::Named { name: EFF_TYPE.to_string(), args: vec![a] })
+                    .map(|a| Ty::named_plain(EFF_TYPE.to_string(), vec![a]))
                     .collect(),
             );
         }
-        Ty::Named {
-            name: meaning.key(self.symbols).unwrap_or(name).to_string(),
-            args,
-        }
+        Ty::named_plain(meaning.key(self.symbols).unwrap_or(name).to_string(), args)
     }
 
     /// [type-identity] The key of the type a *written* name means in this
@@ -23655,6 +23733,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     )),
                 }
             }
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Err(messages::mod_namespace_not_namespaced(&written, &expected)),
             _ => Err(messages::mod_namespace_not_namespaced(&written, &expected)),
         }
     }
@@ -24730,7 +24809,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let saved = self.enter_generics(&decl.generics);
                 let want = self.lower_type(&slot.ty);
                 self.generics = saved;
-                if !want.is_unknown() && !matches!(want.strip_quals(), Ty::Named { name, args } if args.is_empty() && name == c.base()) {
+                if !want.is_unknown() && !matches!(want.strip_quals(), Ty::Named { name, args, .. } if args.is_empty() && name == c.base()) {
                     self.error(
                         wb.span,
                         messages::qual_const_slot_mismatch(
@@ -25254,6 +25333,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     effect: false,
                     name: q,
                     args: Vec::new(),
+                    links: Vec::new(),
                 }]);
             }
         }
@@ -25763,6 +25843,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         match &of_ty {
             Ty::Union(_) => self.error(q.of.span(), messages::qual_of_union_subject()),
             Ty::Tuple(_) => self.error(q.of.span(), messages::qual_of_tuple_subject()),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
             _ => {}
         }
         // [qual-subject] Provenance is mint-only: no inspection of the
@@ -25828,7 +25909,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .as_ref()
             .map(|t| self.lower_type(t))
             .unwrap_or_else(Ty::none);
-        if !matches!(&ret, Ty::Named { name, args } if name == "Bool" && args.is_empty()) {
+        if !matches!(&ret, Ty::Named { name, args, .. } if name == "Bool" && args.is_empty()) {
             self.error(qualifies.name.span, messages::qual_predicate_return_type());
         }
         if qualifies.deductions.as_ref().is_some_and(|d| !d.is_empty()) {
@@ -25940,6 +26021,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let key = self.written_qual_key(q, param.as_ref());
                 if !self.may_establish(&key, param.as_ref().and_then(|t| match t.strip_quals() {
                     Ty::Named { name, .. } => Some(name.as_str()),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                     _ => None,
                 })) {
                     self.error(q.span, messages::deduce_reapply_foreign_qualifier(&name));
@@ -26066,6 +26148,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let named_base = named.strip_quals().clone();
         let base_name = match &named_base {
             Ty::Named { name, .. } => Some(name.clone()),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         };
         let base_is_provenance = base_name.as_deref().is_some_and(|n| self.is_provenance_qual(n));
@@ -26109,6 +26192,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             } else {
                 let ret_base = match ret.strip_quals() {
                     Ty::Named { name, .. } => Some(name.clone()),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                     _ => None,
                 };
                 if ret_base.as_deref() != Some(bn.as_str()) {
@@ -26147,6 +26231,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         match base.strip_quals() {
             Ty::Union(_) => self.error(rt.span(), messages::qual_ctor_simple_union()),
             Ty::Tuple(_) => self.error(rt.span(), messages::qual_ctor_simple_tuple()),
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => {
+                if !self.qual_applies(decl, other) {
+                    self.error(rt.span(), messages::qual_ctor_simple_does_not_apply(&name, &base));
+                }
+            },
             other => {
                 if !self.qual_applies(decl, other) {
                     self.error(rt.span(), messages::qual_ctor_simple_does_not_apply(&name, &base));
@@ -26652,7 +26741,7 @@ fn collect_assigned_expr(expr: &Expr, out: &mut HashSet<String>) {
 /// the same declaration, and the same type arguments where it writes them.
 fn retype_base_fits(written: &Ty, value: &Ty) -> bool {
     match (written.strip_quals(), value.strip_quals()) {
-        (Ty::Named { name: a, args: wa }, Ty::Named { name: b, args: va }) => a == b && (wa.is_empty() || wa == va),
+        (Ty::Named { name: a, args: wa, .. }, Ty::Named { name: b, args: va, .. }) => a == b && (wa.is_empty() || wa == va),
         (w, v) => w == v,
     }
 }
@@ -26978,6 +27067,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let arms: Vec<Ty> = match ty {
             Ty::Union(arms) => arms.clone(),
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![other.clone()],
             other => vec![other.clone()],
         };
         let mut logical: Vec<Ty> = Vec::new();
@@ -27587,10 +27677,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     None => t.clone(),
                 },
                 Ty::Qualified { quals, base } => Ty::Qualified {
-                    quals: quals.iter().map(|q| Qual { effect: q.effect, name: q.name.clone(), args: q.args.iter().map(|a| root(a, ids)).collect() }).collect(),
+                    quals: quals.iter().map(|q| q.map_tys(|a| root(a, ids))).collect(),
                     base: Box::new(root(base, ids)),
                 },
                 Ty::Union(arms) => Ty::Union(arms.iter().map(|a| root(a, ids)).collect()),
+                Ty::Link(roots) => Ty::Link(roots.iter().map(|r| root(r, ids)).collect()),
+                other @ (Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
                 other => other.clone(),
             }
         }
@@ -27642,13 +27734,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let elem_tys: Vec<Ty> = match ty.strip_quals() {
                     Ty::Tuple(ts) if ts.len() == elems.len() => ts.clone(),
                     Ty::Unknown | Ty::Never => vec![Ty::Unknown; elems.len()],
-                    other => {
+                    other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | _) => {
                         let what = match other {
                             Ty::Tuple(ts) => format!(
                                 "`{ty}` is a tuple of {}, not {}",
                                 ts.len(),
                                 elems.len()
                             ),
+                            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => format!("`{ty}` is not a tuple"),
                             _ => format!("`{ty}` is not a tuple"),
                         };
                         self.error(
@@ -27853,15 +27946,21 @@ impl<'p, 'r> Checker<'p, 'r> {
                         .iter()
                         .filter_map(|q| {
                             let args: Option<Vec<Ty>> = q.args.iter().map(|a| go(a, decl, drop_unknown, sibling)).collect();
-                            args.map(|args| Qual { effect: q.effect, name: q.name.clone(), args })
+                            let links: Option<Vec<Ty>> = q.links.iter().map(|a| go(a, decl, drop_unknown, sibling)).collect();
+                            Some(Qual { effect: q.effect, name: q.name.clone(), args: args?, links: links? })
                         })
                         .collect();
                     go(base, decl, drop_unknown, sibling)?.qualify(quals)
                 }
-                Ty::Named { name, args } => Ty::Named { name: name.clone(), args: args.iter().map(|a| go(a, decl, drop_unknown, sibling)).collect::<Option<_>>()? },
+                Ty::Named { name, roots, args } => Ty::Named {
+                    name: name.clone(),
+                    roots: roots.iter().map(|a| go(a, decl, drop_unknown, sibling)).collect::<Option<_>>()?,
+                    args: args.iter().map(|a| go(a, decl, drop_unknown, sibling)).collect::<Option<_>>()?,
+                },
                 Ty::Union(arms) => Ty::Union(arms.iter().map(|a| go(a, decl, drop_unknown, sibling)).collect::<Option<_>>()?),
                 Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(|e| go(e, decl, drop_unknown, sibling)).collect::<Option<_>>()?),
                 Ty::Array(elem) => Ty::Array(Box::new(go(elem, decl, drop_unknown, sibling)?)),
+                other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
                 other => other.clone(),
             })
         }
@@ -28262,9 +28361,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         let tys: Vec<Ty> = match ty.strip_quals() {
             Ty::Tuple(ts) if ts.len() == elems.len() => ts.clone(),
             Ty::Unknown | Ty::Never => vec![Ty::Unknown; elems.len()],
-            other => {
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | _) => {
                 let what = match other {
                     Ty::Tuple(ts) => format!("`{ty}` is a tuple of {}", ts.len()),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => format!("`{ty}` is not a tuple"),
                     _ => format!("`{ty}` is not a tuple"),
                 };
                 self.error(at, messages::assign_tuple_arity(&elems.len(), &what));
@@ -28964,6 +29064,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // stays lenient [type-unknown-lenient] — a generic `T`
                     // is opaque, not unknown.
                     Ty::Unknown | Ty::Never => Ty::Unknown,
+                    other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => {
+                        let other = other.clone();
+                        self.error(*span, messages::col_index_resolve_not_indexable(&other));
+                        Ty::Unknown
+                    },
                     other => {
                         let other = other.clone();
                         self.error(*span, messages::col_index_resolve_not_indexable(&other));
@@ -29802,7 +29907,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if self.record {
                     self.parking_log.push(key);
                 }
-                Ty::Named { name: EFF_TYPE.to_string(), args: vec![ty] }
+                Ty::named_plain(EFF_TYPE.to_string(), vec![ty])
             }
             // [actor-replyto] A parked one-shot continuation targeting a
             // member of the enclosing handler; its value is the linear token.
@@ -30147,7 +30252,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // places: its element is a borrow, which may only be read. A
                 // list of positions (`List<proj(xs) Mut X>` as declared) is
                 // walked as handles, its elements already positions.
-                let walks_borrows = matches!(iter_ty.strip_quals(), Ty::Named { name, args } if (name == "List" || name == "Deque") && args.first().is_some_and(|a| a.is_proj() && !a.is_ref()))
+                let walks_borrows = matches!(iter_ty.strip_quals(), Ty::Named { name, args, .. } if (name == "List" || name == "Deque") && args.first().is_some_and(|a| a.is_proj() && !a.is_ref()))
                     || matches!(iter_ty.strip_quals(), Ty::Array(a) if a.is_proj() && !a.is_ref());
                 // The element of a list of positions is that position: the
                 // loop's own borrow of the element is the position itself.
@@ -30324,13 +30429,20 @@ impl<'p, 'r> Checker<'p, 'r> {
             // A generic parameter needs its own wording: adding an
             // accessor cannot help, because nothing is known about
             // `T` at all.
-            Ty::Var(name) => {
+            Ty::Var(name) | Ty::RootedVar { name, .. } => {
                 let name = name.clone();
                 self.error(
                     field.span,
                     messages::struct_field_resolve_type_param(&name, &field.name),
                 );
             }
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_)) => {
+                let other = other.clone();
+                self.error(
+                    field.span,
+                    messages::struct_field_resolve_not_a_struct(&other, &field.name),
+                );
+            },
             other => {
                 let other = other.clone();
                 self.error(
@@ -30368,6 +30480,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             },
             other if other.is_unknown() || matches!(other, Ty::Never) => Ty::Unknown,
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {
+                self.error(span, messages::expr_tuple_index_not_a_tuple(&index, &base_ty));
+                Ty::Unknown
+            },
             _ => {
                 self.error(span, messages::expr_tuple_index_not_a_tuple(&index, &base_ty));
                 Ty::Unknown
@@ -30404,7 +30520,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// The declared struct-field type, ignoring qualifier overrides.
     fn declared_field_ty(&mut self, base_ty: &Ty, field_name: &str) -> Option<Ty> {
-        let Ty::Named { name, args } = base_ty.strip_quals() else {
+        let Ty::Named { name, args, .. } = base_ty.strip_quals() else {
             return None;
         };
         let decl: &'p StructDecl = self.symbols.structs.get(name.as_str())?;
@@ -30543,14 +30659,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             return Some(elem);
         }
         // A machine stands for its origin, whose declaration carries the clause.
-        let Ty::Named { name, args } = &bare else {
+        let Ty::Named { name, roots, args } = &bare else {
             return None;
         };
         let origin = name.strip_prefix(ORIGIN_PASS_PREFIX)?;
-        let origin_ty = Ty::Named {
-            name: origin.to_string(),
-            args: args.clone(),
-        };
+        let origin_ty = Ty::Named { name: origin.to_string(), roots: roots.clone(), args: args.clone() };
         self.pass_declared_elem_ty(&origin_ty)
     }
 
@@ -30565,6 +30678,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .map(|g| g.name.clone())
             .zip(match pass {
                 Ty::Named { args, .. } => args.clone(),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Vec::new(),
                 _ => Vec::new(),
             })
             .collect();
@@ -30690,6 +30804,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [platform-iterable] An `iterable platform type` loops over
                 // its host's `each`.
                 .is_some_and(|d| d.intrinsic || (d.platform && d.iterable)),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
         }
     }
@@ -30757,6 +30872,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         match arg {
             Ty::Named { name, .. } => name.split('§').next() == Some(written),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
         }
     }
@@ -30775,6 +30891,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     && Self::arg_fits_fn_value(ty, &params[0])
                     && (name != "next" || emitted_arm_ty(ret.strip_quals()).is_some())
             }
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
         }
     }
@@ -30797,6 +30914,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Some(Ty::Fn { ret, effects, .. }) => (*ret, effects),
                     _ => match own.ty.strip_quals().clone() {
                         Ty::Fn { ret, effects, .. } => (*ret, effects),
+                        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => (Ty::Unknown, Vec::new()),
                         _ => (Ty::Unknown, Vec::new()),
                     },
                 };
@@ -30942,6 +31060,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.forget_for_call(next_key);
                 return match &subject {
                     Ty::Array(elem) => (**elem).clone(),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => emitted_arm_ty(ret.strip_quals()).map(|(elem, _, _)| elem).unwrap_or(Ty::Unknown),
                     _ => emitted_arm_ty(ret.strip_quals()).map(|(elem, _, _)| elem).unwrap_or(Ty::Unknown),
                 };
             }
@@ -30955,6 +31074,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let home = match &subject {
             Ty::Named { name, .. } => self.symbols.structs.get(name.as_str()).copied().and_then(|d| self.home_next(d).map(|f| (d, f))),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         };
         let remedy = match &subject {
@@ -30975,6 +31095,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                  iterator, or an `iter` to make it a source, or loop over a step call (`for x in \
                  step(p)`)"
             ),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => String::new(),
             _ => String::new(),
         };
         self.error(span, messages::iter_resolve_not_iterable(&subject, &remedy));
@@ -30989,7 +31110,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if ty.quals().iter().any(|q| q.name == "Mut") {
             return ty.clone();
         }
-        ty.clone().qualify(vec![Qual { effect: false, name: "Mut".to_string(), args: Vec::new() }])
+        ty.clone().qualify(vec![Qual { effect: false, name: "Mut".to_string(), args: Vec::new(), links: Vec::new() }])
     }
 
     /// [type-unknown-lenient] [group-obligation] The element type `subject`'s
@@ -31189,7 +31310,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [throw] An expected `Throw<X>` whose message nothing has bound yet
         // (a generic only a throw names): the body's throws decide it,
         // collected as a `try` collects them.
-        let unbound_throw = |t: &Ty| matches!(t, Ty::Named { name, args } if name == THROW_EFFECT && args.first().is_none_or(|m| m.is_unknown()));
+        let unbound_throw = |t: &Ty| matches!(t, Ty::Named { name, args, .. } if name == THROW_EFFECT && args.first().is_none_or(|m| m.is_unknown()));
         let throw_open = written_effects.is_none() && exp_effects.as_ref().is_some_and(|e| e.iter().any(unbound_throw));
         let exp_effects: Option<Vec<Ty>> = exp_effects.map(|e| e.into_iter().filter(|t| !(throw_open && unbound_throw(t))).collect());
         let env_effects: Option<Vec<Ty>> = written_effects.clone().or_else(|| exp_effects.clone());
@@ -31289,7 +31410,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // bound yet: the body's throws decide it, collected as a `try`
         // collects them, and become the value's own `Throw<…>`.
         let open_throw = throw_open
-            || (saved_effects.is_none() && open_named.iter().flatten().any(|t| matches!(t, Ty::Named { name, args } if name == THROW_EFFECT && args.first().is_none_or(|m| m.is_unknown()))));
+            || (saved_effects.is_none() && open_named.iter().flatten().any(|t| matches!(t, Ty::Named { name, args, .. } if name == THROW_EFFECT && args.first().is_none_or(|m| m.is_unknown()))));
         let open_named: Option<Vec<Ty>> = open_named.map(|n| {
             n.into_iter().filter(|t| !(open_throw && matches!(t, Ty::Named { name, .. } if name == THROW_EFFECT))).collect()
         });
@@ -31373,7 +31494,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 for (site_span, site_message) in &ctx.sites {
                     let _ = self.throw_message_arm(*site_span, site_message, &message_ty);
                 }
-                thrown = Some(Ty::Named { name: THROW_EFFECT.to_string(), args: vec![message_ty] });
+                thrown = Some(Ty::named_plain(THROW_EFFECT.to_string(), vec![message_ty]));
             }
         }
         if let Some(t) = &thrown {
@@ -31452,6 +31573,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 effect: false,
                 name: "once".to_string(),
                 args: Vec::new(),
+                links: Vec::new(),
             }])
         } else {
             fn_ty
@@ -31634,10 +31756,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [call-generic-progressive] already threads into every other kind
         // of argument.
         let annotated = match (&annotated, expected) {
-            (Some(Ty::Named { name: wn, args: wa }), Some(Ty::Named { name: en, args: ea }))
+            (Some(Ty::Named { name: wn, roots: wr, args: wa }), Some(Ty::Named { name: en, args: ea, .. }))
                 if wn == en && wa.len() < ea.len() =>
             {
-                Some(Ty::Named { name: wn.clone(), args: ea.clone() })
+                Some(Ty::Named { name: wn.clone(), roots: wr.clone(), args: ea.clone() })
             }
             _ => annotated,
         };
@@ -31657,7 +31779,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return Ty::Unknown;
         };
         let (decl, subst) = match struct_ty.strip_quals() {
-            Ty::Named { name, args } => match self.symbols.structs.get(name.as_str()).copied() {
+            Ty::Named { name, args, .. } => match self.symbols.structs.get(name.as_str()).copied() {
                 Some(decl) => {
                     let mut subst = HashMap::new();
                     for (i, g) in decl.generics.iter().enumerate() {
@@ -31667,6 +31789,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 None => (None, HashMap::new()),
             },
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => (None, HashMap::new()),
             _ => (None, HashMap::new()),
         };
         let Some(decl) = decl else {
@@ -31972,6 +32095,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if !decl.effect_generics.is_empty() {
             let given: Vec<Ty> = match struct_ty.strip_quals() {
                 Ty::Named { args, .. } => args.clone(),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Vec::new(),
                 _ => Vec::new(),
             };
             let all: HashMap<String, Ty> = decl.generics.iter().map(|g| (g.name.clone(), Ty::Var(g.name.clone()))).collect();
@@ -32003,6 +32127,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         Ty::Var(g) if vars.contains(g.as_str()) => {
                             EffectSlot::Pack(bound.get(g).map(|b| crate::threaded_effects(&effect_row_of(b))).unwrap_or_default())
                         }
+                        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => EffectSlot::One(substitute_vars(other, &bound, &names)),
                         other => EffectSlot::One(substitute_vars(other, &bound, &names)),
                     })
                     .collect();
@@ -32017,7 +32142,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // evidence of last resort, which is the same rank a collection
         // literal's elements have [col-literal-arg].
         if !inferred.is_empty() {
-            if let Ty::Named { name, args } = struct_ty.strip_quals() {
+            if let Ty::Named { name, roots, args } = struct_ty.strip_quals() {
                 let filled: Vec<Ty> = decl
                     .generics
                     .iter()
@@ -32030,10 +32155,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if filled.iter().any(|t| !t.is_unknown()) {
                     let rebuilt = Ty::Named {
                         name: name.clone(),
+                        roots: roots.clone(),
                         args: filled,
                     };
                     let quals = match &struct_ty {
                         Ty::Qualified { quals, .. } => quals.clone(),
+                        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Vec::new(),
                         _ => Vec::new(),
                     };
                     return rebuilt.qualify(quals);
@@ -32182,7 +32309,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let t = self.out.expr_ty.get(&self.key(arg.span())).cloned().unwrap_or(Ty::Unknown);
                 (t.clone(), t)
             };
-            let qual = Qual { effect: false, name: qual_name.clone(), args: Vec::new() };
+            let qual = Qual { effect: false, name: qual_name.clone(), args: Vec::new(), links: Vec::new() };
             let mut set = HashSet::new();
             set.insert(qual_name);
             let with_qual = narrowed_base.clone().qualify(vec![qual]);
@@ -32496,7 +32623,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let saved = self.enter_generics(&qual_generics);
                     let want = self.lower_type(&slot.ty);
                     self.generics = saved;
-                    if !matches!(want.strip_quals(), Ty::Named { name, args } if args.is_empty() && name == c.base()) && !want.is_unknown() {
+                    if !matches!(want.strip_quals(), Ty::Named { name, args, .. } if args.is_empty() && name == c.base()) && !want.is_unknown() {
                         self.error(
                             *pspan,
                             messages::qual_const_slot_mismatch(
@@ -32725,6 +32852,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                                 None => (path.clone(), span),
                             },
                             Ty::Const(c) => (c.to_string(), span),
+                            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => (other.to_string(), span),
                             other => (other.to_string(), span),
                         })
                         .collect();
@@ -32792,7 +32920,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // Runtime lowering against the declared union representation
             // [is-narrowing] [is-precise].
             self.out.tests.insert(self.key(*span), Test::Arms(test));
-        } else if let (Some(Ty::Lit(lit)), true, Ty::Named { name, args }) =
+        } else if let (Some(Ty::Lit(lit)), true, Ty::Named { name, args, .. }) =
             (&pat.base, pat.quals.is_empty(), repr.strip_quals())
         {
             // [is-union] [type-literal] `s is "json"` on a plain `Str` tests
@@ -32869,7 +32997,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let r = self.mk_union(r).qualify(quals.clone());
                 (m, Some(r))
             }
-            other => {
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | _) => {
                 if is_predicate {
                     // A successful predicate check adds the qualifiers; a
                     // failed one proves nothing about the type.
@@ -32880,6 +33008,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             effect: false,
                             name: n.clone(),
                             args: dependent_args.get(n).cloned().unwrap_or_default(),
+                            links: Vec::new(),
                         })
                         .collect();
                     (other.clone().qualify(quals), None)
@@ -32889,7 +33018,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // and the narrowed type is one the runtime already holds
                     // (a literal is its base at run time).
                     match other.strip_quals() {
-                        Ty::Named { name, args } if args.is_empty() && name == lit.base() => (Ty::Lit(lit.clone()), None),
+                        Ty::Named { name, args, .. } if args.is_empty() && name == lit.base() => (Ty::Lit(lit.clone()), None),
+                        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => (other.clone(), None),
                         _ => (other.clone(), None),
                     }
                 } else {
@@ -33082,7 +33212,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn literal_on_base_arm(arms: &[Ty], pat: &CheckPat) -> bool {
         let (Some(Ty::Lit(lit)), true, false) = (&pat.base, pat.quals.is_empty(), pat.is_none) else { return false };
         let is_lit = |a: &Ty| matches!(a.strip_quals(), Ty::Lit(l) if l == lit);
-        let is_base = |a: &Ty| matches!(a.strip_quals(), Ty::Named { name, args } if args.is_empty() && name == lit.base());
+        let is_base = |a: &Ty| matches!(a.strip_quals(), Ty::Named { name, args, .. } if args.is_empty() && name == lit.base());
         !arms.iter().any(is_lit) && arms.iter().any(is_base)
     }
 
@@ -33156,7 +33286,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // before (a literal is not a `Str`), and the empty test was emitted as
         // `if (())` on Kotlin and `matches!(v, )` on Rust.
         if let (Some(Ty::Lit(lit)), true) = (&pat.base, pat.quals.is_empty()) {
-            let at = value_arms.iter().position(|a| matches!(a.strip_quals(), Ty::Named { name, args } if args.is_empty() && name == lit.base()));
+            let at = value_arms.iter().position(|a| matches!(a.strip_quals(), Ty::Named { name, args, .. } if args.is_empty() && name == lit.base()));
             if let Some(i) = at {
                 return Some(UnionTest { size, arms: vec![i], nullable, match_none: false, values: vec![(i, false, vec![lit.clone()])] });
             }
@@ -33487,7 +33617,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let Ty::Union(arms) = &**base else { unreachable!() };
                 (arms, quals.clone())
             }
-            _ => {
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | _ => {
                 // [when-union-subject] A *qualified* union (`Ok (A | B)`, or
                 // an `Thrown (Str | Int)` message [throw-try]) is a claim
                 // **about** a union, not a union: its arms belong to the inner
@@ -33511,6 +33641,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             .join(" ");
                         messages::when_union_subject_qualified_union(&subj_ty, &qual, &base)
                     }
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => messages::when_union_subject_not_a_union(&subj_ty),
                     _ => messages::when_union_subject_not_a_union(&subj_ty),
                 };
                 self.error(span, message);
@@ -33789,8 +33920,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Ty::Union(arms) => arms,
                     Ty::Qualified { base, .. } if Self::is_borrowed_union(t) => match &**base {
                         Ty::Union(arms) => arms,
+                        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => return None,
                         _ => return None,
                     },
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => return None,
                     _ => return None,
                 };
                 (arms.len() > 1).then(|| (i, arms.clone()))
@@ -34080,6 +34213,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // node is the one-arm reading, `proj X` → `X`.
             let plain = match &to {
                 Ty::Union(arms) => !single && arms.iter().all(owned),
+                t @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => owned(t),
                 t => owned(t),
             };
             if plain && crate::types::read_arm_map(logical, &to).is_some() {
@@ -34376,6 +34510,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                                     .all(|v| quals.iter().any(|q| q.name == v.name))
                                 && base.value_arms().iter().any(|a| !a.quals().is_empty())
                         }
+                        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
                         _ => false,
                     });
                     if let Some(msg) =
@@ -34429,6 +34564,7 @@ fn literal_refusal(want: &Ty, got: &Ty, written: Option<&TypeLit>) -> Option<Mes
         .iter()
         .filter_map(|a| match a {
             Ty::Lit(l) => Some(l),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         })
         .collect();
@@ -34482,6 +34618,7 @@ fn adopt_literal(expected: Option<&Ty>, lit: TypeLit) -> Option<Ty> {
         match t {
             Ty::Lit(l) => l == lit,
             Ty::Union(arms) => arms.iter().any(|a| lists(a, lit)),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
         }
     }
@@ -34685,7 +34822,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
         // effect: `E` is bound by the call's other arguments (`send`'s
         // `to: eff[E]`), and the substituted parameter is the effect's arms,
         // compared where it is fitted (`arg_fits_param`).
-        (Ty::Named { name, args }, _)
+        (Ty::Named { name, args, .. }, _)
             if name == known::MESSAGE_TYPE
                 && !matches!(arg.strip_quals(), Ty::Named { name: an, .. } if an == known::MESSAGE_TYPE)
                 && matches!(args.as_slice(), [Ty::Var(_)]) =>
@@ -34695,13 +34832,14 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
         }
         // [effect-var] `eff[E]` against a handle of several effects (or of
         // none), or once `E` binds a set: `E` takes the handle's effects.
-        (Ty::Named { name, args }, _)
+        (Ty::Named { name, args, .. }, _)
             if name == EFF_TYPE
                 && matches!(args.as_slice(), [Ty::Var(g)] if matches!(arg, Ty::Tuple(_)) || subst.get(g).is_some_and(|b| b.as_effect_row().is_some())) =>
         {
             let [Ty::Var(g)] = args.as_slice() else { return false };
             let effects: Option<Vec<Ty>> = match arg.strip_quals() {
                 Ty::Tuple(es) => es.iter().map(addr_effect).collect(),
+                other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => addr_effect(other).map(|e| vec![e]),
                 other => addr_effect(other).map(|e| vec![e]),
             };
             let Some(effects) = effects else { return false };
@@ -34716,14 +34854,21 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
         }
         // [effect-var] A row pattern against a row: its variable binds the
         // effects beyond the ones it names, which the argument must hold.
-        (Ty::Named { name: pn, args: pargs }, Ty::Named { name: an, args: aargs })
+        (Ty::Named { name: pn, args: pargs, .. }, Ty::Named { name: an, args: aargs, .. })
             if pn == crate::types::EFFECT_ROW && an == crate::types::EFFECT_ROW =>
         {
             let named: Vec<&Ty> = pargs.iter().filter(|e| !matches!(e, Ty::Var(_))).collect();
             if !named.iter().all(|e| aargs.contains(e)) {
                 return false;
             }
-            let vars: Vec<&String> = pargs.iter().filter_map(|e| match e { Ty::Var(g) => Some(g), _ => None }).collect();
+            let vars: Vec<&String> = pargs
+                .iter()
+                .filter_map(|e| match e {
+                    Ty::Var(g) => Some(g),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
+                    _ => None,
+                })
+                .collect();
             match vars.as_slice() {
                 [] => aargs.len() == named.len(),
                 [g] => {
@@ -34862,6 +35007,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                     {
                         Ty::Union(arms.iter().map(|a| a.clone().remove_quals(&names)).collect())
                     }
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => arg.clone().remove_quals(&names),
                     _ => arg.clone().remove_quals(&names),
                 }
             };
@@ -34912,6 +35058,11 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                 let Ty::Union(aarms) = crate::types::spread_union_quals(arg) else { unreachable!() };
                 unify_union_arms(parms, &aarms, subst)
             }
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {
+                let is_var = |p: &Ty| matches!(p, Ty::Var(_));
+                parms.iter().filter(|p| !is_var(p)).any(|p| unify(p, arg, &mut subst.clone()) && unify(p, arg, subst))
+                    || parms.iter().filter(|p| is_var(p)).any(|p| unify(p, arg, subst))
+            },
             // [call-type-args] A concrete arm is tried before a bare variable, so a `None`
             // argument meets `Q?`'s `None` and leaves `Q` for a later
             // argument: binding `Q` to `None` first refused `m<Str>(None,
@@ -34937,7 +35088,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                 quals.iter().any(|q| q.name == "once") && matches!(**base, Ty::Fn { .. });
             !once_blocked && !quals.iter().any(|q| q.effect) && unify(param, base, subst)
         }
-        (Ty::Named { name: pn, args: pa }, Ty::Named { name: an, args: aa }) => {
+        (Ty::Named { name: pn, args: pa, .. }, Ty::Named { name: an, args: aa, .. }) => {
             // [cmp-carry] A pattern may omit a keyed container's trailing
             // identity arguments — unstated is unconstrained — so the common
             // prefix is what unifies, and a dropped tail must be identities.
@@ -35026,10 +35177,12 @@ fn keep_effect_vars_open(pattern: &Ty, exp: Ty, effect_vars: &[String]) -> Ty {
             }
             Ty::Fn { params, ret, contract, effects }
         }
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other,
         other => other,
     };
     match exp {
         Ty::Qualified { quals, base } => Ty::Qualified { quals, base: Box::new(open(*base)) },
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => open(other),
         other => open(other),
     }
 }
@@ -35038,7 +35191,7 @@ fn keep_effect_vars_open(pattern: &Ty, exp: Ty, effect_vars: &[String]) -> Ty {
 /// of `effect_vars`, whose substituted form `sub` holds the same effects in
 /// the row's canonical order.
 pub(crate) fn handle_fits_effect_var(pattern: &Ty, arg: &Ty, sub: &Ty, effect_vars: &[Ident]) -> bool {
-    let Ty::Named { name, args } = pattern.strip_quals() else { return false };
+    let Ty::Named { name, args, .. } = pattern.strip_quals() else { return false };
     // A plain type parameter there is refused with its own diagnostic once
     // the call settles (`effect-var:row-for-type`), so it fits here too.
     let _ = effect_vars;
@@ -35073,9 +35226,11 @@ fn fn_effect_vars(ty: &Ty, callee_generics: &HashSet<String>) -> Vec<String> {
             .iter()
             .filter_map(|e| match e {
                 Ty::Var(g) if callee_generics.contains(g) => Some(g.clone()),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                 _ => None,
             })
             .collect(),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Vec::new(),
         _ => Vec::new(),
     }
 }
@@ -35116,7 +35271,7 @@ pub(crate) fn effect_row_of(bound: &Ty) -> Vec<Ty> {
 /// (`eff[E]`).
 fn collect_handle_vars(t: &Ty, vars: &HashSet<&str>, out: &mut Vec<String>) {
     match t {
-        Ty::Named { name, args } => {
+        Ty::Named { name, args, .. } => {
             if name == EFF_TYPE {
                 if let [Ty::Var(g)] = args.as_slice() {
                     if vars.contains(g.as_str()) && !out.contains(g) {
@@ -35133,6 +35288,7 @@ fn collect_handle_vars(t: &Ty, vars: &HashSet<&str>, out: &mut Vec<String>) {
             params.iter().for_each(|a| collect_handle_vars(a, vars, out));
             collect_handle_vars(ret, vars, out);
         }
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
         _ => {}
     }
 }
@@ -35152,7 +35308,14 @@ fn unify_effect_row(pe: &[Ty], ae: &[Ty], subst: &mut HashMap<String, Ty>) -> bo
             && pe.iter().any(|p| !matches!(p, Ty::Var(_)) && !p.is_open_effects() && (p == e || (crate::types::mentions_var(p) && unify(p, e, subst))));
         named.push(hit);
     }
-    let vars: Vec<&String> = pe.iter().filter_map(|e| match e { Ty::Var(g) => Some(g), _ => None }).collect();
+    let vars: Vec<&String> = pe
+        .iter()
+        .filter_map(|e| match e {
+            Ty::Var(g) => Some(g),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
+            _ => None,
+        })
+        .collect();
     let [g] = vars.as_slice() else { return true };
     let mut row: Vec<Ty> = subst.get(*g).map(effect_row_of).unwrap_or_default();
     for (e, hit) in ae.iter().zip(named) {
@@ -35169,7 +35332,7 @@ fn unify_effect_row(pe: &[Ty], ae: &[Ty], subst: &mut HashMap<String, Ty>) -> bo
 /// Does `ty` mention the type variable `g` anywhere? [call-type-args]
 fn ty_mentions_var(ty: &Ty, g: &str) -> bool {
     match ty {
-        Ty::Var(v) => v == g,
+        Ty::Var(v) | Ty::RootedVar { name: v, .. } => v == g,
         Ty::Named { args, .. } => args.iter().any(|a| ty_mentions_var(a, g)),
         Ty::Qualified { quals, base } => {
             ty_mentions_var(base, g)
@@ -35182,6 +35345,7 @@ fn ty_mentions_var(ty: &Ty, g: &str) -> bool {
         Ty::Fn { params, ret, .. } => {
             params.iter().any(|p| ty_mentions_var(p, g)) || ty_mentions_var(ret, g)
         }
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
         _ => false,
     }
 }
@@ -35197,9 +35361,10 @@ fn ty_mentions_vars(ty: &Ty, vars: &HashSet<String>) -> bool {
 /// (`Ok A`) cannot: a lambda carries no qualifier.
 fn could_hold_fn(ty: &Ty) -> bool {
     match ty {
-        Ty::Fn { .. } | Ty::Var(_) | Ty::Any | Ty::Unknown => true,
+        Ty::Fn { .. } | Ty::Var(_) | Ty::RootedVar { .. } | Ty::Any | Ty::Unknown => true,
         Ty::Qualified { base, .. } => matches!(base.strip_quals(), Ty::Fn { .. }),
         Ty::Union(arms) => arms.iter().any(could_hold_fn),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
         _ => false,
     }
 }
@@ -35222,6 +35387,7 @@ fn ty_mentions_unknown(ty: &Ty) -> bool {
         Ty::Fn { params, ret, .. } => {
             params.iter().any(ty_mentions_unknown) || ty_mentions_unknown(ret)
         }
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
@@ -35253,13 +35419,11 @@ fn substitute_known(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &Hash
         Ty::Var(g) if callee_generics.contains(g) => {
             subst.get(g).cloned().unwrap_or_else(|| ty.clone())
         }
-        Ty::Named { name, args } => Ty::Named {
-            name: name.clone(),
-            args: args
-                .iter()
-                .map(|a| substitute_known(a, subst, callee_generics))
-                .collect(),
-        },
+        // [proj-type] A rooted variable is substituted as a variable is.
+        Ty::RootedVar { name, .. } if callee_generics.contains(name) => {
+            subst.get(name).cloned().unwrap_or_else(|| ty.clone())
+        }
+        Ty::Named { .. } => ty.map_named(|a| substitute_known(a, subst, callee_generics)),
         Ty::Qualified { quals, base } => {
             let new_base = substitute_known(base, subst, callee_generics);
             // A written `Mut` beside the position (`proj(c) Mut T`) is
@@ -35269,13 +35433,8 @@ fn substitute_known(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &Hash
                 quals
                     .iter()
                     .map(|q| Qual {
-                        effect: q.effect,
                         name: if readonly && q.name == "ref" { "proj".to_string() } else { q.name.clone() },
-                        args: q
-                            .args
-                            .iter()
-                            .map(|a| substitute_known(a, subst, callee_generics))
-                            .collect(),
+                        ..q.map_tys(|a| substitute_known(a, subst, callee_generics))
                     })
                     .collect(),
             )
@@ -35306,6 +35465,8 @@ fn substitute_known(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &Hash
             contract: contract.clone(),
             effects: effects.clone(),
         },
+        Ty::Link(roots) => Ty::Link(roots.iter().map(|r| substitute_known(r, subst, callee_generics)).collect()),
+        Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ty.clone(),
         other => other.clone(),
     }
 }
@@ -35383,7 +35544,7 @@ fn tys_match_renamed(
             let tail = |p: &str| p.split('.').next_back().map(str::to_string);
             tail(xp) == tail(yp)
         }
-        (Ty::Named { name: na, args: aa }, Ty::Named { name: nb, args: ab }) => {
+        (Ty::Named { name: na, args: aa, .. }, Ty::Named { name: nb, args: ab, .. }) => {
             na == nb && all(aa, ab, fwd, rev)
         }
         (
@@ -35444,6 +35605,7 @@ fn mentions_unknown(t: &Ty) -> bool {
         Ty::Qualified { base, .. } => mentions_unknown(base),
         Ty::Array(e) => mentions_unknown(e),
         Ty::Fn { params, ret, effects, .. } => params.iter().chain(effects).any(mentions_unknown) || mentions_unknown(ret),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
@@ -35484,8 +35646,9 @@ fn fill_unwritten_args(ann: &Ty, value: &Ty) -> Ty {
         // subtype check would have failed), but the reverse does: the value
         // carries claims the annotation drops, and dropping is the point.
         (_, Ty::Qualified { base: vb, .. }) => fill_unwritten_args(ann, vb),
-        (Ty::Named { name, args }, Ty::Named { name: vn, args: va }) if name == vn => Ty::Named {
+        (Ty::Named { name, roots, args }, Ty::Named { name: vn, args: va, .. }) if name == vn => Ty::Named {
             name: name.clone(),
+            roots: roots.clone(),
             args: fill_arg_list(args, va),
         },
         _ => ann.clone(),
@@ -35548,6 +35711,8 @@ fn fn_name_clash(files: &[crate::source::SourceFile], resolution: &Resolution<'_
 fn substitute_vars(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashSet<String>) -> Ty {
     match ty {
         Ty::Var(g) if callee_generics.contains(g) => subst.get(g).cloned().unwrap_or(Ty::Unknown),
+        // [proj-type] A rooted variable is substituted as a variable is.
+        Ty::RootedVar { name, .. } if callee_generics.contains(name) => subst.get(name).cloned().unwrap_or(Ty::Unknown),
         // [cmp-carry] A binder is substituted by whatever the call site's
         // resolution bound it to — which is how `empty_heap` publishes the
         // ordering resolution chose (`-> Mut List<T> as Heap(?cmp)` becomes
@@ -35561,10 +35726,11 @@ fn substitute_vars(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashS
             .cloned()
             .unwrap_or_else(|| ty.clone()),
         // [effect-var] A row's variable is spliced into what it is bound to.
-        Ty::Named { name, args } if name == crate::types::EFFECT_ROW => {
+        Ty::Named { name, args, .. } if name == crate::types::EFFECT_ROW => {
             Ty::effect_row(substitute_effects(args, subst, callee_generics).into_iter().filter(|t| !t.is_open_effects()).collect())
         }
-        Ty::Named { name, args } => {
+        Ty::Named { name, roots, args } => {
+            let roots: Vec<Ty> = roots.iter().map(|a| substitute_vars(a, subst, callee_generics)).collect();
             let args: Vec<Ty> = args.iter().map(|a| substitute_vars(a, subst, callee_generics)).collect();
             // [type-union-spread] A spread whose variable is bound is the
             // span it was bound to: `T | ...S` at `S = Int | None` is
@@ -35585,7 +35751,7 @@ fn substitute_vars(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashS
                     }
                 }
             }
-            Ty::Named { name: name.clone(), args }
+            Ty::Named { name: name.clone(), roots, args }
         }
         Ty::Qualified { quals, base } => {
             // Re-normalize through `qualify`: the substituted base may
@@ -35598,13 +35764,8 @@ fn substitute_vars(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashS
                 quals
                     .iter()
                     .map(|q| Qual {
-                        effect: q.effect,
                         name: if readonly && q.name == "ref" { "proj".to_string() } else { q.name.clone() },
-                        args: q
-                            .args
-                            .iter()
-                            .map(|a| substitute_vars(a, subst, callee_generics))
-                            .collect(),
+                        ..q.map_tys(|a| substitute_vars(a, subst, callee_generics))
                     })
                     .collect(),
             )
@@ -35635,6 +35796,8 @@ fn substitute_vars(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashS
             effects: substitute_effects(effects, subst, callee_generics),
             ret: Box::new(substitute_vars(ret, subst, callee_generics)),
         },
+        Ty::Link(roots) => Ty::Link(roots.iter().map(|r| substitute_vars(r, subst, callee_generics)).collect()),
+        Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ty.clone(),
         other => other.clone(),
     }
 }
@@ -35658,6 +35821,7 @@ fn substitute_effects(effects: &[Ty], subst: &HashMap<String, Ty>, callee_generi
                 },
                 None => push(Ty::open_effects(), &mut out),
             },
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => push(substitute_vars(other, subst, callee_generics), &mut out),
             other => push(substitute_vars(other, subst, callee_generics), &mut out),
         }
     }
@@ -35893,7 +36057,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// none (`eff[]`) where the struct's row is empty, as `Later` is
     /// `Later<[]>`.
     fn record_field_packs(&mut self, recv: &Ty, name: &str, span: Span) {
-        let Ty::Named { name: sname, args } = recv.strip_quals() else { return };
+        let Ty::Named { name: sname, args, .. } = recv.strip_quals() else { return };
         let Some(decl) = self.symbols.structs.get(sname.as_str()).copied() else { return };
         if decl.effect_generics.is_empty() {
             return;
@@ -35921,6 +36085,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Some(i) => crate::threaded_effects(&args.get(*i).map(effect_row_of).unwrap_or_default()).len(),
                     None => 1,
                 },
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => 1,
                 _ => 1,
             })
             .collect();
@@ -35993,6 +36158,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Ty::Fn { params, .. } => {
                     params.len() == tys.len() && tys.iter().zip(params).all(|(a, p)| Self::arg_fits_fn_value(a, p))
                 }
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
                 _ => false,
             };
             let pick = match self.pick_own_implicit(&id.name, &fits) {
@@ -36699,14 +36865,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             Ty::Qualified { quals, base } => Ty::Qualified {
                 quals: quals
                     .iter()
-                    .map(|q| Qual { effect: q.effect, name: q.name.clone(), args: q.args.iter().map(|a| Self::substitute_value_consts(a, map)).collect() })
+                    .map(|q| q.map_tys(|a| Self::substitute_value_consts(a, map)))
                     .collect(),
                 base: Box::new(Self::substitute_value_consts(base, map)),
             },
-            Ty::Named { name, args } => Ty::Named { name: name.clone(), args: args.iter().map(|a| Self::substitute_value_consts(a, map)).collect() },
+            Ty::Named { .. } => ty.map_named(|a| Self::substitute_value_consts(a, map)),
             Ty::Union(arms) => Ty::Union(arms.iter().map(|a| Self::substitute_value_consts(a, map)).collect()),
             Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(|e| Self::substitute_value_consts(e, map)).collect()),
             Ty::Array(elem) => Ty::Array(Box::new(Self::substitute_value_consts(elem, map))),
+            Ty::Link(roots) => Ty::Link(roots.iter().map(|r| Self::substitute_value_consts(r, map)).collect()),
+            Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ty.clone(),
             other => other.clone(),
         }
     }
@@ -36741,25 +36909,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             Ty::Qualified { quals, base } => Ty::Qualified {
                 quals: quals
                     .iter()
-                    .map(|q| Qual {
-                        effect: q.effect,
-                        name: q.name.clone(),
-                        args: q
-                            .args
-                            .iter()
-                            .map(|a| Self::substitute_value_refs(a, map))
-                            .collect(),
-                    })
+                    .map(|q| q.map_tys(|a| Self::substitute_value_refs(a, map)))
                     .collect(),
                 base: Box::new(Self::substitute_value_refs(base, map)),
             },
-            Ty::Named { name, args } => Ty::Named {
-                name: name.clone(),
-                args: args
-                    .iter()
-                    .map(|a| Self::substitute_value_refs(a, map))
-                    .collect(),
-            },
+            Ty::Named { .. } => ty.map_named(|a| Self::substitute_value_refs(a, map)),
             Ty::Union(arms) => Ty::Union(
                 arms.iter()
                     .map(|a| Self::substitute_value_refs(a, map))
@@ -36772,6 +36926,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .collect(),
             ),
             Ty::Array(elem) => Ty::Array(Box::new(Self::substitute_value_refs(elem, map))),
+            Ty::Link(roots) => Ty::Link(roots.iter().map(|r| Self::substitute_value_refs(r, map)).collect()),
+            Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ty.clone(),
             other => other.clone(),
         }
     }
@@ -36782,10 +36938,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         match ty {
             Ty::ValueRef { .. } => true,
             Ty::Qualified { quals, base } => {
-                quals.iter().any(|q| q.args.iter().any(Self::ty_has_value_ref))
+                quals.iter().any(|q| q.args.iter().chain(&q.links).any(Self::ty_has_value_ref))
                     || Self::ty_has_value_ref(base)
             }
-            Ty::Named { args, .. } => args.iter().any(Self::ty_has_value_ref),
+            Ty::Named { roots, args, .. } => roots.iter().chain(args).any(Self::ty_has_value_ref),
+            Ty::Link(roots) => roots.iter().any(Self::ty_has_value_ref),
+            Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             Ty::Union(arms) => arms.iter().any(Self::ty_has_value_ref),
             Ty::Tuple(elems) => elems.iter().any(Self::ty_has_value_ref),
             Ty::Array(elem) => Self::ty_has_value_ref(elem),
@@ -36823,6 +36981,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             let Some((want_roots, want_at)) = want.args.iter().find_map(|x| match x {
                 Ty::ValueRef { roots, at, .. } if !roots.is_empty() => Some((roots, at)),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                 _ => None,
             }) else {
                 // The sibling brought no identity (a temporary): nothing
@@ -36835,6 +36994,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // [qual-depend-field] Roots *and* projections: an
                         // `Idx(p.a)` does not index `p.b`.
                         Ty::ValueRef { roots, at, .. } => crate::types::same_identity(roots, at, want_roots, want_at),
+                        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
                         _ => false,
                     })
             })
@@ -36913,14 +37073,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             Ty::Qualified { quals, base } => Ty::Qualified {
                 quals: quals
                     .iter()
-                    .map(|q| Qual { effect: q.effect, name: q.name.clone(), args: q.args.iter().map(|a| Self::fill_value_ref_roots(a, source)).collect() })
+                    .map(|q| q.map_tys(|a| Self::fill_value_ref_roots(a, source)))
                     .collect(),
                 base: Box::new(Self::fill_value_ref_roots(base, source)),
             },
-            Ty::Named { name, args } => Ty::Named { name: name.clone(), args: args.iter().map(|a| Self::fill_value_ref_roots(a, source)).collect() },
+            Ty::Named { .. } => ty.map_named(|a| Self::fill_value_ref_roots(a, source)),
             Ty::Union(arms) => Ty::Union(arms.iter().map(|a| Self::fill_value_ref_roots(a, source)).collect()),
             Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(|e| Self::fill_value_ref_roots(e, source)).collect()),
             Ty::Array(elem) => Ty::Array(Box::new(Self::fill_value_ref_roots(elem, source))),
+            Ty::Link(roots) => Ty::Link(roots.iter().map(|r| Self::fill_value_ref_roots(r, source)).collect()),
+            Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ty.clone(),
             other => other.clone(),
         }
     }
@@ -37107,6 +37269,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let base = modeless(base);
                     if keep.is_empty() { base } else { base.qualify(keep) }
                 }
+                other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
                 other => other.clone(),
             }
         }
@@ -38702,6 +38865,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             effect: false,
                             name: q,
                             args: Vec::new(),
+                            links: Vec::new(),
                         }]);
                     }
                 }
@@ -38944,6 +39108,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // `decode<T>` answers `T?`: the payload is the non-`None`
                     // arm.
                     Ty::Union(arms) => arms.iter().find(|a| !a.is_none_ty()).cloned(),
+                    other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => Some(other.clone()),
                     other => Some(other.clone()),
                 },
             };
@@ -39035,7 +39200,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let Some(expected) = expected else {
             return result;
         };
-        let (Ty::Named { name, args }, Ty::Named { name: en, args: ea }) =
+        let (Ty::Named { name, roots, args }, Ty::Named { name: en, args: ea, .. }) =
             (result.strip_quals(), expected.strip_quals())
         else {
             return result;
@@ -39056,6 +39221,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let quals = result.quals().to_vec();
         Ty::Named {
             name: name.clone(),
+            roots: roots.clone(),
             args: ea.clone(),
         }
         .qualify(quals)
@@ -39176,7 +39342,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// actor effect: the field holds the pack, the actor's instance, which no
     /// address is made back from yet (`effect-var:actor-handle`).
     fn refuse_actor_handle_field(&mut self, base_ty: &Ty, field: &Ident) {
-        let Ty::Named { name, args } = base_ty.strip_quals() else { return };
+        let Ty::Named { name, args, .. } = base_ty.strip_quals() else { return };
         let Some(decl) = self.symbols.structs.get(name.as_str()).copied() else { return };
         if decl.effect_generics.is_empty() {
             return;
@@ -39247,6 +39413,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .iter()
                 .map(|e| match e {
                     Ty::Var(g) if vars.contains(g.as_str()) => EffectSlot::Pack(row(g)),
+                    other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => EffectSlot::One(substitute_vars(other, subst, callee_generics)),
                     other => EffectSlot::One(substitute_vars(other, subst, callee_generics)),
                 })
                 .collect();
@@ -39419,7 +39586,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let row: Vec<Ty> = subst.get(g).map(effect_row_of).unwrap_or_default();
                     let mut n = 0;
                     for leaf in row {
-                        if let Ty::Named { name: eff, args } = &leaf {
+                        if let Ty::Named { name: eff, args, .. } = &leaf {
                             if eff == THROW_EFFECT {
                                 let message = args.first().cloned().unwrap_or(Ty::Unknown);
                                 self.error(span, messages::effect_var_throw(&g, &message));
@@ -39446,7 +39613,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [throw] A callee that may throw does not need a handler — it
             // needs a delimiter. The call is an *exit* of everything up to
             // it, which `record_throw` accounts for.
-            if let Ty::Named { name: eff, args } = &want {
+            if let Ty::Named { name: eff, args, .. } = &want {
                 if eff == THROW_EFFECT {
                     let message = args.first().cloned().unwrap_or(Ty::Unknown);
                     self.record_throw(span, message, false);
@@ -39570,6 +39737,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Ty::Named { args, .. } => {
                     effect.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect()
                 }
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => HashMap::new(),
                 _ => HashMap::new(),
             }
         };
@@ -39594,7 +39762,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let resolved: Option<Ty> = if !type_args.is_empty() {
             // Explicit type arguments pin the instance.
             let targs: Vec<Ty> = type_args.iter().map(|t| self.lower_type(t)).collect();
-            let want = Ty::Named { name: effect_key.clone(), args: targs };
+            let want = Ty::named_plain(effect_key.clone(), targs);
             if candidates.iter().any(|c| *c == want || unify(c, &want, &mut HashMap::new())) {
                 Some(want)
             } else {
@@ -39673,6 +39841,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(vi) = member.params.iter().position(|p| p.variadic) {
             let elem = match &member_params[vi] {
                 Ty::Array(e) => (**e).clone(),
+                other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
                 other => other.clone(),
             };
             for (i, a) in arg_tys.iter().enumerate().skip(positional.len()) {
@@ -39694,6 +39863,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let tail_elem: Option<Ty> = member.params.iter().position(|p| p.variadic).map(|vi| {
                 match substitute_vars(&member_params[vi], &subst, &generic_set) {
                     Ty::Array(e) => *e,
+                    other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other,
                     other => other,
                 }
             });
@@ -39929,6 +40099,7 @@ fn numeric_class(name: &str) -> Option<(bool, u8)> {
 fn op_numeric(ty: &Ty) -> Option<(bool, u8)> {
     match ty {
         Ty::Named { name, .. } => numeric_class(name),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }
@@ -39980,6 +40151,7 @@ fn numeric_expectation(expected: &Ty) -> Option<&'static str> {
                 _ => None,
             }
         }
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }
@@ -40031,9 +40203,10 @@ fn emitted_arm_ty(ret: &Ty) -> Option<(Ty, usize, usize)> {
                 };
                 found = Some((elem, i));
             }
-            Ty::Named { name, args } if name == known::FINISHED_STRUCT && args.is_empty() => {
+            Ty::Named { name, args, .. } if name == known::FINISHED_STRUCT && args.is_empty() => {
                 finished = true;
             }
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => return None,
             _ => return None,
         }
     }
@@ -40181,13 +40354,11 @@ fn strip_all_proj(ty: &Ty) -> Ty {
                 inner.qualify(kept)
             }
         }
-        Ty::Named { name, args } => Ty::Named {
-            name: name.clone(),
-            args: args.iter().map(strip_all_proj).collect(),
-        },
+        Ty::Named { .. } => ty.map_named(strip_all_proj),
         Ty::Union(arms) => Ty::union_of(arms.iter().map(strip_all_proj).collect()),
         Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(strip_all_proj).collect()),
         Ty::Array(elem) => Ty::Array(Box::new(strip_all_proj(elem))),
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
 }
@@ -40239,6 +40410,7 @@ fn nested_written_roots(ty: &ast::Type) -> Vec<String> {
 fn tuple_of_borrows(t: &Ty) -> bool {
     match t.strip_quals() {
         Ty::Tuple(es) => !es.is_empty() && es.iter().all(|e| (holds_top_borrow(e) && !e.is_ref()) || tuple_of_borrows(e)),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
@@ -40455,12 +40627,13 @@ fn ast_mentions_effect_var(ty: &ast::Type, name: &str) -> bool {
 /// a variable, or as the bare name a signature lowers it to.
 fn ty_names_generic(ty: &Ty, g: &str) -> bool {
     match ty {
-        Ty::Named { name, args } if args.is_empty() => name == g,
+        Ty::Named { name, args, .. } if args.is_empty() => name == g,
         Ty::Named { args, .. } => args.iter().any(|a| ty_names_generic(a, g)),
         Ty::Qualified { quals, base } => ty_names_generic(base, g) || quals.iter().any(|q| q.args.iter().any(|a| ty_names_generic(a, g))),
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| ty_names_generic(a, g)),
         Ty::Array(elem) => ty_names_generic(elem, g),
         Ty::Fn { params, ret, .. } => params.iter().any(|p| ty_names_generic(p, g)) || ty_names_generic(ret, g),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ty_mentions_var(ty, g),
         _ => ty_mentions_var(ty, g),
     }
 }
@@ -40674,6 +40847,7 @@ fn claim_written(q: &Qual, written: &[(u32, String)]) -> bool {
             let path = at.get(i).map(String::as_str).unwrap_or("");
             written.iter().any(|(w, wp)| w == r && overlaps(path, wp))
         }),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     })
 }
@@ -40746,6 +40920,7 @@ fn root_free_value_paths(t: &Ty, out: &mut Vec<String>) {
             }
         }
         Ty::Array(e) => root_free_value_paths(e, out),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
         _ => {}
     }
 }
@@ -40811,11 +40986,13 @@ fn strip_ret_arm_proj(ty: &Ty) -> Ty {
             params: params.clone(),
             ret: Box::new(match ret.as_ref() {
                 Ty::Union(arms) => Ty::Union(arms.iter().map(|a| a.strip_top_proj()).collect()),
+                other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.strip_top_proj(),
                 other => other.strip_top_proj(),
             }),
             contract: contract.clone(),
             effects: effects.clone(),
         },
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
 }
@@ -40866,6 +41043,7 @@ fn owned_part(ty: &Ty) -> Ty {
 fn strip_proj_union(ty: &Ty) -> &Ty {
     match ty {
         Ty::Qualified { quals, base } if matches!(base.as_ref(), Ty::Union(_)) && quals.iter().all(|q| crate::types::is_proj_name(&q.name)) => base,
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other,
         other => other,
     }
 }
@@ -40894,6 +41072,7 @@ fn holds_mut_elements(ty: &Ty) -> bool {
     match ty.strip_quals() {
         Ty::Named { args, .. } => args.iter().any(|a| a.quals().iter().any(|q| q.name == "Mut") || holds_mut_elements(a)),
         Ty::Array(elem) => elem.quals().iter().any(|q| q.name == "Mut") || holds_mut_elements(elem),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
@@ -40931,6 +41110,7 @@ fn holds_mut_proj(ty: &Ty) -> bool {
         Ty::Named { args, .. } => args.iter().any(|a| (a.is_proj() && a.quals().iter().any(|q| q.name == "Mut")) || holds_mut_proj(a)),
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| (a.is_proj() && a.quals().iter().any(|q| q.name == "Mut")) || holds_mut_proj(a)),
         Ty::Array(elem) => (elem.is_proj() && elem.quals().iter().any(|q| q.name == "Mut")) || holds_mut_proj(elem),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
@@ -40961,6 +41141,7 @@ fn has_ref_arm(ty: &Ty) -> bool {
     match ty {
         Ty::Union(arms) => arms.iter().any(has_ref_arm),
         Ty::Qualified { base, .. } => ty.is_ref() || has_ref_arm(base),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
@@ -41014,6 +41195,7 @@ fn promote_proj_to_ref(ty: Ty) -> Ty {
                 .collect(),
             base: Box::new(promote_proj_to_ref(*base)),
         },
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other,
         other => other,
     }
 }
@@ -41031,6 +41213,7 @@ fn demote_positions(ty: &Ty) -> Ty {
                 .collect(),
             base: Box::new(demote_positions(base)),
         },
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
 }
@@ -41163,11 +41346,12 @@ fn infer_read_back(pattern: &Ty, have: &Ty, base: &HashMap<String, Ty>) -> Optio
 /// [actor-message] Whether `ty` names `Message<…>` anywhere.
 fn mentions_message(ty: &Ty) -> bool {
     match ty {
-        Ty::Named { name, args } => name == known::MESSAGE_TYPE || args.iter().any(mentions_message),
+        Ty::Named { name, args, .. } => name == known::MESSAGE_TYPE || args.iter().any(mentions_message),
         Ty::Qualified { base, .. } => mentions_message(base),
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(mentions_message),
         Ty::Array(e) => mentions_message(e),
         Ty::Fn { params, ret, .. } => params.iter().any(mentions_message) || mentions_message(ret),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
@@ -41298,19 +41482,23 @@ pub fn expand_message_in(symbols: &Symbols, ty: Ty) -> Ty {
         return ty;
     }
     match ty {
-        Ty::Named { name, args } if name == known::MESSAGE_TYPE && args.len() == 1 => {
+        Ty::Named { name, roots, args } if name == known::MESSAGE_TYPE && args.len() == 1 => {
             let arg = expand_message_in(symbols, args[0].clone());
-            if let Ty::Named { name: effect, args: eargs } = arg.strip_quals() {
+            if let Ty::Named { name: effect, args: eargs, .. } = arg.strip_quals() {
                 if eargs.is_empty() {
                     if let Some(arms) = symbols.message_arms.get(effect.as_str()) {
-                        let arms: Vec<Ty> = arms.iter().map(|k| Ty::Named { name: (*k).to_string(), args: Vec::new() }).collect();
+                        let arms: Vec<Ty> = arms.iter().map(|k| Ty::named_plain((*k).to_string(), Vec::new())).collect();
                         return if arms.len() == 1 { arms.into_iter().next().unwrap() } else { Ty::Union(arms) };
                     }
                 }
             }
-            Ty::Named { name, args: vec![arg] }
+            Ty::Named { name, roots, args: vec![arg] }
         }
-        Ty::Named { name, args } => Ty::Named { name, args: args.into_iter().map(|a| expand_message_in(symbols, a)).collect() },
+        Ty::Named { name, roots, args } => Ty::Named {
+            name,
+            roots: roots.into_iter().map(|a| expand_message_in(symbols, a)).collect(),
+            args: args.into_iter().map(|a| expand_message_in(symbols, a)).collect(),
+        },
         Ty::Qualified { base, quals } => Ty::Qualified { base: Box::new(expand_message_in(symbols, *base)), quals },
         Ty::Union(arms) => Ty::Union(arms.into_iter().map(|a| expand_message_in(symbols, a)).collect()),
         Ty::Tuple(elems) => Ty::Tuple(elems.into_iter().map(|a| expand_message_in(symbols, a)).collect()),
@@ -41321,6 +41509,7 @@ pub fn expand_message_in(symbols: &Symbols, ty: Ty) -> Ty {
             contract,
             effects,
         },
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other,
         other => other,
     }
 }
@@ -41344,4 +41533,52 @@ fn locates_in(decl: &ast::FnDecl, param: &str) -> bool {
     }
     // [proj-root-slot] A view of `param` (`-> Window<T>(d)`) lends it too.
     decl.return_type.as_ref().is_some_and(|t| names(t, param) || salvo_syntax::parser::struct_root_names(t).iter().any(|r| r.name == param))
+}
+
+#[cfg(test)]
+mod root_walker_tests {
+    use super::*;
+
+    fn place(path: &str) -> Ty {
+        Ty::ValueRef { path: path.into(), roots: Vec::new(), at: Vec::new() }
+    }
+
+    /// `proj(xs) T` over `Window<T>(xs)`: a projection qualifier with one link,
+    /// over a rooted struct with one root.
+    fn sample() -> Ty {
+        let base = Ty::Named { name: "Window".into(), roots: vec![Ty::Link(vec![place("xs")])], args: vec![Ty::Var("T".into())] };
+        base.qualify(vec![Qual { links: vec![Ty::Link(vec![place("xs")])], ..Qual::plain("proj", Vec::new()) }])
+    }
+
+    fn links_and_roots(t: &Ty) -> (Vec<Ty>, Vec<Ty>) {
+        let Ty::Qualified { quals, base } = t else { panic!("{t:?} lost its qualifier") };
+        let Ty::Named { roots, .. } = &**base else { panic!("{base:?} is not a struct") };
+        (quals[0].links.clone(), roots.clone())
+    }
+
+    /// [proj-type] The substitutions over a call's types carry a projection's
+    /// links and a struct's roots through, and reach the places inside them.
+    #[test]
+    fn substitutions_reach_links_and_roots() {
+        let generics: HashSet<String> = ["T".to_string()].into();
+        let subst: HashMap<String, Ty> = [("T".to_string(), Ty::named("Int"))].into();
+        let kept = (vec![Ty::Link(vec![place("xs")])], vec![Ty::Link(vec![place("xs")])]);
+        for t in [substitute_vars(&sample(), &subst, &generics), substitute_known(&sample(), &subst, &generics)] {
+            assert_eq!(links_and_roots(&t), kept);
+            assert!(!crate::types::mentions_var(&t), "{t:?}");
+        }
+        let rooted: Identity = (vec![7], vec![String::new()]);
+        let map: HashMap<String, Identity> = [("xs".to_string(), rooted.clone())].into();
+        let filled = Checker::substitute_value_refs(&sample(), &map);
+        let want = Ty::Link(vec![Ty::ValueRef { path: "xs".into(), roots: rooted.0.clone(), at: rooted.1.clone() }]);
+        assert_eq!(links_and_roots(&filled), (vec![want.clone()], vec![want.clone()]));
+        assert_eq!(links_and_roots(&Checker::fill_value_ref_roots(&sample(), &rooted)), (vec![want.clone()], vec![want.clone()]));
+        // A respelling of a rooted place reaches the places in links and roots.
+        let respelled = map_rooted_value_refs(&filled, &mut |_, _, _| Some("ys".to_string()));
+        let ys = Ty::Link(vec![Ty::ValueRef { path: "ys".into(), roots: rooted.0.clone(), at: rooted.1.clone() }]);
+        assert_eq!(links_and_roots(&respelled), (vec![ys.clone()], vec![ys]));
+        // A rooted variable is substituted as a variable is.
+        let it = Ty::RootedVar { name: "T".into(), slot: "i".into() };
+        assert_eq!(substitute_vars(&it, &subst, &generics), Ty::named("Int"));
+    }
 }

@@ -58,8 +58,9 @@ fn dyn_count(shape: &[PStep]) -> usize {
 /// or an array's (a deque is a ring, with no contiguous run to view).
 fn seq_elem(c: &Ty) -> Option<&Ty> {
     match c {
-        Ty::Named { name, args } if name == "List" && args.len() == 1 => Some(&args[0]),
+        Ty::Named { name, args, .. } if name == "List" && args.len() == 1 => Some(&args[0]),
         Ty::Array(x) => Some(x),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }
@@ -166,9 +167,9 @@ impl<'p> Shared<'p> {
             r
         };
         match c {
-            Ty::Named { name, args } if (name == "List" || name == "Deque") && args.len() == 1 => via(PStep::Index, &args[0], prefix, stack, out),
+            Ty::Named { name, args, .. } if (name == "List" || name == "Deque") && args.len() == 1 => via(PStep::Index, &args[0], prefix, stack, out),
             Ty::Array(x) => via(PStep::Index, x, prefix, stack, out),
-            Ty::Named { name, args } if name == salvo_syntax::known::MAP_TYPE && args.iter().filter(|a| !matches!(a, Ty::FnName(_))).count() == 2 => {
+            Ty::Named { name, args, .. } if name == salvo_syntax::known::MAP_TYPE && args.iter().filter(|a| !matches!(a, Ty::FnName(_))).count() == 2 => {
                 let v = args.iter().filter(|a| !matches!(a, Ty::FnName(_))).nth(1).unwrap().clone();
                 via(PStep::Slot, &v, prefix, stack, out)
             }
@@ -178,7 +179,7 @@ impl<'p> Shared<'p> {
                 }
                 Ok(())
             }
-            Ty::Named { name, args } => {
+            Ty::Named { name, args, .. } => {
                 let Some(s) = self.struct_decl(name) else { return Ok(()) };
                 let subst: HashMap<String, Ty> = s.type_params.iter().map(|t| t.name.clone()).zip(args.iter().cloned()).collect();
                 for f in &s.fields {
@@ -187,6 +188,7 @@ impl<'p> Shared<'p> {
                 }
                 Ok(())
             }
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Ok(()),
             _ => Ok(()),
         }
     }
@@ -223,6 +225,7 @@ impl<'p> Shared<'p> {
         // Declared with the container's type, else the element's.
         let home = [&cs, &storage(e)].into_iter().find_map(|t| match t {
             Ty::Named { name, .. } => self.symbols.key_modules.get(name.as_str()).map(|m| (*m).clone()),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         });
         Ok(PathTy { shapes: out, enum_name: Some(name), home, generic: None })
@@ -335,10 +338,11 @@ impl<'p> Shared<'p> {
 
 fn mentions_var(t: &Ty) -> bool {
     match t {
-        Ty::Var(_) => true,
+        Ty::Var(_) | Ty::RootedVar { .. } => true,
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(mentions_var),
         Ty::Qualified { base, .. } => mentions_var(base),
         Ty::Array(e) => mentions_var(e),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
         _ => false,
     }
 }
@@ -359,6 +363,7 @@ pub fn collect_handles(t: &Ty, out: &mut Vec<(Ty, Ty)>) {
             params.iter().chain(effects).for_each(|a| collect_handles(a, out));
             collect_handles(ret, out);
         }
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
         _ => {}
     }
 }
@@ -944,6 +949,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.f.want_path = saved;
                 let opt = match ty.strip_quals() {
                     Ty::Fn { ret, .. } => ret.strip_quals().has_none_arm(),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => e.ty.strip_quals().has_none_arm(),
                     _ => e.ty.strip_quals().has_none_arm(),
                 };
                 Some(LocatorUse { pre, prefix, pt, code, opt })

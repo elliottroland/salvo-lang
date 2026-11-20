@@ -1252,6 +1252,7 @@ impl Server<'_> {
             let rooted = format!("proj({})", root_names.join(", "));
             let is_view = match ty.strip_quals() {
                 Ty::Named { name, .. } => struct_has_roots(&analysis.program, name),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
                 _ => false,
             };
             let line = if is_view && !ty.presents_proj() {
@@ -2446,6 +2447,7 @@ impl Server<'_> {
             tys.iter()
                 .filter_map(|ty| match ty {
                     Ty::Named { name, .. } => Some(salvo_core::typekey::plain(name).to_string()),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                     _ => None,
                 })
                 .collect()
@@ -3600,6 +3602,7 @@ fn receiver_name(ty: &Ty) -> Option<String> {
         Ty::Named { name, .. } => Some(name.clone()),
         Ty::Qualified { base, .. } => receiver_name(base),
         Ty::Lit(lit) => Some(lit.base().to_string()),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }

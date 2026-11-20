@@ -36,7 +36,8 @@ impl<'p> Shared<'p> {
     /// [rs-view] The view struct a type names, with its type arguments.
     pub fn view_of(&self, t: &Ty) -> Option<(String, Vec<Ty>)> {
         match t.strip_quals() {
-            Ty::Named { name, args } if self.is_view_struct(name) => Some((name.clone(), args.clone())),
+            Ty::Named { name, args, .. } if self.is_view_struct(name) => Some((name.clone(), args.clone())),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         }
     }
@@ -55,8 +56,9 @@ impl<'p> Shared<'p> {
         }
         let t = storage(t);
         match t.strip_quals() {
-            Ty::Named { name, args } if (name == "List" || name == "Array") && args.len() == 1 => self.view_of(&storage(&args[0])),
+            Ty::Named { name, args, .. } if (name == "List" || name == "Array") && args.len() == 1 => self.view_of(&storage(&args[0])),
             Ty::Array(e) => self.view_of(&storage(e)),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         }
     }
@@ -573,6 +575,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 let n = match self.s.unalias(&ty).strip_quals() {
                     Ty::Fn { params, .. } => params.len(),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => 0,
                     _ => 0,
                 };
                 let Some(a) = args.get(args.len().saturating_sub(n) + k).cloned() else {

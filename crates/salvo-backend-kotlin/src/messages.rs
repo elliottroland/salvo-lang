@@ -96,6 +96,10 @@ salvo_syntax::messages! {
     );
 
     // [kt-ir]
+    /// A value of a type no Kotlin spelling exists for.
+    kt_ir_unrenderable_type = "kt-ir:unrenderable-type" (ty: &dyn std::fmt::Display) => format!(
+        "a value of type `{ty}` reached kotlin code generation"
+    );
     /// An IR node the builder left unsupported.
     kt_ir_unsupported_node = "kt-ir:unsupported-node" (what: &dyn std::fmt::Display) => format!(
         "unsupported IR node: {what}"

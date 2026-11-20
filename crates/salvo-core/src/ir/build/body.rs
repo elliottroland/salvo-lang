@@ -484,6 +484,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             for &i in &path {
                 ety = match ety.strip_quals() {
                     Ty::Tuple(es) => es.get(i).cloned().unwrap_or(Ty::Unknown),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Ty::Unknown,
                     _ => Ty::Unknown,
                 };
             }

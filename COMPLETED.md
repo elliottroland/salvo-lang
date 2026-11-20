@@ -155,6 +155,48 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-21 — The checker's types have room for roots (WP-A1 of ROOTS_BUILD_PLAN.md, [proj-type])
+
+What was built (agent, the roots-in-types build; calls in ROADMAP §0ce
+"WP-A1's agent's calls"): the representation of ROOTS_IN_TYPES.md
+§3.1–3.3 and §3.5, mechanically and empty, so that nothing a program
+compiles to changes.
+
+- **`Ty`**: `Named { name, roots, args }` (a rooted struct's roots, one
+  link per declared root); `Ty::Link(Vec<Ty>)` (a set of root references,
+  "one of"), `Ty::RootSlot(String)`, `Ty::RootParam(usize)` and
+  `Ty::RootedVar { name, slot }`. **`Qual.links`**: a projection
+  qualifier's chain, apart from `args` (which carry `ref`'s container type
+  and a dependent qualifier's places). Nothing fills them yet (A2 does).
+- **Rebuilds carry roots**: `Ty::map_args` (type arguments mapped, roots
+  kept), `Ty::map_named` and `Qual::map_tys` (roots/links mapped too, what
+  every substitution and map now uses); the root-free constructor is
+  `Ty::named_plain(name, args)`, used only for types built fresh (an `Eff`
+  handle, a `Reply`, a type lowered from the AST, an IR-made enum). Every
+  pattern on `Named` gained `..` or binds `roots`.
+- **Every `match` over `Ty`** handles the new variants: the exhaustive ones
+  by the compiler, and the 335 with a `_ =>`/`other =>` arm (listed with
+  clippy's `wildcard_enum_match_arm`) by an explicit arm before the
+  fallback (the fallback's own answer for them, or a walk into `Link` in
+  the substitutions), or by naming them in a long fallback arm (six sites).
+  A root reference reaching either backend's type rendering is an error
+  (`rs-ir:unrenderable-type`, and the new `kt-ir:unrenderable-type`).
+  `RootedVar` joins `Var` wherever a single-type match has a type-variable
+  arm; the remaining `matches!` tests and tuple matches are WP-C2's (§6).
+- **Tests**: `types::tests::named_rebuilds_carry_roots`,
+  `walkers_reach_links_and_roots` and
+  `check::root_walker_tests::substitutions_reach_links_and_roots`. The
+  gate held: every golden, IR and parser snapshot, `examples/*/{rust,kotlin}`
+  and `lib/platform` byte-identical, no `INSTA_UPDATE`. 781 tests; warm
+  `cargo nextest run --no-fail-fast`: 781 green, 3m22 wall (180s nextest).
+- **Reviewed** twice (gpu-reviewer): the first round found two walkers that
+  carried links but stopped at a `Ty::Link` (`map_rooted_value_refs`,
+  `declare_bindings`' rooting), the Kotlin codec sending a rooted variable
+  to `UnitCodec`, and Kotlin rendering a root reference as `Any`; all
+  fixed.
+- Docs: LANGUAGE_SPEC.md [proj-type] "Representation"; no language page
+  changes (nothing visible did).
+
 ### 2026-11-21 — `proj?` and `proj!` report and check a value's live roots (WP-H of ROOTS_BUILD_PLAN.md, [proj-query] [proj-assert])
 
 What was built (agent, the roots-in-types build; calls in ROADMAP §0ce

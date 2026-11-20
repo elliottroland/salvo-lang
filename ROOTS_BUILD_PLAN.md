@@ -621,6 +621,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ D ─ K ─ E ─ F ─ G ─ L �
 | A projection qual with no links (a lowered slot) matches any links | WP-A2 | WP-D |
 | Presentation pass (`salvo-backend`) showing both backends the old shape | WP-C1 | WP-J |
 | `proj?`/`proj!` read roots from fate links (`ir::flow` `Walker::probe` over `use_links`; positions in a root are the link's path, so `get(xs, 0)` reports `xs`, not `xs at [?]`) | WP-H | WP-F |
+| `Ty::RootedVar` not yet recognized by the `matches!(…, Ty::Var(_))` / `if let Ty::Var(..)` tests and the tuple matches of `unify`, `spec_cmp` (types.rs) and `tys_match_renamed` (single-type matches and the type-variable walkers already treat it as a variable) | WP-A1 | WP-C2 |
 | 25 compiler comments saying `canbe proj` | P1 | WP-P |
 
 ## 7. Status

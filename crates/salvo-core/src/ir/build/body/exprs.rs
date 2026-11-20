@@ -257,6 +257,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let tty = a.ty.clone();
         let elems: Vec<Ty> = match tty.strip_quals() {
             Ty::Tuple(es) => es.clone(),
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![other.clone()],
             other => vec![other.clone()],
         };
         let members: Vec<Expr> = order
@@ -320,6 +321,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let ty = self.ty_of(span);
                 let base = match ty.strip_quals() {
                     Ty::Named { name, .. } => name.as_str(),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => "",
                     _ => "",
                 };
                 let kind = match base {
@@ -700,6 +702,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         let (params, ret) = match ty.strip_quals() {
             Ty::Fn { params, ret, .. } => (params.clone(), (**ret).clone()),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => (Vec::new(), Ty::Unknown),
             _ => (Vec::new(), Ty::Unknown),
         };
         let mut ps: Vec<Param> = Vec::new();
@@ -1125,7 +1128,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// [interp-to-str] std's native `to_str` of a value of type `ty`, as the
     /// checker recorded it (`Checked::primitives`).
     pub(crate) fn native_to_str(&self, ty: &Ty) -> Option<DeclId> {
-        let Ty::Named { name, args } = self.ctx.ir_ty(ty).strip_quals().clone() else { return None };
+        let Ty::Named { name, args, .. } = self.ctx.ir_ty(ty).strip_quals().clone() else { return None };
         if !args.is_empty() {
             return None;
         }
@@ -1468,6 +1471,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                         // is passed as a lambda that fills them.
                         let (params, ret) = match want.strip_quals() {
                             Ty::Fn { params, ret, .. } => (params.clone(), (**ret).clone()),
+                            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => (Vec::new(), Ty::Unknown),
                             _ => (Vec::new(), Ty::Unknown),
                         };
                         let ps: Vec<Param> = params.iter().enumerate().map(|(i, t)| Param { local: Local(format!("__i{i}_")), ty: t.clone(), mode: PassMode::Lent, variadic: false, check: None, span: at }).collect();
@@ -1564,6 +1568,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let want = self.ctx.ir_ty(want);
         let (params, ret, contract) = match want.strip_quals() {
             Ty::Fn { params, ret, contract, .. } => (params.clone(), (**ret).clone(), contract.clone()),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => (Vec::new(), Ty::Unknown, None),
             _ => (Vec::new(), Ty::Unknown, None),
         };
         let instance = self.effect_instance(instance, at);
@@ -2033,6 +2038,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             let arr_ty = subst_vars(&declared, &generics, &type_args);
             let arr_ty = match arr_ty.strip_quals() {
                 Ty::Array(_) => arr_ty,
+                other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => Ty::Array(Box::new(other.clone())),
                 other => Ty::Array(Box::new(other.clone())),
             };
             out.push(Expr { ty: arr_ty, span, kind: ExprKind::Array(tail) });
@@ -2094,6 +2100,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         let decl = match ty.strip_quals() {
             Ty::Named { name, .. } => self.ctx.symbols.structs.get(name.as_str()).copied(),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         };
         let mut written: Vec<(String, Expr)> = Vec::new();
@@ -2180,6 +2187,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let ty = self.ty_of(span);
         let (ptys, ret, contract) = match ty.strip_quals() {
             Ty::Fn { params, ret, contract, .. } => (params.clone(), (**ret).clone(), contract.clone()),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => (Vec::new(), Ty::Unknown, None),
             _ => (Vec::new(), Ty::Unknown, None),
         };
         self.push_scope();
@@ -2551,6 +2559,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let ty = self.ty_of(span);
         let decl = match self.ctx.written_ty(self.file_idx, owner).strip_quals() {
             Ty::Named { name, .. } => self.ctx.symbols.structs.get(name.as_str()).copied(),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         };
         let Some(fd) = decl.and_then(|d| d.fields.iter().find(|f| f.name.name == field.name)) else {
@@ -2634,6 +2643,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 .iter()
                 .map(|a| match a {
                     Ty::Const(c) => crate::check::PredicateArg { path: c.encode(), copy: true },
+                    other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => crate::check::PredicateArg { path: other.to_string(), copy: true },
                     other => crate::check::PredicateArg { path: other.to_string(), copy: true },
                 })
                 .collect();
@@ -2670,6 +2680,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let base = match subject.strip_quals() {
                     Ty::Named { name, .. } => name.clone(),
                     Ty::Array(_) => "[]".to_string(),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => return None,
                     _ => return None,
                 };
                 // The declaration about this base, else a generic one (`for
@@ -3451,7 +3462,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                         }
                     }
                 }
-                other => {
+                other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | _) => {
                     if let Some(eff) = handle_effect(other) {
                         let read = Expr { ty: vty.clone(), span, kind: ExprKind::Read { place: Place { root: tmp.clone(), steps: Vec::new() }, consume: false, moved: false } };
                         carried.push((eff, read));
@@ -3466,7 +3477,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     .iter()
                     .find(|(ce, _)| ce == e)
                     .map(|(_, ex)| ex.clone())
-                    .unwrap_or_else(|| unsupported(Ty::Named { name: "Eff".into(), args: vec![e.clone()] }, span, "merge: effect not among items"))
+                    .unwrap_or_else(|| unsupported(Ty::named_plain("Eff", vec![e.clone()]), span, "merge: effect not among items"))
             })
             .collect();
         let value = match reads.len() {
@@ -3492,6 +3503,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         // The base's carried handles, by position.
         let have: Vec<Ty> = match base_ty.strip_quals() {
             Ty::Tuple(elems) => elems.to_vec(),
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![other.clone()],
             other => vec![other.clone()],
         };
         let tmp = self.fresh("__proj");
@@ -3505,7 +3517,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 return Expr { ty: base_ty.clone(), span, kind: ExprKind::Read { place: Place { root: tmp.clone(), steps: Vec::new() }, consume: false, moved: false } };
             }
             let idx = have.iter().position(|h| handle_carries(h, w)).unwrap_or(0);
-            let et = have.get(idx).cloned().unwrap_or_else(|| Ty::Named { name: "Eff".into(), args: vec![w.clone()] });
+            let et = have.get(idx).cloned().unwrap_or_else(|| Ty::named_plain("Eff", vec![w.clone()]));
             Expr { ty: et, span, kind: ExprKind::Read { place: Place { root: tmp.clone(), steps: vec![Step::Tuple(idx)] }, consume: false, moved: false } }
         };
         let reads: Vec<Expr> = want.iter().map(&pick).collect();
@@ -3547,7 +3559,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             let mut bound: Vec<(Ty, Local)> = Vec::new();
             for ((path, _), effect) in leaves.into_iter().zip(faces) {
                 let elem = Expr {
-                    ty: Ty::Named { name: "Eff".into(), args: vec![effect.clone()] },
+                    ty: Ty::named_plain("Eff", vec![effect.clone()]),
                     span,
                     kind: ExprKind::Read { place: Place { root: base.clone(), steps: path.into_iter().map(Step::Tuple).collect() }, consume: false, moved: false },
                 };
@@ -3644,7 +3656,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let hkey = hkey.clone();
         let decl = self.ctx.symbols.handlers.get(hkey.as_str()).copied()?;
         let call_span = handler.span();
-        let handler_ty = Ty::Named { name: hkey.clone(), args: self.ctx.ir_tys(&construction.type_args) };
+        let handler_ty = Ty::named_plain(hkey.clone(), self.ctx.ir_tys(&construction.type_args));
         let mut fields: Vec<(String, Expr)> = Vec::new();
         let value_params: Vec<&ast::Param> = decl.params.iter().filter(|p| !p.implicit).collect();
         for (i, a) in args.iter().enumerate() {
@@ -3756,6 +3768,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     fn handler_threadsafe(&self, handler_ty: &Ty) -> bool {
         match handler_ty.strip_quals() {
             Ty::Named { name, .. } => self.ctx.symbols.handlers.get(name.as_str()).is_some_and(|h| h.threadsafe),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
         }
     }
@@ -3810,14 +3823,16 @@ impl OrUnknown for Ty {
 /// call's type arguments.
 pub(crate) fn subst_vars(t: &Ty, generics: &[String], args: &[Ty]) -> Ty {
     match t {
-        Ty::Var(v) | Ty::Named { name: v, .. } if generics.iter().position(|g| g == v).is_some_and(|i| i < args.len()) => {
+        Ty::Var(v) | Ty::RootedVar { name: v, .. } | Ty::Named { name: v, .. } if generics.iter().position(|g| g == v).is_some_and(|i| i < args.len()) => {
             args[generics.iter().position(|g| g == v).unwrap()].clone()
         }
-        Ty::Named { name, args: a } => Ty::Named { name: name.clone(), args: a.iter().map(|x| subst_vars(x, generics, args)).collect() },
+        Ty::Named { .. } => t.map_named(|x| subst_vars(x, generics, args)),
         Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(subst_vars(base, generics, args)) },
         Ty::Union(v) => Ty::Union(v.iter().map(|x| subst_vars(x, generics, args)).collect()),
         Ty::Tuple(v) => Ty::Tuple(v.iter().map(|x| subst_vars(x, generics, args)).collect()),
         Ty::Array(e) => Ty::Array(Box::new(subst_vars(e, generics, args))),
+        Ty::Link(roots) => Ty::Link(roots.iter().map(|x| subst_vars(x, generics, args)).collect()),
+        Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => t.clone(),
         other => other.clone(),
     }
 }
@@ -3827,7 +3842,8 @@ pub(crate) fn subst_vars(t: &Ty, generics: &[String], args: &[Ty]) -> Ty {
 /// [effect-eff-handle] The effect a single-effect handle type carries, if it is one.
 fn handle_effect(handle: &Ty) -> Option<Ty> {
     match handle.strip_quals() {
-        Ty::Named { name, args } if name == "Eff" && args.len() == 1 => Some(args[0].clone()),
+        Ty::Named { name, args, .. } if name == "Eff" && args.len() == 1 => Some(args[0].clone()),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }
@@ -3835,7 +3851,7 @@ fn handle_effect(handle: &Ty) -> Option<Ty> {
 /// [effect-eff-handle] Whether a single-effect handle type `eff[E]` (`Named{Eff,[E]}`)
 /// carries effect `w` — its one arg equals `w`.
 fn handle_carries(handle: &Ty, w: &Ty) -> bool {
-    matches!(handle.strip_quals(), Ty::Named { name, args } if name == "Eff" && args.len() == 1 && &args[0] == w)
+    matches!(handle.strip_quals(), Ty::Named { name, args, .. } if name == "Eff" && args.len() == 1 && &args[0] == w)
 }
 
 fn reads_any(e: &Expr, binds: &[Stmt]) -> bool {

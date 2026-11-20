@@ -21,7 +21,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         match ty {
             Ty::Qualified { quals, base } => {
                 if quals.iter().any(|q| q.name == "Mut") {
-                    if let Ty::Named { name, args } = base.as_ref() {
+                    if let Ty::Named { name, args, .. } = base.as_ref() {
                         if name == "List" && args.len() == 1 {
                             let inner = self.codec(&args[0]);
                             return format!("salvo.MutListCodec({inner})");
@@ -33,7 +33,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 self.codec(base)
             }
-            Ty::Var(name) => format!("__c_{name}_"),
+            Ty::Var(name) | Ty::RootedVar { name, .. } => format!("__c_{name}_"),
             Ty::Array(elem) => format!("salvo.MutListCodec({})", self.codec(elem)),
             Ty::Tuple(elems) => {
                 let cs: Vec<String> = elems.iter().map(|e| self.codec(e)).collect();
@@ -58,7 +58,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 if ty.has_none_arm() { format!("salvo.OptCodec({inner})") } else { inner }
             }
-            Ty::Named { name, args } => match name.as_str() {
+            Ty::Named { name, args, .. } => match name.as_str() {
                 "Bool" => "salvo.BoolCodec".into(),
                 "Byte" => "salvo.ByteCodec".into(),
                 "Int" => "salvo.IntCodec".into(),
@@ -94,6 +94,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     "salvo.UnitCodec".to_string()
                 }
             },
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => "salvo.UnitCodec".to_string(),
             _ => "salvo.UnitCodec".to_string(),
         }
     }
@@ -226,6 +227,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             .iter()
             .filter_map(|f| match f.strip_quals() {
                 Ty::Named { name, .. } => self.interface_by_key(name),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                 _ => None,
             })
             .filter(|i| i.actor)
@@ -657,7 +659,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let pad = "    ".repeat(indent + 1);
         let close = "    ".repeat(indent);
         let payload_ty = match token_ty.strip_quals() {
-            Ty::Named { name, args } if name == "Reply" && args.len() == 1 => args[0].clone(),
+            Ty::Named { name, args, .. } if name == "Reply" && args.len() == 1 => args[0].clone(),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {
+                self.error(messages::kt_actor_waitfor_not_reply());
+                return "kotlin.TODO()".to_string();
+            },
             _ => {
                 self.error(messages::kt_actor_waitfor_not_reply());
                 return "kotlin.TODO()".to_string();

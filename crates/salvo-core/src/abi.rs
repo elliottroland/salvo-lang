@@ -280,6 +280,7 @@ pub fn factory_name(ty: &crate::types::Ty) -> Option<String> {
         Ty::Tuple(_) => Some("tuple".to_string()),
         Ty::Array(_) => Some("array".to_string()),
         Ty::Lit(l) => Some(snake(l.base())),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }

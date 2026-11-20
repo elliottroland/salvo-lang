@@ -75,7 +75,7 @@ impl<'p> Ctx<'p> {
                 // parameter in scope.
                 let builtin = matches!(key.as_str(), "None" | "Str" | "List" | "Array" | "Bytes" | "Eff" | "Reply" | "Pool" | "Map" | "Set" | "Deque" | "SortedSet" | "SortedMap" | "Heap");
                 if args.is_empty() && !builtin && !self.symbols.key_modules.contains_key(key.as_str()) && !self.symbols.intrinsic_types.contains_key(key.as_str()) && !self.symbols.structs.contains_key(key.as_str()) && !self.symbols.type_aliases.contains_key(key.as_str()) && !self.symbols.effects.contains_key(key.as_str()) {
-                    let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new() }).collect();
+                    let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new(), links: Vec::new() }).collect();
                     return Some(Ty::Var(key).qualify(quals));
                 }
                 let named = match self.symbols.type_aliases.get(key.as_str()).copied().and_then(|a| a.alias.as_ref().map(|t| (a, t))) {
@@ -83,14 +83,14 @@ impl<'p> Ctx<'p> {
                         let inner: HashMap<String, Ty> = alias.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
                         self.approx_keyed(target, &inner, depth + 1)?
                     }
-                    None => Ty::Named { name: key, args },
+                    None => Ty::named_plain(key, args),
                 };
-                let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new() }).collect();
+                let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new(), links: Vec::new() }).collect();
                 Some(named.qualify(quals))
             }
             ast::Type::QualifiedGroup { qualifiers, base, .. } => {
                 let inner = self.approx_keyed(base, subst, depth + 1)?;
-                let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new() }).collect();
+                let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new(), links: Vec::new() }).collect();
                 Some(inner.qualify(quals))
             }
             ast::Type::Union { arms, .. } => Some(Ty::union_of(arms.iter().map(|a| self.approx_keyed(a, subst, depth + 1)).collect::<Option<_>>()?)),
@@ -104,10 +104,7 @@ impl<'p> Ctx<'p> {
                     .iter()
                     .flatten()
                     .filter_map(|e| match e {
-                        ast::EffectRef::Effect(r) | ast::EffectRef::Claimed { effect: r, .. } => Some(Ty::Named {
-                            name: self.checked.written_key(r).to_string(),
-                            args: r.args.iter().filter_map(|a| self.approx_keyed(a, subst, depth + 1)).collect(),
-                        }),
+                        ast::EffectRef::Effect(r) | ast::EffectRef::Claimed { effect: r, .. } => Some(Ty::named_plain(self.checked.written_key(r).to_string(), r.args.iter().filter_map(|a| self.approx_keyed(a, subst, depth + 1)).collect())),
                         _ => None,
                     })
                     .collect();
@@ -162,10 +159,10 @@ pub fn erase(ty: &Ty) -> Ty {
             base.qualify(kept)
         }
         // [effect-var] A struct's effect argument is the pack it holds.
-        Ty::Named { name, args } if name == crate::types::EFFECT_ROW => {
+        Ty::Named { name, args, .. } if name == crate::types::EFFECT_ROW => {
             crate::types::effect_pack_ty(&crate::threaded_effects(args).iter().map(erase).collect::<Vec<_>>())
         }
-        Ty::Named { name, args } => Ty::Named { name: name.clone(), args: args.iter().map(erase).collect() },
+        Ty::Named { .. } => ty.map_named(erase),
         // [type-union-arm-identity] Arms are positional over the runtime union:
         // two arms that erase alike (`Err Str | Thrown Str`) keep their tag,
         // so a rewrap or a narrowing can still tell them apart.
@@ -180,6 +177,7 @@ pub fn erase(ty: &Ty) -> Ty {
                             Ty::Qualified { quals, base } if clash && !quals.is_empty() => {
                                 Ty::Qualified { quals: vec![Qual::plain(&quals[0].name, Vec::new())], base: Box::new(erase(base)) }
                             }
+                            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => e.clone(),
                             _ => e.clone(),
                         }
                     })
@@ -196,6 +194,7 @@ pub fn erase(ty: &Ty) -> Ty {
         },
         // A literal type is its base at run time [type-literal].
         Ty::Lit(l) => Ty::named(l.base()),
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
 }

@@ -40,6 +40,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             .iter()
             .filter_map(|f| match f.strip_quals() {
                 Ty::Named { name, .. } => self.s.interface(name),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                 _ => None,
             })
             .filter(|i| i.actor)
@@ -361,6 +362,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             let face = match decl.faces[0].strip_quals() {
                 Ty::Named { name, .. } => self.type_path(name),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => String::new(),
                 _ => String::new(),
             };
             let h = self.value(handler, indent);
@@ -507,7 +509,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let pad = "    ".repeat(indent + 1);
         let close = "    ".repeat(indent);
         let payload_ty = match token_ty.strip_quals() {
-            Ty::Named { name, args } if name == "Reply" && args.len() == 1 => args[0].clone(),
+            Ty::Named { name, args, .. } if name == "Reply" && args.len() == 1 => args[0].clone(),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {
+                self.error(messages::rs_actor_waitfor_not_reply());
+                return "()".to_string();
+            },
             _ => {
                 self.error(messages::rs_actor_waitfor_not_reply());
                 return "()".to_string();
@@ -608,7 +614,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             ("send", 2) if recv == Some("Reply") => {
                 let payload = match args[0].ty.strip_quals() {
-                    Ty::Named { name, args: t } if name == "Reply" && t.len() == 1 => t[0].strip_quals().clone(),
+                    Ty::Named { name, args: t, .. } if name == "Reply" && t.len() == 1 => t[0].strip_quals().clone(),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => return None,
                     _ => return None,
                 };
                 let tok = self.value(&args[0], indent);
@@ -630,10 +637,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             ("protocol", 0) => {
                 let effect = match e.ty.strip_quals() {
-                    Ty::Named { name, args } if name == known::PROTOCOL_STRUCT && args.len() == 1 => match args[0].strip_quals() {
+                    Ty::Named { name, args, .. } if name == known::PROTOCOL_STRUCT && args.len() == 1 => match args[0].strip_quals() {
                         Ty::Named { name, .. } => Some(name.clone()),
+                        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                         _ => None,
                     },
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                     _ => None,
                 };
                 let iface = effect.and_then(|n| self.s.interface(&n)).filter(|i| i.protocol_hash.is_some());
@@ -665,6 +674,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             .unwrap_or_else(|| "value".to_string());
                         (self.type_path(name), field)
                     }
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ("()".to_string(), "value".to_string()),
                     _ => ("()".to_string(), "value".to_string()),
                 };
                 let priv_enum = self.path_in(decl.id.module(), &format!("__Priv_{}_", rs_ident(&decl.name)));

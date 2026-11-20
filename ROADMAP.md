@@ -907,6 +907,55 @@ WP-H entry):
 - **A probe reaching a backend is refused** with its unsupported-node error
   (`build_program` strips them all; the arm only exists for the match).
 
+WP-A1's agent's calls (roots-in-types build), to confirm (COMPLETED.md's
+WP-A1 entry):
+
+- **What walks the new fields.** Every substitution and map over a type
+  carries `Named.roots` and `Qual.links` through with the same function
+  (`Ty::map_named`, `Qual::map_tys`), wherever it walked `Named.args` /
+  `Qual.args`. The ones that rewrite places or type variables also map
+  `Ty::Link`'s elements (`substitute_known`/`_vars`/`_value_refs`/
+  `_value_consts`, `fill_value_ref_roots`, `map_rooted_value_refs`,
+  `declare_bindings`' rooting, `strip_spread`, ir `subst_vars`/actors
+  `subst_ty`, Rust `subst_ty`, Kotlin `subst_ty_raw`); the claim-erasing
+  and qualifier-stripping maps (`erase_claims`, `drop_claims_about`,
+  `strip_all_proj`, `erase`, `collapse_ty`, Rust `strip_all`) leave a link
+  as it is, since a link holds only places. Collectors and predicates
+  (`rooted_value_refs`, `has_droppable_claim`, `mentions_unknown`,
+  `collect_binders`, …) still read `args` only: whether a link's places
+  count for them is decided by the package that fills links (A2/B); one
+  to look at there is `respell_claims`, which collects the spellings it
+  knows with `rooted_value_refs` (args only) and respells with
+  `map_rooted_value_refs`, which now reaches links.
+  `ty_has_value_ref`, the gate in front of the value-ref substitutions,
+  looks into links and roots, so they are reached once filled.
+- **Representation-only maps over type arguments** (Rust
+  `infer_nested_borrows`, `strip_nested_var_proj_in`, `strip_plain_proj`)
+  keep a struct's roots as they are (`Ty::map_args`).
+- **`Ty::RootedVar` goes with `Ty::Var`** in every single-type `match`
+  with a `Ty::Var` arm about type variables and in the type-variable
+  walkers (`mentions_var`, `ty_mentions_var`, the substitutions, `wire`,
+  `linear`, `flow::holds_proj`, `could_hold_fn`); in matches over effect
+  lists it goes with the fallback (an effect variable is never rooted).
+  The `matches!(…, Ty::Var(_))` / `if let Ty::Var(..)` tests and the
+  tuple matches of `unify`, `spec_cmp` and `tys_match_renamed` are left to
+  WP-C2, which first produces one (ROOTS_BUILD_PLAN.md §6).
+- **A fallback with a long body** (five checker sites, one IR site) names
+  the new variants in the fallback arm itself (`Ty::Link(_) | … | _ =>`)
+  instead of repeating the body.
+- **Root references are never rendered**: Rust's `ty` reports them as an
+  unrenderable type, as it does `FnName`/`Any`, and Kotlin's `ty` likewise
+  (`kt-ir:unrenderable-type`, new), so the two backends refuse the same
+  defect. `Display` reads `Link` as `a, ?r`, a slot
+  as `?r`, a fn type's parameter as `#0`, a rooted variable as `It(?i)`;
+  no printed type reaches them before A2.
+- **The field-by-field comparers** (`same_claim`, `same_but_spelling`,
+  `same_type`, `tys_match_renamed`) are left comparing what they compared:
+  they are A2's audit.
+- **The checker's walker tests live in `check.rs`** (`root_walker_tests`):
+  the walkers are private to the checker; the type-level ones are in
+  `types.rs`.
+
 **DECISION (raised by the orchestrator in the explicit-roots run, to
 design with the user): roots in the checker's types.** P1 built root slots
 as a syntax-level lowering onto the old `canbe proj` machinery

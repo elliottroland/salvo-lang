@@ -38,6 +38,12 @@ pub fn proj_names() -> HashSet<String> {
 pub struct Qual {
     pub name: String,
     pub args: Vec<Ty>,
+    /// [proj-type] A projection qualifier's (`proj`/`ref`) **links**, the
+    /// chain of roots it is a projection into, outermost first; each a
+    /// [`Ty::Link`]. Empty on every other qualifier. Kept apart from `args`
+    /// because `ref`'s `args` carry the IR's container type and a dependent
+    /// qualifier's carry value references.
+    pub links: Vec<Ty>,
     /// [fn-effects] This "qualifier" names an **effect**, not a qualifier
     /// declaration. The spelling was how a producer *type* declared the
     /// effects its driving performs (user decision 2026-09-07, when a
@@ -63,6 +69,7 @@ impl Qual {
         Qual {
             name: name.into(),
             args,
+            links: Vec::new(),
             effect: false,
         }
     }
@@ -72,7 +79,19 @@ impl Qual {
         Qual {
             name: name.into(),
             args,
+            links: Vec::new(),
             effect: true,
+        }
+    }
+
+    /// [proj-type] This qualifier with its arguments and its links mapped by
+    /// `f`: what a substitution or a map over a type does to a qualifier.
+    pub fn map_tys(&self, mut f: impl FnMut(&Ty) -> Ty) -> Qual {
+        Qual {
+            name: self.name.clone(),
+            args: self.args.iter().map(&mut f).collect(),
+            links: self.links.iter().map(&mut f).collect(),
+            effect: self.effect,
         }
     }
 
@@ -296,7 +315,25 @@ impl fmt::Display for Const {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Ty {
     /// A nominal type: `Str`, `List<Int>`, a struct, an effect, ...
-    Named { name: String, args: Vec<Ty> },
+    /// [proj-type] `roots` are a rooted struct's roots (`Window<T>(d)`), one
+    /// [`Ty::Link`] per declared root in declaration order; empty for a type
+    /// with none. A field of their own, so a site reading `args` by position
+    /// never reads a root instead.
+    Named { name: String, roots: Vec<Ty>, args: Vec<Ty> },
+    /// [proj-type] A **link**: a set of root references, "one of"
+    /// (`proj(a, b)` is one link of two roots). Its elements are a place
+    /// ([`Ty::ValueRef`]), a [`Ty::RootSlot`] or a [`Ty::RootParam`]; `None`
+    /// is never stored. Only inside a projection qualifier's `links` or a
+    /// `Named`'s `roots`.
+    Link(Vec<Ty>),
+    /// [proj-type] A root slot `?r` of a signature, by name.
+    RootSlot(String),
+    /// [proj-type] A fn type's own parameter as a root, by index, so fn
+    /// types compare whatever their parameters are called.
+    RootParam(usize),
+    /// [proj-type] A type variable with a root slot, `It(?i)`: it binds a
+    /// type, and its slot binds that type's roots.
+    RootedVar { name: String, slot: String },
     /// [cmp-carry] A function identity in a type-argument position — the
     /// ordering a structure *holds*. Never the type of a value: it inhabits
     /// a declaration's **fn slot** (`qualifier Heap<T>(?cmp: (T, T) -> Int)`)
@@ -387,20 +424,21 @@ impl Ty {
     pub fn effect_row(mut effects: Vec<Ty>) -> Ty {
         effects.sort_by_key(|e| e.to_string());
         effects.dedup();
-        Ty::Named { name: EFFECT_ROW.to_string(), args: effects }
+        Ty::named_plain(EFFECT_ROW.to_string(), effects)
     }
 
     /// [effect-var] The effects a binding stands for, if this is one.
     pub fn as_effect_row(&self) -> Option<&[Ty]> {
         match self {
-            Ty::Named { name, args } if name == EFFECT_ROW => Some(args),
+            Ty::Named { name, args, .. } if name == EFFECT_ROW => Some(args),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         }
     }
 
     /// [effect-var] The open-list marker.
     pub fn open_effects() -> Ty {
-        Ty::Named { name: OPEN_EFFECTS.to_string(), args: Vec::new() }
+        Ty::named_plain(OPEN_EFFECTS.to_string(), Vec::new())
     }
 
     pub fn is_open_effects(&self) -> bool {
@@ -412,7 +450,7 @@ impl Ty {
 /// handles, the one handle for one effect, and `eff[]` — the empty tuple —
 /// for none.
 pub fn handle_over(effects: &[Ty]) -> Ty {
-    let single = |e: &Ty| Ty::Named { name: "Eff".to_string(), args: vec![e.clone()] };
+    let single = |e: &Ty| Ty::named_plain("Eff".to_string(), vec![e.clone()]);
     match effects {
         [one] => single(one),
         _ => Ty::Tuple(effects.iter().map(single).collect()),
@@ -439,16 +477,14 @@ pub fn effects_fit(have: &[Ty], want: &[Ty]) -> bool {
 impl Ty {
     /// [type-union-spread] `...T`, as lowered: the spread marker over its variable.
     pub fn spread_marker(inner: Ty) -> Ty {
-        Ty::Named {
-            name: SPREAD_MARKER.to_string(),
-            args: vec![inner],
-        }
+        Ty::named_plain(SPREAD_MARKER.to_string(), vec![inner])
     }
 
     /// [type-union-spread] The inner type if this is a spread marker (`...T`).
     pub fn as_spread_marker(&self) -> Option<&Ty> {
         match self {
-            Ty::Named { name, args } if name == SPREAD_MARKER && args.len() == 1 => Some(&args[0]),
+            Ty::Named { name, args, .. } if name == SPREAD_MARKER && args.len() == 1 => Some(&args[0]),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         }
     }
@@ -463,10 +499,7 @@ impl Ty {
             return inner.strip_spread();
         }
         match self {
-            Ty::Named { name, args } => Ty::Named {
-                name: name.clone(),
-                args: args.iter().map(|a| a.strip_spread()).collect(),
-            },
+            Ty::Named { .. } => self.map_named(|a| a.strip_spread()),
             Ty::Qualified { quals, base } => Ty::Qualified {
                 quals: quals.clone(),
                 base: Box::new(base.strip_spread()),
@@ -480,14 +513,54 @@ impl Ty {
                 contract: contract.clone(),
                 effects: effects.iter().map(|e| e.strip_spread()).collect(),
             },
+            Ty::Link(roots) => Ty::Link(roots.iter().map(|r| r.strip_spread()).collect()),
+            Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => self.clone(),
             other => other.clone(),
         }
     }
 
     pub fn named(name: impl Into<String>) -> Ty {
+        Ty::named_plain(name, Vec::new())
+    }
+
+    /// [proj-type] A nominal type with type arguments and **no roots**: for a
+    /// type known to have none (a builtin, an effect, a fresh instance of a
+    /// rootless declaration). A rebuild of a matched `Named` uses
+    /// [`Ty::map_args`], which keeps its roots.
+    pub fn named_plain(name: impl Into<String>, args: Vec<Ty>) -> Ty {
         Ty::Named {
             name: name.into(),
-            args: Vec::new(),
+            roots: Vec::new(),
+            args,
+        }
+    }
+
+    /// [proj-type] A `Named` with its type arguments mapped by `f` and its
+    /// name and roots kept; any other type is itself.
+    pub fn map_args(&self, f: impl FnMut(&Ty) -> Ty) -> Ty {
+        match self {
+            Ty::Named { name, roots, args } => Ty::Named {
+                name: name.clone(),
+                roots: roots.clone(),
+                args: args.iter().map(f).collect(),
+            },
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
+            other => other.clone(),
+        }
+    }
+
+    /// [proj-type] A `Named` with its roots and its type arguments mapped by
+    /// `f`, the name kept: what a substitution or a map over a type does to a
+    /// nominal type. Any other type is itself.
+    pub fn map_named(&self, mut f: impl FnMut(&Ty) -> Ty) -> Ty {
+        match self {
+            Ty::Named { name, roots, args } => Ty::Named {
+                name: name.clone(),
+                roots: roots.iter().map(&mut f).collect(),
+                args: args.iter().map(&mut f).collect(),
+            },
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
+            other => other.clone(),
         }
     }
 
@@ -496,7 +569,7 @@ impl Ty {
     }
 
     pub fn is_none_ty(&self) -> bool {
-        matches!(self, Ty::Named { name, args } if name == "None" && args.is_empty())
+        matches!(self, Ty::Named { name, args, .. } if name == "None" && args.is_empty())
     }
 
     /// [type-basic] Whether this is a basic type — one of the scalar
@@ -504,13 +577,13 @@ impl Ty {
     /// operator on a basic type is the host's own; on anything else (`Str`
     /// included) an operator is a call to the function it resolved to.
     pub fn is_basic(&self) -> bool {
-        matches!(self.strip_quals(), Ty::Named { name, args } if args.is_empty() && BASIC_TYPES.contains(&name.as_str()))
+        matches!(self.strip_quals(), Ty::Named { name, args, .. } if args.is_empty() && BASIC_TYPES.contains(&name.as_str()))
     }
 
     /// Whether this is `Bool` — qualifiers ignored, since a claim about a
     /// boolean is still a boolean [expr-cond-bool].
     pub fn is_bool(&self) -> bool {
-        matches!(self.strip_quals(), Ty::Named { name, args } if name == "Bool" && args.is_empty())
+        matches!(self.strip_quals(), Ty::Named { name, args, .. } if name == "Bool" && args.is_empty())
     }
 
     pub fn is_unknown(&self) -> bool {
@@ -521,6 +594,7 @@ impl Ty {
     pub fn fn_id(&self) -> Option<&FnId> {
         match self {
             Ty::FnName(id) => Some(id),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         }
     }
@@ -544,6 +618,8 @@ impl Ty {
                 }
             }
             Ty::FnName(_) | Ty::Var(_) | Ty::Any | Ty::Never | Ty::Unknown => {}
+            // [proj-type] Roots name places, slots and parameters, never a binder.
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
             Ty::Named { args, .. } => args.iter().for_each(|a| a.collect_binders(out)),
             Ty::Qualified { quals, base } => {
                 for q in quals {
@@ -565,6 +641,7 @@ impl Ty {
     pub fn strip_quals(&self) -> &Ty {
         match self {
             Ty::Qualified { base, .. } => base,
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other,
             other => other,
         }
     }
@@ -601,6 +678,7 @@ impl Ty {
     pub fn quals(&self) -> &[Qual] {
         match self {
             Ty::Qualified { quals, .. } => quals,
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => &[],
             _ => &[],
         }
     }
@@ -615,10 +693,7 @@ impl Ty {
             .quals()
             .iter()
             .filter(|q| q.effect)
-            .map(|q| Ty::Named {
-                name: q.name.clone(),
-                args: q.args.clone(),
-            })
+            .map(|q| Ty::named_plain(q.name.clone(), q.args.clone()))
             .collect();
         out.sort_by_key(|t| t.to_string());
         out
@@ -631,6 +706,7 @@ impl Ty {
         }
         let (mut quals, base) = match self {
             Ty::Qualified { quals, base } => (quals, *base),
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => (Vec::new(), other),
             other => (Vec::new(), other),
         };
         quals.append(&mut new_quals);
@@ -677,6 +753,7 @@ impl Ty {
                 let value: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
                 value.len() == 1 && arms.len() == 2 && value[0].presents_proj()
             }
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
         }
     }
@@ -697,6 +774,7 @@ impl Ty {
                     Ty::Qualified { quals, base }
                 }
             }
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other,
             other => other,
         }
     }
@@ -722,6 +800,7 @@ impl Ty {
                         push(a, &mut flat);
                     }
                 }
+                other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => push(other, &mut flat),
                 other => push(other, &mut flat),
             }
         }
@@ -737,6 +816,7 @@ impl Ty {
     pub fn arms(&self) -> &[Ty] {
         match self {
             Ty::Union(arms) => arms,
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => std::slice::from_ref(other),
             other => std::slice::from_ref(other),
         }
     }
@@ -763,6 +843,7 @@ impl Ty {
             Ty::Union(arms) => {
                 Ty::union_of(arms.iter().filter(|a| !a.is_none_ty()).cloned().collect())
             }
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
             other => other.clone(),
         }
     }
@@ -781,6 +862,7 @@ pub fn spread_union_quals(t: &Ty) -> Ty {
                     .collect(),
             )
         }
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
 }
@@ -788,11 +870,13 @@ pub fn spread_union_quals(t: &Ty) -> Ty {
 /// Whether a type variable occurs anywhere in `t`.
 pub fn mentions_var(t: &Ty) -> bool {
     match t {
-        Ty::Var(_) => true,
+        Ty::Var(_) | Ty::RootedVar { .. } => true,
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(mentions_var),
         Ty::Qualified { base, .. } => mentions_var(base),
         Ty::Array(e) => mentions_var(e),
         Ty::Fn { params, ret, effects, .. } => params.iter().chain(effects).any(mentions_var) || mentions_var(ret),
+        // [proj-type] A root reference names a place, slot or parameter, never a type variable.
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
         _ => false,
     }
 }
@@ -814,6 +898,7 @@ pub fn read_arm_map(from: &Ty, to: &Ty) -> Option<Vec<(Option<Ty>, Ty)>> {
     // A value that is not a union is its one arm.
     let arms_of = |t: &Ty| match spread_union_quals(t) {
         Ty::Union(arms) => arms,
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![other],
         other => vec![other],
     };
     let (fa, ta) = (arms_of(from), arms_of(to));
@@ -903,7 +988,7 @@ pub fn same_but_spelling(a: &Ty, b: &Ty) -> bool {
                 && qa.iter().zip(qb).all(|(x, y)| x.name == y.name && x.effect == y.effect && all(&x.args, &y.args))
                 && same_but_spelling(ba, bb)
         }
-        (Ty::Named { name: na, args: aa }, Ty::Named { name: nb, args: ab }) => na == nb && all(aa, ab),
+        (Ty::Named { name: na, args: aa, .. }, Ty::Named { name: nb, args: ab, .. }) => na == nb && all(aa, ab),
         (Ty::Union(xa), Ty::Union(xb)) | (Ty::Tuple(xa), Ty::Tuple(xb)) => all(xa, xb),
         (Ty::Array(x), Ty::Array(y)) => same_but_spelling(x, y),
         (
@@ -934,7 +1019,7 @@ pub fn same_type(a: &Ty, b: &Ty) -> bool {
     }
     match (a, b) {
         (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => same_set(qa, qb, same_qual) && same_type(ba, bb),
-        (Ty::Named { name: na, args: aa }, Ty::Named { name: nb, args: ab }) => na == nb && all(aa, ab),
+        (Ty::Named { name: na, args: aa, .. }, Ty::Named { name: nb, args: ab, .. }) => na == nb && all(aa, ab),
         (Ty::Union(xa), Ty::Union(xb)) => same_set(xa, xb, same_type),
         (Ty::Tuple(xa), Ty::Tuple(xb)) => all(xa, xb),
         (Ty::Array(x), Ty::Array(y)) => same_type(x, y),
@@ -973,7 +1058,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         // the recorded remainder of the constants step (ROADMAP.md).
         (Ty::Const(x), Ty::Const(y)) => x == y,
         // [type-literal] A literal widens to its base: a `"A"` is a `Str`.
-        (Ty::Lit(l), Ty::Named { name, args }) if args.is_empty() && name == l.base() => true,
+        (Ty::Lit(l), Ty::Named { name, args, .. }) if args.is_empty() && name == l.base() => true,
         // [type-literal] A union with literals widens to its runtime shape
         // (`"A" | "B" | Other Str` is a `Str` where one is expected).
         (Ty::Union(_), _) if crate::literal::mentions_lit(a) && {
@@ -1022,6 +1107,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
                             .filter(|q| q.drop_block().is_some())
                             .all(|q| qb.contains(q))
                 }
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
                 _ => false,
             }
         }
@@ -1150,7 +1236,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
                 })
                 && is_subtype(base, b)
         }
-        (Ty::Named { name: na, args: aa }, Ty::Named { name: nb, args: ab }) => {
+        (Ty::Named { name: na, args: aa, .. }, Ty::Named { name: nb, args: ab, .. }) => {
             na == nb && named_args_fit(aa, ab)
         }
         (Ty::Array(x), Ty::Array(y)) => compatible(x, y),
@@ -1213,7 +1299,7 @@ fn named_args_fit(a: &[Ty], b: &[Ty]) -> bool {
 /// `List<eff[R]>`): the claims are the one qualifier of an `Eff`, erased,
 /// and only ever dropped this way, never added.
 fn claims_drop(x: &Ty, y: &Ty) -> bool {
-    let addr = |t: &Ty| matches!(t.strip_quals(), Ty::Named { name, args } if name == "Eff" && args.len() == 1);
+    let addr = |t: &Ty| matches!(t.strip_quals(), Ty::Named { name, args, .. } if name == "Eff" && args.len() == 1);
     addr(x) && addr(y) && x.strip_quals() == y.strip_quals() && is_subtype(x, y)
 }
 
@@ -1382,7 +1468,7 @@ pub fn qual_drop_block(name: &str) -> Option<&'static str> {
 /// [copy-scalar-free] A bare native scalar, whose copy is free and whose
 /// projection is therefore the value itself.
 pub fn is_copy_scalar(ty: &Ty) -> bool {
-    matches!(ty, Ty::Named { name, args } if args.is_empty() && salvo_syntax::is_copy_scalar_name(name))
+    matches!(ty, Ty::Named { name, args, .. } if args.is_empty() && salvo_syntax::is_copy_scalar_name(name))
 }
 
 /// [copy-scalar-free] Whether a **value** of this type moves for free: a Copy
@@ -1488,6 +1574,7 @@ pub fn strip_erased_quals(t: &Ty) -> Ty {
                 Ty::Qualified { quals: kept, base: base.clone() }
             }
         }
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
 }
@@ -1572,7 +1659,7 @@ pub fn spec_cmp(a: &Ty, b: &Ty) -> Option<std::cmp::Ordering> {
             let (aa, ba) = (a.arms(), b.arms());
             arms_cmp(aa, ba)
         }
-        (Ty::Named { name: na, args: aa }, Ty::Named { name: nb, args: ab })
+        (Ty::Named { name: na, args: aa, .. }, Ty::Named { name: nb, args: ab, .. })
             if na == nb && aa.len() == ab.len() =>
         {
             combine(aa.iter().zip(ab).map(|(x, y)| spec_cmp(x, y)))
@@ -1771,7 +1858,7 @@ impl fmt::Display for Ty {
             // [effect-eff-handle] The internal handle type `Eff` reads as its
             // surface spelling `eff[A, B, …]` — a flat effect set in square
             // brackets, never the old `Eff<…>`.
-            Ty::Named { name, args } if name == "Eff" && !args.is_empty() => {
+            Ty::Named { name, args, .. } if name == "Eff" && !args.is_empty() => {
                 write!(f, "eff[")?;
                 for (i, a) in args.iter().enumerate() {
                     if i > 0 {
@@ -1783,13 +1870,13 @@ impl fmt::Display for Ty {
             }
             // [actor-message] The internal `Message<E>` (a protocol only a type
             // parameter names) reads as written, `message[E]`.
-            Ty::Named { name, args } if name == "Message" && args.len() == 1 => write!(f, "message[{}]", args[0]),
+            Ty::Named { name, args, .. } if name == "Message" && args.len() == 1 => write!(f, "message[{}]", args[0]),
             // [effect-var] A row reads as the effect list it was written as.
-            Ty::Named { name, args } if name == EFFECT_ROW => {
+            Ty::Named { name, args, .. } if name == EFFECT_ROW => {
                 let parts: Vec<String> = args.iter().map(|a| a.to_string()).collect();
                 write!(f, "[{}]", parts.join(", "))
             }
-            Ty::Named { name, args } => {
+            Ty::Named { name, args, .. } => {
                 // [type-identity] A key is shown as the name it was written as;
                 // [dump-spelling] in a dump, with its module.
                 match crate::typekey::module_of(name) {
@@ -1800,7 +1887,7 @@ impl fmt::Display for Ty {
             }
             // [effect-claim] A handle's claims read inside its brackets, as
             // they are written: `eff[Ordered Counter]`.
-            Ty::Qualified { quals, base } if matches!(&**base, Ty::Named { name, args } if name == "Eff" && args.len() == 1) => {
+            Ty::Qualified { quals, base } if matches!(&**base, Ty::Named { name, args, .. } if name == "Eff" && args.len() == 1) => {
                 let Ty::Named { args, .. } = &**base else { unreachable!() };
                 write!(f, "eff[")?;
                 for q in quals {
@@ -1872,6 +1959,16 @@ impl fmt::Display for Ty {
                 write!(f, " -> {ret}")
             }
             Ty::Var(name) => write!(f, "{name}"),
+            // [proj-type] Root references read as written: a link's roots
+            // joined (`a, b`), a slot `?r`, a fn type's own parameter by its
+            // index (`#0`), a rooted variable `It(?i)`.
+            Ty::Link(roots) => {
+                let parts: Vec<String> = roots.iter().map(|r| r.to_string()).collect();
+                write!(f, "{}", parts.join(", "))
+            }
+            Ty::RootSlot(name) => write!(f, "?{name}"),
+            Ty::RootParam(i) => write!(f, "#{i}"),
+            Ty::RootedVar { name, slot } => write!(f, "{name}(?{slot})"),
             // [cmp-carry] A type prints the identity it carries by name,
             // which is the property that makes the identity carryable:
             // `Heap(cmp@Person)` reads in a diagnostic exactly as it is
@@ -1925,6 +2022,7 @@ mod tests {
             effect: false,
             name: "Ok".into(),
             args: vec![],
+            links: Vec::new(),
         }])
     }
 
@@ -1933,6 +2031,7 @@ mod tests {
             effect: false,
             name: "Err".into(),
             args: vec![],
+            links: Vec::new(),
         }])
     }
 
@@ -1986,6 +2085,7 @@ mod tests {
                 effect: false,
                 name: "proj".into(),
                 args: vec![],
+                links: Vec::new(),
             }])
         };
         let projected = proj(Ty::named("Str"));
@@ -2024,10 +2124,7 @@ mod tests {
         assert_eq!(spec_cmp(&int, &var), Some(Greater));
         assert_eq!(spec_cmp(&var, &int), Some(Less));
         assert_eq!(spec_cmp(&var, &Ty::Var("U".into())), Some(Equal));
-        let list_ty = |arg: Ty| Ty::Named {
-            name: "List".into(),
-            args: vec![arg],
-        };
+        let list_ty = |arg: Ty| Ty::named_plain("List", vec![arg]);
         assert_eq!(spec_cmp(&list_ty(int.clone()), &list_ty(var.clone())), Some(Greater));
         // 2. `Any` accepts everything, so nothing is broader.
         assert_eq!(spec_cmp(&int, &Ty::Any), Some(Greater));
@@ -2049,16 +2146,19 @@ mod tests {
             effect: false,
             name: "Mut".into(),
             args: vec![],
+            links: Vec::new(),
         }]);
         let mut_ne_list = mut_list.clone().qualify(vec![Qual {
             effect: false,
             name: "NonEmpty".into(),
             args: vec![],
+            links: Vec::new(),
         }]);
         let ne_list = list_ty(int.clone()).qualify(vec![Qual {
             effect: false,
             name: "NonEmpty".into(),
             args: vec![],
+            links: Vec::new(),
         }]);
         assert_eq!(spec_cmp(&mut_list, &list_ty(int.clone())), Some(Greater));
         assert_eq!(spec_cmp(&mut_ne_list, &mut_list), Some(Greater));
@@ -2071,6 +2171,7 @@ mod tests {
             effect: false,
             name: "NonEmpty".into(),
             args: vec![],
+            links: Vec::new(),
         }]);
         assert_eq!(spec_cmp(&ne_generic, &list_ty(int.clone())), None);
         // Agreeing criteria compose, though.
@@ -2082,6 +2183,7 @@ mod tests {
                 effect: false,
                 name: "proj".into(),
                 args: vec![],
+                links: Vec::new(),
             }])
         };
         assert_eq!(spec_cmp(&str_, &proj(str_.clone())), Some(Greater));
@@ -2097,6 +2199,7 @@ mod tests {
             effect: false,
             name: "Mut".into(),
             args: vec![],
+            links: Vec::new(),
         }]);
         assert_eq!(spec_cmp(&proj_mut_str, &str_), None);
         // Agreeing dimensions compose: `Mut Str` beats `proj Mut Str`.
@@ -2104,6 +2207,7 @@ mod tests {
             effect: false,
             name: "Mut".into(),
             args: vec![],
+            links: Vec::new(),
         }]);
         assert_eq!(spec_cmp(&mut_str, &proj_mut_str), Some(Greater));
     }
@@ -2114,10 +2218,7 @@ mod tests {
     #[test]
     fn identities_in_types() {
         let heap = |id: FnId| {
-            Ty::Named {
-                name: "List".into(),
-                args: vec![Ty::named("Person")],
-            }
+            Ty::named_plain("List", vec![Ty::named("Person")])
             .qualify(vec![Qual::plain("Heap", vec![Ty::FnName(id)])])
         };
         let canonical = FnId::Named {
@@ -2145,10 +2246,7 @@ mod tests {
         // Dropping the qualifier is what a plain list is, and it never comes
         // back by subtyping [qual-constructive] — losing access, not
         // correctness.
-        let plain = Ty::Named {
-            name: "List".into(),
-            args: vec![Ty::named("Person")],
-        };
+        let plain = Ty::named_plain("List", vec![Ty::named("Person")]);
         assert!(is_subtype(&min, &plain) && !is_subtype(&plain, &min));
         // The binders a signature shares one binding between.
         assert_eq!(heap(FnId::Binder("cmp".into())).binders(), vec!["cmp"]);
@@ -2204,13 +2302,7 @@ mod tests {
     /// a producer performing fewer effects fits where more are expected.
     #[test]
     fn an_effect_claim_never_drops_and_inverts() {
-        let iter = Ty::Named {
-            name: "Iter".to_string(),
-            args: vec![Ty::Named {
-                name: "Int".to_string(),
-                args: vec![],
-            }],
-        };
+        let iter = Ty::named_plain("Iter".to_string(), vec![Ty::named_plain("Int".to_string(), vec![])]);
         let claimed = iter.clone().qualify(vec![Qual::effect("Logger", vec![])]);
         assert!(is_subtype(&iter, &claimed), "pure fits a claiming position");
         assert!(!is_subtype(&claimed, &iter), "a claim does not drop");
@@ -2228,7 +2320,7 @@ mod tests {
             contract: None,
             effects: vec![],
         };
-        let list = Ty::Named { name: "List".to_string(), args: vec![Ty::named("Int")] };
+        let list = Ty::named_plain("List".to_string(), vec![Ty::named("Int")]);
         let ne = |t: &Ty| t.clone().qualify(vec![Qual::plain("NonEmpty", vec![])]);
         let mutq = |t: &Ty| t.clone().qualify(vec![Qual::plain("Mut", vec![])]);
         let (plain, claimed) = (fn_of(list.clone()), fn_of(ne(&list)));
@@ -2238,7 +2330,7 @@ mod tests {
         assert!(!is_subtype(&plain, &fn_of(mutq(&list))), "`Mut` is rendered");
         assert!(is_subtype(&fn_of(mutq(&list)), &fn_of(ne(&mutq(&list)))), "`Mut` kept, claim dropped");
         assert!(!is_subtype(&plain, &fn_of(ne(&mutq(&list)))), "`Mut` still required");
-        let nested = |t: Ty| Ty::Named { name: "List".to_string(), args: vec![t] };
+        let nested = |t: Ty| Ty::named_plain("List".to_string(), vec![t]);
         assert!(!is_subtype(&fn_of(nested(list.clone())), &fn_of(nested(ne(&list)))), "not inside a type argument");
         let opt = Ty::Union(vec![list.clone(), Ty::none()]);
         assert!(!is_subtype(&fn_of(opt), &plain), "an optional is rendered differently");
@@ -2263,7 +2355,7 @@ mod tests {
         assert!(!is_subtype(&fn_of(s.clone(), contract(false, false)), &borrowed), "a consumed one does not");
         assert!(!is_subtype(&borrowed, &owned), "nor the reverse");
         assert!(!compatible(&owned, &borrowed), "compatible stays exact");
-        let list = Ty::Named { name: "List".to_string(), args: vec![s.clone()] };
+        let list = Ty::named_plain("List".to_string(), vec![s.clone()]);
         assert!(is_subtype(&fn_of(list.clone(), None), &fn_of(q(&q(&list, "NonEmpty"), "proj"), None)), "with an erased claim dropped");
         assert!(!is_subtype(&fn_of(list.clone(), None), &fn_of(q(&q(&list, "Mut"), "proj"), None)), "`Mut` stays invariant");
         assert!(!is_subtype(&fn_of(q(&list, "Mut"), None), &fn_of(q(&q(&list, "Mut"), "proj"), None)), "a `Mut` parameter does not read a view");
@@ -2271,8 +2363,66 @@ mod tests {
         // `Mut` dropped: a plain parameter is a read-only look at it.
         assert!(is_subtype(&owned, &fn_of(q(&s, "ref"), None)), "a `ref` handle is read");
         assert!(is_subtype(&fn_of(list.clone(), None), &fn_of(q(&q(&list, "Mut"), "ref"), None)), "a writable place, read-only");
-        let nested = |t: Ty| Ty::Named { name: "List".to_string(), args: vec![t] };
+        let nested = |t: Ty| Ty::named_plain("List".to_string(), vec![t]);
         assert!(!is_subtype(&fn_of(nested(s.clone()), None), &fn_of(nested(view.clone()), None)), "not inside a type argument");
+    }
+
+    fn place(path: &str) -> Ty {
+        Ty::ValueRef { path: path.into(), roots: Vec::new(), at: Vec::new() }
+    }
+
+    /// `Window<T>(d)`: a rooted struct over `T`, its one root a link to `d`.
+    fn window(arg: Ty) -> Ty {
+        Ty::Named { name: "Window".into(), roots: vec![Ty::Link(vec![place("d")])], args: vec![arg] }
+    }
+
+    /// [proj-type] A rebuild of a nominal type keeps its roots: `map_args`
+    /// maps the type arguments only, `map_named` the roots too, and
+    /// `named_plain` builds a type with none.
+    #[test]
+    fn named_rebuilds_carry_roots() {
+        let int = Ty::named("Int");
+        let to_int = |a: &Ty| if *a == Ty::Var("T".into()) { int.clone() } else { a.clone() };
+        let w = window(Ty::Var("T".into()));
+        assert_eq!(w.map_args(to_int), window(int.clone()));
+        let Ty::Named { roots, .. } = w.map_args(|a| a.clone()) else { unreachable!() };
+        assert_eq!(roots, vec![Ty::Link(vec![place("d")])], "map_args keeps the roots");
+        let respell = |a: &Ty| match a {
+            Ty::Link(rs) => Ty::Link(rs.iter().map(|_| place("e")).collect()),
+            other => other.clone(),
+        };
+        let Ty::Named { roots, args, .. } = w.map_named(respell) else { unreachable!() };
+        assert_eq!(roots, vec![Ty::Link(vec![place("e")])], "map_named maps the roots");
+        assert_eq!(args, vec![Ty::Var("T".into())]);
+        assert_eq!(Ty::named_plain("List", vec![int.clone()]), Ty::Named { name: "List".into(), roots: Vec::new(), args: vec![int] });
+        // Nothing prints a struct's roots yet.
+        assert_eq!(window(Ty::Var("T".into())).to_string(), "Window<T>");
+    }
+
+    /// [proj-type] A qualifier's links are mapped with its arguments, and the
+    /// type-level walkers reach into links, roots and `Ty::Link`.
+    #[test]
+    fn walkers_reach_links_and_roots() {
+        let link = |p: &str| Ty::Link(vec![place(p)]);
+        let q = Qual { links: vec![link("xs")], ..Qual::plain("proj", Vec::new()) };
+        let mapped = q.map_tys(|a| match a {
+            Ty::Link(_) => link("ys"),
+            other => other.clone(),
+        });
+        assert_eq!(mapped.links, vec![link("ys")]);
+        assert_eq!(mapped.name, "proj");
+        // A spread marker inside a link or a root is stripped like any other.
+        let spread_in_link = Ty::Link(vec![Ty::spread_marker(Ty::Var("S".into()))]);
+        assert_eq!(spread_in_link.strip_spread(), Ty::Link(vec![Ty::Var("S".into())]));
+        let rooted = Ty::Named { name: "Window".into(), roots: vec![spread_in_link], args: vec![] };
+        let Ty::Named { roots, .. } = rooted.strip_spread() else { unreachable!() };
+        assert_eq!(roots, vec![Ty::Link(vec![Ty::Var("S".into())])]);
+        // A rooted variable is a type variable; a root reference is not one.
+        assert!(mentions_var(&Ty::RootedVar { name: "It".into(), slot: "i".into() }));
+        assert!(!mentions_var(&Ty::RootSlot("r".into())));
+        assert!(!mentions_var(&Ty::Link(vec![Ty::RootParam(0)])));
+        assert_eq!(Ty::RootedVar { name: "It".into(), slot: "i".into() }.to_string(), "It(?i)");
+        assert_eq!(Ty::Link(vec![place("a"), Ty::RootSlot("r".into())]).to_string(), "a, ?r");
     }
 }
 
@@ -2292,8 +2442,10 @@ pub fn fn_type_throws(t: &Ty) -> Option<Ty> {
     match t.strip_quals() {
         Ty::Fn { effects, .. } => effects.iter().find(|e| is_throw_effect(e)).map(|e| match e.strip_quals() {
             Ty::Named { args, .. } => args.first().cloned().unwrap_or(Ty::Unknown),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Ty::Unknown,
             _ => Ty::Unknown,
         }),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }
@@ -2312,6 +2464,7 @@ pub fn drop_mut_ty(from: &Ty) -> Ty {
             let m: HashSet<String> = ["Mut".to_string()].into_iter().collect();
             Ty::Union(arms.iter().cloned().map(|a| a.remove_quals(&m)).collect())
         }
+        t @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => t.strip_quals().clone(),
         t => t.strip_quals().clone(),
     }
 }
@@ -2327,6 +2480,7 @@ pub fn drops_only_mut(from: &Ty, to: &Ty) -> bool {
     }
     let dropped = match from {
         Ty::Union(arms) => Ty::Union(arms.iter().cloned().map(|a| a.remove_quals(&m)).collect()),
+        t @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => t.clone().remove_quals(&m),
         t => t.clone().remove_quals(&m),
     };
     &dropped == to

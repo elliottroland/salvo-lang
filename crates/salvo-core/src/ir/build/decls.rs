@@ -545,7 +545,8 @@ fn fn_decl(
         .collect();
     let throws: Option<Ty> = table_key.and_then(|_| {
         taken.iter().find_map(|t| match t {
-            Ty::Named { name, args } if name == crate::THROW_EFFECT => Some(args.first().map(|t| ctx.ir_ty(t)).unwrap_or(Ty::Unknown)),
+            Ty::Named { name, args, .. } if name == crate::THROW_EFFECT => Some(args.first().map(|t| ctx.ir_ty(t)).unwrap_or(Ty::Unknown)),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         })
     });
@@ -821,6 +822,7 @@ fn proj_from(t: &ast::Type, out: &mut Vec<String>) {
 pub(crate) fn effect_local_name(t: &Ty) -> String {
     let base = match t.strip_quals() {
         Ty::Named { name, .. } => crate::typekey::plain(name).to_string(),
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.to_string(),
         other => other.to_string(),
     };
     let mut out = String::new();

@@ -12652,6 +12652,20 @@ between endpoints and delivers what arrives into the scheduler.
   Finished` are the checker's types: they print in diagnostics and hover,
   and a generic binds through them (`Emitted T` against
   `Emitted (proj Str)` gives `T = proj Str`).
+  * **Representation** (roots in the type, ROOTS_IN_TYPES.md §3.1–3.5): a
+    projection qualifier (`proj`/`ref`) has room for its chain of
+    **links**, outermost first (`Qual.links`, apart from `args`, which
+    carry `ref`'s container type), each a `Ty::Link` of root references
+    ("one of"): a place (`Ty::ValueRef`), a slot `?r` (`Ty::RootSlot`) or a
+    fn type's own parameter by index (`Ty::RootParam`). A rooted struct's
+    roots are a field of their own, `Ty::Named { roots, .. }`, one link per
+    declared root; `It(?i)` is `Ty::RootedVar`. Every substitution and map
+    over a type carries links and roots through, and the ones that rewrite
+    places or type variables reach the roots inside a link (`Ty::map_args`
+    keeps a struct's roots, `Ty::map_named` and `Qual::map_tys` map them too;
+    `Ty::named_plain` builds a type known to have none). The fields are
+    still empty everywhere and nothing prints them; written roots are
+    lowered into them next.
   * Subtyping: `X <: proj X` **as an argument** — an owned value satisfies a
     projected parameter (the caller's value is the owner for the call). In
     storage and results it no longer holds (user decision K4 (C),

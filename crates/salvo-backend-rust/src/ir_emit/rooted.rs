@@ -31,8 +31,9 @@ pub struct Rooted {
 /// Whether `t` is the bare type parameter `v`, under any qualifiers.
 pub fn is_bare_var(t: &Ty, v: &str) -> bool {
     match t.strip_quals() {
-        Ty::Var(x) => x == v,
-        Ty::Named { name, args } => args.is_empty() && name == v,
+        Ty::Var(x) | Ty::RootedVar { name: x, .. } => x == v,
+        Ty::Named { name, args, .. } => args.is_empty() && name == v,
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
         _ => false,
     }
 }
@@ -40,12 +41,13 @@ pub fn is_bare_var(t: &Ty, v: &str) -> bool {
 /// Whether `t` mentions the type parameter `v` anywhere.
 pub fn mentions(t: &Ty, v: &str) -> bool {
     match t {
-        Ty::Var(x) => x == v,
-        Ty::Named { name, args } => (args.is_empty() && name == v) || args.iter().any(|a| mentions(a, v)),
+        Ty::Var(x) | Ty::RootedVar { name: x, .. } => x == v,
+        Ty::Named { name, args, .. } => (args.is_empty() && name == v) || args.iter().any(|a| mentions(a, v)),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| mentions(a, v)),
         Ty::Qualified { base, quals } => mentions(base, v) || quals.iter().any(|q| q.args.iter().any(|a| mentions(a, v))),
         Ty::Array(e) => mentions(e, v),
         Ty::Fn { params, ret, .. } => params.iter().any(|p| mentions(p, v)) || mentions(ret, v),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
         _ => false,
     }
 }
@@ -53,7 +55,8 @@ pub fn mentions(t: &Ty, v: &str) -> bool {
 /// The element a list parameter holds bare (`List<T>`, `Mut List<T>`).
 pub(crate) fn list_elem(t: &Ty) -> Option<&Ty> {
     match t.strip_quals() {
-        Ty::Named { name, args } if name == "List" && args.len() == 1 && !args[0].is_proj() => Some(&args[0]),
+        Ty::Named { name, args, .. } if name == "List" && args.len() == 1 && !args[0].is_proj() => Some(&args[0]),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }
@@ -180,7 +183,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 pub fn pos_list_root(t: &Ty) -> Option<(Ty, Ty)> {
     let Ty::Named { args, .. } = t.strip_quals() else { return None };
     let e = salvo_core::ir::build::refs::storage(args.first()?);
-    Some((Ty::Named { name: "List".to_string(), args: vec![e.clone()] }, e))
+    Some((Ty::named_plain("List", vec![e.clone()]), e))
 }
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
@@ -313,7 +316,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if h.mutable && callbacks > 1 {
                 return Err("hands its elements to a writing callback beside another");
             }
-            let list_result = matches!(f.ret.strip_quals(), Ty::Named { name, args } if name == "List" && args.first().is_some_and(|a| is_bare_var(a, &v) && a.quals().is_empty()));
+            let list_result = matches!(f.ret.strip_quals(), Ty::Named { name, args, .. } if name == "List" && args.first().is_some_and(|a| is_bare_var(a, &v) && a.quals().is_empty()));
             if mentions(&f.ret, &v) && !list_result {
                 return Err("answers its elements other than as a list of them");
             }
@@ -742,7 +745,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             let Ty::Union(arms) = ret.strip_quals() else { return None };
             arms.iter().find(|a| !matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished")).and_then(|a| match a.strip_quals() {
-                Ty::Named { name, args } if name == "Emitted" => args.first().cloned(),
+                Ty::Named { name, args, .. } if name == "Emitted" => args.first().cloned(),
+                x @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => Some(x.clone()),
                 x => Some(x.clone()),
             })
         });
@@ -775,6 +779,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn walk_root(&mut self, a: &salvo_core::ir::Expr, indent: usize) -> Option<(super::paths::Handle, Ty)> {
         let elem_of = |t: &Ty| match salvo_core::ir::build::refs::storage(t).strip_quals() {
             Ty::Named { args: xs, .. } => xs.first().map(salvo_core::ir::build::refs::storage).unwrap_or(Ty::Unknown),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Ty::Unknown,
             _ => Ty::Unknown,
         };
         match self.walk_src(a)? {
@@ -875,6 +880,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     ExprKind::FnValue(FnRef::Decl(nid)) if nid.name() == "next" => {
                         let n = match t.strip_quals() {
                             Ty::Fn { params, effects, .. } => salvo_core::threaded_effects(effects).len() + params.len(),
+                            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => 1,
                             _ => 1,
                         };
                         let fx = (0..n.saturating_sub(1)).map(Ok).collect();

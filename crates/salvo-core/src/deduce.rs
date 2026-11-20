@@ -1167,6 +1167,7 @@ impl<'p> Walk<'_, 'p> {
                     .get(&self.key(*span))
                     .and_then(|t| match t.strip_quals() {
                         Ty::Named { name, .. } => Some(name.clone()),
+                        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                         _ => None,
                     })
                     .or_else(|| match ty {

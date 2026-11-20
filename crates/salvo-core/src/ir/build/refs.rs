@@ -27,6 +27,7 @@ pub fn has_ref(ty: &Ty) -> bool {
     match ty {
         Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "ref") || has_ref(base),
         Ty::Union(arms) => arms.iter().any(has_ref),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
@@ -36,6 +37,7 @@ pub fn ref_container(ty: &Ty) -> Option<&Ty> {
     match ty {
         Ty::Qualified { quals, base } => quals.iter().find(|q| q.name == "ref").and_then(|q| q.args.first()).or_else(|| ref_container(base)),
         Ty::Union(arms) => arms.iter().find_map(ref_container),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }
@@ -47,6 +49,7 @@ pub fn storage(ty: &Ty) -> Ty {
         let next = match &t {
             Ty::Union(_) => t.without_none(),
             Ty::Qualified { .. } => t.strip_quals().clone(),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => return t,
             _ => return t,
         };
         if next == t {
@@ -65,6 +68,7 @@ fn set_container(ty: &mut Ty, c: &Ty) {
             set_container(base, c);
         }
         Ty::Union(arms) => arms.iter_mut().for_each(|a| set_container(a, c)),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
         _ => {}
     }
 }
@@ -90,11 +94,12 @@ fn fix_fn_types(ty: &mut Ty) {
         Ty::Qualified { base, quals } => {
             fix_fn_types(base);
             for q in quals.iter_mut() {
-                q.args.iter_mut().for_each(fix_fn_types);
+                q.args.iter_mut().chain(q.links.iter_mut()).for_each(fix_fn_types);
             }
         }
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter_mut().for_each(fix_fn_types),
         Ty::Array(e) => fix_fn_types(e),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
         _ => {}
     }
 }

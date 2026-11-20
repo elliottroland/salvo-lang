@@ -16,11 +16,12 @@ use super::ModuleEmitter;
 /// Whether `t` names the struct `name` anywhere.
 fn names_struct(t: &Ty, pred: &dyn Fn(&str) -> bool) -> bool {
     match t {
-        Ty::Named { name, args } => pred(name) || args.iter().any(|a| names_struct(a, pred)),
+        Ty::Named { name, args, .. } => pred(name) || args.iter().any(|a| names_struct(a, pred)),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| names_struct(a, pred)),
         Ty::Qualified { base, .. } => names_struct(base, pred),
         Ty::Array(e) => names_struct(e, pred),
         Ty::Fn { params, ret, .. } => params.iter().any(|p| names_struct(p, pred)) || names_struct(ret, pred),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
@@ -150,6 +151,7 @@ pub fn is_step(t: &Ty) -> bool {
     let Ty::Fn { ret, .. } = t.strip_quals() else { return false };
     match ret.strip_quals() {
         Ty::Union(arms) => arms.iter().any(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished")),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }

@@ -210,11 +210,12 @@ fn mentions(t: &Ty, keys: &HashSet<String>) -> bool {
         return false;
     }
     match t {
-        Ty::Named { name, args } => keys.contains(name) || args.iter().any(|a| mentions(a, keys)),
+        Ty::Named { name, args, .. } => keys.contains(name) || args.iter().any(|a| mentions(a, keys)),
         Ty::Qualified { base, .. } => mentions(base, keys),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| mentions(a, keys)),
         Ty::Array(e) => mentions(e, keys),
         Ty::Fn { params, ret, effects, .. } => params.iter().chain(effects).any(|a| mentions(a, keys)) || mentions(ret, keys),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }

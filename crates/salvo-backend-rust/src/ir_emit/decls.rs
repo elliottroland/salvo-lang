@@ -60,6 +60,7 @@ pub(crate) fn proj_sources(t: &Ty, out: &mut Vec<String>) {
         Ty::Named { args, .. } => args.iter().for_each(|a| proj_sources(a, out)),
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().for_each(|a| proj_sources(a, out)),
         Ty::Array(e) => proj_sources(e, out),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
         _ => {}
     }
 }
@@ -68,7 +69,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     // ------------------------------------------------------------- types --
 
     pub fn ty(&mut self, t: &Ty) -> String {
-        if let Ty::Named { name, args } = t {
+        if let Ty::Named { name, args, .. } = t {
             if args.is_empty() && self.f.render_subst.contains_key(name) {
                 return self.ty(&Ty::Var(name.clone()));
             }
@@ -88,7 +89,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         match t {
             Ty::Lit(l) => self.ty(&Ty::named(l.base())),
             Ty::ValueRef { .. } | Ty::Const(_) => String::new(),
-            Ty::Named { name, args } => {
+            Ty::Named { name, args, .. } => {
                 let args: Vec<Ty> = args.iter().filter(|a| !matches!(a, Ty::FnName(_))).map(|a| super::strip_nested_var_proj_in(a, true, &self.f.generics, &self.f.held_vars)).collect();
                 if name == "Eff" && args.len() == 1 {
                     // [effect-var] `eff[E]` is the pack `E` is bound to.
@@ -201,7 +202,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 None => v.clone(),
             },
             Ty::Never => "()".to_string(),
-            Ty::FnName(_) | Ty::Any | Ty::Unknown => {
+            // [proj-type] A rooted variable renders as its variable.
+            Ty::RootedVar { name, .. } => self.ty(&Ty::Var(name.clone())),
+            // [proj-type] Root references live in links and struct roots,
+            // never in a position a type is rendered from.
+            Ty::FnName(_) | Ty::Any | Ty::Unknown | Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => {
                 self.error(messages::rs_ir_unrenderable_type(&t));
                 "()".to_string()
             }
@@ -217,7 +222,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // [rs-str-borrow] A read-only borrow of a string is `&str`, so
             // an owned `String` and a slice of one (`substr`) pass alike.
             // A `Mut Str` is lent as `&mut String`: it may grow.
-            Ty::Named { name, args } if name == "Str" && args.is_empty() && !ty_carries_mut(t) => "str".to_string(),
+            Ty::Named { name, args, .. } if name == "Str" && args.is_empty() && !ty_carries_mut(t) => "str".to_string(),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => self.ty(t),
             _ => self.ty(t),
         }
     }
@@ -508,7 +514,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return (false, false);
         }
         match t.strip_quals() {
-            Ty::Named { name, args } => {
+            Ty::Named { name, args, .. } => {
                 let (mut o, mut u) = (false, false);
                 if name == "Reply" {
                     o = true;
@@ -537,6 +543,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }),
             Ty::Array(e) => self.host_limits(e, depth + 1),
             Ty::Fn { .. } => (true, false),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => (false, false),
             _ => (false, false),
         }
     }
@@ -733,7 +740,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [platform-iterable] The host's loop, asserted at the sample.
         if t.iterable {
             let subst: std::collections::HashMap<String, Ty> =
-                t.type_params.iter().map(|g| (g.name.clone(), Ty::Named { name: "Int".to_string(), args: Vec::new() })).collect();
+                t.type_params.iter().map(|g| (g.name.clone(), Ty::named_plain("Int", Vec::new()))).collect();
             let elem = match &t.iter_elem {
                 Some(e) => {
                     let e = subst_ty(e, &subst);
@@ -823,7 +830,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             for p in &m.params {
                 let pname = rs_ident(&p.local.0);
                 let payload = match p.ty.strip_quals() {
-                    Ty::Named { name, args } if name == "Reply" && args.len() == 1 => Some(args[0].clone()),
+                    Ty::Named { name, args, .. } if name == "Reply" && args.len() == 1 => Some(args[0].clone()),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                     _ => None,
                 };
                 match (p.check.clone().filter(|_| checking), payload) {
@@ -1060,7 +1068,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if mixed {
                 break;
             }
-            let Ty::Named { name: fname, args } = face.strip_quals() else { continue };
+            let Ty::Named { name: fname, args, .. } = face.strip_quals() else { continue };
             let Some(iface) = self.s.interface(fname) else {
                 self.error(messages::rs_ir_face_not_found(&h.name, &fname));
                 continue;
@@ -1112,7 +1120,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         out.push_str("}\n");
         for face in &h.faces {
-            let Ty::Named { name: fname, args } = face.strip_quals() else { continue };
+            let Ty::Named { name: fname, args, .. } = face.strip_quals() else { continue };
             let Some(iface) = self.s.interface(fname) else { continue };
             let prefix = self.type_prefix(fname);
             let tr = stateless_trait_name(&iface.name);
@@ -1326,8 +1334,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let key = super::body::strip_all_pub(&p.ty);
                 let tied = params.iter().any(|q| match q.ty.strip_quals() {
                     Ty::Fn { params: fps, ret, .. } => {
-                        fps.iter().any(|x| super::body::strip_all_pub(x) == key) && !fps.iter().any(|x| super::body::strip_all_pub(x) == super::body::strip_all_pub(ret)) && (matches!(ret.strip_quals(), Ty::Var(_)) || matches!(ret.strip_quals(), Ty::Named { name, args } if args.is_empty() && self.f.generics.contains(name)))
+                        fps.iter().any(|x| super::body::strip_all_pub(x) == key) && !fps.iter().any(|x| super::body::strip_all_pub(x) == super::body::strip_all_pub(ret)) && (matches!(ret.strip_quals(), Ty::Var(_)) || matches!(ret.strip_quals(), Ty::Named { name, args, .. } if args.is_empty() && self.f.generics.contains(name)))
                     }
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
                     _ => false,
                 });
                 if tied && !self.f.tie.iter().any(|(t, _)| *t == key) {
@@ -1541,6 +1550,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         match f.ret.strip_quals() {
             Ty::Named { name, .. } => self.s.struct_decl(name).is_some_and(|s| s.fields.iter().any(|x| matches!(x.ty.strip_quals(), Ty::Fn { .. }))),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
         }
     }
@@ -1566,6 +1576,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if let Some(fx) = salvo_core::ir::platform_callback_effects(f, p) {
                     let arity = match p.ty.strip_quals() {
                         Ty::Fn { params, .. } => params.len(),
+                        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => 0,
                         _ => 0,
                     };
                     let xs: Vec<String> = (0..arity).map(|k| format!("__x{k}_")).collect();
@@ -1732,6 +1743,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     Some(h) => h.stateful,
                     None => true,
                 },
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => true,
                 _ => true,
             };
             let v = self.value(value, 2);
@@ -1743,6 +1755,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         } else {
             let face = match st.ty.strip_quals() {
                 Ty::Named { name, .. } => self.type_path(name),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => self.ty(&st.ty),
                 _ => self.ty(&st.ty),
             };
             let t = self.ty(&st.ty);
@@ -1776,6 +1789,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     Some(h) => h.stateful,
                     None => true,
                 },
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => true,
                 _ => true,
             };
             let mk = if stateful { "share_locked" } else { "share_shared" };
@@ -1807,6 +1821,7 @@ pub(crate) fn ty_carries_mut(ty: &Ty) -> bool {
     match ty.strip_quals() {
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(ty_carries_mut),
         Ty::Array(elem) => ty_carries_mut(elem),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
@@ -1817,8 +1832,10 @@ pub(crate) fn subst_ty(t: &Ty, s: &std::collections::HashMap<String, Ty>) -> Ty 
     }
     match t {
         Ty::Var(v) => s.get(v).cloned().unwrap_or_else(|| t.clone()),
-        Ty::Named { name, args } if args.is_empty() && s.contains_key(name) => s[name].clone(),
-        Ty::Named { name, args } => Ty::Named { name: name.clone(), args: args.iter().map(|a| subst_ty(a, s)).collect() },
+        // [proj-type] A rooted variable is substituted as a variable is.
+        Ty::RootedVar { name, .. } => s.get(name).cloned().unwrap_or_else(|| t.clone()),
+        Ty::Named { name, args, .. } if args.is_empty() && s.contains_key(name) => s[name].clone(),
+        Ty::Named { .. } => t.map_named(|a| subst_ty(a, s)),
         // [rs-path] A `ref`'s container is a type too.
         Ty::Qualified { quals, base } => subst_ty(base, s).qualify(
             quals
@@ -1828,6 +1845,7 @@ pub(crate) fn subst_ty(t: &Ty, s: &std::collections::HashMap<String, Ty>) -> Ty 
                     if q.name == "ref" {
                         q.args = q.args.iter().map(|a| subst_ty(a, s)).collect();
                     }
+                    q.links = q.links.iter().map(|a| subst_ty(a, s)).collect();
                     q
                 })
                 .collect(),
@@ -1841,6 +1859,8 @@ pub(crate) fn subst_ty(t: &Ty, s: &std::collections::HashMap<String, Ty>) -> Ty 
             contract: contract.clone(),
             effects: effects.iter().map(|x| subst_ty(x, s)).collect(),
         },
+        Ty::Link(roots) => Ty::Link(roots.iter().map(|x| subst_ty(x, s)).collect()),
+        Ty::RootSlot(_) | Ty::RootParam(_) => t.clone(),
         other => other.clone(),
     }
 }

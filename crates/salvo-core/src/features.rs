@@ -190,7 +190,7 @@ fn spawns_or_binds_addr(checked: &Checked, file_idx: usize, ast: &Module) -> boo
 fn ty_has_actor_addr(t: &crate::types::Ty, symbols: &crate::Symbols) -> bool {
     use crate::types::Ty;
     match t {
-        Ty::Named { name, args } => {
+        Ty::Named { name, args, .. } => {
             if crate::typekey::plain(name) == "Eff" {
                 if let Some(arg) = args.first() {
                     if let Ty::Named { name: e, .. } = arg.strip_quals() {
@@ -208,6 +208,7 @@ fn ty_has_actor_addr(t: &crate::types::Ty, symbols: &crate::Symbols) -> bool {
         Ty::Fn { params, ret, .. } => {
             params.iter().any(|a| ty_has_actor_addr(a, symbols)) || ty_has_actor_addr(ret, symbols)
         }
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
@@ -215,7 +216,7 @@ fn ty_has_actor_addr(t: &crate::types::Ty, symbols: &crate::Symbols) -> bool {
 fn ty_root_names(t: &crate::types::Ty, out: &mut HashSet<String>) {
     use crate::types::Ty;
     match t {
-        Ty::Named { name, args } => {
+        Ty::Named { name, args, .. } => {
             out.insert(crate::typekey::plain(name).to_string());
             args.iter().for_each(|a| ty_root_names(a, out));
         }
@@ -226,6 +227,7 @@ fn ty_root_names(t: &crate::types::Ty, out: &mut HashSet<String>) {
             params.iter().for_each(|a| ty_root_names(a, out));
             ty_root_names(ret, out);
         }
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
         _ => {}
     }
 }

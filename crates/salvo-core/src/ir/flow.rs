@@ -2352,9 +2352,10 @@ fn holds_proj(t: &Ty, views: &HashSet<String>) -> bool {
     match t {
         Ty::Qualified { quals, base } => quals.iter().any(|q| crate::types::is_proj_name(&q.name)) || holds_proj(base, views),
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| holds_proj(a, views)),
-        Ty::Named { name, args } => views.contains(name) || args.iter().any(|a| holds_proj(a, views)),
+        Ty::Named { name, args, .. } => views.contains(name) || args.iter().any(|a| holds_proj(a, views)),
         Ty::Array(e) => holds_proj(e, views),
-        Ty::Var(_) | Ty::Unknown => true,
+        Ty::Var(_) | Ty::RootedVar { .. } | Ty::Unknown => true,
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
         _ => false,
     }
 }
@@ -2364,6 +2365,7 @@ fn holds_proj(t: &Ty, views: &HashSet<String>) -> bool {
 fn is_mixed(t: &Ty, views: &HashSet<String>) -> bool {
     match t {
         Ty::Union(arms) => arms.iter().any(|a| holds_proj(a, views)) && arms.iter().any(|a| !a.is_none_ty() && !holds_proj(a, views)),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
