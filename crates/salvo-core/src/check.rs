@@ -5019,6 +5019,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn check_handler(&mut self, h: &'p ast::HandlerDecl) {
         // [node-id] Variable ids are per declaration (`check_fn_body`).
         self.next_var_id = 0;
+        self.lambda_place_params.clear();
+        self.lent_ro_params.clear();
         let saved = self.enter_generics(&h.generics);
         let (iface, body) = (self.pass.interface(), self.pass.body());
         let addr = h as *const ast::HandlerDecl as usize;
@@ -11751,8 +11753,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.ret_refused = ret_refused;
         // [node-id] Variable ids are per declaration: what a body's facts
         // carry of them (`FateLink::elem_idx`) does not
-        // move when another declaration of the file changes.
+        // move when another declaration of the file changes. So are the
+        // facts kept about a variable by its id.
         self.next_var_id = 0;
+        self.lambda_place_params.clear();
+        self.lent_ro_params.clear();
         // [lsp-completion] Record locals of this body (params below, `let`/
         // binding locals in `declare_var`) against the body span.
         self.cur_fn_body = Some(body.span);
@@ -17574,16 +17579,16 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [type-slot-resolve] How a slot miss is remembered: the slot's name and
-    /// the types it takes, so a written type's `?hash: (Double) -> Long` and a
+    /// the types it takes (spelled without roots), so a written type's `?hash: (Double) -> Long` and a
     /// constructor's `hash(value: Double) -> Long` are one.
     fn slot_miss_key(name: &str, want: &Ty) -> String {
         match want.strip_quals() {
             Ty::Fn { params, .. } => {
-                let params: Vec<String> = params.iter().map(|p| format!("{}", p.strip_quals())).collect();
+                let params: Vec<String> = params.iter().map(|p| p.strip_quals().key_display()).collect();
                 format!("{name} ({})", params.join(", "))
             }
-            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => format!("{name} {other}"),
-            other => format!("{name} {other}"),
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => format!("{name} {}", other.key_display()),
+            other => format!("{name} {}", other.key_display()),
         }
     }
 
@@ -21965,6 +21970,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn lower_type(&mut self, ty: &ast::Type) -> Ty {
         let subst = HashMap::new();
         let lowered = self.lower_type_subst(ty, &subst, 0);
+        debug_assert!(lowered.one_proj_qual(), "[proj-type] one projection qualifier per type: {lowered:?}");
         if !lowered.is_unknown() {
             self.out.written_types.insert(written_type_key(ty), lowered.clone());
             if self.record {
@@ -22253,6 +22259,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             .collect();
         let mut out: Vec<Qual> = Vec::new();
         for (q, slots) in qualifiers.iter().zip(&slotted) {
+            // [proj-type] `proj(None) T` is `T`.
+            if Self::written_none_proj(q) {
+                continue;
+            }
             if let Some(slots) = slots {
                 // [cmp-carry] A qualifier's type arguments are written first
                 // (`Heap<T>(?cmp) List<T>`), its slots after — the same
@@ -23132,8 +23142,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [proj-type] `proj` is part of the lowered type (user decision
             // 2026-09-12): `proj Str` and `Str` are different types, ordered
             // `Str <: proj Str`, so a borrow inside a union arm or a container
-            // is visible wherever the value flows. Its `[from: p]` is not: the
-            // source is a fact about the value, carried by fate links.
+            // is visible wherever the value flows. Its roots (`proj(a, b)`)
+            // are its links; fate links still decide every check of them.
             .map(|q| {
                 // [lsp-definition] qualifier name -> its declaration, but only
                 // a **user** qualifier has one: a built-in auto-qualifier
@@ -23183,10 +23193,37 @@ impl<'p, 'r> Checker<'p, 'r> {
                             }
                         }))
                         .collect(),
-                    links: Vec::new(),
+                    links: Self::lower_written_links(q),
                 }
             })
             .collect()
+    }
+
+    /// [proj-type] The links a written projection qualifier names: its
+    /// roots (`proj(a, b)`) as one link of places, `None` left out. A slot
+    /// (`?r`) arrives lowered by `salvo_syntax::roots` and adds no root; a
+    /// projection written with no roots has no link.
+    fn lower_written_links(q: &TypeRef) -> Vec<Ty> {
+        if !crate::types::is_proj_name(&q.name.name) || q.from.iter().any(salvo_syntax::roots::is_slot) {
+            return Vec::new();
+        }
+        let roots: Vec<Ty> = q
+            .from
+            .iter()
+            .filter(|r| r.name != "None")
+            .map(|r| Ty::ValueRef { path: r.name.clone(), roots: Vec::new(), at: Vec::new() })
+            .collect();
+        if roots.is_empty() {
+            Vec::new()
+        } else {
+            vec![Ty::Link(roots)]
+        }
+    }
+
+    /// [proj-type] Whether a written projection names only `None` as its
+    /// roots (`proj(None) T`), so that it is no projection.
+    fn written_none_proj(q: &TypeRef) -> bool {
+        crate::types::is_proj_name(&q.name.name) && !q.from.is_empty() && q.from.iter().all(|r| r.name == "None")
     }
 
     /// Lowers the base of a named type: substitutions, generic parameters,
@@ -23489,7 +23526,26 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .collect(),
             );
         }
-        Ty::named_plain(meaning.key(self.symbols).unwrap_or(name).to_string(), args)
+        // [proj-type] A rooted struct's written roots (`ListIter<T>(hurt)`),
+        // a link each, in declared order. A slot (`?l`) arrives lowered and
+        // `None` names nothing, so with either the type is left rootless.
+        let (written_roots, _) = self.split_roots(base);
+        let declared_roots = meaning.structure.map(|d| struct_roots(d).len()).unwrap_or(0);
+        let roots: Vec<Ty> = if declared_roots > 0 && written_roots.len() == declared_roots {
+            written_roots
+                .iter()
+                .map(|r| match r {
+                    ast::Type::Named { qualifiers, base: b } if qualifiers.is_empty() && !b.binder && b.name.name != "None" && !salvo_syntax::roots::is_slot(&b.name) => {
+                        Some(Ty::Link(vec![Ty::ValueRef { path: b.name.name.clone(), roots: Vec::new(), at: Vec::new() }]))
+                    }
+                    _ => None,
+                })
+                .collect::<Option<Vec<Ty>>>()
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        Ty::Named { name: meaning.key(self.symbols).unwrap_or(name).to_string(), roots, args }
     }
 
     /// [type-identity] The key of the type a *written* name means in this
@@ -28699,6 +28755,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             Expr::Call { .. } | Expr::Binary { .. } | Expr::Unary { op: UnaryOp::Neg, .. } | Expr::Field { .. } => self.check_dispatching(expr, expected),
             _ => self.check_expr_inner(expr, expected),
         };
+        debug_assert!(ty.one_proj_qual(), "[proj-type] one projection qualifier per type: {ty:?}");
         self.out.expr_ty.insert(self.key(expr.span()), ty.clone());
         if let Some(exp) = expected {
             let repr = self.repr_of(expr, &ty);

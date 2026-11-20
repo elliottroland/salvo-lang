@@ -155,6 +155,71 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-21 — The checker's types carry written roots (WP-A2 of ROOTS_BUILD_PLAN.md, [proj-type])
+
+What was built (agent, the roots-in-types build; calls in ROADMAP §0ce
+"WP-A2's agent's calls"): the behaviour half of ROOTS_IN_TYPES.md
+§3.1–3.4 and §3.9, under a byte-identical gate on generated code.
+
+- **Written roots fill the links**: `lower_quals_plain` lowers a written
+  `proj(a, b)`/`ref` to one link of places (`lower_written_links`;
+  `proj(None) T` is `T`), `lower_base_ref_inner` a struct's written roots
+  to `Named.roots`. Slots still arrive lowered by `salvo_syntax::roots`
+  and add none.
+- **One projection qualifier per type**: `qualify` merges (`ref` if
+  either, outer links first) and normalizes (`normalize_chain`: `None`
+  and empty links drop, repeated roots are one, a chain collapses onto an
+  inner link of places; a Copy scalar drops the projection) before its
+  `same_claim` dedup; debug assertions check every lowered type and every
+  checked expression's. Today's `substitute_known` did produce `proj` and
+  `ref` on one type (the assertion fired without the merge).
+- **Unions join links**: `union_of` merges arms one but for their links
+  (`join_links`, before `same_but_spelling`): `proj(a) Str | proj(b) Str`
+  is `proj(a, b) Str`; `proj(xs) Str | Str` stays two arms.
+- **Roots print** (`proj(squad) Mut Player`, `ListIter<…>(hurt)`);
+  `Ty::roots_of`, `Ty::same_with_links`, `Ty::key_display` (no roots, for
+  keys and written-out text). A call's result names the callee's
+  parameter (`proj(list)`) until WP-B substitutes.
+- **Comparisons are link-blind**: hand-written `PartialEq`/`Hash` on `Ty`
+  and `Qual` read neither links nor struct roots, so every relation, map
+  and set ignores them (§6 of the plan). §3.9's writable invariance is in
+  `is_subtype`. IR types keep their links (`erase`), flow root ids erased.
+- **The audit** (full list in the package notes, summarized): 255 sites in
+  `salvo-core` found by compiling without the impls, the backends by grep
+  and by a temporary hook logging every `Display` of a linked type during
+  IR building and emission over the whole suite. Classes: type relations
+  (`is_subtype`, `same_type`, `unify`, overload ranking, `tys_match_renamed`
+  — link-aware at WP-C2); checker facts and narrowing bookkeeping (revisited
+  at C2); effect types (never linked); keys (`carried_identities`,
+  partition rows, table derives); representation decisions, now through
+  `types::same_repr`/`same_repr_tys` (IR `narrowed_local`, `retype_stmt`,
+  exprs 845/901, erase's arm clash, `storage`, actor instantiations; Rust
+  `arm_of`, rewrap `land`, `lend_union` arm maps, `shapes`; Kotlin union
+  arm reads and rewraps) and Display keys through `key_display` (Rust
+  `path_key`, `shapes`' recursion keys, the `san` name; the round trip;
+  the LSP fate-link hover line).
+- **Defect found and fixed**: `lambda_place_params`/`lent_ro_params` were
+  keyed by per-declaration variable ids and never cleared, so one
+  function's lambda parameter inherited another's facts; the merge moved
+  the ids and exposed it (`places/iterators.sv`, one annotation now the
+  checker's `proj-handle:no-place-write`).
+- **Tests**: `types::tests::{equality_is_link_blind,
+  qualify_merges_and_normalizes_projections, union_arms_join_their_links,
+  roots_of_reads_links_and_struct_roots, writable_projections_are_invariant}`,
+  `place_tests::a_type_shows_its_roots` (the printed roots, which an
+  annotation cannot see), checker data `places/projections.sv`
+  `a_join_of_two_roots_is_one_of_them`, run data `handles/root_slots.sv`
+  `a_join_of_two_roots` (both backends). Expected churn reviewed: the
+  type-check, facts and IR dumps of the examples (eight snapshots),
+  `borrow_as_tests`' IR strings. Gate held: every golden, `examples/*/{rust,kotlin}`,
+  `lib/platform` and `modules/aws` byte-identical. 787 tests; warm
+  `cargo nextest run --no-fail-fast`: 786 green, 3m20 wall (179s nextest),
+  the one failure the wiki not regenerated after the last doc edit (green
+  once regenerated).
+- Docs: LANGUAGE_SPEC.md [proj-type] (lowering, one qualifier, the join,
+  printing, link-blind comparisons, subtyping between projections);
+  Control-Flow.md's `type?` notes.
+
 ### 2026-11-21 — The checker's types have room for roots (WP-A1 of ROOTS_BUILD_PLAN.md, [proj-type])
 
 What was built (agent, the roots-in-types build; calls in ROADMAP §0ce
@@ -49700,6 +49765,17 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **insta stops at a test's first failing snapshot** (2026-11-21, WP-A2):
+  a test that loops over examples (`example_ir_is_stable`) reports one
+  `.snap.new` per run, so a change that moves several snapshots shows
+  them one run at a time. Run the binary with `INSTA_UPDATE=always` once
+  and review the whole `git diff` of `tests/snapshots/` instead.
+- **Checker facts keyed by a variable's id die with the declaration**
+  (2026-11-21, WP-A2): ids restart at 0 per declaration (`next_var_id`), so
+  a set of ids that is not cleared there (`lambda_place_params`,
+  `lent_ro_params` were not) answers for another function's variable.
+- **A type's `Display` prints its roots**: anything that keys, names or
+  emits text by a type spells it with `Ty::key_display` (2026-11-21).
 - **A fn's local names are reused across its bindings** (2026-11-18, R3): a
   `for p in …` and a later `let p = …` are two bindings of one storage
   name, so a per-local fact checked by name at the end of the body (which

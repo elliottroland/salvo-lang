@@ -956,6 +956,45 @@ WP-A1 entry):
   the walkers are private to the checker; the type-level ones are in
   `types.rs`.
 
+WP-A2's agent's calls (roots-in-types build), to confirm (COMPLETED.md's
+WP-A2 entry):
+
+- **Link-blind `==` and `Hash` themselves**, rather than a named helper at
+  each of the ~270 comparisons: `Qual`'s ignore `links`, `Ty::Named`'s
+  ignore `roots` (hand-written impls), so no comparison, map or set can
+  start reading links unnoticed; `Ty::same_with_links` is the exact one,
+  and `types::same_repr` names the representation decisions (IR builder,
+  Rust and Kotlin arm maps) for WP-J. The plan read the derive as
+  link-aware with a helper per site; the audit list is the same either way.
+- **A slot or `None` among a written projection's roots** (`proj(a, ?r)`,
+  a struct root `?l` or `None`) gives no link: the projection (or the
+  struct) is left rootless, which matches any links, rather than claiming
+  only the real roots.
+- **A union arm joined with a rootless one stays rootless, and so does a
+  projection merged with a rootless one** (a lowered slot's, which
+  matches any links); chains of
+  different lengths join lined up at their inner end, the longer chain's
+  outer links kept; struct roots join position by position.
+- **`ref` merged with `proj` keeps the inner `ref`'s container argument.**
+- **§3.9's writable invariance is built now** (in `is_subtype`'s
+  qualified/qualified arm, comparing what is under `proj`/`ref` and `Mut`
+  by `compatible`); no test changed with it.
+- **The round trip, the LSP fate-link hover and the Rust path keys spell
+  types without roots** (`Ty::key_display`): a link names the callee's
+  parameter until WP-B, so a written-out `ListIter<…>(list)` would name
+  nothing in scope; hover keeps naming the fate links' roots.
+- **IR links name places by their written path**, root ids erased; naming
+  them by the IR's unique `Local` names (the plan's wording) needs the
+  call substitution of WP-B, which decides what a link names.
+- **A defect the merge exposed, fixed**: `lambda_place_params` and
+  `lent_ro_params` are keyed by per-declaration variable ids and were
+  never cleared, so a lambda parameter of one function inherited "is a
+  place" (or "lent read-only") from another's with the same id. Cleared
+  where the ids reset. `places/iterators.sv`
+  `a_lambda_beside_no_walk_has_no_places` now reports the checker's
+  `proj-handle:no-place-write` in the lambda, which the same function
+  alone always reported, instead of the flow's `projection-use`.
+
 **DECISION (raised by the orchestrator in the explicit-roots run, to
 design with the user): roots in the checker's types.** P1 built root slots
 as a syntax-level lowering onto the old `canbe proj` machinery

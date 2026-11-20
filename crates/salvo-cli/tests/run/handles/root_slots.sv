@@ -352,3 +352,25 @@ fn main() [use] {
 //= [2, 3, 1, 4]
 //= 11
 //= 212
+
+//--- a_join_of_two_roots
+// [proj-type] A value from either of two lists is one of their elements
+// (`proj(xs, ys) Str`), as is an optional of it, and reads as the element.
+fn longer(xs: List<Str>, ys: List<Str>) [use] -> None {
+    use StdConsole()
+    let a: proj(xs) Str = get(xs, 0) ?: unreachable!()
+    let b: proj(ys) Str = get(ys, 0) ?: unreachable!()
+    let w = if size(xs) > size(ys) { a } else { b }
+    let o = if size(xs) > 5 { a } elif size(ys) > 0 { b } else { None }
+    let n: proj(None) Str = "own"
+    println("${w} ${o ?: "-"} ${n}")
+}
+
+fn main() [use] {
+    use StdConsole()
+    longer(List("ada", "bo"), List("cy"))
+    longer(List("ada"), List("bo", "cy"))
+}
+//= stdout
+//= ada cy own
+//= bo bo own

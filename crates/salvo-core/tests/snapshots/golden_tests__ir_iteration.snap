@@ -262,7 +262,7 @@ fn main@main() -> None {
       }
     }
   }
-  call println(Str)@std.core.console(read __handle~2, concat("2c. total of a bag ", call to_str(Int)@std.core.basic(call total@main<Bag@main, BagIter@main>(read bag, fn iter@main, fn next(Mut BagIter)@main)), ", of a list ", call to_str(Int)@std.core.basic(call total@main<List<Int>, ListIter<Int>>(read xs, fn iter@std.core.list, fn next(Mut ListIter<T>)@std.core.list))))
+  call println(Str)@std.core.console(read __handle~2, concat("2c. total of a bag ", call to_str(Int)@std.core.basic(call total@main<Bag@main, BagIter@main>(read bag, fn iter@main, fn next(Mut BagIter)@main)), ", of a list ", call to_str(Int)@std.core.basic(call total@main<List<Int>, ListIter<Int>(list)>(read xs, fn iter@std.core.list, fn next(Mut ListIter<T>)@std.core.list))))
   bind#26 let __pass~12: Mut Fibs@main = call fibs@main(6)
   loop#25 {
     bind#27 let __step~13: Int | Finished = call next(Mut Fibs)@main(read __handle~2, read __pass~12)
@@ -305,20 +305,20 @@ fn main@main() -> None {
   })
   call println(Str)@std.core.console(read __handle~2, concat("5. list: ", call to_str(Int)@std.core.basic(call size@std.core.list<Int>(drop_mut(read doubled))), " doubled, ", call to_str(Int)@std.core.basic(call size@std.core.list<Int>(drop_mut(read odd))), " odd, total ", call to_str(Int)@std.core.basic(read total)))
   bind#41 let words: List<Str> = call List(T, Array<T>)@std.core.list<Str>("ann", array[Array<Str>]("bo", "carol"))
-  bind#42 let lengths: Mut List<Int> = call map(Mut It, (T) [E] -> U)@std.core.seq<ListIter<Str>, proj Str, Int, ()>(tuple(), call iter@std.core.list<Str>(read words), lambda(lent __leff0_: (), lent w: proj Str) -> Int {
-    value call size@std.core.string(borrow_as[proj Str -> Str](read w))
-  }, lambda(lent __fx0_: (), lent_mut __a0_: Mut ListIter<Str>) -> proj Str | Finished {
+  bind#42 let lengths: Mut List<Int> = call map(Mut It, (T) [E] -> U)@std.core.seq<ListIter<Str>(list), proj(p) Str, Int, ()>(tuple(), call iter@std.core.list<Str>(read words), lambda(lent __leff0_: (), lent w: proj(p) Str) -> Int {
+    value call size@std.core.string(borrow_as[proj(p) Str -> Str](read w))
+  }, lambda(lent __fx0_: (), lent_mut __a0_: Mut ListIter<Str>(list)) -> proj(p) Str | Finished {
     value call next(Mut ListIter<T>)@std.core.list(read __a0_)
   })
-  call println(Str)@std.core.console(read __handle~2, concat("5. lengths: ", call to_str(Int)@std.core.basic(call reduce(Mut It, A, (A, T) [E] -> A)@std.core.seq<ListIter<Int>, Int, Int, ()>(tuple(), call iter@std.core.list<Int>(drop_mut(read lengths)), 0, lambda(lent __leff0_: (), lent acc: Int, lent n: Int) -> Int {
+  call println(Str)@std.core.console(read __handle~2, concat("5. lengths: ", call to_str(Int)@std.core.basic(call reduce(Mut It, A, (A, T) [E] -> A)@std.core.seq<ListIter<Int>(list), Int, Int, ()>(tuple(), call iter@std.core.list<Int>(drop_mut(read lengths)), 0, lambda(lent __leff0_: (), lent acc: Int, lent n: Int) -> Int {
     value (read acc + read n)
-  }, lambda(lent __fx0_: (), lent_mut __a0_: Mut ListIter<Int>) -> Int | Finished {
+  }, lambda(lent __fx0_: (), lent_mut __a0_: Mut ListIter<Int>(list)) -> Int | Finished {
     value call next(Mut ListIter<T>)@std.core.list(read __a0_)
   }))))
   bind#43 let word: Str = "iteration"
-  bind#44 let vowels: Mut List<Char> = call filter(Mut It, (T) [E] -> Bool)@std.core.seq<StrIter, Char, ()>(tuple(), call iter@std.core.string(read word), lambda(lent __leff0_: (), lent c: Char) -> Bool {
+  bind#44 let vowels: Mut List<Char> = call filter(Mut It, (T) [E] -> Bool)@std.core.seq<StrIter(str), Char, ()>(tuple(), call iter@std.core.string(read word), lambda(lent __leff0_: (), lent c: Char) -> Bool {
     value ((read c == 'i') || (read c == 'o'))
-  }, lambda(lent __fx0_: (), lent_mut __a0_: Mut StrIter) -> Char | Finished {
+  }, lambda(lent __fx0_: (), lent_mut __a0_: Mut StrIter(str)) -> Char | Finished {
     value call next@std.core.string(read __a0_)
   })
   call println(Str)@std.core.console(read __handle~2, concat("5. vowels: ", call to_str(Int)@std.core.basic(call size@std.core.list<Char>(drop_mut(read vowels)))))

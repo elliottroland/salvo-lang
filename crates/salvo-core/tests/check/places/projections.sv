@@ -622,3 +622,30 @@ fn main() [use] {
     //~ error[fate-poison:shared-root]
     let _l = k
 }
+
+//--- a_join_of_two_roots_is_one_of_them
+// [proj-type] Arms one but for their roots are one arm whose roots are the
+// join: either branch's value is one of `xs`'s or `ys`'s, and an optional
+// of the join keeps it. `proj(None)` is no projection. A change to either
+// root poisons the join.
+fn main() [use] {
+    use StdConsole()
+    let xs: Mut List<Str> = Mut List("a", "b")
+    let ys: Mut List<Str> = Mut List("c")
+    let c = size(xs) > size(ys)
+    let a: proj(xs) Str = get(xs, 0) ?: unreachable!()
+    let b: proj(ys) Str = get(ys, 0) ?: unreachable!()
+    let w = if c { a } else { b }
+    //~ type[proj(xs, ys) Str]
+    type?(w)
+    let o = if c { a } elif size(ys) > 0 { b } else { None }
+    //~ type[(proj(xs, ys) Str)?]
+    type?(o)
+    let n: proj(None) Str = "x"
+    //~ type[Str]
+    type?(n)
+    println("${w} ${o ?: "-"} ${n}")
+    add(ys, "d")
+    //~ error[fate-poison:shared-root]
+    println(w)
+}

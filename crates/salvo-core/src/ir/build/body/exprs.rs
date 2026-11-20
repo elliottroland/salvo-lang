@@ -842,7 +842,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         if projected {
             // A place read through a lifted view is narrowed from the view.
             if let Some(declared) = aliased.clone().or_else(|| repr.clone()) {
-                if !ty.is_unknown() && declared != ty {
+                if !ty.is_unknown() && !crate::types::same_repr(&declared, &ty) {
                     let local = self.fresh("__narrowed");
                     let because = match (self.current_test, self.last_branch) {
                         (Some(j), _) => j,
@@ -898,7 +898,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let mut stmts: Vec<Stmt> = stmts
             .into_iter()
             .map(|s| match s {
-                Stmt::Let { id, local, ty: t, value } if local == result && t == ty => Stmt::Let { id, local, ty: opt.clone(), value },
+                Stmt::Let { id, local, ty: t, value } if local == result && crate::types::same_repr(&t, &ty) => Stmt::Let { id, local, ty: opt.clone(), value },
                 other => other,
             })
             .collect();
@@ -2653,7 +2653,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             let message = Expr {
                 ty: Ty::named("Str"),
                 span,
-                kind: ExprKind::Str(format!("the default for {what} is not `{shown}`")),
+                kind: ExprKind::Str(format!("the default for {what} is not `{}`", shown.key_display())),
             };
             stmts.push(Stmt::Expr(Expr {
                 ty: Ty::none(),

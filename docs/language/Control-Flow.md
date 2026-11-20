@@ -938,7 +938,9 @@ fn step(parsing: Mut Parsing) [] -> None => parsing: Mut {
   named only in them is still reported as unused.
 - **The type is the whole type**, every qualifier included (`proj`, `Mut`,
   claims such as `Idx(str)`), written with a borrow first and the rest in name
-  order. The order you write them in `type!` does not matter.
+  order. The order you write them in `type!` does not matter. A projection
+  shows its roots (`proj(xs, ys) Str`), and a view struct its own
+  (`ListIter<proj(squad) Mut Player>(hurt)`).
 - **A claim is compared by the value it is about**, not by its spelling: in
   the example, `Idx(str)` and `Idx(parsing.str)` are one claim, because the
   destructured `str` is `parsing.str`. A claim about another cursor's `str`

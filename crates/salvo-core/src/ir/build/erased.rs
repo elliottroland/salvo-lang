@@ -154,7 +154,7 @@ pub fn erase(ty: &Ty) -> Ty {
                 kept.push(Qual::plain("Mut", Vec::new()));
             }
             if let Some(p) = quals.iter().find(|q| is_proj_name(&q.name)) {
-                kept.push(p.clone());
+                kept.push(Qual { links: p.links.iter().map(erase).collect(), ..p.clone() });
             }
             base.qualify(kept)
         }
@@ -172,7 +172,7 @@ pub fn erase(ty: &Ty) -> Ty {
                 arms.iter()
                     .zip(&erased)
                     .map(|(orig, e)| {
-                        let clash = erased.iter().filter(|x| *x == e).count() > 1;
+                        let clash = erased.iter().filter(|x| crate::types::same_repr(x, e)).count() > 1;
                         match orig {
                             Ty::Qualified { quals, base } if clash && !quals.is_empty() => {
                                 Ty::Qualified { quals: vec![Qual::plain(&quals[0].name, Vec::new())], base: Box::new(erase(base)) }
@@ -194,7 +194,19 @@ pub fn erase(ty: &Ty) -> Ty {
         },
         // A literal type is its base at run time [type-literal].
         Ty::Lit(l) => Ty::named(l.base()),
-        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
+        // [proj-type] A link names its roots by place, slot or parameter; the
+        // flow pass's root ids are the checker's, and nothing in the IR or a
+        // backend is per binding.
+        Ty::Link(roots) => Ty::Link(
+            roots
+                .iter()
+                .map(|r| match r {
+                    Ty::ValueRef { path, .. } => Ty::ValueRef { path: path.clone(), roots: Vec::new(), at: Vec::new() },
+                    other => other.clone(),
+                })
+                .collect(),
+        ),
+        other @ (Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
 }

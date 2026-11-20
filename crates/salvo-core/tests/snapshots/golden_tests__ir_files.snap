@@ -606,7 +606,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
     }
   }
   call println(Str)@std.core.console(read console_, concat("failures: ", call to_str(Int)@std.core.basic(call size@std.core.list<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(drop_mut(read failures)))))
-  foreach#157 kind: proj (NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming) in read failures {
+  foreach#157 kind: proj(p) (NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming) in read failures {
     call println(Str)@std.core.console(read console_, concat("  ", call kind_name(FsError)@main(call copy@std.core.basic<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(read kind))))
   }
   foreach#158 name: Str in call List(T, Array<T>)@std.core.list<Str>("notes.txt", array[Array<Str>]("notes-copy.txt", "raw.bin")) {

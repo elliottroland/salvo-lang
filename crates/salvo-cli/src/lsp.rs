@@ -1255,12 +1255,16 @@ impl Server<'_> {
                 Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
                 _ => false,
             };
+            // The fate links name the roots here, so the type's own (which
+            // name a callee's parameters until a call substitutes them) are
+            // left out.
+            let shown = ty.key_display();
             let line = if is_view && !ty.presents_proj() {
-                format!("{ty}({})", root_names.join(", "))
+                format!("{shown}({})", root_names.join(", "))
             } else if ty.presents_proj() {
-                ty.to_string().replacen("proj", &rooted, 1)
+                shown.replacen("proj", &rooted, 1)
             } else {
-                format!("{rooted} {ty}")
+                format!("{rooted} {shown}")
             };
             return Some(markdown_hover(
                 docs::hover_markdown(&line, &[Some(detail)]),

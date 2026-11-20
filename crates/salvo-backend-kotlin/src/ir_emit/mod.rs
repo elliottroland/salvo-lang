@@ -1423,7 +1423,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // owned arm of the same erased type, told apart by projectness.
             let at = from_arms
                 .iter()
-                .position(|a| a == ty)
+                .position(|a| salvo_core::types::same_repr(a, ty))
                 .or_else(|| from_arms.iter().position(|a| erase_eq(a, ty) && a.is_proj() == ty.is_proj()))
                 .or_else(|| from_arms.iter().position(|a| erase_eq(a, ty)));
             if let Some(i) = at {
@@ -2474,7 +2474,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         // Where source arm `a` lands directly in the target.
         let land = |ta: &[Ty], a: &Ty| -> Option<usize> {
-            ta.iter().position(|b| b == a).or_else(|| {
+            ta.iter().position(|b| salvo_core::types::same_repr(b, a)).or_else(|| {
                 let same: Vec<usize> = ta.iter().enumerate().filter(|(_, b)| erase_eq(b, a)).map(|(j, _)| j).collect();
                 (same.len() == 1).then(|| same[0])
             })
@@ -2566,7 +2566,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut out = Vec::new();
         for (j, a) in arms.iter().enumerate() {
             let Some(f) = &a.from else { continue };
-            let Some(i) = from_arms.iter().position(|x| x == f) else { continue };
+            let Some(i) = from_arms.iter().position(|x| salvo_core::types::same_repr(x, f)) else { continue };
             let Some((ctor, _)) = self.union_arm(to, j) else { continue };
             let at = self.ty(f);
             let sfx = suffix(f, &a.to).unwrap_or("");

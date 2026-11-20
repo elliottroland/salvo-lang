@@ -657,7 +657,7 @@ fn strip_all(t: &Ty) -> Ty {
 /// The arm of `from` a narrowed type `to` is: exact first, then alike.
 fn arm_of(from: &Ty, to: &Ty) -> Option<usize> {
     let arms: Vec<&Ty> = from.strip_quals().value_arms();
-    if let Some(i) = arms.iter().position(|a| *a == to) {
+    if let Some(i) = arms.iter().position(|a| salvo_core::types::same_repr(a, to)) {
         return Some(i);
     }
     let same: Vec<usize> = arms.iter().enumerate().filter(|(_, a)| alike(a, to)).map(|(i, _)| i).collect();
@@ -2941,7 +2941,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // Where source arm `a` lands in the target: exact arm, then unique
         // `alike` arm.
         let land = |ta: &[Ty], a: &Ty| -> Option<usize> {
-            ta.iter().position(|b| b == a).or_else(|| {
+            ta.iter().position(|b| salvo_core::types::same_repr(b, a)).or_else(|| {
                 let same: Vec<usize> = ta.iter().enumerate().filter(|(_, b)| alike(b, a)).map(|(j, _)| j).collect();
                 (same.len() == 1).then(|| same[0])
             })
@@ -4498,7 +4498,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut out = Vec::new();
         for (j, (f, _)) in map.iter().enumerate() {
             let Some(f) = f else { continue };
-            let Some(i) = fa.iter().position(|x| x == f) else { continue };
+            let Some(i) = fa.iter().position(|x| salvo_core::types::same_repr(x, f)) else { continue };
             let val = if is_copy_ty(f) { "__v_" } else if mutable { "&mut *__v_" } else { "&*__v_" };
             let wrap = |arms: &[Ty], k: usize, opt: bool, inner: &str, s: &mut Self| {
                 let p = if arms.len() >= 2 {
@@ -4583,7 +4583,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let whole = fa.len() >= 2
             && fa.len() == ta.len()
             && fa.iter().all(|f| !is_proj(f) && !is_copy_ty(f) && (mutable || !super::is_str_base(f)))
-            && map.iter().enumerate().all(|(j, (f, _))| f.as_ref().is_some_and(|f| fa.iter().position(|x| x == f) == Some(j)))
+            && map.iter().enumerate().all(|(j, (f, _))| f.as_ref().is_some_and(|f| fa.iter().position(|x| salvo_core::types::same_repr(x, f)) == Some(j)))
             && ta.iter().all(|t| is_proj(t) && super::is_mut_borrow(t) == mutable)
             && (topt || !fo);
         if whole {
@@ -4599,7 +4599,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut out = Vec::new();
         for (j, (f, _)) in map.iter().enumerate() {
             let Some(f) = f else { continue };
-            let Some(i) = fa.iter().position(|x| x == f) else { continue };
+            let Some(i) = fa.iter().position(|x| salvo_core::types::same_repr(x, f)) else { continue };
             let val = if is_copy_ty(f) {
                 "*__v_"
             } else if is_proj(f) {

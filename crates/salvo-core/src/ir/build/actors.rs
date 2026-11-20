@@ -5,7 +5,7 @@
 //! built, since a handler's faces live in other modules.
 
 use crate::naming::msg_variant_name;
-use crate::types::Ty;
+use crate::types::{same_repr_tys, Ty};
 use salvo_syntax::Span;
 use salvo_syntax::known;
 
@@ -647,7 +647,7 @@ fn instantiate_generic_faces(ctx: &Ctx<'_>, program: &mut Program) {
                         return;
                     }
                     if let Some(g) = generic.iter().position(|(k, _, _)| k == name) {
-                        if !insts.iter().any(|(gi, a)| *gi == g && a.as_slice() == args) {
+                        if !insts.iter().any(|(gi, a)| *gi == g && same_repr_tys(a, args)) {
                             insts.push((g, args.to_vec()));
                         }
                     }
@@ -683,14 +683,14 @@ fn instantiate_generic_faces(ctx: &Ctx<'_>, program: &mut Program) {
         names.push((key.clone(), args.clone(), name.clone(), enum_key(&name, &program.modules[at].path), at));
     }
     let rename = |name: &str, args: &[Ty]| -> Option<String> {
-        names.iter().find(|(k, a, _, _, _)| k == name && a.as_slice() == args).map(|(_, _, _, key, _)| key.clone())
+        names.iter().find(|(k, a, _, _, _)| k == name && same_repr_tys(a, args)).map(|(_, _, _, key, _)| key.clone())
     };
     // The instantiations, made from the generic declarations.
     let mut made: Vec<(usize, ImplDecl)> = Vec::new();
     for (g, args) in &insts {
         let (_, mi, di) = &generic[*g];
         let Decl::Impl(h) = &program.modules[*mi].decls[*di] else { continue };
-        let Some((_, _, name, _, at)) = names.iter().find(|(k, a, _, _, _)| *k == generic[*g].0 && a == args) else { continue };
+        let Some((_, _, name, _, at)) = names.iter().find(|(k, a, _, _, _)| *k == generic[*g].0 && same_repr_tys(a, args)) else { continue };
         let at = *at;
         let map: std::collections::HashMap<String, Ty> = h.type_params.iter().map(|t| t.name.clone()).zip(args.iter().cloned()).collect();
         let mut inst = h.clone();

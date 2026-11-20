@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::types::Ty;
+use crate::types::{same_repr, Ty};
 use crate::DeclId;
 use salvo_syntax::ast::{self, Expr as AExpr, Pattern, Stmt as AStmt};
 use salvo_syntax::messages::{self, Message};
@@ -882,7 +882,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             return bound.local.clone();
         };
         let logical = self.ty_of(span);
-        if logical.is_unknown() || self.ctx.ir_ty(declared) == logical || bound.ty == logical {
+        if logical.is_unknown() || same_repr(&self.ctx.ir_ty(declared), &logical) || same_repr(&bound.ty, &logical) {
             return bound.local.clone();
         }
         // [qual-retype] [str-drop-mut] A builder read as the plain type (a
@@ -952,7 +952,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         match target {
             AExpr::Ident(id) => {
                 let Some(bound) = self.lookup(&id.name).cloned() else { return Vec::new() };
-                if bound.ty == view || crate::types::drops_only_mut(&bound.ty, &view) {
+                if same_repr(&bound.ty, &view) || crate::types::drops_only_mut(&bound.ty, &view) {
                     return Vec::new();
                 }
                 let from = Place { root: bound.local.clone(), steps: Vec::new() };
@@ -967,7 +967,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                         (place.clone(), self.ctx.ir_ty(&stored))
                     }
                 };
-                if from_ty == view || from_ty.is_unknown() || crate::types::drops_only_mut(&from_ty, &view) {
+                if same_repr(&from_ty, &view) || from_ty.is_unknown() || crate::types::drops_only_mut(&from_ty, &view) {
                     return Vec::new();
                 }
                 let local = self.fresh("__retyped");

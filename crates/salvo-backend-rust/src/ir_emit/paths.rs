@@ -14,7 +14,7 @@
 
 use std::collections::HashMap;
 
-use salvo_core::types::Ty;
+use salvo_core::types::{same_repr, Ty};
 use salvo_core::ModulePath;
 use salvo_core::ir::build::refs::{ref_container, storage};
 
@@ -111,9 +111,10 @@ pub enum HandleBinding {
     Optional { var: String, prefix: Handle, pt: PathTy },
 }
 
-/// The key a (container, element) pair is cached under.
+/// The key a (container, element) pair is cached under: their storage,
+/// spelled without roots (a type's roots never choose a path).
 pub fn path_key(c: &Ty, e: &Ty) -> (String, String) {
-    (format!("{}", storage(c)), format!("{}", storage(e)))
+    (storage(c).key_display(), storage(e).key_display())
 }
 
 impl<'p> Shared<'p> {
@@ -124,18 +125,18 @@ impl<'p> Shared<'p> {
         // [col-slice] An array of the container's own elements is a run of
         // them, a slice: a range, not the container itself.
         if let (Ty::Array(x), Some(ce)) = (&e, seq_elem(&c)) {
-            if storage(ce) == storage(x) {
+            if same_repr(&storage(ce), &storage(x)) {
                 prefix.push(PStep::Range);
                 out.push(prefix.clone());
                 prefix.pop();
                 return Ok(());
             }
         }
-        if c == e {
+        if same_repr(&c, &e) {
             out.push(prefix.clone());
             // The element holding more of itself would make the paths
             // unbounded (a recursive type).
-            let key = format!("{c}");
+            let key = c.key_display();
             if stack.contains(&key) {
                 return Err(messages::rs_path_recursive_container(&c));
             }
@@ -149,7 +150,7 @@ impl<'p> Shared<'p> {
             }
             return Ok(());
         }
-        let key = format!("{c}");
+        let key = c.key_display();
         if stack.contains(&key) {
             return Ok(());
         }
@@ -220,7 +221,7 @@ impl<'p> Shared<'p> {
         if !may_enum {
             return Err(messages::rs_path_not_declared_ahead(&cs, &storage(e)));
         }
-        let san = |t: &Ty| -> String { format!("{t}").chars().map(|ch| if ch.is_alphanumeric() { ch } else { '_' }).collect() };
+        let san = |t: &Ty| -> String { t.key_display().chars().map(|ch| if ch.is_alphanumeric() { ch } else { '_' }).collect() };
         let name = format!("__Proj_{}__{}_", san(&cs), san(&storage(e)));
         // Declared with the container's type, else the element's.
         let home = [&cs, &storage(e)].into_iter().find_map(|t| match t {

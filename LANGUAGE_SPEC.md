@@ -12663,9 +12663,50 @@ between endpoints and delivers what arrives into the scheduler.
     over a type carries links and roots through, and the ones that rewrite
     places or type variables reach the roots inside a link (`Ty::map_args`
     keeps a struct's roots, `Ty::map_named` and `Qual::map_tys` map them too;
-    `Ty::named_plain` builds a type known to have none). The fields are
-    still empty everywhere and nothing prints them; written roots are
-    lowered into them next.
+    `Ty::named_plain` builds a type known to have none). **Written roots
+    fill them**: `proj(a, b) T` lowers to one link `a, b` (`None` named
+    alone is no projection: `proj(None) T` is `T`), a struct's written
+    roots (`ListIter<T>(hurt)`) to its `roots`; a slot arrives lowered
+    (`salvo_syntax::roots`) and adds none, so such a projection is
+    rootless.
+  * **One projection qualifier per type**: `qualify` merges two (an outer
+    `proj` re-applied over a substituted `ref` base, a written chain) into
+    one, named `ref` if either was (a value read through a slot that holds
+    a position is a position), the outer links first, `ref`'s container
+    argument the inner one's; then normalizes: `None` roots and links left
+    empty drop, a projection whose links all dropped is none (one merged
+    with a rootless projection, a lowered slot's, is rootless), a link's
+    repeated roots are one, and the chain **collapses** — when a link holds
+    only places, every link outside it drops (`proj(hurt) proj(squad) X`
+    is `proj(squad) X`; over a slot, `proj(list) proj(?r) T` stays two). A
+    Copy scalar drops the projection with its links. A debug assertion
+    checks the invariant at every lowered and every checked expression type.
+  * **A union's arms one but for their links are one arm**, joined link by
+    link (`Ty::union_of`, before its spelling dedup): `proj(a) Str | proj(b)
+    Str` is `proj(a, b) Str`, in type arguments and struct roots too; chains
+    of different lengths line up at their inner end; a rootless arm keeps
+    the join rootless. A mixed `proj(xs) Str | Str` stays two arms.
+  * **Roots print** (`Display`): `proj(squad) Mut Player`, `proj(a, b)
+    Str`, a chain `proj(list) proj(?r) T`, a struct's roots leading its
+    value block (`ListIter<proj(squad) Mut Player>(hurt)`). A link names a
+    callee's parameter until a call substitutes the argument's place, so a
+    call's result reads `proj(list)` for `get`'s `list`. `Ty::roots_of`
+    lists every root reference of a type. `Ty::key_display` is the spelling
+    without roots: what a key or a generated name reads (the Rust backend's
+    path keys, the round trip's written-out types and comparisons, the
+    hover's fate-link line), so a type's roots never change one.
+  * **Comparisons are link-blind** (transitional): `==` and `Hash` on `Ty`
+    and `Qual` read neither links nor struct roots, so every relation
+    (`same_type`, `is_subtype`, `unify`, `same_claim`,
+    `same_but_spelling`, overload ranking) and every map or set keyed by a
+    type ignores them; `Ty::same_with_links` is the exact comparison. A
+    representation decision (IR builder, flow, backends) says so by
+    calling `types::same_repr`. Sound because fate links still decide
+    every root check. A projection with no links (a lowered slot's)
+    therefore matches any.
+  * **IR types carry their links** (`ir::build::erase` keeps the
+    projection qualifier with them), the flow pass's root ids erased:
+    a link names a parameter, a slot or a local by name.
   * Subtyping: `X <: proj X` **as an argument** — an owned value satisfies a
     projected parameter (the caller's value is the owner for the call). In
     storage and results it no longer holds (user decision K4 (C),
@@ -12686,6 +12727,14 @@ between endpoints and delivers what arrives into the scheduler.
     union arm or type argument, where `List<Str>` and `List<proj Str>`
     are different Rust types and must match exactly). The same on both
     backends, so a program's legality never depends on the target.
+  * **Between projections** (user, 2026-11-20): a read-only target is
+    covariant (`proj(r) Ok Str <: proj(r) Str`; a writable place is read
+    where a read-only one is wanted, `proj(r) Mut X <: proj(r) X`); a
+    writable target is **invariant** — `proj(r) Mut X <: proj(r) Mut Y`
+    only when `X` is `Y`, since a write through the supertype could store
+    a value the place's own type forbids (a provenance qualifier survives
+    a write). On links, `proj(a) X <: proj(a, b) X` and nothing else, not
+    yet compared (see "Comparisons are link-blind").
   * `proj` on a Copy scalar erases: `proj Int` *is* `Int` — the number is
     the value itself on both backends [copy-scalar-free].
   * **The semantic basis** (user decision K4 (C), 2026-11-18, withdrawing

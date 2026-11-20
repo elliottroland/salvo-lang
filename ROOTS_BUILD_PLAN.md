@@ -617,7 +617,10 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ D ─ K ─ E ─ F ─ G ─ L �
 | A bare type variable beside a slot stands for the projection ("opted in whole") | P1 | WP-C2 (the switch and the bare-`T` sweep) |
 | roots.rs lowering of the AST (read by the `.from` sites); its opt-in and `derived_return` recording; `It(?i)` lowered to the opt-in; `keep_top`; `SigPrint` | P1 | WP-D |
 | `iter fn` pass structs keep rootless borrows; round-trip/print tests skip `proj-type:rootless` in expanded code | P2a | WP-D |
-| Comparisons ignore links | WP-A2 | WP-C2 |
+| Comparisons ignore links: `==`/`Hash` on `Ty`/`Qual` read neither `Qual.links` nor `Named.roots` (so do `same_claim`, `same_but_spelling`, `same_type`, `is_subtype`, `unify`); the classified site list is in COMPLETED.md's WP-A2 entry | WP-A2 | WP-C2 (type relations; the checker-fact sites reviewed there) |
+| Representation decisions link-blind through `types::same_repr`/`same_repr_tys` (IR builder `narrowed_local`, `retype_stmt`, exprs, erase, actors; Rust paths/body arm maps; Kotlin arm maps) and keyed by `Ty::key_display` (Rust `path_key`, `shapes`) | WP-A2 | WP-J (reviews each site) |
+| A call's result links name the callee's parameters (`get(squad, 0)` is `proj(list) …`); so the round trip spells written-out types and compares choices without roots, and the LSP fate-link hover line drops the type's own (`key_display`) | WP-A2 | WP-B (calls substitute the arguments' places) |
+| IR links name places as written, flow root ids erased (`ir::build::erase`); a rebinding (`x~2`) is not told apart from `x` | WP-A2 | WP-B |
 | A projection qual with no links (a lowered slot) matches any links | WP-A2 | WP-D |
 | Presentation pass (`salvo-backend`) showing both backends the old shape | WP-C1 | WP-J |
 | `proj?`/`proj!` read roots from fate links (`ir::flow` `Walker::probe` over `use_links`; positions in a root are the link's path, so `get(xs, 0)` reports `xs`, not `xs at [?]`) | WP-H | WP-F |
@@ -629,9 +632,9 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ D ─ K ─ E ─ F ─ G ─ L �
 | WP | Lane | Entry gate | Status | Commit |
 |---|---|---|---|---|
 | P0 | — | user approves the plan | done (branch `wip/point17`; WIP.md retired; lands with H) | |
-| H | main | P0 | in progress | |
-| A1 | main | H | todo | |
-| A2 | main | A1; **stop: user checkpoint after** | todo | |
+| H | main | P0 | done | 9eb64e64 |
+| A1 | main | H | done | 91f54282 |
+| A2 | main | A1; **stop: user checkpoint after** | in progress | |
 | B | main | A2 | todo | |
 | C1 | main | B | todo | |
 | C2 | main | C1; **stop: user checkpoint after** | todo | |

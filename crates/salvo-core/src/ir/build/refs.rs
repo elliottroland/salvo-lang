@@ -52,7 +52,7 @@ pub fn storage(ty: &Ty) -> Ty {
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => return t,
             _ => return t,
         };
-        if next == t {
+        if crate::types::same_repr(&next, &t) {
             return t;
         }
         t = next;

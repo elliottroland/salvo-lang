@@ -12,9 +12,10 @@
 //! §0ar): assigning `None` to a narrowed `Str?` field also reports
 //! `var-no-widen:assign-mismatch` ("cannot assign `None` to `Str`"), which
 //! [var-no-widen] says it must not; the test below filters it out. The
-//! last two tests are about how a join *spells* a claim, and the arm order
-//! of a join [flow-join], which an annotation does not see (it judges a
-//! claim by its value, and a union whatever its order).
+//! last three tests are about how a join *spells* a claim, the arm order
+//! of a join [flow-join], and the roots a type shows [proj-type], which an
+//! annotation does not see (it judges a claim by its value, a union
+//! whatever its order, and a projection whatever its roots).
 
 use std::path::Path;
 
@@ -223,6 +224,57 @@ fn a_join_keeps_the_declared_arm_order() {
             "type of `d`: Int | Bool",
             "type of `e`: Int | Bool",
             "type of `g`: Int | Bool",
+        ],
+        "{shown:#?}"
+    );
+}
+
+/// [proj-type] A type names its roots, and `type?` shows them: a written
+/// root, the join of two roots (and an optional of one), `proj(None)` as no
+/// projection, a chain collapsed onto its inner real root, and a view
+/// struct's roots. What an annotation does not see, since it is judged
+/// link-blind until calls substitute their arguments' places.
+#[test]
+fn a_type_shows_its_roots() {
+    let src = "struct Player canbe Mut { name: Str, hp: Int }\n\n\
+               fn keep<T>(source: List<proj(?r) T>, k: (T) -> Bool) -> Mut List<proj(source) proj(?r) T> {\n    return filter(source, k)\n}\n\n\
+               fn pick<T>(from: List<proj(?r) T>, i: Int) -> (proj(from) proj(?r) T)? {\n    return get(from, i)\n}\n\n\
+               fn f(xs: List<Str>, ys: List<Str>, c: Bool, d: Bool) -> None {\n    \
+               let a: proj(xs) Str = get(xs, 0) ?: unreachable!()\n    \
+               type?(a)\n    \
+               let b: proj(ys) Str = get(ys, 0) ?: unreachable!()\n    \
+               let w = if c { a } else { b }\n    \
+               type?(w)\n    \
+               let o = if c { a } elif d { b } else { None }\n    \
+               type?(o)\n    \
+               let n: proj(None) Str = \"x\"\n    \
+               type?(n)\n    \
+               let _k = size(w) + size(n)\n    \
+               let _p = o\n}\n\n\
+               fn g(squad: Mut List<Mut Player>) -> None {\n    \
+               let hurt = keep(squad, (x) -> x.hp < 2)\n    \
+               type?(hurt)\n    \
+               let one = pick(hurt, 0)\n    \
+               type?(one)\n    \
+               let it = iter(hurt)\n    \
+               type?(it)\n    \
+               let _p = one\n    \
+               let _q = it\n}\n\nfn main() {}\n";
+    let out = salvo_testkit::front::check_main(src);
+    let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
+    let shown: Vec<&str> = out.diagnostics().filter(|d| d.file == user).map(|d| d.message.as_str()).collect();
+    assert_eq!(
+        shown,
+        [
+            "type of `a`: proj(xs) Str",
+            "type of `w`: proj(xs, ys) Str",
+            "type of `o`: proj(xs, ys) Str?",
+            "type of `n`: Str",
+            "type of `hurt`: Mut List<proj(source) Mut Player>",
+            // `pick`'s `proj(from)` over the element's `proj(source)`: the
+            // chain collapses onto its inner root.
+            "type of `one`: proj(source) Mut Player?",
+            "type of `it`: Mut ListIter<proj(source) Mut Player>(list)",
         ],
         "{shown:#?}"
     );

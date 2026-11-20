@@ -324,7 +324,7 @@ fn a_lambda_beside_no_walk_has_no_places() -> None {
     let picked = filter(iter(xs), (q) -> q.hp > 0)
     let a = next(iter(picked))
     if a is Emitted {
-        //~ error[proj-readonly:projection-use]
+        //~ error[proj-handle:no-place-write]
         with_mut(a, (p) -> { p.hp = 100 })
     }
 }
