@@ -1168,6 +1168,31 @@ P4 left:
   left); on Rust they are two positions into one root, which the walk's
   rendering would allow once the checker does.
 
+P4b's agent's calls (explicit-roots run), to confirm:
+
+- **Only the iterator world is bundled** ([rs-root-bundle]): a fn stepping
+  an iterator over a slotted type parameter, or taking or answering an
+  adaptor struct (a struct keeping a step). Every fn with a slot, as point
+  16 says, would bundle map and set fns too, whose `?hash`/`?eq` reach the
+  host: the host takes no bundle, so each callback would capture it, and
+  two captures of one `&mut` bundle are E0524. List-rooted fns keep their
+  roots one per slot (`__r{k}_`, [rs-canbe-proj]).
+- **No `Select<B>` selectors and no `Pos` newtype**: only the closures a
+  caller writes resolve positions, and they know the bundle's layout; no
+  generic body reads it, so nothing generic has to pick an entry, and
+  position and owned-element `Proj` impls are never asked to coexist.
+- **The bundle is `&mut` when a callback writes through a type parameter
+  of the fn** (`(x: Mut T)`, or `(d: Mut D)` of a sink: conservative), else
+  `&`; a step `(s: Mut It) -> Emitted T | Finished` only reads it.
+
+P4b left:
+
+- **A read-only `for` over an adaptor of a borrowed walk, then a mutable use
+  of the list in the same scope** (`for p in filtering(iter(squad), …) {
+  println(p.name) }; for p in squad { p.hp = 1 }`) is rustc E0502:
+  the pass's `Arc<dyn Fn>` fields have drop glue, so the walk's borrow lasts
+  to the end of the scope. Pre-existing (Kotlin runs it).
+
 Found 2026-11-18 (after the K-batch), not fixed:
 
 - **Rust refuses a bound local given to an anchored parameter**: `fn

@@ -23,6 +23,7 @@ use salvo_syntax::messages::Message;
 
 mod actors;
 mod body;
+mod bundle;
 mod decls;
 mod derived_names;
 mod paths;

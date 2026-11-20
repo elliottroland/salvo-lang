@@ -232,7 +232,7 @@ fn main() [use] -> None {
         println("first ${first(vs)}")
     }
     // A `?Next` adapter, taking the call's pack first [effect-var].
-    //~ emits: &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<&str, crate::std_core_iterator::Finished> {
+    //~ emits: &mut |mut __fx0_, mut __a0_, __b_| -> crate::unions::Union2<&str, crate::std_core_iterator::Finished> {
     //~|         (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_),
     let ms = map(iter(vs), (s) -> size(s))
     println("map ${size(ms)} ${get(ms, 1) ?: 0}")

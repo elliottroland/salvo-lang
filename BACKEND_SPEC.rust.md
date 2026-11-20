@@ -1407,6 +1407,35 @@ the blanket rule:
     adaptor's `next` leaves the borrows its parameter type holds as type
     arguments to inference (`&mut Filtering<ListIter<'_, String>, _, ()>`,
     `infer_nested_borrows`).
+* [rs-root-bundle] **A generic fn over an iterator takes its roots as one
+  bundle** (explicit-roots run, P4b, 2026-11-21; ROADMAP §0ce point 16,
+  `ir_emit/bundle.rs`). A Salvo fn with a body that takes an iterator's
+  step over a type parameter written with a slot (a `?Next<It, proj(?e)
+  T>` or any callback answering `Emitted T | Finished`), or takes or
+  answers a struct keeping one (std's adaptors `Mapping`, `Filtering`,
+  `Taking`, `TakingWhile`, `Skipping`, `SkippingWhile`), is *bundled*: it
+  takes a type parameter `__B_` and a value parameter `__b_: &__B_` (`&mut
+  __B_` when one of its callbacks writes through a type parameter, `(x: Mut
+  T)`), both last. A bundled struct takes `__B_` after its own type
+  parameters (`Filtering<It, T, E, __B_>`). Inside a bundled declaration
+  every fn type mentioning one of its type parameters takes the bundle
+  last (`step: Arc<dyn Fn(&E, &mut It, &__B_) -> …>`), and every call of
+  such a callback or of another bundled fn hands it on (`step(e_, &mut
+  t.src, &*__b_)`), as the effect bundle is handed on. A caller outside a
+  bundle passes `&()` (`&mut ()`), and the closures it writes for the
+  callee's callbacks take the bundle and drop it: `filter__It_Fn_::<…, (),
+  ()>(&(), &mut it, &mut |__fx0_, __a0_, __b_| …, &mut |__fx0_, __a0_,
+  __b_| next__ListIter_(&mut *__a0_), &())`. A named fn or a local given
+  where the slot takes the bundle is called through a closure that drops
+  it. Platform fns never take it (the host resolves no projection,
+  [rs-host-wrap]), and a list-rooted fn keeps its roots one per slot
+  [rs-canbe-proj].
+  * **No selectors**: the bundle's layout is known only where it is made,
+    and only the closures made there resolve positions through it; a
+    generic body hands it on without reading it.
+  * Refused (`rs-root-bundle:unsupported`): a callback or bundled fn that
+    writes through the elements, called where the bundle in scope is held
+    read-only.
 * [rs-canbe-proj] **A fn over a root slot is emitted once, generic over how
   its elements are held** (user decision 2026-11-17, Q3b-1; Projections.md "What
   the backends do"; `ir_emit/rooted.rs`). Since 2026-11-18 (P1 of the

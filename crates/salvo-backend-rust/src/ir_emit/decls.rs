@@ -126,6 +126,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if self.s.borrowing.contains(name) {
                     a.insert(0, self.f.lt.clone().unwrap_or_else(|| "'_".to_string()));
                 }
+                // [rs-root-bundle] A bundled struct names the bundle in scope.
+                if !erased && self.bundled_struct(name) {
+                    a.push(self.bundle_ty_here());
+                }
                 let base = if self.s.symbols.handlers.get(name.as_str()).is_some_and(|h| h.platform) {
                     let plain = salvo_core::typekey::plain(name);
                     match self.s.symbols.key_modules.get(name.as_str()) {
@@ -286,6 +290,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let fn_t = Ty::Fn { params: params.clone(), ret: ret.clone(), contract: None, effects: Vec::new() };
         ps.extend(self.fn_ty_view_roots(&fn_t).into_iter().flat_map(|(_, r)| r));
+        // [rs-root-bundle] A callback over a bundled declaration's type
+        // parameters is handed its bundle, last.
+        let vars = self.f.bundle_vars.clone();
+        if self.fn_ty_takes_bundle(t, &vars) {
+            ps.push(Self::bundle_param_ty(&self.bundle_ty_here(), self.fn_ty_bundle_mut(t, &vars)));
+        }
         let r = if lends {
             // [rs-path] A lending callback answers the path.
             let ret = ret.clone();
@@ -387,6 +397,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if borrowing {
             tps.insert(0, "'s_".to_string());
         }
+        // [rs-root-bundle] A struct keeping callbacks over its type
+        // parameters takes the bundle they are handed.
+        let bundled = self.bundled_struct(&key);
+        let saved_bundle = (std::mem::take(&mut self.f.bundle_vars), self.f.bundle.take(), self.f.bundle_mut);
+        if bundled {
+            tps.push("__B_".to_string());
+            self.f.bundle_vars = s.type_params.iter().filter(|t| !t.effect).map(|t| t.name.clone()).collect();
+            self.f.bundle = Some("__B_".to_string());
+        }
         let generics = if tps.is_empty() { String::new() } else { format!("<{}>", tps.join(", ")) };
         let name = rs_ident(&s.name);
         let mut opaque_fields: Vec<String> = Vec::new();
@@ -434,6 +453,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         self.f.lt = saved;
+        (self.f.bundle_vars, self.f.bundle, self.f.bundle_mut) = saved_bundle;
         let derives = if opaque_fields.is_empty() {
             "#[derive(Clone, Debug, PartialEq)]\n"
         } else if no_clone {
@@ -443,7 +463,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         self.out.push_str(&format!("\n{derives}pub struct {name}{generics} {{\n{fields}}}\n"));
         if !opaque_fields.is_empty() {
-            let bounded: Vec<String> = tps.iter().map(|t| if t.starts_with('\'') { t.clone() } else { format!("{t}: std::fmt::Debug") }).collect();
+            let bounded: Vec<String> = tps.iter().map(|t| if t.starts_with('\'') || t == "__B_" { t.clone() } else { format!("{t}: std::fmt::Debug") }).collect();
             let g = if tps.is_empty() { String::new() } else { format!("<{}>", bounded.join(", ")) };
             let mut body = format!("\nimpl{g} std::fmt::Debug for {name}{generics} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        f.debug_struct(\"{}\")\n", s.name);
             for f in &s.fields {
@@ -1248,6 +1268,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         self.f.generics = f.type_params.iter().map(|t| t.name.clone()).collect();
         self.f.effect_vars = f.type_params.iter().filter(|t| t.effect).map(|t| t.name.clone()).collect();
+        // [rs-root-bundle] A bundled fn's callbacks take its bundle.
+        let bundled = recv.is_none() && !loc && self.bundled_fn(f);
+        if bundled {
+            self.f.bundle_vars = self.bundle_vars_of(f).unwrap_or_default();
+            self.f.bundle = Some("__B_".to_string());
+            self.f.bundle_mut = self.bundled_fn_mut(f);
+        }
         // [rs-path] A handle into a container that is a type parameter is a
         // path type parameter of its own, resolved through `Proj`.
         for (k, (c, e)) in Self::generic_path_pairs(f).into_iter().enumerate() {
@@ -1421,6 +1448,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let t = self.param_ty(p, if implicit { FnPos::DynParam } else { FnPos::Param });
                 rebinds.push_str(&self.rebind_callback(p, &t, &rooted, &format!("{pad}    ")));
             }
+        }
+        // [rs-root-bundle] The bundle comes last.
+        if bundled {
+            tps.push("__B_".to_string());
+            let m = self.f.bundle_mut;
+            ps.push(format!("__b_: {}", Self::bundle_param_ty("__B_", m)));
+            self.f.kinds.insert("__b_".to_string(), if m { super::body::Kind::RefMut } else { super::body::Kind::Ref });
         }
         self.f.ret_view_roots = self.expected_ret_roots(f, &params);
         self.f.ret_root_paths = self.ret_root_paths(f, &params);

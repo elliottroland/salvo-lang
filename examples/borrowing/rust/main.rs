@@ -230,12 +230,12 @@ pub fn main() {
     }));
     let mut pass: crate::std_core_list::ListIter<'_, crate::Fighter> = crate::std_core_list::iter::<crate::Fighter, (), _>(&roster, &());
     let mut __tmp2__ = ();
-    let mut standing: Vec<&crate::Fighter> = crate::std_core_seq::filter__It_Fn_::<crate::std_core_list::ListIter<'_, crate::Fighter>, &crate::Fighter, ()>(&__tmp2__, &mut pass, &mut |mut __leff0_, mut f| -> bool {
+    let mut standing: Vec<&crate::Fighter> = crate::std_core_seq::filter__It_Fn_::<crate::std_core_list::ListIter<'_, crate::Fighter>, &crate::Fighter, (), ()>(&__tmp2__, &mut pass, &mut |mut __leff0_, mut f, __b_| -> bool {
         let f = *f;
         return (f.hp > 10i32);
-    }, &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<&crate::Fighter, crate::std_core_iterator::Finished> {
+    }, &mut |mut __fx0_, mut __a0_, __b_| -> crate::unions::Union2<&crate::Fighter, crate::std_core_iterator::Finished> {
         crate::std_core_list::next__ListIter_(&mut *__a0_)
-    });
+    }, &());
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. {} of {} still standing", crate::std_core_list::size_platform_(&standing), crate::std_core_list::size_platform_::<crate::Fighter>(&roster)));
     let mut bench: Vec<crate::Fighter> = crate::std_core_list::Mut_List::<crate::Fighter>(crate::Fighter { name: String::from("Cy"), hp: 12i32, energy: 2i32 }, vec![]);
     crate::std_core_list::add_platform_::<crate::Fighter>(&mut bench, crate::Fighter { name: String::from("Dee"), hp: 6i32, energy: 7i32 });

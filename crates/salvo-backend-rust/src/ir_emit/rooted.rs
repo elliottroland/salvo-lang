@@ -778,7 +778,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         a[w.idx] = format!("&mut {maker}::<usize, (), _>({}, &())", w.positions);
         for (j, nid, n) in &w.fills {
             let next = self.fn_path(nid);
-            let xs: Vec<String> = (0..*n).map(|k| format!("__p{k}_")).collect();
+            let mut xs: Vec<String> = (0..*n).map(|k| format!("__p{k}_")).collect();
+            xs.push("__b_".to_string());
             a[*j] = format!("&mut |{}| {next}(&mut *__p{}_)", xs.join(", "), n.saturating_sub(1));
         }
         let r = self.fresh("wr");
@@ -813,6 +814,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 call.push(n);
             }
         }
+        xs.push("__b_".to_string());
         a[j] = format!("&mut |{}| {cb}({})", xs.join(", "), call.join(", "));
     }
 }

@@ -168,7 +168,7 @@ struct Player canbe Mut { name: Str, hp: Int }
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     //~ emits: let __wr2__ = &mut squad;
-    //~ emits: &mut |__f0_, __x0_| __wcb3__(__f0_, crate::seq::Path::resolve(*__x0_, &mut *__wr2__))
+    //~ emits: &mut |__f0_, __x0_, __b_| __wcb3__(__f0_, crate::seq::Path::resolve(*__x0_, &mut *__wr2__))
     each_mut(iter(squad), (p) -> { p.hp = 3 })
 }
 

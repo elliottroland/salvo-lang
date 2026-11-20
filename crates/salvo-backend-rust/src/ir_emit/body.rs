@@ -64,6 +64,17 @@ pub(crate) struct FnState {
     /// [rs-iter-place] Set once a walk call was refused, so its callback is
     /// not refused again.
     pub walk_refused: bool,
+    /// [rs-root-bundle] The type parameters of the declaration being
+    /// rendered whose fn types take the bundle (empty outside a bundled one).
+    pub bundle_vars: Vec<String>,
+    /// [rs-root-bundle] The bundle's type where the code being rendered has
+    /// one in scope as `__b_` (a bundled fn's body, a closure taking one).
+    pub bundle: Option<String>,
+    /// [rs-root-bundle] Whether that `__b_` is lent writable (`&mut`).
+    pub bundle_mut: bool,
+    /// [rs-root-bundle] While a bundled callee's arguments render: its type
+    /// parameters (whose fn types take the bundle) and the call's bundle type.
+    pub callee_bundle: Option<(Vec<String>, String)>,
     /// [rs-proj-partial] The locals whose reads the flow pass let stand
     /// after a change to one of their roots (`Decision::spared_locals`):
     /// each is held as positions, or the fn is refused.
@@ -2819,7 +2830,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let code = if let Some(code) = scalar_borrow {
                 code
             } else if matches!(fty.strip_quals(), Ty::Fn { .. }) {
-                self.fn_arg(v, &fty, FnPos::Stored, indent)
+                // [rs-root-bundle] A bundled struct's callback field takes
+                // the bundle in scope.
+                let vars: Option<Vec<String>> = decl.filter(|d| self.bundled_struct(&name) && !d.type_params.is_empty()).map(|d| d.type_params.iter().filter(|t| !t.effect).map(|t| t.name.clone()).collect());
+                let bt = self.bundle_ty_here();
+                let saved_cb = std::mem::replace(&mut self.f.callee_bundle, vars.map(|v| (v, bt)));
+                let c = self.fn_arg(v, &fty, FnPos::Stored, indent);
+                self.f.callee_bundle = saved_cb;
+                c
             } else {
                 self.value_into(v, &fty, indent)
             };
@@ -4601,6 +4619,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         return format!("&mut {c}");
                     }
                 }
+                // [rs-root-bundle] A kept callback whose type takes no bundle,
+                // into a slot that takes one: called through, moved in.
+                if matches!(pos, FnPos::Owned | FnPos::Stored) && place.steps.is_empty() {
+                    let slot_b = self.f.callee_bundle.as_ref().is_some_and(|(vars, _)| self.fn_ty_takes_bundle(slot, vars));
+                    let own = self.f.tys.get(&place.root.0).cloned().unwrap_or_else(|| a.ty.clone());
+                    if slot_b != self.fn_ty_takes_bundle(&own, &self.f.bundle_vars.clone()) {
+                        let held = if kind == Kind::Owned && !self.f.arc_fns.contains(&place.root.0) { None } else { Some(format!("let __fk_ = {text}.clone(); ")) };
+                        let callee = if held.is_some() { "__fk_".to_string() } else { text.clone() };
+                        if let Some(c) = self.fn_adapter(&own, slot, &callee, true) {
+                            let c = format!("{{ {}move {c} }}", held.unwrap_or_default());
+                            return if pos == FnPos::Stored { format!("std::sync::Arc::new({c})") } else { c };
+                        }
+                    }
+                }
                 match (pos, kind) {
                     (FnPos::Param | FnPos::DynParam, Kind::RefMut) if place.steps.is_empty() => format!("&mut *{text}"),
                     (FnPos::Param | FnPos::DynParam, Kind::Owned) if place.steps.is_empty() => format!("&mut {text}"),
@@ -4612,8 +4644,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                                 ps.push((super::views::view_root_name(i, k), rt));
                             }
                         }
-                        let names: Vec<String> = ps.iter().map(|(n, _)| n.clone()).collect();
-                        let typed: Vec<String> = ps.iter().map(|(n, t)| format!("{n}: {t}")).collect();
+                        let mut names: Vec<String> = ps.iter().map(|(n, _)| n.clone()).collect();
+                        let mut typed: Vec<String> = ps.iter().map(|(n, t)| format!("{n}: {t}")).collect();
+                        // [rs-root-bundle]
+                        if let Some((vars, bt)) = self.f.callee_bundle.clone().filter(|(vars, _)| self.fn_ty_takes_bundle(slot, vars)) {
+                            typed.push(format!("__b_: {}", Self::bundle_param_ty(&bt, self.fn_ty_bundle_mut(slot, &vars))));
+                            names.push("__b_".to_string());
+                        }
                         format!("&mut |{}| ({text})({})", typed.join(", "), names.join(", "))
                     }
                     (FnPos::Stored, Kind::Owned) if place.steps.is_empty() && !self.f.arc_fns.contains(&place.root.0) => format!("std::sync::Arc::new({text})"),
@@ -4662,7 +4699,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             .map(|i| fits && sm[i] != PassMode::Moved && inst_ps.get(i).is_some_and(is_proj) && !own_ps.get(i).is_some_and(is_proj))
             .collect();
         let retagged = retag.iter().any(|r| *r);
-        if !always && !(fits && (lm != sm || retagged)) {
+        // [rs-root-bundle] A value whose type takes no bundle into a slot
+        // that does (or the other way) is called through, the bundle
+        // dropped (or handed on from scope).
+        let slot_b = self.f.callee_bundle.as_ref().filter(|(vars, _)| self.fn_ty_takes_bundle(slot, vars)).map(|(vars, b)| (b.clone(), self.fn_ty_bundle_mut(slot, vars)));
+        let own_b = self.fn_ty_takes_bundle(&own, &self.f.bundle_vars.clone());
+        let bundle_differs = slot_b.is_some() != own_b;
+        if !always && !bundle_differs && !(fits && (lm != sm || retagged)) {
             return None;
         }
         let names: Vec<String> = sp.iter().map(|(n, _)| n.clone()).collect();
@@ -4706,6 +4749,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 params.push(if concrete && (always || retagged) { format!("{r}: {rt}") } else { r.clone() });
                 conv.push(r);
             }
+        }
+        if let Some((bt, m)) = &slot_b {
+            params.push(if concrete && (always || retagged) { format!("__b_: {}", Self::bundle_param_ty(bt, *m)) } else { "__b_".to_string() });
+        }
+        if own_b {
+            let m = self.fn_ty_bundle_mut(&own, &self.f.bundle_vars.clone());
+            conv.push(if m { "&mut *__b_".to_string() } else { "&*__b_".to_string() });
         }
         Some(format!("|{}| {callee}({})", params.join(", "), conv.join(", ")))
     }
@@ -4839,6 +4889,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let ty = if self.s.view_in(&p.ty).is_some() { p.ty.clone() } else { inst_params.get(i + slot_effects).cloned().unwrap_or(Ty::Unknown) };
             self.bind_view(&rs_local(&p.local.0), &ty, roots);
         }
+        // [rs-root-bundle] A closure at a bundled callee's callback over its
+        // type parameters takes the call's bundle, last.
+        let saved_cb = self.f.callee_bundle.take();
+        let takes_bundle = saved_cb.as_ref().filter(|(vars, _)| self.fn_ty_takes_bundle(slot, vars)).map(|(vars, b)| (b.clone(), self.fn_ty_bundle_mut(slot, vars)));
+        let saved_bundle = (self.f.bundle.clone(), self.f.bundle_mut);
+        if let Some((bt, m)) = &takes_bundle {
+            ps.push(if annotate { format!("__b_: {}", Self::bundle_param_ty(bt, *m)) } else { "__b_".to_string() });
+            self.f.bundle = Some(bt.clone());
+            self.f.bundle_mut = *m;
+            self.f.kinds.insert("__b_".to_string(), if *m { Kind::RefMut } else { Kind::Ref });
+        }
         // A kept closure owns clones of what it captures, so inside it a
         // capture of a borrowed local is an owned value: passed on as `&x`,
         // not as the reference it was outside.
@@ -4906,6 +4967,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.ret_root_paths = saved_rp;
         let lambda_pt = std::mem::replace(&mut self.f.loc_pt, saved_pt);
         self.f.kinds = saved_kinds;
+        self.f.callee_bundle = saved_cb;
+        (self.f.bundle, self.f.bundle_mut) = saved_bundle;
         self.f.walk_args = saved_wa;
         self.f.ret = saved_ret;
         self.f.ret_lt = saved_lt;
@@ -5046,6 +5109,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let slot_throws = salvo_core::fn_type_throws(slot);
         let saved_throws = std::mem::replace(&mut self.f.throws, slot_throws.clone());
         let saved_tries = std::mem::take(&mut self.f.tries);
+        // [rs-root-bundle] At a bundled callee's callback the closure takes
+        // the call's bundle, handed on to a bundled fn or dropped.
+        let saved_cb = self.f.callee_bundle.take();
+        let takes_bundle = saved_cb.as_ref().filter(|(vars, _)| self.fn_ty_takes_bundle(slot, vars)).map(|(vars, b)| (b.clone(), self.fn_ty_bundle_mut(slot, vars)));
+        let saved_bundle = (self.f.bundle.clone(), self.f.bundle_mut);
+        if let Some((bt, m)) = &takes_bundle {
+            self.f.bundle = Some(bt.clone());
+            self.f.bundle_mut = *m;
+            self.f.kinds.insert("__b_".to_string(), if *m { Kind::RefMut } else { Kind::Ref });
+            roots.push(("__b_".to_string(), Self::bundle_param_ty(bt, *m)));
+        }
         let body = if self.s.fn_ty_lends_mut(slot) {
             // [rs-loc] The callee's locator.
             let ExprKind::Call { args, .. } = &call.kind else { unreachable!() };
@@ -5063,6 +5137,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.tries = saved_tries;
         self.f.kinds = saved;
         self.f.views = saved_views;
+        self.f.callee_bundle = saved_cb;
+        (self.f.bundle, self.f.bundle_mut) = saved_bundle;
         // Annotated whenever the instantiated slot is concrete: inference
         // through `&mut *` needs the type.
         let inst_slot = super::decls::subst_ty(slot, &self.f.call_subst);
@@ -5465,6 +5541,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     lets.extend(pre);
                     a.extend(roots);
                 }
+                // [rs-root-bundle] A callback over the bundled fn's type
+                // parameters is handed its bundle.
+                let bvars = self.f.bundle_vars.clone();
+                if self.f.bundle.is_some() && self.fn_ty_takes_bundle(&ty, &bvars) {
+                    match self.bundle_arg_here(self.fn_ty_bundle_mut(&ty, &bvars)) {
+                        Some(b) => a.push(b),
+                        None => self.error(messages::rs_root_bundle_unsupported("a callback writing through the elements is called where the roots are held read-only")),
+                    }
+                }
                 let kind = self.f.kinds.get(&l.0).copied().unwrap_or(Kind::Owned);
                 let callee = match kind {
                     Kind::SelfField => format!("(self.{})", rs_local(&l.0)),
@@ -5603,7 +5688,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 });
                 let saved_we = std::mem::replace(&mut self.f.walk_elem, cb_body);
                 let saved_wa = std::mem::replace(&mut self.f.walk_args, walk.is_some());
+                // [rs-root-bundle] A bundled callee's callbacks take the
+                // call's bundle: the one in scope, or none.
+                let bundle_vars = if platform { None } else { self.bundle_vars_of(f) };
+                let call_bundle_ty = self.f.bundle.clone().unwrap_or_else(|| "()".to_string());
+                let saved_cb = std::mem::replace(&mut self.f.callee_bundle, bundle_vars.clone().filter(|_| walk.is_none()).map(|v| (v, call_bundle_ty.clone())));
                 let (mut lets, mut a) = if f.ref_anchors.is_empty() { self.call_args(&ps, args, indent) } else { self.anchored_args(f, &ps, args, indent) };
+                self.f.callee_bundle = saved_cb;
                 self.f.walk_elem = saved_we;
                 self.f.walk_args = saved_wa;
                 if let Some(w) = &walk {
@@ -5731,6 +5822,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         rooted_tf.push((None, String::new(), "()".to_string(), "_".to_string()));
                     }
                 }
+                // [rs-root-bundle] The bundle, last.
+                if bundle_vars.is_some() {
+                    match self.bundle_arg_here(self.bundled_fn_mut(f)) {
+                        Some(b) => a.push(b),
+                        None => self.error(messages::rs_root_bundle_unsupported("a fn writing through the elements is called where the roots are held read-only")),
+                    }
+                }
                 // [runtime-kept-fn] A kept callback: boxed and owned, or a
                 // plain fn.
                 for i in 0..args.len() {
@@ -5774,6 +5872,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let mut ts: Vec<String> = type_args.iter().map(|t| spell(self, t)).collect();
                     // [rs-path] The path type parameters are inferred.
                     ts.extend(std::iter::repeat_n("_".to_string(), Self::generic_path_pairs(f).len()));
+                    // [rs-root-bundle] The bundle's type, last.
+                    if bundle_vars.is_some() {
+                        ts.push(call_bundle_ty.clone());
+                    }
                     // A borrowed argument (to a Salvo fn: a host's answers
                     // owned) names no lifetime of its own here (`&Fighter`,
                     // `ListIter<'_, Fighter>`), or none is said.

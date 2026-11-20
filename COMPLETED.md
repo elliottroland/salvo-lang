@@ -155,6 +155,30 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-21 — A generic fn over an iterator takes its roots as one bundle on Rust (P4b of the explicit-roots run, slice 1; ROADMAP §0ce point 16, [rs-root-bundle])
+
+What was built: the bundle's ABI, with nothing in it yet. A Salvo fn that
+steps an iterator over a slotted type parameter (a `?Next` or any callback
+answering `Emitted T | Finished`), or takes or answers an adaptor struct,
+takes `__B_` and `__b_: &__B_` (`&mut` when a callback of its writes
+through a type parameter) last; std's six adaptor structs take `__B_`;
+every fn type over a bundled declaration's type parameters takes the
+bundle last, and every call of one (or of a bundled fn) hands it on.
+Callers outside a bundle pass `&()`, and their closures take and drop it
+(`ir_emit/bundle.rs`; lambdas, named fns, locals and struct-literal fields
+at such slots). No program's behaviour changed; emitted Rust for std's
+`seq` and three examples did.
+
+Agent's calls (ROADMAP §0ce "P4b's agent's calls"): who is bundled is
+narrowed to the iterator world (a step callback, or an adaptor struct), not
+every fn with a slot: map and set fns with `?hash`/`?eq` hand their
+callbacks to the host, which takes no bundle, so the bundle would have been
+captured by two closures at once; list-rooted fns keep `__r{k}_`. No
+selectors and no `Pos` (see the rule). Found, pre-existing: a read-only
+`for` over an adaptor of a borrowed walk, followed by a mutable use of the
+list in the same scope, is rustc E0502 (the pass's `Arc<dyn Fn>` drop glue
+keeps the borrow to the end of the scope).
+
 ### 2026-11-21 — A written walk steps through positions on Rust, and `each_mut` writes through an iterator's elements (P4 of the explicit-roots run, partly; ROADMAP §0ce points 15–16, [rs-iter-place] [iter-yield-proj])
 
 What was built:

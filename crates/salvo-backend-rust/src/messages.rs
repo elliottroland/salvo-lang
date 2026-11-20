@@ -235,6 +235,12 @@ salvo_syntax::messages! {
         "this iterator hands out writable places, and the Rust backend's iterators hold a borrow of what they walk rather than positions in it, so it cannot write through them yet (the Kotlin backend runs it). Walk the list itself (`for p in squad`), or use `get(squad, i)` by index"
     );
 
+    // [rs-root-bundle]
+    /// A use of the root bundle the backend does not render.
+    rs_root_bundle_unsupported = "rs-root-bundle:unsupported" (what: &str) => format!(
+        "{what}; the Rust backend passes a generic fn's roots as one bundle and cannot render this use of it yet (the Kotlin backend runs it)"
+    );
+
     // [rs-proj-position]
     /// A read that stands only by per-position poisoning: the value holds
     /// borrows of several roots, and Rust renders them with one lifetime.

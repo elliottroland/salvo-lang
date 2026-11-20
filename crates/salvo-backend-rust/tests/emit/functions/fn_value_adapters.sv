@@ -30,7 +30,7 @@ fn long(s: Str) -> Bool {
 fn longs(ws: List<Str>, keep: (Str) -> Bool) [] -> Int => ws, keep {
     let it = iter(ws)
     // A parameter (and a forwarded implicit) peels the retagged borrow.
-    //~ emits: &mut |mut __fx0_, mut __a0_| -> bool {
+    //~ emits: &mut |mut __fx0_, mut __a0_, __b_| -> bool {
     //~|         let __a0_ = *__a0_;
     //~|         keep(__a0_)
     return size(filter(it, keep))
@@ -91,7 +91,7 @@ fn lens(ws: List<Str>, f: (Str) -> Int) [] -> Int => ws, f {
 fn total(ws: List<Str>, f: (Int, Str) -> Int) [] -> Int => ws, f {
     let it = iter(ws)
     // A convention change and a retag in one adapter.
-    //~ emits: &mut |mut __fx0_, mut __a0_, mut __a1_| -> i32 {
+    //~ emits: &mut |mut __fx0_, mut __a0_, mut __a1_, __b_| -> i32 {
     //~|         let __a1_ = *__a1_;
     //~|         f(*__a0_, __a1_)
     return reduce(it, 0, f)
@@ -99,7 +99,7 @@ fn total(ws: List<Str>, f: (Int, Str) -> Int) [] -> Int => ws, f {
 
 // A generic body forwarding its own fn parameter.
 fn glongs<T>(xs: List<T>, keep: (T) -> Bool) [] -> Int => xs, keep {
-    //~ emits: filter__It_Fn_::<crate::std_core_list::ListIter<'_, T>, &T, ()>(&(), &mut it, &mut |mut __fx0_, mut __a0_| -> bool {
+    //~ emits: filter__It_Fn_::<crate::std_core_list::ListIter<'_, T>, &T, (), ()>(&(), &mut it, &mut |mut __fx0_, mut __a0_, __b_| -> bool {
     let it = iter(xs)
     return size(filter(it, keep))
 }
@@ -114,7 +114,7 @@ fn from_call(ws: List<Str>) [] -> Int => ws {
     let it = iter(ws)
     //~ emits: &mut {
     //~|         let mut __adapted__1_ = crate::picker();
-    //~|         move |mut __fx0_, mut __a0_| -> bool {
+    //~|         move |mut __fx0_, mut __a0_, __b_| -> bool {
     return size(filter(it, picker()))
 }
 fn from_call_local(ws: List<Str>) [] -> Int => ws {
