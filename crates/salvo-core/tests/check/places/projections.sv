@@ -217,8 +217,8 @@ fn main() -> None {
 // mixed type (`List<proj(xs) Str | Str>`). Storing a projection into a
 // projection slot is not giving it away; an owned field refuses one, naming
 // `copy`, as the generic store does.
-struct Holder { elem: proj Str }
-struct Mixed { elem: proj Str | Str }
+struct Holder(r) { elem: proj(r) Str }
+struct Mixed(r) { elem: proj(r) Str | Str }
 struct Owner { elem: Str }
 
 fn label(n: Int) -> Str {
@@ -307,7 +307,7 @@ fn take(v: proj(?root) Str | Str) -> Int {
     return 1
 }
 
-struct Holder { elem: proj Str }
+struct Holder(r) { elem: proj(r) Str }
 
 // A view struct's arm may hold a projection though its type spells none,
 // and a tail naming a block's local is linked through it: both poisoned.
@@ -381,7 +381,7 @@ fn main() -> None {
     let mine = Handle { fd: 1 }
     let _n = peek(mine)
     //~ error[proj-type:linear-owned]
-    let _p: proj Handle = Handle { fd: 2 }
+    let _p: proj(mine) Handle = Handle { fd: 2 }
     close(mine)
 }
 
@@ -514,6 +514,42 @@ fn pick_one(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs) Str? {
     return if left { get(xs, 0) } else { get(ys, 0) }
 }
 
+//--- a_local_reassigned_from_a_loops_element_is_derived
+// [proj-readonly-return] A projection local reassigned from a `for`'s
+// element (or a local bound from it) still projects the walked list after
+// the loop, written root or not; an element of another list does not.
+fn last(names: List<Str>) -> proj(names) Str {
+    let best = get(names, 0) ?: return ""
+    for n in names { best = n }
+    return best
+}
+
+fn longest(names: List<Str>) -> proj(names) Str {
+    let best: proj(names) Str = get(names, 0) ?: return ""
+    for n in names {
+        let m = n
+        if size(m) > size(best) { best = m }
+    }
+    return best
+}
+
+fn other(names: List<Str>, others: List<Str>) -> proj(names) Str {
+    let best = get(names, 0) ?: return ""
+    for n in others { best = n }
+    //~ error[proj-readonly-return:not-derived]
+    return best
+}
+
+fn dropped(names: List<Str>, c: Bool) -> proj(names) Str {
+    let best = get(names, 0) ?: return ""
+    if c {
+        let tmp = List("q")
+        best = get(tmp, 0) ?: best
+    }
+    //~ error[proj-readonly-return:not-derived]
+    return best
+}
+
 //--- a_named_value_is_lent_to_the_list_that_holds_it
 // [proj-mixed] A named value stored into a list of read-only projections is
 // lent, not given: the name stays usable, and the list must be a local of
@@ -530,7 +566,7 @@ fn into(vs: Mut List<proj(?root) Str>, d: Str) -> None {
 fn main() -> None {
     let xs = List("a")
     let d = label(1)
-    let views: Mut List<proj Str> = Mut List()
+    let views: Mut List<proj(xs, d) Str> = Mut List()
     add(views, d)
     add(views, get(xs, 0) ?: unreachable!())
     let _again = size(d)
@@ -539,13 +575,13 @@ fn main() -> None {
 
 //--- what_a_list_stores_and_a_loop_answers_is_linked
 // [fate-link] [fate-poison] A list holds the roots of what is stored in it,
-// declared with no roots (`Mut List<proj Str>`) or built by a call (`List(p)`):
+// declared with its roots (`Mut List<proj(ys) Str>`) or built by a call (`List(p)`):
 // a shape change of the root poisons it. A loop's value holds what its
 // `break` values and its tails do.
 fn main() [use] {
     use StdConsole()
     let ys: Mut List<Str> = Mut List("a", "b")
-    let vs: Mut List<proj Str> = Mut List()
+    let vs: Mut List<proj(ys) Str> = Mut List()
     add(vs, get(ys, 0) ?: "x")
     add(ys, "z")
     //~ error[fate-poison:shared-root]
@@ -570,7 +606,7 @@ fn main() [use] {
     //~ error[fate-poison:shared-root]
     let _w = v
     let ks: Mut List<Str> = Mut List("a", "b")
-    let us: Mut List<proj Str> = Mut List()
+    let us: Mut List<proj(ks) Str> = Mut List()
     add(us, get(ks, 0) ?: "x")
     println(us)
     let qs: Mut List<Str> = Mut List("a", "b")

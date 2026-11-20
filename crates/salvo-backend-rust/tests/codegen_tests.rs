@@ -780,8 +780,8 @@ fn a_threadsafe_platform_handler() {
 ///
 /// Shared with the other backend, byte for byte.
 pub const GENERIC_DRIVE_DEMO: &str = r#"
-struct Slice<T> : Next<self, proj T> canbe Mut {
-    items: proj List<T>,
+struct Slice<T>(r) : Next<self, proj(r) T> canbe Mut {
+    items: proj(r) List<T>,
     at: Int
 }
 
@@ -800,7 +800,7 @@ fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
 
 // The pass is *kept*, so the loop advances it where it lives and the caller may
 // drive it further.
-fn take<It>(it: Mut It, count: Int, ?Next<It, Int>) [] -> Int => it: Mut {
+fn take<It>(it: Mut It(?i), count: Int, ?Next<It, Int>) [] -> Int => it: Mut {
     let sum = 0
     let seen = 0
     for n in it {

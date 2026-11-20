@@ -49,9 +49,9 @@ fn named(roster: List<Fighter>, name: Str) -> (proj(roster) Fighter)? => roster,
 // an ordinary value — mutable in place, movable, storable — except that it may
 // not outlive what it borrows, which the compiler tracks without anything
 // being written on `window` below.
-struct Window canbe Mut {
+struct Window(r) canbe Mut {
     // The roster this window looks into.
-    roster: proj List<Fighter>
+    roster: proj(r) List<Fighter>
     // Where it is looking.
     at: Int
 }

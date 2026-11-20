@@ -90,9 +90,9 @@ fn main() [use, spawn] -> None {
 // A view struct, one with roots or `proj` fields, is a projection of what
 // it looks into: a generic holding one needs `canbe proj`, as for a bare
 // projection.
-struct Pair<A, B> {
-    first: proj A,
-    second: proj B
+struct Pair<A, B>(r) {
+    first: proj(r) A,
+    second: proj(r) B
 }
 
 struct Window<T>(d) {

@@ -1065,11 +1065,11 @@ export fn next<T>(p: Mut ListReversedIter<proj(?root) T>(?l)) [] -> Emitted (pro
 // The element is borrowed from the list being walked; the index is the
 // value's own.
 // @compilerrules [col-enumerate, fate-derived-readonly, proj-field]
-export struct Enumerated<T> {
+export struct Enumerated<T>(l) {
     // The element's index in the list.
     index: Int
     // The element, borrowed.
-    elem: proj T
+    elem: proj(l) T
 }
 
 // A view struct, not a tuple: the element part is a borrow of the walked
@@ -1108,7 +1108,7 @@ export fn enumerate_rev<T>(list: List<proj(?root) T>) [] -> Mut ListEnumerateIte
 
 // The iterator [enumerate] and [enumerate_rev] answer: the list, borrowed,
 // the index of the next element, and the direction.
-export struct ListEnumerateIter<T>(l) : Next<self, Enumerated<T>> canbe Mut {
+export struct ListEnumerateIter<T>(l) : Next<self, Enumerated<T>(l)> canbe Mut {
     // The list being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
     items: proj(l) List<T>
@@ -1121,7 +1121,7 @@ export struct ListEnumerateIter<T>(l) : Next<self, Enumerated<T>> canbe Mut {
 // Answers the next element with its index and moves on, or the end. The
 // emitted pair borrows the list.
 // @compilerrules [col-enumerate]
-export fn next<T>(p: Mut ListEnumerateIter<proj(?root) T>) [] -> Emitted Enumerated<T> | Finished => p: Mut {
+export fn next<T>(p: Mut ListEnumerateIter<proj(?root) T>(?l)) [] -> Emitted Enumerated<proj(?root) T>(?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()

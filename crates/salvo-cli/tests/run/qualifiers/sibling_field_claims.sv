@@ -5,8 +5,8 @@
 // after each step by an `is` test.
 
 //--- a_tokenizer_over_a_claimed_cursor
-struct Cursor canbe Mut {
-    str: proj Str
+struct Cursor(r) canbe Mut {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 
@@ -84,8 +84,8 @@ fn main() [use] -> None {
 // reads through the total overload, the only one there is.
 
 //--- a_joined_index_reads_totally
-struct Cursor {
-    str: proj Str
+struct Cursor(r) {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 
@@ -166,8 +166,8 @@ fn main() [use] -> None {
 // beside a claim still named, in an optional and in a list.
 
 //--- a_claim_nothing_names_is_dropped_at_the_join
-struct Cursor {
-    str: proj Str
+struct Cursor(r) {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 
@@ -231,8 +231,8 @@ fn main() [use] -> None {
 // parameter takes, however the paths are grouped.
 
 //--- a_claim_not_every_path_holds_is_dropped
-struct Cursor {
-    str: proj Str
+struct Cursor(r) {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 
@@ -282,8 +282,8 @@ fn main() [use] -> None {
 // passed to it: both arms are one runtime `Int`.
 
 //--- a_written_union_of_two_claims_runs
-struct Cursor {
-    str: proj Str
+struct Cursor(r) {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 

@@ -55,8 +55,8 @@ fn main() [use] {
 
 //--- the_deduction_clause_projections
 
-struct View canbe Mut {
-    items: proj List<Int>,
+struct View(r) canbe Mut {
+    items: proj(r) List<Int>,
     at: Int
 }
 

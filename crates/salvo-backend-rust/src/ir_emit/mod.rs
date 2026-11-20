@@ -970,6 +970,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.s.errors.push(format!("{}: {}", self.module.file_name, salvo_syntax::messages::rendered(&msg)));
     }
 
+    /// [backend-never-wrong] A refusal at the node it is about: `file:line:col`.
+    pub fn error_at(&mut self, span: salvo_syntax::Span, msg: Message) {
+        let at = match self.s.program.files.iter().position(|f| f.module == self.module.path) {
+            Some(i) => {
+                let (at, span) = salvo_core::origin::landing(&self.s.program.modules, i, span);
+                let (line, col) = salvo_syntax::span::span_line_col(&self.s.program.files[at].content, span);
+                format!("{}:{line}:{col}", self.module.file_name)
+            }
+            None => self.module.file_name.clone(),
+        };
+        self.s.errors.push(format!("{at}: {}", salvo_syntax::messages::rendered(&msg)));
+    }
+
     fn module_with(mut self, keep: Option<&BTreeSet<String>>) -> String {
         // [decl-id] The closure holds keys: a declaration is kept by its id's.
         let symbols = self.s.symbols;

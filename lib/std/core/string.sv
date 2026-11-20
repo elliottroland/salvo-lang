@@ -175,23 +175,23 @@ export fn char_at(str: Str, index: Idx(str) Int) [] -> Char => str, index {
 // let upper = count(filtering(iter("Hello World"), (c: Char) -> c >= 'A' && c <= 'Z'))   // 2
 // ```
 // @compilerrules [iter-mint]
-export fn iter(str: Str) [] -> Mut StrIter => str {
+export fn iter(str: Str) [] -> Mut StrIter(str) => str {
     return Mut StrIter { text: str, at: 0 }
 }
 
 // The iterator [iter] answers: a string and a position in it. It borrows the
 // string rather than copying it.
 // @compilerrules [iter-protocol]
-export struct StrIter : Next<self, Char> canbe Mut {
+export struct StrIter(s) : Next<self, Char> canbe Mut {
     // The string being walked.
-    text: proj Str
+    text: proj(s) Str
     // The index of the next character to emit.
     at: Int
 }
 
 // Answers the character at the iterator's position and moves past it, or
 // answers the end once every character has been emitted.
-export fn next(p: Mut StrIter) [] -> Emitted Char | Finished => p: Mut {
+export fn next(p: Mut StrIter(?s)) [] -> Emitted Char | Finished => p: Mut {
     let chr = char_at(p.text, p.at)
     if chr is None {
         return finished()

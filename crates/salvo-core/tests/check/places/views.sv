@@ -2,11 +2,12 @@
 // [proj-root-slot] [proj-field] [fate-poison].
 
 //--- a_writable_field_declares_its_root
-// [proj-root-slot] There is no default root for a writable projection.
+// [proj-type] There is no default root for a projection field, writable
+// or read-only.
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T> {
-    //~ error[proj-root-slot:writable-unrooted]
+    //~ error[proj-type:rootless]
     deque: proj Mut Deque<T>,
     from: Int
 }

@@ -16,8 +16,8 @@ fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
     return c
 }
 
-struct Cursor canbe Mut {
-    str: proj Str
+struct Cursor(r) canbe Mut {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 
@@ -454,7 +454,7 @@ fn an_elements_index_is_not_the_lists(strs: List<Str>) [] -> None => strs {
 
 // Two fields bound out of a value that holds a borrow are two values, as
 // its two field reads are.
-struct Doc { str: proj Str, a: Str, b: Str }
+struct Doc(r) { str: proj(r) Str, a: Str, b: Str }
 
 fn fields_beside_a_held_borrow(s: Str) [] -> None => s {
     let d = Doc { str: s, a: "abcdef", b: "" }

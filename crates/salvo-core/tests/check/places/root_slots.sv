@@ -101,45 +101,48 @@ fn main() -> None {
     sort_both(xs, xs, q)
 }
 
-//--- a_field_naming_no_root_holds_every_root
-// [fate-position] A read-only `proj T` field beside rooted ones may hold any
-// root the body chose, so each root is the whole value's: a change to
-// either poisons every field.
+//--- every_projection_type_outside_a_signature_names_its_roots
+// [proj-type] A struct's field, its obligation, a local's written type and
+// a call's written type argument name their roots; a type test and a type
+// assertion do not.
 struct Trio<T>(a, b) {
     first: proj(a) T,
+    //~ error[proj-type:rootless]
     other: proj T,
     second: proj(b) T
 }
 
-fn trio<T>(xs: List<T>, ys: List<T>) -> Trio<T>(xs, ys) {
-    let x = get(xs, 0) ?: unreachable!()
-    return Trio { first: x, other: x, second: get(ys, 0) ?: unreachable!() }
+//~ error[proj-type:rootless]
+struct Step<T>(l) : Next<self, proj T> canbe Mut {
+    items: proj(l) List<T>,
+    at: Int
 }
 
-struct Mixed<T>(a, b) {
-    t: (proj(a) T, proj T),
-    second: proj(b) T
+fn next<T>(p: Mut Step<T>(?l)) -> Emitted (proj(?l) T) | Finished => p: Mut {
+    let e = get(p.items, p.at) ?: return finished()
+    p.at = p.at + 1
+    return emitted(e)
 }
 
-fn mixed<T>(xs: List<T>, ys: List<T>) -> Mixed<T>(xs, ys) {
-    let y = get(ys, 0) ?: unreachable!()
-    return Mixed { t: (get(xs, 0) ?: unreachable!(), y), second: y }
+struct Holder(h) { elem: proj(h) Str }
+
+// A result's root slot must be one a parameter's type binds.
+//~ error[proj-root-slot:unbound]
+fn nowhere(xs: List<Str>) -> Holder(?z) {
+    return Holder { elem: get(xs, 0) ?: unreachable!() }
 }
 
-fn main() [use] -> None {
-    use StdConsole()
-    let xs = Mut List("a")
-    let ys = Mut List("b")
-    let t = trio(xs, ys)
-    add(xs, "c")
-    //~ error[fate-poison:shared-root]
-    println(t.other)
-    //~ error[fate-poison:shared-root]
-    println(t.second)
-    let m = mixed(xs, ys)
-    add(ys, "d")
-    //~ error[fate-poison:shared-root]
-    println(m.t.1)
+fn main() -> None {
+    let xs = List("a")
+    //~ error[proj-type:rootless]
+    let vs: Mut List<proj Str> = Mut List()
+    //~ error[proj-type:rootless]
+    let us = Mut List<proj Str>()
+    let ws: Mut List<proj(xs) Str> = Mut List()
+    add(ws, get(xs, 0) ?: unreachable!())
+    let _s = get(xs, 0) ?: unreachable!()
+    type!(_s: proj Str)
+    let _n = size(vs) + size(us) + size(ws)
 }
 
 //--- a_local_names_its_roots_and_is_checked

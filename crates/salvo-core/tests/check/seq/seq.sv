@@ -136,8 +136,8 @@ fn not_mut<It, T>(it: Mut It, ?next: (It) -> Emitted T | Finished) [] -> Int => 
 // would shadow std's for the cases above.)
 // The shape is std's own (`std.core.list`): the pass borrows its list, and
 // `next` emits projections of it.
-struct ListIter<T> : Next<self, proj T> canbe Mut {
-    items: proj List<T>,
+struct ListIter<T>(r) : Next<self, proj(r) T> canbe Mut {
+    items: proj(r) List<T>,
     at: Int
 }
 

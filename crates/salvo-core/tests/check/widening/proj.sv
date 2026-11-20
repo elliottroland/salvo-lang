@@ -48,8 +48,8 @@ fn hold_and_move(p: proj(?root) Person) [] -> Int => p {
 
 // [proj-field] Any struct may hold a `proj` field; it is written without a
 // source — each literal decides what it projects.
-struct View<T> canbe Mut {
-    items: proj List<T>,
+struct View<T>(r) canbe Mut {
+    items: proj(r) List<T>,
     at: Int
 }
 

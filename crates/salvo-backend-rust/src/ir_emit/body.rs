@@ -3641,9 +3641,41 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if is_pos_list(&iterable.ty) {
             self.error(messages::rs_pos_list_unsupported("walked here"));
         }
+        let over_list = matches!(iterable.ty.strip_quals(), Ty::Named { name, .. } if name == "List" || name == "Deque") || matches!(iterable.ty.strip_quals(), Ty::Array(_));
+        // [rs-path] [proj-anchor] A writable element of a list the body also
+        // names (reads it, lends it beside the element): an `iter_mut()`
+        // would hold the list for the whole loop, so the loop goes by
+        // position and the element is the path to it (`squad[__i]`), each
+        // use borrowing the list only for itself.
+        if over_list && is_proj(ty) && is_mut(ty) && !matches!(ty.strip_quals(), Ty::Var(_)) {
+            if let ExprKind::Read { place, consume: false, .. } = &iterable.kind {
+                let root = place.root.clone();
+                let mut names_root = false;
+                walk_block(body, &mut |_| {}, &mut |e| {
+                    if let ExprKind::Read { place, .. } = &e.kind {
+                        if place.root == root {
+                            names_root = true;
+                        }
+                    }
+                });
+                let mut pre = Vec::new();
+                let h = if names_root { self.anchor_handle(iterable, indent, &mut pre).filter(|_| pre.is_empty()) } else { None };
+                if let Some(h) = h {
+                    let i = self.fresh("li");
+                    let a = self.render_path(&h.root, &h.steps, false);
+                    let mut steps = h.steps.clone();
+                    steps.push(super::paths::SStep::Dyn(super::paths::PStep::Index, i.clone()));
+                    let saved = (self.f.kinds.clone(), self.f.ref_handles.clone());
+                    self.bind_handle(&local.0, super::paths::HandleBinding::Total(super::paths::Handle { root: h.root.clone(), steps }));
+                    let b = self.stmts(&body.stmts, indent + 1);
+                    self.f.kinds = saved.0;
+                    self.f.ref_handles = saved.1;
+                    return format!("{pad}for {i} in 0..{a}.len() {{\n{b}{pad}}}\n");
+                }
+            }
+        }
         // [rs-loc] [rs-path] Over a list in the anchor, a locator loops by
         // position: each element is the path to it.
-        let over_list = matches!(iterable.ty.strip_quals(), Ty::Named { name, .. } if name == "List" || name == "Deque") || matches!(iterable.ty.strip_quals(), Ty::Array(_));
         if self.f.loc.is_some() && is_proj(ty) && over_list {
             let mut pre = Vec::new();
             if let Some(h) = self.anchor_handle(iterable, indent, &mut pre).filter(|_| pre.is_empty()) {
@@ -4186,7 +4218,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     _ => None,
                 };
                 let Some(value) = value else {
-                    self.error(messages::proj_anchor_not_into_anchor());
+                    self.error_at(a.span, messages::proj_anchor_not_into_anchor());
                     out.push("panic!()".to_string());
                     continue;
                 };

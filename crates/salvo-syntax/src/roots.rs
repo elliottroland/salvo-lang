@@ -23,8 +23,9 @@
 //!   caller when `T` binds a projection;
 //! * `proj(None) X` is `X`, anywhere.
 //!
-//! It also refuses a projection type with no root in a signature
-//! (`proj-type:rootless`), and a slot outside a signature
+//! It also refuses a projection type with no root (`proj-type:rootless`)
+//! in a signature, a struct's fields and obligations, a written local type
+//! and a call's written type arguments, and a slot outside a signature
 //! (`proj-root-slot:outside-signature`). The tree as written
 //! (`salvo fmt`, the docs) keeps the slots.
 
@@ -70,9 +71,79 @@ pub fn lower(module: &mut Module) -> Vec<Diagnostic> {
             lower_fn(f, &mut diags);
         }
     }
+    // Before `Rest`, which leaves a refused slot's projection rootless.
+    report_rootless_outside_signatures(module, &mut diags);
     let mut rest = Rest { diags: &mut diags };
     crate::node_id::walk_module(&mut rest, module);
     diags
+}
+
+/// [proj-type] Every projection type names its roots outside signatures
+/// too: a struct's fields and obligations, a written local type, a call's
+/// written type arguments (`Mut List<proj(xs) Str>()`). A type test (`is
+/// proj Str`) and a type assertion (`type!(s: proj Str)`) name none: they
+/// ask about the type, not a value's place.
+fn report_rootless_outside_signatures(module: &Module, diags: &mut Vec<Diagnostic>) {
+    struct Bodies<'a>(&'a mut Vec<Diagnostic>);
+    impl crate::visit::Visitor for Bodies<'_> {
+        fn visit_stmt(&mut self, s: &Stmt) {
+            if let Stmt::Let { ty: Some(t), .. } = s {
+                report_rootless_as(t, Some(LOCAL_ROOT), self.0);
+            }
+        }
+        fn visit_expr(&mut self, e: &Expr) {
+            let written: Vec<&Type> = match e {
+                Expr::Call { type_args, .. } | Expr::SafeNav { access: SafeAccess::Call { type_args, .. }, .. } => type_args.iter().collect(),
+                Expr::StructLit { ty: Some(t), .. } => vec![t],
+                _ => Vec::new(),
+            };
+            for t in written {
+                report_rootless_as(t, Some(LOCAL_ROOT), self.0);
+            }
+        }
+    }
+    for item in &module.items {
+        let fns: Vec<&FnDecl> = match item {
+            Item::Fn(f) => vec![f],
+            Item::Struct(s) => {
+                for f in &s.fields {
+                    if let Some(t) = &f.ty {
+                        report_rootless_as(t, Some(FIELD_ROOT), diags);
+                    }
+                }
+                for o in &s.obligations {
+                    for a in &o.group.args {
+                        report_rootless_as(a, Some(FIELD_ROOT), diags);
+                    }
+                }
+                s.fns.iter().collect()
+            }
+            Item::Type(t) => t.fns.iter().collect(),
+            Item::Effect(e) => e.fns.iter().collect(),
+            Item::Handler(h) => {
+                for f in &h.state {
+                    if let Some(t) = &f.ty {
+                        report_rootless_as(t, Some(LOCAL_ROOT), diags);
+                    }
+                }
+                h.fns.iter().chain(h.init.iter()).collect()
+            }
+            Item::Qualifier(q) => q.fns.iter().collect(),
+            Item::Fns(g) => g.fns.iter().collect(),
+            _ => Vec::new(),
+        };
+        for f in fns {
+            if f.stamped.is_some() {
+                continue;
+            }
+            if let Some(b) = &f.body {
+                crate::visit::walk_block(&mut Bodies(diags), b);
+            }
+        }
+        if let Item::Test(t) = item {
+            crate::visit::walk_block(&mut Bodies(diags), &t.body);
+        }
+    }
 }
 
 fn lower_fn(f: &mut FnDecl, diags: &mut Vec<Diagnostic>) {
@@ -250,18 +321,29 @@ fn struct_root_slots_in(t: &Type, vars: &BTreeSet<String>, out: &mut BTreeSet<St
     crate::visit::walk_type(&mut Find(vars, out), t);
 }
 
-/// Reports every `proj` with no root in a signature's or a local's type.
+/// Reports every `proj` with no root in a signature's type.
 fn report_rootless(t: &Type, diags: &mut Vec<Diagnostic>) {
-    struct Find<'a>(&'a mut Vec<Diagnostic>);
+    report_rootless_as(t, None, diags);
+}
+
+/// Reports every `proj` with no root in `t`; `place` says what may be
+/// named there, outside a signature.
+fn report_rootless_as(t: &Type, place: Option<&str>, diags: &mut Vec<Diagnostic>) {
+    struct Find<'a>(&'a mut Vec<Diagnostic>, Option<&'a str>);
     impl crate::visit::Visitor for Find<'_> {
         fn visit_type_ref(&mut self, r: &TypeRef) {
             if is_proj_qual(r) && r.from.is_empty() {
-                self.0.push(Diagnostic::error(messages::proj_type_rootless(), r.span));
+                let msg = messages::proj_type_rootless(self.1.unwrap_or(SIG_ROOT));
+                self.0.push(Diagnostic::error(msg, r.span));
             }
         }
     }
-    crate::visit::walk_type(&mut Find(diags), t);
+    crate::visit::walk_type(&mut Find(diags, place), t);
 }
+
+const SIG_ROOT: &str = "write `proj(r) T` for a parameter `r` (or a struct root), a root slot `proj(?r) T` bound at each call, or a plain parameter type, which the call lends";
+const FIELD_ROOT: &str = "a struct's field writes `proj(r) T` for one of the struct's roots, declared after its type parameters (`struct Holder(r) { elem: proj(r) Str }`)";
+const LOCAL_ROOT: &str = "a local's type writes `proj(x) T` for the value in scope it projects (`let vs: Mut List<proj(xs) Str> = Mut List()`), or leaves the type to be inferred";
 
 fn drop_rootless(t: &mut Type) {
     struct Drop;
@@ -416,8 +498,7 @@ impl Lower<'_> {
     }
 }
 
-/// Outside signatures: `proj(None)` dropped, a slot refused. A written
-/// local type's rootless `proj` is still accepted (transitional, WIP.md).
+/// Outside signatures: `proj(None)` dropped, a slot refused.
 struct Rest<'a> {
     diags: &'a mut Vec<Diagnostic>,
 }

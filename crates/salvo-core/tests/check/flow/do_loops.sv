@@ -3,8 +3,8 @@
 // where the condition held, so it sees the join of the two; after the loop,
 // the condition failed (or a `break` left).
 
-struct Parsing canbe Mut {
-    str: proj Str
+struct Parsing(r) canbe Mut {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 

@@ -1,8 +1,8 @@
 // [type-query] [type-assert] Asking for a place's type, and asserting it,
 // as docs/language/Control-Flow.md "Finding out a type" writes them.
 
-struct Parsing canbe Mut {
-    str: proj Str
+struct Parsing(r) canbe Mut {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 

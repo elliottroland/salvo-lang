@@ -469,8 +469,8 @@ the condition works as in a `while`, so the "check the current position, then
 advance" loop is:
 
 ```salvo
-struct Cursor canbe Mut {
-    text: proj Str
+struct Cursor(r) canbe Mut {
+    text: proj(r) Str
     pos: Idx(text) Int
 }
 
@@ -558,8 +558,8 @@ A function that works on one value's fields writes that value at every use:
 subject once. Inside its body a leading-dot `.name` is the subject's member:
 
 ```salvo
-struct Cursor canbe Mut {
-    str: proj Str
+struct Cursor(r) canbe Mut {
+    str: proj(r) Str
     pos: Int
 }
 
@@ -911,8 +911,8 @@ program. Both are checked when compiling, never at run time: the `?` asks,
 and the `!` says the build can break.
 
 ```salvo
-struct Parsing canbe Mut {
-    str: proj Str
+struct Parsing(r) canbe Mut {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 

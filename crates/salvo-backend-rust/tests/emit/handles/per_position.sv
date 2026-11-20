@@ -7,12 +7,12 @@
 // A pick straight out of the list a call answers: the list is not a local
 // the backend holds as positions (bind it first).
 fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
-    let out: Mut List<(proj T, proj U)> = Mut List()
+    let out: Mut List<(proj(xs) T, proj(ys) U)> = Mut List()
     let i = 0
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (proj T, proj U) = (x, y)
+        let pair: (proj(xs) T, proj(ys) U) = (x, y)
         add(out, pair)
         i = i + 1
     }
@@ -55,12 +55,12 @@ fn main() [use] {
 
 //--- a_list_of_pairs_and_a_pick_out_of_it_are_held_as_positions
 fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
-    let out: Mut List<(proj T, proj U)> = Mut List()
+    let out: Mut List<(proj(xs) T, proj(ys) U)> = Mut List()
     let i = 0
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (proj T, proj U) = (x, y)
+        let pair: (proj(xs) T, proj(ys) U) = (x, y)
         add(out, pair)
         i = i + 1
     }
@@ -165,7 +165,7 @@ fn main() [use] {
     let ys = Mut List("b")
     let a = get(xs, 0) ?: unreachable!()
     let b = get(ys, 0) ?: unreachable!()
-    let w: (proj Str, proj Str) = (a, b)
+    let w: (proj(xs) Str, proj(ys) Str) = (a, b)
     add(xs, "c")
     println(w.1)
 }
@@ -180,7 +180,8 @@ fn label(n: Int) [] -> Str {
 
 fn main() [use] {
     use StdConsole()
-    let saved: proj Str = "start"
+    let start = List("start")
+    let saved: proj(start) Str = get(start, 0) ?: ""
     let i = 0
     while i < 3 {
         //~ refused[rs-loop-temp:loop-owner]

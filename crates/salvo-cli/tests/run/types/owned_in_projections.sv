@@ -150,7 +150,7 @@ fn main() [use] {
 // `proj` field hold literals beside projections. A string literal is a
 // `&'static str` on Rust, so these run on both backends.
 //--- a_projection_slot_holds_a_literal_beside_a_projection
-struct Holder { elem: proj Str }
+struct Holder(r) { elem: proj(r) Str }
 
 fn show_all(vs: List<proj(?root) Str>) [Console] -> None {
     for v in vs {
@@ -181,7 +181,7 @@ fn main() [use] {
 // struct's `proj` field borrows one too. The list is printed and passed to
 // a function that reads a list of projections.
 //--- a_projection_slot_holds_a_named_owned_value
-struct Holder { elem: proj Str }
+struct Holder(r) { elem: proj(r) Str }
 
 fn label(n: Int) [] -> Str {
     return "#${n}"
@@ -252,7 +252,7 @@ fn main() [use] {
 // `for` elements alike; a second fn's list local is its own, and a generic
 // `proj T` field given a named owned value and a literal.
 //--- a_list_of_projections_parameter_takes_every_kind
-struct Box2<T> { item: proj T, tag: T }
+struct Box2<T>(r) { item: proj(r) T, tag: T }
 
 fn label(n: Int) [] -> Str {
     return "#${n}"
@@ -353,7 +353,7 @@ fn main() [use] {
 // [proj-type] [proj-mixed] A union's projection arm given a named owned
 // value borrows it.
 //--- a_union_slot_holds_a_named_owned_value
-struct Tagged { v: proj Str | Int }
+struct Tagged(r) { v: proj(r) Str | Int }
 
 fn label(n: Int) [] -> Str {
     return "#${n}"
@@ -478,7 +478,7 @@ fn main() [use] {
 // named owned values, borrows, `None` and scalars, read by narrowing, by
 // `?:`, by `when` and passed on.
 //--- optional_and_union_slots_are_read_every_way
-struct Tagged { v: proj Str | Int }
+struct Tagged(r) { v: proj(r) Str | Int }
 struct Maybe(a) { v: proj(a) Str? }
 
 fn label(n: Int) [] -> Str {
@@ -542,7 +542,7 @@ fn main() [use] {
 // [proj-type] [proj-mixed] A named owned optional and a named owned union
 // stored whole into optional and union projection fields borrow them.
 //--- named_optionals_and_unions_fill_projection_fields_whole
-struct Tagged { v: proj Str | Int }
+struct Tagged(r) { v: proj(r) Str | Int }
 struct Maybe(a) { v: proj(a) Str? }
 
 fn label(n: Int) [] -> Str {
@@ -596,7 +596,7 @@ fn main() [use] {
 // named optional is lent into a field of borrowed arms, and a join whose
 // arms come in the other order is rewrapped into a mixed parameter.
 //--- a_mixed_field_and_a_lent_optional
-struct Holder { elem: proj Str | Str }
+struct Holder(r) { elem: proj(r) Str | Str }
 struct Maybe(a) { v: proj(a) Str? }
 
 fn label(n: Int) [] -> Str {

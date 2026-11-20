@@ -1004,8 +1004,8 @@ fn main() [use] {
 
 //--- a_combinator_over_a_next_spread
 
-struct Slice<T> : Next<self, proj T> canbe Mut {
-    items: proj List<T>,
+struct Slice<T>(r) : Next<self, proj(r) T> canbe Mut {
+    items: proj(r) List<T>,
     at: Int
 }
 
@@ -1022,7 +1022,7 @@ fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
     return emitted(e)
 }
 
-fn map2<It, T, U>(it: Mut It, mapper: (T) -> U, ?Next<It, T>) -> Mut List<U> => it: Mut, mapper {
+fn map2<It, T, U>(it: Mut It(?i), mapper: (T) -> U, ?Next<It, T>) -> Mut List<U> => it: Mut, mapper {
     let out = Mut List<U>()
     let going = true
     while going {

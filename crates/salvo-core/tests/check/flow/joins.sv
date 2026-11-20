@@ -9,8 +9,8 @@
 // as `type!` judges: a union of the two spellings is not `Idx(a.str) Int`,
 // so these pass only when the join merged.
 
-struct Cursor canbe Mut {
-    str: proj Str
+struct Cursor(r) canbe Mut {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 

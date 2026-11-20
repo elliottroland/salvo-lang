@@ -29,12 +29,12 @@ fn main() [use] {
 // change to `tags` the `.0` of every pair stands, read off an element or
 // bound before; the `.1`s and every use of the whole list are poisoned.
 fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
-    let out: Mut List<(proj T, proj U)> = Mut List()
+    let out: Mut List<(proj(xs) T, proj(ys) U)> = Mut List()
     let i = 0
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (proj T, proj U) = (x, y)
+        let pair: (proj(xs) T, proj(ys) U) = (x, y)
         add(out, pair)
         i = i + 1
     }
@@ -75,12 +75,12 @@ fn main() [use] {
 // [fate-position] The element of a list of pairs holds each root at its own
 // position: a change to `tags` in the body leaves the element's `.0`.
 fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
-    let out: Mut List<(proj T, proj U)> = Mut List()
+    let out: Mut List<(proj(xs) T, proj(ys) U)> = Mut List()
     let i = 0
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (proj T, proj U) = (x, y)
+        let pair: (proj(xs) T, proj(ys) U) = (x, y)
         add(out, pair)
         i = i + 1
     }

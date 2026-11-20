@@ -155,6 +155,72 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-21 — Every projection type outside a signature names its roots, and two defects from 2026-11-18 are closed (P2a of the explicit-roots run, slice 1; ROADMAP §0ce point 1, [proj-type] [proj-root-slot] [proj-readonly-return] [rs-path])
+
+What was built (agent, unattended run; calls in ROADMAP §0ce "P2a's
+agent's calls"):
+
+- **Rootless projection types outside signatures are refused**
+  (`proj-type:rootless`, `salvo_syntax::roots`): a struct's fields and
+  obligations, a `let`'s written type and a call's written type arguments
+  name their roots (`struct Holder(r) { elem: proj(r) Str }`, `let vs: Mut
+  List<proj(xs) Str> = Mut List()`, `Mut List<proj(s) Str>()`; handler
+  state fields and a struct literal's type too). One id,
+  its message naming what may be written in each place. Retired:
+  `proj-root-slot:writable-unrooted` (subsumed).
+- **std's element structs are rooted**: `Enumerated<T>(l)`, `MapEntry<K,
+  V>(m)`, and the last rootless iterator fields (`IndicesIter`'s `list`,
+  `StrIter(s)`, `SortedMapEntriesIter<K, V>(m)`); their `next`s take and
+  answer root slots (`Emitted Enumerated<proj(?root) T>(?l)`). A root slot
+  may stand at a root's position of a struct with no fn slots
+  (`split_roots`), and a parameter's struct may carry slots
+  (`proj-root-slot:param` only for named roots).
+- **Defect: a `for`'s writable element given to an anchored parameter on
+  Rust** (`for x in squad { bump(squad, x) }`, a spanless
+  `proj-anchor:not-into-anchor`), and any `for` over writable elements
+  whose body names the list (raw rustc E0502): such a loop goes by
+  position (`for __li_ in 0..squad.len()`, the element the path
+  `squad[__li_]`). The bound-handle form of the report already rendered
+  at HEAD. The anchor refusal now carries the argument's
+  `file:line:col` (`ModuleEmitter::error_at`).
+- **Defect: a projection local reassigned from a `for`'s element is
+  derived** (`check_derived_return_value`): an alias link to a local whose
+  block has ended is transparent, the links it carried being copied beside
+  it; a borrow of a gone local is not (reviewer's repro, `dropped` in
+  `places/projections.sv`).
+- **A result's root slot no parameter binds** is `proj-root-slot:unbound`
+  (new).
+
+Swept: 54 struct declarations in tests, docs and `examples/borrowing`
+rooted (`struct X(r) { f: proj(r) T }`, the obligation's `proj` too), 21 written local types given the root their value has, the
+user iterator consumers in four test files slotted `It(?i)` (on Rust they
+now take the bundle: two emit expectations changed), Rust/Kotlin
+codegen's `GENERIC_DRIVE_DEMO`, the LSP and place tests' inline sources,
+testkit's `CURSOR`. Meaning changed: `orders`' `let a: Mut List<proj(ws)
+Str>` is a declared lend of `ws` from its declaration (it ran and emits
+as before); a test case about a rootless field holding every root was
+deleted. Tests: checker data (`places/projections.sv`
+`a_local_reassigned_from_a_loops_element_is_derived`,
+`places/root_slots.sv`
+`every_projection_type_outside_a_signature_names_its_roots`,
+`places/views.sv` re-annotated), run data (`handles/independent_params.sv`
+`a_bound_handle_given_to_an_anchored_parameter`,
+`a_local_reassigned_from_a_loops_element_is_returned`), parser and IR
+snapshots (spans; `next(Mut MapEntriesIter<K, V>(?l))` in the IR dump).
+
+Reviewed once (gpu-reviewer: a borrow of a dropped local passing the
+derivation check, an unbound result slot, missed sites, an unconditional
+test filter, stale spec snippets: fixed).
+
+Gotchas: a struct with fn slots written as a group (`?Hashed<K>`) has one
+`SlotDecl` for two slots, so counting `fn_slots` to tell a root slot from
+a fn-slot binder misreads `Lookup<K, V>(?hash, ?eq)`: a binder is a root
+only where the struct has no fn slots at all. `salvo_syntax::roots`'s
+`Rest` leaves a refused slot's `proj` rootless, so the rootless report
+runs before it (one mistake, one diagnostic). The expansion's own pass
+structs print with rootless fields: the print and round-trip tests skip
+that id inside a pass struct (named by the expanded fns' `iter_state_name`).
+
 ### 2026-11-21 — Writes through an adaptor's elements run on Rust, the root passed as the bundle (P4b of the explicit-roots run, slice 2; ROADMAP §0ce point 16, [rs-root-bundle] [rs-iter-place])
 
 What was built: a walk of writable places handed to a bundled fn, or held

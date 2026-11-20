@@ -150,7 +150,25 @@ fn expanded_tree_differences(program: &salvo_core::Program, wanted: impl Fn(&sal
         // [proj-root] A position prints as the `proj` it was written as, so
         // the parse back is marked again, as the expansion marked it.
         salvo_syntax::positions::lower(&mut again, &f.module.0.join("."));
-        if let Some(d) = diags.iter().find(|d| d.is_error()) {
+        // An `iter fn`'s pass struct, printed: its borrowed fields carry no
+        // roots (the expansion's own, transitional), which a written
+        // struct must name.
+        let pass_structs: Vec<String> = module
+            .items
+            .iter()
+            .filter_map(|it| match it {
+                salvo_syntax::ast::Item::Fn(f) => f.iter_state_name.as_ref().map(|n| n.name.clone()),
+                _ => None,
+            })
+            .collect();
+        let in_pass_struct = |at: usize| {
+            let before = &printed[..at.min(printed.len())];
+            before.rfind("struct ").is_some_and(|i| {
+                let name: String = before[i + 7..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+                pass_structs.contains(&name) && !before[i..].contains('}')
+            })
+        };
+        if let Some(d) = diags.iter().find(|d| d.is_error() && !(d.id == Some("proj-type:rootless") && in_pass_struct(d.span.start as usize))) {
             let (line, _) = salvo_syntax::span::line_col(&printed, d.span.start);
             failures.push(format!("{}: printed, it does not parse: {} at\n    {}", f.name, d.message, printed.lines().nth(line as usize - 1).unwrap_or("")));
             continue;

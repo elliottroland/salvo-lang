@@ -212,7 +212,7 @@ fn main() [use] {
 fn eat(xs: List<Str>) -> None => !xs {}
 
 fn keep_all<It, T>(it: Mut It(?i), labels: List<Str>, ?Next<It, T>) -> Mut List<proj(it) proj(?root) T> => it: Mut, labels {
-    let out: Mut List<proj T> = Mut List()
+    let out: Mut List<proj(it) T> = Mut List()
     for x in it {
         add(out, x)
     }

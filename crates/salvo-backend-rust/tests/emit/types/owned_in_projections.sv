@@ -78,7 +78,7 @@ fn main() [use] {
 // [proj-mixed] A struct field typed `proj Str | Str` is the union of a
 // borrow and an owned value.
 //~ emits: pub elem: crate::unions::Union2<&'s_ str, String>,
-struct Holder { elem: proj Str | Str }
+struct Holder(r) { elem: proj(r) Str | Str }
 
 fn label(n: Int) -> Str {
     return "#${n}"

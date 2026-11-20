@@ -5,8 +5,8 @@
 // value, so its body sees the index one further on.
 
 //--- a_string_reader_over_a_claimed_cursor
-struct Cursor canbe Mut {
-    str: proj Str
+struct Cursor(r) canbe Mut {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 

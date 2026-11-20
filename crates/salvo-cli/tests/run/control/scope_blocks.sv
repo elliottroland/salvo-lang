@@ -7,8 +7,8 @@
 // A cursor over a string, as a JSON reader's: every loop reads and steps the
 // cursor's own `pos`, so nothing is checked back in at the end.
 //--- a_cursor_parsing_loop
-struct Cursor canbe Mut {
-    str: proj Str
+struct Cursor(r) canbe Mut {
+    str: proj(r) Str
     pos: Int
 }
 

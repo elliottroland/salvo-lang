@@ -3,8 +3,8 @@
 // assignment, and every place's old value is gone before any new one is in,
 // so a claim about an old value falls, from the values written too.
 
-struct Cursor canbe Mut {
-    str: proj Str
+struct Cursor(r) canbe Mut {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 

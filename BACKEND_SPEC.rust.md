@@ -1031,6 +1031,14 @@ the blanket rule:
     E0502 — the same alignment argument as [rs-borrow-locals], resolved the
     other way. The total locator answers `usize` directly
     (`let __h11__: usize = crate::std_core_list::get(&squad, i);`).
+  * **A `for`'s writable element whose body names the list too** (P2a,
+    2026-11-21): `for x in squad { bump(squad, x) }` or `{ x.hp =
+    size(squad) }` would hold `iter_mut()`'s borrow against the body's
+    own use of `squad` (E0502), so the loop goes by position, `for __li_
+    in 0..squad.len()`, and the element is the path `squad[__li_]`, a
+    bound handle as above (an anchored parameter takes its position). A
+    refusal of an anchored argument (`proj-anchor:not-into-anchor`) is
+    reported at the argument.
   * **A name bound to an array element** (P4a, 2026-11-17, closing a
     silent divergence: it was a `.clone()`), `let h = a[1]` or `let g =
     a[i].inner` or `let w = h.inner` under a bound handle, that is written

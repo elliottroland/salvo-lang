@@ -579,7 +579,7 @@ mod tests {
         assert!(parse("//~ type[Int |]\nfn a() {}\n").is_err(), "not a type");
     }
 
-    const CURSOR: &str = "struct Cursor canbe Mut {\n    str: proj Str\n    pos: Idx(str) Int\n}\n";
+    const CURSOR: &str = "struct Cursor(r) canbe Mut {\n    str: proj(r) Str\n    pos: Idx(str) Int\n}\n";
 
     fn checked(body: &str) -> Option<String> {
         let cases = parse(&format!("{CURSOR}{body}\nfn main() {{}}\n")).unwrap();

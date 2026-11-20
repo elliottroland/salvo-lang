@@ -817,7 +817,8 @@ P1 left:
   is Kotlin-only.
 - **A slot's set of roots** (point 14, `proj(a, b)` "one of" bound to a
   slot) is not checked: the lowering forgets which slot a root went to.
-- **Rootless local types and struct fields** (above) and the `canbe proj`
+- *(Rootless local types and struct fields: refused since P2a,
+  `proj-type:rootless`; COMPLETED.md 2026-11-21.)* The `canbe proj`
   wording in compiler comments and in [proj-type-var]'s bullets (P7).
 
 **DECISION (raised by the orchestrator in the explicit-roots run, to
@@ -1212,20 +1213,87 @@ P4b left:
   the emitter. The Rust walk call already renders such callbacks without a
   bundle of their own (`walk_cb_args`), untested.
 
-Found 2026-11-18 (after the K-batch), not fixed:
+*(Found 2026-11-18 (after the K-batch): both defects closed by P2a,
+COMPLETED.md 2026-11-21. A bound handle given to an anchored parameter
+renders on Rust, and so does a `for`'s element; a projection local
+reassigned from a `for` element is derived.)*
 
-- **Rust refuses a bound local given to an anchored parameter**: `fn
-  bump(squad: List<Mut Player>, p: proj(squad) Mut Player)`, then `let p =
-  get(squad, 0) ?: unreachable!(); bump(squad, p)` is
-  `proj-anchor:not-into-anchor` with no span (`anchored_args` in the Rust
-  `ir_emit/body.rs`: the bound handle is not a `HandleBinding::Total`);
-  Kotlin runs it, and the call with the `get` written inline renders on
-  Rust (`bump(&mut squad, __c2__)`).
-- **A projection local reassigned from a `for` element is not derived**:
-  `fn b(names: List<Str>) -> proj(names) Str { let best = get(names, 0) ?:
-  return ""; for n in names { best = n }; return best }` is
-  `proj-readonly-return:not-derived`, with or without `best: proj(names)
-  Str` written.
+P2a's agent's calls (explicit-roots run), to confirm:
+
+- **The bound-handle defect had already closed**: `let p = get(squad, 0)
+  ?: unreachable!(); bump(squad, p)` rendered on Rust at HEAD (narrowed,
+  parameter and field-path roots too). What was left was a `for`'s
+  element (`for x in squad { bump(squad, x) }`, a spanless
+  `proj-anchor:not-into-anchor`) and any `for` over writable elements
+  whose body names the list (raw rustc E0502 through `iter_mut()`).
+  Built: such a loop goes by position on Rust ([rs-path]); the anchor
+  refusal has the argument's span (`ModuleEmitter::error_at`). Rust's
+  other refusals stay spanless; only this one was asked for.
+- **An alias link to a local whose block has ended is transparent in
+  the derivation check** (`check_derived_return_value`): the links a value
+  carried when bound are copied beside the link to the local, so after a
+  loop `best` still derives from `names`. A *borrow* of a gone local
+  (`best = get(tmp, 0) ?: best` with `tmp` declared in a block) still
+  fails the check, and an owned local aliased past its block is refused at
+  the assignment (`proj-type:named-escapes`). Only the derivation check
+  reads links this way.
+- **Rootless projection types are refused outside signatures** in a
+  struct's fields and obligations, a handler's state fields, a `let`'s
+  written type, a call's (and a `?.` call's) written type arguments and a
+  struct literal's written type (`proj-type:rootless`, its message naming
+  what may be written there); a type test, a type assertion, a `waitfor`
+  reply type, a lambda's written parameter types and a field default's
+  expression are not looked at. A refused rootless local type is kept as
+  written (the old rootless meaning), so a struct literal's
+  `Wrap<proj Str> { … }` also reports `proj-infer:struct-type-arg`.
+  `proj-root-slot:writable-unrooted` is retired (subsumed).
+- **A result's root slot must be bound by a parameter**
+  (`proj-root-slot:unbound`, new): `-> Holder(?z)` with no parameter's
+  type naming `?z` is refused.
+- **std's element structs are rooted** (`Enumerated<T>(l)`,
+  `MapEntry<K, V>(m)`), and so are `StrIter(s)` and
+  `SortedMapEntriesIter<K, V>(m)`; their `next`s take and answer root
+  slots (`p: Mut ListEnumerateIter<proj(?root) T>(?l)) -> Emitted
+  Enumerated<proj(?root) T>(?l)`). A root slot counts as a root only on a
+  struct with no fn slots (`split_roots`): beside fn slots (`Lookup<K,
+  V>(?hash, ?eq)`) a binder stays a fn slot, so a view with fn slots
+  takes written roots or none.
+- **User iterator structs in tests are rooted, so their consumers are
+  slotted** (`take<It>(it: Mut It(?i), …)`): a struct with roots does not
+  bind a bare type variable ([proj-type-var]). On Rust such consumers
+  take the root bundle (`&__B_`, [rs-root-bundle]); two emit
+  expectations changed accordingly.
+- **An `iter fn`'s generated pass struct keeps rootless borrows**: rooting
+  it would make every iter fn struct a type with roots, which bare `It`
+  consumers refuse. The round-trip and print tests skip
+  `proj-type:rootless` in what the expansion wrote (transitional, WIP.md).
+- **Programs whose meaning changed** (a root written in a local's type is
+  a declared lend): `orders` in `run/deductions/a_re_pointed_view_one_rust_variable_per_live_ran.sv`
+  and in the Rust emit `deductions/views.sv`: `let a: Mut List<proj(ws)
+  Str> = Mut List()` holds a borrow of `ws` from its declaration, where
+  the rootless list was owned until assigned; both still run and emit as
+  before. `check/places/projections.sv`'s `views` names `proj(xs, d)` (a
+  named value lent to it must be among the roots written). Deleted:
+  `check/places/root_slots.sv`'s `a_field_naming_no_root_holds_every_root`
+  (a rootless field beside rooted ones holding every root: such a field
+  no longer exists), replaced by a refusal case. The Rust emit
+  `per_position.sv` loop-temporary case roots `saved` at a named list
+  (`proj(start)`): no root names a temporary.
+
+P2a left:
+
+- **`for i in indices(squad) { bump(squad, get(squad, i)) }`** (any
+  anchored write by index inside a walk of `indices`) is a raw rustc
+  E0502; Kotlin runs it. `IndicesIter` borrows the list while the body
+  takes `&mut squad`. Needs `indices`/`rev_indices` walked as a range on
+  Rust.
+- **A projection of a temporary may be assigned to a rooted local**:
+  `let xs = List("a"); let saved: proj(xs) Str = get(xs, 0) ?: ""; while
+  … { let k = substr(label(i), 0, 1) ?: ""; saved = k }` is accepted (an
+  assignment does not check a written root, and `let k` binds a
+  projection of a temporary). Rust refuses it (`rs-loop-temp:loop-owner`),
+  Kotlin runs it. Point 8 ("a temporary is no root") wants `let k`
+  refused.
 
 Q1a's agent's calls, to confirm (COMPLETED.md's three Q1a entries):
 
@@ -1867,7 +1935,7 @@ Left from P5b:
 
 P5c-1 (writable views, checker side) is built ([proj-root-slot],
 [rs-view]): a writable projection field names a declared root
-(`proj-root-slot:writable-unrooted`); a fn answering `-> Window<T>(d)`
+(a rootless field is `proj-type:rootless` since P2a); a fn answering `-> Window<T>(d)`
 lends `d` (`check::locates_in`); the fate rules already make the view lend
 its root, be poisoned by its root's shape changes, poison the root's other
 projections (other views included) on a write through one of its

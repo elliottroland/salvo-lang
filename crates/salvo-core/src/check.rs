@@ -11406,6 +11406,21 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let (roots, _) = self.split_roots(r);
                 for w in roots {
                     let ast::Type::Named { base: b, .. } = w else { continue };
+                    // A root slot, bound from the parameters' types: one
+                    // of them must name it.
+                    if b.binder {
+                        let slot = format!("{}{}", salvo_syntax::roots::SLOT_PREFIX, b.name.name);
+                        let bound = f.params.iter().chain(extra_params.iter()).any(|p| {
+                            all_type_refs(&p.ty).iter().any(|r| {
+                                r.from.iter().any(|x| x.name == slot)
+                                    || r.value_args.iter().any(|a| matches!(a, ast::Type::Named { qualifiers, base: v } if qualifiers.is_empty() && v.binder && v.name.name == b.name.name))
+                            })
+                        });
+                        if !bound {
+                            self.error(b.span, messages::proj_root_slot_unbound(&b.name.name, &r.name.name));
+                        }
+                        continue;
+                    }
                     let is_param = f.params.iter().any(|p| p.name.name == b.name.name) || extra_params.iter().any(|p| p.name.name == b.name.name);
                     if !is_param {
                         self.error(b.span, messages::proj_root_slot_not_a_value(&b.name.name, &r.name.name));
@@ -11423,7 +11438,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             };
             for r in all_type_refs(&p.ty) {
                 let roots = self.split_roots(r).0;
-                if roots.is_empty() {
+                // Root slots (`p: Mut ListIter<T>(?l)`), bound at each call.
+                if roots.is_empty() || roots.iter().all(|w| matches!(w, ast::Type::Named { base: b, .. } if b.binder)) {
                     continue;
                 }
                 let anchors = Some(r.span) == top
@@ -13757,8 +13773,13 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     fn split_roots<'t>(&self, base: &'t TypeRef) -> (&'t [ast::Type], &'t [ast::Type]) {
-        let n = self.named(base).structure.map(|d| struct_roots(d).len()).unwrap_or(0);
-        let bare = |t: &ast::Type| matches!(t, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && !base.binder && base.at.is_none() && base.args.is_empty() && base.value_args.is_empty());
+        let structure = self.named(base).structure;
+        let n = structure.map(|d| struct_roots(d).len()).unwrap_or(0);
+        // [proj-root-slot] A root slot (`Enumerated<T>(?l)`) is written where
+        // a root is: a binder counts as a root on a struct with no fn slots
+        // (beside fn slots, `?hash`, a binder is one of those).
+        let slot_roots = structure.is_some_and(|d| d.fn_slots.len() == n);
+        let bare = |t: &ast::Type| matches!(t, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && (!base.binder || slot_roots) && base.at.is_none() && base.args.is_empty() && base.value_args.is_empty());
         let k = base.value_args.iter().take_while(|t| bare(t)).count();
         if n == 0 || k == 0 {
             return (&[], &base.value_args);
@@ -15991,6 +16012,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         let links = self.links_for_value(value, value.span());
+        // [proj-readonly-return] An alias link to a local whose scope has
+        // ended (`best = n` from a `for`'s element) is transparent: the
+        // links the local carried are copied beside it. A borrow of a gone
+        // local (`best = get(tmp, 0)` with `tmp` declared in a block) is
+        // not: what it borrows is dropped.
+        let gone = |l: &FateLink| !l.borrowed && self.var_by_id(l.root_id).is_none();
+        let links: Vec<FateLink> = if links.iter().any(|l| !gone(l)) { links.iter().filter(|l| !gone(l)).cloned().collect() } else { links };
         // [proj-readonly-return] [proj-mixed] An owned value is free in an
         // owned arm of the result (`-> proj(s) Str | Int` returning an
         // `Int`, `-> proj(xs) Str | Str` a computed `Str`), and a literal (a
@@ -24313,15 +24341,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(from.span, messages::proj_field_source_named(&owner, &field.name.name, &from.name));
             }
         }
-        // [proj-root-slot] A writable projection field has no default root,
-        // as a writable result has none [proj-root]: its struct declares one.
-        if let ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } = field_ty {
-            let proj = qualifiers.iter().find(|q| crate::types::is_proj_name(&q.name.name));
-            let writable = qualifiers.iter().any(|q| q.name.name == "Mut");
-            if let Some(p) = proj.filter(|p| writable && p.from.is_empty()) {
-                self.error(p.span, messages::proj_root_slot_writable_unrooted(&owner, &field.name.name));
-            }
-        }
+        // A field with no root at all is `proj-type:rootless`
+        // (`salvo_syntax::roots`), writable or not.
     }
 
     fn check_linear_field(&mut self, owner: &str, field: &ast::FieldDecl) {

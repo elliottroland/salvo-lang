@@ -23,8 +23,8 @@ fn main() [use] -> None {
 //= 1 3 right!
 
 //--- a_claimed_pair_rewritten
-struct Cursor canbe Mut {
-    str: proj Str
+struct Cursor(r) canbe Mut {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 

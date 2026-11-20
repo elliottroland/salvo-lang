@@ -309,10 +309,10 @@ A struct can state that its type parameter must come with a bundle, using a
 *type's*, not each function's:
 
 ```salvo
-// std.core.array: the iterator an array is walked by. `: Next<self, proj T>` is the
+// std.core.array: the iterator an array is walked by. `: Next<self, proj(l) T>` is the
 // obligation: this struct comes with a `next`, and `self` names the struct.
-export struct ArrayIter<T> : Next<self, proj T> canbe Mut {
-    items: proj Array<T>,
+export struct ArrayIter<T>(l) : Next<self, proj(l) T> canbe Mut {
+    items: proj(l) Array<T>,
     at: Int
 }
 ```

@@ -45,8 +45,8 @@ fn main() [use, spawn] {
 
 //--- an_inferred_lend
 
-struct Stepped : Next<self, proj Str> canbe Mut {
-    items: proj List<Str>,
+struct Stepped(r) : Next<self, proj(r) Str> canbe Mut {
+    items: proj(r) List<Str>,
     at: Int,
     step: Int
 }

@@ -4316,10 +4316,8 @@ messages! {
     );
     // [proj-root-slot]
     /// A projection type that names no root.
-    proj_type_rootless = "proj-type:rootless" () =>
-        "a projection type names its root: write `proj(r) T` for a parameter `r` (or a \
-         struct root), a root slot `proj(?r) T` bound at each call, or a plain parameter \
-         type, which the call lends".to_string();
+    proj_type_rootless = "proj-type:rootless" (place: &str) =>
+        format!("a projection type names its root: {place}");
     /// A root slot written outside a signature.
     proj_root_slot_outside_signature = "proj-root-slot:outside-signature" (slot: &str) => format!(
         "the root slot `?{slot}` is written only in a function's signature; in its body, \
@@ -4795,12 +4793,6 @@ messages! {
         "`{name}` declares a root, which only a struct has (`struct Pair<T, U>(a, b)`): a type or \
          qualifier's parentheses hold fn slots (`?name: (T) -> R`) and value slots (`name: T`)"
     );
-    /// A writable projection field on a struct that declares no root for it.
-    proj_root_slot_writable_unrooted = "proj-root-slot:writable-unrooted" (owner: &dyn std::fmt::Display, field: &dyn std::fmt::Display) => format!(
-        "field `{owner}.{field}` is a writable projection, so `{owner}` must say which value it looks \
-         into: declare a root in the struct's parentheses and name it on the field (`struct \
-         {owner}<…>(d) {{ {field}: proj(d) Mut … }}`)"
-    );
     /// A use naming the wrong number of roots.
     proj_root_slot_arity = "proj-root-slot:arity" (ty: &dyn std::fmt::Display, want: &usize, got: &usize) => format!(
         "`{ty}` declares {want} root(s), and this names {got}: name every root, in order, or none \
@@ -4812,6 +4804,10 @@ messages! {
          write `{ty}` without them"
     );
     /// A use's root that names no parameter (on a result) or local (on a `let`).
+    /// A result's root slot that no parameter's type binds.
+    proj_root_slot_unbound = "proj-root-slot:unbound" (name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "`?{name}` is a root of `{ty}` in this result, but no parameter's type names `?{name}`, so no call binds it: name a parameter, or write the slot on the parameter the result projects into"
+    );
     proj_root_slot_not_a_value = "proj-root-slot:not-a-value" (name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
         "`{name}` is a root of `{ty}` here, so it must name a parameter of this fn (on a result) or \
          a value in scope (on a `let`)"

@@ -88,7 +88,7 @@ fn rewrite(ws: List<Str>) [Console] -> None => ws {
 
 // Owned (an empty list of views) then borrowed, and borrowed then owned.
 fn orders(ws: List<Str>) [Console] -> None => ws {
-    let a: Mut List<proj Str> = Mut List()
+    let a: Mut List<proj(ws) Str> = Mut List()
     println("a starts ${size(a)}")
     a = filter(ws, (s) -> size(s) > 1)
     println("a then ${size(a)}")

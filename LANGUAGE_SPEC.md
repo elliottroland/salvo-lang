@@ -1242,17 +1242,18 @@ Conventions:
 * [col-enumerate] `enumerate(list)` and `enumerate_rev(list)` pair each
   element with its index — ascending from `0`, or descending from
   `size(list) - 1` to `0`, which is the descending index loop with the
-  element already in hand. The element is `Enumerated<T>`
-  (`{ index: Int, elem: proj T }`), a **view struct** rather than a tuple:
+  element already in hand. The element is `Enumerated<T>(l)`
+  (`{ index: Int, elem: proj(l) T }`), a **view struct** rather than a tuple:
   a qualifier cannot apply to a tuple [qual-union-arm] and a tuple literal
   cannot *store* a projection ([fate-derived-readonly] — probed 2026-09-23:
   the store is a move, and `copy` would charge every step), while a `proj`
   **field** is the declared lend the pair needs [proj-field]. One pass
   struct serves both directions, stepped `+1` or `-1`.
-  * The iterator's `next` (`-> Emitted Enumerated<T> | Finished`) writes no
-    root: the borrow sits inside a std struct whose `proj` field has no
-    position to name a root on (that is P5's `()` root slot), so the result
-    follows the default for a read-only result and borrows from `next`'s one
+  * The iterator's `next` (`-> Emitted Enumerated<proj(?root) T>(?l) |
+    Finished`, P2a) names the pair's root by the slot its parameter binds
+    (`p: Mut ListEnumerateIter<proj(?root) T>(?l)`); the checker reads the
+    slot as the struct's root and, as before, the result follows the
+    default for a read-only result and borrows from `next`'s one
     kept parameter, `p` [proj-infer]. Until 2026-11-17 it wrote `holds
     proj(p)`, which said the same.
 * [col-idx] `std.core.index` declares `qualifier Idx<C canbe linear>(c: C) for
@@ -1755,8 +1756,8 @@ Conventions:
     2026-10-06, over a key `?to_str` and a value `?to_str`
     [implicit-same-name]), so each element renders by its own `to_str`.
 * [col-map-entries] **A map's `iter` and `values(map)`** (2026-10-06) walk a
-  map in insertion order without copying: `iter` emits `MapEntry<K, V>`
-  (`{ key: proj K, value: proj V }`), a view struct as [col-enumerate]'s
+  map in insertion order without copying: `iter` emits `MapEntry<K, V>(m)`
+  (`{ key: proj(m) K, value: proj(m) V }`), a view struct as [col-enumerate]'s
   `Enumerated` is, and `values` emits `proj(map) V`. They step through the
   host's slots (`slot_count`, `key_at`, `value_at`, private to `std.core.map`),
   skipping removed ones.
@@ -2723,8 +2724,8 @@ Conventions:
     reach the backends only as the extra arguments of a lowered
     `qualifies` call.
 * [qual-depend-field] **A struct field's claim may be about a sibling
-  field** (2026-11-10, the user's JSON-parser demo: `struct ParsingJson
-  canbe Mut { str: proj Str, pos: Idx(str) Int }`): the slot names another
+  field** (2026-11-10, the user's JSON-parser demo: `struct ParsingJson(r)
+  canbe Mut { str: proj(r) Str, pos: Idx(str) Int }`): the slot names another
   field of the same struct, and the claim is about *that field of the same
   value*, wherever the field is read.
   * **Claims are about projections, not only roots.** A claim's identity is
@@ -12752,7 +12753,12 @@ between endpoints and delivers what arrives into the scheduler.
     branch by branch, so `return if left { get(xs, 0) } else { get(ys, 0)
     }` answers `proj(xs, ys)` (it was `proj-readonly-return:not-derived`),
     and a branch from another root is refused at that branch
-    (`check_derived_return_value`).
+    (`check_derived_return_value`). **A link to a local whose block has
+    ended is transparent** (P2a, 2026-11-21): `best = n` in `for n in
+    names { … }` gives `best` a link to `n` and the links `n` carried, so
+    after the loop `return best` derives from `names` through those
+    (it was `not-derived`); holding an owned local past its block is
+    `proj-type:named-escapes` at the assignment.
   * Caller: the result fate-links to the arguments in the sources'
     positions, *wholesale* — the ordinary discipline follows (mutating the
     argument poisons the result [fate-poison]; the links carry a
@@ -13517,10 +13523,10 @@ between endpoints and delivers what arrives into the scheduler.
     (2026-09-12): a call links the result to *every* kept argument unless
     the author's roots (`-> Mut List<proj(it) T>`) name the lends — then
     only those link, still flowing through a temporary in the named
-    position to its roots. A result whose borrow sits in a struct that
-    declares no roots (`-> Emitted Enumerated<T> | Finished`) has no
-    position to write a root on, and follows the default; a struct that
-    declares roots names them at the use [proj-root-slot].
+    position to its roots. A struct that declares roots names them at the
+    use [proj-root-slot], by a parameter or by a root slot a parameter
+    binds (`-> Emitted Enumerated<proj(?root) T>(?l) | Finished`); a slot
+    no parameter's type names is `proj-root-slot:unbound`.
   * The caller links the result to the lent arguments, *held*
     [proj-readonly]; returning a view rooted in a local is an error ("a
     local that dies with this call"), and a returned view may be rooted
@@ -13544,9 +13550,19 @@ between endpoints and delivers what arrives into the scheduler.
   slots (`struct Lookup<K, V>(m, ?hash: (K) -> Long)`;
   `proj-root-slot:after-slot` otherwise), and only a struct declares one
   (`proj-root-slot:not-a-struct`). Each field may name one of them
-  ([proj-field]). A struct whose projections are all read-only may declare
-  none and follow the read-only default (transitional, WIP.md: a struct
-  field may still be a rootless `proj T` until the iterator rewrite).
+  ([proj-field]). Every projection field names one of them, read-only
+  ones too: a rootless field (`elem: proj T`), and a rootless `proj` in
+  the struct's obligations (`: Next<self, proj T>`), is
+  `proj-type:rootless` (P2a of the explicit-roots run, 2026-11-21; std's
+  `Enumerated<T>(l)`, `MapEntry<K, V>(m)`, `StrIter(s)` and
+  `SortedMapEntriesIter<K, V>(m)` are rooted). A struct declaring roots is
+  a type with roots, so a bare type variable does not bind it
+  ([proj-type-var]): a consumer of a user iterator struct slots it,
+  `it: Mut It(?i)`. A root slot may stand at a root's position of a
+  struct with no fn slots, `p: Mut ListEnumerateIter<T>(?l)` and
+  `-> Emitted Enumerated<T>(?l)` (beside fn slots a binder is one of
+  those). An `iter fn`'s generated pass struct still holds rootless
+  borrows (the expansion's own, transitional, WIP.md).
   * **A signature's root slots** (user and orchestrator, 2026-11-18,
     Projections.md "Naming the root"; built 2026-11-18, P1 of the
     explicit-roots run). Every projection type in a fn signature names its
@@ -13558,8 +13574,15 @@ between endpoints and delivers what arrives into the scheduler.
     type variable that binds a type with roots (a view) is slotted
     `It(?i)`. A projection type with no root in a signature is
     `proj-type:rootless`; a slot written outside a signature (a local's
-    type) is `proj-root-slot:outside-signature`. A written local type may
-    still be a rootless `proj` (transitional, WIP.md).
+    type) is `proj-root-slot:outside-signature`. Outside signatures every
+    written projection type names its roots too: a written local type and
+    a call's written type argument name a value in scope (`let vs: Mut
+    List<proj(xs) Str> = Mut List()`, `Mut List<proj(s) Str>()`), else
+    `proj-type:rootless`; a type test (`is proj Str`) and a type
+    assertion (`type!(s: proj Str)`) name none. A root written in a
+    local's type is a declared lend ([proj-local]), so a list declared
+    before it is filled holds borrows of the roots it names from its
+    declaration on.
   * **Lowering** (`salvo_syntax::roots`, run by `desugar::lower_module`
     before `positions::lower`): the checker keeps no roots in its types, so
     a slot over one of the fn's own type variables `V` (`proj(?r) V`,
@@ -13621,8 +13644,8 @@ between endpoints and delivers what arrives into the scheduler.
     the check is over the set, not per field.
   * **A writable projection field names a declared root** (P5c-1,
     2026-11-17): `deque: proj(d) Mut Deque<T>` needs `struct Window<T>(d)`;
-    with no root it is `proj-root-slot:writable-unrooted`, as a writable
-    result has no default root [proj-root]. The struct is then a
+    with no root it is `proj-type:rootless`, as every field's projection
+    type is (explicit-roots run, P2a). The struct is then a
     **writable view** of `d`, and the fate rules a held borrow follows
     already give most of Projections.md "Writable views": the view lends
     its root (a fn answering `-> Window<T>(d)` lends its `Mut` parameter
@@ -13765,8 +13788,9 @@ between endpoints and delivers what arrives into the scheduler.
   scalars owned) and names the parameter as the elements' source
   (`Emitted (proj(list) T)`), which the desugar redirects to the struct
   parameter. A `next` whose element is a view struct (`Emitted
-  Enumerated<T>`, `Emitted MapEntry<K, V>`) writes no root: it borrows from
-  its one kept parameter by the default [proj-infer]. Rust: the element
+  Enumerated<proj(?root) T>(?l)`, `Emitted MapEntry<proj(?k) K, proj(?v)
+  V>(?l)`) names its root by the slot its parameter binds, and borrows
+  from its one kept parameter by the default [proj-infer]. Rust: the element
   generic is retagged to `&T` at call sites whose filled `next` borrows
   [rs-proj-arm]; a place it hands out is read-only there (BACKEND_SPEC.rust.md).
 * [copy-opt-in] **A copy never happens without the program opting in**

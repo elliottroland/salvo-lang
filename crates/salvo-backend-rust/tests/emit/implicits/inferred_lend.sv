@@ -18,8 +18,8 @@
 // [proj-infer-fn-type] The signature it produces: **one** lifetime, shared by
 // the container and by the slot's matching parameter, so the pass the slot
 // mints can hold it.
-struct Stepped : Next<self, proj Str> canbe Mut {
-    items: proj List<Str>,
+struct Stepped(r) : Next<self, proj(r) Str> canbe Mut {
+    items: proj(r) List<Str>,
     at: Int,
     step: Int
 }

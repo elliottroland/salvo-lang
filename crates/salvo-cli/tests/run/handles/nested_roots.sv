@@ -3,12 +3,12 @@
 
 //--- a_zip_of_two_lists_reads_both
 fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
-    let out: Mut List<(proj T, proj U)> = Mut List()
+    let out: Mut List<(proj(xs) T, proj(ys) U)> = Mut List()
     let i = 0
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (proj T, proj U) = (x, y)
+        let pair: (proj(xs) T, proj(ys) U) = (x, y)
         add(out, pair)
         i = i + 1
     }
@@ -156,12 +156,12 @@ fn main() [use] {
 // root grows, and a `Pair`'s `first`. On Rust each is held as positions in
 // its roots.
 fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
-    let out: Mut List<(proj T, proj U)> = Mut List()
+    let out: Mut List<(proj(xs) T, proj(ys) U)> = Mut List()
     let i = 0
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (proj T, proj U) = (x, y)
+        let pair: (proj(xs) T, proj(ys) U) = (x, y)
         add(out, pair)
         i = i + 1
     }

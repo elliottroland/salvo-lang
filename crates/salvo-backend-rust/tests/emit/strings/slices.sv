@@ -11,7 +11,7 @@ fn first(s: Str) -> proj(s) Str {
 
 fn heads(s: Str) -> Mut List<proj(s) Str> {
     //~ emits: pub fn heads(s: &str) -> Vec<&str> {
-    let out = Mut List<proj Str>()
+    let out = Mut List<proj(s) Str>()
     add(out, substr(s, 0, 1) ?: unreachable!())
     return out
 }

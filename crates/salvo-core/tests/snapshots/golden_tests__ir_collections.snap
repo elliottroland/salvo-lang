@@ -123,7 +123,7 @@ fn main@main() -> None {
   call println(Str)@std.core.console(read __handle~2, "")
   bind#56 let __pass~11: Mut MapEntriesIter<Str, Int> = call iter@std.core.map(read ages)
   loop#55 {
-    bind#57 let __step~12: MapEntry<Str, Int> | Finished = call next(Mut MapEntriesIter<K, V>)@std.core.map(read __pass~11)
+    bind#57 let __step~12: MapEntry<Str, Int> | Finished = call next(Mut MapEntriesIter<K, V>(?l))@std.core.map(read __pass~11)
     switch#58 read __step~12 {
       arm#0 (arm 0) {
         narrow#59[switch#58.arm#0] __emitted~13: MapEntry<Str, Int> = __step~12

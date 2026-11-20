@@ -409,16 +409,16 @@ export fn eq<K, V>(a: SortedMap<K, V>(?cmp), b: SortedMap<K, V>(?cmp), ?eq: (x: 
 // }
 // ```
 // @compilerrules [iter-mint, col-map-iter]
-export fn iter<K, V>(map: SortedMap<K, V>) [] -> Mut SortedMapEntriesIter<K, V> => map {
+export fn iter<K, V>(map: SortedMap<K, V>) [] -> Mut SortedMapEntriesIter<K, V>(map) => map {
     return Mut SortedMapEntriesIter<K, V> { map: map, at: 0 }
 }
 
 // The iterator a sorted map's [iter] answers: the map, borrowed, and the
 // position of the next entry.
-export struct SortedMapEntriesIter<K, V> : Next<self, MapEntry<K, V>> canbe Mut {
+export struct SortedMapEntriesIter<K, V>(m) : Next<self, MapEntry<K, V>(m)> canbe Mut {
     // The map being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    map: proj SortedMap<K, V>
+    map: proj(m) SortedMap<K, V>
     // The position of the next entry.
     at: Int
 }
@@ -426,7 +426,7 @@ export struct SortedMapEntriesIter<K, V> : Next<self, MapEntry<K, V>> canbe Mut 
 // Answers the next entry and moves past it, or the end once every entry has
 // been emitted.
 // @compilerrules [col-map-iter]
-export fn next<K, V>(p: Mut SortedMapEntriesIter<K, V>) [] -> Emitted MapEntry<K, V> | Finished
+export fn next<K, V>(p: Mut SortedMapEntriesIter<K, V>(?m)) [] -> Emitted MapEntry<K, V>(?m) | Finished
 => p: Mut {
     if p.at >= map_size(p.map) {
         return finished()

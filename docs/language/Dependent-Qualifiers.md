@@ -320,8 +320,8 @@ one assignment of a tuple of places
 or build a new value with both fields:
 
 ```salvo
-struct Parsing canbe Mut {
-    str: proj Str
+struct Parsing(r) canbe Mut {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 

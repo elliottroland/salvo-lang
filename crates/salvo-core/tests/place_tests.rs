@@ -159,7 +159,7 @@ fn assignment_to_the_place_invalidates() {
 /// not by its spelling (`tests/check/flow/joins.sv` has the claims).
 #[test]
 fn a_join_spells_its_claims_where_it_is() {
-    let src = "struct Cursor canbe Mut {\n    str: proj Str\n    pos: Idx(str) Int\n}\n\n\
+    let src = "struct Cursor(r) canbe Mut {\n    str: proj(r) Str\n    pos: Idx(str) Int\n}\n\n\
                fn f(a: Cursor, b: Cursor, c: Bool) [] -> Int => a, b {\n    \
                let p = if c {\n        let { str, pos } = a\n        let _n = size(str)\n        pos\n    } else {\n        a.pos\n    }\n    \
                type?(p)\n    \

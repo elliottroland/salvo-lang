@@ -4,8 +4,8 @@
 
 //--- borrowed_element_reads
 
-struct Bag {
-    names: List<proj Str>
+struct Bag(r) {
+    names: List<proj(r) Str>
 }
 
 // A `proj` element list in a struct field.

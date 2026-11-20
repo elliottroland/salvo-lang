@@ -1963,8 +1963,8 @@ fn hover_renders_the_opaque_projection_on_the_return_type() {
     std::fs::create_dir_all(&root).unwrap();
     // Line numbers matter below; keep this source in sync with them.
     let source = "\
-struct View<T> canbe Mut {
-    items: proj List<T>,
+struct View<T>(r) canbe Mut {
+    items: proj(r) List<T>,
     at: Int
 }
 
@@ -4722,8 +4722,8 @@ fn completion_labels(lsp: &mut Lsp, id: i64, uri: &str, line: u32, character: u3
 /// proven for it, with an optional and a total read ranked by the claim.
 /// Lines 0–13 of the sources that use it.
 const SIBLING_CURSOR: &str = "\
-struct Cursor canbe Mut {
-    str: proj Str
+struct Cursor(r) canbe Mut {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 

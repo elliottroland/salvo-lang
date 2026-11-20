@@ -346,8 +346,8 @@ fn a_claim_about_another_string(s: Str, t: Str) [] -> None => s, t {
 }
 
 // A field path narrows as a variable does.
-struct Scan canbe Mut {
-    str: proj Str
+struct Scan(r) canbe Mut {
+    str: proj(r) Str
     pos: Int
 }
 
@@ -364,8 +364,8 @@ fn a_field_path(scan: Mut Scan) [] -> None => scan: Mut {
 
 // The demo's shape: a cursor whose index is claimed, destructured, and
 // stepped by the loop's test.
-struct Cursor canbe Mut {
-    str: proj Str
+struct Cursor(r) canbe Mut {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 

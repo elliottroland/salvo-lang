@@ -492,11 +492,11 @@ platform fn value_at<K, V>(map: Map<proj(?k) K, proj(?v) V>, at: Int) [] -> proj
 // }
 // ```
 // @compilerrules [col-map-entries, col-map-iter]
-export struct MapEntry<K, V> {
+export struct MapEntry<K, V>(m) {
     // The entry's key, borrowed.
-    key: proj K
+    key: proj(m) K
     // The entry's value, borrowed.
-    value: proj V
+    value: proj(m) V
 }
 
 // A fresh iterator over the map's entries, in insertion order: what `for`
@@ -518,7 +518,7 @@ export fn iter<K, V>(map: Map<proj(?k) K, proj(?v) V>) [] -> Mut MapEntriesIter<
 
 // The iterator [iter] answers: the map, borrowed, and the next slot to
 // look at.
-export struct MapEntriesIter<K, V>(l) : Next<self, MapEntry<K, V>> canbe Mut {
+export struct MapEntriesIter<K, V>(l) : Next<self, MapEntry<K, V>(l)> canbe Mut {
     // The map being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
     map: proj(l) Map<K, V>
@@ -529,7 +529,7 @@ export struct MapEntriesIter<K, V>(l) : Next<self, MapEntry<K, V>> canbe Mut {
 // Answers the next entry and moves past it, or the end once every entry has
 // been emitted.
 // @compilerrules [col-map-entries]
-export fn next<K, V>(p: Mut MapEntriesIter<proj(?k) K, proj(?v) V>) [] -> Emitted MapEntry<K, V> | Finished
+export fn next<K, V>(p: Mut MapEntriesIter<proj(?k) K, proj(?v) V>(?l)) [] -> Emitted MapEntry<proj(?k) K, proj(?v) V>(?l) | Finished
 => p: Mut {
     // Removed slots are skipped.
     while p.at < slot_count(p.map) {

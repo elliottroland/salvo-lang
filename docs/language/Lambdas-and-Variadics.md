@@ -130,7 +130,7 @@ list:
 ```salvo
 fn longer(s: Str) -> Bool { return size(s) > 2 }
 
-let vs = filter(iter(ws), (s) -> size(s) > 1)   // a Mut List<proj Str>
+let vs = filter(iter(ws), (s) -> size(s) > 1)   // a Mut List<proj(ws) Str>
 any(vs, longer)                                 // fine: `longer` keeps `s`
 let short = filter(vs, longer)
 let m = to_map(vs, (v) -> (v, size(v)))         // std's `hash` and `eq` of `Str` read the keys
@@ -145,7 +145,7 @@ A qualifier that changes how the argument is passed is different: a
 function reading a list does not fit a slot handing it a `proj Mut` one.
 Wrap it in a lambda (`(xs) -> count(xs)`) where you mean it. Both
 allowances apply to the parameter's outer qualifiers only, not to those
-inside a type argument (`List<NonEmpty List<Int>>`, `List<proj Str>`) or on
+inside a type argument (`List<NonEmpty List<Int>>`, `List<proj(ws) Str>`) or on
 a union's arms.
 
 ## Effects on function types

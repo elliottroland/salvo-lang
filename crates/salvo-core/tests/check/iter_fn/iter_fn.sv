@@ -259,7 +259,7 @@ fn go_total() -> Int {
 
 // The same function over a container with a *written* `iter`.
 struct Bag1 { items: List<Int> }
-struct BagNext : Next<self, Int> canbe Mut { items: proj List<Int>, at: Int }
+struct BagNext(r) : Next<self, Int> canbe Mut { items: proj(r) List<Int>, at: Int }
 fn iter(bag: Bag1) -> Mut BagNext => bag {
     return Mut BagNext { items: bag.items, at: 0 }
 }
@@ -321,7 +321,7 @@ fn go_bag2() -> Int {
 
 // …or by a hand-written `iter` returning the named iterator struct.
 struct Bag3 : Iter<self, Bag3Iter, Int> { items: List<Int> }
-struct Bag3Iter : Next<self, Int> canbe Mut { items: proj List<Int>, at: Int }
+struct Bag3Iter(r) : Next<self, Int> canbe Mut { items: proj(r) List<Int>, at: Int }
 fn iter(bag: Bag3) -> Mut Bag3Iter => bag {
     return Mut Bag3Iter { items: bag.items, at: 0 }
 }

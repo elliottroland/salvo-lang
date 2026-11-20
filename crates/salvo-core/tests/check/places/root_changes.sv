@@ -340,12 +340,12 @@ fn walks_a_temporary_holding_borrows() -> None {
 }
 
 fn zip<A, B>(xs: List<A>, ys: List<B>) -> Mut List<(proj(xs) A, proj(ys) B)> {
-    let out: Mut List<(proj A, proj B)> = Mut List()
+    let out: Mut List<(proj(xs) A, proj(ys) B)> = Mut List()
     let i = 0
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (proj A, proj B) = (x, y)
+        let pair: (proj(xs) A, proj(ys) B) = (x, y)
         add(out, pair)
         i = i + 1
     }

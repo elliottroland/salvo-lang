@@ -3,8 +3,8 @@
 // would without them, identically on both backends.
 
 //--- type_queries_and_type_assertions_print_nothing
-struct Cursor canbe Mut {
-    str: proj Str
+struct Cursor(r) canbe Mut {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 

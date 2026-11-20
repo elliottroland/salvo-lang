@@ -4,8 +4,8 @@
 // about, so a destructured `str` and the field read `cursor.str` are one. A
 // `//~ type[T]` annotation is judged as `type!` judges, at the `type?`.
 
-struct Cursor canbe Mut {
-    str: proj Str
+struct Cursor(r) canbe Mut {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 

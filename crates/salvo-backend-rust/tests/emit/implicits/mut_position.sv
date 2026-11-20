@@ -3,8 +3,8 @@
 //--- a_mut_implicit_position_is_not_borrowed_twice
 // The adapter for a `Mut` implicit position passes the parameter straight
 // through: it arrives as `&mut T` already.
-struct Slice<T> : Next<self, proj T> canbe Mut {
-    items: proj List<T>,
+struct Slice<T>(r) : Next<self, proj(r) T> canbe Mut {
+    items: proj(r) List<T>,
     at: Int
 }
 
@@ -22,8 +22,8 @@ fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
 }
 
 // The spread position is a `&mut`-taking, union-returning fn.
-//~ emits(main.rs): next: &mut dyn FnMut(&mut It) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>
-fn map2<It, T, U>(it: Mut It, mapper: (T) -> U, ?Next<It, T>) -> Mut List<U> => it: Mut, mapper {
+//~ emits(main.rs): next: &mut dyn FnMut(&mut It, &__B_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>
+fn map2<It, T, U>(it: Mut It(?i), mapper: (T) -> U, ?Next<It, T>) -> Mut List<U> => it: Mut, mapper {
     let out = Mut List<U>()
     let going = true
     while going {
@@ -47,7 +47,7 @@ fn double(n: Int) -> Int {
 fn main() [use] {
     use StdConsole()
     let xs = List(1, 2, 3)
-    //~ emits(main.rs): &mut |__a0_: &mut crate::Slice<'_, i32>| (match crate::next(&mut *__a0_) {
+    //~ emits(main.rs): &mut |__a0_: &mut crate::Slice<'_, i32>, __b_: &()| (match crate::next(&mut *__a0_) {
     let doubled = map2(slice_of(xs), double)
     for d in doubled {
         println("d ${d}")

@@ -200,7 +200,7 @@ export handler Summing() for Ordered Log {
 }
 
 // A `View` that borrows.
-export struct View { items: proj List<Int>, at: Int }
+export struct View(r) { items: proj(r) List<Int>, at: Int }
 
 export fn view(xs: List<Int>) [] -> View => xs {
     return View { items: xs, at: 0 }

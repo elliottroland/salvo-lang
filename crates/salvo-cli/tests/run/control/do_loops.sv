@@ -4,8 +4,8 @@
 
 //--- do_loops_run_their_body_first
 
-struct Parsing canbe Mut {
-    str: proj Str
+struct Parsing(r) canbe Mut {
+    str: proj(r) Str
     pos: Idx(str) Int
 }
 
