@@ -4173,6 +4173,15 @@ struct Checker<'p, 'r> {
     /// [proj-generic-lend] Lambda parameters lent read-only so, by binding
     /// id: the callee whose `(x: T)` position lent them.
     lent_ro_params: HashMap<u32, String>,
+    /// [iter-yield-proj] Lambda parameters at a callback position that
+    /// lends a writable projection mutably (`f: (x: Mut T)` over places),
+    /// by binding id: places, written through as a fn's `proj(?r) Mut`
+    /// parameter is.
+    lambda_place_params: HashSet<u32>,
+    /// [iter-yield-proj] Set while a lambda argument is checked unless an
+    /// argument before it walks places and none walks a list of borrows:
+    /// its parameters are then no places.
+    lambda_over_borrows: bool,
     /// Fate links carried by lambda *values* [fate-lambda]: a lambda is
     /// derived from the transitively-mutable variables it reads (keyed
     /// by the lambda expression's span, this file only).
@@ -4636,6 +4645,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             lambda_ctx: Vec::new(),
             lent_ro_pending: None,
             lent_ro_params: HashMap::new(),
+            lambda_place_params: HashSet::new(),
+            lambda_over_borrows: false,
             lambda_links: HashMap::new(),
             anchored_params: HashMap::new(),
             is_std,
@@ -15668,6 +15679,15 @@ impl<'p, 'r> Checker<'p, 'r> {
         let Ty::Named { args, .. } = ty.strip_quals() else { return false };
         (self.views_only_its_roots(ty) && args.iter().any(|a| a.is_proj() && !a.is_ref()))
             || args.iter().any(|a| matches!(a.strip_quals(), Ty::Named { .. }) && self.views_a_list_of_borrows(a))
+    }
+
+    /// [iter-yield-proj] Whether a value of `ty` walks places: it is, or holds
+    /// as a type argument (an adaptor's source), a view of its roots only
+    /// over an element type that is no borrow (`ListIter<Mut P>`).
+    fn views_places(&self, ty: &Ty) -> bool {
+        let Ty::Named { args, .. } = ty.strip_quals() else { return false };
+        (self.views_only_its_roots(ty) && args.iter().all(|a| !a.is_proj() || a.is_ref()))
+            || args.iter().any(|a| matches!(a.strip_quals(), Ty::Named { .. }) && self.views_places(a))
     }
 
     /// [iter-yield-proj] [proj-root-slot] Whether a value of `ty` views only
@@ -27827,6 +27847,11 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn write_through_no_place(&self, base: &Expr) -> Option<(Ty, bool)> {
         let mut e = base;
         loop {
+            if let Expr::Ident(id) = e {
+                if self.lookup(&id.name).is_some_and(|v| self.lambda_place_params.contains(&v.id)) {
+                    return None;
+                }
+            }
             let ty = self.out.ty_of(self.file_idx, e.span()).cloned().unwrap_or(Ty::Unknown);
             let quals = ty.quals();
             if quals.iter().any(|q| q.name == "proj") && quals.iter().any(|q| q.name == "Mut") {
@@ -31153,7 +31178,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.lent_ro_params.insert(id, callee.clone());
                     }
                 }
-                None => self.declare(&p.name, ty.clone()),
+                None => {
+                    self.declare(&p.name, ty.clone());
+                    let place = p.ty.is_none() && !self.lambda_over_borrows && ty.quals().iter().any(|q| q.name == "proj") && ty.quals().iter().any(|q| q.name == "Mut");
+                    if place {
+                        if let Some(id) = self.lookup(&p.name.name).map(|v| v.id) {
+                            self.lambda_place_params.insert(id);
+                        }
+                    }
+                }
             }
             // [fn-contract] A parameter the expected contract *keeps*
             // belongs to the closure's caller: never consumable inside
@@ -37238,7 +37271,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                         _ => Vec::new(),
                     };
                     let saved = std::mem::replace(&mut self.lent_ro_pending, (!lent.is_empty()).then(|| (a.span(), lent, name.to_string())));
+                    // [iter-yield-proj] A walk over a list of borrows hands
+                    // out no places, so neither does a callback over its
+                    // elements.
+                    let typed: Vec<Ty> = args[..i].iter().filter_map(|x| self.out.ty_of(self.file_idx, x.span()).cloned()).collect();
+                    let over_borrows = !typed.iter().any(|t| self.views_places(t)) || typed.iter().any(|t| self.views_a_list_of_borrows(t));
+                    let saved_ob = std::mem::replace(&mut self.lambda_over_borrows, over_borrows);
                     let t = self.check_expr(a, exp.as_ref());
+                    self.lambda_over_borrows = saved_ob;
                     self.lent_ro_pending = saved;
                     t
                 }
@@ -37534,7 +37574,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [effect-var] A handle bound to `eff[E]` fits in any order:
                 // `E`'s pack keeps its effects in one, and the lowering
                 // reorders the handle into it.
-                let fits = self.arg_fits_param(&arg_tys[i], &sp, kept) || handle_fits_effect_var(p, &arg_tys[i], &sp, &decl.effect_generics);
+                // [iter-yield-proj] A lambda's place parameter is lent on
+                // as the place it is.
+                let lambda_place = matches!(args.get(i), Some(Expr::Ident(id)) if self.lookup(&id.name).is_some_and(|v| self.lambda_place_params.contains(&v.id)))
+                    && is_subtype(&strip_all_proj(&arg_tys[i]), &strip_all_proj(&sp));
+                let fits = lambda_place || self.arg_fits_param(&arg_tys[i], &sp, kept) || handle_fits_effect_var(p, &arg_tys[i], &sp, &decl.effect_generics);
                 if !fits {
                     // Remember when *only* the projection stood in the way,
                     // for the diagnostic below.

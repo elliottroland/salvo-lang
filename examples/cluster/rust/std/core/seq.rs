@@ -395,3 +395,16 @@ pub fn count<It, T: Clone, E: Clone>(e_: &E, it: &mut It, next: &mut dyn FnMut(&
     }
     return n;
 }
+
+pub fn each_mut<It, T: Clone, E: Clone>(e_: &E, it: &mut It, f: &mut dyn FnMut(&E, &mut T), next: &mut dyn FnMut(&E, &mut It) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>) {
+    loop {
+        let mut __step__2_: crate::unions::Union2<T, crate::std_core_iterator::Finished> = next(e_, &mut *it);
+        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
+            let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+            let mut x: T = __emitted__3_;
+            f(e_, &mut x);
+        } else {
+            break;
+        };
+    }
+}

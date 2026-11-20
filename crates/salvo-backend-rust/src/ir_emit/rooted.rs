@@ -8,6 +8,8 @@
 //! over the representation that resolves its argument, so the rest of the
 //! body is emitted as for any generic and rustc monomorphizes it.
 
+use std::collections::{HashMap, HashSet};
+
 use salvo_core::ir::{FnDecl, FnKind, Param, PassMode, Ty};
 
 use super::decls::fn_ty_param_mode;
@@ -376,5 +378,460 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             a[i] = format!("&mut |{}| {cb}({})", xs.join(", "), call.join(", "));
         }
+    }
+}
+
+/// [rs-iter-place] Whether `value` makes a walk of a list's places: std's
+/// `iter` or `reversed` over a list. Answers the call and the list.
+pub(crate) fn list_walk_call(value: &salvo_core::ir::Expr) -> Option<(&salvo_core::ir::DeclId, &salvo_core::ir::Expr)> {
+    use salvo_core::ir::{ExprKind, FnRef};
+    let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &super::body::peel_wrappers(value).kind else { return None };
+    if id.module().to_string() != "std.core.list" || !matches!(id.name(), "iter" | "reversed") || args.len() != 1 {
+        return None;
+    }
+    Some((id, &args[0]))
+}
+
+/// [rs-iter-place] Whether a walk's type hands out writable places: its
+/// element is `Mut` (`Mut ListIter<Mut Player>`).
+fn walks_writable(t: &Ty) -> bool {
+    matches!(t.strip_quals(), Ty::Named { args, .. } if args.first().is_some_and(|a| a.quals().iter().any(|q| q.name == "Mut")))
+}
+
+impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// [rs-iter-place] The walks of `b` held as positions: a local bound to
+    /// `iter(xs)` or `reversed(xs)` over writable places, read only as
+    /// `next`'s argument (a `for` over it is one), whose steps are only
+    /// tested and narrowed, and whose elements are written (a field
+    /// assigned, or lent to a `Mut` parameter) and otherwise only read
+    /// through, passed to a call, or bound to another name. Anything else
+    /// keeps the walk a borrow of its source (and a write through it
+    /// refused).
+    pub(crate) fn positioned_walks(&self, b: &salvo_core::ir::Block) -> HashSet<String> {
+        use salvo_core::ir::{ExprKind, FnRef, Stmt};
+        use super::body::{peel_wrappers, walk_block};
+        let mut iters: HashSet<String> = HashSet::new();
+        walk_block(b, &mut |s| {
+            if let Stmt::Let { local, ty, value, .. } = s {
+                if list_walk_call(value).is_some() && walks_writable(ty) {
+                    iters.insert(local.0.clone());
+                }
+            }
+        }, &mut |_| {});
+        if iters.is_empty() {
+            return iters;
+        }
+        let next_of = |value: &salvo_core::ir::Expr| -> Option<String> {
+            let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &value.kind else { return None };
+            if id.name() != "next" || id.module().to_string() != "std.core.list" || args.len() != 1 {
+                return None;
+            }
+            match &peel_wrappers(&args[0]).kind {
+                ExprKind::Read { place, .. } if place.steps.is_empty() => Some(place.root.0.clone()),
+                _ => None,
+            }
+        };
+        // Each step and element, by the walks it comes from (one name may be
+        // bound in several scopes).
+        let mut steps: HashMap<String, std::collections::BTreeSet<String>> = HashMap::new();
+        let mut elems: HashMap<String, std::collections::BTreeSet<String>> = HashMap::new();
+        let size = |m: &HashMap<String, std::collections::BTreeSet<String>>| m.values().map(|v| v.len()).sum::<usize>();
+        loop {
+            let before = size(&steps) + size(&elems);
+            walk_block(b, &mut |s| match s {
+                Stmt::Let { local, value, .. } => {
+                    if let Some(it) = next_of(value).filter(|it| iters.contains(it)) {
+                        steps.entry(local.0.clone()).or_default().insert(it);
+                    } else if let ExprKind::Read { place, .. } = &peel_wrappers(value).kind {
+                        if let Some(its) = elems.get(&place.root.0).filter(|_| place.steps.is_empty()).cloned() {
+                            elems.entry(local.0.clone()).or_default().extend(its);
+                        }
+                    }
+                }
+                Stmt::Narrow { local, from, .. } if from.steps.is_empty() => {
+                    if let Some(its) = steps.get(&from.root.0).cloned() {
+                        elems.entry(local.0.clone()).or_default().extend(its);
+                    }
+                }
+                _ => {}
+            }, &mut |_| {});
+            if size(&steps) + size(&elems) == before {
+                break;
+            }
+        }
+        let bad: std::cell::RefCell<HashSet<String>> = Default::default();
+        let written: std::cell::RefCell<HashSet<String>> = Default::default();
+        // Reads of each name, all and the allowed ones.
+        let all: std::cell::RefCell<HashMap<String, usize>> = Default::default();
+        let ok: std::cell::RefCell<HashMap<String, usize>> = Default::default();
+        let origin = |n: &str| -> Vec<String> {
+            let mut out: Vec<String> = iters.get(n).cloned().into_iter().collect();
+            out.extend(steps.get(n).into_iter().flatten().cloned());
+            out.extend(elems.get(n).into_iter().flatten().cloned());
+            out
+        };
+        let decls = &self.s.decls;
+        walk_block(b, &mut |s| match s {
+            Stmt::Let { value, .. } => {
+                if let Some(it) = next_of(value) {
+                    *ok.borrow_mut().entry(it).or_default() += 1;
+                } else if let ExprKind::Read { place, .. } = &peel_wrappers(value).kind {
+                    if place.steps.is_empty() && elems.contains_key(&place.root.0) {
+                        *ok.borrow_mut().entry(place.root.0.clone()).or_default() += 1;
+                    }
+                }
+            }
+            Stmt::Assign { place, .. } => {
+                if let Some(its) = elems.get(&place.root.0) {
+                    if place.steps.is_empty() {
+                        bad.borrow_mut().extend(its.iter().cloned());
+                    } else {
+                        written.borrow_mut().extend(its.iter().cloned());
+                    }
+                }
+                if iters.contains(&place.root.0) || steps.contains_key(&place.root.0) {
+                    bad.borrow_mut().extend(origin(&place.root.0));
+                }
+            }
+            _ => {}
+        }, &mut |e| match &e.kind {
+            ExprKind::Read { place, .. } => {
+                if !origin(&place.root.0).is_empty() {
+                    *all.borrow_mut().entry(place.root.0.clone()).or_default() += 1;
+                    if !place.steps.is_empty() && elems.contains_key(&place.root.0) {
+                        *ok.borrow_mut().entry(place.root.0.clone()).or_default() += 1;
+                    }
+                }
+            }
+            ExprKind::Switch { subject, .. } | ExprKind::Test { subject, .. } => {
+                if let ExprKind::Read { place, .. } = &subject.kind {
+                    if place.steps.is_empty() && steps.contains_key(&place.root.0) {
+                        *ok.borrow_mut().entry(place.root.0.clone()).or_default() += 1;
+                    }
+                }
+            }
+            ExprKind::Call { target: FnRef::Decl(id), args, .. } => {
+                for (i, a) in args.iter().enumerate() {
+                    let ExprKind::Read { place, .. } = &peel_wrappers(a).kind else { continue };
+                    if !place.steps.is_empty() {
+                        continue;
+                    }
+                    if let Some(its) = elems.get(&place.root.0) {
+                        *ok.borrow_mut().entry(place.root.0.clone()).or_default() += 1;
+                        let lends_mut = decls.get(id).and_then(|d| match d {
+                            salvo_core::ir::Decl::Fn(f) => f.params.get(i).map(|p| p.mode == PassMode::LentMut),
+                            _ => None,
+                        });
+                        match lends_mut {
+                            Some(true) => written.borrow_mut().extend(its.iter().cloned()),
+                            Some(false) => {}
+                            None => bad.borrow_mut().extend(its.iter().cloned()),
+                        }
+                    }
+                }
+            }
+            ExprKind::Lambda { params, body, .. } => {
+                walk_block(body, &mut |_| {}, &mut |x| {
+                    if let ExprKind::Read { place, .. } = &x.kind {
+                        if params.iter().any(|p| p.local == place.root) {
+                            return;
+                        }
+                        bad.borrow_mut().extend(origin(&place.root.0));
+                    }
+                });
+            }
+            _ => {}
+        });
+        for (n, k) in all.borrow().iter() {
+            if ok.borrow().get(n).copied().unwrap_or(0) < *k {
+                bad.borrow_mut().extend(origin(n));
+            }
+        }
+        let (written, bad) = (written.into_inner(), bad.into_inner());
+        iters.into_iter().filter(|it| written.contains(it) && !bad.contains(it)).collect()
+    }
+}
+
+impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// [rs-iter-place] A `let` of a walk held as positions, of one of its
+    /// steps, or of another name for one of its elements:
+    /// `let __ps1__ = (0..squad.len()).collect::<Vec<usize>>(); let mut it =
+    /// crate::std_core_list::iter::<usize, (), _>(&__ps1__, &());` walks the
+    /// positions, `let mut __step__2_ = crate::std_core_list::next__ListIter_(&mut it);`
+    /// answers a borrow of one, and the element is a handle into the root at
+    /// it (`squad[*__emitted__3_].hp`).
+    pub(crate) fn positioned_let(&mut self, local: &salvo_core::ir::Local, ty: &Ty, value: &salvo_core::ir::Expr, indent: usize) -> Option<String> {
+        use salvo_core::ir::{ExprKind, FnRef};
+        let pad = "    ".repeat(indent);
+        let n = super::body::rs_local(&local.0);
+        if self.f.pos_walks.contains(&local.0) {
+            let (id, list) = list_walk_call(value)?;
+            let (id, list) = (id.clone(), list.clone());
+            let (ps, bind, h) = self.walk_positions(&list, indent)?;
+            let path = self.fn_path(&id);
+            self.f.tys.insert(local.0.clone(), ty.clone());
+            self.f.kinds.insert(local.0.clone(), super::body::Kind::Owned);
+            self.f.pos_iters.insert(local.0.clone(), h);
+            let bind = bind.map(|b| format!("{pad}{b}\n")).unwrap_or_default();
+            return Some(format!("{bind}{pad}let mut {n} = {path}::<usize, (), _>({ps}, &());\n"));
+        }
+        let pv = super::body::peel_wrappers(value);
+        if let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &pv.kind {
+            if id.name() == "next" && args.len() == 1 {
+                if let ExprKind::Read { place, .. } = &super::body::peel_wrappers(&args[0]).kind {
+                    if let Some(h) = self.f.pos_iters.get(&place.root.0).cloned().filter(|_| place.steps.is_empty()) {
+                        let it = super::body::rs_local(&place.root.0);
+                        let path = self.fn_path(id);
+                        self.f.tys.insert(local.0.clone(), ty.clone());
+                        self.f.kinds.insert(local.0.clone(), super::body::Kind::Owned);
+                        self.f.pos_steps.insert(local.0.clone(), h);
+                        return Some(format!("{pad}let mut {n} = {path}(&mut {it});\n"));
+                    }
+                }
+            }
+        }
+        if let ExprKind::Read { place, .. } = &pv.kind {
+            if place.steps.is_empty() {
+                if let Some(b) = self.f.pos_elems.get(&place.root.0).cloned() {
+                    self.f.tys.insert(local.0.clone(), ty.clone());
+                    self.f.pos_elems.insert(local.0.clone(), b.clone());
+                    self.bind_handle(&local.0, super::paths::HandleBinding::Total(b));
+                    return Some(String::new());
+                }
+            }
+        }
+        None
+    }
+
+    /// [rs-iter-place] A name bound anew is no longer a walk's.
+    pub(crate) fn forget_walk(&mut self, name: &str) {
+        self.f.pos_iters.remove(name);
+        self.f.pos_steps.remove(name);
+        if self.f.pos_elems.remove(name).is_some() {
+            self.f.ref_handles.remove(name);
+        }
+    }
+
+    /// [rs-iter-place] Binds the narrowed step `local` (a borrow of a
+    /// position) as a handle into the walk's root at it.
+    pub(crate) fn bind_pos_elem(&mut self, local: &str, root: super::paths::Handle) {
+        let mut steps = root.steps.clone();
+        steps.push(super::paths::SStep::Dyn(super::paths::PStep::Index, format!("*{}", super::body::rs_local(local))));
+        let h = super::paths::Handle { root: root.root.clone(), steps };
+        self.f.pos_elems.insert(local.to_string(), h.clone());
+        self.bind_handle(local, super::paths::HandleBinding::Total(h));
+    }
+}
+
+/// [rs-iter-place] A walk of writable places handed to a generic fn whose
+/// callback writes its elements (`each_mut(iter(squad), f)`): the walk is
+/// over the positions, and the callback is wrapped at the call to resolve
+/// each against the root.
+#[derive(Clone, Debug)]
+pub struct WalkCall {
+    /// The parameter given the walk, and the walk's maker (`iter`).
+    pub idx: usize,
+    pub maker: salvo_core::ir::DeclId,
+    /// The element's type parameter, the root and the element.
+    pub t_var: String,
+    pub root: super::paths::Handle,
+    pub elem: Ty,
+    /// The `?Next` fills: the parameter, the `next` they call and how many
+    /// parameters the fill takes.
+    pub fills: Vec<(usize, salvo_core::ir::DeclId, usize)>,
+    /// The one callback over the element.
+    pub callback: usize,
+    /// The positions walked, and their binding when they are made here.
+    pub positions: String,
+    pub bind: Option<String>,
+}
+
+impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// [rs-iter-place] How a walk of writable places reaches `f` (see
+    /// [`WalkCall`]): `None` when no argument is one or no callback over its
+    /// elements writes them (the call renders as any other), else the call's
+    /// shape or why it cannot be rendered.
+    pub fn walk_call(&mut self, f: &FnDecl, ps: &[Param], args: &[salvo_core::ir::Expr], indent: usize) -> Option<Result<WalkCall, &'static str>> {
+        use salvo_core::ir::{ExprKind, FnRef};
+        let idx = args.iter().position(|a| list_walk_call(a).is_some() && walks_writable(&a.ty))?;
+        let it_var = f.type_params.iter().find(|t| !t.effect && is_bare_var(&ps[idx].ty, &t.name)).map(|t| t.name.clone());
+        let mut fills = Vec::new();
+        let mut callbacks = Vec::new();
+        let mut t_var: Option<String> = None;
+        let mut writes = false;
+        let mut why: Option<&'static str> = None;
+        let it_var = it_var?;
+        for (j, p) in ps.iter().enumerate().skip(f.effect_params) {
+            if j == idx {
+                continue;
+            }
+            let t = self.s.unalias(&p.ty);
+            let vars: Vec<String> = f.type_params.iter().filter(|tp| !tp.effect && tp.name != it_var && mentions(&t, &tp.name)).map(|tp| tp.name.clone()).collect();
+            if !mentions(&t, &it_var) && vars.is_empty() {
+                continue;
+            }
+            let Ty::Fn { params, ret, .. } = t.strip_quals() else {
+                why = Some("takes the walk, or one of its elements, in another parameter");
+                continue;
+            };
+            if self.s.kept_param(f, j).is_some() || self.s.once_param(f, j) || p.mode == PassMode::Moved {
+                why = Some("keeps a callback over the walk");
+                continue;
+            }
+            if mentions(&t, &it_var) {
+                // A `?Next` fill: `(e, it) -> next(it)`.
+                let fill = match &super::body::peel_wrappers(&args[j]).kind {
+                    ExprKind::Lambda { params: lps, body, .. } => {
+                        let last = lps.last().map(|x| x.local.0.clone());
+                        let call = body.value.as_deref().or(match body.stmts.as_slice() {
+                            [salvo_core::ir::Stmt::Expr(e)] | [salvo_core::ir::Stmt::Return(Some(e), _)] => Some(e),
+                            _ => None,
+                        });
+                        match call.map(|c| &super::body::peel_wrappers(c).kind) {
+                            Some(ExprKind::Call { target: FnRef::Decl(nid), args: nargs, .. })
+                                if nid.name() == "next" && nargs.len() == 1 && matches!(&super::body::peel_wrappers(&nargs[0]).kind, ExprKind::Read { place, .. } if place.steps.is_empty() && Some(&place.root.0) == last.as_ref()) =>
+                            {
+                                Some((j, nid.clone(), lps.len()))
+                            }
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                match fill {
+                    Some(x) if vars.len() <= 1 => fills.push(x),
+                    _ => why = Some("steps the walk other than by its own `next`"),
+                }
+                continue;
+            }
+            if vars.len() > 1 || mentions(ret, &vars[0]) {
+                why = Some("hands a callback something other than an element, or has one answer one");
+                continue;
+            }
+            for (k, x) in params.iter().enumerate() {
+                if !mentions(x, &vars[0]) {
+                    continue;
+                }
+                if !is_bare_var(x, &vars[0]) {
+                    why = Some("hands a callback something other than an element");
+                }
+                match fn_ty_param_mode(t.strip_quals(), k) {
+                    PassMode::LentMut => writes = true,
+                    PassMode::Lent => {}
+                    PassMode::Moved => why = Some("moves an element into a callback"),
+                }
+            }
+            t_var = Some(vars[0].clone());
+            callbacks.push(j);
+        }
+        if !writes {
+            return None;
+        }
+        if let Some(why) = why {
+            return Some(Err(why));
+        }
+        let t_var = t_var?;
+        if mentions(&f.ret, &it_var) || mentions(&f.ret, &t_var) {
+            return Some(Err("answers the walk, or its elements"));
+        }
+        if callbacks.len() != 1 {
+            return Some(Err("hands the elements to two callbacks"));
+        }
+        let (maker, list) = list_walk_call(&args[idx])?;
+        let (maker, list) = (maker.clone(), list.clone());
+        let Some((positions, bind, root)) = self.walk_positions(&list, indent) else {
+            return Some(Err("walks a list that is not a place"));
+        };
+        // The root is borrowed for the whole call, so the callback may not
+        // read it too.
+        if let ExprKind::Lambda { body, .. } = &super::body::peel_wrappers(&args[callbacks[0]]).kind {
+            let mut reads = false;
+            super::body::walk_block(body, &mut |_| {}, &mut |e| {
+                if let ExprKind::Read { place, .. } = &e.kind {
+                    if super::body::rs_local(&place.root.0) == root.root {
+                        reads = true;
+                    }
+                }
+            });
+            if reads {
+                return Some(Err("is handed a callback that reads the walked list itself"));
+            }
+        }
+        let elem = match salvo_core::ir::build::refs::storage(&list.ty).strip_quals() {
+            Ty::Named { args: xs, .. } => xs.first().map(salvo_core::ir::build::refs::storage).unwrap_or(Ty::Unknown),
+            _ => Ty::Unknown,
+        };
+        Some(Ok(WalkCall { idx, maker, t_var, root, elem, fills, callback: callbacks[0], positions, bind }))
+    }
+
+    /// [rs-iter-place] Rewrites a walk call's arguments (see [`WalkCall`]):
+    /// `let __ps1__: Vec<usize> = (0..squad.len()).collect(); let __wr2__ =
+    /// &mut squad; let __wcb3__: … = <callback over the element>;
+    /// crate::std_core_seq::each_mut(&(), &mut crate::std_core_list::iter::<usize, (), _>(&__ps1__, &()),
+    /// &mut |__f0_, __x0_| __wcb3__(__f0_, crate::seq::Path::resolve(*__x0_, &mut *__wr2__)),
+    /// &mut |__p0_, __p1_| crate::std_core_list::next__ListIter_(&mut *__p1_))`.
+    pub fn render_walk_call(&mut self, w: &WalkCall, ps: &[Param], lets: &mut Vec<String>, a: &mut [String]) {
+        if let Some(b) = &w.bind {
+            lets.insert(0, b.clone());
+        }
+        let maker = self.fn_path(&w.maker);
+        a[w.idx] = format!("&mut {maker}::<usize, (), _>({}, &())", w.positions);
+        for (j, nid, n) in &w.fills {
+            let next = self.fn_path(nid);
+            let xs: Vec<String> = (0..*n).map(|k| format!("__p{k}_")).collect();
+            a[*j] = format!("&mut |{}| {next}(&mut *__p{}_)", xs.join(", "), n.saturating_sub(1));
+        }
+        let r = self.fresh("wr");
+        let root = self.root_arg(&w.root, true);
+        lets.push(format!("let {r} = {root};"));
+        let j = w.callback;
+        let t = self.s.unalias(&ps[j].ty);
+        let Ty::Fn { params, effects, .. } = t.strip_quals() else { return };
+        let cb = self.fresh("wcb");
+        let mut subst = self.f.call_subst.clone();
+        subst.insert(w.t_var.clone(), w.elem.clone());
+        let over = super::decls::subst_ty(&t, &subst);
+        let over = self.fn_ty(&over, super::decls::FnPos::DynParam);
+        lets.push(format!("let {cb}: {over} = {};", a[j]));
+        let fx = salvo_core::threaded_effects(effects).len();
+        let mut xs = Vec::new();
+        let mut call = Vec::new();
+        for k in 0..fx {
+            xs.push(format!("__f{k}_"));
+            call.push(format!("__f{k}_"));
+        }
+        for (k, x) in params.iter().enumerate() {
+            let n = format!("__x{k}_");
+            xs.push(n.clone());
+            if is_bare_var(x, &w.t_var) {
+                if fn_ty_param_mode(t.strip_quals(), k) == PassMode::LentMut {
+                    call.push(format!("crate::seq::Path::resolve(*{n}, &mut *{r})"));
+                } else {
+                    call.push(format!("crate::seq::Path::resolve_ref(*{n}, &*{r})"));
+                }
+            } else {
+                call.push(n);
+            }
+        }
+        a[j] = format!("&mut |{}| {cb}({})", xs.join(", "), call.join(", "));
+    }
+}
+
+impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// [rs-iter-place] The positions a walk of `list` steps through and the
+    /// root they are in: a list of positions is its own (`&hurt`, rooted
+    /// where its positions are); any other list's are bound first
+    /// (`let __ps1__: Vec<usize> = (0..squad.len()).collect();`).
+    pub(crate) fn walk_positions(&mut self, list: &salvo_core::ir::Expr, indent: usize) -> Option<(String, Option<String>, super::paths::Handle)> {
+        if let Some(l) = self.pos_list_arg(list) {
+            let root = self.f.pos_lists.get(&l).cloned()?;
+            return Some((format!("&{}", super::body::rs_local(&l)), None, root));
+        }
+        let mut pre = Vec::new();
+        let h = self.anchor_handle(list, indent, &mut pre).filter(|_| pre.is_empty())?;
+        let h = self.norm_handle(h);
+        let place = self.render_path(&h.root, &h.steps, false);
+        let ps = self.fresh("ps");
+        Some((format!("&{ps}"), Some(format!("let {ps}: Vec<usize> = (0..{place}.len()).collect();")), h))
     }
 }

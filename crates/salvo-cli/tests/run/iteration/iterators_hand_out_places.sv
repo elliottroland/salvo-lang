@@ -38,9 +38,8 @@ fn main() [use] {
 //= ada
 
 //--- writing_through_an_iterators_elements
-// BACKENDS: kotlin
-// [iter-for-elem-write] A walk writes through what it finds; on Rust an
-// iterator holds a borrow of its source, not positions (`rs-iter-place`).
+// [iter-for-elem-write] [rs-iter-place] A walk writes through what it finds;
+// on Rust a written walk steps through positions in its source.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn main() [use] {
@@ -130,9 +129,8 @@ fn main() [use] {
 //= cy 10
 
 //--- writing_through_what_next_answers
-// BACKENDS: kotlin
-// [iter-for-elem-write] `next` over writable elements answers a place in the
-// source; Rust refuses the write (`rs-iter-place`).
+// [iter-for-elem-write] [rs-iter-place] `next` over writable elements
+// answers a place in the source; on Rust a position in it.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn main() [use] {
@@ -147,4 +145,47 @@ fn main() [use] {
 }
 //= stdout
 //= ada 50
+//= bo 8
+
+//--- each_mut_writes_through_a_walk
+// [iter-yield-proj] [rs-iter-place] `each_mut` hands each element to a
+// callback that writes it in place: over a list of places and a list itself,
+// a list of positions, a reversed walk, and with a named fn.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn heal(p: Mut Player) -> None { p.hp = p.hp + 1 }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 7 })
+    each_mut(iter(squad), (p) -> { p.hp = p.hp + 1 })
+    each_mut(reversed(squad), (p) -> heal(p))
+    let hurt = filter(squad, (q) -> q.hp < 5)
+    each_mut(iter(hurt), (p) -> { p.hp = p.hp * 100 })
+    for p in iter(hurt) { p.hp = p.hp + 2 }
+    let it = iter(hurt)
+    let a = next(it)
+    if a is Emitted { heal(a) }
+    for p in squad { println("${p.name} ${p.hp}") }
+}
+//= stdout
+//= ada 303
+//= bo 9
+
+//--- each_mut_over_an_adaptor
+// BACKENDS: kotlin
+// [iter-yield-proj] `each_mut` over an adaptor writes the places it lets
+// through; Rust refuses it until the root bundle (`rs-iter-place`).
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 7 })
+    each_mut(filtering(iter(squad), (q) -> q.hp < 5), (p) -> { p.hp = 50 })
+    let it = iter(squad)
+    each_mut(it, (p) -> { p.hp = p.hp + 1 })
+    for p in squad { println("${p.name} ${p.hp}") }
+}
+//= stdout
+//= ada 51
 //= bo 8

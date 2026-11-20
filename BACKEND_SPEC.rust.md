@@ -1357,24 +1357,56 @@ the blanket rule:
     only, so a user's host cannot `clone` a `T` (std's core platform fns
     are bounded `Clone`): a host answering a list of its `T` must be std's
     for now (ROADMAP §0ce "P6 left").
-* [rs-iter-place] **An iterator holds a borrow of its source, not positions
-  in it** (explicit-roots run, P5, 2026-11-18; until the root bundle).
-  std's iterator structs declare a root (`ListIter<T>(l)`) and their
-  `next` answers a projection into it, which the checker makes a place
-  when the element type carries `Mut` ([iter-yield-proj]). On Rust the
-  struct still holds `&'s Vec<T>` and `next` answers `&'s T`: the element
-  read through it stays a read-only borrow (`ir_emit/body.rs`, the `Let`
-  of a `next` result and the locals narrowed from it are spelled with
-  their `ref` read-only, `FnState::iter_places`), and a field write
-  through one, or lending one to a `Mut` parameter, is
-  `rs-iter-place:unsupported`. An adaptor's elements are the same
-  places (P5b): written or lent `Mut`, refused alike; read, they are the
-  source's `&T`, and a closure forwarding an adaptor's `next` leaves the
-  borrows its parameter type holds as type arguments to inference
-  (`&mut Filtering<ListIter<'_, String>, _, ()>`, `infer_nested_borrows`):
-  written, each `&str` there is a lifetime of its own, which the answer
-  cannot outlive. Positions with the root alongside replace it with the
-  root bundle.
+* [rs-iter-place] **A walk whose places are written steps through positions
+  in its source** (explicit-roots run, P4, 2026-11-21; before it, from P5,
+  every such write was `rs-iter-place:unsupported`). std's iterator structs
+  declare a root (`ListIter<T>(l)`) and their `next` answers a projection
+  into it, which the checker makes a place when the element type carries
+  `Mut` ([iter-yield-proj]). On Rust the struct holds `&'s Vec<T>` and
+  `next` answers `&'s T`, so a walk is read through its borrow; where the
+  elements are written, the walk is over positions instead, the root kept
+  outside (`ModuleEmitter::positioned_walks`, `positioned_let`,
+  `ir_emit/rooted.rs`):
+  * **A bound walk** (a `for`'s pass or a `let`) of `iter(xs)` or
+    `reversed(xs)` over writable places, read only as `next`'s argument,
+    whose steps are only tested and narrowed and whose elements are only
+    read through, passed to calls, bound to other names and, somewhere,
+    written (a field assigned, or lent to a `Mut` parameter), walks the
+    list's positions: `let __ps1__: Vec<usize> = (0..squad.len()).collect();
+    let mut __pass__1_ = crate::std_core_list::iter::<usize, (), _>(&__ps1__, &());`
+    (a list of positions [rs-pos-list] is walked as it is, `&hurt`, rooted
+    where its positions are). `next` answers a borrow of a position, and the
+    narrowed element is a handle into the root at it:
+    `squad[*__emitted__3_].hp = 3i32`. The positions are a copy made where
+    the walk is bound, O(n); the checker refuses a shape change of the
+    source while the walk lives ([fate-poison]), so they stay valid.
+  * **A walk handed to a generic fn whose one callback writes its
+    elements** (std's `each_mut(iter(squad), f)`; `ModuleEmitter::walk_call`)
+    is over positions too, and the call is wrapped as a host call's is
+    [rs-host-wrap]: the callback is bound first, typed over the element,
+    the root borrowed `&mut` once, and the callback handed on inside a
+    closure that resolves each position there; the `?Next` fill becomes a
+    closure over the positions' iterator, and the type arguments are left
+    to rustc:
+    `let __wr2__ = &mut squad; let __wcb3__: &mut dyn FnMut(&(), &mut crate::Player) = &mut |…| …;
+    crate::std_core_seq::each_mut(&(), &mut crate::std_core_list::iter::<usize, (), _>(&__ps1__, &()),
+    &mut |__f0_, __x0_| __wcb3__(__f0_, crate::seq::Path::resolve(*__x0_, &mut *__wr2__)),
+    &mut |__p0_, __p1_| crate::std_core_list::next__ListIter_(&mut *__p1_))`.
+    A shape the wrapper cannot render is `rs-iter-place:call`, naming why:
+    a second callback over the elements, a kept callback, a callback
+    answering an element, the walk or an element in another parameter, a
+    step other than the walk's own `next`, or a result holding them.
+  * **Not built** (still `rs-iter-place:unsupported`, Kotlin runs them): a
+    write through an adaptor's elements (`filtering`, `taking`): an adaptor
+    keeps its callbacks and its source's `next`, so a root captured for them
+    would be held across the loop body's writes; the root bundle (ROADMAP
+    §0ce point 16) is what would pass it to each step. A walk used any other
+    way than above (given to an adaptor, returned, captured) keeps its
+    borrow, and a write through it is refused the same way. A read-only
+    adaptor walk reads the source's `&T`, and a closure forwarding an
+    adaptor's `next` leaves the borrows its parameter type holds as type
+    arguments to inference (`&mut Filtering<ListIter<'_, String>, _, ()>`,
+    `infer_nested_borrows`).
 * [rs-canbe-proj] **A fn over a root slot is emitted once, generic over how
   its elements are held** (user decision 2026-11-17, Q3b-1; Projections.md "What
   the backends do"; `ir_emit/rooted.rs`). Since 2026-11-18 (P1 of the

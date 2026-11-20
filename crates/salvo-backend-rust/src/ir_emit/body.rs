@@ -49,6 +49,21 @@ pub(crate) struct FnState {
     /// [rs-iter-place] The locals holding an element an iterator handed out
     /// as a writable place: read-only borrows here, so a write is refused.
     pub iter_places: HashSet<String>,
+    /// [rs-iter-place] The walks held as positions (`positioned_walks`),
+    /// and once bound, each walk, step and element of them with its root.
+    pub pos_walks: HashSet<String>,
+    pub pos_iters: HashMap<String, super::paths::Handle>,
+    pub pos_steps: HashMap<String, super::paths::Handle>,
+    pub pos_elems: HashMap<String, super::paths::Handle>,
+    /// [rs-iter-place] While a walk call's arguments render, the body of
+    /// its callback (by address): it takes the element itself (`&mut
+    /// Player`), not a borrow of a borrow, so its parameters are not peeled.
+    pub walk_elem: Option<usize>,
+    /// [rs-iter-place] Set while a walk call's arguments render.
+    pub walk_args: bool,
+    /// [rs-iter-place] Set once a walk call was refused, so its callback is
+    /// not refused again.
+    pub walk_refused: bool,
     /// [rs-proj-partial] The locals whose reads the flow pass let stand
     /// after a change to one of their roots (`Decision::spared_locals`):
     /// each is held as positions, or the fn is refused.
@@ -373,6 +388,20 @@ pub(crate) fn peel_wrappers(e: &Expr) -> &Expr {
         ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } => peel_wrappers(value),
         _ => e,
     }
+}
+
+/// [rs-iter-place] Whether `body` writes through the local `name`: a field
+/// of it assigned, or it handed to a position that writes through it.
+fn writes_param(body: &Block, name: &str, decls: &HashMap<salvo_core::ir::DeclId, &salvo_core::ir::Decl>, tys: &HashMap<String, Ty>) -> bool {
+    let mut assigned = false;
+    walk_block(body, &mut |s| {
+        if let Stmt::Assign { place, .. } = s {
+            if place.root.0 == name && !place.steps.is_empty() {
+                assigned = true;
+            }
+        }
+    }, &mut |_| {});
+    assigned || hands_to_writer(body, name, decls, tys)
 }
 
 /// [rs-canbe-proj] Whether `body` hands the local `name` to a position that
@@ -1272,6 +1301,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             Stmt::ForEach { id, local, ty, iterable, body } => {
                 self.f.cur_let = Some(id.0);
+                self.forget_walk(&local.0);
                 let saved = self.f.loop_keeps_outer;
                 self.f.loop_keeps_outer |= assigns_outer_proj(body, &self.f.tys);
                 let code = self.for_each(local, ty, iterable, body, indent);
@@ -1280,6 +1310,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             Stmt::Let { id, local, ty, value } => {
                 self.f.cur_let = Some(id.0);
+                self.forget_walk(&local.0);
+                if let Some(code) = self.positioned_let(local, ty, value, indent) {
+                    return code;
+                }
                 // [rs-iter-place] A writable place an iterator hands out:
                 // the iterator holds a borrow of its source, not positions in
                 // it, so the element is read through that borrow and a write
@@ -1303,6 +1337,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.let_stmt(local, ty, value, indent)
             }
             Stmt::Narrow { local, ty, from, from_ty, because, .. } => {
+                self.forget_walk(&local.0);
+                if let Some(root) = self.f.pos_steps.get(&from.root.0).cloned().filter(|_| from.steps.is_empty()) {
+                    // [rs-iter-place] A step of a walk held as positions:
+                    // the position, and the element a handle at it.
+                    let code = self.narrow(local, &demote_refs(ty), from, &demote_refs(from_ty), because, indent);
+                    self.bind_pos_elem(&local.0, root);
+                    return code;
+                }
                 if self.f.iter_places.contains(&from.root.0) {
                     self.f.iter_places.insert(local.0.clone());
                     return self.narrow(local, &demote_refs(ty), from, &demote_refs(from_ty), because, indent);
@@ -4744,6 +4786,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let inst = Ty::Fn { params: params.iter().skip(slot_effects).map(|p| p.ty.clone()).collect(), ret: Box::new(ret.clone()), contract: None, effects: Vec::new() };
         let (cps, modes) = self.closure_params_at(slot, &inst);
         let annotate = !matches!(pos, FnPos::Param | FnPos::DynParam);
+        let walk_elem = self.f.walk_elem == Some(body as *const Block as usize);
+        // A walk call's flags are for its own arguments, not a body inside one.
+        let saved_wa = std::mem::replace(&mut self.f.walk_args, false);
+        // [rs-iter-place] A lambda handed places it writes renders only as a
+        // walk call's wrapped callback.
+        if !walk_elem && !self.f.walk_refused && params.iter().any(|p| is_proj(&p.ty) && is_mut(&p.ty) && !p.ty.is_ref() && writes_param(body, &p.local.0, &self.s.decls, &self.f.tys)) {
+            self.error(messages::rs_iter_place_unsupported());
+        }
         let mut ps = Vec::new();
         let mut peel = String::new();
         for (i, p) in params.iter().enumerate() {
@@ -4759,7 +4809,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // [rs-canbe-proj] A position arrives resolved: a callback over a
             // list of positions takes the element itself.
             let p_proj = (is_proj(&p.ty) || inst_params.get(i).is_some_and(is_proj)) && !p.ty.is_ref();
-            if p_proj && mode != PassMode::Moved {
+            if p_proj && mode != PassMode::Moved && !walk_elem {
                 peel.push_str(&format!("{}let {n} = {}*{n};\n", Self::pad(indent + 1), if is_mut_borrow(&p.ty) { "&mut *" } else { "" }));
                 k = if is_mut_borrow(&p.ty) { Kind::RefMut } else { Kind::Ref };
                 self.f.tys.insert(p.local.0.clone(), inst_params.get(i).cloned().filter(is_proj).unwrap_or_else(|| p.ty.clone()));
@@ -4856,6 +4906,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.ret_root_paths = saved_rp;
         let lambda_pt = std::mem::replace(&mut self.f.loc_pt, saved_pt);
         self.f.kinds = saved_kinds;
+        self.f.walk_args = saved_wa;
         self.f.ret = saved_ret;
         self.f.ret_lt = saved_lt;
         self.f.throws = saved_throws;
@@ -5527,7 +5578,37 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                     }
                 }
+                // [rs-iter-place] A walk of writable places whose elements a
+                // callback writes: the walk is over positions, the callback
+                // wrapped.
+                let walk = if platform || !rooted.is_empty() {
+                    None
+                } else {
+                    match self.walk_call(f, &ps, args, indent) {
+                        Some(Ok(w)) => Some(w),
+                        Some(Err(why)) => {
+                            self.error(messages::rs_iter_place_call(&f.name, why));
+                            self.f.walk_refused = true;
+                            None
+                        }
+                        None => None,
+                    }
+                };
+                if let Some(w) = &walk {
+                    self.f.call_subst.insert(w.t_var.clone(), w.elem.clone());
+                }
+                let cb_body = walk.as_ref().and_then(|w| match &peel_wrappers(&args[w.callback]).kind {
+                    ExprKind::Lambda { body, .. } => Some(body as *const Block as usize),
+                    _ => None,
+                });
+                let saved_we = std::mem::replace(&mut self.f.walk_elem, cb_body);
+                let saved_wa = std::mem::replace(&mut self.f.walk_args, walk.is_some());
                 let (mut lets, mut a) = if f.ref_anchors.is_empty() { self.call_args(&ps, args, indent) } else { self.anchored_args(f, &ps, args, indent) };
+                self.f.walk_elem = saved_we;
+                self.f.walk_args = saved_wa;
+                if let Some(w) = &walk {
+                    self.render_walk_call(w, &ps, &mut lets, &mut a);
+                }
                 self.f.pos_list_size = saved_pl;
                 for h in &host_pos {
                     self.wrap_host_callbacks(h, &f.name, &ps, args, &mut lets, &mut a);
@@ -5613,7 +5694,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                                 None => other = true,
                             }
                         }
-                        if held || other {
+                        if (held && !self.f.walk_args) || other {
                             let callee = f.name.clone();
                             let why = if held { "answers them held inside a value (an iterator over the list, say)" } else { "takes one of its elements in another parameter" };
                             self.error(messages::rs_canbe_proj_unsupported(&callee, why));
@@ -5667,7 +5748,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 });
                 let impl_params = self.stores_callbacks_pub(f);
                 let spell = |s: &mut Self, t: &Ty| s.ty(t);
-                let ta = if !rooted.is_empty() {
+                let ta = if walk.is_some() {
+                    String::new()
+                } else if !rooted.is_empty() {
                     // [rs-canbe-proj] Spelled whole: each root's type and
                     // element, the representation where it is a position.
                     let known = type_args.len() == tps && type_args.iter().all(|t| !t.is_unknown() && !super::body::foreign_var(t, &self.f.generics));

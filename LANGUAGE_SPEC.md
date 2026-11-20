@@ -13753,7 +13753,14 @@ between endpoints and delivers what arrives into the scheduler.
   `next`, as the Rust backend reads its result through the iterator's
   borrow [rs-iter-place], and not over a list of borrows, which holds no
   places [proj-type-arg]), so `let a = next(it); if a is Emitted { a.hp =
-  5 }` writes into the source. An `iter fn`'s generated struct
+  5 }` writes into the source. **A callback handed the places writes them**
+  (P4, 2026-11-21): a lambda at a `(x: Mut T)` callback position, its
+  parameter's type a writable projection (not lent read-only
+  [proj-generic-lend], and no walk over a list of borrows among the
+  arguments before it), is a place, so it may be written and lent to a `Mut`
+  parameter: std's `each_mut(iter(squad), (p) -> { p.hp = 10 })` writes into
+  `squad` (the call lends the walk mutably, which is the mutation of its
+  roots). An `iter fn`'s generated struct
   borrows its parameters (`list: proj List<T>`, `proj` snapshot fields, Copy
   scalars owned) and names the parameter as the elements' source
   (`Emitted (proj(list) T)`), which the desugar redirects to the struct

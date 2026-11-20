@@ -957,13 +957,14 @@ P5 left:
   (`List<proj Str>`, roots in a type argument) is not refused when only
   lent, since the checker's types carry no roots to read (the DECISION
   "roots in the checker's types").
-- **Not built**: point 15's `each_mut` and the consumers' `?Next<It, proj(?e)
-  T>` element roots (`filter(iter(hurt), …)` answers a `List<proj(it) …>`
-  linked to `hurt`); point 17's `List<E> : Iter<self, ListIter<E>(self),
-  proj(self) E>` and `total<C, It, T>(c: C(?s), ?Iter<C, It, proj(?e)
-  T>)`; point 16's iterator part on Rust (positions plus the root). The
-  `rs-canbe-proj:unsupported` refusal "answers them held inside a value"
-  stands.
+- **Not built**: the consumers' `?Next<It, proj(?e) T>` element roots
+  (`filter(iter(hurt), …)` answers a `List<proj(it) …>` linked to `hurt`);
+  point 17's `List<E> : Iter<self, ListIter<E>(self), proj(self) E>` and
+  `total<C, It, T>(c: C(?s), ?Iter<C, It, proj(?e) T>)`. (`each_mut` and
+  Rust positions for written walks: P4, COMPLETED.md 2026-11-21; adaptors
+  still refused there, "P4 left".) The `rs-canbe-proj:unsupported` refusal
+  "answers them held inside a value" stands where the walk is not bound or
+  handed to a writing callback.
 
 **Built 2026-11-18 (P5b, COMPLETED.md, [iter-yield-proj] [rs-iter-place]
 [rs-loop-temp]):** the adaptor-element hole of "P5 left" is closed: an
@@ -1017,11 +1018,9 @@ P5b left:
   (`fate-poison:shared-root`), conservatively: their links reach the list
   at no known position. Advancing between them (`a` written before `b` is
   taken) runs.
-- **Item 2 of P5b not reached**: (b) `each_mut<It, T>(it: Mut It(?i), f: (x: Mut
-  T) -> None, ?Next<It, proj(?e) Mut T>)` in seq.sv, Kotlin running it and
-  Rust refusing `rs-iter-place:unsupported`; (c) point 17's `List<E> :
-  Iter<self, ListIter<E>(self), proj(self) E>` and a generic `for x in c`
-  over a list of places.
+- **Item 2 of P5b not reached**: (c) point 17's `List<E> : Iter<self,
+  ListIter<E>(self), proj(self) E>` and a generic `for x in c` over a list
+  of places. ((b) `each_mut`: built by P4, both backends.)
 
 (P5b's two flow-pass defects — a narrowed projection surviving a change
 to its root, and a source changed inside its own loop — are closed:
@@ -1114,6 +1113,60 @@ P6 left:
 - **A host answering one of its places on Rust** (`final_of` above) needs
   the answered position resolved at the root after the call (point 12's
   "a chain through opaque elements is fine").
+
+**Built 2026-11-21 (P4, COMPLETED.md, [rs-iter-place] [iter-yield-proj]):**
+point 15's Rust part for walks that are not adaptors: a bound `iter(xs)` /
+`reversed(xs)` whose places are written walks positions (`for p in
+iter(squad) { p.hp = … }`, `next(it)` results), and std's `each_mut` writes
+through a walk's elements on both backends (Rust wraps its callback).
+
+P4's agent's calls (explicit-roots run), to confirm:
+
+- **The root bundle was not built; per-slot roots stay, and a written walk
+  steps through a copy of its source's positions.** The bundle (point 16)
+  is an ABI change across every generic std fn, every adaptor's stored
+  callbacks and every `?Next` fill; the piece's budget reached the walks
+  that need none of that. The copy is O(n) where the walk is bound; a
+  read-only walk keeps its borrow. Positions stay `usize` (no `Pos`).
+- **A lambda parameter at a `(x: Mut T)` callback position is a place**
+  when its type is a writable projection, it is not lent read-only
+  ([proj-generic-lend]), and no argument before it walks a list of borrows
+  (`each_mut(iter(picked), …)` over `filter(iter(xs), …)`'s answer stays
+  `proj-handle:no-place-write`). The write is counted at the call, which
+  lends the walk mutably; a lambda stored and called elsewhere with places
+  is not looked into.
+- **A walk is positions only where every use is one the emitter renders**
+  (`positioned_walks`): given to an adaptor, captured, returned or
+  reassigned, it keeps its borrow and a write through it is refused as
+  before (`rs-iter-place:unsupported`).
+- **`rs-iter-place:call`** (new): a walk of places handed to a generic fn
+  whose callback writes the elements, in a shape the wrapper cannot render
+  (two callbacks over the elements, a kept one, one answering an element,
+  the walk or an element elsewhere, a step other than its own `next`, a
+  result holding them).
+
+P4 left:
+
+- **The root bundle** (point 16): one hidden tuple per generic fn,
+  `Select<B>` selectors, `Pos`; `ListIter` holding positions with the root
+  from the bundle. Needed for writes through adaptors' elements on Rust:
+  `for p in filtering(iter(squad), (q) -> q.hp < 5) { p.hp = 10 }` and `for
+  p in taking(iter(squad), 1) { heal(p) }` are `rs-iter-place:unsupported`
+  (Kotlin runs them; run case `writing_through_an_adaptors_elements`).
+  Then `infer_nested_borrows` / `hoist_borrowed_temps` can go.
+- **Point 17** (container `Iter` instances, `total` over sources) and the
+  decided **two root slots of one view proven apart** (option (a)): not
+  reached; Rust refusal 6 stands.
+- **P6 left's Rust items** were not reached (a user host cloning `T`, a
+  host answering one of its places, effect members given places).
+- **`each_mut` over a list of lists** (`each_mut(iter(xs), (l) -> add(l,
+  0))`, `xs: Mut List<Mut List<Int>>`): the lambda's `add` is typed over an
+  unknown element (Kotlin: `Any` given where `MutableList<Int>` is expected,
+  kotlinc fails; Rust: "a value of type `?` reached rust code generation").
+  Found by P4, not fixed.
+- **Two places one walk's `next` answered** are still not apart (P5b
+  left); on Rust they are two positions into one root, which the walk's
+  rendering would allow once the checker does.
 
 Found 2026-11-18 (after the K-batch), not fixed:
 

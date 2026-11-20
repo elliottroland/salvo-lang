@@ -57,6 +57,19 @@ exists, and Kotlin never needs a path.
   root. A call's borrows are turned into positions where the local is
   bound (each element's index, from its address), so functions keep one
   Rust type per Salvo type: parameters and results stay borrows.
+- An **iterator** holds a borrow of what it walks, except a walk whose
+  places are written (`[rs-iter-place]`, P4 of the explicit-roots run): it
+  walks a copy of its source's positions, its `next` answers a position, and
+  each element is a handle into the source. Handed to a generic fn whose
+  callback writes the elements (`each_mut`), the walk is positions too and
+  the callback is wrapped at the call to resolve each one, the root borrowed
+  there once. The **root bundle** (one hidden tuple of the roots a generic
+  fn's slots bind, a zero-sized `Select<B>` selector per slot picking its
+  entry, positions a `Pos` newtype) is the planned rendering for the rest
+  (ROADMAP §0ce point 16): an adaptor keeps its callbacks and its source's
+  `next`, so its elements can be written only if each step is handed the
+  root, which a bundle passed to every call of `next` does. Not built: a
+  generic fn over a list takes one hidden root per slot today.
 
 So writable projections and partly-usable read-only locals are positions,
 and every other read-only held projection is a borrow. The alternative

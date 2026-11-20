@@ -1217,6 +1217,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let pad = "    ".repeat(indent);
         self.f = super::body::FnState::default();
+        if let Some(b) = &f.body {
+            self.f.pos_walks = self.positioned_walks(b);
+        }
         self.f.spared = self.s.ir.decision.spared_locals.get(&f.id).cloned().unwrap_or_default();
         if !self.f.spared.is_empty() {
             self.f.binds = f.fate.binds.clone();

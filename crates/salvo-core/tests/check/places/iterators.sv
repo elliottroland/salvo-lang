@@ -297,3 +297,40 @@ fn not_through_an_iterator_over_a_list_of_borrows() -> None {
     //~ error[proj-handle:no-place-write]
     for p in taking(iter(picked), 1) { p.hp = 5 }
 }
+
+// [iter-yield-proj] A lambda at a `(x: Mut T)` callback position over a walk
+// of places is handed places, and may write them (`each_mut`); over a list of
+// borrows it has none.
+fn each_mut_writes_places() -> None {
+    let xs = Mut List(Mut P { hp: 1 })
+    each_mut(iter(xs), (p) -> { p.hp = 5 })
+    let hurt = filter(xs, (q) -> q.hp > 0)
+    each_mut(iter(hurt), (p) -> { p.hp = 6 })
+}
+
+fn each_mut_over_borrows_has_no_places() -> None {
+    let xs = Mut List(Mut P { hp: 1 })
+    let picked = filter(iter(xs), (q) -> q.hp > 0)
+    //~ error[proj-handle:no-place-write]
+    each_mut(iter(picked), (p) -> { p.hp = 5 })
+}
+
+fn with_mut<T>(x: Mut T, f: (y: Mut T) -> None) -> None => x: Mut, f {
+    f(x)
+}
+
+fn a_lambda_beside_no_walk_has_no_places() -> None {
+    let xs = Mut List(Mut P { hp: 1 })
+    let picked = filter(iter(xs), (q) -> q.hp > 0)
+    let a = next(iter(picked))
+    if a is Emitted {
+        //~ error[proj-readonly:projection-use]
+        with_mut(a, (p) -> { p.hp = 100 })
+    }
+}
+
+fn a_callback_reading_the_walked_list_is_refused() -> None {
+    let xs = Mut List(Mut P { hp: 1 })
+    //~ error[proj-independent:shared]
+    each_mut(iter(xs), (p) -> { p.hp = size(xs) })
+}

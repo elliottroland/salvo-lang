@@ -96,21 +96,10 @@ fn main() [use] {
     }
 }
 
-//--- an_iterators_place_written_is_refused
-// [rs-iter-place] An iterator holds a borrow of its source: a write through
-// a place it handed out is refused, a read is not.
-struct Player canbe Mut { name: Str, hp: Int }
-
-fn main() -> None {
-    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
-    for p in iter(squad) {
-        //~ refused[rs-iter-place:unsupported]
-        p.hp = 3
-    }
-}
-
-//--- an_iterators_place_lent_to_a_writer_is_refused
-// [rs-iter-place] Lent to a `Mut` parameter, the place would be written.
+//--- an_iterators_place_written_walks_positions
+// [rs-iter-place] A walk whose places are written steps through positions in
+// its source, each element a handle into it; a read-only walk keeps its
+// borrow.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal(p: Mut Player) -> None { p.hp = p.hp + 1 }
@@ -118,7 +107,13 @@ fn heal(p: Mut Player) -> None { p.hp = p.hp + 1 }
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     for p in iter(squad) {
-        //~ refused[rs-iter-place:unsupported]
+        //~ emits:     let __ps1__: Vec<usize> = (0..squad.len()).collect();
+        //~|     let mut __pass__1_ = crate::std_core_list::iter::<usize, (), _>(&__ps1__, &());
+        //~ emits:             squad[*__emitted__3_].hp = 3i32;
+        p.hp = 3
+    }
+    for p in iter(squad) {
+        //~ emits:             crate::heal(&mut squad[*__emitted__6_]);
         heal(p)
     }
 }
@@ -149,16 +144,90 @@ fn main() -> None {
     }
 }
 
-//--- a_next_result_written_is_refused
-// [rs-iter-place] What `next` answers is read through the iterator's borrow.
+//--- a_next_result_written_is_a_position
+// [rs-iter-place] What `next` answers over a walk held as positions is a
+// borrow of a position, and the narrowed element a handle at it.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     let it = iter(squad)
     let a = next(it)
+    //~ emits:     let mut a = crate::std_core_list::next__ListIter_(&mut it);
     if a is Emitted {
-        //~ refused[rs-iter-place:unsupported]
+        //~ emits:         squad[*a__1_].hp = 3i32;
         a.hp = 3
     }
+}
+
+//--- each_mut_wraps_its_callback
+// [rs-iter-place] A walk handed to `each_mut`: positions walked, the callback
+// bound over the element and wrapped to resolve each against the root.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    //~ emits: let __wr2__ = &mut squad;
+    //~ emits: &mut |__f0_, __x0_| __wcb3__(__f0_, crate::seq::Path::resolve(*__x0_, &mut *__wr2__))
+    each_mut(iter(squad), (p) -> { p.hp = 3 })
+}
+
+//--- each_mut_beside_a_second_callback_is_refused
+// [rs-iter-place] Two callbacks over the elements would each hold the root.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn both<It, T>(it: Mut It(?i), f: (x: Mut T) -> None, g: (x: T) -> None, ?Next<It, proj(?e) Mut T>) -> None => it: Mut {
+    for x in it {
+        f(x)
+        g(x)
+    }
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    //~ refused[rs-iter-place:call]
+    both(iter(squad), (p) -> { p.hp = 3 }, (p) -> {})
+}
+
+//--- a_writing_callback_over_an_adaptor_is_refused
+// [rs-iter-place] Over an adaptor, or a walk bound first, the callback's
+// places would be the adaptor's borrows: refused until the root bundle.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    // (one message, reported once for both calls)
+    //~ refused[rs-iter-place:unsupported]
+    each_mut(filtering(iter(squad), (q) -> q.hp < 5), (p) -> { p.hp = 3 })
+    let it = iter(squad)
+    each_mut(it, (p) -> { p.hp = 4 })
+}
+
+//--- a_read_only_next_over_a_walk_renders
+// [rs-iter-place] A walk only read is no walk call.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    let a = next(iter(squad))
+    //~ emits:     if matches!(a, crate::unions::Union2::U1(_)) {
+    if a is Emitted { println(a.name) }
+}
+
+//--- a_held_walk_of_positions_inside_a_wrapped_callback_is_refused
+// [rs-iter-place] [rs-canbe-proj] The walk call's own argument is exempt from
+// the "held inside a value" refusal; a call inside its callback is not.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    let others = Mut List(Mut Player { name: "bo", hp: 2 })
+    let hurt = filter(others, (q) -> q.hp < 5)
+    each_mut(iter(squad), (p) -> {
+        //~ refused[rs-canbe-proj:unsupported]
+        for q in iter(hurt) { println(q.name) }
+        p.hp = 1
+    })
 }

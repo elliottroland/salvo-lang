@@ -155,6 +155,45 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-21 — A written walk steps through positions on Rust, and `each_mut` writes through an iterator's elements (P4 of the explicit-roots run, partly; ROADMAP §0ce points 15–16, [rs-iter-place] [iter-yield-proj])
+
+What was built:
+
+- **Rust, a walk whose places are written walks positions**
+  (`ir_emit/rooted.rs` `positioned_walks`, `positioned_let`,
+  `bind_pos_elem`): a bound `iter(xs)`/`reversed(xs)` over writable places
+  (a `for`'s pass, or a `let` stepped by `next`) whose elements are written
+  and used only in ways a handle can render is a `ListIter<usize>` over a
+  copy of `xs`'s positions (or over a list of positions itself); `next`
+  answers a borrow of a position and the narrowed element is a handle,
+  `squad[*__emitted__3_].hp = 3`. `for p in iter(squad) { p.hp = … }`, a
+  bound reversed walk and writes through `next(it)` results now run on
+  both backends (three run cases flipped). A read-only walk is rendered as
+  before, byte for byte.
+- **`each_mut`** in std (`lib/std/core/seq.sv`): `each_mut<It, T, [E]>(it:
+  Mut It(?i), f: (x: Mut T) [E] -> None, ?Next<It, proj(?e) Mut T, [E]>)`.
+  The checker makes a lambda parameter at a `(x: Mut T)` callback position,
+  typed a writable projection and not lent read-only, a place
+  (`lambda_place_params`), except after a walk over a list of borrows among
+  the call's arguments (`lambda_over_borrows`), which holds no places. On
+  Rust the walk is positions and the callback is wrapped at the call
+  (`walk_call`, `render_walk_call`, new `rs-iter-place:call` for the shapes
+  it cannot render).
+
+What was not built, and why (agent's call, recorded in ROADMAP §0ce
+"P4's agent's calls"): the root bundle itself (one tuple parameter per
+generic fn, `Select<B>` selectors, a `Pos` newtype). Threading a bundle
+through every generic std fn, every adaptor's stored callbacks and every
+`?Next` fill is an ABI change across std and every example, more than this
+piece's budget; positions plus a wrapped callback reach the cases that need
+no adaptor. Writes through adaptors' elements (`filtering`, `taking`) stay
+`rs-iter-place:unsupported`; point 17, item 5 (two root slots of one view
+proven apart) and P6's Rust leftovers were not reached.
+
+Gotchas: IR local names repeat across scopes (two `for p` loops bind one
+`p`), so a pre-scan keyed by name must union what each name may come from;
+a lambda's own parameters shadow outer names in such a scan.
+
 ### 2026-11-20 — The host never resolves a projection: places are opaque to host code, callbacks are wrapped, and R6's capability test is gone (P6 of the explicit-roots run; user decision 2026-11-18, ROADMAP §0ce point 12, [platform-proj] [rs-host-wrap] [rs-pos-list] [fn-kept-borrow])
 
 - **Decided** (user, 2026-11-18, point 12; "users will do this for

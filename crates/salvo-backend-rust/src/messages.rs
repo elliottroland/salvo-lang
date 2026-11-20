@@ -226,6 +226,11 @@ salvo_syntax::messages! {
 
     // [rs-iter-place]
     /// A writable element an iterator hands out, on Rust.
+    /// A walk of writable places handed to a generic fn in a shape the
+    /// wrapper cannot render.
+    rs_iter_place_call = "rs-iter-place:call" (callee: &str, why: &str) => format!(
+        "a walk of writable places is handed to `{callee}`, whose callback writes its elements, but `{callee}` {why}; the Rust backend cannot render that yet (the Kotlin backend runs it). Walk the list with `for` and write each element"
+    );
     rs_iter_place_unsupported = "rs-iter-place:unsupported" () => format!(
         "this iterator hands out writable places, and the Rust backend's iterators hold a borrow of what they walk rather than positions in it, so it cannot write through them yet (the Kotlin backend runs it). Walk the list itself (`for p in squad`), or use `get(squad, i)` by index"
     );

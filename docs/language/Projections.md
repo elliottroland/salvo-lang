@@ -2245,6 +2245,17 @@ receives projections, `(x: proj(?root) T)`, is given the bundle alongside:
 is reading the position out of its slot: `hurt[i]` gives a `Pos` into
 `squad`.
 
+**As built so far**, the bundle and selectors are not: a generic function
+over a list takes one hidden root per slot, `()` when the slot binds none,
+and positions are plain `usize`. An iterator holds a borrow of its source,
+and a walk whose places are written steps through a copy of the source's
+positions instead: `for p in iter(squad) { p.hp = 10 }` writes
+`squad[i].hp`, and so do a bound walk's `next` results and `each_mut`, whose
+callback is wrapped at the call to resolve each position in `squad`. A
+write through an adaptor's elements (`filtering(iter(squad), …)`) needs the
+root at each step, which only the bundle gives, and is refused on Rust for
+now; the Kotlin backend runs it.
+
 A borrow carries one lifetime for everything it holds, so a value holding
 borrows of several roots (a `zip`'s pairs, a `Pair<T, U>(xs, ys)`), or a
 mixed value, could not be read after a change to one of its roots, even

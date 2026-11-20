@@ -658,3 +658,32 @@ export fn count<It canbe linear, T, [E]>(it: Mut It(?i), ?Next<It, proj(?e) T, [
     }
     return n
 }
+
+// Drives an iterator to its end, handing each element to `f` to change in
+// place.
+//
+// The elements are places in what the iterator walks, so a write by `f`
+// lands in the source: over `iter(squad)` it changes `squad`'s own
+// elements, and over an adaptor (`taking`, `filtering`) only the elements
+// the adaptor lets through. The iterator must hand out writable elements
+// (a `Mut List<Mut Player>` walked, say); `f` runs once per element, in the
+// iterator's order.
+//
+// ```
+// struct Hero canbe Mut { name: Str, hp: Int }
+//
+// fn heal_all(squad: Mut List<Mut Hero>) -> None {
+//     each_mut(iter(squad), (h) -> { h.hp = h.hp + 10 })
+// }
+// ```
+// @param f called with each element, which it may write through
+// @compilerrules [seq-lazy, iter-yield-proj]
+export fn each_mut<It canbe linear, T, [E]>(
+    it: Mut It(?i),
+    f: (x: Mut T) [E] -> None,
+    ?Next<It, proj(?e) Mut T, [E]>
+) [E] -> None => it: Mut, f {
+    for x in it {
+        f(x)
+    }
+}

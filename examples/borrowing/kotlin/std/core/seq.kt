@@ -354,3 +354,20 @@ fun<It, T, E> count(e_: E, it: It, next: (E, It) -> salvo.Union2<T, salvo.std.co
     return n
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
+fun<It, T, E> eachMut(e_: E, it: It, f: (E, T) -> Unit, next: (E, It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>) {
+    while (true) {
+        val __step__2_: salvo.Union2<T, salvo.std.core.iterator.Finished> = next(e_, it)
+        when {
+            (__step__2_ is salvo.Union2.U1<*, *>) -> {
+                val __emitted__3_: T = ((__step__2_ as salvo.Union2.U1<*, *>).value as T)
+                val x: T = __emitted__3_
+                f(e_, x)
+            }
+            else -> {
+                break
+            }
+        }
+    }
+}
+
