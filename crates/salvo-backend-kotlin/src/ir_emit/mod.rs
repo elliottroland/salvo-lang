@@ -1885,6 +1885,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.error(messages::kt_ir_unsupported_node(&what));
                 "kotlin.TODO()".to_string()
             }
+            // [proj-query] `build_program` strips every probe: one here is a
+            // builder bug, refused rather than emitted.
+            ExprKind::ProjProbe(_) => {
+                self.error(messages::kt_ir_unsupported_node(&"a `proj?`/`proj!` probe"));
+                "kotlin.TODO()".to_string()
+            }
         }
     }
 

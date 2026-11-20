@@ -155,6 +155,85 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-21 — `proj?` and `proj!` report and check a value's live roots (WP-H of ROOTS_BUILD_PLAN.md, [proj-query] [proj-assert])
+
+What was built (agent, the roots-in-types build; calls in ROADMAP §0ce
+"WP-H's agent's calls"): the pair the user decided on 2026-11-20
+(ROOTS_IN_TYPES.md §3.10), built as `type?`/`type!` are. `proj?(place)`
+reports, per root of the value, where the value sits in it and whether it
+is live or poisoned there (`proj of `p`: squad poisoned by `add(squad, …)`
+at line 4`), a diagnostic of its own kind (`Severity::Proj`) shown as a
+warning; `proj!(place: r1 r2 …)` fails the build unless the live roots are
+exactly those (`proj!(x: None)`: none), positions not asserted. Both are
+flow-neutral and emit nothing.
+
+- **Syntax**: `Expr::ProjQuery` / `Expr::ProjAssert` (`proj` is a keyword,
+  read before `?(` / `!(` where an expression starts), every visitor, the
+  printer, desugar, the TextMate grammar; messages `proj-query:roots`,
+  `proj-query:not-a-place`, `proj-assert:mismatch`, `-gone` (a moved,
+  taken or partly moved value has no roots to assert), `-not-a-place`,
+  `-unknown-root`, `-none-with-roots`, `-comma`, `-message`.
+- **Checker**: the place is read as `type?` reads it; `proj!`'s names must
+  be locals in scope. Nothing else: liveness is the flow pass's.
+- **IR**: `ExprKind::ProjProbe`, a leaf every walker passes over; the
+  builder lowers the place as stored. `build_program` strips the probes
+  (`walk::strip_probes`), so no backend sees one; `ir::analyze`'s build
+  keeps them, and the backends refuse one should it ever arrive.
+- **Flow pass**: the state keeps `root_events` (per local, the root and
+  position an event poisoned it on, and the event), written by `poison`
+  and read by nothing but the probe; `Walker::probe` reads the value's fate
+  links and reports the last walk's state, so a loop's settled one. The
+  roots come from fate links until WP-F (ROOTS_BUILD_PLAN.md §6).
+- **Tests**: `//~ proj[R]` in `salvo_testkit::data` (the report's text,
+  whitespace collapsed); `tests/check/places/proj_query.sv` (live,
+  poisoned by a call, a write, a move and a reassignment, a field root, a
+  move-mode binding's root, an `is` binding, a value moved or moved out of,
+  per position, per arm, in a loop, `proj!` holding and failing, the
+  refusals); the corpus
+  `proj_queries.sv`; emit data `qualifiers/proj_queries.sv` on both
+  backends and run data `qualifiers/proj_queries_leave_no_trace.sv`.
+- **Found in building it**: `salvo compile` showed only the checker's
+  warnings, so an IR report would have been invisible there; the driver
+  now shows the IR analyses' non-errors with them. The design's example
+  `squad at [?]` reads `squad` today: a `get`'s fate link records the
+  whole root.
+- Docs: LANGUAGE_SPEC.md [proj-query], [proj-assert] and [test-data]'s
+  `//~ proj[R]`; Projections.md "Testing projections: `proj?` and
+  `proj!`"; Control-Flow.md points there.
+
+### 2026-11-21 — The explicit-roots run stopped; roots move into the checker's types by a reviewed build plan (WIP.md retired)
+
+**The explicit-roots run** (2026-11-18 to 11-21, unattended, WIP.md)
+built the 2026-11-18 model in pieces whose own entries follow below:
+`df9f8765` (P1: slots lowered onto the old `canbe proj` machinery,
+`salvo_syntax::roots`), `eca7b51f` (P3: a write through a projection
+mutates every link), `6817829d` `bff2f283` `2d6c08f8` (P5: iterators
+rooted at their source, handing out places), `aed18dbd` `058783dc` (P5b:
+adaptors carry their view's links; `next` results are places), `1d7203aa`
+(P5c: a narrowed projection and a loop's pass poisoned by a change to
+their root, which closed a Kotlin/Rust output divergence), `2b305572` (P6:
+hosts hold projections as opaque values; capability test retired),
+`6e2d4e59` `d6789018` `a0f7e2ff` (P4/P4b: walks over positions,
+`each_mut`, an iterator-only root bundle on Rust), `9b045f19` (P2a: rootless
+projection types refused outside signatures). The user stopped it on
+2026-11-20; most suites ran 2m39–3m23 warm.
+
+**What the user decided after it** (ROADMAP §0ce "The user's answers of
+2026-11-20"): roots become part of `Ty` (design: ROOTS_IN_TYPES.md);
+mutating state drops state qualifiers, the written value's own included;
+one hidden root parameter per slot on Rust for every function, the bundle
+later; platform functions emitted like any other function, the host
+trusted; `T !canbe Mut` for keys; `copy` keeps its slot; no name-keyed
+`next` rule; no O(n) walk copy. The build is planned in
+ROOTS_BUILD_PLAN.md, reviewed by a reviewer agent over eight rounds until
+it agreed, then approved by the user, who also answered its questions: a
+root slot may not share its name with a fn binder or a parameter (refused
+at the declaration); a fn type's own parameter names shadow outer names
+inside it (they are not used by the function); `type!` is exact on roots
+and refuses a rootless `proj`. The plan-then-review process is AGENTS.md's
+"Large changes". The unfinished point-17 half is on the local branch
+`wip/point17`.
+
 ### 2026-11-21 — Every projection type outside a signature names its roots, and two defects from 2026-11-18 are closed (P2a of the explicit-roots run, slice 1; ROADMAP §0ce point 1, [proj-type] [proj-root-slot] [proj-readonly-return] [rs-path])
 
 What was built (agent, unattended run; calls in ROADMAP §0ce "P2a's

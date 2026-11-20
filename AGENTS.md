@@ -496,3 +496,54 @@ lowercased). No rule labels in these pages.
 7. Update COMPLETED.md (a decision-log entry, new gotchas, test counts) and
    ROADMAP.md (remove what you finished, add what you found);
    update/add the spec rules for any feature-level change.
+## Large changes: plan, review, then build
+
+User decision (2026-11-21), from the roots-in-types build; ROOTS_BUILD_PLAN.md
+is the worked example. For a change that spans several packages of work
+(a type-representation change, a cross-cutting refactor, anything run
+unattended over many commits):
+
+1. **Plan before code.** Write a plan document at the repository root:
+   - the starting state and any preconditions (uncommitted work moved
+     aside on a local `wip/<name>` branch, never stashed or reverted);
+   - a **code map verified by grep** (file:line; line numbers drift, so
+     name the functions too);
+   - a **traceability table** from every decision the change builds to the
+     package that builds it (or "already built", or "out of scope");
+   - **work packages**, each with an entry gate, the code it changes, grep
+     checks, **acceptance tests named in advance**, and an exit gate (a
+     byte-identical gate on goldens and generated code where the package is
+     meant to change no output);
+   - a dependency graph and which packages may run in parallel;
+   - a **transitional list**: every temporary workaround with the package
+     that introduces it and the package that removes it;
+   - risks; a status table; how the plan retires.
+2. **Review the plan with a reviewer agent until it agrees**: each round
+   checks the previous findings, verifies code claims against the code, and
+   looks for packages that could not end green, ways a wrong program could
+   be accepted or emitted, and broken repository rules. Then the user
+   approves it. Any language-surface question goes to the user before code,
+   never decided inside a package.
+3. **One sub-agent per package**, its prompt carrying the package's
+   section verbatim, the design sections it builds, the standing rules
+   (explicit-path staging, never push, untouched paths, tmp/ hygiene,
+   worktree rules), the code map and the transitional list. The agent keeps
+   resumable notes in `notes/<package>.md` (gitignored; outside tmp/,
+   which is emptied after every commit) and commits only green states.
+4. **Review each package's diff** with a reviewer agent before its full
+   test run; fix before running.
+5. **If a package cannot go green**: no commit; the notes say where it
+   stands; the tree is kept, or committed on a local `wip/<package>`
+   branch.
+6. **A language question found mid-package**: stop, write the notes, keep
+   the tree, ask the user.
+7. **Parallel lanes** only where the packages touch different code. A
+   lane's worktree lives under `target/` (`git worktree add
+   target/wt-<lane>`, its own `CARGO_TARGET_DIR`), logs to the main
+   `tmp/timelog.txt`, rebases onto main between packages, never merges
+   generated files (regenerate after the rebase), and is removed with `git
+   worktree remove` + `git worktree prune` when it lands. Never `cargo
+   clean` while a lane is live. Stagger full test runs across lanes.
+8. **The orchestrator** keeps the plan's status table, merges lanes,
+   empties tmp/, prunes worktrees, records measured timings, stops at the
+   plan's checkpoints with the user, and reports per package.

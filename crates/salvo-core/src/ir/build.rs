@@ -200,7 +200,10 @@ pub fn build_program<'p>(
     modules: Option<&HashSet<&crate::ModulePath>>,
 ) -> (Program, Vec<String>) {
     let gate = super::gate::Gate::default();
-    let (ir, errors, _) = build_program_gated(program, symbols, resolution, checked, modules, &gate);
+    let (mut ir, errors, _) = build_program_gated(program, symbols, resolution, checked, modules, &gate);
+    // [proj-query] [proj-assert] The flow pass's probes are not the
+    // backends' (`ir::analyze` builds its own IR, and keeps them).
+    super::walk::strip_probes(&mut ir);
     (ir, errors)
 }
 

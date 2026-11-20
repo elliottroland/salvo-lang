@@ -932,6 +932,8 @@ impl Rewrite {
             Expr::WhyNot { test, .. } => self.expr(test),
             // [type-query] [type-assert] The place, rewritten as any other.
             Expr::TypeQuery { place, .. } | Expr::TypeAssert { place, .. } => self.expr(place),
+            // [proj-query] [proj-assert] Likewise.
+            Expr::ProjQuery { place, .. } | Expr::ProjAssert { place, .. } => self.expr(place),
             Expr::Unreachable { message, .. } | Expr::Todo { message, .. } => {
                 if let Some(m) = message {
                     self.expr(m);
@@ -1340,7 +1342,9 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
                 }
             }
             Expr::WhyNot { test, .. } => walk_expr(test, reserved, out),
-            Expr::TypeQuery { place, .. } | Expr::TypeAssert { place, .. } => walk_expr(place, reserved, out),
+            Expr::TypeQuery { place, .. } | Expr::TypeAssert { place, .. } | Expr::ProjQuery { place, .. } | Expr::ProjAssert { place, .. } => {
+                walk_expr(place, reserved, out)
+            }
             Expr::Unreachable { message, .. } | Expr::Todo { message, .. } => {
                 if let Some(m) = message {
                     walk_expr(m, reserved, out);

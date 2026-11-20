@@ -190,19 +190,21 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
         "keyword.control.salvo",
         "the trapping assertions",
     ),
-    // [qual-whynot] [type-query] `whynot?(x is Q)` and `type?(place)`: the
-    // compiler forms spelled with `?`, which answer rather than stop.
+    // [qual-whynot] [type-query] [proj-query] `whynot?(x is Q)`,
+    // `type?(place)` and `proj?(place)`: the compiler forms spelled with `?`,
+    // which answer rather than stop.
     (
-        "\\\\b(?:whynot|type)\\\\?(?=\\\\()",
+        "\\\\b(?:whynot|type|proj)\\\\?(?=\\\\()",
         "keyword.other.salvo",
         "the answering compiler forms",
     ),
-    // [type-assert] `type!(place: T)`: the compile-time type check, whose
-    // `!` says the build can break; it never traps, so not control flow.
+    // [type-assert] [proj-assert] `type!(place: T)` and `proj!(place:
+    // roots)`: the compile-time checks, whose `!` says the build can break;
+    // they never trap, so not control flow.
     (
-        "\\\\btype!(?=\\\\()",
+        "\\\\b(?:type|proj)!(?=\\\\()",
         "keyword.other.salvo",
-        "the compile-time type check",
+        "the compile-time type and root checks",
     ),
     // `mailbox { capacity: n }`: the handler's queue slot, named before a block.
     (

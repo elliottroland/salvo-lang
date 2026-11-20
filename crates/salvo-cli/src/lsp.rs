@@ -4998,8 +4998,9 @@ fn to_lsp_diagnostic(diag: &FileDiagnostic, content: &str, span: Span) -> Diagno
         range: span_to_range(content, span),
         severity: Some(match diag.severity {
             Severity::Error => DiagnosticSeverity::ERROR,
-            // [type-query] A type report shows as a warning: never an error.
-            Severity::Warning | Severity::Type => DiagnosticSeverity::WARNING,
+            // [type-query] [proj-query] A type or proj report shows as a
+            // warning: never an error.
+            Severity::Warning | Severity::Type | Severity::Proj => DiagnosticSeverity::WARNING,
         }),
         source: Some("salvo".to_string()),
         // [diag-id] The id, so a quickfix keys on what the diagnostic is

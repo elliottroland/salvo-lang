@@ -346,7 +346,8 @@ fn expr(x: &Expr, e: &mut impl FnMut(&Expr), t: &mut impl FnMut(&Ty)) {
         | ExprKind::MakeNone
         | ExprKind::FnValue(_)
         | ExprKind::SelfAddr
-        | ExprKind::Unsupported(_) => {}
+        | ExprKind::Unsupported(_)
+        | ExprKind::ProjProbe(_) => {}
         ExprKind::Read { place: p, .. } => place(p, e, t),
         ExprKind::Call { args, type_args, .. } => {
             type_args.iter().for_each(&mut *t);

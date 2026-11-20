@@ -957,3 +957,6 @@ fn step(parsing: Mut Parsing) [] -> None => parsing: Mut {
   per link.
   `type?` reports what the last walk saw, once, and `type!` is judged on
   that walk: the type the place has on every turn.
+- **Whether a projection is live** is not part of its type: `proj?(place)`
+  and `proj!(place: roots)` report and check it in the same way
+  ([Projections](Projections.md#testing-projections-proj-and-proj)).

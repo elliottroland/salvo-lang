@@ -809,6 +809,22 @@ pub enum ExprKind {
     HandlerCall { instance: Box<Expr>, member: HandlerMember, args: Vec<Expr> },
     /// A construct the builder does not lower yet: never emitted silently.
     Unsupported(String),
+    /// [proj-query] [proj-assert] A `proj?` or `proj!`: flow-neutral (not a
+    /// read of its place), reported by the flow pass, and stripped before
+    /// emission (`build_program`), so no backend sees it; its value is
+    /// `None`.
+    ProjProbe(Box<ProjProbe>),
+}
+
+/// [proj-query] [proj-assert] What a [`ExprKind::ProjProbe`] asks about: the
+/// place as stored (never through a narrowing alias the builder would
+/// place for a read), as written, and for `proj!` the live roots it
+/// asserts (empty: none).
+#[derive(Clone)]
+pub struct ProjProbe {
+    pub place: Place,
+    pub shown: String,
+    pub expect: Option<Vec<String>>,
 }
 
 /// What a [`ExprKind::HandlerCall`] calls.

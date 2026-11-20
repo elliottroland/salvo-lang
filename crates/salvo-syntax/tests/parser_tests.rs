@@ -121,7 +121,9 @@ fn snapshot_std_seq() {
 /// Each `tests/corpus/<name>.sv` (examples as `docs/language/` writes them)
 /// parses without errors, and its tree is the snapshot
 /// `snapshot_corpus_<name>`: among them [type-query] [type-assert]
-/// `type?(place)` and `type!(place: T)` (`type_queries.sv`), and
+/// `type?(place)` and `type!(place: T)` (`type_queries.sv`), [proj-query]
+/// [proj-assert] `proj?(place)` and `proj!(place: roots)`
+/// (`proj_queries.sv`), and
 /// [type-union-body] a named union's body (`named_unions.sv`).
 #[test]
 fn every_corpus_file_parses_to_its_snapshot() {

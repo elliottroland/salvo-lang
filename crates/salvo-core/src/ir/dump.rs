@@ -790,6 +790,16 @@ impl<'a> Dumper<'a> {
             ExprKind::Unsupported(what) => {
                 let _ = write!(self.out, "UNSUPPORTED({what})");
             }
+            // [proj-query] [proj-assert] Stripped before the dump's build
+            // returns; shown for an IR that keeps it.
+            ExprKind::ProjProbe(p) => match &p.expect {
+                None => {
+                    let _ = write!(self.out, "proj?({})", p.shown);
+                }
+                Some(roots) => {
+                    let _ = write!(self.out, "proj!({}: {})", p.shown, if roots.is_empty() { "None".to_string() } else { roots.join(" ") });
+                }
+            },
         }
     }
 }

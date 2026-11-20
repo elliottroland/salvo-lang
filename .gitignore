@@ -51,3 +51,6 @@ modules/aws/.check/
 **/platform/target/
 **/platform/Cargo.lock
 *.snap.new
+
+# Per-package working notes of a planned build (AGENTS.md "Large changes"); never committed.
+notes/

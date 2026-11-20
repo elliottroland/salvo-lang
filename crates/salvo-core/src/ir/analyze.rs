@@ -17,7 +17,7 @@
 
 use std::collections::HashMap;
 
-use salvo_syntax::messages::Message;
+use salvo_syntax::messages::{self, Message};
 use salvo_syntax::Span;
 
 use crate::check::Checked;
@@ -245,6 +245,34 @@ fn analyze_with(
             };
             // [flow-use-after-move] A use of a moved value, naming the move.
             for mut d in super::flow::check_one(decl) {
+                // [proj-query] [proj-assert] A probe's report, its events'
+                // lines counted where they land.
+                if let Some(probe) = d.probe.take() {
+                    let elsewhere = std::cell::Cell::new(false);
+                    let at = |s: Span| {
+                        let (f, s) = crate::origin::landing(&program.modules, file, s);
+                        elsewhere.set(elsewhere.get() || f != file);
+                        let text = program.files.get(f).map_or(content, |f| f.content.as_str());
+                        let line = salvo_syntax::span::span_line_col(text, s).0;
+                        let source = text.get(s.start as usize..s.end as usize).unwrap_or("");
+                        (line, super::flow::event_text(source))
+                    };
+                    match &probe.expect {
+                        None => {
+                            let m = messages::proj_query_roots(&probe.shown, &probe.report(&at));
+                            let mut found = report(d.span, m);
+                            found.severity = salvo_syntax::diag::Severity::Proj;
+                            out.push(found);
+                        }
+                        Some(_) => {
+                            if let Some(m) = probe.mismatch(&at) {
+                                out.push(report(d.span, m));
+                            }
+                        }
+                    }
+                    *own &= !elsewhere.get();
+                    continue;
+                }
                 // [node-origin] A move in copied code is named where it lands,
                 // its line counted in the file it lands in.
                 let (moved_file, moved_at) = crate::origin::landing(&program.modules, file, d.moved_at);

@@ -655,6 +655,71 @@ Conventions:
     no `: T`, a parse error.
   * There is no trailing-assertion form and no `has`/`lacks` form: a type
     assertion states the exact type (user decision 2026-11-11, D).
+* [proj-query] **`proj?(place)` reports, per root of the place's value,
+  where the value sits in it and whether it is live or poisoned there**
+  (user decisions 2026-11-20, ROOTS_IN_TYPES.md §3.10): a compiler form
+  spelled like `type?` [type-query] — `proj` is a keyword, so the parser
+  reads `proj` `?` `(` where an expression starts (`Expr::ProjQuery`). The
+  argument is a place as `type?`'s is (`place_type_unread`: not a read, a
+  use, a capture or a narrowing), else `proj-query:not-a-place`.
+  * **Reported from the flow pass** (`ir::flow`), where liveness is known:
+    the builder lowers it to `ExprKind::ProjProbe` (the place as stored,
+    never through a narrowing alias), which every IR walker treats as a
+    leaf that reads nothing, and which `build_program` strips
+    (`walk::strip_probes`: a probe statement goes, a probe value is
+    `Unit`), so no backend sees one [backend-never-wrong];
+    `ir::analyze`'s build keeps them. The flow walk notes each probe's
+    state (`Walker::probe`) and reports the last walk's, a loop's settled
+    state.
+  * **The roots are the value's fate links** [fate-link] (`use_links`, or
+    the links of the storage a field path is part of; a link held only at
+    another position of the value [fate-position], or `apart`, is not this
+    place's) — until WP-F of ROOTS_BUILD_PLAN.md, which takes them from the
+    type. Each is shown as written, with where the value sits in it (`
+    at [?]`, ` at .name`, nothing for the whole root, ` at ?` unknown) and
+    where it sits in the value (` in .1`), then `live`, `out of scope` (a
+    link to an earlier binding of the name), or `poisoned by …` with the
+    event and its line: a call that mutated the root (its source quoted,
+    arguments after the first as `…`), a write through a handle (`writing
+    through `a``), a move or a reassignment of the root; `poisoned on its
+    projection arms` for a mixed value [fate-mixed-arm]. Which roots an
+    event poisoned the value on is the flow state's `root_events`, kept by
+    `poison` beside what the reads consult and read by nothing else.
+  * **What it reports**: a diagnostic of its own kind, `Severity::Proj`,
+    id `proj-query:roots`, text `` proj of `place`: … `` (the roots in name
+    order, `None` for none, or what made a value itself gone, below),
+    **shown as a warning** everywhere (the
+    CLI's text and JSON, `salvo compile`'s warnings, the language server)
+    and never failing a build; tests assert it with [test-data]'s `//~
+    proj[R]`.
+  * **Flow-neutral**: not a use — probing a poisoned or moved value is no
+    error — and no move, borrow, capture, narrowing or event; the syntax
+    analyses that follow uses see nothing in it, as for `type?`.
+* [proj-assert] **`proj!(place: r1 r2 …)` checks, when compiling, that the
+  value's live roots are exactly the ones listed** (user decision
+  2026-11-20: exhaustive, like `type!` [type-assert]); `proj!(place: None)`
+  says it has none. The parser reads `proj` `!` `(` as `type!(` is
+  (`Expr::ProjAssert`), then the place, the `:` and the roots, names
+  written like qualifiers (space-separated).
+  * **Exact over the live roots**, by written name and in any order: a
+    poisoned root, or one the value never had, needs no mention; positions
+    are not asserted. Judged by the flow pass at the probe (`Probe::live`,
+    `Probe::mismatch`), on the loop's last walk: a root is live there only
+    if it is live on every turn (the flow state's joins are may-poison, so
+    a probe reports what a use there would meet).
+  * **A value that is gone** (moved, taken by a move-mode binding, or with
+    a place moved out of it [fate-partial-move]) has no roots to assert:
+    `proj?` reports `moved at line N`, ``taken by `b` at line N`` or
+    ``` `t.0` moved out at line N ```, and `proj!` is refused,
+    `proj-assert:gone`, whatever it lists.
+  * **Refused**: live roots other than the listed ones,
+    `proj-assert:mismatch` (showing both and `proj?`'s report); a listed
+    name that is no local in scope, `proj-assert:unknown-root` (the
+    checker's); `None` beside roots, `proj-assert:none-with-roots`; roots
+    separated by commas, `proj-assert:comma`; a message,
+    `proj-assert:message`; a non-place,
+    `proj-assert:not-a-place`; no `:` or no root, a parse error.
+  * **It changes nothing** and emits nothing, as `proj?`.
 * [op-elvis] `subject ?: rhs` is the **pick**: it **keeps every arm of the
   subject but the last** (user decision 2026-11-13, replacing the first-arm
   pick of 2026-10-14, which had itself simplified a positional form with
@@ -15212,6 +15277,12 @@ replaced the working document TESTING.md).
     and matches none. The exactness rule holds: every `type` diagnostic
     must be annotated, like a warning, and only the loop's last walk
     reports.
+  * **`//~ proj[R]`** (ROOTS_BUILD_PLAN.md WP-H) asserts the `proj`
+    diagnostic a `proj?(place)` reports [proj-query] on the next line: `R`
+    is the report, the text after `` proj of `place`: ``, compared with its
+    whitespace collapsed (brackets balance, for `[?]`). Exact, like the
+    rest: every `proj` report must be annotated, and an unannotated one is
+    shown with the report to copy.
 * [test-run-data] **The compiler repository's compile-and-run tests are data
   files too** (user decisions 2026-10-28, TESTS.md C3, TD8, TD9): `.sv`
   programs under `crates/salvo-cli/tests/run/<area>/`, emitted by every

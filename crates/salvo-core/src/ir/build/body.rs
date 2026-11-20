@@ -566,6 +566,8 @@ impl<'a, 'p> Lower<'a, 'p> {
             AExpr::Continue { .. } => vec![Stmt::Continue],
             // [type-query] [type-assert] As a statement: nothing at all.
             AExpr::TypeQuery { .. } | AExpr::TypeAssert { .. } => Vec::new(),
+            // [proj-query] [proj-assert] A probe, for the flow pass.
+            AExpr::ProjQuery { .. } | AExpr::ProjAssert { .. } => vec![Stmt::Expr(self.expr(e))],
             AExpr::While { cond, body, else_block, span } => {
                 let mut stmts = self.while_stmt(cond, body, else_block.as_ref(), *span, None);
                 // [loop-never] A non-escaping `while true` is `Never`: append

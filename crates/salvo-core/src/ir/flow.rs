@@ -157,6 +157,150 @@ pub struct FlowDiagnostic {
     /// binding behind it may take ownership) — the S1 error, as the
     /// checker words it.
     pub readonly: bool,
+    /// [proj-query] [proj-assert] Not a use: what a `proj?` or `proj!`
+    /// found of its place's roots there.
+    pub probe: Option<Probe>,
+}
+
+/// [proj-query] [proj-assert] What a probe found: the place as written, each
+/// root of its value, and — when the value itself was moved or taken — that
+/// instead; `expect` is a `proj!`'s roots.
+#[derive(Clone, Debug)]
+pub struct Probe {
+    pub shown: String,
+    pub roots: Vec<ProbeRoot>,
+    pub gone: Option<(String, Span)>,
+    pub expect: Option<Vec<String>>,
+}
+
+/// [proj-query] One root of a probed value: its name as written, where the
+/// value sits in it (` at [?]`, ` at .name`, or nothing for the whole root;
+/// ` at ?` unknown), where it sits in the value (` in .1`), and the event
+/// that poisoned it there, if one did. `out_of_scope`: a link to an earlier
+/// binding of the name, which no local is any more.
+#[derive(Clone, Debug)]
+pub struct ProbeRoot {
+    pub root: String,
+    pub place: String,
+    pub event: Option<ProbeEvent>,
+    pub out_of_scope: bool,
+}
+
+/// [proj-query] What poisoned a root: `word` is the event (`mutated`,
+/// `written`, `moved`, `reassigned`), `root` the root it happened to, `at`
+/// where (its line), `text` the source the message quotes for a mutation (a
+/// call, or the handle a write went through), and `arms` whether only the value's
+/// projection arms were poisoned [fate-mixed-arm].
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProbeEvent {
+    pub word: &'static str,
+    pub root: String,
+    pub at: Span,
+    pub text: Option<Span>,
+    pub arms: bool,
+}
+
+impl ProbeRoot {
+    /// Live: no event poisoned it, and it is a local in scope.
+    pub fn live(&self) -> bool {
+        self.event.is_none() && !self.out_of_scope
+    }
+}
+
+impl Probe {
+    /// The roots the value has live, by written name, each once, sorted.
+    pub fn live(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        if self.gone.is_some() {
+            return out;
+        }
+        for r in self.roots.iter().filter(|r| r.live()) {
+            if !out.contains(&r.root) {
+                out.push(r.root.clone());
+            }
+        }
+        out.sort();
+        out
+    }
+
+    /// The report: each root and its state, `None` for none. `at` answers a
+    /// span's line, and its source as the message quotes it.
+    pub fn report(&self, at: &dyn Fn(Span) -> (u32, String)) -> String {
+        if let Some((what, span)) = &self.gone {
+            return format!("{what} at line {}", at(*span).0);
+        }
+        if self.roots.is_empty() {
+            return "None".to_string();
+        }
+        let shown: Vec<String> = self
+            .roots
+            .iter()
+            .map(|r| {
+                let head = format!("{}{}", r.root, r.place);
+                if r.out_of_scope {
+                    return format!("{head} out of scope");
+                }
+                let Some(e) = &r.event else { return format!("{head} live") };
+                let on = if e.arms { " on its projection arms" } else { "" };
+                let line = at(e.at).0;
+                let by = match (e.word, e.text) {
+                    ("mutated", Some(t)) => format!("`{}`", at(t).1),
+                    ("written", Some(t)) => format!("writing through `{}`", at(t).1),
+                    ("moved", _) => format!("moving `{}`", written_name(&e.root)),
+                    ("reassigned", _) => format!("reassigning `{}`", written_name(&e.root)),
+                    (word, _) => format!("`{}` {word}", written_name(&e.root)),
+                };
+                format!("{head} poisoned{on} by {by} at line {line}")
+            })
+            .collect();
+        shown.join(", ")
+    }
+
+    /// [proj-assert] A `proj!` whose roots are not the live ones, or whose
+    /// value is gone (moved, taken, moved out of): its refusal, else `None`.
+    /// A `proj?` never fails.
+    pub fn mismatch(&self, at: &dyn Fn(Span) -> (u32, String)) -> Option<Message> {
+        let expect = self.expect.as_ref()?;
+        // A value that is gone has no roots to assert, not none.
+        if self.gone.is_some() {
+            return Some(messages::proj_assert_gone(&self.shown, &self.report(at)));
+        }
+        let mut want: Vec<String> = expect.clone();
+        want.sort();
+        want.dedup();
+        let live = self.live();
+        if live == want {
+            return None;
+        }
+        let list = |xs: &[String]| if xs.is_empty() { "None".to_string() } else { xs.iter().map(|x| format!("`{x}`")).collect::<Vec<_>>().join(" ") };
+        Some(messages::proj_assert_mismatch(&self.shown, &list(&live), &list(&want), &self.report(at)))
+    }
+}
+
+/// [proj-query] The source a probe report quotes for an event: its text
+/// with its whitespace collapsed, a call's arguments after the first
+/// shortened to `…`, and anything long cut.
+pub fn event_text(source: &str) -> String {
+    let text: String = source.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut out = text.clone();
+    if let (Some(open), true) = (text.find('('), text.ends_with(')')) {
+        let mut depth = 0usize;
+        for (i, c) in text.char_indices().skip(open + 1) {
+            match c {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' if depth > 0 => depth -= 1,
+                ',' if depth == 0 => {
+                    out = format!("{}, …)", &text[..i]);
+                    break;
+                }
+                _ => {}
+            }
+        }
+    }
+    if out.chars().count() > 40 {
+        out = format!("{}…", out.chars().take(39).collect::<String>());
+    }
+    out
 }
 
 /// [fate-poison] Why a read of a value that is not moved itself is a use of
@@ -209,7 +353,7 @@ impl FlowDiagnostic {
     /// A diagnostic at `span` saying `message`, about `local`, after the
     /// move at `moved_at`; nothing else set.
     fn new(span: Span, message: Message, local: String, moved_at: Span) -> Self {
-        FlowDiagnostic { span, message: message.text, id: message.id, local, moved_at, part: None, poison: None, hole: None, readonly: false }
+        FlowDiagnostic { span, message: message.text, id: message.id, local, moved_at, part: None, poison: None, hole: None, readonly: false, probe: None }
     }
 }
 
@@ -279,6 +423,14 @@ fn check_fn(f: &FnDecl, out: &mut Vec<FlowDiagnostic>) {
         w.check_state_whole(f.fate.name_span, "end this member", &moved);
     }
     out.append(&mut w.out);
+    // [proj-query] Each probe as the walk's last visit found it: a loop's
+    // settled state.
+    let mut probes: Vec<(Span, Probe)> = w.probes.into_iter().collect();
+    probes.sort_by_key(|(s, _)| (s.expn, s.start));
+    for (span, probe) in probes {
+        let message = Message { id: "proj-query:roots", text: String::new() };
+        out.push(FlowDiagnostic { probe: Some(probe), ..FlowDiagnostic::new(span, message, String::new(), span) });
+    }
 }
 
 /// [fate-move-mode] Decides, over a declaration built with every binding
@@ -384,6 +536,10 @@ struct Moved {
     /// local's first use, so an event between the test and that use
     /// (`if h !is None { remove_front(xs, 1); h.hp = 5 }`) still reaches it.
     at_test: BTreeMap<String, Option<Gone>>,
+    /// [proj-query] Per local, each root an event poisoned it on, with where
+    /// in the value the root sat and the event (the latest): what a probe
+    /// reports per root. Nothing else reads it.
+    root_events: BTreeMap<String, Vec<(Path, ProbeEvent)>>,
 }
 
 /// Why a local is unusable, and where it happened: moved, poisoned
@@ -448,6 +604,14 @@ impl Moved {
         self.spared.remove(local);
         self.arm_poisoned.remove(local);
         self.at_test.remove(local);
+        self.root_events.remove(local);
+        for es in self.root_events.values_mut() {
+            for (_, e) in es.iter_mut() {
+                if e.root == local {
+                    e.root = format!("{local}{GONE}");
+                }
+            }
+        }
         // A link names the variable it was made to: the checker's links are
         // by variable, so one to an earlier binding of this name (an earlier
         // iteration's `let`) is not to this one. It stays as a link to no
@@ -591,6 +755,9 @@ struct Walker<'f> {
     /// [fate-mixed-arm] Walking the subject of an `is` test or a `when`:
     /// a read of the tag, which a change to a root leaves standing.
     tag_read: bool,
+    /// [proj-query] [proj-assert] Each probe, by its span, as the latest walk
+    /// to reach it found it.
+    probes: HashMap<Span, Probe>,
 }
 
 impl<'f> Walker<'f> {
@@ -835,6 +1002,18 @@ impl<'f> Walker<'f> {
             // A held link (a view the value holds, a lending call's result)
             // may sit in an arm whose type spells no projection: wholly.
             let mixed = hit.iter().all(|l| !l.held) && self.decl_ty.get(self.storage(&v)).is_some_and(|t| is_mixed(t, self.views()));
+            // [proj-query] What a probe says of each root this reached.
+            let event = self.probe_event(root, event, span, whole && mixed);
+            for g in self.group(&v) {
+                let list = moved.root_events.entry(g.clone()).or_default();
+                for l in hit.iter().filter(|l| !l.apart) {
+                    let at: Path = l.at.clone().unwrap_or_default();
+                    match list.iter_mut().find(|(p, e)| *p == at && e.root == l.root) {
+                        Some(have) => have.1 = event.clone(),
+                        None => list.push((at, event.clone())),
+                    }
+                }
+            }
             for g in self.group(&v) {
                 if whole && mixed {
                     if !moved.whole.contains_key(&g) {
@@ -859,6 +1038,86 @@ impl<'f> Walker<'f> {
                 moved.spared.insert(g);
             }
         }
+    }
+
+    /// [proj-query] The event a probe names for a poisoning of `root` by
+    /// `event` at `span`: a mutation quotes its call, or the target an
+    /// assignment wrote through.
+    fn probe_event(&self, root: &str, event: &'static str, span: Span, arms: bool) -> ProbeEvent {
+        let mut out = ProbeEvent { word: event, root: root.to_string(), at: span, text: None, arms };
+        if event == "mutated" {
+            match self.fate.and_then(|f| f.assign_targets.get(&span)) {
+                Some(&target) if self.fate.is_some_and(|f| f.assign_mutations.contains_key(&span)) => {
+                    out.word = "written";
+                    out.text = Some(target);
+                    out.at = target;
+                }
+                _ => out.text = Some(span),
+            }
+        }
+        out
+    }
+
+    /// [proj-query] [proj-assert] What a probe of `p.place` finds on this
+    /// path: the value's roots (its fate links [fate-link], at the place's
+    /// path out of its storage; a root held only at another position of the
+    /// value is not this place's), where the value sits in each, and the
+    /// event, if any, that poisoned it there; or that the value itself was
+    /// moved or taken.
+    fn probe(&self, p: &ProjProbe, moved: &Moved) -> Probe {
+        let local = p.place.root.0.as_str();
+        let mut out = Probe { shown: p.shown.clone(), roots: Vec::new(), gone: None, expect: p.expect.clone() };
+        if let Some((_, gone)) = self.moved_use(local, moved) {
+            match &gone.why {
+                Why::Moved => out.gone = Some(("moved".to_string(), gone.span)),
+                Why::BoundAway { binding } => out.gone = Some((format!("taken by `{}`", written_name(binding)), gone.span)),
+                Why::Poisoned { .. } => {}
+            }
+            if out.gone.is_some() {
+                return out;
+            }
+        }
+        let (store, path) = match self.place_of(local, &p.place.steps, false) {
+            Some(found) => found,
+            None => (self.storage(local).to_string(), p.place.steps.iter().map(place_step).collect()),
+        };
+        // [fate-partial-move] A place moved out of its storage, or holding
+        // one moved out, is gone as a value.
+        if let Some((part, span)) = moved.parts.get(&store).and_then(|ps| ps.iter().find(|(q, _)| overlaps(q, &path))) {
+            let what = if is_prefix(part, &path) { "moved".to_string() } else { format!("`{}` moved out", show_place(written_name(&store), part)) };
+            out.gone = Some((what, *span));
+            return out;
+        }
+        let links: Vec<FlowLink> = if p.place.steps.is_empty() { self.use_links(local, moved) } else { moved.links.get(&store).cloned().unwrap_or_default() };
+        let events = moved.root_events.get(&store).or_else(|| moved.root_events.get(local));
+        for l in links.iter().filter(|l| !l.apart) {
+            if let Some(at) = &l.at {
+                if !overlaps(at, &path) {
+                    continue;
+                }
+            }
+            let at: Path = l.at.clone().unwrap_or_default();
+            let place = match &l.path {
+                None => " at ?".to_string(),
+                Some(steps) if steps.is_empty() => String::new(),
+                Some(steps) => format!(" at {}", show_place("", steps)),
+            };
+            // Where the root sits in the probed value: below the probed place
+            // in the storage, or nowhere in particular (it covers it).
+            let inside = match at.get(path.len()..) {
+                Some(rest) if !rest.is_empty() && is_prefix(&path, &at) => format!(" in {}", show_place("", rest)),
+                _ => String::new(),
+            };
+            let event = events.and_then(|es| {
+                es.iter().find(|(q, e)| *q == at && e.root == l.root).or_else(|| es.iter().find(|(q, e)| e.root == l.root && overlaps(q, &at))).map(|(_, e)| e.clone())
+            });
+            let root = ProbeRoot { root: written_name(&l.root).to_string(), place: format!("{place}{inside}"), event, out_of_scope: l.root.ends_with(GONE) };
+            if !out.roots.iter().any(|r| r.root == root.root && r.place == root.place) {
+                out.roots.push(root);
+            }
+        }
+        out.roots.sort_by(|a, b| (&a.root, &a.place).cmp(&(&b.root, &b.place)));
+        out
     }
 
     /// [fate-position] A read of `local` that stands only by per-position or
@@ -1238,6 +1497,7 @@ impl<'f> Walker<'f> {
             moved.poisoned_at.remove(&l);
             moved.spared.remove(&l);
             moved.arm_poisoned.remove(&l);
+            moved.root_events.remove(&l);
         }
     }
 
@@ -1766,6 +2026,15 @@ impl<'f> Walker<'f> {
                 }
                 Flow::FallsThrough
             }
+            // [proj-query] [proj-assert] Flow-neutral: nothing is read,
+            // moved or changed; the state is noted.
+            ExprKind::ProjProbe(p) => {
+                if !self.deciding {
+                    let found = self.probe(p, moved);
+                    self.probes.insert(e.span, found);
+                }
+                Flow::FallsThrough
+            }
             ExprKind::Try { body } => self.walk_block(body, moved),
             ExprKind::WaitFor { local, token_ty, body } => {
                 self.decl_ty.insert(local.0.clone(), token_ty.clone());
@@ -1867,6 +2136,15 @@ fn join_into(acc: &mut Moved, other: Moved) {
             }
             None => {
                 acc.at_test.insert(k, then);
+            }
+        }
+    }
+    // [proj-query] Poisoned on a root on either path: the first path's event.
+    for (k, list) in other.root_events {
+        let have = acc.root_events.entry(k).or_default();
+        for (p, e) in list {
+            if !have.iter().any(|(q, f)| *q == p && f.root == e.root) {
+                have.push((p, e));
             }
         }
     }
@@ -2058,6 +2336,7 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
         | ExprKind::FnValue(_)
         | ExprKind::SelfAddr
         | ExprKind::Unsupported(_)
+        | ExprKind::ProjProbe(_)
         | ExprKind::Branch { .. }
         | ExprKind::Switch { .. }
         | ExprKind::Lambda { .. }

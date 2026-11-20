@@ -118,7 +118,8 @@ fn expr(e: &mut Expr, f: &mut impl FnMut(&mut Expr)) {
         | ExprKind::MakeNone
         | ExprKind::FnValue(_)
         | ExprKind::SelfAddr
-        | ExprKind::Unsupported(_) => {}
+        | ExprKind::Unsupported(_)
+        | ExprKind::ProjProbe(_) => {}
         ExprKind::Read { place: p, .. } => place(p, f),
         ExprKind::Call { args, .. } | ExprKind::Op { args, .. } | ExprKind::SelfSend { args, .. } => all(args, f),
         ExprKind::MemberCall { instance, args, .. } | ExprKind::HandlerCall { instance, args, .. } => {
@@ -195,6 +196,50 @@ fn expr(e: &mut Expr, f: &mut impl FnMut(&mut Expr)) {
         ExprKind::AddrInstance { addr } => expr(addr, f),
     }
     f(e);
+}
+
+/// [proj-query] [proj-assert] Removes every `proj?`/`proj!` probe, which only
+/// the flow pass reads: a probe statement goes, and a probe in a value's
+/// position is the `None` it evaluates to. What `build_program` hands the
+/// backends holds none.
+pub fn strip_probes(program: &mut Program) {
+    fn is_probe(s: &Stmt) -> bool {
+        matches!(s, Stmt::Expr(Expr { kind: ExprKind::ProjProbe(_), .. }))
+    }
+    // A block's probe statements, and those of the loops among its
+    // statements (blocks no expression owns).
+    fn strip(b: &mut Block) {
+        b.stmts.retain(|s| !is_probe(s));
+        for s in &mut b.stmts {
+            if let Stmt::Loop { body, .. } | Stmt::ForEach { body, .. } = s {
+                strip(body);
+            }
+        }
+    }
+    for m in &mut program.modules {
+        for d in &mut m.decls {
+            match d {
+                Decl::Fn(fd) => fd.body.iter_mut().for_each(strip),
+                Decl::Impl(h) => h.members.iter_mut().chain(h.init.iter_mut()).for_each(|fd| fd.body.iter_mut().for_each(strip)),
+                _ => {}
+            }
+        }
+    }
+    // The blocks expressions own, before any probe becomes a value.
+    exprs_mut(program, &mut |e| match &mut e.kind {
+        ExprKind::Branch { arms, otherwise, .. } => {
+            arms.iter_mut().for_each(|(_, b)| strip(b));
+            otherwise.iter_mut().for_each(strip);
+        }
+        ExprKind::Switch { arms, .. } => arms.iter_mut().for_each(|a| strip(&mut a.body)),
+        ExprKind::Lambda { body, .. } | ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => strip(body),
+        _ => {}
+    });
+    exprs_mut(program, &mut |e| {
+        if matches!(e.kind, ExprKind::ProjProbe(_)) {
+            e.kind = ExprKind::Unit;
+        }
+    });
 }
 
 /// [proj-opt-slot] An opt-in pass for a backend whose borrow of a single
@@ -378,7 +423,8 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
         | ExprKind::MakeNone
         | ExprKind::FnValue(_)
         | ExprKind::SelfAddr
-        | ExprKind::Unsupported(_) => {}
+        | ExprKind::Unsupported(_)
+        | ExprKind::ProjProbe(_) => {}
         ExprKind::Read { place, .. } => place_tys(place, f),
         ExprKind::Call { type_args, args, .. } => {
             for t in type_args {

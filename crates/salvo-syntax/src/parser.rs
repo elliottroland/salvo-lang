@@ -6497,6 +6497,48 @@ impl<'s> Parser<'s> {
         Some(Expr::TypeAssert { place: Box::new(place), ty, span: start.to(end) })
     }
 
+    /// [proj-assert] The rest of `proj!(place: r1 r2 …)`, after its `(`: the
+    /// place (read without the re-typing postfix, whose `:` this form takes),
+    /// the `:`, the roots as names written like qualifiers (`None` alone for
+    /// none), and the `)`. A message is refused: the form is checked when
+    /// compiling.
+    fn parse_proj_assert(&mut self, start: Span, saved_depth: u32) -> Option<Expr> {
+        let place = self.parse_binary(0).and_then(|e| self.newline_postfix(e))?;
+        self.expect(&TokenKind::Colon)?;
+        let mut names = vec![self.ident()?];
+        while self.at_ident() {
+            names.push(self.ident()?);
+        }
+        let roots = match names.iter().position(|n| n.name == "None") {
+            Some(_) if names.len() == 1 => Some(Vec::new()),
+            Some(i) => {
+                self.error(messages::proj_assert_none_with_roots(), names[i].span);
+                None
+            }
+            None => Some(names),
+        };
+        if let Some(comma) = self.eat(&TokenKind::Comma) {
+            // A name after the comma, ending the form or followed by another
+            // root, is a root written as a list's; anything else a message.
+            if self.at_ident() && matches!(self.peek_at(1).kind, TokenKind::RParen | TokenKind::Comma | TokenKind::Ident(_)) {
+                self.error(messages::proj_assert_comma(), comma.span);
+                while self.eat(&TokenKind::Comma).is_some() || self.at_ident() {
+                    if self.at_ident() {
+                        self.bump();
+                    }
+                }
+                let end = self.expect(&TokenKind::RParen)?.span;
+                self.group_depth = saved_depth;
+                return Some(Expr::ProjAssert { place: Box::new(place), roots: None, span: start.to(end) });
+            }
+            let message = self.parse_expr()?;
+            self.error(messages::proj_assert_message(), comma.span.to(message.span()));
+        }
+        let end = self.expect(&TokenKind::RParen)?.span;
+        self.group_depth = saved_depth;
+        Some(Expr::ProjAssert { place: Box::new(place), roots, span: start.to(end) })
+    }
+
     /// Attempts `(a, b) -> ...`; rolls back and returns `None` when the
     /// parens are not a lambda parameter list.
     fn try_parse_paren_lambda(&mut self) -> Option<Expr> {
@@ -8256,6 +8298,39 @@ impl<'s> Parser<'s> {
                 let saved_depth = self.group_depth;
                 self.group_depth += 1;
                 self.parse_type_assert(start, saved_depth)
+            }
+            // [proj-query] `proj?(place)`: `proj` is a keyword, read so where
+            // an expression starts, as `type?(` is (a type's `proj` is never
+            // followed by `?` or `!`).
+            TokenKind::KwProj
+                if matches!(self.peek_at(1).kind, TokenKind::Question)
+                    && matches!(self.peek_at(2).kind, TokenKind::LParen) =>
+            {
+                let start = self.bump().span;
+                self.name_suffix_touch();
+                self.bump(); // `?`
+                self.args_touch();
+                self.expect(&TokenKind::LParen)?;
+                let saved_depth = self.group_depth;
+                self.group_depth += 1;
+                let place = self.parse_expr()?;
+                let end = self.expect(&TokenKind::RParen)?.span;
+                self.group_depth = saved_depth;
+                Some(Expr::ProjQuery { place: Box::new(place), span: start.to(end) })
+            }
+            // [proj-assert] `proj!(place: r1 r2 …)`: read as `type!(` is.
+            TokenKind::KwProj
+                if matches!(self.peek_at(1).kind, TokenKind::Bang)
+                    && matches!(self.peek_at(2).kind, TokenKind::LParen) =>
+            {
+                let start = self.bump().span;
+                self.name_suffix_touch();
+                self.bump(); // `!`
+                self.args_touch();
+                self.expect(&TokenKind::LParen)?;
+                let saved_depth = self.group_depth;
+                self.group_depth += 1;
+                self.parse_proj_assert(start, saved_depth)
             }
             // [expr-escape] The three escapes are **expressions** of type
             // `Never` (user decision 2026-09-21), so a tail position can hold

@@ -1031,6 +1031,51 @@ conservative default, and `preserve Idx` on a signature is how a function
 opts out of it (see
 [Dependent qualifiers](Dependent-Qualifiers.md#keeping-a-claim-across-a-mutation-preserve)).
 
+## Testing projections: `proj?` and `proj!`
+
+Whether a projection is still usable is decided along the program's
+paths, so it can change from one line to the next without the type
+changing. Two compiler forms show it, as `type?` and `type!` show a type
+([Control flow](Control-Flow.md#finding-out-a-type-type-and-type)).
+`proj?(place)` asks: the compiler reports, for each root of the value,
+where the value sits in it and whether it is live there or poisoned, and if
+poisoned, by what and on which line. It is a warning that fails nothing.
+`proj!(place: r1 r2)` states it: the program does not compile unless the
+value's live roots are exactly the ones listed (`proj!(place: None)`: none).
+
+```salvo
+fn hurt(squad: Mut List<Mut Player>) -> None {
+    let p = get(squad, 0) ?: return
+    proj?(p)        // warning: proj of `p`: squad live
+    proj!(p: squad)
+    add(squad, Mut Player { name: "Cy", hp: 1 })
+    proj?(p)        // warning: proj of `p`: squad poisoned by `add(squad, …)` at line 5
+    proj!(p: None)  // holds: no root is live any more
+}
+```
+
+- **Each root is reported with where the value sits in it, as far as the
+  compiler tracks it**: ` at .name` for a field of the root, nothing for
+  the root as a whole (an element a locator answers, as `get` does above,
+  is not told apart from the whole yet); and ` in .1` when the value holds
+  that root at one position only, as a pair from two lists does. A change to one root
+  poisons only its own position (`names in .0 live, tags in .1 poisoned by
+  …`), and a [mixed value](#mixed-values-and-changes-to-the-root) is
+  reported poisoned *on its projection arms*.
+- **`proj!` is exhaustive**, like `type!`: it lists every live root, so a
+  root that is poisoned, or that the value never had, needs no mention. It
+  does not check positions. An owned value, with no roots, is `None`. A
+  value that was moved, or had a part moved out of it, is reported as
+  such, with no roots, and `proj!` on it is refused: it has no roots to
+  assert.
+- **Neither form does anything at run time**, and neither is a use: a
+  poisoned value can be asked about without an error, and nothing is read,
+  moved, borrowed, captured or narrowed. The argument is a place, as for
+  `type?`: a variable, a field path or a destructured binding.
+- **Inside a loop** a root is live only if it is live on every turn, and
+  poisoned if some turn can reach the probe after the change, as a use
+  there would be refused.
+
 ## Roots across function boundaries
 
 A projection's type names its roots, so when one crosses into a function

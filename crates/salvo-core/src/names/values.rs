@@ -884,6 +884,9 @@ impl<'b, 'p> Binder<'b, 'p> {
             Expr::WhyNot { test, .. } => self.expr(test),
             // [type-query] The place is a name like any other.
             Expr::TypeQuery { place, .. } => self.expr(place),
+            // [proj-query] [proj-assert] Likewise; a root named in `proj!` is
+            // the checker's to resolve.
+            Expr::ProjQuery { place, .. } | Expr::ProjAssert { place, .. } => self.expr(place),
             // [type-assert] And the type's place arguments, as an
             // annotation's.
             Expr::TypeAssert { place, ty, .. } => {

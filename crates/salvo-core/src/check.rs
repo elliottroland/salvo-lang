@@ -20169,6 +20169,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [assert-fn] `todo!()` diverges like `unreachable!()`.
             Expr::Todo { .. } => true,
             Expr::Assert { .. } | Expr::WhyNot { .. } | Expr::TypeQuery { .. } | Expr::TypeAssert { .. } => false,
+            Expr::ProjQuery { .. } | Expr::ProjAssert { .. } => false,
             // [op-elvis] Neither side escapes by itself: a diverging right side
             // is recognized by its recorded type, like any diverging call.
             Expr::Elvis { .. } | Expr::Placeholder { .. } => false,
@@ -20281,7 +20282,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // a `fn` whose only tail is `unreachable!()` has no missing return
             // [fn-must-return], which `expr_exits` above answers.
             Expr::Unreachable { .. } | Expr::Todo { .. } | Expr::Assert { .. } | Expr::WhyNot { .. } => false,
-            Expr::TypeQuery { .. } | Expr::TypeAssert { .. } => false,
+            Expr::TypeQuery { .. } | Expr::TypeAssert { .. } | Expr::ProjQuery { .. } | Expr::ProjAssert { .. } => false,
             Expr::Elvis { .. } | Expr::Placeholder { .. } => false,
             Expr::Pipe { .. } | Expr::SafePipe { .. } => false,
             Expr::SafeNav { .. } => false,
@@ -21266,6 +21267,23 @@ impl<'p, 'r> Checker<'p, 'r> {
             (true, false) => ": they print alike, but differ in what a type does not print (a fn type's contract)",
         };
         self.error(span, messages::type_assert_mismatch(&p, &actual, &expected, &note));
+        Ty::none()
+    }
+
+    /// [proj-query] [proj-assert] `proj?(place)` and `proj!(place: roots)`:
+    /// the place is read as `type?` reads it (not a use, move, borrow,
+    /// capture or narrowing), and a root `proj!` names must be a local in
+    /// scope. What the value's roots are, and whether each is live, is the
+    /// flow pass's to report (`ir::flow`), where liveness is known. `None`,
+    /// and nothing at run time.
+    fn check_proj_probe(&mut self, place: &'p Expr, roots: Option<Option<&'p [ast::Ident]>>) -> Ty {
+        let not_a_place = if roots.is_some() { messages::proj_assert_not_a_place() } else { messages::proj_query_not_a_place() };
+        self.place_type_unread(place, not_a_place);
+        for r in roots.flatten().unwrap_or_default() {
+            if self.lookup(&r.name).is_none() {
+                self.error(r.span, messages::proj_assert_unknown_root(&r.name));
+            }
+        }
         Ty::none()
     }
 
@@ -26418,8 +26436,9 @@ fn collect_assigned_expr(expr: &Expr, out: &mut HashSet<String>) {
             }
         }
         Expr::WhyNot { test, .. } => collect_assigned_expr(test, out),
-        // [type-query] [type-assert] A place, never assigned.
-        Expr::TypeQuery { .. } | Expr::TypeAssert { .. } => {}
+        // [type-query] [type-assert] [proj-query] [proj-assert] A place,
+        // never assigned.
+        Expr::TypeQuery { .. } | Expr::TypeAssert { .. } | Expr::ProjQuery { .. } | Expr::ProjAssert { .. } => {}
         // [op-elvis] Both sides may hold assignments (a block-valued branch).
         Expr::Elvis { subject, rhs, .. } => {
             collect_assigned_expr(subject, out);
@@ -26672,8 +26691,9 @@ pub(crate) fn expr_mentions(expr: &Expr, name: &str) -> bool {
             message.as_ref().is_some_and(|m| expr_mentions(m, name))
         }
         Expr::WhyNot { test, .. } => expr_mentions(test, name),
-        // [type-query] [type-assert] Not a use of the place: nothing reads it.
-        Expr::TypeQuery { .. } | Expr::TypeAssert { .. } => false,
+        // [type-query] [type-assert] [proj-query] [proj-assert] Not a use of
+        // the place: nothing reads it.
+        Expr::TypeQuery { .. } | Expr::TypeAssert { .. } | Expr::ProjQuery { .. } | Expr::ProjAssert { .. } => false,
         Expr::Elvis { subject, rhs, .. } => {
             expr_mentions(subject, name) || expr_mentions(rhs, name)
         }
@@ -29140,6 +29160,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             Expr::TypeQuery { place, span } => self.check_type_query(place, *span),
             // [type-assert] `type!(place: T)`: a check when compiling; `None`.
             Expr::TypeAssert { place, ty, span } => self.check_type_assert(place, ty.as_ref(), *span),
+            Expr::ProjQuery { place, .. } => self.check_proj_probe(place, None),
+            Expr::ProjAssert { place, roots, .. } => self.check_proj_probe(place, Some(roots.as_deref())),
             // [op-inc-dec] All four forms do the same thing to the operand — a
             // step of one on an `Int` place — so the checker ignores the
             // direction and the fixity; they only decide the expression's

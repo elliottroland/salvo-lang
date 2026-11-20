@@ -442,6 +442,13 @@ impl<'a, 'p> Lower<'a, 'p> {
             // value is `None` and nothing is evaluated, so no backend sees
             // the place [backend-never-wrong].
             AExpr::TypeQuery { .. } | AExpr::TypeAssert { .. } => Expr { ty: Ty::none(), span, kind: ExprKind::Unit },
+            // [proj-query] [proj-assert] The flow pass's business: a probe it
+            // reports from, stripped before emission.
+            AExpr::ProjQuery { place, .. } => self.proj_probe(place, None, span),
+            AExpr::ProjAssert { place, roots, .. } => {
+                let expect = Some(roots.iter().flatten().map(|r| r.name.clone()).collect());
+                self.proj_probe(place, expect, span)
+            }
             AExpr::Unreachable { message, .. } => {
                 let m = message.as_ref().map(|m| Box::new(self.expr(m)));
                 Expr { ty: self.ty_of(span), span, kind: ExprKind::Unreachable { message: m, at: self.location(span) } }
@@ -2681,6 +2688,24 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
         }
         None
+    }
+
+    /// [proj-query] [proj-assert] A probe of `place` as stored, for the flow
+    /// pass: no narrowing alias is placed for it, as no read is made. A
+    /// place the checker refused is no probe (its body is not checked).
+    fn proj_probe(&mut self, place: &AExpr, expect: Option<Vec<String>>, span: Span) -> Expr {
+        fn shown(e: &AExpr) -> Option<String> {
+            match e {
+                AExpr::Ident(id) => Some(id.name.clone()),
+                AExpr::Field { base, field, .. } => Some(format!("{}.{}", shown(base)?, field.name)),
+                AExpr::TupleIndex { base, index, .. } => Some(format!("{}.{index}", shown(base)?)),
+                _ => None,
+            }
+        }
+        let unit = Expr { ty: Ty::none(), span, kind: ExprKind::Unit };
+        let Some(text) = shown(place) else { return unit };
+        let Some(p) = self.stored_place_of(place) else { return unit };
+        Expr { ty: Ty::none(), span, kind: ExprKind::ProjProbe(Box::new(ProjProbe { place: p, shown: text, expect })) }
     }
 
     /// [qual-whynot] `whynot?(x is Q(…))`: `None` when the value qualifies,

@@ -286,7 +286,7 @@ impl<'p> Walk<'_, '_, 'p> {
             // `Never`), and its parts are only read.
             Expr::Assert { .. } | Expr::Unreachable { .. } | Expr::Todo { .. } | Expr::WhyNot { .. } => None,
             // [type-query] [type-assert] `None`, and nothing at run time.
-            Expr::TypeQuery { .. } | Expr::TypeAssert { .. } => None,
+            Expr::TypeQuery { .. } | Expr::TypeAssert { .. } | Expr::ProjQuery { .. } | Expr::ProjAssert { .. } => None,
             // [assert-op] `subject ?: unreachable!()` is the subject,
             // unwrapped: what it lends.
             e if e.presence_unwrapped().is_some() => self.lends_of_expr(e.presence_unwrapped().unwrap()),

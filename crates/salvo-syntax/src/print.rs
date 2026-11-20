@@ -3489,6 +3489,28 @@ impl<'n> Printer<'n> {
                 }
                 self.push(")");
             }
+            // [proj-query] `proj?(place)`.
+            Expr::ProjQuery { place, .. } => {
+                self.push("proj?(");
+                self.expr(place, 0);
+                self.push(")");
+            }
+            // [proj-assert] `proj!(place: r1 r2)`, `proj!(place: None)`.
+            Expr::ProjAssert { place, roots, .. } => {
+                self.push("proj!(");
+                self.expr(place, 1);
+                self.push(": ");
+                match roots {
+                    Some(rs) if rs.is_empty() => self.push("None"),
+                    Some(rs) => {
+                        let names: Vec<&str> = rs.iter().map(|r| r.name.as_str()).collect();
+                        self.push(&names.join(" "));
+                    }
+                    // Refused at the parse; a module that parsed has none.
+                    None => self.push("?"),
+                }
+                self.push(")");
+            }
             // [type-query] `type?(place)`.
             Expr::TypeQuery { place, .. } => {
                 self.push("type?(");

@@ -21,6 +21,12 @@
 //!   as strong as the assertion, and an annotation whose names mean nothing
 //!   there fails the file saying so. Exactly, like the rest: an
 //!   unannotated `type?` fails the file.
+//! - [proj-query] `//~ proj[R]` asserts a `proj` diagnostic (a `proj?`'s)
+//!   whose report is `R`: the text after `` proj of `place`: ``, each root
+//!   and its state as the flow pass words them (`q at .name live`,
+//!   `ys in .1 poisoned by `add(ys, …)` at line 7`, `None`), compared with
+//!   its whitespace collapsed. An unannotated `proj?` fails the file, and
+//!   the failure shows the report to copy.
 //! - `// FILE: name.sv` starts another file of the same program; before the
 //!   first, the file is `main.sv`. `//--- name` starts another program,
 //!   checked on its own: for what must not share a program with the rest (a
@@ -239,12 +245,24 @@ pub fn parse(text: &str) -> Result<Vec<Case>, String> {
                 pending.push(Pending { at: n, severity: "type", id: ty.to_string(), offset: Some((line_start + in_line) as u32) });
                 continue;
             }
+            // [test-data] [proj-query] `//~ proj[R]`: a `proj` diagnostic
+            // whose report is `R` (brackets balance: `[?]` is a place).
+            if let Some(r) = rest.strip_prefix("proj[") {
+                let Some(close) = closing_bracket(r) else {
+                    return Err(format!("line {n}: unclosed `[` in `{t}`"));
+                };
+                if !r[close + 1..].trim().is_empty() {
+                    return Err(format!("line {n}: nothing follows an annotation's report: `{t}`"));
+                }
+                pending.push(Pending { at: n, severity: "proj", id: proj_report_key(&r[..close]), offset: None });
+                continue;
+            }
             let (severity, rest) = if let Some(r) = rest.strip_prefix("error[") {
                 ("error", r)
             } else if let Some(r) = rest.strip_prefix("warning[") {
                 ("warning", r)
             } else {
-                return Err(format!("line {n}: an annotation is `//~ error[id]`, `//~ warning[id]` or `//~ type[T]`, not `{t}`"));
+                return Err(format!("line {n}: an annotation is `//~ error[id]`, `//~ warning[id]`, `//~ type[T]` or `//~ proj[R]`, not `{t}`"));
             };
             let Some((id, tail)) = rest.split_once(']') else {
                 return Err(format!("line {n}: unclosed `[` in `{t}`"));
@@ -270,6 +288,12 @@ pub fn parse(text: &str) -> Result<Vec<Case>, String> {
         cases.push(case);
     }
     Ok(cases)
+}
+
+/// [test-data] [proj-query] A probe report as annotations compare it: its
+/// whitespace collapsed.
+fn proj_report_key(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// [test-data] Where the `]` closing an annotation's `[` is, in the text
@@ -354,6 +378,12 @@ pub fn diagnostics(case: &Case) -> Reported {
             }
             Severity::Error => Expect { file: name, line, severity: "error", id: d.id.unwrap_or("?").to_string() },
             Severity::Warning => Expect { file: name, line, severity: "warning", id: d.id.unwrap_or("?").to_string() },
+            // [proj-query] The report: what follows `` proj of `place`: ``
+            // (an origin prefix may come before it).
+            Severity::Proj => {
+                let report = d.message.split_once("proj of `").and_then(|(_, rest)| rest.split_once("`: ")).map_or(d.message.as_str(), |(_, r)| r);
+                Expect { file: name, line, severity: "proj", id: proj_report_key(report) }
+            }
         };
         reported.shown.push(format!("{e}: {}", d.message));
         reported.got.push(e);
@@ -577,6 +607,12 @@ mod tests {
         assert!(parse("//~ type[Int\nfn a() {}\n").is_err(), "unclosed");
         assert!(parse("//~ type[Int] more\nfn a() {}\n").is_err(), "a tail");
         assert!(parse("//~ type[Int |]\nfn a() {}\n").is_err(), "not a type");
+        // [proj-query] `//~ proj[R]` holds a report, brackets and all, its
+        // whitespace collapsed.
+        let cases = parse("fn a() {}\n//~ proj[ xs at [?]  live, ys in .1 live ]\nproj?(x)\n").unwrap();
+        assert_eq!(cases[0].expected[0].to_string(), "main.sv:3: proj[xs at [?] live, ys in .1 live]");
+        assert!(parse("//~ proj[xs live\nfn a() {}\n").is_err(), "unclosed");
+        assert!(parse("//~ proj[xs live] more\nfn a() {}\n").is_err(), "a tail");
     }
 
     const CURSOR: &str = "struct Cursor(r) canbe Mut {\n    str: proj(r) Str\n    pos: Idx(str) Int\n}\n";

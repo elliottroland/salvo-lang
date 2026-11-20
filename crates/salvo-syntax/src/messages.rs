@@ -1188,6 +1188,48 @@ messages! {
         "`type!(x: T)` is checked when compiling and never fails at run time, so it \
          takes no message";
 
+    // [proj-query]
+    /// The `proj` diagnostic a `proj?(place)` reports: each root of the
+    /// value, where it sits and whether it is live or poisoned (`roots`), or
+    /// `None`.
+    proj_query_roots = "proj-query:roots" (place: &dyn std::fmt::Display, roots: &dyn std::fmt::Display) => format!(
+        "proj of `{place}`: {roots}"
+    );
+    /// A `proj?` whose argument is not a place.
+    proj_query_not_a_place = "proj-query:not-a-place" () =>
+        "`proj?` reports the roots of a place — a local, a field path such as \
+         `parsing.pos`, or a destructured binding: bind this value to a local first";
+
+    // [proj-assert]
+    /// A root assertion whose roots are not the value's live roots.
+    proj_assert_mismatch = "proj-assert:mismatch" (place: &dyn std::fmt::Display, actual: &dyn std::fmt::Display, expected: &dyn std::fmt::Display, report: &dyn std::fmt::Display) => format!(
+        "the live roots of `{place}` are {actual}, not {expected} ({report})"
+    );
+    /// A root assertion on something that is not a place.
+    proj_assert_not_a_place = "proj-assert:not-a-place" () =>
+        "`proj!(x: roots)` checks the roots of a place — a local, a field path such as \
+         `parsing.pos`, or a destructured binding: bind this value to a local first";
+    /// A root assertion naming a root that is no local in scope.
+    proj_assert_unknown_root = "proj-assert:unknown-root" (name: &str) => format!(
+        "`{name}` names no local here, so it cannot be a root: `proj!(x: roots)` lists \
+         the locals the value is a projection of"
+    );
+    /// A root assertion listing `None` beside roots.
+    proj_assert_none_with_roots = "proj-assert:none-with-roots" () =>
+        "`None` says the value has no live roots, so it stands alone: `proj!(x: None)`";
+    /// A root assertion on a value that is gone (moved, taken, moved out of).
+    proj_assert_gone = "proj-assert:gone" (place: &dyn std::fmt::Display, report: &dyn std::fmt::Display) => format!(
+        "`{place}` is gone here ({report}), so it has no roots to assert: `proj?({place})` shows \
+         what happened to it"
+    );
+    /// A root assertion whose roots are separated by commas.
+    proj_assert_comma = "proj-assert:comma" () =>
+        "the roots in `proj!(x: roots)` are separated by spaces, as qualifiers are: `proj!(x: a b)`";
+    /// A root assertion with a message.
+    proj_assert_message = "proj-assert:message" () =>
+        "`proj!(x: roots)` is checked when compiling and never fails at run time, so it \
+         takes no message";
+
     // [struct-field-canbe-mut]
     /// `canbe` on a field type followed by something other than `Mut`.
     struct_field_canbe_mut_not_mut = "struct-field-canbe-mut:not-mut" (name: &str) => format!(

@@ -2632,6 +2632,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.error(messages::rs_ir_unsupported_node(&what));
                 "()".to_string()
             }
+            // [proj-query] `build_program` strips every probe: one here is a
+            // builder bug, refused rather than emitted.
+            ExprKind::ProjProbe(_) => {
+                self.error(messages::rs_ir_unsupported_node(&"a `proj?`/`proj!` probe"));
+                "()".to_string()
+            }
         }
     }
 

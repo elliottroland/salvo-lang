@@ -2417,6 +2417,25 @@ pub enum Expr {
         ty: Option<Type>,
         span: Span,
     },
+    /// [proj-query] `proj?(place)`: the flow pass reports, per root of the
+    /// place's value, where the value sits in it and whether it is live or
+    /// poisoned there, as a `proj` diagnostic. Evaluates to `None` and lowers
+    /// to nothing a backend sees; the place is not read, moved, borrowed or
+    /// narrowed. Spelled like `type?`.
+    ProjQuery {
+        place: Box<Expr>,
+        span: Span,
+    },
+    /// [proj-assert] `proj!(place: r1 r2 …)`: a check, when compiling, that
+    /// the value's live roots are exactly the names listed (`proj!(x:
+    /// None)`: none). Changes nothing and lowers to nothing a backend sees.
+    /// `roots` is empty for `None`, and `None` where the parser refused
+    /// what followed the `:`, having reported it.
+    ProjAssert {
+        place: Box<Expr>,
+        roots: Option<Vec<Ident>>,
+        span: Span,
+    },
     /// `i++` — postfix increment.
     /// [op-inc-dec] `i++`, `++i`, `i--`, `--i`: a step of one on a place, in
     /// either fixity. One node rather than four variants — every consumer
@@ -3024,6 +3043,8 @@ impl Expr {
             | Expr::WhyNot { span, .. }
             | Expr::TypeQuery { span, .. }
             | Expr::TypeAssert { span, .. }
+            | Expr::ProjQuery { span, .. }
+            | Expr::ProjAssert { span, .. }
             | Expr::IncDec { span, .. }
             | Expr::If { span, .. }
             | Expr::When { span, .. }
@@ -3085,6 +3106,8 @@ impl Expr {
             | Expr::WhyNot { span, .. }
             | Expr::TypeQuery { span, .. }
             | Expr::TypeAssert { span, .. }
+            | Expr::ProjQuery { span, .. }
+            | Expr::ProjAssert { span, .. }
             | Expr::IncDec { span, .. }
             | Expr::If { span, .. }
             | Expr::When { span, .. }

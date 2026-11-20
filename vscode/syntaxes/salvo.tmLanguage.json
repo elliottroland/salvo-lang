@@ -249,12 +249,12 @@
         {
           "comment": "the answering compiler forms — a keyword by position, not a reserved word",
           "name": "keyword.other.salvo",
-          "match": "\\b(?:whynot|type)\\?(?=\\()"
+          "match": "\\b(?:whynot|type|proj)\\?(?=\\()"
         },
         {
-          "comment": "the compile-time type check — a keyword by position, not a reserved word",
+          "comment": "the compile-time type and root checks — a keyword by position, not a reserved word",
           "name": "keyword.other.salvo",
-          "match": "\\btype!(?=\\()"
+          "match": "\\b(?:type|proj)!(?=\\()"
         },
         {
           "comment": "the mailbox slot of a handler — a keyword by position, not a reserved word",

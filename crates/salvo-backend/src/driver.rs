@@ -52,7 +52,9 @@ pub fn check_for_emission_over(
     if ir_diags.iter().any(|d| d.is_error()) {
         return Err(salvo_core::diag::render_shown(&ir_diags, files));
     }
-    let warnings: Vec<String> = salvo_core::diag::render_shown(checked.errors.iter().filter(|d| !d.is_error()), files);
+    // [proj-query] The IR's own reports (a `proj?`'s) show beside the
+    // checker's warnings.
+    let warnings: Vec<String> = salvo_core::diag::render_shown(checked.errors.iter().chain(&ir_diags).filter(|d| !d.is_error()), files);
     let erased = salvo_core::erased_generics(program);
     let erased_program = salvo_core::erase_effect_generics(program, &erased);
     Ok((erased_program, erased, checked, warnings))

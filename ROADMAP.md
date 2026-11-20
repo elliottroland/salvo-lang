@@ -821,6 +821,92 @@ P1 left:
   `proj-type:rootless`; COMPLETED.md 2026-11-21.)* The `canbe proj`
   wording in compiler comments and in [proj-type-var]'s bullets (P7).
 
+**The user's answers of 2026-11-20** (after the explicit-roots run stopped):
+
+- **Roots in the checker's types: option (b)**, roots become part of `Ty`
+  and the P1 lowering retires; the representation is designed with the
+  user before it is built (DECISION below, now decided in direction). The
+  design note is ROOTS_IN_TYPES.md (2026-11-20); the build is planned in
+  ROOTS_BUILD_PLAN.md (reviewed, approved 2026-11-21) and runs from there.
+- **Mutating state drops state qualifiers**, for dependent claims and for
+  the written value's own qualifiers alike: P3's DECISION is option (a), and
+  P3 left's "a field write keeps the written value's own state qualifiers"
+  becomes a rule to build (`s.hp = -1` drops `Healthy` on `s`, on an
+  element handle and on the root's element type). Keeping a qualifier
+  across a write needs a proof that the write misses what it depends on
+  (shape vs contents, one field vs another), which state qualifiers cannot
+  state yet: to grow iteratively.
+- **Rust: one hidden root parameter per slot, for every function** (user:
+  "get something working with root parameters and move to the bundle in
+  the future"). One rule for every kind of function: P4b's iterator-only
+  bundle goes back to per-slot roots, with the rule that a slot lying
+  within another gets no parameter of its own. The full bundle (host
+  context passing, a GAT bundle family, selectors, `Pos` by value) is
+  recorded as the later step; point 16 is superseded for now.
+- **Platform functions are emitted like any other function** and the host
+  is trusted to handle the data (user: "guardrails over time if need
+  be"): the host gets the same Rust ABI a Salvo function of that
+  signature gets (hidden roots, positions, `Proj`/`ProjMut`), so point
+  12's "the host never resolves a projection", P6's callback wrapping
+  (`wrap_host_callbacks`), `platform-proj:salvo-root` and
+  `platform-proj:concrete-element` retire. Kotlin: element references, as
+  ever.
+- **Writable places as keys: `T !canbe Mut`** (agreed as proposed): a type
+  parameter written `T !canbe Mut` may not be instantiated at a type
+  carrying `Mut` (an owned `Mut X` or a place `proj(r) Mut X`); std's keyed
+  containers declare it (`Set<T !canbe Mut>`, `Map<K !canbe Mut, V>`, the
+  sorted ones), replacing the hard-coded `col-key-place:writable`; it
+  propagates like `canbe linear` (a generic fn building a `Set<T>`
+  declares it), which closes P6's unseen chain to a keyed container.
+- **`copy` keeps its slot** (user): `copy<T>(value: proj(?root) T) -> T`
+  says exactly what it does, one level of `proj` stripped; point 19's
+  "`copy` takes a plain parameter" is withdrawn.
+- **Still to fix**: only `next` answering places (keyed on the name; read
+  it off the signature once roots are in `Ty`); a written walk copying its
+  positions (O(n)) on Rust (`next` answers a position from `at`). The
+  loop-source refusal is accepted.
+
+WP-H's agent's calls (roots-in-types build), to confirm (COMPLETED.md's
+WP-H entry):
+
+- **The report's wording**: per root, `squad` (the whole root), `squad at
+  [?]` / `at .name` (where the value sits in it), ` in .1` (where the root
+  sits in the value), then `live`, `poisoned by `add(squad, …)` at line N`
+  (a mutating call, arguments after the first as `…`), `poisoned by writing
+  through `a`` (a write through a handle), `poisoned by moving / reassigning
+  `squad``, `poisoned on its projection arms by …` (a mixed value), or `out
+  of scope` (a link to an earlier binding of the name). Roots in name order.
+- **A value that is gone** (moved, taken by a move-mode binding, a place
+  moved out of it) reports `moved at line N` / ``taken by `b` at line N`` /
+  ``` `t.0` moved out at line N ``` and no roots, and **`proj!` on it is
+  refused** (`proj-assert:gone`), `proj!(x: None)` included: an assertion
+  should not pass of a value that can no longer be used (the reviewer's
+  recommendation; the alternative is to let `None` hold of it).
+- **In a loop, live means live on every turn**: the flow state's joins are
+  may-poison, so at a loop's top a value poisoned later in the body reads
+  poisoned, as a use there would be refused.
+- **Roots separated by commas** are refused with their own id
+  (`proj-assert:comma`), not as a message.
+- **Where the value sits is the fate link's path**, so `get(squad, 0)`
+  reports `squad live`, not the design's `squad at [?] live`: the link
+  records the whole root. Types carry the position after WP-F.
+- **`//~ proj[R]` compares the report's text** (whitespace collapsed), the
+  one annotation that asserts text rather than an id, as `//~ type[T]`
+  asserts a type.
+- **`proj!` names are checked by the checker** to be locals in scope
+  (`proj-assert:unknown-root`); `None` beside roots
+  (`proj-assert:none-with-roots`) and a message (`proj-assert:message`) are
+  refused. Compared by written name: a rebinding (`x~2`) is `x`. The names
+  are not references (no rename, hover or hygiene renaming reaches them).
+- **The probe reads the place as stored**, never through a narrowing alias:
+  its links are the binding's storage's (an `is`/`when` binding's own).
+- **`salvo compile` shows `proj?` reports** with the checker's warnings
+  (the driver chains the IR analyses' non-errors, which only probes are);
+  a `proj!` in a declaration whose checking failed is not judged, as no
+  flow diagnostic is there.
+- **A probe reaching a backend is refused** with its unsupported-node error
+  (`build_program` strips them all; the arm only exists for the match).
+
 **DECISION (raised by the orchestrator in the explicit-roots run, to
 design with the user): roots in the checker's types.** P1 built root slots
 as a syntax-level lowering onto the old `canbe proj` machinery
