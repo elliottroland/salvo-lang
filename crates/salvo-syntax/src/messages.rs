@@ -1200,6 +1200,14 @@ messages! {
         "`proj?` reports the roots of a place — a local, a field path such as \
          `parsing.pos`, or a destructured binding: bind this value to a local first";
 
+    // [proj-root-subst]
+    /// An internal error, checked in debug builds only: a root a binding's
+    /// type names is not among the roots its fate links reach.
+    proj_root_subst_uncovered = "proj-root-subst:uncovered" (name: &dyn std::fmt::Display, root: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "internal error: the type of `{name}` ({ty}) names the root `{root}`, which its \
+         fate links do not reach"
+    );
+
     // [proj-assert]
     /// A root assertion whose roots are not the value's live roots.
     proj_assert_mismatch = "proj-assert:mismatch" (place: &dyn std::fmt::Display, actual: &dyn std::fmt::Display, expected: &dyn std::fmt::Display, report: &dyn std::fmt::Display) => format!(

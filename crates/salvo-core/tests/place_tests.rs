@@ -229,11 +229,11 @@ fn a_join_keeps_the_declared_arm_order() {
     );
 }
 
-/// [proj-type] A type names its roots, and `type?` shows them: a written
-/// root, the join of two roots (and an optional of one), `proj(None)` as no
-/// projection, a chain collapsed onto its inner real root, and a view
-/// struct's roots. What an annotation does not see, since it is judged
-/// link-blind until calls substitute their arguments' places.
+/// [proj-type] [proj-root-subst] A type names its roots, and `type?` shows
+/// them: a written root, the join of two roots (and an optional of one),
+/// `proj(None)` as no projection, a call's result in the caller's places
+/// (`keep(squad, …)` is in `squad`), a chain collapsed onto its inner real
+/// root, and a view struct's roots.
 #[test]
 fn a_type_shows_its_roots() {
     let src = "struct Player canbe Mut { name: Str, hp: Int }\n\n\
@@ -270,11 +270,11 @@ fn a_type_shows_its_roots() {
             "type of `w`: proj(xs, ys) Str",
             "type of `o`: proj(xs, ys) Str?",
             "type of `n`: Str",
-            "type of `hurt`: Mut List<proj(source) Mut Player>",
-            // `pick`'s `proj(from)` over the element's `proj(source)`: the
+            "type of `hurt`: Mut List<proj(squad) Mut Player>",
+            // `pick`'s `proj(hurt)` over the element's `proj(squad)`: the
             // chain collapses onto its inner root.
-            "type of `one`: proj(source) Mut Player?",
-            "type of `it`: Mut ListIter<proj(source) Mut Player>(list)",
+            "type of `one`: proj(squad) Mut Player?",
+            "type of `it`: Mut ListIter<proj(squad) Mut Player>(hurt)",
         ],
         "{shown:#?}"
     );

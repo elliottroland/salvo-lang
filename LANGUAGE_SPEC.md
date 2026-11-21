@@ -636,6 +636,13 @@ Conventions:
   * **Exact**: the base and the whole qualifier set, borrows, `Mut` and
     claims included, in any order (`types::same_type`; union arms in any
     order too); no subtyping, so `NonEmpty List<Int>` is not `List<Int>`.
+    **Exact on roots too** (user, 2026-11-21; from WP-B of
+    ROOTS_BUILD_PLAN.md): every projection's chain link by link and every
+    struct's roots, a link compared as the set of places it names
+    (`Ty::links_agree`), so `type!(x: proj(squad) Str)` fails for a
+    `proj(squad, d) Str` value, and a rootless `proj` matches no value
+    that names its roots. A checker data `//~ type[T]` is judged the same
+    way [test-data].
   * **`T` is read as a `let` annotation is** (`expected_type`:
     `validate_type`, `lower_type`, `root_annotation`), so a claim's place
     names the locals in scope, rooted as an `is` test's are
@@ -655,6 +662,72 @@ Conventions:
     no `: T`, a parse error.
   * There is no trailing-assertion form and no `has`/`lacks` form: a type
     assertion states the exact type (user decision 2026-11-11, D).
+* [proj-root-subst] **A call's parameter and result types name the
+  caller's places** (ROOTS_IN_TYPES.md §3.4–3.6, WP-B of
+  ROOTS_BUILD_PLAN.md): a link root naming one of the callee's parameters
+  is replaced, before the arguments are checked against the parameters
+  and in the result (`substitute_links`, beside the claims'
+  `substitute_value_refs`), by what the argument is (`call_link_args`):
+  * a **place**: its variable, named and rooted by its binding
+    (`local_root`); or, when that variable is itself a projection with
+    known roots or a view holding nothing but projections into its roots
+    (an iterator), the roots it lives in (`place_link_roots`: reaching into
+    a projection keeps its root, so `get(team.roster, 0)` with `team:
+    proj(league) Mut Team` is in `league`, and `next(it)` at `it =
+    iter(squad)` is in `squad`);
+  * a **temporary**: the roots its own type lives in (its projection's
+    outermost link, else its struct roots), or none — a temporary is no
+    root. A projection left with no link is rootless (transitional, see
+    below), a struct with a root left empty has its roots unsaid.
+  Then the chain normalizes [proj-type]: `get(hurt, 0)` over `hurt: Mut
+  List<proj(squad) Mut Player>` is `proj(hurt) proj(squad)`, collapsed to
+  `proj(squad) Mut Player`; `filter(squad, f)` is `Mut List<proj(squad)
+  Mut Player>`; `iter(hurt)` is `Mut ListIter<proj(squad) Mut
+  Player>(hurt)`. A `for` over a source substitutes `next`'s parameter by
+  the iterator it minted, a stand-in typed by its own roots
+  (`for_stand_in`). The same substitution reads a **field typed in its
+  struct's roots** off a value (`it.items` at `ListIter<…>(xs)` is
+  `proj(xs) List<Str>`; a destructured field too), and a pass's `: Next<self,
+  proj(l) T>` clause (`pass_declared_elem_ty`). A call through a **fn
+  value** held by a local or an implicit substitutes the parameters its
+  contract names; one through a computed callee (a fn-typed field, a
+  call's result), which records no borrow of its arguments, leaves them
+  unsaid; a declared fn taken as a value leaves its own parameters' roots
+  unsaid in its result (`unsay_own_param_roots`: a fn type cannot name
+  its result's roots yet). The callee's names are marked in its declared
+  result before the type arguments are substituted (`callee_root_mark`),
+  so a root of the caller's own types spelled like a callee parameter
+  (`list` beside `get`'s `list`) stays the caller's. Joins union links
+  [proj-type].
+  * **Where a type does not say, the fate links do** (the bridge until fate
+    links take their roots from types): a binding's projection with no
+    link, or a view whose roots are unsaid, is given the ultimate roots of
+    the binding's fate links that are not `apart` (`fill_unsaid_roots`), at
+    any depth; with no fate link it is left rootless. A root of the
+    callee's that no substitution reached is unsaid at the call (every
+    parameter of the callee not given a place, an implicit's or the
+    variadic's, stands for none).
+  * A `when` binding (`when x = s { … }`, a lowered `?:`'s `__pick`) shares
+    its subject's fate, as a `let` of it does; and a call through a fn
+    value whose result holds projections in its type arguments (`->
+    Mut List<proj(c) Str>`) holds a borrow of its kept non-Copy arguments
+    [proj-infer], of a temporary one for its statement only, as one
+    holding a view struct does — where the type now names a root, the fate
+    links do too.
+  * **The consistency check** (debug builds, so every test): a root a
+    binding's type names by identity — what a call, a field read or the
+    bridge put there — must be one its fate links that are not `apart`
+    reach (`check_link_coverage`), or, for a `for` element and what is
+    derived from one, one the loop's pass reaches; the fate links may name
+    more, never fewer. A miss is the internal error
+    `proj-root-subst:uncovered`, and so is a named root that names no
+    local in scope (a callee's name a substitution missed). A root the
+    program wrote (an annotation's, a type argument's: named, not rooted)
+    is otherwise the program's claim, which [proj-local] and [proj-mixed]
+    check, so it is not asked; nor are a
+    parameter's or a lambda parameter's roots; a `let` is checked once the
+    statement is, and not when it was refused. Slots and fn types'
+    parameters reach types in WP-C2 and WP-E.
 * [proj-query] **`proj?(place)` reports, per root of the place's value,
   where the value sits in it and whether it is live or poisoned there**
   (user decisions 2026-11-20, ROOTS_IN_TYPES.md §3.10): a compiler form
@@ -12688,25 +12761,29 @@ between endpoints and delivers what arrives into the scheduler.
     the join rootless. A mixed `proj(xs) Str | Str` stays two arms.
   * **Roots print** (`Display`): `proj(squad) Mut Player`, `proj(a, b)
     Str`, a chain `proj(list) proj(?r) T`, a struct's roots leading its
-    value block (`ListIter<proj(squad) Mut Player>(hurt)`). A link names a
-    callee's parameter until a call substitutes the argument's place, so a
-    call's result reads `proj(list)` for `get`'s `list`. `Ty::roots_of`
-    lists every root reference of a type. `Ty::key_display` is the spelling
-    without roots: what a key or a generated name reads (the Rust backend's
-    path keys, the round trip's written-out types and comparisons, the
-    hover's fate-link line), so a type's roots never change one.
+    value block (`ListIter<proj(squad) Mut Player>(hurt)`). A call's
+    result names the caller's places [proj-root-subst]: `get(squad, 0)`
+    reads `proj(squad) Mut Player`. `Ty::roots_of` lists every root
+    reference of a type. `Ty::key_display` is the spelling without roots:
+    what a key or a generated name reads (the Rust backend's path keys and
+    generated names, a default's failure text in emitted code), so a
+    type's roots never change one; the round trip writes types out with
+    their roots, and hover shows them.
   * **Comparisons are link-blind** (transitional): `==` and `Hash` on `Ty`
     and `Qual` read neither links nor struct roots, so every relation
     (`same_type`, `is_subtype`, `unify`, `same_claim`,
     `same_but_spelling`, overload ranking) and every map or set keyed by a
-    type ignores them; `Ty::same_with_links` is the exact comparison. A
+    type ignores them; `Ty::same_with_links` is the exact comparison, and
+    `type!` compares roots exactly (`Ty::links_agree`) [type-assert]. A
     representation decision (IR builder, flow, backends) says so by
     calling `types::same_repr`. Sound because fate links still decide
     every root check. A projection with no links (a lowered slot's)
     therefore matches any.
   * **IR types carry their links** (`ir::build::erase` keeps the
-    projection qualifier with them), the flow pass's root ids erased:
-    a link names a parameter, a slot or a local by name.
+    projection qualifier with them), the flow pass's root ids erased: a
+    link names a parameter, a slot or a local, a body's local by its IR
+    name (`Lower::local_links`, resolved in the scope the type is read in,
+    so a comptime copy's `c~3` is not the source's `c`) [proj-root-subst].
   * Subtyping: `X <: proj X` **as an argument** — an owned value satisfies a
     projected parameter (the caller's value is the owner for the call). In
     storage and results it no longer holds (user decision K4 (C),

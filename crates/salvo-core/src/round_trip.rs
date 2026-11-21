@@ -190,11 +190,11 @@ fn spellable(t: &Ty) -> bool {
 
 /// What a call's choice is, as the check compares it: the callee (a
 /// declaration's id, or an effect member as `Effect#index`) and the type
-/// arguments, when there are any, spelled without roots as the written-out
-/// form spells them. `None` for a call the round trip skips.
+/// arguments, when there are any, spelled with their roots as the
+/// written-out form spells them. `None` for a call the round trip skips.
 fn choice_at(checked: &Checked, key: Key) -> Option<String> {
     let (callee, targs) = match &checked.call(key)?.callee {
-        Callee::Fn { decl, type_args } => (decl.to_string(), type_args.iter().map(|t| t.key_display()).collect::<Vec<_>>().join(", ")),
+        Callee::Fn { decl, type_args } => (decl.to_string(), type_args.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(", ")),
         Callee::Member { effect, index, .. } => (format!("{effect}#{index}"), String::new()),
         _ => return None,
     };
@@ -280,10 +280,9 @@ impl<'a, 'p> Writer<'a, 'p> {
     /// write, the dump any it knows.
     fn ty_text(&self, t: &Ty) -> Option<String> {
         match self.mode {
-            // [proj-type] Roots left out: a type's links name its callee's
-            // parameters until a call substitutes the arguments' places, so
-            // spelled out they would name nothing in scope here.
-            Mode::Source => spellable(t).then(|| t.key_display()),
+            // [proj-root-subst] With its roots: a call's result names the
+            // caller's places, which are in scope where it is written out.
+            Mode::Source => spellable(t).then(|| t.to_string()),
             Mode::Dump { .. } => (!t.is_unknown()).then(|| t.to_string()),
         }
     }
@@ -550,7 +549,7 @@ impl<'a, 'p> Writer<'a, 'p> {
         let Some(ty) = self.checked.expr_ty.get(&self.key(id.span)).cloned() else { return };
         let Some(text) = self.ty_text(&ty) else { return };
         self.suffix(at.end, at.start, format!(": {text}"));
-        self.expects.push((Anchor::Orig(at.start), Expect::Type(ty.key_display())));
+        self.expects.push((Anchor::Orig(at.start), Expect::Type(ty.to_string())));
     }
 
     /// [fn-lambda] A lambda's inferred parameter types, and a block body's
@@ -571,7 +570,7 @@ impl<'a, 'p> Writer<'a, 'p> {
             let Some(ty) = self.checked.expr_ty.get(&self.key(p.name.span)).cloned() else { continue };
             let Some(text) = self.ty_text(&ty) else { continue };
             self.suffix(at.end, at.start, format!(": {text}"));
-            self.expects.push((Anchor::Orig(at.start), Expect::Type(ty.key_display())));
+            self.expects.push((Anchor::Orig(at.start), Expect::Type(ty.to_string())));
         }
         if ret.is_some() {
             return;
@@ -605,7 +604,7 @@ impl<'a, 'p> Writer<'a, 'p> {
         let texts: Option<Vec<String>> = args.iter().map(|t| self.ty_text(t)).collect();
         let Some(texts) = texts else { return };
         self.suffix(name_at.end, name_at.start, format!("<{}>", texts.join(", ")));
-        self.expects.push((Anchor::Orig(lit.start), Expect::Type(ty.key_display())));
+        self.expects.push((Anchor::Orig(lit.start), Expect::Type(ty.to_string())));
     }
 
     /// [iter-for] The dump's mark of the calls a `for` names.
@@ -797,14 +796,14 @@ fn compare_spelled(program: &Program, checked: &Checked, file: usize, rewrite: &
                 for p in params {
                     if p.name.span.is_written() && p.name.span.is_numbered() && rewrite.types.contains_key(&p.name.span.start) {
                         if let Some(t) = checked.expr_ty.get(&checked.key_at(file, p.name.span)) {
-                            typed.insert(p.name.span.start, t.key_display());
+                            typed.insert(p.name.span.start, t.to_string());
                         }
                     }
                 }
             }
             Expr::StructLit { span, .. } if span.is_written() && span.is_numbered() && rewrite.types.contains_key(&span.start) => {
                 if let Some(t) = checked.expr_ty.get(&checked.key_at(file, *span)) {
-                    typed.insert(span.start, t.key_display());
+                    typed.insert(span.start, t.to_string());
                 }
             }
             _ => {}
@@ -814,7 +813,7 @@ fn compare_spelled(program: &Program, checked: &Checked, file: usize, rewrite: &
         let Stmt::Let { pattern: Pattern::Ident(id), .. } = s else { continue };
         if id.span.is_written() && id.span.is_numbered() && rewrite.types.contains_key(&id.span.start) {
             if let Some(t) = checked.expr_ty.get(&checked.key_at(file, id.span)) {
-                typed.insert(id.span.start, t.key_display());
+                typed.insert(id.span.start, t.to_string());
             }
         }
     }

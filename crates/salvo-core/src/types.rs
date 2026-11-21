@@ -976,12 +976,15 @@ fn is_none_root(r: &Ty) -> bool {
 }
 
 /// [proj-type] Whether two root references name one root: two rooted
-/// places by identity ([`same_identity`]), anything else by `==`.
+/// places by identity ([`same_identity`]); [proj-root-subst] a place written
+/// in an annotation (rooted by name only) and one a call rooted, by name;
+/// anything else by `==`.
 pub fn same_root(a: &Ty, b: &Ty) -> bool {
     match (a, b) {
         (Ty::ValueRef { roots: ra, at: aa, .. }, Ty::ValueRef { roots: rb, at: ab, .. }) if !ra.is_empty() && !rb.is_empty() => {
             same_identity(ra, aa, rb, ab)
         }
+        (Ty::ValueRef { path: pa, .. }, Ty::ValueRef { path: pb, .. }) => pa == pb,
         _ => a == b,
     }
 }
@@ -1113,6 +1116,46 @@ pub fn join_links(a: &Ty, b: &Ty) -> Ty {
 }
 
 impl Ty {
+    /// [type-assert] Whether two types that are one type ([`same_type`])
+    /// also name the same links: each projection's chain link by link and
+    /// each struct's roots, a link compared as the set of the places it
+    /// names (by spelling: a written type's roots are named, a value's
+    /// rooted too). What `type!` adds to `same_type` (user, 2026-11-21).
+    pub fn links_agree(&self, other: &Ty) -> bool {
+        fn names(l: &Ty) -> Vec<String> {
+            let mut out: Vec<String> = link_roots(l).iter().map(|r| with_links_hidden(|| r.to_string())).collect();
+            out.sort();
+            out.dedup();
+            out
+        }
+        fn chain(links: &[Ty]) -> Vec<Vec<String>> {
+            links.iter().map(names).collect()
+        }
+        fn all(a: &[Ty], b: &[Ty]) -> bool {
+            a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.links_agree(y))
+        }
+        match (self, other) {
+            (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => {
+                let pa = qa.iter().find(|q| is_proj_name(&q.name));
+                let pb = qb.iter().find(|q| is_proj_name(&q.name));
+                let projs = match (pa, pb) {
+                    (Some(x), Some(y)) => chain(&x.links) == chain(&y.links),
+                    (None, None) => true,
+                    _ => false,
+                };
+                projs && qa.iter().all(|x| qb.iter().find(|y| y.name == x.name).is_none_or(|y| all(&x.args, &y.args))) && ba.links_agree(bb)
+            }
+            (Ty::Named { roots: ra, args: aa, .. }, Ty::Named { roots: rb, args: ab, .. }) => {
+                ra.len() == rb.len() && ra.iter().zip(rb).all(|(x, y)| names(x) == names(y)) && all(aa, ab)
+            }
+            (Ty::Union(xa), Ty::Union(xb)) => xa.len() == xb.len() && xa.iter().all(|x| xb.iter().any(|y| same_type(x, y) && x.links_agree(y))),
+            (Ty::Tuple(xa), Ty::Tuple(xb)) => all(xa, xb),
+            (Ty::Array(x), Ty::Array(y)) => x.links_agree(y),
+            (Ty::Fn { params: pa, ret: ra, .. }, Ty::Fn { params: pb, ret: rb, .. }) => all(pa, pb) && ra.links_agree(rb),
+            _ => true,
+        }
+    }
+
     /// [proj-type] Every root reference in this type: its projection
     /// qualifiers' links and its structs' roots, recursively (type and
     /// qualifier arguments, union arms, tuple elements, arrays, fn types),

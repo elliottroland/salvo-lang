@@ -69,9 +69,9 @@ fn the_cursor_itself(cursor: Mut Cursor) [] -> None => cursor {
     //~ type[Mut Cursor]
     type?(cursor)
     type!(cursor: Mut Cursor)
-    //~ type[proj Str]
+    //~ type[proj(cursor) Str]
     type?(cursor.str)
-    type!(cursor.str: proj Str)
+    type!(cursor.str: proj(cursor) Str)
     //~ error[type-assert:mismatch]
     type!(cursor: Cursor)
 }

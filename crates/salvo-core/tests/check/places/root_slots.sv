@@ -104,7 +104,8 @@ fn main() -> None {
 //--- every_projection_type_outside_a_signature_names_its_roots
 // [proj-type] A struct's field, its obligation, a local's written type and
 // a call's written type argument name their roots; a type test and a type
-// assertion do not.
+// assertion are not refused for leaving them out, though a rootless `proj`
+// in `type!` matches no value that has roots [type-assert].
 struct Trio<T>(a, b) {
     first: proj(a) T,
     //~ error[proj-type:rootless]
@@ -141,7 +142,9 @@ fn main() -> None {
     let ws: Mut List<proj(xs) Str> = Mut List()
     add(ws, get(xs, 0) ?: unreachable!())
     let _s = get(xs, 0) ?: unreachable!()
+    //~ error[type-assert:mismatch]
     type!(_s: proj Str)
+    type!(_s: proj(xs) Str)
     let _n = size(vs) + size(us) + size(ws)
 }
 

@@ -1255,11 +1255,12 @@ impl Server<'_> {
                 Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
                 _ => false,
             };
-            // The fate links name the roots here, so the type's own (which
-            // name a callee's parameters until a call substitutes them) are
-            // left out.
-            let shown = ty.key_display();
-            let line = if is_view && !ty.presents_proj() {
+            // [proj-root-subst] A type that names its roots shows them; one
+            // that names none is given the fate links' roots.
+            let shown = ty.to_string();
+            let line = if !ty.roots_of().is_empty() {
+                shown
+            } else if is_view && !ty.presents_proj() {
                 format!("{shown}({})", root_names.join(", "))
             } else if ty.presents_proj() {
                 shown.replacen("proj", &rooted, 1)

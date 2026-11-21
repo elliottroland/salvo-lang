@@ -7,13 +7,13 @@
 fn main() -> None {
     let text = "value: false"
     let word = substr(text, 7, 12)
-    //~ type[proj Str?]
+    //~ type[proj(text) Str?]
     type?(word)
     let _same = word == "false"
     let sp = Span { start: 0, end: 5 }
     if sp is SpanOf(text) {
         let head = substr(text, sp)
-        //~ type[proj Str]
+        //~ type[proj(text) Str]
         type?(head)
         let _n = size(head)
     }

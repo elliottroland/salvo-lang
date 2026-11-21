@@ -155,6 +155,71 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-21 — A call's types name the caller's places (WP-B of ROOTS_BUILD_PLAN.md, [proj-root-subst] [type-assert])
+
+What was built (agent, the roots-in-types build; calls in ROADMAP §0ce
+"WP-B's agent's calls"): ROOTS_IN_TYPES.md §3.4–3.6 for calls, under a
+byte-identical gate on generated code.
+
+- **Calls substitute links**: at a call, the parameter types (for
+  selection) and the result type have each link root naming a callee
+  parameter replaced by the argument's place (its variable, rooted by its
+  binding), or — for a projection argument or an iterator — the roots it
+  lives in, or a temporary's own roots (none: rootless). The chain then
+  normalizes: `get(squad, 0)` is `proj(squad) Mut Player`, `filter(squad,
+  …)` is `Mut List<proj(squad) Mut Player>`, `get(hurt, 0)` collapses to
+  `proj(squad)`, `iter(hurt)` is `Mut ListIter<proj(squad) Mut
+  Player>(hurt)`, `next(it)` is in `squad`. `for` elements, field reads
+  typed in a struct's roots (`it.items`, destructured fields), a pass's
+  `: Next<self, proj(l) T>` clause, and calls through fn values substitute
+  too; joins union (A2). A declared fn as a value leaves its own
+  parameters' roots unsaid.
+- **The bridge**: a binding's unsaid roots (a rootless projection, unsaid
+  view roots) take its fate links' ultimate roots; a callee parameter not
+  given a place (an implicit, the variadic) stands for none at the call.
+- **The consistency check** (debug builds): every rooted root of a
+  binding's type is reached by its non-`apart` fate links (a `for`
+  element's also by its pass's), and a named root names a local in scope;
+  a miss is `proj-root-subst:uncovered`.
+  **Clean over all test data** (check data, emit data, run data, corpus,
+  std, the examples) — WP-F's entry gate. Running it found two holes: a
+  `when` binding (every lowered `?:`'s `__pick`) had no fate links (it now
+  has its subject's), and a call through a fn value returning a list of
+  projections shared no fate with its arguments (now a held borrow of the
+  kept ones, so a change to the argument poisons the result).
+- **`type!` is exact on roots** (user, 2026-11-21): `Ty::links_agree`
+  after `same_type`, for `type!` and checker data `//~ type[…]`.
+- **The IR names a link's places by IR local** (`Lower::local_links`);
+  the round trip writes types out with their roots and the LSP hover
+  shows a type's own roots (A2's `key_display` there removed).
+- **Tests**: checker data `places/call_roots.sv` (fourteen cases: a locator
+  with `type!` exact, adaptor and iterator, joins, `for` elements, a
+  field read through a view, a struct result's roots, a temporary's
+  projection lent within its statement, a projection argument and
+  `next(it)` in their roots with a struct's roots checked exactly, a
+  caller's locals named like the callee's names, calls through fn values,
+  a `when` binding sharing its subject's fate, a fn value's list of
+  projections poisoned by a change to its argument, a caller's root
+  spelled like a callee parameter, a computed callee's result naming no
+  place); `root_walker_tests`
+  rewritten for the link substitution and a temporary;
+  `place_tests::a_type_shows_its_roots`
+  now shows `squad`. Expected churn reviewed: nine checker data files
+  whose `//~ type[…]`/`type!` wrote a rootless `proj`; eight golden
+  dumps (IR, facts, type-check: callee names become the caller's places,
+  a fn value's own-parameter roots unsaid); `borrow_as_tests`' strings.
+  Gate held: Rust and Kotlin goldens, `examples/*/{rust,kotlin}`,
+  `modules/aws` and `lib/platform` byte-identical. 787 tests; warm
+  `cargo nextest run --no-fail-fast` green, 3m06 wall (160s nextest; the
+  machine loaded, after a `salvo-core` rebuild).
+- Docs: LANGUAGE_SPEC.md [proj-root-subst] (new), [type-assert],
+  [proj-type]; Control-Flow.md's `type!` notes.
+- **Gotcha**: `assert_eq!` on `Ty` is link-blind (A2), so a test of
+  links compares `Ty::Link` values (whose elements' `==` reads paths and
+  roots) or uses `same_with_links`; and a checker error anywhere in a
+  program stops the flow pass, so one internal-error diagnostic hides
+  every flow annotation of its case ("expected, not reported").
+
 ### 2026-11-21 — The checker's types carry written roots (WP-A2 of ROOTS_BUILD_PLAN.md, [proj-type])
 
 What was built (agent, the roots-in-types build; calls in ROADMAP §0ce

@@ -940,7 +940,11 @@ fn step(parsing: Mut Parsing) [] -> None => parsing: Mut {
   claims such as `Idx(str)`), written with a borrow first and the rest in name
   order. The order you write them in `type!` does not matter. A projection
   shows its roots (`proj(xs, ys) Str`), and a view struct its own
-  (`ListIter<proj(squad) Mut Player>(hurt)`).
+  (`ListIter<proj(squad) Mut Player>(hurt)`). The roots are part of the
+  type `type!` checks: `type!(w: proj(xs) Str)` fails for a `proj(xs, ys)
+  Str`, and a `proj` written without roots matches no value that has them.
+  A call's result is in the caller's places: after `let p = get(squad,
+  0)`, `p` is `proj(squad) Mut Player`.
 - **A claim is compared by the value it is about**, not by its spelling: in
   the example, `Idx(str)` and `Idx(parsing.str)` are one claim, because the
   destructured `str` is `parsing.str`. A claim about another cursor's `str`

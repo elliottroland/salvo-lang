@@ -3256,7 +3256,9 @@ fn map_rooted_value_refs(t: &Ty, respell: &mut dyn FnMut(&str, &[u32], &[String]
         Ty::Union(arms) => Ty::Union(arms.iter().map(|a| map_rooted_value_refs(a, respell)).collect()),
         Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(|e| map_rooted_value_refs(e, respell)).collect()),
         Ty::Array(e) => Ty::Array(Box::new(map_rooted_value_refs(e, respell))),
-        Ty::Link(roots) => Ty::Link(roots.iter().map(|r| map_rooted_value_refs(r, respell)).collect()),
+        // [proj-root-subst] A link's places are root variables, not claims:
+        // a claim's respelling leaves them alone.
+        Ty::Link(_) => t.clone(),
         other @ (Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
@@ -4317,6 +4319,24 @@ struct Checker<'p, 'r> {
     /// does to its argument places does not — a `for` has its own rules
     /// for what driving does to its subject [iter-drive-in-place] [proj-type].
     pending_typed_only: bool,
+    /// [proj-root-subst] The pending typed call's argument stands in for a
+    /// value it is not (`next(iter(e))`'s `e`): its links come from its type.
+    for_stand_in: bool,
+    /// [proj-root-subst] A lambda's parameters are being declared: they are
+    /// parameters, whose types name the caller's roots and whose fate links
+    /// are none, so the consistency check does not ask them.
+    declaring_lambda_params: bool,
+    /// [proj-root-subst] Declaring a `let`'s pattern: the errors reported
+    /// before the statement, whose bindings are checked for consistency
+    /// once it is.
+    let_errors_at: Option<usize>,
+    /// [proj-root-subst] The roots of each `for`'s pass, by its iterable,
+    /// and each `for` element's, by its variable: what an element (and what
+    /// is derived from it) lives no longer than.
+    #[cfg(debug_assertions)]
+    pass_roots_at: HashMap<Span, Vec<u32>>,
+    #[cfg(debug_assertions)]
+    elem_pass_roots: HashMap<u32, Vec<u32>>,
     /// [fn-overload-at] The `@module` selectors (by the span of the written
     /// path) at calls whose bare name something other than the declared fns
     /// would take: a local or parameter of the name, a handler's own `send
@@ -4700,6 +4720,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             no_dispatch: HashSet::new(),
             refusals: Vec::new(),
             pending_typed_only: false,
+            for_stand_in: false,
+            declaring_lambda_params: false,
+            let_errors_at: None,
+            #[cfg(debug_assertions)]
+            pass_roots_at: HashMap::new(),
+            #[cfg(debug_assertions)]
+            elem_pass_roots: HashMap::new(),
             at_needed: HashSet::new(),
             last_nested: Vec::new(),
             resolve_depth: 0,
@@ -5020,6 +5047,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [node-id] Variable ids are per declaration (`check_fn_body`).
         self.next_var_id = 0;
         self.lambda_place_params.clear();
+        #[cfg(debug_assertions)]
+        {
+            self.elem_pass_roots.clear();
+            self.pass_roots_at.clear();
+        }
         self.lent_ro_params.clear();
         let saved = self.enter_generics(&h.generics);
         let (iface, body) = (self.pass.interface(), self.pass.body());
@@ -7792,7 +7824,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn fn_value_ty(&mut self, key: DeclId, decl: &'p FnDecl) -> Ty {
         let saved = self.enter_generics(&decl.generics);
         let mut params: Vec<Ty> = decl.params.iter().map(|p| self.lower_type(&p.ty)).collect();
-        let ret = self.fn_return_ty(decl);
+        let ret = Self::unsay_own_param_roots(&self.fn_return_ty(decl), &decl.params);
         self.generics = saved;
         // [implicit-group] A spread group's members are implicit parameters
         // the written list does not show; as a value the fn takes them like a
@@ -8057,6 +8089,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .as_ref()
             .map(|t| self.lower_type(t))
             .unwrap_or_else(Ty::none);
+        let ret = Self::unsay_own_param_roots(&ret, &member.params);
         // [fn-contract] [implicit-group] The member's own deduction list is
         // its contract, exactly as a declared fn's is. Without
         // it every parameter read as kept-and-immutable, so a member
@@ -11757,6 +11790,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         // facts kept about a variable by its id.
         self.next_var_id = 0;
         self.lambda_place_params.clear();
+        #[cfg(debug_assertions)]
+        {
+            self.elem_pass_roots.clear();
+            self.pass_roots_at.clear();
+        }
         self.lent_ro_params.clear();
         // [lsp-completion] Record locals of this body (params below, `let`/
         // binding locals in `declare_var`) against the body span.
@@ -14035,6 +14073,15 @@ impl<'p, 'r> Checker<'p, 'r> {
         is_param: bool,
         for_origin: Option<Span>,
     ) {
+        // [proj-root-subst] Where the type leaves a projection's (or a
+        // view's) roots unsaid, the binding's fate links say them.
+        let ty = if !is_param { self.fill_unsaid_roots(ty, &links) } else { ty };
+        #[cfg(debug_assertions)]
+        let pass_roots: Vec<u32> = for_origin.and_then(|o| self.pass_roots_at.get(&o).cloned()).unwrap_or_default();
+        #[cfg(debug_assertions)]
+        if !is_param && !self.declaring_lambda_params && self.let_errors_at.is_none() {
+            self.check_link_coverage(name, &ty, &links, &pass_roots);
+        }
         // A declared *name* is not an expression, but tooling hovers it
         // like one: record its type so hover answers on the declaration
         // (parameter, `let`, `is`/`for` binding) and not only on uses
@@ -14084,6 +14131,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let id = self.next_var_id;
         self.next_var_id += 1;
+        #[cfg(debug_assertions)]
+        if !pass_roots.is_empty() {
+            self.elem_pass_roots.insert(id, pass_roots);
+        }
         // [fate-elem-distinct] [proj-disjoint] A bound handle's links carry its own
         // identity: what a `Disjoint` claim between two handles relates.
         let mut links = links;
@@ -14117,6 +14168,116 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     // ================= shared fate [fate-link] =================
+
+    /// [proj-root-subst] `ty` with each projection that names no roots, and
+    /// each view struct whose roots are unsaid, at any depth, given the
+    /// roots the binding's fate links end at (the bridge until fate links
+    /// take their roots from types): the links not `apart`, at their
+    /// ultimate roots.
+    fn fill_unsaid_roots(&self, ty: Ty, links: &[FateLink]) -> Ty {
+        if !self.has_unsaid_roots(&ty) {
+            return ty;
+        }
+        let live: Vec<FateLink> = links.iter().filter(|l| !l.apart).cloned().collect();
+        let mut roots: Vec<Ty> = Vec::new();
+        for l in if live.is_empty() { Vec::new() } else { self.ultimate_links(&live) } {
+            let r = Self::local_root(&l.root_name, l.root_id);
+            if !roots.iter().any(|x| crate::types::same_root(x, &r)) {
+                roots.push(r);
+            }
+        }
+        self.fill_roots_in(ty, &roots)
+    }
+
+    /// [proj-root-subst] Whether `ty` holds a projection with no links or a
+    /// view struct whose roots are unsaid, at any depth (fn types aside).
+    fn has_unsaid_roots(&self, ty: &Ty) -> bool {
+        match ty {
+            Ty::Qualified { quals, base } => {
+                quals.iter().any(|q| (crate::types::is_proj_name(&q.name) && q.links.is_empty()) || q.args.iter().any(|a| self.has_unsaid_roots(a))) || self.has_unsaid_roots(base)
+            }
+            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|x| self.has_unsaid_roots(x)),
+            Ty::Array(e) => self.has_unsaid_roots(e),
+            Ty::Named { name, roots, args } => {
+                let n = self.symbols.structs.get(name.as_str()).map(|d| struct_roots(d).len()).unwrap_or(0);
+                (n > 0 && roots.len() != n) || args.iter().any(|a| self.has_unsaid_roots(a))
+            }
+            _ => false,
+        }
+    }
+
+    fn fill_roots_in(&self, ty: Ty, roots: &[Ty]) -> Ty {
+        let filled = || -> Vec<Ty> { if roots.is_empty() { Vec::new() } else { vec![Ty::Link(roots.to_vec())] } };
+        match ty {
+            Ty::Qualified { quals, base } => {
+                let quals = quals
+                    .into_iter()
+                    .map(|q| {
+                        let args = q.args.iter().map(|a| self.fill_roots_in(a.clone(), roots)).collect();
+                        if !crate::types::is_proj_name(&q.name) {
+                            return Qual { args, ..q };
+                        }
+                        let links = if q.links.is_empty() { filled() } else { q.links.clone() };
+                        Qual { args, links, ..q }
+                    })
+                    .collect();
+                let base = self.fill_roots_in(*base, roots);
+                Ty::Qualified { quals, base: Box::new(base) }
+            }
+            Ty::Union(arms) => Ty::Union(arms.into_iter().map(|a| self.fill_roots_in(a, roots)).collect()),
+            Ty::Tuple(elems) => Ty::Tuple(elems.into_iter().map(|e| self.fill_roots_in(e, roots)).collect()),
+            Ty::Array(elem) => Ty::Array(Box::new(self.fill_roots_in(*elem, roots))),
+            Ty::Named { name, roots: own, args } => {
+                let n = self.symbols.structs.get(name.as_str()).map(|d| struct_roots(d).len()).unwrap_or(0);
+                let own = if n == 0 {
+                    own
+                } else if own.len() == n && own.iter().all(|l| matches!(l, Ty::Link(rs) if !rs.is_empty())) {
+                    own
+                } else if roots.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![Ty::Link(roots.to_vec()); n]
+                };
+                let args = args.into_iter().map(|a| self.fill_roots_in(a, roots)).collect();
+                Ty::Named { name, roots: own, args }
+            }
+            other => other,
+        }
+    }
+
+    /// [proj-root-subst] The consistency check between a binding's type and
+    /// its fate links, in debug builds: every root its type names must be
+    /// one a fate link that is not `apart` reaches (the fate links may name
+    /// more, never fewer). A miss is an internal error.
+    #[cfg(debug_assertions)]
+    fn check_link_coverage(&mut self, name: &Ident, ty: &Ty, links: &[FateLink], pass_roots: &[u32]) {
+        let mut reached: Vec<u32> = links.iter().filter(|l| !l.apart).map(|l| l.root_id).collect();
+        // A `for` element, and what is derived from one, lives no longer
+        // than the loop's pass: the pass's roots are its too.
+        reached.extend(pass_roots);
+        let through_elems: Vec<u32> = reached.iter().filter_map(|id| self.elem_pass_roots.get(id)).flatten().copied().collect();
+        reached.extend(through_elems);
+        for r in roots_outside_fn_types(ty) {
+            // Slots and fn types' parameters are not in types yet; a root the
+            // program wrote (an annotation's, a type argument's: named, not
+            // rooted) is the program's claim, which [proj-local] and
+            // [proj-mixed] check — an owned value may stand in a written
+            // `proj(xs)` slot with no fate link to `xs`.
+            let Ty::ValueRef { path, roots, .. } = &r else { continue };
+            if roots.is_empty() {
+                // A named root must name a local here: one that names
+                // nothing is a callee's name a substitution missed.
+                if self.lookup(path.split('.').next().unwrap_or(path)).is_none() {
+                    self.error(name.span, messages::proj_root_subst_uncovered(&name.name, path, ty));
+                }
+                continue;
+            }
+            if roots.iter().any(|id| reached.contains(id)) {
+                continue;
+            }
+            self.error(name.span, messages::proj_root_subst_uncovered(&name.name, path, ty));
+        }
+    }
 
     /// The local variables an expression's value derives from: a bare
     /// identifier or a projection chain (field/index/`!`) of one
@@ -21309,7 +21470,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 TypeVerdict::Unresolved(format!("`{name}` names no local here"))
             } else if expected.is_unknown() {
                 TypeVerdict::Unresolved("its type is not known here".to_string())
-            } else if crate::types::same_type(actual, &expected) {
+            } else if crate::types::same_type(actual, &expected) && actual.links_agree(&expected) {
                 TypeVerdict::Holds
             } else {
                 TypeVerdict::Differs
@@ -21328,7 +21489,8 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [type-assert] `type!(place: T)`: the place's type must be `T`
     /// exactly — the base and every qualifier, borrows and `Mut` included,
-    /// in any order ([`crate::types::same_type`]), `T` read by
+    /// in any order ([`crate::types::same_type`]), and every projection's
+    /// roots ([`Ty::links_agree`]), `T` read by
     /// [`Self::expected_type`]. A check only: it narrows, adds and drops
     /// nothing, and lowers to nothing.
     fn check_type_assert(&mut self, place: &'p Expr, ty: Option<&'p ast::Type>, span: Span) -> Ty {
@@ -21339,7 +21501,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let (Some((p, actual)), Some(expected)) = (actual, expected) else {
             return Ty::none();
         };
-        if refused || expected.is_unknown() || crate::types::same_type(&actual, &expected) {
+        if refused || expected.is_unknown() || (crate::types::same_type(&actual, &expected) && actual.links_agree(&expected)) {
             return Ty::none();
         }
         let (shown, wanted) = (actual.to_string(), expected.to_string());
@@ -27533,7 +27695,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                         });
                     }
                 }
+                let saved_let_errors = self.let_errors_at.replace(errors_before);
                 self.declare_pattern(pattern, declared, links);
+                self.let_errors_at = saved_let_errors;
                 // [proj-mixed] The roots the annotation names, which a named
                 // value lent to the local must be among.
                 if let Pattern::Ident(pid) = pattern {
@@ -27556,6 +27720,27 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
                 self.mark_maybe_owned(pattern, value);
+                // [proj-root-subst] The consistency check of a `let`'s
+                // bindings, once the statement is checked: a refused one has
+                // its diagnostic already.
+                #[cfg(debug_assertions)]
+                if self.out.errors.len() == errors_before {
+                    fn names<'a>(p: &'a Pattern, out: &mut Vec<&'a Ident>) {
+                        match p {
+                            Pattern::Ident(id) => out.push(id),
+                            Pattern::Tuple { elems, .. } => elems.iter().for_each(|e| names(e, out)),
+                            Pattern::Struct { fields, .. } => fields.iter().for_each(|f| names(&f.binding, out)),
+                        }
+                    }
+                    let mut bound = Vec::new();
+                    names(pattern, &mut bound);
+                    for id in bound {
+                        if let Some(v) = self.lookup(&id.name) {
+                            let (ty, links) = (v.declared.clone(), v.links.clone());
+                            self.check_link_coverage(id, &ty, &links, &[]);
+                        }
+                    }
+                }
                 Ty::none()
             }
             Stmt::Assign {
@@ -27891,6 +28076,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                             };
                             Some((spelled, identity))
                         })
+                    } else {
+                        fty
+                    };
+                    // [proj-root-subst] A field typed in its struct's roots is
+                    // bound in this value's; roots the value's type leaves
+                    // unsaid are left to its fate links (`declare_var`).
+                    let fty = if Self::has_links(&fty) {
+                        let lmap = self.struct_root_link_args(&ty, None);
+                        Self::substitute_links(&fty, &lmap)
                     } else {
                         fty
                     };
@@ -29045,6 +29239,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // the sibling of *this* value.
                 let fty = self.field_ty_or_error(&base_ty, field);
                 let read = self.root_field_read(&base_ty, fty, base);
+                // [proj-root-subst] A field typed in its struct's roots
+                // (`items: proj(l) List<T>`) is read in this value's roots.
+                let read = if Self::has_links(&read) {
+                    let lmap = self.struct_root_link_args(&base_ty, Some(base));
+                    Self::substitute_links(&read, &lmap)
+                } else {
+                    read
+                };
                 // [place] [proj-root-slot] A view's writable projection field
                 // read off it is a place: a field step off the place the view
                 // is, in the root it looks into (`sort(s.left)`).
@@ -30266,6 +30468,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // the loop's own, its borrows the elements'.
                 let pass_view = if drives_pass || drives_in_place { pass_view } else { links.iter().filter(|l| !l.held).cloned().collect() };
                 self.record_pass_links(iterable.span(), &pass_view);
+                // [proj-root-subst] An element the pass hands over lives as
+                // long as the pass: its roots are the pass's too.
+                #[cfg(debug_assertions)]
+                self.pass_roots_at.insert(iterable.span(), pass_view.iter().filter(|l| !l.apart).map(|l| l.root_id).collect());
                 // [qual-depend-field] An element is not what the loop walks:
                 // a claim about the binding is about this element, marked
                 // with the binding (`claim_marked`), so an index proven for
@@ -30742,7 +30948,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let saved = self.enter_generics(&decl.generics);
         let elem = next_elem_arg(ob).map(|a| self.lower_type_subst(a, &subst, 0));
         self.generics = saved;
-        elem
+        // [proj-root-subst] The clause names the struct's roots (`:
+        // Next<self, proj(l) T>`); this pass's are its own.
+        elem.map(|e| if Self::has_links(&e) { Self::substitute_links(&e, &self.struct_root_link_args(pass, None)) } else { e })
     }
 
     /// [iter-drive-in-place] Whether a `for` subject is a place the enclosing
@@ -31103,7 +31311,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 );
                 return Ty::Unknown;
             }
+            self.for_stand_in = true;
             let ret = self.for_call("next", iterable, &Self::driven(&it), next_key, for_span, call.clone(), &subject);
+            self.for_stand_in = false;
             // [iter-for-native] A container the backends walk themselves.
             let native = (matches!(subject, Ty::Array(_)) || self.is_intrinsic_container(&subject))
                 && self.for_call_is_decl(iter_key)
@@ -31382,6 +31592,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.locals.push(HashMap::new());
         let lent_ro = self.lent_ro_pending.take().filter(|(at, _, _)| *at == span);
         let mut param_tys = Vec::new();
+        let declaring = std::mem::replace(&mut self.declaring_lambda_params, true);
         for (i, p) in params.iter().enumerate() {
             let ty =
                 p.ty.as_ref()
@@ -31426,6 +31637,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             param_tys.push(ty);
         }
+        self.declaring_lambda_params = declaring;
         // [fn-lambda] A block body answers its written return type, else the
         // expected fn type's, else `None` — as a fn with no `->` does (user
         // decision 2026-10-30): its `return`s are checked against it. An
@@ -33572,7 +33784,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let subject_place: Place = match binding {
             Some(name) => {
-                self.declare(name, subj_ty.clone());
+                // [proj-root-subst] The binding is the subject's value, so it
+                // shares the subject's fate, as a `let` of it would.
+                let links = self.links_for_value(subject, name.span);
+                self.declare_with_links(name, subj_ty.clone(), links);
                 Place::root(name.name.clone())
             }
             None => match (subject, self.place_of(subject)) {
@@ -36172,7 +36387,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             let arg_refs: Vec<&'p Expr> = args.iter().collect();
             self.check_fn_value_args(what, &arg_refs, &params, contract.as_deref(), None, span);
             self.throw_states_after_args(mark);
-            return *ret;
+            // [proj-root-subst] No borrow is recorded through a computed
+            // callee, so its result names none of the caller's places.
+            return self.fn_value_result(*ret, contract.as_deref(), &arg_refs, false);
         }
         // [call-resolve] A known non-fn type is not callable.
         for a in args {
@@ -36342,7 +36559,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [proj-infer] A fn value has no body to read: its result
                 // holds a borrow of the arguments its type declares
                 // (`[p: proj]`), or conservatively of every kept one.
-                if self.ty_holds_proj(&ret) {
+                // [proj-root-subst] So does a result holding projections
+                // in its type arguments (`-> Mut List<proj(c) Str>`), which
+                // its type now names the caller's places for.
+                let elems_held = !wholesale && !self.ty_holds_proj(&ret) && ty_mentions_proj(&ret);
+                if self.ty_holds_proj(&ret) || elems_held {
                     let declared: Vec<usize> = contract
                         .as_deref()
                         .map(|c| {
@@ -36365,10 +36586,20 @@ impl<'p, 'r> Checker<'p, 'r> {
                             })
                             .collect()
                     };
+                    // [proj-root-subst] Projections in type arguments are of
+                    // the non-Copy arguments, and of a temporary one only
+                    // for the statement, as a declared fn's are.
+                    let (lent, temporary) = if elems_held {
+                        let lent: Vec<usize> = lent.into_iter().filter(|&i| params.get(i).is_some_and(|t| !crate::types::is_copy_scalar(t))).collect();
+                        let temporary = lent.iter().any(|&i| all.get(i).copied().is_some_and(|a| self.is_temporary(a)));
+                        (lent, temporary)
+                    } else {
+                        (lent, false)
+                    };
                     // A result that holds borrows is the held kind, whatever
                     // its wholesale shape (written over the view above).
                     if !lent.is_empty() {
-                        self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: lent, temporary: false, at: Vec::new(), moved: Vec::new() });
+                        self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: lent, temporary, at: Vec::new(), moved: Vec::new() });
                     }
                 }
                 // [fn-once] Calling a `once` fn consumes it: the IR flow
@@ -36385,7 +36616,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                 }
-                return Some(*ret);
+                return Some(self.fn_value_result(*ret, contract.as_deref(), &all, true));
             }
             // [call-resolve] The local's type is known and is not a
             // function, so this call can never succeed — including a
@@ -36930,7 +37161,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             Ty::Union(arms) => Ty::Union(arms.iter().map(|a| Self::substitute_value_consts(a, map)).collect()),
             Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(|e| Self::substitute_value_consts(e, map)).collect()),
             Ty::Array(elem) => Ty::Array(Box::new(Self::substitute_value_consts(elem, map))),
-            Ty::Link(roots) => Ty::Link(roots.iter().map(|r| Self::substitute_value_consts(r, map)).collect()),
+            // A link names places, never constants.
+            Ty::Link(_) => ty.clone(),
             Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ty.clone(),
             other => other.clone(),
         }
@@ -36983,7 +37215,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .collect(),
             ),
             Ty::Array(elem) => Ty::Array(Box::new(Self::substitute_value_refs(elem, map))),
-            Ty::Link(roots) => Ty::Link(roots.iter().map(|r| Self::substitute_value_refs(r, map)).collect()),
+            // [proj-root-subst] A link's places are substituted by
+            // `substitute_links`, by the argument's place rather than by a
+            // claim's identity.
+            Ty::Link(_) => ty.clone(),
             Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ty.clone(),
             other => other.clone(),
         }
@@ -37005,6 +37240,272 @@ impl<'p, 'r> Checker<'p, 'r> {
             Ty::Tuple(elems) => elems.iter().any(Self::ty_has_value_ref),
             Ty::Array(elem) => Self::ty_has_value_ref(elem),
             _ => false,
+        }
+    }
+
+    /// [proj-root-subst] What stands for each of a struct's declared roots in
+    /// the links of a field read off a value of type `base_ty` (the
+    /// expression `base`, when there is one): the value's own struct roots,
+    /// in declared order; where its type leaves them unsaid, the place
+    /// `base` is (`place_link_roots`), else the roots its type lives in,
+    /// else none.
+    fn struct_root_link_args(&self, base_ty: &Ty, base: Option<&Expr>) -> HashMap<String, Option<Vec<Ty>>> {
+        let Ty::Named { name, roots, .. } = base_ty.strip_quals() else { return HashMap::new() };
+        let Some(decl) = self.symbols.structs.get(name.as_str()).copied() else { return HashMap::new() };
+        let names = struct_roots(decl);
+        if names.is_empty() {
+            return HashMap::new();
+        }
+        let fallback = || -> Option<Vec<Ty>> {
+            let base = base?;
+            if let Some(r) = self.place_of(base).and_then(|p| self.place_link_roots(&p)) {
+                return Some(r);
+            }
+            let own = Self::own_link_roots(base_ty);
+            if own.is_empty() {
+                None
+            } else {
+                Some(own)
+            }
+        };
+        names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| {
+                let given = match roots.get(i) {
+                    Some(Ty::Link(rs)) if roots.len() == names.len() && !rs.is_empty() => Some(rs.clone()),
+                    _ => None,
+                };
+                (n.name.clone(), given.or_else(fallback))
+            })
+            .collect()
+    }
+
+    /// [proj-root-subst] Whether `ty` names a root anywhere, fn types
+    /// included: the gate in front of the link substitutions.
+    fn has_links(ty: &Ty) -> bool {
+        !ty.roots_of().is_empty()
+    }
+
+    /// [proj-root-subst] The roots a value of type `ty` lives in, as its own
+    /// type says: its top-level projection's outermost link (on every value
+    /// arm of a union), else its struct roots. Empty when its type names
+    /// none: an owned value, or a projection whose roots are not known.
+    fn own_link_roots(ty: &Ty) -> Vec<Ty> {
+        let mut out: Vec<Ty> = Vec::new();
+        let add = |link: &Ty, out: &mut Vec<Ty>| {
+            if let Ty::Link(rs) = link {
+                for r in rs {
+                    if !out.iter().any(|x| crate::types::same_root(x, r)) {
+                        out.push(r.clone());
+                    }
+                }
+            }
+        };
+        match ty {
+            Ty::Qualified { quals, base } => match quals.iter().find(|q| crate::types::is_proj_name(&q.name)) {
+                Some(q) => {
+                    if let Some(l) = q.links.first() {
+                        add(l, &mut out);
+                    }
+                }
+                None => return Self::own_link_roots(base),
+            },
+            Ty::Union(arms) => {
+                for a in arms.iter().filter(|a| !a.is_none_ty()) {
+                    for r in Self::own_link_roots(a) {
+                        add(&Ty::Link(vec![r]), &mut out);
+                    }
+                }
+            }
+            Ty::Named { roots, .. } => roots.iter().for_each(|l| add(l, &mut out)),
+            _ => {}
+        }
+        out
+    }
+
+    /// [proj-root-subst] The root a link names for a place argument: the
+    /// variable the place is in, or — when that variable is itself a
+    /// projection with known roots — the roots it lives in, since reaching
+    /// into a projection keeps its root (`get(team.roster, 0)` with `team:
+    /// proj(league) Mut Team` is in `league`). The variable is named by its
+    /// spelling and rooted by its binding, so a later binding of the name is
+    /// another root. `None` when the place's base is not a local.
+    fn place_link_roots(&self, place: &Place) -> Option<Vec<Ty>> {
+        let var = self.lookup(&place.root)?;
+        if let Ty::Qualified { quals, .. } = &var.narrowed {
+            if quals.iter().any(|q| crate::types::is_proj_name(&q.name) && !q.links.is_empty()) {
+                let own = Self::own_link_roots(&var.narrowed);
+                if !own.is_empty() {
+                    return Some(own);
+                }
+            }
+        }
+        // A view that holds nothing but projections into its roots (an
+        // iterator) is a place in those roots: what is found through it lives
+        // there (`next(it)` at `it = iter(squad)` is in `squad`).
+        if self.views_only_its_roots(&var.narrowed) {
+            let own = Self::own_link_roots(var.narrowed.strip_quals());
+            if !own.is_empty() {
+                return Some(own);
+            }
+        }
+        Some(vec![Self::local_root(&place.root, var.id)])
+    }
+
+    /// [proj-root-subst] A declared fn's result type as a fn value's: its
+    /// links naming the fn's own parameters say nothing a caller of the
+    /// value could read (a fn type's result cannot name its parameters
+    /// yet), so they are left unsaid — a projection rootless — rather than
+    /// naming a parameter no caller has.
+    fn unsay_own_param_roots(ret: &Ty, params: &[ast::Param]) -> Ty {
+        if !Self::has_links(ret) {
+            return ret.clone();
+        }
+        let map: HashMap<String, Option<Vec<Ty>>> = params.iter().map(|p| (p.name.name.clone(), None)).collect();
+        Self::substitute_links(ret, &map)
+    }
+
+    /// [proj-root-subst] A call through a fn value's result type in the
+    /// caller's places: a root naming one of the fn type's parameters (by
+    /// the name its contract keeps) is that argument's, as at a declared
+    /// fn's call, or with `places` false (a call whose borrows are not
+    /// recorded) unsaid; one naming nothing here (a parameter whose name the
+    /// type does not keep) is left unsaid.
+    fn fn_value_result(&self, ret: Ty, contract: Option<&[FnParamContract]>, args: &[&'p Expr], places: bool) -> Ty {
+        if !Self::has_links(&ret) {
+            return ret;
+        }
+        let mut map: HashMap<String, Option<Vec<Ty>>> = HashMap::new();
+        for (i, c) in contract.unwrap_or_default().iter().enumerate() {
+            let (Some(name), Some(a)) = (&c.name, args.get(i)) else { continue };
+            if !places {
+                map.insert(name.clone(), None);
+                continue;
+            }
+            let roots = self.place_of(a).and_then(|pl| self.place_link_roots(&pl)).or_else(|| {
+                let own = self.out.ty_of(self.file_idx, a.span()).map(Self::own_link_roots).unwrap_or_default();
+                if own.is_empty() {
+                    None
+                } else {
+                    Some(own)
+                }
+            });
+            map.insert(name.clone(), roots);
+        }
+        let ret = Self::substitute_links(&ret, &map);
+        let mut stray: HashMap<String, Option<Vec<Ty>>> = HashMap::new();
+        for r in ret.roots_of() {
+            if let Ty::ValueRef { path, roots, .. } = &r {
+                if roots.is_empty() && self.lookup(path.split('.').next().unwrap_or(path)).is_none() {
+                    stray.insert(path.clone(), None);
+                }
+            }
+        }
+        Self::substitute_links(&ret, &stray)
+    }
+
+    /// [proj-root-subst] The spelling a callee's parameter `name` takes in
+    /// its result while a call substitutes it: no program spells it.
+    fn callee_root_mark(name: &str) -> String {
+        format!("\u{0}{name}")
+    }
+
+    /// [proj-root-subst] Each of `params`' names marked ([`Self::callee_root_mark`]).
+    fn callee_root_marks(params: &[ast::Param]) -> HashMap<String, Option<Vec<Ty>>> {
+        params
+            .iter()
+            .map(|p| (p.name.name.clone(), Some(vec![Ty::ValueRef { path: Self::callee_root_mark(&p.name.name), roots: Vec::new(), at: Vec::new() }])))
+            .collect()
+    }
+
+    /// [proj-root-subst] A link's root naming the local `name` bound as `id`.
+    fn local_root(name: &str, id: u32) -> Ty {
+        Ty::ValueRef { path: name.to_string(), roots: vec![id], at: vec![String::new()] }
+    }
+
+    /// [proj-root-subst] What stands for each fixed parameter in the links of
+    /// a call's parameter and result types: for a place argument, the roots
+    /// `place_link_roots` names; for a temporary (or, with `places` false,
+    /// an argument typed with no expression of its own), the roots its own
+    /// type lives in, `None` when it names none — a temporary is no root.
+    fn call_link_args(&self, fixed: &[&'p ast::Param], args: &[&'p Expr], arg_tys: &[Ty], places: bool) -> HashMap<String, Option<Vec<Ty>>> {
+        let mut out = HashMap::new();
+        for (i, (p, a)) in fixed.iter().zip(args).enumerate() {
+            let from_place = if places { self.place_of(a).and_then(|pl| self.place_link_roots(&pl)) } else { None };
+            let roots = from_place.or_else(|| {
+                let own = arg_tys.get(i).map(Self::own_link_roots).unwrap_or_default();
+                if own.is_empty() {
+                    None
+                } else {
+                    Some(own)
+                }
+            });
+            out.insert(p.name.name.clone(), roots);
+        }
+        out
+    }
+
+    /// [proj-root-subst] `ty` (a callee's parameter or result type) with each
+    /// link root naming a parameter replaced by what `map` says stands for
+    /// it, the chain normalized (so `proj(list) proj(squad) X` over a `list`
+    /// of `hurt` collapses to `proj(squad) X`). A root whose argument is no
+    /// root (a temporary) is dropped; a projection left with no link is
+    /// rootless, and so is a struct one of whose roots is left empty.
+    fn substitute_links(ty: &Ty, map: &HashMap<String, Option<Vec<Ty>>>) -> Ty {
+        if map.is_empty() {
+            return ty.clone();
+        }
+        fn link(l: &Ty, map: &HashMap<String, Option<Vec<Ty>>>) -> Ty {
+            let Ty::Link(roots) = l else { return l.clone() };
+            let mut out: Vec<Ty> = Vec::new();
+            for r in roots {
+                let named = match r {
+                    Ty::ValueRef { path, roots, .. } if roots.is_empty() => map.get(path.split('.').next().unwrap_or(path)),
+                    _ => None,
+                };
+                match named {
+                    Some(Some(rs)) => out.extend(rs.iter().cloned()),
+                    Some(None) => {}
+                    None => out.push(r.clone()),
+                }
+            }
+            Ty::Link(out)
+        }
+        let rec = |t: &Ty| Self::substitute_links(t, map);
+        match ty {
+            Ty::Qualified { quals, base } => Ty::Qualified {
+                quals: quals
+                    .iter()
+                    .map(|q| {
+                        let args = q.args.iter().map(rec).collect();
+                        let links = if crate::types::is_proj_name(&q.name) && !q.links.is_empty() {
+                            crate::types::normalize_chain(q.links.iter().map(|l| link(l, map)).collect())
+                        } else {
+                            q.links.clone()
+                        };
+                        Qual { args, links, ..q.clone() }
+                    })
+                    .collect(),
+                base: Box::new(rec(base)),
+            },
+            Ty::Named { name, roots, args } => {
+                let roots: Vec<Ty> = roots.iter().map(|l| link(l, map)).collect();
+                let rootless = roots.iter().any(|l| matches!(l, Ty::Link(rs) if rs.is_empty()));
+                Ty::Named { name: name.clone(), roots: if rootless { Vec::new() } else { roots }, args: args.iter().map(rec).collect() }
+            }
+            Ty::Union(arms) => Ty::Union(arms.iter().map(rec).collect()),
+            Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(rec).collect()),
+            Ty::Array(elem) => Ty::Array(Box::new(rec(elem))),
+            Ty::Fn { params, ret, contract, effects } => Ty::Fn {
+                params: params.iter().map(rec).collect(),
+                ret: Box::new(rec(ret)),
+                contract: contract.clone(),
+                effects: effects.clone(),
+            },
+            Ty::Link(_) => link(ty, map),
+            Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ty.clone(),
+            Ty::FnName(_) | Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) | Ty::Var(_) | Ty::Any | Ty::Never | Ty::Unknown => ty.clone(),
         }
     }
 
@@ -37138,7 +37639,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             Ty::Union(arms) => Ty::Union(arms.iter().map(|a| Self::fill_value_ref_roots(a, source)).collect()),
             Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(|e| Self::fill_value_ref_roots(e, source)).collect()),
             Ty::Array(elem) => Ty::Array(Box::new(Self::fill_value_ref_roots(elem, source))),
-            Ty::Link(roots) => Ty::Link(roots.iter().map(|r| Self::fill_value_ref_roots(r, source)).collect()),
+            // [proj-root-subst] Not a claim: a link names root variables.
+            Ty::Link(_) => ty.clone(),
             Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ty.clone(),
             other => other.clone(),
         }
@@ -37717,11 +38219,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             // arguments bring, so `get(xs, i)` demands a claim about *xs* —
             // a claim about another list refuses, and the plain overload
             // takes the call.
-            if patterns.iter().any(Self::ty_has_value_ref) {
+            if patterns.iter().any(|p| Self::ty_has_value_ref(p) || Self::has_links(p)) {
                 let vmap = self.call_value_roots(&fixed, args);
                 let cmap = Self::call_value_consts(&fixed, args);
+                // [proj-root-subst] A parameter's links name the caller's
+                // places, as the result's do (selection reads them
+                // link-blind, so a `for`'s stand-in argument is read as a
+                // place here too).
+                let lmap = self.call_link_args(&fixed, args, &arg_tys, true);
                 for p in patterns.iter_mut() {
-                    *p = Self::substitute_value_consts(&Self::substitute_value_refs(p, &vmap), &cmap);
+                    *p = Self::substitute_links(&Self::substitute_value_consts(&Self::substitute_value_refs(p, &vmap), &cmap), &lmap);
                 }
                 // A dependent claim is never *assumed*: the argument must
                 // positively carry it — an `Unknown` (mid-inference) or
@@ -38054,6 +38561,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let pre_typed: Option<Vec<Ty>> = self.pending_arg_tys.take();
         // [iter-for] Typed arguments with no expressions of their own.
         let typed_only = std::mem::take(&mut self.pending_typed_only);
+        let stand_in = std::mem::take(&mut self.for_stand_in);
         // [comptime-hygiene] A template's own name: its file's fns.
         let written = self.written_fns.take();
         // 1. The candidates [fn-overload] [effect-member-overload]: the
@@ -39130,7 +39638,30 @@ impl<'p, 'r> Checker<'p, 'r> {
         let ret = self.fn_return_ty(decl);
         self.generics = saved;
         let subst = self.settle_type_args(name, decl, &ret, subst, expected, &arg_tys, span);
+        // [proj-root-subst] The result's links name the callee's parameters;
+        // the caller's are the places (or a temporary's own roots) its
+        // arguments are: `get(squad, 0)` is `proj(squad) Mut Player`.
+        // The callee's names are marked in the declared result first, so a
+        // root of the caller's own types the type arguments bring (an
+        // annotation's, spelled like a callee parameter) is never taken
+        // for one.
+        let marked = Self::has_links(&ret);
+        let ret = if marked { Self::substitute_links(&ret, &Self::callee_root_marks(&decl.params)) } else { ret };
         let result = substitute_vars(&ret, &subst, &callee_generics);
+        let result = if marked {
+            let fixed: Vec<&'p ast::Param> = decl.params.iter().filter(|p| !p.variadic && !p.implicit).collect();
+            let given = self.call_link_args(&fixed, args, &arg_tys, !typed_only || !stand_in);
+            // No other parameter of the callee is a place of the caller's:
+            // a root naming one (an implicit, the variadic) is unsaid.
+            let lmap: HashMap<String, Option<Vec<Ty>>> = decl
+                .params
+                .iter()
+                .map(|p| (Self::callee_root_mark(&p.name.name), given.get(&p.name.name).cloned().flatten()))
+                .collect();
+            Self::substitute_links(&result, &lmap)
+        } else {
+            result
+        };
         // [qual-depend] A dependent claim in the result names the callee's
         // parameters; hand the caller the claim about *its* values, bound
         // to their roots.
@@ -40958,6 +41489,34 @@ fn collect_binding_is<'a>(cond: &'a Expr, f: &mut impl FnMut(&'a Expr, Span)) {
     }
 }
 
+/// [proj-root-subst] The roots `t` names outside fn types: what a value of
+/// it lives in. A fn type's roots are about its own calls.
+fn roots_outside_fn_types(t: &Ty) -> Vec<Ty> {
+    fn walk(t: &Ty, out: &mut Vec<Ty>) {
+        match t {
+            Ty::Fn { .. } => {}
+            Ty::Qualified { quals, base } => {
+                for q in quals {
+                    let links = Ty::Qualified { quals: vec![Qual { args: Vec::new(), ..q.clone() }], base: Box::new(Ty::Unknown) };
+                    out.extend(links.roots_of());
+                    q.args.iter().for_each(|a| walk(a, out));
+                }
+                walk(base, out);
+            }
+            Ty::Named { name, roots, args } => {
+                out.extend(Ty::Named { name: name.clone(), roots: roots.clone(), args: Vec::new() }.roots_of());
+                args.iter().for_each(|a| walk(a, out));
+            }
+            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|x| walk(x, out)),
+            Ty::Array(e) => walk(e, out),
+            other => out.extend(other.roots_of()),
+        }
+    }
+    let mut out = Vec::new();
+    walk(t, &mut out);
+    out
+}
+
 /// [qual-depend] Every root-free place argument in `t`, as written (the
 /// claims an annotation names, before `root_annotation` roots them).
 fn root_free_value_paths(t: &Ty, out: &mut Vec<String>) {
@@ -41613,8 +42172,9 @@ mod root_walker_tests {
         (quals[0].links.clone(), roots.clone())
     }
 
-    /// [proj-type] The substitutions over a call's types carry a projection's
-    /// links and a struct's roots through, and reach the places inside them.
+    /// [proj-type] [proj-root-subst] The substitutions over a call's types
+    /// carry a projection's links and a struct's roots through; the link
+    /// substitution, not a claim's, reaches the places inside them.
     #[test]
     fn substitutions_reach_links_and_roots() {
         let generics: HashSet<String> = ["T".to_string()].into();
@@ -41626,14 +42186,23 @@ mod root_walker_tests {
         }
         let rooted: Identity = (vec![7], vec![String::new()]);
         let map: HashMap<String, Identity> = [("xs".to_string(), rooted.clone())].into();
+        // [proj-root-subst] A claim's substitutions leave links alone: a
+        // link's places are substituted by the argument's place.
         let filled = Checker::substitute_value_refs(&sample(), &map);
-        let want = Ty::Link(vec![Ty::ValueRef { path: "xs".into(), roots: rooted.0.clone(), at: rooted.1.clone() }]);
-        assert_eq!(links_and_roots(&filled), (vec![want.clone()], vec![want.clone()]));
-        assert_eq!(links_and_roots(&Checker::fill_value_ref_roots(&sample(), &rooted)), (vec![want.clone()], vec![want.clone()]));
-        // A respelling of a rooted place reaches the places in links and roots.
-        let respelled = map_rooted_value_refs(&filled, &mut |_, _, _| Some("ys".to_string()));
-        let ys = Ty::Link(vec![Ty::ValueRef { path: "ys".into(), roots: rooted.0.clone(), at: rooted.1.clone() }]);
-        assert_eq!(links_and_roots(&respelled), (vec![ys.clone()], vec![ys]));
+        assert_eq!(links_and_roots(&filled), kept);
+        assert_eq!(links_and_roots(&Checker::fill_value_ref_roots(&sample(), &rooted)), kept);
+        let squad = Checker::local_root("squad", 7);
+        let lmap: HashMap<String, Option<Vec<Ty>>> = [("xs".to_string(), Some(vec![squad.clone()]))].into();
+        let linked = Checker::substitute_links(&sample(), &lmap);
+        let want = Ty::Link(vec![squad]);
+        assert_eq!(links_and_roots(&linked), (vec![want.clone()], vec![want.clone()]));
+        // A respelling of a claim's place does not reach the places in links.
+        let respelled = map_rooted_value_refs(&linked, &mut |_, _, _| Some("ys".to_string()));
+        assert_eq!(links_and_roots(&respelled), (vec![want.clone()], vec![want]));
+        // A temporary is no root: its link is dropped, the projection left
+        // rootless and the struct's roots unsaid.
+        let temp: HashMap<String, Option<Vec<Ty>>> = [("xs".to_string(), None)].into();
+        assert_eq!(links_and_roots(&Checker::substitute_links(&sample(), &temp)), (Vec::new(), Vec::new()));
         // A rooted variable is substituted as a variable is.
         let it = Ty::RootedVar { name: "T".into(), slot: "i".into() };
         assert_eq!(substitute_vars(&it, &subst, &generics), Ty::named("Int"));

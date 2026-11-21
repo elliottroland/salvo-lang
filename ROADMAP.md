@@ -995,6 +995,81 @@ WP-A2 entry):
   `proj-handle:no-place-write` in the lambda, which the same function
   alone always reported, instead of the flow's `projection-use`.
 
+WP-B's agent's calls (roots-in-types build), to confirm (COMPLETED.md's
+WP-B entry):
+
+- **A link root is the argument's variable, rooted by its binding**
+  (`ValueRef { path, roots: [id] }`), not a claim's identity; a written
+  annotation's roots stay named only, and the two are one root when they
+  name the same local (`same_root` by name when one side is unrooted).
+  The claims' walkers (`substitute_value_refs`, `fill_value_ref_roots`,
+  `substitute_value_consts`, `map_rooted_value_refs`) no longer reach
+  links, which A1 had them do; the link substitution is its own
+  `substitute_links`.
+- **A projection or view argument stands for the roots it lives in**: a
+  place whose variable is a projection with roots, or a view holding only
+  projections into its roots (an iterator), substitutes those roots, not
+  the variable (`get(team.roster, 0)` is in `league`; `next(it)` at `it =
+  iter(squad)` in `squad`), as the fate links already record.
+- **A temporary's projection is rootless**, not dropped: `get(names(), 0)`
+  is `proj T`, since `proj(None) T` would be `T`, an owned value, and the
+  backends represent the two differently (gate). Transitional (§6).
+- **A declared fn taken as a value, and an effect member as a fn type,
+  leave their result's roots naming their own parameters unsaid**
+  (rootless) instead of naming a parameter no caller has; a call through a
+  fn value substitutes the parameters its contract names, and leaves a
+  root naming nothing in scope unsaid. WP-E names them by index.
+- **The bridge fills at bindings**: a binding's projection with no link
+  or a view with unsaid roots (at any depth) takes the ultimate roots of
+  its fate links; an expression's type is not filled (the IR's `let` types
+  are the value's, so a lowered slot's rootless projection still shows
+  there). A named root that names no local in scope is not filled but
+  refused by the consistency check, so a callee's name a substitution
+  missed is found, not hidden; at a call every callee parameter not given
+  a place (an implicit, the variadic) stands for none.
+- **A `when` binding now has its subject's fate links** (it had none, so
+  `__pick` of `get(xs, 0) ?: …` was typed `proj(xs)` with no link to
+  `xs`); no test, golden or generated file changed with it.
+- **A call through a fn value whose result holds projections in its type
+  arguments holds a borrow of its kept arguments** (`pick(d)` with `pick:
+  (c: List<Str>) -> Mut List<proj(c) Str>` was independent of `d`, so a
+  change to `d` left `p` readable): the type now says `proj(d)`, and by
+  the plan's rule the fate links follow it: a borrow of the kept non-Copy
+  arguments, temporary when one of them is. Pinned by a negative test. A
+  call through a computed callee (a fn-typed field) records no borrow, so
+  its result's parameter roots are left unsaid rather than named.
+- **A callee's names are marked in its declared result** before the type
+  arguments are substituted, so the caller's own roots that a type
+  argument brings (an annotation's `proj(list)`, beside `get`'s `list`)
+  are never taken for the callee's.
+- **The consistency check's scope**: roots outside fn types; rooted roots
+  (a written root is
+  the program's claim, checked by [proj-local]/[proj-mixed], and an owned
+  value may stand in a written `proj(xs)` slot); not parameters or lambda
+  parameters; a `let` after its statement and only when it reported
+  nothing; a `for` element (and what derives from one) also covered by
+  the loop's pass roots. A miss is a debug-only internal error,
+  `proj-root-subst:uncovered`, so every test run checks it.
+- **`type!` and `//~ type[…]` compare roots by spelling, as sets per
+  link** (`Ty::links_agree`, after `same_type`): a written type's roots
+  are names, a value's rooted by binding; nine annotations that wrote a
+  rootless `proj` were rewritten to the roots the checker now shows, and
+  `root_slots.sv` keeps its rootless `type!(_s: proj Str)` as a mismatch.
+- **IR links are renamed in `Lower::ty_of`** (each place resolved in the
+  builder's scope there, a narrowing alias to the storage it aliases, so
+  `r` and its narrowed `r~2` are one root); other IR type sources (written
+  types, decl tables) keep the source spelling, which is the IR name
+  outside comptime copies.
+- **`root_bindings` is left to WP-C1**: no call node field is added here.
+- **Found, not changed**: a field bound to a local (`let who = o.customer`)
+  is typed as the field is (`Str`), not `proj(o) Str` as Projections.md's
+  example says; adding the projection would change the backends'
+  representation. Recorded for WP-F/WP-J. And `type!(x: proj(xs) Mut
+  P)` fails for a writable iterator element or pass element that prints
+  the same: the value is a `ref` (a position), which prints as `proj` and
+  is another qualifier to `same_type` (pre-existing; seen with `next(it)`
+  over `Mut` elements, whose `//~ type[…]` fails too).
+
 **DECISION (raised by the orchestrator in the explicit-roots run, to
 design with the user): roots in the checker's types.** P1 built root slots
 as a syntax-level lowering onto the old `canbe proj` machinery

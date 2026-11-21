@@ -619,8 +619,11 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ D ─ K ─ E ─ F ─ G ─ L �
 | `iter fn` pass structs keep rootless borrows; round-trip/print tests skip `proj-type:rootless` in expanded code | P2a | WP-D |
 | Comparisons ignore links: `==`/`Hash` on `Ty`/`Qual` read neither `Qual.links` nor `Named.roots` (so do `same_claim`, `same_but_spelling`, `same_type`, `is_subtype`, `unify`); the classified site list is in COMPLETED.md's WP-A2 entry | WP-A2 | WP-C2 (type relations; the checker-fact sites reviewed there) |
 | Representation decisions link-blind through `types::same_repr`/`same_repr_tys` (IR builder `narrowed_local`, `retype_stmt`, exprs, erase, actors; Rust paths/body arm maps; Kotlin arm maps) and keyed by `Ty::key_display` (Rust `path_key`, `shapes`) | WP-A2 | WP-J (reviews each site) |
-| A call's result links name the callee's parameters (`get(squad, 0)` is `proj(list) …`); so the round trip spells written-out types and compares choices without roots, and the LSP fate-link hover line drops the type's own (`key_display`) | WP-A2 | WP-B (calls substitute the arguments' places) |
-| IR links name places as written, flow root ids erased (`ir::build::erase`); a rebinding (`x~2`) is not told apart from `x` | WP-A2 | WP-B |
+| A temporary argument's projection is rootless (`get(names(), 0)` is `proj Str`), not `proj(None) T` = `T`: the backends represent a borrow of a temporary from the type today | WP-B | WP-F (its entry gate: no rootless qual; the borrow needs its own fact) |
+| A declared fn as a value, an effect member as a fn type, and a call through a fn value whose contract does not name a parameter leave result roots naming the fn's own parameters unsaid (rootless) (`unsay_own_param_roots`, `fn_value_result`) | WP-B | WP-E (`RootParam`) |
+| The bridge: a binding's unsaid roots (rootless projection, unsaid view roots) filled from its fate links (`fill_unsaid_roots`); expression types are not filled | WP-B | WP-F (fate links from types) |
+| The consistency check asks of a written (named) root only that it names a local in scope, skips parameters and lambda parameters, and covers a `for` element by its pass's roots (`check_link_coverage`) | WP-B | WP-F (revisits each exemption) |
+| IR links renamed to IR local names (a narrowing alias to its storage) only where `Lower::ty_of` reads a type (`local_links`), by resolving the spelling in scope, not by the checker's binding id; written types and declaration tables keep the source spelling | WP-B | WP-J |
 | A projection qual with no links (a lowered slot) matches any links | WP-A2 | WP-D |
 | Presentation pass (`salvo-backend`) showing both backends the old shape | WP-C1 | WP-J |
 | `proj?`/`proj!` read roots from fate links (`ir::flow` `Walker::probe` over `use_links`; positions in a root are the link's path, so `get(xs, 0)` reports `xs`, not `xs at [?]`) | WP-H | WP-F |
@@ -634,8 +637,8 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ D ─ K ─ E ─ F ─ G ─ L �
 | P0 | — | user approves the plan | done (branch `wip/point17`; WIP.md retired; lands with H) | |
 | H | main | P0 | done | 9eb64e64 |
 | A1 | main | H | done | 91f54282 |
-| A2 | main | A1; **stop: user checkpoint after** | in progress | |
-| B | main | A2 | todo | |
+| A2 | main | A1; **stop: user checkpoint after** | done (user checkpoint passed) | ab35fc26 |
+| B | main | A2 | in progress | |
 | C1 | main | B | todo | |
 | C2 | main | C1; **stop: user checkpoint after** | todo | |
 | D | main | C2 | todo | |

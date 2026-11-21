@@ -85,7 +85,7 @@ struct P canbe Mut {
 fn sorted_dropped() -> None {
     let xs = sort(List(Mut P { hp: 1 }, Mut P { hp: 2 }))
     for p in filtering(iter(xs), (q) -> q.hp < 5) {
-        //~ type[proj Mut P]
+        //~ type[proj(xs) Mut P]
         type?(p)
         p.hp = 99
         //~ type[List<Mut P>]
@@ -100,7 +100,7 @@ fn every_adaptor() -> None {
     for p in skipping(iter(xs), 1) { p.hp = 9 }
     for p in skipping_while(iter(xs), (q) -> q.hp < 5) { p.hp = 9 }
     for p in taking(filtering(iter(xs), (q) -> q.hp < 5), 1) {
-        //~ type[proj Mut P]
+        //~ type[proj(xs) Mut P]
         type?(p)
         p.hp = 9
     }

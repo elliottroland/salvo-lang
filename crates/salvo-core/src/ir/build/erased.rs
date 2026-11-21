@@ -211,6 +211,41 @@ pub fn erase(ty: &Ty) -> Ty {
     }
 }
 
+/// [ir-types] [proj-root-subst] `ty` with each place a link names spelled
+/// as `local` says (the IR's unique local for the source name in scope);
+/// a place it does not know is left as it is.
+pub fn rename_links(ty: &Ty, local: &dyn Fn(&str) -> Option<String>) -> Ty {
+    let link = |l: &Ty| -> Ty {
+        match l {
+            Ty::Link(roots) => Ty::Link(
+                roots
+                    .iter()
+                    .map(|r| match r {
+                        Ty::ValueRef { path, roots, at } => Ty::ValueRef { path: local(path).unwrap_or_else(|| path.clone()), roots: roots.clone(), at: at.clone() },
+                        other => other.clone(),
+                    })
+                    .collect(),
+            ),
+            other => other.clone(),
+        }
+    };
+    let rec = |t: &Ty| rename_links(t, local);
+    match ty {
+        Ty::Qualified { quals, base } => Ty::Qualified {
+            quals: quals.iter().map(|q| Qual { args: q.args.iter().map(rec).collect(), links: q.links.iter().map(link).collect(), ..q.clone() }).collect(),
+            base: Box::new(rec(base)),
+        },
+        Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.iter().map(link).collect(), args: args.iter().map(rec).collect() },
+        Ty::Union(xs) => Ty::Union(xs.iter().map(rec).collect()),
+        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(rec).collect()),
+        Ty::Array(e) => Ty::Array(Box::new(rec(e))),
+        Ty::Fn { params, ret, contract, effects } => Ty::Fn { params: params.iter().map(rec).collect(), ret: Box::new(rec(ret)), contract: contract.clone(), effects: effects.clone() },
+        Ty::Link(_) => link(ty),
+        Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ty.clone(),
+        Ty::FnName(_) | Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) | Ty::Var(_) | Ty::Any | Ty::Never | Ty::Unknown => ty.clone(),
+    }
+}
+
 /// [ir-coerce] The conversion the checker recorded at an expression,
 /// applied as IR nodes around it, step by step.
 pub fn apply_convert(c: &Convert, value: Expr, span: Span) -> Expr {

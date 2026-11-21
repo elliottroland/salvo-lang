@@ -307,9 +307,25 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     pub(crate) fn ty_of(&mut self, span: Span) -> Ty {
         match self.ctx.ty_of(self.file_idx, span) {
-            Some(t) => t,
+            Some(t) => self.local_links(t),
             None => Ty::Unknown,
         }
+    }
+
+    /// [ir-types] [proj-root-subst] A type's links name the body's locals by
+    /// their IR names, not by the source spelling (which a later binding of
+    /// the name, or a comptime copy's, can shadow): each place resolved in
+    /// the scope the type is read in, a narrowing alias to the storage it
+    /// aliases (a root is one value, however it is narrowed).
+    pub(crate) fn local_links(&self, t: Ty) -> Ty {
+        if t.roots_of().is_empty() {
+            return t;
+        }
+        let local = |path: &str| {
+            let b = self.lookup(path)?;
+            Some(self.storage.get(&b.local).map(|(root, _)| root.0.clone()).unwrap_or_else(|| b.local.0.clone()))
+        };
+        super::erased::rename_links(&t, &local)
     }
 
     pub(crate) fn push_scope(&mut self) {

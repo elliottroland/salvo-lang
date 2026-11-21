@@ -92,7 +92,7 @@ fn main() [use] -> None {
     println(size(left))
     let parts = List(split_at(xs, 2))
     for { left: a, right: b } in parts {
-        //~ type[proj Mut Array<Int>]
+        //~ type[proj(xs) Mut Array<Int>]
         type?(a)
         println(size(a) + size(b))
     }
