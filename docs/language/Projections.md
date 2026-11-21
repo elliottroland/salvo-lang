@@ -1307,9 +1307,17 @@ against a `List<Player>` it binds `root := None`, since a `Player` is a
 - **A different name is an independent slot**: `f: (x: proj(?r) T)` beside
   `list: List<proj(?root) T>` is bound on its own. There is no syntax that
   says two slots of different names are one.
-- Two parameters typed with **one slot** are projections into one root,
-  as two anchored in one root parameter are: the body may treat them as
-  aliases, and the caller must give projections into one root.
+- Two parameters typed with **one slot** take the **join** of what the
+  call gives them, as a type variable used twice does: the slot binds
+  every root either argument is in, and the result is a projection into
+  all of them. With `fn pick<T>(a: proj(?r) T, b: proj(?r) T, first:
+  Bool) -> proj(?r) T`, `pick(get(squad, 0), get(other, 0), c)` is a
+  `proj(squad, other) Mut Player`, and a change to `squad` *or* `other`
+  ends it. An owned place given for one of them is a root of its own
+  (`pick(get(squad, 0), d, c)` is `proj(squad, d) Mut Player`), and owned
+  temporaries for both give an owned result. Whether a write may go
+  through a projection into several roots is not settled yet; today the
+  compiler takes it as a borrow and refuses the write.
 - Where no argument's type determines a slot (an empty `List()` gives it
   nothing to read), the call names it, as a named argument:
   `total(List(), (q) -> q.hp, root = squad)`. A written binding must agree
@@ -1329,8 +1337,12 @@ The result is a chain, which the caller sees collapsed
 
 The root a call gives must be **the very root the types name**. For an
 explicit root parameter that means the argument given for the root is the
-value the projection was located in; for a slot, it means the root read off
-one argument is the root of every other argument typed with that slot.
+value the projection was located in; for a slot, the slot binds the roots
+all its arguments are in, and each argument must then fit its parameter at
+that binding. A writable container's elements are exactly its element
+type, so adding to `hurt` (a list of places in `squad`) takes a place in
+`squad`: an element of another list, or an owned value, named or not, is
+refused.
 
 ```salvo
 bump(squad, get(squad, 0) ?: unreachable!())     // fine

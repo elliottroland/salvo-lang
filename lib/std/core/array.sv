@@ -63,7 +63,7 @@
 // let primes = array_of(2, 3, 5, 7)
 // ```
 // @compilerrules [fn-variadic, col-no-literal]
-export intrinsic fn array_of<T canbe linear>(...elems: Array<proj(?root) T>) [] -> Mut Array<T> => !elems
+export intrinsic fn array_of<T canbe linear>(...elems: Array<proj(?root) T>) [] -> Mut Array<proj(?root) T> => !elems
 
 // Builds an array of [size] elements, each made from its index by a
 // function, which is called once per index, in order from `0`.
@@ -102,7 +102,7 @@ export intrinsic fn first<T>(array: Array<proj(?root) T>) [] -> proj(array) proj
 // ```
 // @compilerrules [iter-mint, proj-field, proj-infer]
 export fn iter<T>(array: Array<proj(?root) T>) [] -> Mut ArrayIter<proj(?root) T>(array) => array {
-    return Mut ArrayIter<T> { items: array, at: 0 }
+    return Mut ArrayIter<proj(root) T> { items: array, at: 0 }
 }
 
 // The iterator [iter] answers over an array: the array, borrowed, and the
@@ -167,7 +167,7 @@ export fn drain<T canbe linear, [E]>(items: Array<T>, each: (x: T) [E] -> None) 
 // let mid = xs[1..3]                                   // [2, 3]
 // ```
 // @compilerrules [place, col-slice, col-index-trap]
-export intrinsic fn range_step<T>(array: Array<proj(?root) T>, from: Int, to: Int) [] -> proj(array) Array<T> => array, from, to
+export intrinsic fn range_step<T>(array: Array<proj(?root) T>, from: Int, to: Int) [] -> proj(array) Array<proj(?root) T> => array, from, to
 
 // [range_step] over a `Mut` array: the run may be written through.
 //
@@ -177,7 +177,7 @@ export intrinsic fn range_step<T>(array: Array<proj(?root) T>, from: Int, to: In
 // tail[0] = 9                                          // xs: [1, 2, 9, 4]
 // ```
 // @compilerrules [place, col-slice, col-index-trap]
-export intrinsic fn range_step<T>(array: Mut Array<proj(?root) T>, from: Int, to: Int) [] -> proj(array) Mut Array<T> => array, from, to
+export intrinsic fn range_step<T>(array: Mut Array<proj(?root) T>, from: Int, to: Int) [] -> proj(array) Mut Array<proj(?root) T> => array, from, to
 
 // A slice of an array: the elements from one index up to (not including)
 // another, viewed in place, as `array[from..to]` is.
@@ -189,23 +189,23 @@ export intrinsic fn range_step<T>(array: Mut Array<proj(?root) T>, from: Int, to
 // let front = slice(xs, 0, 2)                          // [5, 6]
 // ```
 // @compilerrules [col-slice]
-export fn slice<T>(array: Array<proj(?root) T>, from: Int, to: Int) [] -> proj(array) Array<T> => array, from, to {
+export fn slice<T>(array: Array<proj(?root) T>, from: Int, to: Int) [] -> proj(array) Array<proj(?root) T> => array, from, to {
     return array[from..to]
 }
 
 // [slice] over a `Mut` array: the slice may be written through.
-export fn slice<T>(array: Mut Array<proj(?root) T>, from: Int, to: Int) [] -> proj(array) Mut Array<T> => array, from, to {
+export fn slice<T>(array: Mut Array<proj(?root) T>, from: Int, to: Int) [] -> proj(array) Mut Array<proj(?root) T> => array, from, to {
     return array[from..to]
 }
 
 // The whole array as a slice: what a function over a slice is handed to
 // work on every element.
-export fn slice<T>(array: Array<proj(?root) T>) [] -> proj(array) Array<T> => array {
+export fn slice<T>(array: Array<proj(?root) T>) [] -> proj(array) Array<proj(?root) T> => array {
     return array[0..size(array)]
 }
 
 // [slice] of the whole of a `Mut` array, which may be written through.
-export fn slice<T>(array: Mut Array<proj(?root) T>) [] -> proj(array) Mut Array<T> => array {
+export fn slice<T>(array: Mut Array<proj(?root) T>) [] -> proj(array) Mut Array<proj(?root) T> => array {
     return array[0..size(array)]
 }
 

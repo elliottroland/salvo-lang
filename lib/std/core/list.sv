@@ -175,11 +175,11 @@ export fn List<T canbe linear>() [] -> List<proj(?root) T> {
     // The constructor **is** the type-named function: `List(...)` resolves
     // to this declaration, whose canonical key is `List` (and `Mut_List` for
     // the mutable pair). There is no separate lowercase constructor.
-    return Mut List<T>()
+    return Mut List<proj(root) T>()
 }
 
 // [List] with at least one element: the answer is known non-empty.
-export fn List<T canbe linear>(first: proj(?root) T, ...rest: Array<proj(?root) T>) [] -> NonEmpty List<T> => !first, !rest {
+export fn List<T canbe linear>(first: proj(?root) T, ...rest: Array<proj(?root) T>) [] -> NonEmpty List<proj(?root) T> => !first, !rest {
     // Nothing tests the claim at the call: `add` establishes it, by `List`'s
     // own refinement above, and `append` keeps it.
     return Mut List(first, ...rest)
@@ -203,8 +203,8 @@ export fn List<T canbe linear>(first: proj(?root) T, ...rest: Array<proj(?root) 
 export intrinsic fn Mut List<T canbe linear>() [] -> Mut List<proj(?root) T>
 
 // `Mut List` with at least one element: the answer is known non-empty.
-export fn Mut List<T canbe linear>(first: proj(?root) T, ...rest: Array<proj(?root) T>) [] -> NonEmpty Mut List<T> => !first, !rest {
-    let list = Mut List<T>()
+export fn Mut List<T canbe linear>(first: proj(?root) T, ...rest: Array<proj(?root) T>) [] -> NonEmpty Mut List<proj(?root) T> => !first, !rest {
+    let list = Mut List<proj(root) T>()
     list.add(first)
     list.append(rest)
     return list
@@ -474,7 +474,7 @@ export platform fn add<T canbe linear>(list: Mut List<proj(?root) T>, elem: proj
 // }
 // ```
 // @compilerrules [linear-container, linear-union-arm]
-export platform fn remove_first<T canbe linear>(list: Mut List<proj(?root) T>) [] -> T? => list: Mut
+export platform fn remove_first<T canbe linear>(list: Mut List<proj(?root) T>) [] -> (proj(?root) T)? => list: Mut
 
 // Takes the element at an index out of the list, or answers `None` when the
 // index is out of range.
@@ -487,7 +487,7 @@ export platform fn remove_first<T canbe linear>(list: Mut List<proj(?root) T>) [
 // let b = remove_at(xs, 1)                 // "b"; xs is [a, c]
 // ```
 // @compilerrules [linear-container]
-export platform fn remove_at<T canbe linear>(list: Mut List<proj(?root) T>, index: Int) [] -> T?
+export platform fn remove_at<T canbe linear>(list: Mut List<proj(?root) T>, index: Int) [] -> (proj(?root) T)?
 => list: Mut, index
 
 // Puts an element at an index, shifting the elements from there on up by
@@ -506,7 +506,7 @@ export platform fn remove_at<T canbe linear>(list: Mut List<proj(?root) T>, inde
 // @returns  `None` when the element went in; the element itself when the
 //           index was out of range
 // @compilerrules [col-insert, linear-container]
-export platform fn insert_at<T canbe linear>(list: Mut List<proj(?root) T>, index: Int, elem: proj(?root) T) [] -> T?
+export platform fn insert_at<T canbe linear>(list: Mut List<proj(?root) T>, index: Int, elem: proj(?root) T) [] -> (proj(?root) T)?
 => list: Mut, index, !elem
 
 // Takes the elements from one index up to (not including) another out of
@@ -619,7 +619,7 @@ platform fn end_empty<T canbe linear>(list: Mut List<T>) [] -> None => !list
 // let three = remove_last(xs)              // 3; xs is [1, 2]
 // ```
 // @compilerrules [linear-container]
-export platform fn remove_last<T canbe linear>(list: Mut List<proj(?root) T>) [] -> T? => list: Mut
+export platform fn remove_last<T canbe linear>(list: Mut List<proj(?root) T>) [] -> (proj(?root) T)? => list: Mut
 
 // The first element, borrowed, or `None` when the list is empty.
 //
@@ -753,7 +753,7 @@ export fn remove_back_while<T canbe linear, [E]>(list: Mut List<T>, keep: (x: T)
 // println(size(mid))                       // 2
 // ```
 // @compilerrules [col-slice, col-locate, col-index-trap]
-export intrinsic fn slice<T>(list: List<proj(?root) T>, from: Int, to: Int) [] -> proj(list) Array<T> => list, from, to
+export intrinsic fn slice<T>(list: List<proj(?root) T>, from: Int, to: Int) [] -> proj(list) Array<proj(?root) T> => list, from, to
 
 // [slice] of a `Mut` list: the slice may be written through, and its
 // elements replaced and rearranged ([std.core.array]'s [swap], [sort],
@@ -764,7 +764,7 @@ export intrinsic fn slice<T>(list: List<proj(?root) T>, from: Int, to: Int) [] -
 // sort(slice(xs, 0, 2))                    // xs: [3, 4, 2, 1]
 // ```
 // @compilerrules [col-slice, col-locate, col-index-trap]
-export intrinsic fn slice<T>(list: Mut List<proj(?root) T>, from: Int, to: Int) [] -> proj(list) Mut Array<T> => list, from, to
+export intrinsic fn slice<T>(list: Mut List<proj(?root) T>, from: Int, to: Int) [] -> proj(list) Mut Array<proj(?root) T> => list, from, to
 
 // The whole list as a slice: how a function written over `Array<T>` is
 // handed a list, at no cost.
@@ -774,12 +774,12 @@ export intrinsic fn slice<T>(list: Mut List<proj(?root) T>, from: Int, to: Int) 
 // sort(slice(xs))                          // xs: [1, 2, 3]
 // ```
 // @compilerrules [col-slice]
-export fn slice<T>(list: List<proj(?root) T>) [] -> proj(list) Array<T> => list {
+export fn slice<T>(list: List<proj(?root) T>) [] -> proj(list) Array<proj(?root) T> => list {
     return slice(list, 0, size(list))
 }
 
 // [slice] of the whole of a `Mut` list, which may be written through.
-export fn slice<T>(list: Mut List<proj(?root) T>) [] -> proj(list) Mut Array<T> => list {
+export fn slice<T>(list: Mut List<proj(?root) T>) [] -> proj(list) Mut Array<proj(?root) T> => list {
     return slice(list, 0, size(list))
 }
 
@@ -980,7 +980,7 @@ export fn reverse<T canbe linear>(list: Mut List<proj(?root) T>) [] -> None => l
 // ```
 // @compilerrules [iter-mint, proj-field, copy-opt-in]
 export fn iter<T>(list: List<proj(?root) T>) [] -> Mut ListIter<proj(?root) T>(list) => list {
-    return Mut ListIter<T> { items: list, at: 0 }
+    return Mut ListIter<proj(root) T> { items: list, at: 0 }
 }
 
 // The iterator [iter] answers: a list, borrowed, and a position in it.
@@ -1029,7 +1029,7 @@ export fn next<T>(p: Mut ListIter<proj(?root) T>(?l)) [] -> Emitted (proj(?l) pr
 // ```
 // @compilerrules [col-reversed, proj-field]
 export fn reversed<T>(list: List<proj(?root) T>) [] -> Mut ListReversedIter<proj(?root) T>(list) => list {
-    return Mut ListReversedIter<T> { items: list, at: size(list) - 1 }
+    return Mut ListReversedIter<proj(root) T> { items: list, at: size(list) - 1 }
 }
 
 // The iterator [reversed] answers: the list, borrowed, and the index of the
@@ -1090,7 +1090,7 @@ export struct Enumerated<T>(l) {
 // ```
 // @compilerrules [col-enumerate]
 export fn enumerate<T>(list: List<proj(?root) T>) [] -> Mut ListEnumerateIter<proj(?root) T>(list) => list {
-    return Mut ListEnumerateIter<T> { items: list, at: 0, step: 1 }
+    return Mut ListEnumerateIter<proj(root) T> { items: list, at: 0, step: 1 }
 }
 
 // The pairs of [enumerate], back to front: from the last index down to 0.
@@ -1103,7 +1103,7 @@ export fn enumerate<T>(list: List<proj(?root) T>) [] -> Mut ListEnumerateIter<pr
 // ```
 // @compilerrules [col-enumerate]
 export fn enumerate_rev<T>(list: List<proj(?root) T>) [] -> Mut ListEnumerateIter<proj(?root) T>(list) => list {
-    return Mut ListEnumerateIter<T> { items: list, at: size(list) - 1, step: -1 }
+    return Mut ListEnumerateIter<proj(root) T> { items: list, at: size(list) - 1, step: -1 }
 }
 
 // The iterator [enumerate] and [enumerate_rev] answer: the list, borrowed,
@@ -1129,7 +1129,7 @@ export fn next<T>(p: Mut ListEnumerateIter<proj(?root) T>(?l)) [] -> Emitted Enu
     // Copied, not linked: the emitted index must survive `get`'s step below.
     let index = p.at.copy()
     p.at = p.at + p.step
-    return emitted(Enumerated<T> { index: index, elem: elem })
+    return emitted(Enumerated<proj(root) T> { index: index, elem: elem })
 }
 
 // The text form of a list, `[1, 2, 3]`: what `"${xs}"` prints.
@@ -1220,7 +1220,7 @@ export qualifier Sorted<T>(?cmp: (T, T) -> Int) for List<T> {
 
 // Answers the elements of [list] in the order [cmp] puts them in. A stable
 // sort on both backends, so equal elements keep their relative order.
-platform fn sort_by<T>(list: List<proj(?root) T>, cmp: (T, T) -> Int) [] -> Mut List<T>
+platform fn sort_by<T>(list: List<proj(?root) T>, cmp: (T, T) -> Int) [] -> Mut List<proj(?root) T>
 => list, cmp
 
 // Inserts [elem] at the **lower bound** for [cmp] — before any element that
@@ -1249,7 +1249,7 @@ platform fn search_sorted_by<T>(list: List<proj(?root) T>, elem: proj(?root) T, 
 // let at = binary_search(xs, 2)            // 1
 // ```
 // @compilerrules [cmp-carry, col-sorted]
-export fn sort<T>(list: List<proj(?root) T>, ?Ordered<T>) [] -> +Sorted<T>(?cmp) List<T> => list {
+export fn sort<T>(list: List<proj(?root) T>, ?Ordered<T>) [] -> +Sorted<T>(?cmp) List<proj(?root) T> => list {
     return sort_by(list, cmp)
 }
 
@@ -1262,7 +1262,7 @@ export fn sort<T>(list: List<proj(?root) T>, ?Ordered<T>) [] -> +Sorted<T>(?cmp)
 // let live: Mut Sorted List<Int> = mut_sort(List(30, 10))
 // add_sorted(live, 20)                     // [10, 20, 30]
 // ```
-export fn mut_sort<T>(list: List<proj(?root) T>, ?Ordered<T>) [] -> +Sorted<T>(?cmp) Mut List<T>
+export fn mut_sort<T>(list: List<proj(?root) T>, ?Ordered<T>) [] -> +Sorted<T>(?cmp) Mut List<proj(?root) T>
 => list {
     return sort_by(list, cmp)
 }

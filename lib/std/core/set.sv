@@ -81,7 +81,7 @@ export iterable platform type Set<T>(?hash: (T) -> Long, ?eq: (T, T) -> Bool) ca
 // let names = Set("ada", "grace", "ada")   // {ada, grace}
 // ```
 // @compilerrules [deduce-syntax, fn-type-named, col-duplicate-keys]
-export platform fn Set<T>(...elems: Array<proj(?root) T>, ?Hashed<T>) [] -> Set<T>(?hash, ?eq) => !elems
+export platform fn Set<T>(...elems: Array<proj(?root) T>, ?Hashed<T>) [] -> Set<proj(?root) T>(?hash, ?eq) => !elems
 
 // The constructor **is** the type-named function: `Set(...)` resolves to
 // this declaration (canonical key `Set`; `Mut_Set` for the mutable pair),
@@ -93,7 +93,7 @@ export platform fn Set<T>(...elems: Array<proj(?root) T>, ?Hashed<T>) [] -> Set<
 // let seen: Mut Set<Str> = Mut Set()
 // add(seen, "ada")
 // ```
-export platform fn Mut Set<T>(...elems: Array<proj(?root) T>, ?Hashed<T>) [] -> Mut Set<T>(?hash, ?eq) => !elems
+export platform fn Mut Set<T>(...elems: Array<proj(?root) T>, ?Hashed<T>) [] -> Mut Set<proj(?root) T>(?hash, ?eq) => !elems
 
 // Builds a set from a given number of elements, each computed from its
 // index.
@@ -105,11 +105,11 @@ export platform fn Mut Set<T>(...elems: Array<proj(?root) T>, ?Hashed<T>) [] -> 
 // let evens = set_by(3, (i) -> i * 2)      // {0, 2, 4}
 // ```
 // @compilerrules [col-by]
-export platform fn set_by<T, [E]>(size: Int, init: (Int) [E] -> T, ?Hashed<T>) -> Set<proj(?root) T>(?hash, ?eq)
+export platform fn set_by<T, [E]>(size: Int, init: (Int) [E] -> proj(?root) T, ?Hashed<T>) -> Set<proj(?root) T>(?hash, ?eq)
 => size, init
 
 // [set_by], answering a mutable set.
-export platform fn mut_set_by<T, [E]>(size: Int, init: (Int) [E] -> T, ?Hashed<T>) -> Mut Set<proj(?root) T>(?hash, ?eq)
+export platform fn mut_set_by<T, [E]>(size: Int, init: (Int) [E] -> proj(?root) T, ?Hashed<T>) -> Mut Set<proj(?root) T>(?hash, ?eq)
 => size, init
 
 // The elements of a list as a set, in order of first appearance.
@@ -120,7 +120,7 @@ export platform fn mut_set_by<T, [E]>(size: Int, init: (Int) [E] -> T, ?Hashed<T
 // let unique = to_set(List(3, 1, 3, 2))    // {3, 1, 2}
 // ```
 // @compilerrules [col-convert]
-export platform fn to_set<T>(list: List<proj(?root) T>, ?Hashed<T>) [] -> Set<T>(?hash, ?eq) => list
+export platform fn to_set<T>(list: List<proj(?root) T>, ?Hashed<T>) [] -> Set<proj(?root) T>(?hash, ?eq) => list
 
 // Adds an element to the set, answering whether it was new.
 //
@@ -237,12 +237,12 @@ export qualifier Distinct<T> for List<T>
 // let xs = to_list(Set("b", "a"))          // [b, a]
 // ```
 // @compilerrules [col-distinct]
-export platform fn to_list<T>(set: Set<proj(?root) T>) [] -> +Distinct List<T> => set
+export platform fn to_list<T>(set: Set<proj(?root) T>) [] -> +Distinct List<proj(?root) T> => set
 
 // Reads an element **owned** out of a snapshot an iterator owns: how
 // [SetIter] and `MapKeyIter` emit their elements.
 // @compilerrules [kt-copy, col-key-eligible]
-export intrinsic fn snapshot_at<T>(items: List<proj(?root) T>, index: Int) [] -> T? => items, index
+export intrinsic fn snapshot_at<T>(items: List<proj(?root) T>, index: Int) [] -> (proj(?root) T)? => items, index
 
 // Not `copy(get(items, i))`: copying a value of an unconstrained generic
 // type is unsupported on the Kotlin backend by construction (with erased
@@ -267,13 +267,13 @@ export intrinsic fn snapshot_at<T>(items: List<proj(?root) T>, index: Int) [] ->
 // }
 // ```
 // @compilerrules [iter-mint, proj-field]
-export fn iter<T>(set: Set<proj(?root) T>) [] -> Mut SetIter<T> => set {
+export fn iter<T>(set: Set<proj(?root) T>) [] -> Mut SetIter<proj(?root) T> => set {
     // A hash set has no index to walk, and the alternative, holding the
     // target's native iterator in an intrinsic iterator, needs a borrowing
     // intrinsic type neither backend has machinery for (see COMPLETED.md).
     // The snapshot makes a set mutated during a walk behave the same on both
     // backends, rather than being a race on one and a refusal on the other.
-    return Mut SetIter<T> { items: to_list(set), at: 0 }
+    return Mut SetIter<proj(root) T> { items: to_list(set), at: 0 }
 }
 
 // The iterator [iter] answers: a copy of a set's elements, owned by the
@@ -292,7 +292,7 @@ export struct SetIter<T> : Next<self, T> canbe Mut {
 
 // Answers the element at the iterator's position and moves past it, or the
 // end once every element has been emitted.
-export fn next<T>(p: Mut SetIter<proj(?root) T>) [] -> Emitted T | Finished => p: Mut {
+export fn next<T>(p: Mut SetIter<proj(?root) T>) [] -> Emitted (proj(?root) T) | Finished => p: Mut {
     let elem = snapshot_at(p.items, p.at)
     if elem is None {
         return finished()

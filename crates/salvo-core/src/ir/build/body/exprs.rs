@@ -1428,7 +1428,14 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// locals by their IR names.
     pub(crate) fn root_bindings_at(&self, key: crate::check::Key) -> Vec<crate::check::RootBinding> {
         let Some(bs) = self.ctx.checked.root_bindings.get(&key) else { return Vec::new() };
-        bs.iter().map(|b| crate::check::RootBinding { link: self.local_links(super::super::erased::erase(&b.link)), ..b.clone() }).collect()
+        bs.iter()
+            .map(|b| crate::check::RootBinding {
+                link: self.local_links(super::super::erased::erase(&b.link)),
+                shown: self.local_links(super::super::erased::erase(&b.shown)),
+                arms: b.arms.as_ref().map(|a| self.local_links(super::super::erased::erase(a))),
+                ..b.clone()
+            })
+            .collect()
     }
 
     /// [implicit-resolve] The arguments filling a callee's implicit
@@ -2048,6 +2055,8 @@ impl<'a, 'p> Lower<'a, 'p> {
             };
             let type_args = self.type_args_of(span);
             let arr_ty = subst_vars(&declared, &generics, &type_args);
+            // [proj-root-slot] The tail's slots are what the call bound them to.
+            let arr_ty = bind_slots(&arr_ty, &self.root_bindings_at(self.key(span)));
             let arr_ty = match arr_ty.strip_quals() {
                 Ty::Array(_) => arr_ty,
                 other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => Ty::Array(Box::new(other.clone())),
@@ -4067,3 +4076,61 @@ fn pack_fn_ty(t: &Ty, packs: &[usize]) -> Ty {
     Ty::Fn { params: params.clone(), ret: ret.clone(), contract: contract.clone(), effects: grouped }
 }
 
+
+/// [proj-root-slot] `ty` (a callee's signature type) with its root slots
+/// replaced by the roots a call bound them to (`bindings`): a slot bound to
+/// `None`, or to nothing, adds no root, and a projection left with no link
+/// is no projection.
+fn bind_slots(ty: &Ty, bindings: &[crate::check::RootBinding]) -> Ty {
+    let roots_of = |l: &Ty| -> Vec<Ty> {
+        let Ty::Link(rs) = l else { return Vec::new() };
+        rs.iter()
+            .flat_map(|r| match r {
+                Ty::RootSlot(s) => match bindings.iter().find(|b| b.slot.get(1..) == Some(s.as_str())) {
+                    Some(b) => match &b.link {
+                        Ty::Link(bs) => bs.clone(),
+                        _ => Vec::new(),
+                    },
+                    None => Vec::new(),
+                },
+                other => vec![other.clone()],
+            })
+            .collect()
+    };
+    let has_slot = |l: &Ty| matches!(l, Ty::Link(rs) if rs.iter().any(|r| matches!(r, Ty::RootSlot(_))));
+    match ty {
+        Ty::Qualified { quals, base } => {
+            let mut kept = Vec::new();
+            for q in quals {
+                let mut q = q.map_tys(|a| bind_slots(a, bindings));
+                if q.links.iter().any(has_slot) {
+                    q.links = q.links.iter().map(|l| Ty::Link(roots_of(l))).filter(|l| matches!(l, Ty::Link(rs) if !rs.is_empty())).collect();
+                    if q.links.is_empty() {
+                        continue;
+                    }
+                }
+                kept.push(q);
+            }
+            let base = bind_slots(base, bindings);
+            if kept.is_empty() {
+                base
+            } else {
+                base.qualify(kept)
+            }
+        }
+        Ty::Named { name, roots, args } => Ty::Named {
+            name: name.clone(),
+            roots: if roots.iter().any(has_slot) {
+                let rs: Vec<Ty> = roots.iter().map(|l| Ty::Link(roots_of(l))).collect();
+                if rs.iter().any(|l| matches!(l, Ty::Link(x) if x.is_empty())) { Vec::new() } else { rs }
+            } else {
+                roots.clone()
+            },
+            args: args.iter().map(|a| bind_slots(a, bindings)).collect(),
+        },
+        Ty::Union(xs) => Ty::Union(xs.iter().map(|a| bind_slots(a, bindings)).collect()),
+        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(|a| bind_slots(a, bindings)).collect()),
+        Ty::Array(x) => Ty::Array(Box::new(bind_slots(x, bindings))),
+        other => other.clone(),
+    }
+}

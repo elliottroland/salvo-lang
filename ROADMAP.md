@@ -826,8 +826,13 @@ P1 left:
 - **Roots in the checker's types: option (b)**, roots become part of `Ty`
   and the P1 lowering retires; the representation is designed with the
   user before it is built (DECISION below, now decided in direction). The
-  design note is ROOTS_IN_TYPES.md (2026-11-20); the build is planned in
+  design note is ROOTS_IN_TYPES.md (2026-11-20). User, 2026-11-21: a slot
+  only a callback's result could bind moves onto the callback's result
+  (`f: (x: T) -> proj(?u) U`); ROOTS_BUILD_PLAN.md §8 item 5. The build is planned in
   ROOTS_BUILD_PLAN.md (reviewed, approved 2026-11-21) and runs from there.
+  User, 2026-11-21 (later): **generics bind projections** —
+  ROOTS_IN_TYPES.md §5, every recommendation of its §5.8 (Q-G1–Q-G8)
+  taken; ROOTS_BUILD_PLAN.md revision 9 re-scopes C2 and adds C3, S, Q.
 - **Mutating state drops state qualifiers**, for dependent claims and for
   the written value's own qualifiers alike: P3's DECISION is option (a), and
   P3 left's "a field write keeps the written value's own state qualifiers"
@@ -1159,6 +1164,134 @@ WP-C2 entry, "C2's first slice"):
 - **std's tuple fns** (`eq` and `cmp` over pairs to six-tuples, `to_str`
   over pairs and triples, basic.sv) wrote `?a`, `?b` beside parameters `a`, `b`: their
   slots are renamed `?ra` … `?rf`.
+- **Second run (switch built further, not green; local branch
+  `wip/WP-C2b`, notes/WP-C2.md)**, calls to confirm:
+  - §8 item 5 applied beyond the four named sites to every slot only a
+    callback's result could bind: `map_by`, `mut_map_by` (`init: (Int) ->
+    (proj(?k) K, proj(?v) V)`), `set_by`, `mut_set_by`.
+  - The sets' and maps' snapshot iterators (`iter(set)`, `keys`,
+    `key_list`, `to_list(set)`, `snapshot_at`) keep the slot
+    (`SetIter<proj(?root) T>`): today's opt-in gave them the set's
+    element roots, and an owned set binds `None`, so nothing changes for
+    owned elements.
+  - `filter` and `to_list` over an iterator write their group's element
+    with the result's slot (`?Next<It, proj(?root) T>`): the slot was
+    written in the result only.
+  - A fn taken as a value, and a group member's fn type, keep the lowered
+    signature's shape (a slot's projection folded into its variable)
+    until fn types carry slots (WP-E).
+  - Fate links read a projection rooted only in the enclosing fn's slots
+    as no borrow of a local (`strip_slot_proj`), as the bare variable was,
+    until WP-F.
+  - A projection with no roots (a rootless argument) binds a slot to
+    "roots still to learn", substituted as a rootless projection.
+  - New refusal `proj-root-slot:writable-element`: an owned writable
+    container where the call's slot joined a projection into its element
+    type (`add(owned, get(ws, 0)!)` now blames the list, per design §3.4).
+    *Retired in the fourth run*: no program reaches it any more (the
+    nested occurrence fixes the slot `None`, call (1) below, so `add(owned,
+    w)` is `proj-consume:moved` as before slots), so the id and its message
+    are gone.
+- **Third and fourth runs (C2's first commit)**, calls to confirm:
+  1. An occurrence inside a struct's type arguments given owned elements
+     fixes the slot to `None` (`SLOT_NESTED`, an exact entry), whatever the
+     top-level occurrences join: `contains(owned, borrowed)` and
+     `remove(m, key)` keep lending, and `add(owned, proj)` stays
+     `proj-consume:moved`.
+  2. A lambda at a bare-`T` callback position beside a slot over `T` is
+     typed as the **lent projection** where the arguments bound the slot
+     to one (as before slots), not as the element (the plan's "expected
+     churn" not taken: typed as the element, `map(hurt, (p) -> p)`
+     collected owned copies Kotlin does not make). Where only an implicit
+     group's slot is over `T` (`reduce(iter(s), …)`, `each_mut`), the
+     lambda gets the projection the call's other bindings hold `T`'s
+     binding under (`It := ListIter<proj Mut P>`, read in sorted order and
+     only where they agree), else a rootless borrow over a view (a struct
+     declaring roots, `ListIter<Str>(words)`), else the element (a
+     snapshot, `SetIter<Str>`) (`held_projection_of`); a fit still lends a
+     rootless borrow there.
+     Over a slot bound arm by arm, the lambda is lent each arm as it is.
+  3. An owned place at a top-level slot stands for its own place only
+     beside a projection (`pick(p, d, c)` joins `{squad, d}`).
+  4. A chain longer than the pattern binds the outermost link and keeps
+     the rest as the slot's tail (`^r~tail`).
+  5. A slot pattern under outer links (`get`'s `proj(list) proj(?root)
+     T`) over a mixed union substitutes as the outer projection over the
+     union of arms (`proj(views) (proj(xs) Str | Str)`, today's shape), so
+     arm identity stays the union's.
+  6. The expected type binds only a slot no argument bound (no `^r` entry
+     before it, `slot_unbound`); an argument's `None` is kept.
+  7. A local or `type!` annotation `proj(a, b) Mut X` over several roots
+     is a borrow, not a position (positions.rs): a position is in one
+     container.
+  8. `RootBinding.arms` carries a per-arm binding to the presentation
+     pass, which shows it as the variable's type argument (`remove_first`
+     over a list of mixed values on Rust).
+- **Left by C2's first commit** (owned by C2's second part unless said):
+  - The written override `root = x` (Projections.md "Implicit root
+    slots"): a named argument naming a slot is still `call-resolve`'s
+    "no implicit parameter named `root`".
+  - The link ignore of WP-A2 still stands: `same_type`, `is_subtype` and
+    `unify` read no links (design §3.9's link-aware relations not built).
+  - `pick`'s natural body is refused: `fn pick<T>(a: proj(?r) T, b:
+    proj(?r) T, first: Bool) -> proj(?r) T { if first { return a }
+    return b }` is `deduce-default:kept-by-default-moved` for `a` and `b`
+    (deduction reads the lowered AST, where `a: T`, until WP-D). So the
+    plan's run-data case writing through a pick has no runnable `pick`.
+  - **DECISION (for the user)**: the plan's acceptance says a pick across
+    two containers is "now a writable borrow from either", but the kind
+    join makes `proj(squad, other) Mut Player` a plain borrow, and a write
+    through it is `proj-handle:no-place-write` (only a position in one
+    container is written through). Which holds?
+  - `add(hurt, o)` with `o` in `other` is refused, as design §3.4 says, but
+    with `proj-handle:plain-projection-mutated` ("`hurt` is a projection
+    with no known place"), a misleading message.
+  - `copy` of a mixed `proj(xs) Str | Str` answers `Str | Str` (two arms,
+    as before slots), not Q-G8's `Str`.
+  - Regression on Rust: `let views = map(hurt, (p) -> p)` then walking
+    `views` was refused (`rs-pos-list:unsupported`, a list of positions
+    built in `map`'s body) and now fails rustc ("lifetime may not live
+    long enough" on the lambda): run data
+    `types/root_slots.sv#a_map_collects_projections` is Kotlin-only.
+    Owner: WP-J.
+  - `root_bindings` for effect-member calls are still read positionally
+    (`record_root_bindings`), not from the `^` entries.
+  - col-key-place reading the instantiated slot pattern: checked by the
+    existing `tally_set`/`to_set(filter(…))` cases (green), not rebuilt.
+  - Acceptance not yet written: `List<proj(?r) Linear X>` with `?r :=
+    None`; an IR snapshot of a pick of two positions in one container (the
+    checker data `slots/bind.sv` has its type and its write).
+  - `add(hurt, d)` with `d` an owned named local over a list of positions
+    is refused with `proj-type:owned-value`, whose message ("neither a
+    literal nor a named value … bind it with `let`") suits a read-only
+    slot, not a position.
+- **Defects recorded with C2** (found by reviews 9.1–9.4,
+  notes/roots-plan-reviews.md; none caused by C2):
+  - A mixed union bound to a bare `T` fails rustc E0282: `same(u, w)` with
+    `u, w: proj(xs) Str | Str` (the `?eq` closure in `eq__TOpt_TOpt_`), and
+    `map(ms, (v) -> v)` over a `Mut List<proj(xs) Str | Str>` (run data
+    `types/root_slots.sv#a_map_collects_mixed_values_arm_by_arm`,
+    Kotlin-only). Owner: WP-J (J0).
+  - A lambda added to a `Mut List<() -> Str>` fails rustc E0308 (not boxed
+    into `Arc<dyn Fn…>`): `let fs = Mut List<() -> Str>(); add(fs, () ->
+    "x")`. Unowned.
+  - A `use` of a generic handler with an implicit inside a generic body
+    fails rustc E0277 (`T` not Send/Sync) and E0599, even at `T := Str`.
+    Unowned.
+  - A handler's constructor arguments are not held by its `use`: a write
+    to a root a handler's argument projects, then a call of the effect's
+    member, is accepted, and Rust and Kotlin print different things.
+    Owner: WP-Q. A generic handler's state holding a projection is the
+    same gap.
+  - A returned closure over a consumed projection, with no later write
+    (`later`, `stash` in review 9.2), fails rustc (E0277, E0502, E0597);
+    owner WP-J clause (2). Its non-generic form `fn later(x: P, f: (x: P)
+    -> Str) -> () -> Str => !x { return () -> f(x) }` fails rustc E0277.
+    Unowned.
+  - A capturing lambda stored in a container is not held by it: `let fs =
+    Mut List<() -> Str>(); add(fs, () -> copy(get(xs, 0) ?: "none"));
+    remove_first(xs)`, then calling it, is accepted. Owner: WP-Q.
+  - The parked handed-capture extension is in "Recorded, not scheduled".
 
 **DECISION (raised by the orchestrator in the explicit-roots run, to
 design with the user): roots in the checker's types.** P1 built root slots
@@ -5014,6 +5147,11 @@ reports one error, since many `eq`s suppress it as an ambiguity).
 nor hides this.
 
 ## Recorded, not scheduled
+
+- **A by-name capture handed too** (user likes it, later; ROOTS_IN_TYPES.md
+  §5.4 "Parked"): a by-name capture whose root is also handed through a
+  parameter slot could be handed too (`(q) -> q.hp < squad[0].hp`
+  against `x: proj(?l) T` with `?l := squad`), rather than held.
 
 - **Local aliases as their own feature** (user, 2026-11-17, "maybe it
   would be better to bring back local aliases as their own thing, but we

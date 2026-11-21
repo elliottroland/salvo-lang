@@ -158,9 +158,9 @@ fn stash<It>(it: It(?i), out: Mut List<It>) -> None => !it, out: Mut {
     add(out, it)
 }
 
-fn last<It, T>(it: It(?i), ?Next<It, proj(?e) T>) -> T? => !it {
+fn last<It, T>(it: It(?i), ?Next<It, proj(?e) T>) -> (proj(?e) T)? => !it {
     let src = it
-    let out: T? = None
+    let out: (proj(e) T)? = None
     for x in src { out = x }
     return out
 }

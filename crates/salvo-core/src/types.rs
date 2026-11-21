@@ -430,9 +430,11 @@ impl PartialEq for Ty {
         match (self, other) {
             (Ty::Named { name: na, args: aa, .. }, Ty::Named { name: nb, args: ab, .. }) => na == nb && aa == ab,
             (Ty::Link(a), Ty::Link(b)) | (Ty::Union(a), Ty::Union(b)) | (Ty::Tuple(a), Ty::Tuple(b)) => a == b,
-            (Ty::RootSlot(a), Ty::RootSlot(b)) | (Ty::Var(a), Ty::Var(b)) => a == b,
+            (Ty::RootSlot(a), Ty::RootSlot(b)) => a == b,
+            // [proj-type-var] A rooted variable is its variable: its slot is
+            // a root, which equality does not read.
+            (Ty::Var(a) | Ty::RootedVar { name: a, .. }, Ty::Var(b) | Ty::RootedVar { name: b, .. }) => a == b,
             (Ty::RootParam(a), Ty::RootParam(b)) => a == b,
-            (Ty::RootedVar { name: na, slot: sa }, Ty::RootedVar { name: nb, slot: sb }) => na == nb && sa == sb,
             (Ty::FnName(a), Ty::FnName(b)) => a == b,
             (Ty::ValueRef { path: pa, roots: ra, at: aa }, Ty::ValueRef { path: pb, roots: rb, at: ab }) => pa == pb && ra == rb && aa == ab,
             (Ty::Const(a), Ty::Const(b)) => a == b,
@@ -453,6 +455,10 @@ impl Eq for Ty {}
 
 impl std::hash::Hash for Ty {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        // [proj-type-var] A rooted variable hashes as its variable.
+        if let Ty::RootedVar { name, .. } = self {
+            return Ty::Var(name.clone()).hash(state);
+        }
         std::mem::discriminant(self).hash(state);
         match self {
             Ty::Named { name, args, .. } => {
@@ -462,10 +468,7 @@ impl std::hash::Hash for Ty {
             Ty::Link(xs) | Ty::Union(xs) | Ty::Tuple(xs) => xs.hash(state),
             Ty::RootSlot(s) | Ty::Var(s) => s.hash(state),
             Ty::RootParam(i) => i.hash(state),
-            Ty::RootedVar { name, slot } => {
-                name.hash(state);
-                slot.hash(state);
-            }
+            Ty::RootedVar { .. } => {}
             Ty::FnName(id) => id.hash(state),
             Ty::ValueRef { path, roots, at } => {
                 path.hash(state);
@@ -1156,6 +1159,43 @@ impl Ty {
         }
     }
 
+    /// [proj-type-var] The roots this type itself lives in, which a rooted
+    /// type variable `It(?i)` binds: a projection's outermost link, else a
+    /// struct's declared roots; a union's arms' together. What the type holds
+    /// deeper (a list's projected elements) is not its own: `None` (empty).
+    pub fn own_roots(&self) -> Vec<Ty> {
+        let mut out: Vec<Ty> = Vec::new();
+        let add = |rs: &[Ty], out: &mut Vec<Ty>| {
+            for r in rs {
+                if !out.iter().any(|x| same_root(x, r)) {
+                    out.push(r.clone());
+                }
+            }
+        };
+        match self {
+            Ty::Qualified { quals, base } => match quals.iter().find(|q| is_proj_name(&q.name)) {
+                Some(q) => {
+                    if let Some(l) = q.links.first() {
+                        add(link_roots(l), &mut out);
+                    }
+                }
+                None => return base.own_roots(),
+            },
+            Ty::Named { roots, .. } => {
+                for l in roots {
+                    add(link_roots(l), &mut out);
+                }
+            }
+            Ty::Union(arms) => {
+                for a in arms {
+                    add(&a.own_roots(), &mut out);
+                }
+            }
+            _ => {}
+        }
+        out
+    }
+
     /// [proj-type] Every root reference in this type: its projection
     /// qualifiers' links and its structs' roots, recursively (type and
     /// qualifier arguments, union arms, tuple elements, arrays, fn types),
@@ -1214,6 +1254,8 @@ impl Ty {
             (Ty::Fn { params: pa, ret: ra, contract: ca, effects: ea }, Ty::Fn { params: pb, ret: rb, contract: cb, effects: eb }) => {
                 all(pa, pb) && ra.same_with_links(rb) && ca == cb && all(ea, eb)
             }
+            (Ty::RootedVar { name: na, slot: sa }, Ty::RootedVar { name: nb, slot: sb }) => na == nb && sa == sb,
+            (Ty::RootedVar { .. }, Ty::Var(_)) | (Ty::Var(_), Ty::RootedVar { .. }) => false,
             _ => self == other,
         }
     }
@@ -1240,6 +1282,64 @@ impl Ty {
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => true,
             Ty::FnName(_) | Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) | Ty::Var(_) | Ty::Any | Ty::Never | Ty::Unknown => true,
         }
+    }
+}
+
+/// [proj-root-slot] A signature's lowered type (`old`, from the tree
+/// `salvo_syntax::roots` lowered) with the root slots of the same type
+/// lowered as written (`new`) put back: a projection the lowering dropped
+/// (`proj(?r) T` over a type variable) is restored, a projection's links
+/// are the written ones where they name a slot (`proj(list) proj(?r) T`,
+/// `proj(a, ?r)`), a type variable with a root slot is the
+/// [`Ty::RootedVar`], and a struct's roots are the written ones where they
+/// name a slot. Everything else is `old`'s: names, positions (`ref`),
+/// claims. Where the two are not one shape, `old` stands.
+pub fn reslot(old: &Ty, new: &Ty) -> Ty {
+    fn has_slot(links: &[Ty]) -> bool {
+        links.iter().any(|l| link_roots(l).iter().any(|r| matches!(r, Ty::RootSlot(_))))
+    }
+    fn proj_of(quals: &[Qual]) -> Option<&Qual> {
+        quals.iter().find(|q| is_proj_name(&q.name))
+    }
+    fn all(a: &[Ty], b: &[Ty]) -> Vec<Ty> {
+        a.iter().zip(b).map(|(x, y)| reslot(x, y)).collect()
+    }
+    match (old, new) {
+        (Ty::Var(a), Ty::RootedVar { name, .. }) if a == name => new.clone(),
+        (Ty::Qualified { quals: qo, base: bo }, Ty::Qualified { quals: qn, base: bn }) => {
+            let mut quals = qo.clone();
+            if let Some(pn) = proj_of(qn).filter(|p| has_slot(&p.links)) {
+                match quals.iter_mut().find(|q| is_proj_name(&q.name)) {
+                    Some(po) => po.links = pn.links.clone(),
+                    None => quals.push(Qual { name: "proj".into(), args: Vec::new(), links: pn.links.clone(), effect: false }),
+                }
+            }
+            // Through `qualify`, so a slot's projection is in its sorted place.
+            reslot(bo, bn).qualify(quals)
+        }
+        (_, Ty::Qualified { quals: qn, base: bn }) => {
+            let base = reslot(old, bn);
+            match proj_of(qn).filter(|p| has_slot(&p.links)) {
+                Some(pn) => base.qualify(vec![Qual { name: "proj".into(), args: Vec::new(), links: pn.links.clone(), effect: false }]),
+                None => base,
+            }
+        }
+        (Ty::Qualified { quals, base }, _) => Ty::Qualified { quals: quals.clone(), base: Box::new(reslot(base, new)) },
+        (Ty::Named { name, roots: ro, args: ao }, Ty::Named { roots: rn, args: an, .. }) if ao.len() == an.len() => Ty::Named {
+            name: name.clone(),
+            roots: if has_slot(rn) { rn.clone() } else { ro.clone() },
+            args: all(ao, an),
+        },
+        (Ty::Union(ao), Ty::Union(an)) if ao.len() == an.len() => Ty::Union(all(ao, an)),
+        (Ty::Tuple(ao), Ty::Tuple(an)) if ao.len() == an.len() => Ty::Tuple(all(ao, an)),
+        (Ty::Array(a), Ty::Array(b)) => Ty::Array(Box::new(reslot(a, b))),
+        (Ty::Fn { params: po, ret: ro, contract, effects }, Ty::Fn { params: pn, ret: rn, .. }) if po.len() == pn.len() => Ty::Fn {
+            params: all(po, pn),
+            ret: Box::new(reslot(ro, rn)),
+            contract: contract.clone(),
+            effects: effects.clone(),
+        },
+        _ => old.clone(),
     }
 }
 
@@ -2017,11 +2117,13 @@ pub fn spec_cmp(a: &Ty, b: &Ty) -> Option<std::cmp::Ordering> {
     if a == b {
         return Some(Equal);
     }
+    // [proj-type-var] A rooted variable (`It(?i)`) ranks as its variable.
+    let var = |t: &Ty| matches!(t, Ty::Var(_) | Ty::RootedVar { .. });
     match (a, b) {
         // 1. A type variable knows nothing; anything else knows something.
-        (Ty::Var(_), Ty::Var(_)) => Some(Equal),
-        (Ty::Var(_), _) => Some(Less),
-        (_, Ty::Var(_)) => Some(Greater),
+        _ if var(a) && var(b) => Some(Equal),
+        _ if var(a) => Some(Less),
+        _ if var(b) => Some(Greater),
         // 2. `Any` accepts everything, so nothing is broader.
         (Ty::Any, Ty::Any) => Some(Equal),
         (Ty::Any, _) => Some(Less),
@@ -2039,7 +2141,7 @@ pub fn spec_cmp(a: &Ty, b: &Ty) -> Option<std::cmp::Ordering> {
             // whatever its qualifiers, so `Set<T>` beats `Mut It` for a `Mut
             // Set<Str>` (user decision 2026-10-04) — a qualifier on a type
             // variable is a permission it asks for, not knowledge of the type.
-            match (matches!(a.strip_quals(), Ty::Var(_)), matches!(b.strip_quals(), Ty::Var(_))) {
+            match (var(a.strip_quals()), var(b.strip_quals())) {
                 (true, false) => return Some(Less),
                 (false, true) => return Some(Greater),
                 _ => {}

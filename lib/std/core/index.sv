@@ -118,7 +118,7 @@ export fn indices<T>(list: List<proj(?root) T>) [] -> Mut IndicesIter<proj(?root
     // in `next` is the proof the trust rests on. The claim names the
     // iterator's borrowed field (`Idx(p.list)`), and a `for` binds it to the
     // *source* list's identity, so it reads `Idx(xs)` in the loop body.
-    return Mut IndicesIter<T> { list: list, at: 0, step: 1 }
+    return Mut IndicesIter<proj(root) T> { list: list, at: 0, step: 1 }
 }
 
 // The iterator [indices] and [rev_indices] answer: the list, borrowed, the
@@ -159,5 +159,5 @@ export fn next<T>(p: Mut IndicesIter<proj(?root) T>) [] -> Emitted (+Idx(p.list)
 export fn rev_indices<T>(list: List<proj(?root) T>) [] -> Mut IndicesIter<proj(?root) T>(list) => list {
     // The founding example of the refinement-types design: the descending
     // loop whose body needs no `!`.
-    return Mut IndicesIter<T> { list: list, at: size(list) - 1, step: -1 }
+    return Mut IndicesIter<proj(root) T> { list: list, at: size(list) - 1, step: -1 }
 }

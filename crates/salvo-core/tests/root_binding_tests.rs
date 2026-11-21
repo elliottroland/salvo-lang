@@ -44,6 +44,7 @@ fn picks(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, d: Mut Player
     let one = first_of(q, flag = c)
     let none = later(p, b = q)
     let both = List(p, q)
+    let lens = map(iter(hurt), (pl: Mut Player) -> pl.hp)
 }
 
 fn first_of<T>(a: proj(?r) T, flag: Bool = true) -> proj(?r) T {
@@ -105,10 +106,11 @@ fn a_call_records_what_each_slot_was_bound_to() {
         // Owned temporaries bind `None`.
         ("pick", vec!["?r := None from [0, 1]"]),
         ("iter", vec!["?root := None from [0]"]),
-        // `It(?i)` binds the roots of the type `It` binds; `?e` (an
-        // implicit group's) and `?u` (the result's) are bound by no
-        // argument.
-        ("map", vec!["?i := {squad} from [0]", "?u := None from []", "?e := None from []"]),
+        // `It(?i)` binds the type's own roots (`it` is a view of
+        // `squad`); `?u` is bound from the callback, whose result is owned;
+        // `?e` (an implicit group's) from the `next` the group found, whose
+        // elements are in `squad`.
+        ("map", vec!["?i := {squad} from [0]", "?u := None from [1]", "?e := {squad} from []"]),
         ("filter", vec!["?root := None from [0]"]),
         // `hurt`'s elements are projections into `squad`.
         ("get", vec!["?root := {squad} from [0]"]),
@@ -125,6 +127,10 @@ fn a_call_records_what_each_slot_was_bound_to() {
         // no row.
         // A variadic's elements: each argument at the array's element.
         ("List", vec!["?root := {squad, other} from [0, 1]"]),
+        // [proj-type-var] `It(?i)` binds the iterator's own root, `hurt`,
+        // not the roots its elements are in (Q-G7).
+        ("map", vec!["?i := {hurt} from [0]", "?u := None from [1]", "?e := {squad} from []"]),
+        ("iter", vec!["?root := {squad} from [0]"]),
     ];
     let expect: Vec<(String, Vec<String>)> =
         expect.into_iter().map(|(c, b)| (c.to_string(), b.into_iter().map(str::to_string).collect())).collect();

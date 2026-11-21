@@ -13795,6 +13795,44 @@ between endpoints and delivers what arrives into the scheduler.
     binder. std's tuple `eq` and `cmp` (pairs to six-tuples) and `to_str`
     (pairs and triples) write `?ra`, `?rb`, …
     (they were `?a`, `?b` beside parameters `a`, `b`).
+    **Slots are in the checker's types** (WP-C2 of ROOTS_BUILD_PLAN.md,
+    2026-11-21): `proj(?r) T` lowers to a projection whose link is a
+    `Ty::RootSlot`, `It(?i)` to a `Ty::RootedVar`, and `unify` binds the
+    type variable to the **element** (`T := Mut Player` under `proj(?r)
+    T`, never `proj(xs) Mut Player`) and the slot, in a key space of its
+    own (`^r`), to the arguments' roots. A slot written more than once
+    binds the **join** of its occurrences (the union of their roots,
+    `None` adding nothing), so `pick(get(squad, 0), d, c)` over `fn
+    pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T` is
+    `proj(squad, d) Mut Player` and `pick(get(squad, 0), get(other, 0),
+    c)` is `proj(squad, other) Mut Player`; owned temporaries bind `None`
+    (an owned result). The bound **kind** is the subtyping join: a
+    position (`ref`) only when every occurrence bound from a projection is
+    one in the same single root, else a plain borrow. Pending the user's
+    DECISION (ROADMAP §0ce) on whether a projection over several roots may
+    be written through, the compiler takes one as a borrow: a local or
+    `type!` annotation `proj(squad, other) Mut Player` is a borrow, and a
+    substituted slot names a position only where its link is one root. `It(?i)` binds the
+    type's **own** roots (a struct's declared roots, a projection's
+    outermost link): `iter(hurt)` binds `{hurt}`, not `{squad}`. A slot
+    pattern against a **mixed union** (`proj(xs) Str | Str`) binds **arm
+    by arm** (`^r@T`), so `remove_first` over a list of mixed values
+    keeps both arms and `map(ms, (v) -> v)` collects them; a callback
+    lent such an element is lent each arm as it is. A slot that no
+    argument bound may be bound by the expected type (`let e: Mut
+    List<proj(squad) P> = Mut List()`); one the arguments bound keeps
+    what they said. A result written with a slot holds what the call
+    bound it from: a view of each argument the slot is written on at its
+    top level (or arm), held for a nested occurrence, moved in for a
+    consumed one (`Checker::link_slot_sources`), so the result's fate
+    links reach every root its type names. A position (`ref`) slot a
+    call stores into takes places only: an owned value, named or not, is
+    `proj-type:owned-value` (`add(hurt, Mut Player {…})` over a list of
+    positions into `squad`). Not built yet: the written override `root =
+    x` (a named argument binding a slot), link-aware type relations (the
+    WP-A2 link ignore still stands), and a body that returns a slotted
+    parameter directly (`return a` in `pick`) is still a move to
+    deduction, which reads the lowered AST until WP-D.
     Outside signatures every
     written projection type names its roots too: a written local type and
     a call's written type argument name a value in scope (`let vs: Mut

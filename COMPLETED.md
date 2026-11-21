@@ -155,6 +155,79 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-21 — Root slots are in the checker's types (WP-C2 of ROOTS_BUILD_PLAN.md, first part; [proj-root-slot] [proj-type-var] [fate-link])
+
+What was decided (user, 2026-11-21): **generics bind projections**
+(ROOTS_IN_TYPES.md §5, revision 9 of the plan), C2 being the switch alone
+and free binding WP-C3; and every recommendation of ROOTS_IN_TYPES.md §5.8
+(Q-G1–Q-G8, Q-G5 option (a)): Q-G1 a bare `x: T` lends a projection unless
+a slot carries it; Q-G2 a bare `(x: T)` callback lends read-only; Q-G3
+answer 5 is built in C2; Q-G4 the std adaptors declare their source's
+roots; Q-G5 a handler's type arguments never bind a projection; Q-G6 a fn
+value holds every root it can reach; **Q-G7** `It(?i)` binds the type's
+**own** roots; **Q-G8** a slot pattern against a mixed union binds arm by
+arm. C2 builds Q-G3, Q-G7 and Q-G8; the rest belong to later packages.
+
+What was built (agents, three runs over `wip/WP-C2b` and a fourth on
+main; calls in ROADMAP §0ce "WP-C2's agent's calls"):
+
+- **The switch**: `lower_type` reads the written signature (WP-C1's) and
+  lowers `proj(?r) T` to a projection whose link is a `Ty::RootSlot`,
+  `It(?i)` to `Ty::RootedVar`. `unify` binds the variable to the element
+  and the slot, under keys of its own (`^r`; per arm `^r@T`, a chain's tail
+  `^r~tail`, nested occurrences `^r#nested`), to the join of its
+  occurrences; the kind is the subtyping join (`ref` only for one root).
+  The presentation pass (salvo-backend `present.rs`) shows the backends
+  today's opt-in, and `RootBinding.kind`, `.shown` and `.arms` carry what
+  it needs. `root_bindings` of declared fns' calls come from the `^`
+  entries (`sync_root_bindings`).
+- **Fate links follow the join** (`link_slot_sources`): a result written
+  with a slot is a view of (or holds, or has moved in) each argument the
+  slot is written on, so `pick(p, q, c)` is `proj(squad, other) Mut
+  Player` and a change to either root ends it (checker data
+  `tests/check/slots/bind.sv`, the negative cases).
+- **The bare-`T` sweep** (std, result side): `insert_at`, `remove_first`,
+  `remove_at`, `remove_last` (list.sv), `emitted` (iterator.sv), the
+  adaptors' `next`s and constructors (seq.sv), map.sv's `replace` and
+  `remove`, the list constructors, `sort_by`, `sort`, `mut_sort`, `slice`,
+  and the set's, array's and index's slotted results write the slot
+  (`proj(?root) T`); `partition` stays owned (it takes `?copy`). Test
+  data swept: places/canbe_proj.sv `wrap`, places/iterators.sv `last`,
+  fate/proj.sv `keep_all`. **Answer 5**: `f: (T) -> proj(?u) U` in `map`,
+  `mapping` (its `next`, `detach`), `to_map`, `map_by`, `mut_map_by`,
+  `set_by`, `mut_set_by`.
+- **Q-G7** (`Ty::own_roots`): `map(iter(hurt), …)` binds `?i := {hurt}`.
+- **Q-G8**: `remove_first` over a `Mut List<proj(xs) Str | Str>` keeps both
+  arms on both backends, `map(ms, (v) -> v)` collects both kinds (Kotlin;
+  Rust's E0282 is the existing J0 defect), and `get`'s chain over a mixed
+  union is `proj(views) (proj(xs) Str | Str)`.
+- A position slot a call stores into takes places only: `add(hurt, Mut
+  Player {…})` over positions into `squad` is `proj-type:owned-value` (it
+  was accepted). A written `proj(a, b) Mut X` annotation is a borrow (a
+  position is in one container). `proj-root-slot:writable-element` is
+  retired: no program reached it.
+- **The `.from` gate**: every reader of `TypeRef.from` reads roots.rs's
+  lowered AST until WP-D, none moved to types in C2 (the slots are read
+  from `WrittenSig`): salvo-core check.rs (32 sites: the annotation-root,
+  local-root, written-lend, derived-return, name-clash and positions
+  readers), deduce.rs ~1560, comptime.rs ~3112, facts.rs ~160, origin.rs
+  ~78, printed.rs ~89, ir/build decls.rs ~748–798, refs.rs ~336, ir/dump.rs
+  ~588, ir/walk.rs ~257, ~458; salvo-syntax's are the parser, printer,
+  visitors, desugar, positions.rs and roots.rs itself (syntax, not
+  signature readers).
+- Left for C2's second part (ROADMAP §0ce): the override `root = x`; the
+  link-aware type relations (the WP-A2 link ignore stands); effect-member
+  root bindings from the `^` entries; and a DECISION on whether a pick
+  across two containers is writable.
+
+What fell out of building it: a `HashMap` iteration over the expected
+type's bindings made a slot's per-arm entry overwrite an argument's `None`
+depending on order (`out = filter(ws, keep)` emitted `<&str>`); the
+expected type now binds only slots no argument bound, judged on a snapshot.
+A chain pattern `proj(list) proj(?root) T` against a mixed union must wrap
+the union rather than requalify each arm, or arm identity changes (the
+arms joined into `proj(xs, views) Str`).
+
 ### 2026-11-21 — A root slot is named like nothing else in its signature, and `type!` names its roots (WP-C2 of ROOTS_BUILD_PLAN.md, first slice; [proj-root-slot] [type-assert])
 
 What was built (agent, the roots-in-types build; calls in ROADMAP §0ce

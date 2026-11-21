@@ -581,6 +581,8 @@ impl PartialEq for WrittenSigs {
 pub struct WrittenSig {
     /// The fn's name as declared: the key.
     pub name: Ident,
+    /// The fn's own type parameters, effect variables included.
+    pub generics: Vec<Ident>,
     /// Every parameter's type, implicit ones included, in declaration order.
     pub params: Vec<Type>,
     /// The result type, when one is written.
@@ -685,6 +687,7 @@ impl WrittenSig {
         }
         Some(WrittenSig {
             name: f.name.clone(),
+            generics: f.generics.clone(),
             params: f.params.iter().map(|p| p.ty.clone()).collect(),
             result: f.return_type.clone(),
             groups: f.implicit_groups.iter().map(|g| g.args.clone()).collect(),

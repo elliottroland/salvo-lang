@@ -311,6 +311,15 @@ impl<'p> Names<'p> {
             };
             let t0 = std::time::Instant::now();
             crate::check_cache::walk_module(&mut walk, module.borrow());
+            // [proj-root-slot] A signature as written (the checker lowers its
+            // root slots from it) means what the lowered one means.
+            for sig in &module.borrow().written_sigs.0 {
+                walk.enter_generics(&sig.generics, &[]);
+                for t in sig.params.iter().chain(sig.result.iter()).chain(sig.groups.iter().flatten()) {
+                    salvo_syntax::visit::walk_type(&mut walk, t);
+                }
+                walk.leave_generics();
+            }
             types_t += t0.elapsed();
         }
         // Every file's types first: a body's effects reach other files'

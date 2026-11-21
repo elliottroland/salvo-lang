@@ -671,6 +671,23 @@ pub struct RootBinding {
     /// The positional arguments it was bound from, ascending: every
     /// argument given for a parameter that writes the slot.
     pub args: Vec<usize>,
+    /// The projection the slot was bound to, `proj` or `ref` (a position),
+    /// when it was bound to one, whether or not with roots (a temporary's
+    /// elements are a projection of no root); `None` when only owned
+    /// arguments bound it.
+    pub kind: Option<String>,
+    /// The roots the presentation pass shows a backend for the type
+    /// variable under the slot (transitional, until WP-J): those its
+    /// occurrences inside containers' type arguments bound where it has
+    /// any (`hurt`'s `squad` in `contains(hurt, b)`, an argument at a bare
+    /// position being lent, as when the variable opted in whole), else
+    /// `link`'s.
+    pub shown: Ty,
+    /// [proj-root-slot] Where the slot was bound arm by arm over the type
+    /// variable directly under it (Q-G8, a list of mixed values): the
+    /// arms as bound (`proj(xs) Str | Str`), which the presentation pass
+    /// shows a backend as that variable's type argument.
+    pub arms: Option<Ty>,
 }
 
 /// [call-resolve] The one thing a call is (`Call::callee`): every kind is
@@ -2569,6 +2586,7 @@ fn check_program_walk<'p>(
     drop(t);
 
     let written_sigs = written_index(program);
+    let sig_nodes = sig_node_index(program, &written_sigs);
     // [platform-factory] Computed by `check_once`, once the names are seeded.
     let no_closure = std::collections::BTreeSet::new();
     let ctx = WalkCtx {
@@ -2580,6 +2598,7 @@ fn check_program_walk<'p>(
         platform_closure: &no_closure,
         type_annotations,
         written_sigs: &written_sigs,
+        sig_nodes: &sig_nodes,
     };
     let t = crate::timing::phase("check: walk");
     let mut check_cache = check_cache;
@@ -2708,6 +2727,58 @@ struct WalkCtx<'a, 'p> {
     type_annotations: Option<&'a crate::diag::TypeAnnotations>,
     /// [proj-root-slot] Every fn's written signature (`written_index`).
     written_sigs: &'a WrittenIndex<'p>,
+    /// [proj-root-slot] Every lowered signature type's written one
+    /// (`sig_node_index`).
+    sig_nodes: &'a SigNodes<'p>,
+}
+
+/// [proj-root-slot] Each lowered signature type of a fn with a written
+/// signature, by its node's address ([`written_type_key`]): the type as
+/// written, and the signature it is in. What `lower_type` reads a
+/// signature's root slots from.
+type SigNodes<'p> = HashMap<usize, (&'p ast::Type, &'p salvo_syntax::roots::WrittenSig)>;
+
+/// [proj-root-slot] The [`SigNodes`] of `program`: every fn's parameter,
+/// result and implicit-group types paired with their written forms.
+fn sig_node_index<'p>(program: &'p Program, index: &WrittenIndex<'p>) -> SigNodes<'p> {
+    let mut out: SigNodes<'p> = HashMap::new();
+    for m in &program.modules {
+        let mut fns: Vec<&'p FnDecl> = Vec::new();
+        for item in &m.items {
+            match item {
+                Item::Fn(f) => fns.push(f),
+                Item::Struct(s) => fns.extend(s.fns.iter()),
+                Item::Type(t) => fns.extend(t.fns.iter()),
+                Item::Effect(e) => fns.extend(e.fns.iter()),
+                Item::Handler(h) => fns.extend(h.fns.iter().chain(h.init.iter())),
+                Item::Qualifier(q) => fns.extend(q.fns.iter()),
+                Item::Fns(g) => fns.extend(g.fns.iter()),
+                _ => {}
+            }
+        }
+        for f in fns {
+            if f.stamped.is_some() {
+                continue;
+            }
+            let s = f.name.span;
+            let Some(sig) = index.get(&(s.file, s.start, s.end, s.expn)).copied() else { continue };
+            if sig.name.name != f.name.name || sig.params.len() != f.params.len() || sig.slots.is_empty() {
+                continue;
+            }
+            for (p, w) in f.params.iter().zip(&sig.params) {
+                out.insert(written_type_key(&p.ty), (w, sig));
+            }
+            if let (Some(t), Some(w)) = (&f.return_type, &sig.result) {
+                out.insert(written_type_key(t), (w, sig));
+            }
+            for (g, wg) in f.implicit_groups.iter().zip(&sig.groups) {
+                for (a, w) in g.args.iter().zip(wg) {
+                    out.insert(written_type_key(a), (w, sig));
+                }
+            }
+        }
+    }
+    out
 }
 
 /// [proj-root-slot] Every module's written signatures (`Module::written_sigs`),
@@ -2904,6 +2975,7 @@ fn file_checker<'r, 'p>(
     checker.pass = pass;
     checker.type_annotations = ctx.type_annotations;
     checker.written_sigs = Some(ctx.written_sigs);
+    checker.sig_nodes = Some(ctx.sig_nodes);
     checker.runtime_files = ctx
         .program
         .files
@@ -4152,6 +4224,18 @@ struct Checker<'p, 'r> {
     /// [proj-root-slot] Every fn's written signature, by its name's place
     /// (`WalkCtx::written_sigs`).
     written_sigs: Option<&'r WrittenIndex<'p>>,
+    /// [proj-root-slot] Every lowered signature type's written one
+    /// (`WalkCtx::sig_nodes`).
+    sig_nodes: Option<&'r SigNodes<'p>>,
+    /// [proj-root-slot] While a signature's written type is lowered: its
+    /// slots (`?r`), so a slot root lowers to a `Ty::RootSlot`.
+    slot_names: Option<HashSet<String>>,
+    /// [proj-root-slot] While a fn's body is checked: its signature's slots,
+    /// without their `?`, which the body names as roots (`proj(root) T`).
+    body_slots: HashSet<String>,
+    /// [proj-root-slot] Set where a reader still compares the lowered
+    /// signature's shape (`lower_type` then puts no slot back).
+    keep_lowered: bool,
     /// [test-data] Set while one is lowered: its names record no reference
     /// (they are no node of the program).
     judging_annotation: bool,
@@ -4254,6 +4338,9 @@ struct Checker<'p, 'r> {
     /// argument before it walks places and none walks a list of borrows:
     /// its parameters are then no places.
     lambda_over_borrows: bool,
+    /// [proj-root-slot] The fn type a callback position lends the lambda
+    /// at this span (`lent_callback_params`), while it is checked.
+    lambda_lent_exp: Option<(Span, Ty)>,
     /// Fate links carried by lambda *values* [fate-lambda]: a lambda is
     /// derived from the transitively-mutable variables it reads (keyed
     /// by the lambda expression's span, this file only).
@@ -4713,6 +4800,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             silenced_miss: false,
             type_annotations: None,
             written_sigs: None,
+            sig_nodes: None,
+            slot_names: None,
+            body_slots: HashSet::new(),
+            keep_lowered: false,
             judging_annotation: false,
             fn_name_clash: fn_name_clash(files, resolution),
             own_stamp: None,
@@ -4738,6 +4829,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             lent_ro_params: HashMap::new(),
             lambda_place_params: HashSet::new(),
             lambda_over_borrows: false,
+            lambda_lent_exp: None,
             lambda_links: HashMap::new(),
             anchored_params: HashMap::new(),
             is_std,
@@ -6583,7 +6675,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                             continue;
                         }
                         let inner = self.enter_generics(&e.decl.generics);
+                        // [proj-root-slot] Matched against the obligation's
+                        // shape as the lowered signature reads (a slot's
+                        // projection lowered into its variable), until WP-D.
+                        let lowered = std::mem::replace(&mut self.keep_lowered, true);
                         let candidate = self.member_fn_ty(e.decl);
+                        self.keep_lowered = lowered;
                         self.generics = inner;
                         let mut fwd = HashMap::new();
                         let mut rev = HashMap::new();
@@ -7586,6 +7683,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         for (name, ty, span, slot) in captured {
+            // [proj-root-slot] A binder is a callback: it lends the element,
+            // so a slot's projection over its parameters is not its type.
+            let ty = strip_slot_proj(&ty);
             // An explicitly declared implicit of the same name *is* the
             // binding — the binder and the parameter are one thing, and what
             // resolution puts in it is what the result type publishes.
@@ -7869,8 +7969,13 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     fn fn_value_ty(&mut self, key: DeclId, decl: &'p FnDecl) -> Ty {
         let saved = self.enter_generics(&decl.generics);
+        // [proj-root-slot] A fn as a value binds no slot: until fn types
+        // carry slots, its type is the lowered signature's (a slot's
+        // projection lowered into its variable).
+        let lowered = std::mem::replace(&mut self.keep_lowered, true);
         let mut params: Vec<Ty> = decl.params.iter().map(|p| self.lower_type(&p.ty)).collect();
         let ret = Self::unsay_own_param_roots(&self.fn_return_ty(decl), &decl.params);
+        self.keep_lowered = lowered;
         self.generics = saved;
         // [implicit-group] A spread group's members are implicit parameters
         // the written list does not show; as a value the fn takes them like a
@@ -8125,16 +8230,15 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// The fn type of a `fns` group member (or any bodiless signature),
     /// as a value of that type would have.
     fn member_fn_ty(&mut self, member: &'p FnDecl) -> Ty {
-        let params: Vec<Ty> = member
-            .params
-            .iter()
-            .map(|p| self.lower_type(&p.ty))
-            .collect();
+        // [proj-root-slot] As a fn value's: the lowered signature's shape.
+        let lowered = std::mem::replace(&mut self.keep_lowered, true);
+        let params: Vec<Ty> = member.params.iter().map(|p| self.lower_type(&p.ty)).collect();
         let ret = member
             .return_type
             .as_ref()
             .map(|t| self.lower_type(t))
             .unwrap_or_else(Ty::none);
+        self.keep_lowered = lowered;
         let ret = Self::unsay_own_param_roots(&ret, &member.params);
         // [fn-contract] [implicit-group] The member's own deduction list is
         // its contract, exactly as a declared fn's is. Without
@@ -10753,6 +10857,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             param
         };
         is_subtype(arg, param)
+            // [proj-root-slot] A read-only container of projections fits one
+            // whose element projection a slot joined wider (`List<ref(squad)
+            // P>` where `contains(hurt, b)` joined `{squad, bench}`): the
+            // design's read-only covariance (`ref <: proj`, `proj(a) X <:
+            // proj(a, b) X`), at the type arguments too.
+            || (kept && !Self::carries_mut(param) && widens_nested_proj(arg, param, false))
             || (kept
                 && arg.is_proj()
                 && is_subtype(&arg.strip_top_proj(), param)
@@ -11151,12 +11261,22 @@ impl<'p, 'r> Checker<'p, 'r> {
             if entries.is_empty() || self.infer_depth >= 4 {
                 continue;
             }
-            let probe = substitute_vars(&imp.ty, progressive, callee_generics);
+            // [proj-root-slot] A slot nothing has bound yet stands for roots
+            // still to learn: a projection with no roots, which fits any.
+            let probe = substitute_vars(&rootless_slots(&pattern), progressive, callee_generics);
             self.infer_depth += 1;
             let strict = std::mem::replace(&mut self.strict_select, true);
             let open = self.infer_open.replace((pattern.clone(), callee_generics.clone()));
             let errors = self.out.errors.len();
-            let picked = self.select_fn_value(&lookup, entries, &probe);
+            let mut picked = self.select_fn_value(&lookup, entries.clone(), &probe);
+            // [proj-root-slot] …or none: an unbound slot over an owned
+            // element binds `None`.
+            if picked.is_err() {
+                let owned = substitute_vars(&pattern, progressive, callee_generics);
+                if owned != probe {
+                    picked = self.select_fn_value(&lookup, entries, &owned);
+                }
+            }
             self.out.errors.truncate(errors);
             self.strict_select = strict;
             self.infer_open = open;
@@ -11843,6 +11963,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.pass_roots_at.clear();
         }
         self.lent_ro_params.clear();
+        self.body_slots = self
+            .written_sig(f)
+            .map(|w| w.slots.iter().map(|s| s.slot[salvo_syntax::roots::SLOT_PREFIX.len()..].to_string()).collect())
+            .unwrap_or_default();
+        ENCLOSING_SLOTS.with(|e| *e.borrow_mut() = self.body_slots.clone());
         // [lsp-completion] Record locals of this body (params below, `let`/
         // binding locals in `declare_var`) against the body span.
         self.cur_fn_body = Some(body.span);
@@ -12103,6 +12228,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.own_implicits = saved_implicits;
         self.generics = saved_generics;
         self.cur_fn_body = None;
+        self.body_slots.clear();
+        ENCLOSING_SLOTS.with(|e| e.borrow_mut().clear());
     }
 
     /// [fn-param-const] **A parameter cannot be assigned** (user decision
@@ -14367,7 +14494,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             .generics
                             .iter()
                             .zip(args)
-                            .filter(|(_, a)| ty_mentions_proj(a))
+                            .filter(|(_, a)| ty_mentions_proj(&strip_slot_proj(a)))
                             .map(|(g, _)| g.name.as_str())
                             .collect();
                         for df in &decl.fields {
@@ -14378,7 +14505,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                 }
-                let holds = self.ty_holds_proj(struct_ty);
+                let holds = self.ty_holds_proj(&strip_slot_proj(struct_ty));
                 if !proj_fields.is_empty() || holds {
                     let mut links: Vec<FateLink> = Vec::new();
                     // [fate-position] A root two fields hold sits in both.
@@ -15965,7 +16092,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// Such a list holds no places, so neither does the pass.
     fn views_a_list_of_borrows(&self, ty: &Ty) -> bool {
         let Ty::Named { args, .. } = ty.strip_quals() else { return false };
-        (self.views_only_its_roots(ty) && args.iter().any(|a| a.is_proj() && !a.is_ref()))
+        // [proj-root-slot] A body's own slot over the elements is no borrow.
+        (self.views_only_its_roots(ty) && args.iter().map(strip_slot_proj).any(|a| a.is_proj() && !a.is_ref()))
             || args.iter().any(|a| matches!(a.strip_quals(), Ty::Named { .. }) && self.views_a_list_of_borrows(a))
     }
 
@@ -15974,7 +16102,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// over an element type that is no borrow (`ListIter<Mut P>`).
     fn views_places(&self, ty: &Ty) -> bool {
         let Ty::Named { args, .. } = ty.strip_quals() else { return false };
-        (self.views_only_its_roots(ty) && args.iter().all(|a| !a.is_proj() || a.is_ref()))
+        (self.views_only_its_roots(ty) && args.iter().map(strip_slot_proj).all(|a| !a.is_proj() || a.is_ref()))
             || args.iter().any(|a| matches!(a.strip_quals(), Ty::Named { .. }) && self.views_places(a))
     }
 
@@ -16375,7 +16503,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 continue;
             }
             let Some(t) = self.out.ty_of(self.file_idx, arg.span()).cloned() else { continue };
-            if t.is_proj() && !t.is_ref() {
+            // [proj-root-slot] A projection in the body's own slot is the
+            // caller's value, written where the caller may write it.
+            if t.is_proj() && !t.is_ref() && strip_slot_proj(&t).is_proj() {
                 self.error(arg.span(), messages::proj_handle_plain_projection(&t));
             }
         }
@@ -16807,7 +16937,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             for g in cb.iter().filter_map(|t| mut_bare_var(t)).filter(|g| generics.contains(*g)) {
                 let elem = decl.params.iter().any(|q| !q.implicit && !matches!(q.ty, ast::Type::Fn { .. }) && !Self::type_is_bare_var(&q.ty, g) && type_mentions_generic(&q.ty, g));
                 let writable_by_sig = decl.params.iter().any(|q| !q.implicit && !matches!(q.ty, ast::Type::Fn { .. }) && ast_has_mut_var(&q.ty, g));
-                let Some(ty) = subst.get(g) else { continue };
+                let slotted = self.slot_instantiations(decl, subst);
+                let Some(ty) = slotted.get(g).or_else(|| subst.get(g)) else { continue };
                 if elem && !writable_by_sig && !ty.is_unknown() && !crate::types::mentions_var(ty) && !Self::carries_mut(ty) {
                     self.error(span, messages::proj_generic_lend_not_writable(&g, &callee, ty));
                     return;
@@ -16820,9 +16951,18 @@ impl<'p, 'r> Checker<'p, 'r> {
             .filter(|(_, q)| q.name.name == "proj")
             .map(|(id, _)| id.name.as_str())
             .collect();
-        let mut instantiations: Vec<(&String, &Ty)> = subst.iter().filter(|(g, _)| generics.contains(*g)).collect();
+        // [proj-root-slot] A type variable under a slot stands, for these
+        // rules, for the slot pattern instantiated: `T := Mut Unit` with
+        // `?root := {units}` is the place `proj(units) Mut Unit` it is lent.
+        let slotted = self.slot_instantiations(decl, subst);
+        let mut instantiations: Vec<(&String, Ty)> = subst
+            .iter()
+            .filter(|(g, _)| generics.contains(*g))
+            .map(|(g, t)| (g, slotted.get(g).cloned().unwrap_or_else(|| t.clone())))
+            .collect();
         instantiations.sort_by(|a, b| a.0.cmp(b.0));
         for (var_name, ty) in instantiations {
+            let ty = &ty;
             let holds = held(var_name);
             // [proj-type-var] A type variable binds only types with no roots
             // unless a slot is written on it (`It(?i)`): a bare one, even
@@ -16858,6 +16998,39 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
+    }
+
+    /// [proj-root-slot] Each of `decl`'s type variables with a slot written
+    /// over it (`proj(?root) T`, in a parameter or an implicit group) that the
+    /// call bound to a projection: the variable's binding under the slot's
+    /// kind and roots (`T := Mut Unit`, `?root := {units}` as a position is
+    /// `ref(units) Mut Unit`). What rules written for a type variable bound
+    /// to a projection read until type variables bind them (WP-C3).
+    fn slot_instantiations(&mut self, decl: &FnDecl, subst: &HashMap<String, Ty>) -> HashMap<String, Ty> {
+        let mut out = HashMap::new();
+        if !subst.keys().any(|k| k.starts_with('^')) {
+            return out;
+        }
+        let saved = self.enter_generics(&decl.generics);
+        let patterns: Vec<Ty> = decl
+            .params
+            .iter()
+            .map(|p| &p.ty)
+            .chain(decl.implicit_groups.iter().flat_map(|g| g.args.iter()))
+            .map(|t| self.lower_type(t))
+            .collect();
+        self.generics = saved;
+        for g in &decl.generics {
+            let Some(bound) = subst.get(&g.name) else { continue };
+            let Some(slot) = slot_over_var(&patterns, &g.name) else { continue };
+            let Some((Some(kind), roots)) = subst.get(&slot_key(&slot)).map(slot_entry_parts) else { continue };
+            if bound.is_proj() || bound.is_unknown() {
+                continue;
+            }
+            let links = if roots.is_empty() { Vec::new() } else { vec![Ty::Link(roots)] };
+            out.insert(g.name.clone(), bound.clone().qualify(vec![Qual { name: kind, args: Vec::new(), links, effect: false }]));
+        }
+        out
     }
 
     /// [col-key-place] The keyed container type in the written `ty` whose fn
@@ -16956,6 +17129,23 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn note_stored(&mut self, value: &Expr, value_ty: &Ty, slot: &Ty, into: Option<(u32, String)>, moved_in: bool) {
         if !holds_top_borrow(slot) || value_ty.is_unknown() {
             return;
+        }
+        // [proj-root-slot] A position (`ref`) holds places only: an owned
+        // value a call stores at one is in no container (`add(hurt, Mut
+        // Player {…})` or `add(hurt, d)` over a list of positions into
+        // `squad`: the slot binds `{squad}`, which the value is not in).
+        // A slot with an owned arm takes it (a mixed list); a place inside a
+        // root (`arr[i]`, typed as its element) is a place, left to the
+        // slot's join.
+        if moved_in && slot.arms().iter().any(|s| s.is_ref()) && slot.arms().iter().all(|s| s.is_none_ty() || s.is_ref()) && !self.is_own_proj_generic(value_ty) {
+            let owned = value_ty.arms().iter().any(|a| {
+                !a.is_none_ty() && !a.is_proj() && !matches!(a, Ty::Never | Ty::Unknown) && !crate::types::is_copy_scalar(a.strip_quals()) && !matches!(a.strip_quals(), Ty::Lit(_))
+            });
+            let place_in_root = !matches!(value, Expr::Ident(_)) && !self.links_for_value(value, value.span()).is_empty();
+            if owned && !place_in_root {
+                self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), false));
+                return;
+            }
         }
         // [proj-mixed] A named value (owned, or mixed) whose owned arm the
         // slot would hold: lent, the name a root of the slot.
@@ -22178,9 +22368,33 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     fn lower_type(&mut self, ty: &ast::Type) -> Ty {
         let subst = HashMap::new();
-        let lowered = self.lower_type_subst(ty, &subst, 0);
+        let mut lowered = self.lower_type_subst(ty, &subst, 0);
+        // [proj-root-slot] A signature's type keeps its root slots: lowered
+        // again as written (`proj(?r) T`, `It(?i)`, `ListIter<T>(?l)`), and
+        // the slots put into the lowered type, which stays what it is in
+        // every other respect (positions, keys, roots it fills).
+        if let Some((written, sig)) = self.sig_nodes.and_then(|m| m.get(&written_type_key(ty))).copied() {
+            if self.slot_names.is_none() && !self.keep_lowered && !lowered.is_unknown() {
+                let mark = self.out.errors.len();
+                self.slot_names = Some(sig.slots.iter().map(|s| s.slot.clone()).collect());
+                // The written copy is no node of the program: it records no
+                // reference, as an annotation does not.
+                let judging = std::mem::replace(&mut self.judging_annotation, true);
+                // Its names mean what they mean where it is declared.
+                let saved_scope = self.scope;
+                if let Some(scope) = self.resolution.decls.file_of(sig.name.span).and_then(|f| self.resolution.scopes.get(f)) {
+                    self.scope = scope;
+                }
+                let slotted = self.lower_type_subst(written, &subst, 0);
+                self.scope = saved_scope;
+                self.judging_annotation = judging;
+                self.slot_names = None;
+                self.out.errors.truncate(mark);
+                lowered = crate::types::reslot(&lowered, &slotted);
+            }
+        }
         debug_assert!(lowered.one_proj_qual(), "[proj-type] one projection qualifier per type: {lowered:?}");
-        if !lowered.is_unknown() {
+        if !lowered.is_unknown() && !self.keep_lowered {
             self.out.written_types.insert(written_type_key(ty), lowered.clone());
             if self.record {
                 self.written_log.push((written_type_key(ty), lowered.clone(), false));
@@ -22503,6 +22717,20 @@ impl<'p, 'r> Checker<'p, 'r> {
                 continue;
             }
             out.push(self.lower_qual_plain(q, subst, depth, subject));
+        }
+        // [proj-type] A written chain (`proj(list) proj(root) T`) is one
+        // projection qualifier, its links outermost first.
+        if out.iter().filter(|q| q.name == "proj").count() > 1 {
+            let mut links = Vec::new();
+            out.retain(|q| {
+                if q.name == "proj" {
+                    links.extend(q.links.iter().cloned());
+                    false
+                } else {
+                    true
+                }
+            });
+            out.push(Qual { name: "proj".into(), args: Vec::new(), links: crate::types::normalize_chain(links), effect: false });
         }
         self.close_quals(out)
     }
@@ -23402,7 +23630,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             }
                         }))
                         .collect(),
-                    links: Self::lower_written_links(q),
+                    links: self.lower_written_links(q),
                 }
             })
             .collect()
@@ -23412,15 +23640,33 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// roots (`proj(a, b)`) as one link of places, `None` left out. A slot
     /// (`?r`) arrives lowered by `salvo_syntax::roots` and adds no root; a
     /// projection written with no roots has no link.
-    fn lower_written_links(q: &TypeRef) -> Vec<Ty> {
-        if !crate::types::is_proj_name(&q.name.name) || q.from.iter().any(salvo_syntax::roots::is_slot) {
+    fn lower_written_links(&self, q: &TypeRef) -> Vec<Ty> {
+        if !crate::types::is_proj_name(&q.name.name) {
+            return Vec::new();
+        }
+        // [proj-root-slot] In a signature lowered as written, a slot is a
+        // root of its own (`Ty::RootSlot`); in its fn's body it is named
+        // without its `?` (`proj(root) T`), where no local of that name is in
+        // scope.
+        let slots = self.slot_names.as_ref();
+        let slotted = |r: &Ident| slots.is_some_and(|ss| ss.contains(&r.name));
+        let body_slot = |r: &Ident| self.body_slots.contains(&r.name) && self.lookup(&r.name).is_none();
+        if q.from.iter().any(|r| salvo_syntax::roots::is_slot(r) && !slotted(r)) {
             return Vec::new();
         }
         let roots: Vec<Ty> = q
             .from
             .iter()
             .filter(|r| r.name != "None")
-            .map(|r| Ty::ValueRef { path: r.name.clone(), roots: Vec::new(), at: Vec::new() })
+            .map(|r| {
+                if salvo_syntax::roots::is_slot(r) {
+                    Ty::RootSlot(r.name[salvo_syntax::roots::SLOT_PREFIX.len()..].to_string())
+                } else if body_slot(r) {
+                    Ty::RootSlot(r.name.clone())
+                } else {
+                    Ty::ValueRef { path: r.name.clone(), roots: Vec::new(), at: Vec::new() }
+                }
+            })
             .collect();
         if roots.is_empty() {
             Vec::new()
@@ -23507,6 +23753,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return bound.clone();
             }
             if self.generics.contains(name) {
+                // [proj-type-var] `It(?i)`: a type variable with a root slot.
+                if let Some(slots) = &self.slot_names {
+                    if let [ast::Type::Named { qualifiers, base: b }] = base.value_args.as_slice() {
+                        if qualifiers.is_empty() && b.binder && slots.contains(&format!("{}{}", salvo_syntax::roots::SLOT_PREFIX, b.name.name)) {
+                            return Ty::RootedVar { name: name.to_string(), slot: b.name.name.clone() };
+                        }
+                    }
+                }
                 return Ty::Var(name.to_string());
             }
         }
@@ -23746,6 +24000,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .map(|r| match r {
                     ast::Type::Named { qualifiers, base: b } if qualifiers.is_empty() && !b.binder && b.name.name != "None" && !salvo_syntax::roots::is_slot(&b.name) => {
                         Some(Ty::Link(vec![Ty::ValueRef { path: b.name.name.clone(), roots: Vec::new(), at: Vec::new() }]))
+                    }
+                    // [proj-root-slot] A struct root bound to a slot: in a
+                    // signature lowered as written, a binder where the struct
+                    // declares roots (`split_roots`) is one, whether or not a
+                    // projection names it too.
+                    ast::Type::Named { qualifiers, base: b } if qualifiers.is_empty() && b.binder && self.slot_names.is_some() =>
+                    {
+                        Some(Ty::Link(vec![Ty::RootSlot(b.name.name.clone())]))
                     }
                     _ => None,
                 })
@@ -25015,7 +25277,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         // The same qualifier cannot be applied twice [qual-no-dup].
         for (i, q) in qualifiers.iter().enumerate() {
-            if qualifiers[..i].iter().any(|p| p.name.name == q.name.name) {
+            // [proj-type] Except a projection chain: one link per `proj`.
+            if q.name.name != "proj" && qualifiers[..i].iter().any(|p| p.name.name == q.name.name) {
                 self.error(q.span, messages::qual_no_dup_applied_twice(&q.name.name));
             }
         }
@@ -30467,7 +30730,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // projection (an adaptor's `Emitted T` at a projection
                     // `T`) lives in the pass's roots as a borrowing `next`'s
                     // does: it is not the loop's to own.
-                    if (next_borrows || elem.is_proj()) && is_view {
+                    // [proj-root-slot] A body's own slot over the element
+                    // (`proj(e) T`) is in what the caller passed, as a bare
+                    // `T` was.
+                    if (next_borrows || strip_slot_proj(&elem).is_proj()) && is_view {
                         // The element is a borrow of what the pass walks: it
                         // links to the pass's own links (its source), and the
                         // `borrowed` flag keeps it from ever taking ownership
@@ -30494,6 +30760,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                                 l
                             })
                             .collect()
+                    } else if is_view && elem.roots_of().iter().any(|r| matches!(r, Ty::ValueRef { .. })) {
+                        // [proj-root-slot] [fate-link] An element whose type
+                        // names the pass's roots (`Enumerated<Str>(xs)`, a
+                        // struct of borrows) holds them: it is a view of the
+                        // pass's source, as its type says.
+                        view_links.into_iter().map(|l| FateLink { held: true, ..l }).collect()
                     } else {
                         // A pass **hands the element over**: `next` returns
                         // `Emitted T` by value, so the binding is an owned
@@ -30547,7 +30819,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // alive, so they stay projections the loop may only read.
                 let over_temp_view = matches!(iterable.presence_unwrapped().unwrap_or(iterable.as_ref()), Expr::Call { span, .. }
                     if self.out.borrows.get(&self.key(*span)).is_some_and(|b| b.temporary && !b.moved.is_empty()));
-                let elem = if links.is_empty() && !over_temp_view {
+                // [proj-root-slot] …but an element in the body's own slot
+                // (`proj(e) T`) is in what the caller passed, and stays one.
+                let in_own_slot = !elem.is_unknown() && strip_slot_proj(&elem).quals().len() < elem.quals().len();
+                let elem = if links.is_empty() && !over_temp_view && !in_own_slot {
                     elem.strip_top_proj()
                 } else {
                     elem
@@ -30562,8 +30837,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // places: its element is a borrow, which may only be read. A
                 // list of positions (`List<proj(xs) Mut X>` as declared) is
                 // walked as handles, its elements already positions.
-                let walks_borrows = matches!(iter_ty.strip_quals(), Ty::Named { name, args, .. } if (name == "List" || name == "Deque") && args.first().is_some_and(|a| a.is_proj() && !a.is_ref()))
-                    || matches!(iter_ty.strip_quals(), Ty::Array(a) if a.is_proj() && !a.is_ref());
+                // [proj-root-slot] A generic body's own slot over the
+                // elements (`Mut List<proj(root) T>`) is what the caller
+                // passes, owned or a place: not a list of borrows.
+                let walked = strip_slot_proj(&iter_ty);
+                let walks_borrows = matches!(walked.strip_quals(), Ty::Named { name, args, .. } if (name == "List" || name == "Deque") && args.first().is_some_and(|a| a.is_proj() && !a.is_ref()))
+                    || matches!(walked.strip_quals(), Ty::Array(a) if a.is_proj() && !a.is_ref());
                 // The element of a list of positions is that position: the
                 // loop's own borrow of the element is the position itself.
                 let elem = if elem.is_ref() && elem.quals().iter().any(|q| q.name == "proj") {
@@ -30870,7 +31149,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // handle, is what the struct's argument binds it to — which the
         // lowering, substituting types, did not reach.
         let effect_vars: HashSet<String> = subst.iter().filter(|(_, v)| v.as_effect_row().is_some()).map(|(k, _)| k.clone()).collect();
-        let ty = if effect_vars.is_empty() { ty } else { substitute_vars(&ty, subst, &effect_vars) };
+        let ty = if effect_vars.is_empty() { ty } else { substitute_vars_keep_slots(&ty, subst, &effect_vars) };
         if field.canbe_mut && mutable && !ty.quals().iter().any(|q| q.name == "Mut") && self.has_auto_mut(&ty) {
             let mut quals = ty.quals().to_vec();
             quals.push(Qual::plain("Mut", Vec::new()));
@@ -30914,7 +31193,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         callee_generics: &HashSet<String>,
         subst: &mut HashMap<String, Ty>,
     ) {
-        for (state_var, elem_var) in self.next_spread_pairs(decl) {
+        for (state_var, elem_var, written) in self.next_spread_pairs(decl) {
             if !callee_generics.contains(&elem_var) {
                 continue;
             }
@@ -30927,14 +31206,29 @@ impl<'p, 'r> Checker<'p, 'r> {
             if elem.is_unknown() {
                 continue;
             }
-            match subst.get(&elem_var).cloned() {
-                None => {
+            // [proj-root-slot] The group's element as written (`proj(?e) T`)
+            // binds from the pass's: its slot the element's roots, `T` the
+            // type under them.
+            let saved = self.enter_generics(&decl.generics);
+            let pattern = self.lower_type(written);
+            self.generics = saved;
+            let mut fitted = subst.clone();
+            fitted.remove(&elem_var);
+            let learned = if unify(&pattern, &elem, &mut fitted) {
+                fitted.get(&elem_var).cloned().map(|t| (t, fitted.clone()))
+            } else {
+                None
+            };
+            match (subst.get(&elem_var).cloned(), learned) {
+                (None, Some((_, fitted))) => *subst = fitted,
+                (None, None) => {
                     subst.insert(elem_var, elem);
                 }
-                Some(bound) if bound != elem && is_subtype(&bound, &elem) => {
+                (Some(bound), Some((t, fitted))) if bound == t || is_subtype(&bound, &t) => *subst = fitted,
+                (Some(bound), None) if bound != elem && is_subtype(&bound, &elem) => {
                     subst.insert(elem_var, elem);
                 }
-                Some(_) => {}
+                _ => {}
             }
         }
     }
@@ -30942,7 +31236,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// The `(state, element)` type-variable pairs a signature spreads as
     /// `?Next<It, T>` — what a combinator's element type can be *inferred*
     /// from [implicit-group].
-    fn next_spread_pairs(&self, decl: &'p FnDecl) -> Vec<(String, String)> {
+    fn next_spread_pairs(&self, decl: &'p FnDecl) -> Vec<(String, String, &'p ast::Type)> {
         let mut out = Vec::new();
         for g in &decl.implicit_groups {
             if g.name.name != known::NEXT_GROUP || g.args.len() < 2 {
@@ -30955,7 +31249,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             else {
                 continue;
             };
-            out.push((state.name.name.clone(), elem.name.name.clone()));
+            out.push((state.name.name.clone(), elem.name.name.clone(), &g.args[1]));
         }
         out
     }
@@ -31639,12 +31933,22 @@ impl<'p, 'r> Checker<'p, 'r> {
         });
         self.locals.push(HashMap::new());
         let lent_ro = self.lent_ro_pending.take().filter(|(at, _, _)| *at == span);
+        let lent_params: Vec<Ty> = match self.lambda_lent_exp.take() {
+            Some((at, Ty::Fn { params, .. })) if at == span => params,
+            _ => Vec::new(),
+        };
         let mut param_tys = Vec::new();
         let declaring = std::mem::replace(&mut self.declaring_lambda_params, true);
         for (i, p) in params.iter().enumerate() {
+            // [proj-root-slot] A parameter the position lends where a slot
+            // over its `T` is bound (`lent_callback_params`) is typed as the
+            // borrow it is lent (`proj(squad) Mut Player`), as before slots
+            // reached the types: typed as the element, a lambda answering
+            // its parameter would collect owned copies of places.
             let ty =
                 p.ty.as_ref()
                     .map(|t| self.lower_type(t))
+                    .or_else(|| lent_params.get(i).filter(|l| l.is_proj() || matches!(l, Ty::Union(arms) if arms.iter().any(|a| a.is_proj()))).cloned())
                     .or_else(|| exp_params.as_ref().and_then(|ps| ps.get(i).cloned()))
                     .unwrap_or(Ty::Unknown);
             // [proj-generic-lend] Lent read-only by a bare-`T` callback
@@ -34976,6 +35280,171 @@ fn consumed_borrow_hint(value: &Ty, want: &Ty, what: &str) -> Option<String> {
     ))
 }
 
+/// [proj-root-slot] A callback position `p` (substituted: `sp`) whose
+/// parameters are bare type variables with a slot over them elsewhere in
+/// the signature, bound to a projection (`f: (x: T)` beside `List<proj(?root)
+/// T>` over a list of positions): the position with each such parameter the
+/// borrow it is lent (`(proj(squad) Mut Player) -> …`), since a callback's
+/// bare `T` reads the element where it lives. `None` when there is none.
+/// What a fn value whose parameter is a borrow fits, and what the hint for
+/// one that consumes its parameter names.
+fn lent_callback_params(p: &Ty, sp: &Ty, patterns: &[Ty], subst: &HashMap<String, Ty>, views: Option<&dyn Fn(&str) -> bool>) -> Option<Ty> {
+    let (Ty::Fn { params: pp, .. }, Ty::Fn { params: sps, ret, contract, effects }) = (p.strip_quals(), sp.strip_quals()) else { return None };
+    if pp.len() != sps.len() {
+        return None;
+    }
+    let mut changed = false;
+    let params: Vec<Ty> = pp
+        .iter()
+        .zip(sps)
+        .map(|(pt, st)| {
+            // A bare `T`, or one with qualifiers of its own (`Mut T`).
+            let Ty::Var(g) = pt.strip_quals() else { return st.clone() };
+            if pt.is_proj() {
+                return st.clone();
+            }
+            let Some(slot) = slot_over_var(patterns, g) else { return st.clone() };
+            // A slot bound arm by arm (a list of mixed values): the callback
+            // is lent each arm as it is, a projection arm a borrow and an
+            // owned arm the element (Q-G8).
+            if pt.quals().is_empty() && !st.is_proj() {
+                let pattern = [Qual { name: "proj".into(), args: Vec::new(), links: vec![Ty::Link(vec![Ty::RootSlot(slot.clone())])], effect: false }];
+                if let Some(arms) = subst_arm_slots(&pattern, &Ty::Var(g.clone()), subst) {
+                    changed = true;
+                    return arms;
+                }
+            }
+            // Unbound by the arguments (an implicit group's slot, learned
+            // from the `next` found after the fit): a borrow of no known root
+            // where a fit asks (`views` is `None`); for a lambda's parameter
+            // types, what the call's other bindings say (`views` tells a
+            // struct that declares roots), else the element, as before slots
+            // reached the types.
+            let Some((kind, roots)) = subst
+                .get(&slot_key(&slot))
+                .map(slot_entry_parts)
+                .or_else(|| held_projection_of(subst, g, views))
+                .or_else(|| views.is_none().then(|| (Some("proj".to_string()), Vec::new())))
+            else {
+                return st.clone();
+            };
+            if kind.is_none() || st.is_proj() {
+                return st.clone();
+            }
+            changed = true;
+            let links = if roots.is_empty() { Vec::new() } else { vec![Ty::Link(roots)] };
+            st.clone().qualify(vec![Qual { name: kind.unwrap_or_else(|| "proj".into()), args: Vec::new(), links, effect: false }])
+        })
+        .collect();
+    changed.then(|| Ty::Fn { params, ret: ret.clone(), contract: contract.clone(), effects: effects.clone() })
+}
+
+/// [proj-root-slot] For a callback whose slot no argument bound (an
+/// implicit group's): the projection the call's other bindings hold `g`'s
+/// binding under (`It := ListIter<proj Mut P>` over `T := Mut P`), as kind
+/// and roots: the element a walk of borrows hands out is a borrow.
+fn held_projection_of(subst: &HashMap<String, Ty>, g: &str, views: Option<&dyn Fn(&str) -> bool>) -> Option<(Option<String>, Vec<Ty>)> {
+    let elem = subst.get(g)?;
+    fn find(t: &Ty, elem: &Ty) -> Option<(Option<String>, Vec<Ty>)> {
+        match t {
+            Ty::Qualified { quals, base } => {
+                if let Some(q) = quals.iter().find(|q| crate::types::is_proj_name(&q.name)) {
+                    if crate::types::same_type(base.strip_quals(), elem.strip_quals()) {
+                        let roots = q.links.first().map(|l| crate::types::link_roots(l).to_vec()).unwrap_or_default();
+                        return Some((Some(q.name.clone()), roots));
+                    }
+                }
+                find(base, elem)
+            }
+            Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().find_map(|a| find(a, elem)),
+            Ty::Array(e) => find(e, elem),
+            _ => None,
+        }
+    }
+    // Read in a fixed order, and only where every binding that holds the
+    // element under a projection agrees on it: two (an accumulator holding
+    // projections into another root) leave a borrow of no known root.
+    let mut keys: Vec<&String> = subst.keys().filter(|k| k.as_str() != g && !k.starts_with('^')).collect();
+    keys.sort();
+    let found: Vec<(Option<String>, Vec<Ty>)> = keys.iter().filter_map(|k| find(&subst[*k], elem)).collect();
+    // A view (a struct declaring roots, `ListIter<Str>(words)`) over the
+    // element hands out places in its roots: a borrow of no known root, as
+    // the element of a walked view was before slots reached the types; a
+    // snapshot (`SetIter<Str>`, no roots) hands out the element.
+    let over_view = || {
+        keys.iter().any(|k| match subst[*k].strip_quals() {
+            Ty::Named { name, roots, args } => {
+                (!roots.is_empty() || views.is_some_and(|v| v(name))) && args.iter().any(|a| crate::types::same_type(a.strip_quals(), elem.strip_quals()))
+            }
+            _ => false,
+        })
+    };
+    let Some(first) = found.first().cloned() else {
+        return over_view().then(|| (Some("proj".to_string()), Vec::new()));
+    };
+    let agree = found.iter().all(|(k, rs)| *k == first.0 && rs.len() == first.1.len() && rs.iter().all(|r| first.1.iter().any(|f| crate::types::same_root(f, r))));
+    Some(if agree { first } else { (Some("proj".to_string()), Vec::new()) })
+}
+
+/// [proj-root-slot] The slot written over the type variable `g` somewhere in
+/// `patterns` (`proj(?root) T` in `List<proj(?root) T>`), if one is.
+fn slot_over_var(patterns: &[Ty], g: &str) -> Option<String> {
+    fn find(t: &Ty, g: &str) -> Option<String> {
+        match t {
+            Ty::Qualified { quals, base } => {
+                if matches!(&**base, Ty::Var(v) if v == g) {
+                    for q in quals.iter().filter(|q| crate::types::is_proj_name(&q.name)) {
+                        if let Some(s) = q.links.last().into_iter().flat_map(|l| crate::types::link_roots(l).iter()).find_map(|r| match r {
+                            Ty::RootSlot(s) => Some(s.clone()),
+                            _ => None,
+                        }) {
+                            return Some(s);
+                        }
+                    }
+                }
+                find(base, g)
+            }
+            Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().find_map(|a| find(a, g)),
+            Ty::Array(e) => find(e, g),
+            Ty::Fn { params, ret, .. } => params.iter().chain(std::iter::once(&**ret)).find_map(|a| find(a, g)),
+            _ => None,
+        }
+    }
+    patterns.iter().find_map(|p| find(p, g))
+}
+
+/// [proj-root-slot] Whether `a` fits `p` read-only because a projection in
+/// a type argument widens: the same type, but for projections in type
+/// arguments (`nested`) where `a`'s is a position or a borrow and `p`'s a
+/// borrow over the same base whose roots include `a`'s. A `Mut` on `a`'s
+/// top level may go (a writable container is read).
+fn widens_nested_proj(a: &Ty, p: &Ty, nested: bool) -> bool {
+    match (a, p) {
+        (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qp, base: bp }) if nested => {
+            let pa = qa.iter().find(|q| crate::types::is_proj_name(&q.name));
+            let pp = qp.iter().find(|q| crate::types::is_proj_name(&q.name));
+            let others = |qs: &[Qual]| qs.iter().filter(|q| !crate::types::is_proj_name(&q.name)).map(|q| q.name.clone()).collect::<Vec<_>>();
+            let projs = match (pa, pp) {
+                (Some(x), Some(y)) => {
+                    y.name == "proj"
+                        && x.links.len() == y.links.len()
+                        && x.links.iter().zip(&y.links).all(|(lx, ly)| {
+                            crate::types::link_roots(lx).iter().all(|r| crate::types::link_roots(ly).iter().any(|s| crate::types::same_root(r, s)))
+                        })
+                }
+                (None, None) => true,
+                _ => false,
+            };
+            projs && others(qa) == others(qp) && widens_nested_proj(ba, bp, true)
+        }
+        (Ty::Qualified { quals, base }, _) if !nested && quals.iter().all(|q| q.name == "Mut") => widens_nested_proj(base, p, false),
+        (Ty::Named { name: na, args: aa, .. }, Ty::Named { name: np, args: ap, .. }) => {
+            na == np && aa.len() == ap.len() && aa.iter().zip(ap).all(|(x, y)| widens_nested_proj(x, y, true))
+        }
+        _ => is_subtype(a, p) && is_subtype(p, a),
+    }
+}
+
 /// [fn-kept-borrow] For a call candidate the arguments did not unify with:
 /// the hint of [`consumed_borrow_hint`] when a fn argument's consumed
 /// parameter is what kept it out — the candidate unifies once that argument
@@ -34996,6 +35465,9 @@ fn consumed_borrow_block(patterns: &[Ty], arg_tys: &[Ty], args: &[&Expr], generi
         }
         let Some(p) = patterns.get(i) else { continue };
         let sp = substitute_vars(p, &subst, &gens);
+        // [proj-root-slot] A callback's bare `T` beside a slot over `T` is
+        // lent the element where it lives: the borrow the hint names.
+        let sp = lent_callback_params(p, &sp, patterns, &subst, None).unwrap_or(sp);
         let what = match args.get(i) {
             Some(Expr::Ident(id)) => format!("`{}`", id.name),
             _ => "this fn value".to_string(),
@@ -35052,6 +35524,312 @@ fn fn_value_fits(candidate: &Ty, want: &Ty) -> bool {
 }
 
 // ================= unification =================
+
+/// [proj-root-slot] The key of a root slot's entry in a call's
+/// substitution: `^r`, a key space of its own (a fn binder's is `?name`, a
+/// type variable's its name).
+pub(crate) fn slot_key(slot: &str) -> String {
+    format!("^{slot}")
+}
+
+/// [proj-root-slot] A root slot's entry: the roots it is bound to (the join
+/// of what its occurrences say, `None` adding nothing) and its kind — `ref`
+/// only while every occurrence bound from a projection is a position with
+/// one and the same root, `proj` once any is not, and `None` (no kind) while
+/// only owned arguments have bound it. Kept as a projection qualifier over
+/// nothing (`Unknown`), its one link the roots; a second qualifier `exact`
+/// marks a binding an invariant occurrence fixed ([`bind_slot`]).
+fn slot_entry(kind: Option<&str>, roots: Vec<Ty>, exact: bool) -> Ty {
+    let mut quals = vec![Qual { name: kind.unwrap_or("None").to_string(), args: Vec::new(), links: vec![Ty::Link(roots)], effect: false }];
+    if exact {
+        quals.push(Qual::plain(SLOT_EXACT, Vec::new()));
+    }
+    Ty::Qualified { quals, base: Box::new(Ty::Unknown) }
+}
+
+/// [proj-root-slot] The key of what a slot's occurrences inside containers'
+/// type arguments joined ([`bind_slot`]).
+fn slot_nested_key(slot: &str) -> String {
+    format!("^{slot}#nested")
+}
+
+/// [proj-root-slot] The marker of a slot entry an invariant occurrence fixed.
+const SLOT_EXACT: &str = "exact";
+
+/// [proj-root-slot] A slot entry's kind and roots ([`slot_entry`]).
+pub(crate) fn slot_entry_parts(entry: &Ty) -> (Option<String>, Vec<Ty>) {
+    match entry {
+        Ty::Qualified { quals, .. } => match quals.first() {
+            Some(q) => (
+                (q.name != "None").then(|| q.name.clone()),
+                q.links.iter().flat_map(|l| crate::types::link_roots(l).to_vec()).collect(),
+            ),
+            None => (None, Vec::new()),
+        },
+        _ => (None, Vec::new()),
+    }
+}
+
+fn slot_entry_exact(entry: &Ty) -> bool {
+    matches!(entry, Ty::Qualified { quals, .. } if quals.iter().any(|q| q.name == SLOT_EXACT))
+}
+
+thread_local! {
+    /// [proj-root-slot] Set while `unify` is inside a struct's type
+    /// arguments (`List<proj(?r) T>`, `Mut Map<proj(?k) K, V>`): an owned
+    /// element there fixes its slot ([`bind_slot`]).
+    static SLOT_NESTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// [proj-root-slot] Joins one occurrence of `slot` into the substitution:
+/// `kind` and `roots` the argument's projection at it (`None` for an owned
+/// argument, which adds nothing). The kind is the subtyping join: `ref`
+/// only while every projection occurrence is a `ref` with the same single
+/// root, else `proj` (`ref <: proj`).
+///
+/// An occurrence in a struct's type arguments ([`SLOT_NESTED`]) given owned
+/// elements **fixes** the slot to `None`, whatever the other occurrences
+/// join: a container of owned elements is not one of projections (a
+/// projection inside a type must match exactly, as the argument fit has it),
+/// so its slot names no root, and the other occurrences are then checked
+/// against the substituted parameter (a top-level projection is lent to a
+/// kept one). So `contains(names, get(other, 0)!)` and `remove(m, key)`
+/// over owned containers lend the borrowed element, and `add(owned,
+/// get(xs, 0)!)` is the consumed projection's error, as before slots
+/// reached the types; `add(hurt, get(other, 0)!)` over a list of positions
+/// joins `{squad, other}`, which `hurt`'s exact element type refuses.
+fn bind_slot(subst: &mut HashMap<String, Ty>, slot: &str, kind: Option<&str>, roots: &[Ty]) {
+    let key = slot_key(slot);
+    let held = subst.get(&key).cloned();
+    if held.as_ref().is_some_and(slot_entry_exact) {
+        return;
+    }
+    if kind.is_none() && SLOT_NESTED.with(|c| c.get()) {
+        subst.insert(key, slot_entry(None, Vec::new(), true));
+        return;
+    }
+    // What the occurrences inside a container's type arguments joined, on
+    // their own: what the presentation pass shows the backends.
+    if kind.is_some() && SLOT_NESTED.with(|c| c.get()) {
+        let nkey = slot_nested_key(slot);
+        let (_, mut have) = subst.get(&nkey).map(slot_entry_parts).unwrap_or((None, Vec::new()));
+        for r in roots {
+            if !have.iter().any(|h| crate::types::same_root(h, r)) {
+                have.push(r.clone());
+            }
+        }
+        subst.insert(nkey, slot_entry(kind, have, false));
+    }
+    let (mut have_kind, mut have) = held.as_ref().map(slot_entry_parts).unwrap_or((None, Vec::new()));
+    if let Some(k) = kind {
+        for r in roots {
+            if !have.iter().any(|h| crate::types::same_root(h, r)) {
+                have.push(r.clone());
+            }
+        }
+        let single = |rs: &[Ty]| rs.len() == 1;
+        have_kind = Some(match have_kind.as_deref() {
+            None if k == "ref" && single(roots) => "ref".to_string(),
+            Some("ref") if k == "ref" && single(&have) => "ref".to_string(),
+            _ => "proj".to_string(),
+        });
+    }
+    subst.insert(key, slot_entry(have_kind.as_deref(), have, false));
+}
+
+/// [proj-root-slot] Whether `key` is a root-slot entry (`^r`, or one of its
+/// per-arm, tail or nested entries) of a slot nothing has bound yet: only
+/// such a slot is the expected type's to bind. A slot the arguments bound
+/// (an owned argument binds `None`) keeps what they said, its derived
+/// entries included.
+fn slot_unbound(subst: &HashMap<String, Ty>, key: &str) -> bool {
+    let Some(name) = key.strip_prefix('^') else { return false };
+    let base = name.split(['@', '~', '#']).next().unwrap_or(name);
+    !subst.contains_key(&slot_key(base))
+}
+
+/// [proj-root-slot] The key of a slot pattern's per-arm entry: `^r@T` for
+/// `proj(?r) T` ([`bind_arm_slots`]).
+fn arm_slot_key(slot: &str, var: &str) -> String {
+    format!("^{slot}@{var}")
+}
+
+/// [proj-root-slot] The slot pattern `proj(?r) T` (one link, one slot, over
+/// a type variable) that `q` over `base` is, if it is one: the slot and the
+/// variable.
+fn slot_pattern<'t>(q: &'t Qual, base: &'t Ty) -> Option<(&'t str, &'t str)> {
+    let Ty::Var(v) = base else { return None };
+    match q.links.as_slice() {
+        [l] => match crate::types::link_roots(l) {
+            [Ty::RootSlot(s)] => Some((s.as_str(), v.as_str())),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// [proj-root-slot] A slot pattern (`proj(?r) T`) against a union with a
+/// projection arm binds **arm by arm** (Q-G8): beside the joined entry (the
+/// slot the arms' roots, `T` their bases), the arms themselves are kept under
+/// [`arm_slot_key`], each with its own kind and link (`None` for an owned
+/// arm), so an occurrence of the same pattern substitutes back to the union
+/// arm by arm: `map`'s `proj(?u) U` over a callback answering `proj(names)
+/// Str | Str` collects that mixed union, and `add(mixed, label(3))` into a
+/// `Mut List<proj(xs) Str | Str>` takes the owned arm.
+fn bind_arm_slots(q: &Qual, base: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) {
+    let Some((slot, var)) = slot_pattern(q, base) else { return };
+    let key = arm_slot_key(slot, var);
+    // An occurrence inside a container's type arguments is the container's
+    // element type, which decides (an invariant place): a plain one turns
+    // the arm-by-arm binding off, a union one is it. One outside a
+    // container adds its arms unless a container decided.
+    let nested = SLOT_NESTED.with(|c| c.get());
+    let decided = |t: &Ty| matches!(t, Ty::Never) || slot_entry_exact(t);
+    let arms = match crate::types::spread_union_quals(arg) {
+        // Mixed: arms that differ in being a projection or in its roots
+        // (`proj(xs) Str | Str`). A borrowed union (`proj(r) (A | B)`), or
+        // arms one projection over all, are the joined entry's.
+        Ty::Union(arms)
+            if arms.iter().any(|a| a.is_proj())
+                && arms.iter().filter(|a| !a.is_none_ty()).count() >= 2
+                && {
+                    let projs: Vec<Option<&Qual>> = arms.iter().filter(|a| !a.is_none_ty()).map(|a| a.quals().iter().find(|q| crate::types::is_proj_name(&q.name))).collect();
+                    projs.iter().any(|p| p.is_none()) || projs.windows(2).any(|w| match (w[0], w[1]) {
+                        (Some(x), Some(y)) => x.name != y.name || !x.links.iter().zip(&y.links).all(|(a, b)| crate::types::link_roots(a).len() == crate::types::link_roots(b).len() && crate::types::link_roots(a).iter().all(|r| crate::types::link_roots(b).iter().any(|s| crate::types::same_root(r, s)))) || x.links.len() != y.links.len(),
+                        _ => true,
+                    })
+                } =>
+        {
+            arms
+        }
+        _ => {
+            if nested && !arg.is_unknown() {
+                subst.insert(key, Ty::Never);
+            }
+            return;
+        }
+    };
+    match subst.get(&key) {
+        Some(t) if decided(t) => {}
+        Some(have) if !nested => {
+            let mut all = have.arms().to_vec();
+            all.extend(arms);
+            subst.insert(key, Ty::union_of(all));
+        }
+        _ if nested => {
+            subst.insert(key, Ty::Qualified { quals: vec![Qual::plain(SLOT_EXACT, Vec::new())], base: Box::new(Ty::union_of(arms)) });
+        }
+        _ => {
+            subst.insert(key, Ty::union_of(arms));
+        }
+    }
+}
+
+/// [proj-root-slot] An occurrence of a slot pattern the call bound arm by
+/// arm ([`bind_arm_slots`]): the union of the arms, with `quals`' other
+/// qualifiers on each value arm.
+fn subst_arm_slots(quals: &[Qual], base: &Ty, subst: &HashMap<String, Ty>) -> Option<Ty> {
+    let p = quals.iter().find(|q| crate::types::is_proj_name(&q.name))?;
+    // A chain whose innermost link is the slot alone (`proj(list) proj(?r)
+    // T`): the arms substitute under the outer links, which wrap the union
+    // as a projection of their own (`proj(views) (proj(xs) Str | Str)`, an
+    // element of a list of mixed values): arm identity stays the union's.
+    let (outer, inner) = p.links.split_at(p.links.len().checked_sub(1)?);
+    let lone = Qual { links: inner.to_vec(), ..p.clone() };
+    let (slot, var) = slot_pattern(&lone, base)?;
+    let entry = subst.get(&arm_slot_key(slot, var))?;
+    let Ty::Union(arms) = (match entry {
+        Ty::Qualified { base, .. } => &**base,
+        other => other,
+    }) else {
+        return None;
+    };
+    let others: Vec<Qual> = quals.iter().filter(|q| !crate::types::is_proj_name(&q.name)).cloned().collect();
+    let with_others = |a: &Ty| if a.is_none_ty() || others.is_empty() { a.clone() } else { a.clone().qualify(others.clone()) };
+    let (links, _, _) = if outer.is_empty() { (Vec::new(), false, false) } else { subst_slot_links(&Qual { links: outer.to_vec(), ..p.clone() }, subst, true) };
+    if links.is_empty() {
+        return Some(Ty::union_of(arms.iter().map(with_others).collect()));
+    }
+    let union = Ty::union_of(arms.clone());
+    let (some, none): (Vec<Ty>, Vec<Ty>) = match union {
+        Ty::Union(arms) => arms.into_iter().partition(|a| !a.is_none_ty()),
+        other => (vec![other], Vec::new()),
+    };
+    let mut wrap_quals = others.clone();
+    wrap_quals.push(Qual { name: p.name.clone(), args: Vec::new(), links, effect: false });
+    let wrapped = Ty::Qualified { quals: wrap_quals, base: Box::new(Ty::union_of(some)) };
+    Some(if none.is_empty() { wrapped } else { Ty::union_of(std::iter::once(wrapped).chain(none).collect()) })
+}
+
+/// [proj-root-slot] The key of a slot's tail: the inner links of a chain the
+/// slot's pattern destructured from the outside ([`bind_pattern_slots`]).
+fn slot_tail_key(slot: &str) -> String {
+    format!("^{slot}~tail")
+}
+
+/// [proj-root-slot] Binds the slots a pattern's projection chain names
+/// (`proj(?r) T`, `proj(a, ?r) T`, `proj(list) proj(?r) T`) from the
+/// argument's: each pattern link lined up with the argument's at the inner
+/// end, a slot binding the roots of its argument link. An argument with no
+/// projection binds each slot to `None`; a union with projection arms
+/// (`(proj(xs) Str)?`) binds what its arms say.
+fn bind_pattern_slots(pattern: &[Ty], arg: &Ty, subst: &mut HashMap<String, Ty>) {
+    let slots_of = |l: &Ty| -> Vec<String> {
+        crate::types::link_roots(l).iter().filter_map(|r| match r { Ty::RootSlot(s) => Some(s.clone()), _ => None }).collect()
+    };
+    if pattern.iter().all(|l| slots_of(l).is_empty()) {
+        return;
+    }
+    let arms: Vec<&Ty> = match arg {
+        Ty::Union(arms) => arms.iter().collect(),
+        other => vec![other],
+    };
+    let mut any = false;
+    for a in arms {
+        let Some(q) = a.quals().iter().find(|q| crate::types::is_proj_name(&q.name)) else { continue };
+        any = true;
+        // A projection with no roots (roots still to learn) binds its kind
+        // and no root: substituted, the slot leaves a rootless projection.
+        if q.links.is_empty() {
+            for pl in pattern {
+                for s in slots_of(pl) {
+                    bind_slot(subst, &s, Some(&q.name), &[]);
+                }
+            }
+            continue;
+        }
+        // A chain longer than the pattern (`proj(items) proj(root) T`, which
+        // only a generic body's own slot keeps from collapsing): the pattern
+        // destructures it from the outside, one link a link, and its
+        // innermost link's slots keep the arg's inner rest as their tail
+        // ([`slot_tail_key`]), so the substituted occurrence is the chain
+        // again. Otherwise the two line up at the inner end.
+        if q.links.len() > pattern.len() {
+            let n = pattern.len();
+            for (pl, al) in pattern.iter().zip(&q.links) {
+                for s in slots_of(pl) {
+                    bind_slot(subst, &s, Some(&q.name), crate::types::link_roots(al));
+                }
+            }
+            for s in slots_of(&pattern[n - 1]) {
+                subst.entry(slot_tail_key(&s)).or_insert_with(|| Ty::Tuple(q.links[n..].to_vec()));
+            }
+            continue;
+        }
+        for (pl, al) in pattern.iter().rev().zip(q.links.iter().rev()) {
+            for s in slots_of(pl) {
+                bind_slot(subst, &s, Some(&q.name), crate::types::link_roots(al));
+            }
+        }
+    }
+    if !any {
+        for pl in pattern {
+            for s in slots_of(pl) {
+                bind_slot(subst, &s, None, &[]);
+            }
+        }
+    }
+}
 
 /// [type-union-spread] Unify a union *parameter* against a union *argument*. A
 /// parameter arm written `...T` (an explicit spread, [`Ty::as_spread_marker`])
@@ -35119,6 +35897,20 @@ fn unify_union_arms(parms: &[Ty], aarms: &[Ty], subst: &mut HashMap<String, Ty>)
     }
     let span = Ty::union_of(residual);
     unify(&Ty::Var(g.clone()), &span, subst)
+}
+
+/// [call-type-args] [proj-root-slot] Whether a union pattern's arm is a bare
+/// type variable for the arm-order rule (a concrete arm is tried first): a
+/// variable, a rooted one, or a slot's projection over one (`proj(?r) T` in
+/// `proj(?r) T?`), which binds whatever its variable binds.
+fn var_arm(p: &Ty) -> bool {
+    match p {
+        Ty::Var(_) | Ty::RootedVar { .. } => true,
+        Ty::Qualified { quals, base } => {
+            matches!(**base, Ty::Var(_)) && quals.iter().all(|q| crate::types::is_proj_name(&q.name) && q.links.iter().all(|l| crate::types::link_roots(l).iter().all(|r| matches!(r, Ty::RootSlot(_)))))
+        }
+        _ => false,
+    }
 }
 
 /// Structural unification of a (possibly generic) parameter type pattern
@@ -35204,6 +35996,14 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                 _ => false,
             }
         }
+        // [proj-type-var] `It(?i)` binds `It` to the type and `?i` to the
+        // type's own roots (Q-G7): a struct's declared roots, a projection's
+        // outermost link.
+        (Ty::RootedVar { name, slot }, _) => {
+            let roots = arg.own_roots();
+            bind_slot(subst, slot, (!roots.is_empty()).then_some("proj"), &roots);
+            unify(&Ty::Var(name.clone()), arg, subst)
+        }
         (Ty::Var(g), _) => {
             match subst.get(g) {
                 Some(bound) => {
@@ -35287,6 +36087,12 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             // proj(xs) Mut Player` (a place) that place. The argument then
             // fits the binding as it is; it never widens it (a plain
             // `Player` there is not a `Mut T`).
+            // [proj-root-slot] The slots of the pattern's projection bind the
+            // argument's roots; its base binds the type under them.
+            if let Some(p) = pq.iter().find(|q| crate::types::is_proj_name(&q.name)) {
+                bind_pattern_slots(&p.links, arg, subst);
+                bind_arm_slots(p, pb, arg, subst);
+            }
             if let Ty::Var(g) = &**pb {
                 if let Some(bound) = subst.get(g) {
                     let bq = bound.quals();
@@ -35379,7 +36185,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                 unify_union_arms(parms, &aarms, subst)
             }
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {
-                let is_var = |p: &Ty| matches!(p, Ty::Var(_));
+                let is_var = var_arm;
                 parms.iter().filter(|p| !is_var(p)).any(|p| unify(p, arg, &mut subst.clone()) && unify(p, arg, subst))
                     || parms.iter().filter(|p| is_var(p)).any(|p| unify(p, arg, subst))
             },
@@ -35388,7 +36194,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             // argument: binding `Q` to `None` first refused `m<Str>(None,
             // (x: Str) -> x)` for `m<Q>(d: Q?, r: (v: Q) -> Q?)`.
             _ => {
-                let is_var = |p: &Ty| matches!(p, Ty::Var(_));
+                let is_var = var_arm;
                 parms.iter().filter(|p| !is_var(p)).any(|p| unify(p, arg, &mut subst.clone()) && unify(p, arg, subst))
                     || parms.iter().filter(|p| is_var(p)).any(|p| unify(p, arg, subst))
             }
@@ -35408,19 +36214,40 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                 quals.iter().any(|q| q.name == "once") && matches!(**base, Ty::Fn { .. });
             !once_blocked && !quals.iter().any(|q| q.effect) && unify(param, base, subst)
         }
-        (Ty::Named { name: pn, args: pa, .. }, Ty::Named { name: an, args: aa, .. }) => {
+        (Ty::Named { name: pn, args: pa, roots: pr }, Ty::Named { name: an, args: aa, roots: ar }) => {
+            // [proj-root-slot] A struct root written as a slot
+            // (`ListIter<T>(?l)`) binds the argument's root there; a struct
+            // whose roots are unsaid (`Mut ArrayIter<T>` as a user's `iter`
+            // answers it) binds a projection of no known root, as a rootless
+            // projection does: it views something.
+            if pn == an {
+                for (i, pl) in pr.iter().enumerate() {
+                    for r in crate::types::link_roots(pl) {
+                        if let Ty::RootSlot(slot) = r {
+                            match ar.get(i).map(crate::types::link_roots).filter(|rs| !rs.is_empty()) {
+                                Some(rs) => bind_slot(subst, slot, Some("proj"), rs),
+                                None => bind_slot(subst, slot, Some("proj"), &[]),
+                            }
+                        }
+                    }
+                }
+            }
             // [cmp-carry] A pattern may omit a keyed container's trailing
             // identity arguments — unstated is unconstrained — so the common
             // prefix is what unifies, and a dropped tail must be identities.
             let common = pa.len().min(aa.len());
             let droppable = |t: &&Ty| matches!(t, Ty::FnName(_) | Ty::Unknown);
-            pn == an
+            // [proj-root-slot] A slot inside the type arguments is nested.
+            let outer = SLOT_NESTED.with(|c| c.replace(true));
+            let ok = pn == an
                 && pa[common..].iter().all(|t| droppable(&t))
                 && aa[common..].iter().all(|t| droppable(&t))
                 && pa[..common]
                     .iter()
                     .zip(&aa[..common])
-                    .all(|(p, a)| unify(p, a, subst))
+                    .all(|(p, a)| unify(p, a, subst));
+            SLOT_NESTED.with(|c| c.set(outer));
+            ok
         }
         (Ty::Array(p), Ty::Array(a)) => unify(p, a, subst),
         (Ty::Tuple(ps), Ty::Tuple(as_)) => {
@@ -35445,9 +36272,31 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             unify_effect_row(pe, ae, subst)
                 && pp.len() == ap.len()
                 && pp.iter().zip(ap).all(|(p, a)| {
+                    // [proj-root-slot] A callback's `T` (bare, or with
+                    // qualifiers of its own: `Mut T`) is lent the element: a
+                    // value taking a projection binds `T` to what it reads,
+                    // since a type variable binds no projection.
+                    let lent_read;
+                    let a = if !p.is_proj() && matches!(p.strip_quals(), Ty::Var(_)) && a.is_proj() {
+                        lent_read = if matches!(p, Ty::Var(_)) { crate::types::read_of_borrow(a) } else { a.clone().remove_quals(&crate::types::proj_names()) };
+                        &lent_read
+                    } else {
+                        a
+                    };
                     // [fn-erased-variance] A value's parameter may carry fewer
                     // erased qualifiers than the pattern's: bind through the
                     // bases, and let `is_subtype` judge the fit.
+                    if let Ty::Var(g) = p {
+                        // [fn-erased-variance] A value's parameter wider than
+                        // what `T` is bound to (`(u: Unit)` for `Mut Unit`
+                        // elements) reads it as it is: a parameter is
+                        // contravariant, so it does not widen `T`.
+                        if let Some(bound) = subst.get(g) {
+                            if !bound.is_proj() && is_subtype(bound, a) && !is_subtype(a, bound) {
+                                return true;
+                            }
+                        }
+                    }
                     let mut trial = subst.clone();
                     if unify(p, a, &mut trial) {
                         *subst = trial;
@@ -35734,7 +36583,59 @@ fn demotes_position(base: &Ty, new_base: &Ty, callee_generics: &HashSet<String>)
     !writable
 }
 
+/// [proj-root-slot] A qualifier's links with its root slots substituted by
+/// what the call bound them to (`None` dropped), normalized; a slot the call
+/// has not bound is kept when `keep_unbound`, else `None`. Answers whether a
+/// slot bound as a position (`ref`) is among them.
+fn subst_slot_links(q: &Qual, subst: &HashMap<String, Ty>, keep_unbound: bool) -> (Vec<Ty>, bool, bool) {
+    if !q.links.iter().any(|l| crate::types::link_roots(l).iter().any(|r| matches!(r, Ty::RootSlot(_)))) {
+        return (q.links.clone(), false, false);
+    }
+    let mut slot_ref = false;
+    let mut rootless = false;
+    let links: Vec<Ty> = q
+        .links
+        .iter()
+        .flat_map(|l| {
+            let mut roots: Vec<Ty> = Vec::new();
+            let mut tail: Vec<Ty> = Vec::new();
+            for r in crate::types::link_roots(l) {
+                match r {
+                    Ty::RootSlot(name) => match subst.get(&slot_key(name)) {
+                        Some(entry) => {
+                            let (kind, bound) = slot_entry_parts(entry);
+                            slot_ref |= kind.as_deref() == Some("ref");
+                            rootless |= kind.is_some() && bound.is_empty();
+                            roots.extend(bound);
+                            if let Some(Ty::Tuple(t)) = subst.get(&slot_tail_key(name)) {
+                                if tail.is_empty() {
+                                    tail = t.clone();
+                                }
+                            }
+                        }
+                        None if keep_unbound || enclosing_slot(name) => roots.push(r.clone()),
+                        None => {}
+                    },
+                    other => roots.push(other.clone()),
+                }
+            }
+            std::iter::once(Ty::Link(roots)).chain(tail)
+        })
+        .collect();
+    let links = crate::types::normalize_chain(links);
+    // A position is in one container: a slot bound as one names a position
+    // only where the substituted link is that one root (`proj(a, ?r) T` at
+    // `?r := ref(x)` is a borrow of both).
+    let one_root = matches!(links.as_slice(), [l] if crate::types::link_roots(l).len() == 1);
+    (links, slot_ref && one_root, rootless)
+}
+
 fn substitute_known(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashSet<String>) -> Ty {
+    if let Ty::Qualified { quals, base } = ty {
+        if let Some(t) = subst_arm_slots(quals, base, subst) {
+            return t;
+        }
+    }
     match ty {
         Ty::Var(g) if callee_generics.contains(g) => {
             subst.get(g).cloned().unwrap_or_else(|| ty.clone())
@@ -35752,9 +36653,19 @@ fn substitute_known(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &Hash
             new_base.qualify(
                 quals
                     .iter()
-                    .map(|q| Qual {
-                        name: if readonly && q.name == "ref" { "proj".to_string() } else { q.name.clone() },
-                        ..q.map_tys(|a| substitute_known(a, subst, callee_generics))
+                    .filter_map(|q| {
+                        // [proj-root-slot] A slot's links are its roots, and a
+                        // position when every occurrence bound one.
+                        let (links, slot_ref, rootless) = subst_slot_links(q, subst, true);
+                        if crate::types::is_proj_name(&q.name) && !q.links.is_empty() && links.is_empty() && !rootless {
+                            return None;
+                        }
+                        let name = if slot_ref && q.name == "proj" { "ref".to_string() } else { q.name.clone() };
+                        Some(Qual {
+                            name: if readonly && name == "ref" { "proj".to_string() } else { name },
+                            links,
+                            ..q.map_tys(|a| substitute_known(a, subst, callee_generics))
+                        })
                     })
                     .collect(),
             )
@@ -35785,7 +36696,19 @@ fn substitute_known(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &Hash
             contract: contract.clone(),
             effects: effects.clone(),
         },
-        Ty::Link(roots) => Ty::Link(roots.iter().map(|r| substitute_known(r, subst, callee_generics)).collect()),
+        Ty::Link(roots) => Ty::Link(
+            roots
+                .iter()
+                .flat_map(|r| match r {
+                    // [proj-root-slot] A struct root's slot: its roots.
+                    Ty::RootSlot(name) => match subst.get(&slot_key(name)) {
+                        Some(entry) => slot_entry_parts(entry).1,
+                        None => vec![r.clone()],
+                    },
+                    other => vec![substitute_known(other, subst, callee_generics)],
+                })
+                .collect(),
+        ),
         Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ty.clone(),
         other => other.clone(),
     }
@@ -35848,7 +36771,8 @@ fn tys_match_renamed(
                 .all(|(x, y)| tys_match_renamed(x, y, fwd, rev))
     };
     match (a, b) {
-        (Ty::Var(x), Ty::Var(y)) => {
+        // [proj-type-var] A rooted variable matches as its variable.
+        (Ty::Var(x) | Ty::RootedVar { name: x, .. }, Ty::Var(y) | Ty::RootedVar { name: y, .. }) => {
             let f = fwd.entry(x.clone()).or_insert_with(|| y.clone());
             let r = rev.entry(y.clone()).or_insert_with(|| x.clone());
             f == y && r == x
@@ -36028,7 +36952,76 @@ fn fn_name_clash(files: &[crate::source::SourceFile], resolution: &Resolution<'_
     by_name.into_iter().filter(|(_, ms)| ms.len() > 1).map(|(n, _)| n.to_string()).collect()
 }
 
+
 fn substitute_vars(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashSet<String>) -> Ty {
+    subst_vars_in(ty, subst, callee_generics, false)
+}
+
+/// [proj-root-slot] `ty` with every root slot left in it removed from its
+/// links, a projection whose links all go kept with none (rootless: roots
+/// still to learn).
+fn rootless_slots(ty: &Ty) -> Ty {
+    match ty {
+        Ty::Qualified { quals, base } => Ty::Qualified {
+            quals: quals
+                .iter()
+                .map(|q| {
+                    let mut q = q.map_tys(rootless_slots);
+                    if crate::types::is_proj_name(&q.name) {
+                        q.links = q
+                            .links
+                            .iter()
+                            .map(|l| Ty::Link(crate::types::link_roots(l).iter().filter(|r| !matches!(r, Ty::RootSlot(_))).cloned().collect()))
+                            .filter(|l| !crate::types::link_roots(l).is_empty())
+                            .collect();
+                    }
+                    q
+                })
+                .collect(),
+            base: Box::new(rootless_slots(base)),
+        },
+        Ty::Named { name, roots, args } => Ty::Named {
+            name: name.clone(),
+            roots: if roots.iter().any(|l| crate::types::link_roots(l).iter().any(|r| matches!(r, Ty::RootSlot(_)))) { Vec::new() } else { roots.clone() },
+            args: args.iter().map(rootless_slots).collect(),
+        },
+        Ty::Union(arms) => Ty::Union(arms.iter().map(rootless_slots).collect()),
+        Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(rootless_slots).collect()),
+        Ty::Array(elem) => Ty::Array(Box::new(rootless_slots(elem))),
+        Ty::Fn { params, ret, contract, effects } => Ty::Fn {
+            params: params.iter().map(rootless_slots).collect(),
+            ret: Box::new(rootless_slots(ret)),
+            contract: contract.clone(),
+            effects: effects.clone(),
+        },
+        other => other.clone(),
+    }
+}
+
+thread_local! {
+    /// [proj-root-slot] The slots of the fn whose body is being checked
+    /// (`Checker::body_slots`): a substitution keeps them, since they are the
+    /// body's own roots and no callee's.
+    static ENCLOSING_SLOTS: std::cell::RefCell<HashSet<String>> = std::cell::RefCell::new(HashSet::new());
+}
+
+fn enclosing_slot(name: &str) -> bool {
+    ENCLOSING_SLOTS.with(|s| s.borrow().contains(name))
+}
+
+/// [proj-root-slot] [`substitute_vars`] over a type that may already hold
+/// the caller's slots (a struct field lowered at the literal's type
+/// arguments): every slot the substitution does not bind is kept.
+fn substitute_vars_keep_slots(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashSet<String>) -> Ty {
+    subst_vars_in(ty, subst, callee_generics, true)
+}
+
+fn subst_vars_in(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashSet<String>, keep_slots: bool) -> Ty {
+    if let Ty::Qualified { quals, base } = ty {
+        if let Some(t) = subst_arm_slots(quals, base, subst) {
+            return t;
+        }
+    }
     match ty {
         Ty::Var(g) if callee_generics.contains(g) => subst.get(g).cloned().unwrap_or(Ty::Unknown),
         // [proj-type] A rooted variable is substituted as a variable is.
@@ -36050,8 +37043,13 @@ fn substitute_vars(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashS
             Ty::effect_row(substitute_effects(args, subst, callee_generics).into_iter().filter(|t| !t.is_open_effects()).collect())
         }
         Ty::Named { name, roots, args } => {
-            let roots: Vec<Ty> = roots.iter().map(|a| substitute_vars(a, subst, callee_generics)).collect();
-            let args: Vec<Ty> = args.iter().map(|a| substitute_vars(a, subst, callee_generics)).collect();
+            let mut roots: Vec<Ty> = roots.iter().map(|a| subst_vars_in(a, subst, callee_generics, keep_slots)).collect();
+            // [proj-root-slot] A struct root whose slot bound `None` names
+            // nothing: the struct is rootless, as a written `None` root leaves it.
+            if roots.iter().any(|r| matches!(r, Ty::Link(rs) if rs.is_empty())) {
+                roots = Vec::new();
+            }
+            let args: Vec<Ty> = args.iter().map(|a| subst_vars_in(a, subst, callee_generics, keep_slots)).collect();
             // [type-union-spread] A spread whose variable is bound is the
             // span it was bound to: `T | ...S` at `S = Int | None` is
             // `T | Int | None`, which a union flattens, so a fn so
@@ -36076,32 +37074,42 @@ fn substitute_vars(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashS
         Ty::Qualified { quals, base } => {
             // Re-normalize through `qualify`: the substituted base may
             // itself be qualified (e.g. `Ok T` with `T = Ok Str`).
-            let new_base = substitute_vars(base, subst, callee_generics);
+            let new_base = subst_vars_in(base, subst, callee_generics, keep_slots);
             // A written `Mut` beside the position (`proj(c) Mut T`) is
             // writable whatever `T` is.
             let readonly = !quals.iter().any(|q| q.name == "Mut") && demotes_position(base, &new_base, callee_generics);
             new_base.qualify(
                 quals
                     .iter()
-                    .map(|q| Qual {
-                        name: if readonly && q.name == "ref" { "proj".to_string() } else { q.name.clone() },
-                        ..q.map_tys(|a| substitute_vars(a, subst, callee_generics))
+                    .filter_map(|q| {
+                        // [proj-root-slot] A slot's links are its roots, and a
+                        // position when every occurrence bound one.
+                        let (links, slot_ref, rootless) = subst_slot_links(q, subst, keep_slots);
+                        if crate::types::is_proj_name(&q.name) && !q.links.is_empty() && links.is_empty() && !rootless {
+                            return None;
+                        }
+                        let name = if slot_ref && q.name == "proj" { "ref".to_string() } else { q.name.clone() };
+                        Some(Qual {
+                            name: if readonly && name == "ref" { "proj".to_string() } else { name },
+                            links,
+                            ..q.map_tys(|a| subst_vars_in(a, subst, callee_generics, keep_slots))
+                        })
                     })
                     .collect(),
             )
         }
         Ty::Union(arms) => Ty::union_of(
             arms.iter()
-                .map(|a| substitute_vars(a, subst, callee_generics))
+                .map(|a| subst_vars_in(a, subst, callee_generics, keep_slots))
                 .collect(),
         ),
         Ty::Tuple(elems) => Ty::Tuple(
             elems
                 .iter()
-                .map(|e| substitute_vars(e, subst, callee_generics))
+                .map(|e| subst_vars_in(e, subst, callee_generics, keep_slots))
                 .collect(),
         ),
-        Ty::Array(elem) => Ty::Array(Box::new(substitute_vars(elem, subst, callee_generics))),
+        Ty::Array(elem) => Ty::Array(Box::new(subst_vars_in(elem, subst, callee_generics, keep_slots))),
         Ty::Fn {
             params,
             ret,
@@ -36110,13 +37118,26 @@ fn substitute_vars(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashS
         } => Ty::Fn {
             params: params
                 .iter()
-                .map(|p| substitute_vars(p, subst, callee_generics))
+                .map(|p| subst_vars_in(p, subst, callee_generics, keep_slots))
                 .collect(),
             contract: contract.clone(),
             effects: substitute_effects(effects, subst, callee_generics),
-            ret: Box::new(substitute_vars(ret, subst, callee_generics)),
+            ret: Box::new(subst_vars_in(ret, subst, callee_generics, keep_slots)),
         },
-        Ty::Link(roots) => Ty::Link(roots.iter().map(|r| substitute_vars(r, subst, callee_generics)).collect()),
+        Ty::Link(roots) => Ty::Link(
+            roots
+                .iter()
+                .flat_map(|r| match r {
+                    // [proj-root-slot] A struct root's slot: its roots.
+                    Ty::RootSlot(name) => match subst.get(&slot_key(name)) {
+                        Some(entry) => slot_entry_parts(entry).1,
+                        None if keep_slots || enclosing_slot(name) => vec![r.clone()],
+                        None => Vec::new(),
+                    },
+                    other => vec![subst_vars_in(other, subst, callee_generics, keep_slots)],
+                })
+                .collect(),
+        ),
         Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ty.clone(),
         other => other.clone(),
     }
@@ -36577,8 +37598,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // sources are the kept non-Copy arguments —
                 // conservative in the same direction as the held case
                 // below.
-                let wholesale = ret.is_proj()
-                    || matches!(ret.as_ref(), Ty::Union(arms)
+                // [proj-root-slot] A projection rooted only in the enclosing
+                // fn's slots is in what its caller passed: no argument's.
+                let fate_ret = strip_slot_proj(&ret);
+                let wholesale = fate_ret.is_proj()
+                    || matches!(&fate_ret, Ty::Union(arms)
                         if arms.iter().any(|a| a.is_proj()));
                 if wholesale {
                     let mut sources: Vec<usize> = (0..params.len())
@@ -36610,8 +37634,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [proj-root-subst] So does a result holding projections
                 // in its type arguments (`-> Mut List<proj(c) Str>`), which
                 // its type now names the caller's places for.
-                let elems_held = !wholesale && !self.ty_holds_proj(&ret) && ty_mentions_proj(&ret);
-                if self.ty_holds_proj(&ret) || elems_held {
+                let elems_held = !wholesale && !self.ty_holds_proj(&fate_ret) && ty_mentions_proj(&fate_ret);
+                if self.ty_holds_proj(&fate_ret) || elems_held {
                     let declared: Vec<usize> = contract
                         .as_deref()
                         .map(|c| {
@@ -37614,7 +38638,138 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             from.sort_unstable();
-            out.push(RootBinding { slot: slot.slot.clone(), link: Ty::Link(roots), args: from });
+            out.push(RootBinding { slot: slot.slot.clone(), link: Ty::Link(roots), args: from, kind: None, shown: Ty::Link(Vec::new()), arms: None });
+        }
+        self.out.root_bindings.insert(key, out);
+    }
+
+    /// [proj-root-slot] [fate-link] Records how a call's result borrows the
+    /// arguments its result's root slots were bound from (see the call site).
+    fn link_slot_sources(
+        &mut self,
+        decl: &FnDecl,
+        best_key: Option<DeclId>,
+        args: &[&Expr],
+        span: Span,
+        subst: &HashMap<String, Ty>,
+        callee_generics: &HashSet<String>,
+    ) {
+        use salvo_syntax::roots::{SlotKind, SlotSite, SlotStep};
+        let Some(sig) = self.written_sig(decl) else { return };
+        let Some(rt) = decl.return_type.as_ref() else { return };
+        let saved = self.enter_generics(&decl.generics);
+        let lowered = self.lower_type(rt);
+        self.generics = saved;
+        let ret = strip_slot_proj(&substitute_vars(&lowered, subst, callee_generics));
+        let names_roots = roots_outside_fn_types(&ret).iter().any(|r| matches!(r, Ty::ValueRef { roots, .. } if !roots.is_empty()));
+        if !names_roots {
+            return;
+        }
+        let shallow = |path: &[SlotStep]| path.iter().all(|s| matches!(s, SlotStep::Arm(_) | SlotStep::Inner));
+        let contract = self.effective_contract(best_key, decl);
+        let mut wholesale = false;
+        let mut sources: Vec<(usize, bool)> = Vec::new();
+        for occs in &sig.slots {
+            let in_result: Vec<_> = occs.at.iter().filter(|o| o.site == SlotSite::Result).collect();
+            if in_result.is_empty() {
+                continue;
+            }
+            wholesale |= in_result.iter().any(|o| shallow(&o.path) && matches!(o.kind, SlotKind::Proj { chain: 0 }));
+            for o in &occs.at {
+                let SlotSite::Param(pi) = o.site else { continue };
+                if matches!(o.path.first(), Some(SlotStep::FnParam(_) | SlotStep::FnResult)) {
+                    continue;
+                }
+                let Some(p) = decl.params.get(pi).filter(|p| !p.implicit) else { continue };
+                let consumed = contract
+                    .as_ref()
+                    .and_then(|c| c.iter().find(|d| d.param == p.name.name))
+                    .is_some_and(|d| !d.kept);
+                let before = decl.params[..pi].iter().filter(|q| q.implicit).count();
+                let first = pi - before;
+                let last = if p.variadic { args.len() } else { first + 1 };
+                for i in first..last.min(args.len()) {
+                    if !sources.iter().any(|(j, _)| *j == i) {
+                        sources.push((i, consumed));
+                    }
+                }
+            }
+        }
+        if sources.is_empty() {
+            return;
+        }
+        sources.sort_unstable();
+        let key = self.key(span);
+        let temporary = sources.iter().any(|&(i, consumed)| !consumed && args.get(i).copied().is_some_and(|a| self.is_temporary(a)));
+        let mut borrow = self.out.borrows.get(&key).cloned().unwrap_or(Borrow {
+            kind: if wholesale { BorrowKind::View } else { BorrowKind::Held },
+            from: Vec::new(),
+            temporary: false,
+            at: Vec::new(),
+            moved: Vec::new(),
+        });
+        borrow.at.resize(borrow.from.len(), None);
+        for (i, consumed) in sources {
+            if borrow.from.contains(&i) {
+                continue;
+            }
+            borrow.from.push(i);
+            borrow.at.push(None);
+            if consumed && !borrow.moved.contains(&i) {
+                borrow.moved.push(i);
+            }
+        }
+        borrow.temporary |= temporary;
+        self.out.borrows.insert(key, borrow);
+    }
+
+    /// [proj-root-slot] A call's root bindings read off its substitution: each
+    /// slot's `^name` entry, once every argument and implicit has bound it.
+    /// The arguments a slot came from stay as [`record_root_bindings`] read
+    /// them. An owned **place** given at a slot's top-level occurrence
+    /// stands for its place (`d` in `pick(get(squad, 0), d, c)`, so `?r :=
+    /// {squad, d}`) where another occurrence bound the slot to a projection,
+    /// as a bare `T`'s occurrences join (ROOTS_IN_TYPES.md §5.2); two owned
+    /// places bind nothing, as today. A slot an invariant occurrence fixed
+    /// takes no place.
+    fn sync_root_bindings(&mut self, span: Span, subst: &mut HashMap<String, Ty>) {
+        let key = self.key(span);
+        let Some(bindings) = self.out.root_bindings.get(&key).cloned() else { return };
+        let mut out = Vec::with_capacity(bindings.len());
+        for mut b in bindings {
+            let name = &b.slot[salvo_syntax::roots::SLOT_PREFIX.len()..];
+            let entry = subst.get(&slot_key(name)).cloned();
+            let (kind, mut roots) = entry.as_ref().map(slot_entry_parts).unwrap_or((None, Vec::new()));
+            let exact = entry.as_ref().is_some_and(slot_entry_exact);
+            if kind.is_some() && !exact {
+                let places: Vec<Ty> = crate::types::link_roots(&b.link)
+                    .iter()
+                    .filter(|r| matches!(r, Ty::ValueRef { .. }) && !roots.iter().any(|x| crate::types::same_root(x, r)))
+                    .cloned()
+                    .collect();
+                if !places.is_empty() {
+                    bind_slot(subst, name, Some("proj"), &places);
+                    roots = subst.get(&slot_key(name)).map(slot_entry_parts).map(|(_, r)| r).unwrap_or_default();
+                }
+            }
+            b.shown = match subst.get(&slot_nested_key(name)).map(slot_entry_parts) {
+                Some((_, nested)) => Ty::Link(nested),
+                None => Ty::Link(roots.clone()),
+            };
+            b.link = Ty::Link(roots);
+            b.kind = subst.get(&slot_key(name)).map(slot_entry_parts).and_then(|(k, _)| k);
+            let arm_prefix = format!("^{name}@");
+            let mut arm_keys: Vec<&String> = subst.keys().filter(|k| k.starts_with(&arm_prefix)).collect();
+            arm_keys.sort();
+            b.arms = arm_keys
+                .into_iter()
+                .map(|k| &subst[k])
+                .find_map(|t| match t {
+                    Ty::Qualified { base, .. } if matches!(**base, Ty::Union(_)) => Some((**base).clone()),
+                    Ty::Union(_) => Some(t.clone()),
+                    _ => None,
+                });
+            out.push(b);
         }
         self.out.root_bindings.insert(key, out);
     }
@@ -37673,7 +38828,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .unwrap_or_default(),
                 _ => Vec::new(),
             },
-            SlotKind::RootedVar => at.roots_of(),
+            SlotKind::RootedVar => at.own_roots(),
             SlotKind::StructRoot(k) => match at.strip_quals() {
                 Ty::Named { roots, .. } if matches!(roots.get(k), Some(Ty::Link(rs)) if !rs.is_empty()) => {
                     crate::types::link_roots(&roots[k]).to_vec()
@@ -38197,8 +39352,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                             self.generics = saved;
                             let mut from_expected: HashMap<String, Ty> = HashMap::new();
                             if unify(&ret, exp, &mut from_expected) {
+                                let slots_before = subst.clone();
                                 for (g, ty) in from_expected {
-                                    if generics.contains(&g) && !ty.is_unknown() && !subst.contains_key(&g) {
+                                    if (generics.contains(&g) || slot_unbound(&slots_before, &g)) && !ty.is_unknown() && !subst.contains_key(&g) {
                                         subst.insert(g, ty);
                                     }
                                 }
@@ -38301,7 +39457,23 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let typed: Vec<Ty> = args[..i].iter().filter_map(|x| self.out.ty_of(self.file_idx, x.span()).cloned()).collect();
                     let over_borrows = !typed.iter().any(|t| self.views_places(t)) || typed.iter().any(|t| self.views_a_list_of_borrows(t));
                     let saved_ob = std::mem::replace(&mut self.lambda_over_borrows, over_borrows);
+                    // [proj-root-slot] What the position lends each bare-`T`
+                    // parameter where a slot over `T` is bound
+                    // (`lent_callback_params`): the lambda's parameter type.
+                    let lent_exp = match (lead, exp.as_ref(), &candidates[lead.map(|pi| pool[pi].index).unwrap_or(0)]) {
+                        (Some(pi), Some(e), CallCand::Fn(entry)) => {
+                            let decl = entry.decl;
+                            let saved = self.enter_generics(&decl.generics);
+                            let groups: Vec<Ty> = decl.implicit_groups.iter().flat_map(|g| g.args.iter()).map(|t| self.lower_type(t)).collect();
+                            self.generics = saved;
+                            let sources: Vec<Ty> = pool[pi].rank.patterns.iter().cloned().chain(groups).collect();
+                            pool[pi].rank.patterns.get(i).and_then(|p| lent_callback_params(p, e, &sources, &pool[pi].subst, Some(&|n: &str| self.symbols.structs.get(n).is_some_and(|d| !struct_roots(d).is_empty()))))
+                        }
+                        _ => None,
+                    };
+                    let saved_lent = std::mem::replace(&mut self.lambda_lent_exp, lent_exp.map(|t| (a.span(), t)));
                     let t = self.check_expr(a, exp.as_ref());
+                    self.lambda_lent_exp = saved_lent;
                     self.lambda_over_borrows = saved_ob;
                     self.lent_ro_pending = saved;
                     t
@@ -38471,6 +39643,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                     patterns.push(elem);
                 }
             }
+            // [proj-root-slot] The implicit groups' types too: a slot over a
+            // callback's `T` may be written only there (`?Next<It, proj(?e)
+            // T>`).
+            let slot_sources: Vec<Ty> = patterns
+                .iter()
+                .cloned()
+                .chain(decl.implicit_groups.iter().flat_map(|g| g.args.iter()).map(|t| self.lower_type(t)).collect::<Vec<_>>())
+                .collect();
             self.generics = saved;
 
             // [qual-depend] A dependent parameter type names sibling
@@ -38607,7 +39787,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // as the place it is.
                 let lambda_place = matches!(args.get(i), Some(Expr::Ident(id)) if self.lookup(&id.name).is_some_and(|v| self.lambda_place_params.contains(&v.id)))
                     && is_subtype(&strip_all_proj(&arg_tys[i]), &strip_all_proj(&sp));
-                let fits = lambda_place || self.arg_fits_param(&arg_tys[i], &sp, kept) || handle_fits_effect_var(p, &arg_tys[i], &sp, &decl.effect_generics);
+                // [proj-root-slot] A fn value fits a callback position as
+                // the position lends its parameters (`lent_callback_params`).
+                let lent_fits = || lent_callback_params(p, &sp, &slot_sources, &subst, None).is_some_and(|lp| self.arg_fits_param(&arg_tys[i], &lp, kept));
+                let fits = lambda_place || self.arg_fits_param(&arg_tys[i], &sp, kept) || handle_fits_effect_var(p, &arg_tys[i], &sp, &decl.effect_generics) || lent_fits();
                 if !fits {
                     // Remember when *only* the projection stood in the way,
                     // for the diagnostic below.
@@ -39150,10 +40333,24 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.generics = saved;
             let mut from_expected: HashMap<String, Ty> = HashMap::new();
             if unify(&ret, exp, &mut from_expected) {
+                let slots_before = subst.clone();
                 for (g, ty) in from_expected {
-                    if callee_generics.contains(&g) && !ty.is_unknown() && !subst.contains_key(&g) {
+                    // [proj-root-slot] A slot no argument bound binds what
+                    // the expected type says (`let e: Mut List<proj(squad) P>
+                    // = Mut List()`).
+                    if (callee_generics.contains(&g) || slot_unbound(&slots_before, &g)) && !ty.is_unknown() && !subst.contains_key(&g) {
                         subst.insert(g, ty);
                     }
+                }
+            }
+        }
+        // [proj-root-slot] A slot nothing bound is `None`: bound so, it is
+        // not taken for a slot of the enclosing fn of the same name.
+        if let Some(sig) = self.written_sig(decl) {
+            for occ in &sig.slots {
+                let name = &occ.slot[salvo_syntax::roots::SLOT_PREFIX.len()..];
+                if !subst.contains_key(&slot_key(name)) {
+                    bind_slot(&mut subst, name, None, &[]);
                 }
             }
         }
@@ -39197,6 +40394,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.call_fixed_params = fixed_names;
         self.resolve_implicits(decl, best_key, &mut subst, &callee_generics, named, span);
         self.call_fixed_params = HashSet::new();
+        self.sync_root_bindings(span, &mut subst);
         // [linear-generics] An unconstrained generic parameter cannot be
         // instantiated with a linear type: generic code neither knows
         // nor honors the obligation. `copy` refuses with its own message
@@ -39805,9 +41003,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.generics = saved;
                 substitute_vars(&lowered, &subst, &callee_generics)
             });
-            let generic_ret_holds_proj = ret_sub
-                .as_ref()
-                .is_some_and(|r| strip_all_proj(r) != *r && !r.is_proj());
+            let generic_ret_holds_proj = ret_sub.as_ref().map(strip_slot_proj).is_some_and(|r| strip_all_proj(&r) != r && !r.is_proj());
             if lent.is_empty() {
                 if generic_ret_holds_proj {
                     let contract = self.effective_contract(best_key, decl);
@@ -39883,6 +41079,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let temporary = moved_temporary || positional.iter().any(|&i| !moved.contains(&i) && args.get(i).copied().is_some_and(|a| self.is_temporary(a)));
                 self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: positional, temporary, at, moved });
             }
+        }
+        // [proj-root-slot] [fate-link] A result that writes a slot (`pick(a:
+        // proj(?r) T, b: proj(?r) T) -> proj(?r) T`, `List(first: proj(?root)
+        // T, ...rest)`) holds what the call bound the slot from: the slot's
+        // join makes the type name those arguments' roots, so the result's
+        // fate links reach them too. A wholesale occurrence in the result is
+        // a view of each argument written with the slot; a nested one holds
+        // them. A consumed argument is moved in: the result holds what it
+        // held. Only where the instantiated result names a root (owned
+        // arguments bind `None`).
+        if !typed_only {
+            self.link_slot_sources(decl, best_key, args, span, &subst, &callee_generics);
         }
         // [effect-var] What each fn value is called with where the callee's
         // fn type takes an effect variable, now that the call has bound it.
@@ -40106,8 +41314,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(exp) = expected.filter(|e| !e.is_unknown() && **e != Ty::Never) {
             let mut from_expected: HashMap<String, Ty> = HashMap::new();
             if unify(ret, exp, &mut from_expected) {
+                let slots_before = subst.clone();
                 for (g, ty) in from_expected {
-                    if callee_generics.contains(&g) && !ty.is_unknown() && !subst.contains_key(&g) {
+                    // [proj-root-slot] A slot no argument bound binds what
+                    // the expected type says (`let e: Mut List<proj(squad) P>
+                    // = Mut List()`).
+                    if (callee_generics.contains(&g) || slot_unbound(&slots_before, &g)) && !ty.is_unknown() && !subst.contains_key(&g) {
                         subst.insert(g, ty);
                     }
                 }
@@ -40235,6 +41447,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let saved = self.enter_generics(&decl.generics);
         let lowered: Vec<Ty> = fixed.iter().map(|p| self.lower_type(&p.ty)).collect();
         let ret = decl.return_type.as_ref().map(|t| self.lower_type(t));
+        // [proj-root-slot] Where a slot over a callback's `T` lives too.
+        let slot_sources: Vec<Ty> =
+            lowered.iter().cloned().chain(decl.implicit_groups.iter().flat_map(|g| g.args.iter()).map(|t| self.lower_type(t)).collect::<Vec<_>>()).collect();
         self.generics = saved;
         // [effect-var] An actor effect's handle is not its instance, which
         // is what a pack holds: a handle going *in* is converted (the
@@ -40267,6 +41482,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .collect();
             let Some(arg) = args.get(i).copied() else { continue };
             let at = substitute_vars(pattern, subst, callee_generics);
+            // [proj-root-slot] An adapter takes what the position lends.
+            let at = lent_callback_params(pattern, &at, &slot_sources, subst, None).unwrap_or(at);
             self.slot_value(arg, arg_tys.get(i), slots, at);
         }
     }
@@ -41177,7 +42394,7 @@ fn proj_refs_in_type_args(ty: &ast::Type) -> Vec<&TypeRef> {
 }
 
 /// [proj-type] Why a projection alone kept an argument out of a candidate.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 enum ProjBlock {
     /// A top-level projection into a `Mut` position.
     Mutates,
@@ -41210,6 +42427,41 @@ fn strip_all_proj(ty: &Ty) -> Ty {
         Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(strip_all_proj).collect()),
         Ty::Array(elem) => Ty::Array(Box::new(strip_all_proj(elem))),
         other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
+        other => other.clone(),
+    }
+}
+
+/// [proj-root-slot] The type with every projection rooted only in root
+/// slots removed, at every depth: inside a generic body such a projection
+/// (`proj(root) T`) is in what the caller passed, no local of the body, so
+/// for fate links it is what a bare type variable was before slots reached
+/// the types (until WP-F reads fate links off the types).
+pub(crate) fn strip_slot_proj(ty: &Ty) -> Ty {
+    let slot_only = |q: &Qual| {
+        crate::types::is_proj_name(&q.name)
+            && !q.links.is_empty()
+            && q.links.iter().all(|l| crate::types::link_roots(l).iter().all(|r| matches!(r, Ty::RootSlot(_))))
+    };
+    match ty {
+        Ty::Qualified { quals, base } => {
+            let inner = strip_slot_proj(base);
+            let kept: Vec<Qual> = quals.iter().filter(|q| !slot_only(q)).cloned().collect();
+            if kept.is_empty() {
+                inner
+            } else {
+                inner.qualify(kept)
+            }
+        }
+        Ty::Named { .. } => ty.map_named(strip_slot_proj),
+        Ty::Union(arms) => Ty::union_of(arms.iter().map(strip_slot_proj).collect()),
+        Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(strip_slot_proj).collect()),
+        Ty::Array(elem) => Ty::Array(Box::new(strip_slot_proj(elem))),
+        Ty::Fn { params, ret, contract, effects } => Ty::Fn {
+            params: params.iter().map(strip_slot_proj).collect(),
+            ret: Box::new(strip_slot_proj(ret)),
+            contract: contract.clone(),
+            effects: effects.clone(),
+        },
         other => other.clone(),
     }
 }

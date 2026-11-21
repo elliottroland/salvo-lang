@@ -43,8 +43,8 @@ fn keep<T>(xs: List<T>) -> Int => xs {
     return 0
 }
 
-fn wrap<T>(x: proj(?root) T) -> Mut List<T> => !x {
-    let out = Mut List<T>()
+fn wrap<T>(x: proj(?root) T) -> Mut List<proj(?root) T> => !x {
+    let out = Mut List<proj(root) T>()
     add(out, x)
     return out
 }

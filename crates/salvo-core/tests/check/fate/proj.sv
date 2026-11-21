@@ -187,8 +187,8 @@ fn main() [use] {
 fn eat(xs: List<Str>) -> None => !xs {}
 
 // [proj-type-var] It holds the projections it is given.
-fn keep_all<It, T>(it: Mut It(?i), ?Next<It, proj(?e) T>) -> Mut List<T> => it: Mut {
-    let out = Mut List<T>()
+fn keep_all<It, T>(it: Mut It(?i), ?Next<It, proj(?e) T>) -> Mut List<proj(?e) T> => it: Mut {
+    let out = Mut List<proj(e) T>()
     for x in it {
         add(out, x)
     }

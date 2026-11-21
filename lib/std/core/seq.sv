@@ -69,8 +69,8 @@
 // @param it  the iterator; it is driven to its end
 // @param f   the function applied to each element
 // @returns   a new list of the results, in the iterator's order
-export fn map<It canbe linear, T, U, [E]>(it: Mut It(?i), f: (T) [E] -> U, ?Next<It, proj(?e) T, [E]>) -> Mut List<proj(?u) U> => it: Mut, f {
-    let out = Mut List<U>()
+export fn map<It canbe linear, T, U, [E]>(it: Mut It(?i), f: (T) [E] -> proj(?u) U, ?Next<It, proj(?e) T, [E]>) -> Mut List<proj(?u) U> => it: Mut, f {
+    let out = Mut List<proj(u) U>()
     for x in it {
         add(out, f(x))
     }
@@ -95,13 +95,13 @@ export fn map<It canbe linear, T, U, [E]>(it: Mut It(?i), f: (T) [E] -> U, ?Next
 export fn filter<It canbe linear, T, [E]>(
     it: Mut It(?i),
     keep: (T) [E] -> Bool,
-    ?Next<It, T, [E]>
+    ?Next<It, proj(?root) T, [E]>
 ) -> Mut List<proj(it) proj(?root) T>
 => it: Mut, keep {
     // The root `it` is the written lend: a generic body cannot show the
     // analysis that an element of an opaque iterator is stored, so the
     // signature says it.
-    let out: Mut List<proj(it) T> = Mut List()
+    let out: Mut List<proj(it) proj(root) T> = Mut List()
     for x in it {
         if keep(x) {
             add(out, x)
@@ -138,11 +138,11 @@ export fn reduce<It canbe linear, T, A, [E]>(
 
 // [map] over a list itself: `map(xs, f)` is `map(iter(xs), f)`.
 // @compilerrules [fn-overload-rank]
-export fn map<T, U, [E]>(list: List<proj(?root) T>, f: (T) [E] -> U) -> Mut List<proj(?u) U> => list, f {
+export fn map<T, U, [E]>(list: List<proj(?root) T>, f: (T) [E] -> proj(?u) U) -> Mut List<proj(?u) U> => list, f {
     // The `List` fast paths: same names, one less indirection. A backend
     // lowers these to its own collection operation, and overload specificity
     // picks them when the subject really is a `List`.
-    let out = Mut List<U>()
+    let out = Mut List<proj(u) U>()
     for x in list {
         add(out, f(x))
     }
@@ -177,7 +177,7 @@ export fn map<T, U, [E]>(list: List<proj(?root) T>, f: (T) [E] -> U) -> Mut List
 // @compilerrules [proj-type-arg, proj-handle, proj-type-var]
 export fn filter<T, [E]>(list: List<proj(?root) T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) proj(?root) T>
 => list, keep {
-    let out: Mut List<proj(list) T> = Mut List()
+    let out: Mut List<proj(list) proj(root) T> = Mut List()
     for x in list {
         if keep(x) {
             add(out, x)
@@ -296,14 +296,14 @@ export struct Mapping<It canbe linear, T, U, [E]> : Next<self, U, [E]> canbe Mut
 }
 
 // Pulls the next element from the source and answers it mapped.
-export fn next<It canbe linear, T, U, [E]>(m: Mut Mapping<It(?i), proj(?root) T, proj(?u) U, [E]>) [E] -> Emitted U | Finished => m: Mut {
+export fn next<It canbe linear, T, U, [E]>(m: Mut Mapping<It(?i), proj(?root) T, proj(?u) U, [E]>) [E] -> Emitted (proj(?u) U) | Finished => m: Mut {
     let step = m.step
     let x = step(m.src)
     if x is Finished {
         return finished()
     }
     let f = m.f
-    let y: U = f(x)
+    let y: proj(u) U = f(x)
     return emitted(y)
 }
 
@@ -323,10 +323,10 @@ export fn next<It canbe linear, T, U, [E]>(m: Mut Mapping<It(?i), proj(?root) T,
 // @compilerrules [seq-lazy]
 export fn mapping<It canbe linear, T, U, [E]>(
     it: It(?i),
-    f: (x: T) [E] -> U,
+    f: (x: T) [E] -> proj(?u) U,
     ?Next<It, proj(?e) T, [E]>
-) [] -> Mut Mapping<It(?i), T, proj(?u) U, [E]> => !it, !f {
-    return Mut Mapping<It, T, U, [E]> { src: it, step: copy(next), f: f }
+) [] -> Mut Mapping<It(?i), proj(?e) T, proj(?u) U, [E]> => !it, !f {
+    return Mut Mapping<It, proj(e) T, proj(u) U, [E]> { src: it, step: copy(next), f: f }
 }
 
 // Ends a [Mapping] and answers its source, at the position it reached.
@@ -349,7 +349,7 @@ export struct Filtering<It canbe linear, T, [E]> : Next<self, T, [E]> canbe Mut 
 
 // Pulls elements from the source until the predicate accepts one, and
 // answers it.
-export fn next<It canbe linear, T, [E]>(t: Mut Filtering<It(?i), proj(?root) T, [E]>) [E] -> Emitted T | Finished => t: Mut {
+export fn next<It canbe linear, T, [E]>(t: Mut Filtering<It(?i), proj(?root) T, [E]>) [E] -> Emitted (proj(?root) T) | Finished => t: Mut {
     let step = t.step
     let keep = t.keep
     while true {
@@ -381,8 +381,8 @@ export fn filtering<It canbe linear, T, [E]>(
     it: It(?i),
     keep: (x: T) [E] -> Bool,
     ?Next<It, proj(?e) T, [E]>
-) [] -> Mut Filtering<It(?i), T, [E]> => !it, !keep {
-    return Mut Filtering<It, T, [E]> { src: it, step: copy(next), keep: keep }
+) [] -> Mut Filtering<It(?i), proj(?e) T, [E]> => !it, !keep {
+    return Mut Filtering<It, proj(e) T, [E]> { src: it, step: copy(next), keep: keep }
 }
 
 // Ends a [Filtering] and answers its source, at the position it reached.
@@ -404,7 +404,7 @@ export struct Taking<It canbe linear, T, [E]> : Next<self, T, [E]> canbe Mut {
 
 // Answers the source's next element, or the end once enough have been
 // taken. The source is not touched after that.
-export fn next<It canbe linear, T, [E]>(t: Mut Taking<It(?i), proj(?root) T, [E]>) [E] -> Emitted T | Finished => t: Mut {
+export fn next<It canbe linear, T, [E]>(t: Mut Taking<It(?i), proj(?root) T, [E]>) [E] -> Emitted (proj(?root) T) | Finished => t: Mut {
     if t.left <= 0 {
         return finished()
     }
@@ -427,8 +427,8 @@ export fn next<It canbe linear, T, [E]>(t: Mut Taking<It(?i), proj(?root) T, [E]
 // @param it  the source, which the adaptor takes over (see [detach])
 // @param n   how many elements to emit at most; none if it is 0 or less
 // @compilerrules [seq-lazy]
-export fn taking<It canbe linear, T, [E]>(it: It(?i), n: Int, ?Next<It, proj(?e) T, [E]>) [] -> Mut Taking<It(?i), T, [E]> => !it, !n {
-    return Mut Taking<It, T, [E]> { src: it, step: copy(next), left: n }
+export fn taking<It canbe linear, T, [E]>(it: It(?i), n: Int, ?Next<It, proj(?e) T, [E]>) [] -> Mut Taking<It(?i), proj(?e) T, [E]> => !it, !n {
+    return Mut Taking<It, proj(e) T, [E]> { src: it, step: copy(next), left: n }
 }
 
 // Ends a [Taking] and answers its source, at the position it reached.
@@ -452,7 +452,7 @@ export struct TakingWhile<It canbe linear, T, [E]> : Next<self, T, [E]> canbe Mu
 
 // Answers the source's next element if the predicate accepts it, and the
 // end from the first one it refuses.
-export fn next<It canbe linear, T, [E]>(t: Mut TakingWhile<It(?i), proj(?root) T, [E]>) [E] -> Emitted T | Finished => t: Mut {
+export fn next<It canbe linear, T, [E]>(t: Mut TakingWhile<It(?i), proj(?root) T, [E]>) [E] -> Emitted (proj(?root) T) | Finished => t: Mut {
     if t.done {
         return finished()
     }
@@ -488,9 +488,9 @@ export fn taking_while<It canbe linear, T, [E]>(
     it: It(?i),
     keep: (x: T) [E] -> Bool,
     ?Next<It, proj(?e) T, [E]>
-) [] -> Mut TakingWhile<It(?i), T, [E]>
+) [] -> Mut TakingWhile<It(?i), proj(?e) T, [E]>
 => !it, !keep {
-    return Mut TakingWhile<It, T, [E]> { src: it, step: copy(next), keep: keep, done: false }
+    return Mut TakingWhile<It, proj(e) T, [E]> { src: it, step: copy(next), keep: keep, done: false }
 }
 
 // Ends a [TakingWhile] and answers its source, at the position it reached.
@@ -513,7 +513,7 @@ export struct Skipping<It canbe linear, T, [E]> : Next<self, T, [E]> canbe Mut {
 
 // Discards the elements still to be skipped, if any, and answers the
 // source's next element.
-export fn next<It canbe linear, T, [E]>(t: Mut Skipping<It(?i), proj(?root) T, [E]>) [E] -> Emitted T | Finished => t: Mut {
+export fn next<It canbe linear, T, [E]>(t: Mut Skipping<It(?i), proj(?root) T, [E]>) [E] -> Emitted (proj(?root) T) | Finished => t: Mut {
     let step = t.step
     while t.left > 0 {
         t.left = t.left - 1
@@ -543,8 +543,8 @@ export fn skipping<It canbe linear, T, [E]>(
     it: It(?i),
     n: Int,
     ?Next<It, proj(?e) T, [E]>
-) [] -> Mut Skipping<It(?i), T, [E]> => !it, !n {
-    return Mut Skipping<It, T, [E]> { src: it, step: copy(next), left: n }
+) [] -> Mut Skipping<It(?i), proj(?e) T, [E]> => !it, !n {
+    return Mut Skipping<It, proj(e) T, [E]> { src: it, step: copy(next), left: n }
 }
 
 // Ends a [Skipping] and answers its source, at the position it reached.
@@ -569,7 +569,7 @@ export struct SkippingWhile<It canbe linear, T, [E]> : Next<self, T, [E]> canbe 
 // On the first call, discards elements until the predicate refuses one
 // and answers that one; after that, answers the source's elements as they
 // come.
-export fn next<It canbe linear, T, [E]>(t: Mut SkippingWhile<It(?i), proj(?root) T, [E]>) [E] -> Emitted T | Finished => t: Mut {
+export fn next<It canbe linear, T, [E]>(t: Mut SkippingWhile<It(?i), proj(?root) T, [E]>) [E] -> Emitted (proj(?root) T) | Finished => t: Mut {
     let step = t.step
     if t.started {
         return step(t.src)
@@ -606,9 +606,9 @@ export fn skipping_while<It canbe linear, T, [E]>(
     it: It(?i),
     skip: (x: T) [E] -> Bool,
     ?Next<It, proj(?e) T, [E]>
-) [] -> Mut SkippingWhile<It(?i), T, [E]>
+) [] -> Mut SkippingWhile<It(?i), proj(?e) T, [E]>
 => !it, !skip {
-    return Mut SkippingWhile<It, T, [E]> { src: it, step: copy(next), skip: skip, started: false }
+    return Mut SkippingWhile<It, proj(e) T, [E]> { src: it, step: copy(next), skip: skip, started: false }
 }
 
 // Ends a [SkippingWhile] and answers its source, at the position it
@@ -635,9 +635,9 @@ export fn detach<It canbe linear, T, [E]>(it: SkippingWhile<It(?i), proj(?root) 
 // @compilerrules [seq-lazy, fn-overload-rank]
 export fn to_list<It canbe linear, T, [E]>(
     it: Mut It(?i),
-    ?Next<It, T, [E]>
+    ?Next<It, proj(?root) T, [E]>
 ) -> Mut List<proj(it) proj(?root) T> => it: Mut {
-    let out: Mut List<proj(it) T> = Mut List()
+    let out: Mut List<proj(it) proj(root) T> = Mut List()
     for x in it {
         add(out, x)
     }

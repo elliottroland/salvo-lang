@@ -117,7 +117,7 @@ export platform type Map<K, V canbe linear>(?hash: (K) -> Long, ?eq: (K, K) -> B
 // let twice = Map("a": 1, "b": 2, "a": 3)  // {a: 3, b: 2}
 // ```
 // @compilerrules [deduce-syntax, fn-type-named, col-duplicate-keys]
-export platform fn Map<K, V canbe linear>(...entries: Array<(proj(?k) K, proj(?v) V)>, ?Hashed<K>) [] -> Map<K, V>(?hash, ?eq) => !entries
+export platform fn Map<K, V canbe linear>(...entries: Array<(proj(?k) K, proj(?v) V)>, ?Hashed<K>) [] -> Map<proj(?k) K, proj(?v) V>(?hash, ?eq) => !entries
 
 // The constructor **is** the type-named function: `Map(...)` resolves to
 // this declaration (canonical key `Map`; `Mut_Map` for the mutable pair),
@@ -132,7 +132,7 @@ export platform fn Map<K, V canbe linear>(...entries: Array<(proj(?k) K, proj(?v
 export platform fn Mut Map<K, V canbe linear>(
     ...entries: Array<(proj(?k) K, proj(?v) V)>,
     ?Hashed<K>
-) [] -> Mut Map<K, V>(?hash, ?eq) => !entries
+) [] -> Mut Map<proj(?k) K, proj(?v) V>(?hash, ?eq) => !entries
 
 // Builds a map from a given number of entries, each computed from its index.
 //
@@ -146,7 +146,7 @@ export platform fn Mut Map<K, V canbe linear>(
 // @compilerrules [col-by]
 export platform fn map_by<K, V canbe linear, [E]>(
     size: Int,
-    init: (Int) [E] -> (K, V),
+    init: (Int) [E] -> (proj(?k) K, proj(?v) V),
     ?Hashed<K>
 ) -> Map<proj(?k) K, proj(?v) V>(?hash, ?eq)
 => size, init
@@ -154,7 +154,7 @@ export platform fn map_by<K, V canbe linear, [E]>(
 // [map_by], answering a mutable map.
 export platform fn mut_map_by<K, V canbe linear, [E]>(
     size: Int,
-    init: (Int) [E] -> (K, V),
+    init: (Int) [E] -> (proj(?k) K, proj(?v) V),
     ?Hashed<K>
 ) -> Mut Map<proj(?k) K, proj(?v) V>(?hash, ?eq)
 => size, init
@@ -168,7 +168,7 @@ export platform fn mut_map_by<K, V canbe linear, [E]>(
 // let m = to_map(pairs)                    // {a: 1, b: 2}
 // ```
 // @compilerrules [col-convert]
-export platform fn to_map<K, V>(pairs: List<(proj(?k) K, proj(?v) V)>, ?Hashed<K>) [] -> Map<K, V>(?hash, ?eq)
+export platform fn to_map<K, V>(pairs: List<(proj(?k) K, proj(?v) V)>, ?Hashed<K>) [] -> Map<proj(?k) K, proj(?v) V>(?hash, ?eq)
 => pairs
 
 // [to_map] from a list of anything, with a function saying what key and
@@ -179,11 +179,11 @@ export platform fn to_map<K, V>(pairs: List<(proj(?k) K, proj(?v) V)>, ?Hashed<K
 // let lengths = to_map(words, (w) -> (w, size(w)))   // {pear: 4, fig: 3}
 // ```
 // @compilerrules [col-convert]
-export fn to_map<T, K, V, [E]>(items: List<proj(?root) T>, entry: (T) [E] -> (K, V), ?Hashed<K>) -> Map<proj(?k) K, proj(?v) V>(?hash, ?eq)
+export fn to_map<T, K, V, [E]>(items: List<proj(?root) T>, entry: (T) [E] -> (proj(?k) K, proj(?v) V), ?Hashed<K>) -> Map<proj(?k) K, proj(?v) V>(?hash, ?eq)
 => items, entry {
     // The two forms are the same function spelled for the two sources people
     // actually have: a list of pairs, or a list plus a rule.
-    let map: Mut Map<K, V>(?hash, ?eq) = Mut Map()
+    let map: Mut Map<proj(k) K, proj(v) V>(?hash, ?eq) = Mut Map()
     for x in items {
         let (k, v) = entry(x)
         put(map, k, v)
@@ -250,7 +250,7 @@ export platform fn put<K, V>(map: Mut Map<proj(?k) K, proj(?v) V>(?hash, ?eq), k
 // let new = replace(m, "b", 3)             // None
 // ```
 // @compilerrules [linear-container]
-export platform fn replace<K, V canbe linear>(map: Mut Map<proj(?k) K, proj(?v) V>(?hash, ?eq), key: proj(?k) K, value: proj(?v) V) [] -> V?
+export platform fn replace<K, V canbe linear>(map: Mut Map<proj(?k) K, proj(?v) V>(?hash, ?eq), key: proj(?k) K, value: proj(?v) V) [] -> (proj(?v) V)?
 => map: Mut, !key, !value
 
 // Removes the entry under a key and answers its value, or `None` when there
@@ -265,7 +265,7 @@ export platform fn replace<K, V canbe linear>(map: Mut Map<proj(?k) K, proj(?v) 
 // let a = remove(m, "a")                   // 1; m is {b: 2}
 // ```
 // @compilerrules [linear-container, linear-union-arm]
-export platform fn remove<K, V canbe linear>(map: Mut Map<proj(?k) K, proj(?v) V>(?hash, ?eq), key: proj(?k) K) [] -> V? => map: Mut, key
+export platform fn remove<K, V canbe linear>(map: Mut Map<proj(?k) K, proj(?v) V>(?hash, ?eq), key: proj(?k) K) [] -> (proj(?v) V)? => map: Mut, key
 
 // Whether the map holds an entry under a key.
 //
@@ -435,14 +435,14 @@ export fn hash<K, V>(value: Map<proj(?k) K, proj(?v) V>(?hash, ?eq), ?hash: (x: 
 // }
 // ```
 // @compilerrules [iter-mint, kt-copy, col-key-eligible, col-map-iter]
-export fn keys<K, V canbe linear>(map: Map<proj(?k) K, proj(?v) V>) [] -> Mut MapKeyIter<K> => map {
+export fn keys<K, V canbe linear>(map: Map<proj(?k) K, proj(?v) V>) [] -> Mut MapKeyIter<proj(?k) K> => map {
     // A snapshot rather than a borrow, as a set's walk is: the keys are
     // copied once, and the map stays free to change.
-    return Mut MapKeyIter<K> { items: key_list(map), at: 0 }
+    return Mut MapKeyIter<proj(k) K> { items: key_list(map), at: 0 }
 }
 
 // The keys, copied, in insertion order: what [keys] walks.
-platform fn key_list<K, V canbe linear>(map: Map<proj(?k) K, proj(?v) V>) [] -> List<K> => map
+platform fn key_list<K, V canbe linear>(map: Map<proj(?k) K, proj(?v) V>) [] -> List<proj(?k) K> => map
 
 // The iterator [keys] answers: a copy of a map's keys, owned by the
 // iterator, and a position in it.
@@ -459,7 +459,7 @@ export struct MapKeyIter<K> : Next<self, K> canbe Mut {
 
 // Answers the key at the iterator's position and moves past it, or the end
 // once every key has been emitted.
-export fn next<K>(p: Mut MapKeyIter<proj(?k) K>) [] -> Emitted K | Finished => p: Mut {
+export fn next<K>(p: Mut MapKeyIter<proj(?k) K>) [] -> Emitted (proj(?k) K) | Finished => p: Mut {
     let key = snapshot_at(p.items, p.at)
     if key is None {
         return finished()
@@ -513,7 +513,7 @@ export struct MapEntry<K, V>(m) {
 // ```
 // @compilerrules [iter-mint, col-map-entries, col-map-iter]
 export fn iter<K, V>(map: Map<proj(?k) K, proj(?v) V>) [] -> Mut MapEntriesIter<proj(?k) K, proj(?v) V>(map) => map {
-    return Mut MapEntriesIter<K, V> { map: map, at: 0 }
+    return Mut MapEntriesIter<proj(k) K, proj(v) V> { map: map, at: 0 }
 }
 
 // The iterator [iter] answers: the map, borrowed, and the next slot to
@@ -538,7 +538,7 @@ export fn next<K, V>(p: Mut MapEntriesIter<proj(?k) K, proj(?v) V>(?l)) [] -> Em
         let key = key_at(p.map, here)
         if !(key is None) {
             let value = value_at(p.map, here)
-            return emitted(MapEntry<K, V> { key: key, value: value })
+            return emitted(MapEntry<proj(k) K, proj(v) V> { key: key, value: value })
         }
     }
     return finished()
@@ -555,7 +555,7 @@ export fn next<K, V>(p: Mut MapEntriesIter<proj(?k) K, proj(?v) V>(?l)) [] -> Em
 // ```
 // @compilerrules [col-map-entries]
 export fn values<K, V>(map: Map<proj(?k) K, proj(?v) V>) [] -> Mut MapValuesIter<proj(?k) K, proj(?v) V>(map) => map {
-    return Mut MapValuesIter<K, V> { map: map, at: 0 }
+    return Mut MapValuesIter<proj(k) K, proj(v) V> { map: map, at: 0 }
 }
 
 // The iterator [values] answers: the map, borrowed, and the next slot to
