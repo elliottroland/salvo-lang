@@ -626,6 +626,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ D ─ K ─ E ─ F ─ G ─ L �
 | IR links renamed to IR local names (a narrowing alias to its storage) only where `Lower::ty_of` reads a type (`local_links`), by resolving the spelling in scope, not by the checker's binding id; written types and declaration tables keep the source spelling | WP-B | WP-J |
 | A projection qual with no links (a lowered slot) matches any links | WP-A2 | WP-D |
 | Presentation pass (`salvo-backend`) showing both backends the old shape | WP-C1 | WP-J |
+| `root_bindings` read positionally from the written signature and the argument types (`record_root_bindings`, `slot_link_at`), not through fn types, union arms or qualifier arguments; none for stamped declarations, `iter fn` expansions, or a call naming a defaulted parameter that writes a slot | WP-C1 | WP-C2 (from the `^name` slot entries of the substitution) |
 | `proj?`/`proj!` read roots from fate links (`ir::flow` `Walker::probe` over `use_links`; positions in a root are the link's path, so `get(xs, 0)` reports `xs`, not `xs at [?]`) | WP-H | WP-F |
 | `Ty::RootedVar` not yet recognized by the `matches!(…, Ty::Var(_))` / `if let Ty::Var(..)` tests and the tuple matches of `unify`, `spec_cmp` (types.rs) and `tys_match_renamed` (single-type matches and the type-variable walkers already treat it as a variable) | WP-A1 | WP-C2 |
 | 25 compiler comments saying `canbe proj` | P1 | WP-P |
@@ -638,8 +639,8 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ D ─ K ─ E ─ F ─ G ─ L �
 | H | main | P0 | done | 9eb64e64 |
 | A1 | main | H | done | 91f54282 |
 | A2 | main | A1; **stop: user checkpoint after** | done (user checkpoint passed) | ab35fc26 |
-| B | main | A2 | in progress | |
-| C1 | main | B | todo | |
+| B | main | A2 | done | 22997776 |
+| C1 | main | B | in progress | |
 | C2 | main | C1; **stop: user checkpoint after** | todo | |
 | D | main | C2 | todo | |
 | K | main | D | todo | |

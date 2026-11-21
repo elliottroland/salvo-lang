@@ -74,6 +74,7 @@ fn run(
     if !build_errors.is_empty() {
         return Err(build_errors);
     }
+    salvo_backend::present::present_slots_as_opt_in(&mut ir);
     // [proj-opt-slot] A borrow of one value is that value here.
     salvo_core::ir::walk::unwrap_single_borrows(&mut ir);
     PLAIN_EFFECTS.with(|p| *p.borrow_mut() = symbols.effects.iter().filter(|(_, e)| !e.is_actor).map(|(k, _)| k.to_string()).collect());

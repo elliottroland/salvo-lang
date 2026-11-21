@@ -52,6 +52,10 @@ pub struct Module {
     /// docs, and its blank lines: beside the tree, for the printer alone
     /// (equal whatever it holds, and not in the debug form).
     pub trivia: crate::trivia::Trivia,
+    /// [proj-root-slot] Every fn's signature as written, before
+    /// `roots::lower` lowered its root slots: beside the tree, for the
+    /// checker (equal whatever it holds, and not in the debug form).
+    pub written_sigs: crate::roots::WrittenSigs,
 }
 
 impl Default for Module {
@@ -64,6 +68,7 @@ impl Default for Module {
             node_ranges: Vec::new(),
             file_tag: crate::span::NO_FILE,
             trivia: Default::default(),
+            written_sigs: Default::default(),
         }
     }
 }
@@ -71,7 +76,7 @@ impl Default for Module {
 /// The tree, without the numbering (`node_ranges`): what the parser made.
 impl fmt::Debug for Module {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Module { docs, items, uses, namespaces, node_ranges: _, file_tag: _, trivia: _ } = self;
+        let Module { docs, items, uses, namespaces, node_ranges: _, file_tag: _, trivia: _, written_sigs: _ } = self;
         f.debug_struct("Module").field("docs", docs).field("items", items).field("uses", uses).field("namespaces", namespaces).finish()
     }
 }

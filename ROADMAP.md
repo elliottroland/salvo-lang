@@ -1070,6 +1070,51 @@ WP-B entry):
   is another qualifier to `same_type` (pre-existing; seen with `next(it)`
   over `Mut` elements, whose `//~ type[…]` fails too).
 
+WP-C1's agent's calls (roots-in-types build), to confirm (COMPLETED.md's
+WP-C1 entry):
+
+- **The written signature lives on the module**, `Module::written_sigs`
+  (as `trivia` does: equal whatever it holds, left out of the debug form,
+  so the std parser snapshots do not move), one entry per fn keyed by its
+  name and the name's place (offsets and expansion; the checker indexes it
+  by the file's tag too). Not kept for a stamped declaration nor for an
+  `iter fn`, whose expansion copies its name onto declarations of other
+  signatures: a call of one has no `root_bindings`.
+- **The slot occurrence map is part of the written signature**
+  (`WrittenSig::slots`, computed by roots.rs from the written types), not
+  a checker table: it is a fact of the text. The checker records the
+  per-call bindings only (`Checked::root_bindings`, routed like `calls`).
+- **A slot is what roots.rs lowers as one**: a slot root of a `proj(..)`,
+  a binder root on one of the fn's own type variables (`It(?i)`), and a
+  binder root on a struct type that some `proj(..)` of the signature names
+  (`ListIter<..>(?l)`). Any other binder root (`Set<T>(?hash, ?eq)`,
+  `StrIter(?s)`) is left as it is lowered today, not a slot.
+- **How a binding is read** (C2 replaces it by the `^name` entries): at a
+  parameter's top, a place argument is the place `call_link_args` reads;
+  deeper, the argument type's own link at the slot's position (through
+  type arguments, tuple elements, an array's element, a `T?`'s value arm);
+  a chain's inner slot the matching link; `It(?i)` the `roots_of` the
+  argument's type; a struct root the type's root, else (at the top) the
+  place. Not read through fn types, union arms or a qualifier's type
+  arguments (a callback, one arm): those occurrences give no roots but
+  count their argument. A Copy scalar binds `None`, as an owned value
+  does; a slot no parameter writes (the result's `?u`, an implicit
+  group's `?e`) is `None` from no argument. Argument indices are
+  positions in the call's positional arguments; each element argument of
+  a variadic is read at the array's element (a spread at the array). A
+  call naming a defaulted parameter that writes a slot records no
+  bindings; a `for` walked natively drops its `iter`/`next` rows with
+  their calls.
+- **Which IR calls carry them**: a declared fn's call, an effect member's
+  call and a `for`'s driving call, from the checker's row at the call's
+  key; other calls the builder makes up (message sends, interpolated
+  parts, a union arm's fill, predicate checks, generated glue) and calls a
+  backend rebuilds carry none (the Rust emitter's argument-hoisting copy keeps them). The IR's
+  type walkers do not visit them; the IR dump does not print them.
+- **The presentation pass** is `salvo_backend::present::present_slots_as_opt_in(&mut
+  ir::Program)`, run right after `build_program` by the Rust and Kotlin
+  drivers and the Kotlin skeleton emitter; the identity.
+
 **DECISION (raised by the orchestrator in the explicit-roots run, to
 design with the user): roots in the checker's types.** P1 built root slots
 as a syntax-level lowering onto the old `canbe proj` machinery

@@ -657,6 +657,22 @@ pub struct Call {
     pub dot: bool,
 }
 
+/// [proj-root-slot] What one root slot of a callee was bound to at a call:
+/// the join of what the arguments at its occurrences in the parameters say
+/// (`pick(get(squad, 0), d, c)` binds `?r` to `squad` and `d`, from
+/// arguments 0 and 1). `link` is a `Ty::Link`; one with no roots is `None`
+/// (an owned argument, or a slot no argument binds, one only the result
+/// or an implicit group writes).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RootBinding {
+    /// The slot as written, with its `?` (`?root`).
+    pub slot: String,
+    pub link: Ty,
+    /// The positional arguments it was bound from, ascending: every
+    /// argument given for a parameter that writes the slot.
+    pub args: Vec<usize>,
+}
+
 /// [call-resolve] The one thing a call is (`Call::callee`): every kind is
 /// decided by one checker path, so no call is two.
 #[derive(Clone, Debug, PartialEq)]
@@ -1341,6 +1357,12 @@ pub struct Checked {
     /// `Key::FOR_ITER` of the subject), an interpolated part's `to_str`
     /// (`Key::INTERP_TEXT`).
     pub calls: KeyMap<Call>,
+    /// [proj-root-slot] What each of a declared fn's (or an effect member's)
+    /// root slots was bound to at a call, keyed like `calls`: from the
+    /// written signature's slot occurrences in the parameters and the
+    /// arguments given there. Only calls whose callee writes a slot have a
+    /// row.
+    pub root_bindings: KeyMap<Vec<RootBinding>>,
     /// [iter-protocol] How a `for` loop drives a **pass**, keyed by the span
     /// of its *subject*. Present only when the subject has a `next`, rather
     /// than being an array or a value with an `iter`. There is
@@ -2546,6 +2568,7 @@ fn check_program_walk<'p>(
     let contracts = crate::deduce::contracts(program, &resolution.decls);
     drop(t);
 
+    let written_sigs = written_index(program);
     // [platform-factory] Computed by `check_once`, once the names are seeded.
     let no_closure = std::collections::BTreeSet::new();
     let ctx = WalkCtx {
@@ -2556,6 +2579,7 @@ fn check_program_walk<'p>(
         refinements: &refinements,
         platform_closure: &no_closure,
         type_annotations,
+        written_sigs: &written_sigs,
     };
     let t = crate::timing::phase("check: walk");
     let mut check_cache = check_cache;
@@ -2682,6 +2706,23 @@ struct WalkCtx<'a, 'p> {
     /// [test-data] The checker data's `//~ type[T]` annotations, when a
     /// test checks with them (`CheckCache::check_annotated`).
     type_annotations: Option<&'a crate::diag::TypeAnnotations>,
+    /// [proj-root-slot] Every fn's written signature (`written_index`).
+    written_sigs: &'a WrittenIndex<'p>,
+}
+
+/// [proj-root-slot] Every module's written signatures (`Module::written_sigs`),
+/// by the declared fn's name: its file's tag, its offsets and its expansion.
+type WrittenIndex<'p> = HashMap<(u32, u32, u32, u32), &'p salvo_syntax::roots::WrittenSig>;
+
+fn written_index(program: &Program) -> WrittenIndex<'_> {
+    let mut out = HashMap::new();
+    for m in &program.modules {
+        for sig in &m.written_sigs.0 {
+            let s = sig.name.span;
+            out.entry((m.file_tag, s.start, s.end, s.expn)).or_insert(sig);
+        }
+    }
+    out
 }
 
 /// Every file's interfaces, then every body, each walked once
@@ -2862,6 +2903,7 @@ fn file_checker<'r, 'p>(
     );
     checker.pass = pass;
     checker.type_annotations = ctx.type_annotations;
+    checker.written_sigs = Some(ctx.written_sigs);
     checker.runtime_files = ctx
         .program
         .files
@@ -4107,6 +4149,9 @@ struct Checker<'p, 'r> {
     /// each `type?` they name (`type_annotation_verdicts`); `None` outside
     /// the data runner.
     type_annotations: Option<&'r crate::diag::TypeAnnotations>,
+    /// [proj-root-slot] Every fn's written signature, by its name's place
+    /// (`WalkCtx::written_sigs`).
+    written_sigs: Option<&'r WrittenIndex<'p>>,
     /// [test-data] Set while one is lowered: its names record no reference
     /// (they are no node of the program).
     judging_annotation: bool,
@@ -4667,6 +4712,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let_pattern: false,
             silenced_miss: false,
             type_annotations: None,
+            written_sigs: None,
             judging_annotation: false,
             fn_name_clash: fn_name_clash(files, resolution),
             own_stamp: None,
@@ -31217,6 +31263,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.out.calls.remove(&key);
         self.out.implicit_args.remove(&key);
         self.out.effects_passed.remove(&key);
+        self.out.root_bindings.remove(&key);
     }
 
     /// [iter-for] Whether the call a `for` recorded at `key` went to a
@@ -37424,6 +37471,164 @@ impl<'p, 'r> Checker<'p, 'r> {
         Ty::ValueRef { path: name.to_string(), roots: vec![id], at: vec![String::new()] }
     }
 
+    /// [proj-root-slot] `decl`'s signature as written, when roots.rs kept one
+    /// (not for a stamped declaration, nor an `iter fn`'s expansion).
+    fn written_sig(&self, decl: &ast::FnDecl) -> Option<&'p salvo_syntax::roots::WrittenSig> {
+        if decl.stamped.is_some() {
+            return None;
+        }
+        let s = decl.name.span;
+        let sig = self.written_sigs?.get(&(s.file, s.start, s.end, s.expn)).copied()?;
+        (sig.name.name == decl.name.name && sig.params.len() == decl.params.len()).then_some(sig)
+    }
+
+    /// [proj-root-slot] Records what each of `decl`'s root slots is bound to
+    /// at the call at `span` (`Checked::root_bindings`), when its written
+    /// signature has any: per slot, the join of the links the arguments say
+    /// at the slot's occurrences in the parameters, read at the position the
+    /// slot is written at (`own_link_roots` of the argument's type there; at
+    /// a parameter's top, the place a place argument is, as
+    /// `call_link_args` reads it), and every argument it was read from. A
+    /// slot no argument binds (written in the result or an implicit group
+    /// alone) is `None`, from no argument; so is one an owned argument, or a
+    /// Copy scalar, binds. A call naming a defaulted parameter that writes a
+    /// slot records none.
+    /// The record only: no type reads it.
+    fn record_root_bindings(&mut self, decl: &'p ast::FnDecl, args: &[&'p Expr], named: &[ast::NamedArg], arg_tys: &[Ty], places: bool, span: Span) {
+        // A call checked again may resolve to another callee.
+        let key = self.key(span);
+        self.out.root_bindings.remove(&key);
+        let Some(sig) = self.written_sig(decl) else { return };
+        if sig.slots.is_empty() {
+            return;
+        }
+        // A defaulted parameter writing a slot given by name is not read
+        // here: such a call records nothing rather than a binding that
+        // misses it.
+        let writes_slot = |pi: usize| sig.slots.iter().any(|s| s.at.iter().any(|o| o.site == salvo_syntax::roots::SlotSite::Param(pi)));
+        if named.iter().any(|n| decl.params.iter().enumerate().any(|(pi, p)| !p.implicit && p.name.name == n.name.name && writes_slot(pi))) {
+            return;
+        }
+        let fixed: Vec<usize> = (0..decl.params.len()).filter(|&i| !decl.params[i].implicit && !decl.params[i].variadic).collect();
+        let n = arg_tys.len().max(args.len());
+        // The arguments given for the parameter at `pi`, by position, and
+        // whether each stands for the whole parameter (not one element of a
+        // variadic's array, nor a spread).
+        let given = |pi: usize| -> Vec<(usize, bool)> {
+            let p = &decl.params[pi];
+            if p.implicit {
+                return Vec::new();
+            }
+            if p.variadic {
+                return (fixed.len()..n).map(|i| (i, matches!(args.get(i), Some(Expr::Spread { .. })))).collect();
+            }
+            match fixed.iter().position(|&f| f == pi) {
+                Some(i) if i < n => vec![(i, true)],
+                _ => Vec::new(),
+            }
+        };
+        let mut out = Vec::new();
+        for slot in &sig.slots {
+            let mut roots: Vec<Ty> = Vec::new();
+            let mut from: Vec<usize> = Vec::new();
+            for occ in &slot.at {
+                let salvo_syntax::roots::SlotSite::Param(pi) = occ.site else { continue };
+                if pi >= decl.params.len() {
+                    continue;
+                }
+                for (ai, whole) in given(pi) {
+                    if !from.contains(&ai) {
+                        from.push(ai);
+                    }
+                    let Some(ty) = arg_tys.get(ai).cloned().or_else(|| args.get(ai).and_then(|a| self.out.ty_of(self.file_idx, a.span()).cloned())) else { continue };
+                    // A variadic's element argument stands where the array's
+                    // element is written; the first step is the array's.
+                    let path: &[salvo_syntax::roots::SlotStep] = if decl.params[pi].variadic && !whole {
+                        match occ.path.split_first() {
+                            Some((salvo_syntax::roots::SlotStep::TypeArg(0) | salvo_syntax::roots::SlotStep::Inner, rest)) => rest,
+                            _ => continue,
+                        }
+                    } else {
+                        &occ.path
+                    };
+                    let place = if places { args.get(ai).and_then(|a| self.place_of(a)) } else { None };
+                    for r in self.slot_link_at(&ty, path, occ.kind, place.as_ref()) {
+                        if !roots.iter().any(|x| crate::types::same_root(x, &r)) {
+                            roots.push(r);
+                        }
+                    }
+                }
+            }
+            from.sort_unstable();
+            out.push(RootBinding { slot: slot.slot.clone(), link: Ty::Link(roots), args: from });
+        }
+        self.out.root_bindings.insert(key, out);
+    }
+
+    /// [proj-root-slot] The roots an argument of type `ty` says at `path`
+    /// (a slot occurrence's position in its parameter's written type), for a
+    /// slot written there as `kind`. `place` is the argument's place, read
+    /// at the parameter's top only. Empty where the type says none, or where
+    /// the argument's type has no such position (a fn type's, a union arm's:
+    /// what a callback or one arm binds is not read here).
+    fn slot_link_at(&self, ty: &Ty, path: &[salvo_syntax::roots::SlotStep], kind: salvo_syntax::roots::SlotKind, place: Option<&Place>) -> Vec<Ty> {
+        use salvo_syntax::roots::{SlotKind, SlotStep};
+        let mut at = ty.clone();
+        let mut top = true;
+        for step in path {
+            let next = match step {
+                SlotStep::TypeArg(j) => match at.strip_quals() {
+                    Ty::Named { args, .. } => args.get(*j).cloned(),
+                    _ => None,
+                },
+                SlotStep::Elem(j) => match at.strip_quals() {
+                    Ty::Tuple(elems) => elems.get(*j).cloned(),
+                    _ => None,
+                },
+                SlotStep::Inner => match at.strip_quals() {
+                    Ty::Array(e) => Some((**e).clone()),
+                    // `T?`: the value arm, when there is one; a union of
+                    // several stays whole (each arm's link is read).
+                    Ty::Union(arms) => {
+                        let values: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
+                        match values.as_slice() {
+                            [one] => Some((*one).clone()),
+                            _ => Some(at.clone()),
+                        }
+                    }
+                    _ => Some(at.clone()),
+                },
+                SlotStep::QualArg(..) | SlotStep::Arm(_) | SlotStep::FnParam(_) | SlotStep::FnResult => None,
+            };
+            let Some(next) = next else { return Vec::new() };
+            top &= matches!(step, SlotStep::Inner) && !matches!(at.strip_quals(), Ty::Array(_));
+            at = next;
+        }
+        if crate::types::is_copy_scalar(at.strip_quals()) {
+            return Vec::new();
+        }
+        let place_roots = || if top { place.and_then(|p| self.place_link_roots(p)) } else { None };
+        match kind {
+            SlotKind::Proj { chain: 0 } => place_roots().unwrap_or_else(|| Self::own_link_roots(&at)),
+            SlotKind::Proj { chain } => match &at {
+                Ty::Qualified { quals, .. } => quals
+                    .iter()
+                    .find(|q| crate::types::is_proj_name(&q.name))
+                    .and_then(|q| q.links.get(chain))
+                    .map(|l| crate::types::link_roots(l).to_vec())
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            },
+            SlotKind::RootedVar => at.roots_of(),
+            SlotKind::StructRoot(k) => match at.strip_quals() {
+                Ty::Named { roots, .. } if matches!(roots.get(k), Some(Ty::Link(rs)) if !rs.is_empty()) => {
+                    crate::types::link_roots(&roots[k]).to_vec()
+                }
+                _ => place_roots().unwrap_or_else(|| Self::own_link_roots(at.strip_quals())),
+            },
+        }
+    }
+
     /// [proj-root-subst] What stands for each fixed parameter in the links of
     /// a call's parameter and result types: for a place argument, the roots
     /// `place_link_roots` names; for a temporary (or, with `places` false,
@@ -38697,11 +38902,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.record_def_ref(name_span, name);
             }
             return self.finish_member_call(
-                effect, member, subst, type_args, args, &arg_tys, named, expected, typed_only, span,
+                effect, member, subst, type_args, args, &arg_tys, named, expected, typed_only, stand_in, span,
             );
         }
         if let Some(key) = best.key {
             self.record_callee(self.key(span), Callee::Fn { decl: key, type_args: Vec::new() });
+            self.record_root_bindings(best.decl, args, named, &arg_tys, !typed_only || !stand_in, span);
             // The callee name resolves to this declaration [fn-ref-table]. An
             // operator names nothing: its call is all there is [op-equality].
             if self.operator_site.is_none() && self.for_site.is_none() {
@@ -40301,9 +40507,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         expected: Option<&Ty>,
         // [iter-for] Typed arguments with no expressions of their own.
         typed_only: bool,
+        // [iter-for] `next(iter(e))`'s stand-in for the minted iterator.
+        stand_in: bool,
         span: Span,
     ) -> Ty {
         self.record_member_call(effect, member, span);
+        self.record_root_bindings(member, args, named, arg_tys, !typed_only || !stand_in, span);
         // [throw] The throw effect has no handler: the delimiter is `try`.
         if effect.name.name == THROW_EFFECT {
             return self.check_throw_call(member, args, Some(arg_tys), span);

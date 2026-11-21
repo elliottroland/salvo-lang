@@ -8,6 +8,7 @@ pub mod do_while;
 pub mod emit_util;
 pub mod derived_names;
 pub mod names;
+pub mod present;
 
 use std::collections::BTreeMap;
 use std::fmt;

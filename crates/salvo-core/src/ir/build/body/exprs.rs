@@ -211,7 +211,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             ps.push(Param { local: l.clone(), ty: t.clone(), mode, variadic: false, check: None, span });
             args.push(Expr { ty: t.clone(), span, kind: ExprKind::Read { place: Place { root: l, steps: Vec::new() }, consume: mode == PassMode::Moved, moved: false } });
         }
-        let call = Expr { ty: (*ret).clone(), span, kind: ExprKind::Call { target, type_args: Vec::new(), args, moved: false } };
+        let call = Expr { ty: (*ret).clone(), span, kind: ExprKind::Call { target, type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
         let flat: Vec<Ty> = slots.iter().flat_map(|s| s.effects().to_vec()).collect();
         let ty = Ty::Fn { params, ret: ret.clone(), contract, effects: self.ctx.ir_tys(&flat) };
         let lambda = Expr { ty, span, kind: ExprKind::Lambda { params: ps, ret: *ret, body: Block { stmts, value: Some(Box::new(call)), span }, captures } };
@@ -728,7 +728,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             args.push(Expr { ty: t.clone(), span, kind: ExprKind::Read { place: Place { root: l, steps: Vec::new() }, consume: false, moved: false } });
         }
         args.extend(self.implicit_list(&nested, &[], span));
-        let call = Expr { ty: ret.clone(), span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), args, moved: false } };
+        let call = Expr { ty: ret.clone(), span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
         Expr { ty, span, kind: ExprKind::Lambda { params: ps, ret, body: Block { stmts: Vec::new(), value: Some(Box::new(call)), span }, captures: Vec::new() } }
     }
 
@@ -983,7 +983,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             return Some(value);
         }
         let id = self.native_to_str(&value.ty)?;
-        Some(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), args: vec![value], moved: false } })
+        Some(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args: vec![value], moved: false } })
     }
 
     /// [call-union-arms] `value`, a union, handed to the fill of the arm it
@@ -1061,7 +1061,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 FnRef::Local(local)
             }
         };
-        Expr { ty: ret.clone(), span, kind: ExprKind::Call { target, type_args: Vec::new(), args: vec![arg], moved: false } }
+        Expr { ty: ret.clone(), span, kind: ExprKind::Call { target, type_args: Vec::new(), root_bindings: Vec::new(), args: vec![arg], moved: false } }
     }
 
     /// [iter-for] The call a `for` names (`next(it)`, `iter(c)`), lowered from
@@ -1088,7 +1088,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let mut lowered = args;
                 lowered.extend(self.implicit_list(&implicits, &[], span));
                 let type_args = self.ctx.ir_tys(&type_args);
-                return Expr { ty, span, kind: ExprKind::MemberCall { instance: Box::new(instance), member: MemberRef { interface, index }, type_args, args: lowered } };
+                let root_bindings = self.root_bindings_at(key);
+                return Expr { ty, span, kind: ExprKind::MemberCall { instance: Box::new(instance), member: MemberRef { interface, index }, type_args, root_bindings, args: lowered } };
             }
             // [implicit-resolve-body] Through the fn's own implicit.
             Some(CalleeKind::Local { local, .. }) => {
@@ -1100,7 +1101,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     None => Vec::new(),
                 };
                 a.extend(args);
-                return Expr { ty, span, kind: ExprKind::Call { target: FnRef::Local(local), type_args: Vec::new(), args: a, moved: false } };
+                return Expr { ty, span, kind: ExprKind::Call { target: FnRef::Local(local), type_args: Vec::new(), root_bindings: Vec::new(), args: a, moved: false } };
             }
             Some(CalleeKind::Fn { decl, .. }) => decl,
             _ => {
@@ -1122,7 +1123,8 @@ impl<'a, 'p> Lower<'a, 'p> {
         };
         lowered.extend(args);
         lowered.extend(self.implicit_list(&implicits, &[], span));
-        Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(k), type_args: Vec::new(), args: lowered, moved: false } }
+        let root_bindings = self.root_bindings_at(key);
+        Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(k), type_args: Vec::new(), root_bindings, args: lowered, moved: false } }
     }
 
     /// [interp-to-str] std's native `to_str` of a value of type `ty`, as the
@@ -1421,6 +1423,14 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
     }
 
+    /// [proj-root-slot] What the call at `key` bound each of its callee's
+    /// root slots to (`Checked::root_bindings`), the links naming the body's
+    /// locals by their IR names.
+    pub(crate) fn root_bindings_at(&self, key: crate::check::Key) -> Vec<crate::check::RootBinding> {
+        let Some(bs) = self.ctx.checked.root_bindings.get(&key) else { return Vec::new() };
+        bs.iter().map(|b| crate::check::RootBinding { link: self.local_links(super::super::erased::erase(&b.link)), ..b.clone() }).collect()
+    }
+
     /// [implicit-resolve] The arguments filling a callee's implicit
     /// positions, by the key the checker recorded them at.
     pub(crate) fn implicit_args_keyed(&mut self, key: crate::check::Key, at: Span) -> Vec<Expr> {
@@ -1478,7 +1488,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                         let mut args: Vec<Expr> = (0..packs).map(|_| Expr { ty: Ty::Tuple(Vec::new()), span: at, kind: ExprKind::Tuple(Vec::new()) }).collect();
                         args.extend(ps.iter().map(|p| Expr { ty: p.ty.clone(), span: at, kind: ExprKind::Read { place: Place { root: p.local.clone(), steps: Vec::new() }, consume: false, moved: false } }));
                         args.extend(self.implicit_list(nested, &[], at));
-                        let call = Expr { ty: ret.clone(), span: at, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), args, moved: false } };
+                        let call = Expr { ty: ret.clone(), span: at, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
                         out.push(Expr { ty: want, span: at, kind: ExprKind::Lambda { params: ps, ret, body: Block { stmts: Vec::new(), value: Some(Box::new(call)), span: at }, captures: Vec::new() } });
                     }
                 }
@@ -1553,7 +1563,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             args.push(Expr { ty: t.clone(), span, kind: ExprKind::Read { place: Place { root: l, steps: Vec::new() }, consume: mode == PassMode::Moved, moved: false } });
         }
         args.extend(self.implicit_list(nested, &[], span));
-        let call = Expr { ty: (*ret).clone(), span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), args, moved: false } };
+        let call = Expr { ty: (*ret).clone(), span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
         let flat: Vec<Ty> = adapt.slots.iter().flat_map(|s| s.effects().to_vec()).collect();
         let ty = Ty::Fn { params, ret: ret.clone(), contract, effects: self.ctx.ir_tys(&flat) };
         Expr { ty, span, kind: ExprKind::Lambda { params: ps, ret: *ret, body: Block { stmts, value: Some(Box::new(call)), span }, captures: Vec::new() } }
@@ -1593,7 +1603,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             .map(|p| Expr { ty: p.ty.clone(), span: at, kind: ExprKind::Read { place: Place { root: p.local.clone(), steps: Vec::new() }, consume: matches!(p.mode, PassMode::Moved), moved: false } })
             .collect();
         args.extend(self.implicit_list(nested, &[], at));
-        let call = Expr { ty: ret.clone(), span: at, kind: ExprKind::MemberCall { instance: Box::new(instance), member: MemberRef { interface, index }, type_args: Vec::new(), args } };
+        let call = Expr { ty: ret.clone(), span: at, kind: ExprKind::MemberCall { instance: Box::new(instance), member: MemberRef { interface, index }, type_args: Vec::new(), root_bindings: Vec::new(), args } };
         Expr { ty: want, span: at, kind: ExprKind::Lambda { params: ps, ret, body: Block { stmts: Vec::new(), value: Some(Box::new(call)), span: at }, captures } }
     }
 
@@ -1656,7 +1666,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let to = self.expr(to);
         let m = self.expr(m);
         if crate::ir::build::actors::addr_effect_key(&to.ty).is_none() {
-            return Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(decl), type_args, args: vec![to, m], moved: false } };
+            return Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(decl), type_args, root_bindings: Vec::new(), args: vec![to, m], moved: false } };
         }
         // Named after the call's own position, so two sends in one body bind
         // locals of their own (Kotlin refuses a redeclared `val`).
@@ -1701,7 +1711,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             };
             a.extend(args.iter().map(|x| self.expr(x)));
             return match self.qual_fn_ref(&q, &subject, &member) {
-                Some(target) => Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(target), type_args: Vec::new(), args: a, moved: false } },
+                Some(target) => Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(target), type_args: Vec::new(), root_bindings: Vec::new(), args: a, moved: false } },
                 None => unsupported(ty, span, format!("`{q}.{member}`")),
             };
         }
@@ -1780,7 +1790,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         // [fn-contract] The checker applied the value's contract here too
         // (B1 census D19): a consumed position consumes its place.
         a.extend(self.mark_consumed_by_contract(rest, &key));
-        let call = Expr { ty: ty.clone(), span, kind: ExprKind::Call { target: FnRef::Local(tmp.clone()), type_args: Vec::new(), args: a, moved: false } };
+        let call = Expr { ty: ty.clone(), span, kind: ExprKind::Call { target: FnRef::Local(tmp.clone()), type_args: Vec::new(), root_bindings: Vec::new(), args: a, moved: false } };
         self.block_expr(vec![Stmt::Let { id, local: tmp, ty: tt, value: target }], call, span)
     }
 
@@ -1810,7 +1820,8 @@ impl<'a, 'p> Lower<'a, 'p> {
             let mut lowered = args_lowered;
             lowered.extend(self.implicit_list(&implicits, named, span));
             let type_args = self.ctx.ir_tys(type_args);
-            let call = Expr { ty: ty.clone(), span, kind: ExprKind::MemberCall { instance: Box::new(instance), member: MemberRef { interface, index: *index }, type_args, args: lowered } };
+            let root_bindings = self.root_bindings_at(key);
+            let call = Expr { ty: ty.clone(), span, kind: ExprKind::MemberCall { instance: Box::new(instance), member: MemberRef { interface, index: *index }, type_args, root_bindings, args: lowered } };
             return Some(if prelude.is_empty() { call } else { self.block_expr(prelude, call, span) });
         }
         // A fn-typed local, or the fn's own implicit [call-resolve].
@@ -1830,7 +1841,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             a.extend(rest);
             // [fn-once] [flow-use-after-move] A `once` local's call is its move.
             let moved = self.ctx.checked.move_at(key).takes_root;
-            return Some(Expr { ty, span, kind: ExprKind::Call { target: FnRef::Local(local), type_args: Vec::new(), args: a, moved } });
+            return Some(Expr { ty, span, kind: ExprKind::Call { target: FnRef::Local(local), type_args: Vec::new(), root_bindings: Vec::new(), args: a, moved } });
         }
         if let Some(CalleeKind::Fn { decl: k, .. }) = callee {
             let decl = self.ctx.fn_by_key(k);
@@ -1849,7 +1860,8 @@ impl<'a, 'p> Lower<'a, 'p> {
             lowered.extend(args_lowered);
             lowered.extend(self.implicit_list(&implicits, named, span));
             let type_args = self.type_args_of(span);
-            let call = Expr { ty: ty.clone(), span, kind: ExprKind::Call { target: FnRef::Decl(k), type_args, args: lowered, moved: false } };
+            let root_bindings = self.root_bindings_at(key);
+            let call = Expr { ty: ty.clone(), span, kind: ExprKind::Call { target: FnRef::Decl(k), type_args, root_bindings, args: lowered, moved: false } };
             return Some(if prelude.is_empty() { call } else { self.block_expr(prelude, call, span) });
         }
         None
@@ -2519,7 +2531,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         } else {
             Vec::new()
         };
-        Expr { ty: bool_ty, span, kind: ExprKind::Call { target: FnRef::Decl(target), type_args, args, moved: false } }
+        Expr { ty: bool_ty, span, kind: ExprKind::Call { target: FnRef::Decl(target), type_args, root_bindings: Vec::new(), args, moved: false } }
     }
 
     /// [qual-depend] A predicate check's slot value: the place it names,

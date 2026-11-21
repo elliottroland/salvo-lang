@@ -1859,7 +1859,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// The lent, non-place arguments of a call whose result keeps a borrow,
     /// as `let`s before it.
     fn hoist_borrowed_temps(&mut self, e: &Expr, indent: usize) -> (String, Expr) {
-        let ExprKind::Call { target: FnRef::Decl(id), type_args, args, .. } = &e.kind else { return (String::new(), e.clone()) };
+        let ExprKind::Call { target: FnRef::Decl(id), type_args, root_bindings, args, .. } = &e.kind else { return (String::new(), e.clone()) };
         if !self.s.holds_proj(&e.ty) {
             return (String::new(), e.clone());
         }
@@ -1901,7 +1901,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 new_args.push(a.clone());
             }
         }
-        (pre, Expr { ty: e.ty.clone(), span: e.span, kind: ExprKind::Call { target: FnRef::Decl(id.clone()), type_args: type_args.clone(), args: new_args, moved: false } })
+        (pre, Expr { ty: e.ty.clone(), span: e.span, kind: ExprKind::Call { target: FnRef::Decl(id.clone()), type_args: type_args.clone(), root_bindings: root_bindings.clone(), args: new_args, moved: false } })
     }
 
     fn annotatable(&self, t: &Ty) -> bool {
@@ -5198,7 +5198,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => (*ret).clone(),
             _ => (*ret).clone(),
         };
-        let call = Expr { ty: want, span: e.span, kind: ExprKind::Call { target: FnRef::Decl(id.clone()), type_args: Vec::new(), args, moved: false } };
+        let call = Expr { ty: want, span: e.span, kind: ExprKind::Call { target: FnRef::Decl(id.clone()), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
         // [rs-throw-controlflow] Into a slot that may throw, the forwarding
         // closure answers the callee's `ControlFlow`: a throw leaves the
         // closure (not the enclosing fn), and a value is `Continue`.
@@ -5585,7 +5585,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if is_view_disjoint {
                 if let ExprKind::FnValue(t @ FnRef::Decl(d)) = &args[2].kind {
                     if self.s.fn_decl(d).is_some_and(|f| f.params.iter().any(|p| self.s.view_of(&p.ty).is_some())) {
-                        let inner = Expr { ty: e.ty.clone(), span: e.span, kind: ExprKind::Call { target: t.clone(), type_args: Vec::new(), args: vec![args[1].clone(), args[0].clone()], moved: false } };
+                        let inner = Expr { ty: e.ty.clone(), span: e.span, kind: ExprKind::Call { target: t.clone(), type_args: Vec::new(), root_bindings: Vec::new(), args: vec![args[1].clone(), args[0].clone()], moved: false } };
                         return self.call(&inner, t, &[], &[args[1].clone(), args[0].clone()], indent);
                     }
                 }
@@ -6070,7 +6070,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // value is then wrapped into it, and a copy of the wrap alone
             // leaves rustc nothing to name the union's other arms by.
             if matches!(args[0].kind, ExprKind::Branch { .. } | ExprKind::Switch { .. }) && !matches!(args[0].ty, Ty::Union(_)) {
-                let wrap = |v: Expr| Expr { ty: e.ty.clone(), span: v.span, kind: ExprKind::Call { target: FnRef::Decl(id.clone()), type_args: type_args.to_vec(), args: vec![v], moved: false } };
+                let wrap = |v: Expr| Expr { ty: e.ty.clone(), span: v.span, kind: ExprKind::Call { target: FnRef::Decl(id.clone()), type_args: type_args.to_vec(), root_bindings: Vec::new(), args: vec![v], moved: false } };
                 if let Some(pushed) = copy_into_tails(&args[0], &wrap, &e.ty) {
                     return self.raw(&pushed, indent);
                 }

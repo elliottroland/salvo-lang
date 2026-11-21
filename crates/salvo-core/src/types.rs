@@ -990,7 +990,7 @@ pub fn same_root(a: &Ty, b: &Ty) -> bool {
 }
 
 /// [proj-type] The roots of a link, "one of".
-fn link_roots(link: &Ty) -> &[Ty] {
+pub(crate) fn link_roots(link: &Ty) -> &[Ty] {
     match link {
         Ty::Link(roots) => roots,
         other => std::slice::from_ref(other),

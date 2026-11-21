@@ -43,6 +43,7 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
     if !build_errors.is_empty() {
         return Err(build_errors);
     }
+    salvo_backend::present::present_slots_as_opt_in(&mut ir);
     // [proj-opt-slot] A borrow of one value is that value here.
     salvo_core::ir::walk::unwrap_single_borrows(&mut ir);
     let fn_names = salvo_core::naming::FnNames::compute(program);
@@ -1781,7 +1782,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                                 .zip(&params)
                                 .map(|(n, t)| Expr { ty: t.clone(), span: e.span, kind: ExprKind::Read { place: Place { root: Local(n.clone()), steps: Vec::new() }, consume: false, moved: false } })
                                 .collect();
-                            let call = Expr { ty: ret, span: e.span, kind: ExprKind::Call { target: FnRef::Decl(id.clone()), type_args: Vec::new(), args, moved: false } };
+                            let call = Expr { ty: ret, span: e.span, kind: ExprKind::Call { target: FnRef::Decl(id.clone()), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
                             let body = self.expr(&call, indent);
                             return format!("{{ {} -> {body} }}", names.join(", "));
                         }

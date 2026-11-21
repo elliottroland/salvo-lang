@@ -155,6 +155,57 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-21 — Slot occurrences and call root bindings recorded (WP-C1 of ROOTS_BUILD_PLAN.md, [proj-root-slot])
+
+What was built (agent, the roots-in-types build; calls in ROADMAP §0ce
+"WP-C1's agent's calls"): the facts WP-C2 needs to put slots into the
+checker's types, recorded beside today's lowering, with no type, AST
+reader or emitted byte changed.
+
+- **The written signature is kept**: `salvo_syntax::roots::lower` keeps
+  each fn's signature as written (`WrittenSig`: parameter, result and
+  implicit-group types) in `Module::written_sigs`, a side table that
+  compares equal and is left out of the module's debug form (so the std
+  parser snapshots stay as they were), keyed by the fn's name and its
+  place. Not for stamped declarations nor `iter fn`s.
+- **Where each slot occurs** (`WrittenSig::slots`): per slot, the
+  parameter, result or group, the path to the type, and how it is written
+  (in a `proj(..)` at a place of the chain, `It(?i)`, or at a struct root,
+  counted among the type's written roots).
+- **What each slot was bound to at a call** (`Checked::root_bindings`,
+  `record_root_bindings` / `slot_link_at`, at declared fn and effect member
+  calls): the join of the arguments' roots at the slot's parameter
+  occurrences, through WP-B's `place_link_roots` / `own_link_roots`, and
+  the positional arguments it came from. `pick(p, q, c)` binds `?r :=
+  {squad, other}` from `[0, 1]`; owned temporaries bind `None`; `map(it,
+  …)` binds `?i := {squad}`; `next(walk)` binds `?l := {hurt}`, `?root :=
+  {squad}`. Routed by `partition.rs` like `calls`; a native `for` drops
+  its rows with its calls; a re-check clears the row first.
+- **The IR carries them**: `ExprKind::Call`/`MemberCall` get
+  `root_bindings` beside `type_args` (links by IR local names), not
+  printed by the IR dump.
+- **The presentation pass** `salvo_backend::present::present_slots_as_opt_in`,
+  run by the Rust and Kotlin drivers and the Kotlin skeleton emitter: the
+  identity until WP-C2.
+- **Review** (gpu-reviewer, two rounds, no blocking findings): a native
+  `for` left rows for the calls it drops; a call naming a defaulted
+  parameter that writes a slot now records none; a struct root's index
+  counts named roots too; a re-check clears a stale row; the member path
+  reads places as the fn path does. All fixed, with tests.
+- **Tests**: `crates/salvo-core/tests/root_binding_tests.rs` (4): the
+  bindings of fourteen calls (a slot once and twice, owned, variadic,
+  `It(?i)`, group- and result-only slots, an effect member, a struct root
+  and its elements, a named defaulted parameter, a native `for`), the
+  occurrence maps of `pick` and std's `next`, a struct root after a named
+  root, and the IR's call nodes. Gate held: goldens, IR and std parser
+  snapshots, `examples/*/{rust,kotlin}` and `lib/platform` byte-identical.
+  791 tests; warm `cargo nextest run --no-fail-fast` green, 3m09 wall
+  (161s nextest; the machine loaded, load average ~40, after a
+  `salvo-core` rebuild).
+- Docs: LANGUAGE_SPEC.md [proj-root-slot] (a note: a compiler fact, no
+  surface change, so no `docs/language/` page changed); ROADMAP §0ce;
+  ROOTS_BUILD_PLAN.md §6 (one row added).
+
 ### 2026-11-21 — A call's types name the caller's places (WP-B of ROOTS_BUILD_PLAN.md, [proj-root-subst] [type-assert])
 
 What was built (agent, the roots-in-types build; calls in ROADMAP §0ce

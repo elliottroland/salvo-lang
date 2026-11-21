@@ -6,6 +6,7 @@
 
 pub use crate::param_mode::PassMode;
 pub use crate::types::Ty;
+pub use crate::check::RootBinding;
 pub use crate::ModulePath;
 pub use salvo_syntax::Span;
 
@@ -709,9 +710,14 @@ pub enum ExprKind {
     Read { place: Place, consume: bool, moved: bool },
     /// [flow-use-after-move] `moved`: the call consumes its `FnRef::Local`
     /// target (a `once` fn called [fn-once]) — flow-only, like `Read`'s.
-    Call { target: FnRef, type_args: Vec<Ty>, args: Vec<Expr>, moved: bool },
-    /// A call of an interface member through an instance [effect-dispatch].
-    MemberCall { instance: Box<Expr>, member: MemberRef, type_args: Vec<Ty>, args: Vec<Expr> },
+    /// [proj-root-slot] `root_bindings`: what each of the callee's root
+    /// slots was bound to at the call, and from which arguments
+    /// (`Checked::root_bindings`, links naming the body's locals by their IR
+    /// names); empty for a callee that writes no slot.
+    Call { target: FnRef, type_args: Vec<Ty>, root_bindings: Vec<RootBinding>, args: Vec<Expr>, moved: bool },
+    /// A call of an interface member through an instance [effect-dispatch];
+    /// `root_bindings` as for `Call`.
+    MemberCall { instance: Box<Expr>, member: MemberRef, type_args: Vec<Ty>, root_bindings: Vec<RootBinding>, args: Vec<Expr> },
     /// [ir-op] the host's operator on basic types [type-basic]: arithmetic,
     /// logic, ordering and equality. An operator on any other type (`Str`
     /// included) is a `Call` of the `cmp`/`eq` it resolved to; an ordering

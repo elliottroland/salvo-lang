@@ -483,7 +483,7 @@ impl<'a> Dumper<'a> {
                 }
                 self.out.push(')');
             }
-            ExprKind::MemberCall { instance, member, type_args, args } => {
+            ExprKind::MemberCall { instance, member, type_args, args, .. } => {
                 self.out.push_str("member ");
                 let n = self.program.member_name(member);
                 self.out.push_str(&n);

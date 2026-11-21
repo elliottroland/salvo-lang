@@ -13799,6 +13799,29 @@ between endpoints and delivers what arrives into the scheduler.
     `proj(list) T` ([proj-chain]). Transitional (WIP.md): an intrinsic's
     top-level `value: proj(?root) T` stays `proj T` (`copy`). The printer
     writes a lowered signature back with slots, so the tree round-trips.
+  * **Slot occurrences and call root bindings are recorded** (WP-C1 of
+    ROOTS_BUILD_PLAN.md, 2026-11-21; a compiler fact, no surface change):
+    the lowering keeps every fn's signature as written beside the
+    lowered tree (`Module::written_sigs`, keyed by the fn's name and its
+    place; not for a stamped declaration nor an `iter fn`, whose expansion
+    copies its name), with where each slot occurs (`WrittenSig::slots`: the
+    parameter, result or implicit group, the path to the type, and whether
+    it is written in a `proj(..)` at a place of the chain, as `It(?i)`, or
+    at a struct root). At each call of a declared fn or an effect member
+    whose signature writes a slot, the checker records what every slot was
+    bound to (`Checked::root_bindings`, `record_root_bindings`): the join
+    of the roots the arguments say at the slot's occurrences in the
+    parameters (a place argument at a parameter's top is the place
+    `call_link_args` reads; deeper, the argument type's link at that
+    position; `It(?i)` the roots of the type it binds), `None` for an owned
+    argument, a Copy scalar, or a slot no argument binds, and the
+    positional arguments it was bound from (both of `pick(a: proj(?r) T,
+    b: proj(?r) T, …)`'s, each element of a variadic; a call naming a
+    defaulted parameter that writes a slot records none). The IR's call nodes
+    carry them (`root_bindings`, beside `type_args`, links by IR local
+    names; not dumped). Nothing reads them yet, and both backends run the
+    presentation pass `salvo_backend::present::present_slots_as_opt_in`
+    over their IR, today the identity.
 * [proj-chain] **A chain collapses at the caller** (user and orchestrator,
   2026-11-18, points 2 and 13; built 2026-11-18, P1): `get<T>(list:
   List<proj(?root) T>, index: Idx(list) Int) -> proj(list) proj(?root) T`

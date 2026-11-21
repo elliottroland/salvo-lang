@@ -56,6 +56,7 @@ fn is_proj_qual(q: &TypeRef) -> bool {
 /// reports rootless projection types (see the module doc).
 pub fn lower(module: &mut Module) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
+    let mut written = Vec::new();
     for item in &mut module.items {
         let fns: Vec<&mut FnDecl> = match item {
             Item::Fn(f) => vec![f],
@@ -68,8 +69,15 @@ pub fn lower(module: &mut Module) -> Vec<Diagnostic> {
             _ => Vec::new(),
         };
         for f in fns {
+            if let Some(sig) = WrittenSig::of(f) {
+                written.push(sig);
+            }
             lower_fn(f, &mut diags);
         }
+    }
+    // A tree lowered again keeps what it was written as.
+    if module.written_sigs.0.is_empty() {
+        module.written_sigs.0 = written;
     }
     // Before `Rest`, which leaves a refused slot's projection rootless.
     report_rootless_outside_signatures(module, &mut diags);
@@ -525,5 +533,245 @@ impl MutVisitor for Rest<'_> {
             q.from.retain(|f| !is_slot(f) && !is_none_root(f));
             !q.from.is_empty() || had_slot
         });
+    }
+}
+
+/// [proj-root-slot] Every fn's signature as written in a file (`WrittenSig`),
+/// kept by [`lower`] beside the lowered tree. Layout of the side table, not
+/// tree: two modules compare equal whatever it holds, and the module's
+/// debug form leaves it out.
+#[derive(Clone, Debug, Default)]
+pub struct WrittenSigs(pub Vec<WrittenSig>);
+
+impl PartialEq for WrittenSigs {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+/// [proj-root-slot] A fn's signature before [`lower`] lowered its root
+/// slots: the types as written, and where each slot occurs in them. Kept
+/// for the checker, which reads the lowered declaration's types and the
+/// slots from here; the declaration is found by its name (`name`'s span).
+#[derive(Clone, Debug, PartialEq)]
+pub struct WrittenSig {
+    /// The fn's name as declared: the key.
+    pub name: Ident,
+    /// Every parameter's type, implicit ones included, in declaration order.
+    pub params: Vec<Type>,
+    /// The result type, when one is written.
+    pub result: Option<Type>,
+    /// Each implicit group's arguments (`?Next<It, proj(?e) T>`).
+    pub groups: Vec<Vec<Type>>,
+    /// Where each slot occurs, slots in order of first occurrence.
+    pub slots: Vec<SlotOccurrences>,
+}
+
+/// [proj-root-slot] One root slot of a signature and every place it is
+/// written.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SlotOccurrences {
+    /// The slot's name as written, with its `?` (`?root`).
+    pub slot: String,
+    pub at: Vec<SlotOccurrence>,
+}
+
+/// [proj-root-slot] One place a slot is written: which type of the
+/// signature, the path to the type that writes it, and how it is written.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SlotOccurrence {
+    pub site: SlotSite,
+    pub path: Vec<SlotStep>,
+    pub kind: SlotKind,
+}
+
+/// [proj-root-slot] Which of a signature's types a slot occurrence is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlotSite {
+    /// The parameter at this index of the declaration's parameters
+    /// (implicit ones counted).
+    Param(usize),
+    Result,
+    /// An implicit group's argument: the group's index, then the argument's.
+    Group(usize, usize),
+}
+
+/// [proj-root-slot] One step from a type to the type inside it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlotStep {
+    /// A type argument of the base (`List<proj(?r) T>`'s element).
+    TypeArg(usize),
+    /// A type argument of the qualifier at this index.
+    QualArg(usize, usize),
+    /// A union's arm.
+    Arm(usize),
+    /// A tuple's element.
+    Elem(usize),
+    /// What an array, a nullable or a spread holds.
+    Inner,
+    /// A fn type's parameter.
+    FnParam(usize),
+    /// A fn type's result.
+    FnResult,
+}
+
+/// [proj-root-slot] How a slot is written where it occurs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlotKind {
+    /// In a `proj(..)`: `chain` is the qualifier's place among the type's
+    /// projections, 0 for the outermost (`proj(a) proj(?r) T` writes `?r`
+    /// at 1).
+    Proj { chain: usize },
+    /// A type variable slotted for its roots, `It(?i)`.
+    RootedVar,
+    /// A struct root's position: the root's index among the struct type's
+    /// written roots (`ListIter<proj(?root) T>(?l)`).
+    StructRoot(usize),
+}
+
+impl WrittenSig {
+    /// `f`'s signature as written, when [`lower`] lowers it: not a stamped
+    /// declaration (the compiler's own), nor an `iter fn` (whose expansion
+    /// copies its name onto declarations of other signatures).
+    fn of(f: &FnDecl) -> Option<WrittenSig> {
+        if f.stamped.is_some() || f.is_iter {
+            return None;
+        }
+        let vars: BTreeSet<String> = f
+            .generics
+            .iter()
+            .filter(|g| !f.effect_generics.iter().any(|e| e.name == g.name))
+            .map(|g| g.name.clone())
+            .collect();
+        let mut proj_slots = Vec::new();
+        for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.iter()).chain(f.implicit_groups.iter().flat_map(|g| g.args.iter())) {
+            proj_slots_in(t, &mut proj_slots);
+        }
+        let mut find = Occurrences { vars: &vars, proj_slots: &proj_slots, out: Vec::new() };
+        for (i, p) in f.params.iter().enumerate() {
+            find.ty(&p.ty, SlotSite::Param(i), &mut Vec::new());
+        }
+        if let Some(t) = &f.return_type {
+            find.ty(t, SlotSite::Result, &mut Vec::new());
+        }
+        for (g, group) in f.implicit_groups.iter().enumerate() {
+            for (a, t) in group.args.iter().enumerate() {
+                find.ty(t, SlotSite::Group(g, a), &mut Vec::new());
+            }
+        }
+        Some(WrittenSig {
+            name: f.name.clone(),
+            params: f.params.iter().map(|p| p.ty.clone()).collect(),
+            result: f.return_type.clone(),
+            groups: f.implicit_groups.iter().map(|g| g.args.clone()).collect(),
+            slots: find.out,
+        })
+    }
+
+    /// Where `slot` occurs, if the signature writes it.
+    pub fn slot(&self, slot: &str) -> Option<&SlotOccurrences> {
+        self.slots.iter().find(|s| s.slot == slot)
+    }
+}
+
+/// Collects a signature's slot occurrences, as [`lower`] reads slots: a
+/// `proj(..)`'s slot roots, a type variable's binder root (`It(?i)`), and a
+/// struct type's binder root that some `proj(..)` names (`ListIter<..>(?l)`;
+/// any other binder root, `Set<T>(?hash, ?eq)`, is an identity binder).
+struct Occurrences<'a> {
+    vars: &'a BTreeSet<String>,
+    proj_slots: &'a [String],
+    out: Vec<SlotOccurrences>,
+}
+
+impl Occurrences<'_> {
+    fn add(&mut self, slot: &str, at: SlotOccurrence) {
+        match self.out.iter_mut().find(|s| s.slot == slot) {
+            Some(s) => s.at.push(at),
+            None => self.out.push(SlotOccurrences { slot: slot.to_string(), at: vec![at] }),
+        }
+    }
+
+    fn quals(&mut self, qualifiers: &[TypeRef], site: SlotSite, path: &mut Vec<SlotStep>) {
+        let mut chain = 0;
+        for (qi, q) in qualifiers.iter().enumerate() {
+            if is_proj_qual(q) {
+                for f in q.from.iter().filter(|f| is_slot(f)) {
+                    self.add(&f.name, SlotOccurrence { site, path: path.clone(), kind: SlotKind::Proj { chain } });
+                }
+                chain += 1;
+            }
+            for (ai, a) in q.args.iter().enumerate() {
+                path.push(SlotStep::QualArg(qi, ai));
+                self.ty(a, site, path);
+                path.pop();
+            }
+        }
+    }
+
+    fn ty(&mut self, t: &Type, site: SlotSite, path: &mut Vec<SlotStep>) {
+        match t {
+            Type::Named { qualifiers, base } => {
+                self.quals(qualifiers, site, path);
+                let var = base.args.is_empty() && base.from.is_empty() && self.vars.contains(&base.name.name);
+                let mut root = 0;
+                // Roots lead a struct type's value arguments, named roots and
+                // slots alike (`Pair<T>(xs, ?l)` writes `?l` at root 1).
+                for a in &base.value_args {
+                    let Type::Named { qualifiers, base: b } = a else { break };
+                    if !qualifiers.is_empty() || !b.args.is_empty() || !b.value_args.is_empty() {
+                        break;
+                    }
+                    if b.binder {
+                        let slot = format!("{SLOT_PREFIX}{}", b.name.name);
+                        if var {
+                            self.add(&slot, SlotOccurrence { site, path: path.clone(), kind: SlotKind::RootedVar });
+                        } else if self.proj_slots.contains(&slot) {
+                            self.add(&slot, SlotOccurrence { site, path: path.clone(), kind: SlotKind::StructRoot(root) });
+                        }
+                    }
+                    root += 1;
+                }
+                for (i, a) in base.args.iter().enumerate() {
+                    path.push(SlotStep::TypeArg(i));
+                    self.ty(a, site, path);
+                    path.pop();
+                }
+            }
+            Type::QualifiedGroup { qualifiers, base, .. } => {
+                self.quals(qualifiers, site, path);
+                self.ty(base, site, path);
+            }
+            Type::Union { arms, .. } => {
+                for (i, a) in arms.iter().enumerate() {
+                    path.push(SlotStep::Arm(i));
+                    self.ty(a, site, path);
+                    path.pop();
+                }
+            }
+            Type::Tuple { elems, .. } => {
+                for (i, a) in elems.iter().enumerate() {
+                    path.push(SlotStep::Elem(i));
+                    self.ty(a, site, path);
+                    path.pop();
+                }
+            }
+            Type::Array { elem: inner, .. } | Type::Nullable { inner, .. } | Type::Spread { inner, .. } => {
+                path.push(SlotStep::Inner);
+                self.ty(inner, site, path);
+                path.pop();
+            }
+            Type::Fn { params, ret, .. } => {
+                for (i, a) in params.iter().enumerate() {
+                    path.push(SlotStep::FnParam(i));
+                    self.ty(a, site, path);
+                    path.pop();
+                }
+                path.push(SlotStep::FnResult);
+                self.ty(ret, site, path);
+                path.pop();
+            }
+            Type::Literal { .. } => {}
+        }
     }
 }
