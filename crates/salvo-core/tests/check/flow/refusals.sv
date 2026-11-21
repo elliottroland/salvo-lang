@@ -6,8 +6,11 @@ fn a_mismatch(s: Str, i: Int) [] -> None => s, i {
     type!(i: Idx(s) Int)
     //~ error[type-assert:mismatch]
     type!(s: Int)
-    //~ error[type-assert:mismatch]
+    //~ error[proj-type:rootless]
     type!(s: proj Str)
+    // A slot is no root outside a signature, and refused alone.
+    //~ error[proj-root-slot:outside-signature]
+    type!(s: proj(?r) Str)
     if i is Idx(s) {
         // Exact: the claim is part of the type.
         //~ error[type-assert:mismatch]

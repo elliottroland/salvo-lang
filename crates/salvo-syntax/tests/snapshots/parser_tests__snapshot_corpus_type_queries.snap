@@ -1237,8 +1237,54 @@ Module {
                     Param {
                         annotations: [],
                         name: Ident {
+                            name: "xs",
+                            span: 986..988,
+                        },
+                        ty: Named {
+                            qualifiers: [],
+                            base: TypeRef {
+                                name: Ident {
+                                    name: "List",
+                                    span: 990..994,
+                                },
+                                args: [
+                                    Named {
+                                        qualifiers: [],
+                                        base: TypeRef {
+                                            name: Ident {
+                                                name: "Str",
+                                                span: 995..998,
+                                            },
+                                            args: [],
+                                            value_args: [],
+                                            from: [],
+                                            at: None,
+                                            binder: false,
+                                            established: false,
+                                            alias: None,
+                                            span: 995..998,
+                                        },
+                                    },
+                                ],
+                                value_args: [],
+                                from: [],
+                                at: None,
+                                binder: false,
+                                established: false,
+                                alias: None,
+                                span: 990..999,
+                            },
+                        },
+                        variadic: false,
+                        implicit: false,
+                        default: None,
+                        span: 986..999,
+                    },
+                    Param {
+                        annotations: [],
+                        name: Ident {
                             name: "s",
-                            span: 986..987,
+                            span: 1001..1002,
                         },
                         ty: Union {
                             arms: [
@@ -1247,27 +1293,27 @@ Module {
                                         TypeRef {
                                             name: Ident {
                                                 name: "proj",
-                                                span: 989..993,
+                                                span: 1004..1008,
                                             },
                                             args: [],
                                             value_args: [],
                                             from: [
                                                 Ident {
-                                                    name: "?root",
-                                                    span: 994..999,
+                                                    name: "xs",
+                                                    span: 1009..1011,
                                                 },
                                             ],
                                             at: None,
                                             binder: false,
                                             established: false,
                                             alias: None,
-                                            span: 989..1000,
+                                            span: 1004..1012,
                                         },
                                     ],
                                     base: TypeRef {
                                         name: Ident {
                                             name: "Str",
-                                            span: 1001..1004,
+                                            span: 1013..1016,
                                         },
                                         args: [],
                                         value_args: [],
@@ -1276,7 +1322,7 @@ Module {
                                         binder: false,
                                         established: false,
                                         alias: None,
-                                        span: 1001..1004,
+                                        span: 1013..1016,
                                     },
                                 },
                                 Named {
@@ -1284,7 +1330,7 @@ Module {
                                     base: TypeRef {
                                         name: Ident {
                                             name: "None",
-                                            span: 1007..1011,
+                                            span: 1019..1023,
                                         },
                                         args: [],
                                         value_args: [],
@@ -1293,16 +1339,16 @@ Module {
                                         binder: false,
                                         established: false,
                                         alias: None,
-                                        span: 1007..1011,
+                                        span: 1019..1023,
                                     },
                                 },
                             ],
-                            span: 989..1011,
+                            span: 1004..1023,
                         },
                         variadic: false,
                         implicit: false,
                         default: None,
-                        span: 986..1011,
+                        span: 1001..1023,
                     },
                 ],
                 implicit_groups: [],
@@ -1315,23 +1361,34 @@ Module {
                             target: Param {
                                 name: Ident {
                                     name: "parsing",
-                                    span: 1027..1034,
+                                    span: 1039..1046,
                                 },
                                 path: [],
                             },
                             kind: KeepAll,
-                            span: 1027..1034,
+                            span: 1039..1046,
+                        },
+                        Deduction {
+                            target: Param {
+                                name: Ident {
+                                    name: "xs",
+                                    span: 1048..1050,
+                                },
+                                path: [],
+                            },
+                            kind: KeepAll,
+                            span: 1048..1050,
                         },
                         Deduction {
                             target: Param {
                                 name: Ident {
                                     name: "s",
-                                    span: 1036..1037,
+                                    span: 1052..1053,
                                 },
                                 path: [],
                             },
                             kind: KeepAll,
-                            span: 1036..1037,
+                            span: 1052..1053,
                         },
                     ],
                 ),
@@ -1341,7 +1398,7 @@ Module {
                         base: TypeRef {
                             name: Ident {
                                 name: "None",
-                                span: 1019..1023,
+                                span: 1031..1035,
                             },
                             args: [],
                             value_args: [],
@@ -1350,7 +1407,7 @@ Module {
                             binder: false,
                             established: false,
                             alias: None,
-                            span: 1019..1023,
+                            span: 1031..1035,
                         },
                     },
                 ),
@@ -1365,14 +1422,14 @@ Module {
                                         base: Ident(
                                             Ident {
                                                 name: "parsing",
-                                                span: 1050..1057,
+                                                span: 1066..1073,
                                             },
                                         ),
                                         field: Ident {
                                             name: "pos",
-                                            span: 1058..1061,
+                                            span: 1074..1077,
                                         },
-                                        span: 1050..1061,
+                                        span: 1066..1077,
                                         grouped: false,
                                     },
                                     ty: Some(
@@ -1381,7 +1438,7 @@ Module {
                                                 TypeRef {
                                                     name: Ident {
                                                         name: "Idx",
-                                                        span: 1063..1066,
+                                                        span: 1079..1082,
                                                     },
                                                     args: [],
                                                     value_args: [
@@ -1390,7 +1447,7 @@ Module {
                                                             base: TypeRef {
                                                                 name: Ident {
                                                                     name: "parsing.str",
-                                                                    span: 1067..1078,
+                                                                    span: 1083..1094,
                                                                 },
                                                                 args: [],
                                                                 value_args: [],
@@ -1399,7 +1456,7 @@ Module {
                                                                 binder: false,
                                                                 established: false,
                                                                 alias: None,
-                                                                span: 1067..1078,
+                                                                span: 1083..1094,
                                                             },
                                                         },
                                                     ],
@@ -1408,13 +1465,13 @@ Module {
                                                     binder: false,
                                                     established: false,
                                                     alias: None,
-                                                    span: 1063..1079,
+                                                    span: 1079..1095,
                                                 },
                                             ],
                                             base: TypeRef {
                                                 name: Ident {
                                                     name: "Int",
-                                                    span: 1080..1083,
+                                                    span: 1096..1099,
                                                 },
                                                 args: [],
                                                 value_args: [],
@@ -1423,11 +1480,11 @@ Module {
                                                 binder: false,
                                                 established: false,
                                                 alias: None,
-                                                span: 1080..1083,
+                                                span: 1096..1099,
                                             },
                                         },
                                     ),
-                                    span: 1044..1084,
+                                    span: 1060..1100,
                                 },
                             ),
                             Expr(
@@ -1435,7 +1492,7 @@ Module {
                                     place: Ident(
                                         Ident {
                                             name: "o",
-                                            span: 1095..1096,
+                                            span: 1111..1112,
                                         },
                                     ),
                                     ty: Some(
@@ -1446,7 +1503,7 @@ Module {
                                                     base: TypeRef {
                                                         name: Ident {
                                                             name: "Int",
-                                                            span: 1098..1101,
+                                                            span: 1114..1117,
                                                         },
                                                         args: [],
                                                         value_args: [],
@@ -1455,7 +1512,7 @@ Module {
                                                         binder: false,
                                                         established: false,
                                                         alias: None,
-                                                        span: 1098..1101,
+                                                        span: 1114..1117,
                                                     },
                                                 },
                                                 Named {
@@ -1463,7 +1520,7 @@ Module {
                                                     base: TypeRef {
                                                         name: Ident {
                                                             name: "None",
-                                                            span: 1104..1108,
+                                                            span: 1120..1124,
                                                         },
                                                         args: [],
                                                         value_args: [],
@@ -1472,14 +1529,14 @@ Module {
                                                         binder: false,
                                                         established: false,
                                                         alias: None,
-                                                        span: 1104..1108,
+                                                        span: 1120..1124,
                                                     },
                                                 },
                                             ],
-                                            span: 1098..1108,
+                                            span: 1114..1124,
                                         },
                                     ),
-                                    span: 1089..1109,
+                                    span: 1105..1125,
                                 },
                             ),
                             Expr(
@@ -1487,7 +1544,7 @@ Module {
                                     place: Ident(
                                         Ident {
                                             name: "s",
-                                            span: 1120..1121,
+                                            span: 1136..1137,
                                         },
                                     ),
                                     ty: Some(
@@ -1498,22 +1555,27 @@ Module {
                                                         TypeRef {
                                                             name: Ident {
                                                                 name: "proj",
-                                                                span: 1123..1127,
+                                                                span: 1139..1143,
                                                             },
                                                             args: [],
                                                             value_args: [],
-                                                            from: [],
+                                                            from: [
+                                                                Ident {
+                                                                    name: "xs",
+                                                                    span: 1144..1146,
+                                                                },
+                                                            ],
                                                             at: None,
                                                             binder: false,
                                                             established: false,
                                                             alias: None,
-                                                            span: 1123..1127,
+                                                            span: 1139..1147,
                                                         },
                                                     ],
                                                     base: TypeRef {
                                                         name: Ident {
                                                             name: "Str",
-                                                            span: 1128..1131,
+                                                            span: 1148..1151,
                                                         },
                                                         args: [],
                                                         value_args: [],
@@ -1522,7 +1584,7 @@ Module {
                                                         binder: false,
                                                         established: false,
                                                         alias: None,
-                                                        span: 1128..1131,
+                                                        span: 1148..1151,
                                                     },
                                                 },
                                                 Named {
@@ -1530,7 +1592,7 @@ Module {
                                                     base: TypeRef {
                                                         name: Ident {
                                                             name: "None",
-                                                            span: 1134..1138,
+                                                            span: 1154..1158,
                                                         },
                                                         args: [],
                                                         value_args: [],
@@ -1539,14 +1601,14 @@ Module {
                                                         binder: false,
                                                         established: false,
                                                         alias: None,
-                                                        span: 1134..1138,
+                                                        span: 1154..1158,
                                                     },
                                                 },
                                             ],
-                                            span: 1123..1138,
+                                            span: 1139..1158,
                                         },
                                     ),
-                                    span: 1114..1139,
+                                    span: 1130..1159,
                                 },
                             ),
                             Expr(
@@ -1555,14 +1617,14 @@ Module {
                                         subject: Ident(
                                             Ident {
                                                 name: "x",
-                                                span: 1152..1153,
+                                                span: 1172..1173,
                                             },
                                         ),
                                         check: [
                                             TypeRef {
                                                 name: Ident {
                                                     name: "Int",
-                                                    span: 1157..1160,
+                                                    span: 1177..1180,
                                                 },
                                                 args: [],
                                                 value_args: [],
@@ -1571,15 +1633,15 @@ Module {
                                                 binder: false,
                                                 established: false,
                                                 alias: None,
-                                                span: 1157..1160,
+                                                span: 1177..1180,
                                             },
                                         ],
                                         binding: None,
-                                        head: 1157..1160,
-                                        span: 1152..1160,
+                                        head: 1177..1180,
+                                        span: 1172..1180,
                                     },
                                     message: None,
-                                    span: 1144..1161,
+                                    span: 1164..1181,
                                 },
                             ),
                             Expr(
@@ -1588,7 +1650,7 @@ Module {
                                         subject: Ident(
                                             Ident {
                                                 name: "b",
-                                                span: 1174..1175,
+                                                span: 1194..1195,
                                             },
                                         ),
                                         retype: Retype {
@@ -1597,7 +1659,7 @@ Module {
                                                     TypeRef {
                                                         name: Ident {
                                                             name: "Bool",
-                                                            span: 1177..1181,
+                                                            span: 1197..1201,
                                                         },
                                                         args: [],
                                                         value_args: [],
@@ -1606,24 +1668,24 @@ Module {
                                                         binder: false,
                                                         established: false,
                                                         alias: None,
-                                                        span: 1177..1181,
+                                                        span: 1197..1201,
                                                     },
                                                 ],
                                             ),
-                                            span: 1177..1181,
+                                            span: 1197..1201,
                                         },
-                                        span: 1174..1181,
+                                        span: 1194..1201,
                                     },
                                     message: None,
-                                    span: 1166..1182,
+                                    span: 1186..1202,
                                 },
                             ),
                         ],
-                        span: 1038..1184,
+                        span: 1054..1204,
                         terminal: false,
                     },
                 ),
-                span: 928..1184,
+                span: 928..1204,
             },
         ),
     ],

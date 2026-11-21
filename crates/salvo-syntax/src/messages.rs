@@ -4373,6 +4373,12 @@ messages! {
         "the root slot `?{slot}` is written only in a function's signature; in its body, \
          name the root `{slot}`"
     );
+    /// A root slot named like a parameter or an identity slot of its signature
+    /// (user, 2026-11-21).
+    proj_root_slot_name_clash = "proj-root-slot:name-clash" (slot: &str, other: &str) => format!(
+        "the root slot `?{slot}` is named like {other} of the same signature: in one \
+         signature a name is one thing, so rename one of them"
+    );
     // [proj-generic-lend]
     /// A lambda writing through what a bare-`T` callback position lends it.
     proj_generic_lend_writing_callback = "proj-generic-lend:writing-callback" (param: &dyn std::fmt::Display, callee: &dyn std::fmt::Display) => format!(

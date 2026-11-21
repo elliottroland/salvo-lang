@@ -1054,7 +1054,7 @@ WP-B entry):
   link** (`Ty::links_agree`, after `same_type`): a written type's roots
   are names, a value's rooted by binding; nine annotations that wrote a
   rootless `proj` were rewritten to the roots the checker now shows, and
-  `root_slots.sv` keeps its rootless `type!(_s: proj Str)` as a mismatch.
+  a rootless `type!(_s: proj Str)` was a mismatch then; WP-C2 refuses it (`proj-type:rootless`).
 - **IR links are renamed in `Lower::ty_of`** (each place resolved in the
   builder's scope there, a narrowing alias to the storage it aliases, so
   `r` and its narrowed `r~2` are one root); other IR type sources (written
@@ -1114,6 +1114,51 @@ WP-C1 entry):
 - **The presentation pass** is `salvo_backend::present::present_slots_as_opt_in(&mut
   ir::Program)`, run right after `build_program` by the Rust and Kotlin
   drivers and the Kotlin skeleton emitter; the identity.
+
+WP-C2's agent's calls (roots-in-types build), to confirm (COMPLETED.md's
+WP-C2 entry, "C2's first slice"):
+
+- **The package stopped on a language question** (§5 step 5a of
+  ROOTS_BUILD_PLAN.md), raised for the user:
+  **DECISION: a callback's result the fn stores.** `map(it, f: (T) [E] ->
+  U) -> Mut List<proj(?u) U>` (seq.sv ~72, ~141; `mapping` ~328 and its
+  `Mapping`'s `next` ~299, `detach` ~337; map.sv `to_map` ~182) writes its
+  slot in the result only. Once slots are in the types no argument binds
+  it, so it is always `None`, `U` binds `f`'s result type, and a lambda
+  answering a projection makes `U` a rooted type, which a bare variable
+  refuses; today's opt-in lets `map` collect projections. Options: (a) the
+  slot moves onto the callback's result, `f: (T) [E] -> proj(?u) U` (a
+  slot shared by a callback, bound from the lambda's result), which keeps
+  today's behaviour (agent's lean); (b) the slot is dropped, `map`'s
+  results are owned and a callback answering a projection is refused
+  (`copy` it). The bare-`T` sweep's rule covers bare variables outside
+  callbacks only, so this is not the sweep's to decide.
+  The switch itself (slots lowered into the types, slot binding in
+  `unify`, slot substitution) is built as far as std's bodies on the local
+  branch `wip/WP-C2`, not green; what it does and what is left is in
+  notes/WP-C2.md. A body names its fn's slot without `?`
+  (Projections.md: "`?root` in the signature … and `root` (no `?`) in the
+  body"), so `filter`'s accumulator is `Mut List<proj(it) proj(root) T>`:
+  engineering, not a question.
+- **What landed first** (item 4's decided refusals, ahead of the switch):
+  the name-clash refusal reads the written signature (`written_sig`), so a
+  fn with no written signature (stamped, `iter fn`) is not checked; an
+  identity slot is a binder value argument outside a struct's root positions (a
+  qualifier's, `Sorted<T>(?cmp)`, or a keyed type's identity slot,
+  `Set<T>(?hash, ?eq)`), read with `split_roots`; a type variable's slot
+  (`It(?i)`) is no binder. Implicit groups' member names (`?Hashed<K>`'s
+  `hash`, `eq`) are not counted (they are no written binder). Reported at
+  the type the slot is first written in (the written copy holds no
+  numbered node, and a diagnostic there is lost).
+- **`type!`'s rootless refusal** is `proj-type:rootless` (the same id as a
+  local's), reported by `salvo_syntax::roots`, which then drops the
+  assertion's type (`ty: None`, as for a refused `-Q`) so no mismatch
+  follows. A body cannot write its fn's slot in a `type!` yet (C2 lowers
+  `proj(root)` in a body to the slot), so the corpus's `type!(s: proj Str
+  | None)` over a slotted parameter now names a parameter root instead.
+- **std's tuple fns** (`eq` and `cmp` over pairs to six-tuples, `to_str`
+  over pairs and triples, basic.sv) wrote `?a`, `?b` beside parameters `a`, `b`: their
+  slots are renamed `?ra` … `?rf`.
 
 **DECISION (raised by the orchestrator in the explicit-roots run, to
 design with the user): roots in the checker's types.** P1 built root slots

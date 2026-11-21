@@ -942,7 +942,8 @@ fn step(parsing: Mut Parsing) [] -> None => parsing: Mut {
   shows its roots (`proj(xs, ys) Str`), and a view struct its own
   (`ListIter<proj(squad) Mut Player>(hurt)`). The roots are part of the
   type `type!` checks: `type!(w: proj(xs) Str)` fails for a `proj(xs, ys)
-  Str`, and a `proj` written without roots matches no value that has them.
+  Str`, and a `proj` written without roots is refused, as in a local's
+  type.
   A call's result is in the caller's places: after `let p = get(squad,
   0)`, `p` is `proj(squad) Mut Player`.
 - **A claim is compared by the value it is about**, not by its spelling: in

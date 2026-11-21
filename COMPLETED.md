@@ -155,6 +155,44 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-21 — A root slot is named like nothing else in its signature, and `type!` names its roots (WP-C2 of ROOTS_BUILD_PLAN.md, first slice; [proj-root-slot] [type-assert])
+
+What was built (agent, the roots-in-types build; calls in ROADMAP §0ce
+"WP-C2's agent's calls"): the two refusals the user decided on 2026-11-21
+(ROOTS_BUILD_PLAN.md §8, answers 1 and 3), ahead of the rest of WP-C2.
+
+- **WP-C2 stopped on a language question** (§5 step 5a): a callback's
+  result that the fn stores (`map`'s `f: (T) [E] -> U` beside a result
+  `Mut List<proj(?u) U>` whose slot nothing binds once slots are in the
+  types), raised as a DECISION in ROADMAP §0ce. The switch is built as
+  far as std's bodies on the local branch `wip/WP-C2` (not green; the
+  resumable notes say what it does and what is left).
+- **Name clashes** (user, 2026-11-21: "the user has sufficient means of
+  renaming things"): a root slot spelled like a parameter of its fn or like
+  an identity slot of the same signature (`proj(?cmp) T` beside
+  `Sorted<T>(?cmp)`) is `proj-root-slot:name-clash`, at the declaration
+  (`Checker::refuse_slot_name_clashes`, from the written signature WP-C1
+  keeps). A slot shared by a projection and a struct's root is one slot.
+  std's tuple `eq` and `cmp` (pairs to six-tuples) and `to_str` (pairs and
+  triples, basic.sv) named their slots
+  `?a`, `?b`, … beside parameters `a`, `b`: renamed `?ra` … `?rf`.
+- **`type!` names its roots** (user, 2026-11-21): a rootless `proj` in a
+  type assertion is `proj-type:rootless`, as in a local's type; the
+  assertion then has no type, so no mismatch follows it.
+- **Tests**: checker data `places/root_slots.sv`
+  `a_root_slot_is_named_like_nothing_else_in_its_signature` (a parameter,
+  a qualifier's binder, a keyed type's identity slot; a shared struct-root
+  slot and a type variable's slot, which are no clash); the rootless
+  `type!` cases of `places/root_slots.sv` and `flow/refusals.sv` now
+  expect `proj-type:rootless`, and a slot in a `type!` is refused alone
+  (`proj-root-slot:outside-signature`); the corpus `type_queries.sv` asserts over a
+  parameter-rooted projection (its parser snapshot and std basic's, for
+  the renamed slots, reviewed and accepted). Gate: `lib/platform`
+  unchanged, std analyzes clean.
+- Docs: LANGUAGE_SPEC.md [proj-root-slot] (the clash rule), [type-assert]
+  (the refusal); Projections.md ("A slot is named like nothing else in its
+  signature"); Control-Flow.md (`type!`'s roots).
+
 ### 2026-11-21 — Slot occurrences and call root bindings recorded (WP-C1 of ROOTS_BUILD_PLAN.md, [proj-root-slot])
 
 What was built (agent, the roots-in-types build; calls in ROADMAP §0ce

@@ -229,14 +229,14 @@ export intrinsic fn to_str(value: Float) [] -> Str => value
 //
 // @param to_str  found at the call site: the text of each part
 // @compilerrules [interp-to-str, implicit-recursive]
-export fn to_str<A, B>(value: (proj(?a) A, proj(?b) B), ?to_str: (x: A) -> Str, ?to_str: (x: B) -> Str) [] -> Str => value {
+export fn to_str<A, B>(value: (proj(?ra) A, proj(?rb) B), ?to_str: (x: A) -> Str, ?to_str: (x: B) -> Str) [] -> Str => value {
     return "(${to_str(value.0)}, ${to_str(value.1)})"
 }
 
 // The text of a triple, each part by its own `to_str`: `(1, "a", true)` is
 // `(1, a, true)`.
 export fn to_str<A, B, C>(
-    value: (proj(?a) A, proj(?b) B, proj(?c) C),
+    value: (proj(?ra) A, proj(?rb) B, proj(?rc) C),
     ?to_str: (x: A) -> Str,
     ?to_str: (x: B) -> Str,
     ?to_str: (x: C) -> Str
@@ -405,13 +405,13 @@ export intrinsic fn pow(base: Double, exponent: Double) [] -> Double => base, ex
 //
 // @param eq  found at the call site: the equality of each part
 // @compilerrules [col-hashed-ordered, implicit-recursive, op-unique-shape]
-export fn eq<A, B>(a: (proj(?a) A, proj(?b) B), b: (proj(?a) A, proj(?b) B), ?eq: (x: A, y: A) -> Bool, ?eq: (x: B, y: B) -> Bool) [] -> Bool => a, b {
+export fn eq<A, B>(a: (proj(?ra) A, proj(?rb) B), b: (proj(?ra) A, proj(?rb) B), ?eq: (x: A, y: A) -> Bool, ?eq: (x: B, y: B) -> Bool) [] -> Bool => a, b {
     return eq(a.0, b.0) && eq(a.1, b.1)
 }
 
 // Orders two pairs lexicographically: by the first part, and by the second
 // when the first parts tie, each by its own type's `cmp`.
-export fn cmp<A, B>(a: (proj(?a) A, proj(?b) B), b: (proj(?a) A, proj(?b) B), ?cmp: (x: A, y: A) -> Int, ?cmp: (x: B, y: B) -> Int) [] -> Int => a, b {
+export fn cmp<A, B>(a: (proj(?ra) A, proj(?rb) B), b: (proj(?ra) A, proj(?rb) B), ?cmp: (x: A, y: A) -> Int, ?cmp: (x: B, y: B) -> Int) [] -> Int => a, b {
     let c = cmp(a.0, b.0)
     if c != 0 {
         return c
@@ -422,8 +422,8 @@ export fn cmp<A, B>(a: (proj(?a) A, proj(?b) B), b: (proj(?a) A, proj(?b) B), ?c
 // Whether two triples are equal: every part equal, each by its own type's
 // `eq`.
 export fn eq<A, B, C>(
-    a: (proj(?a) A, proj(?b) B, proj(?c) C),
-    b: (proj(?a) A, proj(?b) B, proj(?c) C),
+    a: (proj(?ra) A, proj(?rb) B, proj(?rc) C),
+    b: (proj(?ra) A, proj(?rb) B, proj(?rc) C),
     ?eq: (x: A, y: A) -> Bool,
     ?eq: (x: B, y: B) -> Bool,
     ?eq: (x: C, y: C) -> Bool
@@ -434,8 +434,8 @@ export fn eq<A, B, C>(
 // Orders two triples lexicographically, part by part, each by its own
 // type's `cmp`.
 export fn cmp<A, B, C>(
-    a: (proj(?a) A, proj(?b) B, proj(?c) C),
-    b: (proj(?a) A, proj(?b) B, proj(?c) C),
+    a: (proj(?ra) A, proj(?rb) B, proj(?rc) C),
+    b: (proj(?ra) A, proj(?rb) B, proj(?rc) C),
     ?cmp: (x: A, y: A) -> Int,
     ?cmp: (x: B, y: B) -> Int,
     ?cmp: (x: C, y: C) -> Int
@@ -454,8 +454,8 @@ export fn cmp<A, B, C>(
 // Whether two 4-tuples are equal: every part equal, each by its own
 // type's `eq`.
 export fn eq<A, B, C, D>(
-    a: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D),
-    b: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D),
+    a: (proj(?ra) A, proj(?rb) B, proj(?rc) C, proj(?rd) D),
+    b: (proj(?ra) A, proj(?rb) B, proj(?rc) C, proj(?rd) D),
     ?eq: (x: A, y: A) -> Bool,
     ?eq: (x: B, y: B) -> Bool,
     ?eq: (x: C, y: C) -> Bool,
@@ -467,8 +467,8 @@ export fn eq<A, B, C, D>(
 // Orders two 4-tuples lexicographically, part by part, each by its own
 // type's `cmp`.
 export fn cmp<A, B, C, D>(
-    a: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D),
-    b: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D),
+    a: (proj(?ra) A, proj(?rb) B, proj(?rc) C, proj(?rd) D),
+    b: (proj(?ra) A, proj(?rb) B, proj(?rc) C, proj(?rd) D),
     ?cmp: (x: A, y: A) -> Int,
     ?cmp: (x: B, y: B) -> Int,
     ?cmp: (x: C, y: C) -> Int,
@@ -492,8 +492,8 @@ export fn cmp<A, B, C, D>(
 // Whether two 5-tuples are equal: every part equal, each by its own
 // type's `eq`.
 export fn eq<A, B, C, D, E>(
-    a: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D, proj(?e) E),
-    b: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D, proj(?e) E),
+    a: (proj(?ra) A, proj(?rb) B, proj(?rc) C, proj(?rd) D, proj(?re) E),
+    b: (proj(?ra) A, proj(?rb) B, proj(?rc) C, proj(?rd) D, proj(?re) E),
     ?eq: (x: A, y: A) -> Bool,
     ?eq: (x: B, y: B) -> Bool,
     ?eq: (x: C, y: C) -> Bool,
@@ -506,8 +506,8 @@ export fn eq<A, B, C, D, E>(
 // Orders two 5-tuples lexicographically, part by part, each by its own
 // type's `cmp`.
 export fn cmp<A, B, C, D, E>(
-    a: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D, proj(?e) E),
-    b: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D, proj(?e) E),
+    a: (proj(?ra) A, proj(?rb) B, proj(?rc) C, proj(?rd) D, proj(?re) E),
+    b: (proj(?ra) A, proj(?rb) B, proj(?rc) C, proj(?rd) D, proj(?re) E),
     ?cmp: (x: A, y: A) -> Int,
     ?cmp: (x: B, y: B) -> Int,
     ?cmp: (x: C, y: C) -> Int,
@@ -536,8 +536,8 @@ export fn cmp<A, B, C, D, E>(
 // Whether two 6-tuples are equal: every part equal, each by its own
 // type's `eq`.
 export fn eq<A, B, C, D, E, F>(
-    a: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D, proj(?e) E, proj(?f) F),
-    b: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D, proj(?e) E, proj(?f) F),
+    a: (proj(?ra) A, proj(?rb) B, proj(?rc) C, proj(?rd) D, proj(?re) E, proj(?rf) F),
+    b: (proj(?ra) A, proj(?rb) B, proj(?rc) C, proj(?rd) D, proj(?re) E, proj(?rf) F),
     ?eq: (x: A, y: A) -> Bool,
     ?eq: (x: B, y: B) -> Bool,
     ?eq: (x: C, y: C) -> Bool,
@@ -551,8 +551,8 @@ export fn eq<A, B, C, D, E, F>(
 // Orders two 6-tuples lexicographically, part by part, each by its own
 // type's `cmp`.
 export fn cmp<A, B, C, D, E, F>(
-    a: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D, proj(?e) E, proj(?f) F),
-    b: (proj(?a) A, proj(?b) B, proj(?c) C, proj(?d) D, proj(?e) E, proj(?f) F),
+    a: (proj(?ra) A, proj(?rb) B, proj(?rc) C, proj(?rd) D, proj(?re) E, proj(?rf) F),
+    b: (proj(?ra) A, proj(?rb) B, proj(?rc) C, proj(?rd) D, proj(?re) E, proj(?rf) F),
     ?cmp: (x: A, y: A) -> Int,
     ?cmp: (x: B, y: B) -> Int,
     ?cmp: (x: C, y: C) -> Int,

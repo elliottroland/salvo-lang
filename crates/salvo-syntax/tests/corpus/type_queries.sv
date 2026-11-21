@@ -34,10 +34,10 @@ fn main() {}
 // `type!(place: T)` takes a whole type, a union and a `proj` included, and a
 // field for its place; `assert!` is the runtime assertion, so a re-typing
 // right inside it is its condition.
-fn assertions(parsing: Parsing, x: Int, o: Int?, b: Bool, s: proj(?root) Str | None) [] -> None => parsing, s {
+fn assertions(parsing: Parsing, x: Int, o: Int?, b: Bool, xs: List<Str>, s: proj(xs) Str | None) [] -> None => parsing, xs, s {
     type!(parsing.pos: Idx(parsing.str) Int)
     type!(o: Int | None)
-    type!(s: proj Str | None)
+    type!(s: proj(xs) Str | None)
     assert!(x is Int)
     assert!(b: Bool)
 }

@@ -24,9 +24,10 @@
 //! * `proj(None) X` is `X`, anywhere.
 //!
 //! It also refuses a projection type with no root (`proj-type:rootless`)
-//! in a signature, a struct's fields and obligations, a written local type
-//! and a call's written type arguments, and a slot outside a signature
-//! (`proj-root-slot:outside-signature`). The tree as written
+//! in a signature, a struct's fields and obligations, a written local type,
+//! a call's written type arguments and a type assertion (`type!`), and a
+//! slot outside a signature (`proj-root-slot:outside-signature`). The tree
+//! as written
 //! (`salvo fmt`, the docs) keeps the slots.
 
 use crate::ast::*;
@@ -89,8 +90,8 @@ pub fn lower(module: &mut Module) -> Vec<Diagnostic> {
 /// [proj-type] Every projection type names its roots outside signatures
 /// too: a struct's fields and obligations, a written local type, a call's
 /// written type arguments (`Mut List<proj(xs) Str>()`). A type test (`is
-/// proj Str`) and a type assertion (`type!(s: proj Str)`) name none: they
-/// ask about the type, not a value's place.
+/// proj Str`) names none: it asks about the type, not a value's place. A
+/// type assertion is exact on roots, so it names them ([`Rest`]).
 fn report_rootless_outside_signatures(module: &Module, diags: &mut Vec<Diagnostic>) {
     struct Bodies<'a>(&'a mut Vec<Diagnostic>);
     impl crate::visit::Visitor for Bodies<'_> {
@@ -351,6 +352,7 @@ fn report_rootless_as(t: &Type, place: Option<&str>, diags: &mut Vec<Diagnostic>
 
 const SIG_ROOT: &str = "write `proj(r) T` for a parameter `r` (or a struct root), a root slot `proj(?r) T` bound at each call, or a plain parameter type, which the call lends";
 const FIELD_ROOT: &str = "a struct's field writes `proj(r) T` for one of the struct's roots, declared after its type parameters (`struct Holder(r) { elem: proj(r) Str }`)";
+const ASSERT_ROOT: &str = "a type assertion is exact on roots: write the roots the value has (`type!(s: proj(xs) Str)`)";
 const LOCAL_ROOT: &str = "a local's type writes `proj(x) T` for the value in scope it projects (`let vs: Mut List<proj(xs) Str> = Mut List()`), or leaves the type to be inferred";
 
 fn drop_rootless(t: &mut Type) {
@@ -506,12 +508,34 @@ impl Lower<'_> {
     }
 }
 
-/// Outside signatures: `proj(None)` dropped, a slot refused.
+/// Outside signatures: `proj(None)` dropped, a slot refused; a type
+/// assertion's rootless projection refused ([type-assert], user
+/// 2026-11-21), the assertion then left with no type (one mistake, one
+/// diagnostic).
 struct Rest<'a> {
     diags: &'a mut Vec<Diagnostic>,
 }
 
 impl MutVisitor for Rest<'_> {
+    fn visit_expr(&mut self, e: &mut Expr) {
+        if let Expr::TypeAssert { ty, .. } = e {
+            if let Some(t) = ty {
+                let before = self.diags.len();
+                report_rootless_as(t, Some(ASSERT_ROOT), self.diags);
+                // A slot is refused as anywhere outside a signature, which
+                // leaves the projection rootless: no type is left either way.
+                // (The walk's own descent then finds `None`, or a type this
+                // walk already cleaned, which it leaves as it is.)
+                if self.diags.len() == before {
+                    crate::visit_mut::walk_type(self, t);
+                }
+                if self.diags.len() > before {
+                    *ty = None;
+                }
+            }
+        }
+    }
+
     fn visit_type(&mut self, t: &mut Type) {
         let quals = match t {
             Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } => qualifiers,

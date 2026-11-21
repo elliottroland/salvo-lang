@@ -1299,6 +1299,11 @@ against a `List<Player>` it binds `root := None`, since a `Player` is a
   fn total_proj<T>(list: List<proj(?root) T>, f: (x: proj(?root) T) -> Int) -> Int
   ```
 
+- **A slot is named like nothing else in its signature**: a slot spelled
+  like one of the function's parameters (`fn f(x: T, y: proj(?x) T)`) or
+  like one of its fn identity slots (`proj(?cmp) T` beside
+  `Sorted<T>(?cmp)`) is refused at the declaration, since in the body the
+  name would mean two things. Rename one of them.
 - **A different name is an independent slot**: `f: (x: proj(?r) T)` beside
   `list: List<proj(?root) T>` is bound on its own. There is no syntax that
   says two slots of different names are one.

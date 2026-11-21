@@ -11575,6 +11575,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
+        self.refuse_slot_name_clashes(f, extra_params);
         // [proj-anchor] A `proj(c)` parameter names another parameter as its
         // container.
         for p in &f.params {
@@ -37482,6 +37483,59 @@ impl<'p, 'r> Checker<'p, 'r> {
         (sig.name.name == decl.name.name && sig.params.len() == decl.params.len()).then_some(sig)
     }
 
+    /// [proj-root-slot] A root slot named like a parameter (`fn f(x: T, y:
+    /// proj(?x) T)`) or an identity slot (`proj(?cmp) T` beside `Sorted<T>(?cmp)`)
+    /// of its own signature is refused at the declaration (user,
+    /// 2026-11-21): one name is one thing in a signature. Reported once per
+    /// slot, at its first occurrence.
+    fn refuse_slot_name_clashes(&mut self, f: &'p FnDecl, extra_params: &'p [Param]) {
+        let Some(sig) = self.written_sig(f) else { return };
+        if sig.slots.is_empty() {
+            return;
+        }
+        let refs: Vec<&TypeRef> = sig.params.iter().chain(sig.result.iter()).chain(sig.groups.iter().flatten()).flat_map(|t| type_refs(t, true)).collect();
+        let generics: HashSet<&str> = f.generics.iter().map(|g| g.name.as_str()).collect();
+        fn binder(t: &ast::Type) -> Option<&Ident> {
+            match t {
+                ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.binder => Some(&base.name),
+                _ => None,
+            }
+        }
+        // An identity slot: a binder value argument that is no root position (a
+        // qualifier's, `Sorted<T>(?cmp)`, or a keyed type's fn slot,
+        // `Set<T>(?hash, ?eq)`); a type variable's (`It(?i)`) is its slot.
+        let mut fn_binders: Vec<String> = Vec::new();
+        for r in &refs {
+            if r.args.is_empty() && generics.contains(r.name.name.as_str()) {
+                continue;
+            }
+            let (_, values) = self.split_roots(r);
+            fn_binders.extend(values.iter().filter_map(binder).map(|b| b.name.clone()));
+        }
+        // Reported at the type the slot is first written in (the written
+        // copy holds no numbered node).
+        let site_span = |s: &salvo_syntax::roots::SlotOccurrences| -> Option<Span> {
+            use salvo_syntax::roots::SlotSite;
+            match s.at.first()?.site {
+                SlotSite::Param(i) => f.params.get(i).map(|p| p.ty.span()),
+                SlotSite::Result => f.return_type.as_ref().map(|t| t.span()),
+                SlotSite::Group(g, a) => f.implicit_groups.get(g).and_then(|g| g.args.get(a)).map(|t| t.span()),
+            }
+        };
+        for s in &sig.slots {
+            let bare = &s.slot[salvo_syntax::roots::SLOT_PREFIX.len()..];
+            let other = if f.params.iter().chain(extra_params).any(|p| p.name.name == bare) {
+                format!("the parameter `{bare}`")
+            } else if fn_binders.iter().any(|b| b == bare) {
+                format!("the identity slot `?{bare}`")
+            } else {
+                continue;
+            };
+            let at = site_span(s).unwrap_or(f.name.span);
+            self.error(at, messages::proj_root_slot_name_clash(bare, &other));
+        }
+    }
+
     /// [proj-root-slot] Records what each of `decl`'s root slots is bound to
     /// at the call at `span` (`Checked::root_bindings`), when its written
     /// signature has any: per slot, the join of the links the arguments say
@@ -41227,37 +41281,55 @@ fn local_written_roots(ty: &ast::Type) -> Option<(Vec<String>, Span)> {
 /// Every type reference written in `ty`, qualifiers and type arguments
 /// included (not inside fn types).
 fn all_type_refs(ty: &ast::Type) -> Vec<&TypeRef> {
-    fn walk<'a>(ty: &'a ast::Type, out: &mut Vec<&'a TypeRef>) {
-        fn in_ref<'a>(r: &'a TypeRef, out: &mut Vec<&'a TypeRef>) {
+    type_refs(ty, false)
+}
+
+/// Every type reference written in `ty`: its qualifiers and bases and their
+/// type arguments; with `deep`, value arguments and fn types' parameters and
+/// results too.
+fn type_refs(ty: &ast::Type, deep: bool) -> Vec<&TypeRef> {
+    fn walk<'a>(ty: &'a ast::Type, deep: bool, out: &mut Vec<&'a TypeRef>) {
+        fn in_ref<'a>(r: &'a TypeRef, deep: bool, out: &mut Vec<&'a TypeRef>) {
             out.push(r);
             for a in &r.args {
-                walk(a, out);
+                walk(a, deep, out);
+            }
+            if deep {
+                for a in &r.value_args {
+                    walk(a, deep, out);
+                }
             }
         }
         match ty {
             ast::Type::Named { qualifiers, base } => {
                 for q in qualifiers {
-                    in_ref(q, out);
+                    in_ref(q, deep, out);
                 }
-                in_ref(base, out);
+                in_ref(base, deep, out);
             }
             ast::Type::QualifiedGroup { qualifiers, base, .. } => {
                 for q in qualifiers {
-                    in_ref(q, out);
+                    in_ref(q, deep, out);
                 }
-                walk(base, out);
+                walk(base, deep, out);
             }
-            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => walk(inner, out),
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => walk(inner, deep, out),
             ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => {
                 for a in arms {
-                    walk(a, out);
+                    walk(a, deep, out);
                 }
+            }
+            ast::Type::Fn { params, ret, .. } if deep => {
+                for p in params {
+                    walk(p, deep, out);
+                }
+                walk(ret, deep, out);
             }
             _ => {}
         }
     }
     let mut out = Vec::new();
-    walk(ty, &mut out);
+    walk(ty, deep, &mut out);
     out
 }
 

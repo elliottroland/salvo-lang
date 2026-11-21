@@ -142,7 +142,7 @@ fn main() -> None {
     let ws: Mut List<proj(xs) Str> = Mut List()
     add(ws, get(xs, 0) ?: unreachable!())
     let _s = get(xs, 0) ?: unreachable!()
-    //~ error[type-assert:mismatch]
+    //~ error[proj-type:rootless]
     type!(_s: proj Str)
     type!(_s: proj(xs) Str)
     let _n = size(vs) + size(us) + size(ws)
@@ -251,3 +251,25 @@ fn use_pick(xs: Mut List<Str>, ys: Mut List<Str>, pick: (xs: List<Str>, ys: List
     //~ error[fate-poison:shared-root]
     println(p.first)
 }
+
+//--- a_root_slot_is_named_like_nothing_else_in_its_signature
+// [proj-root-slot] One name is one thing in a signature (user, 2026-11-21):
+// a root slot named like a parameter or a fn binder of the same signature
+// is refused at the declaration. A slot shared by a projection and a
+// struct's root (`?l`) is one slot, and so is a type variable's (`It(?i)`).
+
+//~ error[proj-root-slot:name-clash]
+fn like_a_param<T>(x: T, y: proj(?x) T) -> None => x, y {}
+
+fn like_a_binder<T>(xs: Sorted<T>(?cmp) List<T>,
+    //~ error[proj-root-slot:name-clash]
+    y: proj(?cmp) T) -> None => xs, y {}
+
+//~ error[proj-root-slot:name-clash]
+fn like_a_key_slot<T>(s: Set<T>(?hash, ?eq), y: proj(?hash) T) -> None => s, y {}
+
+fn shared<T>(it: Mut ListIter<proj(?root) T>(?l), y: proj(?l) T) -> None => it: Mut, y {}
+
+fn var_slot<It>(it: It(?i), y: proj(?i) Str) -> None => it, y {}
+
+fn main() -> None {}

@@ -640,9 +640,12 @@ Conventions:
     ROOTS_BUILD_PLAN.md): every projection's chain link by link and every
     struct's roots, a link compared as the set of places it names
     (`Ty::links_agree`), so `type!(x: proj(squad) Str)` fails for a
-    `proj(squad, d) Str` value, and a rootless `proj` matches no value
-    that names its roots. A checker data `//~ type[T]` is judged the same
-    way [test-data].
+    `proj(squad, d) Str` value. **A rootless `proj` is refused there**
+    (user, 2026-11-21; built in WP-C2 of ROOTS_BUILD_PLAN.md):
+    `type!(s: proj Str)` is `proj-type:rootless` (`salvo_syntax::roots`,
+    which then leaves the assertion with no type, so nothing else is
+    reported for it). A checker data `//~ type[T]` is judged the same way
+    [test-data].
   * **`T` is read as a `let` annotation is** (`expected_type`:
     `validate_type`, `lower_type`, `root_annotation`), so a claim's place
     names the locals in scope, rooted as an `is` test's are
@@ -13779,12 +13782,26 @@ between endpoints and delivers what arrives into the scheduler.
     type variable that binds a type with roots (a view) is slotted
     `It(?i)`. A projection type with no root in a signature is
     `proj-type:rootless`; a slot written outside a signature (a local's
-    type) is `proj-root-slot:outside-signature`. Outside signatures every
+    type) is `proj-root-slot:outside-signature`. **A slot is named like
+    nothing else in its signature** (user, 2026-11-21; built in WP-C2 of
+    ROOTS_BUILD_PLAN.md): a slot spelled like one of the fn's parameters
+    (`fn f(x: T, y: proj(?x) T)`) or like an identity slot of the
+    signature (a qualifier's or a keyed type's, `proj(?cmp) T` beside
+    `Sorted<T>(?cmp)`) is `proj-root-slot:name-clash`, reported at the
+    declaration (`Checker::refuse_slot_name_clashes`, from the written
+    signature, at the type the slot is first written in). A slot shared by
+    a projection and a struct's root (`ListIter<proj(?root) T>(?l)` beside
+    `proj(?l) T`) is one slot, and a type variable's slot (`It(?i)`) is no
+    binder. std's tuple `eq` and `cmp` (pairs to six-tuples) and `to_str`
+    (pairs and triples) write `?ra`, `?rb`, …
+    (they were `?a`, `?b` beside parameters `a`, `b`).
+    Outside signatures every
     written projection type names its roots too: a written local type and
     a call's written type argument name a value in scope (`let vs: Mut
     List<proj(xs) Str> = Mut List()`, `Mut List<proj(s) Str>()`), else
-    `proj-type:rootless`; a type test (`is proj Str`) and a type
-    assertion (`type!(s: proj Str)`) name none. A root written in a
+    `proj-type:rootless`; a type test (`is proj Str`) names none, and a
+    type assertion names them like a local's type does (`type!(s: proj(xs)
+    Str)`; a rootless one is `proj-type:rootless`, [type-assert]). A root written in a
     local's type is a declared lend ([proj-local]), so a list declared
     before it is filled holds borrows of the roots it names from its
     declaration on.
