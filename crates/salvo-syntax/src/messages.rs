@@ -4346,23 +4346,19 @@ messages! {
          `{ty}`: `{name}` does not declare `<{var_name} canbe linear>`, so it does not \
          honor the use obligation"
     );
+    // [proj-handler]
+    /// A handler's type argument bound to a projection or a view.
+    proj_handler_type_arg = "proj-handler:type-arg" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "handler `{name}`'s `{var_name}` would bind `{ty}`, which reaches the caller's places, and a \
+         handler's type arguments never do: its state is its own for the whole `use`, so it \
+         cannot keep a view of a value the caller may change; pass `copy(…)`"
+    );
     // [proj-type-var]
-    /// A bare type variable bound to a type with roots.
-    proj_type_var_rooted = "proj-type-var:rooted" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
-        "`{name}`'s `{var_name}` would bind `{ty}`, a type with roots, and a type variable written without a slot binds only types with none: write `{var_name}(?i)` in `{name}`'s signature to take a value with roots"
-    );
-    /// A projection a generic's type variable would bind.
-    proj_type_var_held = "proj-type-var:held" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
-        "`{name}` would hold a projection as its `{var_name}` (`{ty}`), and a type variable never \
-         binds a projection type: write the position as `proj(?root) {var_name}` in `{name}`'s \
-         signature (`{var_name}(?r)` where it binds a view) if it may hold views of the \
-         caller's values, or pass `copy(…)`"
-    );
     /// `T canbe proj`, which is no longer an opt-in.
     proj_type_var_canbe_proj = "proj-type-var:canbe-proj" (var_name: &str) => format!(
-        "`canbe proj` is not an opt-in: a type variable never binds a projection type; write \
-         where `{var_name}` may be a projection as `proj(?root) {var_name}` (a root slot, \
-         bound at each call)"
+        "`canbe proj` is not an opt-in: a type variable binds any type, a projection \
+         included; where the signature shares `{var_name}`'s place between parameters or \
+         keeps it past the call, write `proj(?root) {var_name}` (a root slot, bound at each call)"
     );
     // [proj-root-slot]
     /// A projection type that names no root.

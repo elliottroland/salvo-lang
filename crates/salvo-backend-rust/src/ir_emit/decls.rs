@@ -1186,6 +1186,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.render_subst = subst.clone();
         self.f.current_impl = Some(self.s.key_of(&h.id, &h.name));
         self.f.generics = h.type_params.iter().chain(&f.type_params).map(|t| t.name.clone()).collect();
+        self.f.own_proj = h.type_params.iter().chain(&f.type_params).filter(|t| t.canbe_proj && !t.effect).map(|t| t.name.clone()).collect();
         for p in &h.ctor_params {
             self.f.kinds.insert(p.local.0.clone(), super::body::Kind::SelfField);
         }
@@ -1275,6 +1276,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         self.f.generics = f.type_params.iter().map(|t| t.name.clone()).collect();
+        self.f.own_proj = f.type_params.iter().filter(|t| t.canbe_proj && !t.effect).map(|t| t.name.clone()).collect();
         self.f.effect_vars = f.type_params.iter().filter(|t| t.effect).map(|t| t.name.clone()).collect();
         // [rs-root-bundle] A bundled fn's callbacks take its bundle.
         let bundled = recv.is_none() && !loc && self.bundled_fn(f);

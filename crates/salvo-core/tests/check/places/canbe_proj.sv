@@ -1,7 +1,8 @@
-// [proj-type-var] [proj-generic-lend] [proj-send] A type parameter
-// stands for a projection only where it says `canbe proj`: a projection the
-// function would hold (inside a `List<T>`, in its result) needs the opt-in,
-// and one passed to a bare kept `x: T` is lent for the call.
+// [proj-type-var] [proj-generic-lend] [proj-send] A type parameter binds
+// a projection the function holds (inside a `List<T>`, in its result) with
+// or without a slot over it, and one passed to a bare kept `x: T` is lent
+// for the call. The Rust backend refuses the unslotted ones for now
+// (`rs-generic-proj:unsupported`, Rust emit data `types/generic_proj.sv`).
 
 //--- the_call_rule
 fn keep<T>(xs: List<T>) -> Int => xs {
@@ -23,22 +24,19 @@ fn first_of<T>(xs: List<T>) -> T? => xs {
 fn calls() [Console] -> None {
     let words = Mut List("a", "bbbb", "cccc")
     let long = filter(words, (w) -> size(w) > 3)
-    //~ error[proj-type-var:held]
     println(keep(long))
     println(keep_views(long))
     // A list of owned values needs no opt-in.
     println(keep(words))
     // Lent to a bare kept `T`: `T = Str`.
     show(get(words, 0) ?: unreachable!())
-    // A `T` only in the result is held too.
-    //~ error[proj-type-var:held]
+    // A `T` only in the result binds it too.
     let _f = first_of(long)
 }
 
 //--- the_body_rules
 // The body is checked as if `T` may be a projection: it may store a `T`
-// where a `T` goes, but not hand it to a generic that does not opt in, nor
-// send it to an actor.
+// where a `T` goes and hand it to any generic, but not send it to an actor.
 fn keep<T>(xs: List<T>) -> Int => xs {
     return 0
 }
@@ -50,7 +48,6 @@ fn wrap<T>(x: proj(?root) T) -> Mut List<proj(?root) T> => !x {
 }
 
 fn pass_on<T>(xs: List<proj(?root) T>) -> Int => xs {
-    //~ error[proj-type-var:held]
     return keep(xs)
 }
 
@@ -86,10 +83,9 @@ fn main() [use, spawn] -> None {
     println(size(r))
 }
 
-//--- a_view_struct_needs_the_opt_in
+//--- a_view_struct_binds_a_type_variable
 // A view struct, one with roots or `proj` fields, is a projection of what
-// it looks into: a generic holding one needs `canbe proj`, as for a bare
-// projection.
+// it looks into, and a type variable binds it as it binds a projection.
 struct Pair<A, B>(r) {
     first: proj(r) A,
     second: proj(r) B
@@ -111,19 +107,17 @@ fn keep_views<T>(xs: List<proj(?root) T>) -> Int => xs {
 fn calls(words: List<Str>, cells: Mut List<Int>) -> Int => words, cells: Mut {
     let p = Pair { first: get(words, 0) ?: unreachable!(), second: get(words, 1) ?: unreachable!() }
     let ps = List(p)
-    //~ error[proj-type-var:held]
     let a = keep(ps)
     let b = keep_views(ps)
     let w = Window { deque: cells, from: 0 }
     let ws = List(w)
-    //~ error[proj-type-var:held]
     let c = keep(ws)
     return a + b + c
 }
 
-//--- a_t_met_only_through_implicits_is_held
-// A `T` that only an implicit parameter mentions is held too: the body
-// could keep or send the `T` that `next()` answers.
+//--- a_t_met_only_through_implicits_binds_a_projection
+// A `T` that only an implicit parameter mentions binds a projection, as
+// any `T` does.
 fn total<C, It, T>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, T>) -> Int => c {
     let it = iter(c)
     let n = 0
@@ -140,10 +134,8 @@ fn total_views<C, It, T>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, proj(?e) T
 
 fn calls(words: Mut List<Str>) -> Int => words: Mut {
     let long = filter(words, (w) -> size(w) > 3)
-    //~ error[proj-type-var:held]
     let a = total(long)
     // The iterator `?iter` mints over an owned list is a view of it too.
-    //~ error[proj-type-var:held]
     let b = total(words)
     return a + b + total_views(long) + total_views(words)
 }
@@ -269,8 +261,8 @@ fn main() -> None {
 }
 
 //--- canbe_proj_is_no_opt_in
-// [proj-type-var] A type variable never binds a projection type, so there
-// is no `canbe proj` to write: the signature names a root slot instead.
+// [proj-type-var] A type variable binds any type, so there is no `canbe
+// proj` to write: a signature sharing a place names a root slot instead.
 //~ error[proj-type-var:canbe-proj]
 fn keep<T canbe proj>(xs: List<T>) -> Int => xs {
     return size(xs)

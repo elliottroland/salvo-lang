@@ -13438,8 +13438,8 @@ between endpoints and delivers what arrives into the scheduler.
   List<Str>` gives a projection away (`proj-consume:moved`), where `T`
   used to widen to `proj Str` and blame `owned`. Bare-`T` patterns given
   a projection are unified after the others. Implementation: the candidate unification in `select_overload`'s
-  scoring loop (`kept_bare`). What needs `canbe proj` instead is
-  [proj-type-var]'s.
+  scoring loop (`kept_bare`). Where a type variable binds a projection
+  instead is [proj-type-var]'s.
   * **A bare-`T` callback parameter lends read-only** (user decision
     2026-11-18, K5 (a); Projections.md "Projections and generics"): `f: (x:
     T)` reads its argument even where `T` is bound to a `Mut` type or a
@@ -13477,68 +13477,79 @@ between endpoints and delivers what arrives into the scheduler.
     argument must fit the binding as it is; it never widens it (`both<T>(a:
     T, b: Mut T)` given a `Mut Player` and a plain `Player` stays
     `call-resolve:no-overload`).
-* [proj-type-var] **A function's type variable never binds a projection
-  type** (user and orchestrator, 2026-11-18, point 7; it was
-  `[generic-canbe-proj]`, `T canbe proj`, user decisions 2026-11-17 Q3a):
-  projection-ness is written, as a root slot beside the type variable
-  (`List<proj(?root) T>`, [proj-root-slot]), or a slot on a type variable
-  that binds a view (`It(?i)`). `canbe proj` is no opt-in
-  (`proj-type-var:canbe-proj` at the parse); `canbe linear` stays, and `T
-  canbe linear | proj` is `T canbe linear` with the slot written. Type
-  constructors (`List`, `Map`, a user's struct) may be instantiated at
-  projection types. A bare type-variable parameter lends
-  ([proj-generic-lend]). The slots are lowered onto the opt-in the rules
-  below were written for (`generic_canbe`'s `proj` entry, which no program
-  can write), so they read "a type variable written with a slot" for
-  "`canbe proj`". Transitional (WIP.md): a type variable written with a
-  slot may stand for a view struct type with roots until the slots reach
-  the checker.
-  * **A bare type variable refuses a type with roots** (point 14, built
-    2026-11-18, P5): a type variable with no slot written on it, even one
-    only lent (`fn sum_rootless<It>(it: Mut It, ?Next<It, Int>)`), bound to
-    a struct type declaring roots (`iter(xs)`'s `ListIter<Int>(xs)`) is
-    `proj-type-var:rooted` at the call, naming `It(?i)`; a generator
-    (`range(1, 4)`) has none and binds.
-  * **The call rule**: a type argument that is or holds a projection (a
-    `proj` or a position anywhere in it, or a `canbe proj` parameter of the
-    calling fn) binds a `T` the callee *holds* only if `T` says `canbe
-    proj`; otherwise `proj-type-var:held` at the call. `T` is held
-    when it appears in a value parameter's type other than as the bare
-    type (`List<T>`, `T?`, `Reply<T>`), or in the result. A bare kept `x:
-    T` is lent instead [proj-generic-lend]. A `T` an implicit parameter or
-    group mentions is held too (user decision 2026-11-18, reversing Q3a's
-    agent's call): a `T` that `?Next<It, T>` answers, or an `It` that
-    `?iter: (c: C) -> Mut It` mints, is the body's to keep or send, so
-    `total<C, It, T>(c: C, ?iter: …, ?Next<It, T>)` needs `It canbe proj`
-    (the iterator of an owned list is a view of it) and `T canbe proj`;
-    the exception is a `T` that is also a bare kept value parameter's type
-    (the `C` of `c: C`), which stays lent. The same at effect
-    members' own generics. Types opt in already: struct root slots, the
-    intrinsic containers. **A view struct counts** (2026-11-17, Q3b-1): a
-    struct with roots or a `proj` field is a projection of what it looks
-    into, a writable one when a field is a place (`ast_holds_projection`),
-    so a `List<Pair<Str, Str>>` of views needs the opt-in as a `List<proj
-    Str>` does.
-  * **The body rules** follow from checking the body once, with each `canbe
-    proj` parameter counted as a projection: a `T` stored where a `T` goes
-    (a `List<T>`, a `T` field, the result) is fine; passing one to a generic
-    that does not opt in is the call rule's error at the definition; sending
-    one to an actor is [proj-send]'s. Nothing writes through a `T` itself;
-    a position over `T` (a `for` element) may be handed to an `x: Mut T`
-    callback, which writes the caller's root when `T` is a place (2026-11-17,
-    Q3b-1). Such a callback takes a writing lambda at a position since
-    2026-11-18 ([proj-generic-lend]'s `Mut T` bullet); a bare `(x: T)` one
-    lends read-only. Unsound still: the element of a `List<T>` at `T = X`
-    with no `Mut` handed to `x: Mut T` writes a value nothing made writable
-    (ROADMAP §0ce).
-  * **std** says `canbe proj` on its generics that read or keep views:
-    `map`, `filter`, `reduce`, the iterators and their combinators (`It`,
-    `T` and `U`), `iter`/`next`, `size`, `get`, `to_str`, `eq`, `cmp`,
-    `hash`, `copy`, `emitted`, `sort`, the `List`, `Map` and `Set`
-    surfaces. Not the draining forms (`drain`, `into_values`).
+* [proj-type-var] **A function's type variable binds any type** (user,
+  2026-11-21, ROOTS_IN_TYPES.md §5, reversing 2026-11-18's point 7; built by
+  WP-C3; Projections.md "Projections and generics", "Type variables and
+  roots"): a projection (`proj(squad) Mut Player`), a view struct
+  (`ListIter<Int>(xs)`, a `Pair<Str, Str>(words)`), a type with roots, or an
+  owned type. Nothing reads through a `T` in a generic body (`T` is opaque),
+  so the body needs no root: it stores, moves, returns and passes `T`
+  values, and the call's fate links say where they live (a result bound to
+  a projection is a view of its roots). `proj(r) T` and `T` stay unrelated
+  (invariance): a `Mut List<T>` bound to `Str` refuses a `proj(xs) Str`
+  element, and one bound to `proj(xs) Str` refuses an owned one. Roots are
+  written where two parameters share a place or a value keeps one past the
+  call: a root slot beside the type variable (`List<proj(?root) T>`,
+  [proj-root-slot]), which destructures one level (a bare `T` beside it is
+  the element), or a slot on a type variable that binds a view (`It(?i)`).
+  `canbe proj` is no opt-in (`proj-type-var:canbe-proj` at the parse);
+  `canbe linear` stays. A bare kept `x: T` still lends ([proj-generic-lend],
+  until WP-S). The slots are lowered onto the opt-in the rules below were
+  written for (`generic_canbe`'s `proj` entry, which no program can write),
+  so they read "a type variable written with a slot" for "`canbe proj`".
+  * **What was refused and is not**: a bare type variable bound to a type
+    with roots (`sum_rootless(iter(xs))`, once `proj-type-var:rooted`), a
+    projection or a view at a `T` the callee holds (`List<T>`, `T?`, the
+    result, an implicit's `T`, once `proj-type-var:held`), and a slotted
+    body handing its own `T` to a generic with no slot (the same refusal
+    at the definition). Both ids are retired.
+  * **What still refuses**: a projection through a reply ([proj-send]), a
+    writable place at a keyed container's slot ([col-key-place]), a
+    handler's type argument reaching a place ([proj-handler]), a bare
+    `(x: T)` callback that writes and an `(x: Mut T)` one over elements
+    that are not writable ([proj-generic-lend]), and the lend and
+    consumption rules ([proj-consume]).
+  * **A result or writable argument that may hold a fn value holds what
+    the call consumed** (§5.4; [fate-lambda-view]): where the instantiated
+    result type, or a writable argument's instantiated type (struct fields
+    expanded), contains a fn type, it is linked to the roots of every
+    argument the call consumes, except one the signature carries there
+    already (a slot written on both, or the target naming its parameter as
+    a root) and one the moved-view path links ([iter-yield-proj]). So
+    `later<T>(x: T, ?to_str) -> () -> Str => !x` given `get(xs, 0)` answers
+    a view of `xs`, and `stash<T>(x: T, out: Mut List<() -> Str>, ?to_str)
+    => !x, out: Mut` makes `out` one; `filtering(iter(squad), …)` gains
+    nothing. Implementation: the moved loop of `check_call`'s
+    [proj-infer] block (`ret_holds_fn`, `carried_by_signature`) and
+    `link_closure_targets` (through `link_container`).
+  * **The body rules** follow from checking the body once, with each slotted
+    parameter counted as a projection: a `T` stored where a `T` goes (a
+    `List<T>`, a `T` field, the result) is fine, and so is passing one to
+    any generic; sending one to an actor is [proj-send]'s. Nothing writes
+    through a `T` itself; a position over `T` (a `for` element) may be
+    handed to an `x: Mut T` callback, which writes the caller's root when
+    `T` is a place (2026-11-17, Q3b-1); a bare `(x: T)` one lends read-only.
+  * **Backends**: Kotlin erases projections, so a type variable bound to one
+    is a reference. Rust refuses, for now, exactly the calls the retired
+    refusals refused ([rs-generic-proj] in BACKEND_SPEC.rust.md).
   * Implementation: `Checker::check_proj_instantiation` (called at named
-    calls beside the [linear-generics] loop, and in `finish_member_call`),
-    `ty_is_or_holds_projection`, `own_proj_generics`.
+    calls beside the [linear-generics] loop, and in `finish_member_call`)
+    keeps the reply, key and writable-callback rules;
+    `ty_is_or_holds_projection` and `own_proj_generics` stay for
+    [proj-write-claims], the `for` element's position and the handle-write
+    test.
+* [proj-handler] **A handler's type arguments never reach a place** (user,
+  2026-11-21, Q-G5 option (a); ROOTS_IN_TYPES.md §5.5; Effects-and-Handlers.md): a type
+  argument of a handler, written (`use Keep<proj(xs) Str>()`) or inferred
+  from a constructor argument (`use Seeded(get(xs, 0) ?: …)`), that names a
+  root of the caller or is (or holds) a projection is
+  `proj-handler:type-arg`, at the `use` and wherever the handler is
+  constructed, pointing at `copy(…)`: the handler's state lives for the
+  whole `use`, and nothing would hold the caller's roots for it. A type
+  variable of the enclosing generic body, which may be bound to a
+  projection, and a place in the body's own slot are accepted: the `use`
+  ends inside the call. Implementation: `check_handler_construction`
+  (`handler_arg_reaches_places`).
 * [platform-proj] **The host never resolves a projection** (user decision
   2026-11-18, explicit-roots point 12, replacing Q3a's concrete-root rule
   and R6's capability test; Projections.md "Platform functions"). The same
@@ -13603,11 +13614,18 @@ between endpoints and delivers what arrives into the scheduler.
   the container hashes or orders each key's value, which a write through
   the place would change while it is a key. A qualifier carrying an
   ordering (`Sorted<T>(?cmp)`) is not a key: a write through an element
-  drops it [proj-write-claims]. `Checker::keyed_by_slots`, in
+  drops it [proj-write-claims]. Checked at every type variable, with a
+  slot over it or not (WP-C3: an unslotted `keyed<T>(xs: List<T>, ?hash,
+  ?eq) -> Set<T>(?hash, ?eq)` over a list of places is refused). Under a
+  slot, the instantiated slot pattern is what is checked (`T := Mut Unit`
+  with `?root := {units}` is the place). `Checker::keyed_by_slots`, in
   `check_proj_instantiation`.
 * [proj-send] **No projection reaches an actor** (2026-11-17, Q3a/Q4): a
   value that is or holds a projection, or a `canbe proj` type parameter's
-  value, given to std's `send` of a reply is `proj-send:view`. A message
+  value, given to std's `send` of a reply is `proj-send:view`; so is a call
+  binding a type variable a parameter's `Reply<…>` mentions to one
+  (`answer<T>(out: Reply<T>, x: T)` given a projection; WP-C3, since type
+  variables bind projections: `type_replies_with`). A message
   parameter's declared type is already refused at the member when it
   holds a view (`actor-sendable`), and a top-level projection at a
   consumed position is [proj-consume]'s.
@@ -13837,9 +13855,9 @@ between endpoints and delivers what arrives into the scheduler.
   `proj-type:rootless` (P2a of the explicit-roots run, 2026-11-21; std's
   `Enumerated<T>(l)`, `MapEntry<K, V>(m)`, `StrIter(s)` and
   `SortedMapEntriesIter<K, V>(m)` are rooted). A struct declaring roots is
-  a type with roots, so a bare type variable does not bind it
-  ([proj-type-var]): a consumer of a user iterator struct slots it,
-  `it: Mut It(?i)`. A root slot may stand at a root's position of a
+  a type with roots; a bare type variable binds it as any type
+  ([proj-type-var], since WP-C3), and a consumer that hands its roots on
+  slots it, `it: Mut It(?i)`. A root slot may stand at a root's position of a
   struct with no fn slots, `p: Mut ListEnumerateIter<T>(?l)` and
   `-> Emitted Enumerated<T>(?l)` (beside fn slots a binder is one of
   those). An `iter fn`'s generated pass struct still holds rootless

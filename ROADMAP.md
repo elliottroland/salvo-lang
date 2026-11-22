@@ -677,8 +677,10 @@ text; not built. The model:
    elements), `(x: proj(?root) T)` the projection (the body checks it only
    gives projections into that root). A lambda cannot capture a root its
    call lends (independence applied to captures).
-7. **A function's type variable never binds a projection type**:
-   projection-ness is written. Type constructors (`List`, `Map`, a user's
+7. *(Reversed by the user 2026-11-21, ROOTS_IN_TYPES.md §5: a type
+   variable binds any type; built by WP-C3, COMPLETED.md.)* **A function's
+   type variable never binds a projection type**: projection-ness is
+   written. Type constructors (`List`, `Map`, a user's
    struct) may be instantiated at projection types. `canbe proj` goes;
    `canbe linear` stays (`T canbe linear | proj` becomes `T canbe
    linear`): a body over `List<proj(?root) T>` never consumes an element,
@@ -1411,8 +1413,9 @@ WP-C2 entry, "C2's first slice"):
   - A handler's constructor arguments are not held by its `use`: a write
     to a root a handler's argument projects, then a call of the effect's
     member, is accepted, and Rust and Kotlin print different things.
-    Owner: WP-Q. A generic handler's state holding a projection is the
-    same gap.
+    Owner: WP-Q. ~~A generic handler's state holding a projection is the
+    same gap.~~ (Closed by WP-C3: a handler's type arguments never reach
+    a place, `proj-handler:type-arg`.)
   - A returned closure over a consumed projection, with no later write
     (`later`, `stash` in review 9.2), fails rustc (E0277, E0502, E0597);
     owner WP-J clause (2). Its non-generic form `fn later(x: P, f: (x: P)
@@ -1422,6 +1425,76 @@ WP-C2 entry, "C2's first slice"):
     Mut List<() -> Str>(); add(fs, () -> copy(get(xs, 0) ?: "none"));
     remove_first(xs)`, then calling it, is accepted. Owner: WP-Q.
   - The parked handed-capture extension is in "Recorded, not scheduled".
+
+- **WP-C3's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-C3 entry):
+  1. **A generic reply is a send**: once type variables bind projections,
+     `answer<T>(out: Reply<T>, x: T) { send(out, x) }` given a projection
+     reached an actor (the retired `held` rule had refused it). A call
+     binding a type variable that a parameter's `Reply<…>` mentions to a
+     projection is now `proj-send:view`, as std's `send` is
+     (`type_replies_with`), rather than refusing at the `waitfor` that
+     mints the reply. Checker data
+     `slots/free_binding.sv#a_generic_reply_refuses_a_projection`.
+  2. **The closure link is per argument, not per root**: a consumed
+     argument whose parameter shares a slot with the result (or the
+     writable argument), or which the target names as a root, gains no
+     link at all (`carried_by_signature`), even where only some of its
+     roots flow through the slot. Every std adaptor case keeps today's
+     links (they are linked by the moved-view path already).
+  3. **The closure link to a writable argument** is a container link
+     (`link_container`, as a list a call stores projections into), from the
+     argument's declaration on, and only for an argument that is a local
+     name (a field path, `h.thunks`, gains none). A writable argument's
+     link counts consumed arguments only (lent bare `x: T` from WP-S, review
+     9.3 B11).
+  4. **A handler's type argument "reaches a place"** when it names a root
+     other than the enclosing fn's own slots, or is (or holds) a
+     projection that names no root (`handler_arg_reaches_places`): a type
+     variable of the enclosing generic body, and `proj(root) T` over the
+     body's own slot, are accepted (the `use` ends inside the call and the
+     body cannot change the slot's root), while a projection into one of
+     the body's own parameters is refused (the body may change it while the
+     `use` lives). Checked in `check_handler_construction`, so `use`,
+     `with` items and `spawn` constructions all take it.
+  5. **The Rust predicate over effect members** counts every member
+     parameter as a value parameter (`ir::Member` records no implicit
+     count): an implicit over a member's own type variable makes it held
+     where the checker read it as lent. No program reaches it (no std or
+     test effect member has its own type parameter bound to a projection).
+     §6 row, until WP-J.
+  6. **`declares_roots`** (the retired rule's only reader) is deleted from
+     check.rs; the Rust predicate has its own, reading `Named.roots` and the
+     structs' `Field.root_slots`.
+
+- **Found by WP-C3's review** (not fixed; each also reachable before C3
+  through a slotted signature or a direct call, so an existing class that
+  free binding reaches by one more route):
+  - **A fn value given to an effect member is not held by its handler**:
+    `keep(() -> to_str(copy(get(squad, 0) ?: unreachable!())))` into a
+    handler whose `keep(t: () -> Str) => !t` stores `t` in its state, then
+    `remove_first(squad)` and a member reading the thunks, is accepted
+    (Kotlin reads the removed element). The same through a generic
+    `note<T>(xs: List<T>, ?to_str) [Log] => !xs { keep(() -> to_str(get(xs,
+    0) ?: return "none")) }` given `filter(squad, …)` (before C3 refused by
+    `proj-type-var:held` for the unslotted form, accepted for
+    `xs: List<proj(?r) T>`); Rust refuses the generic call
+    (`rs-generic-proj:unsupported`), Kotlin runs it. Owner: WP-Q (a `use`
+    holds what its handler keeps: the held rule's handler case, as for its
+    constructor arguments).
+  - **A closure stored through a field path gains no link**:
+    `stash(get(ys, 0) ?: …, holder.thunks)` links nothing to `holder`
+    (`link_closure_targets` links a plain local only); calling the thunks
+    after `remove_first(ys)` is accepted (Kotlin reads the removed
+    element). Not refused before C3 either (`stash`'s `T` was not held).
+    Owner: WP-Q.
+  - **The generic-reply refusal reads the written `Reply<…>`**
+    (`type_replies_with`): a reply inside a struct parameter (`o: Out<T>`
+    with `r: Reply<T>`) or behind an alias is not refused; the retired
+    `held` rule refused it. A `Reply` over a projection is minted only by a
+    `waitfor` in the same flow, and Rust refuses the call
+    (`rs-generic-proj:unsupported`). Alternative: refuse the mint
+    (`waitfor out: Reply<proj(xs) Str>`). Unowned.
 
 **DECISION (raised by the orchestrator in the explicit-roots run, to
 design with the user): roots in the checker's types.** P1 built root slots
@@ -1556,8 +1629,9 @@ P5's agent's calls (explicit-roots run), to confirm:
 
 P5 left:
 
-- **Point 14 is built only for struct types declaring roots**
-  (`proj-type-var:rooted`): a bare `T` bound to a list of projections
+- ~~**Point 14 is built only for struct types declaring roots**
+  (`proj-type-var:rooted`)~~ (moot: point 14's refusal is retired by
+  WP-C3, type variables binding any type): a bare `T` bound to a list of projections
   (`List<proj Str>`, roots in a type argument) is not refused when only
   lent, since the checker's types carry no roots to read (the DECISION
   "roots in the checker's types").

@@ -1480,6 +1480,29 @@ the blanket rule:
   * Refused (`rs-root-bundle:unsupported`): a callback or bundled fn that
     writes through the elements, called where the bundle in scope is held
     read-only.
+* [rs-generic-proj] **A type variable no slot is written over, bound to a
+  projection it holds or to a type with roots, is refused for now**
+  (WP-C3 of ROOTS_BUILD_PLAN.md, 2026-11-21; [proj-type-var]):
+  `rs-generic-proj:unsupported`, at exactly the calls the checker refused
+  before type variables bound projections (`proj-type-var:rooted` and
+  `:held`, retired), so every program Rust rendered before still renders
+  and none it cannot render reaches rustc. The predicate reads the IR only
+  (`ir_emit/generic_proj.rs`, `Shared::generic_proj_unsupported`): for each
+  of the callee's type parameters without `canbe_proj` (no slot over it),
+  bound by the call's `type_args`, the call is refused when the callee
+  *holds* the variable (it appears in a value parameter's type other than
+  bare, in the result, or in an implicit's type unless a value parameter
+  is the bare variable) and the binding is or holds a projection (a
+  `proj`/`ref` qualifier outside a fn type, a struct with roots or a field
+  holding one, or a slotted type variable of the enclosing fn, so a
+  slotted body handing its own `T` to such a generic is refused at the
+  definition), or when it does not hold it and the binding is a struct type
+  with roots. Fn calls, intrinsics but std's `send` of a reply (the
+  checker's [proj-send]), and effect members' own type parameters. No
+  mixed-union refusal: a mixed union at a bare `T` that rendered keeps
+  rendering. Narrowed by WP-J (to the calls whose callbacks it cannot
+  render yet, `rs-generic-proj:kept-callback`).
+  Kotlin runs these calls (run data `types/free_binding.sv`).
 * [rs-canbe-proj] **A fn over a root slot is emitted once, generic over how
   its elements are held** (user decision 2026-11-17, Q3b-1; Projections.md "What
   the backends do"; `ir_emit/rooted.rs`). Since 2026-11-18 (P1 of the

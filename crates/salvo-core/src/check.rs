@@ -4402,10 +4402,10 @@ struct Checker<'p, 'r> {
     /// as linear in the body, and callers may instantiate them with
     /// linear types.
     own_linear_generics: HashSet<String>,
-    /// [proj-type-var] Type parameters of the current fn written
-    /// `T canbe proj`: a `T` may be a projection of the caller's, so the
-    /// body may not send one to an actor or hand it to a generic that does
-    /// not opt in.
+    /// [proj-type-var] Type parameters of the current fn a slot is written
+    /// over (lowered to the `canbe proj` opt-in): a `T` may be a projection
+    /// of the caller's, so the body may not send one to an actor, and its
+    /// `for` elements over a list of them are positions.
     own_proj_generics: HashSet<String>,
     /// The current fn's derived-return parameter
     /// (`-> proj(p) T` [proj-readonly-return]): every returned
@@ -13434,6 +13434,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             .map(|g| subst.get(&g.name).cloned().unwrap_or(Ty::Unknown))
             .collect();
         let handler = Constructed::Handler(self.symbols.key_or(decl, &decl.name.name).to_string());
+        // [proj-handler] A handler's type arguments never bind a type that
+        // reaches the caller's places: its state lives for the whole `use`,
+        // and nothing holds the caller's roots for it. Inside a generic
+        // body a `T` (or a place in the body's own slot) is accepted: the
+        // `use` ends inside the call, before its caller's roots can change.
+        if let Some((g, ty)) = decl.generics.iter().zip(&type_args).find(|(_, t)| self.handler_arg_reaches_places(t)) {
+            self.error(span, messages::proj_handler_type_arg(&g.name, &id.name, ty));
+        }
         self.out.constructions.insert(self.key(span), Construction { handler, type_args, deps: Vec::new() });
         // Record argument coercions against the substituted param types.
         for (&(i, arg), logical) in given.iter().zip(&arg_tys) {
@@ -16121,12 +16129,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [proj-type-var] Whether `ty` is a struct type declaring roots.
-    fn declares_roots(&self, ty: &Ty) -> bool {
-        let Ty::Named { name, .. } = ty.strip_quals() else { return false };
-        self.symbols.structs.get(name.as_str()).is_some_and(|d| d.fn_slots.iter().any(|s| matches!(s, ast::SlotDecl::Root(_))))
-    }
-
     /// [iter-yield-proj] [iter-for-elem-write] Whether a call answers places
     /// in the roots of a view it advances: its result borrows (a view, by
     /// its signature) an argument it takes `Mut` whose type views only its
@@ -16890,6 +16892,103 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [fate-lambda-view] Whether the signature itself carries what argument
+    /// `p` reaches into `target` (a result or a writable parameter's type):
+    /// a slot written on both (`It(?i)` and `Filtering<…>(?i, ?e)`), or
+    /// `target` naming `p` as a root (`proj(p) T`, `-> Pair(p, q)`). Such a
+    /// root reaches the target through the call's slot or root links.
+    fn carried_by_signature(&mut self, decl: &FnDecl, p: &ast::Param, target: &ast::Type) -> bool {
+        let saved = self.enter_generics(&decl.generics);
+        let pt = self.lower_type(&p.ty);
+        let tt = self.lower_type(target);
+        self.generics = saved;
+        let slots = |t: &Ty| -> Vec<String> {
+            t.roots_of().into_iter().filter_map(|r| if let Ty::RootSlot(s) = r { Some(s) } else { None }).collect()
+        };
+        let own = slots(&pt);
+        if slots(&tt).iter().any(|s| own.contains(s)) {
+            return true;
+        }
+        let mut at = Vec::new();
+        self.root_positions(target, &p.name.name, &mut Vec::new(), &mut at);
+        !at.is_empty()
+    }
+
+    /// [fate-lambda-view] A writable argument whose instantiated type may
+    /// hold a fn value (`stash<T>(x: T, out: Mut List<() -> Str>, ?to_str)
+    /// => !x, out: Mut`) may be given a closure the body built over what the
+    /// call consumed: the argument's variable holds the roots of each
+    /// consumed argument the signature does not already carry into it, as a
+    /// list a call stores projections into does (`link_container`).
+    fn link_closure_targets(
+        &mut self,
+        decl: &'p FnDecl,
+        best_key: Option<DeclId>,
+        args: &[&'p Expr],
+        span: Span,
+        subst: &HashMap<String, Ty>,
+        callee_generics: &HashSet<String>,
+    ) {
+        let positional: Vec<(usize, &'p ast::Param)> = decl.params.iter().filter(|p| !p.implicit).enumerate().collect();
+        let contract = self.effective_contract(best_key, decl);
+        let deduction = |name: &str| contract.as_ref().and_then(|c| c.iter().find(|d| d.param == name).cloned());
+        let consumed: Vec<(usize, &'p ast::Param)> = positional.iter().copied().filter(|(_, p)| deduction(&p.name.name).is_some_and(|d| !d.kept)).collect();
+        if consumed.is_empty() {
+            return;
+        }
+        for &(ti, tp) in &positional {
+            let Some(Expr::Ident(target_id)) = args.get(ti).copied() else { continue };
+            if !deduction(&tp.name.name).is_some_and(|d| d.kept) {
+                continue;
+            }
+            let saved = self.enter_generics(&decl.generics);
+            let lowered = self.lower_type(&tp.ty);
+            self.generics = saved;
+            let writable = matches!(&lowered, Ty::Qualified { quals, .. } if quals.iter().any(|q| q.name == "Mut"));
+            if !writable || !self.ty_holds_fn(&substitute_vars(&lowered, subst, callee_generics), 0) {
+                continue;
+            }
+            let mut new_links: Vec<FateLink> = Vec::new();
+            for &(si, sp) in consumed.iter().filter(|(si, _)| *si != ti) {
+                if self.carried_by_signature(decl, sp, &tp.ty) {
+                    continue;
+                }
+                let Some(src) = args.get(si).copied() else { continue };
+                for mut l in self.links_for_value(src, span) {
+                    // [qual-depend-field] [fate-position] Kept at an unknown
+                    // place in the argument.
+                    l.claim = None;
+                    l.at = None;
+                    new_links.push(l);
+                }
+            }
+            if let Some(vid) = self.lookup(&target_id.name).map(|v| v.id) {
+                if !new_links.is_empty() {
+                    self.link_container(vid, &new_links);
+                }
+            }
+        }
+    }
+
+    /// [proj-handler] Whether a handler's type argument reaches a place of
+    /// the caller: it names a root other than the enclosing fn's own slots,
+    /// or it is (or holds) a projection that names no root at all. A type
+    /// variable of the enclosing fn does not count, though it may be bound to
+    /// a projection: the `use` ends inside the call.
+    fn handler_arg_reaches_places(&mut self, ty: &Ty) -> bool {
+        let roots = ty.roots_of();
+        if roots.iter().any(|r| !matches!(r, Ty::RootSlot(_) | Ty::RootParam(_))) {
+            return true;
+        }
+        if !roots.is_empty() {
+            return false;
+        }
+        let own = std::mem::take(&mut self.own_proj_generics);
+        let holds = self.ty_is_or_holds_projection(ty, false);
+        self.own_proj_generics = own;
+        holds
+    }
+
     /// [proj-type-var] Whether a type argument is, or holds, a
     /// projection — a `proj` (or position) qualifier anywhere in it, or a
     /// type parameter of the current fn written `canbe proj`, which may be
@@ -16973,15 +17072,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [proj-type-var] [platform-proj] [proj-send] The call rule for
-    /// projections instantiating a callee's type parameters: a projection
-    /// (or a value holding one) binds a `T` only where `T` says `canbe
-    /// proj` — a bare kept `T` is lent instead and never binds one
-    /// [proj-generic-lend]. Host code is no different [platform-proj]: it
-    /// never resolves a projection, so its slots hold places as a Salvo
-    /// fn's do. std's `send` of a reply is refused with its own error: no
-    /// opt-in could let a projection reach an actor. Reports at most one
-    /// error, by sorted parameter name.
+    /// [proj-type-var] [platform-proj] [proj-send] [col-key-place]
+    /// [proj-generic-lend] What still refuses a type variable's binding at a
+    /// call, now that a type variable binds any type: a `(x: Mut T)`
+    /// callback over elements that are not writable; a projection a reply
+    /// would carry (std's `send`, or a `Reply<…>` parameter over the
+    /// variable); a writable place at a keyed container's slot. Host code is
+    /// no different [platform-proj]. Reports at most one error, by sorted
+    /// parameter name.
     fn check_proj_instantiation(
         &mut self,
         span: Span,
@@ -17028,12 +17126,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
-        let opted: HashSet<&str> = decl
-            .generic_canbe
-            .iter()
-            .filter(|(_, q)| q.name.name == "proj")
-            .map(|(id, _)| id.name.as_str())
-            .collect();
         // [proj-root-slot] A type variable under a slot stands, for these
         // rules, for the slot pattern instantiated: `T := Mut Unit` with
         // `?root := {units}` is the place `proj(units) Mut Unit` it is lent.
@@ -17046,24 +17138,18 @@ impl<'p, 'r> Checker<'p, 'r> {
         instantiations.sort_by(|a, b| a.0.cmp(b.0));
         for (var_name, ty) in instantiations {
             let ty = &ty;
-            let holds = held(var_name);
-            // [proj-type-var] A type variable binds only types with no roots
-            // unless a slot is written on it (`It(?i)`): a bare one, even
-            // lent, refuses a type declaring roots (`iter(xs)`'s
-            // `ListIter<Int>(xs)`).
-            if !holds && !opted.contains(var_name.as_str()) && !is_send && self.declares_roots(ty) {
-                self.error(span, messages::proj_type_var_rooted(&var_name, &callee, &ty));
-                return;
-            }
-            if !self.ty_is_or_holds_projection(ty, false) || !holds {
+            // [proj-type-var] A type variable binds any type, a projection or
+            // a view included: the body never reads through a `T`, so what
+            // it holds is the caller's concern, and the call's fate links
+            // say where the value lives.
+            if !self.ty_is_or_holds_projection(ty, false) || !held(var_name) {
                 continue;
             }
-            if is_send {
+            // [proj-send] A `T` the callee may answer on a reply
+            // (`answer<T>(out: Reply<T>, x: T)`, as std's `send`) is sent:
+            // no projection reaches an actor through a generic either.
+            if is_send || decl.params.iter().any(|p| !p.implicit && type_replies_with(&p.ty, var_name)) {
                 self.error(span, messages::proj_send_view(&ty));
-                return;
-            }
-            if !opted.contains(var_name.as_str()) {
-                self.error(span, messages::proj_type_var_held(&var_name, &callee, &ty));
                 return;
             }
             // [col-key-place] A writable place is no key: a container keyed
@@ -17087,8 +17173,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// over it (`proj(?root) T`, in a parameter or an implicit group) that the
     /// call bound to a projection: the variable's binding under the slot's
     /// kind and roots (`T := Mut Unit`, `?root := {units}` as a position is
-    /// `ref(units) Mut Unit`). What rules written for a type variable bound
-    /// to a projection read until type variables bind them (WP-C3).
+    /// `ref(units) Mut Unit`). What the rules over a type variable bound to
+    /// a projection (the keyed-container and writable-callback checks) read
+    /// for a slotted one.
     fn slot_instantiations(&mut self, decl: &FnDecl, subst: &HashMap<String, Ty>) -> HashMap<String, Ty> {
         let mut out = HashMap::new();
         if !subst.keys().any(|k| k.starts_with('^')) {
@@ -41575,7 +41662,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             // the view's links, never a link to the moved argument.
             let mut moved: Vec<usize> = Vec::new();
             let mut moved_temporary = false;
-            if decl.return_type.is_some() {
+            // [fate-lambda-view] [proj-type-var] A result that may hold a fn
+            // value (`later<T>(x: T, ?to_str) -> () -> Str`) may hold a
+            // closure the body built over what the call consumed, whatever
+            // its type names: it holds the roots of each consumed argument
+            // the signature does not already carry into it.
+            let ret_holds_fn = ret_sub.as_ref().is_some_and(|r| self.ty_holds_fn(r, 0));
+            if let Some(rt) = decl.return_type.as_ref() {
                 let contract = self.effective_contract(best_key, decl);
                 for (pi, p) in decl.params.iter().enumerate() {
                     if p.implicit || lent.contains(&pi) {
@@ -41585,17 +41678,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                         .as_ref()
                         .and_then(|c| c.iter().find(|d| d.param == p.name.name))
                         .is_some_and(|d| !d.kept);
+                    let closure = consumed && ret_holds_fn && !self.carried_by_signature(decl, p, rt);
                     // A result the instantiation makes hold borrows
                     // (`last(it) -> T?` at `T = proj Mut P`, a `?Next`
                     // filled from a borrowing pass) may hold the view's,
                     // reached through the callee's type variables.
-                    if !consumed || !(moves_into_result(decl, p) || generic_ret_holds_proj) {
+                    if !consumed || !(moves_into_result(decl, p) || generic_ret_holds_proj || closure) {
                         continue;
                     }
                     let before = decl.params[..pi].iter().filter(|q| q.implicit).count();
                     let Some(arg) = args.get(pi - before).copied() else { continue };
                     let temp_view = self.out.borrows.get(&self.key(arg.span())).is_some_and(|b| b.temporary);
-                    if temp_view || self.links_for_value(arg, span).iter().any(|l| l.held) {
+                    let links = self.links_for_value(arg, span);
+                    if temp_view || links.iter().any(|l| l.held) || (closure && !links.is_empty()) {
                         lent.push(pi);
                         moved.push(pi - before);
                         moved_temporary |= temp_view;
@@ -41624,6 +41719,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let temporary = moved_temporary || positional.iter().any(|&i| !moved.contains(&i) && args.get(i).copied().is_some_and(|a| self.is_temporary(a)));
                 self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: positional, temporary, at, moved });
             }
+        }
+        if !typed_only {
+            self.link_closure_targets(decl, best_key, args, span, &subst, &callee_generics);
         }
         // [proj-root-slot] [fate-link] A result that writes a slot (`pick(a:
         // proj(?r) T, b: proj(?r) T) -> proj(?r) T`, `List(first: proj(?root)
@@ -43369,6 +43467,20 @@ fn moves_only_into_result(decl: &FnDecl, param: &ast::Param) -> bool {
             && vars.iter().any(|g| type_mentions_generic(&q.ty, g))
             && (crate::deduce::declared_quals(&q.ty).iter().any(|x| x == "Mut") || matches!(q.ty, ast::Type::Fn { .. }))
     })
+}
+
+/// [proj-send] Whether the written type holds a `Reply<…>` whose payload
+/// mentions the type variable `var`.
+fn type_replies_with(ty: &ast::Type, var: &str) -> bool {
+    match ty {
+        ast::Type::Named { base, .. } => {
+            (base.name.name == "Reply" && base.args.iter().any(|a| type_mentions_generic(a, var))) || base.args.iter().any(|a| type_replies_with(a, var))
+        }
+        ast::Type::QualifiedGroup { base, .. } => type_replies_with(base, var),
+        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => type_replies_with(inner, var),
+        ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| type_replies_with(a, var)),
+        _ => false,
+    }
 }
 
 /// [iter-yield-proj] Whether a written type mentions a generic parameter by name.

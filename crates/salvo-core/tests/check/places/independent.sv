@@ -196,8 +196,7 @@ fn main() -> None {
 //--- a_holder_of_a_view_is_a_view
 // [proj-independent] [proj-type-var] A struct whose field is a view is a
 // view of the same root, however deep and with roots or without: the call
-// rule counts it beside another view, and a generic holding one needs
-// `canbe proj`.
+// rule counts it beside another view, and a type variable binds it.
 struct Cell canbe Mut { v: Int }
 
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
@@ -237,7 +236,6 @@ fn main() -> None {
     beside(window(q, 0), get(q.items, 0) ?: unreachable!())
     beside(window(p, 0), get(q.items, 0) ?: unreachable!())
     let hs = List(Holder { w: window(q, 0), tag: 2 })
-    //~ error[proj-type-var:held]
     let _k = keep_all(hs)
 }
 

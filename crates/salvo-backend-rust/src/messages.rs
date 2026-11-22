@@ -285,6 +285,13 @@ salvo_syntax::messages! {
         "a list of writable projections (`List<proj(xs) Mut X>`) is passed to `{callee}`, a platform function, which {why}: its Rust host code holds the positions as opaque elements, and the call can resolve them only for a callback over the bare element, so the Rust backend cannot render it yet (the Kotlin backend runs it): `copy` the elements for a list of your own, or write `{callee}` in Salvo"
     );
 
+    // [rs-generic-proj]
+    /// A type variable no slot is written over, bound to a projection the
+    /// callee holds or to a type with roots.
+    rs_generic_proj_unsupported = "rs-generic-proj:unsupported" (callee: &str, var: &str, ty: &str) => format!(
+        "`{callee}`'s `{var}` is bound to `{ty}`, which reaches the caller's places, and `{callee}` writes no root slot over `{var}`: the Rust backend cannot render a generic holding such a value yet (the Kotlin backend runs it). `copy(…)` the value, or write `proj(?r) {var}` (`{var}(?r)` for a view) in `{callee}`'s signature"
+    );
+
     // [rs-canbe-proj]
     /// A list of positions handed to a generic whose type variable stands
     /// beside a root slot (`List<proj(?root) T>`), which would hold its

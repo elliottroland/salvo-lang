@@ -1,0 +1,290 @@
+// [proj-type-var] A type variable binds any type: a projection, a view or a
+// type with roots, as well as an owned type. The body never reads through a
+// `T`, so it needs no root; the call's fate links say where the value lives,
+// and a change to its root ends what holds it.
+
+//--- a_type_variable_binds_a_projection
+struct Player canbe Mut { hp: Int }
+
+fn count_owned<T>(xs: List<T>) -> Int => xs {
+    return size(xs)
+}
+
+fn first_of<T>(xs: List<T>) -> T? => xs {
+    return None
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let _n = count_owned(hurt)
+    let _f = first_of(hurt)
+    //~ type[proj(squad) Mut Player | None]
+    type?(_f)
+}
+
+//--- a_bare_kept_value_is_still_lent
+// [proj-generic-lend] A bare kept `x: T` lends a projection: `T` binds the
+// projected type.
+fn show<T>(x: T, ?to_str: (T) -> Str) [Console] -> None => x {
+    println(to_str(x))
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = Mut List("a", "b")
+    show(get(xs, 0) ?: unreachable!())
+    let owned = Mut List<Str>()
+    //~ error[proj-consume:moved]
+    add(owned, get(xs, 0) ?: unreachable!())
+}
+
+//--- a_result_bound_to_a_projection_shares_its_roots
+// [fate-poison] What a generic answers over a projection is a view of the
+// projection's roots: a change to `squad` ends it.
+struct Player canbe Mut { hp: Int }
+
+fn keep_all<T>(xs: List<T>) -> Mut List<T> => xs {
+    let out = Mut List<T>()
+    return out
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let kept = keep_all(hurt)
+    let _a = size(kept)
+    let _gone = remove_first(squad)
+    //~ error[fate-poison:shared-root]
+    let _b = size(kept)
+}
+
+//--- a_type_with_roots_binds_a_bare_variable
+// A generator and an iterator over a list both bind `It`: the iterator is a
+// view of `xs`.
+fn sum_rootless<It>(it: Mut It, ?Next<It, Int>) -> Int {
+    let s = 0
+    for x in it { s = s + x }
+    return s
+}
+
+fn main() -> None {
+    let xs = Mut List(1, 2, 3)
+    let _a = sum_rootless(range(1, 4))
+    let _b = sum_rootless(iter(xs))
+}
+
+//--- a_view_struct_binds_a_bare_variable
+// A view struct, one with roots or `proj` fields, binds a bare `T` too.
+struct Pair<A, B>(r) {
+    first: proj(r) A,
+    second: proj(r) B
+}
+
+fn keep<T>(xs: List<T>) -> Int => xs {
+    return 0
+}
+
+fn calls(words: List<Str>) -> Int => words {
+    let p = Pair { first: get(words, 0) ?: unreachable!(), second: get(words, 1) ?: unreachable!() }
+    let ps = List(p)
+    return keep(ps)
+}
+
+//--- a_slotted_body_passes_its_t_on
+// A slotted body's `T` may be a projection, and it may hand it to a generic
+// that writes no slot.
+fn keep<T>(xs: List<T>) -> Int => xs {
+    return 0
+}
+
+fn pass_on<T>(xs: List<proj(?root) T>) -> Int => xs {
+    return keep(xs)
+}
+
+//--- a_returned_closure_holds_what_the_call_consumed
+// [fate-lambda-view] A result that may hold a fn value holds the roots of
+// what the call consumed, whatever its type names: the closure `later`
+// answers reads the projection it was given, so a change to `xs` ends it.
+struct P { name: Str }
+
+fn to_str(p: P) -> Str => p {
+    return p.name
+}
+
+fn later<T>(x: T, ?to_str: (x: T) -> Str) -> () -> Str => !x {
+    return () -> to_str(x)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = Mut List(P { name: "a" }, P { name: "b" })
+    let f = later(get(xs, 0) ?: unreachable!())
+    println(f())
+    let _gone = remove_first(xs)
+    add(xs, P { name: "c" })
+    //~ error[fate-poison:shared-root]
+    println(f())
+    let g = later(P { name: "owned" })
+    let _again = remove_first(xs)
+    println(g())
+}
+
+//--- a_closure_stored_in_a_writable_argument_holds_what_the_call_consumed
+// [fate-lambda-view] The same for a writable argument whose type may hold a
+// fn value: `thunks` holds `ys` once `stash` was given a projection of it.
+struct P { name: Str }
+
+fn to_str(p: P) -> Str => p {
+    return p.name
+}
+
+fn stash<T>(x: T, out: Mut List<() -> Str>, ?to_str: (x: T) -> Str) -> None => !x, out: Mut {
+    add(out, () -> to_str(x))
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let ys = Mut List(P { name: "a" }, P { name: "b" })
+    let thunks = Mut List<() -> Str>()
+    stash(get(ys, 0) ?: unreachable!(), thunks)
+    println(size(thunks))
+    let _gone = remove_first(ys)
+    //~ error[fate-poison:shared-root]
+    for g in thunks { println(g()) }
+    let owned = Mut List<() -> Str>()
+    stash(P { name: "owned" }, owned)
+    let _again = remove_first(ys)
+    for g in owned { println(g()) }
+}
+
+//--- an_adaptor_over_a_slot_gains_no_link
+// [iter-yield-proj] An adaptor carries its source's roots through its slots
+// and its moved view, so a write through its elements stays valid.
+struct Player canbe Mut { hp: Int }
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    for p in filtering(iter(squad), (q) -> q.hp < 5) {
+        p.hp = 10
+    }
+    for p in taking(iter(squad), 1) {
+        p.hp = 11
+    }
+}
+
+//--- a_writable_place_is_no_key_at_any_type_variable
+// [col-key-place] A set keyed by its slots never holds writable places,
+// whether or not a slot is written over the element.
+struct Unit canbe Mut { hp: Int }
+
+fn hash(u: Unit) -> Long => u {
+    return hash(u.hp)
+}
+
+fn eq(a: Unit, b: Unit) -> Bool => a, b {
+    return a.hp == b.hp
+}
+
+fn keyed<T>(xs: List<T>, ?hash: (x: T) -> Long, ?eq: (a: T, b: T) -> Bool) -> Set<T>(?hash, ?eq) => xs {
+    return Set<T>()
+}
+
+fn main() -> None {
+    let units = Mut List(Mut Unit { hp: 1 }, Mut Unit { hp: 2 })
+    let hurt = filter(units, (u) -> u.hp < 2)
+    //~ error[col-key-place:writable]
+    let _s = keyed(hurt)
+}
+
+//--- a_handler_type_argument_never_reaches_a_place
+// [proj-handler] A handler's type arguments never bind a type that reaches
+// the caller's places, written or inferred from a constructor argument: its
+// state is its own for the whole `use`.
+effect Store<T> {
+    fn put(value: T) -> None => !value
+    fn first() -> Str
+}
+
+handler Keep<T>(?to_str: (x: T) -> Str) for Store<T> {
+    state { held: Mut List<T> = Mut List<T>() }
+    fn put(value: T) -> None => !value { add(held, value) }
+    fn first() -> Str {
+        let v = get(held, 0) ?: return "none"
+        return to_str(v)
+    }
+}
+
+handler Seeded<T>(seed: T, ?to_str: (x: T) -> Str) for Store<T> {
+    fn put(value: T) -> None => !value { }
+    fn first() -> Str { return to_str(seed) }
+}
+
+fn written() [use] -> None {
+    use StdConsole()
+    let xs = Mut List("a", "b")
+    //~ error[proj-handler:type-arg]
+    use Keep<proj(xs) Str>()
+    put(get(xs, 0) ?: unreachable!())
+    let _gone = remove_first(xs)
+    println(first())
+}
+
+fn inferred() [use] -> None {
+    use StdConsole()
+    let xs = Mut List("a", "b")
+    //~ error[proj-handler:type-arg]
+    use Seeded(get(xs, 0) ?: unreachable!())
+    println(first())
+}
+
+fn owned() [use] -> None {
+    use StdConsole()
+    use Keep<Str>()
+    put("a")
+    println(first())
+}
+
+//--- a_handler_in_a_generic_body_takes_its_t
+// [proj-handler] Inside a generic body a `T` may be a projection, and the
+// `use` ends inside the call: accepted.
+effect Store<T> {
+    fn put(value: T) -> None => !value
+    fn first() -> Str
+}
+
+handler Keep<T>(?to_str: (x: T) -> Str) for Store<T> {
+    state { held: Mut List<T> = Mut List<T>() }
+    fn put(value: T) -> None => !value { add(held, value) }
+    fn first() -> Str {
+        let v = get(held, 0) ?: return "none"
+        return to_str(v)
+    }
+}
+
+fn inside<T>(x: T, ?to_str: (x: T) -> Str) [use, Console] -> None => !x {
+    use Keep<T>()
+    put(x)
+    println(first())
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = Mut List("a", "b")
+    inside(get(xs, 0) ?: unreachable!())
+}
+
+//--- a_generic_reply_refuses_a_projection
+// [proj-send] Actors are closed: a generic body's `send(out, x)` with `T`
+// bound to a projection is refused at the call that binds it.
+fn answer<T>(out: Reply<T>, x: T) -> None => !out, !x {
+    send(out, x)
+}
+
+fn main() [use, spawn] -> None {
+    use StdConsole()
+    let xs = Mut List("a", "b")
+    //~ error[proj-send:view]
+    let r = waitfor out: Reply<proj(xs) Str> { answer(out, get(xs, 0) ?: unreachable!()) }
+    println(r)
+}

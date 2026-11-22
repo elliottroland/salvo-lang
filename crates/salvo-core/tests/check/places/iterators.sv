@@ -44,9 +44,9 @@ fn main() -> None {
     }
 }
 
-//--- a_bare_type_variable_refuses_a_type_with_roots
-// [proj-type-var] A type variable binds a type with roots only where a slot
-// is written on it (`It(?i)`); a generator has none.
+//--- a_bare_type_variable_binds_a_type_with_roots
+// [proj-type-var] A type variable binds a type with roots whether or not a
+// slot is written on it (`It(?i)`); a generator has none.
 fn sum_rootless<It>(it: Mut It, ?Next<It, Int>) -> Int {
     let s = 0
     for x in it { s = s + x }
@@ -62,7 +62,6 @@ fn sum<It>(it: Mut It(?i), ?Next<It, Int>) -> Int {
 fn main() -> None {
     let xs = Mut List(1, 2, 3)
     let _a = sum_rootless(range(1, 4))
-    //~ error[proj-type-var:rooted]
     let _b = sum_rootless(iter(xs))
     let _c = sum(iter(xs))
     let _d = sum(range(1, 4))

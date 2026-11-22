@@ -171,6 +171,9 @@ pub(crate) struct FnState {
     pub gen_paths: Vec<((String, String), String)>,
     /// The type parameters in scope.
     pub generics: HashSet<String>,
+    /// [rs-generic-proj] The enclosing fn's type parameters a slot is
+    /// written over (`canbe_proj`): its body's `T` may be a projection.
+    pub own_proj: HashSet<String>,
     /// [rs-elem-mut] Elem locals: the anchor (or place) text, and the
     /// position variable when it is an element.
     pub elem: HashMap<String, (String, Option<String>)>,
@@ -2441,12 +2444,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 self.call(e, target, type_args, args, indent)
             }
-            ExprKind::MemberCall { instance, member, args, .. } => {
+            ExprKind::MemberCall { instance, member, args, type_args, .. } => {
                 let inst = self.raw(instance, indent);
                 let Some(m) = self.member_decl(member) else {
                     self.error(messages::rs_ir_unknown_member());
                     return "()".to_string();
                 };
+                // [rs-generic-proj] As at a fn call, over the member's own
+                // type parameters.
+                let sig = super::generic_proj::CalleeSig { type_params: &m.type_params, params: &m.params, implicit_params: 0, ret: &m.ret };
+                if let Some((var, ty)) = self.s.generic_proj_unsupported(&sig, type_args, &self.f.own_proj) {
+                    self.error(messages::rs_generic_proj_unsupported(&m.name, &var, &ty.to_string()));
+                }
                 // [rs-path] A lending member used as a value: its path, walked once.
                 if self.s.interface_by_id(&member.interface).is_some_and(|i| self.s.member_lends_mut(i, m)) {
                     if let Some(loc) = self.locator(e, indent) {
@@ -5685,6 +5694,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.materialize(m, &e.ty)
             }
             FnRef::Decl(id) => {
+                // [rs-generic-proj] A type variable no slot is written over,
+                // bound to a projection it holds or to a type with roots.
+                if let Some(f) = self.s.fn_decl(id) {
+                    let send = id.name() == "send" && self.s.ast_fn(id).is_some_and(|af| af.intrinsic);
+                    let sig = super::generic_proj::CalleeSig { type_params: &f.type_params, params: &f.params[f.effect_params.min(f.params.len())..], implicit_params: f.implicit_params, ret: &f.ret };
+                    if let Some((var, ty)) = self.s.generic_proj_unsupported(&sig, type_args, &self.f.own_proj).filter(|_| !send) {
+                        self.error(messages::rs_generic_proj_unsupported(&f.name, &var, &ty.to_string()));
+                    }
+                }
                 if let Some(af) = self.s.ast_fn(id) {
                     if af.intrinsic {
                         return self.intrinsic_call(e, id, af, type_args, args, indent);

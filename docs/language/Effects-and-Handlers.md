@@ -156,6 +156,14 @@ agree: a disagreement is an error rather than one quietly winning. A handler
 with *no* argument has nothing to imply it, so there the written form is the
 only way.
 
+A handler's type arguments never reach the caller's places: `use
+Keep<proj(xs) Str>()`, or `use Seeded(get(xs, 0) ?: "")` inferring a
+projection, is an error that points at `copy(…)`. The handler's state lives
+for the whole `use`, so it would keep a view of `xs` while the code beside
+it changes `xs`. Inside a generic function, `use Keep<T>()` is fine even
+where the caller binds `T` to a projection, since the `use` ends before the
+call returns ([Projections and generics](Projections.md#projections-and-generics)).
+
 ## Effects are capabilities, not values
 
 An effect names a *capability*, not a type of values. It can appear in a

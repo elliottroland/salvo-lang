@@ -997,6 +997,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F ─ G 
 | A call result's `ref` container in the IR is its first lent argument's storage, so a pick of two positions in one container shows `proj<Player>` (golden `ir_pick_of_two_positions_in_one_container`), not the list | WP-C2 (recorded) | WP-J |
 | ~~The `root = x` override is checked by equality (every argument's root is `x`; an owned argument refuses it), not design §3.9's subtyping; effect members do not take an override yet~~ | WP-C2 (second part) | removed by C2's third part (subtyping: an owned temporary agrees; effect members take it) |
 | Rust refuses the calls the retired `proj-type-var:rooted`/`held` refused (`rs-generic-proj:unsupported`); Kotlin renders them | WP-C3 | WP-J (narrowed to `rs-generic-proj:kept-callback`) |
+| The Rust predicate over an effect member's own type parameters counts every member parameter as a value parameter (`ir::Member` has no implicit count; WP-C3's agent's call 5) | WP-C3 | WP-J |
 | The presentation pass presents a type variable written under a slot and bound to a projection as today's opt-in | WP-C2 | WP-J |
 | A mixed union bound to a bare `T` fails rustc (E0282) where it does today (an existing defect, not refused) | before P1 (ROADMAP from C2's commit) | WP-J (J0) |
 | A handler's constructor arguments are not held by its `use` (an existing defect: Rust and Kotlin print different things) | before P1 (ROADMAP from C2's commit) | WP-Q |
@@ -1037,7 +1038,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F ─ G 
 | A2 | main | A1; **stop: user checkpoint after** | done (user checkpoint passed) | ab35fc26 |
 | B | main | A2 | done | 22997776 |
 | C1 | main | B | done | fc5df13c |
-| C2 | main | C1; ROOTS_IN_TYPES.md §5.8 answered (done 2026-11-21); **stop: user checkpoint after** (shown; answered 2026-11-21) | part 1 done (1f12676b, 792/792, 3m40); part 2 done (3a4a319b, 793/793, 3m20); part 3 (link-aware type relations) todo | 93e60f09, 1f12676b, 3a4a319b |
+| C2 | main | C1; ROOTS_IN_TYPES.md §5.8 answered (done 2026-11-21); **stop: user checkpoint after** (shown; answered 2026-11-21) | done: part 1 (1f12676b, 792/792, 3m40); part 2 (3a4a319b, 793/793, 3m20); part 3, link-aware relations (780052a7, 794/794, 3m20) | 93e60f09, 1f12676b, 3a4a319b, 780052a7 |
 | C3 | main | C2 | todo | |
 | D | main | C3 | todo | |
 | K | main | D | todo | |

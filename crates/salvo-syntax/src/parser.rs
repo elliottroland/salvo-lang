@@ -1875,8 +1875,8 @@ impl<'s> Parser<'s> {
                         // [linear-generics] One `canbe`, its opt-ins
                         // joined by `|`. A second `canbe` is a parse error.
                         // [proj-type-var] `canbe proj` is no opt-in: a type
-                        // variable never binds a projection type, which a
-                        // signature writes as `proj(?root) T`.
+                        // variable binds any type, and a signature sharing a
+                        // place writes it as `proj(?root) T`.
                         if self.eat(&TokenKind::KwCanbe).is_some() {
                             loop {
                                 match self.parse_type_ref() {

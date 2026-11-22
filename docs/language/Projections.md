@@ -2020,56 +2020,75 @@ a reference that must outlive the flow the compiler can see, use an arena
 
 ## Projections and generics
 
-A function's type variable **never binds a projection type**. Whether a
-value may be a projection is written in the signature, with a root slot:
-`List<proj(?root) T>` is a list whose elements may be owned (`root` is
-`None`) or projections into some root, and `T` is the element type either
-way. A `List<T>` is a list of owned values, and a list of projections does
-not fit it:
+A function's type variable **binds any type**: an owned value, a
+projection, a view such as an iterator over a list, or a struct holding
+projections. A generic body never reads through a `T` (it knows nothing
+about it), so it does not need to know where a `T` lives: it stores,
+moves, returns and passes `T` values, and the caller, which knows the
+type, knows the roots.
 
 ```salvo
 fn count_owned<T>(xs: List<T>) -> Int { return size(xs) }
-fn count<T>(xs: List<proj(?root) T>) -> Int { return size(xs) }
 
-count_owned(hurt)          // error: `hurt`'s elements are projections into `squad`; `List<T>` holds owned values
-count(hurt)                // fine: root := squad, T := Mut Player
-count(squad)               // fine: root := None
+count_owned(hurt)          // fine: T := proj(squad) Mut Player
+count_owned(squad)         // fine: T := Mut Player
 ```
+
+A projection and its type stay **different types**: a `Mut List<T>` bound
+to `Str` refuses a `proj(xs) Str` element (`copy` it), and one bound to
+`proj(xs) Str` refuses an owned one. What a generic answers over a
+projection is a view of the projection's roots: a change to `squad` ends a
+list `keep_all(hurt)` answered, as it ends `hurt`. And a function that may
+answer a closure (`later<T>(x: T, ?to_str) -> () -> Str`), or store one in
+a writable argument, answers a view of whatever it consumed, since the
+closure may read it.
 
 A projection given to a plain parameter `x: T` is lent for the call, as to
 any plain parameter, and `T` is bound to the projected type:
 `fn show<T>(x: T)` takes `get(xs, 0) ?: unreachable!()` with `T = Str`.
-That is lending, not binding `T` to a projection. So
-[`copy`](../../lib/std/core/basic.sv#fn-copy) is a function over a plain
+So [`copy`](../../lib/std/core/basic.sv#fn-copy) is a function over a plain
 `value: T`, and answers an owned `Str` for a `proj(xs) Str`.
+
+Three things still refuse a projection at a type variable:
+
+- **a reply**: nothing sends a projection to an actor, through a generic
+  either (`answer<T>(out: Reply<T>, x: T)` given one is refused);
+- **a key**: a set or a map keyed by functions over `T` never holds
+  writable places, which a write would change while they are keys;
+- **a handler**: a handler's type arguments never reach the caller's
+  places (`use Keep<proj(xs) Str>()` is refused; pass `copy(…)`), since
+  its state lives for the whole `use`. Inside a generic body, `use
+  Keep<T>()` is fine: the `use` ends before the call returns.
+
+The Rust backend does not render every such call yet: a call binding a
+type variable with no slot over it to a projection the function holds, or
+to a type with roots, is refused there for now, and the Kotlin backend runs
+it.
 
 ### Type variables and roots
 
 A type's **roots** are every root named anywhere in it:
 `Mut List<proj(squad) Mut Player>` has the root `squad`,
 `ListIter<proj(squad) Mut Player>(hurt)` has `hurt` and `squad`, and
-`List<Player>` and a `RangeIter` have none. A type variable binds only
-types with no roots, unless the parameter writes it with a **slot**,
-`It(?i)`, which binds the set of the type's roots (`None` when it has
+`List<Player>` and a `RangeIter` have none. A type variable binds a type
+with roots as it binds any type. A signature writes the roots only where
+they matter to it: where two parameters share a place, or where the
+function keeps a value over the place past the call. Then it writes a
+**slot**, `It(?i)`, which binds the type's own roots (`None` when it has
 none), as `?root` binds one root:
 
 - a parameter typed with a **bare** type variable, `x: T` or `it: Mut It`,
-  **lends**: the argument is materialized for the call, as for any plain
-  parameter, and the body may not keep it;
-- a parameter written **with a slot**, `it: Mut It(?i)`, **holds**: the
-  body may keep the value, store it and return it, relative to its roots,
-  which a type in the signature names by the same slot.
-
-Iterators are where this shows. An iterator over a list is a view of the
-list, so its type has roots, and a function over iterators writes the slot
-to take one:
+  takes any value, and a projection given to a bare `x: T` is lent;
+- a parameter written **with a slot**, `it: Mut It(?i)`, names its roots,
+  which another type in the signature names by the same slot (a struct the
+  function answers, `Filtering<It, T>(?i, ?e)`, keeps them).
 
 ```salvo
-fn sum_rootless<It>(it: Mut It, ?Next<It, Int>) -> Int     // It: a type with no roots
+fn sum_rootless<It>(it: Mut It, ?Next<It, Int>) -> Int     // It: any iterator
 fn sum<It>(it: Mut It(?i), ?Next<It, Int>) -> Int          // i: the iterator's roots
 
 sum_rootless(range(1, 4))     // fine: a RangeIter views nothing
-sum_rootless(iter(scores))    // error: `ListIter<Int>(scores)` has the root `scores`; write `It(?i)`
+sum_rootless(iter(scores))    // fine: It := ListIter<Int>(scores)
 sum(iter(scores))             // fine: i := scores
 sum(range(1, 4))              // fine: i := None
 ```

@@ -155,6 +155,82 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-21 — Type variables bind projections (WP-C3 of ROOTS_BUILD_PLAN.md; [proj-type-var] [proj-handler] [proj-send] [col-key-place] [fate-lambda-view] [rs-generic-proj])
+
+What was decided (user, 2026-11-21, ROOTS_IN_TYPES.md §5 and §5.8, every
+recommendation; Q-G5 option (a)): a type variable binds any type, a
+projection and a view included; a handler's type arguments never bind a
+type that reaches the caller's places. Q-G1's binding of bare `x: T`
+occurrences is WP-S's: [proj-generic-lend] stays as it is.
+
+What was built (agent; calls in ROADMAP §0ce "WP-C3's agent's calls"):
+- **Free binding**: `check_proj_instantiation` loses the `rooted` refusal
+  (a bare type variable bound to a type with roots), the `held` refusal (a
+  projection or view at a `T` the callee holds) and with it the
+  definition-time refusal of a slotted body passing its own `T` to an
+  unslotted generic (the same path, through `own_proj_generics`). Retired
+  ids: `proj-type-var:rooted`, `proj-type-var:held`; `declares_roots` went
+  with them. Kept: `ty_is_or_holds_projection`, `own_proj_generics` and
+  their other readers, the lend checks, `proj-type-var:canbe-proj`, and
+  col-key-place, now reached at every type variable (no `opted` gate).
+- **A generic reply is a send** ([proj-send]): with `held` gone, `answer<T>(out:
+  Reply<T>, x: T) { send(out, x) }` given a projection reached an actor; a
+  call binding a type variable a parameter's `Reply<…>` mentions to a
+  projection is now `proj-send:view` (`type_replies_with`).
+- **The closure links** (§5.4, [fate-lambda-view]): where the instantiated
+  result, or a writable argument's instantiated type (struct fields
+  expanded, `ty_holds_fn`), may hold a fn value, it holds the roots of each
+  consumed argument the signature does not carry there already (a shared
+  slot, or the target naming the parameter as a root:
+  `carried_by_signature`) and the moved-view path does not link. The result
+  through the moved loop of `check_call`'s [proj-infer] block
+  (`ret_holds_fn`), a writable argument through `link_closure_targets`
+  (`link_container`). `later` and `stash` over a projection are refused
+  after `remove_first`; every adaptor case keeps its links.
+- **Handlers** ([proj-handler], new id `proj-handler:type-arg`):
+  `check_handler_construction` refuses a type argument, written or
+  inferred, that names a caller's root or is a rootless projection
+  (`handler_arg_reaches_places`); a generic body's `T` and its own slot are
+  accepted. Closes ROADMAP §0ce's "a generic handler's state holding a
+  projection" (review 9.1 B2's two programs).
+- **Rust's interim refusal** `rs-generic-proj:unsupported`
+  (`salvo-backend-rust/src/ir_emit/generic_proj.rs`): exactly the calls
+  the retired rules refused, computed from the IR (`type_args`, the
+  callee's parameters, implicits and result, `TypeParam.canbe_proj` of the
+  callee and of the enclosing fn, `Named.roots`, `Field.root_slots`), at fn
+  calls (intrinsics too, but `send`) and effect members' own generics.
+  `FnState.own_proj` carries the enclosing fn's slotted variables.
+
+Tests: checker data `slots/free_binding.sv` (new, 13 cases: a projection at
+`List<T>` and `T?` with `type?`; the lend kept and `proj-consume:moved`;
+`keep_all`'s result poisoned by `remove_first(squad)`; `sum_rootless`
+over `iter(xs)`; a view struct; a slotted body passing its `T` on; `later`
+and `stash` refused after the write and accepted over owned values;
+`filtering`/`taking` writes unchanged; an unslotted `keyed` over `hurt`
+`col-key-place:writable`; the handler refusals and the generic-body `use`;
+the generic reply). Rust emit data `types/generic_proj.sv` (new: the call
+rule's cases, the body rule's `pass_on`, and a lent projection and owned
+values rendering). Run data `types/free_binding.sv` (new, Kotlin only: a
+count over places, `sum_rootless(iter(xs))`, a write through a generic's
+answered place).
+Checker data rewritten from `proj-type-var:*` refusals to accepted
+programs (the Rust refusals now in `types/generic_proj.sv`):
+`places/canbe_proj.sv` (`the_call_rule`'s two, `the_body_rules`' `pass_on`,
+`a_view_struct_needs_the_opt_in` renamed `a_view_struct_binds_a_type_variable`'s
+two, `a_t_met_only_through_implicits_is_held` renamed
+`…_binds_a_projection`'s two), `places/independent.sv`
+(`a_holder_of_a_view_is_a_view`'s `keep_all`), `places/iterators.sv`
+(`a_bare_type_variable_refuses_a_type_with_roots` renamed
+`a_bare_type_variable_binds_a_type_with_roots`). No run data asserted
+them. Gate: goldens, `examples/*/{rust,kotlin}`, `lib/platform`
+byte-identical; std analyzes clean.
+
+Docs: LANGUAGE_SPEC.md [proj-type-var] restated, [proj-handler] (new),
+[proj-send], [col-key-place], [proj-generic-lend]'s pointer, the root
+slots' struct note; BACKEND_SPEC.rust.md [rs-generic-proj] (new);
+Projections.md "Projections and generics" and "Type variables and roots"
+(std's examples are WP-S's); Effects-and-Handlers.md's generic handlers.
+
 ### 2026-11-21 — The type relations read roots (WP-C2 of ROOTS_BUILD_PLAN.md, third part; [proj-type] [proj-root-slot] [proj-root-subst] [type-assert])
 
 What was built (agent; calls in ROADMAP §0ce "C2 part 3's agent's calls"):
@@ -50177,6 +50253,13 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A fate link added to a checker variable after its binding is not seen
+  by the flow pass** (2026-11-21, WP-C3): the IR flow pass poisons by what
+  `record_fate_bind` recorded at the binding, so pushing onto
+  `var.links` alone changes only the checker's own reads (tried first for
+  `stash`: accepted). A link a call adds to an existing local goes through
+  `link_container`, which records it at the local's declaration.
 
 - **insta stops at a test's first failing snapshot** (2026-11-21, WP-A2):
   a test that loops over examples (`example_ir_is_stable`) reports one

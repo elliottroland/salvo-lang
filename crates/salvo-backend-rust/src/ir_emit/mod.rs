@@ -26,6 +26,7 @@ mod body;
 mod bundle;
 mod decls;
 mod derived_names;
+mod generic_proj;
 mod paths;
 mod repoint;
 mod rooted;
