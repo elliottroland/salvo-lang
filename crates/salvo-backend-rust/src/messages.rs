@@ -292,6 +292,11 @@ salvo_syntax::messages! {
     rs_canbe_proj_unsupported = "rs-canbe-proj:unsupported" (callee: &str, why: &str) => format!(
         "a list of writable projections is passed to `{callee}`, which {why}; the Rust backend cannot render that yet (the Kotlin backend runs it): walk the list with `for` and pass each element on"
     );
+    /// A generic answering a projection of its type parameter, given a
+    /// projection there.
+    rs_canbe_proj_answers_projection = "rs-canbe-proj:answers-projection" (callee: &str) => format!(
+        "`{callee}` answers a projection of its type parameter (`-> proj(?r) T`) and is given a projection here, which the Rust backend cannot render yet: the answer would borrow its arguments for a lifetime the function does not name (the Kotlin backend runs it). `copy(…)` the arguments, or pass the containers they are in"
+    );
     /// An element of a read-only list of a type parameter handed to a writing position.
     rs_canbe_proj_elem_written = "rs-canbe-proj:elem-written" (list: &str) => format!(
         "an element of `{list}`, a list of a type parameter, is handed to a position that writes through it (a `Mut` callback parameter, say), and `{list}` is not `Mut`: the Rust backend walks such a list mutably, which a read-only list cannot be (the Kotlin backend runs it). Declare it `Mut List<T>`"

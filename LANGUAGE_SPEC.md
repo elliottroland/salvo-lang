@@ -12860,6 +12860,14 @@ between endpoints and delivers what arrives into the scheduler.
     0) ?: label(n); return v` from `-> proj(xs) Str`: a local dies with the
     call). Implementation: `Checker::owned_needs_owner`, `is_owner`,
     `refuse_ownerless`, `note_stored`, `check_derived_return_value`.
+    * **A copy of a mixed value is one owned type** (Q-G8, C2's second
+      part, 2026-11-21): `copy`'s `proj(?root) T` binds a mixed union arm
+      by arm, and arms alike but for the borrow are one owned arm, so
+      `copy(get(xs, i) ?: w)` (`proj(xs) Str | Str`) is a `Str` (`copy`'s
+      type argument merged with `Ty::union_of`; only `copy`'s, since a `T`
+      another parameter shares keeps the arms the value has at run time);
+      each backend's `copy` lands every arm in the result's arm it is
+      alike to.
     * **A named value is a root of the slot** (2026-11-18, R3, tightening
       R2's "moved in"): the slot projects the name, which stays where it is.
       A call that stores it (`add(views, d)`, a consumed parameter at a
@@ -13121,6 +13129,22 @@ between endpoints and delivers what arrives into the scheduler.
     assignment, `proj-handle:plain-projection-mutated` /
     `proj-handle:plain-projection` at a `Mut` position of a named callee or a
     fn value, each naming the locator as the remedy.
+  * **A write through a projection over several roots is refused** (user,
+    2026-11-21): `pick(get(squad, 0) ?: …, get(other, 0) ?: …, c)` is
+    `proj(squad, other) Mut Player`, which may live in either container; a
+    writable borrow would need both while it lives, so a mere read of one
+    would have to end it, and a read that changes no shape never ends a
+    projection. A field write through one is `proj-handle:several-roots`
+    (`write_through_no_place`'s `NoPlace::SeveralRoots`: the outermost link
+    names two roots or more); reading it, and reading `squad` between two
+    reads of it, stay valid. Revisited if the Rust backend renders a "one
+    of" position (ROOTS_BUILD_PLAN.md WP-J).
+  * **A list of positions keeps places in its own container** (the owner
+    rule): storing an owned value into one is
+    `proj-handle:owned-in-positions`, and a place in another root
+    (`add(hurt, o)` with `o` in `other`, where the slot joins `{squad,
+    other}` and `hurt`'s exact element type refuses it) is
+    `proj-handle:foreign-place`, naming both roots.
   * **An annotation only checks** (2026-11-14, kept when `scope` retired
     the place aliases 2026-11-15): `let q: proj Mut Inner = Mut Inner { … }`,
     whose value has no place, is `proj-handle:annotation-not-ref`; it would
@@ -13808,11 +13832,13 @@ between endpoints and delivers what arrives into the scheduler.
     c)` is `proj(squad, other) Mut Player`; owned temporaries bind `None`
     (an owned result). The bound **kind** is the subtyping join: a
     position (`ref`) only when every occurrence bound from a projection is
-    one in the same single root, else a plain borrow. Pending the user's
-    DECISION (ROADMAP §0ce) on whether a projection over several roots may
-    be written through, the compiler takes one as a borrow: a local or
-    `type!` annotation `proj(squad, other) Mut Player` is a borrow, and a
-    substituted slot names a position only where its link is one root. `It(?i)` binds the
+    one in the same single root, else a plain borrow. **A projection over
+    several roots is not written through** (user, 2026-11-21): it is a
+    borrow (a local or `type!` annotation `proj(squad, other) Mut Player`
+    too, and a substituted slot names a position only where its link is one
+    root), and a field write through one is `proj-handle:several-roots`
+    ([proj-handle]); reads stay valid, and a read of one of its roots ends
+    nothing. `It(?i)` binds the
     type's **own** roots (a struct's declared roots, a projection's
     outermost link): `iter(hurt)` binds `{hurt}`, not `{squad}`. A slot
     pattern against a **mixed union** (`proj(xs) Str | Str`) binds **arm
@@ -13826,11 +13852,26 @@ between endpoints and delivers what arrives into the scheduler.
     top level (or arm), held for a nested occurrence, moved in for a
     consumed one (`Checker::link_slot_sources`), so the result's fate
     links reach every root its type names. A position (`ref`) slot a
-    call stores into takes places only: an owned value, named or not, is
-    `proj-type:owned-value` (`add(hurt, Mut Player {…})` over a list of
-    positions into `squad`). Not built yet: the written override `root =
-    x` (a named argument binding a slot), link-aware type relations (the
-    WP-A2 link ignore still stands), and a body that returns a slotted
+    call stores into takes places only: an owned value, named or not
+    (`add(hurt, Mut Player {…})` over a list of positions into `squad`), is
+    `proj-handle:owned-in-positions`, and a place in another root
+    (`add(hurt, o)`, `o` in `other`) is `proj-handle:foreign-place` (the
+    owner rule, [proj-handle]). An effect member's call binds and records
+    its slots the same way (`finish_member_call`, `sync_root_bindings`). **The written override**
+    `root = x` (C2's second part, 2026-11-21): a named argument naming a
+    slot of the callee (and no parameter) says the slot is bound to `x`'s
+    place, checked against what the arguments bound: each root they bound
+    it to must be `x`, an owned named value included (it stands for its own
+    place, as at a join; a mixed value's owned arm is in the value), and
+    none may have bound it to an owned value (owned elements, which the
+    backends hold owned), else `proj-root-slot:override-disagrees`; `x`
+    must be a local or a parameter (`proj-root-slot:override-not-a-root`).
+    An override that agrees leaves the binding as the arguments made it; a
+    slot no argument bound is bound to `x`; a result writing the slot
+    borrows `x` (`Checker::bind_slot_overrides`; `call_args` indexes the
+    override after the positional arguments). On effect members the
+    override is not wired yet. Not built yet: link-aware type relations
+    (the WP-A2 link ignore still stands), and a body that returns a slotted
     parameter directly (`return a` in `pick`) is still a move to
     deduction, which reads the lowered AST until WP-D.
     Outside signatures every

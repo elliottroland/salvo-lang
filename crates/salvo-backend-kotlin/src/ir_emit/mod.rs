@@ -2174,6 +2174,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let stars = vec!["*"; n].join(", ");
                     let mut out = Vec::new();
                     let mut identity = true;
+                    // [proj-mixed] Arms alike but for a borrow are one arm of
+                    // the copy (`copy(proj(xs) Str | Str)` is a `Str`): each
+                    // lands in the result's arm it is alike to.
+                    let res: Vec<Ty> = e.ty.strip_quals().value_arms().into_iter().cloned().collect();
+                    let collapsed = res.len() < n;
                     for (i, a) in values.iter().enumerate() {
                         let Some(plan) = salvo_core::copyplan::copy_plan(self.s.symbols, a) else {
                             self.error(messages::kt_copy_no_plan(&args[0].ty));
@@ -2184,6 +2189,23 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                         let at = self.ty(a);
                         let inner = self.render_copy(&plan, &format!("(it.value as {at})"));
+                        if collapsed {
+                            identity = false;
+                            let to = if res.len() < 2 {
+                                Some(inner)
+                            } else {
+                                let stripped = a.strip_top_proj();
+                                res.iter().position(|r| salvo_core::types::same_repr(&r.strip_top_proj(), &stripped)).and_then(|j| self.union_arm(&e.ty, j)).map(|(ctor, _)| format!("{ctor}({inner})"))
+                            };
+                            match to {
+                                Some(v) => out.push(format!("is salvo.Union{n}.U{}<{stars}> -> {v}", i + 1)),
+                                None => {
+                                    self.error(messages::kt_copy_no_plan(&args[0].ty));
+                                    return v;
+                                }
+                            }
+                            continue;
+                        }
                         match self.union_arm(&e.ty, i) {
                             Some((ctor, _)) => out.push(format!("is salvo.Union{n}.U{}<{stars}> -> {ctor}({inner})", i + 1)),
                             None => identity = true,

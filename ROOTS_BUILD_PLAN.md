@@ -448,8 +448,11 @@ C2** off roots.rs's lowering, as it does today.
   apart from links; `pick(get(squad, 0), d, c)` is `proj(squad, d) Mut
   Player`, `pick(get(squad, 0), get(other, 0), c)` is `proj(squad, other)
   …`, a pick of two positions in one container keeps today's type (checker
-  data, plus an IR snapshot); a run-data case on both backends writes
-  through a pick across two containers (now a writable borrow from either);
+  data, plus an IR snapshot); a write through a pick across two containers
+  is refused with its own message (user, 2026-11-21: a write through
+  several roots is refused until WP-J can render a "one of" position, since
+  a writable borrow of both would make a mere read of either end it), and
+  a read of `squad` between two uses of such a pick stays valid;
   a `map` collecting projections and a mixed union through answer 5's slot
   and `copy(proj(xs) Str | Str)` answering `Str` (Q-G8), `remove_first`
   over a list of mixed values keeping both arms; `It(?i)` over `iter(hurt)`
@@ -797,6 +800,14 @@ arm of the value's own type; point 19), checked by an assertion.
   notes/WP-S.md first, each "keeps" row naming its rule; a site whose rule
   is unclear goes to the user (§5 step 5a). The list goes into the commit's
   COMPLETED entry.
+- **C2's agent's call 2 retires** (user, 2026-11-21): once std writes a
+  list's elements and its callback's argument the same (`map<T, U>(list:
+  List<T>, f: (x: T) -> U)`), a signature that still writes them
+  differently (`list: List<proj(?root) T>, f: (x: T)`, user code or test
+  data) gives `f` the **materialized** element, lent read-only, not the
+  projection; checker data shows both shapes (the same-written one hands
+  `f` the projection, `(p) -> p` collecting views; the differently-written
+  one lends the element, `(p) -> p` refused as giving away a lent value).
 - **The adaptors declare their source's roots** (Q-G4): `Mapping`,
   `Filtering`, `Taking`, `TakingWhile`, `Skipping`, `SkippingWhile` as
   design §5.4 rule 1 writes `Filtering` (`(i, e)`, the iterator's and its
@@ -949,13 +960,18 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F ─ G 
 | Item | Introduced | Removed by |
 |---|---|---|
 | A bare type variable beside a slot stands for the projection ("opted in whole") | P1 | removed in the checker by WP-C2 (the result-side sweep; a bare `T` beside a slot is the element type); the backends still see it through the presentation pass (row below) |
-| A lambda at a bare-`T` callback position beside a slot is typed as the lent projection, not the element (`lent_callback_params`; for an implicit group's slot, `held_projection_of` reads the projection the call's other bindings hold `T` under) | WP-C2 | WP-J (callbacks take the element once the backends read slots) |
+| A lambda at a bare-`T` callback position beside a slot is typed as the lent projection, not the element (`lent_callback_params`; for an implicit group's slot, `held_projection_of` reads the projection the call's other bindings hold `T` under) | WP-C2 | WP-S (user, 2026-11-21: accepted as transitional, retired with WP-S; the row on C2's agent's call 2 below) |
 | A per-arm slot binding reaches the backends as `RootBinding.arms`, presented as the variable's type argument | WP-C2 | WP-J |
-| `map(hurt, (p) -> p)`, then a walk of the result, fails rustc on Rust (was `rs-pos-list:unsupported`); run data Kotlin-only | WP-C2 | WP-J |
+| `map(hurt, (p) -> p)` on Rust: a rooted fn given a list of positions and a callback answering a borrow is `rs-pos-list:unsupported` (restored by C2's second part after C2's first part let it reach rustc); run data Kotlin-only | WP-C2 | WP-J |
+| A Salvo generic answering its lent bare `T` under a slot (`pick`), given projections, is `rs-canbe-proj:answers-projection` on Rust (C2's first part let it reach rustc as `pick::<&X>` against `a: &T`); Kotlin runs it | WP-C2 (second part) | WP-J |
+| A call result's `ref` container in the IR is its first lent argument's storage, so a pick of two positions in one container shows `proj<Player>` (golden `ir_pick_of_two_positions_in_one_container`), not the list | WP-C2 (recorded) | WP-J |
+| The `root = x` override is checked by equality (every argument's root is `x`; an owned argument refuses it), not design §3.9's subtyping; effect members do not take an override yet | WP-C2 (second part) | C2's third part (with link-aware relations) |
 | Rust refuses the calls the retired `proj-type-var:rooted`/`held` refused (`rs-generic-proj:unsupported`); Kotlin renders them | WP-C3 | WP-J (narrowed to `rs-generic-proj:kept-callback`) |
 | The presentation pass presents a type variable written under a slot and bound to a projection as today's opt-in | WP-C2 | WP-J |
 | A mixed union bound to a bare `T` fails rustc (E0282) where it does today (an existing defect, not refused) | before P1 (ROADMAP from C2's commit) | WP-J (J0) |
 | A handler's constructor arguments are not held by its `use` (an existing defect: Rust and Kotlin print different things) | before P1 (ROADMAP from C2's commit) | WP-Q |
+| A lambda at a bare `(x: T)` callback beside a slot over `T` is typed as the lent projection (C2's agent's call 2, accepted as transitional): the end state gives it the materialized element when its written type does not match the list's element declaration | WP-C2 | WP-S |
+| A write through a projection with several roots is refused (user, 2026-11-21; `proj-handle:several-roots`, built by C2's second part) | WP-C2 | WP-J (a "one of" position), if J builds one; else stays |
 | A capturing lambda stored in a container is not held by it (`add(fs, () -> copy(get(xs, 0) ?: "none"))`, `remove_first(xs)`, then calling it: accepted; an existing defect) | before P1 (ROADMAP from C2's commit) | WP-Q |
 | col-key-place:writable reads the instantiated slot pattern (C2) and every type variable (C3) | WP-C2, WP-C3 | WP-K (`T !canbe Mut`) |
 | A bare kept `x: T` lends a projection whatever binds `T` (2026-11-17 Q2) | built | WP-S (Q-G1) |
@@ -966,7 +982,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F ─ G 
 | A fn value holds nothing for the concrete roots its type names (only its by-name captures, [fate-lambda-view]): Kotlin accepts a write, or a shape change, while a rootless holder keeps a fn value over the root (refused once Q lands); and the same for rule-2 sharing (a writable callback beside another argument reaching its root) and for a returned closure over positions; on Rust, the calls the retired rules refused are `rs-generic-proj:unsupported`; a consumed bare `x: T` bound to a projection whose closure is returned or stored (`later`, `stash`, with no later write) still reaches rustc and fails there loudly, as it does today (a ROADMAP defect from C2's commit) until WP-J's `rs-generic-proj:kept-callback` clause (2) refuses it | WP-C3 | WP-Q (retires `rs-generic-proj:kept-callback`) |
 | roots.rs lowering of the AST (read by the `.from` sites); its opt-in and `derived_return` recording; `It(?i)` lowered to the opt-in; `keep_top`; `SigPrint` | P1 | WP-D |
 | `iter fn` pass structs keep rootless borrows; round-trip/print tests skip `proj-type:rootless` in expanded code | P2a | WP-D |
-| Comparisons ignore links: `==`/`Hash` on `Ty`/`Qual` read neither `Qual.links` nor `Named.roots` (so do `same_claim`, `same_but_spelling`, `same_type`, `is_subtype`, `unify`); the classified site list is in COMPLETED.md's WP-A2 entry | WP-A2 | WP-C2's second part (type relations; the checker-fact sites reviewed there; not in C2's first commit) |
+| Comparisons ignore links: `==`/`Hash` on `Ty`/`Qual` read neither `Qual.links` nor `Named.roots` (so do `same_claim`, `same_but_spelling`, `same_type`, `is_subtype`, `unify`); the classified site list is in COMPLETED.md's WP-A2 entry | WP-A2 | C2's third part (type relations; the checker-fact sites reviewed there; not built by C2's first or second commit) |
 | Representation decisions link-blind through `types::same_repr`/`same_repr_tys` (IR builder `narrowed_local`, `retype_stmt`, exprs, erase, actors; Rust paths/body arm maps; Kotlin arm maps) and keyed by `Ty::key_display` (Rust `path_key`, `shapes`) | WP-A2 | WP-J (reviews each site) |
 | A temporary argument's projection is rootless (`get(names(), 0)` is `proj Str`), not `proj(None) T` = `T`: the backends represent a borrow of a temporary from the type today | WP-B | WP-F (its entry gate: no rootless qual; the borrow needs its own fact) |
 | A declared fn as a value, an effect member as a fn type, and a call through a fn value whose contract does not name a parameter leave result roots naming the fn's own parameters unsaid (rootless) (`unsay_own_param_roots`, `fn_value_result`) | WP-B | WP-E (`RootParam`) |
@@ -975,7 +991,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F ─ G 
 | IR links renamed to IR local names (a narrowing alias to its storage) only where `Lower::ty_of` reads a type (`local_links`), by resolving the spelling in scope, not by the checker's binding id; written types and declaration tables keep the source spelling | WP-B | WP-J |
 | A projection qual with no links (a lowered slot) matches any links | WP-A2 | WP-D |
 | Presentation pass (`salvo-backend`) showing both backends the old shape | WP-C1 | WP-J |
-| `root_bindings` read positionally from the written signature and the argument types (`record_root_bindings`, `slot_link_at`), not through fn types, union arms or qualifier arguments; none for stamped declarations, `iter fn` expansions, or a call naming a defaulted parameter that writes a slot | WP-C1 | WP-C2: declared fns' calls now from the `^name` slot entries (`sync_root_bindings`); effect-member calls still positional (C2's second part) |
+| `root_bindings` read positionally from the written signature and the argument types (`record_root_bindings`, `slot_link_at`), not through fn types, union arms or qualifier arguments; none for stamped declarations, `iter fn` expansions, or a call naming a defaulted parameter that writes a slot | WP-C1 | WP-C2: declared fns' and (second part) effect members' calls from the `^name` slot entries (`sync_root_bindings`); the arguments a binding lists are still read positionally |
 | `proj?`/`proj!` read roots from fate links (`ir::flow` `Walker::probe` over `use_links`; positions in a root are the link's path, so `get(xs, 0)` reports `xs`, not `xs at [?]`) | WP-H | WP-F |
 | `Ty::RootedVar` not yet recognized by the `matches!(…, Ty::Var(_))` / `if let Ty::Var(..)` tests and the tuple matches of `unify`, `spec_cmp` (types.rs) and `tys_match_renamed` (single-type matches and the type-variable walkers already treat it as a variable) | WP-A1 | WP-C2 |
 | 25 compiler comments saying `canbe proj` | P1 | WP-P |
@@ -990,7 +1006,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F ─ G 
 | A2 | main | A1; **stop: user checkpoint after** | done (user checkpoint passed) | ab35fc26 |
 | B | main | A2 | done | 22997776 |
 | C1 | main | B | done | fc5df13c |
-| C2 | main | C1; ROOTS_IN_TYPES.md §5.8 answered (done 2026-11-21); **stop: user checkpoint after** | partly (93e60f09 landed; switch on wip/WP-C2b, not green; re-scoped by revision 9) | |
+| C2 | main | C1; ROOTS_IN_TYPES.md §5.8 answered (done 2026-11-21); **stop: user checkpoint after** | part 1 done (1f12676b; warm nextest 792/792, 3m40); part 2 left (ROADMAP §0ce "Left by C2's first commit"); checkpoint shown | 93e60f09, 1f12676b |
 | C3 | main | C2 | todo | |
 | D | main | C3 | todo | |
 | K | main | D | todo | |

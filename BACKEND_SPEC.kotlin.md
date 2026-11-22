@@ -239,7 +239,10 @@ Conventions:
   * `copy` of an optional copies its present arm, `(v)?.let { __c_ -> … }`,
     or is the value itself when the arm copies as itself; of a wrapper
     union, arm by arm (`v.let { when (it) { is Union2.U1<*, *> -> … } }`)
-    [proj-opt-slot].
+    [proj-opt-slot]. A mixed value (`proj(xs) Str | Str`, [proj-mixed]) whose copy is
+    one owned type lands each arm's copy in the result's arm it is alike to
+    (`(m).let { when (it) { is salvo.Union2.U1<*, *> -> (it.value as
+    String); … } }` for a `Str`), WP-C2's second part (2026-11-21).
   * A `BorrowAs` [proj-opt-slot] is the value itself — objects alias —
     except an arm whose `Mut` drop is a conversion (`Mut Str`), which
     converts, and an arm at another position in the target, which moves

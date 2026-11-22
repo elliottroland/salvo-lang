@@ -17,11 +17,15 @@ fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
 
 effect Keep {
     fn keep<T>(x: proj(?k) T) -> Str => x
+    fn both<T>(a: proj(?k) T, b: proj(?k) T) -> proj(?k) T => a, b
 }
 
 handler Keeper for Keep {
     fn keep<T>(x: proj(?k) T) -> Str => x {
         return "kept"
+    }
+    fn both<T>(a: proj(?k) T, b: proj(?k) T) -> proj(?k) T => a, b {
+        return todo!()
     }
 }
 
@@ -36,6 +40,7 @@ fn picks(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, d: Mut Player
     let hurt = filter(squad, (pl: Mut Player) -> pl.hp < 5)
     let h = get(hurt, 0) ?: return
     let k = keep(p)
+    let kb = both(p, d)
     let walk = iter(hurt)
     let step = next(walk)
     for pl in squad {
@@ -83,6 +88,7 @@ fn bindings(src: &str) -> Vec<(String, Vec<String>)> {
             let callee = match checked.calls.get(k).map(|c| &c.callee) {
                 Some(Callee::Fn { decl, .. }) => decl.name().to_string(),
                 Some(Callee::Member { effect, index, .. }) if effect.starts_with("Keep") && *index == 0 => "Member(keep)".to_string(),
+                Some(Callee::Member { effect, index, .. }) if effect.starts_with("Keep") && *index == 1 => "Member(both)".to_string(),
                 other => format!("{other:?}"),
             };
             (k.span.start, callee, bs.iter().map(show).collect())
@@ -116,6 +122,9 @@ fn a_call_records_what_each_slot_was_bound_to() {
         ("get", vec!["?root := {squad} from [0]"]),
         // An effect member's slot, as a fn's.
         ("Member(keep)", vec!["?k := {squad} from [0]"]),
+        // Read from the call's slot entries, as a fn's: the join, with the
+        // owned place standing for itself beside a projection.
+        ("Member(both)", vec!["?k := {squad, d} from [0, 1]"]),
         ("iter", vec!["?root := {squad} from [0]"]),
         // A struct root (`ListIter<..>(?l)`: `walk` is a view of `hurt`) and
         // the elements' slot, both read off the iterator's type.

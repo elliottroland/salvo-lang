@@ -1210,6 +1210,15 @@ WP-C2 entry, "C2's first slice"):
      declaring roots, `ListIter<Str>(words)`), else the element (a
      snapshot, `SetIter<Str>`) (`held_projection_of`); a fit still lends a
      rootless borrow there.
+     **User, 2026-11-21: accepted as transitional only.** In the end, a
+     callback parameter written `T` beside a list declared `List<proj(?root)
+     T>` is given the **materialized** element (the type written in `f`'s
+     parameter does not match the list's element declaration, so it is not
+     the projection); and std will not write `map` that way: the list's
+     elements and `f`'s argument are written the same (`map<T, U>(list:
+     List<T>, f: (x: T) -> U)`, WP-S), so a projection reaches `f` because
+     `T` binds it. The call retires with WP-S, which also stops reading such
+     a signature as handing `f` a projection (ROOTS_BUILD_PLAN.md §6).
      Over a slot bound arm by arm, the lambda is lent each arm as it is.
   3. An owned place at a top-level slot stands for its own place only
      beside a projection (`pick(p, d, c)` joins `{squad, d}`).
@@ -1227,44 +1236,93 @@ WP-C2 entry, "C2's first slice"):
   8. `RootBinding.arms` carries a per-arm binding to the presentation
      pass, which shows it as the variable's type argument (`remove_first`
      over a list of mixed values on Rust).
-- **Left by C2's first commit** (owned by C2's second part unless said):
-  - The written override `root = x` (Projections.md "Implicit root
-    slots"): a named argument naming a slot is still `call-resolve`'s
-    "no implicit parameter named `root`".
-  - The link ignore of WP-A2 still stands: `same_type`, `is_subtype` and
-    `unify` read no links (design §3.9's link-aware relations not built).
+- **Left by C2's first commit** (owned by C2's second part unless said;
+  struck items were built by C2's second part, COMPLETED.md's entry):
+  - ~~The written override `root = x`~~ (built for declared fns).
+    **Left:** on an **effect member's** call a `root = x` naming the
+    member's slot is still `implicit-override:no-implicit` (the member path
+    does not run `bind_slot_overrides`). Owner: C2's third part.
+  - **The link ignore of WP-A2 still stands** (not built by the second
+    part): `same_type`, `is_subtype` and `unify` read no links, so design
+    §3.9's link-aware relations (read-only covariant, writable invariant,
+    `proj(a) X <: proj(a, b) X`) are not enforced by the relations; what
+    refuses a wrong root today is the slot join plus the exact element type
+    of a writable container (`proj-handle:foreign-place`) and the
+    override's own check. The classified site list is COMPLETED.md's WP-A2
+    entry; representation decisions stay on `same_repr`. Owner: C2's third
+    part (ROOTS_BUILD_PLAN.md §6's link-ignore row).
   - `pick`'s natural body is refused: `fn pick<T>(a: proj(?r) T, b:
-    proj(?r) T, first: Bool) -> proj(?r) T { if first { return a }
-    return b }` is `deduce-default:kept-by-default-moved` for `a` and `b`
+    proj(?r) T, first: Bool) -> proj(?r) T { if first { return a } return b
+    }` is `deduce-default:kept-by-default-moved` for `a` and `b`
     (deduction reads the lowered AST, where `a: T`, until WP-D). So the
-    plan's run-data case writing through a pick has no runnable `pick`.
-  - **DECISION (for the user)**: the plan's acceptance says a pick across
-    two containers is "now a writable borrow from either", but the kind
-    join makes `proj(squad, other) Mut Player` a plain borrow, and a write
-    through it is `proj-handle:no-place-write` (only a position in one
-    container is written through). Which holds?
-  - `add(hurt, o)` with `o` in `other` is refused, as design §3.4 says, but
-    with `proj-handle:plain-projection-mutated` ("`hurt` is a projection
-    with no known place"), a misleading message.
-  - `copy` of a mixed `proj(xs) Str | Str` answers `Str | Str` (two arms,
-    as before slots), not Q-G8's `Str`.
-  - Regression on Rust: `let views = map(hurt, (p) -> p)` then walking
-    `views` was refused (`rs-pos-list:unsupported`, a list of positions
-    built in `map`'s body) and now fails rustc ("lifetime may not live
-    long enough" on the lambda): run data
-    `types/root_slots.sv#a_map_collects_projections` is Kotlin-only.
-    Owner: WP-J.
-  - `root_bindings` for effect-member calls are still read positionally
-    (`record_root_bindings`), not from the `^` entries.
-  - col-key-place reading the instantiated slot pattern: checked by the
-    existing `tally_set`/`to_set(filter(…))` cases (green), not rebuilt.
-  - Acceptance not yet written: `List<proj(?r) Linear X>` with `?r :=
-    None`; an IR snapshot of a pick of two positions in one container (the
-    checker data `slots/bind.sv` has its type and its write).
-  - `add(hurt, d)` with `d` an owned named local over a list of positions
-    is refused with `proj-type:owned-value`, whose message ("neither a
-    literal nor a named value … bind it with `let`") suits a read-only
-    slot, not a position.
+    several-roots write has checker data only (`slots/bind.sv`), no run
+    data. Owner: WP-D.
+  - ~~A write through a projection with several roots~~ (decided by the
+    user 2026-11-21, built: `proj-handle:several-roots`; reads, and a read
+    of one root between two reads, stay valid). Revisit when WP-J can
+    render a "one of" position.
+  - ~~`add(hurt, o)` misleading message~~ (`proj-handle:foreign-place`).
+  - ~~`copy` of a mixed `proj(xs) Str | Str` answers `Str | Str`~~ (now
+    `Str`, both backends).
+  - ~~Regression on Rust: `map(hurt, (p) -> p)` failed rustc~~ (refused
+    again, `rs-pos-list:unsupported`; run data
+    `types/root_slots.sv#a_map_collects_projections` stays Kotlin-only).
+    The real rendering is WP-J's.
+  - ~~`root_bindings` for effect-member calls read positionally~~ (from the
+    `^` entries, with the result's fate links).
+  - ~~col-key-place reading the instantiated slot pattern~~ (verified:
+    `check_proj_instantiation` reads `slot_instantiations`; a bare `T :=
+    Mut Unit` is no projection, so only the instantiated pattern refuses;
+    explicit case `slots/bind.sv#a_set_of_writable_places_is_refused_through_the_slot`).
+  - ~~Acceptance: `List<proj(?r) Linear X>` with `?r := None`; an IR
+    snapshot of a pick of two positions in one container~~ (written). The
+    snapshot shows the pick's `ref` container as `Player@main` (the lent
+    argument's storage, ir/build/refs.rs), not `List<Mut Player@main>`:
+    the IR builder takes a call result's container from its first lent
+    argument, which is itself a position here. No backend reads it for a
+    pick yet (the Rust call is refused, below). Owner: WP-J.
+  - ~~`add(hurt, d)` owned-value message~~ (`proj-handle:owned-in-positions`).
+  - **Found by C2's second part: a Salvo generic answering its lent bare
+    `T` under a slot, given projections, failed rustc** (a regression of
+    C2's first part: `pick(a, b, c)` over two elements of a `List<Player>`
+    rendered `pick::<&Player>(a, b, c)` against `a: &T`, E0308/E0277;
+    before slots it was typed at the owned element and rendered a copy).
+    Now refused on Rust (`rs-canbe-proj:answers-projection`); Kotlin runs
+    it. Owner: WP-J.
+  - The docs' example `total(List(), (q) -> q.hp, root = squad)`
+    (Projections.md, before this part) never type-checked: `List()` has no
+    element type to infer (`call-type-args`), so the page now shows the
+    override on `hurt`. Not a slot question.
+- **C2 part 2's agent's calls** (roots-in-types build), to confirm:
+  1. The override's agreement check is **equality, not subtyping**: every
+     root the arguments bound must be the written root (an owned named
+     value stands for its own place, so `first_or(hurt, d, root = squad)`
+     disagrees, and so does a mixed value, whose owned arm is in it), an
+     argument that bound the slot to an owned value refuses any override
+     (`proj-root-slot:override-disagrees`), and an override that agrees
+     leaves the binding as the arguments made it. Design §3.4 says "checked
+     against what the arguments bind" and §3.9 would allow `proj(a) <:
+     proj(a, b)` and `X <: proj X`; taken narrower because the backends
+     hold an owned argument owned (a `List<Player>` presented as
+     `Vec<&Player>` fails rustc) and relations are not link-aware yet. The
+     override value must be a bare local or parameter name (a field path
+     is `proj-root-slot:override-not-a-root`).
+  2. The several-roots refusal is reported only at a **field write**
+     through the projection (`write_through_no_place`), as
+     `no-place-write` is; passing such a projection to a `Mut` parameter
+     is refused by the existing `plain-projection-mutated` path, unchanged.
+  3. New ids rather than new wording under old ids: `proj-handle:
+     several-roots`, `proj-handle:foreign-place`, `proj-handle:
+     owned-in-positions` (each its own refusal), the override's two
+     `proj-root-slot:` ids, and Rust's `rs-canbe-proj:answers-projection`.
+     `proj-type:owned-value` keeps its text for read-only slots.
+  4. `copy` of a mixed union merges alike arms of `copy`'s type argument
+     only (`Ty::union_of`, after the call's bindings): another generic's `T`
+     keeps the arms the value has at run time; the backends map each source
+     arm to the result arm it is alike to.
+  5. The Rust refusal of `map(hurt, (p) -> p)` fires for any rooted fn
+     given a list of positions and a fn-typed argument whose result holds
+     a borrow (`holds_proj`), not only `map`.
 - **Defects recorded with C2** (found by reviews 9.1–9.4,
   notes/roots-plan-reviews.md; none caused by C2):
   - A mixed union bound to a bare `T` fails rustc E0282: `same(u, w)` with

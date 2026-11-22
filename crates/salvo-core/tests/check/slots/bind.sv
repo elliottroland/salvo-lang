@@ -98,10 +98,10 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 fn adds(squad: Mut List<Mut Player>, other: Mut List<Mut Player>) -> None => squad: Mut, other: Mut {
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ error[proj-type:owned-value]
+    //~ error[proj-handle:owned-in-positions]
     add(hurt, Mut Player { name: "n", hp: 1 })
     let o = get(other, 0) ?: return
-    //~ error[proj-handle:plain-projection-mutated]
+    //~ error[proj-handle:foreign-place]
     add(hurt, o)
 }
 
@@ -129,7 +129,7 @@ fn one(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
 
 fn named(squad: Mut List<Mut Player>, d: Mut Player) -> None => squad: Mut, !d {
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ error[proj-type:owned-value]
+    //~ error[proj-handle:owned-in-positions]
     add(hurt, d)
 }
 
@@ -148,4 +148,189 @@ fn mixed(squad: Mut List<Mut Player>) -> None => squad: Mut {
     let ms: Mut List<proj(squad) Mut Player | Mut Player> = Mut List()
     add(ms, Mut Player { name: "o", hp: 1 })
     let _n = size(ms)
+}
+
+//--- a_write_through_several_roots_is_refused
+// [proj-handle] A pick across two containers may be in either, so a
+// write through it is refused with its own message; reads stay valid, and a
+// read of one container between two reads of the pick ends nothing.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+    //~ warning[assert-fn:todo]
+    return todo!()
+}
+
+fn write(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, c: Bool) -> None => squad: Mut, other: Mut {
+    let p = get(squad, 0) ?: return
+    let q = get(other, 0) ?: return
+    let p2 = pick(p, q, c)
+    //~ error[proj-handle:several-roots]
+    p2.hp = 1
+}
+
+fn read(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, c: Bool) -> Int => squad: Mut, other: Mut {
+    let p = get(squad, 0) ?: return 0
+    let q = get(other, 0) ?: return 0
+    let p2 = pick(p, q, c)
+    let a = p2.hp
+    let n = size(squad)
+    return a + n + p2.hp
+}
+
+//--- a_copy_of_a_mixed_value_is_one_owned_type
+// [proj-mixed] [proj-root-slot] `copy` binds its slot arm by arm, so a mixed
+// value's arms, alike but for the borrow, copy into one owned type.
+fn mixed(xs: List<Str>, w: Str, i: Int) -> None {
+    let m = get(xs, i) ?: w
+    let _c = copy(m)
+    //~ type[Str]
+    type?(_c)
+    let o = get(xs, i)
+    let _n = copy(o)
+    //~ type[Str?]
+    type?(_n)
+}
+
+//--- an_effect_members_slot_binds_as_a_fns
+// [proj-root-slot] [fate-link] An effect member's slots bind from the call's
+// slot entries, as a fn's: the join with an owned place standing for itself,
+// and the result's fate links reaching each root.
+struct Player canbe Mut { name: Str, hp: Int }
+
+effect Pick {
+    fn both<T>(a: proj(?k) T, b: proj(?k) T) -> proj(?k) T => a, b
+}
+
+fn with_owned(squad: Mut List<Mut Player>, d: Mut Player) [Pick] -> None => squad: Mut, d: Mut {
+    let p = get(squad, 0) ?: return
+    let x = both(p, d)
+    //~ type[proj(squad, d) Mut Player]
+    type?(x)
+    d.hp = 3
+    //~ error[fate-poison:shared-root]
+    let _hp = x.hp
+}
+
+//--- a_written_root_override_is_checked_against_the_arguments
+// [proj-root-slot] `root = x` binds the slot to `x`'s place, an explicit
+// entry: the arguments' bindings must be that root (a root they are not
+// in, or an owned argument, is refused), its value must be a local or a
+// parameter, and a result writing the slot borrows `x`.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn total<T>(list: List<proj(?root) T>, f: (x: T) -> Int) -> Int {
+    let sum = 0
+    for x in list { sum = sum + f(x) }
+    return sum
+}
+
+fn first_or<T>(list: List<proj(?root) T>, d: proj(?root) T) -> proj(?root) T {
+    //~ warning[assert-fn:todo]
+    return todo!()
+}
+
+fn uses(squad: Mut List<Mut Player>, other: Mut List<Mut Player>) -> None => squad: Mut, other: Mut {
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let _m = total(hurt, (q) -> q.hp, root = squad)
+    //~ error[proj-root-slot:override-disagrees]
+    let _k = total(hurt, (q) -> q.hp, root = other)
+    //~ error[proj-root-slot:override-not-a-root]
+    let _j = total(hurt, (q) -> q.hp, root = 3)
+    let mine = List<Mut Player>()
+    //~ error[proj-root-slot:override-disagrees]
+    let _o = total(mine, (q) -> q.hp, root = squad)
+}
+
+fn owned_place(squad: Mut List<Mut Player>, d: Mut Player) -> None => squad: Mut, d: Mut {
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    // `d` stands for its own place beside `hurt`'s elements: the slot is
+    // `{squad, d}`, not `squad`.
+    //~ error[proj-root-slot:override-disagrees]
+    let _w = first_or(hurt, d, root = squad)
+}
+
+fn view<T>(x: proj(?r) T) -> proj(?r) T => x {
+    //~ warning[assert-fn:todo]
+    return todo!()
+}
+
+fn mixed(xs: List<Str>, w: Str, i: Int) -> None {
+    // A mixed value's owned arm is in `m` itself, so `r = xs` does not say
+    // where the argument is.
+    let m = get(xs, i) ?: w
+    //~ error[proj-root-slot:override-disagrees]
+    let _v = view(m, r = xs)
+}
+
+fn agrees(squad: Mut List<Mut Player>) -> None => squad: Mut {
+    // An override that agrees changes nothing: the position stays one.
+    let a = get(squad, 0) ?: return
+    let v = view(a, r = squad)
+    //~ type[proj(squad) Mut Player]
+    type?(v)
+    v.hp = 2
+}
+
+fn borrows(squad: Mut List<Mut Player>) -> None => squad: Mut {
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let p = get(squad, 0) ?: return
+    let w = first_or(hurt, p, root = squad)
+    //~ type[proj(squad) Mut Player]
+    type?(w)
+    add(squad, Mut Player { name: "z", hp: 1 })
+    //~ error[fate-poison:shared-root]
+    let _hp = w.hp
+}
+
+//--- an_owned_list_of_obligations_binds_its_slot_to_none
+// [proj-root-slot] [linear-container] A list of linear elements at
+// `List<proj(?r) X>` binds `?r := None` and `X` to the element: the call
+// reads the list and its elements stay in it, owed by the caller, which
+// still drains it.
+linear struct Token { id: Int }
+
+fn spend(t: Token) [] -> None => !t {
+}
+
+fn count<X canbe linear>(xs: List<proj(?r) X>) [] -> Int => xs {
+    return size(xs)
+}
+
+fn first_id(xs: List<proj(?r) Token>) [] -> Int => xs {
+    let t = get(xs, 0) ?: return 0
+    return t.id
+}
+
+fn reads_then_drains() [] -> Int {
+    let queue: Mut List<Token> = Mut List()
+    add(queue, Token { id: 1 })
+    let n = count(queue)
+    let i = first_id(queue)
+    drain(queue, spend)
+    return n + i
+}
+
+//--- a_set_of_writable_places_is_refused_through_the_slot
+// [col-key-place] [proj-root-slot] `to_set`'s `T` binds the element (`Mut
+// Unit`); it is the slot pattern instantiated (`ref(units) Mut Unit`, a
+// writable place) that the set would hash, so the call is refused. A set of
+// read-only views is a key.
+struct Unit canbe Mut { name: Str, hp: Int }
+
+fn hash(u: Unit) [] -> Long {
+    return hash(u.name)
+}
+
+fn eq(a: Unit, b: Unit) [] -> Bool {
+    return a.name == b.name
+}
+
+fn sets(words: List<Str>, units: Mut List<Mut Unit>) [] -> Int => units: Mut {
+    let long = filter(words, (w) -> size(w) > 3)
+    let s = to_set(long)
+    let hurt = filter(units, (u) -> u.hp < 5)
+    //~ error[col-key-place:writable]
+    let t = to_set(hurt)
+    return size(s) + size(t)
 }

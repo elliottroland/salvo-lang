@@ -247,6 +247,18 @@ struct Viable<'p> {
     effect: Option<&'p EffectDecl>,
 }
 
+/// [proj-handle] Why a written `proj Mut` has no place to write
+/// (`write_through_no_place`).
+#[derive(Clone, Copy)]
+enum NoPlace {
+    /// A borrow from an iterator, a lambda, or a host reader.
+    Borrow,
+    /// A position over a union element, narrowed to one arm.
+    NarrowedArm,
+    /// A projection that may be in any of several containers.
+    SeveralRoots,
+}
+
 /// [fn-overload] [effect-member-overload] A candidate for a call by name: a
 /// declared fn, or a member of an effect, ranked as **one set** by one rule
 /// (R10 P4, the pipeline record B3.5): members compete with fns, and with each other
@@ -4063,6 +4075,10 @@ struct Checker<'p, 'r> {
     /// defaulted parameter is not mistaken for an unknown implicit. Set
     /// around `resolve_implicits`, empty elsewhere.
     call_fixed_params: HashSet<String>,
+    /// [proj-root-slot] The values of the `root = x` overrides checked so
+    /// far: named arguments that name a callee's slot. The call's fate links
+    /// index them after its positional arguments ([`Self::call_args`]).
+    slot_override_spans: HashSet<Key>,
     /// [effect-handler-deps] The effects declared by the handler whose
     /// members are being checked (`handler H [E1, E2] for E`), empty
     /// elsewhere. A member may use them exactly as if it had declared them,
@@ -4767,6 +4783,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             own_types: HashSet::new(),
             effect_env: Vec::new(),
             call_fixed_params: HashSet::new(),
+            slot_override_spans: HashSet::new(),
             handler_deps: Vec::new(),
             module_avails: Vec::new(),
             runtime_files: Vec::new(),
@@ -14648,7 +14665,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // the annotated argument: it carries that argument's links
         // (dot-notation receivers are argument 0).
         if let Expr::Call {
-            callee, args, span, ..
+            callee, args, named, span, ..
         } = value
         {
             if let Some(borrow) = self.out.borrows.get(&self.key(*span)).cloned() {
@@ -14666,7 +14683,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 {
                     return Vec::new();
                 }
-                let call_args = self.call_args(callee, args, *span);
+                let call_args = self.call_args(callee, args, named, *span);
                 let mut links: Vec<FateLink> = Vec::new();
                 // [proj-chain] A view of a slot that holds a projection is
                 // that projection: `get(hurt, 0)` over a `List<proj(squad)
@@ -16319,7 +16336,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// call's receiver first (`x.f(a)` is `f(x, a)`), as is the base of a
     /// scoped name's dot form (`s.close@Fs()`); a namespaced call's path is
     /// no argument.
-    fn call_args<'e>(&self, callee: &'e Expr, args: &'e [Expr], span: Span) -> Vec<&'e Expr> {
+    fn call_args<'e>(&self, callee: &'e Expr, args: &'e [Expr], named: &'e [ast::NamedArg], span: Span) -> Vec<&'e Expr> {
         let mut out: Vec<&'e Expr> = Vec::with_capacity(args.len() + 1);
         match callee {
             Expr::Field { base, .. } if self.out.call(self.key(span)).is_some_and(|c| c.dot) => out.push(base),
@@ -16327,6 +16344,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             _ => {}
         }
         out.extend(args.iter());
+        // [proj-root-slot] A `root = x` override, after the positional
+        // arguments: a result writing the slot borrows `x`.
+        out.extend(named.iter().filter(|a| self.slot_override_spans.contains(&self.key(a.value.span()))).map(|a| &a.value));
         out
     }
 
@@ -17143,7 +17163,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             });
             let place_in_root = !matches!(value, Expr::Ident(_)) && !self.links_for_value(value, value.span()).is_empty();
             if owned && !place_in_root {
-                self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), false));
+                self.error(value.span(), messages::proj_handle_owned_in_positions(slot, &owned_part(value_ty)));
                 return;
             }
         }
@@ -28527,9 +28547,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         go(fty, decl, drop_unknown, sibling).unwrap_or_else(|| fty.clone())
     }
 
-    /// [proj-handle] The type of the first base on a written place's path
-    /// that is a projection carrying `Mut` but no place (a `proj`, not a
-    /// position): a borrow from an iterator, a lambda, or a host reader.
     /// [proj-generic-lend] The lambda parameter a place is rooted in, when
     /// a bare-`T` callback position lent it read-only, and that position's
     /// callee.
@@ -28544,7 +28561,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    fn write_through_no_place(&self, base: &Expr) -> Option<(Ty, bool)> {
+    /// [proj-handle] The type of the first base on a written place's path
+    /// that is a projection carrying `Mut` but no place (a `proj`, not a
+    /// position), and why it has none: a borrow from an iterator, a lambda,
+    /// or a host reader; a narrowed union element; or [proj-handle]
+    /// a projection whose outermost link names several roots (`pick` across
+    /// two containers), which may live in either.
+    fn write_through_no_place(&self, base: &Expr) -> Option<(Ty, NoPlace)> {
         let mut e = base;
         loop {
             if let Expr::Ident(id) = e {
@@ -28555,7 +28578,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             let ty = self.out.ty_of(self.file_idx, e.span()).cloned().unwrap_or(Ty::Unknown);
             let quals = ty.quals();
             if quals.iter().any(|q| q.name == "proj") && quals.iter().any(|q| q.name == "Mut") {
-                return Some((ty, false));
+                let several = quals.iter().filter(|q| q.name == "proj").any(|q| q.links.first().is_some_and(|l| crate::types::link_roots(l).len() >= 2));
+                return Some((ty, if several { NoPlace::SeveralRoots } else { NoPlace::Borrow }));
             }
             match e {
                 Expr::Field { base, .. } | Expr::Index { base, .. } => e = base,
@@ -28566,7 +28590,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Expr::Ident(id) => {
                     let declared = self.lookup(&id.name).map(|v| v.declared.clone())?;
                     let narrowed_arm = declared.is_ref() && declared.strip_quals().value_arms().len() >= 2 && ty.strip_quals().value_arms().len() == 1;
-                    return narrowed_arm.then_some((declared, true));
+                    return narrowed_arm.then_some((declared, NoPlace::NarrowedArm));
                 }
                 _ => return None,
             }
@@ -28630,13 +28654,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(field.span, messages::proj_readonly_field_write(&field.name, &base_ty));
             } else if is_struct && !has_mut {
                 self.error(field.span, messages::struct_mut_immutable_field_assign(&field.name, &base_ty));
-            } else if let Some((no_place, union)) = self.write_through_no_place(base) {
+            } else if let Some((no_place, why)) = self.write_through_no_place(base) {
                 // [proj-handle] A `proj Mut` with no known place may be read,
                 // never written: only a position has somewhere to write.
-                let msg = if union {
-                    messages::proj_handle_narrowed_union_write(&format!("field `{}`", field.name), &no_place)
-                } else {
-                    messages::proj_handle_no_place_write(&field.name, &no_place)
+                // [proj-handle] One that may live in either of several
+                // containers would need all of them while it lives.
+                let msg = match why {
+                    NoPlace::NarrowedArm => messages::proj_handle_narrowed_union_write(&format!("field `{}`", field.name), &no_place),
+                    NoPlace::SeveralRoots => messages::proj_handle_several_roots(&field.name, &no_place),
+                    NoPlace::Borrow => messages::proj_handle_no_place_write(&field.name, &no_place),
                 };
                 self.error(field.span, msg);
             } else if is_struct {
@@ -38650,6 +38676,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         decl: &FnDecl,
         best_key: Option<DeclId>,
         args: &[&Expr],
+        named: &[ast::NamedArg],
         span: Span,
         subst: &HashMap<String, Ty>,
         callee_generics: &HashSet<String>,
@@ -38675,6 +38702,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 continue;
             }
             wholesale |= in_result.iter().any(|o| shallow(&o.path) && matches!(o.kind, SlotKind::Proj { chain: 0 }));
+            // A `root = x` override of this slot: `x` is a source, indexed
+            // after the positional arguments ([`Self::call_args`]).
+            let name = &occs.slot[salvo_syntax::roots::SLOT_PREFIX.len()..];
+            for (k, a) in named.iter().filter(|a| self.slot_override_spans.contains(&self.key(a.value.span()))).enumerate() {
+                if a.name.name == name && !sources.iter().any(|(j, _)| *j == args.len() + k) {
+                    sources.push((args.len() + k, false));
+                }
+            }
             for o in &occs.at {
                 let SlotSite::Param(pi) = o.site else { continue };
                 if matches!(o.path.first(), Some(SlotStep::FnParam(_) | SlotStep::FnResult)) {
@@ -38721,6 +38756,65 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         borrow.temporary |= temporary;
         self.out.borrows.insert(key, borrow);
+    }
+
+    /// [proj-root-slot] The `root = x` overrides of a call to `decl` at
+    /// `span`: each named argument naming one of its slots (and no
+    /// parameter) says the slot is bound to `x`'s place. The arguments must
+    /// agree: every root they bound the slot to, an owned place among them
+    /// included, is `x`, and none bound it to an owned value (the backends
+    /// hold an owned argument owned); where they agree the binding is left
+    /// as they made it, and a slot no argument bound is bound to `x`. `x`
+    /// must be a local or a parameter. Answers the overridden names, which
+    /// the implicit filler is not to take for unknown implicits.
+    fn bind_slot_overrides(&mut self, decl: &'p FnDecl, named: &'p [ast::NamedArg], span: Span, subst: &mut HashMap<String, Ty>) -> Vec<String> {
+        let Some(sig) = self.written_sig(decl) else { return Vec::new() };
+        let slots: Vec<&str> = sig.slots.iter().map(|o| &o.slot[salvo_syntax::roots::SLOT_PREFIX.len()..]).collect();
+        let mut out = Vec::new();
+        for a in named {
+            let name = a.name.name.as_str();
+            if !slots.contains(&name) || decl.params.iter().any(|p| p.name.name == name) {
+                continue;
+            }
+            out.push(name.to_string());
+            let root = match &a.value {
+                Expr::Ident(id) => self.lookup(&id.name).map(|v| (id.name.clone(), Self::local_root(&id.name, v.id))),
+                _ => None,
+            };
+            let Some((written, root)) = root else {
+                self.check_expr(&a.value, None);
+                self.error(a.value.span(), messages::proj_root_slot_override_not_a_root(&name));
+                continue;
+            };
+            self.check_expr(&a.value, None);
+            let key = slot_key(name);
+            let entry = subst.get(&key).cloned();
+            let (kind, bound) = entry.as_ref().map(slot_entry_parts).unwrap_or((None, Vec::new()));
+            // The places the arguments name at the slot's occurrences (an
+            // owned place beside a projection stands for its own place).
+            let slot = format!("{}{name}", salvo_syntax::roots::SLOT_PREFIX);
+            let places: Vec<Ty> = self
+                .out
+                .root_bindings
+                .get(&self.key(span))
+                .and_then(|bs| bs.iter().find(|b| b.slot == slot))
+                .map(|b| crate::types::link_roots(&b.link).to_vec())
+                .unwrap_or_default();
+            let stray = match bound.iter().chain(&places).find(|r| !crate::types::same_root(r, &root)) {
+                Some(r) => Some(format!("in `{r}`")),
+                None if entry.is_some() && kind.is_none() => Some("owned".to_string()),
+                None => None,
+            };
+            if let Some(stray) = stray {
+                self.error(a.span, messages::proj_root_slot_override_disagrees(&name, &written, &stray));
+                continue;
+            }
+            if entry.is_none() {
+                bind_slot(subst, name, Some("proj"), &[root]);
+            }
+            self.slot_override_spans.insert(self.key(a.value.span()));
+        }
+        out
     }
 
     /// [proj-root-slot] A call's root bindings read off its substitution: each
@@ -39009,12 +39103,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let ultimate = LocalVar { links: self.ultimate_links(&var.links), ..var.clone() };
                 source_of(&ultimate, &mut pairs);
             }
-        } else if let Expr::Call { callee, args, span, .. } = iterable {
+        } else if let Expr::Call { callee, args, named, span, .. } = iterable {
             let lent = match self.out.borrows.get(&self.key(*span)) {
                 Some(b) if b.kind == BorrowKind::Held => b.from.clone(),
                 _ => Vec::new(),
             };
-            let call_args = self.call_args(callee, args, *span);
+            let call_args = self.call_args(callee, args, named, *span);
             for i in lent {
                 let Some(arg) = call_args.get(i).copied() else { continue };
                 let Some(place) = self.place_of(arg) else { continue };
@@ -39812,7 +39906,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                         let union_arm_mut = kept && crate::types::has_borrowed_arm(&arg_tys[i])
                             && matches!(crate::types::spread_union_quals(&sp), Ty::Union(arms) if arms.iter().any(Self::carries_mut));
                         let union_arm_handle = matches!(crate::types::spread_union_quals(&arg_tys[i]), Ty::Union(arms) if arms.iter().filter(|a| a.is_proj()).all(|a| a.is_ref()));
-                        let why = if union_arm_mut && !union_arm_handle {
+                        // [proj-root-slot] A writable list of positions the
+                        // call's slot joined with a place in another root
+                        // (`add(hurt, o)`, `o` in `other`): the owner rule.
+                        let foreign = || {
+                            let own = arg_tys[i].roots_of();
+                            let theirs: Vec<String> = sp.roots_of().iter().filter(|r| !own.iter().any(|o| crate::types::same_root(o, r))).map(|r| format!("`{r}`")).collect();
+                            (!own.is_empty() && !theirs.is_empty() && has_nested_ref(&arg_tys[i]) && Self::carries_mut(&sp)).then(|| (own.iter().map(|r| format!("`{r}`")).collect::<Vec<_>>().join(", "), theirs.join(", ")))
+                        };
+                        let why = if let Some((own, theirs)) = foreign() {
+                            ProjBlock::Foreign { own, theirs }
+                        } else if union_arm_mut && !union_arm_handle {
                             ProjBlock::NotHandle
                         } else if kept && Self::carries_mut(&sp) && !arg_tys[i].is_ref() {
                             ProjBlock::NotHandle
@@ -39945,6 +40049,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         &callee,
                         &pname,
                     ),
+                    ProjBlock::Foreign { own, theirs } => messages::proj_handle_foreign_place(&what, &arg_shown, &callee, &own, &theirs),
                     ProjBlock::Consumes => messages::proj_consume_moved(&format!("{what} (`{arg_shown}`) cannot be passed where `{callee}` consumes `{pname}`")),
                     ProjBlock::Nested => messages::proj_type_nested_borrow(&what, &arg_shown, &callee, &pname),
                 };
@@ -40311,6 +40416,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         // *between* arguments, so without this one a container-shaped
         // combinator could never infer its pass type.
         let mut subst = subst;
+        // [proj-root-slot] A `root = x` override says the slot `root` is
+        // bound to `x`'s place; the arguments' bindings must be that root.
+        let override_names = self.bind_slot_overrides(decl, named, span, &mut subst);
         // [implicit-infer] The **expected type** binds the callee's ordinary
         // type parameters before its implicits resolve, not only afterwards in
         // `settle_type_args`: an implicit is resolved against what the call
@@ -40372,6 +40480,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .iter()
             .filter(|p| !p.variadic && !p.implicit)
             .map(|p| p.name.name.clone())
+            .chain(override_names)
             .collect();
         for a in named {
             if let Some(p) = decl
@@ -40395,6 +40504,18 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.resolve_implicits(decl, best_key, &mut subst, &callee_generics, named, span);
         self.call_fixed_params = HashSet::new();
         self.sync_root_bindings(span, &mut subst);
+        // [proj-mixed] Q-G8: a copy of a mixed value is one owned type, its
+        // arms alike but for the borrow merged (`copy(proj(xs) Str | Str)` is
+        // a `Str`). Only `copy`'s: a `T` another parameter shares keeps the
+        // arms the value has at run time.
+        if decl.intrinsic && decl.name.name == "copy" {
+            for g in &decl.generics {
+                if let Some(Ty::Union(arms)) = subst.get(&g.name) {
+                    let merged = Ty::union_of(arms.clone());
+                    subst.insert(g.name.clone(), merged);
+                }
+            }
+        }
         // [linear-generics] An unconstrained generic parameter cannot be
         // instantiated with a linear type: generic code neither knows
         // nor honors the obligation. `copy` refuses with its own message
@@ -41090,7 +41211,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // held. Only where the instantiated result names a root (owned
         // arguments bind `None`).
         if !typed_only {
-            self.link_slot_sources(decl, best_key, args, span, &subst, &callee_generics);
+            self.link_slot_sources(decl, best_key, args, named, span, &subst, &callee_generics);
         }
         // [effect-var] What each fn value is called with where the callee's
         // fn type takes an effect variable, now that the call has bound it.
@@ -42056,6 +42177,20 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.call_fixed_params = fixed_names;
             self.fill_implicits(&member_implicits, &member.name.name, &mut filled_subst, &generic_set, named, span);
             self.call_fixed_params = HashSet::new();
+            // [proj-root-slot] What an implicit group bound of the member's
+            // slots is the call's too.
+            for (k, v) in filled_subst {
+                if k.starts_with('^') {
+                    subst.insert(k, v);
+                }
+            }
+        }
+        // [proj-root-slot] The recorded bindings from the slot entries, as at
+        // a fn call; then [fate-link] a result writing a slot borrows the
+        // arguments written with it.
+        self.sync_root_bindings(span, &mut subst);
+        if !typed_only {
+            self.link_slot_sources(member, None, args, named, span, &subst, &generic_set);
         }
         substitute_vars(&member_ret, &subst, &generic_set)
     }
@@ -42407,6 +42542,26 @@ enum ProjBlock {
     /// A projection nested inside the type (a union arm, a type argument)
     /// where the position's type has none there.
     Nested,
+    /// [proj-root-slot] A writable list of positions in `own` that the
+    /// call's slot joined with places in `theirs`, other roots.
+    Foreign { own: String, theirs: String },
+}
+
+/// [proj-root-slot] Whether a position (`ref`) sits anywhere below the top
+/// of this type: a list of positions, a union arm of one.
+fn has_nested_ref(ty: &Ty) -> bool {
+    fn any_ref(t: &Ty) -> bool {
+        t.is_ref() || inner(t)
+    }
+    fn inner(t: &Ty) -> bool {
+        match t.strip_quals() {
+            Ty::Named { args, .. } => args.iter().any(any_ref),
+            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(inner),
+            Ty::Array(e) => any_ref(e),
+            _ => false,
+        }
+    }
+    inner(ty)
 }
 
 /// [proj-type] The type with every `proj`/`ref` removed, at every depth —

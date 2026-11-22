@@ -4,9 +4,9 @@
 // out keeps each value's kind.
 
 //--- a_map_collects_projections
-// The Rust backend refused this before slots reached the types (a list of
-// positions built in `map`'s body) and now fails rustc on the lambda's
-// lifetimes: ROADMAP §0ce records the regression, owned by WP-J.
+// The Rust backend refuses this (`rs-pos-list:unsupported`, Rust emit data
+// handles/position_lists.sv): the callback answers a projection of an
+// element of a list of positions. Owned by WP-J.
 // BACKENDS: kotlin
 struct Player canbe Mut { name: Str, hp: Int }
 
@@ -69,3 +69,40 @@ fn main() [use] {
 //= stdout
 //= view a
 //= own #3
+
+//--- a_copy_of_a_mixed_value_is_one_owned_value
+// [proj-mixed] Each arm of `proj(xs) Str | Str` copies into the one `Str`.
+fn show(xs: List<Str>, w: Str, i: Int) [Console] -> None {
+    let m = get(xs, i) ?: w
+    let c: Str = copy(m)
+    println(c)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a", "b")
+    show(xs, "w", 0)
+    show(xs, "w", 5)
+}
+//= stdout
+//= a
+//= w
+
+//--- a_written_root_override_restates_the_slot
+// [proj-root-slot] `root = squad` binds the slot the arguments bind.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn total<T>(list: List<proj(?root) T>, f: (x: T) -> Int) -> Int {
+    let sum = 0
+    for x in list { sum = sum + f(x) }
+    return sum
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ann", hp: 3 }, Mut Player { name: "bo", hp: 9 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    println(total(hurt, (q) -> q.hp, root = squad))
+}
+//= stdout
+//= 3

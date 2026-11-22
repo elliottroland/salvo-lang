@@ -76,6 +76,23 @@ export fn drops_it() -> Int { return attempt() ?: return 0 }\n";
     assert!(on_line, "the leak note is on the line that produced it:\n{text}");
 }
 
+/// [proj-root-slot] [proj-handle] A pick of two positions in one container
+/// joins to a position in it (one root throughout keeps `ref`), so the IR
+/// types the pick and the write through it as a place in `squad`, as before
+/// slots were in the types.
+#[test]
+fn a_pick_of_two_positions_in_one_container_is_a_position() {
+    let src = "\
+struct Player canbe Mut { name: Str, hp: Int }\n\
+fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {\n    return todo!()\n}\n\
+fn one(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {\n    let a = get(squad, 0) ?: return\n    let b = get(squad, 1) ?: return\n    let w = pick(a, b, c)\n    w.hp = 3\n}\n";
+    let program = salvo_testkit::front::program("kt", &[("main.sv", src)]).program;
+    let (text, _errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("the IR dumps");
+    let one: String = text.lines().skip_while(|l| !l.contains("fn one@main")).take_while(|l| !l.trim().is_empty()).collect::<Vec<_>>().join("\n");
+    assert!(!one.is_empty(), "the IR of `one` is dumped:\n{text}");
+    insta::assert_snapshot!("ir_pick_of_two_positions_in_one_container", one);
+}
+
 /// [dump-type-check] One example's typed dump (`salvo dump --phase
 /// type-check`), as a golden snapshot: every choice the checker made
 /// written out, and what Salvo cannot spell marked.

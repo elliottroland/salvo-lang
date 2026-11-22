@@ -5361,6 +5361,35 @@ messages! {
          `-> proj(c) Mut …` whose body answers a place), may be written through. Get it \
          with the container's locator (`get(…)`), or pass `copy(...)` for a value of your own"
     );
+    /// [proj-root-slot] A `root = x` override whose value is not a local or
+    /// a parameter.
+    proj_root_slot_override_not_a_root = "proj-root-slot:override-not-a-root" (slot: &dyn std::fmt::Display) => format!(
+        "`{slot} = …` names the root the slot `?{slot}` is bound to, so its value must be a \
+         local or a parameter, the value the projections are in: name it, or leave the \
+         override off to have the slot bound from the arguments"
+    );
+    /// [proj-root-slot] A `root = x` override that misses a root the
+    /// arguments bound.
+    proj_root_slot_override_disagrees = "proj-root-slot:override-disagrees" (slot: &dyn std::fmt::Display, written: &dyn std::fmt::Display, stray: &dyn std::fmt::Display) => format!(
+        "`{slot} = {written}` binds the slot `?{slot}` to `{written}`, but an argument here is \
+         {stray}: a written root is checked against the arguments, not assumed. Name \
+         the root the arguments are in, or leave the override off"
+    );
+    /// [proj-root-slot] A value stored into a list of positions that is not
+    /// a place in the list's container (the owner rule).
+    proj_handle_foreign_place = "proj-handle:foreign-place" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, own: &dyn std::fmt::Display, theirs: &dyn std::fmt::Display) => format!(
+        "{what} (`{arg_shown}`) holds places in {own} only, and `{callee}` would store a \
+         place in {theirs} into it: a list of positions keeps positions in its own \
+         container. Store an element of {own}, or `copy(…)` the values into a list of \
+         your own"
+    );
+    /// [proj-root-slot] An owned value stored into a list of positions.
+    proj_handle_owned_in_positions = "proj-handle:owned-in-positions" (slot: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
+        "an owned `{value_ty}` cannot be stored as a `{slot}`: a list of positions \
+         holds places in its container, and this value is in none (binding it with \
+         `let` does not put it there). Add it to the container itself, or `copy(…)` the \
+         values into a list with an owned element type"
+    );
     /// A writable-projection annotation over a value that has no place.
     proj_handle_annotation_not_ref = "proj-handle:annotation-not-ref" (ann: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
         "the annotation is `{ann}`, and the value has no place to write through \
@@ -5373,6 +5402,15 @@ messages! {
         "cannot assign to field `{field}` through `{ty}`: this projection is read-only. If \
          the container's elements are meant to change in place, declare its element type \
          `Mut` (`List<Mut T>`); for a value of your own, `copy(…)` it"
+    );
+    /// [proj-handle] A field written through a projection that may be
+    /// in any of several containers.
+    proj_handle_several_roots = "proj-handle:several-roots" (field: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "cannot assign to field `{field}` through `{ty}`: this value may live in any of \
+         these containers, so the write would need to hold all of them for as long as the \
+         value lives, and a mere read of one would have to end it. Write through an \
+         element of one container (`get(…)` on it), or `copy(…)` the value for one of \
+         your own"
     );
     /// A field written through a `proj Mut` that has no known place.
     proj_handle_no_place_write = "proj-handle:no-place-write" (field: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(

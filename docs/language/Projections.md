@@ -1315,13 +1315,31 @@ against a `List<Player>` it binds `root := None`, since a `Player` is a
   `proj(squad, other) Mut Player`, and a change to `squad` *or* `other`
   ends it. An owned place given for one of them is a root of its own
   (`pick(get(squad, 0), d, c)` is `proj(squad, d) Mut Player`), and owned
-  temporaries for both give an owned result. Whether a write may go
-  through a projection into several roots is not settled yet; today the
-  compiler takes it as a borrow and refuses the write.
-- Where no argument's type determines a slot (an empty `List()` gives it
-  nothing to read), the call names it, as a named argument:
-  `total(List(), (q) -> q.hp, root = squad)`. A written binding must agree
-  with what the arguments' types say.
+  temporaries for both give an owned result.
+- **A projection into several roots is read, never written through.** The
+  value may live in either container, so a write would have to hold both
+  of them for as long as the value lives, and then even a read of one
+  (`size(squad)`) would have to end it; a read that changes no shape never
+  ends a projection. So reading is fine and writing is refused:
+
+  ```salvo
+  let p2 = pick(get(squad, 0) ?: return, get(other, 0) ?: return, c)
+  println(p2.hp)          // fine
+  println(size(squad))    // fine: a read of squad ends nothing
+  println(p2.hp)          // still fine
+  p2.hp = 1               // refused: p2 may be in squad or in other
+  ```
+
+  Write through an element of one container (`get` on it), or `copy` the
+  value for one of your own.
+- A call may also name a slot's root itself, as a named argument:
+  `total(hurt, (q) -> q.hp, root = squad)`. The name must be a local or a
+  parameter, and a written binding must agree with what the arguments'
+  types say: every root the arguments bound the slot to must be the one
+  written, so `root = other` is refused where `hurt`'s elements are in
+  `squad`. An owned argument disagrees with any root: an owned list's
+  elements are in no root, and a named owned value is a root of its own.
+  A result written with the slot then borrows the named root.
 
 std's element access is written with a slot, which is what makes one
 `get` serve owned lists and lists of projections alike:

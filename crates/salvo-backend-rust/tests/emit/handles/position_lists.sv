@@ -221,3 +221,44 @@ fn heal(squad: Mut List<Mut Player>, i: Int) -> None {
         p.hp = 30
     }
 }
+
+//--- a_callback_answering_its_element_over_positions_is_refused
+// [rs-pos-list] `map` over a list of positions whose callback answers a
+// projection of its element would collect borrows the rebinding closure
+// cannot name a lifetime for; a callback answering an owned value runs.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ann", hp: 3 }, Mut Player { name: "bo", hp: 9 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    //~ refused[rs-pos-list:unsupported]
+    let views = map(hurt, (p) -> p)
+    let names = map(hurt, (p) -> copy(p.name))
+    for v in views {
+        println(v.name)
+    }
+    println(size(names))
+}
+
+//--- a_generic_answering_a_projection_of_its_type_parameter_is_refused
+// [rs-canbe-proj] `pick` lends its bare `T` parameters (`&T`) and answers
+// `T`, so given projections it would take `&&X` and answer a borrow with no
+// lifetime named: refused until the backend renders slots as roots.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+    if first {
+        return copy(a)
+    }
+    return copy(b)
+}
+
+fn one(squad: List<Player>, c: Bool) [use] -> None {
+    use StdConsole()
+    let a = get(squad, 0) ?: return
+    let b = get(squad, 1) ?: return
+    //~ refused[rs-canbe-proj:answers-projection]
+    let w = pick(a, b, c)
+    println(w.name)
+}

@@ -155,6 +155,74 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-21 — Writes through several roots refused, and root slots finished in the checker (WP-C2 of ROOTS_BUILD_PLAN.md, second part; [proj-handle] [proj-root-slot] [proj-mixed] [rs-pos-list] [rs-canbe-proj])
+
+What was decided (user, at C2's checkpoint, 2026-11-21): **a write through
+a projection with several roots is refused for now** (`pick(get(squad, 0)
+?: …, get(other, 0) ?: …, c)` is `proj(squad, other) Mut Player`: a
+writable borrow would need both roots while it lives, so a mere read of
+either would have to end it, and a read that changes no shape never ends a
+projection); it gets its own message, and the program reading it, reading
+`squad`, then reading it again stays valid. Revisited if WP-J renders a
+"one of" position. And C2's agent's call 2 (a lambda at a bare `(x: T)`
+callback beside a slot over `T` typed as the lent projection) is accepted
+as **transitional**, retired by WP-S (ROOTS_BUILD_PLAN.md §6).
+
+What was built (agent; calls in ROADMAP §0ce "C2 part 2's agent's calls"):
+
+- **`proj-handle:several-roots`**: `write_through_no_place` answers why a
+  `proj Mut` has no place (`NoPlace`: a borrow, a narrowed union arm, or a
+  projection whose outermost link names two roots or more). Checker data
+  `slots/bind.sv#a_write_through_several_roots_is_refused` (the write, and
+  the read program).
+- **The owner rule's messages**: `add(hurt, o)` with `o` in `other` is
+  `proj-handle:foreign-place` (was `plain-projection-mutated`'s "no known
+  place"; `ProjBlock::Foreign`), and an owned value stored into a list of
+  positions, named or not, is `proj-handle:owned-in-positions` (was
+  `proj-type:owned-value`, whose remedy "bind it with `let`" does not help
+  there).
+- **The override `root = x`** for declared fns (`bind_slot_overrides`): an
+  explicit slot entry, checked against what the arguments bound
+  (`proj-root-slot:override-disagrees`, `:override-not-a-root`); a result
+  writing the slot borrows `x` (`call_args` and `link_slot_sources` index
+  the override after the positional arguments). Effect members not yet.
+- **Effect-member calls** bind `root_bindings` from the `^` entries and
+  their results' fate links reach the joined roots (`finish_member_call`;
+  `root_binding_tests`' `both` row; `slots/bind.sv`).
+- **Q-G8's `copy`**: `copy(proj(xs) Str | Str)` is a `Str` (`copy`'s type
+  argument merged with `Ty::union_of`; first built in unify's residual,
+  where the review found it would also merge another generic's `T` beside
+  a run-time union); both backends land each arm's
+  copy in the result arm it is alike to (run data
+  `types/root_slots.sv#a_copy_of_a_mixed_value_is_one_owned_value`).
+- **Rust**: `map(hurt, (p) -> p)` is refused again
+  (`rs-pos-list:unsupported`: a rooted fn given a list of positions and a
+  callback answering a borrow), and a Salvo generic answering its lent bare
+  `T` under a slot (`pick`) given projections is the new
+  `rs-canbe-proj:answers-projection`. Both reached rustc after C2's first
+  part (the second was found here: before slots the call was typed at the
+  owned element). Emit data `handles/position_lists.sv`.
+- Acceptance written: `List<proj(?r) X>` over linear elements binds `?r :=
+  None` and leaves them owed by the caller; `to_set(filter(units, …))` is
+  `col-key-place:writable` through the instantiated slot pattern (verified
+  to be what refuses it); the IR snapshot of a pick of two positions in one
+  container (`golden_tests__ir_pick_of_two_positions_in_one_container`).
+- **Not built, left to C2's third part**: link-aware `same_type`,
+  `is_subtype` and `unify` (design §3.9; the WP-A2 link ignore stands), and
+  the override on effect members.
+
+Verified: one gpu-reviewer round (two blocking findings on the override,
+fixed: an agreeing override now leaves the arguments' binding as it was,
+and an owned named argument disagrees; the `copy` merge narrowed to
+`copy`; effect members' fate links after the bindings sync), then a warm
+`cargo nextest run` of 793 tests, all green (3m20 wall).
+
+What fell out of building it: the IR builder takes a call result's `ref`
+container from its first lent argument, so a pick of two positions shows
+`proj<Player>` rather than the list (recorded for WP-J). The docs'
+override example `total(List(), …, root = squad)` never type-checked
+(`List()` infers no element type); the page now writes it over `hurt`.
+
 ### 2026-11-21 — Root slots are in the checker's types (WP-C2 of ROOTS_BUILD_PLAN.md, first part; [proj-root-slot] [proj-type-var] [fate-link])
 
 What was decided (user, 2026-11-21): **generics bind projections**

@@ -5703,6 +5703,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                     }
                 }
+                // [rs-canbe-proj] A Salvo generic whose bare `T` parameter a
+                // slot stands over (`a: proj(?r) T`, rendered `&T`) bound to
+                // a projection would take `&&X`, and answering it needs a
+                // lifetime the fn does not name.
+                let platform_fn = self.s.ast_fn(id).is_some_and(|af| af.platform);
+                if !platform_fn && type_args.len() == f.type_params.len() {
+                    let bare_proj = f.type_params.iter().zip(type_args).find(|(t, a)| {
+                        t.canbe_proj && self.s.holds_proj(a) && f.params.iter().any(|p| p.mode != PassMode::Moved && matches!(&p.ty, Ty::Var(v) if *v == t.name)) && matches!(&f.ret, Ty::Var(v) if *v == t.name)
+                    });
+                    if bare_proj.is_some() {
+                        self.error(messages::rs_canbe_proj_answers_projection(&f.name));
+                    }
+                }
                 let saved_subst = std::mem::take(&mut self.f.call_subst);
                 if type_args.len() == f.type_params.len() {
                     self.f.call_subst = f.type_params.iter().map(|t| t.name.clone()).zip(type_args.iter().cloned()).collect();
@@ -5750,6 +5763,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     if l.is_some() && !takes_pos_lists.contains(&i) {
                         self.error(messages::rs_pos_list_unsupported("passed to a parameter that does not take its root alongside"));
                     }
+                }
+                // [rs-pos-list] A rooted fn's callback lent an element of the
+                // positions and answering a borrow (`map(hurt, (p) -> p)`)
+                // would hand back a reference the rebinding closure cannot
+                // name a lifetime for.
+                let lends_pos = rooted.iter().any(|r| r.lists.iter().any(|&li| pos_args.get(li).is_some_and(|l| l.is_some())));
+                if lends_pos && args.iter().any(|a| matches!(a.ty.strip_quals(), Ty::Fn { ret, .. } if self.s.holds_proj(ret))) {
+                    self.error(messages::rs_pos_list_unsupported("given to a callback that answers a projection of its element"));
                 }
                 let pl = self.f.pos_list_size || pos_args.iter().any(|l| l.is_some());
                 let saved_pl = std::mem::replace(&mut self.f.pos_list_size, pl);
@@ -6098,11 +6119,31 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 let opt = st.has_none_arm();
                 self.s.union_sizes.insert(arms.len());
+                // [proj-mixed] Arms alike but for a borrow are one arm of the
+                // copy (`copy(proj(xs) Str | Str)` is a `Str`): each lands in
+                // the result's arm it is alike to.
+                let res: Vec<Ty> = e.ty.strip_quals().value_arms().into_iter().cloned().collect();
+                let collapsed = res.len() < arms.len();
+                if collapsed && res.len() >= 2 {
+                    self.s.union_sizes.insert(res.len());
+                }
                 let mut out = Vec::new();
                 for (i, a) in arms.iter().enumerate() {
                     let p = format!("crate::unions::Union{}::U{}(__v_)", arms.len(), i + 1);
                     let val = if super::is_str(a) { "__v_.to_string()" } else if is_proj(a) { "(**__v_).clone()" } else { "(*__v_).clone()" };
-                    let r = format!("crate::unions::Union{}::U{}({val})", arms.len(), i + 1);
+                    let r = if !collapsed {
+                        format!("crate::unions::Union{}::U{}({val})", arms.len(), i + 1)
+                    } else if res.len() < 2 {
+                        val.to_string()
+                    } else {
+                        match res.iter().position(|r| alike(r, a)) {
+                            Some(j) => format!("crate::unions::Union{}::U{}({val})", res.len(), j + 1),
+                            None => {
+                                self.error(messages::rs_ir_unsupported_node(&"a copy into a union whose arms do not match the copied value's"));
+                                val.to_string()
+                            }
+                        }
+                    };
                     out.push(if opt { format!("Some({p}) => Some({r})") } else { format!("{p} => {r}") });
                 }
                 if opt {

@@ -1318,7 +1318,13 @@ the blanket rule:
     positions are (`pos_list_let`). A list of positions read anywhere else,
     or passed to a parameter that takes no root, is refused
     (`rs-pos-list:unsupported`); a list built in Salvo outside a `canbe
-    proj` body (`let out: Mut List<proj(xs) Mut X> = Mut List()`) still is.
+    proj` body (`let out: Mut List<proj(xs) Mut X> = Mut List()`) still is. A rooted fn given a list of positions and a callback that answers a
+    projection of its element (`map(hurt, (p) -> p)`) is refused too
+    (`rs-pos-list:unsupported`, WP-C2's second part, 2026-11-21): the
+    rebinding closure would hand back a borrow it cannot name a lifetime
+    for, which rustc refused ("lifetime may not live long enough") once
+    slots reached the checker's types; a callback answering an owned value
+    (`(p) -> copy(p.name)`) is rendered. Owned by ROOTS_BUILD_PLAN.md WP-J.
   * **To a platform function** (explicit-roots run, P6, 2026-11-18,
     [rs-host-wrap]): the positions are the host's `T`, opaque, and its
     callbacks are wrapped at the call. Before P6 a user's platform fn given
@@ -1539,6 +1545,18 @@ the blanket rule:
     parameter given to a callback over the bare `T` (`each(hurt, (p) -> {
     p.hp = 9 })` with `f: (x: T)`) is the checker's error on both backends
     (2026-11-18), `proj-generic-lend:writing-callback`.
+  * **A generic answering its lent bare `T`** (`fn pick<T>(a: proj(?r) T,
+    b: proj(?r) T, first: Bool) -> proj(?r) T`, rendered `a: &T` and `-> T`)
+    given projections is `rs-canbe-proj:answers-projection` (WP-C2's second
+    part, 2026-11-21): the presentation pass gives it `T = &X`, so it would
+    take `&&X` and answer a borrow with no lifetime named (rustc E0308,
+    E0277). Before slots were in the checker's types the call was typed at
+    the owned element and rendered a copy. A consumed `T` (std's `emitted`)
+    is rendered as before. Kotlin runs it; owned by WP-J.
+  * **`copy` of a mixed value** (`proj(xs) Str | Str`, [proj-mixed]) whose
+    result collapses the arms (a `Str`) lands each arm's copy in the
+    result's arm it is alike to (`intrinsic_call`'s `copy`); a result arm
+    matching none is `rs-ir:unsupported-node`.
   * **A `for` element of a type parameter handed to a writing position**
     (`f(x)` with `f: (x: Mut T)`, or a parameter lent mutably) walks the
     list with `iter_mut()`, so a `Mut` element is `&mut` and a position
