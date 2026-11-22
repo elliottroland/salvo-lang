@@ -148,6 +148,16 @@ allowances apply to the parameter's outer qualifiers only, not to those
 inside a type argument (`List<NonEmpty List<Int>>`, `List<proj(ws) Str>`) or on
 a union's arms.
 
+A function type's result may name a root by one of its parameters
+(`(a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int>`: the result
+lives in the first argument). The root names the parameter by position, so
+`(p: Mut List<Int>, q: Mut List<Int>) -> proj(p) List<Int>` is the same
+type, and a function or a lambda fits it when its result lives in its first
+parameter, whatever it calls it. A claim about a parameter (`(xs:
+List<Int>, i: Idx(xs) Int)`) still names it by name, so there the names
+are part of the type. See
+[Projections](Projections.md#function-types-and-callbacks).
+
 ## Effects on function types
 
 A function *value* that performs an effect says so in its type, and the

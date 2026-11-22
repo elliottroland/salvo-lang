@@ -4273,6 +4273,9 @@ struct Checker<'p, 'r> {
     /// [proj-root-slot] While a signature's written type is lowered: its
     /// slots (`?r`), so a slot root lowers to a `Ty::RootSlot`.
     slot_names: Option<HashSet<String>>,
+    /// [fn-type-roots] The parameter names of each fn type being lowered,
+    /// innermost last.
+    fn_type_params: Vec<HashSet<String>>,
     /// [proj-root-slot] While a fn's body is checked: its signature's slots,
     /// without their `?`, which the body names as roots (`proj(root) T`).
     body_slots: HashSet<String>,
@@ -4614,6 +4617,10 @@ struct LambdaCtx {
     boundary: usize,
     /// Captured variables recorded so far (deduplicated by id).
     captures: Vec<CaptureInfo>,
+    /// [fn-type-roots] A `return` in the body answered a projection whose
+    /// roots are not known, so the block's answer type cannot vouch for the
+    /// roots it names.
+    rootless_return: bool,
 }
 
 struct CaptureInfo {
@@ -4862,6 +4869,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             written_sigs: None,
             sig_nodes: None,
             slot_names: None,
+            fn_type_params: Vec::new(),
             body_slots: HashSet::new(),
             judging_annotation: false,
             fn_name_clash: fn_name_clash(files, resolution),
@@ -6760,6 +6768,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // shape as a fn value's type reads (`slots_unsaid`).
                         let candidate = self.member_fn_ty(e.decl);
                         self.generics = inner;
+                        // [fn-type-roots] An obligation's member and its
+                        // candidate are matched with their roots by
+                        // parameter unsaid, as before fn types named them: a
+                        // candidate's `proj(p) T` over its view parameter is
+                        // the obligation's `proj(r) T` over the struct's root.
+                        let candidate = crate::types::unsay_fn_root_params(&candidate);
+                        let expected = crate::types::unsay_fn_root_params(&expected);
                         let mut fwd = HashMap::new();
                         let mut rev = HashMap::new();
                         // [iter-yield-proj] A member not over `self` (`Iter`'s
@@ -8135,7 +8150,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         // carry slots, its type has them taken out (`slots_unsaid`).
         let mut params: Vec<Ty> = decl.params.iter().map(|p| self.lower_type(&p.ty)).collect();
         let ret = self.fn_return_ty(decl);
-        let ret = Self::unsay_own_param_roots(&Self::slots_unsaid(&mut params, &ret), &decl.params);
+        // [fn-type-roots] Its roots naming its own parameters are theirs by
+        // index, as a written fn type's are.
+        let ret = Self::slots_unsaid(&mut params, &ret);
+        let (params, ret) = Self::roots_by_param(params, ret, &decl.params);
+        let mut params = params;
         self.generics = saved;
         // [implicit-group] A spread group's members are implicit parameters
         // the written list does not show; as a value the fn takes them like a
@@ -8304,9 +8323,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         // list, so everything past it goes).
         let keep: Vec<usize> = decl.params.iter().enumerate().filter(|(_, p)| !p.implicit).map(|(i, _)| i).collect();
         let has_imps = keep.len() < all.len();
+        // [fn-type-roots] Its roots by parameter renumbered over the
+        // explicit ones; one naming an implicit is unsaid.
+        let mut renumber = |i: usize| keep.iter().position(|k| *k == i).map(|j| vec![Ty::RootParam(j)]).unwrap_or_default();
         let explicit = Ty::Fn {
-            params: keep.iter().map(|&i| all[i].clone()).collect(),
-            ret: ret.clone(),
+            params: keep.iter().map(|&i| crate::types::subst_root_params(&all[i], &mut renumber)).collect(),
+            ret: Box::new(crate::types::subst_root_params(&ret, &mut renumber)),
             contract: contract.clone().map(|c| keep.iter().filter_map(|&i| c.get(i).cloned()).collect()),
             effects: effects.clone(),
         };
@@ -8398,7 +8420,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             .as_ref()
             .map(|t| self.lower_type(t))
             .unwrap_or_else(Ty::none);
-        let ret = Self::unsay_own_param_roots(&Self::slots_unsaid(&mut params, &ret), &member.params);
+        let ret = Self::slots_unsaid(&mut params, &ret);
+        let (params, ret) = Self::roots_by_param(params, ret, &member.params);
         // [fn-contract] [implicit-group] The member's own deduction list is
         // its contract, exactly as a declared fn's is. Without
         // it every parameter read as kept-and-immutable, so a member
@@ -22895,19 +22918,37 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             ast::Type::Fn {
                 params,
+                param_names,
                 ret,
                 effects,
                 ..
-            } => Ty::Fn {
-                contract: self.lower_fn_contract(ty),
-                // [fn-effects] The effects a call of the value performs.
-                effects: self.lower_fn_effects(effects.as_deref()),
-                params: params
-                    .iter()
-                    .map(|p| self.lower_type_subst(p, subst, depth))
-                    .collect(),
-                ret: Box::new(self.lower_type_subst(ret, subst, depth)),
-            },
+            } => {
+                // [fn-type-roots] A root naming one of the fn type's own
+                // parameters is that parameter, by index: its names shadow
+                // the enclosing signature's parameters and slots inside it.
+                let own: Vec<Option<String>> = param_names.iter().map(|n| n.as_ref().map(|n| n.name.clone())).collect();
+                self.fn_type_params.push(own.iter().flatten().cloned().collect());
+                let lowered = Ty::Fn {
+                    contract: self.lower_fn_contract(ty),
+                    // [fn-effects] The effects a call of the value performs.
+                    effects: self.lower_fn_effects(effects.as_deref()),
+                    params: params
+                        .iter()
+                        .map(|p| self.lower_type_subst(p, subst, depth))
+                        .collect(),
+                    ret: Box::new(self.lower_type_subst(ret, subst, depth)),
+                };
+                self.fn_type_params.pop();
+                let names: Vec<Option<&str>> = own.iter().map(|n| n.as_deref()).collect();
+                let lowered = crate::types::fn_roots_by_param(&lowered, &names);
+                // [fn-type-roots] A nested fn type naming one of these
+                // parameters: `Ty::RootParam` counts the innermost fn type's
+                // parameters only, so it cannot say which is meant.
+                if let Some(name) = crate::types::nested_fn_names(&lowered, &names) {
+                    self.error(ty.span(), messages::fn_type_roots_outer_param(&name));
+                }
+                lowered
+            }
         }
     }
 
@@ -24072,7 +24113,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // scope.
         let slots = self.slot_names.as_ref();
         let slotted = |r: &Ident| slots.is_some_and(|ss| ss.contains(&r.name));
-        let body_slot = |r: &Ident| self.body_slots.contains(&r.name) && self.lookup(&r.name).is_none();
+        // [fn-type-roots] Inside a fn type, its own parameters' names are
+        // its parameters, whatever else they name around it.
+        let own_param = |r: &Ident| self.fn_type_params.iter().any(|ps| ps.contains(&r.name));
+        let body_slot = |r: &Ident| self.body_slots.contains(&r.name) && self.lookup(&r.name).is_none() && !own_param(r);
         if q.from.iter().any(|r| salvo_syntax::roots::is_slot(r) && !slotted(r)) {
             return Vec::new();
         }
@@ -30589,6 +30633,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                         let vty = self.check_expr(v, Some(&expected));
                         self.lending_ctor = saved_lending;
+                        if crate::types::has_rootless_proj(&vty) {
+                            if let Some(ctx) = self.lambda_ctx.last_mut() {
+                                ctx.rootless_return = true;
+                            }
+                        }
                         // [proj-handle] The mint: a function declared to
                         // return a `ref` handle, whose body returns a
                         // projection of the same container (`at`'s `return
@@ -32364,6 +32413,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 ),
                 _ => (None, None, None, None),
             };
+        // [fn-type-roots] The expected type's roots by parameter are the
+        // lambda's parameters, by the names it gives them.
+        let mut by_name = |i: usize| params.get(i).map(|p| vec![Ty::ValueRef { path: p.name.name.clone(), roots: Vec::new(), at: Vec::new() }]).unwrap_or_default();
+        let exp_params = exp_params.map(|ps| ps.iter().map(|t| crate::types::subst_root_params(t, &mut by_name)).collect::<Vec<Ty>>());
+        let exp_ret = exp_ret.map(|t| crate::types::subst_root_params(&t, &mut by_name));
         // [effect-var] An open list: a callee's effect variable nothing has
         // bound yet. The body's effects are *inferred*, as with no expected
         // type, and bind it; the list's named effects are supplied by the
@@ -32446,6 +32500,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.lambda_ctx.push(LambdaCtx {
             boundary: self.locals.len(),
             captures: Vec::new(),
+            rootless_return: false,
         });
         self.locals.push(HashMap::new());
         let lent_ro = self.lent_ro_pending.take().filter(|(at, _, _)| *at == span);
@@ -32657,6 +32712,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.effect_env.truncate(open_mark);
         }
         let ctx = self.lambda_ctx.pop().expect("lambda ctx pushed above");
+        let rootless_return = ctx.rootless_return;
         let consumes_captures = ctx.captures.iter().any(|c| c.moved);
         self.finish_lambda_captures(ctx, span);
         // [fn-effects] A declared set is the type's (even where the body
@@ -32696,14 +32752,25 @@ impl<'p, 'r> Checker<'p, 'r> {
             ),
             _ => None,
         };
-        // [proj-root-subst] A result root naming the lambda's own parameter
-        // is unsaid, as `unsay_own_param_roots` does for a declared fn taken
-        // as a value (whose parameters are `ast::Param`s), until WP-E names
-        // it by index (`RootParam`): a fn type's parameter is no place of
-        // the caller's, so `(d) -> window(d, 0)` is no view of a `d` there.
+        // [fn-type-roots] A result root naming the lambda's own parameter is
+        // that parameter by index, as in a written fn type: a fn type's
+        // parameter is no place of the caller's, so `(d) -> window(d, 0)` is
+        // no view of a `d` there, and a call through the value substitutes
+        // its argument.
         let ret = if Self::has_links(&ret) {
-            let own: HashSet<&str> = params.iter().map(|p| p.name.name.as_str()).collect();
-            unsay_roots_named(&ret, &own)
+            let own: Vec<Option<&str>> = params.iter().map(|p| Some(p.name.name.as_str())).collect();
+            // A block answers its declared type: where a `return` gave a
+            // projection of unknown roots, the roots it names of the
+            // parameters are not vouched for, so they are unsaid (and the
+            // value fits no fn type naming them, `result_roots_known`).
+            if rootless_return && matches!(body, LambdaBody::Block(_)) {
+                crate::types::map_roots_outside_fns(&ret, &mut |r| match r {
+                    Ty::ValueRef { path, .. } if own.contains(&Some(path.split('.').next().unwrap_or(path))) => Some(Vec::new()),
+                    _ => None,
+                })
+            } else {
+                crate::types::name_root_params(&ret, &own)
+            }
         } else {
             ret
         };
@@ -36103,6 +36170,7 @@ fn fn_value_fits(candidate: &Ty, want: &Ty) -> bool {
                     is_subtype(w, c) || (crate::types::fn_param_reads_borrow(c, w) && crate::types::fn_contract_keeps(cc.as_deref(), i))
                 })
                 && is_subtype(cr, wr)
+                && crate::types::result_roots_known(cr, wr)
                 && crate::types::contract_fits(cc.as_deref(), wc.as_deref(), cp.len())
                 && crate::types::effects_fit(ce, we)
         }
@@ -36611,6 +36679,16 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             unify(&Ty::Var(name.clone()), arg, subst)
         }
         (Ty::Var(g), _) => {
+            // [fn-type-roots] A fn type's roots by parameter mean nothing
+            // outside it: a variable bound to its result's type binds them
+            // unsaid.
+            let unsaid;
+            let arg = if crate::types::has_root_params(arg) {
+                unsaid = crate::types::subst_root_params(arg, &mut |_| Vec::new());
+                &unsaid
+            } else {
+                arg
+            };
             match subst.get(g) {
                 Some(bound) => {
                     let bound = bound.clone();
@@ -36939,7 +37017,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                     }
                     (ps != *p || as_ != *a) && unify(&ps, &as_, subst)
                 })
-                && unify(pr, ar, subst)
+                && unify(pr, &crate::types::subst_root_params(ar, &mut |_| Vec::new()), subst)
                 // [fn-contract] keeps <: consumes (inverted, like
                 // [fn-once]); mutation permission must be granted.
                 && crate::types::contract_fits(ac.as_deref(), pc.as_deref(), pp.len())
@@ -37635,52 +37713,6 @@ fn unsay_top_links(ty: &Ty, structs: bool) -> Ty {
     }
 }
 
-/// [proj-root-subst] `ty` without the roots naming one of `names`, rooted
-/// or not (a lambda's own parameters, which a struct literal's roots may
-/// name by identity): a projection left with no link is rootless, and so is
-/// a struct one of whose roots is left empty.
-fn unsay_roots_named(ty: &Ty, names: &HashSet<&str>) -> Ty {
-    let keep = |r: &Ty| !matches!(r, Ty::ValueRef { path, .. } if names.contains(path.split('.').next().unwrap_or(path)));
-    let link = |l: &Ty| if crate::types::link_roots(l).iter().all(&keep) { l.clone() } else { Ty::Link(crate::types::link_roots(l).iter().filter(|r| keep(r)).cloned().collect()) };
-    let rec = |t: &Ty| unsay_roots_named(t, names);
-    match ty {
-        Ty::Qualified { quals, base } => Ty::Qualified {
-            quals: quals
-                .iter()
-                .map(|q| {
-                    let mut q = q.map_tys(rec);
-                    if crate::types::is_proj_name(&q.name) && !q.links.is_empty() {
-                        q.links = crate::types::normalize_chain(q.links.iter().map(link).collect());
-                    }
-                    q
-                })
-                .collect(),
-            base: Box::new(rec(base)),
-        },
-        Ty::Named { name, roots, args } => {
-            let roots: Vec<Ty> = roots.iter().map(link).collect();
-            let rootless = roots.iter().any(|l| crate::types::link_roots(l).is_empty());
-            Ty::Named { name: name.clone(), roots: if rootless { Vec::new() } else { roots }, args: args.iter().map(rec).collect() }
-        }
-        Ty::Union(arms) => Ty::Union(arms.iter().map(rec).collect()),
-        Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(rec).collect()),
-        Ty::Array(elem) => Ty::Array(Box::new(rec(elem))),
-        Ty::Fn { params, ret, contract, effects } => {
-            // A nested fn type's own parameters (`mk: (d: Deque) -> Window(d)`)
-            // are its names, not the lambda's, as in `substitute_links`.
-            let own: HashSet<&str> = contract.iter().flatten().filter_map(|c| c.name.as_deref()).collect();
-            let inner: HashSet<&str> = names.iter().copied().filter(|n| !own.contains(n)).collect();
-            Ty::Fn {
-                params: params.iter().map(|t| unsay_roots_named(t, &inner)).collect(),
-                ret: Box::new(unsay_roots_named(ret, &inner)),
-                contract: contract.clone(),
-                effects: effects.clone(),
-            }
-        }
-        other => other.clone(),
-    }
-}
-
 /// [proj-type] `ty` with every projection's links and every struct's roots
 /// left unsaid: a rootless projection, roots still to learn.
 fn unsay_links(ty: &Ty) -> Ty {
@@ -38213,7 +38245,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.throw_states_after_args(mark);
             // [proj-root-subst] No borrow is recorded through a computed
             // callee, so its result names none of the caller's places.
-            return self.fn_value_result(*ret, contract.as_deref(), &arg_refs, false);
+            return self.fn_value_result(*ret, &arg_refs, false);
         }
         // [call-resolve] A known non-fn type is not callable.
         for a in args {
@@ -38359,8 +38391,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let wholesale = fate_ret.is_proj()
                     || matches!(&fate_ret, Ty::Union(arms)
                         if arms.iter().any(|a| a.is_proj()));
+                // [fn-type-roots] A result whose every root names one of the
+                // value's parameters by index borrows exactly those
+                // arguments, as a declared fn's result rooted in its
+                // parameters does.
+                let named = roots_by_param_only(&fate_ret).filter(|_| !self.has_unsaid_roots(&fate_ret));
                 if wholesale {
-                    let mut sources: Vec<usize> = (0..params.len())
+                    let mut sources: Vec<usize> = if let Some(named) = &named { named.clone() } else { (0..params.len())
                         .filter(|&i| {
                             contract
                                 .as_deref()
@@ -38370,7 +38407,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                                     .get(i)
                                     .is_some_and(|t| !crate::types::is_copy_scalar(t))
                         })
-                        .collect();
+                        .collect() };
                     // [proj-handle] A handle is a position in *one*
                     // container: the first one it is lent (the
                     // locator convention the IR and the backends read
@@ -38403,6 +38440,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                         .unwrap_or_default();
                     let lent: Vec<usize> = if !declared.is_empty() {
                         declared
+                    } else if let Some(named) = &named {
+                        named.clone()
                     } else {
                         (0..params.len())
                             .filter(|&i| {
@@ -38443,7 +38482,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                 }
-                return Some(self.fn_value_result(*ret, contract.as_deref(), &all, true));
+                return Some(self.fn_value_result(*ret, &all, true));
             }
             // [call-resolve] The local's type is known and is not a
             // function, so this call can never succeed — including a
@@ -39180,47 +39219,28 @@ impl<'p, 'r> Checker<'p, 'r> {
         Some(vec![Self::local_root(&place.root, var.id)])
     }
 
-    /// [proj-root-subst] A declared fn's result type as a fn value's: its
-    /// links naming the fn's own parameters say nothing a caller of the
-    /// value could read (a fn type's result cannot name its parameters
-    /// yet), so they are left unsaid — a projection rootless — rather than
-    /// naming a parameter no caller has.
-    fn unsay_own_param_roots(ret: &Ty, params: &[ast::Param]) -> Ty {
-        if !Self::has_links(ret) {
-            return ret.clone();
-        }
-        let map: HashMap<String, Option<Vec<Ty>>> = params.iter().map(|p| (p.name.name.clone(), None)).collect();
-        Self::substitute_links(ret, &map)
+    /// [fn-type-roots] A declared fn's parameter and result types as a fn
+    /// value's: the roots naming its own parameters are theirs by index
+    /// (`Ty::RootParam`), which a call through the value substitutes.
+    fn roots_by_param(params: Vec<Ty>, ret: Ty, decl: &[ast::Param]) -> (Vec<Ty>, Ty) {
+        let names: Vec<Option<&str>> = decl.iter().map(|p| Some(p.name.name.as_str())).collect();
+        let params = params.iter().map(|t| crate::types::name_root_params(t, &names)).collect();
+        (params, crate::types::name_root_params(&ret, &names))
     }
 
-    /// [proj-root-subst] A call through a fn value's result type in the
-    /// caller's places: a root naming one of the fn type's parameters (by
-    /// the name its contract keeps) is that argument's, as at a declared
+    /// [fn-type-roots] [proj-root-subst] A call through a fn value's result
+    /// type in the caller's places: a root naming one of the fn type's
+    /// parameters (`Ty::RootParam(i)`) is argument `i`'s, as at a declared
     /// fn's call, or with `places` false (a call whose borrows are not
-    /// recorded) unsaid; one naming nothing here (a parameter whose name the
-    /// type does not keep) is left unsaid.
-    fn fn_value_result(&self, ret: Ty, contract: Option<&[FnParamContract]>, args: &[&'p Expr], places: bool) -> Ty {
+    /// recorded) unsaid; one naming nothing here is left unsaid.
+    fn fn_value_result(&self, ret: Ty, args: &[&'p Expr], places: bool) -> Ty {
         if !Self::has_links(&ret) {
             return ret;
         }
-        let mut map: HashMap<String, Option<Vec<Ty>>> = HashMap::new();
-        for (i, c) in contract.unwrap_or_default().iter().enumerate() {
-            let (Some(name), Some(a)) = (&c.name, args.get(i)) else { continue };
-            if !places {
-                map.insert(name.clone(), None);
-                continue;
-            }
-            let roots = self.place_of(a).and_then(|pl| self.place_link_roots(&pl)).or_else(|| {
-                let own = self.out.ty_of(self.file_idx, a.span()).map(Self::own_link_roots).unwrap_or_default();
-                if own.is_empty() {
-                    None
-                } else {
-                    Some(own)
-                }
-            });
-            map.insert(name.clone(), roots);
-        }
-        let ret = Self::substitute_links(&ret, &map);
+        let ret = crate::types::subst_root_params(&ret, &mut |i| {
+            let Some(a) = args.get(i).filter(|_| places) else { return Vec::new() };
+            self.place_of(a).and_then(|pl| self.place_link_roots(&pl)).unwrap_or_else(|| self.out.ty_of(self.file_idx, a.span()).map(Self::own_link_roots).unwrap_or_default())
+        });
         let mut stray: HashMap<String, Option<Vec<Ty>>> = HashMap::new();
         for r in ret.roots_of() {
             if let Ty::ValueRef { path, roots, .. } = &r {
@@ -44488,8 +44508,23 @@ fn infer_read_back(pattern: &Ty, have: &Ty, base: &HashMap<String, Ty>) -> Optio
             return true;
         }
         false
-    }) && unify(want_ret, have_ret, &mut extended);
+    }) && unify(want_ret, &crate::types::subst_root_params(have_ret, &mut |_| Vec::new()), &mut extended);
     ok.then_some(extended)
+}
+
+/// [fn-type-roots] The parameters a fn type's result is rooted in, by
+/// index, when every root it names outside nested fn types is one of them
+/// (and it names at least one); `None` otherwise.
+fn roots_by_param_only(ret: &Ty) -> Option<Vec<usize>> {
+    let roots = roots_outside_fn_types(ret);
+    let mut out: Vec<usize> = Vec::new();
+    for r in &roots {
+        let Ty::RootParam(i) = r else { return None };
+        if !out.contains(i) {
+            out.push(*i);
+        }
+    }
+    (!out.is_empty()).then_some(out)
 }
 
 /// [actor-message] Whether `ty` names `Message<…>` anywhere.

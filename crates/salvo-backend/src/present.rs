@@ -12,6 +12,10 @@
 //! - every slot is taken out of the types (`salvo_core::types::unslot`: a
 //!   link loses it, a projection left with no link is one of no known
 //!   root, a variable's own slot goes with its projection);
+//! - a fn type's roots naming its own parameters by index
+//!   (`Ty::RootParam`) are named again by the parameter names its contract
+//!   keeps, unsaid where it keeps none (`salvo_core::types::fn_roots_named`),
+//!   as fn types read before they named roots by index;
 //! - at a call, a type argument whose variable sits right under a slot
 //!   (`proj(?r) T`, `salvo_core::types::slots_over_vars`) is presented as
 //!   the projection the slot bound (`T = proj(squad) Mut Player`), from the
@@ -45,17 +49,17 @@ pub fn present_slots_as_opt_in(ir: &mut Program) {
             match d {
                 Decl::Fn(fd) => {
                     let own = opt_ins(fd);
-                    salvo_core::ir::walk::fn_tys(fd, &mut |t| *t = salvo_core::types::unslot(t, &own));
+                    salvo_core::ir::walk::fn_tys(fd, &mut |t| *t = salvo_core::types::fn_roots_named(&salvo_core::types::unslot(t, &own)));
                 }
                 Decl::Impl(h) => {
                     for fd in h.members.iter_mut().chain(h.init.iter_mut()) {
                         let own = opt_ins(fd);
-                        salvo_core::ir::walk::fn_tys(fd, &mut |t| *t = salvo_core::types::unslot(t, &own));
+                        salvo_core::ir::walk::fn_tys(fd, &mut |t| *t = salvo_core::types::fn_roots_named(&salvo_core::types::unslot(t, &own)));
                     }
                 }
                 _ => {}
             }
-            salvo_core::ir::walk::decl_tys_mut(d, &mut |t| *t = salvo_core::types::unslot(t, &[]));
+            salvo_core::ir::walk::decl_tys_mut(d, &mut |t| *t = salvo_core::types::fn_roots_named(&salvo_core::types::unslot(t, &[])));
         }
     }
     for m in &mut ir.modules {

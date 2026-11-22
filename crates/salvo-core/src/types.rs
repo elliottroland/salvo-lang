@@ -193,7 +193,11 @@ impl QualEffect {
 /// known, and whether the declared parameter type grants mutation
 /// (`Mut`). An fn type without a written contract keeps everything (the
 /// default).
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+///
+/// [fn-type-roots] Two contracts differing only in their parameters' names
+/// are one: a fn type's roots name its parameters by index, so its
+/// parameter names are spelling.
+#[derive(Clone, Debug)]
 pub struct FnParamContract {
     pub name: Option<String>,
     pub kept: bool,
@@ -204,6 +208,23 @@ pub struct FnParamContract {
     /// [proj-infer] `[p: proj]` written on the fn type: a call's result
     /// holds a borrow of this argument.
     pub lent: bool,
+}
+
+impl PartialEq for FnParamContract {
+    fn eq(&self, other: &Self) -> bool {
+        self.kept == other.kept && self.effect == other.effect && self.mutable == other.mutable && self.lent == other.lent
+    }
+}
+
+impl Eq for FnParamContract {}
+
+impl std::hash::Hash for FnParamContract {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.kept.hash(state);
+        self.effect.hash(state);
+        self.mutable.hash(state);
+        self.lent.hash(state);
+    }
 }
 
 /// [cmp-carry] A **function identity** carried by a type: the `cmp` in
@@ -444,7 +465,7 @@ impl PartialEq for Ty {
             (
                 Ty::Fn { params: pa, ret: ra, contract: ca, effects: ea },
                 Ty::Fn { params: pb, ret: rb, contract: cb, effects: eb },
-            ) => pa == pb && ra == rb && ca == cb && ea == eb,
+            ) => pa == pb && ra == rb && fn_contracts_same(pa, ra, ca, pb, rb, cb) && ea == eb,
             (Ty::Any, Ty::Any) | (Ty::Never, Ty::Never) | (Ty::Unknown, Ty::Unknown) => true,
             _ => false,
         }
@@ -452,6 +473,39 @@ impl PartialEq for Ty {
 }
 
 impl Eq for Ty {}
+
+/// [fn-type-roots] Whether two fn types' contracts are one: their entries
+/// alike, and their parameters' names too where a claim in either type names
+/// a parameter by name (`(xs: List<Int>, i: Idx(xs) Int)`: a claim's place
+/// is not by index, so there the names are not spelling).
+fn fn_contracts_same(pa: &[Ty], ra: &Ty, ca: &Option<Vec<FnParamContract>>, pb: &[Ty], rb: &Ty, cb: &Option<Vec<FnParamContract>>) -> bool {
+    if ca != cb {
+        return false;
+    }
+    let names = |c: &Option<Vec<FnParamContract>>| -> Vec<Option<String>> { c.iter().flatten().map(|e| e.name.clone()).collect() };
+    let (na, nb) = (names(ca), names(cb));
+    na == nb || !(claims_name(pa, ra, &na) || claims_name(pb, rb, &nb))
+}
+
+/// [fn-type-roots] Whether a claim (a qualifier's place argument) in a fn
+/// type's parameters or result names one of `names`.
+fn claims_name(params: &[Ty], ret: &Ty, names: &[Option<String>]) -> bool {
+    fn walk(t: &Ty, names: &[Option<String>]) -> bool {
+        match t {
+            Ty::ValueRef { path, .. } => {
+                let head = path.split('.').next().unwrap_or(path);
+                names.iter().flatten().any(|n| n == head)
+            }
+            Ty::Qualified { quals, base } => quals.iter().any(|q| q.args.iter().any(|a| walk(a, names))) || walk(base, names),
+            Ty::Named { args: xs, .. } | Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|x| walk(x, names)),
+            Ty::Array(x) => walk(x, names),
+            // A nested fn type's claims may name an outer parameter too.
+            Ty::Fn { params, ret, .. } => params.iter().chain(std::iter::once(&**ret)).any(|x| walk(x, names)),
+            _ => false,
+        }
+    }
+    params.iter().chain(std::iter::once(ret)).any(|t| walk(t, names))
+}
 
 impl std::hash::Hash for Ty {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
@@ -1091,9 +1145,64 @@ pub fn links_fit(have: &Ty, want: &Ty) -> bool {
         (Ty::Union(xa), Ty::Union(xb)) | (Ty::Tuple(xa), Ty::Tuple(xb)) => xa.len() == xb.len() && xa.iter().zip(xb).all(|(x, y)| links_fit(x, y)),
         (Ty::Array(x), Ty::Array(y)) => same(x, y),
         (Ty::Fn { params: pa, ret: ra, effects: ea, .. }, Ty::Fn { params: pb, ret: rb, effects: eb, .. }) => {
-            all_same(pa, pb) && links_fit(ra, rb) && all_same(ea, eb)
+            all_same(pa, pb) && links_fit(ra, rb) && result_roots_known(ra, rb) && all_same(ea, eb)
         }
         _ => true,
+    }
+}
+
+/// [fn-type-roots] Whether a fn value's result `have` says its roots where
+/// the fn type's result `want` names any by parameter: then a call through
+/// the fn type borrows only the arguments it names, so a value whose result
+/// holds a rootless projection, or a struct `want` roots by parameter with
+/// its roots unsaid, does not fit (its roots are not known). Where `want`
+/// names none by parameter, a rootless value still fits any links (the
+/// leniency WP-F retires).
+pub fn result_roots_known(have: &Ty, want: &Ty) -> bool {
+    if !has_root_params(want) {
+        return true;
+    }
+    fn rooted_structs(t: &Ty, out: &mut Vec<String>) {
+        match t {
+            Ty::Named { name, roots, args } => {
+                if roots.iter().any(has_root_params) {
+                    out.push(name.clone());
+                }
+                args.iter().for_each(|a| rooted_structs(a, out));
+            }
+            Ty::Qualified { quals, base } => {
+                quals.iter().flat_map(|q| q.args.iter()).for_each(|a| rooted_structs(a, out));
+                rooted_structs(base, out);
+            }
+            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|x| rooted_structs(x, out)),
+            Ty::Array(x) => rooted_structs(x, out),
+            _ => {}
+        }
+    }
+    fn unknown(t: &Ty, structs: &[String]) -> bool {
+        match t {
+            Ty::Qualified { quals, base } => {
+                quals.iter().any(|q| (is_proj_name(&q.name) && q.links.is_empty()) || q.args.iter().any(|a| unknown(a, structs))) || unknown(base, structs)
+            }
+            Ty::Named { name, roots, args } => (roots.is_empty() && structs.contains(name)) || args.iter().any(|a| unknown(a, structs)),
+            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|x| unknown(x, structs)),
+            Ty::Array(x) => unknown(x, structs),
+            _ => false,
+        }
+    }
+    let mut structs = Vec::new();
+    rooted_structs(want, &mut structs);
+    !unknown(have, &structs)
+}
+
+/// [fn-type-roots] Whether `t` holds a projection naming no root, outside
+/// any fn type.
+pub fn has_rootless_proj(t: &Ty) -> bool {
+    match t {
+        Ty::Qualified { quals, base } => quals.iter().any(|q| (is_proj_name(&q.name) && q.links.is_empty()) || q.args.iter().any(has_rootless_proj)) || has_rootless_proj(base),
+        Ty::Named { args: xs, .. } | Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(has_rootless_proj),
+        Ty::Array(x) => has_rootless_proj(x),
+        _ => false,
     }
 }
 
@@ -1355,7 +1464,7 @@ impl Ty {
             (Ty::Link(a), Ty::Link(b)) | (Ty::Union(a), Ty::Union(b)) | (Ty::Tuple(a), Ty::Tuple(b)) => all(a, b),
             (Ty::Array(a), Ty::Array(b)) => a.same_with_links(b),
             (Ty::Fn { params: pa, ret: ra, contract: ca, effects: ea }, Ty::Fn { params: pb, ret: rb, contract: cb, effects: eb }) => {
-                all(pa, pb) && ra.same_with_links(rb) && ca == cb && all(ea, eb)
+                all(pa, pb) && ra.same_with_links(rb) && fn_contracts_same(pa, ra, ca, pb, rb, cb) && all(ea, eb)
             }
             (Ty::RootedVar { name: na, slot: sa }, Ty::RootedVar { name: nb, slot: sb }) => na == nb && sa == sb,
             (Ty::RootedVar { .. }, Ty::Var(_)) | (Ty::Var(_), Ty::RootedVar { .. }) => false,
@@ -1508,6 +1617,194 @@ pub fn unslot(t: &Ty, over_vars: &[String]) -> Ty {
             effects: effects.clone(),
         },
         other => other.clone(),
+    }
+}
+
+/// [fn-type-roots] `t` with each root of its links that `f` answers replaced
+/// by what it answers (nothing: the root is dropped, and a projection left
+/// with no link is rootless, a struct with an empty root link rootless), at
+/// every depth but inside a fn type, whose root references are its own.
+pub fn map_roots_outside_fns(t: &Ty, f: &mut dyn FnMut(&Ty) -> Option<Vec<Ty>>) -> Ty {
+    fn link(l: &Ty, f: &mut dyn FnMut(&Ty) -> Option<Vec<Ty>>) -> Ty {
+        let mut out: Vec<Ty> = Vec::new();
+        for r in link_roots(l) {
+            match f(r) {
+                Some(rs) => out.extend(rs),
+                None => out.push(r.clone()),
+            }
+        }
+        Ty::Link(out)
+    }
+    match t {
+        Ty::Qualified { quals, base } => Ty::Qualified {
+            quals: quals
+                .iter()
+                .map(|q| {
+                    let args = q.args.iter().map(|a| map_roots_outside_fns(a, f)).collect();
+                    let links = if is_proj_name(&q.name) && !q.links.is_empty() { normalize_chain(q.links.iter().map(|l| link(l, f)).collect()) } else { q.links.clone() };
+                    Qual { args, links, ..q.clone() }
+                })
+                .collect(),
+            base: Box::new(map_roots_outside_fns(base, f)),
+        },
+        Ty::Named { name, roots, args } => {
+            let mapped: Vec<Ty> = roots.iter().map(|l| link(l, f)).collect();
+            let rootless = mapped.iter().any(|l| link_roots(l).is_empty());
+            Ty::Named { name: name.clone(), roots: if rootless { Vec::new() } else { mapped }, args: args.iter().map(|a| map_roots_outside_fns(a, f)).collect() }
+        }
+        Ty::Union(xs) => Ty::Union(xs.iter().map(|x| map_roots_outside_fns(x, f)).collect()),
+        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(|x| map_roots_outside_fns(x, f)).collect()),
+        Ty::Array(x) => Ty::Array(Box::new(map_roots_outside_fns(x, f))),
+        Ty::Link(_) => link(t, f),
+        other => other.clone(),
+    }
+}
+
+/// [fn-type-roots] A fn type's parameter or result type with each root
+/// naming one of the fn type's own parameters (`names`, by position; a
+/// field path below one is the parameter) as that parameter's index,
+/// `Ty::RootParam(i)`: `(xs: Mut Array<Int>, ys: Mut Array<Int>) ->
+/// Pair<Int, Int>(xs, ys)` is rooted in `#0` and `#1`. A nested fn type
+/// keeps its own.
+pub fn name_root_params(t: &Ty, names: &[Option<&str>]) -> Ty {
+    if names.iter().all(Option::is_none) {
+        return t.clone();
+    }
+    map_roots_outside_fns(t, &mut |r| {
+        let Ty::ValueRef { path, .. } = r else { return None };
+        let head = path.split('.').next().unwrap_or(path);
+        names.iter().position(|n| *n == Some(head)).map(|i| vec![Ty::RootParam(i)])
+    })
+}
+
+/// [fn-type-roots] A fn type (under its qualifiers) whose parameters' and
+/// result's roots naming its own parameters are by index
+/// ([`name_root_params`]); anything else is itself.
+pub fn fn_roots_by_param(t: &Ty, names: &[Option<&str>]) -> Ty {
+    match t {
+        Ty::Qualified { quals, base } if matches!(**base, Ty::Fn { .. }) => Ty::Qualified { quals: quals.clone(), base: Box::new(fn_roots_by_param(base, names)) },
+        Ty::Fn { params, ret, contract, effects } => Ty::Fn {
+            params: params.iter().map(|p| name_root_params(p, names)).collect(),
+            ret: Box::new(name_root_params(ret, names)),
+            contract: contract.clone(),
+            effects: effects.clone(),
+        },
+        other => other.clone(),
+    }
+}
+
+/// [fn-type-roots] `t` (a fn type's parameter or result type) with each of
+/// the fn type's own parameter roots, `Ty::RootParam(i)`, replaced by
+/// `f(i)`: a call's argument places, or nothing (the root unsaid). A nested
+/// fn type's are its own and stay.
+pub fn subst_root_params(t: &Ty, f: &mut dyn FnMut(usize) -> Vec<Ty>) -> Ty {
+    if !has_root_params(t) {
+        return t.clone();
+    }
+    map_roots_outside_fns(t, &mut |r| match r {
+        Ty::RootParam(i) => Some(f(*i)),
+        _ => None,
+    })
+}
+
+/// [fn-type-roots] The first of `names` (a fn type's own parameters) that
+/// a fn type nested in `t`'s parameters or result names as a root.
+pub fn nested_fn_names(t: &Ty, names: &[Option<&str>]) -> Option<String> {
+    fn nested(t: &Ty, out: &mut Vec<Ty>) {
+        match t {
+            Ty::Fn { params, ret, .. } => {
+                for p in params.iter().chain(std::iter::once(&**ret)) {
+                    out.extend(p.roots_of());
+                }
+            }
+            Ty::Qualified { quals, base } => {
+                quals.iter().flat_map(|q| q.args.iter()).for_each(|a| nested(a, out));
+                nested(base, out);
+            }
+            Ty::Named { args: xs, .. } | Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|x| nested(x, out)),
+            Ty::Array(x) => nested(x, out),
+            _ => {}
+        }
+    }
+    let Ty::Fn { params, ret, .. } = t.strip_quals() else { return None };
+    let mut found = Vec::new();
+    for p in params.iter().chain(std::iter::once(&**ret)) {
+        nested(p, &mut found);
+    }
+    found.iter().find_map(|r| match r {
+        Ty::ValueRef { path, roots, .. } if roots.is_empty() => {
+            let head = path.split('.').next().unwrap_or(path);
+            names.iter().flatten().find(|n| **n == head).map(|n| n.to_string())
+        }
+        _ => None,
+    })
+}
+
+/// [fn-type-roots] A fn type (under its qualifiers) with its roots by
+/// parameter unsaid; anything else is itself.
+pub fn unsay_fn_root_params(t: &Ty) -> Ty {
+    match t {
+        Ty::Qualified { quals, base } if matches!(**base, Ty::Fn { .. }) => Ty::Qualified { quals: quals.clone(), base: Box::new(unsay_fn_root_params(base)) },
+        Ty::Fn { params, ret, contract, effects } => Ty::Fn {
+            params: params.iter().map(|p| subst_root_params(p, &mut |_| Vec::new())).collect(),
+            ret: Box::new(subst_root_params(ret, &mut |_| Vec::new())),
+            contract: contract.clone(),
+            effects: effects.clone(),
+        },
+        other => other.clone(),
+    }
+}
+
+/// [fn-type-roots] Whether `t` names a fn type's own parameter outside any
+/// nested fn type.
+pub fn has_root_params(t: &Ty) -> bool {
+    match t {
+        Ty::Qualified { quals, base } => {
+            quals.iter().any(|q| q.links.iter().any(has_root_params) || q.args.iter().any(has_root_params)) || has_root_params(base)
+        }
+        Ty::Named { roots, args, .. } => roots.iter().any(has_root_params) || args.iter().any(has_root_params),
+        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(has_root_params),
+        Ty::Array(x) => has_root_params(x),
+        Ty::Link(rs) => rs.iter().any(|r| matches!(r, Ty::RootParam(_))),
+        Ty::RootParam(_) => true,
+        _ => false,
+    }
+}
+
+/// [fn-type-roots] `t` with every fn type's parameter roots, at any depth,
+/// named again by the parameter names its contract keeps (unsaid where it
+/// keeps none): the shape fn types had before they named roots by index,
+/// which the presentation pass shows the backends.
+pub fn fn_roots_named(t: &Ty) -> Ty {
+    match t {
+        Ty::Fn { params, ret, contract, effects } => {
+            let names: Vec<Option<String>> = contract.iter().flatten().map(|c| c.name.clone()).collect();
+            let mut show = |i: usize| -> Vec<Ty> { names.get(i).cloned().flatten().map(|n| vec![Ty::ValueRef { path: n, roots: Vec::new(), at: Vec::new() }]).unwrap_or_default() };
+            Ty::Fn {
+                params: params.iter().map(|p| fn_roots_named(&subst_root_params(p, &mut show))).collect(),
+                ret: Box::new(fn_roots_named(&subst_root_params(ret, &mut show))),
+                contract: contract.clone(),
+                effects: effects.iter().map(fn_roots_named).collect(),
+            }
+        }
+        Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.iter().map(|q| Qual { args: q.args.iter().map(fn_roots_named).collect(), ..q.clone() }).collect(), base: Box::new(fn_roots_named(base)) },
+        Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(fn_roots_named).collect() },
+        Ty::Union(xs) => Ty::Union(xs.iter().map(fn_roots_named).collect()),
+        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(fn_roots_named).collect()),
+        Ty::Array(x) => Ty::Array(Box::new(fn_roots_named(x))),
+        other => other.clone(),
+    }
+}
+
+/// [fn-type-roots] Whether `t` holds a fn type naming its result's or
+/// parameters' roots by index anywhere.
+pub fn mentions_root_params(t: &Ty) -> bool {
+    match t {
+        Ty::Fn { params, ret, effects, .. } => params.iter().chain(effects).chain(std::iter::once(&**ret)).any(|x| has_root_params(x) || mentions_root_params(x)),
+        Ty::Qualified { quals, base } => quals.iter().any(|q| q.args.iter().any(mentions_root_params)) || mentions_root_params(base),
+        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(mentions_root_params),
+        Ty::Array(x) => mentions_root_params(x),
+        _ => false,
     }
 }
 
@@ -1963,6 +2260,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
             pa.len() == pb.len()
                 && pa.iter().zip(pb).enumerate().all(|(i, (x, y))| fn_param_fits(x, y) || (fn_param_reads_borrow(x, y) && fn_contract_keeps(ca.as_deref(), i)))
                 && is_subtype(ra, rb)
+                && result_roots_known(ra, rb)
                 && contract_fits(ca.as_deref(), cb.as_deref(), pa.len())
                 // [fn-effects] A fn value that performs *fewer* effects fits
                 // where more are expected — the caller supplies what it
@@ -2693,14 +2991,34 @@ impl fmt::Display for Ty {
                 params,
                 ret,
                 effects,
-                ..
+                contract,
             } => {
+                // [fn-type-roots] A fn type naming roots by its own
+                // parameters reads as written: each parameter by its name
+                // (`#i` where the type keeps none), the roots by theirs.
+                let named = !LINKS_HIDDEN.with(|s| s.get()) && (has_root_params(ret) || params.iter().any(has_root_params));
+                let names: Vec<String> = if named {
+                    (0..params.len())
+                        .map(|i| contract.as_ref().and_then(|c| c.get(i)).and_then(|c| c.name.clone()).unwrap_or_else(|| format!("#{i}")))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let shown = |t: &Ty| -> Ty {
+                    if !named {
+                        return t.clone();
+                    }
+                    subst_root_params(t, &mut |i| vec![Ty::ValueRef { path: names.get(i).cloned().unwrap_or_else(|| format!("#{i}")), roots: Vec::new(), at: Vec::new() }])
+                };
                 write!(f, "(")?;
                 for (i, p) in params.iter().enumerate() {
                     if i > 0 {
                         write!(f, ", ")?;
                     }
-                    write!(f, "{p}")?;
+                    match names.get(i) {
+                        Some(n) => write!(f, "{n}: {}", shown(p))?,
+                        None => write!(f, "{p}")?,
+                    }
                 }
                 write!(f, ")")?;
                 // [fn-effects] Part of the type, so it is part of how the
@@ -2709,7 +3027,7 @@ impl fmt::Display for Ty {
                     let names: Vec<String> = effects.iter().map(|e| e.to_string()).collect();
                     write!(f, " [{}]", names.join(", "))?;
                 }
-                write!(f, " -> {ret}")
+                write!(f, " -> {}", shown(ret))
             }
             Ty::Var(name) => write!(f, "{name}"),
             // [proj-type] Root references read as written: a link's roots
@@ -3184,6 +3502,56 @@ mod tests {
         assert!(!mentions_var(&Ty::Link(vec![Ty::RootParam(0)])));
         assert_eq!(Ty::RootedVar { name: "It".into(), slot: "i".into() }.to_string(), "It(?i)");
         assert_eq!(Ty::Link(vec![place("a"), Ty::RootSlot("r".into())]).to_string(), "a, ?r");
+    }
+
+    // [fn-type-roots] A fn type's roots naming its own parameters are theirs
+    // by index; a call substitutes them, the presentation pass names them
+    // again, and the type prints them by name.
+    #[test]
+    fn a_fn_type_names_its_result_s_roots_by_parameter() {
+        let pair = |a: Ty, b: Ty| Ty::Named { name: "Pair".into(), roots: vec![Ty::Link(vec![a]), Ty::Link(vec![b])], args: vec![] };
+        let arr = Ty::named("Array");
+        let contract = |n: &str| FnParamContract { name: Some(n.into()), kept: true, effect: QualEffect::KeepAll, mutable: false, lent: false };
+        let written = Ty::Fn { params: vec![arr.clone(), arr.clone()], ret: Box::new(pair(place("xs"), place("ys"))), contract: Some(vec![contract("xs"), contract("ys")]), effects: vec![] };
+        let by_index = fn_roots_by_param(&written, &[Some("xs"), Some("ys")]);
+        let Ty::Fn { ret, .. } = &by_index else { unreachable!() };
+        assert!(ret.same_with_links(&pair(Ty::RootParam(0), Ty::RootParam(1))));
+        // Names are spelling: the same type under other names is one.
+        let renamed = Ty::Fn { params: vec![arr.clone(), arr.clone()], ret: Box::new(pair(Ty::RootParam(0), Ty::RootParam(1))), contract: Some(vec![contract("a"), contract("b")]), effects: vec![] };
+        assert_eq!(by_index, renamed);
+        assert!(by_index.same_with_links(&renamed));
+        assert_eq!(renamed.to_string(), "(a: Array, b: Array) -> Pair(a, b)");
+        // A call substitutes the arguments' places by index.
+        let called = subst_root_params(ret, &mut |i| vec![place(["ys", "xs"][i])]);
+        assert!(called.same_with_links(&pair(place("ys"), place("xs"))));
+        // Unsaid, the struct is rootless.
+        let Ty::Named { roots, .. } = subst_root_params(ret, &mut |_| Vec::new()) else { unreachable!() };
+        assert!(roots.is_empty());
+        // Presented, the roots are the contract's names again.
+        let Ty::Fn { ret: shown, .. } = fn_roots_named(&renamed) else { unreachable!() };
+        assert!(shown.same_with_links(&pair(place("a"), place("b"))));
+        // A nested fn type keeps its own parameters.
+        let inner = Ty::Fn { params: vec![arr.clone()], ret: Box::new(pair(place("xs"), place("xs"))), contract: Some(vec![contract("xs")]), effects: vec![] };
+        let outer = Ty::Fn { params: vec![arr.clone(), arr], ret: Box::new(inner), contract: None, effects: vec![] };
+        let Ty::Fn { ret: kept, .. } = fn_roots_by_param(&outer, &[Some("ys"), Some("xs")]) else { unreachable!() };
+        let Ty::Fn { ret: nested, .. } = *kept else { unreachable!() };
+        assert!(nested.same_with_links(&pair(place("xs"), place("xs"))));
+        // A claim names its parameter by name: there the names are the type.
+        let idx = |of: &str| Ty::named("Int").qualify(vec![Qual::plain("Idx", vec![place(of)])]);
+        let claimed = |p: &str, of: &str| Ty::Fn { params: vec![Ty::named("List"), idx(of)], ret: Box::new(Ty::named("Int")), contract: Some(vec![contract(p), contract("i")]), effects: vec![] };
+        assert_ne!(claimed("xs", "xs"), claimed("ys", "xs"));
+        // A value whose result's roots are unknown fits no fn type naming
+        // them by parameter, inside a type argument too (where `==`, blind
+        // to links, sends the relation to `links_fit`).
+        let rooted = |links: Vec<Ty>| Ty::Fn { params: vec![Ty::named("Array")], ret: Box::new(Ty::named("Str").qualify(vec![Qual { name: "proj".into(), args: vec![], links, effect: false }])), contract: Some(vec![contract("x")]), effects: vec![] };
+        let (known, unknown) = (rooted(vec![Ty::Link(vec![Ty::RootParam(0)])]), rooted(Vec::new()));
+        let list = |f: Ty| Ty::named_plain("List", vec![f]);
+        assert!(is_subtype(&known, &known));
+        assert!(!is_subtype(&unknown, &known));
+        assert!(is_subtype(&list(known.clone()), &list(known.clone())));
+        assert!(!is_subtype(&list(unknown.clone()), &list(known.clone())));
+        // Invariant there, both ways.
+        assert!(!is_subtype(&list(known), &list(unknown)));
     }
 
     fn proj_over(base: Ty, name: &str, roots: &[&str]) -> Ty {

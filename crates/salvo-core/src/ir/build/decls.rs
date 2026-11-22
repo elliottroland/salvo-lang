@@ -700,10 +700,11 @@ fn fn_decl(
         })
         .collect();
     // [proj-root-slot] The parameters the result struct's roots name.
+    // [fn-type-roots] Read off the result's type, as a fn type's
+    // `Ty::RootParam` roots are.
     let ret_roots: Vec<usize> = {
-        let names = f.return_type.as_ref().map(|t| result_root_names(ctx, t)).unwrap_or_default();
-        let found: Vec<usize> = names.iter().filter_map(|n| params.iter().position(|p| p.local.0 == *n)).collect();
-        if found.len() == names.len() { found } else { Vec::new() }
+        let names: Vec<Option<&str>> = params.iter().map(|p| Some(p.local.0.as_str())).collect();
+        result_root_params(&crate::types::name_root_params(&ret, &names))
     };
     FnDecl {
         id,
@@ -800,13 +801,38 @@ fn bare_root_arg(a: &ast::Type) -> Option<&str> {
     }
 }
 
-/// [proj-root-slot] The roots a result type's struct names, in slot order
-/// (`-> Pair<T, U>(xs, ys)`, `-> List<Window<T>(d)>`); not deduplicated.
-fn result_root_names(ctx: &Ctx<'_>, t: &ast::Type) -> Vec<String> {
-    match t {
-        ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } if qualifiers.iter().any(|q| q.name.name == "proj") => Vec::new(),
-        _ => field_root_names(ctx, t),
+/// [proj-root-slot] [fn-type-roots] The parameters a result type's struct
+/// roots name, by index (`Ty::RootParam`), in slot order (`-> Pair<T, U>(xs,
+/// ys)`, `-> List<Window<T>(d)>`); not deduplicated. Empty for a result that
+/// is a projection, or whose first rooted struct names a root that is no
+/// parameter.
+fn result_root_params(t: &Ty) -> Vec<usize> {
+    fn walk(t: &Ty) -> Option<Vec<usize>> {
+        match t {
+            Ty::Qualified { quals, base } => match quals.iter().find(|q| crate::types::is_proj_name(&q.name)) {
+                Some(q) => Some(q.links.first().and_then(params_of).unwrap_or_default()),
+                None => walk(base),
+            },
+            Ty::Named { roots, args, .. } if roots.is_empty() => args.iter().find_map(walk),
+            Ty::Named { roots, .. } => Some(roots.iter().map(params_of).collect::<Option<Vec<Vec<usize>>>>().map(|v| v.concat()).unwrap_or_default()),
+            Ty::Union(arms) if arms.len() == 2 && arms.iter().any(Ty::is_none_ty) => arms.iter().find(|a| !a.is_none_ty()).and_then(walk),
+            Ty::Array(e) => walk(e),
+            _ => None,
+        }
     }
+    fn params_of(l: &Ty) -> Option<Vec<usize>> {
+        match l {
+            Ty::Link(rs) => rs.iter().map(|r| match r {
+                Ty::RootParam(i) => Some(*i),
+                _ => None,
+            }).collect(),
+            _ => None,
+        }
+    }
+    if t.quals().iter().any(|q| crate::types::is_proj_name(&q.name)) {
+        return Vec::new();
+    }
+    walk(t).unwrap_or_default()
 }
 
 fn proj_from(t: &ast::Type, own: &[salvo_syntax::span::Span], out: &mut Vec<ast::Ident>) {

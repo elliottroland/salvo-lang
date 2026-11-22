@@ -4972,6 +4972,14 @@ messages! {
          from `{shown}` (a projection, element, or alias) or be `None`"
     );
 
+    // [fn-type-roots]
+    /// A root naming an enclosing fn type's parameter inside a nested fn type.
+    fn_type_roots_outer_param = "fn-type-roots:outer-param" (name: &dyn std::fmt::Display) => format!(
+        "`{name}` is a parameter of an enclosing function type: a function type's roots name only its own \
+         parameters, so a nested one cannot name `{name}`. Name a root of the nested type's own, or take \
+         the place as a parameter of the nested type"
+    );
+
     // [proj-consume]
     /// A projection given away: moved, returned as an owned value, stored by
     /// move, or passed where the callee consumes.

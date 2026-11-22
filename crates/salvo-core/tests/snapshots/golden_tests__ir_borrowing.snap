@@ -46,12 +46,12 @@ fn wounded@main(lent_mut squad: List<Mut Fighter@main>) -> proj(squad)<List<Mut 
   return none[None]
 }
 
-fn rally_at@main<L>(lent_mut squad: List<Mut Fighter@main>, lent l: L; ?lent get: (List<Mut Fighter@main>, L) -> proj<List<Mut Fighter@main>> Mut Fighter@main?) -> None {
-  call heal@main(borrow_as[proj<List<Mut Fighter@main>> Mut Fighter@main -> Mut Fighter@main](branch#4 cond#0 true {
-    bind#2 let __pick1_: proj<List<Mut Fighter@main>> Mut Fighter@main? = call local get(read squad, read l)
+fn rally_at@main<L>(lent_mut squad: List<Mut Fighter@main>, lent l: L; ?lent get: (#0: List<Mut Fighter@main>, #1: L) -> proj(#0)<List<Mut Fighter@main>> Mut Fighter@main?) -> None {
+  call heal@main(borrow_as[proj(squad)<List<Mut Fighter@main>> Mut Fighter@main -> Mut Fighter@main](branch#4 cond#0 true {
+    bind#2 let __pick1_: proj(squad)<List<Mut Fighter@main>> Mut Fighter@main? = call local get(read squad, read l)
     value switch#1 read __pick1_ {
       arm#0 (arm 0) {
-        narrow#3[switch#1.arm#0] __pick1~1: proj<List<Mut Fighter@main>> Mut Fighter@main = __pick1_
+        narrow#3[switch#1.arm#0] __pick1~1: proj(squad)<List<Mut Fighter@main>> Mut Fighter@main = __pick1_
         value !read __pick1~1
       }
       arm#1 (else) {

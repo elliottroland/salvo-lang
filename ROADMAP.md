@@ -1334,11 +1334,8 @@ WP-C2 entry, "C2's first slice"):
      (an exact `None` entry) still disagree, so every checker-data case of
      part 2 keeps its annotation. Effect members take the override
      (`finish_member_call`).
-  7. **A lambda's result roots naming its own parameters are unsaid**, as a
-     declared fn taken as a value's are (`unsay_own_param_roots`, §6 row,
-     until WP-E), and `substitute_links` does not substitute a fn type's
-     own parameter names (`mk: (d: Deque) -> Window(d)` beside an outer
-     `d`).
+  7. *(A lambda's result roots naming its own parameters: by index since
+     WP-E, [fn-type-roots].)*
   8. **A struct literal names its roots from the fields projecting them**
      (`literal_roots`) where its type leaves them unsaid, rather than
      leaving them to the bridge (`fill_unsaid_roots`), which fills every
@@ -1426,6 +1423,61 @@ WP-C2 entry, "C2's first slice"):
     Mut List<() -> Str>(); add(fs, () -> copy(get(xs, 0) ?: "none"));
     remove_first(xs)`, then calling it, is accepted. Owner: WP-Q.
   - The parked handed-capture extension is in "Recorded, not scheduled".
+
+- **WP-E's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-E entry):
+  1. **A nested fn type naming an outer fn type's parameter is refused**
+     (`(xs: X) -> (y: Y) -> proj(xs) Z`, new id
+     `fn-type-roots:outer-param`): `Ty::RootParam(i)` counts the innermost
+     fn type's parameters only, so the inner type cannot say "the outer
+     one's `xs`", and leaving it a name let the enclosing signature's `xs`
+     take it (found by review). A depth on `RootParam` would express it; a
+     surface call if anyone needs it. A root naming a field path below a
+     parameter (`proj(xs.items)`) is the parameter.
+  1a. **A value whose result holds a rootless projection does not fit a fn
+     type naming its result's roots by parameter** (`types::result_roots_known`,
+     found by review): the call borrows only the named arguments (call 2),
+     so a lambda answering a computed callee's rootless result (`(a, b) ->
+     bx.f(b)`, or `{ return bx.f(b) }`, or at a `proj(a) X?` result) is
+     refused where `(a, b) -> proj(a) X` is expected, even `bx.f(a)`; an
+     owned result fits. At a fn-typed *parameter* (invariant) the rule
+     holds both ways, so `(f: (x: L) -> proj L) -> Int` does not fit `(f:
+     (x: L) -> proj(x) L) -> Int`, which would be sound; stricter, kept
+     simple. The rootless wildcard stays elsewhere (WP-F).
+  2. **A result whose every root is a parameter's borrows exactly those
+     arguments** (`roots_by_param_only`), at a call through a local or an
+     implicit fn value; before, a read-only result borrowed every kept
+     non-Copy argument. A result with a rootless part keeps the old,
+     conservative sources.
+  3. **Bound out of a fn type, the roots are unsaid**: a type variable or a
+     slot bound from a fn type's result (`map`'s `U` from `(x) ->
+     get(x.items, 0)`) binds `proj(#0) …` as a rootless `proj …`, as the
+     value's result was before WP-E; the bridge fills it from fate links.
+     Design §5.6 wants it bound to the element's root (owner WP-S, with
+     the callbacks' results).
+  4. **A group obligation is matched with the roots by parameter unsaid**
+     on both sides: a candidate `next`'s `proj(p) T` over its view
+     parameter cannot equal the obligation's `proj(r) T` over the struct's
+     root by index (the view parameter's roots are `r`). Owner WP-F (view
+     roots from types).
+  5. **Printing**: a fn type naming a root by parameter prints every
+     parameter's name (`(a: X, b: Y) -> proj(a) Z`), `#i` where its
+     contract keeps none (a lambda's, a group member's, which have no
+     contract unless one is written); a fn type naming none prints as
+     before.
+  6. **`FnParamContract`'s `==`/`Hash` skip the parameter's name**: the
+     design's "fn types compare by index" at the type's equality, so two
+     overloads differing only in a fn parameter's parameter names are
+     duplicates; except where a claim in either type names a parameter by
+     name (`Idx(xs)`), where the names must agree (`fn_contracts_same`;
+     claims are not indexed, found by review).
+  7. **`type!` of a fn type with a writable projection result never holds**
+     (found, not fixed): a signature's written `proj(a) Mut X` result is a
+     position (`ref`, positions.rs) and an annotation's stays `proj`, so
+     `type!(mk: (a: Mut List<Int>) -> proj(a) Mut List<Int>)` reports a
+     mismatch printing alike ("a fn type's contract"). It predates WP-E
+     (before, the annotation's `a` named no local); owner WP-J or whoever
+     retires the `ref` spelling.
 
 - **WP-K's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-K entry):
@@ -1542,7 +1594,10 @@ WP-C2 entry, "C2's first slice"):
   - **The rootless-matches-any leniency** (`types::chain_fits`,
     `links_match_renamed`) stays: rootless projections no longer come from
     a lowered slot, but still from a temporary, an unsaid struct root and
-    a slot taken out of a fn value's type. Owners WP-F and WP-E (§6).
+    a slot taken out of a fn value's type, and (since WP-E) a fn type's
+    root by parameter bound out of it or dropped with an implicit. Owner
+    WP-F (§6; WP-E retired only the declared fn's and the lambda's unsaid
+    results).
   - **`ImplicitParam::borrowed_arms` is dead** (check.rs; built in
     `collect_implicits` and for a group's members, read nowhere; its doc
     speaks of the lowered `Ty`). Found by WP-D's review; delete it, or give
@@ -2328,21 +2383,10 @@ R5 left (2026-11-18; COMPLETED.md's R5 entries):
   fn's returns (as `view_ret_steps` is), derivable from the IR; the
   caller would then take that slot's root, and the callee's return check
   that slot's hidden root.
-- **Decided (user, 2026-11-18): option (a); the shape to design with the
-  user before building. A fn type's result roots by
-  parameter.** A fn value answering a view over several roots (`mk: (xs:
-  Mut Array<Int>, ys: Mut Array<Int>) -> Pair<Int, Int>(xs, ys)`, emit
-  data `a_view_over_two_roots_answered_by_a_fn_value_is_refused`) is still
-  refused, since `Ty::Fn` does not say which parameter each of its
-  result's root slots names (a fn declaration has `FnDecl::ret_roots`,
-  read off the syntax; a fn type keeps only per-parameter `lent`, whose
-  order need not be the slots'). Options: (a) the fn type carries its
-  result's root names (a new core fact on `Ty::Fn`, like the contract's
-  names), and Rust maps each slot to its argument; (b) the view a fn
-  value answers carries, per slot, which parameter it looks into (the
-  `Root` gains a parameter index), resolved by the caller at run time;
-  (c) keep the refusal. Recommendation: (a), since the type already
-  states it in the source and Kotlin needs nothing.
+- *(A fn type's result roots by parameter (option (a), decided
+  2026-11-18): built by WP-E of the roots-in-types build, COMPLETED.md.
+  Kotlin runs a fn value answering a view over two roots; Rust still
+  refuses it, `rs-view:unsupported`, until WP-J.)*
 - **Decided (user, 2026-11-18): option (a), proven apart. May two root
   slots of one view be given overlapping runs of one root?** `let p = Pair { first: xs[0..3], second: xs[2..4] }`
   then a call writing through both is refused on Rust (refusal 6, emit

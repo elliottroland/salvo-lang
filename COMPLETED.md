@@ -155,6 +155,106 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-22 — Fn types name their result's roots by parameter (WP-E of ROOTS_BUILD_PLAN.md; [fn-type-roots] [proj-root-subst] [proj-root-slot])
+
+Decided by the user (ROOTS_IN_TYPES.md §3.5, 2026-11-18 option (a) of R5's
+DECISION; §8 Q2 of the plan, 2026-11-21: a fn type's parameter names
+shadow the signature's parameters and slots inside it). Built by the
+agent (calls in ROADMAP §0ce "WP-E's agent's calls"):
+- **Lowering**: inside a `Ty::Fn`, a root naming one of the fn type's own
+  parameters is `Ty::RootParam(i)` (`types::fn_roots_by_param`, from
+  `lower_type_subst`; a body slot of the same name is the parameter there,
+  `fn_type_params`). A nested fn type keeps its own; an outer fn type's
+  parameter named inside a nested one stays a name.
+- **Comparison by index**: `FnParamContract`'s `==`/`Hash` skip `name`, so
+  `(a, b) -> proj(a) X` and `(p, q) -> proj(p) X` are one type, and a fn
+  value fits by index through the link-aware relations. A type prints its
+  roots by its contract's names (`(a: Mut List<Int>, b: Mut List<Int>) ->
+  proj(a) List<Int>`), `#i` where there are none (a lambda's, a group
+  member's).
+- **Fn values**: a declared fn and an effect member taken as a value name
+  their result's (and parameters') roots by index (`roots_by_param`,
+  retiring `unsay_own_param_roots`), renumbered over the explicit
+  parameters where the value drops its implicits (`value_fit`); a lambda
+  does too (retiring `unsay_roots_named`), and an expected type's `#i` is
+  the lambda's parameter `i` by its name, so a lambda answering the wrong
+  argument is `proj-type:root-mismatch`.
+- **Calls through a fn value** substitute argument `i`'s place for `#i`
+  (`fn_value_result`, by index, not by contract name), and a result whose
+  every root is a parameter's borrows exactly those arguments
+  (`roots_by_param_only`): its fate links reach them and no others, so
+  `mk(xs, ys)` under `-> proj(a) X` survives `add(ys, …)` and is poisoned
+  by `add(xs, …)`. Before, a read-only result borrowed every kept non-Copy
+  argument (a writable one only the first, by the handle rule).
+- **Nothing outside a fn type names its parameters**: a type variable (and
+  a slot) bound from a fn type's result binds those roots unsaid (`unify`'s
+  variable arm and fn-type arm, `infer_read_back`), as the value's result
+  was unsaid before; a group obligation's member and candidate are matched
+  with them unsaid.
+- **Found by review, closed**: a value whose result holds a rootless
+  projection (or leaves unsaid the roots of a struct the fn type roots by
+  parameter) does not fit a fn type naming its result's roots by parameter
+  (`types::result_roots_known`, in `links_fit`'s and `is_subtype`'s fn
+  arms and `fn_value_fits`, so inside a type argument too), since the call trusts the named root (a lambda
+  answering a computed callee's rootless result was accepted, and a write
+  to the root it really lived in with it); a block lambda, which answers
+  its declared type, leaves those roots unsaid when a `return` gave a
+  rootless projection (`LambdaCtx::rootless_return`); a nested fn type naming an outer fn type's parameter is
+  refused (`fn-type-roots:outer-param`, new id), since `#i` cannot say
+  which and the enclosing signature's same-named parameter took it; fn
+  types whose claims name a parameter by name (`Idx(xs)`) keep the names
+  in `==` (`fn_contracts_same`).
+- **`FnDecl::ret_roots`** is read off the result's type
+  (`result_root_params` over `Ty::RootParam`; the syntax walk
+  `result_root_names` is gone).
+- **Backends**: the presentation pass names `#i` again by the contract's
+  names, unsaid where it keeps none (`types::fn_roots_named`), so both
+  backends see the shape they saw before. Kotlin runs R5's refused case (a
+  fn value answering a view over two roots); Rust still refuses it
+  (`rs-view:unsupported`, emit data
+  `handles/views.sv#a_view_over_two_roots_answered_by_a_fn_value_is_refused`)
+  until WP-J.
+
+Tests: checker data `slots/fn_type_roots.sv` (new, 9 cases: a call through
+a fn value in the argument it names, the other argument written freely
+and the named one poisoning, swapped arguments; fn types differing only in
+names are one, `type!` by index, the wrong parameter's root refused;
+a declared fn as a value fitting a renamed written type and its call's
+fate; lambdas checked against the position's roots, the swapped one
+refused; a view over two roots answered by a fn value; the shadowing of
+an outer parameter and slot; a lambda at a parameter written with the
+signature's slot typed from it; a computed callee's rootless result
+refused where a root is named, by an expression or a block lambda, at an
+optional result and inside a `List<…>`; a nested fn type naming an outer one's
+parameter refused); run data `types/fn_type_roots.sv` (new,
+Kotlin only: R5's case through a declared fn and a lambda, `12 13`, `23
+24`); unit test `types::tests::a_fn_type_names_its_result_s_roots_by_parameter`.
+Snapshot changed: the IR golden `ir_borrowing`, where `rally_at`'s implicit
+`?get` is `(#0: …, #1: L) -> proj(#0) …` and its call's result is
+`proj(squad) …` (was rootless).
+
+Verified: `cargo build` warning-free; three gpu-reviewer rounds (each
+blocked on a way a rootless value could fit a fn type naming its roots,
+fixed as above) and a fourth asking for the unit test of the type-argument
+path; a warm `cargo nextest run --no-fail-fast` of 797 tests (4m28 wall,
+231s of tests, after a `salvo-core` rebuild), green but for
+`the_wiki_is_current_when_present` (the gitignored wiki was regenerated
+before the last doc edit; regenerated, that test passes).
+
+Gate: the emitted-code goldens (Rust and Kotlin), `examples/*/{rust,kotlin}`,
+`lib/platform` and `modules/aws` byte-identical (`check.sh examples`
+passes); std analyzes clean.
+
+What fell out of building it: a fn type's result rooted by parameter
+escaped through every binding read off a fn value's result (`total<…,
+ListIter<Int>(#0)>` in the IR, before `unify` unsaid it), and a group
+obligation compared a candidate's `proj(p) T` over its view parameter with
+the obligation's `proj(r) T` over the struct's root, which index naming
+cannot equate; and `type!` of a fn type with a writable projection result
+cannot hold, since a signature's written writable projection is a
+position (`ref`) and an annotation's is not (a `proj`/`ref` spelling
+difference that predates WP-E; the tests use read-only results).
+
 ### 2026-11-22 — Keyed containers' keys say `T !canbe Mut` (WP-K of ROOTS_BUILD_PLAN.md; [generic-canbe-mut] [col-key-place])
 
 Decided by the user (2026-11-20, ROADMAP §0ce): a keyed container's key

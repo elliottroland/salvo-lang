@@ -665,6 +665,64 @@ Conventions:
     no `: T`, a parse error.
   * There is no trailing-assertion form and no `has`/`lacks` form: a type
     assertion states the exact type (user decision 2026-11-11, D).
+* [fn-type-roots] **A fn type names its result's roots by its own
+  parameters, by index** (ROOTS_IN_TYPES.md §3.5, WP-E of
+  ROOTS_BUILD_PLAN.md): inside a `Ty::Fn`, a root naming one of the fn
+  type's parameters is `Ty::RootParam(i)`, so `(xs: Mut Array<Int>, ys:
+  Mut Array<Int>) -> Pair<Int, Int>(xs, ys)` is rooted in `#0` and `#1`
+  (`types::fn_roots_by_param`, run where a written fn type is lowered).
+  * **Names are spelling**: fn types compare by index, so two differing
+    only in their parameters' names are one type (`FnParamContract`'s `==`
+    and `Hash` skip `name`), unless a claim in either names a parameter
+    by name (`(xs: List<Int>, i: Idx(xs) Int)`: a claim's place is not by
+    index, `fn_contracts_same`); a fn value fits by index (`value_fit`,
+    `types::fn_param_fits`, the link-aware relations). Where the fn type
+    names a result root by parameter, a value whose result holds a
+    rootless projection (or a struct it roots by parameter with its roots
+    unsaid) does not fit (`types::result_roots_known`): the call through the
+    fn type trusts the root, so a lambda answering a computed callee's
+    rootless result is refused there; a block lambda answers its declared
+    type, so where a `return` gave a rootless projection the roots it names
+    of its parameters are unsaid. At a fn-typed parameter, which is
+    invariant, the rule holds both ways. A type prints its
+    roots by the names its contract keeps (`(a: Mut List<Int>, b: Mut
+    List<Int>) -> proj(a) List<Int>`), `#i` where it keeps none.
+  * **Scope** (user, 2026-11-21): inside a fn type, its parameters' names
+    shadow the enclosing signature's parameters and slots (and a body's
+    slot names); a nested fn type's parameters are its own, and a nested
+    fn type naming an outer fn type's parameter as a root is refused
+    (`fn-type-roots:outer-param`): `#i` counts the innermost fn type's
+    parameters only. A slot
+    written on a fn type's parameter (`keep: (x: proj(?l) T) -> Bool`) is
+    the enclosing signature's slot [proj-root-slot], and a lambda bound
+    there is typed from it.
+  * **A call through a fn value** substitutes argument `i`'s place for
+    `#i`, as a declared fn's call substitutes its parameters
+    [proj-root-subst] (`fn_value_result`); a result whose every root is a
+    parameter's borrows exactly those arguments (`roots_by_param_only`:
+    its fate links reach them and no others), so writing another argument
+    leaves it usable. Otherwise the result borrows every kept non-Copy
+    argument, as before.
+  * **A declared fn or an effect member taken as a value** names its
+    result's roots by its parameters (`roots_by_param`, renumbered over the
+    explicit parameters where the value drops its implicits; a root naming
+    a dropped implicit is unsaid), and so does a **lambda** (`check_lambda`:
+    an expected type's `#i` is the lambda's parameter `i`, by the name it
+    gives it, so `(a, b) -> first_of(b, a)` where `(a, b) -> proj(a) …` is
+    expected is `proj-type:root-mismatch`).
+  * **Nothing outside a fn type names its parameters**: a type variable
+    bound to a fn type's result, or a slot bound from one, binds its roots
+    by parameter unsaid (`unify`, `infer_read_back`). A group obligation's
+    member and its candidate are matched with them unsaid, as before fn
+    types named them (a candidate's `proj(p) T` over its view parameter is
+    the obligation's `proj(r) T` over the struct's root).
+  * `FnDecl::ret_roots` is read off the result's type the same way
+    (`result_root_params`).
+  * **Backends**: the presentation pass names the roots again by the
+    contract's parameter names, unsaid where it keeps none
+    (`types::fn_roots_named`), the shape fn types had before; Kotlin runs a
+    fn value answering a view over two roots, and Rust still refuses it
+    (`rs-view:unsupported`) until WP-J.
 * [proj-root-subst] **A call's parameter and result types name the
   caller's places** (ROOTS_IN_TYPES.md §3.4–3.6, WP-B of
   ROOTS_BUILD_PLAN.md): a link root naming one of the callee's parameters
@@ -692,12 +750,10 @@ Conventions:
   struct's roots** off a value (`it.items` at `ListIter<…>(xs)` is
   `proj(xs) List<Str>`; a destructured field too), and a pass's `: Next<self,
   proj(l) T>` clause (`pass_declared_elem_ty`). A call through a **fn
-  value** held by a local or an implicit substitutes the parameters its
-  contract names; one through a computed callee (a fn-typed field, a
-  call's result), which records no borrow of its arguments, leaves them
-  unsaid; a declared fn taken as a value leaves its own parameters' roots
-  unsaid in its result (`unsay_own_param_roots`: a fn type cannot name
-  its result's roots yet). The callee's names are marked in its declared
+  value** held by a local or an implicit substitutes its argument places
+  for the fn type's roots by parameter [fn-type-roots]; one through a
+  computed callee (a fn-typed field, a call's result), which records no
+  borrow of its arguments, leaves them unsaid. The callee's names are marked in its declared
   result before the type arguments are substituted (`callee_root_mark`),
   so a root of the caller's own types spelled like a callee parameter
   (`list` beside `get`'s `list`) stays the caller's. Joins union links

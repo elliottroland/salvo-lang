@@ -1474,7 +1474,37 @@ function's result names them by its parameters:
 `?pick: (c: List<T>) -> Mut List<proj(c) T>`, or
 `mk: (xs: Mut Array<Int>, ys: Mut Array<Int>) -> Pair<Int, Int>(xs, ys)`.
 A caller of such a fn value knows which argument each root is, exactly as
-for a declared function.
+for a declared function: `mk(a, b)` is a `Pair<Int, Int>(a, b)` and
+`mk(b, a)` a `Pair<Int, Int>(b, a)`, and the result lives in those
+arguments only, so writing an argument its type does not name leaves it
+usable.
+
+```salvo
+fn in_first(xs: Mut List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int>) -> None {
+    let r = mk(xs, ys)        // proj(xs) List<Int>
+    add(ys, 5)                // fine: `r` is not in `ys`
+    println(size(r))
+    add(xs, 3)
+    println(size(r))          // error: `r` is in `xs`, which `add` changed
+}
+```
+
+The roots name the parameters by position, so the names are spelling:
+`(a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int>` and `(p: Mut
+List<Int>, q: Mut List<Int>) -> proj(p) List<Int>` are one type, and a
+function or a lambda fits either by where its result lives, not by what
+its parameters are called. A lambda `(a, b) -> first_of(b, a)` does not
+fit, since its result is in its second parameter. Inside a fn type, its
+parameters' names are its own: they shadow the enclosing function's
+parameters and slots of the same name. A slot written on a fn type's
+parameter (`keep: (x: proj(?l) T) -> Bool`) is the enclosing signature's
+slot, and a lambda bound there is handed what the call binds it to.
+
+A function or a lambda taken as a value has a fn type of this kind too:
+`first_of` as a value is `(a: Mut List<Int>, b: Mut List<Int>) -> proj(a)
+List<Int>`. In Rust terms, the type says which argument each result
+lifetime comes from, as `fn(&'a [i32], &'b [i32]) -> &'a [i32]` does,
+without writing the lifetime.
 
 ## Slices: projecting a range
 
