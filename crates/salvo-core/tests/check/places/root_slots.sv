@@ -266,7 +266,7 @@ fn like_a_binder<T>(xs: Sorted<T>(?cmp) List<T>,
     y: proj(?cmp) T) -> None => xs, y {}
 
 //~ error[proj-root-slot:name-clash]
-fn like_a_key_slot<T>(s: Set<T>(?hash, ?eq), y: proj(?hash) T) -> None => s, y {}
+fn like_a_key_slot<T !canbe Mut>(s: Set<T>(?hash, ?eq), y: proj(?hash) T) -> None => s, y {}
 
 fn shared<T>(it: Mut ListIter<proj(?root) T>(?l), y: proj(?l) T) -> None => it: Mut, y {}
 

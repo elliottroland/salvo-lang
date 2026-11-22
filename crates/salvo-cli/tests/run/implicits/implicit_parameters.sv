@@ -547,11 +547,11 @@ fn main() [use] {
 // (`Set<T>(?hash, ?eq)`), as a fn over a `Heap` captures its `?cmp`.
 //--- a_generic_over_a_hash_container
 
-fn has<T>(s: Set<T>(?hash, ?eq), e: T) -> Bool => s, e {
+fn has<T !canbe Mut>(s: Set<T>(?hash, ?eq), e: T) -> Bool => s, e {
     return contains(s, e)
 }
 
-fn tally<K, V>(m: Map<K, V>) -> Int => m {
+fn tally<K !canbe Mut, V>(m: Map<K, V>) -> Int => m {
     return size(m)
 }
 
@@ -693,7 +693,7 @@ fn same_age(a: Person, b: Person) -> Bool => a, b {
 }
 
 // One body, either keying: the pair is the container's, not the caller's.
-fn tally<T>(s: Set<T>) -> Int => s {
+fn tally<T !canbe Mut>(s: Set<T>) -> Int => s {
     return size(s)
 }
 
@@ -726,7 +726,7 @@ fn by_age(a: Person, b: Person) -> Int => a, b {
 }
 
 // One body, either ordering: the identity is the container's, not the caller's.
-fn lowest<T>(s: SortedSet<T>) -> T? => s {
+fn lowest<T !canbe Mut>(s: SortedSet<T>) -> T? => s {
     return min(s)
 }
 

@@ -37,7 +37,7 @@ pub fn walk_fn<V: MutVisitor>(v: &mut V, f: &mut FnDecl) {
     for g in &mut f.generics {
         v.visit_ident(g);
     }
-    for (g, q) in &mut f.generic_canbe {
+    for (g, q) in f.generic_canbe.iter_mut().chain(f.generic_not_canbe.iter_mut()) {
         v.visit_ident(g);
         walk_type_ref(v, q);
     }

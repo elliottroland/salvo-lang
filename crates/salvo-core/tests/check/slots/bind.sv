@@ -312,10 +312,10 @@ fn reads_then_drains() [] -> Int {
 }
 
 //--- a_set_of_writable_places_is_refused_through_the_slot
-// [col-key-place] [proj-root-slot] `to_set`'s `T` binds the element (`Mut
-// Unit`); it is the slot pattern instantiated (`ref(units) Mut Unit`, a
-// writable place) that the set would hash, so the call is refused. A set of
-// read-only views is a key.
+// [generic-canbe-mut] [proj-root-slot] `to_set`'s `T` binds the element
+// (`Mut Unit`); the slot pattern instantiated (`ref(units) Mut Unit`, a
+// writable place) is what the set would hash, so the call is refused. A set
+// of read-only views is a key.
 struct Unit canbe Mut { name: Str, hp: Int }
 
 fn hash(u: Unit) [] -> Long {
@@ -330,7 +330,7 @@ fn sets(words: List<Str>, units: Mut List<Mut Unit>) [] -> Int => units: Mut {
     let long = filter(words, (w) -> size(w) > 3)
     let s = to_set(long)
     let hurt = filter(units, (u) -> u.hp < 5)
-    //~ error[col-key-place:writable]
+    //~ error[generic-canbe-mut:binds-mut]
     let t = to_set(hurt)
     return size(s) + size(t)
 }

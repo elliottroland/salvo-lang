@@ -426,6 +426,10 @@ pub struct TypeDecl {
     /// parameter is taken to reach one — which is what `List` means by
     /// holding its elements.
     pub generic_canbe: Vec<(Ident, TypeRef)>,
+    /// [generic-canbe-mut] `<T !canbe Mut>`: the type parameters that never
+    /// bind a type carrying `Mut` (a writable owned value or a writable
+    /// place). Only `Mut` may follow `!canbe`.
+    pub generic_not_canbe: Vec<(Ident, TypeRef)>,
     /// [cmp-carry] The **slot list** in the generics, after the type
     /// parameters: `intrinsic type SortedSet<T>(?cmp: (T, T) -> Int = cmp)`, or a
     /// group spread (`?Ordered<T>`). Each slot carries an identity, not a type, so
@@ -499,6 +503,10 @@ pub struct StructDecl {
     /// instantiation puts a linear type in a field the parameter reaches
     /// (user decision 2026-09-12).
     pub generic_canbe: Vec<(Ident, TypeRef)>,
+    /// [generic-canbe-mut] `<T !canbe Mut>`: the type parameters that never
+    /// bind a type carrying `Mut` (a writable owned value or a writable
+    /// place). Only `Mut` may follow `!canbe`.
+    pub generic_not_canbe: Vec<(Ident, TypeRef)>,
     /// [struct-slot] [cmp-carry] The **slot list**, as a type declaration
     /// has it: `struct Map<K, V>(?hash: (K) -> Long, ?eq: (K, K) -> Bool)`.
     /// The identity is carried by the struct's *type*; no value stores it.
@@ -1100,6 +1108,10 @@ pub struct QualifierDecl {
     /// Int`: the type parameters the claim admits a linear instantiation of
     /// (2026-10-05, ROADMAP §0j step 6d), as on a fn or struct.
     pub generic_canbe: Vec<(Ident, TypeRef)>,
+    /// [generic-canbe-mut] `<T !canbe Mut>`: the type parameters that never
+    /// bind a type carrying `Mut` (a writable owned value or a writable
+    /// place). Only `Mut` may follow `!canbe`.
+    pub generic_not_canbe: Vec<(Ident, TypeRef)>,
     /// [cmp-carry] The **slot list** in the generics, after the type parameters:
     /// `qualifier Heap<T>(?cmp: (T, T) -> Int) for List<T>`, or a group spread
     /// (`?Ordered<T>`). The identity a use site writes (`Heap<Person>(cmp@Person)`)
@@ -1354,6 +1366,10 @@ pub struct FnDecl {
     pub generics: Vec<Ident>,
     /// Per-type-parameter opt-ins: `<T canbe linear>` [linear-generics].
     pub generic_canbe: Vec<(Ident, TypeRef)>,
+    /// [generic-canbe-mut] `<T !canbe Mut>`: the type parameters that never
+    /// bind a type carrying `Mut` (a writable owned value or a writable
+    /// place). Only `Mut` may follow `!canbe`.
+    pub generic_not_canbe: Vec<(Ident, TypeRef)>,
     /// [effect-var] The generics written `[E]`: each ranges over a *set* of
     /// effects, not a type. They are in `generics` too, in their written
     /// position, so type arguments stay positional; this says which ones

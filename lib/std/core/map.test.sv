@@ -55,7 +55,7 @@ fn len_eq(a: Str, b: Str) [] -> Bool => a, b {
     return size(a) == size(b)
 }
 
-fn put_generic<K, V>(m: Mut Map<K, V>(?hash, ?eq), k: K, v: V) [] -> None => m: Mut, !k, !v {
+fn put_generic<K !canbe Mut, V>(m: Mut Map<K, V>(?hash, ?eq), k: K, v: V) [] -> None => m: Mut, !k, !v {
     put(m, k, v)
 }
 

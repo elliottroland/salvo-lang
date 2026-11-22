@@ -1591,7 +1591,7 @@ impl<'s> Parser<'s> {
         // the generics, which is how a keyed container names the ordering or
         // hash its keys are kept by:
         // `intrinsic type SortedSet<T>(?cmp: (T, T) -> Int = cmp)`.
-        let (generics, generic_canbe, mut fn_slots) = self.parse_generics_slots();
+        let (generics, generic_canbe, generic_not_canbe, mut fn_slots) = self.parse_generics_slots();
         let (block_slots, value_slots) = self.parse_slot_block();
         let block_slots = self.refuse_roots(block_slots);
         fn_slots.extend(block_slots);
@@ -1691,6 +1691,7 @@ impl<'s> Parser<'s> {
             name,
             generics,
             generic_canbe,
+            generic_not_canbe,
             fn_slots,
             auto_qualifiers,
             alias,
@@ -1740,8 +1741,8 @@ impl<'s> Parser<'s> {
 
     /// `<A, B, C>` — declaration-site generic parameters.
     fn parse_generics(&mut self) -> Vec<Ident> {
-        let (generics, canbe, slots, effect_vars) = self.parse_generics_all();
-        for (ident, _) in &canbe {
+        let (generics, canbe, not_canbe, slots, effect_vars) = self.parse_generics_all();
+        for (ident, _) in canbe.iter().chain(&not_canbe) {
             self.error(messages::linear_generics_canbe_type_param_unsupported(), ident.span);
         }
         for e in &effect_vars {
@@ -1762,16 +1763,16 @@ impl<'s> Parser<'s> {
     /// [cmp-carry] A generics list that may declare **fn slots**:
     /// `<T, ?cmp: (T, T) -> Int = cmp>` — for a qualifier or an
     /// `intrinsic type`.
-    fn parse_generics_slots(&mut self) -> (Vec<Ident>, Vec<(Ident, TypeRef)>, Vec<SlotDecl>) {
-        let (generics, canbe, slots, effect_vars) = self.parse_generics_all();
+    fn parse_generics_slots(&mut self) -> (Vec<Ident>, Vec<(Ident, TypeRef)>, Vec<(Ident, TypeRef)>, Vec<SlotDecl>) {
+        let (generics, canbe, not_canbe, slots, effect_vars) = self.parse_generics_all();
         for e in &effect_vars {
             self.error(messages::effect_var_misplaced(), e.span);
         }
-        (generics, canbe, slots)
+        (generics, canbe, not_canbe, slots)
     }
 
     /// [effect-var] A struct's generics: slots, opt-ins, and effect variables.
-    fn parse_struct_generics(&mut self) -> (Vec<Ident>, Vec<(Ident, TypeRef)>, Vec<SlotDecl>, Vec<Ident>) {
+    fn parse_struct_generics(&mut self) -> (Vec<Ident>, Vec<(Ident, TypeRef)>, Vec<(Ident, TypeRef)>, Vec<SlotDecl>, Vec<Ident>) {
         self.parse_generics_all()
     }
 
@@ -1780,18 +1781,19 @@ impl<'s> Parser<'s> {
     /// `canbe` per parameter, several opt-ins joined by `|` (`T canbe
     /// linear | proj`; the comma separates parameters) — and
     /// [effect-var] effect variables, `[E]`.
-    fn parse_generics_canbe(&mut self) -> (Vec<Ident>, Vec<(Ident, TypeRef)>, Vec<Ident>) {
-        let (generics, canbe, slots, effect_vars) = self.parse_generics_all();
+    fn parse_generics_canbe(&mut self) -> (Vec<Ident>, Vec<(Ident, TypeRef)>, Vec<(Ident, TypeRef)>, Vec<Ident>) {
+        let (generics, canbe, not_canbe, slots, effect_vars) = self.parse_generics_all();
         for slot in &slots {
             let (name, span) = slot_name_span(slot);
             self.error(messages::cmp_carry_fn_slot_misplaced(&name), span);
         }
-        (generics, canbe, effect_vars)
+        (generics, canbe, not_canbe, effect_vars)
     }
 
-    fn parse_generics_all(&mut self) -> (Vec<Ident>, Vec<(Ident, TypeRef)>, Vec<SlotDecl>, Vec<Ident>) {
+    fn parse_generics_all(&mut self) -> (Vec<Ident>, Vec<(Ident, TypeRef)>, Vec<(Ident, TypeRef)>, Vec<SlotDecl>, Vec<Ident>) {
         let mut generics = Vec::new();
         let mut canbe = Vec::new();
+        let mut not_canbe = Vec::new();
         let mut slots: Vec<SlotDecl> = Vec::new();
         let mut effect_vars: Vec<Ident> = Vec::new();
         if self.at(&TokenKind::Lt) {
@@ -1877,7 +1879,19 @@ impl<'s> Parser<'s> {
                         // [proj-type-var] `canbe proj` is no opt-in: a type
                         // variable binds any type, and a signature sharing a
                         // place writes it as `proj(?root) T`.
-                        if self.eat(&TokenKind::KwCanbe).is_some() {
+                        // [generic-canbe-mut] `T !canbe Mut`: the variable
+                        // never binds a type carrying `Mut`. Only `Mut`
+                        // follows it, and it stands instead of `canbe`.
+                        if self.at(&TokenKind::Bang) && matches!(self.peek_at(1).kind, TokenKind::KwCanbe) {
+                            self.bump();
+                            self.bump();
+                            if let Some(q) = self.parse_type_ref() {
+                                if q.name.name != "Mut" || !q.args.is_empty() {
+                                    self.error(messages::generic_canbe_mut_not_mut(&q.to_string()), q.span);
+                                }
+                                not_canbe.push((id.clone(), q));
+                            }
+                        } else if self.eat(&TokenKind::KwCanbe).is_some() {
                             loop {
                                 match self.parse_type_ref() {
                                     Some(q) if q.name.name == "proj" => {
@@ -1913,7 +1927,7 @@ impl<'s> Parser<'s> {
             }
             self.group_depth -= 1;
         }
-        (generics, canbe, slots, effect_vars)
+        (generics, canbe, not_canbe, slots, effect_vars)
     }
 
     /// [qual-value-arg] The declaration-side **slot block** (user decision
@@ -2067,7 +2081,7 @@ impl<'s> Parser<'s> {
         // [struct-slot] And fn slots, as a type declaration has them
         // [cmp-carry]: `struct Map<K, V>(?hash: (K) -> Long, ?eq: (K, K) ->
         // Bool)`.
-        let (generics, generic_canbe, mut fn_slots, effect_generics) = self.parse_struct_generics();
+        let (generics, generic_canbe, generic_not_canbe, mut fn_slots, effect_generics) = self.parse_struct_generics();
         let (block_slots, value_slots) = self.parse_slot_block();
         fn_slots.extend(block_slots);
         for v in &value_slots {
@@ -2126,6 +2140,7 @@ impl<'s> Parser<'s> {
             refns,
             generics,
             generic_canbe,
+            generic_not_canbe,
             fn_slots,
             effect_generics,
             obligations,
@@ -2302,7 +2317,7 @@ impl<'s> Parser<'s> {
         // The rest is a fn signature and body, with the comptime syntax on.
         let saved = std::mem::replace(&mut self.in_compfn, true);
         let fake_fn_span = start;
-        let rest = self.parse_fn_rest(fake_fn_span, name, None, Vec::new(), Vec::new(), docs, intrinsic, FnFlavor::Plain);
+        let rest = self.parse_fn_rest(fake_fn_span, name, None, Vec::new(), Default::default(), docs, intrinsic, FnFlavor::Plain);
         self.in_compfn = saved;
         let mut f = rest?;
         if let Some((_, param)) = &bound {
@@ -2441,7 +2456,7 @@ impl<'s> Parser<'s> {
         // Int)`: type generics in `<…>`, value slots in the `(…)` block —
         // which is how a structure *holds* an ordering, and [qual-depend]
         // how a claim names the value it depends on.
-        let (generics, generic_canbe, mut fn_slots) = self.parse_generics_slots();
+        let (generics, generic_canbe, generic_not_canbe, mut fn_slots) = self.parse_generics_slots();
         let (block_slots, value_slots) = self.parse_slot_block();
         let block_slots = self.refuse_roots(block_slots);
         fn_slots.extend(block_slots);
@@ -2486,6 +2501,7 @@ impl<'s> Parser<'s> {
             name,
             generics,
             generic_canbe,
+            generic_not_canbe,
             fn_slots,
             value_slots,
             of,
@@ -2827,8 +2843,8 @@ impl<'s> Parser<'s> {
         let start = self.expect(&TokenKind::KwFns)?.span;
         let name = self.ident_type("fns group")?;
         // [effect-var] A group may declare effect variables, as a fn does.
-        let (generics, canbe, effect_generics) = self.parse_generics_canbe();
-        for (ident, _) in &canbe {
+        let (generics, canbe, not_canbe, effect_generics) = self.parse_generics_canbe();
+        for (ident, _) in canbe.iter().chain(&not_canbe) {
             self.error(messages::linear_generics_canbe_type_param_unsupported(), ident.span);
         }
         // [implicit-with] The group's own clause, before the body: `fns
@@ -3017,6 +3033,7 @@ impl<'s> Parser<'s> {
                         stamped: None,
                         generics: Vec::new(),
                         generic_canbe: Vec::new(),
+                        generic_not_canbe: Vec::new(),
                         effect_generics: Vec::new(),
                         derived_return: None,
                         params: Vec::new(),
@@ -3206,7 +3223,7 @@ impl<'s> Parser<'s> {
             return self.parse_fn_rest(start, name, Some(ty), generics, canbe, docs, intrinsic, flavor);
         }
         let name = self.ident_value("fn")?;
-        self.parse_fn_rest(start, name, None, Vec::new(), Vec::new(), docs, intrinsic, flavor)
+        self.parse_fn_rest(start, name, None, Vec::new(), Default::default(), docs, intrinsic, flavor)
     }
 
     /// Everything after the declaration word and the name: generics,
@@ -3218,7 +3235,7 @@ impl<'s> Parser<'s> {
         name: Ident,
         type_name: Option<Type>,
         type_generics: Vec<Ident>,
-        type_canbe: Vec<(Ident, TypeRef)>,
+        type_canbe: (Vec<(Ident, TypeRef)>, Vec<(Ident, TypeRef)>),
         docs: Vec<String>,
         intrinsic: bool,
         flavor: FnFlavor,
@@ -3241,8 +3258,8 @@ impl<'s> Parser<'s> {
         // [fn-type-named] A type-named fn's generics came from the type
         // (`fn Mut List<T>` → `T`, `fn Ok<T canbe linear>` → the opt-in);
         // only an ordinary fn reads `<…>` here.
-        let (generics, generic_canbe, effect_generics) = if type_name.is_some() {
-            (type_generics, type_canbe, Vec::new())
+        let (generics, generic_canbe, generic_not_canbe, effect_generics) = if type_name.is_some() {
+            (type_generics, type_canbe.0, type_canbe.1, Vec::new())
         } else {
             self.parse_generics_canbe()
         };
@@ -3424,6 +3441,7 @@ impl<'s> Parser<'s> {
             stamped: None,
             generics,
             generic_canbe,
+            generic_not_canbe,
             effect_generics,
             params,
             implicit_groups,
@@ -4094,20 +4112,20 @@ impl<'s> Parser<'s> {
         Some(Type::Named { qualifiers: quals, base })
     }
 
-    fn parse_type_fn_name(&mut self) -> Option<(Type, Vec<Ident>, Vec<(Ident, TypeRef)>)> {
+    fn parse_type_fn_name(&mut self) -> Option<(Type, Vec<Ident>, (Vec<(Ident, TypeRef)>, Vec<(Ident, TypeRef)>))> {
         // Parse a run of refs; each is a name with optional (canbe-aware)
         // `<…>` generics. The last is the base, the rest qualifiers. Value
         // args (`(…)`) are never consumed — those are the fn's parameters.
-        let parse_one = |p: &mut Self| -> Option<(TypeRef, Vec<Ident>, Vec<(Ident, TypeRef)>)> {
+        let parse_one = |p: &mut Self| -> Option<(TypeRef, Vec<Ident>, (Vec<(Ident, TypeRef)>, Vec<(Ident, TypeRef)>))> {
             let name = p.type_ref_name()?;
             let (gen_idents, canbe) = if p.at(&TokenKind::Lt) {
-                let (g, c, effect_vars) = p.parse_generics_canbe();
+                let (g, c, n, effect_vars) = p.parse_generics_canbe();
                 for e in &effect_vars {
                     p.error(messages::effect_var_misplaced(), e.span);
                 }
-                (g, c)
+                (g, (c, n))
             } else {
-                (Vec::new(), Vec::new())
+                (Vec::new(), Default::default())
             };
             let args: Vec<Type> = gen_idents
                 .iter()

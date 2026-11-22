@@ -2789,7 +2789,7 @@ impl<'w> Stamper<'w> {
     /// call but what the caller hands in, so the need is the signature's —
     /// and so it follows the **member** being declared, not the template's
     /// name. `None` for a member whose capability has no group to ask for.
-    fn generic_needs(&self, member: &str, site: Span) -> Option<(Vec<Ident>, Vec<(Ident, TypeRef)>, Vec<TypeRef>)> {
+    fn generic_needs(&self, member: &str, site: Span) -> Option<(Vec<Ident>, (Vec<(Ident, TypeRef)>, Vec<(Ident, TypeRef)>), Vec<TypeRef>)> {
         let group = match member {
             "cmp" => known::ORDERED_GROUP,
             "eq" => known::EQ_GROUP,
@@ -2797,12 +2797,12 @@ impl<'w> Stamper<'w> {
             "to_str" => known::TO_STR_GROUP,
             _ => return None,
         };
-        let (generics, canbe, parts): (Vec<Ident>, Vec<(Ident, TypeRef)>, Vec<Type>) =
+        let (generics, canbe, parts): (Vec<Ident>, (Vec<(Ident, TypeRef)>, Vec<(Ident, TypeRef)>), Vec<Type>) =
             if let Some(s) = self.world.struct_named(&self.target.name, self.target.at()) {
-                (s.generics.clone(), s.generic_canbe.clone(), s.fields.iter().filter_map(|f| f.ty.clone()).collect())
+                (s.generics.clone(), (s.generic_canbe.clone(), s.generic_not_canbe.clone()), s.fields.iter().filter_map(|f| f.ty.clone()).collect())
             } else if let Some(t) = self.world.type_named(&self.target.name, self.target.at()) {
                 let arms = t.alias.as_ref().map(|a| self.world.arms_of(a)).unwrap_or_default();
-                (t.generics.clone(), t.generic_canbe.clone(), arms)
+                (t.generics.clone(), (t.generic_canbe.clone(), t.generic_not_canbe.clone()), arms)
             } else {
                 return None;
             };
@@ -2887,9 +2887,11 @@ impl<'w> Stamper<'w> {
         };
         f.generics.clear();
         f.generic_canbe.clear();
-        if let Some((generics, canbe, needs)) = generic {
+        f.generic_not_canbe.clear();
+        if let Some((generics, (canbe, not_canbe), needs)) = generic {
             f.generics = generics;
             f.generic_canbe = canbe;
+            f.generic_not_canbe = not_canbe;
             f.implicit_groups.extend(needs);
         }
         f.compfn = None;
@@ -6102,6 +6104,7 @@ impl Expander<'_> {
         f.scoped_to = None;
         f.generics.clear();
         f.generic_canbe.clear();
+        f.generic_not_canbe.clear();
         f.by = Some(by.clone());
         f.docs = Vec::new();
         let made = Retag::fresh(self.next_expn);

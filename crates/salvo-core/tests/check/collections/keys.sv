@@ -97,7 +97,7 @@ fn composite_bad(a: Set<(Int, Double)>) -> Int => a {
 // A generic parameter is *not* resolved at the declaration: generics are
 // opaque, so a `Map<K, Str>` says nothing about how it is keyed, and an
 // operation that needs the identity asks for it.
-fn count<K>(m: Map<K, Str>) -> Int => m {
+fn count<K !canbe Mut>(m: Map<K, Str>) -> Int => m {
     return size(m)
 }
 

@@ -6230,7 +6230,7 @@ Conventions:
     typed override.
 * [implicit-same-name] **Two implicits of one name at different types are
   two parameters** (user decision 2026-09-28, §16's "riding along"; built
-  2026-10-06): `fn to_str<K, V>(map: Map<K, V>(?hash, ?eq), ?to_str: (k: K) ->
+  2026-10-06): `fn to_str<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), ?to_str: (k: K) ->
   Str, ?to_str: (v: V) -> Str)`. Positions of one name *and* one shape (the
   parameter and result types, whatever the parameters are called) still merge
   into one [implicit-group].
@@ -13506,7 +13506,8 @@ between endpoints and delivers what arrives into the scheduler.
     body handing its own `T` to a generic with no slot (the same refusal
     at the definition). Both ids are retired.
   * **What still refuses**: a projection through a reply ([proj-send]), a
-    writable place at a keyed container's slot ([col-key-place]), a
+    writable place or a `Mut` type as a keyed container's key
+    ([generic-canbe-mut]), a
     handler's type argument reaching a place ([proj-handler]), a bare
     `(x: T)` callback that writes and an `(x: Mut T)` one over elements
     that are not writable ([proj-generic-lend]), and the lend and
@@ -13607,21 +13608,52 @@ between endpoints and delivers what arrives into the scheduler.
     `concrete_proj_element`; `check_proj_instantiation` (no host case);
     `value_fit` and `types::fn_param_reads_borrow` for the callback fit.
 * [col-key-place] **A writable place is no key** (explicit-roots run, P6,
-  2026-11-20; agent's call, ROADMAP §0ce): a call instantiating a type
-  variable with a type that is or holds a writable projection is
-  `col-key-place:writable` when the callee's written parameters or result name a
-  container keyed by fn slots over that variable (`Set<T>(?hash, ?eq)`, a
-  `Map<K, V>(?hash, ?eq)`'s `K` but not its `V`, `SortedSet<T>(?cmp)`; a
-  slotted type the checker cannot find counts as keyed by every argument):
-  the container hashes or orders each key's value, which a write through
-  the place would change while it is a key. A qualifier carrying an
-  ordering (`Sorted<T>(?cmp)`) is not a key: a write through an element
-  drops it [proj-write-claims]. Checked at every type variable, with a
-  slot over it or not (WP-C3: an unslotted `keyed<T>(xs: List<T>, ?hash,
-  ?eq) -> Set<T>(?hash, ?eq)` over a list of places is refused). Under a
-  slot, the instantiated slot pattern is what is checked (`T := Mut Unit`
-  with `?root := {units}` is the place). `Checker::keyed_by_slots`, in
-  `check_proj_instantiation`.
+  2026-11-20): a keyed container never holds a key a write could change.
+  Since WP-K of ROOTS_BUILD_PLAN.md this is [generic-canbe-mut] on std's
+  keyed containers' key parameters (`Set<T !canbe Mut>`, `Map<K !canbe
+  Mut, V>`, `SortedSet<T !canbe Mut>`, `SortedMap<K !canbe Mut, V>`),
+  which replaced the hard-coded `col-key-place:writable` check (retired) of
+  every type variable a slotted container's fn slots were over. A
+  read-only projection is a key: a write to its root ends the container
+  holding it [fate-poison]. A qualifier carrying an ordering
+  (`Sorted<T>(?cmp)`) is not a key: a write through an element drops it
+  [proj-write-claims].
+* [generic-canbe-mut] **`T !canbe Mut`: a type variable that never binds a
+  type carrying `Mut`** (user, 2026-11-20; WP-K): written in a generic
+  parameter list in place of a `canbe` (`<K !canbe Mut, V canbe linear>`),
+  on a fn, a struct, an `intrinsic`/`platform type`, a type alias or a
+  qualifier; only `Mut` follows `!canbe` (`generic-canbe-mut:not-mut`), and
+  an effect's, a handler's or a `fns` group's parameters take none, as
+  they take no `canbe`. The AST keeps it apart from the opt-ins
+  (`generic_not_canbe`). Checked:
+  * **At a call** (`check_not_mut_instantiation`, for fns and effect
+    members): the variable's binding (under a slot, the slot pattern
+    instantiated: `T := Mut Unit` with `?root := {units}` is the place) is
+    `generic-canbe-mut:binds-mut` when it carries `Mut` at its top or at a
+    tuple element's or union arm's top, or holds a writable place anywhere
+    (`Mut Player`, `proj(units) Mut Unit`, a view struct with a place
+    field); `List<Mut Player>` as a key is not refused (its elements are
+    the list's own, and no key hands out a place into them). A type
+    parameter of the calling fn bound there is
+    `generic-canbe-mut:not-declared` unless it says `!canbe Mut` too, so
+    the property holds through generic layers. A call that takes a keyed
+    container over the variable (`size(s)`, `put(m, k, v)`) is not
+    checked: it reads a container already made, whose key was checked
+    where it was made (one mistake, one diagnostic); nor a type parameter
+    the calling fn's signature was already refused for. A type parameter
+    of an effect or a handler, which can take no `!canbe Mut`, is not
+    refused for want of one.
+  * **In a written type** (`check_not_mut_written`: a fn's value
+    parameters and result, an effect member's, a struct's fields, a type
+    alias's body, a qualifier's value slots): an argument at a `!canbe
+    Mut` position whose lowered type carries `Mut` or holds a writable
+    place (`Mut X`, an alias of one, a view struct with a place field), or
+    naming a type parameter in scope not written `!canbe Mut`, is refused
+    with the same two ids, once per type parameter of a declaration. A
+    qualifier's member fns see the qualifier's `!canbe Mut` parameters as
+    their own.
+  `canbe linear` [linear-generics] is the model: an opt-in the callee
+  declares; `!canbe Mut` is the converse, a promise every caller keeps.
 * [proj-send] **No projection reaches an actor** (2026-11-17, Q3a/Q4): a
   value that is or holds a projection, or a `canbe proj` type parameter's
   value, given to std's `send` of a reply is `proj-send:view`; so is a call
@@ -16721,7 +16753,7 @@ replaced the working document TESTING.md).
     [cmp-carry]. **The identity is the type's, passed per call** (user
     decision 2026-10-06, ROADMAP §0j step 7, `heap`'s model): every platform
     fn that needs it captures the binders from its parameter's type —
-    `platform fn add<T>(set: Mut Set<T>(?hash, ?eq), elem: T)` — and the
+    `platform fn add<T !canbe Mut>(set: Mut Set<T>(?hash, ?eq), elem: T)` — and the
     wrapper hands them to the host as trailing fn parameters, lent for the
     call [platform-fn-value]; a constructor takes them as implicits
     (`Set<T>(...elems: Array<T>, ?Hashed<T>)`). The value stores no fn, so the
@@ -16732,7 +16764,7 @@ replaced the working document TESTING.md).
     with slots promises no `Hash` on Rust: a key is hashed by the identity
     passed, never by the host [col-key-eligible]. `linear` refuses slots.
     * **Consequence for generic code**: a generic fn that looks an element up
-      captures the identity too (`fn has<T>(s: Set<T>(?hash, ?eq), e: T)`), as
+      captures the identity too (`fn has<T !canbe Mut>(s: Set<T>(?hash, ?eq), e: T)`), as
       a fn over a `Heap` captures its `?cmp`; `Set<T>` with nothing written
       resolves `hash` at `T` by name, which a bare `T` cannot answer.
     * **Host code builds the canonical one** (`canonicalSet`/`canonicalMap`/

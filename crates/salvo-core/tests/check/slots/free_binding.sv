@@ -174,8 +174,8 @@ fn main() -> None {
 }
 
 //--- a_writable_place_is_no_key_at_any_type_variable
-// [col-key-place] A set keyed by its slots never holds writable places,
-// whether or not a slot is written over the element.
+// [generic-canbe-mut] A set never holds writable places, whether or not a
+// slot is written over the element: `keyed`'s `T` says `!canbe Mut`.
 struct Unit canbe Mut { hp: Int }
 
 fn hash(u: Unit) -> Long => u {
@@ -186,14 +186,14 @@ fn eq(a: Unit, b: Unit) -> Bool => a, b {
     return a.hp == b.hp
 }
 
-fn keyed<T>(xs: List<T>, ?hash: (x: T) -> Long, ?eq: (a: T, b: T) -> Bool) -> Set<T>(?hash, ?eq) => xs {
+fn keyed<T !canbe Mut>(xs: List<T>, ?hash: (x: T) -> Long, ?eq: (a: T, b: T) -> Bool) -> Set<T>(?hash, ?eq) => xs {
     return Set<T>()
 }
 
 fn main() -> None {
     let units = Mut List(Mut Unit { hp: 1 }, Mut Unit { hp: 2 })
     let hurt = filter(units, (u) -> u.hp < 2)
-    //~ error[col-key-place:writable]
+    //~ error[generic-canbe-mut:binds-mut]
     let _s = keyed(hurt)
 }
 

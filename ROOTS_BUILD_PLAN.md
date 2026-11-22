@@ -1013,7 +1013,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F ─ G 
 | A lambda at a bare `(x: T)` callback beside a slot over `T` is typed as the lent projection (C2's agent's call 2, accepted as transitional): the end state gives it the materialized element when its written type does not match the list's element declaration | WP-C2 | WP-S |
 | A write through a projection with several roots is refused (user, 2026-11-21; `proj-handle:several-roots`, built by C2's second part) | WP-C2 | WP-J (a "one of" position), if J builds one; else stays |
 | A capturing lambda stored in a container is not held by it (`add(fs, () -> copy(get(xs, 0) ?: "none"))`, `remove_first(xs)`, then calling it: accepted; an existing defect) | before P1 (ROADMAP from C2's commit) | WP-Q |
-| col-key-place:writable reads the instantiated slot pattern (C2) and every type variable (C3) | WP-C2, WP-C3 | WP-K (`T !canbe Mut`) |
+| ~~col-key-place:writable reads the instantiated slot pattern (C2) and every type variable (C3)~~ | WP-C2, WP-C3 | removed by WP-K (`T !canbe Mut`, `generic-canbe-mut:binds-mut`/`not-declared`; the id and `keyed_by_slots` retired) |
 | A bare kept `x: T` lends a projection whatever binds `T` (2026-11-17 Q2) | built | WP-S (Q-G1) |
 | `TypeParam.canbe_proj` kept, derived from slots (`roots::slotted_vars`; `It(?i)` counts), for the interim Rust predicate and the presentation pass's Rust rendering | WP-D (built) | WP-J |
 | D's `It(?i)` consumer rewrites, needed only by Rust — not made: WP-D left the pass structs rootless (row below), so no bare `It` meets a rooted pass struct yet | WP-D (not built) | WP-F, with the pass structs' roots; WP-S reverts where design §5.4 does not need them |
@@ -1049,7 +1049,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F ─ G 
 | C1 | main | B | done | fc5df13c |
 | C2 | main | C1; ROOTS_IN_TYPES.md §5.8 answered (done 2026-11-21); **stop: user checkpoint after** (shown; answered 2026-11-21) | done: part 1 (1f12676b, 792/792, 3m40); part 2 (3a4a319b, 793/793, 3m20); part 3, link-aware relations (780052a7, 794/794, 3m20) | 93e60f09, 1f12676b, 3a4a319b, 780052a7 |
 | C3 | main | C2 | done (794/794, 4m00) | ff638e6b |
-| D | main | C3 | todo | |
+| D | main | C3 | done (794/794, 3m57; pass-struct rooting, print/round-trip un-skip, `It(?i)` sweep and the wildcard moved to WP-F) | 6660b11a |
 | K | main | D | todo | |
 | E | main | K | todo | |
 | F | main | E; consistency check clean; no rootless qual | todo | |

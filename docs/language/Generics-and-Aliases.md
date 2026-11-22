@@ -91,6 +91,33 @@ both, so it may neither drop a `T` nor send or store one past its root.
 The rules the body then follows are in
 [Projections and generics](Projections.md#projections-and-generics).
 
+### What a type parameter may not stand for: `!canbe Mut`
+
+`T !canbe Mut` is the converse: `T` never binds a type that carries `Mut`,
+whether a writable owned value (`Mut Player`) or a writable place into the
+caller's value (an element of a `filter` over a `Mut List<Mut Player>`).
+The keyed containers say it of their keys, since a container hashes or
+orders each key's value and a write would change it while it is a key:
+
+```salvo
+export iterable platform type Set<T !canbe Mut>(?hash: (T) -> Long, ?eq: (T, T) -> Bool) canbe Mut
+
+fn distinct<T !canbe Mut>(xs: List<T>, ?Hashed<T>) -> Int => xs {
+    return size(to_set(xs))
+}
+```
+
+A call binding such a parameter to a `Mut` type or a writable place is an
+error that suggests a `copy(…)` of the value, or an index, as the key. A
+read-only view is a key: a write to what it views ends the container. A
+generic function that hands its own type parameter to a `!canbe Mut` one,
+or writes it in a `Set<T>` or as a `Map`'s key, says `!canbe Mut` itself,
+so the promise holds through every layer; a `Map<K, V>`'s values are not
+keys and take any type. `!canbe` takes only `Mut`, and it stands in place
+of a `canbe`: `Map<K !canbe Mut, V canbe linear>`. It is the opposite of
+Rust's or Kotlin's bounds, which say what a type *can* do; here the
+parameter rules out what its values could have done to the container.
+
 ### A result type from generic qualifiers
 
 Using qualifiers and generics we can implement the equivalent of Rust's

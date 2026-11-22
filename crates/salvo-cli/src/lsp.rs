@@ -4354,7 +4354,7 @@ pub(crate) fn struct_signature(decl: &salvo_syntax::ast::StructDecl) -> String {
         sig.push_str("linear ");
     }
     sig.push_str(&format!("struct {}", decl.name.name));
-    sig.push_str(&generic_list_with_bounds(&decl.generics, &decl.generic_canbe, &[]));
+    sig.push_str(&generic_list_with_bounds(&decl.generics, &decl.generic_canbe, &decl.generic_not_canbe, &[]));
     if !decl.auto_qualifiers.is_empty() {
         let quals: Vec<String> = decl.auto_qualifiers.iter().map(|q| q.to_string()).collect();
         sig.push_str(&format!(" canbe {}", quals.join(", ")));
@@ -4374,6 +4374,7 @@ pub(crate) fn struct_signature(decl: &salvo_syntax::ast::StructDecl) -> String {
 pub(crate) fn generic_list_with_bounds(
     generics: &[salvo_syntax::ast::Ident],
     bounds: &[(salvo_syntax::ast::Ident, salvo_syntax::ast::TypeRef)],
+    not_bounds: &[(salvo_syntax::ast::Ident, salvo_syntax::ast::TypeRef)],
     effect_vars: &[salvo_syntax::ast::Ident],
 ) -> String {
     let mut names: Vec<String> = generics.iter().map(|g| g.name.clone()).collect();
@@ -4399,6 +4400,12 @@ pub(crate) fn generic_list_with_bounds(
                 if &g.name == name && bound.name.name != "proj" {
                     out.push_str(&format!("{}{bound}", if first { " canbe " } else { " | " }));
                     first = false;
+                }
+            }
+            // [generic-canbe-mut]
+            for (g, bound) in not_bounds {
+                if &g.name == name {
+                    out.push_str(&format!(" !canbe {bound}"));
                 }
             }
             out
@@ -4460,7 +4467,7 @@ pub(crate) fn effect_signature(decl: &salvo_syntax::ast::EffectDecl) -> String {
 pub(crate) fn fns_signature(decl: &salvo_syntax::ast::FnsDecl) -> String {
     // [effect-var] A group's effect variable shows as `[E]`, and a member's
     // effect list as written.
-    let mut sig = format!("fns {}{}", decl.name.name, generic_list_with_bounds(&decl.generics, &[], &decl.effect_generics));
+    let mut sig = format!("fns {}{}", decl.name.name, generic_list_with_bounds(&decl.generics, &[], &[], &decl.effect_generics));
     if !decl.fns.is_empty() {
         sig.push_str(" {");
         for f in &decl.fns {
@@ -4527,7 +4534,7 @@ pub(crate) fn type_signature(decl: &salvo_syntax::ast::TypeDecl) -> String {
     sig.push_str(&format!(
         "type {}{}",
         decl.name.name,
-        generic_list_with_bounds(&decl.generics, &decl.generic_canbe, &[])
+        generic_list_with_bounds(&decl.generics, &decl.generic_canbe, &decl.generic_not_canbe, &[])
     ));
     if !decl.auto_qualifiers.is_empty() {
         let quals: Vec<String> = decl.auto_qualifiers.iter().map(|q| q.to_string()).collect();
@@ -4657,7 +4664,7 @@ pub(crate) fn fn_decl_signature_with(decl: &FnDecl, inferred: Option<&[ParamDedu
     }
     // [linear-generics] [lsp-hover-linear] With bounds: `<T canbe linear>` is
     // what tells a reader this function may be handed an obligation.
-    sig.push_str(&generic_list_with_bounds(&decl.generics, &decl.generic_canbe, &decl.effect_generics));
+    sig.push_str(&generic_list_with_bounds(&decl.generics, &decl.generic_canbe, &decl.generic_not_canbe, &decl.effect_generics));
     let params: Vec<String> = decl
         .params
         .iter()

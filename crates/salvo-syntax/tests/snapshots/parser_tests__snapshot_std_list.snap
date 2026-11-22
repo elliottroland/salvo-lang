@@ -162,6 +162,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 fn_slots: [],
                 auto_qualifiers: [
                     TypeRef {
@@ -849,6 +850,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [],
@@ -1069,6 +1071,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -1433,6 +1436,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [],
@@ -1619,6 +1623,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -2046,6 +2051,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -2298,6 +2304,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [
                     Ident {
                         name: "E",
@@ -2551,6 +2558,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [
                     Ident {
                         name: "E",
@@ -3022,6 +3030,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: Some(
                     Ident {
@@ -3286,6 +3295,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: Some(
                     Ident {
@@ -3615,6 +3625,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: Some(
                     Ident {
@@ -3854,6 +3865,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -4327,6 +4339,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -4635,6 +4648,7 @@ Module {
                         stamped: None,
                         generics: [],
                         generic_canbe: [],
+                        generic_not_canbe: [],
                         effect_generics: [],
                         derived_return: Some(
                             Ident {
@@ -4809,6 +4823,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [
                     Ident {
                         name: "E",
@@ -5234,6 +5249,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -5504,6 +5520,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: Some(
                     Ident {
@@ -5738,6 +5755,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: Some(
                     Ident {
@@ -6016,6 +6034,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: Some(
                     Ident {
@@ -6352,6 +6371,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -6655,6 +6675,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -7005,6 +7026,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -7306,6 +7328,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [
                     Ident {
                         name: "E",
@@ -7718,6 +7741,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -7892,6 +7916,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -8059,6 +8084,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: Some(
                     Ident {
@@ -8293,6 +8319,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: Some(
                     Ident {
@@ -8543,6 +8570,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: Some(
                     Ident {
@@ -8811,6 +8839,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -8975,6 +9004,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: Some(
                     Ident {
@@ -9248,6 +9278,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -9464,6 +9495,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -9766,6 +9798,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -10171,6 +10204,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [
                     Ident {
                         name: "E",
@@ -10662,6 +10696,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [
                     Ident {
                         name: "E",
@@ -11156,6 +11191,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: Some(
                     Ident {
@@ -11436,6 +11472,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: Some(
                     Ident {
@@ -11744,6 +11781,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: Some(
                     Ident {
@@ -11996,6 +12034,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: Some(
                     Ident {
@@ -12293,6 +12332,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [
                     Ident {
                         name: "E",
@@ -12695,6 +12735,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [
                     Ident {
                         name: "E",
@@ -13099,6 +13140,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -13502,6 +13544,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -13910,6 +13953,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -14329,6 +14373,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [
                     Ident {
                         name: "E",
@@ -14640,6 +14685,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [
                     Ident {
                         name: "E",
@@ -15061,6 +15107,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [
                     Ident {
                         name: "E",
@@ -15514,6 +15561,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [
                     Ident {
                         name: "E",
@@ -16285,6 +16333,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -16684,6 +16733,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -17024,6 +17074,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [
                     Root(
                         Ident {
@@ -17267,6 +17318,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: Some(
                     Ident {
@@ -17745,6 +17797,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -18105,6 +18158,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [
                     Root(
                         Ident {
@@ -18348,6 +18402,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: Some(
                     Ident {
@@ -18808,6 +18863,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [
                     Root(
                         Ident {
@@ -18954,6 +19010,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -19323,6 +19380,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -19702,6 +19760,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [
                     Root(
                         Ident {
@@ -19994,6 +20053,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -20609,6 +20669,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -21086,6 +21147,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [
                     One(
                         FnSlot {
@@ -21449,6 +21511,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -21729,6 +21792,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -22010,6 +22074,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -22311,6 +22376,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -22622,6 +22688,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -22953,6 +23020,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -23267,6 +23335,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -23714,6 +23783,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -24318,6 +24388,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [

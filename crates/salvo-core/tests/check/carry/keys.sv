@@ -39,7 +39,7 @@ fn written_again() [] -> Bool {
 }
 
 // Forwarded, the caller's own binder is given by the argument too.
-fn forwarded<T>(s: Set<T>(?hash, ?eq), v: T) [] -> Bool => s, v {
+fn forwarded<T !canbe Mut>(s: Set<T>(?hash, ?eq), v: T) [] -> Bool => s, v {
     //~ error[cmp-carry:override-carried]
     return contains(s, v, hash = hash)
 }

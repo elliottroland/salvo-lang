@@ -373,6 +373,41 @@ fn canbe_opts_a_type_parameter_in() {
     assert_eq!(f.generic_canbe[0].1.name.name, "linear");
 }
 
+// [generic-canbe-mut] `T !canbe Mut` is kept apart from the opt-ins, on a
+// fn, a struct and a type-named fn alike, and prints back as written.
+#[test]
+fn not_canbe_mut_parses_on_a_type_parameter() {
+    let source = "struct Keys<K !canbe Mut, V canbe linear> {\n    m: Map<K, V>\n}\n\nfn keyed<T !canbe Mut>(xs: List<T>) -> Int => xs {\n    return 0\n}\n\nfn Box<T !canbe Mut>() -> Box<T> {\n    return Box<T> {}\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(source);
+    let errors: Vec<_> = diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+    let salvo_syntax::ast::Item::Struct(s) = &module.items[0] else {
+        panic!("expected a struct item");
+    };
+    assert_eq!(s.generic_not_canbe.len(), 1);
+    assert_eq!(s.generic_not_canbe[0].0.name, "K");
+    assert_eq!(s.generic_not_canbe[0].1.name.name, "Mut");
+    assert_eq!(s.generic_canbe.len(), 1);
+    for item in &module.items[1..] {
+        let salvo_syntax::ast::Item::Fn(f) = item else {
+            panic!("expected a fn item");
+        };
+        assert_eq!(f.generic_not_canbe.len(), 1, "{}", f.name.name);
+        assert!(f.generic_canbe.is_empty());
+    }
+    let printed = salvo_syntax::fmt::format(source).expect("formats");
+    assert!(printed.contains("struct Keys<K !canbe Mut, V canbe linear>"), "{printed}");
+    assert!(printed.contains("fn keyed<T !canbe Mut>("), "{printed}");
+    assert!(printed.contains("fn Box<T !canbe Mut>("), "{printed}");
+}
+
+// [generic-canbe-mut] Only `Mut` follows `!canbe`.
+#[test]
+fn not_canbe_takes_only_mut() {
+    let (_, diagnostics) = salvo_syntax::parse_module("fn f<T !canbe linear>(x: T) -> None => x {}\n");
+    assert!(diagnostics.iter().any(|d| d.id == Some("generic-canbe-mut:not-mut")), "{diagnostics:?}");
+}
+
 // [qual-canbe-optin] [linear-generics] The clause is fn-only for now.
 #[test]
 fn canbe_linear_parses_on_a_struct_type_parameter() {

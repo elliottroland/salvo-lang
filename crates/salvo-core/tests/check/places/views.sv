@@ -55,9 +55,10 @@ fn main() -> None {
 }
 
 //--- a_view_cannot_outlive_its_root_or_be_a_key
-// [proj-infer] [fate-move] [col-key-place] A view of a local cannot be
+// [proj-infer] [fate-move] [generic-canbe-mut] A view of a local cannot be
 // returned, and a writable one cannot be a map's key: the map hashes its
-// keys, which a write through the view would change.
+// keys, which a write through the view would change. The map's other
+// operations take the map, whose key was checked where it was made.
 struct Cell canbe Mut { v: Int }
 
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
@@ -83,9 +84,8 @@ fn leak() -> Window<Mut Cell> {
 fn main() -> None {
     let q = Mut Deque { items: array_of(Mut Cell { v: 1 }), head: 0, len: 1 }
     let w = window(q, 0)
-    //~ error[col-key-place:writable]
+    //~ error[generic-canbe-mut:binds-mut]
     let m = Mut Map<Window<Mut Cell>, Int>()
-    //~ error[col-key-place:writable]
     put(m, w, 1)
 }
 

@@ -865,6 +865,7 @@ P1 left:
   sorted ones), replacing the hard-coded `col-key-place:writable`; it
   propagates like `canbe linear` (a generic fn building a `Set<T>`
   declares it), which closes P6's unseen chain to a keyed container.
+  (Built by WP-K, COMPLETED.md.)
 - **`copy` keeps its slot** (user): `copy<T>(value: proj(?root) T) -> T`
   says exactly what it does, one level of `proj` stripped; point 19's
   "`copy` takes a plain parameter" is withdrawn.
@@ -1426,6 +1427,45 @@ WP-C2 entry, "C2's first slice"):
     remove_first(xs)`, then calling it, is accepted. Owner: WP-Q.
   - The parked handed-capture extension is in "Recorded, not scheduled".
 
+- **WP-K's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-K entry):
+  1. **What "carries `Mut`" means**: `Mut` at the binding's top, or at a
+     tuple element's or union arm's top, or a writable place anywhere in it
+     (a view struct with a place field included). `Mut` inside a named
+     type's arguments (`Set<List<Mut Player>>`) is not refused: the
+     elements are the list's own and no key hands out a place into them.
+  2. **The written-type check**: a `Set<T>` (or a map's `K`, a sorted
+     container's key) written in a fn's value parameters or result, an
+     effect member's, a struct field, a type alias body or a qualifier's
+     value slot needs `T !canbe Mut` on its declaration, as the user's
+     "a generic fn building a `Set<T>` declares it" asked; so every std fn
+     over a keyed container says it (97 declarations in `set.sv`,
+     `map.sv`, `sorted.sv` and their tests: the four types, the three
+     map/sorted iterator structs, `KeyOf` and the fns).
+     Types written in a body (a `let` annotation) are not checked; the
+     constructor call they type is.
+  3. **One mistake, one diagnostic**: a call taking a keyed container over
+     the variable (`size(s)`, `put(m, k, v)`, `tally_set(xs, seen)`) is not
+     checked, since its container was checked where it was made (another
+     argument binding the variable to places does not fit the call:
+     `call-resolve:no-overload`). A type parameter a fn's signature was
+     refused for is not reported again at its body's calls, and a struct
+     reports each type parameter once.
+  4. **Shape**: a separate `generic_not_canbe` list on the AST (fn, struct,
+     type, qualifier), `!canbe` only before `Mut`
+     (`generic-canbe-mut:not-mut`), refused where `canbe` is (effects,
+     handlers, `fns` groups); a qualifier's member fns see its marks. Ids
+     `generic-canbe-mut:binds-mut` and `generic-canbe-mut:not-declared`.
+     Heap and `Sorted` are claims, not keys, and stay unmarked.
+  5. **For the user: an effect's or a handler's type parameters take no
+     `!canbe Mut`** (as they take no `canbe`), so they are not refused for
+     want of one: `effect Registry<T> { fn all() -> Set<T> }` is accepted,
+     and a handler of it over `Mut Player` could key a set by writable
+     values, as before WP-K. Letting them take the mark (their members
+     seeing it as a qualifier's do) is a surface call.
+  6. **For the user**: docs/language/Generics-and-Aliases.md still shows
+     `canbe proj`, which WP-C3 retired (`proj-type-var:canbe-proj`); left
+     for the docs sweep, not rewritten here.
 - **WP-D's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-D entry):
   1. **A type variable's own slot is no projection the fn answers**, for
@@ -1835,7 +1875,8 @@ P6's agent's calls (explicit-roots run), to confirm:
   or a local is wrapped), and a result holding `T` other than as a list of
   them (a host's `final_of(hurt) -> (proj(xs) proj(?root) T)?` would hand
   back a bare position).
-- **A writable place is no key** (`col-key-place:writable`, new): the R6 capability
+- **A writable place is no key** (`col-key-place:writable`, new; retired by
+  WP-K for `T !canbe Mut`, [generic-canbe-mut]): the R6 capability
   test refused places reaching a host's `?hash`/`?eq`; with it gone, a
   named `hash`/`eq`/`cmp` over the plain element resolves at a place type
   too, so a `Set`, a map's key or a `SortedSet` of places would be
@@ -1864,10 +1905,6 @@ P6 left:
   `rs-pos-list:unsupported` ("passed to an effect member"): the member-call
   path does not wrap callbacks (its handler may be host code); the checker
   accepts it and Kotlin runs it.
-- **A chain to a keyed container is not seen**: `col-key-place:writable` refuses
-  places keying a `Set`/`Map`/`SortedSet` at the call that instantiates the
-  container's key, but a Salvo fn over `List<proj(?root) T>` that builds a
-  `Set<T>` inside is accepted with places (the body's `T` is no place).
 - **A root typed by an alias of a platform type** (`type Squad =
   List<Unit>`) is `platform-proj:salvo-root`: the check reads the written
   name, not the alias's body.

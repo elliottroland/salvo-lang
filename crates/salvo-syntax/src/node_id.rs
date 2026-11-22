@@ -314,6 +314,7 @@ fn fn_decl<V: MutVisitor>(n: &mut V, f: &mut FnDecl) {
         stamped,
         generics,
         generic_canbe,
+        generic_not_canbe,
         effect_generics,
         derived_return,
         params,
@@ -342,6 +343,7 @@ fn fn_decl<V: MutVisitor>(n: &mut V, f: &mut FnDecl) {
     }
     idents(n, generics);
     canbe(n, generic_canbe);
+    canbe(n, generic_not_canbe);
     idents(n, effect_generics);
     if let Some(d) = derived_return {
         n.visit_ident(d);
@@ -399,6 +401,7 @@ fn struct_decl<V: MutVisitor>(n: &mut V, s: &mut StructDecl) {
         name,
         generics,
         generic_canbe,
+        generic_not_canbe,
         effect_generics,
         fn_slots,
         obligations: obls,
@@ -423,6 +426,7 @@ fn struct_decl<V: MutVisitor>(n: &mut V, s: &mut StructDecl) {
     n.visit_ident(name);
     idents(n, generics);
     canbe(n, generic_canbe);
+    canbe(n, generic_not_canbe);
     idents(n, effect_generics);
     slots(n, fn_slots);
     obligations(n, obls);
@@ -456,6 +460,7 @@ fn type_decl<V: MutVisitor>(n: &mut V, t: &mut TypeDecl) {
         name,
         generics,
         generic_canbe,
+        generic_not_canbe,
         fn_slots,
         auto_qualifiers,
         alias,
@@ -468,6 +473,7 @@ fn type_decl<V: MutVisitor>(n: &mut V, t: &mut TypeDecl) {
     n.visit_ident(name);
     idents(n, generics);
     canbe(n, generic_canbe);
+    canbe(n, generic_not_canbe);
     slots(n, fn_slots);
     for q in auto_qualifiers {
         vm::walk_type_ref(n, q);
@@ -552,6 +558,7 @@ fn qualifier_decl<V: MutVisitor>(n: &mut V, q: &mut QualifierDecl) {
         name,
         generics,
         generic_canbe,
+        generic_not_canbe,
         fn_slots,
         value_slots,
         of,
@@ -566,6 +573,7 @@ fn qualifier_decl<V: MutVisitor>(n: &mut V, q: &mut QualifierDecl) {
     n.visit_ident(name);
     idents(n, generics);
     canbe(n, generic_canbe);
+    canbe(n, generic_not_canbe);
     slots(n, fn_slots);
     for ValueSlot { name, ty, span } in value_slots {
         n.visit_span(span);

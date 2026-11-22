@@ -3726,6 +3726,8 @@ fn hovering_a_type_named_constructor_shows_the_readable_name() {
         hover.contains("fn Mut Map<"),
         "constructor hover should read `fn Mut Map<…>`, got: {hover}"
     );
+    // [generic-canbe-mut] The key's `!canbe Mut` is part of the signature.
+    assert!(hover.contains("K !canbe Mut"), "expected the key's `!canbe Mut`: {hover}");
     assert!(
         !hover.contains("Mut_Map"),
         "constructor hover must not leak the canonical key `Mut_Map`: {hover}"

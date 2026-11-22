@@ -62,7 +62,7 @@ fn canonical_identity(s: Set<Int>, o: SortedSet<Int>) -> Int => s, o {
 // takes a set however it is ordered, which is what keeps std's own surface
 // generic over the ordering without writing a binder in thirty signatures.
 // Unstated is unconstrained, the same rule an unwritten slot has.
-fn count<T>(s: SortedSet<T>) -> Int => s {
+fn count<T !canbe Mut>(s: SortedSet<T>) -> Int => s {
     return size(s)
 }
 

@@ -295,10 +295,12 @@ pub fn erase_effect_generics(program: &Program, erased: &Erased) -> Program {
                     Item::Struct(s) if erased.structs.contains(&s.name.name) => {
                         s.generics.clear();
                         s.generic_canbe.clear();
+                        s.generic_not_canbe.clear();
                     }
                     Item::Fn(f) if erased.fns.contains(&(module_idx, f.name.span)) => {
                         f.generics.clear();
                         f.generic_canbe.clear();
+                        f.generic_not_canbe.clear();
                     }
                     _ => {}
                 }

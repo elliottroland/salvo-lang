@@ -95,6 +95,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 value_slots: [],
                 of: Named {
@@ -140,6 +141,7 @@ Module {
                 },
                 generics: [],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 effect_generics: [],
                 obligations: [],
@@ -208,6 +210,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: Some(
                     Ident {
@@ -387,6 +390,7 @@ Module {
                 stamped: None,
                 generics: [],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [],
@@ -549,6 +553,7 @@ Module {
                         stamped: None,
                         generics: [],
                         generic_canbe: [],
+                        generic_not_canbe: [],
                         effect_generics: [],
                         derived_return: None,
                         params: [
@@ -801,6 +806,7 @@ Module {
                         stamped: None,
                         generics: [],
                         generic_canbe: [],
+                        generic_not_canbe: [],
                         effect_generics: [],
                         derived_return: None,
                         params: [
@@ -897,6 +903,7 @@ Module {
                         stamped: None,
                         generics: [],
                         generic_canbe: [],
+                        generic_not_canbe: [],
                         effect_generics: [],
                         derived_return: None,
                         params: [

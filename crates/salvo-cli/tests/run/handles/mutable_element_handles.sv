@@ -177,7 +177,7 @@ fn cmp(a: Member, b: Member) -> Int => a, b {
 // A generic body constructing each keyed family. The implicits are forwarded:
 // the enclosing fn declares the capability, and the constructor's own
 // `?Hashed<T>`/`?Ordered<T>` is filled from it.
-fn gather<T>(a: T, b: T, ?Hashed<T>) -> Mut Set<T> => !a, !b {
+fn gather<T !canbe Mut>(a: T, b: T, ?Hashed<T>) -> Mut Set<T> => !a, !b {
     let s: Mut Set<T> = Mut Set()
     add(s, a)
     add(s, b)
@@ -186,27 +186,27 @@ fn gather<T>(a: T, b: T, ?Hashed<T>) -> Mut Set<T> => !a, !b {
 
 // …and one that forwards the capability on rather than using it directly, which
 // is what makes the demand transitive.
-fn gather_three<T>(a: T, b: T, c: T, ?Hashed<T>) -> Set<T> => !a, !b, !c {
+fn gather_three<T !canbe Mut>(a: T, b: T, c: T, ?Hashed<T>) -> Set<T> => !a, !b, !c {
     let s: Mut Set<T> = gather(a, b)
     add(s, c)
     return s
 }
 
-fn tally<T>(a: T, b: T, ?Hashed<T>) -> Map<T, Int> => !a, !b {
+fn tally<T !canbe Mut>(a: T, b: T, ?Hashed<T>) -> Map<T, Int> => !a, !b {
     let m: Mut Map<T, Int> = Mut Map()
     put(m, a, 1)
     put(m, b, 2)
     return m
 }
 
-fn ranked<T>(a: T, b: T, ?Ordered<T>) -> SortedSet<T> => !a, !b {
+fn ranked<T !canbe Mut>(a: T, b: T, ?Ordered<T>) -> SortedSet<T> => !a, !b {
     let s: Mut SortedSet<T> = Mut SortedSet()
     add(s, a)
     add(s, b)
     return s
 }
 
-fn scored<T>(a: T, b: T, ?Ordered<T>) -> SortedMap<T, Int> => !a, !b {
+fn scored<T !canbe Mut>(a: T, b: T, ?Ordered<T>) -> SortedMap<T, Int> => !a, !b {
     let m: Mut SortedMap<T, Int> = Mut SortedMap()
     put(m, a, 1)
     put(m, b, 2)
@@ -252,7 +252,7 @@ export fn all_same<T>(a: T, b: T) -> Bool => a, b {
     return true
 }
 
-fn gather<T>(a: T, b: T, ?Hashed<T>) -> Set<T> => !a, !b {
+fn gather<T !canbe Mut>(a: T, b: T, ?Hashed<T>) -> Set<T> => !a, !b {
     let s: Mut Set<T> = Mut Set(hash = wide_hash, eq = all_same)
     add(s, a)
     add(s, b)

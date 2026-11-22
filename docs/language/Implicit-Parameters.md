@@ -98,7 +98,7 @@ fn rank<T>(a: T, b: T, ties: Int, ?cmp: (T, T) -> Int) -> Int => a, b {
 printing a map needs a `to_str` for the keys and another for the values:
 
 ```salvo
-fn show<K, V>(m: Map<K, V>(?hash, ?eq), ?to_str: (k: K) -> Str, ?to_str: (v: V) -> Str) -> Str
+fn show<K !canbe Mut, V>(m: Map<K, V>(?hash, ?eq), ?to_str: (k: K) -> Str, ?to_str: (v: V) -> Str) -> Str
 ```
 
 Each is filled on its own at the call. Inside the body, `to_str(k)` goes

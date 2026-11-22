@@ -6,7 +6,7 @@ fn by_len(a: Str, b: Str) [] -> Int => a, b {
     return size(a) - size(b)
 }
 
-fn add_generic<T>(s: Mut SortedSet<T>(?cmp), x: T) [] -> Bool => s: Mut, !x {
+fn add_generic<T !canbe Mut>(s: Mut SortedSet<T>(?cmp), x: T) [] -> Bool => s: Mut, !x {
     return add(s, x)
 }
 

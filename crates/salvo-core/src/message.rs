@@ -72,6 +72,7 @@ pub fn declare_arms(module: &mut Module) {
                 name: Ident { name: arm_name(e, idx), span: f.name.span },
                 generics: Vec::new(),
                 generic_canbe: Vec::new(),
+                generic_not_canbe: Vec::new(),
                 fn_slots: Vec::new(),
                 effect_generics: Vec::new(),
                 obligations: Vec::new(),

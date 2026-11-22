@@ -231,6 +231,15 @@ for `Point`'s `hash` and `eq` at that signature. A generic `Set<T>` asks
 nothing: the type parameter is opaque, and an operation on the set asks for
 the identity itself (see [The identity a container is keyed by](#the-identity-a-container-is-keyed-by)).
 
+A key is never writable. A `Set`'s element and a map's key are declared
+`!canbe Mut` (see [What a type parameter may not stand for](Generics-and-Aliases.md#what-a-type-parameter-may-not-stand-for-canbe-mut)),
+so a `Set<Mut Player>`, or a set of the places a `filter` over a `Mut
+List<Mut Player>` answers, is refused: the set hashes each key, and a write
+would change it while it is a key. Key by `copy(…)` of the value, or by an
+index. A set of read-only views is fine, and a change to what they view
+ends the set. A generic function that builds or takes a keyed container
+over its own `T` writes `T !canbe Mut` too.
+
 A struct or a named union joins in by *having the functions*:
 
 ```salvo

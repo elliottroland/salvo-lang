@@ -951,6 +951,12 @@ messages! {
     linear_generics_canbe_type_param_unsupported = "linear-generics:canbe-type-param-unsupported" () =>
         "`canbe` on a type parameter is only supported on functions, structs and qualifiers";
 
+    // [generic-canbe-mut]
+    /// `!canbe` followed by something other than `Mut`.
+    generic_canbe_mut_not_mut = "generic-canbe-mut:not-mut" (name: &str) => format!(
+        "only `Mut` may follow `!canbe` on a type parameter, found `{name}`"
+    );
+
     // [linear-opaque]
     /// `linear intrinsic` not followed by `type`.
     linear_opaque_linear_intrinsic_not_type = "linear-opaque:linear-intrinsic-not-type" (found: &str) => format!(
@@ -4390,12 +4396,18 @@ messages! {
          the elements `Mut {ty}` if they are meant to change, or call a function whose \
          callback only reads"
     );
-    /// [col-key-place] A writable place as a keyed container's key.
-    col_key_place_writable = "col-key-place:writable" (var_name: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, ty: &dyn std::fmt::Display, container: &dyn std::fmt::Display) => format!(
-        "`{callee}` would key a `{container}` by places in the caller's values (its \
-         `{var_name}` is `{ty}`): the container hashes or orders each key's value, which a \
-         write through the place would change while it is a key. Key it by `copy(…)` of \
-         the value, or by an index"
+    // [generic-canbe-mut]
+    /// A `!canbe Mut` type variable bound to a type carrying `Mut`.
+    generic_canbe_mut_binds_mut = "generic-canbe-mut:binds-mut" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "`{name}` declares `<{var_name} !canbe Mut>`, but here `{var_name}` is `{ty}`, which \
+         carries `Mut`: such a parameter is kept where a write must not reach it, as a keyed \
+         container's key, whose value it hashes or orders. Use `copy(…)` of the value, or an \
+         index"
+    );
+    /// A type variable without `!canbe Mut` passed where one is required.
+    generic_canbe_mut_not_declared = "generic-canbe-mut:not-declared" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, outer: &dyn std::fmt::Display) => format!(
+        "`{name}` declares `<{var_name} !canbe Mut>`, and `{var_name}` is bound here to the type \
+         parameter `{outer}`, which may be a type carrying `Mut`: declare `<{outer} !canbe Mut>`"
     );
     /// [platform-proj] A projection of a concrete type given to host code.
     platform_proj_concrete_element = "platform-proj:concrete-element" (what: &dyn std::fmt::Display, param: &dyn std::fmt::Display) => format!(

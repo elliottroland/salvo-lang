@@ -155,6 +155,75 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-22 — Keyed containers' keys say `T !canbe Mut` (WP-K of ROOTS_BUILD_PLAN.md; [generic-canbe-mut] [col-key-place])
+
+Decided by the user (2026-11-20, ROADMAP §0ce): a keyed container's key
+parameter is `T !canbe Mut`, a type variable that never binds a type
+carrying `Mut` (a writable owned value or a writable place), and it
+propagates like `canbe linear`. Built by the agent (calls in ROADMAP §0ce
+"WP-K's agent's calls"):
+- **Syntax**: `<T !canbe Mut>` in a generic parameter list, in place of a
+  `canbe` (`Map<K !canbe Mut, V canbe linear>`), on a fn, a type-named
+  fn, a struct, an `intrinsic`/`platform type`, an alias or a qualifier.
+  The AST keeps it apart from the opt-ins (`generic_not_canbe`, beside
+  `generic_canbe`); only `Mut` follows (`generic-canbe-mut:not-mut`);
+  effects, handlers and `fns` groups refuse it as they refuse `canbe`.
+  print.rs (so `salvo fmt`) and LSP hover print it; comptime stamps at a
+  generic target carry it; `!` and `canbe` were tokens already, so the
+  TextMate grammar is unchanged.
+- **Checker**: `check_not_mut_instantiation`, at every fn call and effect
+  member call, refuses a binding that carries `Mut` at its top (or a tuple
+  element's or union arm's) or holds a writable place, under a slot the
+  slot pattern instantiated (`generic-canbe-mut:binds-mut`), and a type
+  parameter of the caller not itself `!canbe Mut`
+  (`generic-canbe-mut:not-declared`). `check_not_mut_written` does the
+  same for written types: a fn's and an effect member's value parameters
+  and result, struct fields, alias bodies, a qualifier's value slots (a
+  qualifier's member fns see its marks), on the lowered argument (an alias
+  of a `Mut` type, a view struct with a place), once per type parameter.
+  A call taking a keyed container over the variable is not checked (its
+  container was checked where it was made), nor a type parameter the fn's
+  signature was refused for. An effect's or handler's type parameters,
+  which take no `!canbe Mut`, are not refused for want of one (ROADMAP
+  §0ce, for the user).
+- **std**: `Set<T>`, `Map<K, V>`'s `K`, `SortedSet<T>`, `SortedMap<K, V>`'s
+  `K`, `KeyOf`, the map and sorted-map iterator structs and every fn over
+  them (97 declarations with their tests); doc comments say keys are never
+  writable. Heap and `Sorted` are claims, not keys.
+- **Retired**: `col-key-place:writable`, `Checker::keyed_by_slots` and
+  `ty_names_generic`; its data (`tally_set`, `to_set(filter(units, …))`,
+  the unslotted `keyed<T>`, a writable `Window` as a map key) reports
+  `generic-canbe-mut:binds-mut` at the same lines. P6's "a chain to a
+  keyed container is not seen" is closed: a Salvo fn building a `Set<T>`
+  over its `T` says `!canbe Mut`, and its callers are checked.
+
+Tests: checker data `collections/mut_keys.sv` (a set of writable places,
+of owned `Mut` values, a set of read-only views ended by a write to their
+root, a generic `keyed<T>` refused at its signature and at the call in its
+body and accepted with the mark and its callers checked, a struct holding
+a `Set<T>`, map keys refused and values unaffected, `!canbe` only before
+`Mut`, an alias, a qualifier and a type-named fn, one diagnostic per
+missing mark, effect members and an effect's unmarkable parameters, a
+binding not from the container); LSP hover
+`hovering_a_type_named_constructor_shows_the_readable_name` (`K !canbe
+Mut`); the retired id's cases in `platform/boundary.sv`,
+`slots/bind.sv`, `slots/free_binding.sv`, `places/views.sv`; parser tests
+`not_canbe_mut_parses_on_a_type_parameter`, `not_canbe_takes_only_mut`;
+run data `collections/keys_of_read_only_views.sv` (both backends).
+Generic fns over keyed containers in checker, run data and docs gained the
+mark. Parser snapshots gained `generic_not_canbe: []`.
+
+Verified: `cargo build` warning-free; a warm `cargo nextest run
+--no-fail-fast` green, 796/796 (5m05 wall, 275s of tests, after a
+`salvo-core` rebuild and a std edit, which miss every toolchain stamp; the
+machine loaded).
+
+Gate: emitted goldens, `lib/platform` and modules/aws byte-identical
+(modules/aws `check.sh examples` passes, std and modules/aws analyze
+clean); `examples/{collections,cluster}/{rust,kotlin}/std/core/sorted.*`
+change only the line numbers in four `unreachable at std.core.sorted:N`
+messages, moved by the new doc paragraph.
+
 ### 2026-11-22 — The root-slot lowering is retired (WP-D of ROOTS_BUILD_PLAN.md; [proj-root-slot] [proj-type-var] [proj-send] [deduce-default] [fn-overload-rank])
 
 What was built (agent; calls in ROADMAP §0ce "WP-D's agent's calls"):

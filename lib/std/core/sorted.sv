@@ -45,6 +45,11 @@
 // comparing values of different types has no obvious meaning. Strings order
 // by code point on both backends.
 //
+// **Keys are never writable.** `SortedSet<T !canbe Mut>` and `SortedMap<K
+// !canbe Mut, V>`: a key is not a `Mut` value or a writable place into
+// another value, since a write would change its place in the order while the
+// container holds it. Key by `copy(…)` of a changing value, or by an index.
+//
 // **One member per tie.** Two keys are the same member when the ordering
 // answers 0 for them; equality plays no part. A set sorted by age keeps one
 // person per age.
@@ -86,7 +91,7 @@
 // ```
 // @compilerrules [qual-refn-type]
 // @compilerknown
-export iterable platform type SortedSet<T>(?cmp: (T, T) -> Int) canbe Mut : Iter<self, SetIter<T>, T> {
+export iterable platform type SortedSet<T !canbe Mut>(?cmp: (T, T) -> Int) canbe Mut : Iter<self, SetIter<T>, T> {
     // Adding an element makes the set non-empty.
     refn add(set: Mut SortedSet<T>, elem: T) => set: +NonEmpty
 }
@@ -103,7 +108,7 @@ export iterable platform type SortedSet<T>(?cmp: (T, T) -> Int) canbe Mut : Iter
 // let empty: SortedSet<Str> = SortedSet()
 // ```
 // @compilerrules [fn-type-named, col-duplicate-keys]
-export platform fn SortedSet<T>(...elems: Array<T>, ?Ordered<T>) [] -> SortedSet<T>(?cmp) => !elems
+export platform fn SortedSet<T !canbe Mut>(...elems: Array<T>, ?Ordered<T>) [] -> SortedSet<T>(?cmp) => !elems
 
 // The constructor **is** the type-named function: `SortedSet(...)` resolves
 // to this declaration (canonical key `SortedSet`; `Mut_SortedSet` for the
@@ -112,7 +117,7 @@ export platform fn SortedSet<T>(...elems: Array<T>, ?Ordered<T>) [] -> SortedSet
 
 // [SortedSet], answering a mutable set: `Mut SortedSet()` is an empty set to
 // fill.
-export platform fn Mut SortedSet<T>(...elems: Array<T>, ?Ordered<T>) [] -> Mut SortedSet<T>(?cmp) => !elems
+export platform fn Mut SortedSet<T !canbe Mut>(...elems: Array<T>, ?Ordered<T>) [] -> Mut SortedSet<T>(?cmp) => !elems
 
 // Adds an element to the set, answering whether it was new.
 //
@@ -124,30 +129,30 @@ export platform fn Mut SortedSet<T>(...elems: Array<T>, ?Ordered<T>) [] -> Mut S
 // let fresh = add(s, 3)                    // true; s is {1, 2, 3}
 // let again = add(s, 1)                    // false
 // ```
-export platform fn add<T>(set: Mut SortedSet<T>(?cmp), elem: T) [] -> Bool => set: Mut, !elem
+export platform fn add<T !canbe Mut>(set: Mut SortedSet<T>(?cmp), elem: T) [] -> Bool => set: Mut, !elem
 
 // Removes an element from the set, answering whether it was there.
 //
 // The element you pass is only read, so you keep it.
-export fn remove<T>(set: Mut SortedSet<T>(?cmp), elem: T) [] -> Bool => set: Mut, elem {
+export fn remove<T !canbe Mut>(set: Mut SortedSet<T>(?cmp), elem: T) [] -> Bool => set: Mut, elem {
     return remove_elem(set, elem)
 }
 
 // The host's [remove] and [size] for each container, under names of their own:
 // two platform fns of one module may not overload each other.
-platform fn remove_elem<T>(set: Mut SortedSet<T>(?cmp), elem: T) [] -> Bool => set: Mut, elem
-platform fn set_size<T>(set: SortedSet<T>) [] -> Int => set
-platform fn remove_key<K, V>(map: Mut SortedMap<K, V>(?cmp), key: K) [] -> V? => map: Mut, key
-platform fn map_size<K, V>(map: SortedMap<K, V>) [] -> Int => map
+platform fn remove_elem<T !canbe Mut>(set: Mut SortedSet<T>(?cmp), elem: T) [] -> Bool => set: Mut, elem
+platform fn set_size<T !canbe Mut>(set: SortedSet<T>) [] -> Int => set
+platform fn remove_key<K !canbe Mut, V>(map: Mut SortedMap<K, V>(?cmp), key: K) [] -> V? => map: Mut, key
+platform fn map_size<K !canbe Mut, V>(map: SortedMap<K, V>) [] -> Int => map
 
 // Whether the set holds an element that ties with a value under its
 // ordering.
 //
 // O(log n).
-export platform fn contains<T>(set: SortedSet<T>(?cmp), elem: T) [] -> Bool => set, elem
+export platform fn contains<T !canbe Mut>(set: SortedSet<T>(?cmp), elem: T) [] -> Bool => set, elem
 
 // The number of elements in the set.
-export fn size<T>(set: SortedSet<T>) [] -> Int => set {
+export fn size<T !canbe Mut>(set: SortedSet<T>) [] -> Int => set {
     return set_size(set)
 }
 
@@ -165,24 +170,24 @@ export fn size<T>(set: SortedSet<T>) [] -> Int => set {
 //     let lowest = min(ranked)             // 10, an Int
 // }
 // ```
-export platform fn min<T>(set: SortedSet<T>) [] -> T? => set
+export platform fn min<T !canbe Mut>(set: SortedSet<T>) [] -> T? => set
 
 // The last element in the set's order, the largest, or `None` when the set
 // is empty.
 //
 // O(1). Like [min], it has an overload for a `NonEmpty` set that answers
 // the element itself.
-export platform fn max<T>(set: SortedSet<T>) [] -> T? => set
+export platform fn max<T !canbe Mut>(set: SortedSet<T>) [] -> T? => set
 
 // The elements of the set as a new list, in order.
-export platform fn to_list<T>(set: SortedSet<T>) [] -> List<T> => set
+export platform fn to_list<T !canbe Mut>(set: SortedSet<T>) [] -> List<T> => set
 
 // The text form of a sorted set, `{1, 2, 3}` in order: what `"${s}"`
 // prints.
 //
 // Each element is rendered by its own `to_str`, found at the call site.
 // @compilerrules [col-to-str, platform-value-type]
-export fn to_str<T>(set: SortedSet<T>, ?to_str: (x: T) -> Str) [] -> Str => set {
+export fn to_str<T !canbe Mut>(set: SortedSet<T>, ?to_str: (x: T) -> Str) [] -> Str => set {
     let out = Mut Str("{")
     let i = 0
     for x in set {
@@ -202,7 +207,7 @@ export fn to_str<T>(set: SortedSet<T>, ?to_str: (x: T) -> Str) [] -> Str => set 
 // iterator walks a copy of the elements taken when it is made, so changing
 // the set while walking it does not change what the walk visits.
 // @compilerrules [iter-mint]
-export fn iter<T>(set: SortedSet<T>) [] -> Mut SetIter<T> => set {
+export fn iter<T !canbe Mut>(set: SortedSet<T>) [] -> Mut SetIter<T> => set {
     // A snapshot, like the unordered collections' iterators and for the same
     // reason (there is no index to walk): see `std.core.set`.
     return Mut SetIter<T> { items: to_list(set), at: 0 }
@@ -223,7 +228,7 @@ export fn iter<T>(set: SortedSet<T>) [] -> Mut SetIter<T> => set {
 // ```
 // @compilerrules [qual-refn-type]
 // @compilerknown
-export platform type SortedMap<K, V>(?cmp: (K, K) -> Int) canbe Mut : Iter<
+export platform type SortedMap<K !canbe Mut, V>(?cmp: (K, K) -> Int) canbe Mut : Iter<
     self,
     SortedMapEntriesIter<K, V>,
     MapEntry<K, V>
@@ -243,7 +248,7 @@ export platform type SortedMap<K, V>(?cmp: (K, K) -> Int) canbe Mut : Iter<
 // let prices = SortedMap("pear": 3, "apple": 2, "pear": 4)   // {apple: 2, pear: 4}
 // ```
 // @compilerrules [fn-type-named]
-export platform fn SortedMap<K, V>(...entries: Array<(K, V)>, ?Ordered<K>) [] -> SortedMap<K, V>(?cmp) => !entries
+export platform fn SortedMap<K !canbe Mut, V>(...entries: Array<(K, V)>, ?Ordered<K>) [] -> SortedMap<K, V>(?cmp) => !entries
 
 // The constructor **is** the type-named function: `SortedMap(...)` resolves
 // to this declaration (canonical key `SortedMap`; `Mut_SortedMap` for the
@@ -252,7 +257,7 @@ export platform fn SortedMap<K, V>(...entries: Array<(K, V)>, ?Ordered<K>) [] ->
 
 // [SortedMap], answering a mutable map: `Mut SortedMap()` is an empty map
 // to fill.
-export platform fn Mut SortedMap<K, V>(...entries: Array<(K, V)>, ?Ordered<K>) [] -> Mut SortedMap<K, V>(?cmp) => !entries
+export platform fn Mut SortedMap<K !canbe Mut, V>(...entries: Array<(K, V)>, ?Ordered<K>) [] -> Mut SortedMap<K, V>(?cmp) => !entries
 
 // The value stored under a key, borrowed, or `None` when the key is absent.
 //
@@ -264,31 +269,31 @@ export platform fn Mut SortedMap<K, V>(...entries: Array<(K, V)>, ?Ordered<K>) [
 // let pear = get(prices, "pear") ?: 0      // 3
 // ```
 // @compilerrules [copy-opt-in]
-export platform fn get<K, V>(map: SortedMap<K, V>(?cmp), key: K) [] -> (proj(map) V)?
+export platform fn get<K !canbe Mut, V>(map: SortedMap<K, V>(?cmp), key: K) [] -> (proj(map) V)?
 => map, key
 
 // Stores a value under a key, replacing any value already there.
 //
 // The key and value are moved into the map, which is known non-empty
 // afterwards.
-export platform fn put<K, V>(map: Mut SortedMap<K, V>(?cmp), key: K, value: V) [] -> None
+export platform fn put<K !canbe Mut, V>(map: Mut SortedMap<K, V>(?cmp), key: K, value: V) [] -> None
 => map: Mut, !key, !value
 
 // Removes the entry under a key and answers its value, or `None` when there
 // was none.
 //
 // The value is moved out; the key you pass is only read.
-export fn remove<K, V>(map: Mut SortedMap<K, V>(?cmp), key: K) [] -> V? => map: Mut, key {
+export fn remove<K !canbe Mut, V>(map: Mut SortedMap<K, V>(?cmp), key: K) [] -> V? => map: Mut, key {
     return remove_key(map, key)
 }
 
 // Whether the map holds an entry under a key.
 //
 // O(log n).
-export platform fn contains_key<K, V>(map: SortedMap<K, V>(?cmp), key: K) [] -> Bool => map, key
+export platform fn contains_key<K !canbe Mut, V>(map: SortedMap<K, V>(?cmp), key: K) [] -> Bool => map, key
 
 // The number of entries in the map.
-export fn size<K, V>(map: SortedMap<K, V>) [] -> Int => map {
+export fn size<K !canbe Mut, V>(map: SortedMap<K, V>) [] -> Int => map {
     return map_size(map)
 }
 
@@ -303,13 +308,13 @@ export fn size<K, V>(map: SortedMap<K, V>) [] -> Int => map {
 // put(prices, "apple", 2)
 // let cheapest = first_key(prices)         // "apple", a Str: prices is non-empty
 // ```
-export platform fn first_key<K, V>(map: SortedMap<K, V>) [] -> K? => map
+export platform fn first_key<K !canbe Mut, V>(map: SortedMap<K, V>) [] -> K? => map
 
 // The last key in the map's order, the largest, or `None` when the map is
 // empty.
 //
 // O(1). Like [first_key], it has an overload for a `NonEmpty` map.
-export platform fn last_key<K, V>(map: SortedMap<K, V>) [] -> K? => map
+export platform fn last_key<K !canbe Mut, V>(map: SortedMap<K, V>) [] -> K? => map
 
 // Walks the map's keys, in order.
 //
@@ -323,23 +328,23 @@ export platform fn last_key<K, V>(map: SortedMap<K, V>) [] -> K? => map
 // }
 // ```
 // @compilerrules [iter-mint, col-map-iter]
-export fn keys<K, V>(map: SortedMap<K, V>) [] -> Mut MapKeyIter<K> => map {
+export fn keys<K !canbe Mut, V>(map: SortedMap<K, V>) [] -> Mut MapKeyIter<K> => map {
     return Mut MapKeyIter<K> { items: key_list(map), at: 0 }
 }
 
 // The keys, copied, in order: what [keys] walks.
-platform fn key_list<K, V>(map: SortedMap<K, V>) [] -> List<K> => map
+platform fn key_list<K !canbe Mut, V>(map: SortedMap<K, V>) [] -> List<K> => map
 
 // The entry at a position, `0 <= at < map_size(map)`, its key and value
 // borrowed: what [iter] walks.
 // @compilerrules [col-map-iter]
-platform fn key_at<K, V>(map: SortedMap<K, V>, at: Int) [] -> proj(map) K => map, at
-platform fn value_at<K, V>(map: SortedMap<K, V>, at: Int) [] -> proj(map) V => map, at
+platform fn key_at<K !canbe Mut, V>(map: SortedMap<K, V>, at: Int) [] -> proj(map) K => map, at
+platform fn value_at<K !canbe Mut, V>(map: SortedMap<K, V>, at: Int) [] -> proj(map) V => map, at
 
 // The text form of a sorted map, `{a: 1, b: 2}` in key order: what
 // `"${m}"` prints.
 // @compilerrules [col-to-str]
-export fn to_str<K, V>(map: SortedMap<K, V>(?cmp), ?to_str: (k: K) -> Str, ?to_str: (v: V) -> Str) [] -> Str
+export fn to_str<K !canbe Mut, V>(map: SortedMap<K, V>(?cmp), ?to_str: (k: K) -> Str, ?to_str: (v: V) -> Str) [] -> Str
 => map {
     let out = Mut Str("{")
     let i = 0
@@ -359,7 +364,7 @@ export fn to_str<K, V>(map: SortedMap<K, V>(?cmp), ?to_str: (k: K) -> Str, ?to_s
 // Whether two sorted sets hold the same members under their ordering: what
 // `a == b` means for sorted sets.
 // @compilerrules [op-equality]
-export fn eq<T>(a: SortedSet<T>(?cmp), b: SortedSet<T>(?cmp)) [] -> Bool => a, b {
+export fn eq<T !canbe Mut>(a: SortedSet<T>(?cmp), b: SortedSet<T>(?cmp)) [] -> Bool => a, b {
     if size(a) != size(b) {
         return false
     }
@@ -376,7 +381,7 @@ export fn eq<T>(a: SortedSet<T>(?cmp), b: SortedSet<T>(?cmp)) [] -> Bool => a, b
 //
 // Values compare by their type's `==`, found at the call site.
 // @compilerrules [op-equality]
-export fn eq<K, V>(a: SortedMap<K, V>(?cmp), b: SortedMap<K, V>(?cmp), ?eq: (x: V, y: V) -> Bool) [] -> Bool
+export fn eq<K !canbe Mut, V>(a: SortedMap<K, V>(?cmp), b: SortedMap<K, V>(?cmp), ?eq: (x: V, y: V) -> Bool) [] -> Bool
 => a, b {
     if size(a) != size(b) {
         return false
@@ -409,13 +414,13 @@ export fn eq<K, V>(a: SortedMap<K, V>(?cmp), b: SortedMap<K, V>(?cmp), ?eq: (x: 
 // }
 // ```
 // @compilerrules [iter-mint, col-map-iter]
-export fn iter<K, V>(map: SortedMap<K, V>) [] -> Mut SortedMapEntriesIter<K, V>(map) => map {
+export fn iter<K !canbe Mut, V>(map: SortedMap<K, V>) [] -> Mut SortedMapEntriesIter<K, V>(map) => map {
     return Mut SortedMapEntriesIter<K, V> { map: map, at: 0 }
 }
 
 // The iterator a sorted map's [iter] answers: the map, borrowed, and the
 // position of the next entry.
-export struct SortedMapEntriesIter<K, V>(m) : Next<self, MapEntry<K, V>(m)> canbe Mut {
+export struct SortedMapEntriesIter<K !canbe Mut, V>(m) : Next<self, MapEntry<K, V>(m)> canbe Mut {
     // The map being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
     map: proj(m) SortedMap<K, V>
@@ -426,7 +431,7 @@ export struct SortedMapEntriesIter<K, V>(m) : Next<self, MapEntry<K, V>(m)> canb
 // Answers the next entry and moves past it, or the end once every entry has
 // been emitted.
 // @compilerrules [col-map-iter]
-export fn next<K, V>(p: Mut SortedMapEntriesIter<K, V>(?m)) [] -> Emitted MapEntry<K, V>(?m) | Finished
+export fn next<K !canbe Mut, V>(p: Mut SortedMapEntriesIter<K, V>(?m)) [] -> Emitted MapEntry<K, V>(?m) | Finished
 => p: Mut {
     if p.at >= map_size(p.map) {
         return finished()
@@ -459,21 +464,21 @@ rename fn last_key_opt = last_key<K, V>(map: SortedMap<K, V>)
 // Ranked above the plain [min], so a call reaches it whenever the set's
 // type carries `NonEmpty`.
 // @compilerrules [fn-overload-rank, fn-rename, col-of-nonempty]
-export fn min<T>(set: NonEmpty SortedSet<T>) [] -> T => set {
+export fn min<T !canbe Mut>(set: NonEmpty SortedSet<T>) [] -> T => set {
     return min_opt(set) ?: unreachable!()
 }
 
 // [max] of a set known non-empty: answers the element itself.
-export fn max<T>(set: NonEmpty SortedSet<T>) [] -> T => set {
+export fn max<T !canbe Mut>(set: NonEmpty SortedSet<T>) [] -> T => set {
     return max_opt(set) ?: unreachable!()
 }
 
 // [first_key] of a map known non-empty: answers the key itself.
-export fn first_key<K, V>(map: NonEmpty SortedMap<K, V>) [] -> K => map {
+export fn first_key<K !canbe Mut, V>(map: NonEmpty SortedMap<K, V>) [] -> K => map {
     return first_key_opt(map) ?: unreachable!()
 }
 
 // [last_key] of a map known non-empty: answers the key itself.
-export fn last_key<K, V>(map: NonEmpty SortedMap<K, V>) [] -> K => map {
+export fn last_key<K !canbe Mut, V>(map: NonEmpty SortedMap<K, V>) [] -> K => map {
     return last_key_opt(map) ?: unreachable!()
 }

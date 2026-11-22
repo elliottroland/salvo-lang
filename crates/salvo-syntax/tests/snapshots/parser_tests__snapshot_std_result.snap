@@ -117,6 +117,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 value_slots: [],
                 of: Named {
@@ -164,6 +165,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 value_slots: [],
                 of: Named {
@@ -253,6 +255,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -415,6 +418,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -613,6 +617,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -809,6 +814,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -946,6 +952,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 value_slots: [],
                 of: Named {
@@ -1013,6 +1020,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -1257,6 +1265,7 @@ Module {
                         },
                     ),
                 ],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -1418,6 +1427,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -2284,6 +2294,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [
                     Ident {
                         name: "Fx",
@@ -3248,6 +3259,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [

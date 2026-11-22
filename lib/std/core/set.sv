@@ -36,7 +36,14 @@
 // **No obligations.** A set cannot hold linear values (values that must be
 // used exactly once): adding an element equal to one already there would
 // drop one of the two.
-// @compilerrules [col-key-eligible, col-insertion-order, backend-parity]
+//
+// **Elements are never writable.** `Set<T !canbe Mut>`: an element is not a
+// `Mut` value or a writable place into another value, since a write would
+// change its hash while the set holds it. A set of read-only views is fine,
+// and a change to what they view ends the set; to key by something that
+// changes, key by `copy(…)` of it or by an index. A generic function over a
+// `Set<T>` writes `T !canbe Mut` too.
+// @compilerrules [col-key-eligible, col-insertion-order, backend-parity, generic-canbe-mut]
 
 // `canbe Mut` opts Set into the language-level `Mut` auto-qualifier: a
 // backend may map `Mut Set<T>` to a different native type (Kotlin's
@@ -62,7 +69,7 @@
 // ```
 // @compilerrules [type-canbe-mut, col-key-eligible, obligation-by, mod-used-only, qual-refn-type]
 // @compilerknown
-export iterable platform type Set<T>(?hash: (T) -> Long, ?eq: (T, T) -> Bool) canbe Mut : Iter<self, SetIter<T>, T> {
+export iterable platform type Set<T !canbe Mut>(?hash: (T) -> Long, ?eq: (T, T) -> Bool) canbe Mut : Iter<self, SetIter<T>, T> {
     // Adding an element makes a set non-empty, which `add` cannot promise
     // itself: a mutating function may not hand back a claim it has never
     // heard of.
@@ -81,7 +88,7 @@ export iterable platform type Set<T>(?hash: (T) -> Long, ?eq: (T, T) -> Bool) ca
 // let names = Set("ada", "grace", "ada")   // {ada, grace}
 // ```
 // @compilerrules [deduce-syntax, fn-type-named, col-duplicate-keys]
-export platform fn Set<T>(...elems: Array<proj(?root) T>, ?Hashed<T>) [] -> Set<proj(?root) T>(?hash, ?eq) => !elems
+export platform fn Set<T !canbe Mut>(...elems: Array<proj(?root) T>, ?Hashed<T>) [] -> Set<proj(?root) T>(?hash, ?eq) => !elems
 
 // The constructor **is** the type-named function: `Set(...)` resolves to
 // this declaration (canonical key `Set`; `Mut_Set` for the mutable pair),
@@ -93,7 +100,7 @@ export platform fn Set<T>(...elems: Array<proj(?root) T>, ?Hashed<T>) [] -> Set<
 // let seen: Mut Set<Str> = Mut Set()
 // add(seen, "ada")
 // ```
-export platform fn Mut Set<T>(...elems: Array<proj(?root) T>, ?Hashed<T>) [] -> Mut Set<proj(?root) T>(?hash, ?eq) => !elems
+export platform fn Mut Set<T !canbe Mut>(...elems: Array<proj(?root) T>, ?Hashed<T>) [] -> Mut Set<proj(?root) T>(?hash, ?eq) => !elems
 
 // Builds a set from a given number of elements, each computed from its
 // index.
@@ -105,11 +112,11 @@ export platform fn Mut Set<T>(...elems: Array<proj(?root) T>, ?Hashed<T>) [] -> 
 // let evens = set_by(3, (i) -> i * 2)      // {0, 2, 4}
 // ```
 // @compilerrules [col-by]
-export platform fn set_by<T, [E]>(size: Int, init: (Int) [E] -> proj(?root) T, ?Hashed<T>) -> Set<proj(?root) T>(?hash, ?eq)
+export platform fn set_by<T !canbe Mut, [E]>(size: Int, init: (Int) [E] -> proj(?root) T, ?Hashed<T>) -> Set<proj(?root) T>(?hash, ?eq)
 => size, init
 
 // [set_by], answering a mutable set.
-export platform fn mut_set_by<T, [E]>(size: Int, init: (Int) [E] -> proj(?root) T, ?Hashed<T>) -> Mut Set<proj(?root) T>(?hash, ?eq)
+export platform fn mut_set_by<T !canbe Mut, [E]>(size: Int, init: (Int) [E] -> proj(?root) T, ?Hashed<T>) -> Mut Set<proj(?root) T>(?hash, ?eq)
 => size, init
 
 // The elements of a list as a set, in order of first appearance.
@@ -120,7 +127,7 @@ export platform fn mut_set_by<T, [E]>(size: Int, init: (Int) [E] -> proj(?root) 
 // let unique = to_set(List(3, 1, 3, 2))    // {3, 1, 2}
 // ```
 // @compilerrules [col-convert]
-export platform fn to_set<T>(list: List<proj(?root) T>, ?Hashed<T>) [] -> Set<proj(?root) T>(?hash, ?eq) => list
+export platform fn to_set<T !canbe Mut>(list: List<proj(?root) T>, ?Hashed<T>) [] -> Set<proj(?root) T>(?hash, ?eq) => list
 
 // Adds an element to the set, answering whether it was new.
 //
@@ -134,7 +141,7 @@ export platform fn to_set<T>(list: List<proj(?root) T>, ?Hashed<T>) [] -> Set<pr
 // let again = add(seen, "ada")             // false
 // ```
 // @compilerrules [deduce-syntax]
-export platform fn add<T>(set: Mut Set<proj(?root) T>(?hash, ?eq), elem: proj(?root) T) [] -> Bool => set: Mut, !elem
+export platform fn add<T !canbe Mut>(set: Mut Set<proj(?root) T>(?hash, ?eq), elem: proj(?root) T) [] -> Bool => set: Mut, !elem
 
 // Removes an element from the set, answering whether it was there.
 //
@@ -145,20 +152,20 @@ export platform fn add<T>(set: Mut Set<proj(?root) T>(?hash, ?eq), elem: proj(?r
 // let seen = Mut Set("ada", "grace")
 // let had = remove(seen, "ada")            // true; seen is {grace}
 // ```
-export platform fn remove<T>(set: Mut Set<proj(?root) T>(?hash, ?eq), elem: proj(?root) T) [] -> Bool => set: Mut, elem
+export platform fn remove<T !canbe Mut>(set: Mut Set<proj(?root) T>(?hash, ?eq), elem: proj(?root) T) [] -> Bool => set: Mut, elem
 
 // Whether the set holds an element equal to a value.
-export platform fn contains<T>(set: Set<proj(?root) T>(?hash, ?eq), elem: proj(?root) T) [] -> Bool => set, elem
+export platform fn contains<T !canbe Mut>(set: Set<proj(?root) T>(?hash, ?eq), elem: proj(?root) T) [] -> Bool => set, elem
 
 // The number of elements in the set.
-export platform fn size<T>(set: Set<proj(?root) T>) [] -> Int => set
+export platform fn size<T !canbe Mut>(set: Set<proj(?root) T>) [] -> Int => set
 
 // The text form of a set, `{1, 2, 3}` in insertion order: what `"${s}"`
 // prints.
 //
 // Each element is rendered by its own `to_str`, found at the call site.
 // @compilerrules [interp-to-str, col-to-str, platform-value-type]
-export fn to_str<T>(set: Set<proj(?root) T>, ?to_str: (x: T) -> Str) [] -> Str => set {
+export fn to_str<T !canbe Mut>(set: Set<proj(?root) T>, ?to_str: (x: T) -> Str) [] -> Str => set {
     let out = Mut Str("{")
     let i = 0
     for x in set {
@@ -179,7 +186,7 @@ export fn to_str<T>(set: Set<proj(?root) T>, ?to_str: (x: T) -> Str) [] -> Str =
 // let same = Set(1, 2) == Set(2, 1)        // true
 // ```
 // @compilerrules [op-equality]
-export fn eq<T>(a: Set<proj(?root) T>(?hash, ?eq), b: Set<proj(?root) T>(?hash, ?eq)) [] -> Bool => a, b {
+export fn eq<T !canbe Mut>(a: Set<proj(?root) T>(?hash, ?eq), b: Set<proj(?root) T>(?hash, ?eq)) [] -> Bool => a, b {
     // The identity is the type's, so both sides are looked up the same way.
     if size(a) != size(b) {
         return false
@@ -202,7 +209,7 @@ export fn eq<T>(a: Set<proj(?root) T>(?hash, ?eq), b: Set<proj(?root) T>(?hash, 
 // let same = hash(Set(1, 2)) == hash(Set(2, 1))   // true
 // ```
 // @compilerrules [col-key-eligible, op-wrap]
-export fn hash<T>(value: Set<proj(?root) T>(?hash, ?eq)) [] -> Long => value {
+export fn hash<T !canbe Mut>(value: Set<proj(?root) T>(?hash, ?eq)) [] -> Long => value {
     let h = 0L
     for x in value {
         h = h + hash(x)
@@ -237,7 +244,7 @@ export qualifier Distinct<T> for List<T>
 // let xs = to_list(Set("b", "a"))          // [b, a]
 // ```
 // @compilerrules [col-distinct]
-export platform fn to_list<T>(set: Set<proj(?root) T>) [] -> +Distinct List<proj(?root) T> => set
+export platform fn to_list<T !canbe Mut>(set: Set<proj(?root) T>) [] -> +Distinct List<proj(?root) T> => set
 
 // Reads an element **owned** out of a snapshot an iterator owns: how
 // [SetIter] and `MapKeyIter` emit their elements.
@@ -267,7 +274,7 @@ export intrinsic fn snapshot_at<T>(items: List<proj(?root) T>, index: Int) [] ->
 // }
 // ```
 // @compilerrules [iter-mint, proj-field]
-export fn iter<T>(set: Set<proj(?root) T>) [] -> Mut SetIter<proj(?root) T> => set {
+export fn iter<T !canbe Mut>(set: Set<proj(?root) T>) [] -> Mut SetIter<proj(?root) T> => set {
     // A hash set has no index to walk, and the alternative, holding the
     // target's native iterator in an intrinsic iterator, needs a borrowing
     // intrinsic type neither backend has machinery for (see COMPLETED.md).

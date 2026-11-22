@@ -51,10 +51,10 @@ platform fn tally<T>(xs: List<proj(?root) T>) [] -> Int => xs
 platform fn tally_by<T>(xs: List<proj(?root) T>, weight: (x: T) -> Int) [] -> Int => xs, weight
 platform fn tally_each<T>(xs: List<proj(?root) T>, weights: List<(x: T) -> Int>) [] -> Int => xs, weights
 platform fn tally_ranked<T>(xs: List<proj(?root) T>, ?Ordered<T>) [] -> Int => xs
-platform fn tally_set<T>(xs: List<proj(?root) T>, seen: Set<proj(?root) T>(?hash, ?eq)) [] -> Int => xs, seen
+platform fn tally_set<T !canbe Mut>(xs: List<proj(?root) T>, seen: Set<proj(?root) T>(?hash, ?eq)) [] -> Int => xs, seen
 struct Weigher<T> { f: (x: T) -> Int }
 platform fn tally_weigher<T>(xs: List<proj(?root) T>, w: Weigher<proj(?root) T>) [] -> Int => xs, w
-platform fn tally_values<K, V>(m: Map<proj(?k) K, proj(?v) V>(?hash, ?eq)) [] -> Int => m
+platform fn tally_values<K !canbe Mut, V>(m: Map<proj(?k) K, proj(?v) V>(?hash, ?eq)) [] -> Int => m
 platform fn weigh<T>(x: T) [] -> Int => x
 fn hp_of(u: Unit) -> Int { return u.hp }
 
@@ -68,11 +68,10 @@ fn use_tally(words: List<Str>, units: List<Mut Unit>) [Console] -> None {
     println(tally_by(hurt, hp_of))
     println(tally_each(hurt, List()))
     println(tally_weigher(hurt, Weigher { f: (u) -> u.hp }))
-    // [col-key-place] A writable place is no key: the set hashes its value,
-    // which a write through the place would change.
+    // [generic-canbe-mut] A writable place is no key: the set hashes its
+    // value, which a write through the place would change.
     //~ error[implicit-resolve:no-fit]
-    //~ error[col-key-place:writable]
-    //~ error[col-key-place:writable]
+    //~ error[generic-canbe-mut:binds-mut]
     println(tally_set(hurt, Set()))
     let by_name = Mut Map<Str, proj(units) Mut Unit>()
     println(tally_values(by_name))

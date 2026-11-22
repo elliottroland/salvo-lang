@@ -518,7 +518,7 @@ A **generic** function builds one the same way, by declaring the capability
 and letting the constructor's own slots be filled from it:
 
 ```salvo
-fn gather<T>(a: T, b: T, ?Hashed<T>) -> Set<T> => !a, !b {
+fn gather<T !canbe Mut>(a: T, b: T, ?Hashed<T>) -> Set<T> => !a, !b {
     let s: Mut Set<T> = Mut Set()
     add(s, a)
     add(s, b)
@@ -538,7 +538,7 @@ something up in a set it was given names the identity in the parameter's
 type, and the call fills it from the argument:
 
 ```salvo
-fn has<T>(s: Set<T>(?hash, ?eq), e: T) -> Bool => s, e {
+fn has<T !canbe Mut>(s: Set<T>(?hash, ?eq), e: T) -> Bool => s, e {
     return contains(s, e)
 }
 ```

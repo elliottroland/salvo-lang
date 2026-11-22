@@ -3998,6 +3998,10 @@ struct FnSig {
     linear_generics: HashSet<String>,
     /// [proj-type-var] Type parameters written `T canbe proj`.
     proj_generics: HashSet<String>,
+    /// [generic-canbe-mut] Type parameters written `T !canbe Mut`.
+    not_mut_generics: HashSet<String>,
+    /// [generic-canbe-mut] Type parameters the signature was refused for.
+    not_mut_reported: HashSet<String>,
     /// What the body's returns are checked against: the written return
     /// type with established claims stripped [deduce-reapply]; `None` for a
     /// bodiless fn.
@@ -4402,6 +4406,21 @@ struct Checker<'p, 'r> {
     /// of the caller's, so the body may not send one to an actor, and its
     /// `for` elements over a list of them are positions.
     own_proj_generics: HashSet<String>,
+    /// [generic-canbe-mut] Type parameters of the current fn written `T
+    /// !canbe Mut`: only these may be passed where `!canbe Mut` is asked.
+    own_not_mut_generics: HashSet<String>,
+    /// [generic-canbe-mut] The `!canbe Mut` type parameters of the
+    /// qualifier whose member fns are being checked: its members are in
+    /// their scope.
+    decl_not_mut_generics: HashSet<String>,
+    /// [generic-canbe-mut] The type parameters in scope of the effect or
+    /// handler being checked: they take no `!canbe Mut` (as they take no
+    /// `canbe`), so none is refused for want of one.
+    unmarkable_generics: HashSet<String>,
+    /// [generic-canbe-mut] The current fn's type parameters its signature
+    /// was already refused for (`not-declared`): its body's calls do not
+    /// report them again.
+    own_not_mut_reported: HashSet<String>,
     /// The current fn's derived-return parameter
     /// (`-> proj(p) T` [proj-readonly-return]): every returned
     /// value must be derived from `p`, and the return is a *borrow*, not
@@ -4876,6 +4895,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             is_std,
             own_linear_generics: HashSet::new(),
             own_proj_generics: HashSet::new(),
+            own_not_mut_generics: HashSet::new(),
+            decl_not_mut_generics: HashSet::new(),
+            unmarkable_generics: HashSet::new(),
+            own_not_mut_reported: HashSet::new(),
             own_derived_return: None,
             own_response: None,
             own_preserve: HashMap::new(),
@@ -6288,7 +6311,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     self.generics = saved;
                 }
-                Item::Handler(h) => self.check_handler(h),
+                Item::Handler(h) => {
+                    self.unmarkable_generics = h.generics.iter().map(|g| g.name.clone()).collect();
+                    self.check_handler(h);
+                    self.unmarkable_generics.clear();
+                }
                 // [effect-alias] Its own list: only named effects, and it closes.
                 Item::EffectAlias(a) if iface => self.check_effect_alias(a),
                 // An effect is all header: its members have no bodies.
@@ -6299,6 +6326,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // `actor effect` may declare, and that `send fn` needs one.
                     self.check_effect_kind(e);
                     let saved = self.enter_generics(&e.generics);
+                    self.unmarkable_generics = e.generics.iter().map(|g| g.name.clone()).collect();
                     for f in &e.fns {
                         self.reject_member_effects(f, "effect member functions");
                         self.require_explicit_member(f);
@@ -6315,8 +6343,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                         if let Some(rt) = &f.return_type {
                             self.validate_type(rt);
                         }
+                        self.check_not_mut_sig(f);
                         self.generics = inner;
                     }
+                    self.unmarkable_generics.clear();
                     self.generics = saved;
                 }
                 Item::Qualifier(q) => {
@@ -6334,19 +6364,24 @@ impl<'p, 'r> Checker<'p, 'r> {
                         if !q.fn_slots.is_empty() && !q.value_slots.is_empty() {
                             self.error(q.name.span, messages::qual_depend_mixed_slots());
                         }
+                        let marked = not_mut_names(&q.generic_not_canbe);
                         for v in &q.value_slots {
                             self.validate_type(&v.ty);
+                            let _ = self.check_not_mut_written(&v.ty, &marked);
                         }
                         self.check_qualifier_decl(q);
                         self.in_comptime_decl = false;
                     }
+                    self.decl_not_mut_generics = not_mut_names(&q.generic_not_canbe);
                     for f in &q.fns {
                         self.check_fn(f, &[], &[]);
                     }
+                    self.decl_not_mut_generics.clear();
                     self.generics = saved;
                 }
                 Item::Struct(s) => {
                     let saved = self.enter_generics(&s.generics);
+                    let mut not_mut_reported = HashSet::new();
                     self.in_comptime_decl = s.comptime;
                     if iface {
                         self.check_annotations(&s.annotations, known::COMPTIME_STRUCT);
@@ -6380,6 +6415,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                         if iface {
                             self.validate_type(written);
                             self.record_written_type(written);
+                            let marked = not_mut_names(&s.generic_not_canbe);
+                            self.check_not_mut_written_once(written, &marked, &mut not_mut_reported);
                             self.check_canbe_mut_field(s, field);
                             // [qual-depend-field] A claim about a sibling.
                             self.check_sibling_claim_field(s, field);
@@ -6417,6 +6454,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.own_alias_namespace = t.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
                         self.validate_type(alias);
                         self.record_written_type(alias);
+                        let marked = not_mut_names(&t.generic_not_canbe);
+                        let _ = self.check_not_mut_written(alias, &marked);
                         self.own_alias_namespace = None;
                     }
                     // [linear-group] The opaque form of the legal-death
@@ -11553,6 +11592,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.own_proj_arms = sig.proj_arms.clone();
         self.own_linear_generics = sig.linear_generics.clone();
         self.own_proj_generics = sig.proj_generics.clone();
+        self.own_not_mut_generics = sig.not_mut_generics.clone();
+        self.own_not_mut_reported = sig.not_mut_reported.clone();
     }
 
     /// [decl-interface-pass] Records a fn's signature facts that other
@@ -11617,6 +11658,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.validate_type(rt);
         }
         let mut ret_refused = self.out.errors.len() > errors_before;
+        let not_mut_reported = self.check_not_mut_sig(f);
         // [fn-type-named] Rule (c): a type-named fn must return a value whose
         // type has the named base AND at least the named qualifiers (extra
         // qualifiers allowed). Checked with the fn's generics in scope.
@@ -12035,6 +12077,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             proj_arms,
             linear_generics,
             proj_generics,
+            not_mut_generics: not_mut_names(&f.generic_not_canbe).into_iter().chain(self.decl_not_mut_generics.iter().cloned()).collect(),
+            not_mut_reported,
             ret_ty,
         }
     }
@@ -17157,12 +17201,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [proj-type-var] [platform-proj] [proj-send] [col-key-place]
-    /// [proj-generic-lend] What still refuses a type variable's binding at a
-    /// call, now that a type variable binds any type: a `(x: Mut T)`
-    /// callback over elements that are not writable; a projection a reply
-    /// would carry (std's `send`, or a `Reply<…>` parameter over the
-    /// variable); a writable place at a keyed container's slot. Host code is
+    /// [proj-type-var] [platform-proj] [proj-send] [proj-generic-lend]
+    /// What still refuses a type variable's binding at a call, now that a
+    /// type variable binds any type: a `(x: Mut T)` callback over elements
+    /// that are not writable; a projection a reply would carry (std's
+    /// `send`, or a `Reply<…>` parameter over the variable). A keyed
+    /// container's key is `check_not_mut_instantiation`'s. Host code is
     /// no different [platform-proj]. Reports at most one error, by sorted
     /// parameter name.
     fn check_proj_instantiation(
@@ -17237,22 +17281,178 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(span, messages::proj_send_view(&ty));
                 return;
             }
-            // [col-key-place] A writable place is no key: a container keyed
-            // by its slots (`Set<T>(?hash, ?eq)`, a map's `K`, a
-            // `SortedSet<T>(?cmp)`) hashes or orders the value, which a write
-            // through the place would change behind its back. A claim
-            // carrying an ordering (`Sorted<T>(?cmp)`) is dropped by such a
-            // write instead [proj-write-claims], so it is no key.
-            if self.ty_is_or_holds_projection(ty, true) {
-                let written: Vec<&ast::Type> = decl.params.iter().filter(|p| !p.implicit).map(|p| &p.ty).chain(decl.return_type.as_ref()).collect();
-                let keyed = written.into_iter().find_map(|t| self.keyed_by_slots(t, var_name));
-                if let Some(container) = keyed {
-                    self.error(span, messages::col_key_place_writable(&var_name, &callee, &ty, &container));
+        }
+    }
+
+    /// [generic-canbe-mut] [col-key-place] A type variable written `T !canbe
+    /// Mut` (a keyed container's key) never binds a type carrying `Mut`: a
+    /// writable owned value or a writable place, at the top or in a tuple or
+    /// union the key is. A type parameter of the caller passed there must say
+    /// `!canbe Mut` itself, so the property holds through generic layers.
+    /// Reports at most one error, by sorted parameter name.
+    fn check_not_mut_instantiation(&mut self, span: Span, callee: &str, decl: &FnDecl, subst: &HashMap<String, Ty>, generics: &HashSet<String>) {
+        if decl.generic_not_canbe.is_empty() {
+            return;
+        }
+        let slotted = self.slot_instantiations(decl, subst);
+        let mut marked: Vec<&str> = decl.generic_not_canbe.iter().map(|(id, _)| id.name.as_str()).filter(|g| generics.contains(*g)).collect();
+        marked.sort();
+        marked.dedup();
+        // A type-named constructor shows its readable type (`Mut Map`).
+        let shown = decl.type_name.as_ref().map(|t| format!("{t}")).unwrap_or_else(|| callee.to_string());
+        for var_name in marked {
+            // A call taking a keyed container over the variable reads one
+            // already made, whose key was checked where it was made: one
+            // mistake, one diagnostic.
+            if decl.params.iter().any(|p| !p.implicit && self.keys_by_not_mut(&p.ty, var_name)) {
+                continue;
+            }
+            let Some(ty) = slotted.get(var_name).or_else(|| subst.get(var_name)) else { continue };
+            if ty.is_unknown() {
+                continue;
+            }
+            let own = self.own_not_mut_generics.clone();
+            match self.not_mut_offence(ty, &own) {
+                Some(NotMut::Var(outer)) if self.own_not_mut_reported.contains(&outer) => {}
+                Some(NotMut::Mut) => {
+                    self.error(span, messages::generic_canbe_mut_binds_mut(&var_name, &shown, ty));
                     return;
                 }
+                Some(NotMut::Var(outer)) => {
+                    self.error(span, messages::generic_canbe_mut_not_declared(&var_name, &shown, &outer));
+                    return;
+                }
+                None => {}
             }
         }
     }
+
+    /// [generic-canbe-mut] What keeps `ty` from binding a `!canbe Mut`
+    /// variable: `Mut` at its top (or a tuple element's or union arm's), a
+    /// writable place anywhere in it, or a type parameter of the current fn
+    /// not written `!canbe Mut`.
+    fn not_mut_offence(&self, ty: &Ty, marked: &HashSet<String>) -> Option<NotMut> {
+        if Self::carries_mut(ty) || self.ty_is_or_holds_projection(ty, true) {
+            return Some(NotMut::Mut);
+        }
+        let var = |v: &String| (self.generics.contains(v) && !marked.contains(v) && !self.unmarkable_generics.contains(v)).then(|| NotMut::Var(v.clone()));
+        match ty.strip_quals() {
+            Ty::Var(v) | Ty::RootedVar { name: v, .. } => var(v),
+            Ty::Named { name, args, .. } if args.is_empty() => var(name),
+            Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().find_map(|a| self.not_mut_offence(a, marked)),
+            _ => None,
+        }
+    }
+
+    /// [generic-canbe-mut] A signature's written types (its value
+    /// parameters and result), checked by `check_not_mut_written`.
+    /// Answers the type parameters it refused for want of the mark.
+    fn check_not_mut_sig(&mut self, f: &FnDecl) -> HashSet<String> {
+        let mut marked = not_mut_names(&f.generic_not_canbe);
+        marked.extend(self.decl_not_mut_generics.iter().cloned());
+        let mut reported = HashSet::new();
+        for t in f.params.iter().filter(|p| !p.implicit).map(|p| &p.ty).chain(f.return_type.as_ref()) {
+            self.check_not_mut_written_once(t, &marked, &mut reported);
+        }
+        reported
+    }
+
+    /// [generic-canbe-mut] `check_not_mut_written`, reporting a type
+    /// parameter wanting the mark once per declaration.
+    fn check_not_mut_written_once(&mut self, ty: &ast::Type, marked: &HashSet<String>, reported: &mut HashSet<String>) {
+        let mut seen = marked.clone();
+        seen.extend(reported.iter().cloned());
+        if let Some(var) = self.check_not_mut_written(ty, &seen) {
+            reported.insert(var);
+        }
+    }
+
+    /// [generic-canbe-mut] A written type's arguments at `!canbe Mut`
+    /// parameters (`Set<T>`, a `Map<K, V>`'s `K`): no `Mut` (`Set<Mut
+    /// Player>`), and a type parameter in scope only if it is in `marked`
+    /// (its declaration says `!canbe Mut`). Nested arguments are checked at
+    /// their own node.
+    /// Reports at most one error, and answers the type parameter it was
+    /// for when it is a `not-declared`.
+    fn check_not_mut_written(&mut self, ty: &ast::Type, marked: &HashSet<String>) -> Option<String> {
+        match ty {
+            ast::Type::Named { qualifiers, base } => {
+                for r in qualifiers.iter().chain(std::iter::once(base)) {
+                    if r.args.is_empty() {
+                        continue;
+                    }
+                    let positions = self.not_mut_positions(r, !std::ptr::eq(r, base));
+                    for (g, a) in positions.iter().filter_map(|(i, g)| r.args.get(*i).map(|a| (g, a))) {
+                        // An alias or a view struct says what it is once
+                        // lowered (`type MP = Mut Player`, `Window<Mut Cell>`).
+                        let lowered = self.lower_type(a);
+                        let offence = if lowered.is_unknown() { None } else { self.not_mut_offence(&lowered, marked) };
+                        let shown = r.name.name.clone();
+                        match offence {
+                            Some(NotMut::Mut) => {
+                                self.error(a.span(), messages::generic_canbe_mut_binds_mut(g, &shown, a));
+                                return None;
+                            }
+                            Some(NotMut::Var(outer)) => {
+                                self.error(a.span(), messages::generic_canbe_mut_not_declared(g, &shown, &outer));
+                                return Some(outer);
+                            }
+                            None => {}
+                        }
+                    }
+                    for a in &r.args {
+                        if let Some(v) = self.check_not_mut_written(a, marked) {
+                            return Some(v);
+                        }
+                    }
+                }
+                None
+            }
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::QualifiedGroup { base: inner, .. } => {
+                self.check_not_mut_written(inner, marked)
+            }
+            ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().find_map(|a| self.check_not_mut_written(a, marked)),
+            ast::Type::Fn { params, ret, .. } => params.iter().chain(std::iter::once(&**ret)).find_map(|a| self.check_not_mut_written(a, marked)),
+            ast::Type::Literal { .. } => None,
+        }
+    }
+
+    /// [generic-canbe-mut] The positions (and names) of the `!canbe Mut`
+    /// parameters of the type, alias or qualifier `r` names.
+    fn not_mut_positions(&self, r: &TypeRef, qualifier: bool) -> Vec<(usize, String)> {
+        let key = Self::key_in(self.symbols, self.scope_of(r), &r.name.name);
+        let (generics, not_canbe): (&[Ident], &[(Ident, TypeRef)]) = if qualifier {
+            match self.symbols.qualifiers.get(key.as_str()).and_then(|qs| qs.first()) {
+                Some(q) => (&q.generics, &q.generic_not_canbe),
+                None => return Vec::new(),
+            }
+        } else if let Some(d) = self.symbols.structs.get(key.as_str()) {
+            (&d.generics, &d.generic_not_canbe)
+        } else if let Some(d) = self.symbols.intrinsic_types.get(key.as_str()).or_else(|| self.symbols.type_aliases.get(key.as_str())) {
+            (&d.generics, &d.generic_not_canbe)
+        } else {
+            return Vec::new();
+        };
+        not_canbe.iter().filter_map(|(id, _)| generics.iter().position(|g| g.name == id.name).map(|i| (i, id.name.clone()))).collect()
+    }
+
+    /// [generic-canbe-mut] Whether the written `ty` holds the type parameter
+    /// `var` at a `!canbe Mut` position of a type (`Set<proj(?root) T>`,
+    /// a `Map`'s `K`), however deep.
+    fn keys_by_not_mut(&self, ty: &ast::Type, var: &str) -> bool {
+        match ty {
+            ast::Type::Named { qualifiers, base } => qualifiers.iter().chain(std::iter::once(base)).any(|r| {
+                let at = self.not_mut_positions(r, !std::ptr::eq(r, base));
+                at.iter().any(|(i, _)| r.args.get(*i).is_some_and(|a| Self::type_mentions_var(a, var))) || r.args.iter().any(|a| self.keys_by_not_mut(a, var))
+            }),
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::QualifiedGroup { base: inner, .. } => {
+                self.keys_by_not_mut(inner, var)
+            }
+            ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| self.keys_by_not_mut(a, var)),
+            ast::Type::Fn { .. } | ast::Type::Literal { .. } => false,
+        }
+    }
+
 
     /// [proj-root-slot] Each of `decl`'s type variables with a slot written
     /// over it (`proj(?root) T`, in a parameter or an implicit group) that the
@@ -17286,34 +17486,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             out.insert(g.name.clone(), bound.clone().qualify(vec![Qual { name: kind, args: Vec::new(), links, effect: false }]));
         }
         out
-    }
-
-    /// [col-key-place] The keyed container type in the written `ty` whose fn
-    /// slots are over the type parameter `var` (`Map<K, V>(?hash, ?eq)` keys
-    /// its `K`, never its `V`), however deep in type arguments. A slotted
-    /// type the checker cannot find counts as keyed by every argument.
-    fn keyed_by_slots(&mut self, ty: &ast::Type, var: &str) -> Option<String> {
-        match ty {
-            ast::Type::Named { base, .. } => {
-                if !base.value_args.is_empty() && base.args.iter().any(|a| Self::type_mentions_var(a, var)) {
-                    let key = Self::key_in(self.symbols, self.scope_of(base), &base.name.name);
-                    let keyed = match self.slotted_type(&key) {
-                        None => true,
-                        Some((_, decl_generics)) => {
-                            let slots = self.type_fn_slots(&key);
-                            decl_generics.iter().zip(&base.args).any(|(g, a)| Self::type_mentions_var(a, var) && slots.iter().any(|s| ty_names_generic(&s.ty, &g.name)))
-                        }
-                    };
-                    if keyed {
-                        return Some(base.name.name.clone());
-                    }
-                }
-                base.args.iter().find_map(|a| self.keyed_by_slots(a, var))
-            }
-            ast::Type::QualifiedGroup { base, .. } | ast::Type::Nullable { inner: base, .. } | ast::Type::Array { elem: base, .. } | ast::Type::Spread { inner: base, .. } => self.keyed_by_slots(base, var),
-            ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().find_map(|a| self.keyed_by_slots(a, var)),
-            ast::Type::Literal { .. } | ast::Type::Fn { .. } => None,
-        }
     }
 
     /// [proj-type] [proj-mixed] An owned **linear** value must be used, and
@@ -41176,6 +41348,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             break;
         }
+        // [generic-canbe-mut]
+        self.check_not_mut_instantiation(span, name, decl, &subst, &callee_generics);
         // [proj-type-var] [platform-proj] [proj-send]
         let is_send = decl.intrinsic && decl.name.name == "send";
         self.check_proj_instantiation(span, name, decl, is_send, &subst, &callee_generics);
@@ -42706,6 +42880,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // A member a `platform handler` may serve is host code, and host
         // code holds projections as a Salvo body does [platform-proj].
         let member_generics: HashSet<String> = member.generics.iter().map(|g| g.name.clone()).collect();
+        self.check_not_mut_instantiation(span, &member.name.name, member, &subst, &member_generics);
         self.check_proj_instantiation(span, &member.name.name, member, false, &subst, &member_generics);
         // [fn-param-default] A named argument filling an ordinary parameter:
         // checked against it, as at a fn call, so the IR reads its type.
@@ -43569,19 +43744,18 @@ fn ast_mentions_effect_var(ty: &ast::Type, name: &str) -> bool {
     }
 }
 
-/// [col-key-place] Whether a lowered type names the type parameter `g`: as
-/// a variable, or as the bare name a signature lowers it to.
-fn ty_names_generic(ty: &Ty, g: &str) -> bool {
-    match ty {
-        Ty::Named { name, args, .. } if args.is_empty() => name == g,
-        Ty::Named { args, .. } => args.iter().any(|a| ty_names_generic(a, g)),
-        Ty::Qualified { quals, base } => ty_names_generic(base, g) || quals.iter().any(|q| q.args.iter().any(|a| ty_names_generic(a, g))),
-        Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| ty_names_generic(a, g)),
-        Ty::Array(elem) => ty_names_generic(elem, g),
-        Ty::Fn { params, ret, .. } => params.iter().any(|p| ty_names_generic(p, g)) || ty_names_generic(ret, g),
-        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ty_mentions_var(ty, g),
-        _ => ty_mentions_var(ty, g),
-    }
+/// [generic-canbe-mut] What keeps a type from binding a `!canbe Mut`
+/// variable.
+enum NotMut {
+    /// It carries `Mut`, or holds a writable place.
+    Mut,
+    /// It is a type parameter in scope not written `!canbe Mut`.
+    Var(String),
+}
+
+/// [generic-canbe-mut] The names a declaration writes `!canbe Mut` on.
+fn not_mut_names(not_canbe: &[(Ident, TypeRef)]) -> HashSet<String> {
+    not_canbe.iter().map(|(id, _)| id.name.clone()).collect()
 }
 
 /// [iter-yield-proj] Whether a value given to `param` may be held by the

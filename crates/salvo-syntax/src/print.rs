@@ -1604,7 +1604,7 @@ impl<'n> Printer<'n> {
     }
 
     /// `<A, B canbe linear, [E]>`.
-    fn generics(&mut self, generics: &[Ident], canbe: &[(Ident, TypeRef)], effect_generics: &[Ident]) {
+    fn generics(&mut self, generics: &[Ident], canbe: &[(Ident, TypeRef)], not_canbe: &[(Ident, TypeRef)], effect_generics: &[Ident]) {
         if generics.is_empty() {
             return;
         }
@@ -1626,6 +1626,13 @@ impl<'n> Printer<'n> {
                     p.push(if first { " canbe " } else { " | " });
                     p.type_ref(q);
                     first = false;
+                }
+            }
+            // [generic-canbe-mut]
+            for (n, q) in not_canbe {
+                if n.name == g.name {
+                    p.push(" !canbe ");
+                    p.type_ref(q);
                 }
             }
         });
@@ -1733,7 +1740,7 @@ impl<'n> Printer<'n> {
         }
         self.push("type ");
         self.decl_name(&t.name, strip);
-        self.generics(&t.generics, &t.generic_canbe, &[]);
+        self.generics(&t.generics, &t.generic_canbe, &t.generic_not_canbe, &[]);
         self.slot_block(&t.fn_slots, &[]);
         self.canbe(&t.auto_qualifiers);
         if let Some(a) = &t.alias {
@@ -1790,7 +1797,7 @@ impl<'n> Printer<'n> {
         }
         self.push("struct ");
         self.decl_name(&st.name, strip);
-        self.generics(&st.generics, &st.generic_canbe, &st.effect_generics);
+        self.generics(&st.generics, &st.generic_canbe, &st.generic_not_canbe, &st.effect_generics);
         self.slot_block(&st.fn_slots, &[]);
         self.obligations(&st.obligations);
         self.canbe(&st.auto_qualifiers);
@@ -1851,7 +1858,7 @@ impl<'n> Printer<'n> {
         }
         self.push("qualifier ");
         self.decl_name(&q.name, strip);
-        self.generics(&q.generics, &q.generic_canbe, &[]);
+        self.generics(&q.generics, &q.generic_canbe, &q.generic_not_canbe, &[]);
         self.slot_block(&q.fn_slots, &q.value_slots);
         self.push(" for ");
         self.ty(&q.of);
@@ -1878,7 +1885,7 @@ impl<'n> Printer<'n> {
         }
         self.push("effect ");
         self.decl_name(&ef.name, strip);
-        self.generics(&ef.generics, &[], &[]);
+        self.generics(&ef.generics, &[], &[], &[]);
         if !ef.prereqs.is_empty() {
             self.push(" ");
             self.effect_list(&ef.prereqs);
@@ -1907,7 +1914,7 @@ impl<'n> Printer<'n> {
         }
         self.push("handler ");
         self.decl_name(&h.name, strip);
-        self.generics(&h.generics, &[], &[]);
+        self.generics(&h.generics, &[], &[], &[]);
         // [ast-print] A constructor with no parameters is written without
         // brackets: `handler H for E`.
         if !h.params.is_empty() {
@@ -1957,7 +1964,7 @@ impl<'n> Printer<'n> {
         }
         self.push("fns ");
         self.decl_name(&g.name, strip);
-        self.generics(&g.generics, &[], &g.effect_generics);
+        self.generics(&g.generics, &[], &[], &g.effect_generics);
         if !g.deductions.is_empty() {
             self.push(" => ");
             self.deductions(&g.deductions.iter().collect::<Vec<_>>());
@@ -2078,7 +2085,7 @@ impl<'n> Printer<'n> {
             self.push("@");
             self.ident(at);
         }
-        self.generics(&r.generics, &[], &[]);
+        self.generics(&r.generics, &[], &[], &[]);
         self.push("(");
         self.list(&r.params, ", ", |p, param| p.param(param));
         if r.wildcard {
@@ -2137,7 +2144,7 @@ impl<'n> Printer<'n> {
         self.ident(&r.name);
         self.push(" = ");
         self.ident(&r.target);
-        self.generics(&r.generics, &[], &[]);
+        self.generics(&r.generics, &[], &[], &[]);
         self.params(&r.params, &[], after_generics(r.target.span, &r.generics, &[]));
         let e = self.at();
         self.record(r.span, s, e, s, e);
@@ -2225,7 +2232,7 @@ impl<'n> Printer<'n> {
             // [fn-type-named] `fn Mut List<T>(…)`: the type's own generics.
             Some(t) => {
                 let s0 = self.at();
-                self.type_fn_name(t, &f.generic_canbe);
+                self.type_fn_name(t, &f.generic_canbe, &f.generic_not_canbe);
                 let e0 = self.at();
                 self.record(f.name.span, s0, e0, s0, e0);
             }
@@ -2239,12 +2246,13 @@ impl<'n> Printer<'n> {
                         self.push(kind.word());
                         self.push(">");
                     }
-                    None => self.generics(&f.generics, &f.generic_canbe, &f.effect_generics),
+                    None => self.generics(&f.generics, &f.generic_canbe, &f.generic_not_canbe, &f.effect_generics),
                 }
             }
         }
         let bound = f.compfn.as_ref().and_then(|c| c.bound.as_ref()).map(|(_, p)| p.clone());
         let named = after_generics(f.name.span, &f.generics, &f.generic_canbe);
+        let named = after_generics(named, &[], &f.generic_not_canbe);
         self.params(&f.params, &f.implicit_groups, after_generics(named, bound.as_slice(), &[]));
         if let Some(effects) = &f.effects {
             self.push(" ");
@@ -2337,7 +2345,7 @@ impl<'n> Printer<'n> {
     }
 
     /// [fn-type-named] `Mut List<T canbe linear>`.
-    fn type_fn_name(&mut self, t: &Type, canbe: &[(Ident, TypeRef)]) {
+    fn type_fn_name(&mut self, t: &Type, canbe: &[(Ident, TypeRef)], not_canbe: &[(Ident, TypeRef)]) {
         let Type::Named { qualifiers, base } = t else {
             return self.ty(t);
         };
@@ -2357,6 +2365,12 @@ impl<'n> Printer<'n> {
                             p.push(if first { " canbe " } else { " | " });
                             p.type_ref(q);
                             first = false;
+                        }
+                    }
+                    for (n, q) in not_canbe {
+                        if n.name == b.name.name {
+                            p.push(" !canbe ");
+                            p.type_ref(q);
                         }
                     }
                 }
