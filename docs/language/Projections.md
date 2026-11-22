@@ -1102,19 +1102,22 @@ value's live roots are exactly the ones listed (`proj!(place: None)`: none).
 ```salvo
 fn hurt(squad: Mut List<Mut Player>) -> None {
     let p = get(squad, 0) ?: return
-    proj?(p)        // warning: proj of `p`: squad live
+    proj?(p)        // warning: proj of `p`: squad at [?] live
     proj!(p: squad)
     add(squad, Mut Player { name: "Cy", hp: 1 })
-    proj?(p)        // warning: proj of `p`: squad poisoned by `add(squad, …)` at line 5
+    proj?(p)        // warning: proj of `p`: squad at [?] poisoned by `add(squad, …)` at line 5
     proj!(p: None)  // holds: no root is live any more
 }
 ```
 
-- **Each root is reported with where the value sits in it, as far as the
-  compiler tracks it**: ` at .name` for a field of the root, nothing for
-  the root as a whole (an element a locator answers, as `get` does above,
-  is not told apart from the whole yet); and ` in .1` when the value holds
-  that root at one position only, as a pair from two lists does. A change to one root
+- **The roots are the ones the value's type names**, each with where the
+  value sits in it, as far as the compiler tracks it: ` at .name` for a
+  field of the root, ` at [?]` for a position a call such as `get` chose,
+  nothing for the root as a whole; and ` in .1` when the value holds that
+  root at one position only, as a pair from two lists does. A value the
+  type says nothing about (an owned field read through a projection, a
+  projection whose roots are not known) is reported by what it was bound
+  from. A change to one root
   poisons only its own position (`names in .0 live, tags in .1 poisoned by
   …`), and a [mixed value](#mixed-values-and-changes-to-the-root) is
   reported poisoned *on its projection arms*.

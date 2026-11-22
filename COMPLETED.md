@@ -155,6 +155,43 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-23 — `proj?` reports the roots a value's type names (WP-F's sixth slice, F3, of ROOTS_BUILD_PLAN.md; [proj-query] [proj-assert])
+
+Planned by the plan (WP-F: "WP-H's `proj?`/`proj!` switch to roots from
+types"; design §3.10, `squad at [?]`), built by the agent. The IR builder
+reads the probed place's type and records the roots it names on the probe
+(`ProjProbe::roots`, by IR name, `local_links`); the flow pass reports
+those roots, each with its link's state and position, a root no link
+reaches as `live` (only where no link names it at all: the reviewer's
+finding, so a name an IR copy spells otherwise cannot turn a poisoned root
+live), and leaves out a link to a root the type does not name
+(the binding an `is` binding was made from: `s` from `k = get(xs, 0)` is
+`xs at [?] live`, no longer `k live, xs live`). A type-named root whose link is a projection a call handed back
+(`borrowed`, `crosses`, not `held`) sits at ` at [?]` below its link's path;
+the fallback keeps the links' paths as they compose, with no `[?]` (where
+it was added there it was wrong: `n = p.name` would read `p at .name[?]`). Where the type names no root (an owned field read off a projection,
+typed by its field), unsaid ones or a slot, the links' roots are reported
+as before. `proj!` judges the same roots.
+
+**The meaning sweep**: nothing but probe reports changed; the reports in
+checker data places/proj_query.sv now read ` at [?]` for an element a
+locator answered (nine annotations) and the `is` binding's report lost
+its subject `k`; every other checker-data and run-data program checks as
+before, and every golden, example, lib/platform and modules/aws file is
+byte-identical (probes are stripped before the backends).
+
+**Not built** (ROADMAP §0ce "Left by WP-F's slice F3"): C2 part 3's
+annotation and return exemptions, and the group-obligation loop's view
+roots.
+
+**Agent's call** (ROADMAP §0ce "WP-F's agent's calls" 13): the position is
+read from the link, the roots from the type.
+
+Tests: checker data places/proj_query.sv (its annotations, and
+`the_roots_are_the_types`: a parameter's root no link reaches, `proj!`
+over it, and the fallback for a field read). Ids: none. Suite:
+800/800, warm nextest 3m57.
+
 ### 2026-11-23 — A result built from a list of projections is in their root (WP-F's fifth slice, F2d, of ROOTS_BUILD_PLAN.md; [fate-link] [proj-root-subst] [proj-infer])
 
 Planned by the plan (WP-F: "a binding's links take their root identities

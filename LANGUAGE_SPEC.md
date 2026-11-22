@@ -837,12 +837,21 @@ Conventions:
     `ir::analyze`'s build keeps them. The flow walk notes each probe's
     state (`Walker::probe`) and reports the last walk's, a loop's settled
     state.
-  * **The roots are the value's fate links** [fate-link] (`use_links`, or
-    the links of the storage a field path is part of; a link held only at
-    another position of the value [fate-position], or `apart`, is not this
-    place's) — until WP-F of ROOTS_BUILD_PLAN.md, which takes them from the
-    type. Each is shown as written, with where the value sits in it (`
-    at [?]`, ` at .name`, nothing for the whole root, ` at ?` unknown) and
+  * **The roots are the ones the place's type names** (WP-F's slice F3;
+    `ProjProbe::roots`, read off the place's type by the IR builder): a
+    fate link [fate-link] (`use_links`, or the links of the storage a field
+    path is part of) to another root — a binding the value was derived
+    through, a container it is no longer in — is not reported, and a root
+    the type names that no link reaches is `live`. Where the type names no
+    root, or a projection of unsaid roots or a root slot, the fate links'
+    roots are reported, as before. A link held only at another position of
+    the value [fate-position], or `apart`, is not this place's; a root the
+    type names is re-added as `live` only where no link names it at all.
+    Each is shown as written, with where the value sits in it (` at [?]`
+    below the link's path for a type-named root whose link is a projection
+    a call handed back, `borrowed`, `crosses` and not `held`; ` at .name`;
+    nothing for the whole root; ` at ?` unknown; on the fallback the links'
+    paths as they compose) and
     where it sits in the value (` in .1`), then `live`, `out of scope` (a
     link to an earlier binding of the name), or `poisoned by …` with the
     event and its line: a call that mutated the root (its source quoted,

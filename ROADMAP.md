@@ -1526,6 +1526,28 @@ WP-C2 entry, "C2's first slice"):
      arguments checked, collections listed by name, the cut taken only
      where what is kept still links every named root), which only keeps
      more links.
+  13. **`proj?` reports the type's roots, with a position from the link**
+     (WP-F's slice F3): ` at [?]` below the link's path where the link is a
+     projection a call handed back (`borrowed`, `crosses`, not `held`); the
+     fate links' roots where the type names none (an owned field read off a
+     projection is typed by its field) or names unsaid roots or a slot,
+     with the links' paths as they compose and no `[?]`. Known gap there:
+     `proj?(q.name)` over `q = get(squad, 0)` reports `squad live`, and
+     `n = p.name` reports `squad at .name`, where the value sits at
+     `[?].name` (the probe does not add the probed place's steps below a
+     call's position); a link would need to record where a call's position
+     is in its path.
+- **Left by WP-F's slice F3** (not built; for WP-F-late or a later package):
+  - C2 part 3's exemptions WP-F owns (plan §6): a mismatch only in a
+    value's own projection links at a `let` annotation or a `return` is
+    still left to the flow pass (`unsay_top_links` at `let` in
+    `check_let`'s annotation check, and at a `return`); making it a type
+    error moves `proj-local:root-mismatch` / `proj-readonly-return`
+    diagnostics from the flow pass to the checker, a diagnostic sweep of
+    its own. The assignment exemption went with Q4 (F2b).
+  - The group-obligation loop's comparison of view parameters' roots
+    (WP-E's note, §6 row "A group obligation's member and its candidate are
+    matched with their roots by parameter unsaid"): not started.
 - **Defect found by WP-F's slice F2d (pre-existing, not fixed)**: a list of
   projections that is a parameter is linked to nothing, so a change to the
   root it names does not reach what is built from it: `fn f(squad: Mut

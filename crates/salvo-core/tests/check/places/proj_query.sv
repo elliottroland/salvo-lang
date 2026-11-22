@@ -11,12 +11,12 @@ struct Player canbe Mut { name: Str, hp: Int }
 fn hurt(squad: Mut List<Mut Player>) -> None {
     //~ warning[var-unused:never-used]
     let p = get(squad, 0) ?: return
-    //~ proj[squad live]
+    //~ proj[squad at [?] live]
     proj?(p)
     proj!(p: squad)
     add(squad, Mut Player { name: "Cy", hp: 1 })
     // Probing a poisoned value is not a use of it.
-    //~ proj[squad poisoned by `add(squad, …)` at line 9]
+    //~ proj[squad at [?] poisoned by `add(squad, …)` at line 9]
     proj?(p)
     proj!(p: None)
     //~ error[proj-assert:mismatch]
@@ -52,7 +52,7 @@ fn written(squad: Mut List<Mut Player>) -> None {
     //~ warning[var-unused:never-used]
     let b = get(squad, 1) ?: return
     a.hp = 5
-    //~ proj[squad poisoned by writing through `a` at line 46]
+    //~ proj[squad at [?] poisoned by writing through `a` at line 46]
     proj?(b)
     let _a = a
 }
@@ -79,7 +79,7 @@ fn moving() -> None {
     let squad = Mut List(Mut Player { name: "Ann", hp: 2 })
     let _p = get(squad, 0) ?: return
     eat(squad)
-    //~ proj[squad poisoned by moving `squad` at line 19]
+    //~ proj[squad at [?] poisoned by moving `squad` at line 19]
     proj?(_p)
 }
 
@@ -87,7 +87,7 @@ fn reassigning() -> None {
     let squad = Mut List(Mut Player { name: "Ann", hp: 2 })
     let _p = get(squad, 0) ?: return
     squad = Mut List(Mut Player { name: "Bo", hp: 2 })
-    //~ proj[squad poisoned by reassigning `squad` at line 27]
+    //~ proj[squad at [?] poisoned by reassigning `squad` at line 27]
     proj?(_p)
     let _s = squad
 }
@@ -113,11 +113,11 @@ fn taken(o: Mut Player?) -> None
     proj?(o)
 }
 
-// An `is` binding has its own links: its subject and the subject's root.
+// An `is` binding is in its subject's root, as its type says.
 fn binding(xs: List<Str>) -> None {
     let k = get(xs, 0)
     if k is Str s {
-        //~ proj[k live, xs live]
+        //~ proj[xs at [?] live]
         proj?(s)
         let _t = s
     }
@@ -182,10 +182,10 @@ fn label(n: Int) -> Str {
 fn main() -> None {
     let xs = Mut List("a", "b")
     let m = get(xs, 5) ?: label(1)
-    //~ proj[xs live]
+    //~ proj[xs at [?] live]
     proj?(m)
     add(xs, "c")
-    //~ proj[xs poisoned on its projection arms by `add(xs, …)` at line 11]
+    //~ proj[xs at [?] poisoned on its projection arms by `add(xs, …)` at line 11]
     proj?(m)
     proj!(m: None)
     if m is Str { }
@@ -202,7 +202,7 @@ fn main() -> None {
     let h = get(xs, 0) ?: return
     let n = 0
     while n < 2 {
-        //~ proj[xs poisoned by `add(xs, …)` at line 14]
+        //~ proj[xs at [?] poisoned by `add(xs, …)` at line 14]
         proj?(h)
         n++
         add(xs, Mut P { hp: 3 })
@@ -232,3 +232,30 @@ fn main() -> None {
     //~ error[proj-assert:message]
     proj!(_k: xs, label(1))
 }
+
+//--- the_roots_are_the_types
+// [proj-query] [proj-assert] The roots reported are the ones the value's
+// type names: a parameter's projection is in the root its type writes,
+// which no link reaches here (live: nothing can poison it in this body);
+// a field read off a projection is typed by its field, so it is reported
+// by what it was bound from.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn param(xs: List<Str>, k: proj(xs) Str) [] -> Int => xs, k {
+    //~ proj[xs live]
+    proj?(k)
+    proj!(k: xs)
+    //~ error[proj-assert:mismatch]
+    proj!(k: None)
+    return size(k)
+}
+
+fn field(squad: Mut List<Mut Player>) [] -> Int {
+    let p = get(squad, 0) ?: return 0
+    let n = p.name
+    //~ proj[p at .name live, squad at .name live]
+    proj?(n)
+    return size(n)
+}
+
+fn main() -> None { }

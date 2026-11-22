@@ -1059,8 +1059,9 @@ impl<'f> Walker<'f> {
     }
 
     /// [proj-query] [proj-assert] What a probe of `p.place` finds on this
-    /// path: the value's roots (its fate links [fate-link], at the place's
-    /// path out of its storage; a root held only at another position of the
+    /// path: the roots its type names (`p.roots`; its fate links' where the
+    /// type names none [fate-link]), each with its link at the place's path
+    /// out of its storage (a root held only at another position of the
     /// value is not this place's), where the value sits in each, and the
     /// event, if any, that poisoned it there; or that the value itself was
     /// moved or taken.
@@ -1090,17 +1091,28 @@ impl<'f> Walker<'f> {
         }
         let links: Vec<FlowLink> = if p.place.steps.is_empty() { self.use_links(local, moved) } else { moved.links.get(&store).cloned().unwrap_or_default() };
         let events = moved.root_events.get(&store).or_else(|| moved.root_events.get(local));
-        for l in links.iter().filter(|l| !l.apart) {
+        // [proj-query] The roots are the type's: a link to another root (a
+        // binding the value was derived through, a container it is no longer
+        // in) is not reported, and a root the type names that no link
+        // reaches is live (nothing can poison it there).
+        let named = |root: &str| p.roots.as_ref().is_none_or(|names| names.iter().any(|n| n == root || n == written_name(root)));
+        for l in links.iter().filter(|l| !l.apart && named(&l.root)) {
             if let Some(at) = &l.at {
                 if !overlaps(at, &path) {
                     continue;
                 }
             }
             let at: Path = l.at.clone().unwrap_or_default();
+            // A projection a call handed back sits at a position below the
+            // link's path the call chose (`get(xs, 0)` is `xs at [?]`): told
+            // only of a root the type names, whose value is a projection
+            // into it (a value the type says nothing about is reported by
+            // its links' paths, as they compose).
+            let below = if p.roots.is_some() && l.borrowed && l.crosses && !l.held && !matches!(l.path.as_deref().and_then(|s| s.last()), Some(crate::place::Step::Element)) { "[?]" } else { "" };
             let place = match &l.path {
                 None => " at ?".to_string(),
-                Some(steps) if steps.is_empty() => String::new(),
-                Some(steps) => format!(" at {}", show_place("", steps)),
+                Some(steps) if steps.is_empty() && below.is_empty() => String::new(),
+                Some(steps) => format!(" at {}{below}", show_place("", steps)),
             };
             // Where the root sits in the probed value: below the probed place
             // in the storage, or nowhere in particular (it covers it).
@@ -1114,6 +1126,11 @@ impl<'f> Walker<'f> {
             let root = ProbeRoot { root: written_name(&l.root).to_string(), place: format!("{place}{inside}"), event, out_of_scope: l.root.ends_with(GONE) };
             if !out.roots.iter().any(|r| r.root == root.root && r.place == root.place) {
                 out.roots.push(root);
+            }
+        }
+        for n in p.roots.iter().flatten() {
+            if !links.iter().any(|l| written_name(&l.root) == written_name(n)) {
+                out.roots.push(ProbeRoot { root: written_name(n).to_string(), place: String::new(), event: None, out_of_scope: false });
             }
         }
         out.roots.sort_by(|a, b| (&a.root, &a.place).cmp(&(&b.root, &b.place)));

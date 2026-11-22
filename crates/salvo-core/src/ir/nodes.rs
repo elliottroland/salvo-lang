@@ -833,6 +833,11 @@ pub struct ProjProbe {
     pub place: Place,
     pub shown: String,
     pub expect: Option<Vec<String>>,
+    /// [proj-query] The roots the place's type names, by their IR names:
+    /// the roots the probe reports. `None` where the type cannot say them
+    /// (a projection of unsaid roots, a root slot of a generic body): the
+    /// fate links' roots are reported then.
+    pub roots: Option<Vec<String>>,
 }
 
 /// What a [`ExprKind::HandlerCall`] calls.
