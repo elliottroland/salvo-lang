@@ -169,27 +169,3 @@ fn main() [use] {
     add(xs, "c")
     println(w.1)
 }
-
-//--- a_loop_temporary_kept_by_an_outer_local_is_refused
-// [rs-loop-temp] A temporary a pick in a loop borrows is one variable of the
-// fn, replaced each turn: a local from outside the loop given a projection
-// of it could outlive the turn.
-fn label(n: Int) [] -> Str {
-    return "#${n}"
-}
-
-fn main() [use] {
-    use StdConsole()
-    let start = List("start")
-    let saved: proj(start) Str = get(start, 0) ?: ""
-    let i = 0
-    while i < 3 {
-        //~ refused[rs-loop-temp:loop-owner]
-        let k = substr(label(i), 0, 1) ?: ""
-        if i == 0 {
-            saved = k
-        }
-        i = i + 1
-    }
-    println(saved)
-}

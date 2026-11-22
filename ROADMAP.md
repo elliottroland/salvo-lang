@@ -1486,6 +1486,25 @@ WP-C2 entry, "C2's first slice"):
      items: local }` is `View(a)`, `get(local, 0)` is `proj(a)`;
      `place_link_roots`): needed once a result names its roots
      (widening/proj.sv's `mk_local`). A moved local is no alias.
+  8. **A temporary's root is a place with a binding id of its own**
+     (Q-F1, WP-F's slice F2c): `Ty::ValueRef` with one id from
+     `types::TEMP_ROOT_BASE` up, not a new root kind on `Ty` (373 sites
+     match the root kinds exhaustively; a place already is what every
+     relation needs: distinct from every local, one per temporary). Spelled
+     as written, past 24 characters with a call's arguments elided
+     (`List(…)`), a literal's fields elided (`Box2 { … }`), a field read
+     keeping its field, else `…`.
+  9. **A temporary whose type holds unsaid roots gets no root** (a
+     callback's results, `get(map(p, (w) -> w), 0)`): what it holds may live
+     in a local, so its projection stays rootless (WP-F-late, with the
+     sources WP-S roots), rather than claiming it dies with the statement.
+     Nor does a value that may be a local (a branch, a block, a re-typed
+     read `(xs: -NonEmpty)`): only a call's or a struct literal's value, or
+     a field of one, is a temporary (`computes_new_value`).
+  10. **The binding forms stay as they were**: a pick of a temporary's
+     projection bound by `let` (`let k = substr(label(i), 0, 1) ?: ""`) is
+     accepted and keeps the temporary's root (the Rust backend hoists the
+     temporary); the consistency check skips temporaries' roots.
 - **Question from WP-F (Q4's consequence), for the user**: a container of
   views keeps its elements' roots exactly, so a local `out = filter(local,
   keep)` cannot be re-pointed at `filter(ws, keep)` with any annotation:
@@ -1497,6 +1516,13 @@ WP-C2 entry, "C2's first slice"):
   to bind a second local. Should a read-only container widen at a `let`
   and an assignment as at a call, or a fresh value (a call's result) fit a
   wider local?
+- **Question from WP-F (Q-F1's consequence), for the user**: two
+  temporaries are two roots, so a local bound from one cannot be given
+  another (`let k = substr(label(0), 0, 1) ?: ""` then `k = substr(label(1),
+  0, 1) ?: ""` is `var-no-widen:roots`), and no annotation can name a
+  temporary; the message says to bind a local of its own. Accepted before
+  F2c (the rootless wildcard). Should such a local be written rootless
+  (refused today, `proj-type:rootless`), take a `copy(…)`, or stay refused?
 - **Left by WP-F's first slice** (the census of rootless projections, from
   a probe over checker data, the corpus and the goldens):
   - **The plan's entry gate for WP-F cannot hold before WP-S**: a lambda at
@@ -1506,9 +1532,11 @@ WP-C2 entry, "C2's first slice"):
     bound out of a fn type is unsaid (`map(p, (w) -> w)` is `Mut List<proj
     Str>`, WP-E's call 3, owner WP-S); so the rootless-matches-any wildcard
     stays for them. Raised for the orchestrator.
-  - Rootless still from WP-F's own sources: a temporary's projection
-    (`get(names(), 0)`), a struct literal a field of which is given a
-    temporary or a value whose roots are unsaid (bindings filled by the
+  - Rootless still from WP-F's own sources: ~~a temporary's projection
+    (`get(names(), 0)`)~~ (in the temporary's own root since WP-F's slice
+    F2c, [proj-root-temp]; still rootless where the temporary's type holds
+    unsaid roots, a callback's results), a struct literal a field of which
+    is given a value whose roots are unsaid (bindings filled by the
     bridge; an owned place names itself since slice F2a), a view struct
     written without its roots in a local's annotation or a type argument
     (`Mut List<Mut ListIter<Mut P>>()`; in a parameter or a result it is
@@ -2232,13 +2260,15 @@ P2a left:
   E0502; Kotlin runs it. `IndicesIter` borrows the list while the body
   takes `&mut squad`. Needs `indices`/`rev_indices` walked as a range on
   Rust.
-- **A projection of a temporary may be assigned to a rooted local**:
-  `let xs = List("a"); let saved: proj(xs) Str = get(xs, 0) ?: ""; while
-  … { let k = substr(label(i), 0, 1) ?: ""; saved = k }` is accepted (an
-  assignment does not check a written root, and `let k` binds a
-  projection of a temporary). Rust refuses it (`rs-loop-temp:loop-owner`),
-  Kotlin runs it. Point 8 ("a temporary is no root") wants `let k`
-  refused.
+- ~~**A projection of a temporary may be assigned to a rooted local**~~:
+  refused by the checker since WP-F's slice F2c (`saved = k` is
+  `var-no-widen:assign-mismatch`: `k` is in the root `label(i)`,
+  [proj-root-temp]; checker data places/call_roots.sv). Left: `let k =
+  substr(label(i), 0, 1) ?: ""` still binds a pick of a temporary's
+  projection past its statement (the Rust backend hoists the temporary,
+  [rs-loop-temp]), as before; point 8 wanted it refused, Q-F1 kept the
+  binding forms as they were. `rs-loop-temp:loop-owner` is now reached by
+  no test (its one case moved to checker data); the guard stays.
 
 Q1a's agent's calls, to confirm (COMPLETED.md's three Q1a entries):
 

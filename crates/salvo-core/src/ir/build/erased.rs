@@ -154,7 +154,9 @@ pub fn erase(ty: &Ty) -> Ty {
                 kept.push(Qual::plain("Mut", Vec::new()));
             }
             if let Some(p) = quals.iter().find(|q| is_proj_name(&q.name)) {
-                kept.push(Qual { links: p.links.iter().map(erase).collect(), ..p.clone() });
+                // [proj-root-temp] A link left empty held only temporaries.
+                let links = p.links.iter().map(erase).filter(|l| !matches!(l, Ty::Link(rs) if rs.is_empty())).collect();
+                kept.push(Qual { links, ..p.clone() });
             }
             base.qualify(kept)
         }
@@ -162,7 +164,12 @@ pub fn erase(ty: &Ty) -> Ty {
         Ty::Named { name, args, .. } if name == crate::types::EFFECT_ROW => {
             crate::types::effect_pack_ty(&crate::threaded_effects(args).iter().map(erase).collect::<Vec<_>>())
         }
-        Ty::Named { .. } => ty.map_named(erase),
+        Ty::Named { .. } => match ty.map_named(erase) {
+            // [proj-root-temp] A struct one of whose roots held only
+            // temporaries is rootless.
+            Ty::Named { name, roots, args } if roots.iter().any(|l| matches!(l, Ty::Link(rs) if rs.is_empty())) => Ty::Named { name, roots: Vec::new(), args },
+            other => other,
+        },
         // [type-union-arm-identity] Arms are positional over the runtime union:
         // two arms that erase alike (`Err Str | Thrown Str`) keep their tag,
         // so a rewrap or a narrowing can still tell them apart.
@@ -196,10 +203,13 @@ pub fn erase(ty: &Ty) -> Ty {
         Ty::Lit(l) => Ty::named(l.base()),
         // [proj-type] A link names its roots by place, slot or parameter; the
         // flow pass's root ids are the checker's, and nothing in the IR or a
-        // backend is per binding.
+        // backend is per binding. [proj-root-temp] A temporary's root goes:
+        // the IR and the backends see a borrow of a temporary as a
+        // projection of no known root.
         Ty::Link(roots) => Ty::Link(
             roots
                 .iter()
+                .filter(|r| !crate::types::is_temp_root(r))
                 .map(|r| match r {
                     Ty::ValueRef { path, .. } => Ty::ValueRef { path: path.clone(), roots: Vec::new(), at: Vec::new() },
                     other => other.clone(),

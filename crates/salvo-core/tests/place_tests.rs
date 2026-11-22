@@ -229,6 +229,45 @@ fn a_join_keeps_the_declared_arm_order() {
     );
 }
 
+/// [proj-root-temp] A projection into a temporary names the temporary, as
+/// written (`names()`), a long one with its arguments elided: a spelling no
+/// `//~ type[T]` annotation can write, since no program may.
+#[test]
+fn a_temporary_s_root_is_spelled_as_written() {
+    let src = "fn names() -> List<Str> {\n    return List(\"a\", \"b\")\n}\n\n\
+               struct Box2 { items: List<Str> }\n\n\
+               fn main() [] -> Int {\n    \
+               let n = 0\n    \
+               when g = get(names(), 0) {\n        is Str {\n            type?(g)\n            n = n + size(g)\n        }\n        is None {}\n    }\n    \
+               if get(List(\"a long string\", \"more of it\"), 0) is Str w {\n        type?(w)\n        n = n + size(w)\n    }\n    \
+               if get(Box2 { items: names() }.items, 0) is Str u {\n        type?(u)\n        n = n + size(u)\n    }\n    \
+               return n\n}\n";
+    let out = salvo_testkit::front::check_main(src);
+    let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
+    let shown: Vec<&str> = out.diagnostics().filter(|d| d.file == user).map(|d| d.message.as_str()).collect();
+    assert_eq!(
+        shown,
+        ["type of `g`: proj(names()) Str", "type of `w`: proj(List(…)) Str", "type of `u`: proj(Box2 { items: names() }.items) Str"],
+        "{shown:#?}"
+    );
+}
+
+/// [proj-root-temp] The IR never holds a temporary's root: erasure drops it,
+/// so a borrow of a temporary reaches the backends as a projection of no
+/// known root.
+#[test]
+fn the_ir_holds_no_temporary_s_root() {
+    let src = "fn names() -> List<Str> {\n    return List(\"a\", \"b\")\n}\n\n\
+               fn main() [use] -> None {\n    use StdConsole()\n    \
+               println(get(names(), 0) ?: \"-\")\n    \
+               when g = get(names(), 1) {\n        is Str { println(g) }\n        is None {}\n    }\n}\n";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
+    let (ir, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("checks");
+    assert!(errors.is_empty(), "{errors:?}");
+    assert!(ir.contains("proj Str"), "{ir}");
+    assert!(!ir.contains("proj(names"), "{ir}");
+}
+
 /// [proj-type] [proj-root-subst] A type names its roots, and `type?` shows
 /// them: a written root, the join of two roots (and an optional of one),
 /// `proj(None)` as no projection, a call's result in the caller's places

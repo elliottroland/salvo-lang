@@ -1032,6 +1032,24 @@ fn is_none_root(r: &Ty) -> bool {
     matches!(r, Ty::ValueRef { path, .. } if path == "None")
 }
 
+/// [proj-root-temp] The first binding id a temporary's root takes: a
+/// temporary is a place of its own, distinct from every local (whose ids
+/// count up from 0 per declaration), and named by its spelling
+/// (`proj(names()) Str`).
+pub const TEMP_ROOT_BASE: u32 = 1 << 31;
+
+/// [proj-root-temp] The root reference naming the temporary spelled `text`,
+/// bound as `id` (at least [`TEMP_ROOT_BASE`]).
+pub fn temp_root(text: String, id: u32) -> Ty {
+    debug_assert!(id >= TEMP_ROOT_BASE);
+    Ty::ValueRef { path: text, roots: vec![id], at: vec![String::new()] }
+}
+
+/// [proj-root-temp] Whether a root reference names a temporary.
+pub fn is_temp_root(r: &Ty) -> bool {
+    matches!(r, Ty::ValueRef { roots, .. } if roots.len() == 1 && roots[0] >= TEMP_ROOT_BASE)
+}
+
 /// [proj-type] Whether two root references name one root: two rooted
 /// places by identity ([`same_identity`]); [proj-root-subst] a place written
 /// in an annotation (rooted by name only) and one a call rooted, by name;

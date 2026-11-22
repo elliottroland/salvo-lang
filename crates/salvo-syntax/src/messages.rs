@@ -5800,8 +5800,9 @@ messages! {
             "cannot assign `{value_ty}` to `{name}`, which is `{target_ty}`: a local's type, \
              roots included, is fixed by its initializer, and no annotation written there \
              takes both (a container's elements keep their roots exactly, a writable \
-             projection has one root, and a root declared after the local is not in scope \
-             at its `let`). Bind the new value to a local of its own"
+             projection has one root, a root declared after the local is not in scope \
+             at its `let`, and a temporary, `f(…)` in `proj(f(…))`, is a root no annotation \
+             can name). Bind the new value to a local of its own"
         ),
     };
 

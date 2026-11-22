@@ -737,9 +737,43 @@ Conventions:
     proj(league) Mut Team` is in `league`, and `next(it)` at `it =
     iter(squad)` is in `squad`);
   * a **temporary**: the roots its own type lives in (its projection's
-    outermost link, else its struct roots), or none — a temporary is no
-    root. A projection left with no link is rootless (transitional, see
-    below), a struct with a root left empty has its roots unsaid.
+    outermost link, else its struct roots); where its type names none and
+    a call or a struct literal computed it, the temporary itself
+    [proj-root-temp] — except a Copy scalar, which stands
+    for nothing, and a temporary whose type holds a projection or a view of
+    unsaid roots (a callback's results: what it holds may live elsewhere),
+    which stands for none. A projection left with no link is rootless
+    (transitional, see below), a struct with a root left empty has its
+    roots unsaid.
+* [proj-root-temp] **A temporary is a root of its own** (user, 2026-11-21,
+  ROOTS_BUILD_PLAN.md §8 item 7, Q-F1; WP-F's slice F2c): what a call finds
+  in a temporary argument is in that temporary, `get(names(), 0)` is
+  `proj(names()) Str`. The root is a place (`Ty::ValueRef`) whose binding id
+  is the temporary's own, from `types::TEMP_ROOT_BASE` up
+  (`types::temp_root`, `Checker::temp_root_of`; per declaration, the same
+  temporary checked again the same root), so every relation treats it as a
+  place distinct from every local: a local or a container of views in
+  another root cannot take it (`var-no-widen:roots`,
+  `proj-type:root-mismatch`), and two temporaries are two roots. It is
+  **spelled as written** (`names()`; past 24 characters a call's arguments
+  are elided, `List(…)`, a literal's fields, `Box2 { … }`, a field read
+  keeps its field, else `…`), in `type?`, hover and messages, and no
+  program can write it: no annotation names a temporary (so a local bound
+  from one temporary cannot be given another's, `var-no-widen:roots`). It
+  **is bounded by its statement**: binding, returning or storing a view of
+  a temporary directly is refused as before [proj-anywhere]; a `when`
+  binding or a pick made of it is a borrow of it, and a pick bound by a
+  `let` (`let k = substr(label(i), 0, 1) ?: ""`) keeps its root, the
+  temporary living as long as that binding (the Rust backend hoists it,
+  [rs-loop-temp]). Only a value a call or a struct literal computes (or a
+  field of one, or its presence unwrap) is a temporary here: a branch, a block or a re-typed read
+  (`(xs: -NonEmpty)`) may yield a local, and what is found in one is left as
+  its type says. The consistency check skips a temporary's root (no binding
+  links to one). **The backends never see it**: IR erasure drops it from
+  every link (`ir::build::erased::erase`), a projection left with no link
+  being one of no known root and a struct root left empty making the
+  struct rootless, so a borrow of a temporary reaches the IR and the
+  backends as the rootless projection it was.
   Then the chain normalizes [proj-type]: `get(hurt, 0)` over `hurt: Mut
   List<proj(squad) Mut Player>` is `proj(hurt) proj(squad)`, collapsed to
   `proj(squad) Mut Player`; `filter(squad, f)` is `Mut List<proj(squad)

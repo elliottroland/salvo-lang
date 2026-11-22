@@ -1433,12 +1433,20 @@ bump(squad, get(squad, 0) ?: unreachable!())     // fine
 bump(bench, get(squad, 0) ?: unreachable!())     // error: the projection is into squad, not bench
 ```
 
-A temporary is no root. A value computed by the call's own arguments dies
-at the end of the statement, so nothing that projects it may be bound or
-stored: `let p = get(make_squad(), 0)` is an error, and the diagnostic says
-to `let` the list first. *Using* a projection of a temporary within the
-statement is fine (`println(get(make_names(), 0) ?: "")`): it is lent for
-the call, and the temporary lives that long on both backends.
+A temporary is a root of its own. What a call finds in a value computed
+by its own arguments is in that value: `get(make_names(), 0)` is
+`proj(make_names()) Str`, the temporary spelled as it is written (a long
+one with its arguments elided, `make(…)`). No program can write such a
+root, and no local is in it, so a local or a list of projections in
+another root cannot take the value, nor a local bound from another
+temporary. The temporary dies at the end of the statement, so a projection
+of it may not be bound, returned or stored directly: `let p =
+get(make_squad(), 0)` is an error, and the diagnostic says to `let` the
+list first. *Using* a projection of a temporary within the statement is
+fine (`println(get(make_names(), 0) ?: "")`, `when n = get(make_names(),
+0) { … }`): it is lent for the call, and the temporary lives that long on
+both backends. A pick bound by `let` (`let n = get(make_names(), 0) ?:
+""`) keeps the temporary's root, and the temporary lives as long as `n`.
 
 ## Function types and callbacks
 

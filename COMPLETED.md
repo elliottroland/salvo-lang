@@ -155,6 +155,65 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-23 — A temporary is a root of its own (WP-F's fourth slice, F2c, of ROOTS_BUILD_PLAN.md; [proj-root-temp])
+
+**User decision** (2026-11-21, ROOTS_BUILD_PLAN.md §8 item 7, **Q-F1**): a
+projection into a temporary gets a root naming the temporary, printed like
+`proj(names()) Str`, which never outlives its statement; the backends never
+see it.
+
+Built: `call_link_args` (and a call through a fn value, `fn_value_result`)
+gives a temporary argument whose type names no root a root of its own
+(`Checker::temp_root_of`): a place, `Ty::ValueRef`, whose binding id counts
+up from `types::TEMP_ROOT_BASE` (2^31) per declaration, keyed by the
+temporary, so the same temporary checked again is the same root and every
+relation treats it as a place distinct from every local. No Copy scalar
+gets one, nor a temporary whose type holds unsaid roots (a callback's
+results may live in a local). The spelling is the expression as written,
+past 24 characters with a call's arguments elided (`temp_spelling`).
+Only a value a call or a struct literal computes (or a field of one) is
+such a temporary (`computes_new_value`): a branch, a block or a re-typed
+read (`(xs: -NonEmpty)`) may yield a local (the reviewer's finding).
+`check_link_coverage` skips temporaries' roots (no binding links to one;
+the statement bounds it, [proj-anywhere] as before). IR erasure
+(`ir::build::erased::erase`) drops them from every link, which is where
+per-binding ids already went (a first version stripped them in the
+backends' presentation pass, after erasure had cleared the ids it tested:
+it matched nothing, and the output was identical only because no backend
+reads a link's places): every emitted file, golden, example, lib/platform
+and modules/aws file byte-identical. The `var-no-widen:roots` message names
+a temporary among the roots no annotation can write.
+
+**The meaning sweep**: every checker-data and run-data program checks as
+before except one, which the decision makes: Rust emit data
+handles/per_position.sv's `a_loop_temporary_kept_by_an_outer_local_is_refused`
+(`saved = k`, `k` a pick of `substr(label(i), 0, 1)` in a loop, `saved:
+proj(start) Str`) was refused by the Rust backend
+(`rs-loop-temp:loop-owner`); the checker now refuses the assignment
+(`var-no-widen:assign-mismatch`: `k` is in `label(i)`), so the case moved to
+checker data (places/call_roots.sv `a_temporary_is_a_root_no_local_is_in`,
+emit data must check clean) and the guard is reached by no test (kept).
+The ROADMAP defect "a projection of a temporary may be assigned to a rooted
+local" is closed by it. What the rootless wildcard accepted and the root
+refuses now: an element of a temporary stored in another root's local or
+list (`keep = g`, `add(out, g)` in the new case), and a local bound from
+one temporary given another's (`let k0 = substr(label(0), 0, 1) ?: ""; k0
+= substr(label(1), 0, 1) ?: ""`, Q4's rule over two roots, with no
+annotation possible: raised for the user beside Q4's question, ROADMAP
+§0ce). The `rs-loop-temp:loop-owner` guard is unreachable from the checker
+now (a rootless annotation is refused, an inferred or rooted outer local is
+refused at the assignment), so it has no test; it stays.
+
+**Agent's calls** (ROADMAP §0ce "WP-F's agent's calls" 8–10): the root is a
+place with its own id, not a new `Ty` variant; unsaid-root temporaries, and
+values that may be a local, get none; the binding forms unchanged (a `let`
+of a pick keeps the root).
+
+Tests: checker data places/call_roots.sv
+`a_temporary_is_a_root_no_local_is_in`; place_tests.rs
+`a_temporary_s_root_is_spelled_as_written` (the spelling no annotation can
+write), `the_ir_holds_no_temporary_s_root`. Ids: none added or retired. Suite: 800/800, warm nextest 4m03.
+
 ### 2026-11-22 — A local's roots are its initializer's, and a signature's views name theirs (WP-F's third slice, F2b, of ROOTS_BUILD_PLAN.md; [var-no-widen] [proj-root-slot] [proj-root])
 
 **User decisions** (2026-11-21, ROOTS_BUILD_PLAN.md §8 item 7): **Q4**, an

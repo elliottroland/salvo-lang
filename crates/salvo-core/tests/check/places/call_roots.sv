@@ -125,6 +125,62 @@ fn main() [use] -> None {
     let _p = get(names(), 0)
 }
 
+//--- a_temporary_is_a_root_no_local_is_in
+// [proj-root-temp] A projection into a temporary names it (`proj(names())
+// Str`, which no program can write): a place of its own, so a local in
+// another root cannot take it, and a container of views in another root
+// cannot hold it.
+fn names() -> List<Str> {
+    return List("a", "b")
+}
+
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = List("q")
+    let keep = get(xs, 0) ?: return
+    let out: Mut List<proj(xs) Str> = Mut List()
+    when g = get(names(), 0) {
+        is Str {
+            println(g)
+            //~ error[var-no-widen:roots]
+            keep = g
+            //~ error[proj-type:root-mismatch]
+            add(out, g)
+        }
+        is None {}
+    }
+    // A temporary a pick in a loop borrows is replaced each turn: a local
+    // from outside the loop cannot keep it.
+    let saved: proj(xs) Str = get(xs, 0) ?: ""
+    let i = 0
+    while i < 3 {
+        let k = substr(label(i), 0, 1) ?: ""
+        if i == 0 {
+            //~ error[var-no-widen:assign-mismatch]
+            saved = k
+        }
+        i = i + 1
+    }
+    // Two temporaries are two roots: a local bound from one is fixed at it,
+    // and no annotation can name either.
+    let k0 = substr(label(0), 0, 1) ?: ""
+    //~ error[var-no-widen:roots]
+    k0 = substr(label(1), 0, 1) ?: ""
+    // What a re-typed read of a local finds is in the local.
+    let ws = List("w")
+    let in_ws: Mut List<proj(ws) Str> = Mut List()
+    add(in_ws, get((ws: -NonEmpty), 0) ?: unreachable!())
+    println(keep)
+    println(saved)
+    println(k0)
+    println(size(in_ws))
+    println(size(out))
+}
+
 //--- a_projection_argument_stands_for_the_roots_it_lives_in
 // Reaching into a projection keeps its root, and an iterator's elements
 // live in its source.

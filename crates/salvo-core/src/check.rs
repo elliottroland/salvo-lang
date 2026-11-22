@@ -4197,6 +4197,11 @@ struct Checker<'p, 'r> {
     /// Fresh-id counter for local bindings [fate-link], per declaration
     /// [node-id].
     next_var_id: u32,
+    /// [proj-root-temp] The id each temporary argument's root was given in
+    /// the current declaration, by the temporary's key: from
+    /// `types::TEMP_ROOT_BASE` up, so a call checked again names the same
+    /// temporary.
+    temp_roots: std::cell::RefCell<HashMap<Key, u32>>,
     /// [node-id] The declaration the last key was in (`DeclIndex::key`).
     key_hint: std::cell::Cell<usize>,
     /// [fate-poison] [fate-move-mode] Every binding's links by the fate key
@@ -4854,6 +4859,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             loop_stack: Vec::new(),
             own_mut_paths: Vec::new(),
             next_var_id: 0,
+            temp_roots: std::cell::RefCell::new(HashMap::new()),
             key_hint: std::cell::Cell::new(0),
             fate_log: HashMap::new(),
             fate_meta: HashMap::new(),
@@ -5257,6 +5263,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn check_handler(&mut self, h: &'p ast::HandlerDecl) {
         // [node-id] Variable ids are per declaration (`check_fn_body`).
         self.next_var_id = 0;
+        self.temp_roots.borrow_mut().clear();
         self.lambda_place_params.clear();
         self.annotated_locals.clear();
         #[cfg(debug_assertions)]
@@ -12307,6 +12314,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // move when another declaration of the file changes. So are the
         // facts kept about a variable by its id.
         self.next_var_id = 0;
+        self.temp_roots.borrow_mut().clear();
         self.lambda_place_params.clear();
         self.annotated_locals.clear();
         #[cfg(debug_assertions)]
@@ -14816,6 +14824,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [proj-mixed] check — an owned value may stand in a written
             // `proj(xs)` slot with no fate link to `xs`.
             let Ty::ValueRef { path, roots, .. } = &r else { continue };
+            // [proj-root-temp] A temporary's root has no binding to link
+            // to: it lives for its statement, past which a view of it is
+            // refused ([proj-anywhere]).
+            if crate::types::is_temp_root(&r) {
+                continue;
+            }
             if roots.is_empty() {
                 // A named root must name a local here: one that names
                 // nothing is a callee's name a substitution missed.
@@ -39430,7 +39444,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let ret = crate::types::subst_root_params(&ret, &mut |i| {
             let Some(a) = args.get(i).filter(|_| places) else { return Vec::new() };
-            self.place_of(a).and_then(|pl| self.place_link_roots(&pl)).unwrap_or_else(|| self.out.ty_of(self.file_idx, a.span()).map(Self::own_link_roots).unwrap_or_default())
+            if let Some(r) = self.place_of(a).and_then(|pl| self.place_link_roots(&pl)) {
+                return r;
+            }
+            let Some(ty) = self.out.ty_of(self.file_idx, a.span()) else { return Vec::new() };
+            let own = Self::own_link_roots(ty);
+            if own.is_empty() {
+                // [proj-root-temp] A temporary argument is a root of its own.
+                return self.temp_root_of(a, ty).into_iter().collect();
+            }
+            own
         });
         let mut stray: HashMap<String, Option<Vec<Ty>>> = HashMap::new();
         for r in ret.roots_of() {
@@ -39884,7 +39907,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// a call's parameter and result types: for a place argument, the roots
     /// `place_link_roots` names; for a temporary (or, with `places` false,
     /// an argument typed with no expression of its own), the roots its own
-    /// type lives in, `None` when it names none — a temporary is no root.
+    /// type lives in; where it names none and a call or a struct literal
+    /// computed it, the temporary itself [proj-root-temp]; `None` otherwise.
     fn call_link_args(&self, fixed: &[&'p ast::Param], args: &[&'p Expr], arg_tys: &[Ty], places: bool) -> HashMap<String, Option<Vec<Ty>>> {
         let mut out = HashMap::new();
         for (i, (p, a)) in fixed.iter().zip(args).enumerate() {
@@ -39892,6 +39916,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             let roots = from_place.or_else(|| {
                 let own = arg_tys.get(i).map(Self::own_link_roots).unwrap_or_default();
                 if own.is_empty() {
+                    if let (true, Some(t)) = (places, arg_tys.get(i)) {
+                        return self.temp_root_of(a, t).map(|r| vec![r]);
+                    }
                     None
                 } else {
                     Some(own)
@@ -39900,6 +39927,26 @@ impl<'p, 'r> Checker<'p, 'r> {
             out.insert(p.name.name.clone(), roots);
         }
         out
+    }
+
+    /// [proj-root-temp] The root naming the temporary `arg` is, when it is
+    /// one (no place, no call forwarding a view of one, no Copy scalar, its
+    /// type naming every root it holds): a
+    /// place of its own, distinct from every local, spelled as written
+    /// (`names()`; a long one `make(…)`). The same temporary checked again
+    /// is the same root.
+    fn temp_root_of(&self, arg: &Expr, ty: &Ty) -> Option<Ty> {
+        // A temporary holding projections of no known root may hold what
+        // lives elsewhere (a callback's results): what is found in it is
+        // left unsaid, as they are.
+        if crate::types::moves_for_free(ty) || matches!(ty, Ty::Unknown | Ty::Never) || ty.is_none_ty() || self.has_unsaid_roots(ty) || !computes_new_value(arg) || !self.is_temporary(arg) {
+            return None;
+        }
+        let key = self.key(arg.span());
+        let mut ids = self.temp_roots.borrow_mut();
+        let next = crate::types::TEMP_ROOT_BASE + ids.len() as u32;
+        let id = *ids.entry(key).or_insert(next);
+        Some(crate::types::temp_root(temp_spelling(arg), id))
     }
 
     /// [proj-root-subst] `ty` (a callee's parameter or result type) with each
@@ -44229,6 +44276,42 @@ fn collect_binding_is<'a>(cond: &'a Expr, f: &mut impl FnMut(&'a Expr, Span)) {
             collect_binding_is(rhs, f);
         }
         _ => {}
+    }
+}
+
+/// [proj-root-temp] How a temporary's root is spelled in a type: the
+/// expression as written when it is short (`names()`, `List(1, 2)`), else
+/// its call with the arguments elided (`make(…)`), a literal's struct name
+/// (`View { … }`), or `…`.
+fn temp_spelling(e: &Expr) -> String {
+    const SHORT: usize = 24;
+    let text = salvo_syntax::print::expr_text(e);
+    if text.chars().count() <= SHORT && !text.contains('\n') {
+        return text;
+    }
+    match e {
+        Expr::Call { callee, args, .. } => {
+            let callee = salvo_syntax::print::expr_text(callee);
+            if callee.chars().count() <= SHORT && !callee.contains('\n') {
+                return if args.is_empty() { format!("{callee}()") } else { format!("{callee}(…)") };
+            }
+            "…".to_string()
+        }
+        Expr::StructLit { ty: Some(t), .. } => format!("{} {{ … }}", salvo_syntax::print::type_text(t)),
+        Expr::Field { base, field, .. } => format!("{}.{}", temp_spelling(base), field.name),
+        _ => "…".to_string(),
+    }
+}
+
+/// [proj-root-temp] Whether `e` computes a value of its own: a call, a
+/// struct literal, or a field of one (seen through a presence unwrap). A
+/// branch, a block, a re-typed read (`xs: -NonEmpty`) may yield a local, so
+/// what is found in one is not given a temporary's root.
+fn computes_new_value(e: &Expr) -> bool {
+    match e {
+        Expr::Call { .. } | Expr::StructLit { .. } => true,
+        Expr::Field { base, .. } => computes_new_value(base),
+        e => e.presence_unwrapped().is_some_and(computes_new_value),
     }
 }
 
