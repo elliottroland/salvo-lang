@@ -288,3 +288,30 @@ fn main() [use, spawn] -> None {
     let r = waitfor out: Reply<proj(xs) Str> { answer(out, get(xs, 0) ?: unreachable!()) }
     println(r)
 }
+
+//--- a_generic_reply_in_a_struct_or_alias_refuses_a_projection
+// [proj-send] The same where the reply is inside a struct parameter or
+// behind an alias: what the parameter's type may hold is read through
+// struct fields and aliases.
+linear struct Out<T> { r: Reply<T> }
+
+type Answer<T> = Reply<T>
+
+fn answer_in<T>(o: Out<T>, x: T) -> None => !o, !x {
+    send(o.r, x)
+}
+
+fn answer_as<T>(out: Answer<T>, x: T) -> None => !out, !x {
+    send(out, x)
+}
+
+fn main() [use, spawn] -> None {
+    use StdConsole()
+    let xs = Mut List("a", "b")
+    //~ error[proj-send:view]
+    let r = waitfor out: Reply<proj(xs) Str> { answer_in(Out { r: out }, get(xs, 0) ?: unreachable!()) }
+    println(r)
+    //~ error[proj-send:view]
+    let s = waitfor out: Reply<proj(xs) Str> { answer_as(out, get(xs, 1) ?: unreachable!()) }
+    println(s)
+}

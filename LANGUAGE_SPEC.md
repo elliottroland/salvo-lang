@@ -12742,9 +12742,10 @@ between endpoints and delivers what arrives into the scheduler.
     `Ty::named_plain` builds a type known to have none). **Written roots
     fill them**: `proj(a, b) T` lowers to one link `a, b` (`None` named
     alone is no projection: `proj(None) T` is `T`), a struct's written
-    roots (`ListIter<T>(hurt)`) to its `roots`; a slot arrives lowered
-    (`salvo_syntax::roots`) and adds none, so such a projection is
-    rootless.
+    roots (`ListIter<T>(hurt)`) to its `roots`; in a signature a slot is a
+    root of its own (`Ty::RootSlot`, [proj-root-slot]), and a type lowered
+    where no signature's slots are in play leaves it out (a projection
+    left with no root is rootless).
   * **One projection qualifier per type**: `qualify` merges two (an outer
     `proj` re-applied over a substituted `ref` base, a written chain) into
     one, named `ref` if either was (a value read through a slot that holds
@@ -13494,9 +13495,10 @@ between endpoints and delivers what arrives into the scheduler.
   the element), or a slot on a type variable that binds a view (`It(?i)`).
   `canbe proj` is no opt-in (`proj-type-var:canbe-proj` at the parse);
   `canbe linear` stays. A bare kept `x: T` still lends ([proj-generic-lend],
-  until WP-S). The slots are lowered onto the opt-in the rules below were
-  written for (`generic_canbe`'s `proj` entry, which no program can write),
-  so they read "a type variable written with a slot" for "`canbe proj`".
+  until WP-S). The rules below read "a type variable written with a slot"
+  (`salvo_syntax::roots::slotted_vars`: `V(?i)`, or `proj(?r) V` with the
+  slot `V`'s own) where they once read "`canbe proj`"; the tree keeps the
+  slots as written (no lowering since WP-D of ROOTS_BUILD_PLAN.md).
   * **What was refused and is not**: a bare type variable bound to a type
     with roots (`sum_rootless(iter(xs))`, once `proj-type-var:rooted`), a
     projection or a view at a `T` the callee holds (`List<T>`, `T?`, the
@@ -13938,9 +13940,10 @@ between endpoints and delivers what arrives into the scheduler.
     borrows `x` (`Checker::bind_slot_overrides`; `call_args` indexes the
     override after the positional arguments). On effect members the
     override is not wired yet. Not built yet: link-aware type relations
-    (the WP-A2 link ignore still stands), and a body that returns a slotted
-    parameter directly (`return a` in `pick`) is still a move to
-    deduction, which reads the lowered AST until WP-D.
+    (the WP-A2 link ignore still stands). A body that returns a slotted
+    parameter directly (`return a` in `pick`, as `-> proj(?r) T`) answers
+    its place: deduction reads the slot's roots as the parameters writing
+    it, so `a` and `b` stay kept [deduce-default].
     Outside signatures every
     written projection type names its roots too: a written local type and
     a call's written type argument name a value in scope (`let vs: Mut
@@ -13951,21 +13954,33 @@ between endpoints and delivers what arrives into the scheduler.
     local's type is a declared lend ([proj-local]), so a list declared
     before it is filled holds borrows of the roots it names from its
     declaration on.
-  * **Lowering** (`salvo_syntax::roots`, run by `desugar::lower_module`
-    before `positions::lower`): the checker keeps no roots in its types, so
-    a slot over one of the fn's own type variables `V` (`proj(?r) V`,
-    `V(?r)`) is `V` with the internal opt-in that lets `V` bind a
-    projection ([proj-type-var]); a slot over any other type is the
-    rootless parameter projection (`proj X`); a result's slot over a
-    concrete type is rooted at the first parameter naming it; an inner
-    slot of a chain (`proj(list) proj(?root) T`) is the chain
-    `proj(list) T` ([proj-chain]). Transitional (WIP.md): an intrinsic's
-    top-level `value: proj(?root) T` stays `proj T` (`copy`). The printer
-    writes a lowered signature back with slots, so the tree round-trips.
+  * **No lowering** (since WP-D of ROOTS_BUILD_PLAN.md): the tree keeps a
+    signature's slots as written, and its readers read them.
+    `salvo_syntax::roots` (run by `desugar::lower_module` before
+    `positions::lower`) refuses rootless projections and slots outside
+    signatures, drops `proj(None)` (`proj(None) X` is `X`), and records the
+    signatures as written. The checker lowers a signature's type with its
+    slots (`lower_type`, from `Module::written_sigs`'s slot names). A
+    **type variable's own slot** (`proj(?r) V` innermost over `V`, slots
+    only, none a struct parameter's root; `roots::own_slot_quals`) says
+    what binds `V`, so a reader asking which projections the fn *answers*
+    does not count it: the result-root checks, the lend default
+    (`lends_of`), the derived-return summary, the IR's `borrows`,
+    overload suffixes ([fn-emit-name]) and overload identity
+    ([fn-overload-duplicate]). Any other slot's roots are the parameters
+    writing it (`roots::root_params`): a position marked in a parameter or
+    a result (positions.rs counts a slot as one root, never an anchor), a
+    result's [proj-infer] sources, a locator's place ([col-slice]), a
+    platform fn's answered root ([platform-proj]). Where a type must not
+    bind slots (a fn as a value, until fn types carry them, WP-E; a
+    candidate's patterns for overload ranking, which no root decides), the
+    slots are taken out of the type (`types::unslot`, a variable's own slot
+    with its projection: `List<proj(?root) T>` reads `List<T>`). `copy<T>(value:
+    proj(?root) T) -> T` is read as written.
   * **Slot occurrences and call root bindings are recorded** (WP-C1 of
     ROOTS_BUILD_PLAN.md, 2026-11-21; a compiler fact, no surface change):
-    the lowering keeps every fn's signature as written beside the
-    lowered tree (`Module::written_sigs`, keyed by the fn's name and its
+    `salvo_syntax::roots` keeps every fn's signature as written beside the
+    tree (`Module::written_sigs`, keyed by the fn's name and its
     place; not for a stamped declaration nor an `iter fn`, whose expansion
     copies its name), with where each slot occurs (`WrittenSig::slots`: the
     parameter, result or implicit group, the path to the type, and whether
@@ -14129,8 +14144,8 @@ between endpoints and delivers what arrives into the scheduler.
   that root, not into the iterator: `fn next<T>(p: Mut
   ListIter<proj(?root) T>(?l)) -> Emitted (proj(?l) proj(?root) T) |
   Finished`. A struct's root bound to a slot at a parameter (`(?l)`) is
-  lowered away and a `proj(?l)` over it is rooted at that parameter
-  (`salvo_syntax::roots`). **Elements live in the source**: a projection
+  a slot of the signature, and a `proj(?l)` over it is rooted wherever the
+  argument at that parameter is ([proj-root-slot]). **Elements live in the source**: a projection
   answered by a call advancing (`Mut`) a view that owns nothing it could
   project into (a struct declaring roots whose every other field is a Copy
   scalar or a fn, `views_only_its_roots`) carries the view's own links,

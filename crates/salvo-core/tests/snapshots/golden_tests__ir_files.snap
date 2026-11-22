@@ -609,7 +609,7 @@ fn workflow@main(lent fs_: Fs, lent console_: Console, lent streams_: Streams) -
   foreach#157 kind: proj(failures) (NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming) in read failures {
     call println(Str)@std.core.console(read console_, concat("  ", call kind_name(FsError)@main(call copy@std.core.basic<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>(read kind))))
   }
-  foreach#158 name: Str in call List(T, Array<T>)@std.core.list<Str>("notes.txt", array[Array<Str>]("notes-copy.txt", "raw.bin")) {
+  foreach#158 name: Str in call List(proj(?root) T, Array<proj(?root) T>)@std.core.list<Str>("notes.txt", array[Array<Str>]("notes-copy.txt", "raw.bin")) {
     bind#159 let gone: Ok None | Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming> = member delete@Fs(read fs_, call path@std.fs.path(read name))
     obligation gain [gone.arms{1}]
     branch#160 cond#0 check#161 (read gone is arm 1) {

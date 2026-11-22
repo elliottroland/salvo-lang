@@ -333,3 +333,38 @@ fn a_callback_reading_the_walked_list_is_refused() -> None {
     //~ error[proj-independent:shared]
     each_mut(iter(xs), (p) -> { p.hp = size(xs) })
 }
+
+//--- an_adaptors_owned_elements_are_the_loops_own
+// [iter-yield-proj] [proj-root-slot] `mapping`'s `next` writes `Emitted
+// (proj(?u) U)`: the slot is `U`'s own, so whether an element borrows is the
+// binding of `U`. A lambda answering an owned `Mut P` makes owned elements,
+// which the loop may write and the source does not see.
+struct P canbe Mut { hp: Int }
+
+fn main() -> None {
+    let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 7 })
+    for m in mapping(iter(xs), (q) -> Mut P { hp: q.hp }) {
+        //~ type[Mut P]
+        type?(m)
+        m.hp = 3
+    }
+    add(xs, Mut P { hp: 2 })
+}
+
+//--- an_adaptors_borrowed_elements_stay_the_sources
+// [iter-yield-proj] [proj-root-slot] The same `next` at a `U` bound to a
+// projection: an identity lambda hands out the source's elements, so a
+// change to the source inside the loop ends the pass and the element.
+struct P canbe Mut { hp: Int }
+
+fn main() -> None {
+    let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 7 })
+    //~ error[fate-poison:loop-source]
+    for m in mapping(iter(xs), (q) -> q) {
+        //~ type[proj(xs) P]
+        type?(m)
+        add(xs, Mut P { hp: 2 })
+        //~ error[fate-poison:shared-root]
+        let _h = m.hp
+    }
+}

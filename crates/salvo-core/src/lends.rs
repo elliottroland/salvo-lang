@@ -232,7 +232,9 @@ pub fn lends_of(decl: &FnDecl, env: &mut LendsEnv<'_, '_>) -> Vec<usize> {
         env.memo.insert(key, Vec::new());
         return Vec::new();
     };
-    if !holds_proj(ret, env.structs) {
+    // [proj-root-slot] A type variable's own slot is no borrow the result
+    // holds: the slot's binding says what it holds at a call.
+    if !holds_proj(&salvo_syntax::roots::without_own_slots(decl, ret), env.structs) {
         env.memo.insert(key, Vec::new());
         return Vec::new();
     }

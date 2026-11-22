@@ -106,3 +106,47 @@ fn main() [use] {
 }
 //= stdout
 //= 3
+
+//--- a_pick_with_its_natural_body_answers_its_arguments_places
+// [proj-root-slot] `pick` written as it reads returns its parameters: a
+// pick across two containers is read, one within a container written
+// through. Kotlin only: Rust refuses a generic answering a projection of
+// its type parameter (`rs-canbe-proj:answers-projection`, Rust emit data
+// `handles/position_lists.sv`).
+// BACKENDS: kotlin
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+    if first {
+        return a
+    }
+    return b
+}
+
+fn read(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, c: Bool) -> Int => squad: Mut, other: Mut {
+    let p = get(squad, 0) ?: return 0
+    let q = get(other, 0) ?: return 0
+    let w = pick(p, q, c)
+    let a = w.hp
+    let n = size(squad)
+    return a + n + w.hp
+}
+
+fn write(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
+    let p = get(squad, 0) ?: return
+    let q = get(squad, 1) ?: return
+    let w = pick(p, q, c)
+    w.hp = 9
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 2 })
+    let other = Mut List(Mut Player { name: "c", hp: 7 })
+    println(read(squad, other, false))
+    write(squad, false)
+    println((get(squad, 1) ?: unreachable!()).hp)
+}
+//= stdout
+//= 16
+//= 9

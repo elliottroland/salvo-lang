@@ -1244,12 +1244,12 @@ WP-C2 entry, "C2's first slice"):
     members by C2's third part, which also checks it by subtyping).
   - ~~The link ignore of WP-A2~~ (ended by C2's third part: the relations
     read links; COMPLETED.md's entry).
-  - `pick`'s natural body is refused: `fn pick<T>(a: proj(?r) T, b:
-    proj(?r) T, first: Bool) -> proj(?r) T { if first { return a } return b
-    }` is `deduce-default:kept-by-default-moved` for `a` and `b`
-    (deduction reads the lowered AST, where `a: T`, until WP-D). So the
-    several-roots write has checker data only (`slots/bind.sv`), no run
-    data. Owner: WP-D.
+  - ~~`pick`'s natural body is refused~~ (built by WP-D: deduction reads
+    a slot's roots as the parameters writing it; checker data
+    `slots/bind.sv#a_pick_with_its_natural_body_answers_its_arguments_places`,
+    run data `types/root_slots.sv` on Kotlin, Rust's
+    `rs-canbe-proj:answers-projection` in Rust emit data
+    `handles/position_lists.sv`).
   - ~~A write through a projection with several roots~~ (decided by the
     user 2026-11-21, built: `proj-handle:several-roots`; reads, and a read
     of one root between two reads, stay valid). Revisit when WP-J can
@@ -1426,6 +1426,92 @@ WP-C2 entry, "C2's first slice"):
     remove_first(xs)`, then calling it, is accepted. Owner: WP-Q.
   - The parked handed-capture extension is in "Recorded, not scheduled".
 
+- **WP-D's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-D entry):
+  1. **A type variable's own slot is no projection the fn answers**, for
+     every reader that asks which projections a signature answers or how
+     its overloads differ (`roots::own_slot_quals`: the innermost
+     `proj(..)` over a slotted variable, written with slots only, none a
+     struct parameter's root): the result-root checks, the lend default,
+     the derived-return summary, the IR's `borrows`, `iter-yield-proj`'s
+     borrowness (read off the member's fn type), a `for` loop's `next`
+     borrowness (`fn_ret_emits_borrow`: without it an adaptor's owned
+     elements, `mapping`'s `Emitted (proj(?u) U)` at an owned `U`, read as
+     the source's), overload suffixes and
+     overload identity, ranking (`types::rank_patterns`), positions.rs.
+     That is what the lowering made of it, so nothing a program does
+     changed; WP-S, which reduces std's slots, is where it is revisited.
+     The one reader that counts it is deduction: returning `a: proj(?r) T`
+     as `-> proj(?r) T` answers `a`'s place (`pick`).
+  2. **Any other slot's roots are every parameter writing it**
+     (`roots::root_params`, `slot_params`; a parameter's answered slots,
+     `roots::answered_slots`, read in `proj(..)` and in the position a
+     writable one became), where the lowering rooted a
+     result's slot at the *first* such parameter: the derived sources, a
+     derived-return call's view borrow, the IR's `borrows`,
+     `root_positions` (each lent argument's position, not only the first's)
+     and a locator's place. No golden, example or std output changed. The
+     derived-return summary (`FnDecl::derived_return`, one name) still
+     takes the first parameter writing the slot (positions.rs).
+  3. **positions.rs stays a syntax pass**, made slot-aware rather than
+     moved to types (WP-F keeps its marking): a slot counts as one root and
+     is never an anchor, and a variable's own slot is hidden from its rules
+     while it runs.
+  4. **`copy` and every fn value read their type with the slots taken
+     out** (`types::unslot`, `Checker::slots_unsaid`), the shape the
+     lowering gave, until fn types carry slots (WP-E).
+  5. **`It(?i)` is accepted by `validate_type`** (a type variable whose
+     value arguments are all binders), which the lowering used to clear.
+  6. **The ABI stamp changes, nothing else in `lib/platform`**: `salvo-abi`
+     hashes the platform signatures as written, which now keep their slots
+     (`proj(?root) T` where the lowered tree said `T`). Every host file's
+     stamp line changes; no declaration does.
+  7. **An unbound slot in a result over a concrete type** (`-> proj(?r) X`
+     with no parameter writing `?r`) is `proj-infer:return-no-source`, as
+     the lowering's rootless result was; over a type variable (`List<T>()
+     -> List<proj(?root) T>`) it is a variable's own slot and says nothing.
+  8. **A slot alone over a concrete element of a user struct's type
+     argument stays `proj-infer:struct-type-arg`** (`struct_arg_rooted`),
+     in a parameter as the lowering's rootless projection was, and now in a
+     result too, where the lowering had rooted it at the first parameter
+     (`-> Box<proj(?r) Str>`; no program had one). A type variable's own
+     slot there (`Box<proj(?r) T>`) is no projection, as before. Checker
+     data `places/nested_roots.sv#a_slot_alone_in_a_struct_type_argument_stays_refused`.
+     For the user: whether a slot in a user struct's type argument should
+     bind (it would need `root_bindings` through struct type arguments).
+  9. **For the user: rooting `iter fn` pass structs is deferred** (the
+     plan put it in WP-D, "Left by WP-D" below), to WP-F, whose entry gate
+     ("no rootless qual") it blocks.
+  10. **For the user: the plan's acceptance "the 'no links matches any'
+     wildcard gone" is not met**: the wildcard stays for the rootless
+     projections that remain (a temporary's, an unsaid struct root's, a
+     pass struct's field, a slot taken out of a fn value's type); WP-F and
+     WP-E retire them.
+- **Left by WP-D** (owners named):
+  - **`iter fn` pass structs stay rootless** (the plan's bullet, not
+    built): rooting them (`struct Pass<T>(xs) { xs: proj(xs) List<T> }`,
+    the minter answering `Pass<T>(xs)`) makes every pass struct a view,
+    which the Rust backend renders as one (`rs-view`), so every `iter fn`'s
+    emitted code changes, against this package's byte-identical gate. So
+    the round-trip and print tests still skip `proj-type:rootless` inside a
+    pass struct, and the consumer sweep to `It(?i)` (needed only once a
+    rooted pass struct reaches a bare `It` on Rust) is not done. Not tried:
+    the presentation pass hiding a pass struct's roots from the backends,
+    as it hides slots, which would keep their output; that is the route.
+    Owner: WP-F (its entry gate, "no rootless qual", needs it).
+  - **The rootless-matches-any leniency** (`types::chain_fits`,
+    `links_match_renamed`) stays: rootless projections no longer come from
+    a lowered slot, but still from a temporary, an unsaid struct root and
+    a slot taken out of a fn value's type. Owners WP-F and WP-E (§6).
+  - **`ImplicitParam::borrowed_arms` is dead** (check.rs; built in
+    `collect_implicits` and for a group's members, read nowhere; its doc
+    speaks of the lowered `Ty`). Found by WP-D's review; delete it, or give
+    it a reader that skips own slots (`roots::without_own_slots`). Owner:
+    whoever next touches implicits.
+  - **Gotcha for later packages**: every reader of a *written* signature
+    asking whether a result borrows must strip own slots
+    (`roots::without_own_slots`) and accept the position spelling
+    (`positions::is_projection`), or an owned binding reads as a borrow.
 - **WP-C3's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-C3 entry):
   1. **A generic reply is a send**: once type variables bind projections,
@@ -1488,13 +1574,10 @@ WP-C2 entry, "C2's first slice"):
     after `remove_first(ys)` is accepted (Kotlin reads the removed
     element). Not refused before C3 either (`stash`'s `T` was not held).
     Owner: WP-Q.
-  - **The generic-reply refusal reads the written `Reply<…>`**
-    (`type_replies_with`): a reply inside a struct parameter (`o: Out<T>`
-    with `r: Reply<T>`) or behind an alias is not refused; the retired
-    `held` rule refused it. A `Reply` over a projection is minted only by a
-    `waitfor` in the same flow, and Rust refuses the call
-    (`rs-generic-proj:unsupported`). Alternative: refuse the mint
-    (`waitfor out: Reply<proj(xs) Str>`). Unowned.
+  - ~~**The generic-reply refusal reads the written `Reply<…>`**~~ (closed
+    by WP-D: `Checker::replies_with` reads struct fields and aliases;
+    checker data
+    `slots/free_binding.sv#a_generic_reply_in_a_struct_or_alias_refuses_a_projection`).
 
 **DECISION (raised by the orchestrator in the explicit-roots run, to
 design with the user): roots in the checker's types.** P1 built root slots

@@ -148,8 +148,10 @@ pub struct TypeParam {
     pub name: String,
     /// [canbe-linear] the parameter may be instantiated at a linear type.
     pub canbe_linear: bool,
-    /// [proj-type-var] the parameter may be instantiated at a
-    /// projection (a backend may then pass how its elements are held).
+    /// [proj-root-slot] the signature writes the parameter with a root
+    /// slot (`proj(?r) T`, `It(?i)`; `salvo_syntax::roots::slotted_vars`):
+    /// the Rust backend then passes how its elements are held, until it
+    /// reads slots itself.
     pub canbe_proj: bool,
     /// [effect-var] An effect variable (`[E]`): it stands for the pack of
     /// the effects a call binds it to, and `eff[E]` is that pack.

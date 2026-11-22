@@ -204,18 +204,20 @@ fn suffixes(fns: &[&FnDecl]) -> Result<Vec<String>, Vec<String>> {
 }
 
 fn signature(f: &FnDecl) -> String {
+    let own = salvo_syntax::roots::own_slot_quals(f);
     let ps: Vec<String> = f
         .params
         .iter()
-        .map(|p| format!("{}{}: {}", if p.implicit { "?" } else { "" }, p.name.name, render(&p.ty, true, true)))
+        .map(|p| format!("{}{}: {}", if p.implicit { "?" } else { "" }, p.name.name, render(&p.ty, true, true, &own)))
         .collect();
     match &f.return_type {
-        Some(r) => format!("`{}({}) -> {}`", f.name.name, ps.join(", "), render(r, true, true)),
+        Some(r) => format!("`{}({}) -> {}`", f.name.name, ps.join(", "), render(r, true, true, &own)),
         None => format!("`{}({})`", f.name.name, ps.join(", ")),
     }
 }
 
 fn suffix_at(f: &FnDecl, level: u8) -> String {
+    let own = salvo_syntax::roots::own_slot_quals(f);
     let (args, quals) = match level {
         1 => (false, false),
         2 => (false, true),
@@ -226,7 +228,7 @@ fn suffix_at(f: &FnDecl, level: u8) -> String {
         .params
         .iter()
         .filter(|p| !p.implicit)
-        .map(|p| render(&p.ty, args, quals))
+        .map(|p| render(&p.ty, args, quals, &own))
         .collect();
     if level >= 5 {
         parts.extend(f.params.iter().filter(|p| p.implicit).map(|p| p.name.name.clone()));
@@ -234,7 +236,7 @@ fn suffix_at(f: &FnDecl, level: u8) -> String {
     // [fn-overload-return] Only where nothing earlier told the overloads
     // apart, so every existing name is unchanged.
     if level >= 6 {
-        parts.push(f.return_type.as_ref().map(|r| render(r, true, true)).unwrap_or_else(|| "None".to_string()));
+        parts.push(f.return_type.as_ref().map(|r| render(r, true, true, &own)).unwrap_or_else(|| "None".to_string()));
     }
     parts.join("_")
 }
@@ -242,14 +244,16 @@ fn suffix_at(f: &FnDecl, level: u8) -> String {
 /// One parameter type as a suffix part: the base, with its type arguments
 /// when `args`, with its qualifiers when `quals`. Dot-names flatten
 /// [name-dot].
-fn render(ty: &Type, args: bool, quals: bool) -> String {
+fn render(ty: &Type, args: bool, quals: bool, own: &[salvo_syntax::span::Span]) -> String {
     let flat = |s: &str| s.replace('.', "");
-    let r = |t: &Type| render(t, args, quals);
+    let r = |t: &Type| render(t, args, quals, own);
     match ty {
         Type::Named { qualifiers, base } => {
             let mut out = String::new();
             if quals {
-                for q in qualifiers {
+                // [proj-root-slot] A type variable's own slot (`proj(?r) T`)
+                // names no overload apart.
+                for q in qualifiers.iter().filter(|q| !own.contains(&q.span)) {
                     out.push_str(&flat(&q.name.name));
                 }
             }

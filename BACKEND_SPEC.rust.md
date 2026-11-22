@@ -1507,11 +1507,14 @@ the blanket rule:
   its elements are held** (user decision 2026-11-17, Q3b-1; Projections.md "What
   the backends do"; `ir_emit/rooted.rs`). Since 2026-11-18 (P1 of the
   explicit-roots run) the source writes a root slot, `xs: List<proj(?root)
-  T>`, where it wrote `T canbe proj`; the slot is lowered onto the same
-  opt-in [proj-root-slot], so this rendering maps each slot onto the hidden
-  root below (`None` is the root `()`, `impl<E> Proj<(), E> for E`) until
-  the root bundle replaces it. Below, "a `canbe proj` type parameter" is
-  one written with a slot. Each `canbe proj` type parameter
+  T>`, where it wrote `T canbe proj`; the IR marks each type parameter
+  written with a slot (`TypeParam.canbe_proj`, derived from the slots
+  since WP-D: `It(?i)` counts), and the presentation pass
+  (`salvo-backend` `present.rs`) shows this emitter the shape it was
+  written for, from the slot types alone, so this rendering maps each slot
+  onto the hidden root below (`None` is the root `()`, `impl<E> Proj<(),
+  E> for E`) until the root bundle replaces it (WP-J). Below, "a `canbe
+  proj` type parameter" is one written with a slot. Each `canbe proj` type parameter
   that a list parameter holds as its element (`xs: List<T>`) is **rooted**:
   the fn takes type parameters `__R{k}_: ?Sized, __E{k}_: ?Sized`, the
   bound `T: crate::seq::Proj<__R{k}_, __E{k}_>` (`ProjMut` when a callback

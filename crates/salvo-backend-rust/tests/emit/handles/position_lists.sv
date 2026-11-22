@@ -262,3 +262,25 @@ fn one(squad: List<Player>, c: Bool) [use] -> None {
     let w = pick(a, b, c)
     println(w.name)
 }
+
+//--- a_pick_with_its_natural_body_is_refused_too
+// [rs-canbe-proj] The same with `pick` written as it reads (it returns its
+// parameters, which the checker accepts since the signature reads slots):
+// still a borrow with no lifetime named on Rust.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+    if first {
+        return a
+    }
+    return b
+}
+
+fn one(squad: List<Player>, c: Bool) [use] -> None {
+    use StdConsole()
+    let a = get(squad, 0) ?: return
+    let b = get(squad, 1) ?: return
+    //~ refused[rs-canbe-proj:answers-projection]
+    let w = pick(a, b, c)
+    println(w.name)
+}

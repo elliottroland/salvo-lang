@@ -334,7 +334,7 @@ impl fmt::Display for Const {
 /// neither a projection qualifier's `links` nor a struct's `roots`, so two
 /// types that differ only in their roots are one type to every comparison,
 /// map and set. A link names a callee's parameters until a call substitutes
-/// them, and a lowered slot has none, so a comparison reading them would
+/// them, and a temporary's has none, so a comparison reading them would
 /// refuse calls the fate links accept; until those are in place the types
 /// carry roots for reading (`Display`, [`Ty::roots_of`], the join of a
 /// union's arms) and fate links decide every root check. Each comparison is
@@ -1034,10 +1034,11 @@ pub fn link_fits(have: &Ty, want: &Ty) -> bool {
 
 /// [proj-type] Whether a projection's chain of links `have` (outermost
 /// first) fits where the chain `want` is expected: link by link, lined up at
-/// the inner end ([`link_fits`]). A rootless chain (a lowered slot's, a
-/// temporary's) fits and is fitted by any chain (ROOTS_BUILD_PLAN §6, until
-/// WP-D and WP-F). Chains of different lengths, which only a generic body's
-/// own slot keeps from collapsing (`proj(list) proj(root) T` beside
+/// the inner end ([`link_fits`]). A rootless chain (a temporary's, an
+/// unsaid struct root's, a slot taken out of a fn value's type) fits and is
+/// fitted by any chain (ROOTS_BUILD_PLAN §6, until WP-F and WP-E). Chains
+/// of different lengths, which only a generic body's own slot keeps from
+/// collapsing (`proj(list) proj(root) T` beside
 /// `proj(root) T`, or beside a local's `proj(list) T`), compare on the links
 /// they share, lined up at either end.
 pub fn chain_fits(have: &[Ty], want: &[Ty]) -> bool {
@@ -1165,7 +1166,7 @@ fn merge_proj_quals(quals: Vec<Qual>, outer_from: usize) -> Vec<Qual> {
     let projs: Vec<&Qual> = inner.iter().chain(&outer).collect();
     let name = if projs.iter().any(|q| q.name == "ref") { "ref" } else { "proj" };
     let args = projs.iter().find(|q| q.name == name).map(|q| q.args.clone()).unwrap_or_default();
-    // A rootless projection (a lowered slot's) matches any links, so the
+    // A rootless projection (a temporary's) matches any links, so the
     // merge is rootless too, as a join with one is.
     let rootless = projs.iter().any(|q| q.links.is_empty());
     let links = if rootless { Vec::new() } else { normalize_chain(outer.iter().chain(&inner).flat_map(|q| q.links.iter().cloned()).collect()) };
@@ -1179,7 +1180,7 @@ fn merge_proj_quals(quals: Vec<Qual>, outer_from: usize) -> Vec<Qual> {
 /// joined: each projection qualifier's chain and each struct root merged link
 /// by link (`proj(a) Str` and `proj(b) Str` are `proj(a, b) Str`). Chains
 /// of different lengths line up at their inner end, the longer one's outer
-/// links kept; a rootless projection (a lowered slot's) joined with any
+/// links kept; a rootless projection (a temporary's) joined with any
 /// stays rootless.
 pub fn join_links(a: &Ty, b: &Ty) -> Ty {
     fn chains(a: &[Ty], b: &[Ty]) -> Vec<Ty> {
@@ -1387,61 +1388,126 @@ impl Ty {
     }
 }
 
-/// [proj-root-slot] A signature's lowered type (`old`, from the tree
-/// `salvo_syntax::roots` lowered) with the root slots of the same type
-/// lowered as written (`new`) put back: a projection the lowering dropped
-/// (`proj(?r) T` over a type variable) is restored, a projection's links
-/// are the written ones where they name a slot (`proj(list) proj(?r) T`,
-/// `proj(a, ?r)`), a type variable with a root slot is the
-/// [`Ty::RootedVar`], and a struct's roots are the written ones where they
-/// name a slot. Everything else is `old`'s: names, positions (`ref`),
-/// claims. Where the two are not one shape, `old` stands.
-pub fn reslot(old: &Ty, new: &Ty) -> Ty {
-    fn has_slot(links: &[Ty]) -> bool {
-        links.iter().any(|l| link_roots(l).iter().any(|r| matches!(r, Ty::RootSlot(_))))
+/// [proj-root-slot] The slots of a signature's types (`tys`) written
+/// directly over a type variable, `proj(?r) T`, each with its variable: the
+/// innermost link over the variable, every root of it a slot, and none of
+/// them a struct's root (`DequeIter<T>(?l)` is no slot of `T`'s even where
+/// `Emitted (proj(?l) T)` writes it over `T`). In order of first
+/// occurrence.
+pub fn slots_over_vars(tys: &[&Ty]) -> Vec<(String, String)> {
+    fn walk(t: &Ty, f: &mut impl FnMut(&Ty)) {
+        f(t);
+        match t {
+            Ty::Qualified { quals, base } => {
+                for q in quals {
+                    q.args.iter().for_each(|a| walk(a, f));
+                }
+                walk(base, f);
+            }
+            Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| walk(a, f)),
+            Ty::Array(x) => walk(x, f),
+            Ty::Fn { params, ret, .. } => {
+                params.iter().for_each(|a| walk(a, f));
+                walk(ret, f);
+            }
+            _ => {}
+        }
     }
-    fn proj_of(quals: &[Qual]) -> Option<&Qual> {
-        quals.iter().find(|q| is_proj_name(&q.name))
-    }
-    fn all(a: &[Ty], b: &[Ty]) -> Vec<Ty> {
-        a.iter().zip(b).map(|(x, y)| reslot(x, y)).collect()
-    }
-    match (old, new) {
-        (Ty::Var(a), Ty::RootedVar { name, .. }) if a == name => new.clone(),
-        (Ty::Qualified { quals: qo, base: bo }, Ty::Qualified { quals: qn, base: bn }) => {
-            let mut quals = qo.clone();
-            if let Some(pn) = proj_of(qn).filter(|p| has_slot(&p.links)) {
-                match quals.iter_mut().find(|q| is_proj_name(&q.name)) {
-                    Some(po) => po.links = pn.links.clone(),
-                    None => quals.push(Qual { name: "proj".into(), args: Vec::new(), links: pn.links.clone(), effect: false }),
+    let mut struct_roots: Vec<String> = Vec::new();
+    for t in tys {
+        walk(t, &mut |t| {
+            if let Ty::Named { roots, .. } = t {
+                for l in roots {
+                    for r in link_roots(l) {
+                        if let Ty::RootSlot(s) = r {
+                            struct_roots.push(s.clone());
+                        }
+                    }
                 }
             }
-            // Through `qualify`, so a slot's projection is in its sorted place.
-            reslot(bo, bn).qualify(quals)
-        }
-        (_, Ty::Qualified { quals: qn, base: bn }) => {
-            let base = reslot(old, bn);
-            match proj_of(qn).filter(|p| has_slot(&p.links)) {
-                Some(pn) => base.qualify(vec![Qual { name: "proj".into(), args: Vec::new(), links: pn.links.clone(), effect: false }]),
-                None => base,
+        });
+    }
+    let mut found: Vec<(String, String)> = Vec::new();
+    for t in tys {
+        walk(t, &mut |t| {
+            let Ty::Qualified { quals, base } = t else { return };
+            let (Ty::Var(v) | Ty::RootedVar { name: v, .. }) = base.as_ref() else { return };
+            for q in quals.iter().filter(|q| is_proj_name(&q.name)) {
+                let Some(l) = q.links.last() else { continue };
+                let roots = link_roots(l);
+                if roots.is_empty() || !roots.iter().all(|r| matches!(r, Ty::RootSlot(s) if !struct_roots.contains(s))) {
+                    continue;
+                }
+                for r in roots {
+                    if let Ty::RootSlot(s) = r {
+                        if !found.iter().any(|(x, _)| x == s) {
+                            found.push((s.clone(), v.clone()));
+                        }
+                    }
+                }
+            }
+        });
+    }
+    found
+}
+
+/// [proj-root-slot] `t` with every root slot taken out, the shape a fn
+/// value's type and the backends' input have until fn types carry slots: a
+/// slot in `over_vars` (see [`slots_over_vars`]) right over its type
+/// variable goes with its link (the variable stands for what it binds), any
+/// other slot leaves its link (a projection left with no link is a
+/// projection of no known root), a struct whose roots named a slot is
+/// rootless, and a rooted variable (`It(?i)`) is its variable.
+pub fn unslot(t: &Ty, over_vars: &[String]) -> Ty {
+    fn has_slot(l: &Ty) -> bool {
+        link_roots(l).iter().any(|r| matches!(r, Ty::RootSlot(_)))
+    }
+    let un = |t: &Ty| unslot(t, over_vars);
+    match t {
+        Ty::RootedVar { name, .. } => Ty::Var(name.clone()),
+        Ty::Qualified { quals, base } => {
+            let over_var = matches!(base.as_ref(), Ty::Var(_) | Ty::RootedVar { .. });
+            let mut kept: Vec<Qual> = Vec::new();
+            for q in quals {
+                let mut q = q.map_tys(un);
+                if is_proj_name(&q.name) && q.links.iter().any(has_slot) {
+                    let mut links = q.links.clone();
+                    if over_var && links.last().is_some_and(|l| link_roots(l).iter().all(|r| matches!(r, Ty::RootSlot(s) if over_vars.contains(s)))) {
+                        links.pop();
+                        if links.is_empty() {
+                            continue;
+                        }
+                    }
+                    q.links = links
+                        .iter()
+                        .map(|l| Ty::Link(link_roots(l).iter().filter(|r| !matches!(r, Ty::RootSlot(_))).cloned().collect()))
+                        .filter(|l| !link_roots(l).is_empty())
+                        .collect();
+                }
+                kept.push(q);
+            }
+            let base = un(base);
+            if kept.is_empty() {
+                base
+            } else {
+                base.qualify(kept)
             }
         }
-        (Ty::Qualified { quals, base }, _) => Ty::Qualified { quals: quals.clone(), base: Box::new(reslot(base, new)) },
-        (Ty::Named { name, roots: ro, args: ao }, Ty::Named { roots: rn, args: an, .. }) if ao.len() == an.len() => Ty::Named {
+        Ty::Named { name, roots, args } => Ty::Named {
             name: name.clone(),
-            roots: if has_slot(rn) { rn.clone() } else { ro.clone() },
-            args: all(ao, an),
+            roots: if roots.iter().any(has_slot) { Vec::new() } else { roots.clone() },
+            args: args.iter().map(un).collect(),
         },
-        (Ty::Union(ao), Ty::Union(an)) if ao.len() == an.len() => Ty::Union(all(ao, an)),
-        (Ty::Tuple(ao), Ty::Tuple(an)) if ao.len() == an.len() => Ty::Tuple(all(ao, an)),
-        (Ty::Array(a), Ty::Array(b)) => Ty::Array(Box::new(reslot(a, b))),
-        (Ty::Fn { params: po, ret: ro, contract, effects }, Ty::Fn { params: pn, ret: rn, .. }) if po.len() == pn.len() => Ty::Fn {
-            params: all(po, pn),
-            ret: Box::new(reslot(ro, rn)),
+        Ty::Union(xs) => Ty::Union(xs.iter().map(un).collect()),
+        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(un).collect()),
+        Ty::Array(x) => Ty::Array(Box::new(un(x))),
+        Ty::Fn { params, ret, contract, effects } => Ty::Fn {
+            params: params.iter().map(un).collect(),
+            ret: Box::new(un(ret)),
             contract: contract.clone(),
             effects: effects.clone(),
         },
-        _ => old.clone(),
+        other => other.clone(),
     }
 }
 
@@ -1606,8 +1672,9 @@ pub fn same_but_spelling(a: &Ty, b: &Ty) -> bool {
 ///
 /// [proj-type] Links count: two projections are one type when their chains
 /// name the same roots ([`chain_same`]; a rootless chain agrees with any
-/// until WP-D), and two structs when their roots do. [`same_shape`] is the
-/// same comparison without links.
+/// until WP-F and WP-E: a temporary's, an unsaid struct root's, a slot taken
+/// out of a fn value's type), and two structs when their roots do.
+/// [`same_shape`] is the same comparison without links.
 pub fn same_type(a: &Ty, b: &Ty) -> bool {
     same_type_with(a, b, true)
 }
@@ -1656,7 +1723,8 @@ fn same_type_with(a: &Ty, b: &Ty, links: bool) -> bool {
 /// [proj-type] Links count (design §3.9): `proj(a) X <: proj(a, b) X` and
 /// nothing else, a writable target invariant in its element, a type
 /// argument invariant ([`links_fit`], [`chain_fits`]); a rootless
-/// projection fits and is fitted by any links until WP-D.
+/// projection fits and is fitted by any links until WP-F and WP-E (see
+/// [`same_type`]).
 pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
     if a.is_unknown() || b.is_unknown() {
         return true;
@@ -2438,17 +2506,28 @@ pub fn spec_dominates(a: &RankedCandidate, b: &RankedCandidate) -> bool {
     rank_cmp(a, b) == Some(std::cmp::Ordering::Greater)
 }
 
+/// [fn-overload-rank] [proj-root-slot] A candidate's parameter patterns as
+/// ranking reads them: no overload ranks on roots, so a pattern's slots are
+/// taken out ([`unslot`]), a variable's own slot with its projection
+/// (`List<proj(?root) T>` ranks as `List<T>`).
+pub fn rank_patterns(patterns: &[Ty]) -> Vec<Ty> {
+    let over: Vec<String> = slots_over_vars(&patterns.iter().collect::<Vec<_>>()).into_iter().map(|(s, _)| s).collect();
+    patterns.iter().map(|p| unslot(p, &over)).collect()
+}
+
 /// [fn-overload-rank] The index of the unique candidate that dominates
 /// every other, if there is one. `None` means the set has no single most
 /// specific member — which is an ambiguity, never a pick
-/// [fn-overload-ambiguous].
+/// [fn-overload-ambiguous]. Patterns are compared as [`rank_patterns`]
+/// reads them.
 pub fn most_specific(candidates: &[RankedCandidate]) -> Option<usize> {
     if candidates.len() == 1 {
         return Some(0);
     }
-    (0..candidates.len()).find(|&i| {
-        (0..candidates.len())
-            .all(|j| i == j || spec_dominates(&candidates[i], &candidates[j]))
+    let ranked: Vec<RankedCandidate> = candidates.iter().map(|c| RankedCandidate { patterns: rank_patterns(&c.patterns), variadic: c.variadic }).collect();
+    (0..ranked.len()).find(|&i| {
+        (0..ranked.len())
+            .all(|j| i == j || spec_dominates(&ranked[i], &ranked[j]))
     })
 }
 

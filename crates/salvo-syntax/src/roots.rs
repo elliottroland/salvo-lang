@@ -1,34 +1,28 @@
-//! [proj-root-slot] [proj-type-var] Lowering a signature's **root slots**.
+//! [proj-root-slot] [proj-type-var] A signature's **root slots**, as
+//! written.
 //!
 //! Every projection type names its roots: a parameter (`proj(squad) Mut
 //! Player`), a struct's root, or a signature's root slot `proj(?root) T`,
 //! bound at each call from the arguments' types (an owned argument binds it
-//! to `None`). `proj(None) T` is `T`. A function's type variable never binds
-//! a projection type; a signature writes where it may stand beside one,
-//! `List<proj(?root) T>`, or slots a type variable that binds a type with
-//! roots, `It(?i)`.
+//! to `None`). `proj(None) T` is `T`. A slot over a type variable
+//! (`List<proj(?root) T>`) destructures one level; `It(?i)` slots a type
+//! variable that binds a type with roots.
 //!
-//! The checker keeps no roots in its types (a projection's roots are fate
-//! links), so this pass maps the slots onto what the checker already
-//! knows, per file, before [`crate::positions::lower`]:
+//! The tree keeps the slots as written: the checker's types carry them.
+//! This pass, per file, before [`crate::positions::lower`]:
 //!
-//! * `proj(?r) V` over one of the fn's own type variables `V`, and `V(?r)`,
-//!   are `V`, the fn opting `V` into binding a projection (the
-//!   `generic_canbe` entry `proj`, which no program can write any more);
-//! * `proj(?r) X` over anything else is the rootless `proj X` a parameter
-//!   takes (a position the caller materializes, or a read-only borrow); in
-//!   the result it is rooted at the first parameter whose type names the
-//!   slot;
-//! * `proj(a) proj(?r) T` is the chain `proj(a) T`, which collapses at the
-//!   caller when `T` binds a projection;
-//! * `proj(None) X` is `X`, anywhere.
+//! * refuses a projection type with no root (`proj-type:rootless`) in a
+//!   signature, a struct's fields and obligations, a written local type, a
+//!   call's written type arguments and a type assertion (`type!`), and a
+//!   slot outside a signature (`proj-root-slot:outside-signature`);
+//! * drops `proj(None)` (`proj(None) X` is `X`);
+//! * records every fn's signature as written, with where each slot occurs
+//!   ([`WrittenSig`]).
 //!
-//! It also refuses a projection type with no root (`proj-type:rootless`)
-//! in a signature, a struct's fields and obligations, a written local type,
-//! a call's written type arguments and a type assertion (`type!`), and a
-//! slot outside a signature (`proj-root-slot:outside-signature`). The tree
-//! as written
-//! (`salvo fmt`, the docs) keeps the slots.
+//! Its helpers answer what a reader of a signature asks of the slots:
+//! which type variables are written with one ([`slotted_vars`]), which
+//! qualifiers are a variable's own slot ([`own_slot_quals`]), and which
+//! parameters a slot's roots are ([`root_params`]).
 
 use crate::ast::*;
 use crate::diag::Diagnostic;
@@ -53,23 +47,13 @@ fn is_proj_qual(q: &TypeRef) -> bool {
     q.name.name == "proj"
 }
 
-/// Lowers every signature's root slots and `proj(None)` in `module`, and
-/// reports rootless projection types (see the module doc).
+/// Checks every signature's projection types in `module` and records each
+/// signature as written (see the module doc).
 pub fn lower(module: &mut Module) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
     let mut written = Vec::new();
     for item in &mut module.items {
-        let fns: Vec<&mut FnDecl> = match item {
-            Item::Fn(f) => vec![f],
-            Item::Struct(s) => s.fns.iter_mut().collect(),
-            Item::Type(t) => t.fns.iter_mut().collect(),
-            Item::Effect(e) => e.fns.iter_mut().collect(),
-            Item::Handler(h) => h.fns.iter_mut().chain(h.init.iter_mut()).collect(),
-            Item::Qualifier(q) => q.fns.iter_mut().collect(),
-            Item::Fns(g) => g.fns.iter_mut().collect(),
-            _ => Vec::new(),
-        };
-        for f in fns {
+        for f in fns_mut(item) {
             if let Some(sig) = WrittenSig::of(f) {
                 written.push(sig);
             }
@@ -82,9 +66,46 @@ pub fn lower(module: &mut Module) -> Vec<Diagnostic> {
     }
     // Before `Rest`, which leaves a refused slot's projection rootless.
     report_rootless_outside_signatures(module, &mut diags);
+    // A signature's slots are its own: `Rest` reads every other type (a
+    // stamped declaration's signature too, which is the compiler's own).
+    let mut aside: Vec<(Vec<Type>, Option<Type>, Vec<Vec<Type>>)> = Vec::new();
+    for item in &mut module.items {
+        for f in fns_mut(item).into_iter().filter(|f| f.stamped.is_none()) {
+            let params = f.params.iter_mut().map(|p| std::mem::replace(&mut p.ty, Type::Tuple { elems: Vec::new(), span: p.span })).collect();
+            let groups = f.implicit_groups.iter_mut().map(|g| std::mem::take(&mut g.args)).collect();
+            aside.push((params, f.return_type.take(), groups));
+        }
+    }
     let mut rest = Rest { diags: &mut diags };
     crate::node_id::walk_module(&mut rest, module);
+    let mut aside = aside.into_iter();
+    for item in &mut module.items {
+        for f in fns_mut(item).into_iter().filter(|f| f.stamped.is_none()) {
+            let (params, ret, groups) = aside.next().expect("one entry per fn");
+            for (p, t) in f.params.iter_mut().zip(params) {
+                p.ty = t;
+            }
+            f.return_type = ret;
+            for (g, args) in f.implicit_groups.iter_mut().zip(groups) {
+                g.args = args;
+            }
+        }
+    }
     diags
+}
+
+/// The fns a signature is written on in `item`.
+fn fns_mut(item: &mut Item) -> Vec<&mut FnDecl> {
+    match item {
+        Item::Fn(f) => vec![f],
+        Item::Struct(s) => s.fns.iter_mut().collect(),
+        Item::Type(t) => t.fns.iter_mut().collect(),
+        Item::Effect(e) => e.fns.iter_mut().collect(),
+        Item::Handler(h) => h.fns.iter_mut().chain(h.init.iter_mut()).collect(),
+        Item::Qualifier(q) => q.fns.iter_mut().collect(),
+        Item::Fns(g) => g.fns.iter_mut().collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// [proj-type] Every projection type names its roots outside signatures
@@ -160,12 +181,6 @@ fn lower_fn(f: &mut FnDecl, diags: &mut Vec<Diagnostic>) {
     if f.stamped.is_some() {
         return;
     }
-    let vars: BTreeSet<String> = f
-        .generics
-        .iter()
-        .filter(|g| !f.effect_generics.iter().any(|e| e.name == g.name))
-        .map(|g| g.name.clone())
-        .collect();
     for p in &f.params {
         report_rootless(&p.ty, diags);
     }
@@ -177,7 +192,8 @@ fn lower_fn(f: &mut FnDecl, diags: &mut Vec<Diagnostic>) {
             report_rootless(a, diags);
         }
     }
-    // One mistake, one diagnostic: a rootless `proj` reported is dropped.
+    // One mistake, one diagnostic: a rootless `proj` reported is dropped;
+    // `proj(None) X` is `X`.
     for p in &mut f.params {
         drop_rootless(&mut p.ty);
     }
@@ -189,110 +205,198 @@ fn lower_fn(f: &mut FnDecl, diags: &mut Vec<Diagnostic>) {
             drop_rootless(a);
         }
     }
-    // The parameter that first names each slot, for a result's slot over a
-    // concrete type.
-    let mut first_param: Vec<(String, Ident)> = Vec::new();
-    for p in &f.params {
-        let mut slots = Vec::new();
-        slots_in(&p.ty, &mut slots);
-        for s in slots {
-            if !first_param.iter().any(|(n, _)| *n == s) {
-                first_param.push((s, p.name.clone()));
-            }
-        }
-    }
-    // [proj-root-slot] The slots some `proj(..)` names: on a struct type
-    // (`ListIter<proj(?root) T>(?l)`) such a slot binds the struct's root.
-    let mut proj_slots: BTreeSet<String> = BTreeSet::new();
-    {
-        let mut all = Vec::new();
-        for p in &f.params {
-            proj_slots_in(&p.ty, &mut all);
-        }
-        if let Some(t) = &f.return_type {
-            proj_slots_in(t, &mut all);
-        }
-        for g in &f.implicit_groups {
-            for a in &g.args {
-                proj_slots_in(a, &mut all);
-            }
-        }
-        proj_slots.extend(all);
-    }
-    // The slots bound to a struct's root (`ListIter<T>(?l)`): a projection
-    // over one is rooted at that parameter, whatever its base.
-    let mut struct_slots: BTreeSet<String> = BTreeSet::new();
-    for p in &f.params {
-        struct_root_slots_in(&p.ty, &vars, &mut struct_slots);
-    }
-    let mut opted: BTreeSet<String> = BTreeSet::new();
-    let mut lw = Lower { vars: &vars, opted: &mut opted, result_roots: None, keep_top: false, proj_slots: &proj_slots, struct_slots: &struct_slots };
-    for p in &mut f.params {
-        // Transitional (WIP.md): an intrinsic's top-level slot over a type
-        // variable stays the rootless `proj T` it was (`copy`), until a
-        // kept bare `T` lends a union of projections (`(proj Str)?`).
-        lw.keep_top = f.intrinsic;
-        lw.ty(&mut p.ty);
-        lw.keep_top = false;
-    }
-    for g in &mut f.implicit_groups {
-        for a in &mut g.args {
-            lw.ty(a);
-        }
-    }
-    lw.result_roots = Some(&first_param);
-    if let Some(t) = &mut f.return_type {
-        lw.ty(t);
-    }
-    if f.derived_return.is_some() {
-        f.derived_return = f.return_type.as_ref().and_then(crate::parser::first_proj_source);
-    }
-    for v in opted {
-        if f.generic_canbe.iter().any(|(g, q)| g.name == v && is_proj_qual(q)) {
-            continue;
-        }
-        let id = f.generics.iter().find(|g| g.name == v).cloned().expect("an opted variable is a generic");
-        let span = id.span;
-        f.generic_canbe.push((
-            id,
-            TypeRef {
-                name: Ident { name: "proj".into(), span },
-                args: Vec::new(),
-                value_args: Vec::new(),
-                from: Vec::new(),
-                at: None,
-                binder: false,
-                established: false,
-                alias: None,
-                span,
-            },
-        ));
-    }
 }
 
-/// The slots a type names, in order.
-fn slots_in(t: &Type, out: &mut Vec<String>) {
-    struct Find<'a>(&'a mut Vec<String>);
-    impl crate::visit::Visitor for Find<'_> {
+/// `f`'s own type variables, its effect variables left out.
+fn type_vars(f: &FnDecl) -> BTreeSet<String> {
+    f.generics.iter().filter(|g| !f.effect_generics.iter().any(|e| e.name == g.name)).map(|g| g.name.clone()).collect()
+}
+
+/// [proj-root-slot] The slots `f`'s parameters bind to a struct's root
+/// (`ListIter<T>(?l)`, with their `?`): no type variable's own slot, even
+/// where one is written over a variable (`Emitted (proj(?l) T)`).
+fn struct_root_slots(f: &FnDecl, vars: &BTreeSet<String>) -> BTreeSet<String> {
+    let mut struct_slots: BTreeSet<String> = BTreeSet::new();
+    struct StructRoots<'a>(&'a BTreeSet<String>, &'a mut BTreeSet<String>);
+    impl crate::visit::Visitor for StructRoots<'_> {
         fn visit_type_ref(&mut self, r: &TypeRef) {
-            for f in &r.from {
-                if is_slot(f) && !self.0.contains(&f.name) {
-                    self.0.push(f.name.clone());
-                }
+            if r.args.is_empty() && self.0.contains(&r.name.name) {
+                return;
             }
             for a in &r.value_args {
                 if let Type::Named { qualifiers, base } = a {
                     if qualifiers.is_empty() && base.binder {
-                        let n = format!("{SLOT_PREFIX}{}", base.name.name);
-                        if !self.0.contains(&n) {
-                            self.0.push(n);
-                        }
+                        self.1.insert(format!("{SLOT_PREFIX}{}", base.name.name));
                     }
                 }
             }
         }
     }
-    crate::visit::walk_type(&mut Find(out), t);
+    for p in &f.params {
+        crate::visit::walk_type(&mut StructRoots(vars, &mut struct_slots), &p.ty);
+    }
+    struct_slots
+}
+
+/// [proj-root-slot] [proj-type-var] The type variables of `f` its
+/// signature writes with a root slot: `V(?i)`, or `proj(?r) V` where the
+/// slot is `V`'s own (the innermost projection, written with slots only,
+/// none of them a struct parameter's root). What the IR's
+/// `TypeParam.canbe_proj` and the checker's slotted generics are derived
+/// from.
+pub fn slotted_vars(f: &FnDecl) -> BTreeSet<String> {
+    let vars = type_vars(f);
+    let struct_slots = struct_root_slots(f, &vars);
+    struct Find<'a> {
+        vars: &'a BTreeSet<String>,
+        struct_slots: &'a BTreeSet<String>,
+        out: BTreeSet<String>,
+    }
+    impl crate::visit::Visitor for Find<'_> {
+        fn visit_type(&mut self, t: &Type) {
+            let Type::Named { qualifiers, base } = t else { return };
+            if !base.args.is_empty() || !base.from.is_empty() || !self.vars.contains(&base.name.name) {
+                return;
+            }
+            let rooted = !base.value_args.is_empty()
+                && base.value_args.iter().all(|a| matches!(a, Type::Named { qualifiers, base } if qualifiers.is_empty() && base.binder));
+            if rooted {
+                self.out.insert(base.name.name.clone());
+                return;
+            }
+            if !base.value_args.is_empty() {
+                return;
+            }
+            let Some(q) = qualifiers.iter().rev().find(|q| is_proj_qual(q)) else { return };
+            let roots: Vec<&Ident> = q.from.iter().filter(|r| !is_none_root(r)).collect();
+            if !roots.is_empty() && roots.iter().all(|r| is_slot(r) && !self.struct_slots.contains(&r.name)) {
+                self.out.insert(base.name.name.clone());
+            }
+        }
+    }
+    let mut find = Find { vars: &vars, struct_slots: &struct_slots, out: BTreeSet::new() };
+    for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.iter()).chain(f.implicit_groups.iter().flat_map(|g| g.args.iter())) {
+        crate::visit::walk_type(&mut find, t);
+    }
+    find.out
+}
+
+/// [proj-root-slot] [proj-type-var] The spans of `f`'s own-slot
+/// qualifiers: the innermost `proj(..)` over a type variable of
+/// [`slotted_vars`], written with slots only (`proj(?r) T`). Such a slot
+/// says what binds the variable; it is no projection the fn answers.
+pub fn own_slot_quals(f: &FnDecl) -> Vec<crate::span::Span> {
+    let slotted = slotted_vars(f);
+    let struct_slots = struct_root_slots(f, &type_vars(f));
+    struct Find<'a>(&'a BTreeSet<String>, &'a BTreeSet<String>, Vec<crate::span::Span>);
+    impl crate::visit::Visitor for Find<'_> {
+        fn visit_type(&mut self, t: &Type) {
+            let Type::Named { qualifiers, base } = t else { return };
+            if !base.args.is_empty() || !self.0.contains(&base.name.name) {
+                return;
+            }
+            if let Some(q) = qualifiers.iter().rev().find(|q| crate::positions::is_projection(&q.name.name)) {
+                if !q.from.is_empty() && q.from.iter().all(|r| is_slot(r) && !self.1.contains(&r.name)) {
+                    self.2.push(q.span);
+                }
+            }
+        }
+    }
+    let mut find = Find(&slotted, &struct_slots, Vec::new());
+    for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.iter()).chain(f.implicit_groups.iter().flat_map(|g| g.args.iter())) {
+        crate::visit::walk_type(&mut find, t);
+    }
+    find.2
+}
+
+/// [proj-root-slot] The slots parameter `p` of `f` writes that name places
+/// the fn may answer, with their `?`: written somewhere in the signature as
+/// a struct's root (`ListIter<T>(?l)`, `Set<T>(?hash, ?eq)`) or in a
+/// projection (`proj(..)`, or the position `positions` renamed a writable
+/// one to) that is no type variable's own slot ([`own_slot_quals`]). A slot
+/// only ever written as a variable's own (`List<proj(?root) T>`, `It(?i)`)
+/// names the elements' roots, which the binding of the variable carries,
+/// not a place in `p`.
+pub fn answered_slots(f: &FnDecl, p: &Param) -> Vec<String> {
+    let own = own_slot_quals(f);
+    let vars = type_vars(f);
+    struct Find<'a>(&'a [crate::span::Span], &'a BTreeSet<String>, BTreeSet<String>);
+    impl crate::visit::Visitor for Find<'_> {
+        fn visit_type_ref(&mut self, r: &TypeRef) {
+            if crate::positions::is_projection(&r.name.name) && !self.0.contains(&r.span) {
+                self.2.extend(r.from.iter().filter(|f| is_slot(f)).map(|f| f.name.clone()));
+            }
+            if r.args.is_empty() && self.1.contains(&r.name.name) {
+                return;
+            }
+            for a in &r.value_args {
+                if let Type::Named { qualifiers, base } = a {
+                    if qualifiers.is_empty() && base.binder {
+                        self.2.insert(format!("{SLOT_PREFIX}{}", base.name.name));
+                    }
+                }
+            }
+        }
+    }
+    let mut find = Find(&own, &vars, BTreeSet::new());
+    for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.iter()).chain(f.implicit_groups.iter().flat_map(|g| g.args.iter())) {
+        crate::visit::walk_type(&mut find, t);
+    }
+    find.2.into_iter().filter(|s| names_slot(&p.ty, s)).collect()
+}
+
+/// [proj-root-slot] `t` (one of `f`'s signature types) without its own-slot
+/// qualifiers ([`own_slot_quals`]), for a reader asking which projections
+/// the fn answers: `List<proj(?root) T>` reads `List<T>`.
+pub fn without_own_slots(f: &FnDecl, t: &Type) -> Type {
+    let own = own_slot_quals(f);
+    struct Strip<'a>(&'a [crate::span::Span]);
+    impl MutVisitor for Strip<'_> {
+        fn visit_type(&mut self, t: &mut Type) {
+            if let Type::Named { qualifiers, .. } = t {
+                qualifiers.retain(|q| !self.0.contains(&q.span));
+            }
+        }
+    }
+    let mut t = t.clone();
+    crate::visit_mut::walk_type(&mut Strip(&own), &mut t);
+    t
+}
+
+/// [proj-root-slot] The parameters `roots` (written on one of `f`'s types)
+/// name: a root as written, and for a slot every parameter whose type
+/// writes it, in order, without repeats. `None` names nothing.
+pub fn root_params(f: &FnDecl, roots: &[Ident]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for r in roots {
+        if is_slot(r) {
+            for p in f.params.iter().filter(|p| names_slot(&p.ty, &r.name)) {
+                if !out.contains(&p.name.name) {
+                    out.push(p.name.name.clone());
+                }
+            }
+        } else if !is_none_root(r) && !out.contains(&r.name) {
+            out.push(r.name.clone());
+        }
+    }
+    out
+}
+
+/// [proj-root-slot] Whether `t` writes the slot `slot` (with its `?`): in a
+/// `proj(..)`, or as a type's binder root (`It(?i)`, `ListIter<T>(?l)`).
+pub fn names_slot(t: &Type, slot: &str) -> bool {
+    struct Find<'a>(&'a str, bool);
+    impl crate::visit::Visitor for Find<'_> {
+        fn visit_type_ref(&mut self, r: &TypeRef) {
+            self.1 |= r.from.iter().any(|f| f.name == self.0)
+                || r.value_args.iter().any(|a| {
+                    matches!(a, Type::Named { qualifiers, base } if qualifiers.is_empty() && base.binder && self.0.strip_prefix(SLOT_PREFIX) == Some(base.name.name.as_str()))
+                });
+        }
+    }
+    let mut find = Find(slot, false);
+    crate::visit::walk_type(&mut find, t);
+    find.1
 }
 
 /// The slots a type's `proj(..)` qualifiers name.
@@ -308,26 +412,6 @@ fn proj_slots_in(t: &Type, out: &mut Vec<String>) {
         }
     }
     crate::visit::walk_type(&mut Find(out), t);
-}
-
-/// The binder value arguments of struct types (not type variables) in `t`.
-fn struct_root_slots_in(t: &Type, vars: &BTreeSet<String>, out: &mut BTreeSet<String>) {
-    struct Find<'a>(&'a BTreeSet<String>, &'a mut BTreeSet<String>);
-    impl crate::visit::Visitor for Find<'_> {
-        fn visit_type_ref(&mut self, r: &TypeRef) {
-            if r.args.is_empty() && self.0.contains(&r.name.name) {
-                return;
-            }
-            for a in &r.value_args {
-                if let Type::Named { qualifiers, base } = a {
-                    if qualifiers.is_empty() && base.binder {
-                        self.1.insert(format!("{SLOT_PREFIX}{}", base.name.name));
-                    }
-                }
-            }
-        }
-    }
-    crate::visit::walk_type(&mut Find(vars, out), t);
 }
 
 /// Reports every `proj` with no root in a signature's type.
@@ -360,152 +444,17 @@ fn drop_rootless(t: &mut Type) {
     impl MutVisitor for Drop {
         fn visit_type(&mut self, t: &mut Type) {
             if let Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } = t {
-                qualifiers.retain(|q| !(is_proj_qual(q) && q.from.is_empty()));
+                qualifiers.retain_mut(|q| {
+                    if !is_proj_qual(q) {
+                        return true;
+                    }
+                    q.from.retain(|f| !is_none_root(f));
+                    !q.from.is_empty()
+                });
             }
         }
     }
     crate::visit_mut::walk_type(&mut Drop, t);
-}
-
-struct Lower<'a> {
-    vars: &'a BTreeSet<String>,
-    opted: &'a mut BTreeSet<String>,
-    /// In the result: the parameter each slot is rooted at.
-    result_roots: Option<&'a [(String, Ident)]>,
-    /// The next type is a parameter's own, and keeps a top-level slot's
-    /// `proj`.
-    keep_top: bool,
-    /// The slots some `proj(..)` in the signature names.
-    proj_slots: &'a BTreeSet<String>,
-    /// The slots bound to a struct parameter's root.
-    struct_slots: &'a BTreeSet<String>,
-}
-
-impl Lower<'_> {
-    fn is_var(&self, base: &TypeRef) -> bool {
-        base.args.is_empty() && base.value_args.is_empty() && base.from.is_empty() && self.vars.contains(&base.name.name)
-    }
-
-    /// `V(?i)`: a type variable slotted for its roots.
-    fn slotted_var(&mut self, base: &mut TypeRef) {
-        if base.args.is_empty()
-            && base.from.is_empty()
-            && !base.value_args.is_empty()
-            && self.vars.contains(&base.name.name)
-            && base.value_args.iter().all(|a| matches!(a, Type::Named { qualifiers, base } if qualifiers.is_empty() && base.binder))
-        {
-            base.value_args.clear();
-            self.opted.insert(base.name.name.clone());
-        }
-    }
-
-    fn quals(&mut self, qualifiers: &mut Vec<TypeRef>, base_is_var: Option<&str>) {
-        let mut i = 0;
-        while i < qualifiers.len() {
-            let q = &mut qualifiers[i];
-            if !is_proj_qual(q) || !q.from.iter().any(|f| is_slot(f) || is_none_root(f)) {
-                i += 1;
-                continue;
-            }
-            q.from.retain(|f| !is_none_root(f));
-            let slots: Vec<Ident> = q.from.iter().filter(|f| is_slot(f)).cloned().collect();
-            let named = q.from.iter().any(|f| !is_slot(f));
-            if slots.is_empty() && !named {
-                // `proj(None) X` is `X`.
-                qualifiers.remove(i);
-                continue;
-            }
-            if slots.is_empty() {
-                i += 1;
-                continue;
-            }
-            if named {
-                // `proj(a, ?r)`: the named roots stand; the slot is the
-                // caller's (`None` or a root it already sees).
-                q.from.retain(|f| !is_slot(f));
-                i += 1;
-                continue;
-            }
-            // Only slots.
-            let innermost = qualifiers[i + 1..].iter().all(|q| !is_proj_qual(q));
-            let struct_root = slots.iter().any(|s| self.struct_slots.contains(&s.name));
-            if let (Some(v), true, false) = (base_is_var, innermost, struct_root) {
-                self.opted.insert(v.to_string());
-                if std::mem::take(&mut self.keep_top) {
-                    qualifiers[i].from.clear();
-                    i += 1;
-                } else {
-                    qualifiers.remove(i);
-                }
-                continue;
-            }
-            let outer = qualifiers[..i].iter().any(is_proj_qual);
-            if outer {
-                // A chain's inner link: the outer root reaches it.
-                qualifiers.remove(i);
-                continue;
-            }
-            let q = &mut qualifiers[i];
-            q.from = match self.result_roots {
-                Some(roots) => slots
-                    .iter()
-                    .filter_map(|s| roots.iter().find(|(n, _)| *n == s.name).map(|(_, p)| Ident { name: p.name.clone(), span: s.span }))
-                    .take(1)
-                    .collect(),
-                None => Vec::new(),
-            };
-            i += 1;
-        }
-    }
-
-    fn ty(&mut self, t: &mut Type) {
-        let top = std::mem::take(&mut self.keep_top);
-        match t {
-            Type::Named { qualifiers, base } => {
-                self.slotted_var(base);
-                // [proj-root-slot] A struct's root bound to a slot
-                // (`ListIter<T>(?l)`) is the struct's view of whatever the
-                // argument looks into: the struct type itself.
-                if !self.is_var(base) && !base.value_args.is_empty() {
-                    base.value_args.retain(|a| {
-                        !matches!(a, Type::Named { qualifiers, base } if qualifiers.is_empty() && base.binder
-                            && self.proj_slots.contains(&format!("{SLOT_PREFIX}{}", base.name.name)))
-                    });
-                }
-                let var = self.is_var(base).then(|| base.name.name.clone());
-                self.keep_top = top;
-                self.quals(qualifiers, var.as_deref());
-                self.keep_top = false;
-                for q in qualifiers.iter_mut() {
-                    for a in q.args.iter_mut().chain(q.value_args.iter_mut()) {
-                        self.ty(a);
-                    }
-                }
-                for a in base.args.iter_mut().chain(base.value_args.iter_mut()) {
-                    self.ty(a);
-                }
-            }
-            Type::QualifiedGroup { qualifiers, base, .. } => {
-                self.quals(qualifiers, None);
-                for q in qualifiers.iter_mut() {
-                    for a in q.args.iter_mut().chain(q.value_args.iter_mut()) {
-                        self.ty(a);
-                    }
-                }
-                self.ty(base);
-            }
-            Type::Union { arms, .. } => arms.iter_mut().for_each(|a| self.ty(a)),
-            Type::Tuple { elems, .. } => elems.iter_mut().for_each(|a| self.ty(a)),
-            Type::Array { elem: inner, .. } | Type::Nullable { inner, .. } | Type::Spread { inner, .. } => self.ty(inner),
-            Type::Fn { params, ret, .. } => {
-                let saved = self.result_roots.take();
-                params.iter_mut().for_each(|a| self.ty(a));
-                self.ty(ret);
-                self.result_roots = saved;
-            }
-            Type::Literal { .. } => {}
-        }
-    }
 }
 
 /// Outside signatures: `proj(None)` dropped, a slot refused; a type
@@ -561,7 +510,7 @@ impl MutVisitor for Rest<'_> {
 }
 
 /// [proj-root-slot] Every fn's signature as written in a file (`WrittenSig`),
-/// kept by [`lower`] beside the lowered tree. Layout of the side table, not
+/// kept by [`lower`] beside the tree. Layout of the side table, not
 /// tree: two modules compare equal whatever it holds, and the module's
 /// debug form leaves it out.
 #[derive(Clone, Debug, Default)]
@@ -573,10 +522,9 @@ impl PartialEq for WrittenSigs {
     }
 }
 
-/// [proj-root-slot] A fn's signature before [`lower`] lowered its root
-/// slots: the types as written, and where each slot occurs in them. Kept
-/// for the checker, which reads the lowered declaration's types and the
-/// slots from here; the declaration is found by its name (`name`'s span).
+/// [proj-root-slot] A fn's signature as written: its types, and where each
+/// slot occurs in them. Kept for the checker, which reads the slots from
+/// here; the declaration is found by its name (`name`'s span).
 #[derive(Clone, Debug, PartialEq)]
 pub struct WrittenSig {
     /// The fn's name as declared: the key.
@@ -656,7 +604,7 @@ pub enum SlotKind {
 }
 
 impl WrittenSig {
-    /// `f`'s signature as written, when [`lower`] lowers it: not a stamped
+    /// `f`'s signature as written, when [`lower`] records it: not a stamped
     /// declaration (the compiler's own), nor an `iter fn` (whose expansion
     /// copies its name onto declarations of other signatures).
     fn of(f: &FnDecl) -> Option<WrittenSig> {
@@ -701,7 +649,7 @@ impl WrittenSig {
     }
 }
 
-/// Collects a signature's slot occurrences, as [`lower`] reads slots: a
+/// Collects a signature's slot occurrences: a
 /// `proj(..)`'s slot roots, a type variable's binder root (`It(?i)`), and a
 /// struct type's binder root that some `proj(..)` names (`ListIter<..>(?l)`;
 /// any other binder root, `Set<T>(?hash, ?eq)`, is an identity binder).

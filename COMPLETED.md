@@ -155,6 +155,102 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-22 — The root-slot lowering is retired (WP-D of ROOTS_BUILD_PLAN.md; [proj-root-slot] [proj-type-var] [proj-send] [deduce-default] [fn-overload-rank])
+
+What was built (agent; calls in ROADMAP §0ce "WP-D's agent's calls"):
+- **No lowering**: `salvo_syntax::roots` keeps a signature's slots as
+  written. It still refuses rootless projections and slots outside
+  signatures (its `Rest` walk sets the signatures aside), drops
+  `proj(None)`, and records `WrittenSig`. Gone: `Lower`, the internal
+  `canbe proj` opt-in it pushed onto `generic_canbe`, its
+  `derived_return` recording, `keep_top`, and `SigPrint` (print.rs). The
+  checker's `lower_type` lowers a signature node once with its slot names
+  (`reslot` and `keep_lowered` gone).
+- **Every reader moved off the lowered tree**, site by site (the `.from`
+  list in C2's first entry): a type variable's *own* slot (`proj(?r) T`
+  innermost over a slotted variable; `roots::own_slot_quals`) is no
+  projection the fn answers: the result-root checks, `derived_sources`, the
+  proj arms, the lend default (`lends_of`), the IR's `borrows`, overload
+  suffixes (naming.rs), overload identity (refine.rs), `iter-yield-proj`'s
+  member borrowness (now read off the member's fn type), a `for` loop's
+  `next` borrowness (`fn_ret_emits_borrow`), and positions.rs (which hides
+  it while it runs). Any other slot's roots are the parameters writing it
+  (`roots::root_params`, check.rs `slot_params`; the slots a parameter
+  answers, `roots::answered_slots`, written in a `proj(..)` or the
+  position positions.rs renamed one to): a derived-return call's view,
+  `root_positions`, `locates_in`, a platform fn's answered root; a slot is never an anchor
+  (`ref_anchor_of`, the `proj-anchor:not-a-param` check, positions.rs's
+  `root_count`). `It(?i)` passes `validate_type`.
+- **Slots derived from types or the written signature**: the checker's
+  slotted generics and the IR's `TypeParam.canbe_proj` (kept for Rust's
+  interim predicate until WP-J) from `roots::slotted_vars`; the
+  presentation pass's slots from the slot types alone
+  (`types::slots_over_vars`, `types::unslot`, moved from present.rs).
+  A fn value's type and a member's take the slots out
+  (`Checker::slots_unsaid`), and ranking compares candidates with the
+  slots taken out (`types::rank_patterns`): no overload ranks on roots.
+- **Deduction reads slots**: `pick`'s natural body (`if first { return a
+  } return b` under `-> proj(?r) T`) answers its arguments' places, so
+  `a` and `b` stay kept (it was `deduce-default:kept-by-default-moved`).
+- **The generic-reply refusal reads through types** (ROADMAP §0ce, found
+  by WP-C3's review): `Checker::replies_with` follows struct fields and
+  aliases, so `o: Out<T>` with `r: Reply<T>`, or `out: Answer<T>` with
+  `type Answer<T> = Reply<T>`, given a projection is `proj-send:view`.
+
+Not built (ROADMAP §0ce "Left by WP-D", §6): **`iter fn` pass structs
+stay rootless**. Rooting them makes each a view, which Rust renders as one,
+so every `iter fn`'s emitted code would change against this package's
+byte-identical gate; the print and round-trip tests still skip
+`proj-type:rootless` in a pass struct, and the `It(?i)` consumer sweep
+waits with it. The rootless-matches-any leniency stays for the rootless
+projections that remain (WP-F, WP-E).
+
+Tests: checker data
+`slots/bind.sv#a_pick_with_its_natural_body_answers_its_arguments_places`
+(a pick within one container written through, across two read and the
+write `proj-handle:several-roots`) and
+`slots/free_binding.sv#a_generic_reply_in_a_struct_or_alias_refuses_a_projection`;
+run data `types/root_slots.sv#a_pick_with_its_natural_body_answers_its_arguments_places`
+(Kotlin); Rust emit data
+`handles/position_lists.sv#a_pick_with_its_natural_body_is_refused_too`
+(`rs-canbe-proj:answers-projection`);
+`slots/bind.sv#a_struct_roots_slot_over_a_variable_is_a_projection_the_fn_answers`
+(a struct root's slot over a variable is answered, so a shape change ends
+the result) and
+`places/nested_roots.sv#a_slot_alone_in_a_struct_type_argument_stays_refused`;
+`places/iterators.sv#an_adaptors_owned_elements_are_the_loops_own` and
+`#an_adaptors_borrowed_elements_stay_the_sources` (`mapping`'s `next`,
+`Emitted (proj(?u) U)`, borrows only where `U` binds a projection: the
+regression the last suite run caught, run data
+`iteration/iterators_hand_out_places.sv#an_adaptors_own_values_are_no_places`
+refused a write through an owned element); and
+`slots/bind.sv#a_slot_only_writable_locator_lends_its_argument`.
+
+Verified: `cargo build` warning-free; a warm `cargo nextest run
+--no-fail-fast` green, 794/794 (3m57 wall, 212s of tests,
+after a `salvo-core` rebuild); std, examples and modules/aws analyze
+clean; examples and modules/aws byte-identical; `lib/platform` changes
+only its `salvo-abi` stamp lines.
+Snapshots changed, each a printed callee signature now as written
+(`get(List<proj(?root) T>, Int)` for `get(List<T>, Int)`, `?Iter<C,
+proj(?i) It, Int>` for SigPrint's invented `proj(?it) It`): the IR
+goldens `ir_actors`, `ir_borrowing`, `ir_cli`, `ir_cluster`,
+`ir_collections`, `ir_files`, `ir_iteration`, `ir_qualifiers`,
+`ir_pick_of_two_positions_in_one_container`, and `resolve_iteration`,
+`type_check_iteration`, `facts_iteration`.
+
+Gate: the emitted-code goldens (Rust and Kotlin), `examples/*/{rust,kotlin}` and `modules/aws` byte-identical
+(`check.sh examples` passes; std, the examples and modules/aws analyze
+clean). `lib/platform`: only each host file's `salvo-abi` stamp line, which
+hashes the platform signatures as written (ROADMAP §0ce call 6).
+
+What fell out of building it: the lowering hid that overload ranking
+compared slot patterns (`List<proj(?root) T>` against a user's `List<T>`
+ranked std's more specific once the tree kept the slot), hence
+`rank_patterns`; and that several checks treated a slot as a root name
+(`proj-infer:not-a-param` for `?root`, `proj-anchor:not-a-param`), which
+only the lowering's rootless parameter projections had kept quiet.
+
 ### 2026-11-21 — Type variables bind projections (WP-C3 of ROOTS_BUILD_PLAN.md; [proj-type-var] [proj-handler] [proj-send] [col-key-place] [fate-lambda-view] [rs-generic-proj])
 
 What was decided (user, 2026-11-21, ROOTS_IN_TYPES.md §5 and §5.8, every
@@ -230,6 +326,21 @@ Docs: LANGUAGE_SPEC.md [proj-type-var] restated, [proj-handler] (new),
 slots' struct note; BACKEND_SPEC.rust.md [rs-generic-proj] (new);
 Projections.md "Projections and generics" and "Type variables and roots"
 (std's examples are WP-S's); Effects-and-Handlers.md's generic handlers.
+
+Verified: two gpu-reviewer rounds. Round 1 (blocked): the Rust predicate
+read a `T` in a callback's type as held where the checker had not (fixed:
+`mentions` stops at fn types, the variadic tail mentions nothing, new emit
+case `a_callback_over_the_variable_does_not_hold_it`); handler member
+bodies set no `own_proj` (fixed); three stale texts (fixed); and three
+escape routes recorded as defects rather than built (ROADMAP §0ce "Found
+by WP-C3's review"): a fn value an effect member stores in handler state,
+a closure stored through a field path, and a reply inside a struct
+parameter. **Kotlin now accepts and runs wrongly two programs the retired
+`held` rule refused** (the unslotted `note<T>` storing a thunk through an
+effect member, and a generic reply in a struct parameter; the slotted and
+direct forms were accepted before); Rust refuses both
+(`rs-generic-proj:unsupported`). Round 2 approved. A warm `cargo nextest
+run --no-fail-fast` of 794 tests, all green (4m00 wall, 210s nextest).
 
 ### 2026-11-21 — The type relations read roots (WP-C2 of ROOTS_BUILD_PLAN.md, third part; [proj-type] [proj-root-slot] [proj-root-subst] [type-assert])
 

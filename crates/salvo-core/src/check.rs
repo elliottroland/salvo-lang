@@ -2759,19 +2759,17 @@ struct WalkCtx<'a, 'p> {
     type_annotations: Option<&'a crate::diag::TypeAnnotations>,
     /// [proj-root-slot] Every fn's written signature (`written_index`).
     written_sigs: &'a WrittenIndex<'p>,
-    /// [proj-root-slot] Every lowered signature type's written one
-    /// (`sig_node_index`).
+    /// [proj-root-slot] Every signature type's signature (`sig_node_index`).
     sig_nodes: &'a SigNodes<'p>,
 }
 
-/// [proj-root-slot] Each lowered signature type of a fn with a written
-/// signature, by its node's address ([`written_type_key`]): the type as
-/// written, and the signature it is in. What `lower_type` reads a
-/// signature's root slots from.
-type SigNodes<'p> = HashMap<usize, (&'p ast::Type, &'p salvo_syntax::roots::WrittenSig)>;
+/// [proj-root-slot] Each signature type of a fn whose signature writes a
+/// slot, by its node's address ([`written_type_key`]): the signature it is
+/// in. What `lower_type` reads a signature's root slots from.
+type SigNodes<'p> = HashMap<usize, &'p salvo_syntax::roots::WrittenSig>;
 
 /// [proj-root-slot] The [`SigNodes`] of `program`: every fn's parameter,
-/// result and implicit-group types paired with their written forms.
+/// result and implicit-group types, each with its signature.
 fn sig_node_index<'p>(program: &'p Program, index: &WrittenIndex<'p>) -> SigNodes<'p> {
     let mut out: SigNodes<'p> = HashMap::new();
     for m in &program.modules {
@@ -2797,15 +2795,15 @@ fn sig_node_index<'p>(program: &'p Program, index: &WrittenIndex<'p>) -> SigNode
             if sig.name.name != f.name.name || sig.params.len() != f.params.len() || sig.slots.is_empty() {
                 continue;
             }
-            for (p, w) in f.params.iter().zip(&sig.params) {
-                out.insert(written_type_key(&p.ty), (w, sig));
+            for p in &f.params {
+                out.insert(written_type_key(&p.ty), sig);
             }
-            if let (Some(t), Some(w)) = (&f.return_type, &sig.result) {
-                out.insert(written_type_key(t), (w, sig));
+            if let Some(t) = &f.return_type {
+                out.insert(written_type_key(t), sig);
             }
-            for (g, wg) in f.implicit_groups.iter().zip(&sig.groups) {
-                for (a, w) in g.args.iter().zip(wg) {
-                    out.insert(written_type_key(a), (w, sig));
+            for g in &f.implicit_groups {
+                for a in &g.args {
+                    out.insert(written_type_key(a), sig);
                 }
             }
         }
@@ -4265,7 +4263,7 @@ struct Checker<'p, 'r> {
     /// [proj-root-slot] Every fn's written signature, by its name's place
     /// (`WalkCtx::written_sigs`).
     written_sigs: Option<&'r WrittenIndex<'p>>,
-    /// [proj-root-slot] Every lowered signature type's written one
+    /// [proj-root-slot] Every signature type's signature
     /// (`WalkCtx::sig_nodes`).
     sig_nodes: Option<&'r SigNodes<'p>>,
     /// [proj-root-slot] While a signature's written type is lowered: its
@@ -4274,9 +4272,6 @@ struct Checker<'p, 'r> {
     /// [proj-root-slot] While a fn's body is checked: its signature's slots,
     /// without their `?`, which the body names as roots (`proj(root) T`).
     body_slots: HashSet<String>,
-    /// [proj-root-slot] Set where a reader still compares the lowered
-    /// signature's shape (`lower_type` then puts no slot back).
-    keep_lowered: bool,
     /// [test-data] Set while one is lowered: its names record no reference
     /// (they are no node of the program).
     judging_annotation: bool,
@@ -4403,7 +4398,7 @@ struct Checker<'p, 'r> {
     /// linear types.
     own_linear_generics: HashSet<String>,
     /// [proj-type-var] Type parameters of the current fn a slot is written
-    /// over (lowered to the `canbe proj` opt-in): a `T` may be a projection
+    /// over (`roots::slotted_vars`): a `T` may be a projection
     /// of the caller's, so the body may not send one to an actor, and its
     /// `for` elements over a list of them are positions.
     own_proj_generics: HashSet<String>,
@@ -4849,7 +4844,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             sig_nodes: None,
             slot_names: None,
             body_slots: HashSet::new(),
-            keep_lowered: false,
             judging_annotation: false,
             fn_name_clash: fn_name_clash(files, resolution),
             own_stamp: None,
@@ -6724,11 +6718,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                         let inner = self.enter_generics(&e.decl.generics);
                         // [proj-root-slot] Matched against the obligation's
-                        // shape as the lowered signature reads (a slot's
-                        // projection lowered into its variable), until WP-D.
-                        let lowered = std::mem::replace(&mut self.keep_lowered, true);
+                        // shape as a fn value's type reads (`slots_unsaid`).
                         let candidate = self.member_fn_ty(e.decl);
-                        self.keep_lowered = lowered;
                         self.generics = inner;
                         let mut fwd = HashMap::new();
                         let mut rev = HashMap::new();
@@ -6767,11 +6758,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                             // a `next` emitting `proj` under a plain
                             // `Next<self, T>` would hand a borrow to callers
                             // expecting to own it.
-                            let member_proj = e
-                                .decl
-                                .return_type
-                                .as_ref()
-                                .is_some_and(|t| !proj_arm_indices(t).is_empty());
+                            // Read off the member's type as a fn value's
+                            // (`slots_unsaid`): a type variable's own slot
+                            // is no borrow the member answers.
+                            let member_proj = match candidate.strip_quals() {
+                                Ty::Fn { ret, .. } => match ret.as_ref() {
+                                    Ty::Union(arms) => arms.iter().any(|a| first_ty_proj(a)),
+                                    _ => false,
+                                },
+                                _ => false,
+                            };
                             if over_self && ob_proj != member_proj {
                                 self.error(
                                     ob.span,
@@ -7130,6 +7126,38 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [proj-send] Whether a value of the written type `ty` may hold a
+    /// `Reply` the type variable `var` answers on (`Reply<T>`), through
+    /// struct fields (`o: Out<T>` with `r: Reply<T>`) and aliases (`type
+    /// Answer<T> = Reply<T>`): each declaration's own type parameter stands
+    /// for the argument that mentions `var`.
+    fn replies_with(&self, ty: &ast::Type, var: &str, depth: usize) -> bool {
+        if depth > 8 {
+            return false;
+        }
+        match ty {
+            ast::Type::Named { base, .. } => {
+                if base.name.name == "Reply" && base.args.iter().any(|a| type_mentions_generic(a, var)) {
+                    return true;
+                }
+                if base.args.iter().any(|a| self.replies_with(a, var, depth + 1)) {
+                    return true;
+                }
+                let meaning = self.named(base);
+                let (generics, inner): (&[Ident], Vec<&ast::Type>) = match (meaning.structure, meaning.alias) {
+                    (Some(d), _) => (&d.generics, d.fields.iter().filter_map(|f| f.ty.as_ref()).collect()),
+                    (None, Some(a)) => (&a.generics, a.alias.iter().collect()),
+                    _ => return false,
+                };
+                base.args.iter().zip(generics).any(|(a, g)| type_mentions_generic(a, var) && inner.iter().any(|t| self.replies_with(t, &g.name, depth + 1)))
+            }
+            ast::Type::QualifiedGroup { base, .. } => self.replies_with(base, var, depth + 1),
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => self.replies_with(inner, var, depth + 1),
+            ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| self.replies_with(a, var, depth + 1)),
+            _ => false,
+        }
+    }
+
     /// [actor-sendable] The written-type half of `ty_holds_fn`: a struct
     /// field's declared type, without lowering it (a fn type is syntactic, and
     /// lowering here would need the declaring scope's generics).
@@ -7349,8 +7377,42 @@ impl<'p, 'r> Checker<'p, 'r> {
         for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.as_ref()) {
             proj_roots_in(t, &mut roots);
         }
-        for root in roots {
-            let Some(p) = f.params.iter().find(|p| p.name.name == root.name) else { continue };
+        // [proj-root-slot] A type variable's own slot projects into nothing
+        // the host must represent: it says what binds the variable.
+        let own = salvo_syntax::roots::own_slot_quals(f);
+        let mut own_roots: Vec<Span> = Vec::new();
+        {
+            struct Own<'a>(&'a [Span], &'a mut Vec<Span>);
+            impl salvo_syntax::visit::Visitor for Own<'_> {
+                fn visit_type_ref(&mut self, r: &TypeRef) {
+                    if self.0.contains(&r.span) {
+                        self.1.extend(r.from.iter().map(|i| i.span));
+                    }
+                }
+            }
+            for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.as_ref()) {
+                salvo_syntax::visit::walk_type(&mut Own(&own, &mut own_roots), t);
+            }
+        }
+        // A slot in a parameter's type is the caller's root, no parameter's.
+        let mut in_params = Vec::new();
+        for p in &f.params {
+            proj_roots_in(&p.ty, &mut in_params);
+        }
+        let param_slots: Vec<Span> = in_params.iter().filter(|r| salvo_syntax::roots::is_slot(r)).map(|r| r.span).collect();
+        roots.retain(|r| !own_roots.contains(&r.span) && !param_slots.contains(&r.span));
+        // [proj-root-slot] A result's slot is rooted in each parameter
+        // writing it.
+        let roots: Vec<(&Ident, &Param)> = roots
+            .into_iter()
+            .flat_map(|root| {
+                f.params
+                    .iter()
+                    .filter(|p| if salvo_syntax::roots::is_slot(root) { salvo_syntax::roots::names_slot(&p.ty, &root.name) } else { p.name.name == root.name })
+                    .map(move |p| (root, p))
+            })
+            .collect();
+        for (root, p) in roots {
             let base = match &p.ty {
                 ast::Type::Named { base, .. } => Some(base),
                 _ => None,
@@ -8015,15 +8077,26 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [proj-root-slot] A signature's types as a fn value's, which binds no
+    /// slot until fn types carry them: every slot taken out
+    /// (`types::unslot`), a type variable's own slot with its projection.
+    /// Answers the result; `params` are rewritten in place.
+    fn slots_unsaid(params: &mut [Ty], ret: &Ty) -> Ty {
+        let tys: Vec<&Ty> = params.iter().chain(std::iter::once(ret)).collect();
+        let over: Vec<String> = crate::types::slots_over_vars(&tys).into_iter().map(|(s, _)| s).collect();
+        for p in params.iter_mut() {
+            *p = crate::types::unslot(p, &over);
+        }
+        crate::types::unslot(ret, &over)
+    }
+
     fn fn_value_ty(&mut self, key: DeclId, decl: &'p FnDecl) -> Ty {
         let saved = self.enter_generics(&decl.generics);
         // [proj-root-slot] A fn as a value binds no slot: until fn types
-        // carry slots, its type is the lowered signature's (a slot's
-        // projection lowered into its variable).
-        let lowered = std::mem::replace(&mut self.keep_lowered, true);
+        // carry slots, its type has them taken out (`slots_unsaid`).
         let mut params: Vec<Ty> = decl.params.iter().map(|p| self.lower_type(&p.ty)).collect();
-        let ret = Self::unsay_own_param_roots(&self.fn_return_ty(decl), &decl.params);
-        self.keep_lowered = lowered;
+        let ret = self.fn_return_ty(decl);
+        let ret = Self::unsay_own_param_roots(&Self::slots_unsaid(&mut params, &ret), &decl.params);
         self.generics = saved;
         // [implicit-group] A spread group's members are implicit parameters
         // the written list does not show; as a value the fn takes them like a
@@ -8278,16 +8351,15 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// The fn type of a `fns` group member (or any bodiless signature),
     /// as a value of that type would have.
     fn member_fn_ty(&mut self, member: &'p FnDecl) -> Ty {
-        // [proj-root-slot] As a fn value's: the lowered signature's shape.
-        let lowered = std::mem::replace(&mut self.keep_lowered, true);
-        let params: Vec<Ty> = member.params.iter().map(|p| self.lower_type(&p.ty)).collect();
+        // [proj-root-slot] As a fn value's: the slots taken out
+        // (`slots_unsaid`).
+        let mut params: Vec<Ty> = member.params.iter().map(|p| self.lower_type(&p.ty)).collect();
         let ret = member
             .return_type
             .as_ref()
             .map(|t| self.lower_type(t))
             .unwrap_or_else(Ty::none);
-        self.keep_lowered = lowered;
-        let ret = Self::unsay_own_param_roots(&ret, &member.params);
+        let ret = Self::unsay_own_param_roots(&Self::slots_unsaid(&mut params, &ret), &member.params);
         // [fn-contract] [implicit-group] The member's own deduction list is
         // its contract, exactly as a declared fn's is. Without
         // it every parameter read as kept-and-immutable, so a member
@@ -11138,7 +11210,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // the arguments identically: one of them leads for all.
         let mut distinct: Vec<usize> = Vec::new();
         for i in 0..pool.len() {
-            if !distinct.iter().any(|&d| pool[d].rank.patterns == pool[i].rank.patterns) {
+            if !distinct.iter().any(|&d| crate::types::rank_patterns(&pool[d].rank.patterns) == crate::types::rank_patterns(&pool[i].rank.patterns)) {
                 distinct.push(i);
             }
         }
@@ -11642,14 +11714,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                 preserve.insert(name.name.clone(), names);
             }
         }
+        // [proj-root-slot] A type variable's own slot (`proj(?r) T`) says
+        // what binds the variable: no projection the result answers.
+        let own_slots = salvo_syntax::roots::own_slot_quals(f);
         let derived_sources: Vec<String> = f
             .return_type
             .as_ref()
             .and_then(|rt| {
                 let held: Vec<Span> = proj_refs_in_type_args(rt).iter().map(|r| r.span).collect();
-                proj_refs(rt).into_iter().find(|r| !r.from.is_empty() && !held.contains(&r.span))
+                proj_refs(rt).into_iter().find(|r| !r.from.is_empty() && !held.contains(&r.span) && !own_slots.contains(&r.span))
             })
-            .map(|r| r.from.iter().map(|i| i.name.clone()).collect())
+            .map(|r| slot_params(&r.from, f.params.iter().chain(extra_params.iter())))
             .unwrap_or_default();
         // [proj-infer] What this fn's result holds borrows of: declared with
         // nested roots (`List<proj(p) T>`), else every kept non-Copy parameter — from the
@@ -11690,7 +11765,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let proj_arms = f
             .return_type
             .as_ref()
-            .map(proj_arm_qualifiers)
+            .map(|rt| proj_arm_qualifiers(rt, &own_slots))
             .unwrap_or_default();
         // [proj-anywhere] Every *wholesale* `proj` in the return type — on the
         // result, an arm, a tuple element — must say what it borrows from:
@@ -11703,12 +11778,22 @@ impl<'p, 'r> Checker<'p, 'r> {
         let roots_before = self.out.errors.len();
         if let Some(rt) = &f.return_type {
             let held: Vec<Span> = proj_refs_in_type_args(rt).iter().map(|r| r.span).collect();
-            for r in proj_refs(rt) {
+            for r in proj_refs(rt).into_iter().filter(|r| !own_slots.contains(&r.span)) {
                 let is_held = held.contains(&r.span);
                 if r.from.is_empty() && !is_held {
                     self.error(r.span, messages::proj_infer_return_no_source());
                 }
                 for from in &r.from {
+                    // [proj-root-slot] A slot is bound at each call from the
+                    // parameters' types: one of them must write it.
+                    if salvo_syntax::roots::is_slot(from) {
+                        let bound = f.params.iter().chain(extra_params.iter()).any(|p| salvo_syntax::roots::names_slot(&p.ty, &from.name))
+                            || f.implicit_groups.iter().flat_map(|g| g.args.iter()).any(|a| salvo_syntax::roots::names_slot(a, &from.name));
+                        if !bound {
+                            self.error(r.span, messages::proj_infer_return_no_source());
+                        }
+                        continue;
+                    }
                     let is_param = f.params.iter().any(|p| p.name.name == from.name)
                         || extra_params.iter().any(|p| p.name.name == from.name);
                     if !is_param {
@@ -11783,7 +11868,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 _ => continue,
             };
             for r in quals.iter().filter(|q| q.name.name == "ref") {
-                for from in &r.from {
+                // A slot (`proj(?r) Mut X`) is the caller's root, no anchor.
+                for from in r.from.iter().filter(|f| !salvo_syntax::roots::is_slot(f)) {
                     let ok = from.name != p.name.name
                         && (f.params.iter().any(|q| q.name.name == from.name)
                             || extra_params.iter().any(|q| q.name.name == from.name));
@@ -11825,16 +11911,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             .filter(|(_, q)| q.name.name == "linear")
             .map(|(id, _)| id.name.clone())
             .collect();
-        // [proj-type-var] `<T canbe proj>`: `T` may be instantiated at
-        // a projection the function holds.
-        let proj_generics: HashSet<String> = f
-            .generic_canbe
-            .iter()
-            .filter(|(_, q)| q.name.name == "proj")
-            .map(|(id, _)| id.name.clone())
-            .collect();
+        // [proj-type-var] [proj-root-slot] The type variables the signature
+        // writes with a root slot (`proj(?r) T`, `It(?i)`).
+        let proj_generics: HashSet<String> = salvo_syntax::roots::slotted_vars(f).into_iter().collect();
         for (_, q) in &f.generic_canbe {
-            if q.name.name != "linear" && q.name.name != "proj" {
+            if q.name.name != "linear" {
                 self.error(q.span, messages::linear_generics_with_clause(&q.name.name));
             }
         }
@@ -14001,17 +14082,20 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// that names it (`[[?], .1]` for `ys` in `Mut List<(proj(xs) T,
     /// proj(ys) U)>`, `[.second]` for `ys` in `Pair<T, U>(xs, ys)` with
     /// `second: proj(b) U`), or `None` for the whole value (or none named).
-    fn root_position(&self, ty: &ast::Type, root: &str) -> Option<Vec<Step>> {
+    fn root_position(&self, ty: &ast::Type, root: &str, slots: &[String]) -> Option<Vec<Step>> {
         let mut out = Vec::new();
-        self.root_positions(ty, root, &mut Vec::new(), &mut out);
+        self.root_positions(ty, root, slots, &mut Vec::new(), &mut out);
         out.into_iter()
             .map(|p| (if p.is_empty() { None } else { Some(p) }, false))
             .reduce(merge_reach)
             .and_then(|(p, _)| p)
     }
 
-    fn root_positions(&self, ty: &ast::Type, root: &str, at: &mut Vec<Step>, out: &mut Vec<Vec<Step>>) {
-        let names = |r: &TypeRef| (r.name.name == "proj" || r.name.name == "ref") && r.from.iter().any(|f| f.name == root);
+    fn root_positions(&self, ty: &ast::Type, root: &str, slots: &[String], at: &mut Vec<Step>, out: &mut Vec<Vec<Step>>) {
+        let mentions = |t: &ast::Type| {
+            type_mentions_root(t, root) || slots.iter().any(|s| type_mentions_root(t, s) || s.strip_prefix(salvo_syntax::roots::SLOT_PREFIX).is_some_and(|b| type_mentions_root(t, b)))
+        };
+        let names = |r: &TypeRef| (r.name.name == "proj" || r.name.name == "ref") && r.from.iter().any(|f| f.name == root || slots.contains(&f.name));
         match ty {
             ast::Type::Named { qualifiers, base } => {
                 if qualifiers.iter().any(names) || names(base) {
@@ -14027,16 +14111,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // A field holding a borrow that names none of the slots
                     // (a read-only `proj T`, a view written without roots)
                     // may hold any root the body chose: the whole value.
-                    let slots: Vec<&str> = declared.iter().map(|r| r.name.as_str()).collect();
-                    let unslotted = d.fields.iter().filter_map(|f| f.ty.as_ref()).any(|t| self.holds_unslotted_borrow(t, &slots));
-                    if unslotted && written.iter().any(|w| matches!(w, ast::Type::Named { base: b, .. } if b.name.name == root)) {
+                    let declared_names: Vec<&str> = declared.iter().map(|r| r.name.as_str()).collect();
+                    let unslotted = d.fields.iter().filter_map(|f| f.ty.as_ref()).any(|t| self.holds_unslotted_borrow(t, &declared_names));
+                    let is_root = |b: &TypeRef| b.name.name == root || b.binder && slots.iter().any(|s| s.strip_prefix(salvo_syntax::roots::SLOT_PREFIX) == Some(b.name.name.as_str()));
+                    if unslotted && written.iter().any(|w| matches!(w, ast::Type::Named { base: b, .. } if is_root(b))) {
                         out.push(at.clone());
                         return;
                     }
                     for (k, w) in written.iter().enumerate() {
                         let ast::Type::Named { base: b, .. } = w else { continue };
                         let Some(slot) = declared.get(k) else { continue };
-                        if b.name.name != root {
+                        if !is_root(b) {
                             continue;
                         }
                         for f in &d.fields {
@@ -14047,7 +14132,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             }
                         }
                     }
-                    if base.args.iter().any(|a| type_mentions_root(a, root)) {
+                    if base.args.iter().any(|a| mentions(a)) {
                         out.push(at.clone());
                     }
                     return;
@@ -14055,10 +14140,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if matches!(base.name.name.as_str(), "List" | "Deque") {
                     for a in &base.args {
                         at.push(Step::Element);
-                        self.root_positions(a, root, at, out);
+                        self.root_positions(a, root, slots, at, out);
                         at.pop();
                     }
-                } else if base.args.iter().chain(&base.value_args).any(|a| type_mentions_root(a, root)) {
+                } else if base.args.iter().chain(&base.value_args).any(|a| mentions(a)) {
                     out.push(at.clone());
                 }
             }
@@ -14067,34 +14152,34 @@ impl<'p, 'r> Checker<'p, 'r> {
                     out.push(at.clone());
                     return;
                 }
-                self.root_positions(base, root, at, out);
+                self.root_positions(base, root, slots, at, out);
             }
             ast::Type::Union { arms, .. } => {
                 for a in arms {
-                    self.root_positions(a, root, at, out);
+                    self.root_positions(a, root, slots, at, out);
                 }
             }
-            ast::Type::Nullable { inner, .. } => self.root_positions(inner, root, at, out),
+            ast::Type::Nullable { inner, .. } => self.root_positions(inner, root, slots, at, out),
             ast::Type::Tuple { elems, .. } => {
                 if elems.iter().any(|e| matches!(e, ast::Type::Spread { .. })) {
-                    if type_mentions_root(ty, root) {
+                    if mentions(ty) {
                         out.push(at.clone());
                     }
                     return;
                 }
                 for (i, e) in elems.iter().enumerate() {
                     at.push(Step::Index(i));
-                    self.root_positions(e, root, at, out);
+                    self.root_positions(e, root, slots, at, out);
                     at.pop();
                 }
             }
             ast::Type::Array { elem, .. } => {
                 at.push(Step::Element);
-                self.root_positions(elem, root, at, out);
+                self.root_positions(elem, root, slots, at, out);
                 at.pop();
             }
             ast::Type::Spread { .. } | ast::Type::Literal { .. } | ast::Type::Fn { .. } => {
-                if type_mentions_root(ty, root) {
+                if mentions(ty) {
                     out.push(at.clone());
                 }
             }
@@ -16910,7 +16995,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return true;
         }
         let mut at = Vec::new();
-        self.root_positions(target, &p.name.name, &mut Vec::new(), &mut at);
+        self.root_positions(target, &p.name.name, &salvo_syntax::roots::answered_slots(decl, p), &mut Vec::new(), &mut at);
         !at.is_empty()
     }
 
@@ -17148,7 +17233,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [proj-send] A `T` the callee may answer on a reply
             // (`answer<T>(out: Reply<T>, x: T)`, as std's `send`) is sent:
             // no projection reaches an actor through a generic either.
-            if is_send || decl.params.iter().any(|p| !p.implicit && type_replies_with(&p.ty, var_name)) {
+            if is_send || decl.params.iter().any(|p| !p.implicit && self.replies_with(&p.ty, var_name, 0)) {
                 self.error(span, messages::proj_send_view(&ty));
                 return;
             }
@@ -20128,7 +20213,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let ranks: Vec<crate::types::RankedCandidate> = fits.iter().map(|(_, r)| r.clone()).collect();
         match crate::types::most_specific(&ranks) {
-            Some(i) if fits.iter().filter(|(_, r)| r.patterns == fits[i].1.patterns).count() == 1 => {
+            Some(i) if fits.iter().filter(|(_, r)| crate::types::rank_patterns(&r.patterns) == crate::types::rank_patterns(&fits[i].1.patterns)).count() == 1 => {
                 Ok(Some((fits[i].0, Some(tys))))
             }
             _ if tys.iter().any(ty_mentions_unknown) => Ok(Some((fits[0].0, Some(tys)))),
@@ -22538,33 +22623,20 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     fn lower_type(&mut self, ty: &ast::Type) -> Ty {
         let subst = HashMap::new();
-        let mut lowered = self.lower_type_subst(ty, &subst, 0);
-        // [proj-root-slot] A signature's type keeps its root slots: lowered
-        // again as written (`proj(?r) T`, `It(?i)`, `ListIter<T>(?l)`), and
-        // the slots put into the lowered type, which stays what it is in
-        // every other respect (positions, keys, roots it fills).
-        if let Some((written, sig)) = self.sig_nodes.and_then(|m| m.get(&written_type_key(ty))).copied() {
-            if self.slot_names.is_none() && !self.keep_lowered && !lowered.is_unknown() {
-                let mark = self.out.errors.len();
+        // [proj-root-slot] A signature's type is lowered with its root slots
+        // (`proj(?r) T`, `It(?i)`, `ListIter<T>(?l)`).
+        let sig = self.sig_nodes.and_then(|m| m.get(&written_type_key(ty))).copied();
+        let lowered = match sig {
+            Some(sig) if self.slot_names.is_none() => {
                 self.slot_names = Some(sig.slots.iter().map(|s| s.slot.clone()).collect());
-                // The written copy is no node of the program: it records no
-                // reference, as an annotation does not.
-                let judging = std::mem::replace(&mut self.judging_annotation, true);
-                // Its names mean what they mean where it is declared.
-                let saved_scope = self.scope;
-                if let Some(scope) = self.resolution.decls.file_of(sig.name.span).and_then(|f| self.resolution.scopes.get(f)) {
-                    self.scope = scope;
-                }
-                let slotted = self.lower_type_subst(written, &subst, 0);
-                self.scope = saved_scope;
-                self.judging_annotation = judging;
+                let slotted = self.lower_type_subst(ty, &subst, 0);
                 self.slot_names = None;
-                self.out.errors.truncate(mark);
-                lowered = crate::types::reslot(&lowered, &slotted);
+                slotted
             }
-        }
+            _ => self.lower_type_subst(ty, &subst, 0),
+        };
         debug_assert!(lowered.one_proj_qual(), "[proj-type] one projection qualifier per type: {lowered:?}");
-        if !lowered.is_unknown() && !self.keep_lowered {
+        if !lowered.is_unknown() {
             self.out.written_types.insert(written_type_key(ty), lowered.clone());
             if self.record {
                 self.written_log.push((written_type_key(ty), lowered.clone(), false));
@@ -23815,8 +23887,9 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [proj-type] The links a written projection qualifier names: its
     /// roots (`proj(a, b)`) as one link of places, `None` left out. A slot
-    /// (`?r`) arrives lowered by `salvo_syntax::roots` and adds no root; a
-    /// projection written with no roots has no link.
+    /// (`?r`) is a `Ty::RootSlot` in its signature and leaves the link
+    /// rootless anywhere else; a projection written with no roots has no
+    /// link.
     fn lower_written_links(&self, q: &TypeRef) -> Vec<Ty> {
         if !crate::types::is_proj_name(&q.name.name) {
             return Vec::new();
@@ -23995,7 +24068,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // result lending `xs`), so only a rootless one is refused.
         if !matches!(name, "List") && meaning.structure.is_some() {
             for arg in &base.args {
-                let rooted = proj_refs(arg).iter().all(|r| !r.from.is_empty());
+                let rooted = struct_arg_rooted(arg, &|n: &str| self.generics.contains(n));
                 if let Some(span) = first_proj_span(arg).filter(|_| !rooted) {
                     self.error(span, messages::proj_infer_struct_type_arg(&name));
                 }
@@ -24167,8 +24240,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             );
         }
         // [proj-type] A rooted struct's written roots (`ListIter<T>(hurt)`),
-        // a link each, in declared order. A slot (`?l`) arrives lowered and
-        // `None` names nothing, so with either the type is left rootless.
+        // a link each, in declared order. A slot (`?l`) outside its
+        // signature and `None` name nothing, so with either the type is
+        // left rootless.
         let (written_roots, _) = self.split_roots(base);
         let declared_roots = meaning.structure.map(|d| struct_roots(d).len()).unwrap_or(0);
         let roots: Vec<Ty> = if declared_roots > 0 && written_roots.len() == declared_roots {
@@ -25319,7 +25393,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if !roots.is_empty() && roots.len() != declared_roots {
                     self.error(base.span, messages::proj_root_slot_arity(&base.name.name, &declared_roots, &roots.len()));
                 }
-                if !values.is_empty() {
+                // [proj-type-var] `It(?i)`: a type variable written with a
+                // root slot.
+                let rooted_var = self.generics.contains(base.name.name.as_str())
+                    && values.iter().all(|v| matches!(v, ast::Type::Named { qualifiers, base: b } if qualifiers.is_empty() && b.binder));
+                if !values.is_empty() && !rooted_var {
                     let meaning = self.named(base);
                     let declared = meaning.structure.is_some() || meaning.opaque.is_some() || meaning.alias.is_some();
                     let key = meaning.key(self.symbols).unwrap_or(&base.name.name).to_string();
@@ -28186,7 +28264,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         if links.iter().any(|l| l.root_id == v.id) {
                             continue;
                         }
-                        let at = self.root_position(ann_ast, &r);
+                        let at = self.root_position(ann_ast, &r, &[]);
                         links.push(FateLink {
                             root_id: v.id,
                             root_name: r.clone(),
@@ -30962,8 +31040,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.out
                             .call_decl(self.key(iterable.span()))
                             .and_then(|k| self.fn_decl_by_key(k))
-                            .and_then(|f| f.return_type.as_ref())
-                            .is_some_and(|t| !proj_arm_indices(t).is_empty())
+                            .is_some_and(|f| fn_ret_emits_borrow(f))
                     } else {
                         self.for_next_borrows(iterable)
                     }
@@ -32088,9 +32165,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn for_next_borrows(&self, iterable: &'p Expr) -> bool {
         let key = self.key(iterable.span()).synthetic(Key::FOR_NEXT);
         let Some(k) = self.out.call_decl(key) else { return false };
-        self.fn_decl_by_key(k)
-            .and_then(|d| d.return_type.as_ref())
-            .is_some_and(|t| !proj_arm_indices(t).is_empty())
+        self.fn_decl_by_key(k).is_some_and(fn_ret_emits_borrow)
     }
 
     fn check_lambda(
@@ -37202,8 +37277,8 @@ fn tys_match_renamed(
 /// roots) alike up to a bijective renaming of the roots they name, as
 /// [`tys_match_renamed`] renames type variables: a slot for a slot, a place
 /// (a parameter, named differently by the obligation and by the candidate)
-/// for a place, a fn type's parameter by index. Unsaid links (a lowered
-/// slot's) match any, until WP-D.
+/// for a place, a fn type's parameter by index. Unsaid links (a slot taken
+/// out of a fn value's type, `slots_unsaid`) match any, until WP-E.
 fn links_match_renamed(a: &[Ty], b: &[Ty], fwd: &mut HashMap<String, String>, rev: &mut HashMap<String, String>) -> bool {
     if a.is_empty() || b.is_empty() {
         return true;
@@ -41533,19 +41608,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             // Every source of the *first* wholesale `proj` in the return type
             // (`proj(a, b) T`: a projection joined across branches is
             // of both) [proj-anywhere].
+            // A type variable's own slot is no projection the result answers.
+            let own_slots = salvo_syntax::roots::own_slot_quals(decl);
             let sources: Vec<usize> = decl
                 .return_type
                 .as_ref()
                 .map(|rt| {
                     proj_refs(rt)
                         .into_iter()
-                        .find(|r| !r.from.is_empty())
+                        .find(|r| !r.from.is_empty() && !own_slots.contains(&r.span))
                         .map(|r| {
-                            r.from
+                            slot_params(&r.from, decl.params.iter())
                                 .iter()
-                                .filter_map(|f| {
-                                    decl.params.iter().position(|p| p.name.name == f.name)
-                                })
+                                .filter_map(|n| decl.params.iter().position(|p| p.name.name == *n))
                                 .collect()
                         })
                         .unwrap_or_default()
@@ -41711,7 +41786,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         if decl.params[pi].implicit {
                             None
                         } else {
-                            at.push(decl.return_type.as_ref().and_then(|rt| self.root_position(rt, &decl.params[pi].name.name)));
+                            at.push(decl.return_type.as_ref().and_then(|rt| self.root_position(rt, &decl.params[pi].name.name, &salvo_syntax::roots::answered_slots(decl, &decl.params[pi]))));
                             Some(pi - before)
                         }
                     })
@@ -42672,7 +42747,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // kept parameter.
         if member.derived_return.is_none()
             && !typed_only
-            && member.return_type.as_ref().is_some_and(|t| crate::lends::holds_proj(t, &self.scope.structs))
+            && member.return_type.as_ref().is_some_and(|t| crate::lends::holds_proj(&salvo_syntax::roots::without_own_slots(member, t), &self.scope.structs))
         {
             let lent = crate::lends::declared_lends(member).unwrap_or_else(|| crate::lends::kept_params(member));
             if !lent.is_empty() {
@@ -43328,6 +43403,50 @@ fn concrete_proj_element(ty: &ast::Type, generics: &[&str], inside: bool) -> Opt
     }
 }
 
+/// [proj-infer] [proj-root-slot] Whether every projection written in a
+/// struct's type argument names a root: a place, or a type variable's own
+/// slot (`Box<proj(?r) T>`, which says what binds `T`). A slot alone over
+/// any other type names none the struct could be checked against, as a
+/// rootless projection names none.
+fn struct_arg_rooted(ty: &ast::Type, generic: &dyn Fn(&str) -> bool) -> bool {
+    match ty {
+        ast::Type::Named { qualifiers, base } => {
+            let over_var = base.args.is_empty() && generic(&base.name.name);
+            let last = qualifiers.iter().rposition(|q| crate::types::is_proj_name(&q.name.name));
+            qualifiers.iter().enumerate().all(|(i, q)| {
+                !crate::types::is_proj_name(&q.name.name)
+                    || q.from.iter().any(|f| !salvo_syntax::roots::is_slot(f))
+                    || (over_var && Some(i) == last && !q.from.is_empty())
+            }) && base.args.iter().all(|a| struct_arg_rooted(a, generic))
+        }
+        ast::Type::QualifiedGroup { qualifiers, base, .. } => {
+            qualifiers.iter().all(|q| !crate::types::is_proj_name(&q.name.name) || q.from.iter().any(|f| !salvo_syntax::roots::is_slot(f))) && struct_arg_rooted(base, generic)
+        }
+        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => struct_arg_rooted(inner, generic),
+        ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().all(|a| struct_arg_rooted(a, generic)),
+        ast::Type::Literal { .. } | ast::Type::Fn { .. } => true,
+    }
+}
+
+/// [proj-root-slot] The parameters a signature's written roots name: a
+/// root as written, and for a slot every parameter whose type writes it
+/// (what the slot may be bound to at a call).
+fn slot_params<'a>(roots: &[Ident], params: impl Iterator<Item = &'a ast::Param> + Clone) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for r in roots {
+        if salvo_syntax::roots::is_slot(r) {
+            for p in params.clone().filter(|p| salvo_syntax::roots::names_slot(&p.ty, &r.name)) {
+                if !out.contains(&p.name.name) {
+                    out.push(p.name.name.clone());
+                }
+            }
+        } else if r.name != "None" && !out.contains(&r.name) {
+            out.push(r.name.clone());
+        }
+    }
+    out
+}
+
 fn proj_refs(ty: &ast::Type) -> Vec<&TypeRef> {
     fn walk<'a>(ty: &'a ast::Type, out: &mut Vec<&'a TypeRef>) {
         fn in_ref<'a>(r: &'a TypeRef, out: &mut Vec<&'a TypeRef>) {
@@ -43369,14 +43488,27 @@ fn proj_refs(ty: &ast::Type) -> Vec<&TypeRef> {
     out
 }
 
+/// [iter-yield-proj] Whether a union arm's type carries a projection: on
+/// itself, or in a type argument or tuple element (as [`first_proj_span`]
+/// reads a written one).
+fn first_ty_proj(t: &Ty) -> bool {
+    match t {
+        Ty::Qualified { quals, base } => quals.iter().any(|q| crate::types::is_proj_name(&q.name)) || first_ty_proj(base),
+        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(first_ty_proj),
+        Ty::Array(e) => first_ty_proj(e),
+        _ => false,
+    }
+}
+
 /// [proj-anywhere] The qualifier names of the union arms that carry a
-/// `proj`, for a union return type; empty for a non-union.
-fn proj_arm_qualifiers(ty: &ast::Type) -> Vec<String> {
+/// `proj`, for a union return type; empty for a non-union. A type
+/// variable's own slot (`own_slots`, by span) is no `proj` here.
+fn proj_arm_qualifiers(ty: &ast::Type, own_slots: &[Span]) -> Vec<String> {
     let ast::Type::Union { arms, .. } = ty else {
         return Vec::new();
     };
     arms.iter()
-        .filter(|arm| first_proj_span(arm).is_some())
+        .filter(|arm| first_proj_span(arm).is_some_and(|s| !own_slots.contains(&s)))
         .filter_map(|arm| match arm {
             ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } => {
                 qualifiers
@@ -43387,6 +43519,16 @@ fn proj_arm_qualifiers(ty: &ast::Type) -> Vec<String> {
             _ => None,
         })
         .collect()
+}
+
+/// [iter-yield-proj] [proj-root-slot] Whether `f`'s written result has an
+/// arm that is a projection the fn answers. A type variable's own slot
+/// (`Emitted (proj(?u) U)`) is not one: whether that arm borrows is the
+/// binding of `U`, which the element's checked type carries.
+fn fn_ret_emits_borrow(f: &FnDecl) -> bool {
+    f.return_type
+        .as_ref()
+        .is_some_and(|t| !proj_arm_indices(&salvo_syntax::roots::without_own_slots(f, t)).is_empty())
 }
 
 /// [proj-anywhere] The indices of a union type's arms that carry `proj`;
@@ -43467,20 +43609,6 @@ fn moves_only_into_result(decl: &FnDecl, param: &ast::Param) -> bool {
             && vars.iter().any(|g| type_mentions_generic(&q.ty, g))
             && (crate::deduce::declared_quals(&q.ty).iter().any(|x| x == "Mut") || matches!(q.ty, ast::Type::Fn { .. }))
     })
-}
-
-/// [proj-send] Whether the written type holds a `Reply<…>` whose payload
-/// mentions the type variable `var`.
-fn type_replies_with(ty: &ast::Type, var: &str) -> bool {
-    match ty {
-        ast::Type::Named { base, .. } => {
-            (base.name.name == "Reply" && base.args.iter().any(|a| type_mentions_generic(a, var))) || base.args.iter().any(|a| type_replies_with(a, var))
-        }
-        ast::Type::QualifiedGroup { base, .. } => type_replies_with(base, var),
-        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => type_replies_with(inner, var),
-        ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| type_replies_with(a, var)),
-        _ => false,
-    }
 }
 
 /// [iter-yield-proj] Whether a written type mentions a generic parameter by name.
@@ -43975,8 +44103,9 @@ pub fn ref_anchor_of(ty: &ast::Type) -> Option<&Ident> {
         _ => return None,
     };
     let r = quals.iter().find(|q| q.name.name == "ref")?;
+    // A slot (`proj(?r) Mut X`) is the caller's root, no anchor.
     match r.from.as_slice() {
-        [c] => Some(c),
+        [c] if !salvo_syntax::roots::is_slot(c) => Some(c),
         _ => None,
     }
 }
@@ -44364,21 +44493,26 @@ pub fn expand_message_in(symbols: &Symbols, ty: Ty) -> Ty {
 /// writable position in its parameter `param`: its result carries the
 /// position qualifier naming `param` as its root.
 fn locates_in(decl: &ast::FnDecl, param: &str) -> bool {
-    fn names(t: &ast::Type, param: &str) -> bool {
+    // [proj-root-slot] A slot the parameter writes is rooted in it at a call.
+    let slots: Vec<String> = decl.params.iter().find(|p| p.name.name == param).map(|p| salvo_syntax::roots::answered_slots(decl, p)).unwrap_or_default();
+    let names_param = |f: &Ident| f.name == param || slots.contains(&f.name);
+    fn names(t: &ast::Type, param: &dyn Fn(&Ident) -> bool) -> bool {
         match t {
             ast::Type::Named { qualifiers, .. } => qualifiers
                 .iter()
-                .any(|q| q.name.name == salvo_syntax::positions::POSITION && q.from.iter().any(|f| f.name == param)),
+                .any(|q| q.name.name == salvo_syntax::positions::POSITION && q.from.iter().any(param)),
             ast::Type::QualifiedGroup { qualifiers, base, .. } => {
-                qualifiers.iter().any(|q| q.name.name == salvo_syntax::positions::POSITION && q.from.iter().any(|f| f.name == param)) || names(base, param)
+                qualifiers.iter().any(|q| q.name.name == salvo_syntax::positions::POSITION && q.from.iter().any(param)) || names(base, param)
             }
             ast::Type::Union { arms, .. } => arms.iter().any(|a| names(a, param)),
             ast::Type::Nullable { inner, .. } => names(inner, param),
             _ => false,
         }
     }
+    let param_name = param;
+    let param = &names_param;
     // [proj-root-slot] A view of `param` (`-> Window<T>(d)`) lends it too.
-    decl.return_type.as_ref().is_some_and(|t| names(t, param) || salvo_syntax::parser::struct_root_names(t).iter().any(|r| r.name == param))
+    decl.return_type.as_ref().is_some_and(|t| names(t, param) || salvo_syntax::parser::struct_root_names(t).iter().any(|r| r.name == param_name))
 }
 
 #[cfg(test)]

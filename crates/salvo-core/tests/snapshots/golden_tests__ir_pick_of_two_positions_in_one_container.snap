@@ -4,7 +4,7 @@ expression: one
 ---
 fn one@main(lent_mut squad: Mut List<Mut Player@main>, lent c: Bool) -> None {
   bind#5 let a: proj(squad)<List<Mut Player@main>> Mut Player@main = branch#4 cond#0 true {
-    bind#2 let __pick1_: proj(squad)<List<Mut Player@main>> Mut Player@main? = call get(List<T>, Int)@std.core.list<Mut Player@main>(drop_mut(read squad), 0)
+    bind#2 let __pick1_: proj(squad)<List<Mut Player@main>> Mut Player@main? = call get(List<proj(?root) T>, Int)@std.core.list<Mut Player@main>(drop_mut(read squad), 0)
     value switch#1 read __pick1_ {
       arm#0 (arm 0) {
         narrow#3[switch#1.arm#0] __pick1~1: proj(squad)<List<Mut Player@main>> Mut Player@main = __pick1_
@@ -16,7 +16,7 @@ fn one@main(lent_mut squad: Mut List<Mut Player@main>, lent c: Bool) -> None {
     }
   }
   bind#10 let b: proj(squad)<List<Mut Player@main>> Mut Player@main = branch#9 cond#0 true {
-    bind#7 let __pick2_: proj(squad)<List<Mut Player@main>> Mut Player@main? = call get(List<T>, Int)@std.core.list<Mut Player@main>(drop_mut(read squad), 1)
+    bind#7 let __pick2_: proj(squad)<List<Mut Player@main>> Mut Player@main? = call get(List<proj(?root) T>, Int)@std.core.list<Mut Player@main>(drop_mut(read squad), 1)
     value switch#6 read __pick2_ {
       arm#0 (arm 0) {
         narrow#8[switch#6.arm#0] __pick2~2: proj(squad)<List<Mut Player@main>> Mut Player@main = __pick2_

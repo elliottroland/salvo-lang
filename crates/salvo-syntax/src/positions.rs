@@ -127,6 +127,56 @@ fn names(ids: &[Ident]) -> Vec<String> {
 }
 
 fn lower_fn(f: &mut FnDecl, generics: &[String], host: bool, diags: &mut Vec<Diagnostic>) {
+    // [proj-root-slot] A type variable's own slot (`proj(?r) T`) says what
+    // binds the variable, not that the fn answers a place: the rules below
+    // do not see it.
+    let slotted = crate::roots::slotted_vars(f);
+    let own = crate::roots::own_slot_quals(f);
+    set_own_slots(f, &own, OWN_SLOT);
+    lower_fn_marked(f, generics, host, &slotted, diags);
+    set_own_slots(f, &own, "proj");
+}
+
+/// The name an own slot's qualifier has while the pass runs.
+const OWN_SLOT: &str = "\u{1}proj";
+
+/// Renames every own-slot qualifier of `f`'s signature
+/// (`roots::own_slot_quals`, by span) to `to`.
+fn set_own_slots(f: &mut FnDecl, own: &[crate::span::Span], to: &str) {
+    struct Own<'a>(&'a [crate::span::Span], &'a str);
+    impl MutVisitor for Own<'_> {
+        fn visit_type(&mut self, t: &mut Type) {
+            if let Type::Named { qualifiers, .. } = t {
+                for q in qualifiers.iter_mut().filter(|q| self.0.contains(&q.span)) {
+                    q.name.name = self.1.to_string();
+                }
+            }
+        }
+    }
+    let mut v = Own(own, to);
+    for p in &mut f.params {
+        visit_mut::walk_type(&mut v, &mut p.ty);
+    }
+    if let Some(t) = &mut f.return_type {
+        visit_mut::walk_type(&mut v, t);
+    }
+    for g in &mut f.implicit_groups {
+        for a in &mut g.args {
+            visit_mut::walk_type(&mut v, a);
+        }
+    }
+}
+
+/// How many roots a projection names for the rules below: its named roots,
+/// or one for slots alone (bound at each call to the caller's roots).
+fn root_count(q: &TypeRef) -> usize {
+    match q.from.iter().filter(|r| !crate::roots::is_slot(r)).count() {
+        0 if !q.from.is_empty() => 1,
+        n => n,
+    }
+}
+
+fn lower_fn_marked(f: &mut FnDecl, generics: &[String], host: bool, slotted: &std::collections::BTreeSet<String>, diags: &mut Vec<Diagnostic>) {
     for p in &mut f.params {
         lower_param(&mut p.ty);
         // [proj-type-arg-param] A writable projection held in a parameter's type
@@ -156,7 +206,7 @@ fn lower_fn(f: &mut FnDecl, generics: &[String], host: bool, diags: &mut Vec<Dia
     // `proj(list) T` held in the result is a position at a `Mut`
     // instantiation. (Over a parameter without the opt-in it stays a
     // borrow: such a body cannot hold places.)
-    let opted: Vec<String> = f.generic_canbe.iter().filter(|(_, q)| q.name.name == "proj").map(|(g, _)| g.name.clone()).collect();
+    let opted: Vec<String> = slotted.iter().cloned().collect();
     let elem_roots: Vec<(String, String)> = f
         .params
         .iter()
@@ -175,6 +225,18 @@ fn lower_fn(f: &mut FnDecl, generics: &[String], host: bool, diags: &mut Vec<Dia
         let fill = lower_result(rt, generics, host, &candidates, diags);
         if f.derived_return.is_none() {
             f.derived_return = fill.or_else(|| crate::parser::first_proj_source(rt));
+        }
+        // [proj-infer] [proj-root-slot] What the result derives from names a
+        // parameter: a slot's is the first parameter writing it (a type
+        // variable's own slot is no projection of the result's).
+        if f.derived_return.as_ref().is_some_and(crate::roots::is_slot) {
+            f.derived_return = crate::parser::first_proj_source(rt).and_then(|d| {
+                if !crate::roots::is_slot(&d) {
+                    return Some(d);
+                }
+                let p = f.params.iter().find(|p| crate::roots::names_slot(&p.ty, &d.name))?;
+                Some(Ident { name: p.name.name.clone(), span: d.span })
+            });
         }
         lower_fn_types(rt, generics);
     }
@@ -202,8 +264,9 @@ fn scalar_under_quals(ty: &Type) -> bool {
 fn lower_param(ty: &mut Type) {
     let Some((quals, _)) = top_quals(ty) else { return };
     let Some(i) = quals.iter().position(|q| q.name.name == "proj") else { return };
-    // An anchor naming no other parameter is the checker's to report.
-    let anchored = !quals[i].from.is_empty();
+    // An anchor naming no other parameter is the checker's to report; a
+    // slot is the caller's root, no anchor.
+    let anchored = quals[i].from.iter().any(|r| !crate::roots::is_slot(r));
     let writable = quals.iter().any(|q| q.name.name == "Mut");
     if anchored || writable {
         quals[i].name.name = POSITION.to_string();
@@ -229,7 +292,7 @@ fn lower_result(rt: &mut Type, generics: &[String], host: bool, candidates: &[Id
         if !host && writable(arm, generics) {
             let (quals, _) = top_quals(arm).expect("a position arm is qualified");
             let q = quals.iter_mut().find(|q| q.name.name == "proj").expect("a position arm has a proj");
-            match q.from.len() {
+            match root_count(q) {
                 0 => match candidates {
                     [one] => q.from = vec![Ident { name: one.name.clone(), span: q.span }],
                     // No root at all is the checker's to report [proj-infer].
@@ -243,7 +306,7 @@ fn lower_result(rt: &mut Type, generics: &[String], host: bool, candidates: &[Id
                 _ => diags.push(Diagnostic::error(messages::proj_root_several(), q.span)),
             }
             q.name.name = POSITION.to_string();
-            filled = q.from.first().cloned();
+            filled = q.from.iter().find(|r| !crate::roots::is_slot(r)).cloned();
         }
     }
     // [proj-root] A read-only projection with no root borrows from every
@@ -326,7 +389,7 @@ fn mark_generic_held(ty: &mut Type, inside_arg: bool, elem_roots: &[(String, Str
 }
 
 fn mark_position(q: &mut TypeRef, candidates: &[Ident], diags: &mut Vec<Diagnostic>) {
-    match q.from.len() {
+    match root_count(q) {
         0 => match candidates {
             [one] => q.from = vec![Ident { name: one.name.clone(), span: q.span }],
             [] => {}
@@ -372,7 +435,7 @@ fn writable(arm: &Type, generics: &[String]) -> bool {
     match arm {
         Type::Named { qualifiers, base } => {
             qualifiers.iter().any(|q| q.name.name == "Mut")
-                || (base.args.is_empty() && generics.contains(&base.name.name) && !qualifiers.iter().any(|q| !is_projection(&q.name.name)))
+                || (base.args.is_empty() && generics.contains(&base.name.name) && !qualifiers.iter().any(|q| !is_projection(&q.name.name) && q.name.name != OWN_SLOT))
         }
         Type::QualifiedGroup { qualifiers, base, .. } => {
             qualifiers.iter().any(|q| q.name.name == "Mut") || writable_inner(base, generics)
@@ -385,7 +448,8 @@ fn writable_inner(t: &Type, generics: &[String]) -> bool {
     match t {
         Type::Nullable { inner, .. } => writable_inner(inner, generics),
         Type::Named { qualifiers, base } => {
-            qualifiers.iter().any(|q| q.name.name == "Mut") || (qualifiers.is_empty() && base.args.is_empty() && generics.contains(&base.name.name))
+            qualifiers.iter().any(|q| q.name.name == "Mut")
+                || (qualifiers.iter().all(|q| q.name.name == OWN_SLOT) && base.args.is_empty() && generics.contains(&base.name.name))
         }
         _ => false,
     }

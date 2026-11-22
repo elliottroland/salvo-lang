@@ -9,7 +9,7 @@ qualifies fn NonEmpty.qualifies@main<T>(lent list: List<T>) -> Bool {
 }
 
 fn head@main(lent list: List<Int>) -> Int {
-  bind#1 let first: Int? = call get(List<T>, Int)@std.core.list<Int>(read list, 0)
+  bind#1 let first: Int? = call get(List<proj(?root) T>, Int)@std.core.list<Int>(read list, 0)
   return switch#2 read first {
     arm#0 (arm 0) {
       narrow#3[switch#2.arm#0] first~1: Int = first
@@ -79,7 +79,7 @@ fn main@main() -> None {
   bind#3 let xs: Mut List<Int> = call Mut_List()@std.core.list<Int>()
   call add@std.core.list<Int>(read xs, 3)
   call println(Str)@std.core.console(read __handle~2, concat("1. head after add: ", call to_str(Int)@std.core.basic(call head@main(drop_mut(read xs)))))
-  bind#4 let maybe_empty: List<Int> = call List(T, Array<T>)@std.core.list<Int>(7, array[Array<Int>](8))
+  bind#4 let maybe_empty: List<Int> = call List(proj(?root) T, Array<proj(?root) T>)@std.core.list<Int>(7, array[Array<Int>](8))
   branch#5 cond#0 call NonEmpty.qualifies@main<Int>(read maybe_empty) {
     call println(Str)@std.core.console(read __handle~2, concat("2. checked at run time, head is ", call to_str(Int)@std.core.basic(call head@main(read maybe_empty))))
   }

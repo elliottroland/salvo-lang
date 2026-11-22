@@ -216,13 +216,25 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
     out
 }
 
+/// [proj-root-slot] `f`'s type parameters with `canbe_proj` set on each its
+/// signature writes with a root slot (`salvo_syntax::roots::slotted_vars`):
+/// the interim Rust predicate reads it until the Rust backend reads slots
+/// itself.
+fn slotted_type_params(f: &ast::FnDecl, mut tps: Vec<TypeParam>) -> Vec<TypeParam> {
+    let slotted = salvo_syntax::roots::slotted_vars(f);
+    for t in &mut tps {
+        t.canbe_proj = slotted.contains(&t.name);
+    }
+    tps
+}
+
 fn type_params(generics: &[ast::Ident], canbe: &[(ast::Ident, ast::TypeRef)]) -> Vec<TypeParam> {
     generics
         .iter()
         .map(|g| TypeParam {
             name: g.name.clone(),
             canbe_linear: canbe.iter().any(|(n, q)| n.name == g.name && q.name.name == "linear"),
-            canbe_proj: canbe.iter().any(|(n, q)| n.name == g.name && q.name.name == "proj"),
+            canbe_proj: false,
             effect: false,
         })
         .collect()
@@ -357,7 +369,7 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
             Member {
                 name: m.name.name.clone(),
                 emitted_name: crate::effect_member_name(e, i),
-                type_params: type_params(&m.generics, &m.generic_canbe),
+                type_params: slotted_type_params(m, type_params(&m.generics, &m.generic_canbe)),
                 params,
                 ret: m.return_type.as_ref().map(|t| ctx.written_ty(file_idx, t)).unwrap_or_else(Ty::none),
                 send: m.is_send,
@@ -612,7 +624,12 @@ fn fn_decl(
     let index_of = |n: &str| params.iter().position(|p| p.local.0 == n);
     let mut sources: Vec<String> = Vec::new();
     if let Some(rt) = &f.return_type {
-        proj_from(rt, &mut sources);
+        // [proj-root-slot] A type variable's own slot is no projection of
+        // the result's; any other slot's roots are the parameters writing it.
+        let own = salvo_syntax::roots::own_slot_quals(f);
+        let mut written = Vec::new();
+        proj_from(rt, &own, &mut written);
+        sources = salvo_syntax::roots::root_params(f, &written);
     }
     let mut holds: Vec<(usize, usize)> = Vec::new();
     for d in f.deductions.iter().flatten() {
@@ -697,7 +714,7 @@ fn fn_decl(
         type_params: {
             // A qualifier's fns are generic in the qualifier's parameters too.
             let mut tps = qualifier.map(|q| type_params(&q.generics, &q.generic_canbe)).unwrap_or_default();
-            tps.extend(type_params(&f.generics, &f.generic_canbe).into_iter().map(|mut t| {
+            tps.extend(slotted_type_params(f, type_params(&f.generics, &f.generic_canbe)).into_iter().map(|mut t| {
                 t.effect = f.effect_generics.iter().any(|e| e.name == t.name);
                 t
             }));
@@ -792,15 +809,15 @@ fn result_root_names(ctx: &Ctx<'_>, t: &ast::Type) -> Vec<String> {
     }
 }
 
-fn proj_from(t: &ast::Type, out: &mut Vec<String>) {
-    fn in_ref(r: &ast::TypeRef, out: &mut Vec<String>) {
-        if is_proj_name(&r.name.name) {
-            out.extend(r.from.iter().map(|i| i.name.clone()));
+fn proj_from(t: &ast::Type, own: &[salvo_syntax::span::Span], out: &mut Vec<ast::Ident>) {
+    let in_ref = |r: &ast::TypeRef, out: &mut Vec<ast::Ident>| {
+        if is_proj_name(&r.name.name) && !own.contains(&r.span) {
+            out.extend(r.from.iter().cloned());
         }
         for a in &r.args {
-            proj_from(a, out);
+            proj_from(a, own, out);
         }
-    }
+    };
     match t {
         ast::Type::Named { qualifiers, base } => {
             qualifiers.iter().for_each(|q| in_ref(q, out));
@@ -808,10 +825,10 @@ fn proj_from(t: &ast::Type, out: &mut Vec<String>) {
         }
         ast::Type::QualifiedGroup { qualifiers, base, .. } => {
             qualifiers.iter().for_each(|q| in_ref(q, out));
-            proj_from(base, out);
+            proj_from(base, own, out);
         }
-        ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().for_each(|a| proj_from(a, out)),
-        ast::Type::Array { elem, .. } | ast::Type::Nullable { inner: elem, .. } => proj_from(elem, out),
+        ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().for_each(|a| proj_from(a, own, out)),
+        ast::Type::Array { elem, .. } | ast::Type::Nullable { inner: elem, .. } => proj_from(elem, own, out),
         _ => {}
     }
 }

@@ -5,16 +5,17 @@
 //! The checker's types carry root slots (`proj(?r) T`, `It(?i)`, a struct
 //! root `ListIter<T>(?l)`), and a type variable binds only the type under a
 //! slot (`T = Mut Player` under `proj(?r) T` for `hurt`'s elements). The
-//! backends still emit the shape the lowering of the tree gave: a type
-//! variable opted into binding a projection, and no slot in a signature.
-//! This pass keeps their input in that shape, from what a type map can
-//! restore:
-//! - every slot is taken out of the types (a link it was in loses it, a
-//!   projection left with no link goes), so a signature reads as the
-//!   lowering wrote it;
+//! backends still emit the shape they were written for before slots reached
+//! the types: a type variable standing for the projection, and no slot in a
+//! signature. This pass keeps their input in that shape, from the slot
+//! types alone:
+//! - every slot is taken out of the types (`salvo_core::types::unslot`: a
+//!   link loses it, a projection left with no link is one of no known
+//!   root, a variable's own slot goes with its projection);
 //! - at a call, a type argument whose variable sits right under a slot
-//!   (`proj(?r) T`) is presented as the projection the slot bound
-//!   (`T = proj(squad) Mut Player`), from the call's `root_bindings`.
+//!   (`proj(?r) T`, `salvo_core::types::slots_over_vars`) is presented as
+//!   the projection the slot bound (`T = proj(squad) Mut Player`), from the
+//!   call's `root_bindings`.
 //!
 //! It retires when the Rust backend reads slots itself (WP-J).
 
@@ -44,17 +45,17 @@ pub fn present_slots_as_opt_in(ir: &mut Program) {
             match d {
                 Decl::Fn(fd) => {
                     let own = opt_ins(fd);
-                    salvo_core::ir::walk::fn_tys(fd, &mut |t| *t = unslot(t, &own));
+                    salvo_core::ir::walk::fn_tys(fd, &mut |t| *t = salvo_core::types::unslot(t, &own));
                 }
                 Decl::Impl(h) => {
                     for fd in h.members.iter_mut().chain(h.init.iter_mut()) {
                         let own = opt_ins(fd);
-                        salvo_core::ir::walk::fn_tys(fd, &mut |t| *t = unslot(t, &own));
+                        salvo_core::ir::walk::fn_tys(fd, &mut |t| *t = salvo_core::types::unslot(t, &own));
                     }
                 }
                 _ => {}
             }
-            salvo_core::ir::walk::decl_tys_mut(d, &mut |t| *t = unslot(t, &[]));
+            salvo_core::ir::walk::decl_tys_mut(d, &mut |t| *t = salvo_core::types::unslot(t, &[]));
         }
     }
     for m in &mut ir.modules {
@@ -71,9 +72,9 @@ pub fn present_slots_as_opt_in(ir: &mut Program) {
 /// At each call in `fd`'s body, a type argument whose variable sits right
 /// under one of the callee's slots presents the projection the slot bound.
 /// A root that is one of `fd`'s own slots: one directly over a type
-/// variable of `fd` is that variable's opt-in (nothing to show); any other
-/// (a struct root's, `ListIter<T>(?l)`) shows as a projection with no root,
-/// as the lowering wrote it.
+/// variable of `fd` is that variable's own (nothing to show); any other (a
+/// struct root's, `ListIter<T>(?l)`) shows as a projection with no root,
+/// as `unslot` leaves it in `fd`'s own types.
 fn present_calls(fd: &mut FnDecl, over: &HashMap<DeclId, Vec<(String, usize)>>) {
     let own: Vec<String> = over.get(&fd.id).map(|v| v.iter().map(|(s, _)| s.clone()).collect()).unwrap_or_default();
     salvo_core::ir::walk::fn_exprs_mut(fd, &mut |e| {
@@ -109,78 +110,16 @@ fn present_calls(fd: &mut FnDecl, over: &HashMap<DeclId, Vec<(String, usize)>>) 
 }
 
 /// Records, for `fd`, each slot written directly over one of its type
-/// parameters (`proj(?r) T`), with the parameter's index.
+/// parameters (`proj(?r) T`), with the parameter's index: what its types
+/// say (`salvo_core::types::slots_over_vars`).
 fn note_slots(fd: &FnDecl, out: &mut HashMap<DeclId, Vec<(String, usize)>>) {
-    // A slot that is a struct's root (`DequeIter<T>(?l)`) is no opt-in, even
-    // where it is also written over a variable (`Emitted (proj(?l) T)`).
-    let mut roots: Vec<String> = Vec::new();
-    let mut struct_roots = |t: &Ty| {
-        walk(t, &mut |t| {
-            if let Ty::Named { roots: rs, .. } = t {
-                for l in rs {
-                    for r in link_roots(l) {
-                        if let Ty::RootSlot(s) = r {
-                            roots.push(s.clone());
-                        }
-                    }
-                }
-            }
-        })
-    };
-    for p in &fd.params {
-        struct_roots(&p.ty);
-    }
-    struct_roots(&fd.ret);
-    let mut found: Vec<(String, usize)> = Vec::new();
-    let mut visit = |t: &Ty| {
-        walk(t, &mut |t| {
-            if let Ty::Qualified { quals, base } = t {
-                if let Ty::Var(v) = base.as_ref() {
-                    // Only a variable the lowering opted in binds the
-                    // projection (`copy`'s top-level slot it kept as `proj T`).
-                    let Some(i) = fd.type_params.iter().position(|p| &p.name == v && p.canbe_proj) else { return };
-                    for q in quals.iter().filter(|q| q.name == "proj" || q.name == "ref") {
-                        // The innermost link is the one directly over the variable.
-                        if let Some(l) = q.links.last() {
-                            for r in link_roots(l) {
-                                if let Ty::RootSlot(s) = r {
-                                    if !roots.contains(s) && !found.iter().any(|(x, _)| x == s) {
-                                        found.push((s.clone(), i));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        })
-    };
-    for p in &fd.params {
-        visit(&p.ty);
-    }
-    visit(&fd.ret);
+    let tys: Vec<&Ty> = fd.params.iter().map(|p| &p.ty).chain(std::iter::once(&fd.ret)).collect();
+    let found: Vec<(String, usize)> = salvo_core::types::slots_over_vars(&tys)
+        .into_iter()
+        .filter_map(|(s, v)| fd.type_params.iter().position(|p| p.name == v && !p.effect).map(|i| (s, i)))
+        .collect();
     if !found.is_empty() {
         out.insert(fd.id.clone(), found);
-    }
-}
-
-fn walk(t: &Ty, f: &mut impl FnMut(&Ty)) {
-    f(t);
-    match t {
-        Ty::Qualified { quals, base } => {
-            for q in quals {
-                q.args.iter().for_each(|a| walk(a, f));
-            }
-            walk(base, f);
-        }
-        Ty::Named { args, .. } => args.iter().for_each(|a| walk(a, f)),
-        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| walk(a, f)),
-        Ty::Array(x) => walk(x, f),
-        Ty::Fn { params, ret, .. } => {
-            params.iter().for_each(|a| walk(a, f));
-            walk(ret, f);
-        }
-        _ => {}
     }
 }
 
@@ -188,68 +127,5 @@ fn link_roots(l: &Ty) -> &[Ty] {
     match l {
         Ty::Link(rs) => rs,
         _ => &[],
-    }
-}
-
-fn has_slot(l: &Ty) -> bool {
-    link_roots(l).iter().any(|r| matches!(r, Ty::RootSlot(_)))
-}
-
-/// `t` with every root slot taken out: a link loses it, a projection left
-/// with no link goes, a struct whose roots named a slot is rootless, and a
-/// rooted variable (`It(?i)`) is its variable.
-fn unslot(t: &Ty, opt_ins: &[String]) -> Ty {
-    let un = |t: &Ty| unslot(t, opt_ins);
-    match t {
-        Ty::RootedVar { name, .. } => Ty::Var(name.clone()),
-        Ty::Qualified { quals, base } => {
-            let over_var = matches!(base.as_ref(), Ty::Var(_) | Ty::RootedVar { .. });
-            let mut kept: Vec<Qual> = Vec::new();
-            for q in quals {
-                let mut q = q.map_tys(un);
-                if (q.name == "proj" || q.name == "ref") && q.links.iter().any(has_slot) {
-                    let mut links = q.links.clone();
-                    // A slot right over a type variable is the opt-in: the
-                    // variable stands for the projection, and the link goes.
-                    // (A struct root's slot there is a projection of no
-                    // known root, below.)
-                    if over_var && links.last().is_some_and(|l| link_roots(l).iter().all(|r| matches!(r, Ty::RootSlot(s) if opt_ins.contains(s)))) {
-                        links.pop();
-                        if links.is_empty() {
-                            continue;
-                        }
-                    }
-                    // Any other slot leaves a projection with no root, as
-                    // the lowering wrote one.
-                    q.links = links
-                        .iter()
-                        .map(|l| Ty::Link(link_roots(l).iter().filter(|r| !matches!(r, Ty::RootSlot(_))).cloned().collect()))
-                        .filter(|l| !link_roots(l).is_empty())
-                        .collect();
-                }
-                kept.push(q);
-            }
-            let base = un(base);
-            if kept.is_empty() {
-                base
-            } else {
-                base.qualify(kept)
-            }
-        }
-        Ty::Named { name, roots, args } => Ty::Named {
-            name: name.clone(),
-            roots: if roots.iter().any(has_slot) { Vec::new() } else { roots.clone() },
-            args: args.iter().map(un).collect(),
-        },
-        Ty::Union(xs) => Ty::Union(xs.iter().map(un).collect()),
-        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(un).collect()),
-        Ty::Array(x) => Ty::Array(Box::new(un(x))),
-        Ty::Fn { params, ret, contract, effects } => Ty::Fn {
-            params: params.iter().map(un).collect(),
-            ret: Box::new(un(ret)),
-            contract: contract.clone(),
-            effects: effects.clone(),
-        },
-        other => other.clone(),
     }
 }

@@ -1050,7 +1050,10 @@ impl<'p> Walk<'_, 'p> {
     /// return type [proj-readonly-return].
     fn returns_projection_of(&self, e: &Expr) -> bool {
         let Some(rt) = &self.decl.return_type else { return false };
-        let sources: Vec<String> = proj_sources_of(rt);
+        // [proj-root-slot] A slot's roots are the parameters writing it: a
+        // parameter `a: proj(?r) T` returned as `-> proj(?r) T` answers its
+        // place (`pick`), as `a: proj(c) T` returned as `-> proj(c) T` does.
+        let sources: Vec<String> = salvo_syntax::roots::root_params(self.decl, &proj_sources_of(rt));
         if sources.is_empty() {
             return false;
         }
@@ -1554,16 +1557,16 @@ impl<'p> Walk<'_, 'p> {
 /// [proj-field] Whether a written type carries a `proj` qualifier
 /// anywhere.
 /// [proj-anywhere] The `from` sources of every wholesale `proj` in a type.
-fn proj_sources_of(ty: &Type) -> Vec<String> {
-    fn in_ref(r: &salvo_syntax::ast::TypeRef, out: &mut Vec<String>) {
+fn proj_sources_of(ty: &Type) -> Vec<salvo_syntax::ast::Ident> {
+    fn in_ref(r: &salvo_syntax::ast::TypeRef, out: &mut Vec<salvo_syntax::ast::Ident>) {
         if crate::types::is_proj_name(&r.name.name) {
-            out.extend(r.from.iter().map(|i| i.name.clone()));
+            out.extend(r.from.iter().cloned());
         }
         for a in &r.args {
             walk(a, out);
         }
     }
-    fn walk(ty: &Type, out: &mut Vec<String>) {
+    fn walk(ty: &Type, out: &mut Vec<salvo_syntax::ast::Ident>) {
         match ty {
             Type::Literal { .. } => {}
             Type::Named { qualifiers, base } => {

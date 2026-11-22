@@ -140,6 +140,28 @@ fn boxed(xs: List<Str>) -> Box<proj Str> {
     return Box { value: get(xs, 0) ?: unreachable!() }
 }
 
+//--- a_slot_alone_in_a_struct_type_argument_stays_refused
+// [proj-type-arg] [proj-root-slot] A slot alone over a concrete element of
+// a user struct's type argument names no root the struct is checked
+// against, as a rootless one names none: refused, in a parameter and in a
+// result. A type variable's own slot (`Box<proj(?r) T>`) says what binds
+// `T`, and is no projection here.
+struct Box<T> { value: T }
+
+//~ error[proj-infer:struct-type-arg]
+fn unbox(b: Box<proj(?r) Str>) -> Int {
+    return 0
+}
+
+//~ error[proj-infer:struct-type-arg]
+fn boxed(xs: List<proj(?r) Str>) -> Box<proj(?r) Str> {
+    return Box { value: get(xs, 0) ?: unreachable!() }
+}
+
+fn rebox<T>(b: Box<proj(?r) T>) -> Int {
+    return 0
+}
+
 //--- a_rooted_struct_type_argument_lends_its_root
 // [proj-type-arg] [proj-root-slot] `Box<proj(xs) Str>` lends `xs`: a
 // shape change of `xs` poisons the box.

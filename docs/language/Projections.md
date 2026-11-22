@@ -1336,8 +1336,18 @@ against a `List<Player>` it binds `root := None`, since a `Player` is a
 - Two parameters typed with **one slot** take the **join** of what the
   call gives them, as a type variable used twice does: the slot binds
   every root either argument is in, and the result is a projection into
-  all of them. With `fn pick<T>(a: proj(?r) T, b: proj(?r) T, first:
-  Bool) -> proj(?r) T`, `pick(get(squad, 0), get(other, 0), c)` is a
+  all of them. With
+
+  ```salvo
+  fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+      if first {
+          return a      // answers a's place: a and b stay the caller's
+      }
+      return b
+  }
+  ```
+
+  `pick(get(squad, 0), get(other, 0), c)` is a
   `proj(squad, other) Mut Player`, and a change to `squad` *or* `other`
   ends it. An owned place given for one of them is a root of its own
   (`pick(get(squad, 0), d, c)` is `proj(squad, d) Mut Player`), and owned

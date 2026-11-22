@@ -4796,8 +4796,8 @@ impl<'s> Parser<'s> {
         // inside).
         // [proj-root-slot] A root may also be a signature's **root slot**
         // `?r`, kept as the name `?r` (a name no program can write), or
-        // `None`, a projection into nothing (`proj(None) T` is `T`); both
-        // are lowered by `roots::lower`.
+        // `None`, a projection into nothing (`proj(None) T` is `T`, which
+        // `roots::lower` drops).
         let mut from = Vec::new();
         let root_at = |p: &Self, i: usize| match &p.peek_at(i).kind {
             TokenKind::Ident(n) => n.starts_with(|c: char| c.is_lowercase()) || n == "None",

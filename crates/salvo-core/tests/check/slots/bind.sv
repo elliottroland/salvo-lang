@@ -334,3 +334,93 @@ fn sets(words: List<Str>, units: Mut List<Mut Unit>) [] -> Int => units: Mut {
     let t = to_set(hurt)
     return size(s) + size(t)
 }
+
+//--- a_pick_with_its_natural_body_answers_its_arguments_places
+// [proj-root-slot] [deduce-default] `pick` written as it reads: returning a
+// parameter `a: proj(?r) T` as the `proj(?r) T` result answers its place,
+// so `a` and `b` stay kept. A pick of two places in one container is
+// written through; a pick across two containers is read, and a write
+// through it is refused (`proj-handle:several-roots`).
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+    if first {
+        return a
+    }
+    return b
+}
+
+fn within(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
+    let p = get(squad, 0) ?: return
+    let q = get(squad, 1) ?: return
+    let w = pick(p, q, c)
+    //~ type[proj(squad) Mut Player]
+    type?(w)
+    w.hp = 9
+}
+
+fn across(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, c: Bool) -> Int => squad: Mut, other: Mut {
+    let p = get(squad, 0) ?: return 0
+    let q = get(other, 0) ?: return 0
+    let w = pick(p, q, c)
+    let hp = w.hp
+    //~ error[proj-handle:several-roots]
+    w.hp = 1
+    return hp
+}
+
+//--- a_struct_roots_slot_over_a_variable_is_a_projection_the_fn_answers
+// [proj-root-slot] A slot bound to a struct's root (`Walk<…>(?l)`) is no
+// type variable's own slot, even written over one (`proj(?l) T`): the
+// result answers places in the walked list, so a shape change of the list
+// ends it.
+struct Walk<T>(l) canbe Mut {
+    items: proj(l) List<T>
+    at: Int
+}
+
+fn walk<T>(xs: List<proj(?root) T>) -> Mut Walk<proj(?root) T>(xs) => xs {
+    return Mut Walk { items: xs, at: 0 }
+}
+
+fn step<T>(p: Mut Walk<proj(?root) T>(?l)) -> proj(?l) T? => p: Mut {
+    let elem = get(p.items, p.at)
+    p.at = p.at + 1
+    return elem
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = Mut List("a", "b")
+    let w = walk(xs)
+    let e = step(w) ?: return
+    println(e)
+    add(xs, "c")
+    //~ error[fate-poison:shared-root]
+    println(e)
+}
+
+//--- a_slot_only_writable_locator_lends_its_argument
+// [proj-root-slot] [proj-handle] A writable result rooted only by a slot the
+// parameter writes (`proj(?r) Mut P`, a position once `positions` has run)
+// answers a place in that argument: the result is the source's element.
+struct P canbe Mut { hp: Int }
+
+fn same(p: proj(?r) Mut P) -> proj(?r) Mut P {
+    return p
+}
+
+fn main() -> None {
+    let ys = Mut List(Mut P { hp: 1 })
+    //~ error[fate-poison:loop-source]
+    for i in indices(ys) {
+        let a = get(ys, i)
+        let b = same(a)
+        //~ type[proj(ys) Mut P]
+        type?(b)
+        b.hp = 4
+        add(ys, Mut P { hp: 2 })
+        //~ error[fate-poison:shared-root]
+        let _g = b.hp
+    }
+}

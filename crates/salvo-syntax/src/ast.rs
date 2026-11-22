@@ -52,9 +52,9 @@ pub struct Module {
     /// docs, and its blank lines: beside the tree, for the printer alone
     /// (equal whatever it holds, and not in the debug form).
     pub trivia: crate::trivia::Trivia,
-    /// [proj-root-slot] Every fn's signature as written, before
-    /// `roots::lower` lowered its root slots: beside the tree, for the
-    /// checker (equal whatever it holds, and not in the debug form).
+    /// [proj-root-slot] Every fn's signature as written, with where its root
+    /// slots occur (`roots::lower`): beside the tree, for the checker
+    /// (equal whatever it holds, and not in the debug form).
     pub written_sigs: crate::roots::WrittenSigs,
 }
 
