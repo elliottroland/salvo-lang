@@ -25,7 +25,7 @@ struct Window canbe Mut {
 }
 
 fn window@main(lent roster: List<Fighter@main>) -> Mut Window@main borrows [roster] {
-  return construct Mut Window@main { roster: read roster, at: 0 }
+  return construct Mut Window@main(roster) { roster: read roster, at: 0 }
 }
 
 fn peek@main(lent w: Window@main) -> proj(w) Fighter@main? borrows [w] {

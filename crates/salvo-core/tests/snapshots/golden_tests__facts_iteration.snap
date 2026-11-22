@@ -145,7 +145,7 @@ halving_from_ten() -> Mut Halving@main
   113:20  `10`                           Int
 iter(Bag) -> Mut BagIter@main
   126:6   `fn iter(bag: Bag) -> Emitt…`  Never
-  126:6   `fn iter(bag: Bag) -> Emitt…`  Mut BagIter
+  126:6   `fn iter(bag: Bag) -> Emitt…`  Mut BagIter(bag)
   126:6   `fn iter(bag: Bag) -> Emitt…`  Bag
   126:14  `bag`                          Bag
   128:19  `0`                            Int

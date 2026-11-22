@@ -404,26 +404,6 @@ fn main() -> None {
     via(p, pick)
 }
 
-//--- a_view_returned_with_its_roots_swapped_is_refused
-// [rs-view] [proj-root-slot] Each root slot resolves at the parameter the
-// result names for it; a return giving them the other way round is refused.
-struct Pair<T, U>(a, b) {
-    first: proj(a) Mut Array<T>,
-    second: proj(b) Mut Array<U>
-}
-
-fn pair_up(xs: Mut Array<Int>, ys: Mut Array<Int>) -> Pair<Int, Int>(xs, ys) {
-    //~ refused[rs-view:unsupported]
-    return Pair { first: ys, second: xs }
-}
-
-fn main() -> None {
-    let xs = array_of(1)
-    let ys = array_of(2)
-    let p = pair_up(xs, ys)
-    p.first[0] = 3
-}
-
 //--- a_view_whose_two_roots_are_one_written_is_refused
 // [rs-view] Two root slots given one root would lend it `&mut` twice.
 struct Pair<T, U>(a, b) {

@@ -102,7 +102,7 @@ struct BagIter canbe Mut {
 }
 
 fn iter@main(lent bag: Bag@main) -> Mut BagIter@main(bag) borrows [bag] {
-  return construct Mut BagIter@main { bag: read bag, at: 0 }
+  return construct Mut BagIter@main(bag) { bag: read bag, at: 0 }
 }
 
 fn next(Mut BagIter(?bag))@main(lent_mut __p_: Mut BagIter@main) -> Int | Finished {

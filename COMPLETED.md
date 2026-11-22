@@ -155,6 +155,61 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-22 — A struct literal names the owned places it projects (WP-F of ROOTS_BUILD_PLAN.md, slice F2a; [proj-root-subst])
+
+Built by the agent, the first step of WP-F's "a binding's roots come from
+its type, not the bridge": `literal_roots` names a root projected by a
+field given an owned place as that place, as a call's substitution does
+(`place_link_roots`), so `Cursor { str: s, pos: 0 }` is `Cursor(s)` and an
+`iter fn`'s minter's literal is `Mut BagIter(bag)` where both were unsaid
+and left to the bridge (`fill_unsaid_roots`) at a binding, and unsaid in the
+IR. A Copy scalar stands for nothing (`Pair { first: x, second: y }` over
+`Int`s keeps its roots unsaid: found by the run data, the consistency check
+refusing `Pair<Int, Int>(x, y)` whose fate links reach neither).
+
+A root projected by a field the literal does not write (a spread's or a
+default's) leaves the literal's roots unsaid, for the bridge to fill from
+every field's fate links (found by review: `Two { ...d, first: s }` over
+`struct Two(a) { first: proj(a) Str, second: proj(a) Str }` would have been
+`Two(s)`, missing `d`'s root, which the consistency check, asking only that
+a type's roots be reached, does not catch); that was so before for a
+written field holding a rooted projection too.
+
+One program's meaning changed, for the better (the meaning sweep's one
+difference): `pair_up(xs, ys) -> Pair<Int, Int>(xs, ys) { return Pair {
+first: ys, second: xs } }` was accepted by the checker, the literal's
+unsaid roots fitting any under the rootless wildcard, and only Rust refused
+it (`rs-view:unsupported`, Rust emit data `handles/views.sv`); Kotlin ran a
+program whose callers believed `p.first` was in `xs`. The literal is now
+`Pair(ys, xs)`, so the return is `fn-syntax:return-mismatch` on every
+backend: the case moved to checker data
+`places/call_roots.sv#a_view_returned_with_its_roots_swapped_is_refused`,
+beside the same fn written the right way round. Every other checker-data and
+run-data program checks as before. A binding the bridge filled from such a literal got the
+same roots, except where a field is given a local that is itself a view
+not made only of projections into its roots: the literal now names that
+local, as a call does, where the bridge named the local's ultimate roots.
+
+Tests: checker data
+`places/call_roots.sv#a_struct_literal_names_the_places_its_fields_project`
+(an owned place's literal, and a spread's roots through `proj?`); the IR
+goldens `ir_iteration` (`construct Mut BagIter@main(bag)`) and
+`ir_borrowing` (`construct Mut Window@main(roster)`), and `facts_iteration`
+(the minter `Mut BagIter(bag)`); the Copy-scalar case is pinned by the run
+data `types/owned_in_projections.sv#a_scalar_pick_in_a_generic_proj_field_is_returned`
+through the debug-only consistency check (`check_link_coverage`).
+
+Verified: `cargo build` warning-free; three gpu-reviewer rounds (the first
+found the spread gap above, the third approved the moved case); a warm
+`cargo nextest run --no-fail-fast` 797/797 (2m55 wall, 173s of tests),
+after one run (3m58) that failed only on the moved Rust emit case. Emitted
+goldens, `examples/*/{rust,kotlin}`, `lib/platform` and `modules/aws`
+byte-identical.
+
+Found, not changed: a struct root whose link holds two roots has no
+spelling: `type?` prints `Two(t, s)` for one root `a` in `t` or `s`, which
+reads back as two roots (ROADMAP §0ce).
+
 ### 2026-11-22 — An `iter fn`'s pass struct names its roots (WP-F of ROOTS_BUILD_PLAN.md, slice F1; [iter-fn] [proj-root-slot] [proj-field])
 
 Planned by the plan (WP-F's bullet moved from WP-D: "`iter fn` pass structs

@@ -12883,7 +12883,9 @@ between endpoints and delivers what arrives into the scheduler.
     or a view whose struct names its roots). A struct literal whose roots
     are unsaid names each root from the fields projecting it
     (`literal_roots`: `Pair { first: xs[0..3], second: ys[0..3] }` is
-    `Pair<…>(xs, ys)`), not every root its fate links reach on each. A field
+    `Pair<…>(xs, ys)`; an owned place stands for itself, as at a call, so
+    `Cursor { str: s, pos: 0 }` is `Cursor(s)`, and a Copy scalar for
+    nothing), not every root its fate links reach on each. A field
     projecting its struct's own root (`elem: proj(l) T`) is read in the
     roots the struct's type gives, or, unsaid, as a rootless projection,
     at a literal and at an assigned field alike (`struct_root_link_args`),

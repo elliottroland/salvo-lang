@@ -33398,9 +33398,12 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [proj-root-subst] A literal of a struct with roots, its roots unsaid
     /// (`Pair { first: xs[0..3], second: ys[0..3] }`), names each root as
     /// the fields projecting it say: root `a` is where the values of the
-    /// fields typed `proj(a) …` live (`Pair<…>(xs, ys)`), rather than every
-    /// root the value's fate links reach on each. Left unsaid when a root has
-    /// no such field, or one of them a value of no known root.
+    /// fields typed `proj(a) …` live (`Pair<…>(xs, ys)`), an owned place
+    /// standing for itself as at a call (`Cursor { str: s, … }` is
+    /// `Cursor(s)`), rather than every root the value's fate links reach on
+    /// each. A Copy scalar stands for nothing. Left unsaid when a root has no
+    /// such field, one of them a value of no known root (a temporary), or one
+    /// the literal does not write (given by a spread or a default).
     fn literal_roots(&mut self, decl: &'p StructDecl, fields: &'p [StructLitField], subst: &HashMap<String, Ty>, lit_mut: bool, ty: Ty) -> Ty {
         let binders = struct_roots(decl);
         let Ty::Named { name, roots, args } = ty.strip_quals() else { return ty };
@@ -33408,6 +33411,18 @@ impl<'p, 'r> Checker<'p, 'r> {
             return ty;
         }
         let (name, args) = (name.clone(), args.clone());
+        // A root projected by a field the literal does not write (a spread's,
+        // a default's) is not known from the written fields alone.
+        let written = |n: &str| fields.iter().any(|g| matches!(&g.kind, StructLitFieldKind::Named { name, .. } if name.name == n));
+        for df in decl.fields.iter().filter(|d| d.ty.is_some() && !written(&d.name.name)) {
+            let fty = self.struct_field_ty(df, subst, lit_mut);
+            let projects = fty.quals().iter().find(|q| crate::types::is_proj_name(&q.name)).and_then(|q| q.links.first()).is_some_and(|outer| {
+                crate::types::link_roots(outer).iter().any(|r| matches!(r, Ty::ValueRef { path, .. } if binders.iter().any(|b| &b.name == path)))
+            });
+            if projects {
+                return ty;
+            }
+        }
         let mut found: Vec<Vec<Ty>> = vec![Vec::new(); binders.len()];
         for f in fields {
             let StructLitFieldKind::Named { name: fname, value } = &f.kind else { continue };
@@ -33415,11 +33430,18 @@ impl<'p, 'r> Checker<'p, 'r> {
             let fty = self.struct_field_ty(df, subst, lit_mut);
             let Some(outer) = fty.quals().iter().find(|q| crate::types::is_proj_name(&q.name)).and_then(|q| q.links.first()) else { continue };
             let Some(vty) = self.out.expr_ty.get(&self.key(value.span())).cloned() else { return ty };
+            // [copy-scalar-free] A Copy scalar is the value, no place.
+            if crate::types::moves_for_free(&vty) {
+                continue;
+            }
             for (i, b) in binders.iter().enumerate() {
                 if !crate::types::link_roots(outer).iter().any(|r| matches!(r, Ty::ValueRef { path, .. } if path == &b.name)) {
                     continue;
                 }
-                let own = Self::own_link_roots(&vty);
+                let own = match self.place_of(value).and_then(|pl| self.place_link_roots(&pl)) {
+                    Some(rs) => rs,
+                    None => Self::own_link_roots(&vty),
+                };
                 if own.is_empty() {
                     return ty;
                 }

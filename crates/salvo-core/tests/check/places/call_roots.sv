@@ -238,3 +238,53 @@ fn main(d: List<Str>, h: Holder) -> None {
     //~ type[proj Str?]
     type?(_p)
 }
+
+//--- a_struct_literal_names_the_places_its_fields_project
+// [proj-root-subst] A literal's root is where its fields' values live: an
+// owned place stands for itself, as at a call. A root a spread also gives
+// is the spread value's too (`_e` is in `t` and `s`; its type, one link of
+// two roots, has no spelling to assert it by).
+struct Two(a) {
+    first: proj(a) Str
+    second: proj(a) Str
+}
+
+fn main() -> None {
+    let s = "abc"
+    let t = "def"
+    let d = Two { first: t, second: t }
+    //~ type[Two(t)]
+    type?(d)
+    let _e = Two { ...d, first: s }
+    //~ proj[s in .first live, t live]
+    proj?(_e)
+}
+
+//--- a_view_returned_with_its_roots_swapped_is_refused
+// [proj-root-subst] A literal's roots are the places its fields are given,
+// so a result written `Pair(xs, ys)` refuses a literal over `ys` and `xs`
+// (until a literal named its owned places, its roots were unsaid and fitted
+// any; the Rust backend refused it, `rs-view:unsupported`, and Kotlin ran a
+// program whose callers believed `p.first` was in `xs`).
+struct Pair<T, U>(a, b) {
+    first: proj(a) Mut Array<T>,
+    second: proj(b) Mut Array<U>
+}
+
+fn pair_up(xs: Mut Array<Int>, ys: Mut Array<Int>) -> Pair<Int, Int>(xs, ys) {
+    //~ error[fn-syntax:return-mismatch]
+    return Pair { first: ys, second: xs }
+}
+
+fn pair_right(xs: Mut Array<Int>, ys: Mut Array<Int>) -> Pair<Int, Int>(xs, ys) {
+    return Pair { first: xs, second: ys }
+}
+
+fn main() -> None {
+    let xs = array_of(1)
+    let ys = array_of(2)
+    let p = pair_up(xs, ys)
+    p.first[0] = 3
+    let q = pair_right(xs, ys)
+    q.first[0] = 4
+}

@@ -1447,12 +1447,26 @@ WP-C2 entry, "C2's first slice"):
     Str>`, WP-E's call 3, owner WP-S); so the rootless-matches-any wildcard
     stays for them. Raised for the orchestrator.
   - Rootless still from WP-F's own sources: a temporary's projection
-    (`get(names(), 0)`), a struct value whose roots the literal leaves
-    unsaid (bindings filled by the bridge), an adaptor's element type
+    (`get(names(), 0)`), a struct literal a field of which is given a
+    temporary or a value whose roots are unsaid (bindings filled by the
+    bridge; an owned place names itself since slice F2a), a view struct
+    written without its roots in a parameter (`c: Cursor`), a result
+    (`fn mine(xs: List<Int>) -> Mut ListIter<Int>`, positions.rs's default
+    lend) or a local's annotation or a type argument (`Mut
+    List<Mut ListIter<Mut P>>()`), `copy(c)` of one, a literal with a
+    spread or a defaulted field projecting a root, an adaptor's element type
     argument (`Taking<Mut ListIter<Mut P>(xs), proj Mut P, []>`), a map's or
     set's `for { key, value }` bindings (`proj K`), and a field of a
     temporary projection (`get((get(lib.albums, 0) ?: …).tracks, 0)` is
     `proj Mut Track`, where `proj(lib)` is meant).
+  - **A struct root whose link holds several roots has no spelling**
+    (found by WP-F's slice F2a): `struct Two(a)` given `Two { ...d, first:
+    s }` with `d: Two(t)` is one root `a` in `t` or `s`, which `type?` and
+    hover print `Two(t, s)`, the spelling of two roots, so `type!` and
+    `//~ type[…]` cannot assert it (`Two` takes one value argument).
+    `proj(a, b) T` spells it for a projection; a struct root needs a
+    grouping (for the user: `Two((t, s))`, or a printing that refuses to be
+    ambiguous).
   - **`salvo dump --phase resolve` prints a root slot binder as an
     unresolved name** (an existing defect): `fn count<T>(w: W<T>(?l))`
     dumps `W@main<T>(?l#{???})`, the spelling of a name nothing answers;

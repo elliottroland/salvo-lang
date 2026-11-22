@@ -1254,7 +1254,9 @@ the blanket rule:
     more than one parameter (by a fn or a fn value), a list of views (or a
     literal) over two roots, a view returned that does not look into the places its
     result's roots name (each parameter whole, or a place below a
-    parameter not of the root's type), a view carrying its path (its fn's
+    parameter not of the root's type; a literal over the result's
+    parameters the other way round is the checker's
+    `fn-syntax:return-mismatch` since WP-F's slice F2a), a view carrying its path (its fn's
     returns take no one path of fields) given to a call where it is
     answered, or held in a list or optional, before it is bound, a fn
     carrying its path taken as a fn value whose type reaches the root
