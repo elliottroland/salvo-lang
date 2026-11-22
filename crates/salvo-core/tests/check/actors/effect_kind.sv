@@ -68,7 +68,7 @@ struct Window(r) {
 
 actor effect Peek {
     //~ error[actor-sendable:unsendable-payload]
-    send fn look(w: Window) => !w
+    send fn look(w: Window(?r)) => !w
 }
 
 // [actor-effect-kind] [actor-monitor-handler] The binding gate, amended by

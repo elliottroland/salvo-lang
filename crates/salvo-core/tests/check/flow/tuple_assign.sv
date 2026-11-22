@@ -60,7 +60,7 @@ fn a_claim_about_an_old_value(a: Str, b: Str) [] -> None => a, !b {
 
 // A local's claim about a field the assignment rewrites falls; the field
 // reads its new pair.
-fn a_field_pair_rewritten(c: Mut Cursor, s: Str) [] -> None => c: Mut, s {
+fn a_field_pair_rewritten(c: Mut Cursor(?r), s: Str) [] -> None => c: Mut, s {
     let _k = c.pos
     //~ type[Idx(c.str) Int]
     type?(_k)

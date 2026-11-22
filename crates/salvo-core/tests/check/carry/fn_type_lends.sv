@@ -18,7 +18,7 @@ fn main() [use] -> None {
 }
 
 //--- a_concrete_borrowing_return_says_so_itself
-fn walk<T>(xs: List<T>, ?iter: (c: List<T>) -> Mut ListIter<T>) -> Int
+fn walk<T>(xs: List<T>, ?iter: (c: List<T>) -> Mut ListIter<T>(?l)) -> Int
 => xs {
     let n = 0
     for _ in iter(xs) {
@@ -35,7 +35,7 @@ fn main() [use] -> None {
 //--- the_iterator_a_concrete_slot_answers_is_poisoned_by_its_source
 // The slot's result borrows its argument: a shape change of the list it was
 // given poisons it.
-fn walk_after(xs: Mut List<Int>, ?iter: (c: List<Int>) -> Mut ListIter<Int>) -> Int => xs: Mut {
+fn walk_after(xs: Mut List<Int>, ?iter: (c: List<Int>) -> Mut ListIter<Int>(?l)) -> Int => xs: Mut {
     let it = iter(xs)
     add(xs, 3)
     let n = 0

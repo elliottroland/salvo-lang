@@ -22,7 +22,7 @@ fn step(n: Int) [] -> Int | Str {
 // The demo's shape: the index is claimed on entry, and the step's test makes
 // the claim again on the back edge, so the body keeps it; after the loop the
 // test failed, and the index is the stepped `Int`.
-fn a_claimed_index_stepped_in_the_condition(parsing: Mut Parsing) [] -> None => parsing: Mut {
+fn a_claimed_index_stepped_in_the_condition(parsing: Mut Parsing(?r)) [] -> None => parsing: Mut {
     let { str, pos } = parsing
     do {
         //~ type[Idx(str) Int]
@@ -35,7 +35,7 @@ fn a_claimed_index_stepped_in_the_condition(parsing: Mut Parsing) [] -> None => 
 }
 
 // The terminal form reads the same.
-fn the_terminal_form(parsing: Mut Parsing) [] -> None => parsing: Mut {
+fn the_terminal_form(parsing: Mut Parsing(?r)) [] -> None => parsing: Mut {
     let { str, pos } = parsing
     do ... while ++pos is Idx(str)
     //~ type[Idx(str) Int]

@@ -24,7 +24,7 @@ namespace Token {
 
 type Token = Token.Number | Token.Word | Token.End
 
-fn skip_spaces(c: Mut Cursor) [] -> None => c: Mut {
+fn skip_spaces(c: Mut Cursor(?r)) [] -> None => c: Mut {
     scope c {
         while .pos is Idx(.str) && .str.char_at(.pos) == ' ' {
             ++.pos
@@ -32,7 +32,7 @@ fn skip_spaces(c: Mut Cursor) [] -> None => c: Mut {
     }
 }
 
-fn next_number(c: Mut Cursor) [] -> Int => c: Mut {
+fn next_number(c: Mut Cursor(?r)) [] -> Int => c: Mut {
     let digits = Mut Str()
     scope c {
         while .pos is Idx(.str) {
@@ -47,7 +47,7 @@ fn next_number(c: Mut Cursor) [] -> Int => c: Mut {
     return parse_int(digits) ?: 0
 }
 
-fn next_word(c: Mut Cursor) [] -> Str => c: Mut {
+fn next_word(c: Mut Cursor(?r)) [] -> Str => c: Mut {
     let word = Mut Str()
     scope c ...
     if .pos !is Idx(.str) {
@@ -63,7 +63,7 @@ fn next_word(c: Mut Cursor) [] -> Str => c: Mut {
     return word
 }
 
-fn next_token(c: Mut Cursor) [] -> Token => c: Mut {
+fn next_token(c: Mut Cursor(?r)) [] -> Token => c: Mut {
     c.skip_spaces()
     scope Token {
         if c.pos !is Idx(c.str) {

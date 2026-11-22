@@ -113,16 +113,37 @@ fn asserts(xs: List<Str>, ys: List<Str>, c: Bool) -> None {
     type!(_q: proj(xs) Str)
 }
 
-//--- a_local_reassigned_across_roots_is_left_to_its_fate_links
-// [proj-type] [fate-link] Which roots an unannotated local's value is in
-// after an assignment is its fate links' to say until WP-F: the local
-// bound from `names` may be given an element of `others`.
+//--- an_unannotated_local_fixes_its_roots_at_its_initializer
+// [proj-local] [var-no-widen] An unannotated local's type, roots included,
+// is its initializer's: the local bound from `names` cannot be given an
+// element of `others`, and the message shows the annotation that widens it.
 fn last_of(names: List<Str>, others: List<Str>) [Console] -> None {
     let best = get(names, 0) ?: return
     for n in others {
+        //~ error[var-no-widen:roots]
         best = n
     }
     println(best)
+}
+
+fn last_of_either(names: List<Str>, others: List<Str>) [Console] -> None {
+    let best: proj(names | others) Str = get(names, 0) ?: return
+    for n in others {
+        best = n
+    }
+    //~ type[proj(names | others) Str]
+    type?(best)
+    println(best)
+}
+
+fn swapped(names: List<Str>, others: List<Str>) [Console] -> None {
+    let a = get(names, 0) ?: return
+    let b = get(others, 0) ?: return
+    //~ error[var-no-widen:roots]
+    //~ error[var-no-widen:roots]
+    (a, b) = (b, a)
+    println(a)
+    println(b)
 }
 
 //--- overloads_do_not_differ_by_roots

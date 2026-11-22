@@ -3,7 +3,7 @@
 
 //--- a_pair_names_its_two_roots
 // [proj-root-slot] `pair_up` answers a `Pair<T, U>(xs, ys)`, read through a
-// parameter that leaves its roots off; `log` is not lent, so it may change.
+// parameter written with root slots; `log` is not lent, so it may change.
 struct Pair<T, U>(a, b) {
     first: proj(a) T,
     second: proj(b) U
@@ -14,7 +14,7 @@ fn pair_up<T, U>(xs: List<T>, ys: List<U>, log: Mut List<Str>) -> Pair<T, U>(xs,
     return Pair { first: get(xs, 0) ?: unreachable!(), second: get(ys, size(ys) - 1) ?: unreachable!() }
 }
 
-fn show(p: Pair<Str, Int>) [use] -> None {
+fn show(p: Pair<Str, Int>(?a, ?b)) [use] -> None {
     use StdConsole()
     println("${p.first} ${p.second}")
 }
@@ -76,14 +76,14 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn size<T>(w: Window<T>) -> Int { return w.len }
+fn size<T>(w: Window<T>(?d)) -> Int { return w.len }
 
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
 
-fn fill_with(w: Window<Mut Cell>, n: Int) -> None {
+fn fill_with(w: Window<Mut Cell>(?d), n: Int) -> None {
     let i = 0
     while i < size(w) {
         let c = get(w, i)
@@ -145,12 +145,12 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
 
-fn disjoint<T>(a: Window<T>, b: Window<T>) -> Bool {
+fn disjoint<T>(a: Window<T>(?d), b: Window<T>(?d2)) -> Bool {
     return a.from + a.len <= b.from || b.from + b.len <= a.from
 }
 
@@ -214,11 +214,11 @@ fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
     return Window { deque: d, from: from }
 }
 
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
 
-fn disjoint<T>(a: Window<T>, b: Window<T>) -> Bool {
+fn disjoint<T>(a: Window<T>(?d), b: Window<T>(?d2)) -> Bool {
     return true
 }
 
@@ -274,7 +274,7 @@ struct Window<T>(d) {
 fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
@@ -318,7 +318,7 @@ fn swap_in(xs: Mut Array<Int>, a: Run<Int>(xs), b: Run<Int>(xs)) -> None {
 fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
     return Window { deque: d, from: from }
 }
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
 fn bump_both(q: Mut Deque<Mut Cell>, a: Window<Mut Cell>(q), b: Window<Mut Cell>(q)) -> None {

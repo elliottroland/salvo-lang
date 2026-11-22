@@ -9,7 +9,7 @@ struct Bag(r) {
 }
 
 // A `proj` element list in a struct field.
-fn show(b: Bag) [use] -> None {
+fn show(b: Bag(?r)) [use] -> None {
     use StdConsole
     for n in iter(b.names) {
         println("field for ${n}")

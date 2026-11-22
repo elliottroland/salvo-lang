@@ -359,7 +359,7 @@ fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn tell(x: Tagged) [Console] -> None {
+fn tell(x: Tagged(?r)) [Console] -> None {
     if x.v is Int {
         println("int ${x.v}")
     } else {
@@ -498,7 +498,7 @@ fn retag(v: proj(?root) Str | Int) [Console] -> None {
     show(r.v)
 }
 
-fn tell(x: Maybe) [Console] -> None {
+fn tell(x: Maybe(?a)) [Console] -> None {
     if x.v is Str { println("some ${x.v}") } else { println("none") }
     println(x.v ?: "dflt")
 }
@@ -559,7 +559,7 @@ fn either(n: Int) [] -> Str | Int {
     return n
 }
 
-fn tell(x: Tagged) [Console] -> None {
+fn tell(x: Tagged(?r)) [Console] -> None {
     if x.v is Int { println("int ${x.v}") } else { println("str ${x.v}") }
 }
 

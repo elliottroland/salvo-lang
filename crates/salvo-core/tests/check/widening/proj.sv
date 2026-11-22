@@ -53,11 +53,11 @@ struct View<T>(r) canbe Mut {
     at: Int
 }
 
-fn view<T>(items: List<T>) -> Mut View<T> => items {
+fn view<T>(items: List<T>) -> Mut View<T>(items) => items {
     return Mut View<T> { items: items, at: 0 }
 }
 
-fn advance<T>(v: Mut View<T>) -> Int => v: Mut {
+fn advance<T>(v: Mut View<T>(?r)) -> Int => v: Mut {
     v.at = v.at + 1
     return v.at
 }
@@ -82,7 +82,7 @@ fn a_held_view_may_be_advanced() {
 
 // [proj-handle] A mutable element handle, minted by `get`, carries `Mut`, and
 // the `Mut` position accepts it.
-fn a_mut_element_handle_may_be_advanced(vs: List<Mut View<Int>>) {
+fn a_mut_element_handle_may_be_advanced(vs: List<Mut View<Int>(?r)>) {
     let v = get(vs, 0) ?: unreachable!()
     advance(v)
 }
@@ -90,7 +90,7 @@ fn a_mut_element_handle_may_be_advanced(vs: List<Mut View<Int>>) {
 // [proj-handle] `first` delegates to `get`, so it is a locator too; a borrow
 // with no known place (an intrinsic's, such as an array's `get`) is
 // read-only whatever its `Mut` says.
-fn a_plain_projection_of_a_mut_element_may_not(vs: List<Mut View<Int>>, arr: Array<Mut View<Int>>) {
+fn a_plain_projection_of_a_mut_element_may_not(vs: List<Mut View<Int>(?r)>, arr: Array<Mut View<Int>(?r2)>) {
     let v = first(vs) ?: unreachable!()
     advance(v)
     let w = get(arr, 0) ?: unreachable!()
@@ -99,7 +99,7 @@ fn a_plain_projection_of_a_mut_element_may_not(vs: List<Mut View<Int>>, arr: Arr
 }
 
 // A read-only projection still may not.
-fn a_read_only_projection_may_not(vs: List<View<Int>>) {
+fn a_read_only_projection_may_not(vs: List<View<Int>(?r)>) {
     let v = first(vs) ?: unreachable!()
     //~ error[call-resolve:no-overload]
     advance(v)
@@ -141,18 +141,16 @@ fn mk<T>(a: List<T>, b: List<T>) -> Mut List<proj(a) T> => a, b {
 }
 
 // `local` aliases `a` (a parameter), so this is fine: the root is `a`.
-fn mk_local<T>(a: List<T>) -> Mut View<T> => a {
+fn mk_local<T>(a: List<T>) -> Mut View<T>(a) => a {
     let local = a
     return Mut View<T> { items: local, at: 0 }
 }
 
-// [proj-infer] A bodiless declaration whose result is a view (a struct with
-// a `proj` field, which can name no root) borrows from every kept
-// parameter. The first `advance` is fine; the second sees the view poisoned
-// by `eat(xs)` — the link came from the default, there being no body to
-// infer it from.
+// [proj-infer] [proj-root-slot] A bodiless declaration whose result is a
+// view names the parameter it views. The first `advance` is fine; the
+// second sees the view poisoned by `eat(xs)`.
 effect Src {
-    fn borrowed(xs: List<Int>, tag: Str) -> Mut View<Int> => xs, tag
+    fn borrowed(xs: List<Int>, tag: Str) -> Mut View<Int>(xs) => xs, tag
 }
 
 fn a_written_proj_entry_keeps_and_declares(xs: List<Int>, tag: Str) [Src] => !xs, tag {

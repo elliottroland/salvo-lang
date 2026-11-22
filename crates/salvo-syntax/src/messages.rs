@@ -4878,13 +4878,28 @@ messages! {
     );
     /// A use naming the wrong number of roots.
     proj_root_slot_arity = "proj-root-slot:arity" (ty: &dyn std::fmt::Display, want: &usize, got: &usize) => format!(
-        "`{ty}` declares {want} root(s), and this names {got}: name every root, in order, or none \
-         (a parameter leaves them off)"
+        "`{ty}` declares {want} root(s), and this names {got}: name every root, in order \
+         (a body may leave them all off, to be inferred)"
     );
+    /// A view struct in a signature written without its roots.
+    proj_root_slot_unsaid = "proj-root-slot:unsaid" (ty: &dyn std::fmt::Display, slots: &dyn std::fmt::Display, named: &Option<Option<String>>) => match named {
+        Some(Some(named)) => format!(
+            "`{ty}` is a view (it declares roots), so a result names them: write the parameters \
+             it views in its parentheses (`{ty}({named})`), or slots a parameter binds (`{ty}({slots})`)"
+        ),
+        Some(None) => format!(
+            "`{ty}` is a view (it declares roots), so a result names them: write the parameters \
+             it views in its parentheses, or slots a parameter binds (`{ty}({slots})`)"
+        ),
+        None => format!(
+            "`{ty}` is a view (it declares roots), so a parameter names them: write \
+             `{ty}({slots})`, root slots bound to the caller's places at each call"
+        ),
+    };
     /// A root written on a parameter's type.
     proj_root_slot_param = "proj-root-slot:param" (ty: &dyn std::fmt::Display) => format!(
-        "a parameter takes a `{ty}` into whatever the caller has, so its roots are left off: \
-         write `{ty}` without them"
+        "a parameter's `{ty}` names another parameter it is anchored in, or root slots bound \
+         to the caller's places at each call (`{ty}(?r)`), never another value"
     );
     /// A use's root that names no parameter (on a result) or local (on a `let`).
     /// A result's root slot that no parameter's type binds.
@@ -4914,11 +4929,11 @@ messages! {
          root, `proj(param)`, or answer an owned value";
 
     // [proj-root]
-    /// A writable result whose root could be any of several parameters.
-    proj_root_ambiguous = "proj-root:ambiguous" (candidates: &dyn std::fmt::Display) => format!(
-        "a writable projection must name its root: this function keeps {candidates}, \
-         and writing through the result needs to know which one the place is in. \
-         Write `proj(param) Mut …`"
+    /// A writable view whose struct root is one of several places.
+    proj_root_several_view = "proj-root:several-view" (ty: &dyn std::fmt::Display, root: &dyn std::fmt::Display) => format!(
+        "`{ty}` writes through its root `{root}`, so that root is one place: a write through \
+         one of several places (`a | b`) is refused. Name the one container, or answer a view \
+         that only reads"
     );
     /// A writable result naming several roots.
     proj_root_several = "proj-root:several" () =>
@@ -4947,8 +4962,7 @@ messages! {
     /// A returned value holding a borrow the signature does not lend.
     proj_infer_unlent_borrow = "proj-infer:unlent-borrow" (root: &dyn std::fmt::Display) => format!(
         "cannot return this value: it holds a borrow of `{root}`, which this function's \
-         signature does not lend; name it as a root of the result (`proj({root})`), or \
-         name no root so every kept parameter is lent"
+         signature does not lend; name it as a root of the result (`proj({root})`)"
     );
     /// `proj` as a type argument of a struct.
     proj_infer_struct_type_arg = "proj-infer:struct-type-arg" (name: &dyn std::fmt::Display) => format!(
@@ -5774,6 +5788,22 @@ messages! {
     var_no_widen_assign_mismatch = "var-no-widen:assign-mismatch" (value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display) => format!(
         "cannot assign `{value_ty}` to `{target_ty}` (a variable's type can never widen)"
     );
+    /// [proj-local] An assignment to an unannotated local of a projection
+    /// in a root its initializer did not name.
+    var_no_widen_roots = "var-no-widen:roots" (name: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, widened: &Option<String>) => match widened {
+        Some(widened) => format!(
+            "cannot assign `{value_ty}` to `{name}`, which is `{target_ty}`: a local's type, \
+             roots included, is fixed by its initializer. To let it take both, write its type: \
+             `let {name}: {widened} = …`"
+        ),
+        None => format!(
+            "cannot assign `{value_ty}` to `{name}`, which is `{target_ty}`: a local's type, \
+             roots included, is fixed by its initializer, and no annotation written there \
+             takes both (a container's elements keep their roots exactly, a writable \
+             projection has one root, and a root declared after the local is not in scope \
+             at its `let`). Bind the new value to a local of its own"
+        ),
+    };
 
     // [var-unused]
     /// A local that is never used (a warning).

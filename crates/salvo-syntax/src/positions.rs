@@ -23,11 +23,10 @@
 //!
 //! The pass marks a position by renaming its `proj` qualifier to
 //! [`POSITION`], a name no program can write (`ref` is a reserved word with
-//! no grammar), which every later phase reads as "a position". It also
-//! fills in the root a result leaves unwritten [proj-root]: every kept
-//! non-scalar parameter for a read-only projection, the one candidate for a
-//! writable one, and an error where a writable result's root is ambiguous or
-//! several (a result with no root at all is [proj-infer]'s to report).
+//! no grammar), which every later phase reads as "a position". A result
+//! names its roots or it has none [proj-root]: a writable one naming
+//! several is an error here, and one naming none is [proj-infer]'s to
+//! report.
 
 use crate::ast::*;
 use crate::diag::Diagnostic;
@@ -182,25 +181,9 @@ fn lower_fn_marked(f: &mut FnDecl, generics: &[String], host: bool, slotted: &st
         // [proj-type-arg-param] A writable projection held in a parameter's type
         // (`ps: List<proj Mut Player>`) is a list of places in the caller's
         // values; its root, when unwritten, is the caller's to know.
-        mark_held_positions(&mut p.ty, false, &[], diags);
+        mark_held_positions(&mut p.ty, false, diags);
         lower_fn_types(&mut p.ty, generics);
     }
-    let moved: Vec<String> = f
-        .deductions
-        .iter()
-        .flatten()
-        .filter(|d| matches!(d.kind, DeductionKind::Moved | DeductionKind::Deferred))
-        .filter_map(|d| d.param_name().map(|n| n.name.clone()))
-        .collect();
-    // [proj-root] The parameters a result may be rooted in when it names
-    // none: every kept one that is not a Copy scalar (a scalar is copied in,
-    // never borrowed [copy-scalar-free]) and not an implicit.
-    let candidates: Vec<Ident> = f
-        .params
-        .iter()
-        .filter(|p| !p.implicit && !moved.contains(&p.name.name) && !crate::is_copy_scalar_type(&p.ty) && !scalar_under_quals(&p.ty))
-        .map(|p| p.name.clone())
-        .collect();
     // [proj-type-arg] [proj-type-var] The parameters that hold a `canbe
     // proj` type parameter as their element (`list: List<T>`): a
     // `proj(list) T` held in the result is a position at a `Mut`
@@ -222,7 +205,7 @@ fn lower_fn_marked(f: &mut FnDecl, generics: &[String], host: bool, slotted: &st
         if !host {
             mark_generic_held(rt, false, &elem_roots);
         }
-        let fill = lower_result(rt, generics, host, &candidates, diags);
+        let fill = lower_result(rt, generics, host, diags);
         if f.derived_return.is_none() {
             f.derived_return = fill.or_else(|| crate::parser::first_proj_source(rt));
         }
@@ -243,19 +226,6 @@ fn lower_fn_marked(f: &mut FnDecl, generics: &[String], host: bool, slotted: &st
     if let Some(body) = &mut f.body {
         let mut v = Locals { generics, elem_roots: &elem_roots };
         visit_mut::walk_block(&mut v, body);
-    }
-}
-
-/// A scalar under value qualifiers (`Idx(xs) Int`, `Pos Int`) is still a
-/// scalar for the root rule.
-fn scalar_under_quals(ty: &Type) -> bool {
-    match ty {
-        Type::Named { qualifiers, base } => {
-            base.args.is_empty()
-                && crate::is_copy_scalar_name(&base.name.name)
-                && qualifiers.iter().all(|q| !is_projection(&q.name.name) && q.name.name != "Mut")
-        }
-        _ => false,
     }
 }
 
@@ -283,74 +253,60 @@ fn top_quals(ty: &mut Type) -> Option<(&mut Vec<TypeRef>, Option<&TypeRef>)> {
     }
 }
 
-/// [proj-root] A result's projections: the position arm (if the result is
-/// a locator's) and the roots left unwritten. Answers the root it filled in
-/// first, for the derived-return summary.
-fn lower_result(rt: &mut Type, generics: &[String], host: bool, candidates: &[Ident], diags: &mut Vec<Diagnostic>) -> Option<Ident> {
+/// [proj-root] A result's projections: the position arm, if the result is
+/// a locator's. A result names its roots or it has none: a projection with
+/// no root is the checker's to report [proj-infer]. Answers the position's
+/// root, for the derived-return summary.
+fn lower_result(rt: &mut Type, generics: &[String], host: bool, diags: &mut Vec<Diagnostic>) -> Option<Ident> {
     let mut filled = None;
     if let Some(arm) = position_arm(rt) {
         if !host && writable(arm, generics) {
             let (quals, _) = top_quals(arm).expect("a position arm is qualified");
             let q = quals.iter_mut().find(|q| q.name.name == "proj").expect("a position arm has a proj");
-            match root_count(q) {
-                0 => match candidates {
-                    [one] => q.from = vec![Ident { name: one.name.clone(), span: q.span }],
-                    // No root at all is the checker's to report [proj-infer].
-                    [] => {}
-                    many => diags.push(Diagnostic::error(
-                        messages::proj_root_ambiguous(&many.iter().map(|c| format!("`{}`", c.name)).collect::<Vec<_>>().join(", ")),
-                        q.span,
-                    )),
-                },
-                1 => {}
-                _ => diags.push(Diagnostic::error(messages::proj_root_several(), q.span)),
+            if root_count(q) > 1 {
+                diags.push(Diagnostic::error(messages::proj_root_several(), q.span));
             }
             q.name.name = POSITION.to_string();
             filled = q.from.iter().find(|r| !crate::roots::is_slot(r)).cloned();
         }
     }
-    // [proj-root] A read-only projection with no root borrows from every
-    // kept non-scalar parameter.
-    if !candidates.is_empty() {
-        fill_roots(rt, candidates, &mut filled);
-    }
     // [proj-type-arg] A writable projection held in a list (`-> Mut
     // List<proj(list) Mut T>`) is a list of positions: each element is a
     // place in its one root, as a writable result is. A host fn declaring
     // one answers the positions itself.
-    mark_held_positions(rt, false, candidates, diags);
+    mark_held_positions(rt, false, diags);
     filled
 }
 
 /// [proj-type-arg] Marks every projection inside a type argument whose
-/// element is written `Mut` (`List<proj(xs) Mut X>`) as a position, filling
-/// its root by the writable rule (the one candidate, an error for several).
+/// element is written `Mut` (`List<proj(xs) Mut X>`) as a position (one
+/// root: several are an error).
 /// A projection over a bare type parameter stays a borrow: a list of
 /// `proj(xs) T` holds positions only where its type says `Mut`.
-fn mark_held_positions(ty: &mut Type, inside_arg: bool, candidates: &[Ident], diags: &mut Vec<Diagnostic>) {
+fn mark_held_positions(ty: &mut Type, inside_arg: bool, diags: &mut Vec<Diagnostic>) {
     match ty {
         Type::Named { qualifiers, base } => {
             if inside_arg && qualifiers.iter().any(|q| q.name.name == "Mut") {
                 if let Some(q) = qualifiers.iter_mut().find(|q| q.name.name == "proj") {
-                    mark_position(q, candidates, diags);
+                    mark_position(q, diags);
                 }
             }
             for a in &mut base.args {
-                mark_held_positions(a, true, candidates, diags);
+                mark_held_positions(a, true, diags);
             }
         }
         Type::QualifiedGroup { qualifiers, base, .. } => {
             if inside_arg && qualifiers.iter().any(|q| q.name.name == "Mut") {
                 if let Some(q) = qualifiers.iter_mut().find(|q| q.name.name == "proj") {
-                    mark_position(q, candidates, diags);
+                    mark_position(q, diags);
                 }
             }
-            mark_held_positions(base, inside_arg, candidates, diags);
+            mark_held_positions(base, inside_arg, diags);
         }
-        Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } => mark_held_positions(inner, inside_arg, candidates, diags),
+        Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } => mark_held_positions(inner, inside_arg, diags),
         Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
             for a in arms {
-                mark_held_positions(a, inside_arg, candidates, diags);
+                mark_held_positions(a, inside_arg, diags);
             }
         }
         Type::Literal { .. } | Type::Fn { .. } => {}
@@ -388,18 +344,9 @@ fn mark_generic_held(ty: &mut Type, inside_arg: bool, elem_roots: &[(String, Str
     }
 }
 
-fn mark_position(q: &mut TypeRef, candidates: &[Ident], diags: &mut Vec<Diagnostic>) {
-    match root_count(q) {
-        0 => match candidates {
-            [one] => q.from = vec![Ident { name: one.name.clone(), span: q.span }],
-            [] => {}
-            many => diags.push(Diagnostic::error(
-                messages::proj_root_ambiguous(&many.iter().map(|c| format!("`{}`", c.name)).collect::<Vec<_>>().join(", ")),
-                q.span,
-            )),
-        },
-        1 => {}
-        _ => diags.push(Diagnostic::error(messages::proj_root_several(), q.span)),
+fn mark_position(q: &mut TypeRef, diags: &mut Vec<Diagnostic>) {
+    if root_count(q) > 1 {
+        diags.push(Diagnostic::error(messages::proj_root_several(), q.span));
     }
     q.name.name = POSITION.to_string();
 }
@@ -452,32 +399,6 @@ fn writable_inner(t: &Type, generics: &[String]) -> bool {
                 || (qualifiers.iter().all(|q| q.name.name == OWN_SLOT) && base.args.is_empty() && generics.contains(&base.name.name))
         }
         _ => false,
-    }
-}
-
-/// Fills `from` on every wholesale projection of `ty` that names no root.
-fn fill_roots(ty: &mut Type, candidates: &[Ident], first: &mut Option<Ident>) {
-    let mut fill = |q: &mut TypeRef| {
-        if is_projection(&q.name.name) && q.from.is_empty() {
-            q.from = candidates.iter().map(|c| Ident { name: c.name.clone(), span: q.span }).collect();
-            if first.is_none() {
-                *first = q.from.first().cloned();
-            }
-        }
-    };
-    match ty {
-        Type::Named { qualifiers, .. } => qualifiers.iter_mut().for_each(&mut fill),
-        Type::QualifiedGroup { qualifiers, base, .. } => {
-            qualifiers.iter_mut().for_each(&mut fill);
-            fill_roots(base, candidates, first);
-        }
-        Type::Nullable { inner, .. } => fill_roots(inner, candidates, first),
-        Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
-            for a in arms {
-                fill_roots(a, candidates, first);
-            }
-        }
-        _ => {}
     }
 }
 
@@ -558,5 +479,5 @@ fn lower_local_annotation(t: &mut Type) {
 /// (`proj(xs) Mut Array<Int>`) or held inside (`List<proj(xs) Mut X>`).
 pub fn lower_annotation(t: &mut Type) {
     lower_local_annotation(t);
-    mark_held_positions(t, false, &[], &mut Vec::new());
+    mark_held_positions(t, false, &mut Vec::new());
 }

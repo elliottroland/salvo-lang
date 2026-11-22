@@ -119,11 +119,11 @@ struct Cursor(r) canbe Mut {
     pos: Idx(str) Int
 }
 
-fn touch(cursor: Mut Cursor) [] -> None => cursor: Mut {
+fn touch(cursor: Mut Cursor(?r)) [] -> None => cursor: Mut {
     let _ = cursor
 }
 
-fn a_claim_lost_by_a_call(cursor: Mut Cursor) [] -> None => cursor: Mut {
+fn a_claim_lost_by_a_call(cursor: Mut Cursor(?r)) [] -> None => cursor: Mut {
     let i = cursor.pos
     //~ type[Idx(cursor.str) Int]
     type?(i)

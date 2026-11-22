@@ -16,11 +16,11 @@ struct Window<T>(d) {
 fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
-fn fill(w: Window<Mut Cell>, v: Int) -> None {
+fn fill(w: Window<Mut Cell>(?d), v: Int) -> None {
     let i = 0
     while i < w.len {
         let c = get(w, i)
@@ -42,7 +42,7 @@ struct Halves<T>(d) {
 fn halves<T>(d: Mut Deque<T>) -> Halves<T>(d) {
     return Halves { a: window(d, 0, 2), b: window(d, 2, 2) }
 }
-fn fill_both(h: Halves<Mut Cell>, x: Int) -> None {
+fn fill_both(h: Halves<Mut Cell>(?d), x: Int) -> None {
     fill(h.a, x)
     fill(h.b, x + 1)
     h.b.deque.items[0].v = 100
@@ -73,11 +73,11 @@ struct Window<T>(d) {
 fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
-fn fill(w: Window<Mut Cell>, v: Int) -> None {
+fn fill(w: Window<Mut Cell>(?d), v: Int) -> None {
     let i = 0
     while i < w.len {
         let c = get(w, i)
@@ -92,7 +92,7 @@ fn show(q: Deque<Mut Cell>) [Console] -> None {
     }
     println(to_str(out))
 }
-fn fill_all(ws: List<Window<Mut Cell>>, v: Int) -> None {
+fn fill_all(ws: List<Window<Mut Cell>(?d)>, v: Int) -> None {
     for w in ws {
         fill(w, v)
     }
@@ -136,11 +136,11 @@ struct Window<T>(d) {
 fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
-fn fill(w: Window<Mut Cell>, v: Int) -> None {
+fn fill(w: Window<Mut Cell>(?d), v: Int) -> None {
     let i = 0
     while i < w.len {
         let c = get(w, i)
@@ -155,10 +155,10 @@ fn show(q: Deque<Mut Cell>) [Console] -> None {
     }
     println(to_str(out))
 }
-fn window_of<T>(w: Window<T>, from: Int, len: Int) -> Window<T>(w) {
+fn window_of<T>(w: Window<T>(?d), from: Int, len: Int) -> Window<T>(w) {
     return Window { deque: w.deque, from: w.from + from, len: len }
 }
-fn fill_inner(w: Window<Mut Cell>, v: Int) -> None {
+fn fill_inner(w: Window<Mut Cell>(?d), v: Int) -> None {
     let inner = window_of(w, 1, 2)
     fill(inner, v)
     fill(window_of(inner, 1, 1), v + 1)
@@ -185,10 +185,10 @@ struct Run<T>(a) {
 fn run<T>(a: Mut Array<T>) -> Run<T>(a) {
     return Run { xs: a[1..4] }
 }
-fn sub<T>(r: Run<T>) -> Run<T>(r) {
+fn sub<T>(r: Run<T>(?a)) -> Run<T>(r) {
     return Run { xs: r.xs[1..2] }
 }
-fn zero(r: Run<Int>) -> None {
+fn zero(r: Run<Int>(?a)) -> None {
     r.xs[0] = 0
 }
 fn main() [use] -> None {
@@ -219,11 +219,11 @@ struct Window<T>(d) {
 fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
-fn fill(w: Window<Mut Cell>, v: Int) -> None {
+fn fill(w: Window<Mut Cell>(?d), v: Int) -> None {
     let i = 0
     while i < w.len {
         let c = get(w, i)
@@ -238,7 +238,7 @@ fn show(q: Deque<Mut Cell>) [Console] -> None {
     }
     println(to_str(out))
 }
-fn more(ws: List<Window<Mut Cell>>, d: Mut Deque<Mut Cell>) -> List<Window<Mut Cell>(d)> {
+fn more(ws: List<Window<Mut Cell>(?d2)>, d: Mut Deque<Mut Cell>) -> List<Window<Mut Cell>(d)> {
     return List(window(d, 0, 1))
 }
 fn main() [use] -> None {
@@ -270,22 +270,22 @@ struct Holder<T>(a) {
 fn run<T>(a: Mut Array<T>) -> Run<T>(a) {
     return Run { xs: a[1..4] }
 }
-fn sub<T>(r: Run<T>) -> Run<T>(r) {
+fn sub<T>(r: Run<T>(?a)) -> Run<T>(r) {
     return Run { xs: r.xs[1..2] }
 }
-fn zero(r: Run<Int>) -> None {
+fn zero(r: Run<Int>(?a)) -> None {
     r.xs[0] = 0
 }
-fn zero_sub(r: Run<Int>) -> None {
+fn zero_sub(r: Run<Int>(?a)) -> None {
     zero(sub(r))
 }
-fn zero_h(h: Holder<Int>) -> None {
+fn zero_h(h: Holder<Int>(?a)) -> None {
     zero(h.r)
 }
-fn via_holder(h: Holder<Int>) -> None {
+fn via_holder(h: Holder<Int>(?a)) -> None {
     zero_h(h)
 }
-fn all(rs: List<Run<Int>>) -> None {
+fn all(rs: List<Run<Int>(?a)>) -> None {
     for r in rs {
         zero(r)
     }
@@ -319,7 +319,7 @@ struct Window<T>(d) {
 fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
     return Window { deque: d, from: from }
 }
-fn fill(w: Window<Mut Cell>, n: Int) -> None {
+fn fill(w: Window<Mut Cell>(?d), n: Int) -> None {
     let i = 0
     while i < w.deque.len {
         let k = (w.deque.head + w.from + i) % size(w.deque.items)
@@ -327,10 +327,10 @@ fn fill(w: Window<Mut Cell>, n: Int) -> None {
         i = i + 1
     }
 }
-fn fill3(v: Window<Mut Cell>) -> None {
+fn fill3(v: Window<Mut Cell>(?d)) -> None {
     fill(v, 3)
 }
-fn apply(w: Window<Mut Cell>, f: (v: Window<Mut Cell>) -> None) -> None {
+fn apply(w: Window<Mut Cell>(?d), f: (v: Window<Mut Cell>) -> None) -> None {
     f(w)
 }
 fn show(q: Deque<Mut Cell>) [use] -> None {
@@ -369,7 +369,7 @@ fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
 fn front(d: Mut Deque<Mut Cell>) -> Window<Mut Cell>(d) {
     return window(d, 1)
 }
-fn bump(w: Window<Mut Cell>) -> None {
+fn bump(w: Window<Mut Cell>(?d)) -> None {
     let k = (w.deque.head + w.from) % size(w.deque.items)
     w.deque.items[k].v += 10
 }
@@ -377,7 +377,7 @@ fn make_and_bump(d: Mut Deque<Mut Cell>, mk: (d: Mut Deque<Mut Cell>) -> Window<
     let w = mk(d)
     bump(w)
 }
-fn each(ws: List<Window<Mut Cell>>, f: (w: Window<Mut Cell>) -> None) -> None {
+fn each(ws: List<Window<Mut Cell>(?d)>, f: (w: Window<Mut Cell>) -> None) -> None {
     for w in ws {
         f(w)
     }
@@ -439,11 +439,11 @@ struct Bag<T>(d) {
 fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
     return Window { deque: d, from: from }
 }
-fn bump(w: Window<Mut Cell>) -> None {
+fn bump(w: Window<Mut Cell>(?d)) -> None {
     let k = (w.deque.head + w.from) % size(w.deque.items)
     w.deque.items[k].v += 10
 }
-fn bump_all(b: Bag<Mut Cell>) -> None {
+fn bump_all(b: Bag<Mut Cell>(?d)) -> None {
     for w in b.ws {
         bump(w)
     }
@@ -481,11 +481,11 @@ struct Window<T>(d) {
 fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
     return Window { deque: d, from: from }
 }
-fn fill3(v: Window<Mut Cell>) -> None {
+fn fill3(v: Window<Mut Cell>(?d)) -> None {
     let k = v.from % size(v.deque.items)
     v.deque.items[k].v = 3
 }
-fn apply<T>(w: Window<T>, f: (v: Window<T>) -> None) -> None {
+fn apply<T>(w: Window<T>(?d), f: (v: Window<T>) -> None) -> None {
     f(w)
 }
 fn show(q: Deque<Mut Cell>) [use] -> None {

@@ -24,7 +24,7 @@ struct Window canbe Mut {
   at: Int
 }
 
-fn window@main(lent roster: List<Fighter@main>) -> Mut Window@main borrows [roster] {
+fn window@main(lent roster: List<Fighter@main>) -> Mut Window@main(roster) borrows [roster] {
   return construct Mut Window@main(roster) { roster: read roster, at: 0 }
 }
 
@@ -120,7 +120,7 @@ fn main@main() -> None {
   bind#9 let names: Mut List<Str> = call Mut_List()@std.core.list<Str>()
   call add@std.core.list<Str>(read names, call copy@std.core.basic<Str>(read ada.name))
   call println(Str)@std.core.console(read __handle~2, concat("1. copied out ", call to_str@std.core.list<Str>(drop_mut(read names), fn to_str@std.core.string)))
-  bind#10 let w: Mut Window@main = call window@main(read roster)
+  bind#10 let w: Mut Window@main(roster) = call window@main(read roster)
   assign w.at = 1
   call println(Str)@std.core.console(read __handle~2, concat("1. window at ", call to_str(Int)@std.core.basic(read w.at), ": ", branch#16 cond#0 true {
     bind#15 let __proj~5: proj(roster) Fighter@main = branch#14 cond#0 true {

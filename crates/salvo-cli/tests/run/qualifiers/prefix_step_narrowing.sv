@@ -18,7 +18,7 @@ fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
 
 // Reads the string literal at the cursor (`"…"`, with `\` escaping the next
 // character), and moves the cursor past it when something follows.
-fn next_str(cursor: Mut Cursor) [] -> Str? => cursor: Mut {
+fn next_str(cursor: Mut Cursor(?r)) [] -> Str? => cursor: Mut {
     let { str, pos } = cursor
     if str.read_char(pos) != '"' {
         return None

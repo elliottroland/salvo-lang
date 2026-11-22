@@ -260,10 +260,10 @@ fn go_total() -> Int {
 // The same function over a container with a *written* `iter`.
 struct Bag1 { items: List<Int> }
 struct BagNext(r) : Next<self, Int> canbe Mut { items: proj(r) List<Int>, at: Int }
-fn iter(bag: Bag1) -> Mut BagNext => bag {
+fn iter(bag: Bag1) -> Mut BagNext(bag) => bag {
     return Mut BagNext { items: bag.items, at: 0 }
 }
-fn next(p: Mut BagNext) -> Emitted Int | Finished => p: Mut {
+fn next(p: Mut BagNext(?r)) -> Emitted Int | Finished => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
         return finished()
@@ -322,10 +322,10 @@ fn go_bag2() -> Int {
 // …or by a hand-written `iter` returning the named iterator struct.
 struct Bag3 : Iter<self, Bag3Iter, Int> { items: List<Int> }
 struct Bag3Iter(r) : Next<self, Int> canbe Mut { items: proj(r) List<Int>, at: Int }
-fn iter(bag: Bag3) -> Mut Bag3Iter => bag {
+fn iter(bag: Bag3) -> Mut Bag3Iter(bag) => bag {
     return Mut Bag3Iter { items: bag.items, at: 0 }
 }
-fn next(p: Mut Bag3Iter) -> Emitted Int | Finished => p: Mut {
+fn next(p: Mut Bag3Iter(?r)) -> Emitted Int | Finished => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
         return finished()
@@ -439,7 +439,7 @@ fn go_step_result() -> None {
 
 // The struct is named by the `state` block, so a fn handing an iterator out
 // writes its type (what `-> iter T` used to fill from the body).
-fn from(c: Countdown) -> Mut CountdownIter => c {
+fn from(c: Countdown) -> Mut CountdownIter(c) => c {
     return iter(c)
 }
 fn go_from() -> Int {

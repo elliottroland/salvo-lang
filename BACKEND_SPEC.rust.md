@@ -668,6 +668,11 @@ references; the Rust backend spells the modes mechanically:
   The analysis is conservative where it is unsure (a mention inside an
   expression reads; a `when` may fall through; a loop may stop before it
   writes), so a missed split leaves the one variable rather than a wrong one.
+  Since an unannotated local's type fixes its roots at its initializer
+  ([var-no-widen]), a re-point to another root needs a written type that
+  names both (`let s: proj(mine | ws) Str`), which only a single
+  projection takes: a container of views keeps its elements' roots, so a
+  list of views is re-pointed within one root only.
   Chosen over an owned copy at the borrowing assignment, which would be a
   hidden clone and cannot be returned as a view, and over typing the variable
   from all its bindings, which cannot shorten the lifetime one variable holds.

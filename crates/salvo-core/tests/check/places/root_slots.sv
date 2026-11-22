@@ -16,7 +16,7 @@ fn pair_up<T, U>(xs: List<T>, ys: List<U>, log: Mut List<Str>) -> Pair<T, U>(xs,
     return Pair { first: get(xs, 0) ?: unreachable!(), second: get(ys, 0) ?: unreachable!() }
 }
 
-fn show(p: Pair<Str, Int>) [use] -> None {
+fn show(p: Pair<Str, Int>(?a, ?b)) [use] -> None {
     use StdConsole()
     println("${p.first} ${p.second}")
 }

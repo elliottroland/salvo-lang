@@ -634,13 +634,13 @@ mod tests {
     /// `type?` fails saying so; a `type?` with no annotation fails.
     #[test]
     fn a_type_annotation_is_judged_by_the_value_it_is_about() {
-        let body = "fn f(cursor: Mut Cursor) [] -> None => cursor {\n    let { str, pos } = cursor\n    \
+        let body = "fn f(cursor: Mut Cursor(?r)) [] -> None => cursor {\n    let { str, pos } = cursor\n    \
                     //~ type[Idx(cursor.str) Int]\n    type?(pos)\n    \
                     //~ type[Idx(str) Int]\n    type?(cursor.pos)\n    \
                     //~ type[Mut Cursor]\n    type?(cursor)\n    \
                     let _n = str.char_at(pos)\n}\n";
         assert_eq!(checked(body), None);
-        let head = "fn f(a: Cursor, b: Cursor) [] -> None => a, b {\n    \
+        let head = "fn f(a: Cursor(?r), b: Cursor(?r2)) [] -> None => a, b {\n    \
                     let _p = if size(a.str) > 0 {\n        let { str, pos } = a\n        let _c = size(str)\n        pos\n    \
                     } else {\n        let { str, pos } = a\n        let _c = size(str)\n        pos\n    }\n";
         let shadowed = format!(

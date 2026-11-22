@@ -202,11 +202,11 @@ export handler Summing() for Ordered Log {
 // A `View` that borrows.
 export struct View(r) { items: proj(r) List<Int>, at: Int }
 
-export fn view(xs: List<Int>) [] -> View => xs {
+export fn view(xs: List<Int>) [] -> View(xs) => xs {
     return View { items: xs, at: 0 }
 }
 
-export fn first(v: View) [] -> Int => v {
+export fn first(v: View(?r)) [] -> Int => v {
     return get(v.items, v.at) ?: -1
 }
 // FILE: main.sv

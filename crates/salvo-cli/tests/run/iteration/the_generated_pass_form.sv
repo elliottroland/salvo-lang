@@ -23,7 +23,7 @@ struct Bag {
     items: List<Int>
 }
 
-fn iter(bag: Bag) -> Mut ListIter<Int> => bag {
+fn iter(bag: Bag) -> Mut ListIter<Int>(bag) => bag {
     return iter(bag.items)
 }
 
@@ -60,11 +60,11 @@ struct View(r) canbe Mut {
     at: Int
 }
 
-fn view(items: List<Int>) -> Mut View {
+fn view(items: List<Int>) -> Mut View(items) {
     return Mut View { items: items, at: 0 }
 }
 
-fn repoint(v: Mut View, other: List<Int>) -> None => v: Mut, v.items: proj(other) {
+fn repoint(v: Mut View(?r), other: List<Int>) -> None => v: Mut, v.items: proj(other) {
     v.items = other
     v.at = 0
 }

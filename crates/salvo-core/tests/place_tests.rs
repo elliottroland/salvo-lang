@@ -31,8 +31,8 @@ use salvo_core::{check_program, resolve, Program, SourceSet, Symbols};
 /// the backends walk natively when these are the calls.
 const STD_ARRAY: &str = "export qualifier Emitted<T> for T\nexport struct Finished {}\n\
      export struct ArrayIter<T> canbe Mut {\n    at: Int\n}\n\
-     export intrinsic fn iter<T>(array: Array<T>) [] -> Mut ArrayIter<T> => array\n\
-     export intrinsic fn next<T>(p: Mut ArrayIter<T>) [] -> Emitted T | Finished => p: Mut\n";
+     export intrinsic fn iter<T>(array: Array<T>) [] -> Mut ArrayIter<T>(array) => array\n\
+     export intrinsic fn next<T>(p: Mut ArrayIter<T>(?l)) [] -> Emitted T | Finished => p: Mut\n";
 
 const STD_PRELUDE: &str = concat!(
     "export intrinsic type Int\nexport intrinsic type Str\nexport intrinsic type Bool\n",
@@ -161,7 +161,7 @@ fn assignment_to_the_place_invalidates() {
 #[test]
 fn a_join_spells_its_claims_where_it_is() {
     let src = "struct Cursor(r) canbe Mut {\n    str: proj(r) Str\n    pos: Idx(str) Int\n}\n\n\
-               fn f(a: Cursor, b: Cursor, c: Bool) [] -> Int => a, b {\n    \
+               fn f(a: Cursor(?r), b: Cursor(?r2), c: Bool) [] -> Int => a, b {\n    \
                let p = if c {\n        let { str, pos } = a\n        let _n = size(str)\n        pos\n    } else {\n        a.pos\n    }\n    \
                type?(p)\n    \
                let q = if c {\n        let { str, pos } = a\n        let _n = size(str)\n        pos\n    } else {\n        let { str, pos } = a\n        let _n = size(str)\n        pos\n    }\n    \

@@ -31,7 +31,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
@@ -72,9 +72,10 @@ fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
     return Window { deque: d, from: from }
 }
 
-fn hash(w: Window<Mut Cell>) -> Long { return 1 }
-fn eq(a: Window<Mut Cell>, b: Window<Mut Cell>) -> Bool { return a.from == b.from }
+fn hash(w: Window<Mut Cell>(?d)) -> Long { return 1 }
+fn eq(a: Window<Mut Cell>(?d), b: Window<Mut Cell>(?d2)) -> Bool { return a.from == b.from }
 
+//~ error[proj-root-slot:unsaid]
 fn leak() -> Window<Mut Cell> {
     let q = Mut Deque { items: array_of(Mut Cell { v: 1 }), head: 0, len: 1 }
     //~ error[proj-infer:local-borrow]
@@ -98,8 +99,8 @@ fn peek<T>(d: Deque<T>, from: Int) -> Peek<T>(d) {
     return Peek { deque: d, from: from }
 }
 
-fn hash(w: Peek<Cell>) -> Long { return 1 }
-fn eq(a: Peek<Cell>, b: Peek<Cell>) -> Bool { return a.from == b.from }
+fn hash(w: Peek<Cell>(?d)) -> Long { return 1 }
+fn eq(a: Peek<Cell>(?d), b: Peek<Cell>(?d2)) -> Bool { return a.from == b.from }
 
 fn keyed() -> None {
     let q = Deque { items: array_of(Cell { v: 1 }), head: 0, len: 1 }
@@ -129,12 +130,12 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
 
-fn disjoint<T>(a: Window<T>, b: Window<T>) -> Bool {
+fn disjoint<T>(a: Window<T>(?d), b: Window<T>(?d2)) -> Bool {
     return a.from + a.len <= b.from || b.from + b.len <= a.from
 }
 
@@ -173,7 +174,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
@@ -206,7 +207,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
@@ -242,7 +243,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
@@ -278,16 +279,16 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Mut Window<T>(d) {
     return Mut Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
 
-fn disjoint<T>(a: Window<T>, b: Window<T>) -> Bool {
+fn disjoint<T>(a: Window<T>(?d), b: Window<T>(?d2)) -> Bool {
     return a.from + a.len <= b.from || b.from + b.len <= a.from
 }
 
-fn slide<T>(w: Mut Window<T>, by: Int) -> None => w: Mut { w.from = w.from + by }
+fn slide<T>(w: Mut Window<T>(?d), by: Int) -> None => w: Mut { w.from = w.from + by }
 
 fn duel(a: Mut Cell, b: Mut Cell) -> None { a.v = b.v }
 
@@ -321,7 +322,7 @@ struct Window<T>(d) {
 fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
@@ -333,7 +334,7 @@ fn bump(d: Mut Deque<Mut Cell>, w: Window<Mut Cell>(d)) -> None => d: Mut, w {
     let e = get(w, 0)
     e.v = 1
 }
-fn bump_any(d: Mut Deque<Mut Cell>, w: Window<Mut Cell>) -> None => d: Mut, w {
+fn bump_any(d: Mut Deque<Mut Cell>, w: Window<Mut Cell>(?d2)) -> None => d: Mut, w {
     d.head = 0
 }
 //~ error[proj-root-slot:param]
@@ -403,14 +404,14 @@ struct Window<T>(d) {
 fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
-fn sub<T>(w: Window<T>, from: Int, len: Int) -> Window<T>(w) {
+fn sub<T>(w: Window<T>(?d), from: Int, len: Int) -> Window<T>(w) {
     return Window { deque: w.deque, from: w.from + from, len: len }
 }
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
-fn disjoint<T>(a: Window<T>, b: Window<T>) -> Bool {
+fn disjoint<T>(a: Window<T>(?d), b: Window<T>(?d2)) -> Bool {
     return a.from + a.len <= b.from || b.from + b.len <= a.from
 }
 fn main() -> None {
@@ -425,4 +426,108 @@ fn main() -> None {
         b.v = 6
         a.v = 7
     }
+}
+
+//--- a_signatures_view_names_its_roots
+// [proj-root-slot] A view struct (one declaring roots) names them in a
+// signature: a result the parameters it views (or slots a parameter
+// binds), a parameter slots bound at each call. A body infers them: a
+// `let` annotation from its initializer, a type argument from what the
+// list is given.
+struct Cursor(l) {
+    at: proj(l) Int
+}
+
+//~ error[proj-root-slot:unsaid]
+fn mine(xs: List<Int>) -> Mut ListIter<Int> {
+    return iter(xs)
+}
+
+fn ours(xs: List<Int>) -> Mut ListIter<Int>(xs) {
+    return iter(xs)
+}
+
+//~ error[proj-root-slot:unsaid]
+fn look(c: Cursor) -> Int {
+    return copy(c.at)
+}
+
+fn peek(c: Cursor(?l)) -> Int {
+    return copy(c.at)
+}
+
+effect Src {
+    //~ error[proj-root-slot:unsaid]
+    fn seen(xs: List<Int>) -> Mut ListIter<Int> => xs
+    //~ error[proj-root-slot:unsaid]
+    fn told(c: Cursor) -> Int => c
+}
+
+//~ error[proj-root-slot:unsaid]
+handler Keeper(start: Cursor) for Src {
+    fn seen(xs: List<Int>) -> Mut ListIter<Int>(xs) => xs {
+        return iter(xs)
+    }
+    fn told(c: Cursor(?l)) -> Int => c {
+        return 0
+    }
+}
+
+//~ error[proj-root-slot:unsaid]
+fn all(cs: List<Cursor>) -> Int {
+    return size(cs)
+}
+
+fn counted(xs: List<Int>) -> Int {
+    let c: Cursor = Cursor { at: get(xs, 0) ?: return 0 }
+    //~ type[Cursor(xs)]
+    type?(c)
+    let its = Mut List<Mut ListIter<Int>>()
+    add(its, iter(xs))
+    return peek(c) + size(its)
+}
+
+//--- a_writable_view_has_one_root
+// [proj-root] A result's view whose struct root is one of several places
+// is refused when the struct writes through that root, as a write through
+// `proj(a | b) Mut X` is; a view that only reads may be one of several.
+struct View(d) {
+    items: proj(d) Mut List<Int>
+}
+
+struct Look(d) {
+    items: proj(d) List<Int>
+}
+
+//~ error[proj-root:several-view]
+fn pick(a: Mut List<Int>, b: Mut List<Int>, left: Bool) -> View(a | b) {
+    if left { return View { items: a } }
+    return View { items: b }
+}
+
+fn peek(a: List<Int>, b: List<Int>, left: Bool) -> Look(a | b) {
+    if left { return Look { items: a } }
+    return Look { items: b }
+}
+
+// Writable through a type argument: `Window<Mut Cell>`'s `deque` holds
+// writable cells of its root.
+struct Cell canbe Mut { v: Int }
+
+struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Deque<T>,
+    from: Int
+}
+
+//~ error[proj-root:several-view]
+fn either(a: Deque<Mut Cell>, b: Deque<Mut Cell>, left: Bool) -> Window<Mut Cell>(a | b) {
+    if left { return Window { deque: a, from: 0 } }
+    return Window { deque: b, from: 0 }
+}
+
+fn reads(a: Deque<Cell>, b: Deque<Cell>, left: Bool) -> Window<Cell>(a | b) {
+    if left { return Window { deque: a, from: 0 } }
+    return Window { deque: b, from: 0 }
 }

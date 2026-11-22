@@ -22,20 +22,20 @@ struct Cursor(r) canbe Mut {
 }
 
 // A field read: `cursor.pos` is an `Idx(cursor.str) Int`.
-fn a_field_read_roots_to_the_sibling(cursor: Mut Cursor) [] -> Char => cursor {
+fn a_field_read_roots_to_the_sibling(cursor: Mut Cursor(?r)) [] -> Char => cursor {
     return cursor.str.read_char(cursor.pos)
 }
 
 // Destructuring: `pos` is an `Idx(str) Int` about the local `str` bound
 // beside it, which is `cursor.str`.
-fn a_destructured_field_roots_to_the_sibling_local(cursor: Mut Cursor) [] -> Char => cursor {
+fn a_destructured_field_roots_to_the_sibling_local(cursor: Mut Cursor(?r)) [] -> Char => cursor {
     let { str, pos } = cursor
     return str.read_char(pos)
 }
 
 // Half and half: the destructured `str` is `cursor.str`, so the field read's
 // claim is about it too — and the other way round.
-fn a_destructured_sibling_is_the_field(cursor: Mut Cursor) [] -> Char => cursor {
+fn a_destructured_sibling_is_the_field(cursor: Mut Cursor(?r)) [] -> Char => cursor {
     let { str, pos } = cursor
     let a = str.read_char(cursor.pos)
     let _b: Char = cursor.str.read_char(pos)
@@ -43,7 +43,7 @@ fn a_destructured_sibling_is_the_field(cursor: Mut Cursor) [] -> Char => cursor 
 }
 
 // A `pos` destructured alone still names `cursor.str`.
-fn only_the_index_destructured(cursor: Cursor) [] -> Char => cursor {
+fn only_the_index_destructured(cursor: Cursor(?r)) [] -> Char => cursor {
     let { pos } = cursor
     return cursor.str.read_char(pos)
 }
@@ -71,13 +71,13 @@ fn only_the_nested_index_destructured(held: Held) [] -> Char => held {
 
 // An index of one cursor's string is not an index of another's: the
 // optional overload takes the call.
-fn another_cursors_string_refuses(a: Cursor, b: Cursor) [] -> Char => a, b {
+fn another_cursors_string_refuses(a: Cursor(?r), b: Cursor(?r2)) [] -> Char => a, b {
     //~ error[fn-syntax:return-mismatch]
     return b.str.read_char(a.pos)
 }
 
 // Nor of an unrelated string.
-fn an_unrelated_string_refuses(cursor: Cursor, other: Str) [] -> Char => cursor, other {
+fn an_unrelated_string_refuses(cursor: Cursor(?r), other: Str) [] -> Char => cursor, other {
     //~ error[fn-syntax:return-mismatch]
     return other.read_char(cursor.pos)
 }
@@ -98,7 +98,7 @@ fn a_literal_refuses_another_strings_index(s: Str, t: Str) [] -> None => s, t {
 }
 
 // A spread supplies the sibling: the new index must be about its string.
-fn a_spread_supplies_the_sibling(c: Cursor, t: Str) [] -> Char => c, t {
+fn a_spread_supplies_the_sibling(c: Cursor(?r), t: Str) [] -> Char => c, t {
     let d = copy(c)
     let e = copy(c)
     // Two copies are two values, as far as a claim can tell.
@@ -113,7 +113,7 @@ fn a_spread_supplies_the_sibling(c: Cursor, t: Str) [] -> Char => c, t {
 }
 
 // Assigning the index: it must be about this cursor's string.
-fn assigning_the_index(cursor: Mut Cursor, other: Cursor) [] -> None => cursor: Mut, other {
+fn assigning_the_index(cursor: Mut Cursor(?r), other: Cursor(?r2)) [] -> None => cursor: Mut, other {
     let j = cursor.pos
     cursor.pos = j
     //~ error[var-no-widen:assign-mismatch]
@@ -122,7 +122,7 @@ fn assigning_the_index(cursor: Mut Cursor, other: Cursor) [] -> None => cursor: 
 
 // Assigning the string another field's claim is about is refused: the stored
 // index would describe a string that is gone.
-fn assigning_the_depended_on_field(cursor: Mut Cursor, s: Str) [] -> None => cursor: Mut, s {
+fn assigning_the_depended_on_field(cursor: Mut Cursor(?r), s: Str) [] -> None => cursor: Mut, s {
     //~ error[qual-depend-field:assign-depended]
     cursor.str = s
 }
@@ -130,7 +130,7 @@ fn assigning_the_depended_on_field(cursor: Mut Cursor, s: Str) [] -> None => cur
 // [var-drop-assign] A step leaves the claim behind, as `pos = pos + 1`
 // would; an `is` test gives it back. The field itself cannot be stepped out
 // of its claim.
-fn a_step_drops_the_claim(cursor: Mut Cursor) [] -> Char? => cursor: Mut {
+fn a_step_drops_the_claim(cursor: Mut Cursor(?r)) [] -> Char? => cursor: Mut {
     let { str, pos } = cursor
     pos++
     //~ error[var-let-infer:annotation-mismatch]
@@ -145,7 +145,7 @@ fn a_step_drops_the_claim(cursor: Mut Cursor) [] -> Char? => cursor: Mut {
 
 // A spread's index is about the spread's string: replacing the string alone
 // would leave it describing the old one.
-fn a_spread_cannot_replace_the_sibling_alone(c: Cursor, t: Str) [] -> None => c, t {
+fn a_spread_cannot_replace_the_sibling_alone(c: Cursor(?r), t: Str) [] -> None => c, t {
     let d = copy(c)
     //~ error[qual-depend-field:spread-pair]
     let _e = Cursor { ...d, str: t }
@@ -153,7 +153,7 @@ fn a_spread_cannot_replace_the_sibling_alone(c: Cursor, t: Str) [] -> None => c,
 
 // A temporary has no identity: its field reads with no claim, and cannot
 // stand where one is needed.
-fn a_temporarys_index_has_no_claim(cursor: Mut Cursor, other: Cursor, t: Str) [] -> None => cursor: Mut, other, t {
+fn a_temporarys_index_has_no_claim(cursor: Mut Cursor(?r), other: Cursor(?r2), t: Str) [] -> None => cursor: Mut, other, t {
     //~ error[var-no-widen:assign-mismatch]
     cursor.pos = copy(other).pos
     //~ error[var-let-infer:annotation-mismatch]
@@ -378,7 +378,7 @@ fn bound_fields_are_not_each_other(p: Two) [] -> Char => p {
 }
 
 // An index destructured from one cursor is not an index of another's string.
-fn a_destructured_index_of_another_cursor(a: Cursor, b: Cursor) [] -> Char => a, b {
+fn a_destructured_index_of_another_cursor(a: Cursor(?r), b: Cursor(?r2)) [] -> Char => a, b {
     let { pos } = a
     let _ok: Char = a.str.read_char(pos)
     //~ error[fn-syntax:return-mismatch]
@@ -394,7 +394,7 @@ fn a_literals_index_is_not_anothers(s: Str, t: Str) [] -> Char => s, t {
 
 // A cursor variable given another value: an index read from the old one is
 // not kept, since the variable's `str` is a different string now.
-fn the_cursor_reassigned(a: Cursor, b: Cursor) [] -> Char => a, b {
+fn the_cursor_reassigned(a: Cursor(?r), b: Cursor(?r2)) [] -> Char => a, b {
     let cursor = copy(a)
     let i = cursor.pos
     let _ok: Char = cursor.str.read_char(i)
@@ -407,11 +407,11 @@ fn the_cursor_reassigned(a: Cursor, b: Cursor) [] -> Char => a, b {
 
 // [qual-depend] A call that may mutate the cursor strips every claim about
 // it, as it strips a claim about a map it may change.
-fn touch(cursor: Mut Cursor) [] -> None => cursor: Mut {
+fn touch(cursor: Mut Cursor(?r)) [] -> None => cursor: Mut {
     let _ = cursor
 }
 
-fn the_cursor_mutated_by_a_call(cursor: Mut Cursor) [] -> Char => cursor: Mut {
+fn the_cursor_mutated_by_a_call(cursor: Mut Cursor(?r)) [] -> Char => cursor: Mut {
     let i = cursor.pos
     let _ok: Char = cursor.str.read_char(i)
     touch(cursor)
@@ -588,7 +588,7 @@ fn mk() [] -> (Str, Int) {
     return ("made", 0)
 }
 
-fn a_pair_written_together(cursor: Mut Cursor, s: Str, other: Cursor) [] -> None => cursor: Mut, s, other {
+fn a_pair_written_together(cursor: Mut Cursor(?r), s: Str, other: Cursor(?r2)) [] -> None => cursor: Mut, s, other {
     (cursor.str, cursor.pos) = (s, 0 as! Idx(s))
     (cursor.pos, cursor.str) = (0 as! Idx(s), s)
     cursor.(str, pos) = (s, 0 as! Idx(s))
@@ -606,7 +606,7 @@ fn a_pair_written_together(cursor: Mut Cursor, s: Str, other: Cursor) [] -> None
 
 // A claim about a field the tuple does not write keeps the single write's
 // rule; one of another value's pair does not count.
-fn a_sibling_left_out(cursor: Mut Cursor, other: Mut Cursor, s: Str) [] -> None => cursor: Mut, other: Mut, s {
+fn a_sibling_left_out(cursor: Mut Cursor(?r), other: Mut Cursor(?r2), s: Str) [] -> None => cursor: Mut, other: Mut, s {
     let n = 0
     //~ error[qual-depend-field:assign-depended]
     (cursor.str, n) = (s, 1)

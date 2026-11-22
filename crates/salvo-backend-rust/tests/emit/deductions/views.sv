@@ -3,24 +3,23 @@
 
 //--- re_pointed_views
 // [rs-repoint] [rs-proj-generic] [fate-link] ROADMAP 0v: a local holding a
-// view, re-pointed at another source, compiles and runs as on Kotlin
-// (`kotlinc_compiles_and_runs_re_pointed_views` runs the same program). The
-// repro (`pick`) and its neighbours: over an iterator, in both arms of an
-// `if`, in an arm that returns, on every turn of a loop, not returned while
-// the first source is written, the empty-then-borrowed and
-// borrowed-then-empty orders, Copy elements, and the shapes whose stored
-// value flows out of its block (one variable). Two causes, both Rust's: the
-// `List` fast path of `filter` answered owned clones where its type is a
-// view (`Vec<String>` against `Vec<&String>`), and one variable has one
-// lifetime for every borrow ever stored in it (E0515).
-// A local view re-pointed at a parameter and returned (ROADMAP 0v).
+// view, re-pointed, compiles and runs as on Kotlin (run data
+// `deductions/a_re_pointed_view_one_rust_variable_per_live_ran.sv` runs the
+// same program). The repro (`pick`) and its neighbours: over an iterator,
+// in both arms of an `if`, in an arm that returns, on every turn of a loop,
+// the empty-then-borrowed and borrowed-then-empty orders, Copy elements,
+// and the shapes whose stored value flows out of its block (one variable).
+// An unannotated local's roots are its initializer's ([proj-local]), so
+// every re-point stays in one root. Two causes, both Rust's: the `List`
+// fast path of `filter` answered owned clones where its type is a view
+// (`Vec<String>` against `Vec<&String>`), and one variable has one lifetime
+// for every borrow stored in it.
 // [rs-proj-generic] The fast path's view borrows: no clones, and Copy
 // elements are copied out at the call.
 //~ emits(std/core/seq.rs): -> Vec<&'a_ T> {
 //~ emits(std/core/seq.rs): -> Vec<&'a_ T> {
 fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<proj(ws) Str> => ws, keep {
-    let local = List("x", "y")
-    let out = filter(local, keep)
+    let out = filter(ws, (s) -> size(s) > 5)
     count(out)
     // [rs-repoint] A plain re-point in the declaring block shadows; arms
     // that all re-point share a fresh variable declared before them; an arm
@@ -40,9 +39,8 @@ fn count(xs: List<proj(?root) Str>) [] -> Int {
 
 // The same over an iterator: the generic `filter` holds the iterator's source.
 fn yielded(ws: List<Str>) [] -> Mut List<proj(ws) Str> => ws {
-    let local = List("x", "yy")
-    let li = iter(local)
-    let out = filter(li, (s) -> size(s) > 1)
+    let li = iter(ws)
+    let out = filter(li, (s) -> size(s) > 2)
     count(out)
     let wi = iter(ws)
     out = filter(wi, (s) -> size(s) > 1)
@@ -50,9 +48,8 @@ fn yielded(ws: List<Str>) [] -> Mut List<proj(ws) Str> => ws {
 }
 
 // Re-pointed in both arms of an `if`, then returned.
-fn either(a: List<Str>, b: List<Str>, first: Bool) [] -> Mut List<proj(a | b) Str> => a, b {
-    let local = List("long", "longer")
-    let out = filter(local, (s) -> size(s) > 2)
+fn either(a: List<Str>, first: Bool) [] -> Mut List<proj(a) Str> => a {
+    let out = filter(a, (s) -> size(s) > 2)
     count(out)
     //~ emits:     let mut out: Vec<&str>;
     //~|     if first {
@@ -60,15 +57,14 @@ fn either(a: List<Str>, b: List<Str>, first: Bool) [] -> Mut List<proj(a | b) St
     if first {
         out = filter(a, (s) -> size(s) > 1)
     } else {
-        out = filter(b, (s) -> size(s) > 1)
+        out = filter(a, (s) -> size(s) > 5)
     }
     return out
 }
 
 // Re-pointed in one arm that returns; the old view is used after.
 fn early(ws: List<Str>, quit: Bool) [Console] -> Mut List<proj(ws) Str> => ws {
-    let local = List("aa", "b")
-    let out = filter(local, (s) -> size(s) > 1)
+    let out = filter(ws, (s) -> size(s) > 2)
     //~ emits:     if quit {
     //~|         let mut __tmp2__ = ();
     //~|         let mut out: Vec<&str> = 
@@ -76,41 +72,39 @@ fn early(ws: List<Str>, quit: Bool) [Console] -> Mut List<proj(ws) Str> => ws {
         out = filter(ws, (s) -> size(s) > 1)
         return out
     }
-    println("early kept ${size(out)} of the local")
+    println("early kept ${size(out)} first")
     return filter(ws, (s) -> size(s) > 5)
 }
 
-// Re-pointed on every turn of a loop at a local of the loop body, and in a
-// second loop at the parameters, used after it.
+// Re-pointed on every turn of a loop, and in a second loop in both arms,
+// used after it.
 fn turns(ws: List<Str>, more: List<Str>) [Console] -> None => ws, more {
-    let total = List("t")
-    let out = filter(total, (s) -> size(s) > 0)
+    let out = filter(ws, (s) -> size(s) > 0)
     println("total kept ${size(out)}")
     for w in ws {
-        let row = List(copy(w), "zz", "y")
-        out = filter(row, (s) -> size(s) > 1)
+        out = filter(ws, (s) -> size(s) > size(w))
         println("turn kept ${size(out)}")
     }
-    let seen = filter(total, (s) -> size(s) > 0)
+    let seen = filter(more, (s) -> size(s) > 0)
     for w in more {
         if size(w) > 1 {
-            seen = filter(ws, (s) -> size(s) > 1)
-        } else {
             seen = filter(more, (s) -> size(s) > 1)
+        } else {
+            seen = filter(more, (s) -> size(s) > 5)
         }
     }
     println("after the loop: ${size(seen)}")
 }
 
-// A re-pointed view that is not returned, its first source written after
-// the re-point (Rust: the first borrow must have ended).
-fn rewrite(ws: List<Str>) [Console] -> None => ws {
-    let mine = Mut List("p", "qq")
-    let out = filter(mine, (s) -> size(s) > 1)
-    println("mine kept ${size(out)}")
-    out = filter(ws, (s) -> size(s) > 1)
-    add(mine, "rrr")
-    println("ws kept ${size(out)}, mine has ${size(mine)}")
+// Re-pointed across two roots through an annotated read-only projection,
+// the first root written after the re-point (Rust: the first borrow must
+// have ended).
+fn across(mine: Mut List<Str>, ws: List<Str>) [Console] -> None => mine: Mut, ws {
+    let s: proj(mine | ws) Str = get(mine, 0) ?: return
+    println("first ${s}")
+    s = get(ws, 0) ?: return
+    add(mine, "r")
+    println("then ${s}, mine has ${size(mine)}")
 }
 
 // Owned (an empty list of views) then borrowed, and borrowed then owned.
@@ -170,12 +164,12 @@ fn main() [use] -> None {
     println("pick ${size(pick(ws, (s) -> size(s) > 1))}")
     println("yielded ${size(yielded(ws))}")
     let a = List("aa", "bb", "c")
-    let b = List("z")
-    println("either ${size(either(a, b, true))} ${size(either(a, b, false))}")
+    println("either ${size(either(a, true))} ${size(either(a, false))}")
     println("early ${size(early(ws, true))}")
     println("late ${size(early(ws, false))}")
     turns(ws, List("q", "rs"))
-    rewrite(ws)
+    let m = Mut List("p")
+    across(m, ws)
     orders(ws)
     ints()
     flows(ws, true)
@@ -197,7 +191,7 @@ struct Bag(r) {
 }
 
 // A `proj` element list in a struct field.
-fn show(b: Bag) [use] -> None {
+fn show(b: Bag(?r)) [use] -> None {
     use StdConsole
     for n in iter(b.names) {
         println("field for ${n}")

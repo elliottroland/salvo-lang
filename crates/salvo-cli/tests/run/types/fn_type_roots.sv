@@ -15,7 +15,7 @@ fn pair_up(xs: Mut Array<Int>, ys: Mut Array<Int>) -> Pair<Int, Int>(xs, ys) {
     return Pair { first: xs, second: ys }
 }
 
-fn bump(p: Pair<Int, Int>) -> None {
+fn bump(p: Pair<Int, Int>(?a, ?b)) -> None {
     p.first[0] += 10
     p.second[0] += 1
 }

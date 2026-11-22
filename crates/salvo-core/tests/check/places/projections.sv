@@ -85,9 +85,9 @@ fn feed(xs: List<Player>) -> None {
     eat(copy(get(xs, 0) ?: unreachable!()))
 }
 
-//--- a_writable_root_is_inferred_from_one_candidate
-// [proj-root] One kept non-scalar parameter: the root is inferred. A read-only
-// result with no root borrows from every kept non-scalar parameter.
+//--- a_projection_result_names_its_roots
+// [proj-root] A result names its roots: a writable one the one container its
+// place is in, a read-only one each it may be in (`proj(a | b)`).
 struct Player canbe Mut { name: Str, hp: Int }
 struct Team canbe Mut { coach: Str, roster: List<Mut Player> }
 
@@ -517,7 +517,9 @@ fn pick_one(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs) Str? {
 //--- a_local_reassigned_from_a_loops_element_is_derived
 // [proj-readonly-return] A projection local reassigned from a `for`'s
 // element (or a local bound from it) still projects the walked list after
-// the loop, written root or not; an element of another list does not.
+// the loop, written root or not. An element of another list is refused at
+// the assignment ([proj-local]: an unannotated local's roots are its
+// initializer's), so the return is not reported again.
 fn last(names: List<Str>) -> proj(names) Str {
     let best = get(names, 0) ?: return ""
     for n in names { best = n }
@@ -535,8 +537,8 @@ fn longest(names: List<Str>) -> proj(names) Str {
 
 fn other(names: List<Str>, others: List<Str>) -> proj(names) Str {
     let best = get(names, 0) ?: return ""
+    //~ error[var-no-widen:roots]
     for n in others { best = n }
-    //~ error[proj-readonly-return:not-derived]
     return best
 }
 
@@ -544,9 +546,9 @@ fn dropped(names: List<Str>, c: Bool) -> proj(names) Str {
     let best = get(names, 0) ?: return ""
     if c {
         let tmp = List("q")
+        //~ error[var-no-widen:roots]
         best = get(tmp, 0) ?: best
     }
-    //~ error[proj-readonly-return:not-derived]
     return best
 }
 
@@ -648,4 +650,36 @@ fn main() [use] {
     add(ys, "d")
     //~ error[fate-poison:shared-root]
     println(w)
+}
+
+//--- an_alias_of_a_parameter_is_a_place_in_it
+// [proj-root-subst] A whole-variable alias of a parameter is a place in the
+// parameter: what is found through it is rooted there, and a change to
+// either poisons it. A moved local is no alias: its places are its own.
+fn through_the_parameter(xs: Mut List<Str>) [Console] -> None => xs: Mut {
+    let local = xs
+    let p = get(local, 0) ?: return
+    //~ type[proj(xs) Str]
+    type?(p)
+    add(xs, "z")
+    //~ error[fate-poison:shared-root]
+    println(p)
+}
+
+fn through_the_alias(xs: Mut List<Str>) [Console] -> None => xs: Mut {
+    let local = xs
+    let _p = get(local, 0) ?: return
+    //~ error[fate-derived-readonly:shares-fate]
+    add(local, "z")
+}
+
+fn moved() [Console] -> None {
+    let a = Mut List("x")
+    let b = a
+    let p = get(b, 0) ?: return
+    //~ type[proj(b) Str]
+    type?(p)
+    add(b, "y")
+    //~ error[fate-poison:shared-root]
+    println(p)
 }

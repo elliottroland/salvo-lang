@@ -4808,7 +4808,7 @@ fn main() {
 
     let source = format!(
         "{SIBLING_CURSOR}
-fn count(cursor: Mut Cursor) [] -> Int => cursor {{
+fn count(cursor: Mut Cursor(?r)) [] -> Int => cursor {{
     let {{ str, pos }} = cursor
     let n = 0
     while pos < size(str) - 1 {{
@@ -4835,7 +4835,7 @@ fn count(cursor: Mut Cursor) [] -> Int => cursor {{
 
     let source = format!(
         "{SIBLING_CURSOR}
-fn walk(cursor: Mut Cursor) [] -> None => cursor {{
+fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
     let {{ str, pos }} = cursor
     while pos < size(str) - 1 && cursor.str.re
 }}

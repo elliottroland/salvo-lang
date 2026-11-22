@@ -27,13 +27,13 @@ fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
 }
 
 //~ emits: >(w: &crate::Window<T>, mut i: i32, __vr0_: &crate::Deque<T>) -> usize {
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     //~ emits: (i32::wrapping_add(i32::wrapping_add(__vr0_.head, w.from), i), (__vr0_.items.len() as i32))
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
 
 //~ emits: pub fn bump(w: &crate::Window<crate::Cell>, __vr0_: &mut crate::Deque<crate::Cell>) {
-fn bump(w: Window<Mut Cell>) -> None {
+fn bump(w: Window<Mut Cell>(?d)) -> None {
     let c = get(w, 0)
     //~ emits: __vr0_.items[__h1__].v = i32::wrapping_add(__vr0_.items[__h1__].v, 1i32);
     c.v += 1
@@ -117,7 +117,7 @@ fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
     return Window { deque: d, from: from }
 }
 
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
 
@@ -173,7 +173,7 @@ fn inner_window<T>(o: Mut Outer<T>) -> Window<T>(o) {
     return Window { deque: o.inner }
 }
 
-fn bump(w: Window<Int>) -> None {
+fn bump(w: Window<Int>(?d)) -> None {
     w.deque.items[0] += 1
 }
 
@@ -208,7 +208,7 @@ fn pick<T>(o: Mut Outer<T>, first: Bool) -> Window<T>(o) {
     return Window { deque: o.b }
 }
 
-fn bump(w: Window<Int>) -> None {
+fn bump(w: Window<Int>(?d)) -> None {
     w.deque.items[0] += 1
 }
 
@@ -237,7 +237,7 @@ fn pick<T>(o: Mut Outer<T>, first: Bool) -> Window<T>(o) {
     return Window { deque: o.b }
 }
 
-fn bump(w: Window<Int>) -> None {
+fn bump(w: Window<Int>(?d)) -> None {
     w.deque.items[0] += 1
 }
 
@@ -290,14 +290,14 @@ fn mixed<T>(d: Mut Deque<T>, a: Mut Array<T>) -> Mixed<T>(d, a) {
 }
 
 //~ emits: pub fn shift(m: &crate::Mixed<i32>, __vr0_: &mut crate::Deque<i32>, __vr0_1_: &mut [i32]) {
-fn shift(m: Mixed<Int>) -> None {
+fn shift(m: Mixed<Int>(?d, ?a)) -> None {
     //~ emits: __vr0_1_[m.extra.0..m.extra.1][crate::index::SalvoIx(((0i32) as usize), "main:20:13")] = 0i32;
     m.extra[0] = 0
     m.deque.head += 1
 }
 
 //~ emits: pub fn each(ms: &Vec<crate::Mixed<i32>>, f: &mut dyn FnMut(&crate::Mixed<i32>, &mut crate::Deque<i32>, &mut [i32]), __vr0_: &mut crate::Deque<i32>, __vr0_1_: &mut [i32]) {
-fn each(ms: List<Mixed<Int>>, f: (m: Mixed<Int>) -> None) -> None {
+fn each(ms: List<Mixed<Int>(?d, ?a)>, f: (m: Mixed<Int>) -> None) -> None {
     for m in ms {
         f(m)
     }
@@ -324,7 +324,7 @@ fn pair_up(xs: Mut Array<Int>, ys: Mut Array<Int>) -> Pair<Int, Int>(xs, ys) {
     return Pair { first: xs, second: ys }
 }
 
-fn bump(p: Pair<Int, Int>) -> None {
+fn bump(p: Pair<Int, Int>(?a, ?b)) -> None {
     p.first[0] += 10
 }
 
@@ -355,7 +355,7 @@ fn inner_window(o: Mut Outer<Int>) -> Window<Int>(o) {
     return Window { deque: o.inner }
 }
 
-fn bump(w: Window<Int>) -> None {
+fn bump(w: Window<Int>(?d)) -> None {
     w.deque.items[0] += 10
 }
 
@@ -389,7 +389,7 @@ fn pick<T>(p: Mut P<T>, left: Bool) -> Window<Int>(p) {
     return Window { deque: p.b }
 }
 
-fn bump(w: Window<Int>) -> None {
+fn bump(w: Window<Int>(?d)) -> None {
     w.deque.items[0] += 1
 }
 
@@ -411,7 +411,7 @@ struct Pair<T, U>(a, b) {
     second: proj(b) Mut Array<U>
 }
 
-fn bump(p: Pair<Int, Int>) -> None {
+fn bump(p: Pair<Int, Int>(?a, ?b)) -> None {
     p.first[0] += 10
     p.second[0] += 100
 }
@@ -466,18 +466,18 @@ fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
     return Window { deque: d, from: from }
 }
 
-fn fill(w: Window<Mut Cell>, n: Int) -> None {
+fn fill(w: Window<Mut Cell>(?d), n: Int) -> None {
     let k = w.from % size(w.deque.items)
     w.deque.items[k].v = n
 }
 
-fn fill3(v: Window<Mut Cell>) -> None {
+fn fill3(v: Window<Mut Cell>(?d)) -> None {
     fill(v, 3)
 }
 
 //~ emits: pub fn apply(w: &crate::Window<crate::Cell>, f: &mut dyn FnMut(&crate::Window<crate::Cell>, &mut crate::Deque<crate::Cell>), __vr0_: &mut crate::Deque<crate::Cell>) {
 //~|     f(w, &mut *__vr0_);
-fn apply(w: Window<Mut Cell>, f: (v: Window<Mut Cell>) -> None) -> None {
+fn apply(w: Window<Mut Cell>(?d), f: (v: Window<Mut Cell>) -> None) -> None {
     f(w)
 }
 
@@ -507,7 +507,7 @@ fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
     return Window { deque: d, from: from }
 }
 
-fn bump(w: Window<Mut Cell>) -> None {
+fn bump(w: Window<Mut Cell>(?d)) -> None {
     let k = w.from % size(w.deque.items)
     w.deque.items[k].v += 10
 }
@@ -546,13 +546,13 @@ fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
     return Window { deque: d, from: from }
 }
 
-fn bump(w: Window<Mut Cell>) -> None {
+fn bump(w: Window<Mut Cell>(?d)) -> None {
     let k = w.from % size(w.deque.items)
     w.deque.items[k].v += 10
 }
 
 //~ emits: pub fn bump_all(b: &crate::Bag<crate::Cell>, __vr0_: &mut crate::Deque<crate::Cell>) {
-fn bump_all(b: Bag<Mut Cell>) -> None {
+fn bump_all(b: Bag<Mut Cell>(?d)) -> None {
     for w in b.ws {
         //~ emits: crate::bump(w, &mut *__vr0_);
         bump(w)
@@ -615,11 +615,11 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
 
-fn fill(w: Window<Mut Cell>, v: Int) -> None {
+fn fill(w: Window<Mut Cell>(?d), v: Int) -> None {
     let c = get(w, 0)
     c.v = v
 }
@@ -637,7 +637,7 @@ fn halves<T>(d: Mut Deque<T>) -> Halves<T>(d) {
 }
 
 //~ emits: pub fn fill_both(h: &crate::Halves<crate::Cell>, mut x: i32, __vr0_: &mut crate::Deque<crate::Cell>) {
-fn fill_both(h: Halves<Mut Cell>, x: Int) -> None {
+fn fill_both(h: Halves<Mut Cell>(?d), x: Int) -> None {
     //~ emits: crate::fill(&h.a, x, &mut *__vr0_);
     fill(h.a, x)
     fill(h.b, x + 1)
@@ -669,17 +669,17 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
 
-fn fill(w: Window<Mut Cell>, v: Int) -> None {
+fn fill(w: Window<Mut Cell>(?d), v: Int) -> None {
     let c = get(w, 0)
     c.v = v
 }
 
 //~ emits: pub fn fill_all(ws: &Vec<crate::Window<crate::Cell>>, mut v: i32, __vr0_: &mut crate::Deque<crate::Cell>) {
-fn fill_all(ws: List<Window<Mut Cell>>, v: Int) -> None {
+fn fill_all(ws: List<Window<Mut Cell>(?d)>, v: Int) -> None {
     for w in ws {
         //~ emits: crate::fill(w, v, &mut *__vr0_);
         fill(w, v)
@@ -710,17 +710,17 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
 
-fn fill(w: Window<Mut Cell>, v: Int) -> None {
+fn fill(w: Window<Mut Cell>(?d), v: Int) -> None {
     let c = get(w, 0)
     c.v = v
 }
 
 //~ emits: pub fn window_of<T: Clone>(w: &crate::Window<T>, mut from: i32, mut len: i32, __vr0_: &crate::Deque<T>) -> crate::Window<T> {
-fn window_of<T>(w: Window<T>, from: Int, len: Int) -> Window<T>(w) {
+fn window_of<T>(w: Window<T>(?d), from: Int, len: Int) -> Window<T>(w) {
     return Window { deque: w.deque, from: w.from + from, len: len }
 }
 
@@ -748,11 +748,11 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>, i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
 
-fn fill(w: Window<Mut Cell>, v: Int) -> None {
+fn fill(w: Window<Mut Cell>(?d), v: Int) -> None {
     let c = get(w, 0)
     c.v = v
 }
@@ -780,12 +780,12 @@ fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
     return Window { deque: d, from: from }
 }
 
-fn fill3(v: Window<Mut Cell>) -> None {
+fn fill3(v: Window<Mut Cell>(?d)) -> None {
     let k = v.from % size(v.deque.items)
     v.deque.items[k].v = 3
 }
 
-fn apply<T>(w: Window<T>, f: (v: Window<T>) -> None) -> None {
+fn apply<T>(w: Window<T>(?d), f: (v: Window<T>) -> None) -> None {
     f(w)
 }
 

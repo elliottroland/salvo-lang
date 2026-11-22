@@ -12,7 +12,7 @@
 // `List` it walks — where the `List` overload **delegates** to the pass one.
 // (`OVERLOAD_DELEGATION` in codegen_tests.rs.)
 //~ emits: fun twice__ListIter_Fn_(p: salvo.std.core.list.ListIter<Int>
-fn twice(p: Mut ListIter<Int>, f: (Int) -> Int) -> Mut List<Int> => p: Mut, f {
+fn twice(p: Mut ListIter<Int>(?l), f: (Int) -> Int) -> Mut List<Int> => p: Mut, f {
     return map(p, f)
 }
 

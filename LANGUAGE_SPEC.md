@@ -2228,6 +2228,16 @@ Conventions:
 * [var-no-widen] A variable's type can never widen: assignments must be
   subtypes of the *declared* type (qualifiers/narrowing may vary within
   it), but for the qualifiers [var-drop-assign] lets an assignment drop.
+  **Roots included** (user, 2026-11-21, Q4; built in WP-F): an
+  unannotated local's type fixes its roots at its initializer, so `let best
+  = get(names, 0) ?: …; for n in others { best = n }` is
+  `var-no-widen:roots`, and the message shows the annotation that takes
+  both (`let best: proj(names | others) Str = …`) where one does; a
+  container of views (`Mut List<proj(local) Str>`) keeps its elements'
+  roots exactly, so there the message says to bind a local of its own
+  (`Checker::refuse_assign_mismatch`, one assignment and a tuple
+  assignment's leaves alike). Before WP-F an inferred local was not refused
+  for roots alone, and its fate links said where the value was.
 * [var-drop-assign] **An assignment may drop qualifiers** (user decisions
   2026-09-23 and 2026-10-30, ROADMAP §7): a variable declared (or inferred)
   `NonEmpty List<Int>` takes a plain `List<Int>`, and reads without
@@ -5812,7 +5822,7 @@ Conventions:
     pass and std's `drop` for a plain one [linear-group]. (This
     replaces the deleted `?Linear<It>` spread.)
 * [iter-mint] `iter` converts a **container** into a fresh iterator
-  (`fn iter<T>(list: List<T>) [] -> Mut ListIter<T> => list`), and that is
+  (`fn iter<T>(list: List<T>) [] -> Mut ListIter<T>(list) => list`), and that is
   the whole of container iteration: std declares an iterator struct plus a
   `next` per intrinsic container, so the language has no container protocol of
   its own (user decision 2026-09-08, roadmap R5). A type of one's own declares
@@ -13139,15 +13149,14 @@ between endpoints and delivers what arrives into the scheduler.
     `proj-infer:struct-type-arg`, since it would smuggle a borrow into a
     field through generics with nothing saying what it borrows.
   * On a struct field (`elem: proj T`): a borrow the value holds
-    [proj-field]. With no root written, a result whose borrow sits in the
-    struct follows the default; a struct that declares its roots
-    [proj-root-slot] names one on each field (`first: proj(a) T`), and a
-    result then names the roots at the use (`-> Pair<T, U>(xs, ys)`).
+    [proj-field]. A struct that declares its roots [proj-root-slot] names
+    one on each field (`first: proj(a) T`), and a result names the roots at
+    the use (`-> Pair<T, U>(xs, ys)`); written without them it is
+    `proj-root-slot:unsaid`.
   * [proj-type-arg] **A list may hold writable projections** (P4b,
     2026-11-17): a nested `proj(c) Mut X`, its `Mut` written on the element,
     is a **position**, one root required as for a writable result
-    [proj-root] (the one kept candidate filled in, `proj-root:ambiguous` /
-    `:several` otherwise), and the list is then a writable projection of
+    [proj-root] (`proj-root:several` for more than one), and the list is then a writable projection of
     `c`: a shape change of `c` poisons it, and a write through one of its
     elements is a write to `c`, which poisons every other projection of `c`
     that might overlap (a separate `get`, another such list). A nested
@@ -13345,20 +13354,22 @@ between endpoints and delivers what arrives into the scheduler.
 * [proj-root] **The root of a projection result** (user decisions
   2026-11-15, Projections.md "Naming the root", the scopes-and-projections design record (COMPLETED.md)):
   every written projection names its root since 2026-11-18 ([proj-root-slot]'s
-  signature slots; a rootless one is `proj-type:rootless`), so what follows is
-  the fill-in for the rootless projections the root-slot lowering leaves (a
-  result slot over a concrete type that no parameter names). On a
-  **read-only** result, `proj T` with no root borrows from every kept
-  non-Copy-scalar, non-implicit parameter ([proj-infer]'s default, filled in
-  by `salvo_syntax::positions`), and `proj(p) T` narrows; `proj(a | b) X` is
-  "from either". On a **writable** result (`proj Mut X`, or `proj T` over a
-  type parameter), the root is inferred when the fn keeps exactly one such
-  parameter, and required when it keeps more (`proj-root:ambiguous`);
+  signature slots; a rootless one is `proj-type:rootless`), and **a result
+  names its roots or it has none** (design ROOTS_IN_TYPES.md §3.7, built in
+  WP-F's third slice, 2026-11-21): `salvo_syntax::positions` no longer fills
+  a result's unwritten roots from its parameters (the read-only "every kept
+  non-scalar parameter" and the writable "the one candidate" defaults, and
+  `proj-root:ambiguous`, are gone). `proj(a | b) X` is "from either";
   `proj(a | b) Mut X` is refused (`proj-root:several`: a position has one
-  root). A result with no possible root at all is
-  `proj-infer:return-no-source`. The two root errors are reported by the
-  expansion, so they stop the checking of their program, as a parse error
-  does.
+  root), reported by the expansion, so it stops the checking of its
+  program, as a parse error does. A result with no root at all is
+  `proj-infer:return-no-source` (or `proj-type:rootless`). **A writable view has one root too**
+  (orchestrator, 2026-11-21, under the user's rule that writes through
+  several roots are refused): a result's view struct whose root is one of
+  several places (`-> View(a | b)`) is `proj-root:several-view` when the
+  struct writes through that root (a field `proj(d) Mut …`, at any depth of
+  its written type); a view that only reads may be one of several
+  (`Checker::refuse_writable_view_several_roots`).
 * [proj-opt-slot] **A union of borrows fits a kept owned union, arm by
   arm** (user decisions 2026-10-10): an argument whose arms are borrows —
   `get`'s `(proj T)?` (an optional position on `Mut` elements), a `proj Mut A |
@@ -13972,9 +13983,23 @@ between endpoints and delivers what arrives into the scheduler.
   slots it, `it: Mut It(?i)`. A root slot may stand at a root's position of a
   struct with no fn slots, `p: Mut ListEnumerateIter<T>(?l)` and
   `-> Emitted Enumerated<T>(?l)` (beside fn slots a binder is one of
-  those). An `iter fn`'s generated pass struct is rooted too, at the
-  parameters it borrows [iter-fn] (since WP-F; the backends emit it as
-  before).
+  those), or where the use writes more binders than its fn slots take
+  (`Lookup<K, V>(?m, ?hash, ?eq)` beside `?Hashed<K>`). An `iter fn`'s
+  generated pass struct is rooted too, at the parameters it borrows
+  [iter-fn] (since WP-F; the backends emit it as before).
+  * **A view's roots are written in a signature, inferred in a body**
+    (user, 2026-11-21, Q-F2; built in WP-F): a view struct (one declaring
+    roots) in a result or a parameter type, at any depth outside fn types,
+    names them, `proj-root-slot:unsaid` otherwise, the message showing the
+    fix: a result the parameters it views (`-> Mut ListIter<Int>(xs)`) or
+    slots a parameter binds, a parameter **root slots** bound to the
+    caller's places at each call (`c: Cursor(?r)`; two parameters take two
+    slots, `a: Cursor(?r), b: Cursor(?r2)`, since one slot would join them).
+    In a body (a `let` annotation, a constructor's type argument) an
+    omitted struct root is inferred as an omitted type argument is: `let c:
+    Cursor = Cursor { … }` is `Cursor(xs)`. (`Checker::refuse_unsaid_view_roots`.)
+    A fn type's parameters inside a signature are not checked yet (WP-F's
+    agent's call).
   * **A signature's root slots** (user and orchestrator, 2026-11-18,
     Projections.md "Naming the root"; built 2026-11-18, P1 of the
     explicit-roots run). Every projection type in a fn signature names its

@@ -58,7 +58,7 @@ fn get<T>(list: ArrayList<T>, i: Int) -> proj(list) T? {
     return None
 }
 
-fn iter<T>(list: ArrayList<T>) -> Mut ArrayIter<T> => list {
+fn iter<T>(list: ArrayList<T>) -> Mut ArrayIter<T>(list) => list {
     return iter(list.items)
 }
 

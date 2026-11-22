@@ -21,17 +21,17 @@ fn pair_up<T, U>(xs: Mut Array<T>, ys: Mut Array<U>) -> Pair<T, U>(xs, ys) {
     return Pair { first: xs, second: ys }
 }
 
-fn bump(p: Pair<Int, Int>) -> None {
+fn bump(p: Pair<Int, Int>(?a, ?b)) -> None {
     p.first[0] += 10
     p.second[size(p.second) - 1] += 100
 }
 
-fn bump_held(h: Holder<Int, Int>) -> None {
+fn bump_held(h: Holder<Int, Int>(?a, ?b)) -> None {
     bump(h.pair)
     h.pair.first[1] += h.n
 }
 
-fn apply(p: Pair<Int, Int>, f: (p: Pair<Int, Int>) -> None) -> None {
+fn apply(p: Pair<Int, Int>(?a, ?b), f: (p: Pair<Int, Int>) -> None) -> None {
     f(p)
 }
 
@@ -70,7 +70,7 @@ fn mixed<T>(d: Mut Deque<T>, a: Mut Array<T>) -> Mixed<T>(d, a) {
     return Mixed { deque: d, extra: a }
 }
 
-fn shift(m: Mixed<Int>) -> None {
+fn shift(m: Mixed<Int>(?d, ?a)) -> None {
     m.deque.items[m.deque.head] += m.extra[0]
     m.extra[0] += 1
     m.deque.head += 1
@@ -111,11 +111,11 @@ fn again<T>(o: Mut Outer<T>) -> Window<T>(o) {
     return inner_window(o)
 }
 
-fn bump(w: Window<Int>) -> None {
+fn bump(w: Window<Int>(?d)) -> None {
     w.deque.items[w.deque.head] += 10
 }
 
-fn twice(w: Window<Int>, f: (w: Window<Int>) -> None) -> None {
+fn twice(w: Window<Int>(?d), f: (w: Window<Int>) -> None) -> None {
     f(w)
     f(w)
 }
@@ -225,7 +225,7 @@ fn inner_a(o: Mut Outer<Int>) -> Window<Int>(o) {
     return Window { deque: o.a }
 }
 
-fn bump(w: Window<Int>) -> None {
+fn bump(w: Window<Int>(?d)) -> None {
     w.deque.items[0] += 10
 }
 

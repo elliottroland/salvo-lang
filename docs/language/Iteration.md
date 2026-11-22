@@ -277,7 +277,7 @@ struct Bag<T> : Iter<self, ListIter<T>, T> {
     items: List<T>
 }
 
-fn iter<T>(bag: Bag<T>) -> Mut ListIter<T> => bag {
+fn iter<T>(bag: Bag<T>) -> Mut ListIter<T>(bag) => bag {
     return iter(bag.items)
 }
 

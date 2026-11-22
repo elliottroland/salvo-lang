@@ -11,7 +11,7 @@ struct Cursor(r) canbe Mut {
 
 // A field read is rooted at its sibling; a destructured local at the local
 // bound beside it. The two are one identity, for the annotation too.
-fn destructured_and_read_are_one(cursor: Mut Cursor) [] -> None => cursor {
+fn destructured_and_read_are_one(cursor: Mut Cursor(?r)) [] -> None => cursor {
     let { str, pos } = cursor
     //~ type[Idx(str) Int]
     type?(pos)
@@ -32,7 +32,7 @@ fn destructured_and_read_are_one(cursor: Mut Cursor) [] -> None => cursor {
 // index from the first is about `a.str` (the join spells it so), and in the
 // second block, where `str` is the other cursor's, an `Idx(str)` is not it.
 // The annotation names the value.
-fn two_cursors_one_spelling(a: Cursor, b: Cursor) [] -> None => a, b {
+fn two_cursors_one_spelling(a: Cursor(?r), b: Cursor(?r2)) [] -> None => a, b {
     let _p = if size(a.str) > 0 {
         let { str, pos } = a
         let _c = size(str)
@@ -56,7 +56,7 @@ fn two_cursors_one_spelling(a: Cursor, b: Cursor) [] -> None => a, b {
 }
 
 // A `pos` destructured alone still names `cursor.str`.
-fn only_the_index_destructured(cursor: Cursor) [] -> None => cursor {
+fn only_the_index_destructured(cursor: Cursor(?r)) [] -> None => cursor {
     let { pos } = cursor
     //~ type[Idx(cursor.str) Int]
     type?(pos)
@@ -65,7 +65,7 @@ fn only_the_index_destructured(cursor: Cursor) [] -> None => cursor {
 }
 
 // The cursor's own type, and its borrowed field.
-fn the_cursor_itself(cursor: Mut Cursor) [] -> None => cursor {
+fn the_cursor_itself(cursor: Mut Cursor(?r)) [] -> None => cursor {
     //~ type[Mut Cursor]
     type?(cursor)
     type!(cursor: Mut Cursor)
@@ -77,7 +77,7 @@ fn the_cursor_itself(cursor: Mut Cursor) [] -> None => cursor {
 }
 
 // Another cursor's string is another value, however it is spelled.
-fn another_cursors_string(a: Cursor, b: Cursor) [] -> None => a, b {
+fn another_cursors_string(a: Cursor(?r), b: Cursor(?r2)) [] -> None => a, b {
     //~ error[type-assert:mismatch]
     type!(a.pos: Idx(b.str) Int)
     let { str, pos } = b
@@ -122,7 +122,7 @@ fn a_local_cursor(s: Str) [] -> None => s {
 }
 
 // A temporary has no identity: its field reads with no claim.
-fn a_temporarys_field(other: Cursor) [] -> None => other {
+fn a_temporarys_field(other: Cursor(?r)) [] -> None => other {
     let _i = copy(other).pos
     //~ type[Int]
     type?(_i)

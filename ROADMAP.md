@@ -805,9 +805,10 @@ P1's agent's calls (explicit-roots run), to confirm:
   (`proj(xs) Str | Str`), a parameter or a generic body keeps the link to
   the list. The collapsed value keeps its link to the list *apart*
   (poisoning nothing), so a write through it still spares the list.
-- **`proj-root:ambiguous` and `proj-infer:struct-type-arg` stay**, reached
-  only through the lowering's own rootless projections; their test cases
-  now expect `proj-root:several` / `proj-type:rootless`.
+- **`proj-infer:struct-type-arg` stays**, reached only through the
+  lowering's own rootless projections; its test cases now expect
+  `proj-type:rootless`. (`proj-root:ambiguous` is gone since WP-F: a result
+  names its roots.)
 
 P1 left:
 
@@ -1350,12 +1351,6 @@ WP-C2 entry, "C2's first slice"):
   are spelled `proj(t | s)` and `Two(t | s)` (WP-R); the question below:
   (a), fixed at the initializer, with guidance in the message; WP-K's call
   5: effects and handlers take `!canbe Mut` (WP-K2).
-- **Question from C2's third part** (for the user): does an unannotated
-  local's type **fix its roots at its initializer** (so `best = n` with `n`
-  in another list is refused, as `var-no-widen` would read it), or does a
-  local's inferred type **join the roots of its later assignments** (an
-  inference rule), or stay as built (the fate links say where the value is,
-  the type keeps the initializer's roots)? Built: the last, until WP-F.
 - **Found by C2's third part** (not fixed):
   - Any `proj(a) Str` (or `proj(a | b) Str`) parameter over list
     parameters is a position (`ref`), so a projection in other roots given
@@ -1445,18 +1440,10 @@ WP-C2 entry, "C2's first slice"):
      arguments take it.
   3. **A deduction's `proj(…)` entry follows the qualifier's spelling**
      (`=> .second: proj(a | b)`): it is parsed by the same code.
-  4. **Open, for the user: a writable view whose struct root is one of
-     several places** (found by WP-R's review). `struct View(d) { items:
-     proj(d) Mut List<Int> }` with `fn pick(a: Mut List<Int>, b: Mut
-     List<Int>, left: Bool) -> View(a | b)` is accepted by the checker and
-     runs on Kotlin (`add(v.items, 3)` writes the list picked), while Rust
-     refuses it (`rs-view` unsupported: a view answered by a fn whose
-     result looks into more than one parameter). The same write through
-     `proj(a | b) Mut X` is refused at the signature (`proj-root:several`,
-     user decision 2026-11-21); whether a one-of struct root on a writable
-     view is refused the same way, or rendered, is the user's call. Not
-     reachable before WP-R: a result's struct roots are written, and
-     nothing could write a one-of one.
+  4. ~~A writable view whose struct root is one of several places~~ —
+     decided (orchestrator, under the user's 2026-11-21 rule that writes
+     through several roots are refused) and built in WP-F:
+     `proj-root:several-view` at the signature.
 
 - **WP-F's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-F entries):
@@ -1471,6 +1458,45 @@ WP-C2 entry, "C2's first slice"):
      (Rust renders a view only for a writable projection field, which a pass
      struct never has), so nothing needed hiding and no bare `It` meets a
      Rust view through one.
+  3. **A signature's fn types are not checked for unsaid view roots**
+     (Q-F2, WP-F's third slice, F2b): `proj-root-slot:unsaid` reads a result's and
+     a parameter's written type outside fn types (`f: (c: Cursor) -> Int`
+     is accepted, its `c` rootless as before); test data writes such fn
+     types 13 times. A fn type's parameter may take a slot (`(c: Cursor(?r))`)
+     whenever the user wants it refused too.
+  4. **A writable view's write is found in its fields' written types**
+     (`proj-root:several-view`): a field `proj(d) Mut …` at any depth of its
+     written type; a field holding another view that writes through `d`
+     (`inner: Inner(d)`) is not looked into.
+  5. **The Q-F2 sweep gives each view parameter fresh slots** named after
+     the struct's declared roots (`?r`, then `?r2`, … where the name is
+     taken by a parameter or another slot of the signature), so parameters
+     stay independent as they were; a result names the first kept
+     non-scalar parameter (what the default lend chose). A struct with a
+     root beside fn slots takes the root slot first where the use writes
+     every binder (`Lookup<K, V>(?m, ?hash, ?eq)`, `split_roots`).
+  6. **Re-pointing a view local across roots is gone with Q4**: `rs-repoint`'s
+     test programs (Rust emit data `deductions/views.sv` and run data
+     `deductions/a_re_pointed_view_one_rust_variable_per_live_ran.sv`) now
+     re-point within one root; `rewrite` (a re-point, then a write to the
+     first source) needs two roots and was deleted. Raised for the user
+     below.
+  7. **A whole-variable alias of a parameter is a place in the parameter**
+     wherever a place argument's roots are read (`let local = a; View {
+     items: local }` is `View(a)`, `get(local, 0)` is `proj(a)`;
+     `place_link_roots`): needed once a result names its roots
+     (widening/proj.sv's `mk_local`). A moved local is no alias.
+- **Question from WP-F (Q4's consequence), for the user**: a container of
+  views keeps its elements' roots exactly, so a local `out = filter(local,
+  keep)` cannot be re-pointed at `filter(ws, keep)` with any annotation:
+  `Mut List<proj(local) Str>` fits neither `Mut List<proj(local | ws) Str>`
+  (invariant) nor `List<proj(local | ws) Str>`: at a `let` annotation even
+  a read-only `List<proj(mine) Str>` is refused for `List<proj(mine | ws)
+  Str>` (`expected …, found …`), though Projections.md says a read-only
+  container widens like its elements (it does at a call). The message says
+  to bind a second local. Should a read-only container widen at a `let`
+  and an assignment as at a call, or a fresh value (a call's result) fit a
+  wider local?
 - **Left by WP-F's first slice** (the census of rootless projections, from
   a probe over checker data, the corpus and the goldens):
   - **The plan's entry gate for WP-F cannot hold before WP-S**: a lambda at
@@ -1484,10 +1510,9 @@ WP-C2 entry, "C2's first slice"):
     (`get(names(), 0)`), a struct literal a field of which is given a
     temporary or a value whose roots are unsaid (bindings filled by the
     bridge; an owned place names itself since slice F2a), a view struct
-    written without its roots in a parameter (`c: Cursor`), a result
-    (`fn mine(xs: List<Int>) -> Mut ListIter<Int>`, positions.rs's default
-    lend) or a local's annotation or a type argument (`Mut
-    List<Mut ListIter<Mut P>>()`), `copy(c)` of one, a literal with a
+    written without its roots in a local's annotation or a type argument
+    (`Mut List<Mut ListIter<Mut P>>()`; in a parameter or a result it is
+    refused since WP-F's third slice), `copy(c)` of one, a literal with a
     spread or a defaulted field projecting a root, an adaptor's element type
     argument (`Taking<Mut ListIter<Mut P>(xs), proj Mut P, []>`), a map's or
     set's `for { key, value }` bindings (`proj K`), and a field of a
@@ -3173,10 +3198,10 @@ piece P3). The agent's calls, to confirm:
   `?Get<C, L, Mut Counter>` where it wrote `?Ref<C, L, Counter>`.
 - **Positions are marked by a syntactic pass** (`salvo_syntax::positions`,
   run by `expand` after the desugarings), which renames a position's `proj`
-  to the internal `ref` and fills in unwritten roots. Its two diagnostics
-  (`proj-root:ambiguous`, `proj-root:several`) are expansion diagnostics, so
-  they stop the checking of their program as a parse error does. Moving them
-  into the checker would report them beside everything else.
+  to the internal `ref` (it filled in unwritten roots until WP-F). Its
+  diagnostic (`proj-root:several`) is an expansion diagnostic, so it stops
+  the checking of its program as a parse error does. Moving it into the
+  checker would report it beside everything else.
 - **`first` and `last` on a list and a deque are Salvo locators** delegating
   to `get`, no longer platform fns, so they answer positions too.
 - **A join of several values is no place**: `if c { get(xs, 0) ?: … } else

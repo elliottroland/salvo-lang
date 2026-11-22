@@ -141,9 +141,9 @@ fn reader<T>(xs: Array<T>) -> Reader<T>(xs) {
     return Reader { items: xs }
 }
 
-fn disjoint<T>(a: Run<T>, b: Run<T>) -> Bool { return a.tag != b.tag }
+fn disjoint<T>(a: Run<T>(?a2), b: Run<T>(?a3)) -> Bool { return a.tag != b.tag }
 
-fn swap_runs(a: Run<Int>, b: Run<Int>) -> None {
+fn swap_runs(a: Run<Int>(?a2), b: Run<Int>(?a3)) -> None {
     let t = a.items[0]
     a.items[0] = b.items[0]
     b.items[0] = t
@@ -155,15 +155,15 @@ fn swap_in(xs: Mut Array<Int>, a: Run<Int>(xs), b: Run<Int>(xs)) -> None {
     b.items[0] = t
 }
 
-fn peek(a: Run<Int>, b: Reader<Int>) -> Int { return b.items[0] }
+fn peek(a: Run<Int>(?a2), b: Reader<Int>(?a3)) -> Int { return b.items[0] }
 
-fn both_read(a: Reader<Int>, b: Reader<Int>) -> Int { return a.items[0] + b.items[0] }
+fn both_read(a: Reader<Int>(?a2), b: Reader<Int>(?a3)) -> Int { return a.items[0] + b.items[0] }
 
-fn through(a: Run<Int>, b: Run<Int>, f: (x: Run<Int>, y: Run<Int>) -> None) -> None {
+fn through(a: Run<Int>(?a2), b: Run<Int>(?a3), f: (x: Run<Int>, y: Run<Int>) -> None) -> None {
     f(a, b)
 }
 
-fn three(a: Run<Int>, b: Run<Int>, c: Run<Int>) -> None {
+fn three(a: Run<Int>(?a2), b: Run<Int>(?a3), c: Run<Int>(?a4)) -> None {
 }
 
 fn main() -> None {
@@ -215,10 +215,10 @@ fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
     return Window { deque: d, from: from }
 }
 
-fn pair(a: Window<Mut Cell>, h: Holder<Mut Cell>) -> None {
+fn pair(a: Window<Mut Cell>(?d), h: Holder<Mut Cell>) -> None {
 }
 
-fn beside(w: Window<Mut Cell>, c: Cell) -> None {
+fn beside(w: Window<Mut Cell>(?d), c: Cell) -> None {
 }
 
 fn keep_all<T>(xs: List<T>) -> Int { return size(xs) }
@@ -256,12 +256,12 @@ fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
     return Window { deque: d, from: from }
 }
 
-fn fill3(v: Window<Mut Cell>) -> None {
+fn fill3(v: Window<Mut Cell>(?d)) -> None {
     let k = v.from % size(v.deque.items)
     v.deque.items[k].v = 3
 }
 
-fn apply(w: Window<Mut Cell>, f: (v: Window<Mut Cell>) -> None) -> None {
+fn apply(w: Window<Mut Cell>(?d), f: (v: Window<Mut Cell>) -> None) -> None {
     f(w)
 }
 
@@ -269,7 +269,7 @@ fn total(q: Deque<Mut Cell>) -> Int {
     return q.len
 }
 
-fn run(w: Window<Mut Cell>, f: (v: Window<Mut Cell>, g: () -> Int) -> None) -> None {
+fn run(w: Window<Mut Cell>(?d), f: (v: Window<Mut Cell>, g: () -> Int) -> None) -> None {
     //~ error[proj-independent:shared]
     f(w, () -> w.deque.len)
 }

@@ -195,7 +195,7 @@ export struct IntBufferIter(b) : Next<self, Int> canbe Mut {
 
 // Answers the next slot's value and moves past it, or the end once every
 // slot has been emitted.
-export fn next(p: Mut IntBufferIter) [] -> Emitted Int | Finished => p: Mut {
+export fn next(p: Mut IntBufferIter(?b)) [] -> Emitted Int | Finished => p: Mut {
     if p.at >= int_size(p.buf) {
         return finished()
     }
@@ -221,7 +221,7 @@ export struct LongBufferIter(b) : Next<self, Long> canbe Mut {
 
 // Answers the next slot's value of a `LongBuffer` walk and moves past it,
 // or the end.
-export fn next(p: Mut LongBufferIter) [] -> Emitted Long | Finished => p: Mut {
+export fn next(p: Mut LongBufferIter(?b)) [] -> Emitted Long | Finished => p: Mut {
     if p.at >= long_size(p.buf) {
         return finished()
     }

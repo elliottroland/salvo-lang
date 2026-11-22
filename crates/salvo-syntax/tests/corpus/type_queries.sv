@@ -6,7 +6,7 @@ struct Parsing(r) canbe Mut {
     pos: Idx(str) Int
 }
 
-fn step(parsing: Mut Parsing) [] -> None => parsing: Mut {
+fn step(parsing: Mut Parsing(?r)) [] -> None => parsing: Mut {
     let { str, pos } = parsing
     type?(pos)
     type?(parsing.pos)
@@ -34,7 +34,7 @@ fn main() {}
 // `type!(place: T)` takes a whole type, a union and a `proj` included, and a
 // field for its place; `assert!` is the runtime assertion, so a re-typing
 // right inside it is its condition.
-fn assertions(parsing: Parsing, x: Int, o: Int?, b: Bool, xs: List<Str>, s: proj(xs) Str | None) [] -> None => parsing, xs, s {
+fn assertions(parsing: Parsing(?r), x: Int, o: Int?, b: Bool, xs: List<Str>, s: proj(xs) Str | None) [] -> None => parsing, xs, s {
     type!(parsing.pos: Idx(parsing.str) Int)
     type!(o: Int | None)
     type!(s: proj(xs) Str | None)

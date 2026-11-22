@@ -155,6 +155,96 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-22 — A local's roots are its initializer's, and a signature's views name theirs (WP-F's third slice, F2b, of ROOTS_BUILD_PLAN.md; [var-no-widen] [proj-root-slot] [proj-root])
+
+**User decisions** (2026-11-21, ROOTS_BUILD_PLAN.md §8 item 7): **Q4**, an
+unannotated local's type fixes its roots at its initializer, the message
+saying how to widen it; **Q-F2**, a view struct written without its roots
+is refused in a result and in a parameter, and inferred in a body. And the
+orchestrator's call under the user's rule that writes through several
+roots are refused: a writable view whose struct root is one of several
+places is refused at the signature (WP-R's ROADMAP question 4, struck).
+
+Built:
+- **Q4**: `Checker::refuse_assign_mismatch` refuses an assignment to an
+  inferred local whose value differs only in roots (`var-no-widen:roots`;
+  the exemption C2's third part left, `is_subtype_but_links` at an
+  assignment, is gone, for one assignment and a tuple assignment's leaves).
+  The message shows `let best: proj(names | others) Str = …` where that
+  annotation takes both and can be written (every root declared before the
+  local, no write through several roots); otherwise it says to bind a
+  local of its own, since a container of views keeps its elements' roots
+  exactly (`Mut List<proj(local) Str>` fits no wider list, read-only `List`
+  at a `let` included: raised for the user in ROADMAP §0ce).
+- **Q-F2**: `Checker::refuse_unsaid_signature_roots` /
+  `refuse_unsaid_view_roots` report `proj-root-slot:unsaid` for a view
+  struct without roots in a declared fn's, an effect member's and a
+  handler constructor's parameters and results (outside fn types), showing
+  the slots (`Cursor(?r)`, fn-slot binders included, `Lookup<…>(?m, ?hash,
+  ?eq)`) or the parameter a result views. `split_roots` takes a root slot
+  first where a use writes every binder of a struct with roots and fn slots.
+  A body keeps inferring (`let c: Cursor = …` is `Cursor(xs)`).
+  **positions.rs's default result lends retired**: no fill of a result's
+  unwritten roots (`fill_roots`, the one-candidate fill,
+  `proj-root:ambiguous` deleted); nothing in std or the test data relied on
+  them, since `proj-type:rootless` already refused rootless results.
+- **`proj-root:several-view`** (`refuse_writable_view_several_roots`): a
+  result's view whose struct root is `a | b` where a field writes through
+  that root (`Mut` at or below its projection, or a type parameter the use
+  instantiates with one: `Window<Mut Cell>(a | b)`).
+- **An alias of a parameter is a place in it** (`place_link_roots`): `let
+  local = a` then `View { items: local }` is `View(a)`; a moved local is
+  no alias.
+
+**The sweep (Q-F2)**: std `next(p: Mut IntBufferIter(?b))`,
+`LongBufferIter(?b)`, `BytesIter(?d)`, `IndicesIter<…>(?l)` (std's only
+unsaid view parameters; emitted std and lib/platform byte-identical). Test
+data, by a script that gives each view parameter fresh slots named after
+the struct's roots (`?r`, `?r2`, … so parameters stay independent): 283
+edits in 41 files (checker data 15, run data 16, emit data 8, the corpus's
+`type_queries.sv`, examples/borrowing), 21 of them wrong and undone by hand
+(11 inside `//~ emits:` comments, 8 on a struct `Outer` with roots in one
+case of a file only, 2 on this slice's own refusal tests), `Lookup`'s root
+slot added by hand, and 30 results naming the first kept non-scalar parameter
+(`-> Mut ListIter<Int>(bag)`, the parameter the default lend chose), inline
+sources in Rust tests (lsp_tests, place_tests, codegen_tests, testkit
+data.rs: 10), examples/borrowing (`-> Mut Window(roster)`; its generated
+code byte-identical), docs (Control-Flow 4, Data-and-Types, Iteration,
+LANGUAGE_SPEC's [iter-mint]). Left alone: fn-type parameters inside
+signatures (13 in test data, not refused; WP-F's agent's call 3).
+
+**The meaning sweep**: every checker-data and run-data program checks as
+before except these, each a change the decisions make: projections.sv's
+`other` and `dropped` report `var-no-widen:roots` at the assignment
+instead of `proj-readonly-return:not-derived` at the return;
+relations.sv's case (an inferred local given an element of `others`, which
+C2's third part accepted) is now the refusal, with an annotated form and a
+tuple-assignment case beside it; views.sv's `leak` (`-> Window<Mut Cell>`,
+no parameter to name) reports `proj-root-slot:unsaid` beside its
+`proj-infer:local-borrow`. **rs-repoint's programs** (Rust emit data
+`deductions/views.sv` and run data
+`deductions/a_re_pointed_view_one_rust_variable_per_live_ran.sv`)
+re-pointed lists of views across roots, which Q4 refuses with no
+annotation possible: they re-point within one root now (`pick`,
+`yielded`, `either`, `early`, `turns`; `either` lost its unused `b`), the
+cross-root case is a new `across` (an annotated `proj(mine | ws) Str`
+re-pointed, then `mine` written), and `rewrite` was deleted; the emitted
+Rust the `//~ emits:` lines pin is unchanged. Goldens: the IR golden
+`ir_borrowing` and two parser snapshots (std `bytes.sv`, corpus
+`type_queries.sv`) show the roots now written; nothing else changed.
+
+**Agent's calls** (ROADMAP §0ce "WP-F's agent's calls" 3–7): fn types in a
+signature not checked; a nested view field not looked into for
+`several-view`; fresh slots per parameter; rs-repoint's tests rewritten;
+the parameter-alias rule.
+
+Tests: checker data places/views.sv `a_signatures_view_names_its_roots`,
+`a_writable_view_has_one_root`; places/projections.sv
+`an_alias_of_a_parameter_is_a_place_in_it`; slots/relations.sv
+`an_unannotated_local_fixes_its_roots_at_its_initializer`. Ids added:
+`var-no-widen:roots`, `proj-root-slot:unsaid`, `proj-root:several-view`;
+retired: `proj-root:ambiguous`. Suite: 798/798, warm nextest 3m40.
+
 ### 2026-11-22 — One-of roots are spelled with `|` (WP-R of ROOTS_BUILD_PLAN.md; [proj-type] [proj-root-slot])
 
 **User decision** (2026-11-21, ROOTS_BUILD_PLAN.md §8 item 7, Q-F3): a

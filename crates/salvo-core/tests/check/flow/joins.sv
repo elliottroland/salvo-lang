@@ -20,7 +20,7 @@ fn at(str: Str, index: Idx(str) Int) [] -> Char => str, index {
 }
 
 // The defect's repro: a destructured `pos`, then the field read.
-fn destructured_then_read(a: Cursor, c: Bool) [] -> Char => a {
+fn destructured_then_read(a: Cursor(?r), c: Bool) [] -> Char => a {
     let p = if c {
         let { str, pos } = a
         let _n = size(str)
@@ -35,7 +35,7 @@ fn destructured_then_read(a: Cursor, c: Bool) [] -> Char => a {
 }
 
 // The other order.
-fn read_then_destructured(a: Cursor, c: Bool) [] -> Char => a {
+fn read_then_destructured(a: Cursor(?r), c: Bool) [] -> Char => a {
     let p = if c {
         a.pos
     } else {
@@ -49,7 +49,7 @@ fn read_then_destructured(a: Cursor, c: Bool) [] -> Char => a {
 }
 
 // Three ways: a `when`'s arms, two spellings and a third path.
-fn three_ways(a: Cursor, c: Bool, d: Bool) [] -> Char => a {
+fn three_ways(a: Cursor(?r), c: Bool, d: Bool) [] -> Char => a {
     let p = when {
         c {
             let { str, pos } = a
@@ -71,7 +71,7 @@ fn three_ways(a: Cursor, c: Bool, d: Bool) [] -> Char => a {
 // Two cursors are two values: no claim holds on both paths, so the join is
 // the plain `Int`, as the variable's state over the same paths is, and an
 // `Int` parameter takes it.
-fn two_cursors_do_not_merge(a: Cursor, b: Cursor, c: Bool) [] -> Int => a, b {
+fn two_cursors_do_not_merge(a: Cursor(?r), b: Cursor(?r2), c: Bool) [] -> Int => a, b {
     let _p = if c { a.pos } else { b.pos }
     //~ type[Int]
     type?(_p)
@@ -91,7 +91,7 @@ fn plain(i: Int) [] -> Int => i {
 }
 
 // Two cursors each destructured: the same spelling, two values, no claim.
-fn one_spelling_two_values(a: Cursor, b: Cursor, c: Bool) [] -> Int => a, b {
+fn one_spelling_two_values(a: Cursor(?r), b: Cursor(?r2), c: Bool) [] -> Int => a, b {
     let p = if c {
         let { str, pos } = a
         let _n = size(str)
@@ -109,7 +109,7 @@ fn one_spelling_two_values(a: Cursor, b: Cursor, c: Bool) [] -> Int => a, b {
 // Every branch's spelling names a local that ended with its branch: the
 // join is about `a.str`, and another value's `str` in scope afterwards is
 // not it.
-fn spellings_out_of_scope(a: Cursor, b: Cursor, c: Bool) [] -> Char => a, b {
+fn spellings_out_of_scope(a: Cursor(?r), b: Cursor(?r2), c: Bool) [] -> Char => a, b {
     let p = if c {
         let { str, pos } = a
         let _n = size(str)
@@ -131,7 +131,7 @@ fn spellings_out_of_scope(a: Cursor, b: Cursor, c: Bool) [] -> Char => a, b {
 }
 
 // An `if` statement joins a variable's states, not only values.
-fn assignments_join(a: Cursor, c: Bool) [] -> Char => a {
+fn assignments_join(a: Cursor(?r), c: Bool) [] -> Char => a {
     let v = a.pos
     if c {
         let { str, pos } = a
@@ -155,7 +155,7 @@ fn assignments_join(a: Cursor, c: Bool) [] -> Char => a {
 }
 
 // `?:` is the `when` it lowers to.
-fn elvis_joins(a: Cursor, o: (Idx(a.str) Int)?) [] -> Char => a {
+fn elvis_joins(a: Cursor(?r), o: (Idx(a.str) Int)?) [] -> Char => a {
     let { str, pos } = a
     let e = o ?: pos
     //~ type[Idx(a.str) Int]
@@ -165,7 +165,7 @@ fn elvis_joins(a: Cursor, o: (Idx(a.str) Int)?) [] -> Char => a {
 }
 
 // An `||` of two tests joins what each narrows to.
-fn or_joins(a: Cursor, i: Int) [] -> Char => a {
+fn or_joins(a: Cursor(?r), i: Int) [] -> Char => a {
     let { str, pos } = a
     if i is Idx(str) || i is Idx(a.str) {
         //~ type[Idx(a.str) Int]
@@ -176,7 +176,7 @@ fn or_joins(a: Cursor, i: Int) [] -> Char => a {
 }
 
 // Returns of either spelling meet one declared return type.
-fn returns_join(a: Cursor, c: Bool) [] -> Idx(a.str) Int => a {
+fn returns_join(a: Cursor(?r), c: Bool) [] -> Idx(a.str) Int => a {
     if c {
         let { str, pos } = a
         let _n = size(str)
@@ -186,7 +186,7 @@ fn returns_join(a: Cursor, c: Bool) [] -> Idx(a.str) Int => a {
 }
 
 // A list literal's elements.
-fn list_elements(a: Cursor) [] -> Char => a {
+fn list_elements(a: Cursor(?r)) [] -> Char => a {
     let { str, pos } = a
     let _xs = List(pos, a.pos)
     //~ type[NonEmpty List<Idx(a.str) Int>]
@@ -201,7 +201,7 @@ fn list_elements(a: Cursor) [] -> Char => a {
 struct Left {}
 struct Right {}
 
-fn match_arms(a: Cursor, side: Left | Right) [] -> Char => a {
+fn match_arms(a: Cursor(?r), side: Left | Right) [] -> Char => a {
     let p = when side {
         is Left {
             let { str, pos } = a
@@ -253,7 +253,7 @@ fn one_spelling_both_ended(c: Bool) [] -> Int {
 
 // One branch's claim is still named, the other's is not: the other arm has
 // no claim, so neither has the join, in either order.
-fn reachable_and_ended(a: Cursor, c: Bool) [] -> Int => a {
+fn reachable_and_ended(a: Cursor(?r), c: Bool) [] -> Int => a {
     let p = if c {
         a.pos
     } else {
@@ -275,7 +275,7 @@ fn reachable_and_ended(a: Cursor, c: Bool) [] -> Int => a {
 
 // Inside an optional, a list and a tuple, the dropped claim leaves the type
 // around it whole.
-fn nested_positions_drop(a: Cursor, c: Bool) [] -> Int => a {
+fn nested_positions_drop(a: Cursor(?r), c: Bool) [] -> Int => a {
     let o = if c {
         let s = "abc"
         let x: (Idx(s) Int)? = 0 as! Idx(s)
@@ -316,7 +316,7 @@ fn nested_positions_drop(a: Cursor, c: Bool) [] -> Int => a {
 
 // Three ways, two claims still named and one ended: the ended path has no
 // claim, so the join has none, whichever arm comes first.
-fn three_ways_one_ended(a: Cursor, b: Cursor, c: Bool, d: Bool) [] -> Int => a, b {
+fn three_ways_one_ended(a: Cursor(?r), b: Cursor(?r2), c: Bool, d: Bool) [] -> Int => a, b {
     let p = when {
         c { a.pos }
         d { b.pos }
@@ -392,7 +392,7 @@ fn reachable_claim_kept(c: Bool) [] -> Char {
 // A claim on one path and none on the other: the join is the plain `Int`,
 // in either order (it was `Idx(a.str) Int | Int`, and the `a.pos` branch was
 // refused as matching both arms).
-fn claim_and_none(a: Cursor, c: Bool) [] -> Int => a {
+fn claim_and_none(a: Cursor(?r), c: Bool) [] -> Int => a {
     let p = if c { a.pos } else { 0 }
     //~ type[Int]
     type?(p)
@@ -415,7 +415,7 @@ fn claim_and_none(a: Cursor, c: Bool) [] -> Int => a {
 
 // Three paths, grouped every way: the claim survives only where every path
 // holds it, so each grouping and each order gives the same join.
-fn three_paths_any_grouping(a: Cursor, b: Cursor, c: Bool, d: Bool) [] -> Int => a, b {
+fn three_paths_any_grouping(a: Cursor(?r), b: Cursor(?r2), c: Bool, d: Bool) [] -> Int => a, b {
     let p1 = if c {
         a.pos
     } else {
@@ -477,7 +477,7 @@ fn three_paths_any_grouping(a: Cursor, b: Cursor, c: Bool, d: Bool) [] -> Int =>
 
 // Three paths that all hold one claim, under any spelling and any grouping,
 // keep it.
-fn three_paths_one_claim(a: Cursor, c: Bool, d: Bool) [] -> Char => a {
+fn three_paths_one_claim(a: Cursor(?r), c: Bool, d: Bool) [] -> Char => a {
     let p = if c {
         a.pos
     } else {
@@ -505,7 +505,7 @@ fn three_paths_one_claim(a: Cursor, c: Bool, d: Bool) [] -> Char => a {
 
 // Arms of different shapes are not compared: the lone `Int` arm keeps its
 // claim beside a `Str`.
-fn different_shapes_keep(a: Cursor, c: Bool) [] -> Int => a {
+fn different_shapes_keep(a: Cursor(?r), c: Bool) [] -> Int => a {
     let _p = if c { a.pos } else { "none" }
     //~ type[Idx(a.str) Int | Str]
     type?(_p)
@@ -517,7 +517,7 @@ fn different_shapes_keep(a: Cursor, c: Bool) [] -> Int => a {
 
 // The facts after a guard on every path: two claims about two values keep
 // neither, one claim on both keeps it.
-fn guard_facts_two_claims(a: Cursor, b: Cursor, c: Bool, i: Int) [] -> Int => a, b {
+fn guard_facts_two_claims(a: Cursor(?r), b: Cursor(?r2), c: Bool, i: Int) [] -> Int => a, b {
     if c {
         if !(i is Idx(a.str)) {
             return 0
@@ -532,7 +532,7 @@ fn guard_facts_two_claims(a: Cursor, b: Cursor, c: Bool, i: Int) [] -> Int => a,
     return i
 }
 
-fn guard_facts_one_claim(a: Cursor, c: Bool, i: Int) [] -> Char => a {
+fn guard_facts_one_claim(a: Cursor(?r), c: Bool, i: Int) [] -> Char => a {
     if c {
         if !(i is Idx(a.str)) {
             return 'x'
@@ -549,7 +549,7 @@ fn guard_facts_one_claim(a: Cursor, c: Bool, i: Int) [] -> Char => a {
 }
 
 // An `||` of tests about two values narrows to neither claim.
-fn or_two_values(a: Cursor, b: Cursor, i: Int) [] -> Int => a, b {
+fn or_two_values(a: Cursor(?r), b: Cursor(?r2), i: Int) [] -> Int => a, b {
     if i is Idx(a.str) || i is Idx(b.str) {
         //~ type[Int]
         type?(i)
@@ -560,7 +560,7 @@ fn or_two_values(a: Cursor, b: Cursor, i: Int) [] -> Int => a, b {
 
 // A loop's value joins its paths the same way: a `break` with one claim and
 // an `else` with another keep neither.
-fn loop_value_joins(a: Cursor, b: Cursor, n: Int) [] -> Int => a, b {
+fn loop_value_joins(a: Cursor(?r), b: Cursor(?r2), n: Int) [] -> Int => a, b {
     let i = 0
     let p = while i++ < n {
         if i == 2 {
@@ -576,7 +576,7 @@ fn loop_value_joins(a: Cursor, b: Cursor, n: Int) [] -> Int => a, b {
 }
 
 // Inside a type argument, two claims both still named keep neither.
-fn lists_of_two_values(a: Cursor, b: Cursor, c: Bool) [] -> Int => a, b {
+fn lists_of_two_values(a: Cursor(?r), b: Cursor(?r2), c: Bool) [] -> Int => a, b {
     let xs = if c { List(a.pos) } else { List(b.pos) }
     //~ type[NonEmpty List<Int>]
     type?(xs)
@@ -604,7 +604,7 @@ fn constant_claims(c: Bool, n: InRange(0, 100) Int, m: InRange(0, 100) Int, k: I
 // A written union of two claims is not a join: a parameter declared so keeps
 // both arms, a value with either claim is passed to it, and a local takes it
 // whole.
-fn written_union(a: Cursor, b: Cursor, x: Idx(a.str) Int | Idx(b.str) Int) [] -> Int => a, b, x {
+fn written_union(a: Cursor(?r), b: Cursor(?r2), x: Idx(a.str) Int | Idx(b.str) Int) [] -> Int => a, b, x {
     //~ type[Idx(a.str) Int | Idx(b.str) Int]
     type?(x)
     let _y = x
@@ -613,11 +613,11 @@ fn written_union(a: Cursor, b: Cursor, x: Idx(a.str) Int | Idx(b.str) Int) [] ->
     return 0
 }
 
-fn forward_written_union(a: Cursor, b: Cursor, x: Idx(a.str) Int | Idx(b.str) Int) [] -> Int => a, b, x {
+fn forward_written_union(a: Cursor(?r), b: Cursor(?r2), x: Idx(a.str) Int | Idx(b.str) Int) [] -> Int => a, b, x {
     return written_union(a, b, x)
 }
 
-fn pass_written_union(a: Cursor, b: Cursor, c: Bool) [] -> Int => a, b {
+fn pass_written_union(a: Cursor(?r), b: Cursor(?r2), c: Bool) [] -> Int => a, b {
     let _i = written_union(a, b, a.pos)
     // The plain join fits a written `Int`: the claims go.
     let z: Int = if c { a.pos } else { b.pos }
@@ -633,7 +633,7 @@ fn pass_written_union(a: Cursor, b: Cursor, c: Bool) [] -> Int => a, b {
 // A join never reads the type it is checked against (user decision
 // 2026-11-11): the join of two claims is the plain `Int`, which fits no arm
 // of a written union of the claims, however the paths nest.
-fn join_under_written_union(a: Cursor, b: Cursor, c: Bool, d: Bool) [] -> Int => a, b {
+fn join_under_written_union(a: Cursor(?r), b: Cursor(?r2), c: Bool, d: Bool) [] -> Int => a, b {
     //~ error[type-union:no-arm]
     //~ error[var-let-infer:annotation-mismatch]
     let _y: Idx(a.str) Int | Idx(b.str) Int = if c { a.pos } else { b.pos }

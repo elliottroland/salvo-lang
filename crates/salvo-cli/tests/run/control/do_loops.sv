@@ -73,7 +73,7 @@ fn countdown(n: Int) [Console] -> None {
 }
 
 // The demo's shape: the index claimed on entry, stepped and tested again.
-fn digits(parsing: Mut Parsing) [Console] -> None => parsing: Mut {
+fn digits(parsing: Mut Parsing(?r)) [Console] -> None => parsing: Mut {
     let { str, pos } = parsing
     let out = Mut Str()
     do {

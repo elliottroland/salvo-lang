@@ -4377,9 +4377,10 @@ struct Checker<'p, 'r> {
     /// by binding id: places, written through as a fn's `proj(?r) Mut`
     /// parameter is.
     lambda_place_params: HashSet<u32>,
-    /// [proj-type] Locals bound by a `let` that writes their type: an
-    /// assignment to one is held to its written roots, where an inferred
-    /// local's roots after an assignment are its fate links' (until WP-F).
+    /// [proj-type] Locals bound by a `let` that writes their type: the
+    /// value an assignment gives one is checked against its written type,
+    /// roots included; an inferred local's is typed on its own and then held
+    /// to the local's type ([var-no-widen]).
     annotated_locals: HashSet<u32>,
     /// [iter-yield-proj] Set while a lambda argument is checked unless an
     /// argument before it walks places and none walks a list of borrows:
@@ -5281,6 +5282,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         };
         let HandlerSig { of_tys, deps: handler_deps, spawns, mixed } = sig;
+        // [proj-root-slot] A constructor parameter is a parameter.
+        if iface {
+            self.refuse_unsaid_signature_roots(&h.params, None, true);
+        }
         // [fn-param-default] A constructor parameter's default is
         // checked exactly as a fn parameter's is: once, here,
         // against the parameter's type, with no effects
@@ -6351,6 +6356,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         if let Some(rt) = &f.return_type {
                             self.validate_type(rt);
                         }
+                        self.refuse_unsaid_signature_roots(&f.params, f.return_type.as_ref(), true);
                         self.check_not_mut_sig(f);
                         self.generics = inner;
                     }
@@ -11079,6 +11085,121 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.lookup(name).is_some_and(|v| !v.is_param && !v.is_handler_state && !self.annotated_locals.contains(&v.id))
     }
 
+    /// [var-no-widen] [proj-local] Refuses an assignment whose value does not
+    /// fit the target. An unannotated local whose type differs from the
+    /// value's only in roots fixed them at its initializer: the message
+    /// shows the annotation that would let it take both.
+    fn refuse_assign_mismatch(&mut self, at: Span, target: &Expr, value_ty: &Ty, target_ty: &Ty) {
+        if let Expr::Ident(id) = target {
+            if self.inferred_local(&id.name) && crate::types::is_subtype_but_links(value_ty, target_ty) {
+                let widened = crate::types::join_links(target_ty, value_ty);
+                // The annotation is shown where it would take both and can
+                // be written: every root it names declared before the local
+                // (one declared later, as in an inner block, is not in scope
+                // at the `let`), and no write through several roots.
+                let local_id = self.lookup(&id.name).map(|v| v.id);
+                let in_scope = widened.roots_of().iter().all(|r| match r {
+                    Ty::ValueRef { roots, .. } => roots.iter().all(|r| local_id.is_some_and(|l| *r < l)),
+                    _ => true,
+                });
+                let shown = (in_scope && !writes_through_several_roots(&widened) && is_subtype(target_ty, &widened) && is_subtype(value_ty, &widened)).then(|| widened.to_string());
+                self.error(at, messages::var_no_widen_roots(&id.name, value_ty, target_ty, &shown));
+                return;
+            }
+        }
+        self.error(at, messages::var_no_widen_assign_mismatch(value_ty, target_ty));
+    }
+
+    /// [proj-root-slot] [proj-root] A signature's view structs name their
+    /// roots, a result the parameters it views and a parameter slots the
+    /// caller's places bind (only a body infers omitted roots); a result's
+    /// writable view has one place per root.
+    fn refuse_unsaid_signature_roots(&mut self, params: &[ast::Param], ret: Option<&ast::Type>, params_too: bool) {
+        if let Some(rt) = ret {
+            // The message's example names the first kept parameter that is
+            // no Copy scalar.
+            let viewed = params.iter().find(|p| !p.implicit && !salvo_syntax::is_copy_scalar_type(&p.ty)).map(|p| p.name.name.clone());
+            for r in all_type_refs(rt) {
+                self.refuse_unsaid_view_roots(r, Some(viewed.as_deref()));
+                self.refuse_writable_view_several_roots(r);
+            }
+        }
+        for p in params.iter().filter(|_| params_too) {
+            for r in all_type_refs(&p.ty) {
+                self.refuse_unsaid_view_roots(r, None);
+            }
+        }
+    }
+
+    /// [proj-root-slot] Refuses a view struct written in a signature
+    /// without its roots (`-> Mut ListIter<Int>`, `c: Cursor`); the message
+    /// shows slots named after the struct's declared roots.
+    /// `viewed` is `Some` on a result: the parameter its message's example
+    /// names, when the fn has one.
+    fn refuse_unsaid_view_roots(&mut self, r: &TypeRef, viewed: Option<Option<&str>>) {
+        let Some(decl) = self.named(r).structure else { return };
+        let declared: Vec<String> = struct_roots(decl).iter().map(|i| format!("?{}", i.name)).collect();
+        if declared.is_empty() || !self.split_roots(r).0.is_empty() {
+            return;
+        }
+        // A struct's fn slots follow its roots in the same parentheses.
+        let binders: Vec<String> = decl
+            .fn_slots
+            .iter()
+            .flat_map(|s| match s {
+                ast::SlotDecl::Root(_) => Vec::new(),
+                ast::SlotDecl::One(slot) => vec![format!("?{}", slot.name.name)],
+                ast::SlotDecl::Group(g) => self.scope.fn_groups.get(g.name.name.as_str()).map_or_else(|| vec![format!("?{}", g.name.name)], |group| group.fns.iter().map(|m| format!("?{}", m.name.name)).collect()),
+            })
+            .collect();
+        let shown = if decl.generics.is_empty() { r.name.name.clone() } else { format!("{}<…>", r.name.name) };
+        let slots = declared.iter().chain(&binders).cloned().collect::<Vec<_>>().join(", ");
+        let named = viewed.map(|v| v.map(|v| std::iter::repeat_n(v.to_string(), declared.len()).chain(binders.iter().cloned()).collect::<Vec<_>>().join(", ")));
+        self.error(r.span, messages::proj_root_slot_unsaid(&shown, &slots, &named));
+    }
+
+    /// [proj-root] Refuses a result's view whose struct root is one of
+    /// several places (`View(a | b)`) when the struct writes through that
+    /// root (a field `proj(d) Mut …`): a write through several roots is
+    /// refused, as at `proj(a | b) Mut X`.
+    fn refuse_writable_view_several_roots(&mut self, r: &TypeRef) {
+        // Whether `ty`, under a projection into `root`, may be written: a
+        // `Mut` anywhere at or below the projection, or a type parameter
+        // the use instantiates with one (`Window<Mut Cell>` over `deque:
+        // proj(d) Deque<T>`).
+        fn has_mut(ty: &ast::Type, mut_vars: &[&str]) -> bool {
+            let named = |qualifiers: &[TypeRef], base: Option<&TypeRef>| {
+                qualifiers.iter().any(|q| q.name.name == "Mut") || base.is_some_and(|b| (b.args.is_empty() && mut_vars.contains(&b.name.name.as_str())) || b.args.iter().any(|a| has_mut(a, mut_vars)))
+            };
+            match ty {
+                ast::Type::Named { qualifiers, base } => named(qualifiers, Some(base)),
+                ast::Type::QualifiedGroup { qualifiers, base, .. } => named(qualifiers, None) || has_mut(base, mut_vars),
+                ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| has_mut(a, mut_vars)),
+                ast::Type::Array { elem: inner, .. } | ast::Type::Nullable { inner, .. } | ast::Type::Spread { inner, .. } => has_mut(inner, mut_vars),
+                ast::Type::Literal { .. } | ast::Type::Fn { .. } => false,
+            }
+        }
+        fn writes_into(ty: &ast::Type, root: &str, mut_vars: &[&str]) -> bool {
+            let projects = |qualifiers: &[TypeRef]| qualifiers.iter().any(|q| salvo_syntax::positions::is_projection(&q.name.name) && q.from.iter().any(|f| f.name == root));
+            match ty {
+                ast::Type::Named { qualifiers, base } => (projects(qualifiers) && has_mut(ty, mut_vars)) || base.args.iter().any(|a| writes_into(a, root, mut_vars)),
+                ast::Type::QualifiedGroup { qualifiers, base, .. } => (projects(qualifiers) && has_mut(ty, mut_vars)) || writes_into(base, root, mut_vars),
+                ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| writes_into(a, root, mut_vars)),
+                ast::Type::Array { elem: inner, .. } | ast::Type::Nullable { inner, .. } | ast::Type::Spread { inner, .. } => writes_into(inner, root, mut_vars),
+                ast::Type::Literal { .. } | ast::Type::Fn { .. } => false,
+            }
+        }
+        let Some(decl) = self.named(r).structure else { return };
+        let declared: Vec<String> = struct_roots(decl).iter().map(|i| i.name.clone()).collect();
+        let roots = self.split_roots(r).0;
+        let mut_vars: Vec<&str> = decl.generics.iter().zip(&r.args).filter(|(_, a)| has_mut(a, &[])).map(|(g, _)| g.name.as_str()).collect();
+        for (w, root) in roots.iter().zip(&declared) {
+            if w.one_of_roots().is_some_and(|places| places.len() > 1) && decl.fields.iter().filter_map(|f| f.ty.as_ref()).any(|t| writes_into(t, root, &mut_vars)) {
+                self.error(w.span(), messages::proj_root_several_view(&r.name.name, root));
+            }
+        }
+    }
+
     /// [proj-type] Whether two projections' own chains of links disagree
     /// (`proj(xs | ys) Str` against `proj(xs) Str`, a `ref(xs)` alike): the
     /// argument names a root the parameter does not.
@@ -11871,7 +11992,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         // [proj-root-slot] The roots a result's struct names are the fn's
-        // parameters; a parameter's struct leaves its roots off.
+        // parameters (a parameter's are an anchor or slots, below).
         if let Some(rt) = &f.return_type {
             for r in all_type_refs(rt) {
                 let (roots, _) = self.split_roots(r);
@@ -11898,10 +12019,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
+        // [proj-root-slot] A view struct (one declaring roots) names them in
+        // a signature.
+        self.refuse_unsaid_signature_roots(&f.params, f.return_type.as_ref(), false);
         // [proj-infer] [proj-root-slot] A result whose roots are refused as
         // written is that refusal: the body's returns are not checked
         // against them too.
         ret_refused |= self.out.errors.len() > roots_before;
+        self.refuse_unsaid_signature_roots(&f.params, None, true);
         // [proj-anchor] A root written on a parameter's own struct names
         // another parameter: the view is anchored in it. Anywhere else in a
         // parameter's type a root is refused.
@@ -14280,9 +14405,21 @@ impl<'p, 'r> Checker<'p, 'r> {
         let structure = self.named(base).structure;
         let n = structure.map(|d| struct_roots(d).len()).unwrap_or(0);
         // [proj-root-slot] A root slot (`Enumerated<T>(?l)`) is written where
-        // a root is: a binder counts as a root on a struct with no fn slots
-        // (beside fn slots, `?hash`, a binder is one of those).
-        let slot_roots = structure.is_some_and(|d| d.fn_slots.len() == n);
+        // a root is: a binder counts as a root on a struct with no fn slots,
+        // or where the use writes more binders than its fn slots take
+        // (`Lookup<K, V>(?m, ?hash, ?eq)` beside `?Hashed<K>`); otherwise,
+        // beside fn slots (`?hash`), a binder is one of those.
+        let fn_binders = structure.map_or(0, |d| {
+            d.fn_slots
+                .iter()
+                .map(|s| match s {
+                    ast::SlotDecl::Root(_) => 0,
+                    ast::SlotDecl::One(_) => 1,
+                    ast::SlotDecl::Group(g) => self.scope.fn_groups.get(g.name.name.as_str()).map_or(1, |group| group.fns.len()),
+                })
+                .sum::<usize>()
+        });
+        let slot_roots = structure.is_some_and(|d| d.fn_slots.len() == n) || base.value_args.len() >= n + fn_binders && n > 0 && fn_binders > 0;
         let bare = |t: &ast::Type| {
             t.one_of_roots().is_some()
                 || matches!(t, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && (!base.binder || slot_roots) && base.at.is_none() && base.args.is_empty() && base.value_args.is_empty())
@@ -28616,9 +28753,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     other => self.assign_place_target(other, *span, None),
                 };
                 // [proj-type] An inferred local's roots are no expectation of
-                // the value it is given (the value's own say where it is,
-                // until WP-F): `out = filter(iter(ws), …)` over an `out` bound
-                // in `local` is in `ws`, not in both.
+                // the value it is given: the value is typed on its own, and
+                // then held to the local's type, roots included
+                // ([var-no-widen]: `out = filter(ws, …)` over an `out` bound in
+                // `local` is refused, not typed into both).
                 let expect = match target {
                     Expr::Ident(id) if self.inferred_local(&id.name) => unsay_links(&target_ty),
                     _ => target_ty.clone(),
@@ -28647,17 +28785,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Some(place) = self.place_of(target).filter(|p| !p.is_root() && is_assignable_place(target)) {
                     self.strip_place_claims(&place);
                 }
-                // [proj-type] Which roots an inferred local's value is in
-                // after an assignment is its fate links' to say until WP-F (a
-                // local bound from `get(names, 0)` may be given an element of
-                // `others`): it is not refused for roots alone. A written
-                // type, or a parameter's, holds its roots.
-                let roots_only = matches!(target, Expr::Ident(id) if self.inferred_local(&id.name)) && crate::types::is_subtype_but_links(&value_ty, &target_ty);
-                if !drops_fit && ((!is_subtype(&value_ty, &target_ty) && !roots_only) || claim_missing) {
-                    self.error(
-                        value.span(),
-                        messages::var_no_widen_assign_mismatch(&value_ty, &target_ty),
-                    );
+                if !drops_fit && (!is_subtype(&value_ty, &target_ty) || claim_missing) {
+                    self.refuse_assign_mismatch(value.span(), target, &value_ty, &target_ty);
                 } else if let Expr::Ident(id) = target {
                     let value_ty = value_ty.clone();
                     // [proj-local] [proj-mixed] A variable of a read-only
@@ -29391,10 +29520,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.record_into_mut(leaf.span(), target_ty);
             }
             let claim_missing = ident.is_none() && Self::ty_has_value_ref(target_ty) && !value_ty.is_unknown() && !Self::dependent_demands_met(target_ty, value_ty);
-            // [proj-type] A local, for roots alone, as for one assignment.
-            let roots_only = ident.is_some_and(|id| self.inferred_local(&id.name)) && crate::types::is_subtype_but_links(value_ty, target_ty);
-            if !drops_fit && ((!is_subtype(value_ty, target_ty) && !roots_only) || claim_missing) {
-                self.error(at, messages::var_no_widen_assign_mismatch(value_ty, target_ty));
+            if !drops_fit && (!is_subtype(value_ty, target_ty) || claim_missing) {
+                self.refuse_assign_mismatch(at, leaf, value_ty, target_ty);
                 continue;
             }
             // [ir-coerce] An element the right side does not write out (a
@@ -39268,6 +39395,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             let own = Self::own_link_roots(var.narrowed.strip_quals());
             if !own.is_empty() {
                 return Some(own);
+            }
+        }
+        // [proj-root-subst] A whole-variable alias of a parameter (`let
+        // local = a`, a kept parameter lent by name) is a place in the
+        // parameter, wherever a place argument's roots are read (a struct
+        // literal's, a call's result). A moved local is no alias.
+        if !var.links.is_empty() && var.links.iter().all(|l| l.root_id != var.id && l.path.as_ref().is_some_and(|p| p.is_empty()) && !l.crosses && !l.held && !l.borrowed && l.root_id == var.links[0].root_id) {
+            let l = &var.links[0];
+            if self.lookup(&l.root_name).is_some_and(|r| r.id == l.root_id && r.is_param && r.narrowed.strip_quals() == var.narrowed.strip_quals()) {
+                return Some(vec![Self::local_root(&l.root_name, l.root_id)]);
             }
         }
         Some(vec![Self::local_root(&place.root, var.id)])

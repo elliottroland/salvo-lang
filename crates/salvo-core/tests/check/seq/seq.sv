@@ -58,7 +58,7 @@ struct Bag {
     items: List<Int>
 }
 
-fn iter(bag: Bag) -> Mut ListIter<Int> => bag {
+fn iter(bag: Bag) -> Mut ListIter<Int>(bag) => bag {
     return iter(bag.items)
 }
 
@@ -141,11 +141,11 @@ struct ListIter<T>(r) : Next<self, proj(r) T> canbe Mut {
     at: Int
 }
 
-fn mine<T>(items: List<T>) [] -> Mut ListIter<T> => items {
+fn mine<T>(items: List<T>) [] -> Mut ListIter<T>(items) => items {
     return Mut ListIter<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut ListIter<T>) [] -> Emitted (proj(p) T) | Finished => p: Mut {
+fn next<T>(p: Mut ListIter<T>(?r)) [] -> Emitted (proj(p) T) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()

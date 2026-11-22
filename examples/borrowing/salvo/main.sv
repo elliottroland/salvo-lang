@@ -56,14 +56,14 @@ struct Window(r) canbe Mut {
     at: Int
 }
 
-fn window(roster: List<Fighter>) -> Mut Window => roster {
+fn window(roster: List<Fighter>) -> Mut Window(roster) => roster {
     return Mut Window { roster: roster, at: 0 }
 }
 
 // The window lends on: the element is a projection of `w`, which projects the
 // roster. Two links, one borrow — and `peek` needs no `Mut`, since reading
 // through a view is not a mutation of it.
-fn peek(w: Window) -> (proj(w) Fighter)? => w {
+fn peek(w: Window(?r)) -> (proj(w) Fighter)? => w {
     return get(w.roster, w.at)
 }
 

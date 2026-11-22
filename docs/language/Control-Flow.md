@@ -474,7 +474,7 @@ struct Cursor(r) canbe Mut {
     pos: Idx(text) Int
 }
 
-fn word(cursor: Mut Cursor) [] -> Str => cursor: Mut {
+fn word(cursor: Mut Cursor(?r)) [] -> Str => cursor: Mut {
     let { text, pos } = cursor
     let out = Mut Str()
     do {
@@ -563,7 +563,7 @@ struct Cursor(r) canbe Mut {
     pos: Int
 }
 
-fn skip_spaces(cursor: Mut Cursor) -> None {
+fn skip_spaces(cursor: Mut Cursor(?r)) -> None {
     scope cursor {
         while .pos is Idx(.str) && .str.char_at(.pos) == ' ' {
             ++.pos                          // steps `cursor.pos`
@@ -637,7 +637,7 @@ The details:
   says so.
 
   ```salvo
-  fn advance(cursor: Mut Cursor, by: Int) -> None {
+  fn advance(cursor: Mut Cursor(?r), by: Int) -> None {
       scope cursor {
           cursor.pos += by          // not `.pos += by`: that would continue a line
           let rest = .str
@@ -916,7 +916,7 @@ struct Parsing(r) canbe Mut {
     pos: Idx(str) Int
 }
 
-fn step(parsing: Mut Parsing) [] -> None => parsing: Mut {
+fn step(parsing: Mut Parsing(?r)) [] -> None => parsing: Mut {
     let { str, pos } = parsing
     type?(pos)                          // warning: type of `pos`: Idx(str) Int
     type?(parsing.pos)                  // warning: type of `parsing.pos`: Idx(parsing.str) Int

@@ -135,7 +135,7 @@ export struct IndicesIter<T>(l) : Next<self, Idx(self.list) Int> canbe Mut {
 
 // Advances: the next index, proven in range, or the end.
 // @compilerrules [col-idx, deduce-reapply]
-export fn next<T>(p: Mut IndicesIter<proj(?root) T>) [] -> Emitted (+Idx(p.list) Int) | Finished => p: Mut {
+export fn next<T>(p: Mut IndicesIter<proj(?root) T>(?l)) [] -> Emitted (+Idx(p.list) Int) | Finished => p: Mut {
     if p.at < 0 || p.at >= size(p.list) {
         return finished()
     }

@@ -112,7 +112,7 @@ fn get<T>(list: ArrayList<T>, i: Int) -> proj(list) T? {
     return None
 }
 
-fn iter<T>(list: ArrayList<T>) -> Mut ArrayIter<T> => list {
+fn iter<T>(list: ArrayList<T>) -> Mut ArrayIter<T>(list) => list {
     return iter(list.items)
 }
 
@@ -131,7 +131,7 @@ fn lookup<K, V>(m: HashMap<K, V>(?hash, ?eq), key: K) -> Lookup<K, V>(m, ?hash, 
     return Lookup { map: m, key: key }
 }
 
-fn found<K, V>(l: Lookup<K, V>(?hash, ?eq)) -> Bool {
+fn found<K, V>(l: Lookup<K, V>(?m, ?hash, ?eq)) -> Bool {
     return !(get(l.map, l.key) is None)
 }
 

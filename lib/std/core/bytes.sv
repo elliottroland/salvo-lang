@@ -217,7 +217,7 @@ export struct BytesIter(d) : Next<self, Byte> canbe Mut {
 
 // Answers the byte at the iterator's position and moves past it, or answers
 // the end once every byte has been emitted.
-export fn next(p: Mut BytesIter) [] -> Emitted Byte | Finished => p: Mut {
+export fn next(p: Mut BytesIter(?d)) [] -> Emitted Byte | Finished => p: Mut {
     let b = get(p.data, p.at)
     if b is None {
         return finished()

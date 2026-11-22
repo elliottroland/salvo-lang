@@ -97,7 +97,8 @@ projections, and most of them are visible in the language, not just in the
 generated code.
 
 1. **The read-only root default stops working.** A read-only result with no
-   root written borrows from every kept parameter. That is sound for a
+   root written borrowed from every kept parameter (a default since retired:
+   a result names its roots). That is sound for a
    borrow, which need not know which container it points into. A position
    must know its one root to be resolved, and `[rs-path]` has no enum of
    roots *across parameters* (its "several ways" enum is within one

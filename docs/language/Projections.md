@@ -570,6 +570,30 @@ value out](#getting-a-value-out-of-a-projection)). The other way round
 needs an owner: `let v: proj(xs) Str = "literal"` is fine, since a literal
 is one.
 
+An inferred root is fixed where the local is declared: the initializer's
+type, roots included, is the local's type, and a later assignment must fit
+it. A local that may come to hold a projection of another root says so in
+its type:
+
+```salvo
+fn last_of(names: List<Str>, others: List<Str>) [Console] -> None {
+    let best = get(names, 0) ?: return
+    for n in others {
+        best = n                        // error: best is proj(names) Str
+    }
+    let either: proj(names | others) Str = get(names, 0) ?: return
+    for n in others {
+        either = n                      // fine
+    }
+    println(either)
+}
+```
+
+The error message shows the annotation to write. A container of
+projections keeps its elements' roots exactly (`Mut List<proj(names)
+Str>` is no `Mut List<proj(names | others) Str>`), so a local holding one
+cannot be re-pointed at another root's; bind a second local instead.
+
 ## Locators: functions that answer a projection
 
 A function whose result is a projection is a **locator**. Its body answers a
@@ -1775,9 +1799,14 @@ and a root may be `None`, which makes its fields owned: a
 another parameter (`w: Window<T>(d)` takes a window into the `d` the caller
 passes, anchored as `proj(d)` is) or a slot (`p: Pair<T, U>(?a, ?b)` takes
 a pair into whatever the caller has, independent of the other parameters).
-On a local they are inferred, or written and checked. Each field answers
-to its own root: a change to `ys` poisons a `Pair<T, U>(xs, ys)`'s
-`second` and leaves its `first` readable.
+A signature always names them: `fn look(c: Cursor) -> Int` and `fn
+mine(xs: List<Int>) -> Mut ListIter<Int>` are errors, whose messages show
+`c: Cursor(?r)` and `-> Mut ListIter<Int>(xs)`; two parameters of one view
+type take two slots (`a: Cursor(?r), b: Cursor(?r2)`), since one slot
+would say they share a place. In a body they may be left off: on a local
+they are inferred, as an omitted type argument is, or written and checked.
+Each field answers to its own root: a change to `ys` poisons a `Pair<T,
+U>(xs, ys)`'s `second` and leaves its `first` readable.
 
 The commas separate distinct roots. A root that may be in one of several
 places names them with `|`, as a projection does: a `Two(t | s)`, for a
@@ -1785,6 +1814,9 @@ places names them with `|`, as a projection does: a `Two(t | s)`, for a
 `Two { ...d, first: s }` makes of a `d: Two(t)`. The places are locals or
 parameters (never a slot or `None`), and the form stands only where a
 struct's roots do. A pair may mix the two: `Pair<Str, Str>(t | s, ys)`.
+A view that writes through a root has one place there, as a writable
+projection does: `-> View(a | b)` is refused when `View` has a field
+`proj(d) Mut …`.
 
 Roots come first in the parentheses, followed by the type's fn slots, which
 `?` marks. A slot is declared with its type (`?hash: (K) -> Long`) or as a
