@@ -155,6 +155,124 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-21 — The type relations read roots (WP-C2 of ROOTS_BUILD_PLAN.md, third part; [proj-type] [proj-root-slot] [proj-root-subst] [type-assert])
+
+What was built (agent; calls in ROADMAP §0ce "C2 part 3's agent's calls"):
+WP-A2's link ignore ends. `==`/`Hash` on `Ty`/`Qual` stay link-blind (keys,
+union arm identity, `same_repr`); the relations read links through named
+helpers in types.rs: `link_fits`, `chain_fits`/`chain_same` (a rootless
+chain fits any; chains of different lengths compare on the links they
+share), `links_fit` (for two types `==` but for links: covariant at the
+top, invariant in type arguments, arrays, qualifier arguments and fn
+parameters), and `is_subtype_but_links` (a mismatch only in roots).
+- `is_subtype`: `proj(a) X <: proj(a, b) X` and nothing else, a struct's
+  roots alike; `ref`/`proj` renames keep their links. `same_type` reads
+  them (`same_shape` is the link-blind form, at the three sites that look
+  for where an element type sits). `unify`: a variable bound twice to one
+  type but for links binds the join (`pick(a, b)` over `proj(xs)` and
+  `proj(ys)` is `proj(xs, ys)`, design §5.2). `tys_match_renamed` renames
+  roots bijectively, as it does variables. Overload ranking stays on `==`:
+  no overload ranks on roots (a duplicate, as before).
+- **The checker facts of A2's class F**, site by site (notes kept with the
+  package): the joins of narrowed states (`join_narrowed`,
+  `join_types_on_paths`, a union arm's dedup, `fold_shapes`) name every
+  path's roots (`join_path_links`); a loop's fixpoint (`settled`) stays
+  link-blind (a loop body's local is bound afresh on each walk, so its
+  links never settle: tried, `flow-join:loop-unsettled`); the narrowing
+  bookkeeping (`narrowed != declared` for `narrowed_reads`, claim
+  stripping, restoration, `widened`, a field override, `Rewrap`, `when`'s
+  remaining arms, literal arm reprs) stays link-blind: it decides a
+  representation or which narrowing applies, which roots do not change.
+- **Where a mismatch only in roots is left to the flow pass** (until WP-F,
+  ROOTS_BUILD_PLAN.md §6): a value's own projection links at a `return`
+  and at a `let` annotation (fate links report them once), and any roots
+  at an assignment to an inferred local; a result whose written roots the
+  signature or the lend check refused is not checked against the returns
+  again. A `let`'s struct roots are the written-roots check's, then the
+  relation's where every root is named at another position. Elsewhere (a written local's assignment, an annotation's or a
+  result's nested roots, an argument, a struct literal's field, an
+  assigned field or element) it is refused: at an argument the new id
+  `proj-type:root-mismatch`, or `proj-anchor:not-a-handle` for an anchored
+  parameter (a position, or a view whose struct names its roots). The "kept parameter reads its projection" leniency no longer
+  lets a projection in other roots through a projection parameter
+  (`top_roots_disagree`), and a read-only container's link widening
+  (`widens_nested_proj`) takes an argument with droppable extra
+  qualifiers (`Mut NonEmpty List<…>`).
+- **The override** is checked by subtyping: an owned temporary agrees
+  (`X <: proj(x) X`) and leaves the binding owned; an owned place standing
+  for itself, and a container of owned elements, still disagree. Effect
+  members take it (`finish_member_call`).
+
+What making the relations link-aware found (root causes, fixed):
+- A struct literal's and an assigned field's type kept the struct's own
+  root binder (`proj(l)`, `proj(a)`, `proj(r)`) unsubstituted: now the
+  literal's struct roots (`struct_root_link_args`), unsaid ones a rootless
+  projection (std's `split_at`, `Enumerated`, `MapEntry` literals, the
+  checker data's `Cursor`).
+- A written chain with a position in it (`let out: Mut List<proj(list)
+  proj(root) T>`, `proj(list)` a position) lowered as `ref(list) T`: the
+  merge took only `proj` quals, so `ref` and `proj` were merged later in
+  name order, reversing the chain, whose collapse dropped `?root`.
+- `add(out, x)` in `filter`'s and `to_list`'s bodies: the slot of the
+  list's longer chain kept the inner `?root` as its tail, and the element
+  (`proj(?root) T`) then joined `?root` into the slot as well; an argument
+  lying in a slot's recorded tail now binds only what is outside it.
+- An assignment to an inferred local checked its value against the
+  local's type as an expectation, whose roots a call's slot then joined
+  (`out = filter(iter(ws), …)` over an `out` bound in `local` read
+  `proj(local, ws)`): an inferred local's roots are no expectation now.
+- A struct literal with unsaid roots got them from the bridge
+  (`fill_unsaid_roots`), every root filled with every root the fate links
+  reach (`Pair { first: xs[..], second: ys[..] }` read `Pair(xs, ys, xs,
+  ys)`); it now names each root from the fields projecting it
+  (`literal_roots`).
+- `substitute_links` substituted a fn type's own parameter named in its
+  result (`mk: (d: Deque) -> Window(d)` beside the outer `d`) with the
+  caller's argument; a lambda's result roots naming its own parameters are
+  now unsaid, as a declared fn's taken as a value are (§6 row, until WP-E),
+  by name whether rooted or not (`unsay_roots_named`: a struct literal's
+  roots name the lambda's parameters by identity).
+
+Tests: types.rs `relations_read_links` (and the variance test given one
+root); checker data `slots/relations.sv` (new): a projection at a
+parameter naming more roots, the reverse and another root refused; a
+written list holding its roots exactly, a read-only one widening; views of
+another root refused; one diagnostic for a let's root mismatch; `type!`
+exact; a local reassigned across roots accepted; overloads differing only
+in roots a duplicate; the override by subtyping (a temporary, an owned
+place, an effect member, one with an implicit); a view parameter taking
+views of its root only; written roots holding past the `let` (an
+annotated local's assignment, an annotation's nested roots, a result's).
+Changed test data, each explained:
+- Rust emit data `handles/views.sv`: the two cases storing (`add`) and
+  writing (`ws[0] = …`) a view of another root into a container of views
+  were `rs-view:unsupported` (Rust only); the checker now refuses both on
+  every backend (`proj-type:root-mismatch`, `var-no-widen:assign-mismatch`),
+  so they moved to `slots/relations.sv`.
+- Rust emit data `functions/fn_value_adapters.sv` and run data
+  `deductions/a_kept_owned_parameter_reads_a_borrowed_argument.sv`: `let
+  k: (proj(longer) Str) -> Bool` named the fn `longer` as a root; a fn
+  value taking projections of `longer` does not fit `count_views`'s
+  callback over `ws`'s elements, so the annotation names `ws` (emitted
+  code unchanged).
+- `slots/bind.sv`: the override case's comment (an owned *place*
+  disagrees); no annotation changed.
+- Run data `handles/partial_positions.sv#a_tuple_of_picks_reads_the_position_of_the_root_that_did_not_change`:
+  `let u: (proj(xs) Str, proj(xs) Str) = (get(xs, 0) ?: …, get(ys, 4) ?:
+  "none")` wrote `xs` for the element in `ys`; a tuple element's roots are
+  the relation's (the flow pass checks a local's top-level roots only), so
+  the annotation now says `proj(ys)` (output and emitted code unchanged).
+
+Gate: goldens, `examples/*/{rust,kotlin}`, `lib/platform`, `modules/aws`
+byte-identical; every run-data program runs as before.
+
+Verified: five gpu-reviewer rounds (round 1: struct roots ignored by the
+read-only widening, and exemptions wider than the flow pass checks; round
+2: a struct's roots exempt at a `let`/`return`; then a nested fn type's
+own parameters in the lambda's unsaying), each fixed; a warm `cargo
+nextest run` of 794 tests, all green (3m20 wall), after a first one found
+the two run-data cases above.
+
 ### 2026-11-21 — Writes through several roots refused, and root slots finished in the checker (WP-C2 of ROOTS_BUILD_PLAN.md, second part; [proj-handle] [proj-root-slot] [proj-mixed] [rs-pos-list] [rs-canbe-proj])
 
 What was decided (user, at C2's checkpoint, 2026-11-21): **a write through

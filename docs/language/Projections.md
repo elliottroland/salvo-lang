@@ -499,6 +499,32 @@ caller of `head` may go on changing `log`.
 join of the two makes, and which a change to either poisons. A projection
 returned on several paths is of all their roots.
 
+The roots are **part of the type**. A projection fits wherever every root
+it names is named too: a `proj(xs) Str` may be passed where a `proj(xs,
+ys) Str` is expected, never the reverse, and never where only `ys` is.
+Inside a container that is written the roots must be the same, since the
+container would otherwise hold values of a root its type does not name:
+
+```salvo
+fn either(a: List<Str>, b: List<Str>, x: proj(a, b) Str) -> Int => a, b, x {
+    return size(x)
+}
+
+fn calls(xs: List<Str>, ys: List<Str>) -> None {
+    let p = get(xs, 0) ?: return
+    let y = get(ys, 0) ?: return
+    let _n = either(xs, ys, p)              // fine: p is in xs
+    let only: Mut List<proj(xs) Str> = Mut List()
+    add(only, p)                            // fine
+    add(only, y)                            // error: only holds projections of xs
+}
+```
+
+A read-only container widens like its elements: a `List<proj(xs) Str>`
+may be passed where a `List<proj(xs, ys) Str>` is read. Overloads are not
+told apart by roots: two functions that differ only in the roots a
+parameter names are one signature.
+
 A root names a **value**; a projection is a **place** at or below it.
 Reaching further into a projection extends its path and keeps its root:
 with `team: proj(league) Mut Team`, `team.roster` is a projection into
@@ -1335,11 +1361,16 @@ against a `List<Player>` it binds `root := None`, since a `Player` is a
 - A call may also name a slot's root itself, as a named argument:
   `total(hurt, (q) -> q.hp, root = squad)`. The name must be a local or a
   parameter, and a written binding must agree with what the arguments'
-  types say: every root the arguments bound the slot to must be the one
-  written, so `root = other` is refused where `hurt`'s elements are in
-  `squad`. An owned argument disagrees with any root: an owned list's
-  elements are in no root, and a named owned value is a root of its own.
-  A result written with the slot then borrows the named root.
+  types say: each argument must fit its parameter with the slot read as
+  the named root, as a projection fits anywhere its roots are named. So
+  every root the arguments bound the slot to must be the one written, and
+  `root = other` is refused where `hurt`'s elements are in `squad`; an
+  owned list's elements are in no root, and a named owned value is a root
+  of its own, so both disagree too. A result written with the slot then
+  borrows the named root. An owned temporary fits too, as an owned value
+  fits any projection, but binds nothing: where only temporaries meet the
+  slot, the result is owned (`view("made", r = xs)` is a `Str`). An
+  effect member's slots take an override as a function's do.
 
 std's element access is written with a slot, which is what makes one
 `get` serve owned lists and lists of projections alike:

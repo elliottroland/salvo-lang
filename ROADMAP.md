@@ -1238,19 +1238,10 @@ WP-C2 entry, "C2's first slice"):
      over a list of mixed values on Rust).
 - **Left by C2's first commit** (owned by C2's second part unless said;
   struck items were built by C2's second part, COMPLETED.md's entry):
-  - ~~The written override `root = x`~~ (built for declared fns).
-    **Left:** on an **effect member's** call a `root = x` naming the
-    member's slot is still `implicit-override:no-implicit` (the member path
-    does not run `bind_slot_overrides`). Owner: C2's third part.
-  - **The link ignore of WP-A2 still stands** (not built by the second
-    part): `same_type`, `is_subtype` and `unify` read no links, so design
-    §3.9's link-aware relations (read-only covariant, writable invariant,
-    `proj(a) X <: proj(a, b) X`) are not enforced by the relations; what
-    refuses a wrong root today is the slot join plus the exact element type
-    of a writable container (`proj-handle:foreign-place`) and the
-    override's own check. The classified site list is COMPLETED.md's WP-A2
-    entry; representation decisions stay on `same_repr`. Owner: C2's third
-    part (ROOTS_BUILD_PLAN.md §6's link-ignore row).
+  - ~~The written override `root = x`~~ (built for declared fns; effect
+    members by C2's third part, which also checks it by subtyping).
+  - ~~The link ignore of WP-A2~~ (ended by C2's third part: the relations
+    read links; COMPLETED.md's entry).
   - `pick`'s natural body is refused: `fn pick<T>(a: proj(?r) T, b:
     proj(?r) T, first: Bool) -> proj(?r) T { if first { return a } return b
     }` is `deduce-default:kept-by-default-moved` for `a` and `b`
@@ -1293,7 +1284,88 @@ WP-C2 entry, "C2's first slice"):
     (Projections.md, before this part) never type-checked: `List()` has no
     element type to infer (`call-type-args`), so the page now shows the
     override on `hurt`. Not a slot question.
-- **C2 part 2's agent's calls** (roots-in-types build), to confirm:
+- **C2 part 3's agent's calls** (roots-in-types build), to confirm:
+  1. **A mismatch only in a value's own projection links at a `return` or
+     a `let` annotation, and only in roots at an assignment to an inferred
+     local, is left to the flow pass** (fate links) until WP-F, rather than
+     also refused by the type relation: the first two already have their
+     root diagnostics (`proj-readonly-return:not-derived`,
+     `proj-local:root-mismatch`), so the relation would report one mistake
+     twice; a `let`'s struct roots are the written-roots check's
+     (`proj-root-slot:mismatch`), then the relation's where every root is
+     named at another position (review round 2), and a result whose written roots the
+     signature or the lend check refused (`proj-infer:*`,
+     `proj-root:several`) is not checked against the returns again (the
+     ROADMAP 0ar rule); an inferred local bound from one root may be given
+     a value of another (`let best = get(names, 0) ?: …; for n in others {
+     best = n }` checks, as it does today; Rust's lifetimes join too).
+     Nested roots of an annotation or a result, and a written local's or a
+     parameter's roots at an assignment, are the relation's (review round
+     1). Raised as a question below. ROOTS_BUILD_PLAN.md §6 row.
+  2. **Overloads do not rank on links**: `spec_cmp`/`arms_cmp` stay on `==`,
+     so two overloads differing only in a parameter's roots are a duplicate
+     (`fn-overload-return:duplicate-fn`), as before.
+  3. **A new id for an argument refused by its roots**,
+     `proj-type:root-mismatch` (`ProjBlock::Roots`), or the existing
+     `proj-anchor:not-a-handle` where the parameter is anchored: a position
+     (any `proj(a) T` over a list parameter is one) or a view whose struct
+     names its roots (four checker-data annotations keep that id). A call whose arguments fit
+     only through the "kept parameter reads its projection" leniency no
+     longer fits when the argument's own roots disagree with a projection
+     parameter's (`top_roots_disagree`): before, any projection fitted any
+     kept projection parameter at selection, and only the anchor check
+     (single root) caught a wrong one.
+  4. **Chains of different lengths compare on the links they share, lined
+     up at either end** (`chain_fits`): only a generic body's own slot
+     keeps a chain from collapsing (`proj(list) proj(root) T` beside a
+     local's `proj(list) T` or an element's `proj(root) T`); a rootless
+     chain still fits any (§6 row, until WP-D).
+  5. **A loop's fixpoint (`settled`) stays link-blind**: a loop body's
+     local is bound afresh on each walk, so links naming it never settle
+     (tried: `flow-join:loop-unsettled` on `deductions/views.sv`). The
+     joins themselves (`join_narrowed`, `join_types_on_paths`,
+     `fold_shapes`) name every path's roots.
+  6. **The override is checked by subtyping** (§3.9): an owned temporary
+     at the slot now agrees (`X <: proj(x) X`) and leaves the binding owned;
+     an owned place standing for itself and a container of owned elements
+     (an exact `None` entry) still disagree, so every checker-data case of
+     part 2 keeps its annotation. Effect members take the override
+     (`finish_member_call`).
+  7. **A lambda's result roots naming its own parameters are unsaid**, as a
+     declared fn taken as a value's are (`unsay_own_param_roots`, §6 row,
+     until WP-E), and `substitute_links` does not substitute a fn type's
+     own parameter names (`mk: (d: Deque) -> Window(d)` beside an outer
+     `d`).
+  8. **A struct literal names its roots from the fields projecting them**
+     (`literal_roots`) where its type leaves them unsaid, rather than
+     leaving them to the bridge (`fill_unsaid_roots`), which fills every
+     root with every root its fate links reach (`Pair { first: xs[..],
+     second: ys[..] }` was `Pair(xs, ys, xs, ys)`, read as two links of
+     both; a link-aware argument fit then refused `sort_both(xs, ys, p)`).
+     Left unsaid when a root has no field projecting it at the top.
+- **Question from C2's third part** (for the user): does an unannotated
+  local's type **fix its roots at its initializer** (so `best = n` with `n`
+  in another list is refused, as `var-no-widen` would read it), or does a
+  local's inferred type **join the roots of its later assignments** (an
+  inference rule), or stay as built (the fate links say where the value is,
+  the type keeps the initializer's roots)? Built: the last, until WP-F.
+- **Found by C2's third part** (not fixed):
+  - Any `proj(a) Str` (or `proj(a, b) Str`) parameter over list
+    parameters is a position (`ref`), so a projection in other roots given
+    to one is refused as `proj-anchor:not-a-handle` (the anchor's wording:
+    "must be a projection into the container passed for its `proj(…)`
+    parameter"), and `proj-type:root-mismatch` shows only for a borrow
+    parameter, a view or a container of projections
+    (`slots/relations.sv`). Before this part, a projection with two roots
+    given to a one-root position passed the anchor check (it tested one
+    link). Owner: WP-J (positions) for whether a read-only `proj(a) T` over
+    a list stays a position.
+  - `add(only, y)` with `only: Mut List<proj(xs) Str>` and `y` in `ys`
+    blames the list (`` `only` … is in roots `add` does not take for
+    `list` ``), as design §3.4's text reads it, rather than the element.
+    Unowned (message polish).
+- **C2 part 2's agent's calls** (roots-in-types build), to confirm (call 1
+  superseded by C2 part 3's call 6):
   1. The override's agreement check is **equality, not subtyping**: every
      root the arguments bound must be the written root (an owned named
      value stands for its own place, so `first_or(hurt, d, root = squad)`

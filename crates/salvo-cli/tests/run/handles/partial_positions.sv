@@ -9,7 +9,7 @@ fn main() [use] {
     let xs = Mut List("a", "b")
     let ys = Mut List("y")
     let t = (get(xs, 1) ?: unreachable!(), get(ys, 0) ?: "none")
-    let u: (proj(xs) Str, proj(xs) Str) = (get(xs, 0) ?: unreachable!(), get(ys, 4) ?: "none")
+    let u: (proj(xs) Str, proj(ys) Str) = (get(xs, 0) ?: unreachable!(), get(ys, 4) ?: "none")
     add(xs, "c")
     println(t.1)
     println(u.1)

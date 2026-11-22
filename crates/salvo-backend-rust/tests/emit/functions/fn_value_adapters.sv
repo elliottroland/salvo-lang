@@ -214,7 +214,7 @@ fn main() [use] -> None {
     //~ emits: crate::count_views(&vs, &mut |__a0_: &str| crate::longer(__a0_))
     println("slot ${count_views(vs, longer)}")
     //~ emits: let mut k = |__a0_: &str| crate::longer(__a0_);
-    let k: (proj(longer) Str) -> Bool = longer
+    let k: (proj(ws) Str) -> Bool = longer
     println("local ${k(get(vs, 1) ?: unreachable!())} ${count_views(vs, k)}")
     // Resolved implicits over the view type: `hash`, `eq`, `cmp`, `to_str`.
     let m = to_map(vs, (v) -> (v, size(v)))

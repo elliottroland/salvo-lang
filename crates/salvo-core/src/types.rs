@@ -1000,6 +1000,108 @@ pub(crate) fn link_roots(link: &Ty) -> &[Ty] {
     }
 }
 
+thread_local! {
+    /// [proj-type] Set while [`is_subtype_but_links`] runs: the link
+    /// comparisons ([`chain_fits`], [`links_fit`], struct roots) all agree.
+    static LINKS_BLIND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn links_blind() -> bool {
+    LINKS_BLIND.with(|b| b.get())
+}
+
+/// [proj-type] Whether `a <: b` once links are set aside: [`is_subtype`]
+/// with every link comparison agreeing. What tells a mismatch only in roots
+/// (`proj(xs) Str` where `proj(ys) Str` is expected) from one in the type.
+pub fn is_subtype_but_links(a: &Ty, b: &Ty) -> bool {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            LINKS_BLIND.with(|c| c.set(self.0));
+        }
+    }
+    let _restore = Restore(LINKS_BLIND.with(|c| c.replace(true)));
+    is_subtype(a, b)
+}
+
+/// [proj-type] Whether the link `have` fits where `want` is expected: each
+/// of its roots one of `want`'s ([`same_root`]: places by identity, a slot or
+/// a fn type's parameter by name). `proj(a) X <: proj(a, b) X`, and nothing
+/// else (design §3.9).
+pub fn link_fits(have: &Ty, want: &Ty) -> bool {
+    link_roots(have).iter().all(|r| link_roots(want).iter().any(|w| same_root(r, w)))
+}
+
+/// [proj-type] Whether a projection's chain of links `have` (outermost
+/// first) fits where the chain `want` is expected: link by link, lined up at
+/// the inner end ([`link_fits`]). A rootless chain (a lowered slot's, a
+/// temporary's) fits and is fitted by any chain (ROOTS_BUILD_PLAN §6, until
+/// WP-D and WP-F). Chains of different lengths, which only a generic body's
+/// own slot keeps from collapsing (`proj(list) proj(root) T` beside
+/// `proj(root) T`, or beside a local's `proj(list) T`), compare on the links
+/// they share, lined up at either end.
+pub fn chain_fits(have: &[Ty], want: &[Ty]) -> bool {
+    if have.is_empty() || want.is_empty() || links_blind() {
+        return true;
+    }
+    let n = have.len().min(want.len());
+    let inner = have[have.len() - n..].iter().zip(&want[want.len() - n..]).all(|(h, w)| link_fits(h, w));
+    inner || (have.len() != want.len() && have[..n].iter().zip(&want[..n]).all(|(h, w)| link_fits(h, w)))
+}
+
+/// [proj-type] Whether two chains name the same roots ([`chain_fits`] both
+/// ways): what an invariant position asks.
+pub fn chain_same(a: &[Ty], b: &[Ty]) -> bool {
+    chain_fits(a, b) && chain_fits(b, a)
+}
+
+/// [proj-type] Whether a struct's roots `have` fit its roots `want`, link by
+/// link ([`link_fits`]); unsaid roots on either side fit any.
+pub(crate) fn struct_roots_fit(have: &[Ty], want: &[Ty]) -> bool {
+    links_blind()
+        || have.is_empty() || want.is_empty() || have.len() != want.len() || have.iter().zip(want).all(|(h, w)| link_fits(h, w))
+}
+
+/// [proj-type] For two types equal but for their links (`==`): whether
+/// `have`'s links fit `want`'s, by design §3.9's variance. A projection's
+/// chain and a struct's roots widen where the type sits covariantly (`proj(a)
+/// X <: proj(a, b) X`, a read-only or a writable projection alike: the value
+/// is in one of the roots either way); a type argument, an array's element,
+/// a qualifier's argument and a fn's parameter are invariant, as their
+/// types are (a fn's parameter is invariant in `is_subtype` too,
+/// [fn-erased-variance]); a fn's result is covariant.
+pub fn links_fit(have: &Ty, want: &Ty) -> bool {
+    if links_blind() {
+        return true;
+    }
+    fn same(a: &Ty, b: &Ty) -> bool {
+        links_fit(a, b) && links_fit(b, a)
+    }
+    fn all_same(a: &[Ty], b: &[Ty]) -> bool {
+        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same(x, y))
+    }
+    match (have, want) {
+        (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => {
+            qa.len() == qb.len()
+                && qa.iter().zip(qb).all(|(x, y)| (!is_proj_name(&x.name) || chain_fits(&x.links, &y.links)) && all_same(&x.args, &y.args))
+                && links_fit(ba, bb)
+        }
+        (Ty::Named { roots: ra, args: aa, .. }, Ty::Named { roots: rb, args: ab, .. }) => struct_roots_fit(ra, rb) && all_same(aa, ab),
+        (Ty::Union(xa), Ty::Union(xb)) | (Ty::Tuple(xa), Ty::Tuple(xb)) => xa.len() == xb.len() && xa.iter().zip(xb).all(|(x, y)| links_fit(x, y)),
+        (Ty::Array(x), Ty::Array(y)) => same(x, y),
+        (Ty::Fn { params: pa, ret: ra, effects: ea, .. }, Ty::Fn { params: pb, ret: rb, effects: eb, .. }) => {
+            all_same(pa, pb) && links_fit(ra, rb) && all_same(ea, eb)
+        }
+        _ => true,
+    }
+}
+
+/// [proj-type] Whether the qualifier `have` is the qualifier `want`, its
+/// links fitting ([`chain_fits`]) where it is a projection's.
+fn qual_fits(have: &Qual, want: &Qual) -> bool {
+    have == want && (!is_proj_name(&want.name) || chain_fits(&have.links, &want.links))
+}
+
 /// [proj-type] The union of two links' roots (`proj(a) | proj(b)` is
 /// `proj(a, b)`), the first's order kept.
 fn union_link(a: &Ty, b: &Ty) -> Ty {
@@ -1501,26 +1603,42 @@ pub fn same_but_spelling(a: &Ty, b: &Ty) -> bool {
 /// `Idx(parsing.str)`); a root-free one agrees only with a root-free one of
 /// the same spelling. Nothing is a subtype here: `NonEmpty List<Int>` is
 /// not `List<Int>`.
+///
+/// [proj-type] Links count: two projections are one type when their chains
+/// name the same roots ([`chain_same`]; a rootless chain agrees with any
+/// until WP-D), and two structs when their roots do. [`same_shape`] is the
+/// same comparison without links.
 pub fn same_type(a: &Ty, b: &Ty) -> bool {
-    fn all(a: &[Ty], b: &[Ty]) -> bool {
-        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_type(x, y))
-    }
+    same_type_with(a, b, true)
+}
+
+/// [proj-type] [`same_type`] without links: whether two types are one type
+/// but for the roots they name — what a site asks that looks for *where* an
+/// element type sits rather than relating two values' types.
+pub fn same_shape(a: &Ty, b: &Ty) -> bool {
+    same_type_with(a, b, false)
+}
+
+fn same_type_with(a: &Ty, b: &Ty, links: bool) -> bool {
+    let all = |a: &[Ty], b: &[Ty]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_type_with(x, y, links));
     fn same_set<T>(a: &[T], b: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
         a.len() == b.len() && a.iter().all(|x| b.iter().any(|y| same(x, y))) && b.iter().all(|y| a.iter().any(|x| same(x, y)))
     }
-    fn same_qual(a: &Qual, b: &Qual) -> bool {
-        a.name == b.name && a.effect == b.effect && all(&a.args, &b.args)
-    }
+    let same_qual = |a: &Qual, b: &Qual| {
+        a.name == b.name && a.effect == b.effect && all(&a.args, &b.args) && (!links || !is_proj_name(&a.name) || chain_same(&a.links, &b.links))
+    };
     match (a, b) {
-        (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => same_set(qa, qb, same_qual) && same_type(ba, bb),
-        (Ty::Named { name: na, args: aa, .. }, Ty::Named { name: nb, args: ab, .. }) => na == nb && all(aa, ab),
-        (Ty::Union(xa), Ty::Union(xb)) => same_set(xa, xb, same_type),
+        (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => same_set(qa, qb, same_qual) && same_type_with(ba, bb, links),
+        (Ty::Named { name: na, args: aa, roots: ra }, Ty::Named { name: nb, args: ab, roots: rb }) => {
+            na == nb && all(aa, ab) && (!links || (struct_roots_fit(ra, rb) && struct_roots_fit(rb, ra)))
+        }
+        (Ty::Union(xa), Ty::Union(xb)) => same_set(xa, xb, |x, y| same_type_with(x, y, links)),
         (Ty::Tuple(xa), Ty::Tuple(xb)) => all(xa, xb),
-        (Ty::Array(x), Ty::Array(y)) => same_type(x, y),
+        (Ty::Array(x), Ty::Array(y)) => same_type_with(x, y, links),
         (
             Ty::Fn { params: pa, ret: ra, contract: ca, effects: ea },
             Ty::Fn { params: pb, ret: rb, contract: cb, effects: eb },
-        ) => all(pa, pb) && same_type(ra, rb) && ca == cb && same_set(ea, eb, same_type),
+        ) => all(pa, pb) && same_type_with(ra, rb, links) && ca == cb && same_set(ea, eb, |x, y| same_type_with(x, y, links)),
         (Ty::ValueRef { path: pa, roots: ra, at: aa }, Ty::ValueRef { path: pb, roots: rb, at: ab }) => {
             if ra.is_empty() || rb.is_empty() {
                 ra.is_empty() && rb.is_empty() && pa == pb
@@ -1534,9 +1652,17 @@ pub fn same_type(a: &Ty, b: &Ty) -> bool {
 
 /// The subtype relation. `Unknown` is compatible in both directions so that
 /// unchecked code never produces cascading errors.
+///
+/// [proj-type] Links count (design §3.9): `proj(a) X <: proj(a, b) X` and
+/// nothing else, a writable target invariant in its element, a type
+/// argument invariant ([`links_fit`], [`chain_fits`]); a rootless
+/// projection fits and is fitted by any links until WP-D.
 pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
-    if a == b || a.is_unknown() || b.is_unknown() {
+    if a.is_unknown() || b.is_unknown() {
         return true;
+    }
+    if a == b {
+        return links_fit(a, b);
     }
     match (a, b) {
         (Ty::Never, _) => true,
@@ -1567,7 +1693,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         // [qual-group].
         (Ty::Qualified { quals, base }, _) if matches!(**base, Ty::Union(_)) => {
             if let Ty::Union(arms) = b {
-                if arms.iter().any(|arm| a == arm) {
+                if arms.iter().any(|arm| a == arm && links_fit(a, arm)) {
                     return true;
                 }
                 // [when-proj-subject] A borrow of a union is a borrow of
@@ -1595,7 +1721,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
             match b {
                 Ty::Qualified { quals: qb, base: bb } => {
                     is_subtype(base, bb)
-                        && qb.iter().all(|q| quals.contains(q))
+                        && qb.iter().all(|q| quals.iter().any(|x| qual_fits(x, q)))
                         && quals
                             .iter()
                             .filter(|q| q.drop_block().is_some())
@@ -1633,7 +1759,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         {
             let renamed: Vec<Qual> = qb
                 .iter()
-                .map(|q| if q.name == "ref" { Qual::plain("proj", Vec::new()) } else { q.clone() })
+                .map(|q| if q.name == "ref" { Qual { links: q.links.clone(), ..Qual::plain("proj", Vec::new()) } } else { q.clone() })
                 .collect();
             is_subtype(a, &Ty::Qualified { quals: renamed, base: bb.clone() })
         }
@@ -1647,7 +1773,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         {
             let renamed: Vec<Qual> = qa
                 .iter()
-                .map(|q| if q.name == "ref" { Qual::plain("proj", Vec::new()) } else { q.clone() })
+                .map(|q| if q.name == "ref" { Qual { links: q.links.clone(), ..Qual::plain("proj", Vec::new()) } } else { q.clone() })
                 .collect();
             is_subtype(&Ty::Qualified { quals: renamed, base: ba.clone() }, b)
         }
@@ -1659,7 +1785,8 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
             // <: proj(r) Mut Y` only when `X` is `Y`, since a write through
             // the supertype could store a value the place's own type forbids
             // (a provenance qualifier survives a write). A read-only target
-            // is covariant, below. Links are not compared here (see `Ty`).
+            // is covariant, below. The links widen either way
+            // ([`qual_present`]).
             let projects = |qs: &[Qual]| qs.iter().any(|q| is_proj_name(&q.name));
             if projects(qa) && projects(qb) && qb.iter().any(|q| q.name == "Mut") {
                 let mut drop = proj_names();
@@ -1744,8 +1871,8 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
                 })
                 && is_subtype(base, b)
         }
-        (Ty::Named { name: na, args: aa, .. }, Ty::Named { name: nb, args: ab, .. }) => {
-            na == nb && named_args_fit(aa, ab)
+        (Ty::Named { name: na, args: aa, roots: ra }, Ty::Named { name: nb, args: ab, roots: rb }) => {
+            na == nb && named_args_fit(aa, ab) && struct_roots_fit(ra, rb)
         }
         (Ty::Array(x), Ty::Array(y)) => compatible(x, y),
         (Ty::Tuple(xs), Ty::Tuple(ys)) => {
@@ -1823,6 +1950,9 @@ fn qual_present(have: &[Qual], want: &Qual) -> bool {
     have.iter().any(|q| {
         q.name == want.name
             && q.effect == want.effect
+            // [proj-type] A projection's links widen (`proj(a) X <: proj(a,
+            // b) X`), design §3.9.
+            && (!is_proj_name(&want.name) || chain_fits(&q.links, &want.links))
             && (want.args.is_empty()
                 || (q.args.len() == want.args.len()
                     && q.args
@@ -3064,19 +3194,45 @@ mod tests {
     }
 
     /// [proj-type] A writable projection is invariant, a read-only one
-    /// covariant (links not compared).
+    /// covariant; links widen (`proj(a) X <: proj(a, b) X`) and nothing else.
     #[test]
     fn writable_projections_are_invariant() {
         let ok = |t: Ty| t.qualify(vec![Qual::plain("Ok", Vec::new())]);
         let mutable = |t: Ty| t.qualify(vec![Qual::plain("Mut", Vec::new())]);
-        let w_ok = proj_over(mutable(ok(Ty::named("Str"))), "proj", &["a"]);
+        let w_ok = proj_over(mutable(ok(Ty::named("Str"))), "proj", &["b"]);
         let w = proj_over(mutable(Ty::named("Str")), "proj", &["b"]);
         assert!(!is_subtype(&w_ok, &w), "a write through `proj Mut Str` could store a non-`Ok` value");
         assert!(is_subtype(&w, &w.clone()));
-        let r_ok = proj_over(ok(Ty::named("Str")), "proj", &["a"]);
+        let r_ok = proj_over(ok(Ty::named("Str")), "proj", &["b"]);
         let r = proj_over(Ty::named("Str"), "proj", &["b"]);
         assert!(is_subtype(&r_ok, &r));
         assert!(is_subtype(&w, &r), "a writable place is read where a read-only one is wanted");
+    }
+
+    /// [proj-type] Links count in the relations (design §3.9): a link widens
+    /// to one naming more roots, never the reverse, never to other roots; a
+    /// type argument is invariant; a rootless projection agrees with any
+    /// links; `same_type` reads links and `same_shape` does not; overloads
+    /// do not rank on links.
+    #[test]
+    fn relations_read_links() {
+        let s = || Ty::named("Str");
+        let a = proj_over(s(), "proj", &["a"]);
+        let ab = proj_over(s(), "proj", &["a", "b"]);
+        let b = proj_over(s(), "proj", &["b"]);
+        let rootless = s().qualify(vec![Qual::plain("proj", Vec::new())]);
+        assert!(is_subtype(&a, &ab));
+        assert!(!is_subtype(&ab, &a));
+        assert!(!is_subtype(&a, &b));
+        assert!(is_subtype_but_links(&a, &b));
+        assert!(is_subtype(&rootless, &a) && is_subtype(&a, &rootless));
+        let list = |t: Ty| Ty::Named { name: "List".into(), roots: Vec::new(), args: vec![t] };
+        assert!(!is_subtype(&list(a.clone()), &list(ab.clone())), "a type argument is invariant");
+        assert!(is_subtype(&list(a.clone()), &list(a.clone())));
+        assert!(!same_type(&a, &b) && same_shape(&a, &b));
+        assert!(same_type(&a, &a.clone()) && same_type(&a, &rootless));
+        assert_eq!(spec_cmp(&a, &b), Some(std::cmp::Ordering::Equal), "no overload ranks on links");
+        assert_eq!(spec_cmp(&a, &ab), Some(std::cmp::Ordering::Equal));
     }
 }
 

@@ -12772,16 +12772,63 @@ between endpoints and delivers what arrives into the scheduler.
     generated names, a default's failure text in emitted code), so a
     type's roots never change one; the round trip writes types out with
     their roots, and hover shows them.
-  * **Comparisons are link-blind** (transitional): `==` and `Hash` on `Ty`
-    and `Qual` read neither links nor struct roots, so every relation
-    (`same_type`, `is_subtype`, `unify`, `same_claim`,
-    `same_but_spelling`, overload ranking) and every map or set keyed by a
-    type ignores them; `Ty::same_with_links` is the exact comparison, and
-    `type!` compares roots exactly (`Ty::links_agree`) [type-assert]. A
-    representation decision (IR builder, flow, backends) says so by
-    calling `types::same_repr`. Sound because fate links still decide
-    every root check. A projection with no links (a lowered slot's)
-    therefore matches any.
+  * **Equality is link-blind; the relations read links**: `==` and `Hash`
+    on `Ty` and `Qual` read neither links nor struct roots, so a map or a
+    set keyed by a type, a union arm's identity and every representation
+    decision (IR builder, flow, backends: `types::same_repr`) ignore them;
+    `Ty::same_with_links` is the exact comparison. The type relations read
+    them through named helpers (design §3.9, C2's third part): `is_subtype`
+    (`types::links_fit`, `chain_fits`: `proj(a) X <: proj(a, b) X` and
+    nothing else, a struct's roots alike; a type argument, an array's
+    element, a qualifier's argument and a fn's parameter invariant, a fn's
+    result covariant), `same_type` (`chain_same`; `types::same_shape` is the
+    link-blind form, for a site that looks for where an element type sits),
+    `unify` (a type variable bound twice to one type but for links binds
+    their join, `join_links`, design §5.2) and `tys_match_renamed` (roots
+    renamed bijectively, as variables). Roots compare as `same_root` has
+    them: places by identity, a slot or a fn type's parameter by name. A
+    projection with no links (a lowered slot's, a temporary's) still fits
+    and is fitted by any (until WP-D/WP-F), and chains of different lengths
+    (only a generic body's own slot keeps one from collapsing) compare on
+    the links they share. **Overloads do not rank on links**: `spec_cmp`
+    and `arms_cmp` read `==`, so two overloads differing only in a
+    parameter's roots are one signature
+    (`fn-overload-return:duplicate-fn`). A joined narrowing names every
+    path's roots (`join_path_links`); a loop's fixpoint (`settled`) stays
+    link-blind, since a loop body's local is bound afresh on each walk.
+    **Left to the flow pass until WP-F** (fate links from types): at a
+    `return` and at a `let` annotation, a mismatch only in the value's
+    *own* projection links (`unsay_top_links`) is not a type error there,
+    since fate links check them once ([proj-readonly-return],
+    `proj-local:root-mismatch`); a `let`'s struct roots are checked by the
+    written-roots check (`proj-root-slot:mismatch`, `:not-a-value`) and,
+    where every root is named but at another position (`Pair<…>(ys, xs)`),
+    by the relation (`var-let-infer:annotation-mismatch`); a result whose
+    written roots the signature or the lend check already refused
+    ([proj-infer], [proj-root]; the lend check answers for a result's
+    struct roots too) is not checked against the returns again. An **inferred** local (no written
+    type, no parameter) is not refused for roots alone at an assignment
+    (`types::is_subtype_but_links`): a local bound from one root may be
+    given a value of another (`best = n` over `others`), where its value is
+    is its fate links'. Everywhere else — a written local's assignment, an
+    annotation's or a result's nested roots, a call's argument, a struct
+    literal's field, a field or element assigned — a root mismatch is
+    refused: `var-no-widen:assign-mismatch`, `var-let-infer:annotation-mismatch`,
+    `fn-syntax:return-mismatch`, or at an argument `proj-type:root-mismatch` (a
+    projection, a view or a container of them in roots the parameter does
+    not take: `add(only, y)` with `only: Mut List<proj(xs) Str>` and `y` in
+    `ys`; `add(ws, window(r, …))` into a list of views of `q`), or
+    `proj-anchor:not-a-handle` where the parameter is anchored (a position,
+    or a view whose struct names its roots). A struct literal whose roots
+    are unsaid names each root from the fields projecting it
+    (`literal_roots`: `Pair { first: xs[0..3], second: ys[0..3] }` is
+    `Pair<…>(xs, ys)`), not every root its fate links reach on each. A field
+    projecting its struct's own root (`elem: proj(l) T`) is read in the
+    roots the struct's type gives, or, unsaid, as a rootless projection,
+    at a literal and at an assigned field alike (`struct_root_link_args`),
+    and a fn type's own parameter named in its result (`mk: (d: Deque) ->
+    Window(d)`) is no place of the caller's (unsaid in a lambda's type
+    until WP-E).
   * **IR types carry their links** (`ir::build::erase` keeps the
     projection qualifier with them), the flow pass's root ids erased: a
     link names a parameter, a slot or a local, a body's local by its IR
@@ -12813,8 +12860,10 @@ between endpoints and delivers what arrives into the scheduler.
     writable target is **invariant** — `proj(r) Mut X <: proj(r) Mut Y`
     only when `X` is `Y`, since a write through the supertype could store
     a value the place's own type forbids (a provenance qualifier survives
-    a write). On links, `proj(a) X <: proj(a, b) X` and nothing else, not
-    yet compared (see "Comparisons are link-blind").
+    a write). On links, `proj(a) X <: proj(a, b) X` and nothing else, a
+    read-only or a writable projection alike (the value is in one of the
+    roots either way); inside a written container the roots are exact
+    (see "Equality is link-blind; the relations read links").
   * `proj` on a Copy scalar erases: `proj Int` *is* `Int` — the number is
     the value itself on both backends [copy-scalar-free].
   * **The semantic basis** (user decision K4 (C), 2026-11-18, withdrawing

@@ -215,8 +215,8 @@ fn with_owned(squad: Mut List<Mut Player>, d: Mut Player) [Pick] -> None => squa
 //--- a_written_root_override_is_checked_against_the_arguments
 // [proj-root-slot] `root = x` binds the slot to `x`'s place, an explicit
 // entry: the arguments' bindings must be that root (a root they are not
-// in, or an owned argument, is refused), its value must be a local or a
-// parameter, and a result writing the slot borrows `x`.
+// in, or an owned place standing for itself, is refused), its value must
+// be a local or a parameter, and a result writing the slot borrows `x`.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn total<T>(list: List<proj(?root) T>, f: (x: T) -> Int) -> Int {

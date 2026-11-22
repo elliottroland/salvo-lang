@@ -4978,6 +4978,15 @@ messages! {
         "`proj(…)` qualifies a type: write the type it projects after it, `proj(a) T`. \
          A result that holds borrows names their root on the position that holds \
          them, `-> Mut List<proj(a) T>`";
+    /// A projection passed where its roots do not fit the parameter's: only
+    /// the roots stand in the way.
+    proj_type_root_mismatch = "proj-type:root-mismatch" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display, param_shown: &dyn std::fmt::Display) => format!(
+        "{what} (`{arg_shown}`) is in roots `{callee}` does not take for `{pname}` \
+         (`{param_shown}`): a projection's roots are part of its type, and it fits only \
+         where every root it names is named too (`proj(a) T` fits `proj(a, b) T`, never \
+         the reverse), the same roots exactly inside a container that is written. Pass \
+         a value in the roots the parameter names, or `copy(…)` it"
+    );
     /// A borrowed value passed where the callee expects an owned one.
     proj_type_nested_borrow = "proj-type:nested-borrow" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display) => format!(
         "{what} holds a borrowed value (`{arg_shown}`) where `{callee}` expects an owned \

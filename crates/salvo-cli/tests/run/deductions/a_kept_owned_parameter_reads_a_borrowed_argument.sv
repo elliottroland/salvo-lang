@@ -50,7 +50,7 @@ fn main() [use] -> None {
     // By a parameter, into a written `proj` slot, and through a local.
     println("param ${keep_count(vs, longer)} ${keep_count(vs, long)}")
     println("slot ${count_views(vs, longer)}")
-    let k: (proj(longer) Str) -> Bool = longer
+    let k: (proj(ws) Str) -> Bool = longer
     println("local ${k(get(vs, 1) ?: unreachable!())} ${count_views(vs, k)}")
     // Resolved implicits over the view type: `hash`, `eq`, `cmp`, `to_str`.
     let m = to_map(vs, (v) -> (v, size(v)))

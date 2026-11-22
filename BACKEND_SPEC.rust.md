@@ -1239,6 +1239,9 @@ the blanket rule:
     struct's field** (`struct Bag<T>(d) { ws: List<Window<T>(d)> }`) makes
     the struct a view of the same root, as a held view does; a `for` over
     the field binds each element there.
+  * (A view stored into, or written over an element of, a container of
+    views over another root is refused by the checker since C2's third
+    part, `proj-type:root-mismatch` [proj-type], on every backend.)
   * **Refused** (`rs-view:unsupported`, each naming what it is): a view
     whose writable fields (or held views) over one root slot differ in
     type, whose writable field looks into several slots, which has a slot
@@ -1249,8 +1252,7 @@ the blanket rule:
     optional made of views, a join of those, a field read, a `for` or a
     narrowing), a view reassigned, a view over one root answered over
     more than one parameter (by a fn or a fn value), a list of views (or a
-    literal) over two roots, a view stored into a list of views over
-    another root, a view returned that does not look into the places its
+    literal) over two roots, a view returned that does not look into the places its
     result's roots name (each parameter whole, or a place below a
     parameter not of the root's type), a view carrying its path (its fn's
     returns take no one path of fields) given to a call where it is
