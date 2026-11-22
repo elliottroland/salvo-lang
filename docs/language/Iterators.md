@@ -235,8 +235,12 @@ works on a hand-written iterator works here.
   [Deductions and ownership](Deductions-and-Ownership.md)), so nothing is
   copied at the mint, a parameter cannot be moved or mutated while an
   iterator over it lives, and writing through one is the same error as
-  writing through any immutable value. Every parameter is held, whether the
-  body reads it or not, so the struct's shape follows from the
+  writing through any immutable value. The iterator's roots are the
+  parameters it borrows, by their names: an `iter fn pairs(xs: List<Int>,
+  ys: List<Int>, n: Int)` whose state is `Pairs` mints a `Mut Pairs(xs,
+  ys)`, a view of `xs` and `ys` (`n`, a scalar, is stored). Every
+  parameter is held, whether the body reads it or not, so the struct's
+  shape follows from the
   declaration's first line. An iterator that wants a snapshot writes one:
   `state Rows { rows: List<Int> = copy(c.rows) }`. A Copy scalar is simply
   stored.
@@ -294,7 +298,7 @@ A combinator over any source spreads the group, writing the iterator type
 as a generic of its own:
 
 ```salvo
-fn total<C, It canbe proj>(c: C, ?Iter<C, It, Int>) -> Int => c {
+fn total<C, It>(c: C, ?Iter<C, proj(?i) It, Int>) -> Int => c {
     let sum = 0
     for n in c { sum = sum + n }    // mints with `iter`, drives with `next`
     return sum
@@ -303,8 +307,8 @@ fn total<C, It canbe proj>(c: C, ?Iter<C, It, Int>) -> Int => c {
 
 `total(bag)` learns `It` from the `iter` that fills the pair (`BagIter`) and
 `total(bag, iter = other, next = other_next)` from the one written there.
-`It` says `canbe proj` since the iterator is a view of `c`: a type parameter
-only the implicit parameters mention is held by the body like any other.
+The iterator is a view of `c`, so the group writes it under a root slot,
+`proj(?i) It`, which the call binds to the place `c` is given.
 Over an iterator rather than a source, the spread is `?Next<It, T>` with the
 iterator as a parameter: `fn first<It>(it: Mut It, ?Next<It, Int>)`.
 [Iteration](Iteration.md#iterating-anything-next) has more on writing

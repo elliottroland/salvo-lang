@@ -10,25 +10,6 @@ use std::path::Path;
 use salvo_core::source::SourceFile;
 use salvo_core::{Built, Program, Symbols};
 
-/// Whether `at` in `text` lies in the body of a struct an `iter fn`'s
-/// expansion wrote (its pass struct, named by the expanded fns'
-/// `iter_state_name`): the nearest `struct NAME` before it is one.
-fn in_pass_struct(program: &Program, text: &str, at: usize) -> bool {
-    let names: Vec<String> = program
-        .modules
-        .iter()
-        .flat_map(|m| m.items.iter())
-        .filter_map(|it| match it {
-            salvo_syntax::ast::Item::Fn(f) => f.iter_state_name.as_ref().map(|n| n.name.clone()),
-            _ => None,
-        })
-        .collect();
-    let before = &text[..at.min(text.len())];
-    let Some(i) = before.rfind("struct ") else { return false };
-    let name: String = before[i + 7..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-    names.contains(&name) && !before[i..].contains('}')
-}
-
 /// Checks `built`, writes its user files out, re-checks them, and answers
 /// what differed (empty when the round trip holds) and how many calls were
 /// written out, and how many types. `None` when the program does not check
@@ -65,10 +46,6 @@ fn round_trip(built: Built) -> Option<(Vec<String>, usize, usize)> {
     // so a writer that put an `_` on a program's name still fails.
     let made = |d: &salvo_core::FileDiagnostic| {
         let text = &again.program.files[d.file].content;
-        // An `iter fn`'s pass struct, written out: its borrowed fields carry
-        // no roots (the expansion's own, transitional), which a written
-        // struct must name.
-        d.id == Some("proj-type:rootless") && in_pass_struct(&program, text, d.span.start as usize) ||
         d.id == Some("name-reserved:trailing-underscore") && text.get(d.span.start as usize..d.span.end as usize).is_some_and(|n| n.starts_with("__"))
     };
     for d in again.diagnostics.iter().filter(|d| d.is_error() && !made(d)) {

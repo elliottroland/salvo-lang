@@ -249,7 +249,7 @@ body writes `for x in c`, which is `next(iter(c))` through the two
 parameters:
 
 ```salvo
-fn total<C, It canbe proj>(c: C, ?Iter<C, It, Int>) -> Int => c {
+fn total<C, It>(c: C, ?Iter<C, proj(?i) It, Int>) -> Int => c {
     let sum = 0
     for n in c {
         sum = sum + n
@@ -260,8 +260,8 @@ fn total<C, It canbe proj>(c: C, ?Iter<C, It, Int>) -> Int => c {
 
 `total(bag)` learns `It` from the `iter` that fills the pair, and
 `total(bag, iter = other, next = other_next)` from the one written there.
-`It` says `canbe proj` because the iterator `iter` mints is a view of `c`,
-which the body could otherwise keep or send (see
+The group writes `It` under a root slot, `proj(?i) It`, because the
+iterator `iter` mints is a view of `c` (see
 [Projections and generics](Projections.md#projections-and-generics)).
 [Sources](Iterators.md#sources-iter) has the details.
 

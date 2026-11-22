@@ -576,3 +576,50 @@ iter fn ones(n: Int) -> Emitted Int | Finished {
     state {}
     return finished()
 }
+
+//--- a pass struct names its roots
+// [iter-fn] [proj-root-slot] The pass struct's roots are the parameters it
+// borrows, by their names; a Copy scalar is held owned and roots nothing. So
+// the minter answers a view of its arguments, which `type!` checks exactly,
+// and a write to one ends the pass.
+iter fn pairs(xs: List<Int>, ys: List<Int>, n: Int) -> Emitted Int | Finished {
+    state Pairs {
+        at: Int = 0
+    }
+    if at >= n {
+        return finished()
+    }
+    at = at + 1
+    return emitted((get(xs, at) ?: 0) + (get(ys, at) ?: 0))
+}
+
+fn main() -> None {
+    let xs = List(1, 2)
+    let ys = Mut List(3, 4)
+    let p = pairs(xs, ys, 2)
+    //~ type[Mut Pairs(xs, ys)]
+    type?(p)
+    type!(p: Mut Pairs(xs, ys))
+    let _a = next(p)
+    add(ys, 5)
+    //~ proj[xs in .xs live, ys in .ys poisoned by `add(ys, …)` at line 24]
+    proj?(p)
+    //~ error[fate-poison:shared-root]
+    let _b = next(p)
+}
+
+//--- a pass struct's roots are checked exactly
+iter fn pairs(xs: List<Int>, ys: List<Int>) -> Emitted Int | Finished {
+    state Pairs {
+        at: Int = 0
+    }
+    return finished()
+}
+
+fn main() -> None {
+    let xs = List(1, 2)
+    let ys = List(3, 4)
+    let _p = pairs(xs, ys)
+    //~ error[type-assert:mismatch]
+    type!(_p: Mut Pairs(ys, xs))
+}

@@ -191,7 +191,27 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
     // with a same-named type, or another `iter fn`'s state, in that scope.
     // The parser has reported a missing name.
     let pass_name = f.iter_state_name.clone()?;
-    let pass_ty = |mutable: bool| Type::Named {
+    // [iter-fn] [proj-root-slot] The pass struct's roots: every parameter it
+    // borrows, by the parameter's name (`struct Pass<T>(xs) { xs: proj(xs)
+    // List<T> }`), so the minter answers `Pass<T>(xs)` and the step's
+    // parameter writes a slot per root.
+    let pass_roots: Vec<Ident> = f
+        .params
+        .iter()
+        .filter(|p| p.name.name != crate::DISCARD && !is_copy_scalar(&p.ty))
+        .map(|p| Ident { name: p.name.name.clone(), span: decl_span })
+        .collect();
+    let root_args = |slots: bool| -> Vec<Type> {
+        pass_roots
+            .iter()
+            .map(|r| {
+                let mut t = type_ref(&r.name, span);
+                t.binder = slots;
+                Type::Named { qualifiers: vec![], base: t }
+            })
+            .collect()
+    };
+    let pass_ty = |mutable: bool, roots: Vec<Type>| Type::Named {
         qualifiers: if mutable {
             vec![type_ref("Mut", span)]
         } else {
@@ -202,7 +222,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
             binder: false,
             established: false,
             alias: None,
-            value_args: Vec::new(),
+            value_args: roots,
             name: pass_name.clone(),
             args: f
                 .generics
@@ -229,10 +249,10 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
 
     // [iter-fn] The struct holds **every** parameter (user decision
     // 2026-10-20, R5): a Copy scalar owned, anything else borrowed whole
-    // (`proj T`), so the struct's shape is a function of the header and not of
-    // what the step happens to read. The borrow makes the iterator a view of
-    // the value [proj-field], so the value cannot be written while the
-    // iterator lives [proj-infer].
+    // (`proj(p) T`, in its root `p`), so the struct's shape is a function of
+    // the header and not of what the step happens to read. The borrow makes
+    // the iterator a view of the value [proj-field], so the value cannot be
+    // written while the iterator lives [proj-infer].
     let state_names: Vec<String> = f
         .iter_state
         .iter()
@@ -259,8 +279,9 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         let ty = if matches!(hold, Hold::Owned) {
             p.ty.clone()
         } else {
-            // [proj-field] `proj T`: the iterator projects the value.
-            proj_of(&p.ty, field_span)
+            // [proj-field] `proj(p) T`: the iterator projects the value,
+            // in the struct's root of the parameter's name.
+            proj_of(&p.ty, &p.name.name, field_span)
         };
         fields.push(FieldDecl {
             annotations: Vec::new(),
@@ -387,7 +408,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         name: pass_name.clone(),
         generic_canbe: Vec::new(),
         generic_not_canbe: f.generic_not_canbe.clone(),
-        fn_slots: Vec::new(),
+        fn_slots: pass_roots.iter().cloned().map(SlotDecl::Root).collect(),
         effect_generics: Vec::new(),
         opaque: false,
         generics: f.generics.clone(),
@@ -476,15 +497,22 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
                     kind: DeductionKind::KeepAll,
                     span: mint_span,
                 })
+                // [proj-infer] The roots the result names are its lends, as
+                // the parser synthesizes them for a written signature.
+                .chain((!pass_roots.is_empty()).then(|| Deduction {
+                    target: DeductionTarget::Opaque,
+                    kind: DeductionKind::Proj(pass_roots.clone()),
+                    span: mint_span,
+                }))
                 .collect(),
         ),
-        return_type: Some(pass_ty(true)),
+        return_type: Some(pass_ty(true, root_args(false))),
         response: None,
         constructs: None,
         body: Some(Block {
             stmts: vec![Stmt::Expr(Expr::Return {
                 value: Some(Box::new(Expr::StructLit {
-                    ty: Some(pass_ty(true)),
+                    ty: Some(pass_ty(true, Vec::new())),
                     fields: lit_fields,
                     span: lit_span,
                 })),
@@ -593,7 +621,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
                 name: PASS.to_string(),
                 span: next_span,
             },
-            ty: pass_ty(true),
+            ty: pass_ty(true, root_args(true)),
             variadic: false,
             implicit: false,
             default: None,
@@ -1400,17 +1428,19 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
     walk_block(body, reserved, out);
 }
 
-/// [proj-field] `ty` under a `proj` qualifier: the pass struct's borrowed
-/// field type.
-fn proj_of(ty: &Type, span: Span) -> Type {
+/// [proj-field] `ty` under a `proj(root)` qualifier: the pass struct's
+/// borrowed field type.
+fn proj_of(ty: &Type, root: &str, span: Span) -> Type {
+    let mut proj = type_ref("proj", span);
+    proj.from = vec![Ident { name: root.to_string(), span }];
     match ty {
         Type::Named { qualifiers, base } => {
-            let mut qs = vec![type_ref("proj", span)];
+            let mut qs = vec![proj];
             qs.extend(qualifiers.iter().cloned());
             Type::Named { qualifiers: qs, base: base.clone() }
         }
         other => Type::QualifiedGroup {
-            qualifiers: vec![type_ref("proj", span)],
+            qualifiers: vec![proj],
             base: Box::new(other.clone()),
             span,
         },

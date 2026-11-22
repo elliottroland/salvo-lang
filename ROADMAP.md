@@ -1424,6 +1424,42 @@ WP-C2 entry, "C2's first slice"):
     remove_first(xs)`, then calling it, is accepted. Owner: WP-Q.
   - The parked handed-capture extension is in "Recorded, not scheduled".
 
+- **WP-F's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-F entries):
+  1. **A pass struct's roots are named like the parameters they hold**
+     (`struct Pairs(xs, ys)`), and only the borrowed ones are roots; the
+     step's parameter writes a slot per root of the same name
+     (`__p_: Mut Pairs(?xs, ?ys)`). The minter gets the opaque lends entry a
+     written signature's rooted result gets from the parser, so the printed
+     expansion reads back as the same tree.
+  2. **No presentation-pass change and no `It(?i)` sweep**: the rooted pass
+     struct reaches both backends with every emitted file byte-identical
+     (Rust renders a view only for a writable projection field, which a pass
+     struct never has), so nothing needed hiding and no bare `It` meets a
+     Rust view through one.
+- **Left by WP-F's first slice** (the census of rootless projections, from
+  a probe over checker data, the corpus and the goldens):
+  - **The plan's entry gate for WP-F cannot hold before WP-S**: a lambda at
+    a bare-`T` callback beside a slot is lent a rootless borrow over a view
+    (`filtering(iter(xs), (q) -> …)` types `q` as `proj P`,
+    `held_projection_of`; §6 row owned by WP-S), and a callback's result
+    bound out of a fn type is unsaid (`map(p, (w) -> w)` is `Mut List<proj
+    Str>`, WP-E's call 3, owner WP-S); so the rootless-matches-any wildcard
+    stays for them. Raised for the orchestrator.
+  - Rootless still from WP-F's own sources: a temporary's projection
+    (`get(names(), 0)`), a struct value whose roots the literal leaves
+    unsaid (bindings filled by the bridge), an adaptor's element type
+    argument (`Taking<Mut ListIter<Mut P>(xs), proj Mut P, []>`), a map's or
+    set's `for { key, value }` bindings (`proj K`), and a field of a
+    temporary projection (`get((get(lib.albums, 0) ?: …).tracks, 0)` is
+    `proj Mut Track`, where `proj(lib)` is meant).
+  - **`salvo dump --phase resolve` prints a root slot binder as an
+    unresolved name** (an existing defect): `fn count<T>(w: W<T>(?l))`
+    dumps `W@main<T>(?l#{???})`, the spelling of a name nothing answers;
+    a binder declares the slot and refers to nothing, so it should print
+    bare. The pass structs' steps now show it in the checked-in
+    `resolve_iteration` golden (`next(__p_: Mut BagIter@main(?bag#{???}))`).
+    Unowned (dump polish, `names/dump.rs`).
 - **WP-E's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-E entry):
   1. **A nested fn type naming an outer fn type's parameter is refused**
@@ -1517,7 +1553,10 @@ WP-C2 entry, "C2's first slice"):
      seeing it as a qualifier's do) is a surface call.
   6. **For the user**: docs/language/Generics-and-Aliases.md still shows
      `canbe proj`, which WP-C3 retired (`proj-type-var:canbe-proj`); left
-     for the docs sweep, not rewritten here.
+     for the docs sweep, not rewritten here. So does
+     docs/language/Iteration.md's "A list of views passes on" paragraph
+     (std's sequence fns "say `canbe proj`"), which needs rewording, not a
+     spelling change (WP-F's first slice rewrote the `total` examples).
 - **WP-D's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-D entry):
   1. **A type variable's own slot is no projection the fn answers**, for
@@ -1571,26 +1610,18 @@ WP-C2 entry, "C2's first slice"):
      data `places/nested_roots.sv#a_slot_alone_in_a_struct_type_argument_stays_refused`.
      For the user: whether a slot in a user struct's type argument should
      bind (it would need `root_bindings` through struct type arguments).
-  9. **For the user: rooting `iter fn` pass structs is deferred** (the
-     plan put it in WP-D, "Left by WP-D" below), to WP-F, whose entry gate
-     ("no rootless qual") it blocks.
+  9. *(Rooting `iter fn` pass structs, deferred here to WP-F: built by
+     WP-F's first slice, COMPLETED.md.)*
   10. **For the user: the plan's acceptance "the 'no links matches any'
      wildcard gone" is not met**: the wildcard stays for the rootless
      projections that remain (a temporary's, an unsaid struct root's, a
-     pass struct's field, a slot taken out of a fn value's type); WP-F and
-     WP-E retire them.
+     slot taken out of a fn value's type); WP-F and WP-E retire them (a
+     pass struct's field is rooted since WP-F's first slice).
 - **Left by WP-D** (owners named):
-  - **`iter fn` pass structs stay rootless** (the plan's bullet, not
-    built): rooting them (`struct Pass<T>(xs) { xs: proj(xs) List<T> }`,
-    the minter answering `Pass<T>(xs)`) makes every pass struct a view,
-    which the Rust backend renders as one (`rs-view`), so every `iter fn`'s
-    emitted code changes, against this package's byte-identical gate. So
-    the round-trip and print tests still skip `proj-type:rootless` inside a
-    pass struct, and the consumer sweep to `It(?i)` (needed only once a
-    rooted pass struct reaches a bare `It` on Rust) is not done. Not tried:
-    the presentation pass hiding a pass struct's roots from the backends,
-    as it hides slots, which would keep their output; that is the route.
-    Owner: WP-F (its entry gate, "no rootless qual", needs it).
+  - *(`iter fn` pass structs rooted, the print and round-trip tests no
+    longer skipping `proj-type:rootless`: built by WP-F's first slice,
+    COMPLETED.md; a rooted pass struct is no Rust view, so neither the
+    presentation pass nor the `It(?i)` sweep was needed.)*
   - **The rootless-matches-any leniency** (`types::chain_fits`,
     `links_match_renamed`) stays: rootless projections no longer come from
     a lowered slot, but still from a temporary, an unsaid struct root and
@@ -2114,10 +2145,8 @@ P2a's agent's calls (explicit-roots run), to confirm:
   bind a bare type variable ([proj-type-var]). On Rust such consumers
   take the root bundle (`&__B_`, [rs-root-bundle]); two emit
   expectations changed accordingly.
-- **An `iter fn`'s generated pass struct keeps rootless borrows**: rooting
-  it would make every iter fn struct a type with roots, which bare `It`
-  consumers refuse. The round-trip and print tests skip
-  `proj-type:rootless` in what the expansion wrote (transitional, WIP.md).
+- *(An `iter fn`'s generated pass struct kept rootless borrows: rooted by
+  WP-F's first slice, COMPLETED.md.)*
 - **Programs whose meaning changed** (a root written in a local's type is
   a declared lend): `orders` in `run/deductions/a_re_pointed_view_one_rust_variable_per_live_ran.sv`
   and in the Rust emit `deductions/views.sv`: `let a: Mut List<proj(ws)

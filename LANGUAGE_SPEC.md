@@ -6488,7 +6488,7 @@ Conventions:
       neither backend accepts, while `total([1, 2, 3])` had always worked.
   * **Repeated until it stops learning, and once more after every argument is
     typed** (user decision 2026-09-10). That is what makes a *container*-shaped
-    combinator work — `total<C, It canbe proj>(c: C, ?iter: (c: C) -> Mut It,
+    combinator work — `total<C, It>(c: C, ?iter: (c: C) -> Mut It,
     ?Next<It, Int>) -> Int => c`, where nothing but
     the chosen `iter` says what `It` is (and the fn type's opaque return
     lends `c` by inference [proj-infer-fn-type]):
@@ -6771,10 +6771,13 @@ Conventions:
 
   * **It is a desugaring, done in the syntax crate** (`desugar::expand_iter_fns`),
     into `struct Name : Next<self, T> canbe Mut { <parameters>, <state fields>
-    }` (generic over the fn's generics), a minter under the `iter fn`'s own
-    name and parameters returning `Mut Name` whose body is the struct literal
-    (it lends every kept non-Copy parameter [proj-infer]), and the author's body
-    as `fn next(__p_: Mut Name) -> Emitted T | Finished => __p_: Mut` with the
+    }` (generic over the fn's generics) whose **roots are the parameters it
+    borrows**, by their names (`struct Pairs(xs, ys)`, each borrowed field
+    `xs: proj(xs) List<Int>` [proj-root-slot]), a minter under the `iter fn`'s own
+    name and parameters returning `Mut Name(xs, ys)` whose body is the struct
+    literal (it lends every kept non-Copy parameter [proj-infer], and its
+    result's roots are its lends, as a written signature's are), and the author's body
+    as `fn next(__p_: Mut Name(?xs, ?ys)) -> Emitted T | Finished => __p_: Mut` with the
     parameters and the state fields written out as field reads (a `proj(xs)`
     in the written return is redirected to `__p_` [iter-yield-proj]; a dependent
     claim `Idx(xs)` becomes `Idx(__p_.xs)` in the `next` and `Idx(self.xs)` in
@@ -6799,7 +6802,8 @@ Conventions:
   * **The struct holds every parameter** but a `_`, which nothing could read
     [var-discard] (user decision 2026-10-20, R5): a Copy
     scalar owned [copy-scalar-free], anything else **borrowed whole** under its
-    own name (`xs: proj List<T>`) [proj-field], so the struct's shape is a
+    own name, in the struct's root of that name (`xs: proj(xs) List<T>`)
+    [proj-field], so the struct's shape is a
     function of the declaration's header and never of what the step reads.
     Borrowing rather than copying (user decision 2026-09-11) is what keeps the
     backends in step without a copy: a parameter cannot be written while an
@@ -6873,7 +6877,7 @@ Conventions:
     (user decision 2026-10-20, R3). A struct declaring both `: Iter` and `:
     Next` is refused: `for x in s` would have two answers (drive `s`, or mint
     from it).
-  * **The spread writes it too**: `fn total<C, It canbe proj>(c: C, ?Iter<C, It, Int>)`
+  * **The spread writes it too**: `fn total<C, It>(c: C, ?Iter<C, proj(?i) It, Int>)`
     brings in `iter: (C) -> Mut It` and `next: (Mut It) -> Emitted T |
     Finished` — the 2026-09-10 container-shaped combinator. `iter`'s return is
     a group parameter no member parameter mentions, so it lends every kept
@@ -13867,8 +13871,9 @@ between endpoints and delivers what arrives into the scheduler.
     (`slide(left, 1)`) loses every `Disjoint` it holds or is named by, and
     its positions forget it (`strip_view_disjoint`), where an element's or
     a slice's claim survives a write.
-* [proj-field] **Any struct may hold `proj` fields**, written without a
-  source (`items: proj List<T>`): the struct declares *that* it projects,
+* [proj-field] **Any struct may hold `proj` fields**, written with one of
+  the struct's roots (`struct ListIter<T>(l) { items: proj(l) List<T> }`):
+  the struct declares *that* it projects,
   each literal decides *what* (user decision 2026-09-11; replaces the
   pass-only exemption that first landed). Such a struct is an owned object
   that *holds* borrows — a **view**: its `Mut` is real (an iterator is advanced
@@ -13950,8 +13955,9 @@ between endpoints and delivers what arrives into the scheduler.
   slots it, `it: Mut It(?i)`. A root slot may stand at a root's position of a
   struct with no fn slots, `p: Mut ListEnumerateIter<T>(?l)` and
   `-> Emitted Enumerated<T>(?l)` (beside fn slots a binder is one of
-  those). An `iter fn`'s generated pass struct still holds rootless
-  borrows (the expansion's own, transitional, WIP.md).
+  those). An `iter fn`'s generated pass struct is rooted too, at the
+  parameters it borrows [iter-fn] (since WP-F; the backends emit it as
+  before).
   * **A signature's root slots** (user and orchestrator, 2026-11-18,
     Projections.md "Naming the root"; built 2026-11-18, P1 of the
     explicit-roots run). Every projection type in a fn signature names its
@@ -14278,7 +14284,7 @@ between endpoints and delivers what arrives into the scheduler.
   parameter: std's `each_mut(iter(squad), (p) -> { p.hp = 10 })` writes into
   `squad` (the call lends the walk mutably, which is the mutation of its
   roots). An `iter fn`'s generated struct
-  borrows its parameters (`list: proj List<T>`, `proj` snapshot fields, Copy
+  borrows its parameters in its roots (`list: proj(list) List<T>`, `proj` snapshot fields, Copy
   scalars owned) and names the parameter as the elements' source
   (`Emitted (proj(list) T)`), which the desugar redirects to the struct
   parameter. A `next` whose element is a view struct (`Emitted

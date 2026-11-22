@@ -155,6 +155,61 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-22 — An `iter fn`'s pass struct names its roots (WP-F of ROOTS_BUILD_PLAN.md, slice F1; [iter-fn] [proj-root-slot] [proj-field])
+
+Planned by the plan (WP-F's bullet moved from WP-D: "`iter fn` pass structs
+rooted, their roots the `iter fn`'s lent non-scalar parameters"); built by
+the agent (calls in ROADMAP §0ce "WP-F's agent's calls"):
+- **The expansion roots the pass struct** (`desugar::expand_iter_fns`): its
+  roots are the parameters it borrows, by their names (a Copy scalar is
+  held owned and roots nothing, a `_` is not held), each borrowed field is
+  `xs: proj(xs) List<T>`, the minter answers `Mut Pairs(xs, ys)` and
+  carries the opaque lends entry the parser synthesizes for a written
+  signature whose result names roots (so the printed expansion parses back
+  to the same tree), and the step is `next(__p_: Mut Pairs(?xs, ?ys))`.
+  The struct literal in the minter writes no roots; `literal_roots` names
+  them from its `proj` fields.
+- **The print and round-trip tests no longer skip `proj-type:rootless`**
+  in a pass struct (`print_tests.rs`, `round_trip_tests.rs`; the
+  `in_pass_struct` helpers are gone).
+- **Nothing else moved**: every checker-data and run-data program checks as
+  before, and the emitted code of every program is byte-identical with no
+  presentation-pass change. The Rust backend renders a struct as a view
+  only where a field is a writable projection (`writable_proj`, `rs-view`),
+  and a pass struct's fields are read-only (an `iter fn`'s parameters are
+  never `Mut`, `iter-fn:qualified-param`). So the `It(?i)` consumer sweep
+  the plan kept for Rust is not needed: no rooted pass struct reaches Rust
+  as a view.
+
+Tests: checker data `iter_fn/iter_fn.sv#a_pass_struct_names_its_roots`
+(`type?` shows `Mut Pairs(xs, ys)`, `type!` holds, a write to `ys` poisons
+the pass at `ys` and not `xs`, `proj?` reports it) and
+`#a_pass_struct_s_roots_are_checked_exactly`. Snapshots changed, each the
+pass struct's roots now shown: the IR golden `ir_iteration`
+(`-> Mut BagIter@main(bag)`, `next(Mut BagIter(?bag))`), `facts_iteration`
+(the step's `__p_.bag` read is `proj(__p_) Bag`, a field read through a
+slotted parameter, as `w.items` through `w: W<T>(?l)` reads),
+`resolve_iteration` and `type_check_iteration`, and the parser snapshot
+`snapshot_iter_fn_expansion`.
+
+Verified: `cargo build` warning-free; two gpu-reviewer rounds (the first
+asked for the stale ROADMAP items and docs this one retires, and found the
+resolve dump's `?bag#{???}`, an existing defect now recorded); a warm `cargo
+nextest run --no-fail-fast` green, 797/797 (3m58 wall, 216s of tests, after a
+`salvo-syntax` rebuild, the machine loaded).
+
+Gate: the emitted-code goldens (Rust and Kotlin), `examples/*/{rust,kotlin}`,
+`lib/platform` and `modules/aws` byte-identical. The `total` examples in
+Iterators.md, Iteration.md, LANGUAGE_SPEC.md and examples/iteration's README
+still wrote the retired `It canbe proj`; they now write the example's
+`?Iter<C, proj(?i) It, Int>`.
+
+What fell out of building it: a census of what still produces a rootless
+projection (notes, ROADMAP §0ce "Left by WP-F's first slice"): two of its
+sources (a lambda at a bare-`T` callback lent a rootless borrow, and a
+callback's result bound out of a fn type) are WP-S's by §6, so WP-F's entry
+gate, "no rootless projection left anywhere", cannot hold before WP-S.
+
 ### 2026-11-22 — Fn types name their result's roots by parameter (WP-E of ROOTS_BUILD_PLAN.md; [fn-type-roots] [proj-root-subst] [proj-root-slot])
 
 Decided by the user (ROOTS_IN_TYPES.md §3.5, 2026-11-18 option (a) of R5's

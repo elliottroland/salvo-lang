@@ -77,7 +77,14 @@ Module {
                 generics: [],
                 generic_canbe: [],
                 generic_not_canbe: [],
-                fn_slots: [],
+                fn_slots: [
+                    Root(
+                        Ident {
+                            name: "c",
+                            span: 41..241,
+                        },
+                    ),
+                ],
                 effect_generics: [],
                 obligations: [
                     Obligation {
@@ -169,7 +176,12 @@ Module {
                                         },
                                         args: [],
                                         value_args: [],
-                                        from: [],
+                                        from: [
+                                            Ident {
+                                                name: "c",
+                                                span: 41..241,
+                                            },
+                                        ],
                                         at: None,
                                         binder: false,
                                         established: false,
@@ -317,6 +329,18 @@ Module {
                             kind: KeepAll,
                             span: 41..241,
                         },
+                        Deduction {
+                            target: Opaque,
+                            kind: Proj(
+                                [
+                                    Ident {
+                                        name: "c",
+                                        span: 41..241,
+                                    },
+                                ],
+                            ),
+                            span: 41..241,
+                        },
                     ],
                 ),
                 return_type: Some(
@@ -343,7 +367,25 @@ Module {
                                 span: 101..114,
                             },
                             args: [],
-                            value_args: [],
+                            value_args: [
+                                Named {
+                                    qualifiers: [],
+                                    base: TypeRef {
+                                        name: Ident {
+                                            name: "c",
+                                            span: 44..48,
+                                        },
+                                        args: [],
+                                        value_args: [],
+                                        from: [],
+                                        at: None,
+                                        binder: false,
+                                        established: false,
+                                        alias: None,
+                                        span: 44..48,
+                                    },
+                                },
+                            ],
                             from: [],
                             at: None,
                             binder: false,
@@ -511,7 +553,25 @@ Module {
                                     span: 101..114,
                                 },
                                 args: [],
-                                value_args: [],
+                                value_args: [
+                                    Named {
+                                        qualifiers: [],
+                                        base: TypeRef {
+                                            name: Ident {
+                                                name: "c",
+                                                span: 44..48,
+                                            },
+                                            args: [],
+                                            value_args: [],
+                                            from: [],
+                                            at: None,
+                                            binder: true,
+                                            established: false,
+                                            alias: None,
+                                            span: 44..48,
+                                        },
+                                    },
+                                ],
                                 from: [],
                                 at: None,
                                 binder: false,

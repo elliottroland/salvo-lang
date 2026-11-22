@@ -43,7 +43,7 @@ cargo run -- run --backend kotlin --src examples/iteration/salvo
    unbounded — nothing runs until a consumer pulls — so the `break` is what ends
    it.
 4. **Combinators of your own.** `sum_of<It>(it: Mut It, ?Next<It, Int>)` takes
-   an iterator; `total<C, It canbe proj>(c: C, ?Iter<C, It, Int>)` takes a *source* — a
+   an iterator; `total<C, It>(c: C, ?Iter<C, proj(?i) It, Int>)` takes a *source* — a
    `Bag`, a `List`, anything with an `iter` — and its iterator type; `first`
    takes any iterator of `Int` the same way `sum_of` does. Each spread is
    a bundle of implicit parameters, not a bound and not a trait, and each is

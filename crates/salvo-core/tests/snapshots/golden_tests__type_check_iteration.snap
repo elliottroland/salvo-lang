@@ -140,20 +140,20 @@ struct Bag : Iter<self, BagIter, Int> {
 }
 
 // The iterator struct of `iter fn iter`, generated from it [iter-fn].
-struct BagIter : Next<self, Int> canbe Mut {
+struct BagIter(bag) : Next<self, Int> canbe Mut {
     // The `bag` being iterated — borrowed, so the iterator is a view of it [proj-field]: nothing is copied at the mint, and the value cannot be moved or mutated while the iterator lives [iter-fn].
-    bag: proj Bag
+    bag: proj(bag) Bag
     at: Int
 }
 
 //
 // Mints a fresh `BagIter` — generated from `iter fn iter` [iter-fn].
-fn iter(bag: Bag) [] -> Mut BagIter => bag {
+fn iter(bag: Bag) [] -> Mut BagIter(bag) => bag {
     return Mut BagIter { bag: bag, at: 0 }
 }
 
 // The step of `iter fn iter`, generated from its body [iter-fn].
-fn next(__p_: Mut BagIter) -> Emitted Int | Finished => __p_: Mut {
+fn next(__p_: Mut BagIter(?bag)) -> Emitted Int | Finished => __p_: Mut {
     let e: Int? = get@std.core.list<Int>(__p_.bag.items, __p_.at)
     if e is None {
         return finished@std.core.iterator()#{as Emitted Int | Finished}
