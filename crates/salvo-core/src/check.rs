@@ -14636,6 +14636,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [proj-root-subst] Where the type leaves a projection's (or a
         // view's) roots unsaid, the binding's fate links say them.
         let ty = if !is_param { self.fill_unsaid_roots(ty, &links) } else { ty };
+        // [fate-link] [proj-root-subst] A binding's borrows are in the roots
+        // its type names: a borrow link the type does not account for is
+        // dropped (`cut_links_to_type`).
+        let links = if !is_param && !self.declaring_lambda_params { self.cut_links_to_type(&ty, links) } else { links };
         #[cfg(debug_assertions)]
         let pass_roots: Vec<u32> = for_origin.and_then(|o| self.pass_roots_at.get(&o).cloned()).unwrap_or_default();
         #[cfg(debug_assertions)]
@@ -14728,6 +14732,90 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     // ================= shared fate [fate-link] =================
+
+    /// [fate-link] Whether every value `ty` holds is either a Copy scalar or
+    /// in a root its type names: a projection with links, a view with its
+    /// roots, or a container or a union of such. An owned value (`Str`,
+    /// `Player`) may be a borrow its type does not say (a callback's
+    /// result, unsaid until WP-S), so a type holding one does not decide
+    /// its links.
+    fn fully_rooted(&self, ty: &Ty) -> bool {
+        match ty {
+            Ty::Qualified { quals, base } => match quals.iter().find(|q| crate::types::is_proj_name(&q.name)) {
+                Some(q) => !q.links.is_empty(),
+                None => self.fully_rooted(base),
+            },
+            Ty::Named { name, roots, args } => {
+                if crate::types::moves_for_free(ty) || ty.is_none_ty() {
+                    return true;
+                }
+                let args_rooted = || args.iter().all(|a| matches!(a, Ty::FnName(_) | Ty::ValueRef { .. } | Ty::Const(_)) || self.fully_rooted(a));
+                // A view: its declared fields project its roots, and what
+                // its type arguments stand for is the arguments' to say.
+                if !roots.is_empty() {
+                    return args_rooted();
+                }
+                // A collection holds nothing but its elements (and keys).
+                const COLLECTIONS: [&str; 6] = ["List", "Set", "Map", "SortedSet", "SortedMap", "Deque"];
+                !args.is_empty() && COLLECTIONS.contains(&name.as_str()) && args_rooted()
+            }
+            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().all(|x| self.fully_rooted(x)),
+            Ty::Array(e) => self.fully_rooted(e),
+            Ty::Lit(_) | Ty::Never => true,
+            _ => false,
+        }
+    }
+
+    /// [fate-link] [proj-root-subst] A binding's fate links with their root
+    /// identities taken from its type where its type can say them: a held
+    /// link whose root a `fully_rooted` type, holding no fn, does not account
+    /// for is dropped, when what is kept still links every root it names.
+    fn cut_links_to_type(&self, ty: &Ty, links: Vec<FateLink>) -> Vec<FateLink> {
+        if links.is_empty() || self.ty_holds_fn(ty, 0) || !self.fully_rooted(ty) {
+            return links;
+        }
+        let roots: Vec<Ty> = roots_outside_fn_types(ty).into_iter().filter(|r| !crate::types::is_temp_root(r)).collect();
+        let mut ids: Vec<u32> = Vec::new();
+        let mut names: Vec<&str> = Vec::new();
+        for r in &roots {
+            if let Ty::ValueRef { path, roots, .. } = r {
+                if roots.is_empty() {
+                    names.push(path.split('.').next().unwrap_or(path));
+                } else {
+                    ids.extend(roots.iter().copied());
+                }
+            }
+        }
+        if ids.is_empty() && names.is_empty() {
+            return links;
+        }
+        // A root named by spelling is the local of that name in scope; one
+        // that names none says nothing to cut by.
+        for n in &names {
+            let Some(v) = self.lookup(n) else { return links };
+            ids.push(v.id);
+        }
+        // What the named roots are bound from.
+        let mut reached: Vec<u32> = ids.clone();
+        for id in &ids {
+            if let Some(v) = self.var_by_id(*id) {
+                reached.extend(v.links.iter().map(|l| l.root_id));
+            }
+        }
+        let place_in_named = |id: u32| -> bool {
+            let Some(v) = self.var_by_id(id) else { return false };
+            Self::own_link_roots(&v.narrowed).iter().any(|r| matches!(r, Ty::ValueRef { roots, path, .. } if roots.iter().any(|x| reached.contains(x)) || (roots.is_empty() && names.contains(&path.split('.').next().unwrap_or(path)))))
+        };
+        let kept: Vec<FateLink> = links.iter().filter(|l| l.apart || !l.held || reached.contains(&l.root_id) || place_in_named(l.root_id)).cloned().collect();
+        // Only where what is kept still links every root the type names:
+        // a value linked to none of them would be poisoned by nothing.
+        let linked = |id: &u32| kept.iter().any(|l| !l.apart && (l.root_id == *id || self.var_by_id(l.root_id).is_some_and(|v| v.links.iter().any(|x| x.root_id == *id))));
+        if ids.iter().all(linked) {
+            kept
+        } else {
+            links
+        }
+    }
 
     /// [proj-root-subst] `ty` with each projection that names no roots, and
     /// each view struct whose roots are unsaid, at any depth, given the

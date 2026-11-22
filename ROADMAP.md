@@ -1505,6 +1505,36 @@ WP-C2 entry, "C2's first slice"):
      projection bound by `let` (`let k = substr(label(i), 0, 1) ?: ""`) is
      accepted and keeps the temporary's root (the Rust backend hoists the
      temporary); the consistency check skips temporaries' roots.
+  11. **Fate links take their roots from types only where the type can
+     say them** (WP-F's slice F2d, `cut_links_to_type`): a held link whose
+     root the type does not account for is dropped where the type is
+     `fully_rooted` and holds no fn type; everything else keeps its links.
+     The plan's "link-level collapse retires" is not built: read off the
+     types, it would also put a view's or a parameter alias's link apart
+     (`get(left, 0)` over a `Window(d)`, `get(local, 0)` over `local = xs`),
+     which must stay live; measured over the test data, 24 call sites
+     differ. Left for WP-F-late with the bridge.
+  12. **The lost-roots list** (F2d's gate): 33 bindings over checker data,
+     the corpus and the goldens lose a held link, every one a result of
+     `filter`/`map`/`to_set`/`to_map`/`to_list`/`keyed`/`remove_first`/
+     `first_of`/`sort`/`keep_all` over a list of projections (`hurt`,
+     `long`, `vs`, `indices`, `low`) or a `for` over `iter` of one, whose
+     type names the elements' root; plus three in programs already refused
+     at their annotation (`_l`, `_q`, `_r` in slots/relations.sv and
+     places/root_slots.sv). Reviewed: none of them is a place in the lost
+     root. Measured before the review's tightening (a view's type
+     arguments checked, collections listed by name, the cut taken only
+     where what is kept still links every named root), which only keeps
+     more links.
+- **Defect found by WP-F's slice F2d (pre-existing, not fixed)**: a list of
+  projections that is a parameter is linked to nothing, so a change to the
+  root it names does not reach what is built from it: `fn f(squad: Mut
+  List<Player>, hurt: Mut List<proj(squad) Player>) { let worst =
+  filter(hurt, (p) -> p.hp < 3); add(squad, Player { name: "Cy", hp: 1 });
+  println(size(worst)) }` is accepted (`worst` holds places in `squad`
+  that the `add` may move). A parameter's written root names another
+  parameter, which the flow pass does not link. Owner: WP-F-late (with
+  the consistency check's parameter exemption).
 - **Question from WP-F (Q4's consequence), for the user**: a container of
   views keeps its elements' roots exactly, so a local `out = filter(local,
   keep)` cannot be re-pointed at `filter(ws, keep)` with any annotation:

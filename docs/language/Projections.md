@@ -841,6 +841,11 @@ add(squad, Mut Player { name: "Cy", hp: 3 }) // squad changes shape
 p.hp = 2                                     // error: p was poisoned by the add
 ```
 
+What a function builds out of such a list is in the same root, as its type
+says: `filter(hurt, f)` is a `Mut List<proj(squad) Mut Player>`, a new list
+of places in `squad`, and so is what `remove_first(hurt)` hands back. A
+change to `hurt` leaves them standing; a change to `squad` poisons them.
+
 So chains appear only in **generic bodies**, where a root slot may be
 `None` and the compiler checks the body once for every binding. There a
 chain cannot collapse: when `?root` is `None`, the list's slot holds the

@@ -289,3 +289,48 @@ fn main() [use] {
 //= stdout
 //= b
 //= b a
+
+//--- a_list_filtered_from_a_list_of_projections_outlives_a_change_to_it
+// [fate-link] [proj-root-subst] `filter(hurt, f)` and `remove_first(hurt)`
+// over `hurt: Mut List<proj(squad) Player>` are in `squad`, as their types
+// say: a change to `hurt` leaves them standing.
+struct Player { name: Str, hp: Int }
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = List(Player { name: "a", hp: 1 }, Player { name: "b", hp: 5 })
+    let hurt = filter(squad, (p) -> p.hp < 6)
+    let worst = filter(hurt, (p) -> p.hp < 3)
+    let first = remove_first(hurt)
+    add(hurt, get(squad, 1) ?: unreachable!())
+    println(size(worst))
+    for p in worst {
+        println(p.name)
+    }
+    println((first ?: unreachable!()).name)
+    println(size(hurt))
+    // So are `to_list`, `to_set` and `sort` of one.
+    let ws = List("pear", "fig", "apple", "kiwi")
+    let vs = filter(ws, (w) -> size(w) > 3)
+    let all = to_list(iter(vs))
+    let st = to_set(vs)
+    let sorted = sort(filter(vs, (w) -> size(w) > 0))
+    add(vs, get(ws, 1) ?: unreachable!())
+    println(size(all))
+    println(size(st))
+    for w in sorted {
+        println(w)
+    }
+    println(size(vs))
+}
+//= stdout
+//= 1
+//= a
+//= a
+//= 2
+//= 3
+//= 3
+//= apple
+//= kiwi
+//= pear
+//= 4

@@ -155,6 +155,72 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-23 — A result built from a list of projections is in their root (WP-F's fifth slice, F2d, of ROOTS_BUILD_PLAN.md; [fate-link] [proj-root-subst] [proj-infer])
+
+Planned by the plan (WP-F: "a binding's links take their root identities
+from its type's links"), built by the agent as far as the types can say
+them before WP-S. `Checker::cut_links_to_type`, at every binding but a
+parameter's or a lambda parameter's: where the binding's type is
+`fully_rooted` (every value it holds a Copy scalar or in a root it names:
+a projection with links, a view with its roots, a container or union of
+such) and holds no fn type, a **held** link ([proj-infer]'s borrow of a
+lent argument by a call's result) whose root the type does not account for
+is dropped. The type accounts for a root it names (by binding or, for an
+annotation's, by name), a root a named root is bound from, and a variable
+that is a place in a named root; and the cut is taken only where what is
+kept still links every root the type names (the reviewer's finding: a list
+of projections that is a parameter has no links of its own, so a cut would
+leave its results poisoned by nothing). `fully_rooted` lists std's
+collections by name and checks a view's type arguments, and a fn field
+keeps the links (`Checker::ty_holds_fn`). So `filter(hurt, f)`, `remove_first(hurt)`,
+`to_set(hurt)`, `to_list(iter(hurt))` over `hurt: Mut List<proj(squad)
+Player>` hold `squad`: a change to `hurt` leaves them standing, which the
+inferred lend refused before (`worst` "bound from `hurt` … mutated").
+
+**What was not built, measured**: the plan's other F2d bullets.
+- **Link-level collapse read off the types** (the list link kept `apart`
+  where the result's type names the elements' roots and not the list):
+  tried, and it disagrees with the hand-written rule at 24 call sites over
+  the test data, nearly all a view (`get(left, 0)` over a `Window(d)`, an
+  iterator's `next`) or a parameter alias (`get(local, 0)` over `let local
+  = xs`), whose link must stay live (an `add(local, …)` is an event on the
+  alias); reverted. The precision fields stay as they were.
+- **Links of a type that is not fully rooted** keep their inferred roots:
+  an owned part may be a borrow the type does not say (`map(ms, (v) -> v)`
+  over `ms: List<proj(xs) Str | Str>` is `Mut List<proj(xs) Str | Str>`,
+  whose `Str` arm borrows `ms`: a callback's result, WP-S), and a lambda's
+  captures are in no type. So `[proj-infer]`'s result-root inference is
+  retired for fully rooted results only.
+- **The bridge** still fills 240 bindings (12 in std), from the sources
+  WP-S roots and the rest of the first slice's census; **the consistency
+  check's exemptions** were revisited and each stays (plan §6). Both are
+  WP-F-late's.
+
+**The lost-roots list** (the gate): 33 bindings over checker data, the
+corpus and the goldens lose a held link, each a result of an adaptor or a
+collector over a list of projections (`filter`, `map`, `to_set`, `to_map`,
+`to_list`, `keyed`, `remove_first`, `first_of`, `sort`, `keep_all`), or a
+`for` over `iter` of one, whose type names the elements' root; three more
+are in programs refused at their annotation. Each reviewed: none is a
+place in the lost root. **The meaning sweep**: every checker-data and
+run-data program checks as before; every golden, example, lib/platform and
+modules/aws file is byte-identical.
+
+**Agent's calls** (ROADMAP §0ce "WP-F's agent's calls" 11–12): the cut only
+where the type can say the roots; collapse left as written.
+
+**Found, not fixed** (ROADMAP §0ce): a list of projections that is a
+parameter is linked to nothing, so `add(squad, …)` does not poison
+`filter(hurt, f)` over `hurt: Mut List<proj(squad) Player>` (with or
+without the cut).
+
+Tests: checker data places/position_lists.sv
+`a_result_built_from_a_list_of_projections_is_in_their_root` (and its
+`from_a_parameter`); run data handles/view_roots.sv
+`a_list_filtered_from_a_list_of_projections_outlives_a_change_to_it`
+(`filter`, `remove_first`, `to_list`, `to_set`, `sort` after a change to
+the list, both backends, rustc included). Ids: none. Suite: 800/800, warm nextest 4m09.
+
 ### 2026-11-23 — A temporary is a root of its own (WP-F's fourth slice, F2c, of ROOTS_BUILD_PLAN.md; [proj-root-temp])
 
 **User decision** (2026-11-21, ROOTS_BUILD_PLAN.md §8 item 7, **Q-F1**): a

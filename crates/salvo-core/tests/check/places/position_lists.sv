@@ -57,6 +57,43 @@ fn two_lists(squad: Mut List<Mut Player>) -> None {
     }
 }
 
+//--- a_result_built_from_a_list_of_projections_is_in_their_root
+// [fate-link] [proj-root-subst] What `filter`, `remove_first` and `to_list`
+// answer over a list of projections into `squad` is in `squad`, as their
+// types say, not in the list: a change to the list leaves them standing,
+// and a change to `squad` poisons them.
+struct Player { name: Str, hp: Int }
+
+fn main(squad: Mut List<Player>) [use] -> None {
+    use StdConsole()
+    let hurt = filter(squad, (p) -> p.hp < 6)
+    let worst = filter(hurt, (p) -> p.hp < 3)
+    let first = remove_first(hurt)
+    let all = to_list(iter(hurt))
+    add(hurt, get(squad, 0) ?: unreachable!())
+    println(size(worst))
+    println((first ?: unreachable!()).name)
+    println(size(all))
+    add(squad, Player { name: "Cy", hp: 1 })
+    //~ error[fate-poison:shared-root]
+    println(size(worst))
+    //~ error[fate-poison:shared-root]
+    println(first.name)
+    //~ error[fate-poison:shared-root]
+    println(size(all))
+}
+
+// A list of projections that is a parameter has no links of its own, so
+// what is built from it would be linked to none of the roots its type
+// names: it keeps its link to the list.
+fn from_a_parameter(squad: Mut List<Player>, hurt: Mut List<proj(squad) Player>) [use] -> None {
+    use StdConsole()
+    let worst = filter(hurt, (p) -> p.hp < 3)
+    add(hurt, get(squad, 0) ?: unreachable!())
+    //~ error[fate-poison:shared-root]
+    println(size(worst))
+}
+
 //--- a_list_of_borrows_is_read_only
 // [proj-type-arg] A list whose element is a projection over a type
 // parameter holds borrows, not places, whatever the parameter is: an

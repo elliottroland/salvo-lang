@@ -12153,6 +12153,29 @@ between endpoints and delivers what arrives into the scheduler.
     expressions are independent.
   * Links are flow state: they union across branch merges (may-be-linked
     is linked) and survive loop back-edge re-checking.
+  * **A held borrow's root is the type's** (ROOTS_IN_TYPES.md §3.6, WP-F's
+    slice F2d; `Checker::cut_links_to_type`): where every value a binding's
+    type holds is a Copy scalar or in a root the type names
+    (`fully_rooted`: a projection with links, a view with its roots whose
+    type arguments are such, one of std's collections or a union of such)
+    and it holds no fn type (a field's included), a **held** link
+    (the borrow [proj-infer] says a call's result keeps of a lent
+    argument) whose root the type does not account for is dropped. The
+    type accounts for a root it names (by binding, or by name where an
+    annotation wrote it), one a named root is bound from, and a variable
+    that is a place in a named root (a projection or a view of one). So
+    `filter(hurt, f)`, `remove_first(hurt)`, `to_set(hurt)` over `hurt: Mut
+    List<proj(squad) Player>` hold `squad`, not `hurt`: a change to `hurt`
+    leaves them standing; a change to `squad` poisons them. The cut is taken
+    only where what is kept still links every root the type names (a list
+    of projections that is a parameter has no links of its own, so what is
+    built from it keeps its link to the list). The links a
+    value is reached through (an element, a field, an alias: not held)
+    keep their precision, and so do the links of a type with an owned
+    part (a callback's result may be a borrow its type does not say yet)
+    or a fn type (a lambda's captures are in no type). The precision
+    fields (`path`, `crosses`, `elem_idx`, `views`, `at`, `apart`) are
+    unchanged.
   * **What a projection slot stores links its holder** (2026-11-18, R4):
     an argument a call consumes into a slot holding a borrow links the
     local list it is stored into (`add(vs, get(ys, 0) ?: "x")` into a `Mut
