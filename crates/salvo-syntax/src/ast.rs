@@ -1563,7 +1563,7 @@ pub enum DeductionKind {
     /// exercised. The load-bearing consequence is the mixed handler's
     /// rung-4 opt-in [actor-mixed-handler]; elsewhere it is checked documentation.
     Deferred,
-    /// `proj(a, b)`: a projection of the named parameters — of the
+    /// `proj(a | b)`: a projection of the named parameters — of the
     /// entry's target (a result path, a parameter, a parameter's field) or,
     /// with no target, held somewhere inside the result [proj-infer].
     Proj(Vec<Ident>),
@@ -1732,6 +1732,19 @@ pub enum Type {
 }
 
 impl Type {
+    /// [proj-root-slot] The places a struct root written `t | s` may be one
+    /// of (`Two(t | s)`): the arms of a value-argument union of bare names.
+    /// `None` for anything else, a root written as one name included.
+    pub fn one_of_roots(&self) -> Option<Vec<&TypeRef>> {
+        let Type::Union { arms, .. } = self else { return None };
+        arms.iter()
+            .map(|a| match a {
+                Type::Named { qualifiers, base } if qualifiers.is_empty() && !base.binder && base.args.is_empty() && base.value_args.is_empty() && base.at.is_none() && base.from.is_empty() => Some(base),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn span(&self) -> Span {
         match self {
             Type::Named { qualifiers, base } => qualifiers
@@ -1885,7 +1898,7 @@ pub struct TypeRef {
     /// block is where local references and constants will land in later
     /// steps of the refinement-types sequence.
     pub value_args: Vec<Type>,
-    /// [proj-anywhere] `proj(a, b)`: for the `proj` qualifier, the
+    /// [proj-anywhere] `proj(a | b)`: for the `proj` qualifier, the
     /// kept parameters the value borrows from (several when a projection is
     /// joined across branches). Only `proj` carries them, wherever a type
     /// does — a return, a union arm (`(proj(xs) T)?`). Empty on a

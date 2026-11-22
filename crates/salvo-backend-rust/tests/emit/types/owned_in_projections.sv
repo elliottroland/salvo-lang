@@ -65,7 +65,7 @@ fn main() [use] {
     use StdConsole()
     let xs = List("a")
     let d = label(1)
-    let views: Mut List<proj(xs, d) Str> = Mut List()
+    let views: Mut List<proj(xs | d) Str> = Mut List()
     //~ emits: crate::std_core_list::add_platform_(&mut views, &(&d)[..]);
     add(views, d)
     //~ emits: crate::std_core_list::add_platform_(&mut views, "extra");

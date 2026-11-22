@@ -1499,6 +1499,20 @@ fn rename_proj_source(ty: &mut Type, old: &str, new: &str) {
 /// the generated `next`, `Idx(self.list)` in the obligation.
 fn rename_value_arg_root(ty: &mut Type, old: &str, new: &str) {
     fn in_ref(r: &mut TypeRef, old: &str, new: &str) {
+        // [proj-root-slot] A struct root that may be one of several places
+        // (`Two(t | s)`) renames each.
+        let one_of = r.value_args.iter_mut().filter_map(|v| match v {
+            Type::Union { arms, .. } => Some(arms.iter_mut()),
+            _ => None,
+        });
+        let places: Vec<&mut Type> = one_of.flatten().collect();
+        for v in places {
+            if let Type::Named { base, .. } = v {
+                if base.name.name == old {
+                    base.name.name = new.to_string();
+                }
+            }
+        }
         for v in &mut r.value_args {
             if let Type::Named { base, .. } = v {
                 if base.args.is_empty() && base.at.is_none() && !base.binder {

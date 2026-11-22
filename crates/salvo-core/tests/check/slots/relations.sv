@@ -1,12 +1,12 @@
 // The type relations read roots (design §3.9): a projection fits where
-// every root it names is named too (`proj(a) T` fits `proj(a, b) T`, never
+// every root it names is named too (`proj(a) T` fits `proj(a | b) T`, never
 // the reverse), a container whose elements are written holds exactly its
 // roots, a read-only one widens them, and `type!` stays exact.
 
 //--- a_projection_fits_a_parameter_naming_more_roots
-// [proj-type] A `proj(a)` value at a `proj(a, b)` parameter fits; the
+// [proj-type] A `proj(a)` value at a `proj(a | b)` parameter fits; the
 // reverse, and another root, do not.
-fn both(a: List<Str>, b: List<Str>, x: proj(a, b) Str) -> Int => a, b, x {
+fn both(a: List<Str>, b: List<Str>, x: proj(a | b) Str) -> Int => a, b, x {
     return size(x)
 }
 
@@ -31,9 +31,9 @@ fn calls(xs: List<Str>, ys: List<Str>, c: Bool) -> None {
 //--- a_written_container_holds_its_roots_exactly
 // [proj-type] A writable `Mut List<proj(xs) Str>` refuses an element of
 // another root (the slot joins `{xs, ys}`, which the list's exact element
-// type refuses); a read-only `List<proj(a, b) Str>` takes a list of
+// type refuses); a read-only `List<proj(a | b) Str>` takes a list of
 // `proj(a)` elements, and a `List<proj(a) Str>` no wider one.
-fn reads_ab(a: List<Str>, b: List<Str>, xs: List<proj(a, b) Str>) -> Int => a, b, xs {
+fn reads_ab(a: List<Str>, b: List<Str>, xs: List<proj(a | b) Str>) -> Int => a, b, xs {
     return size(xs)
 }
 
@@ -52,7 +52,7 @@ fn lists(xs: List<Str>, ys: List<Str>) -> None {
     let _j = reads_a(xs, ys, only)
     //~ error[proj-type:root-mismatch]
     let _i = reads_a(ys, xs, only)
-    let wide: Mut List<proj(xs, ys) Str> = Mut List()
+    let wide: Mut List<proj(xs | ys) Str> = Mut List()
     add(wide, p)
     add(wide, y)
     //~ error[proj-type:root-mismatch]
@@ -106,9 +106,9 @@ fn asserts(xs: List<Str>, ys: List<Str>, c: Bool) -> None {
     let p = get(xs, 0) ?: return
     let _q = if c { p } else { get(ys, 0) ?: return }
     type!(p: proj(xs) Str)
-    type!(_q: proj(xs, ys) Str)
+    type!(_q: proj(xs | ys) Str)
     //~ error[type-assert:mismatch]
-    type!(p: proj(xs, ys) Str)
+    type!(p: proj(xs | ys) Str)
     //~ error[type-assert:mismatch]
     type!(_q: proj(xs) Str)
 }

@@ -118,7 +118,7 @@ fn main() [use] {
     let i = 0
     while i < 2 {
         let d = label(i)
-        let views: Mut List<proj(xs, d) Str> = Mut List()
+        let views: Mut List<proj(xs | d) Str> = Mut List()
         add(views, get(xs, 0) ?: unreachable!())
         add(views, d)
         println(views)

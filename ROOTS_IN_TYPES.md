@@ -60,7 +60,7 @@ lives*. So the proposal reuses that shape.
   signatures only), or a **fn type's own parameter** by index (new:
   `Ty::RootParam(usize)`, inside fn types only; §3.5).
 - **A link** is a set of roots, "one of": new `Ty::Link(Vec<Ty>)` whose
-  elements are root references. `proj(a, b)` is one link of two roots.
+  elements are root references. `proj(a | b)` is one link of two roots.
   `None` is not stored: a link that would contain only `None` disappears.
 - **A projection type** keeps `proj` as a `Qual`, now with arguments: the
   links of its chain, **outermost first**. `proj(squad) Mut Player` is
@@ -87,6 +87,10 @@ Chosen over leading `Link` arguments because a site that reads a struct's
 type arguments by position would silently read a root instead; with a
 field, every construction and exhaustive pattern (~470 sites) is visited by
 the compiler.
+
+Written, the roots are separated by commas and a link's places by `|`
+(user, 2026-11-21, Q-F3): `Pair<Int, Int>(xs, ys)` is two links of one
+place each, `Two(t | s)` one link of two places, as `proj(t | s) X` is.
 
 ### 3.3 The roots of a type, and type variables
 
@@ -120,7 +124,7 @@ the compiler.
   substituted parameter type by ordinary subtyping (§3.9). So
   `pick(get(squad, 0), d, c)` with `fn pick<T>(a: proj(?r) T, b: proj(?r)
   T, first: Bool) -> proj(?r) T` binds `?r := {squad, d}` and answers
-  `proj(squad, d) T`; `add(hurt, Mut Player {…})` binds `{squad}` and the
+  `proj(squad | d) T`; `add(hurt, Mut Player {…})` binds `{squad}` and the
   owned temporary fails `proj(squad) Mut Player` (the owner rule's error);
   `add(hurt, get(other, 0))` binds `{squad, other}` and `hurt`'s `Mut
   List<proj(squad) …>` fails the writable container's exact element type.
@@ -180,7 +184,7 @@ and per-arm precision, and P3's claim stripping keep working on links.
   only when `X = Y`; otherwise a write through the supertype could put a
   value the place's own type forbids (a provenance qualifier such as `Ok`
   survives a write).
-- **Links**: `proj(a) X <: proj(a, b) X`, and nothing else.
+- **Links**: `proj(a) X <: proj(a | b) X`, and nothing else.
 
 ### 3.10 Tests
 
@@ -277,7 +281,7 @@ one level, per-slot hidden roots on Rust for the slots that remain.
   occurrences join** (§3.4's join, §3.9's variance), and when one of them
   is a projection, **an owned place among them stands for its place**, as
   at a slot (§3.4): `pick<T>(a: T, b: T, first: Bool) -> T` given
-  `get(squad, 0)` and the local `d` binds `T := proj(squad, d) Mut Player`
+  `get(squad, 0)` and the local `d` binds `T := proj(squad | d) Mut Player`
   with no slot written; given two owned places, `T` is their owned type, as
   today. **Given a projection and a temporary** (an owned value that is no
   place: `expect_eq(get(xs, 0) ?: "", "a")`, `eq(p, Player {…})`), `T` is

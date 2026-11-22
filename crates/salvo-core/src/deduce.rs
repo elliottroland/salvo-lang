@@ -1302,7 +1302,7 @@ impl<'p> Walk<'_, 'p> {
             // [expr-escape] Returning or breaking with a value **moves** it
             // (2026-09-21: the same rule, now reached as an expression).
             Expr::Return { value: Some(v), .. } => {
-                // [proj-readonly-return] A fn returning `proj(p, …) T` hands
+                // [proj-readonly-return] A fn returning `proj(p | …) T` hands
                 // its result out *borrowed*: returning a source (or a
                 // projection of one) keeps it. Everything else returned is
                 // moved.

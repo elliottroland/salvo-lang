@@ -1558,7 +1558,7 @@ fn the_deduction_clause_parses_every_entry_form() {
     use salvo_syntax::ast::{DeductionKind, DeductionTarget, Item, Type};
     let src = "fn f<T, U>(a: List<T>, b: List<U>, c: Mut View, keep: (t: T) -> Bool, d: Q Int, e: Int) -> Mut List<proj(a) T>\n\
                =>[keep] !t\n\
-               => !a, b: None, c: Mut, d: -Q, .first: proj(a), .second: proj(a, b), c.items: proj(b) {\n\
+               => !a, b: None, c: Mut, d: -Q, .first: proj(a), .second: proj(a | b), c.items: proj(b) {\n\
                }\n";
     let (module, diags) = salvo_syntax::parse_module(src);
     let errs: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
@@ -3704,4 +3704,29 @@ fn a_list_for_head_is_spelled_with_a_spread() {
     // A statement head after `{` is a block, not a literal.
     let block = salvo_syntax::parse_module("comptime fn f<T is Struct>(t: T) -> Int {\n    let g = () -> { [for p in T.fields] { h() }\n        return 1 }\n    return 0\n}\n");
     assert!(block.1.iter().all(|d| d.id != Some("comptime-list-for:needs-spread")), "{:?}", block.1);
+}
+
+// [proj-type] [proj-root-slot] A root that may be one of several places
+// names them with `|`: a projection's roots (a slot beside a place too),
+// and a struct root, a union of the places' names, beside the struct's
+// other roots. A comma between a projection's roots is refused.
+#[test]
+fn one_of_roots_are_separated_by_a_bar() {
+    use salvo_syntax::ast::{Item, Type};
+    let src = "fn f<T>(xs: Mut List<proj(?r) T>, squad: List<T>, t: Str, s: Str) -> proj(?r | squad) T {\n    let p: Pair<Int, Int>(t | s, s) = make()\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(src);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let Some(Item::Fn(f)) = module.items.first() else { panic!("a fn") };
+    let Some(Type::Named { qualifiers, .. }) = &f.return_type else { panic!("a named result") };
+    let roots: Vec<&str> = qualifiers[0].from.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(roots, vec![format!("{}r", salvo_syntax::roots::SLOT_PREFIX).as_str(), "squad"]);
+    let printed = salvo_syntax::fmt::format(src).expect("formats");
+    assert!(printed.contains("-> proj(?r | squad) T"), "{printed}");
+    assert!(printed.contains("Pair<Int, Int>(t | s, s)"), "{printed}");
+    let (_, diagnostics) = salvo_syntax::parse_module("fn f(xs: List<Str>, ys: List<Str>) -> proj(xs, ys) Str? {}\n");
+    assert_eq!(diagnostics.iter().map(|d| d.id).collect::<Vec<_>>(), vec![Some("proj-type:roots-comma")]);
+    for root in ["t | ?r", "?r | t", "t | None", "t, None | t"] {
+        let (_, diagnostics) = salvo_syntax::parse_module(&format!("fn f(t: Str) -> None {{\n    let p: Two({root}) = make()\n}}\n"));
+        assert!(diagnostics.iter().any(|d| d.id == Some("proj-root-slot:one-of-not-a-place")), "{root}: {diagnostics:?}");
+    }
 }

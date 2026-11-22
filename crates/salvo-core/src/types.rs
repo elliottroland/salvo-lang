@@ -371,7 +371,7 @@ pub enum Ty {
     /// never reads a root instead.
     Named { name: String, roots: Vec<Ty>, args: Vec<Ty> },
     /// [proj-type] A **link**: a set of root references, "one of"
-    /// (`proj(a, b)` is one link of two roots). Its elements are a place
+    /// (`proj(a | b)` is one link of two roots). Its elements are a place
     /// ([`Ty::ValueRef`]), a [`Ty::RootSlot`] or a [`Ty::RootParam`]; `None`
     /// is never stored. Only inside a projection qualifier's `links` or a
     /// `Named`'s `roots`.
@@ -962,7 +962,7 @@ impl Ty {
                 return;
             }
             // [proj-type] Arms one but for their links are one arm, their
-            // links joined: `proj(a) Str | proj(b) Str` is `proj(a, b) Str`.
+            // links joined: `proj(a) Str | proj(b) Str` is `proj(a | b) Str`.
             // A mixed `proj(xs) Str | Str` stays two arms.
             if let Some(f) = flat.iter_mut().find(|f| same_but_spelling(f, &ty)) {
                 *f = join_links(f, &ty);
@@ -1080,7 +1080,7 @@ pub fn is_subtype_but_links(a: &Ty, b: &Ty) -> bool {
 
 /// [proj-type] Whether the link `have` fits where `want` is expected: each
 /// of its roots one of `want`'s ([`same_root`]: places by identity, a slot or
-/// a fn type's parameter by name). `proj(a) X <: proj(a, b) X`, and nothing
+/// a fn type's parameter by name). `proj(a) X <: proj(a | b) X`, and nothing
 /// else (design §3.9).
 pub fn link_fits(have: &Ty, want: &Ty) -> bool {
     link_roots(have).iter().all(|r| link_roots(want).iter().any(|w| same_root(r, w)))
@@ -1120,7 +1120,7 @@ pub(crate) fn struct_roots_fit(have: &[Ty], want: &[Ty]) -> bool {
 /// [proj-type] For two types equal but for their links (`==`): whether
 /// `have`'s links fit `want`'s, by design §3.9's variance. A projection's
 /// chain and a struct's roots widen where the type sits covariantly (`proj(a)
-/// X <: proj(a, b) X`, a read-only or a writable projection alike: the value
+/// X <: proj(a | b) X`, a read-only or a writable projection alike: the value
 /// is in one of the roots either way); a type argument, an array's element,
 /// a qualifier's argument and a fn's parameter are invariant, as their
 /// types are (a fn's parameter is invariant in `is_subtype` too,
@@ -1213,7 +1213,7 @@ fn qual_fits(have: &Qual, want: &Qual) -> bool {
 }
 
 /// [proj-type] The union of two links' roots (`proj(a) | proj(b)` is
-/// `proj(a, b)`), the first's order kept.
+/// `proj(a | b)`), the first's order kept.
 fn union_link(a: &Ty, b: &Ty) -> Ty {
     let mut roots: Vec<Ty> = Vec::new();
     for r in link_roots(a).iter().chain(link_roots(b)) {
@@ -1287,7 +1287,7 @@ fn merge_proj_quals(quals: Vec<Qual>, outer_from: usize) -> Vec<Qual> {
 
 /// [proj-type] Two types one but for their links ([`same_but_spelling`]),
 /// joined: each projection qualifier's chain and each struct root merged link
-/// by link (`proj(a) Str` and `proj(b) Str` are `proj(a, b) Str`). Chains
+/// by link (`proj(a) Str` and `proj(b) Str` are `proj(a | b) Str`). Chains
 /// of different lengths line up at their inner end, the longer one's outer
 /// links kept; a rootless projection (a temporary's) joined with any
 /// stays rootless.
@@ -2017,7 +2017,7 @@ fn same_type_with(a: &Ty, b: &Ty, links: bool) -> bool {
 /// The subtype relation. `Unknown` is compatible in both directions so that
 /// unchecked code never produces cascading errors.
 ///
-/// [proj-type] Links count (design §3.9): `proj(a) X <: proj(a, b) X` and
+/// [proj-type] Links count (design §3.9): `proj(a) X <: proj(a | b) X` and
 /// nothing else, a writable target invariant in its element, a type
 /// argument invariant ([`links_fit`], [`chain_fits`]); a rootless
 /// projection fits and is fitted by any links until WP-F and WP-E (see
@@ -2316,8 +2316,8 @@ fn qual_present(have: &[Qual], want: &Qual) -> bool {
     have.iter().any(|q| {
         q.name == want.name
             && q.effect == want.effect
-            // [proj-type] A projection's links widen (`proj(a) X <: proj(a,
-            // b) X`), design §3.9.
+            // [proj-type] A projection's links widen (`proj(a) X <: proj(a
+            // | b) X`), design §3.9.
             && (!is_proj_name(&want.name) || chain_fits(&q.links, &want.links))
             && (want.args.is_empty()
                 || (q.args.len() == want.args.len()
@@ -2832,7 +2832,7 @@ pub fn most_specific(candidates: &[RankedCandidate]) -> Option<usize> {
 impl fmt::Display for Qual {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // [proj-type] A projection reads with its chain, a link per `proj`,
-        // outermost first: `proj(squad)`, `proj(a, b)`, `proj(list)
+        // outermost first: `proj(squad)`, `proj(a | b)`, `proj(list)
         // proj(?r)`.
         if is_proj_name(&self.name) && !self.links.is_empty() && !LINKS_HIDDEN.with(|s| s.get()) {
             for (i, l) in self.links.iter().enumerate() {
@@ -3030,12 +3030,13 @@ impl fmt::Display for Ty {
                 write!(f, " -> {}", shown(ret))
             }
             Ty::Var(name) => write!(f, "{name}"),
-            // [proj-type] Root references read as written: a link's roots
-            // joined (`a, b`), a slot `?r`, a fn type's own parameter by its
-            // index (`#0`), a rooted variable `It(?i)`.
+            // [proj-type] Root references read as written: a link's roots,
+            // the places it may be one of, joined (`a | b`), a slot `?r`, a
+            // fn type's own parameter by its index (`#0`), a rooted variable
+            // `It(?i)`.
             Ty::Link(roots) => {
                 let parts: Vec<String> = roots.iter().map(|r| r.to_string()).collect();
-                write!(f, "{}", parts.join(", "))
+                write!(f, "{}", parts.join(" | "))
             }
             Ty::RootSlot(name) => write!(f, "?{name}"),
             Ty::RootParam(i) => write!(f, "#{i}"),
@@ -3501,7 +3502,7 @@ mod tests {
         assert!(!mentions_var(&Ty::RootSlot("r".into())));
         assert!(!mentions_var(&Ty::Link(vec![Ty::RootParam(0)])));
         assert_eq!(Ty::RootedVar { name: "It".into(), slot: "i".into() }.to_string(), "It(?i)");
-        assert_eq!(Ty::Link(vec![place("a"), Ty::RootSlot("r".into())]).to_string(), "a, ?r");
+        assert_eq!(Ty::Link(vec![place("a"), Ty::RootSlot("r".into())]).to_string(), "a | ?r");
     }
 
     // [fn-type-roots] A fn type's roots naming its own parameters are theirs
@@ -3614,17 +3615,17 @@ mod tests {
         let a = proj_over(Ty::named("Str"), "proj", &["a"]);
         let b = proj_over(Ty::named("Str"), "proj", &["b"]);
         let joined = Ty::union_of(vec![a.clone(), b.clone()]);
-        assert_eq!(joined.to_string(), "proj(a, b) Str");
+        assert_eq!(joined.to_string(), "proj(a | b) Str");
         let optional = Ty::union_of(vec![a.clone(), Ty::none(), b]);
-        assert_eq!(optional.to_string(), "proj(a, b) Str?");
+        assert_eq!(optional.to_string(), "proj(a | b) Str?");
         let mixed = Ty::union_of(vec![a.clone(), Ty::named("Str")]);
         assert_eq!(mixed.arms().len(), 2);
         // Nested, in a type argument and a struct's roots.
         let la = Ty::named_plain("List", vec![a]);
         let lb = Ty::named_plain("List", vec![proj_over(Ty::named("Str"), "proj", &["c"])]);
-        assert_eq!(Ty::union_of(vec![la, lb]).to_string(), "List<proj(a, c) Str>");
+        assert_eq!(Ty::union_of(vec![la, lb]).to_string(), "List<proj(a | c) Str>");
         let we = Ty::Named { name: "Window".into(), roots: vec![Ty::Link(vec![place("e")])], args: vec![Ty::named("Int")] };
-        assert_eq!(Ty::union_of(vec![window(Ty::named("Int")), we]).to_string(), "Window<Int>(d, e)");
+        assert_eq!(Ty::union_of(vec![window(Ty::named("Int")), we]).to_string(), "Window<Int>(d | e)");
         // A rootless arm keeps the join rootless.
         let rootless = proj_over(Ty::named("Str"), "proj", &[]);
         assert!(links_of(&Ty::union_of(vec![rootless, proj_over(Ty::named("Str"), "proj", &["a"])])).is_empty());
@@ -3641,7 +3642,7 @@ mod tests {
     }
 
     /// [proj-type] A writable projection is invariant, a read-only one
-    /// covariant; links widen (`proj(a) X <: proj(a, b) X`) and nothing else.
+    /// covariant; links widen (`proj(a) X <: proj(a | b) X`) and nothing else.
     #[test]
     fn writable_projections_are_invariant() {
         let ok = |t: Ty| t.qualify(vec![Qual::plain("Ok", Vec::new())]);

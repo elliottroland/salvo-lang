@@ -50,7 +50,7 @@ fn yielded(ws: List<Str>) [] -> Mut List<proj(ws) Str> => ws {
 }
 
 // Re-pointed in both arms of an `if`, then returned.
-fn either(a: List<Str>, b: List<Str>, first: Bool) [] -> Mut List<proj(a, b) Str> => a, b {
+fn either(a: List<Str>, b: List<Str>, first: Bool) [] -> Mut List<proj(a | b) Str> => a, b {
     let local = List("long", "longer")
     let out = filter(local, (s) -> size(s) > 2)
     count(out)

@@ -649,7 +649,7 @@ text; not built. The model:
    anonymous `proj T` (parameters, fields, element types, written local
    types). `proj(None) T` is `T`: a projection into nothing is the value
    itself, and an owned argument binds a root slot to `None`.
-2. **`proj(a, b) T` is "one of"** (from joins), poisoned by a change to
+2. **`proj(a | b) T` is "one of"** (from joins), poisoned by a change to
    either. **Nesting is a chain**: `proj(list) proj(root) T` is a view of a
    slot of `list` holding a projection into `root`; a change to any link
    poisons it; writes land in the innermost link that is not `None`;
@@ -817,7 +817,7 @@ P1 left:
   of the positions it holds, `T?`, outside a list; "P6 left"); run data
   `handles/canbe_proj.sv#a_collapsed_element_survives_a_change_to_its_list`
   is Kotlin-only.
-- **A slot's set of roots** (point 14, `proj(a, b)` "one of" bound to a
+- **A slot's set of roots** (point 14, `proj(a | b)` "one of" bound to a
   slot) is not checked: the lowering forgets which slot a root went to.
 - *(Rootless local types and struct fields: refused since P2a,
   `proj-type:rootless`; COMPLETED.md 2026-11-21.)* The `canbe proj`
@@ -974,7 +974,7 @@ WP-A2 entry):
   and `types::same_repr` names the representation decisions (IR builder,
   Rust and Kotlin arm maps) for WP-J. The plan read the derive as
   link-aware with a helper per site; the audit list is the same either way.
-- **A slot or `None` among a written projection's roots** (`proj(a, ?r)`,
+- **A slot or `None` among a written projection's roots** (`proj(a | ?r)`,
   a struct root `?l` or `None`) gives no link: the projection (or the
   struct) is left rootless, which matches any links, rather than claiming
   only the real roots.
@@ -1233,7 +1233,7 @@ WP-C2 entry, "C2's first slice"):
      arm identity stays the union's.
   6. The expected type binds only a slot no argument bound (no `^r` entry
      before it, `slot_unbound`); an argument's `None` is kept.
-  7. A local or `type!` annotation `proj(a, b) Mut X` over several roots
+  7. A local or `type!` annotation `proj(a | b) Mut X` over several roots
      is a borrow, not a position (positions.rs): a position is in one
      container.
   8. `RootBinding.arms` carries a per-arm binding to the presentation
@@ -1343,6 +1343,13 @@ WP-C2 entry, "C2's first slice"):
      second: ys[..] }` was `Pair(xs, ys, xs, ys)`, read as two links of
      both; a link-aware argument fit then refused `sort_both(xs, ys, p)`).
      Left unsaid when a root has no field projecting it at the top.
+- **User's answers after WP-F's second slice** (2026-11-21;
+  ROOTS_BUILD_PLAN.md §8 item 7): Q-F1 a temporary's projection gets a
+  root kind naming the temporary; Q-F2 a view struct's roots are written in
+  signatures (refused without), inferred in bodies; Q-F3 "one of" roots
+  are spelled `proj(t | s)` and `Two(t | s)` (WP-R); the question below:
+  (a), fixed at the initializer, with guidance in the message; WP-K's call
+  5: effects and handlers take `!canbe Mut` (WP-K2).
 - **Question from C2's third part** (for the user): does an unannotated
   local's type **fix its roots at its initializer** (so `best = n` with `n`
   in another list is refused, as `var-no-widen` would read it), or does a
@@ -1350,7 +1357,7 @@ WP-C2 entry, "C2's first slice"):
   inference rule), or stay as built (the fate links say where the value is,
   the type keeps the initializer's roots)? Built: the last, until WP-F.
 - **Found by C2's third part** (not fixed):
-  - Any `proj(a) Str` (or `proj(a, b) Str`) parameter over list
+  - Any `proj(a) Str` (or `proj(a | b) Str`) parameter over list
     parameters is a position (`ref`), so a projection in other roots given
     to one is refused as `proj-anchor:not-a-handle` (the anchor's wording:
     "must be a projection into the container passed for its `proj(…)`
@@ -1374,7 +1381,7 @@ WP-C2 entry, "C2's first slice"):
      (`proj-root-slot:override-disagrees`), and an override that agrees
      leaves the binding as the arguments made it. Design §3.4 says "checked
      against what the arguments bind" and §3.9 would allow `proj(a) <:
-     proj(a, b)` and `X <: proj X`; taken narrower because the backends
+     proj(a | b)` and `X <: proj X`; taken narrower because the backends
      hold an owned argument owned (a `List<Player>` presented as
      `Vec<&Player>` fails rustc) and relations are not link-aware yet. The
      override value must be a bare local or parameter name (a field path
@@ -1424,6 +1431,33 @@ WP-C2 entry, "C2's first slice"):
     remove_first(xs)`, then calling it, is accepted. Owner: WP-Q.
   - The parked handed-capture extension is in "Recorded, not scheduled".
 
+- **WP-R's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-R entry):
+  1. **A one-of struct root names places only** (`Two(t | s)`, locals and
+     parameters): a slot or `None` among them is refused
+     (`proj-root-slot:one-of-not-a-place`), since slot occurrences and the
+     `None` root are not built for it. A projection takes a slot beside a
+     place (`proj(?r | squad)`) as before.
+  2. **It stands only where a struct's roots do**: as a qualifier's or a
+     fn slot's argument it is refused (`proj-root-slot:one-of-not-a-root`);
+     on a parameter's struct it is refused as every non-anchor root is
+     (`proj-root-slot:param`). Results, locals, `type!`, fields and type
+     arguments take it.
+  3. **A deduction's `proj(…)` entry follows the qualifier's spelling**
+     (`=> .second: proj(a | b)`): it is parsed by the same code.
+  4. **Open, for the user: a writable view whose struct root is one of
+     several places** (found by WP-R's review). `struct View(d) { items:
+     proj(d) Mut List<Int> }` with `fn pick(a: Mut List<Int>, b: Mut
+     List<Int>, left: Bool) -> View(a | b)` is accepted by the checker and
+     runs on Kotlin (`add(v.items, 3)` writes the list picked), while Rust
+     refuses it (`rs-view` unsupported: a view answered by a fn whose
+     result looks into more than one parameter). The same write through
+     `proj(a | b) Mut X` is refused at the signature (`proj-root:several`,
+     user decision 2026-11-21); whether a one-of struct root on a writable
+     view is refused the same way, or rendered, is the user's call. Not
+     reachable before WP-R: a result's struct roots are written, and
+     nothing could write a one-of one.
+
 - **WP-F's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-F entries):
   1. **A pass struct's roots are named like the parameters they hold**
@@ -1459,14 +1493,6 @@ WP-C2 entry, "C2's first slice"):
     set's `for { key, value }` bindings (`proj K`), and a field of a
     temporary projection (`get((get(lib.albums, 0) ?: …).tracks, 0)` is
     `proj Mut Track`, where `proj(lib)` is meant).
-  - **A struct root whose link holds several roots has no spelling**
-    (found by WP-F's slice F2a): `struct Two(a)` given `Two { ...d, first:
-    s }` with `d: Two(t)` is one root `a` in `t` or `s`, which `type?` and
-    hover print `Two(t, s)`, the spelling of two roots, so `type!` and
-    `//~ type[…]` cannot assert it (`Two` takes one value argument).
-    `proj(a, b) T` spells it for a projection; a struct root needs a
-    grouping (for the user: `Two((t, s))`, or a printing that refuses to be
-    ambiguous).
   - **`salvo dump --phase resolve` prints a root slot binder as an
     unresolved name** (an existing defect): `fn count<T>(w: W<T>(?l))`
     dumps `W@main<T>(?l#{???})`, the spelling of a name nothing answers;
@@ -2166,7 +2192,7 @@ P2a's agent's calls (explicit-roots run), to confirm:
   and in the Rust emit `deductions/views.sv`: `let a: Mut List<proj(ws)
   Str> = Mut List()` holds a borrow of `ws` from its declaration, where
   the rootless list was owned until assigned; both still run and emit as
-  before. `check/places/projections.sv`'s `views` names `proj(xs, d)` (a
+  before. `check/places/projections.sv`'s `views` names `proj(xs | d)` (a
   named value lent to it must be among the roots written). Deleted:
   `check/places/root_slots.sv`'s `a_field_naming_no_root_holds_every_root`
   (a rootless field beside rooted ones holding every root: such a field
@@ -2302,7 +2328,7 @@ R1's agent's calls, to confirm (COMPLETED.md's R1 entry):
 R2's agent's calls, to confirm (2026-11-18; COMPLETED.md's R2 entry):
 
 - **A named value in a join keeps its own arm**: `let d = label(n)` then
-  `get(xs, i) ?: d` is `proj(xs) Str | Str`, not the `proj(xs, d) Str` the
+  `get(xs, i) ?: d` is `proj(xs) Str | Str`, not the `proj(xs | d) Str` the
   owner rule suggested: a join sees its arms' types, and a `Str` that is a
   name and one that was computed are one type there. A literal still folds
   (the join is told which of its tails are literals).
@@ -2370,7 +2396,7 @@ R3's agent's calls, to confirm (2026-11-18; COMPLETED.md's R3 entry):
 - **A named value stored in a projection slot is a root of it**: lent, not
   moved (`add(views, d)` leaves `d` usable). It must not outlive the
   holder (`proj-type:named-escapes`), and a declared root list must name it
-  (`Mut List<proj(xs, d) Str>`, else `proj-local:root-mismatch`).
+  (`Mut List<proj(xs | d) Str>`, else `proj-local:root-mismatch`).
 
 R3 left (2026-11-18; COMPLETED.md's R3 entry):
 
@@ -2379,7 +2405,7 @@ R3 left (2026-11-18; COMPLETED.md's R3 entry):
   locals `(a, b)`, a pick straight out of a call's list (`get(zip(…),
   0)`), map values, a reader's result, and a spared local in a handler
   member or `init`.
-- **`List<proj(xs, ys) Str>` and cross-root picks stay borrows**: a single
+- **`List<proj(xs | ys) Str>` and cross-root picks stay borrows**: a single
   projection over two roots is never partly usable (a change to either
   root may reach any element), which is the reading taken of the user's
   rule that a value naming several roots is positions.
@@ -2660,7 +2686,7 @@ order they should be built:
   (`rs-proj-slot:unsupported`, both planned over `Slot`): superseded. Since
   R2 an owned value enters such a slot only through an owner or a mixed
   type; R3 removed `Slot`, and a named value lent into a list of union
-  projections, `add(vs, d)` into `Mut List<proj(xs, d) Str | Int>`, runs
+  projections, `add(vs, d)` into `Mut List<proj(xs | d) Str | Int>`, runs
   on both backends: COMPLETED.md's R3 entry.)*
 
 Q5's agent's calls, to confirm (COMPLETED.md's Q5 entry):

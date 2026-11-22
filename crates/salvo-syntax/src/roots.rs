@@ -693,6 +693,12 @@ impl Occurrences<'_> {
                 // Roots lead a struct type's value arguments, named roots and
                 // slots alike (`Pair<T>(xs, ?l)` writes `?l` at root 1).
                 for a in &base.value_args {
+                    // [proj-root-slot] A root that may be one of several
+                    // places (`Two(t | s)`) is a root, and writes no slot.
+                    if a.one_of_roots().is_some() {
+                        root += 1;
+                        continue;
+                    }
                     let Type::Named { qualifiers, base: b } = a else { break };
                     if !qualifiers.is_empty() || !b.args.is_empty() || !b.value_args.is_empty() {
                         break;

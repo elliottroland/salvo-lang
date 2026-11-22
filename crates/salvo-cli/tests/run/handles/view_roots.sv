@@ -256,3 +256,36 @@ fn main() [use] {
 //= 11 25
 //= 21 35
 //= 1 12
+
+//--- a_view_whose_root_is_one_of_two_places
+// [proj-root-slot] A result whose one struct root may be in either
+// parameter, `Two(xs | ys)`, and a struct field of that type, whose root is
+// one of its holder's two.
+struct Two(a) {
+    first: proj(a) Str
+}
+
+struct Outer(a, b) {
+    inner: Two(a | b)
+    other: proj(b) Str
+}
+
+fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> Two(xs | ys) {
+    if left {
+        return Two { first: get(xs, 0) ?: unreachable!() }
+    }
+    return Two { first: get(ys, 0) ?: unreachable!() }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a")
+    let ys = List("b")
+    let p = pick(xs, ys, false)
+    println(p.first)
+    let o = Outer { inner: p, other: get(xs, 0) ?: unreachable!() }
+    println("${o.inner.first} ${o.other}")
+}
+//= stdout
+//= b
+//= b a

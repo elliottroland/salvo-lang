@@ -939,9 +939,9 @@ fn step(parsing: Mut Parsing) [] -> None => parsing: Mut {
 - **The type is the whole type**, every qualifier included (`proj`, `Mut`,
   claims such as `Idx(str)`), written with a borrow first and the rest in name
   order. The order you write them in `type!` does not matter. A projection
-  shows its roots (`proj(xs, ys) Str`), and a view struct its own
+  shows its roots (`proj(xs | ys) Str`), and a view struct its own
   (`ListIter<proj(squad) Mut Player>(hurt)`). The roots are part of the
-  type `type!` checks: `type!(w: proj(xs) Str)` fails for a `proj(xs, ys)
+  type `type!` checks: `type!(w: proj(xs) Str)` fails for a `proj(xs | ys)
   Str`, and a `proj` written without roots is refused, as in a local's
   type.
   A call's result is in the caller's places: after `let p = get(squad,

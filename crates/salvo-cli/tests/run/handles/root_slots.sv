@@ -355,7 +355,7 @@ fn main() [use] {
 
 //--- a_join_of_two_roots
 // [proj-type] A value from either of two lists is one of their elements
-// (`proj(xs, ys) Str`), as is an optional of it, and reads as the element.
+// (`proj(xs | ys) Str`), as is an optional of it, and reads as the element.
 fn longer(xs: List<Str>, ys: List<Str>) [use] -> None {
     use StdConsole()
     let a: proj(xs) Str = get(xs, 0) ?: unreachable!()

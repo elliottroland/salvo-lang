@@ -1052,6 +1052,11 @@ struct PlaceArgs(Vec<(usize, String, Span)>);
 impl salvo_syntax::visit::Visitor for PlaceArgs {
     fn visit_type_ref(&mut self, t: &TypeRef) {
         for a in &t.value_args {
+            // [proj-root-slot] Each place a one-of struct root may be
+            // (`Two(t | s)`).
+            for place in a.one_of_roots().unwrap_or_default() {
+                self.0.push((&place.name as *const Ident as usize, place.name.name.clone(), place.name.span));
+            }
             if let Type::Named { qualifiers, base } = a {
                 if qualifiers.is_empty() && !base.binder && crate::types::Const::parse(&base.name.name).is_none() {
                     self.0.push((&base.name as *const Ident as usize, base.name.name.clone(), base.name.span));

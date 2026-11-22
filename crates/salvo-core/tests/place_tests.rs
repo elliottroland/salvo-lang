@@ -267,8 +267,8 @@ fn a_type_shows_its_roots() {
         shown,
         [
             "type of `a`: proj(xs) Str",
-            "type of `w`: proj(xs, ys) Str",
-            "type of `o`: proj(xs, ys) Str?",
+            "type of `w`: proj(xs | ys) Str",
+            "type of `o`: proj(xs | ys) Str?",
             "type of `n`: Str",
             "type of `hurt`: Mut List<proj(squad) Mut Player>",
             // `pick`'s `proj(hurt)` over the element's `proj(squad)`: the

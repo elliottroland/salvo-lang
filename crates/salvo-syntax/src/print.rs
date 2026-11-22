@@ -2783,7 +2783,7 @@ impl<'n> Printer<'n> {
             }
             if !r.from.is_empty() {
                 self.push("(");
-                self.list(&r.from, ", ", |p, id| p.ident(id));
+                self.list(&r.from, " | ", |p, id| p.ident(id));
                 self.push(")");
             }
             if !r.args.is_empty() {

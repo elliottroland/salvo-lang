@@ -69,7 +69,7 @@ fn repoint(v: Mut View, other: List<Int>) -> None => v: Mut, v.items: proj(other
     v.at = 0
 }
 
-fn either(a: List<Int>, b: List<Int>, flag: Bool) -> proj(a, b) List<Int> {
+fn either(a: List<Int>, b: List<Int>, flag: Bool) -> proj(a | b) List<Int> {
     if flag {
         return a
     }

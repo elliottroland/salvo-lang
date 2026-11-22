@@ -177,7 +177,7 @@ fn main() [use] {
 //= own b
 
 // [proj-mixed] A named value stored into a list of projections is a root of
-// the list, which names it (`proj(xs, l3, e)`): the list borrows it, and a
+// the list, which names it (`proj(xs | l3 | e)`): the list borrows it, and a
 // struct's `proj` field borrows one too. The list is printed and passed to
 // a function that reads a list of projections.
 //--- a_projection_slot_holds_a_named_owned_value
@@ -202,7 +202,7 @@ fn main() [use] {
     let xs = List("a", "b")
     let l3 = label(3)
     let e = label(4)
-    let views: Mut List<proj(xs, l3, e) Str> = Mut List()
+    let views: Mut List<proj(xs | l3 | e) Str> = Mut List()
     add(views, get(xs, 0) ?: unreachable!())
     add(views, l3)
     add(views, e)
@@ -275,7 +275,7 @@ fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
     let l1 = label(1)
-    let views: Mut List<proj(xs, l1) Str> = Mut List()
+    let views: Mut List<proj(xs | l1) Str> = Mut List()
     views.add(l1)
     add(views, get(xs, 1) ?: unreachable!())
     show_all(views)
@@ -649,7 +649,7 @@ fn main() [use] {
     use StdConsole()
     let xs = Mut List("a", "b")
     let d: Str = "dee"
-    let vs: Mut List<proj(xs, d) Str | Int> = Mut List()
+    let vs: Mut List<proj(xs | d) Str | Int> = Mut List()
     add(vs, d)
     add(vs, 3)
     add(vs, get(xs, 0) ?: unreachable!())
@@ -658,7 +658,7 @@ fn main() [use] {
     }
     let ns = Mut List(Num { n: 1 })
     let e = Num { n: 7 }
-    let ws: Mut List<proj(ns, e) Num | Int> = Mut List()
+    let ws: Mut List<proj(ns | e) Num | Int> = Mut List()
     add(ws, e)
     add(ws, get(ns, 0) ?: unreachable!())
     for w in ws {

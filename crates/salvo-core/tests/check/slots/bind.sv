@@ -16,7 +16,7 @@ fn across(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, c: Bool) -> 
     let p = get(squad, 0) ?: return
     let q = get(other, 0) ?: return
     let w = pick(p, q, c)
-    //~ type[proj(squad, other) Mut Player]
+    //~ type[proj(squad | other) Mut Player]
     type?(w)
     add(other, Mut Player { name: "n", hp: 2 })
     //~ error[fate-poison:shared-root]
@@ -26,7 +26,7 @@ fn across(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, c: Bool) -> 
 fn with_owned(squad: Mut List<Mut Player>, d: Mut Player, c: Bool) -> None => squad: Mut, d: Mut {
     let p = get(squad, 0) ?: return
     let x = pick(p, d, c)
-    //~ type[proj(squad, d) Mut Player]
+    //~ type[proj(squad | d) Mut Player]
     type?(x)
     d.hp = 3
     //~ error[fate-poison:shared-root]
@@ -205,7 +205,7 @@ effect Pick {
 fn with_owned(squad: Mut List<Mut Player>, d: Mut Player) [Pick] -> None => squad: Mut, d: Mut {
     let p = get(squad, 0) ?: return
     let x = both(p, d)
-    //~ type[proj(squad, d) Mut Player]
+    //~ type[proj(squad | d) Mut Player]
     type?(x)
     d.hp = 3
     //~ error[fate-poison:shared-root]

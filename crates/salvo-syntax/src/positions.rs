@@ -542,7 +542,7 @@ fn lower_local_annotation(t: &mut Type) {
         if explicit_mut {
             if let Some((quals, _)) = top_quals(arm) {
                 // [proj-root-slot] A position is in one container: a
-                // projection written over several roots (`proj(squad, other)
+                // projection written over several roots (`proj(squad | other)
                 // Mut Player`, what a slot's join answers) is a borrow.
                 if let Some(q) = quals.iter_mut().find(|q| q.name.name == "proj" && q.from.len() <= 1) {
                     q.name.name = POSITION.to_string();

@@ -2292,7 +2292,7 @@ fn join_narrowed(states: &[&Ty]) -> Ty {
 /// [proj-type] [flow-join] `joined` (a join of the paths' types, one but for
 /// links) naming every path's roots: each state, its qualifiers `joined`
 /// does not keep dropped, joined link by link (`proj(a) Str` on one path
-/// and `proj(b) Str` on the other is `proj(a, b) Str`), as a join of values
+/// and `proj(b) Str` on the other is `proj(a | b) Str`), as a join of values
 /// is ([`Ty::union_of`]). A state of another shape adds nothing.
 fn join_path_links(joined: Ty, states: &[&Ty]) -> Ty {
     let mut out = joined;
@@ -4455,7 +4455,7 @@ struct Checker<'p, 'r> {
     /// must be among them.
     written_lends: HashMap<u32, Vec<String>>,
     /// [proj-anywhere] Every source of the fn's wholesale `proj` return
-    /// (`proj(a, b) T`): a returned value may derive from any of them.
+    /// (`proj(a | b) T`): a returned value may derive from any of them.
     own_derived_sources: Vec<String>,
     /// [proj-anywhere] When the return type is a union, the *qualifier
     /// names* of the arms that carry `proj` (`Emitted` for
@@ -11043,13 +11043,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             // whose element projection a slot joined wider (`List<ref(squad)
             // P>` where `contains(hurt, b)` joined `{squad, bench}`): the
             // design's read-only covariance (`ref <: proj`, `proj(a) X <:
-            // proj(a, b) X`), at the type arguments too.
+            // proj(a | b) X`), at the type arguments too.
             || (kept && !Self::carries_mut(param) && widens_nested_proj(arg, param, false))
             || (kept
                 && arg.is_proj()
                 && is_subtype(&arg.strip_top_proj(), param)
                 // [proj-type] A projection parameter takes a projection by
-                // its roots (design §3.9: `proj(a) X <: proj(a, b) X`, and
+                // its roots (design §3.9: `proj(a) X <: proj(a | b) X`, and
                 // nothing else): read through, it would fit any.
                 && !Self::top_roots_disagree(arg, param)
                 // [proj-handle] A `Mut` position needs mutation permission,
@@ -11080,7 +11080,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [proj-type] Whether two projections' own chains of links disagree
-    /// (`proj(xs, ys) Str` against `proj(xs) Str`, a `ref(xs)` alike): the
+    /// (`proj(xs | ys) Str` against `proj(xs) Str`, a `ref(xs)` alike): the
     /// argument names a root the parameter does not.
     fn top_roots_disagree(arg: &Ty, param: &Ty) -> bool {
         let chain = |t: &Ty| t.quals().iter().find(|q| crate::types::is_proj_name(&q.name)).map(|q| q.links.clone());
@@ -11875,8 +11875,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(rt) = &f.return_type {
             for r in all_type_refs(rt) {
                 let (roots, _) = self.split_roots(r);
-                for w in roots {
-                    let ast::Type::Named { base: b, .. } = w else { continue };
+                for b in roots.iter().flat_map(root_bases) {
                     // A root slot, bound from the parameters' types: one
                     // of them must name it.
                     if b.binder {
@@ -14181,14 +14180,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let declared_names: Vec<&str> = declared.iter().map(|r| r.name.as_str()).collect();
                     let unslotted = d.fields.iter().filter_map(|f| f.ty.as_ref()).any(|t| self.holds_unslotted_borrow(t, &declared_names));
                     let is_root = |b: &TypeRef| b.name.name == root || b.binder && slots.iter().any(|s| s.strip_prefix(salvo_syntax::roots::SLOT_PREFIX) == Some(b.name.name.as_str()));
-                    if unslotted && written.iter().any(|w| matches!(w, ast::Type::Named { base: b, .. } if is_root(b))) {
+                    if unslotted && written.iter().flat_map(root_bases).any(is_root) {
                         out.push(at.clone());
                         return;
                     }
                     for (k, w) in written.iter().enumerate() {
-                        let ast::Type::Named { base: b, .. } = w else { continue };
                         let Some(slot) = declared.get(k) else { continue };
-                        if !is_root(b) {
+                        if !root_bases(w).into_iter().any(is_root) {
                             continue;
                         }
                         for f in &d.fields {
@@ -14263,7 +14261,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let in_base = |b: &TypeRef| -> bool {
             if self.named(b).structure.is_some_and(|d| !struct_roots(d).is_empty()) {
                 let (written, _) = self.split_roots(b);
-                if !written.iter().any(|w| matches!(w, ast::Type::Named { base: x, .. } if slots.contains(&x.name.name.as_str()))) {
+                if !written.iter().flat_map(root_bases).any(|x| slots.contains(&x.name.name.as_str())) {
                     return true;
                 }
             }
@@ -14285,7 +14283,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // a root is: a binder counts as a root on a struct with no fn slots
         // (beside fn slots, `?hash`, a binder is one of those).
         let slot_roots = structure.is_some_and(|d| d.fn_slots.len() == n);
-        let bare = |t: &ast::Type| matches!(t, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && (!base.binder || slot_roots) && base.at.is_none() && base.args.is_empty() && base.value_args.is_empty());
+        let bare = |t: &ast::Type| {
+            t.one_of_roots().is_some()
+                || matches!(t, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && (!base.binder || slot_roots) && base.at.is_none() && base.args.is_empty() && base.value_args.is_empty())
+        };
         let k = base.value_args.iter().take_while(|t| bare(t)).count();
         if n == 0 || k == 0 {
             return (&[], &base.value_args);
@@ -16621,7 +16622,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             return;
         }
-        // Any of the declared sources will do (`proj(a, b)`).
+        // Any of the declared sources will do (`proj(a | b)`).
         let sources: Vec<String> = if self.own_derived_sources.is_empty() {
             vec![from.to_string()]
         } else {
@@ -17536,7 +17537,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [proj-mixed] A named value (owned, or mixed) given to a read-only
     /// projection local whose owned arm the local would hold (`let v:
-    /// proj(xs, d) Str = d`): lent, the name a root of the local, which
+    /// proj(xs | d) Str = d`): lent, the name a root of the local, which
     /// must be among the roots the local's type names, when it names any.
     /// Whether it was lent (or refused as unnamed).
     fn note_lent(&mut self, value: &Expr, value_ty: &Ty, slot: &Ty, written: Option<Vec<String>>, holder: Option<&str>) -> bool {
@@ -17569,7 +17570,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// slot [proj-mixed]: a call that stores it (`add(views, d)`) is lent it,
     /// not given it, so the name stays where it is, and the list it is stored
     /// into must be a local of this body whose type, where it names its
-    /// roots, names this one too (`Mut List<proj(xs, d) Str>`); a literal's
+    /// roots, names this one too (`Mut List<proj(xs | d) Str>`); a literal's
     /// field borrows it, as it borrows any place. A computed owned value has
     /// no owner and is refused.
     ///
@@ -23786,6 +23787,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         for arg in written.iter().take(type_arity) {
             types.push(self.lower_type_subst(arg, subst, depth));
         }
+        for arg in values {
+            self.refuse_one_of(arg);
+        }
         for arg in values.iter() {
             // Which slot this argument is for.
             let named = match arg {
@@ -24030,6 +24034,20 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.lower_quals_plain(one, subst, depth, subject).remove(0)
     }
 
+    /// [proj-root-slot] Refuses `t | s` written where no struct root
+    /// stands (`proj-root-slot:one-of-not-a-root`), once per site: a type is
+    /// lowered on several routes, each of which refuses it.
+    fn refuse_one_of(&mut self, a: &ast::Type) {
+        if a.one_of_roots().is_none() {
+            return;
+        }
+        let span = a.span();
+        let id = messages::proj_root_slot_one_of_not_a_root().into_message().0;
+        if !self.out.errors.iter().any(|e| e.span == span && e.id == id && e.file == self.file_idx) {
+            self.error(span, messages::proj_root_slot_one_of_not_a_root());
+        }
+    }
+
     fn lower_quals_plain(
         &mut self,
         qualifiers: &[TypeRef],
@@ -24037,11 +24055,17 @@ impl<'p, 'r> Checker<'p, 'r> {
         depth: usize,
         subject: Option<&Ty>,
     ) -> Vec<Qual> {
+        // [proj-root-slot] Places one of which a value may be in (`t | s`)
+        // are a struct's root, never a qualifier's argument: refused on
+        // every route a qualifier is lowered by, once per site.
+        for a in qualifiers.iter().flat_map(|q| q.value_args.iter()) {
+            self.refuse_one_of(a);
+        }
         qualifiers.iter()
             // [proj-type] `proj` is part of the lowered type (user decision
             // 2026-09-12): `proj Str` and `Str` are different types, ordered
             // `Str <: proj Str`, so a borrow inside a union arm or a container
-            // is visible wherever the value flows. Its roots (`proj(a, b)`)
+            // is visible wherever the value flows. Its roots (`proj(a | b)`)
             // are its links; fate links still decide every check of them.
             .map(|q| {
                 // [lsp-definition] qualifier name -> its declaration, but only
@@ -24099,7 +24123,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [proj-type] The links a written projection qualifier names: its
-    /// roots (`proj(a, b)`) as one link of places, `None` left out. A slot
+    /// roots (`proj(a | b)`) as one link of places, `None` left out. A slot
     /// (`?r`) is a `Ty::RootSlot` in its signature and leaves the link
     /// rootless anywhere else; a projection written with no roots has no
     /// link.
@@ -24476,7 +24500,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     {
                         Some(Ty::Link(vec![Ty::RootSlot(b.name.name.clone())]))
                     }
-                    _ => None,
+                    // [proj-root-slot] A root that may be one of several
+                    // places, `Two(t | s)`: one link of them all.
+                    w => w.one_of_roots().map(|places| {
+                        Ty::Link(places.iter().map(|p| Ty::ValueRef { path: p.name.name.clone(), roots: Vec::new(), at: Vec::new() }).collect())
+                    }),
                 })
                 .collect::<Option<Vec<Ty>>>()
                 .unwrap_or_default()
@@ -25609,11 +25637,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if !roots.is_empty() && roots.len() != declared_roots {
                     self.error(base.span, messages::proj_root_slot_arity(&base.name.name, &declared_roots, &roots.len()));
                 }
+                // [proj-root-slot] Places one of which a value may be in
+                // (`t | s`) are a struct's root, nothing else's argument (a
+                // qualifier's are refused where it lowers).
+                let one_of = values.iter().any(|v| v.one_of_roots().is_some());
+                for v in values {
+                    self.refuse_one_of(v);
+                }
                 // [proj-type-var] `It(?i)`: a type variable written with a
                 // root slot.
                 let rooted_var = self.generics.contains(base.name.name.as_str())
                     && values.iter().all(|v| matches!(v, ast::Type::Named { qualifiers, base: b } if qualifiers.is_empty() && b.binder));
-                if !values.is_empty() && !rooted_var {
+                if !values.is_empty() && !rooted_var && !one_of {
                     let meaning = self.named(base);
                     let declared = meaning.structure.is_some() || meaning.opaque.is_some() || meaning.alias.is_some();
                     let key = meaning.key(self.symbols).unwrap_or(&base.name.name).to_string();
@@ -28433,10 +28468,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Some(ast::Type::Named { base, .. }) = ty.as_ref().filter(|_| !ann_refused) {
                     let (written, _) = self.split_roots(base);
                     if !written.is_empty() {
-                        let names: Vec<(String, Span)> = written.iter().filter_map(|w| match w {
-                            ast::Type::Named { base: b, .. } => Some((b.name.name.clone(), b.span)),
-                            _ => None,
-                        }).collect();
+                        let names: Vec<(String, Span)> = written.iter().flat_map(root_bases).map(|b| (b.name.name.clone(), b.span)).collect();
                         let mut unknown = false;
                         for (n, at) in &names {
                             if self.lookup(n).is_none() {
@@ -36445,7 +36477,7 @@ fn slot_tail_key(slot: &str) -> String {
 }
 
 /// [proj-root-slot] Binds the slots a pattern's projection chain names
-/// (`proj(?r) T`, `proj(a, ?r) T`, `proj(list) proj(?r) T`) from the
+/// (`proj(?r) T`, `proj(a | ?r) T`, `proj(list) proj(?r) T`) from the
 /// argument's: each pattern link lined up with the argument's at the inner
 /// end, a slot binding the roots of its argument link. An argument with no
 /// projection binds each slot to `None`; a union with projection arms
@@ -36728,7 +36760,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                         // [proj-type] Two occurrences one type but for their
                         // links bind the join (design §3.4, §5.2: `pick(a, b)`
                         // over `proj(xs) Str` and `proj(ys) Str` binds
-                        // `proj(xs, ys) Str`); each argument then fits it
+                        // `proj(xs | ys) Str`); each argument then fits it
                         // by §3.9's subtyping.
                         let joined = crate::types::join_links(&bound, arg);
                         let ok = is_subtype(&bound, &joined) && is_subtype(arg, &joined);
@@ -37342,7 +37374,7 @@ fn subst_slot_links(q: &Qual, subst: &HashMap<String, Ty>, keep_unbound: bool) -
         .collect();
     let links = crate::types::normalize_chain(links);
     // A position is in one container: a slot bound as one names a position
-    // only where the substituted link is that one root (`proj(a, ?r) T` at
+    // only where the substituted link is that one root (`proj(a | ?r) T` at
     // `?r := ref(x)` is a borrow of both).
     let one_root = matches!(links.as_slice(), [l] if crate::types::link_roots(l).len() == 1);
     (links, slot_ref && one_root, rootless)
@@ -37704,7 +37736,7 @@ fn substitute_vars(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashS
 }
 
 /// [proj-root] Whether `ty` holds a writable projection whose outermost
-/// link names several roots (`Mut List<proj(a, b) Mut Player>`), which the
+/// link names several roots (`Mut List<proj(a | b) Mut Player>`), which the
 /// signature's own check refuses (`proj-root:several`).
 fn writes_through_several_roots(ty: &Ty) -> bool {
     match ty {
@@ -41822,7 +41854,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // to it, and the Rust backend renders the result as a borrow.
         if decl.derived_return.is_some() && !typed_only {
             // Every source of the *first* wholesale `proj` in the return type
-            // (`proj(a, b) T`: a projection joined across branches is
+            // (`proj(a | b) T`: a projection joined across branches is
             // of both) [proj-anywhere].
             // A type variable's own slot is no projection the result answers.
             let own_slots = salvo_syntax::roots::own_slot_quals(decl);
@@ -44615,7 +44647,7 @@ fn ast_holds_projection(t: &ast::Type, writable: bool) -> bool {
 fn type_mentions_root(ty: &ast::Type, root: &str) -> bool {
     let in_ref = |r: &TypeRef| {
         ((r.name.name == "proj" || r.name.name == "ref") && r.from.iter().any(|f| f.name == root))
-            || r.value_args.iter().any(|a| matches!(a, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.name.name == root) || type_mentions_root(a, root))
+            || r.value_args.iter().any(|a| matches!(a, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.name.name == root) || a.one_of_roots().is_some_and(|ps| ps.iter().any(|p| p.name.name == root)) || type_mentions_root(a, root))
             || r.args.iter().any(|a| type_mentions_root(a, root))
     };
     match ty {
@@ -44681,6 +44713,16 @@ pub fn struct_roots(decl: &StructDecl) -> Vec<&Ident> {
         ast::SlotDecl::Root(r) => Some(r),
         _ => None,
     }).collect()
+}
+
+/// [proj-root-slot] The names a written struct root holds (one of
+/// [`Checker::split_roots`]'s roots): its one name or slot, or each place a
+/// root that may be one of several is (`Two(t | s)`).
+fn root_bases(w: &ast::Type) -> Vec<&TypeRef> {
+    match w {
+        ast::Type::Named { base, .. } => vec![base],
+        _ => w.one_of_roots().unwrap_or_default(),
+    }
 }
 
 pub fn expand_message_in(symbols: &Symbols, ty: Ty) -> Ty {

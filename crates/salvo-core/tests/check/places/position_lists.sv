@@ -89,7 +89,7 @@ fn reads(squad: List<Mut Player>) -> Int {
 struct Player canbe Mut { name: Str, hp: Int }
 
 //~ error[proj-root:several]
-fn either(a: List<Mut Player>, b: List<Mut Player>) -> Mut List<proj(a, b) Mut Player> {
+fn either(a: List<Mut Player>, b: List<Mut Player>) -> Mut List<proj(a | b) Mut Player> {
     return filter(a, (p) -> true)
 }
 

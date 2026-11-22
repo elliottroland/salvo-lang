@@ -96,7 +96,7 @@ checker-data files assert types with `proj` in `//~ type[…]`.
 | Decision | Where built |
 |---|---|
 | 11-18 pt 1: every projection type names its roots; `proj(None) T` is `T` | built in P1/P2a (refusals); representation WP-A |
-| pt 2: `proj(a, b)` "one of"; chains; collapse | WP-A (normalization, union merge) |
+| pt 2: `proj(a | b)` "one of"; chains; collapse | WP-A (normalization, union merge) |
 | pt 3: materializing; three ways to get a value | built (lend, `copy`); collapse WP-A/WP-F |
 | pt 4: plain parameter lends, `proj(r)` parameter holds | built; re-verified by WP-C2 tests |
 | pt 5: explicit root parameters, slots, one name one slot, `root = x` | WP-C2 (slots, override), §8 Q1 (name clashes) |
@@ -218,7 +218,7 @@ One commit per package; packages marked "two commits" commit twice.
   projection qual; collapse; a Copy scalar drops the qual and its links.
 - `union_of` runs the link merge **before** its `same_but_spelling` dedup
   (types.rs ~712–716): arms that differ only in links merge (link union,
-  chains merged link by link), so `proj(a) Str | proj(b) Str` is `proj(a,
+  chains merged link by link), so `proj(a) Str | proj(b) Str` is `proj(a |
   b) Str`; a mixed `proj(xs) Str | Str` stays two arms.
 - `roots_of`; `Display` with roots; `same_type`/`is_subtype`/`unify` with
   design §3.9 **but, transitionally, ignoring links** (§6, until WP-C2):
@@ -280,7 +280,7 @@ One commit per package; packages marked "two commits" commit twice.
   `RootParam` link (from WP-E) are covered by a fate link to any parameter
   whose written type names that slot (or that parameter). Its clean run is WP-F's entry gate. **Rule
   for WP-C2 and WP-E**: wherever a package makes a type more precise than
-  today's inference (a slot join `proj(squad, d)`, a fn value's
+  today's inference (a slot join `proj(squad | d)`, a fn value's
   `RootParam` result roots), it extends the binding's fate links from the
   type's links in the same package, with negative tests (write `d`, then
   use `pick`'s result: refused; change `ys`, then use `mk`'s `Pair`:
@@ -445,8 +445,8 @@ C2** off roots.rs's lowering, as it does today.
   identity re-verified; `salvo dump`/`type?` of `get(hurt, i)`,
   `first(hurt)` and `remove_first(hurt)` identical to today's types apart
   from links, and the IR snapshot of a list-of-positions program unchanged
-  apart from links; `pick(get(squad, 0), d, c)` is `proj(squad, d) Mut
-  Player`, `pick(get(squad, 0), get(other, 0), c)` is `proj(squad, other)
+  apart from links; `pick(get(squad, 0), d, c)` is `proj(squad | d) Mut
+  Player`, `pick(get(squad, 0), get(other, 0), c)` is `proj(squad | other)
   …`, a pick of two positions in one container keeps today's type (checker
   data, plus an IR snapshot); a write through a pick across two containers
   is refused with its own message (user, 2026-11-21: a write through
@@ -486,7 +486,7 @@ except "The link ignore of WP-A2 ends here". This part ends it:
   `==`/`Hash` on `Ty`/`Qual` stay link-blind (keys, maps, sets: A2's
   classes "keys" and "representation decisions" are untouched, `same_repr`
   stays). Links compare by `same_identity`. Read-only targets covariant,
-  writable invariant in the element, links `proj(a) X <: proj(a, b) X` and
+  writable invariant in the element, links `proj(a) X <: proj(a | b) X` and
   nothing else; a slot or `RootParam` link inside a signature compares by
   name.
 - A2's class "checker facts and narrowing bookkeeping" is revisited site by
@@ -495,9 +495,9 @@ except "The link ignore of WP-A2 ends here". This part ends it:
 - The `root = x` override is checked by §3.9's subtyping instead of
   equality (§6 row), and taken at effect-member calls too.
 - Acceptance (checker data): `let a: proj(squad) Mut Player = get(other,
-  0) ?: …` refused (the root mismatch); a `proj(a)` value at a `proj(a, b)`
+  0) ?: …` refused (the root mismatch); a `proj(a)` value at a `proj(a | b)`
   parameter fits and the reverse does not; a writable `Mut List<proj(a)
-  X>` refuses a `proj(b) X` element and a read-only `List<proj(a, b) X>`
+  X>` refuses a `proj(b) X` element and a read-only `List<proj(a | b) X>`
   takes a `List<proj(a) X>`; `type!` exactness unchanged; an overload
   chosen by roots is not introduced (no overload ranks on links).
 - **Gate**: goldens, `examples/*/{rust,kotlin}`, `lib/platform`,
@@ -680,10 +680,58 @@ arm of the value's own type; point 19), checked by an assertion.
   consumer sweep (WP-D's bullet, for Rust until WP-J); and, with WP-E,
   the "no links matches any" wildcard (`types::chain_fits`,
   `links_match_renamed`) once no rootless projection is left.
+- **After F's second slice** (2026-11-21; §8 item 7): the user's answers
+  Q-F1 (a root kind naming a temporary), Q-F2 (a view struct's roots
+  written in signatures, inferred in bodies) and Q4 (an inferred local
+  fixes its roots at its initializer, with a message saying how to widen
+  it) are built in F's remaining slices; the wildcard and the bridge move
+  to WP-F-late (after S); the entry gate's assertion moves with them.
 - Gate: the meaning sweep (every run-data and checker-data program checks
   as before) before the suite; and a list of every binding whose fate
   links lose a root that is not `apart` (the "covered-by" slack let fate
   links name more roots than the type), each reviewed.
+
+### WP-R — `|` for "one of" roots (main tree; before F's remaining slices; added 2026-11-21)
+
+User, 2026-11-21 (§8 item 7, Q-F3): a root that may be one of several
+places is written with `|`: `proj(t | s) X` replaces `proj(t, s) X`, and a
+struct root that may be in `t` or `s` is `Two(t | s)` (commas keep
+separating a struct's distinct roots, `Pair<Int, Int>(xs, ys)`). No
+compatibility: the comma form inside `proj(…)` stops parsing (a plain
+parse error, or a transitional error naming `|`).
+- Parser (projection qualifier arguments; struct root arguments in types,
+  incl. `proj!`/`type!` and slots: `proj(?r | squad)` if a slot may join a
+  place), AST/`TypeRef`, print.rs/fmt, `Display` of `Ty` (links print with
+  ` | `; a struct root's link with several roots prints `Two(t | s)`),
+  hover, diagnostics, the TextMate grammar if needed, `proj?`'s report
+  text.
+- Sweep every written `proj(a, b)` in lib/std, docs/language,
+  LANGUAGE_SPEC.md, BACKEND_SPEC.*.md, ROOTS_IN_TYPES.md, this file,
+  ROADMAP/COMPLETED syntax references, test data (`//~ type[…]`,
+  `//~ proj[…]`, `type!`), Rust tests' inline sources, examples, snapshots.
+- Acceptance: `type!` and `//~ type[…]` can assert a struct root with
+  several roots (`Two(t | s)`, F2a's case in ROADMAP §0ce); the old
+  `proj(t, s)` is refused; round-trip/print tests; goldens and generated
+  code byte-identical except text that prints types.
+
+### WP-K2 — `!canbe Mut` on effects and handlers (main tree; any time after K; added 2026-11-21)
+
+User, 2026-11-21 (§8 item 7, Q5): an effect's and a handler's type
+parameters may take `!canbe Mut`; their members see it as a qualifier's
+members do; WP-K's exemption from `generic-canbe-mut:not-declared` for them
+ends. Acceptance: `effect Registry<T> { fn all() -> Set<T> }` refused
+without the mark, accepted with it, and a handler over `Mut Player`
+refused.
+
+### WP-F-late — The wildcard and the bridge retire (main tree; after S; added 2026-11-21)
+
+Split from WP-F (§7): two remaining sources of rootless projections are
+WP-S's (a lambda lent a rootless borrow at a bare-`T` callback,
+`held_projection_of`; a callback's result bound out of a fn type, WP-E's
+call 3), so after S: the "no links matches any" wildcard
+(`types::chain_fits`, `links_match_renamed`, `struct_roots_fit`) and the
+bridge `fill_unsaid_roots` retire, with the entry-gate assertion (no
+rootless projection qual except an `is` test's type).
 
 ### WP-G — No name-keyed rules (main tree; checker and Rust together)
 
@@ -813,7 +861,7 @@ arm of the value's own type; point 19), checked by an assertion.
   parameter, or a temporary at a bare one, bound `T` to an owned type;
   otherwise the bare occurrences join, and an owned place among them stands
   for its place when one of them is a projection (`pick<T>(a: T, b: T,
-  first: Bool) -> T` over `get(squad, 0)` and the local `d` is `proj(squad,
+  first: Bool) -> T` over `get(squad, 0)` and the local `d` is `proj(squad |
   d) Mut Player` with no slot; over two owned places, their owned type;
   `expect_eq(get(xs, 0) ?: "", "a")` still `T := Str`, lent; both in S's
   acceptance). Today's order (check.rs ~38544–38561, `bound_owned`: arguments
@@ -925,7 +973,7 @@ arm of the value's own type; point 19), checked by an assertion.
 ## 4. Sequencing and parallelism
 
 ```
-P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F ─ G ─ L ─────── S ─ Q ─ N ─ P
+P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) ─ R ─ F ─ K2 ─ G ─ L ─────── S ─ F-late ─ Q ─ N ─ P
                                               └ J ─ I ─ M ┘   (backend lane)
 ```
 
@@ -1055,7 +1103,10 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F ─ G 
 | D | main | C3 | done (794/794, 3m57; pass-struct rooting, print/round-trip un-skip, `It(?i)` sweep and the wildcard moved to WP-F) | 6660b11a |
 | K | main | D | done (796/796, 5m05) | 7179acf7 |
 | E | main | K | done (797 tests, 4m28; wiki regenerated after) | 3ff9482c |
-| F | main | E; consistency check clean; no rootless qual | todo | |
+| F | main | E; consistency check clean; no rootless qual | partly: F1 pass structs rooted (b5a94ee9, 797/797, 3m58), F2a struct literals name owned places (d5310067, 797/797, 2m55); rest after R with §8 item 7's answers; wildcard and bridge moved to F-late | b5a94ee9, d5310067 |
+| R | main | F's second slice; §8 item 7 | todo | |
+| K2 | main | K | todo | |
+| F-late | main | S | todo | |
 | G | main | F | todo | |
 | L | main | G | todo | |
 | J | backend | E, G; rebased onto L before commit | todo | |
@@ -1086,6 +1137,26 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F ─ G 
    *Revision 9*: unnecessary at the end state (ROOTS_IN_TYPES.md §5.6,
    Q-G3, pending the user's confirmation): with generics binding
    projections a plain `U` collects them, so WP-S drops the result slot.
+7. **WP-F's and earlier packages' questions** (2026-11-21, after F's
+   second slice):
+   - **Q-F1** a projection into a temporary gets a root kind naming the
+     temporary (printed like `proj(names()) Str`), which never outlives its
+     statement; the backends never see it. Built in WP-F.
+   - **Q-F2** a view struct written without its roots: refused in a result
+     and in a parameter (`c: Cursor(?c)` is written); in a body (a `let`
+     annotation, a constructor's type argument) an omitted struct root is
+     inferred, as an omitted type argument is. Built in WP-F.
+   - **Q-F3** a root that may be one of several places is spelled with
+     `|`, for projections and struct roots alike: **`proj(t | s) X`**
+     (replacing `proj(t, s) X`) and `Two(t | s)`; commas keep separating a
+     struct's distinct roots. Built in WP-R.
+   - **Q4 (C2 part 3's question)** an unannotated local's type fixes its
+     roots at its initializer: `best = n` with `n` in another root is
+     refused, and the message says how to widen it (annotate the local
+     `proj(names | others) Str`). Built in WP-F.
+   - **Q5 (WP-K's call 5)** an effect's and a handler's type parameters may
+     take `!canbe Mut`, their members seeing it as a qualifier's do. Built
+     in WP-K2.
 6. **Revision 9's questions** (ROOTS_IN_TYPES.md §5.8, 2026-11-21): the
    user took every recommendation, Q-G1 to Q-G8 (Q-G5 option (a)), and
    approved revision 9 for the build.

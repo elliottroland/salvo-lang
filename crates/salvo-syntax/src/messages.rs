@@ -1194,6 +1194,25 @@ messages! {
         "`type!(x: T)` is checked when compiling and never fails at run time, so it \
          takes no message";
 
+    // [proj-type]
+    /// A comma between a projection's roots (`proj(t, s)`): a projection
+    /// that may be in one of several places names them with `|`.
+    proj_type_roots_comma = "proj-type:roots-comma" () =>
+        "a projection that may be in one of several places names them with `|`: \
+         `proj(t | s)`";
+
+    // [proj-root-slot]
+    /// A struct root written as one of several places (`Two(t | s)`) with
+    /// something other than a place among them (`?r`, `None`, a type).
+    proj_root_slot_one_of_not_a_place = "proj-root-slot:one-of-not-a-place" () =>
+        "a struct root that may be one of several places names each by a local or \
+         parameter: `Two(t | s)`";
+    /// Places written one-of (`t | s`) where no struct root stands: a
+    /// qualifier's or a fn slot's value argument.
+    proj_root_slot_one_of_not_a_root = "proj-root-slot:one-of-not-a-root" () =>
+        "`t | s` says a struct root may be one of several places, so it is written only \
+         where a struct's roots are, first in its round brackets: `Two(t | s)`";
+
     // [proj-query]
     /// The `proj` diagnostic a `proj?(place)` reports: each root of the
     /// value, where it sits and whether it is live or poisoned (`roots`), or
@@ -4903,7 +4922,7 @@ messages! {
     );
     /// A writable result naming several roots.
     proj_root_several = "proj-root:several" () =>
-        "a writable projection has one root: `proj(a, b)` may only be read. Name the \
+        "a writable projection has one root: `proj(a | b)` may only be read. Name the \
          one container the place is in, or drop the `Mut` for a read-only result";
     /// A `proj(…)` naming no parameter.
     proj_infer_not_a_param = "proj-infer:not-a-param" (kind: &dyn std::fmt::Display, source: &dyn std::fmt::Display) => format!(
@@ -4999,7 +5018,7 @@ messages! {
     proj_type_root_mismatch = "proj-type:root-mismatch" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display, param_shown: &dyn std::fmt::Display) => format!(
         "{what} (`{arg_shown}`) is in roots `{callee}` does not take for `{pname}` \
          (`{param_shown}`): a projection's roots are part of its type, and it fits only \
-         where every root it names is named too (`proj(a) T` fits `proj(a, b) T`, never \
+         where every root it names is named too (`proj(a) T` fits `proj(a | b) T`, never \
          the reverse), the same roots exactly inside a container that is written. Pass \
          a value in the roots the parameter names, or `copy(…)` it"
     );

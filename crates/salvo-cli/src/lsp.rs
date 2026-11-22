@@ -4752,7 +4752,7 @@ pub(crate) fn fn_decl_signature_with(decl: &FnDecl, inferred: Option<&[ParamDedu
 
 /// Renders an effective deduction clause [deduce-syntax]: `!p` for a moved
 /// parameter, bare for keep-all, `p: A B` for an exhaustive set (`p: None`
-/// when it is empty), `p: -A` for a delta, and `proj(a, b)` for the
+/// when it is empty), `p: -A` for a delta, and `proj(a | b)` for the
 /// parameters the result holds borrows of [proj-infer]. Empty when there is
 /// nothing to say (every parameter kept whole, nothing lent).
 fn render_deductions(

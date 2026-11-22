@@ -4808,7 +4808,7 @@ impl<'s> Parser<'s> {
         // [proj-anywhere] [proj-root] `proj(param)`: the projection's root,
         // written on the qualifier itself so it can sit anywhere a type does
         // — a union arm, a type argument, a tuple element — and so a type
-        // borrowing from two parameters names each (`proj(a, b)`). The roots
+        // borrowing from two parameters names each (`proj(a | b)`). The roots
         // are value names (lowercase, by [name-casing]), which is what tells
         // them from a qualified group (`proj (Ok Str | Err Int)` — a type
         // inside).
@@ -4821,10 +4821,10 @@ impl<'s> Parser<'s> {
             TokenKind::Ident(n) => n.starts_with(|c: char| c.is_lowercase()) || n == "None",
             _ => false,
         };
-        let first_root = (root_at(self, 1) && matches!(self.peek_at(2).kind, TokenKind::Comma | TokenKind::RParen))
+        let first_root = (root_at(self, 1) && matches!(self.peek_at(2).kind, TokenKind::Pipe | TokenKind::Comma | TokenKind::RParen))
             || (matches!(self.peek_at(1).kind, TokenKind::Question)
                 && root_at(self, 2)
-                && matches!(self.peek_at(3).kind, TokenKind::Comma | TokenKind::RParen));
+                && matches!(self.peek_at(3).kind, TokenKind::Pipe | TokenKind::Comma | TokenKind::RParen));
         if name.name == "proj" && self.at(&TokenKind::LParen) && self.same_line() && first_root {
             // [syntax-space] `proj (c)` is refused and read as `proj(c)`.
             self.args_touch();
@@ -4837,7 +4837,14 @@ impl<'s> Parser<'s> {
                     root.span = q.to(root.span);
                 }
                 from.push(root);
-                if self.eat(&TokenKind::Comma).is_none() {
+                // [proj-type] A projection that may be in one of several
+                // places names them with `|`: `proj(t | s)`. A comma is
+                // refused, and read as `|`.
+                if let Some(comma) = self.eat(&TokenKind::Comma) {
+                    self.error(messages::proj_type_roots_comma(), comma.span);
+                    continue;
+                }
+                if self.eat(&TokenKind::Pipe).is_none() {
                     break;
                 }
             }
@@ -4910,7 +4917,7 @@ impl<'s> Parser<'s> {
             || (matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()))
                 && matches!(
                     self.peek_at(2).kind,
-                    TokenKind::Comma | TokenKind::RParen | TokenKind::At | TokenKind::Dot
+                    TokenKind::Comma | TokenKind::RParen | TokenKind::At | TokenKind::Dot | TokenKind::Pipe
                 ));
         let read_args = at_paren
             && (value_first
@@ -4926,6 +4933,18 @@ impl<'s> Parser<'s> {
             loop {
                 if self.at(&TokenKind::RParen) || self.at_eof() {
                     break;
+                }
+                // [proj-root-slot] A slot or `None` first among the places a
+                // struct root may be one of (`Two(?r | s)`): no place.
+                let slot_first = matches!(self.peek().kind, TokenKind::Question)
+                    && matches!(self.peek_at(1).kind, TokenKind::Ident(_))
+                    && matches!(self.peek_at(2).kind, TokenKind::Pipe);
+                let none_first = matches!(&self.peek().kind, TokenKind::Ident(n) if n == "None") && matches!(self.peek_at(1).kind, TokenKind::Pipe);
+                if slot_first || none_first {
+                    let span = self.peek().span;
+                    self.error(messages::proj_root_slot_one_of_not_a_place(), span);
+                    self.group_depth -= 1;
+                    return None;
                 }
                 // [cmp-carry] `?cmp`: the signature's binder. [cmp-binder]
                 // `?cmp: cmp2` — the binder introduced under another name.
@@ -5035,6 +5054,50 @@ impl<'s> Parser<'s> {
                             span,
                         },
                     });
+                    if self.eat(&TokenKind::Comma).is_none() {
+                        break;
+                    }
+                    continue;
+                }
+                // [proj-root-slot] A struct root that may be one of several
+                // places: `Two(t | s)`, a union of their names (the checker
+                // refuses it anywhere but a struct's roots). Places only: a
+                // slot or `None` is no place to be one of.
+                if matches!(&self.peek().kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()))
+                    && matches!(self.peek_at(1).kind, TokenKind::Pipe)
+                {
+                    let mut arms = Vec::new();
+                    loop {
+                        let place = match &self.peek().kind {
+                            TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()) => self.ident()?,
+                            _ => {
+                                let span = self.peek().span;
+                                self.error(messages::proj_root_slot_one_of_not_a_place(), span);
+                                self.group_depth -= 1;
+                                return None;
+                            }
+                        };
+                        let span = place.span;
+                        arms.push(Type::Named {
+                            qualifiers: Vec::new(),
+                            base: TypeRef {
+                                alias: None,
+                                name: place,
+                                args: Vec::new(),
+                                value_args: Vec::new(),
+                                from: Vec::new(),
+                                at: None,
+                                binder: false,
+                                established: false,
+                                span,
+                            },
+                        });
+                        if self.eat(&TokenKind::Pipe).is_none() {
+                            break;
+                        }
+                    }
+                    let span = arms[0].span().to(arms[arms.len() - 1].span());
+                    value_args.push(Type::Union { arms, span });
                     if self.eat(&TokenKind::Comma).is_none() {
                         break;
                     }
@@ -9598,6 +9661,13 @@ pub fn struct_root_names(ty: &Type) -> Vec<Ident> {
     fn walk(ty: &Type, out: &mut Vec<Ident>) {
         let in_ref = |r: &TypeRef, base: bool, out: &mut Vec<Ident>| {
             for a in r.value_args.iter().filter(|_| base) {
+                // [proj-root-slot] A root that may be one of several places
+                // (`Two(t | s)`) names each.
+                for place in a.one_of_roots().unwrap_or_default() {
+                    if !out.iter().any(|o| o.name == place.name.name) {
+                        out.push(place.name.clone());
+                    }
+                }
                 if let Type::Named { qualifiers, base } = a {
                     if qualifiers.is_empty() && !base.binder && base.at.is_none() && base.args.is_empty() && base.value_args.is_empty() && !out.iter().any(|o| o.name == base.name.name) {
                         out.push(base.name.clone());

@@ -816,7 +816,7 @@ the blanket rule:
   of the slot): `add(views, d)` is `add_platform_(&mut views, &(&d)[..])`
   (a string is lent as the `&str` a list of string projections holds; an
   empty one is annotated `Vec<&str>` so a `for` element's `&String` is
-  lent so too), `let v: proj(xs, d) Str = d` is `let mut v: &str =
+  lent so too), `let v: proj(xs | d) Str = d` is `let mut v: &str =
   &(&d)[..]`, and a named mixed value
   is lent arm by arm, `(match &e { Union2::U1(__a_) => *__a_,
   Union2::U2(__a_) => __a_.as_str() })` (`held`). A string literal is a

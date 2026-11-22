@@ -640,7 +640,7 @@ Conventions:
     ROOTS_BUILD_PLAN.md): every projection's chain link by link and every
     struct's roots, a link compared as the set of places it names
     (`Ty::links_agree`), so `type!(x: proj(squad) Str)` fails for a
-    `proj(squad, d) Str` value. **A rootless `proj` is refused there**
+    `proj(squad | d) Str` value. **A rootless `proj` is refused there**
     (user, 2026-11-21; built in WP-C2 of ROOTS_BUILD_PLAN.md):
     `type!(s: proj Str)` is `proj-type:rootless` (`salvo_syntax::roots`,
     which then leaves the assertion with no type, so nothing else is
@@ -11570,7 +11570,7 @@ between endpoints and delivers what arrives into the scheduler.
     the internal entry (`DeductionTarget::Opaque`) from those roots, so
     validation, `declared_lends`, the emitters and the hover's lent flags
     read them as they read every written lend. (Spelled `-> T holds
-    proj(a, b)` from 2026-09-25 to 2026-11-17, a reserved word after the
+    proj(a | b)` from 2026-09-25 to 2026-11-17, a reserved word after the
     return type; `holds` is now an ordinary identifier, and the old form is
     a parse error, `proj-type:missing-type`, since the qualifier chain ends at
     `proj(…)` with no type.)
@@ -12800,12 +12800,27 @@ between endpoints and delivers what arrives into the scheduler.
     places or type variables reach the roots inside a link (`Ty::map_args`
     keeps a struct's roots, `Ty::map_named` and `Qual::map_tys` map them too;
     `Ty::named_plain` builds a type known to have none). **Written roots
-    fill them**: `proj(a, b) T` lowers to one link `a, b` (`None` named
-    alone is no projection: `proj(None) T` is `T`), a struct's written
-    roots (`ListIter<T>(hurt)`) to its `roots`; in a signature a slot is a
-    root of its own (`Ty::RootSlot`, [proj-root-slot]), and a type lowered
-    where no signature's slots are in play leaves it out (a projection
-    left with no root is rootless).
+    fill them**: `proj(a | b) T` lowers to one link of `a` and `b` (`None`
+    named alone is no projection: `proj(None) T` is `T`), a struct's
+    written roots (`ListIter<T>(hurt)`) to its `roots`, a link each, and a
+    struct root written as one of several places (`Two(t | s)`) to one link
+    of them all; in a signature a slot is a root of its own
+    (`Ty::RootSlot`, [proj-root-slot]), and a type lowered where no
+    signature's slots are in play leaves it out (a projection left with no
+    root is rootless).
+  * **Spelling** (user decision 2026-11-21): the places a root may be one
+    of are separated by `|`, in a projection (`proj(t | s) X`, a slot
+    beside a place too: `proj(?r | squad) T`) and in a struct root
+    (`Two(t | s)`), while commas keep separating a struct's distinct roots
+    (`Pair<Int, Int>(xs, ys)`, `Pair<Int, Int>(t | s, ys)`). A comma between
+    a projection's roots is refused (`proj-type:roots-comma`, read as `|`).
+    A one-of struct root names places only, locals and parameters
+    (`proj-root-slot:one-of-not-a-place`: no slot, no `None`), and stands
+    only where a struct's roots do (`proj-root-slot:one-of-not-a-root`: not
+    a qualifier's or a fn slot's argument), and on a parameter's struct it
+    is refused as every root but an anchor is (`proj-root-slot:param`). A link prints its roots joined by ` | ` (`Ty`'s
+    `Display`, hover, diagnostics, `type?`, `salvo fmt`), so `type!` and
+    `//~ type[…]` can assert either shape.
   * **One projection qualifier per type**: `qualify` merges two (an outer
     `proj` re-applied over a substituted `ref` base, a written chain) into
     one, named `ref` if either was (a value read through a slot that holds
@@ -12820,10 +12835,10 @@ between endpoints and delivers what arrives into the scheduler.
     checks the invariant at every lowered and every checked expression type.
   * **A union's arms one but for their links are one arm**, joined link by
     link (`Ty::union_of`, before its spelling dedup): `proj(a) Str | proj(b)
-    Str` is `proj(a, b) Str`, in type arguments and struct roots too; chains
+    Str` is `proj(a | b) Str`, in type arguments and struct roots too; chains
     of different lengths line up at their inner end; a rootless arm keeps
     the join rootless. A mixed `proj(xs) Str | Str` stays two arms.
-  * **Roots print** (`Display`): `proj(squad) Mut Player`, `proj(a, b)
+  * **Roots print** (`Display`): `proj(squad) Mut Player`, `proj(a | b)
     Str`, a chain `proj(list) proj(?r) T`, a struct's roots leading its
     value block (`ListIter<proj(squad) Mut Player>(hurt)`). A call's
     result names the caller's places [proj-root-subst]: `get(squad, 0)`
@@ -12839,7 +12854,7 @@ between endpoints and delivers what arrives into the scheduler.
     decision (IR builder, flow, backends: `types::same_repr`) ignore them;
     `Ty::same_with_links` is the exact comparison. The type relations read
     them through named helpers (design §3.9, C2's third part): `is_subtype`
-    (`types::links_fit`, `chain_fits`: `proj(a) X <: proj(a, b) X` and
+    (`types::links_fit`, `chain_fits`: `proj(a) X <: proj(a | b) X` and
     nothing else, a struct's roots alike; a type argument, an array's
     element, a qualifier's argument and a fn's parameter invariant, a fn's
     result covariant), `same_type` (`chain_same`; `types::same_shape` is the
@@ -12923,7 +12938,7 @@ between endpoints and delivers what arrives into the scheduler.
     writable target is **invariant** — `proj(r) Mut X <: proj(r) Mut Y`
     only when `X` is `Y`, since a write through the supertype could store
     a value the place's own type forbids (a provenance qualifier survives
-    a write). On links, `proj(a) X <: proj(a, b) X` and nothing else, a
+    a write). On links, `proj(a) X <: proj(a | b) X` and nothing else, a
     read-only or a writable projection alike (the value is in one of the
     roots either way); inside a written container the roots are exact
     (see "Equality is link-blind; the relations read links").
@@ -12950,7 +12965,7 @@ between endpoints and delivers what arrives into the scheduler.
     Str`. A join of a projection and any other owned value keeps both arms
     (`get(xs, i) ?: label(n)` is `proj(xs) Str | Str`, and so is an
     `if`/`when` joining the two); a named value too (agent's call, ROADMAP
-    §0ce "R2's agent's calls": it is no `proj(xs, d) Str`, since a join sees
+    §0ce "R2's agent's calls": it is no `proj(xs | d) Str`, since a join sees
     types only). A position (writable) never absorbs a value
     (`fold_owned_into_proj` in `join_union`, given the tails that are no
     literal). A join of paths keeps the two arms too: `join_narrowed` never
@@ -12989,7 +13004,7 @@ between endpoints and delivers what arrives into the scheduler.
       stored into must be a local of the body: a parameter's list outlives
       the name, `proj-type:named-escapes`. Where the list's or the local's
       type names its roots (`let views: Mut List<proj(xs) Str>`, `let v:
-      proj(xs) Str = d`), they must name it (`proj(xs, d) Str`), else
+      proj(xs) Str = d`), they must name it (`proj(xs | d) Str`), else
       `proj-local:root-mismatch`; where they are inferred, the name is one
       of them. A named mixed value lent to a slot of its projection arm is
       the projection its arm holds, either arm (`Checker::note_lent`,
@@ -13013,7 +13028,7 @@ between endpoints and delivers what arrives into the scheduler.
       Str | Int`), `Checker::arm_matches_among`.
     * **A pick with a literal default is a read-only result** (Q2's
       defect, closed 2026-11-18): `fn f(xs: List<Str>, ys: List<Str>) ->
-      proj(xs, ys) Str { return get(ys, 0) ?: "none" }` passes; a pick is
+      proj(xs | ys) Str { return get(ys, 0) ?: "none" }` passes; a pick is
       checked arm by arm, as an `if` is.
     * **A join is linked to what it joins** (2026-11-18): a binding of an
       `if` with an `else`, a `when`, a pick or a block expression carries
@@ -13079,7 +13094,7 @@ between endpoints and delivers what arrives into the scheduler.
     through the same links. **A join of borrows is a borrow of every root
     it joins** (2026-11-17, Q2): an `if` expression returned is checked
     branch by branch, so `return if left { get(xs, 0) } else { get(ys, 0)
-    }` answers `proj(xs, ys)` (it was `proj-readonly-return:not-derived`),
+    }` answers `proj(xs | ys)` (it was `proj-readonly-return:not-derived`),
     and a branch from another root is refused at that branch
     (`check_derived_return_value`). **A link to a local whose block has
     ended is transparent** (P2a, 2026-11-21): `best = n` in `for n in
@@ -13099,7 +13114,7 @@ between endpoints and delivers what arrives into the scheduler.
     reference parameter; with more, a `'a` is generated onto every source
     parameter and the return — the first deliberate exception to the
     no-lifetimes invariant. std's `first`, `get` and `next` are clone-free.
-* [proj-anywhere] `proj(a, b)` is a qualifier writable wherever a
+* [proj-anywhere] `proj(a | b)` is a qualifier writable wherever a
   type is (user decisions 2026-09-11): the whole result, a union arm
   (`Emitted (proj(p) T) | Finished`), a nullable, a tuple element, a
   type argument (`List<proj T>`) and a struct field. Where it sits decides
@@ -13243,7 +13258,7 @@ between endpoints and delivers what arrives into the scheduler.
     fn value, each naming the locator as the remedy.
   * **A write through a projection over several roots is refused** (user,
     2026-11-21): `pick(get(squad, 0) ?: …, get(other, 0) ?: …, c)` is
-    `proj(squad, other) Mut Player`, which may live in either container; a
+    `proj(squad | other) Mut Player`, which may live in either container; a
     writable borrow would need both while it lives, so a mere read of one
     would have to end it, and a read that changes no shape never ends a
     projection. A field write through one is `proj-handle:several-roots`
@@ -13335,11 +13350,11 @@ between endpoints and delivers what arrives into the scheduler.
   result slot over a concrete type that no parameter names). On a
   **read-only** result, `proj T` with no root borrows from every kept
   non-Copy-scalar, non-implicit parameter ([proj-infer]'s default, filled in
-  by `salvo_syntax::positions`), and `proj(p) T` narrows; `proj(a, b) X` is
+  by `salvo_syntax::positions`), and `proj(p) T` narrows; `proj(a | b) X` is
   "from either". On a **writable** result (`proj Mut X`, or `proj T` over a
   type parameter), the root is inferred when the fn keeps exactly one such
   parameter, and required when it keeps more (`proj-root:ambiguous`);
-  `proj(a, b) Mut X` is refused (`proj-root:several`: a position has one
+  `proj(a | b) Mut X` is refused (`proj-root:several`: a position has one
   root). A result with no possible root at all is
   `proj-infer:return-no-source`. The two root errors are reported by the
   expansion, so they stop the checking of their program, as a parse error
@@ -13993,13 +14008,13 @@ between endpoints and delivers what arrives into the scheduler.
     binds the **join** of its occurrences (the union of their roots,
     `None` adding nothing), so `pick(get(squad, 0), d, c)` over `fn
     pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T` is
-    `proj(squad, d) Mut Player` and `pick(get(squad, 0), get(other, 0),
-    c)` is `proj(squad, other) Mut Player`; owned temporaries bind `None`
+    `proj(squad | d) Mut Player` and `pick(get(squad, 0), get(other, 0),
+    c)` is `proj(squad | other) Mut Player`; owned temporaries bind `None`
     (an owned result). The bound **kind** is the subtyping join: a
     position (`ref`) only when every occurrence bound from a projection is
     one in the same single root, else a plain borrow. **A projection over
     several roots is not written through** (user, 2026-11-21): it is a
-    borrow (a local or `type!` annotation `proj(squad, other) Mut Player`
+    borrow (a local or `type!` annotation `proj(squad | other) Mut Player`
     too, and a substituted slot names a position only where its link is one
     root), and a field write through one is `proj-handle:several-roots`
     ([proj-handle]); reads stay valid, and a read of one of its roots ends

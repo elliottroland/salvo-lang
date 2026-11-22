@@ -138,22 +138,22 @@ fn late<T>(seed: List<T>) -> Int => !seed {
 }
 
 // `=>[f] !t` scopes a consumption to a fn-typed parameter (its parameter
-// named in the type), and `proj(a, b)` joins two sources: either branch is a
+// named in the type), and `proj(a | b)` joins two sources: either branch is a
 // valid source. `f(list)` consumes `list`, so `apply` declares that too.
 fn apply<T>(list: List<T>, f: (t: List<T>) -> Int) -> Int =>[f] !t => !list {
     return f(list)
 }
 
-fn either<T>(a: List<T>, b: List<T>, flag: Bool) -> proj(a, b) List<T> {
+fn either<T>(a: List<T>, b: List<T>, flag: Bool) -> proj(a | b) List<T> {
     if flag {
         return a
     }
     return b
 }
 
-// [fate-poison] The result of a `proj(a, b)` call shares fate with both:
+// [fate-poison] The result of a `proj(a | b)` call shares fate with both:
 // moving `a` poisons it.
-fn first_of<T>(a: List<T>, b: List<T>) -> proj(a, b) List<T> {
+fn first_of<T>(a: List<T>, b: List<T>) -> proj(a | b) List<T> {
     return a
 }
 

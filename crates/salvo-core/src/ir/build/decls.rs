@@ -767,7 +767,17 @@ fn field_root_names(ctx: &Ctx<'_>, t: &ast::Type) -> Vec<String> {
                     return;
                 }
                 let roots = ctx.symbols.structs.get(ctx.checked.written_key(base)).map(|d| crate::check::struct_roots(d).len()).unwrap_or(0);
-                let bare: Vec<String> = base.value_args.iter().take(roots).filter_map(|a| bare_root_arg(a).map(str::to_string)).collect();
+                let bare: Vec<String> = base
+                    .value_args
+                    .iter()
+                    .take(roots)
+                    .flat_map(|a| match a.one_of_roots() {
+                        // [proj-root-slot] A root that may be one of several
+                        // places (`Two(t | s)`) names each.
+                        Some(places) => places.into_iter().map(|p| p.name.name.clone()).collect(),
+                        None => bare_root_arg(a).map(str::to_string).into_iter().collect::<Vec<_>>(),
+                    })
+                    .collect();
                 if !bare.is_empty() {
                     out.extend(bare);
                     return;

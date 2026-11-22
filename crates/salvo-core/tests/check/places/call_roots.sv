@@ -43,10 +43,10 @@ fn main(c: Bool) -> None {
     let xs = List("a", "b")
     let ys = List("c")
     let g = if c { get(xs, 0) } else { get(ys, 0) }
-    //~ type[proj(xs, ys) Str?]
+    //~ type[proj(xs | ys) Str?]
     type?(g)
     let h = get(xs, 1) ?: get(ys, 0) ?: unreachable!()
-    //~ type[proj(xs, ys) Str]
+    //~ type[proj(xs | ys) Str]
     type?(h)
     let _s = size(g ?: "") + size(h)
 }
@@ -242,8 +242,8 @@ fn main(d: List<Str>, h: Holder) -> None {
 //--- a_struct_literal_names_the_places_its_fields_project
 // [proj-root-subst] A literal's root is where its fields' values live: an
 // owned place stands for itself, as at a call. A root a spread also gives
-// is the spread value's too (`_e` is in `t` and `s`; its type, one link of
-// two roots, has no spelling to assert it by).
+// is the spread value's too: `_e`'s one root is in `t` or `s`, `Two(t |
+// s)`, which a comma would make two roots.
 struct Two(a) {
     first: proj(a) Str
     second: proj(a) Str
@@ -258,6 +258,59 @@ fn main() -> None {
     let _e = Two { ...d, first: s }
     //~ proj[s in .first live, t live]
     proj?(_e)
+    //~ type[Two(t | s)]
+    type?(_e)
+    type!(_e: Two(t | s))
+    let d2 = Two { first: t, second: t }
+    let _f: Two(s | t) = Two { ...d2, second: s }
+    //~ type[Two(t | s)]
+    type?(_f)
+}
+
+//--- a_root_that_may_be_one_of_several_places_is_a_struct_root
+// [proj-root-slot] `t | s` stands where a struct's roots do, nothing else's
+// argument.
+struct Two(a) {
+    first: proj(a) Str
+}
+
+fn main() -> None {
+    let s = "abc"
+    let t = "def"
+    //~ error[proj-root-slot:one-of-not-a-root]
+    let _l: List<Str>(t | s) = List()
+    let _e = Two { first: s }
+    let _h = Two { first: t }
+}
+
+fn keyed(m: Map<Str, Int>, n: Map<Str, Int>, k: Str) -> None {
+    //~ error[proj-root-slot:one-of-not-a-root]
+    let _k: KeyOf(m | n) (Str | Int) = k
+    //~ error[proj-root-slot:one-of-not-a-root]
+    let _j: KeyOf(m | n) Str = k
+}
+
+//--- a_root_that_may_be_one_of_several_places_names_places
+// [proj-root-slot] Each of the places is a local or a parameter: no slot,
+// no `None`.
+struct Two(a) {
+    first: proj(a) Str
+}
+
+fn main() -> None {
+    let s = "abc"
+    let _e = Two { first: s }
+    //~ error[proj-root-slot:one-of-not-a-place]
+    let _g: Two(s | None) = _e
+}
+
+//--- a_projection_s_roots_are_separated_by_a_bar
+// [proj-type] A projection that may be in one of several places names them
+// with `|`; a comma is refused.
+//~ error[proj-type:roots-comma]
+fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs, ys) Str? {
+    if left { return get(xs, 0) }
+    return get(ys, 0)
 }
 
 //--- a_view_returned_with_its_roots_swapped_is_refused

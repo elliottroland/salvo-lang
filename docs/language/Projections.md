@@ -271,7 +271,7 @@ let k = get(xs, 0)                      // proj(xs) Str?
 k = "none"                              // fine: a literal
 let name = get(xs, 1) ?: "anonymous"    // proj(xs) Str: a view, or the literal
 let d = label(3)
-let views: Mut List<proj(xs, d) Str> = Mut List()
+let views: Mut List<proj(xs | d) Str> = Mut List()
 add(views, get(xs, 0) ?: unreachable!())
 add(views, "extra")                     // fine: a literal
 add(views, d)                           // fine: the list views `d`
@@ -282,7 +282,7 @@ Because the slot views the name, the name is not given away, and the slot
 may live no longer than the name: the list must be declared where the name
 is (or in a block inside it), never outside the block that declares the
 name, and never be a parameter's list. A slot's written type names every
-root it views, the name included (`proj(xs, d) Str`); a type that leaves
+root it views, the name included (`proj(xs | d) Str`); a type that leaves
 one out is an error, as a projection of the wrong root is.
 
 A value computed on the spot has no owner, so it is refused, and the error
@@ -322,7 +322,7 @@ add(mixed, label(6))                    // fine: the owned arm
 ```
 
 A named mixed value is an owner too: after `let e = get(xs, 9) ?:
-label(4)`, `add(views, e)` puts `e` in a `Mut List<proj(xs, e) Str>`.
+label(4)`, `add(views, e)` puts `e` in a `Mut List<proj(xs | e) Str>`.
 
 A **linear** value never fits a projection's place, named or not: a linear
 value must be used, and nothing may consume a projection.
@@ -482,7 +482,7 @@ lives, its root may not be rearranged or destroyed, so the caller has to
 know which argument that is. Naming the root says exactly which:
 
 ```salvo
-fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs, ys) Str? {   // into xs or ys
+fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs | ys) Str? {   // into xs or ys
     return if left { get(xs, 0) } else { get(ys, 0) }
 }
 
@@ -495,18 +495,19 @@ fn head(xs: List<Str>, log: Mut List<Str>) -> proj(xs) Str? {              // in
 A caller of `pick` may not change `xs` *or* `ys` while the result lives; a
 caller of `head` may go on changing `log`.
 
-`proj(a, b) T` is **one of**: a projection into `a` or into `b`, which a
+`proj(a | b) T` is **one of**: a projection into `a` or into `b`, which a
 join of the two makes, and which a change to either poisons. A projection
-returned on several paths is of all their roots.
+returned on several paths is of all their roots. The places are separated
+by `|`, as a union's arms are; a comma between them is an error.
 
 The roots are **part of the type**. A projection fits wherever every root
-it names is named too: a `proj(xs) Str` may be passed where a `proj(xs,
+it names is named too: a `proj(xs) Str` may be passed where a `proj(xs |
 ys) Str` is expected, never the reverse, and never where only `ys` is.
 Inside a container that is written the roots must be the same, since the
 container would otherwise hold values of a root its type does not name:
 
 ```salvo
-fn either(a: List<Str>, b: List<Str>, x: proj(a, b) Str) -> Int => a, b, x {
+fn either(a: List<Str>, b: List<Str>, x: proj(a | b) Str) -> Int => a, b, x {
     return size(x)
 }
 
@@ -521,7 +522,7 @@ fn calls(xs: List<Str>, ys: List<Str>) -> None {
 ```
 
 A read-only container widens like its elements: a `List<proj(xs) Str>`
-may be passed where a `List<proj(xs, ys) Str>` is read. Overloads are not
+may be passed where a `List<proj(xs | ys) Str>` is read. Overloads are not
 told apart by roots: two functions that differ only in the roots a
 parameter names are one signature.
 
@@ -536,7 +537,7 @@ of projections ([Chains](#chains-a-projection-of-a-projection)).
 The second purpose is **where the place is**, which only a writable
 projection needs: to write through `proj(c) Mut T`, the compiler has to
 know which container to reach into. So a writable projection has one root
-at each link: `proj(a, b) Mut Player` is refused, while `proj(a, b)
+at each link: `proj(a | b) Mut Player` is refused, while `proj(a | b)
 Player`, read-only, is fine.
 
 Whatever the root, the function **keeps** it: a return under a projection
@@ -550,7 +551,7 @@ and an owned arm of a result union (`-> proj(s) Str | Int` may return an
 `Int`, `-> proj(xs) Str | Str` a string it computes; see [Owned values in a
 projection's place](#owned-values-in-a-projections-place)). A pick answers
 for each of its arms, so `return get(ys, 0) ?: "none"` from a
-`-> proj(xs, ys) Str` is fine.
+`-> proj(xs | ys) Str` is fine.
 
 ### A local's root
 
@@ -1348,9 +1349,9 @@ against a `List<Player>` it binds `root := None`, since a `Player` is a
   ```
 
   `pick(get(squad, 0), get(other, 0), c)` is a
-  `proj(squad, other) Mut Player`, and a change to `squad` *or* `other`
+  `proj(squad | other) Mut Player`, and a change to `squad` *or* `other`
   ends it. An owned place given for one of them is a root of its own
-  (`pick(get(squad, 0), d, c)` is `proj(squad, d) Mut Player`), and owned
+  (`pick(get(squad, 0), d, c)` is `proj(squad | d) Mut Player`), and owned
   temporaries for both give an owned result.
 - **A projection into several roots is read, never written through.** The
   value may live in either container, so a write would have to hold both
@@ -1777,6 +1778,13 @@ a pair into whatever the caller has, independent of the other parameters).
 On a local they are inferred, or written and checked. Each field answers
 to its own root: a change to `ys` poisons a `Pair<T, U>(xs, ys)`'s
 `second` and leaves its `first` readable.
+
+The commas separate distinct roots. A root that may be in one of several
+places names them with `|`, as a projection does: a `Two(t | s)`, for a
+`struct Two(a)`, has one root, in `t` or in `s`, which is what
+`Two { ...d, first: s }` makes of a `d: Two(t)`. The places are locals or
+parameters (never a slot or `None`), and the form stands only where a
+struct's roots do. A pair may mix the two: `Pair<Str, Str>(t | s, ys)`.
 
 Roots come first in the parentheses, followed by the type's fn slots, which
 `?` marks. A slot is declared with its type (`?hash: (K) -> Long`) or as a
@@ -2362,7 +2370,7 @@ borrowed where it is.
 Writable projections, and values that must stay partly usable after a
 change to one of their roots, are **positions** instead: the index of
 each element in its root (or a constant), looked up again at each read. A
-"one of" projection (`proj(a, b) T`) held as a position also carries a tag
+"one of" projection (`proj(a | b) T`) held as a position also carries a tag
 saying which root it is in.
 
 **Root slots travel as one bundle.** A generic function takes one hidden

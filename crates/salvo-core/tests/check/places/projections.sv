@@ -99,12 +99,12 @@ fn nth(team: Team, i: Int) -> proj(team) Mut Player? {
     return get(team.roster, i)
 }
 
-fn pick(a: List<Str>, b: List<Str>, left: Bool) -> proj(a, b) Str? {
+fn pick(a: List<Str>, b: List<Str>, left: Bool) -> proj(a | b) Str? {
     if left { return get(a, 0) }
     return get(b, 0)
 }
 
-fn either(a: List<Str>, b: List<Str>, left: Bool) -> proj(a, b) Str? {
+fn either(a: List<Str>, b: List<Str>, left: Bool) -> proj(a | b) Str? {
     if left { return get(a, 0) }
     return get(b, 0)
 }
@@ -120,7 +120,7 @@ fn uses(team: Team) -> None {
 struct Player canbe Mut { name: Str, hp: Int }
 
 //~ error[proj-root:several]
-fn either(a: List<Mut Player>, b: List<Mut Player>) -> proj(a, b) Mut Player? {
+fn either(a: List<Mut Player>, b: List<Mut Player>) -> proj(a | b) Mut Player? {
     return get(a, 0)
 }
 
@@ -128,7 +128,7 @@ fn either(a: List<Mut Player>, b: List<Mut Player>) -> proj(a, b) Mut Player? {
 struct Player canbe Mut { name: Str, hp: Int }
 
 //~ error[proj-root:several]
-fn both(a: List<Mut Player>, b: List<Mut Player>) -> proj(a, b) Mut Player? {
+fn both(a: List<Mut Player>, b: List<Mut Player>) -> proj(a | b) Mut Player? {
     return get(a, 0)
 }
 
@@ -180,7 +180,7 @@ fn main() -> None {
     // A named value is a root of the slot: a written root set names it.
     //~ error[proj-local:root-mismatch]
     let _x: proj(xs) Str = e
-    let _x2: proj(xs, e) Str = e
+    let _x2: proj(xs | e) Str = e
     let _m: proj(xs) Str | Str = label(5)
     let _name = get(xs, 1) ?: "anonymous"
     //~ type[proj(xs) Str]
@@ -241,7 +241,7 @@ fn main() -> None {
     let e = get(xs, 9) ?: label(4)
     //~ error[proj-local:root-mismatch]
     add(views, e)
-    let named: Mut List<proj(xs, e) Str> = Mut List()
+    let named: Mut List<proj(xs | e) Str> = Mut List()
     add(named, e)
     add(named, get(xs, 0) ?: unreachable!())
     let _n = show_all(views) + show_all(named)
@@ -419,7 +419,7 @@ fn label(n: Int) -> Str {
     return "#${n}"
 }
 
-fn f(xs: List<Str>, ys: List<Str>) -> proj(xs, ys) Str {
+fn f(xs: List<Str>, ys: List<Str>) -> proj(xs | ys) Str {
     return get(ys, 0) ?: "none"
 }
 
@@ -501,11 +501,11 @@ fn newest(r: Roster) -> proj(r) Mut Player {
 // [proj-readonly-return] A join of borrows is a borrow of every root it
 // joins: each branch answers for itself, so a branch from a root the
 // result does not name is refused there.
-fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs, ys) Str? {
+fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs | ys) Str? {
     return if left { get(xs, 0) } else { get(ys, 0) }
 }
 
-fn pick_named(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs, ys) Str {
+fn pick_named(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs | ys) Str {
     return if left { get(xs, 0) ?: unreachable!() } elif size(ys) > 1 { get(ys, 1) ?: unreachable!() } else { get(ys, 0) ?: unreachable!() }
 }
 
@@ -566,7 +566,7 @@ fn into(vs: Mut List<proj(?root) Str>, d: Str) -> None {
 fn main() -> None {
     let xs = List("a")
     let d = label(1)
-    let views: Mut List<proj(xs, d) Str> = Mut List()
+    let views: Mut List<proj(xs | d) Str> = Mut List()
     add(views, d)
     add(views, get(xs, 0) ?: unreachable!())
     let _again = size(d)
@@ -636,10 +636,10 @@ fn main() [use] {
     let a: proj(xs) Str = get(xs, 0) ?: unreachable!()
     let b: proj(ys) Str = get(ys, 0) ?: unreachable!()
     let w = if c { a } else { b }
-    //~ type[proj(xs, ys) Str]
+    //~ type[proj(xs | ys) Str]
     type?(w)
     let o = if c { a } elif size(ys) > 0 { b } else { None }
-    //~ type[(proj(xs, ys) Str)?]
+    //~ type[(proj(xs | ys) Str)?]
     type?(o)
     let n: proj(None) Str = "x"
     //~ type[Str]

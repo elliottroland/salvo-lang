@@ -82,7 +82,7 @@ It differs in four ways, each deliberate:
    owned where they were declared.
 3. **The selectors are static.** Which root a position belongs to is part
    of the type and costs nothing at run time. Only a "one of" projection
-   (`proj(xs, ys) T` rendered as a position) carries a runtime tag.
+   (`proj(xs | ys) T` rendered as a position) carries a runtime tag.
 4. **It is one backend's rendering, not the language.** Kotlin uses object
    references, the Salvo source never mentions arenas or keys, and Rust
    uses plain borrows where they suffice (read-only projections held in one
