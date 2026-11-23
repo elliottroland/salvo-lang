@@ -25,7 +25,7 @@ fn main() -> None {
     p.hp = 99
     //~ type[List<Mut P>]
     type?(xs)
-    //~ error[call-resolve:no-overload]
+    //~ error[call-resolve:no-overload-why]
     let _m = search(xs)
 }
 

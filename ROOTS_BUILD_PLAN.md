@@ -1117,7 +1117,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | R | main | F's second slice; §8 item 7 | done (798/798, 2m55) | db0af35d |
 | K2 | main | K | done (802/802, 4m21) | 3a77830e |
 | F-late | main | S | todo | |
-| G | main | F | todo | |
+| G | main | F | done (802/802, 4m14) | 2b6dbf20 |
 | L | main | G | todo | |
 | J | backend | E, G; rebased onto L before commit | todo | |
 | I | backend | J; **stop: user checkpoint before** (host ABI) | todo | |

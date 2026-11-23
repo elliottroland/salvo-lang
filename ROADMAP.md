@@ -839,8 +839,8 @@ P1 left:
 - **Mutating state drops state qualifiers**, for dependent claims and for
   the written value's own qualifiers alike: P3's DECISION is option (a), and
   P3 left's "a field write keeps the written value's own state qualifiers"
-  becomes a rule to build (`s.hp = -1` drops `Healthy` on `s`, on an
-  element handle and on the root's element type). Keeping a qualifier
+  became a rule (`s.hp = -1` drops `Healthy` on `s`, on an element handle
+  and on the root's element type; built by WP-L, [proj-write-own-state]). Keeping a qualifier
   across a write needs a proof that the write misses what it depends on
   (shape vs contents, one field vs another), which state qualifiers cannot
   state yet: to grow iteratively.
@@ -1793,6 +1793,56 @@ WP-C2 entry, "C2's first slice"):
      each_mut(iter(squad), (p) -> { p.hp = p.hp + 1 }, next = step)                                 // kotlinc fails
      ```
      The same calls with `next = next` or no fill run.
+- **WP-L's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-L entry):
+  1. **Which qualifiers a write drops**: the set a call taking the value
+     `Mut` drops (everything but `Mut`, provenance, `proj`/`ref`,
+     `Disjoint`; `once` and `Linear` added to the exemptions, never
+     droppable anyway), with no field dependency: `s.name = "x"` drops a
+     `Healthy` reading only `hp`. Dependent claims a value holds about
+     *others* (`i: Idx(xs)` on `s`'s field write) are not its state and are
+     left to [proj-write-claims]/[qual-depend-field].
+  2. **An element write drops the state of every writable element type the
+     root holds**, at any depth, not the one the path names: element links
+     carry no element step (`get(squad, 0)`'s link path is `[]`), so which
+     type argument is "the element" is not known; the `Mut` element types
+     are what a write can reach. A shape-only write through a view's field
+     (`w.deque.head = 1`) drops them too. They go from every live value
+     holding projections into the root as well (a list of places `hurt`
+     over `squad`, a view), whose element types say the same elements; a
+     place lent to a locator (`window(s.deque, 0, 1)`) is not written by
+     the lend.
+  3. **An element replaced whole keeps the element type's qualifiers**
+     (`xs[0] = c` with `c: Live Mut Cell`): the assigned value has the
+     element type. A part of an element (`xs[0].v = 1`) drops them.
+  4. **A callee whose parameter's elements are `Mut` drops the argument's
+     element qualifiers at the call** (the P3 callee rule extended): so
+     `needs_all(squad: List<Healthy Mut P>)` called twice refuses the second
+     call. Conservative, as `poke(xs)` dropping `Sorted` is.
+  5. **The hint** is given only at a refused call (`call-resolve:no-overload`
+     becomes `call-resolve:no-overload-why` with the write named), not at a
+     `let` annotation or a `return`.
+- **WP-L left**:
+  - **DECISION: a struct field declared with a state qualifier.**
+    `struct S canbe Mut { inner: Healthy Mut P }`, then `s.inner.hp = -1`:
+    `s.inner` is still `Healthy Mut P` (the declared field type), so
+    `need(s.inner)` is accepted over `hp = -1`. Unsound today, before WP-L
+    too. A field's declared type cannot lose a qualifier for one value.
+    Options: (a) refuse a write to a part of a field whose declared type
+    carries a state qualifier (assign the field whole instead, or declare it
+    without the qualifier) — recommended; (b) a place narrow `s.inner: Mut
+    P` for the rest of the flow, and refuse passing `s` whole while it
+    stands; (c) leave it. The same for a view's `proj(r) Healthy Mut P`
+    field.
+  - A join still falls back to the declared type where a state matches no
+    declared arm by subtyping or by shape (`join_types_on_paths`' `return
+    whole`), and for a qualified union (`Q (A | B)`): the fallback says
+    what the declaration says, so it could restore a dropped element
+    qualifier. Not reproduced with a write (a union-element list's arm
+    cannot be written through, `proj-handle:narrowed-union-write`; an
+    optional list now meets arm by arm).
+  - The hint reads a call's positional arguments against its candidates'
+    non-implicit parameters in order.
 - **WP-D's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-D entry):
   1. **A type variable's own slot is no projection the fn answers**, for
@@ -2017,13 +2067,6 @@ re-prove. Built: (a).
 
 P3 left:
 
-- **A field write keeps the written value's own state qualifiers**: an
-  owned `s: Healthy Mut P` keeps `Healthy` after `s.hp = -1`, and so does
-  an element handle (`p: proj(squad) Healthy Mut P`), and so does the
-  root's element type (`List<Healthy Mut P>` after `p.hp = -1`). This is
-  the ordinary rule for a field write today, not P3's; making it drop them
-  is a language call (it would strip every struct-level claim at every
-  field write).
 - **A fn's own `preserve` promise is checked only at calls passing the
   parameter**, not at writes through a projection of it: `update`'s body
   writes through `f(get(list, index))` and promises `preserve Idx`

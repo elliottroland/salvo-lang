@@ -70,6 +70,19 @@ pub fn op_optional_operand_hint(none: bool) -> String {
     }
 }
 
+/// [proj-write-own-state] The reason a call refuses an argument a write left
+/// without a state qualifier the parameter needs: `what` says which write;
+/// `predicate` whether an `is` test can give it back. The refusal keeps the
+/// call's id (`call-resolve:no-overload-why`) [diag-id].
+pub fn proj_write_own_state_hint(name: &dyn std::fmt::Display, q: &dyn std::fmt::Display, what: &dyn std::fmt::Display, predicate: bool) -> String {
+    let again = if predicate {
+        format!("test it again (`if {name} is {q} {{ … }}`) to use it here")
+    } else {
+        format!("only a function answering `{q}` can give it back")
+    };
+    format!("`{name}` lost `{q}` at {what}: a change to a value drops its state qualifiers; {again}")
+}
+
 /// [call-union-arms] The text of a field read on a union some of whose
 /// struct arms declare the field and these do not: the refusal keeps the
 /// field's own id (`struct-field-resolve:no-field`) [diag-id].

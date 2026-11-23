@@ -155,6 +155,77 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-23 — A write drops the written value's own state qualifiers (WP-L of ROOTS_BUILD_PLAN.md; [proj-write-own-state] [proj-write-claims])
+
+Decided by the user (2026-11-20, ROADMAP §0ce "The user's answers of
+2026-11-20"): "Mutating the state of something with a state qualifier
+should drop the state qualifier", for dependent claims (P3, built
+2026-11-18) and for the written value's own qualifiers alike, grown
+iteratively. Built by the agent (calls in ROADMAP §0ce "WP-L's agent's
+calls"), in three steps:
+- **Direct**: a write to a part of a variable (`s.hp = -1`, `s.hp++`,
+  `s.hp += 1`, a call taking `s.inner` `Mut`) drops the variable's state
+  qualifiers, the set a call taking it `Mut` drops
+  (`Checker::state_removal`: all but `Mut`, provenance, `proj`/`ref`,
+  `Disjoint`, `once`, `Linear`, widened by implication), whatever field the
+  qualifier's predicate reads (`fate_mutation_through_kind`,
+  `drop_written_state`).
+- **Element handles and positions**: a write landing in an element (a
+  handle `get` answered, a `for` element, a call writing through an element
+  it is lent, a callee whose parameter's elements are `Mut`) drops the
+  handle's own state qualifiers and those of every writable element type of
+  the root (`mutate_link` and the callee rule call `drop_mut_elems_state`):
+  `List<Healthy Mut P>` is `List<Mut P>` after `p.hp = -1`, so the handle
+  `get(squad, 1)` answers next is a `Mut P`; every live value holding
+  projections into the root (a list of places, a view) loses them too. The
+  user's text named the
+  root's element type, so "drop it for the whole container's view" was
+  theirs, not a question.
+- **Projections and parts of elements**: a view's writable projection field
+  and an element a view answers land in the root the same way; `xs[0].v =
+  1` and `q.items[0].v = 1` drop the variable's writable element types'
+  qualifiers; an element replaced whole (`xs[0] = c`) keeps them, the value
+  having the element type.
+- **Joins**: `join_types_on_paths` meets types of one shape at every depth
+  (`meet_quals_deep`, also arm by arm for an optional), so a `for` writing
+  its elements, or a branch, leaves `List<Mut P>` after it; before, a join
+  of `List<Healthy Mut P>` and `List<Mut P>` fell back to the declared type
+  and restored `Healthy`. Projections, their links and what can never be
+  dropped are not met (the states must agree on them).
+- **The hint**: a call refused because an argument lost a qualifier its
+  parameter needs to a write is `call-resolve:no-overload-why`, naming the
+  write and the remedy ("`s` lost `Healthy` at the write to `s.hp`: … test
+  it again (`if s is Healthy { … }`)"; for a qualifier with no predicate,
+  that only a function answering it gives it back), from a per-declaration
+  `write_drops` table; the text is `messages::proj_write_own_state_hint`.
+- **Sweep**: std, the examples, modules/aws and the run data needed nothing
+  (`salvo analyze` clean in each; no generated file changed). One checker
+  test's id moved: `write_claims.sv`'s `search(xs)` after an element write
+  now carries the hint (`call-resolve:no-overload` →
+  `call-resolve:no-overload-why`).
+- **Left** (ROADMAP §0ce "WP-L left"): a struct field *declared* with a
+  state qualifier keeps it across a write to its part (unsound before and
+  after; a DECISION with options); a join of states of different bases
+  keeps the declared-type fallback where no declared arm matches.
+
+Tests: checker data `places/write_own_state.sv` (the direct case, the
+qualifier re-established by a test, a field the qualifier does not read, a
+provenance qualifier kept, a branch's join; element handles, a re-test of
+one, a `for`, a lent element, a callee, a read; a view's element and field,
+a part without elements, a part of an element, an element replaced whole,
+a place lent to a locator; an optional list written on one path, a list of
+places written through and beside);
+run data `qualifiers/writes_drop_state.sv` (both backends: an overload on
+`Healthy` chosen before a write, the plain one after, the qualified one
+after a test, directly and through a list's element).
+The first suite run caught the shape match at a join landing a re-typed
+arm (`c := -Ok` leaves `Mut List<Int>`) on the declared `Ok Mut List<Int>`
+arm, so a later `c is Ok` could never succeed: an arm is matched by shape
+only when it carries every qualifier the declared arm has at its top.
+Gate: goldens, `lib/platform`, the examples' generated code and
+modules/aws byte-identical. Warm `cargo nextest run --no-fail-fast`
+802/802 (3m55 wall, 217s of tests).
+
 ### 2026-11-23 — Which functions hand out places is read off their signatures (WP-G of ROOTS_BUILD_PLAN.md; [iter-hands-out] [iter-yield-proj] [rs-iter-place])
 
 Decided by the user (2026-11-20, ROOTS_IN_TYPES.md §3.7): no rule keyed on

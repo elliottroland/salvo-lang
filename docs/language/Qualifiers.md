@@ -599,6 +599,45 @@ fn f(r: Mut Authenticated NonEmpty Request) -> None {
 }
 ```
 
+A write is a change too. Writing a field of a value, directly
+(`r.body = ""`, `p.hp++`) or through a projection into it, drops the value's
+state qualifiers and keeps its provenance ones, exactly as a call taking it
+`Mut` would. The compiler does not look at which field a qualifier's
+predicate reads: every state qualifier goes, whatever field was written. A
+write into an element of a list, through a handle `get` answered or a `for`
+over the list, drops the state qualifiers of the handle and of the list's
+element type, since the type says one thing of every element. To use the
+qualifier again, test for it:
+
+```salvo
+struct P canbe Mut { hp: Int }
+
+qualifier Healthy for P {
+    fn qualifies(p: P) -> Bool {
+        return p.hp > 0
+    }
+}
+
+fn need(p: Healthy P) -> Int => p {
+    return p.hp
+}
+
+fn hit(s: Healthy Mut P, squad: List<Healthy Mut P>) -> None => s: Mut {
+    s.hp = s.hp - 5                       // s is a Mut P now
+    if s is Healthy {
+        let _hp = need(s)                 // tested again: Healthy
+    }
+    let p = get(squad, 0) ?: return
+    p.hp = 0                              // p is a proj(squad) Mut P,
+                                          // squad a List<Mut P>
+}
+```
+
+A call that may write a list's elements, because its parameter's element
+type is `Mut` or it takes a callback with a `Mut` parameter, drops the
+element type's state qualifiers at the call in the same way, whether or not
+it writes them on a given run.
+
 Further rules follow from provenance being about the handle rather than the
 data:
 

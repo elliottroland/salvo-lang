@@ -426,7 +426,10 @@ through a projection mutates each link the way a call taking that link
 
 - every **state** qualifier the link carries is dropped, and its
   **provenance** qualifiers stay (see
-  [State and provenance](Qualifiers.md#state-and-provenance));
+  [State and provenance](Qualifiers.md#state-and-provenance)); so are the
+  state qualifiers of the projection written through and of the root's
+  writable element type (`List<Healthy Mut P>` is `List<Mut P>` after the
+  write), which says one thing of every element;
 - a **dependent** claim another value holds about the link, such as an
   index's `Idx(xs)`, is stripped unless a `preserve` says the operation
   keeps it, as for any mutation (see

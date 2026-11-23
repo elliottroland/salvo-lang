@@ -14328,10 +14328,44 @@ between endpoints and delivers what arrives into the scheduler.
     written expression makes, and by `mutate_lent_links` for a value
     holding positions lent `Mut`; the element-writing callee is in the
     call's argument loop (`ast_args_carry_mut`, `takes_mut_callback`,
-    `holds_mut_elements`). The written value's *own* state qualifiers are
-    not touched (an element handle's `Healthy Mut P` stays after
-    `p.hp = -1`, as an owned `s.hp = -1` keeps `s`'s today): ROADMAP §0ce
-    "P3 left".
+    `holds_mut_elements`). The written value's *own* state qualifiers, and
+    those of the root's writable element type, go too
+    [proj-write-own-state].
+* [proj-write-own-state] **A write drops the written value's own state
+  qualifiers** (user, 2026-11-20: "Mutating the state of something with a
+  state qualifier should drop the state qualifier", to grow iteratively;
+  built 2026-11-23, WP-L). A write to a part of a variable (`s.hp = -1`,
+  `p.hp++`, `s.hp += 1`, a call taking `s.inner` `Mut`) drops the
+  variable's state qualifiers as a call taking it `Mut` would: everything
+  but `Mut`, provenance qualifiers, a borrow's flavour, `Disjoint`, `once`
+  and `Linear`, widened by implication (`Checker::state_removal`). A
+  qualifier's field dependencies are not tracked: `s.name = "x"` drops a
+  `Healthy` whose predicate reads only `hp` (keeping one needs a proof the
+  write misses what it depends on, which state qualifiers cannot state
+  yet). A write landing in an element — through an element handle or a
+  position (`p = get(squad, 0)`, a `for` element), a view's writable
+  projection field, a part of an element of the variable itself
+  (`xs[0].v = 1`, `q.items[0].v = 1`), or a call that may write the
+  elements (the [proj-write-claims] callee rule) — drops the state
+  qualifiers of every writable (`Mut`) element type the root's type holds,
+  at any depth: the type says one thing of every element, so
+  `List<Healthy Mut P>` is `List<Mut P>` after `p.hp = -1`, and every
+  handle `get` answers afterwards is a `Mut P`; so does every live value
+  holding projections into the root (a list of places, a view), whose
+  element types say the same elements. A place lent to a locator
+  (`window(s.deque, 0, 1)`) is not written by the lend. An element replaced whole
+  (`xs[0] = c`) is a value of the element type, which keeps it; the
+  variable's own state qualifiers still go. A test (`if s is Healthy`)
+  gives a predicate qualifier back. A join meets the paths' types at every
+  depth (`meet_quals_deep`: `List<Healthy Mut P>` on one path and
+  `List<Mut P>` on another is `List<Mut P>`). A call refusing an argument a
+  write left without a qualifier its parameter needs says which write and
+  how to have it back (`call-resolve:no-overload-why`, the `write_drops`
+  table). Implementation: `fate_mutation_through_kind` (the direct case),
+  `mutate_link` and the callee rule (`drop_mut_elems_state`).
+  * Not covered (ROADMAP §0ce, "WP-L left"): a struct field *declared* with
+    a state qualifier (`struct S { inner: Healthy Mut P }`) keeps it across
+    `s.inner.hp = -1`; the hint is given at calls only.
 * [fate-lambda-view] **A capturing lambda is a view** (user decision
   2026-09-12): the closure holds a borrow of every non-Copy capture its
   body only reads, exactly as a struct holds its `proj` fields
