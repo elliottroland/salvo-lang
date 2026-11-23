@@ -107,12 +107,12 @@ fn main() [use] {
 //= 3
 
 //--- a_pick_with_its_natural_body_answers_its_arguments_places
-// [proj-root-slot] `pick` written as it reads returns its parameters: a
-// pick across two containers is read, one within a container written
-// through. Kotlin only: Rust refuses a generic answering a projection of
-// its type parameter (`rs-canbe-proj:answers-projection`, Rust emit data
-// `handles/position_lists.sv`).
-// BACKENDS: kotlin
+// [proj-root-slot] [rs-slot-root] `pick` written as it reads returns its
+// parameters: a pick across two containers is read (on Rust, `T` the
+// borrow), one within a container written through (`T` the position). The
+// elements are taken with `get` and tested with `is`: taken with `?:` they
+// are held as borrows on Rust, so the written pick is refused there
+// (`rs-slot-root:position`, Rust emit data `handles/position_lists.sv`).
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
@@ -123,8 +123,10 @@ fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
 }
 
 fn read(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, c: Bool) -> Int => squad: Mut, other: Mut {
-    let p = get(squad, 0) ?: return 0
-    let q = get(other, 0) ?: return 0
+    let p = get(squad, 0)
+    let q = get(other, 0)
+    if p is None { return 0 }
+    if q is None { return 0 }
     let w = pick(p, q, c)
     let a = w.hp
     let n = size(squad)
@@ -132,8 +134,10 @@ fn read(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, c: Bool) -> In
 }
 
 fn write(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
-    let p = get(squad, 0) ?: return
-    let q = get(squad, 1) ?: return
+    let p = get(squad, 0)
+    let q = get(squad, 1)
+    if p is None { return }
+    if q is None { return }
     let w = pick(p, q, c)
     w.hp = 9
 }
@@ -184,3 +188,26 @@ fn main() [use] {
 //= cy 12
 //= di 23
 //= ed 21
+
+//--- a_bare_t_beside_a_read_only_slot_takes_the_borrow
+// [rs-slot-root] A slot at a top-level lent parameter with a bare `T` and a
+// callback beside it, read only: on Rust `T` is the borrow, the bare
+// argument lent as it, no root.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn hp_or<T>(a: proj(?r) T?, d: T, f: (x: T) -> Int) -> Int {
+    if a is None {
+        return f(d)
+    }
+    return f(a)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
+    println(hp_or(get(squad, 1), Mut Player { name: "d", hp: 5 }, (p) -> p.hp))
+    println(hp_or(get(squad, 7), Mut Player { name: "d", hp: 5 }, (p) -> p.hp))
+}
+//= stdout
+//= 9
+//= 5

@@ -241,11 +241,11 @@ fn main() [use] {
     println(size(names))
 }
 
-//--- a_pick_with_its_natural_body_is_refused_too
-// [rs-canbe-proj] `pick` lends its bare `T` parameters (`&T`) and answers
-// `T`, so given projections it would take `&&X` and answer a borrow with no
-// lifetime named: refused until the backend renders slots as roots. (A body
-// answering `copy(a)` there is the checker's `proj-type:owned-value`.)
+//--- a_pick_with_its_natural_body_answers_a_borrow
+// [rs-slot-root] `pick`'s slot is a top-level lent parameter: it takes no
+// root, and given read-only projections its `T` is the borrow, each
+// argument lent as `&&X` and the answer the borrow. (A body answering
+// `copy(a)` there is the checker's `proj-type:owned-value`.)
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
@@ -259,9 +259,164 @@ fn one(squad: List<Player>, c: Bool) [use] -> None {
     use StdConsole()
     let a = get(squad, 0) ?: return
     let b = get(squad, 1) ?: return
-    //~ refused[rs-canbe-proj:answers-projection]
+    //~ emits:     let mut w: &crate::main::Player = crate::main::pick::<&crate::main::Player>(&a, &b, c);
     let w = pick(a, b, c)
     println(w.name)
+}
+
+//--- a_pick_written_through_answers_a_position
+// [rs-slot-root] Written through, the result is a position: `T` is the
+// path type, the arguments are their positions, and the result is bound as
+// a handle into their container.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+    if first {
+        return a
+    }
+    return b
+}
+
+fn write(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
+    let p = get(squad, 0)
+    let q = get(squad, 1)
+    if p is None { return }
+    if q is None { return }
+    //~ emits:     let __h5__: usize = crate::pick::<usize>(&__h3__, &__h4__, c);
+    //~|     squad[__h5__].hp = 9i32;
+    let w = pick(p, q, c)
+    w.hp = 9
+}
+
+fn main() -> None {
+}
+
+//--- a_pick_written_through_over_borrowed_elements_is_refused
+// [rs-slot-root] An element taken with `?:` is held as a borrow, not a
+// position, so a pick written through cannot be handed its positions
+// (Kotlin runs it).
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+    if first {
+        return a
+    }
+    return b
+}
+
+fn write(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
+    let p = get(squad, 0) ?: return
+    let q = get(squad, 1) ?: return
+    //~ refused[rs-slot-root:position]
+    let w = pick(p, q, c)
+    w.hp = 9
+}
+
+fn main() -> None {
+}
+
+//--- a_pick_written_through_over_nested_positions_is_refused
+// [rs-slot-root] A position under another position (an element of a team's
+// list, in a list of teams) is no single `usize`: refused (Kotlin runs it).
+struct Player canbe Mut { name: Str, hp: Int }
+struct Team canbe Mut { members: Mut List<Mut Player> }
+
+fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+    if first {
+        return a
+    }
+    return b
+}
+
+fn write(teams: Mut List<Mut Team>, c: Bool) -> None => teams: Mut {
+    let t = get(teams, 0)
+    if t is None { return }
+    let p = get(t.members, 0)
+    let q = get(t.members, 1)
+    if p is None { return }
+    if q is None { return }
+    //~ refused[rs-slot-root:position]
+    let w = pick(p, q, c)
+    w.hp = 9
+}
+
+fn main() -> None {
+}
+
+//--- a_generic_answering_its_slot_with_a_fn_value_is_refused
+// [rs-canbe-proj] Given a projection and a fn value over `T`, a callee
+// answering `proj(?s) T` needs the fn value built at the call over the
+// representation, which the Rust backend does not build yet (Kotlin runs
+// it). Written through:
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn h3<T>(x: proj(?s) T, f: (y: proj(?s) T) -> proj(?s) T) -> proj(?s) T {
+    return f(x)
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 2 })
+    let a = get(squad, 0) ?: unreachable!()
+    //~ refused[rs-canbe-proj:answers-projection]
+    let w = h3(a, (p) -> p)
+    w.hp = 50
+}
+
+//--- a_generic_answering_its_slot_with_a_fn_value_is_refused_read_only
+// [rs-canbe-proj] The same, read only.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn h3<T>(x: proj(?s) T, f: (y: proj(?s) T) -> proj(?s) T) -> proj(?s) T {
+    return f(x)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 2 })
+    let a = get(squad, 1) ?: unreachable!()
+    //~ refused[rs-canbe-proj:answers-projection]
+    let w = h3(a, (p) -> p)
+    println(w.hp)
+}
+
+//--- a_bare_t_beside_a_read_only_slot_is_lent_as_the_borrow
+// [rs-slot-root] Read only, a bare `T` beside the slot is lent as the
+// borrow (`&&X`) and a callback over `T` takes it; no root. A fn value over
+// `T` answering no `T` is no refusal.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn hp_or<T>(a: proj(?r) T?, d: T, f: (x: T) -> Int) -> Int {
+    if a is None {
+        return f(d)
+    }
+    return f(a)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
+    //~ emits: crate::hp_or::<&crate::Player>(
+    //~ emits: &&crate::Player { name: String::from("d"), hp: 5i32 }, &mut |mut p| -> i32 {
+    println(hp_or(get(squad, 1), Mut Player { name: "d", hp: 5 }, (p) -> p.hp))
+}
+
+//--- a_bare_t_consumed_beside_a_slot_is_refused
+// [rs-slot-root] A bare `T` the callee consumes needs an element of its
+// own, which a borrow is not (Kotlin runs it and prints `9`).
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn hp_take<T>(a: proj(?r) T?, d: T, f: (x: T) -> Int) -> Int => !d {
+    if a is None {
+        return f(d)
+    }
+    return f(a)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
+    //~ refused[rs-slot-root:element]
+    println(hp_take(get(squad, 1), Mut Player { name: "d", hp: 5 }, (p) -> p.hp))
 }
 
 //--- a_struct_field_holding_positions_is_refused

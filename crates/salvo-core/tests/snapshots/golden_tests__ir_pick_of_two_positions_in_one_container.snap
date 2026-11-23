@@ -27,6 +27,6 @@ fn one@main(lent_mut squad: Mut List<Mut Player@main>, lent c: Bool) -> None {
       }
     }
   }
-  bind#11 let w: proj(squad)<Player@main> Mut Player@main = call pick@main<Mut Player@main>(read a, read b, read c)
+  bind#11 let w: proj(squad)<List<Mut Player@main>> Mut Player@main = call pick@main<Mut Player@main>(read a, read b, read c)
   assign w.hp = 3
 }

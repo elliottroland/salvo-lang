@@ -1503,6 +1503,35 @@ the blanket rule:
     groups that take a root (a walk of places included, unless already
     `rs-iter-place:call`), and a call of a bundled fn from such a fn's
     body, since the closures a call builds take one root.
+  * **A slot over a variable at a top-level lent parameter takes no root**
+    (`ir_emit/slots.rs` `top_slots`, `top_rep`, `top_slot_args`; RUST_RENDERING.md
+    §2.3): a slot written right over the variable, every occurrence of which
+    outside fn types is a lent parameter's or the result's top (`a: proj(?r)
+    T`, `proj(?r) T?`, `-> proj(?r) T`), in a fn no list or iterator group
+    of which holds the variable. Bound to a projection, the variable is the
+    **borrow** `&X` when every occurrence is read-only: a projection argument
+    at the slot or at a bare `d: T` is lent one deeper (`&&a`), an owned one
+    as it was, callbacks take `&&X`, the type argument is spelled
+    `&X` (`take::<&crate::Player>(&&*p)`, `hp_or::<&crate::Player>(…,
+    &&crate::Player { … }, …)`). It is the **position** when one is
+    writable (a `Mut` the signature writes over it, a callback writing
+    through it, or the result written through at the call): each argument
+    at the slot is passed as the position of the handle it is, all in one
+    container (`&__h3__`, a `Mut` one as a copy), the type argument spelled
+    as its path type (`ModuleEmitter::type_arg`: `pick::<usize>`; no other
+    `ref` type argument changes), and the `let` naming the result binds a
+    handle into that container (`let __h5__: usize = pick::<usize>(…);`
+    then `squad[__h5__].hp = 9`). Nothing a body answers at such a slot is
+    owned (the checker refuses an owned value there, [proj-mixed]), so the
+    variable's representation is the value handed back. Refused:
+    `rs-slot-root:element`, a bare `T` beside a position, or consumed,
+    answered or held (`hp_take(…)` with `=> !d`); `rs-slot-root:position`,
+    a written slot whose argument is not held as a position (an element
+    taken with `?:` is a borrow), whose result no `let` binds, or which is
+    given a fn value over `T` (`set_hp(h, (x) -> { x.hp = 66 })`; J5
+    builds those callbacks); `rs-canbe-proj:answers-projection` (above).
+    Bound to owned temporaries (`?r := None`), the variable is the owned
+    type, as any generic call.
 * [rs-root-bundle] **A generic fn over an iterator takes its roots as one
   bundle** (explicit-roots run, P4b, 2026-11-21; ROADMAP §0ce point 16,
   `ir_emit/bundle.rs`). *Since WP-J3 the bundle is a fn's group root
@@ -1650,12 +1679,14 @@ the blanket rule:
     (2026-11-18), `proj-generic-lend:writing-callback`.
   * **A generic answering its lent bare `T`** (`fn pick<T>(a: proj(?r) T,
     b: proj(?r) T, first: Bool) -> proj(?r) T`, rendered `a: &T` and `-> T`)
-    given projections is `rs-canbe-proj:answers-projection` (WP-C2's second
-    part, 2026-11-21): `Shared::slot_reps` gives it `T = &X`, so it would
-    take `&&X` and answer a borrow with no lifetime named (rustc E0308,
-    E0277). Before slots were in the checker's types the call was typed at
-    the owned element and rendered a copy. A consumed `T` (std's `emitted`)
-    is rendered as before. Kotlin runs it; owned by WP-J.
+    given projections renders since WP-J3 as a top-level slot
+    [rs-slot-root] (`pick::<&X>(&&a, &&b, c)`, or `pick::<usize>(&h1, &h2,
+    c)` written through). `rs-canbe-proj:answers-projection` is narrowed
+    to such a callee **given a fn value over `T`** as well (`h3(a, (p) ->
+    p)` with `h3<T>(x: proj(?s) T, f: (y: proj(?s) T) -> proj(?s) T) ->
+    proj(?s) T`, written or read only), which needs the fn value built at
+    the call over the representation (J5). A consumed `T` (std's
+    `emitted`) is rendered as before. Kotlin runs it.
   * **`copy` of a mixed value** (`proj(xs) Str | Str`, [proj-mixed]) whose
     result collapses the arms (a `Str`) lands each arm's copy in the
     result's arm it is alike to (`intrinsic_call`'s `copy`); a result arm

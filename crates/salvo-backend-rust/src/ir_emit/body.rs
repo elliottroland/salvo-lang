@@ -90,6 +90,12 @@ pub(crate) struct FnState {
     /// [rs-slot-root] A declaration's hidden roots after the first, when
     /// it has several groups that take a parameter.
     pub extra_roots: Vec<super::bundle::HiddenRoot>,
+    /// [rs-slot-root] Set while a `let` binds a handle to a call: a call
+    /// answering a position of a top-level slot may answer it there.
+    pub top_pos_let: bool,
+    /// [rs-slot-root] The root such a call's position is in, for that
+    /// `let` to bind.
+    pub top_pos_root: Option<super::paths::Handle>,
     /// [rs-root-bundle] While a bundled callee's arguments render: its type
     /// parameters (whose fn types take the bundle) and the call's bundle type.
     pub callee_bundle: Option<(Vec<String>, String)>,
@@ -1696,6 +1702,22 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [rs-elem-mut] A mutable handle on an element is its position, the
         // element re-rendered at every use [rs-loc].
         if salvo_core::ir::build::refs::has_ref(ty) {
+            // [rs-slot-root] A call answering a position of a top-level
+            // slot: the position, bound as a handle into its arguments' root.
+            if self.top_position_call(value) {
+                let saved = std::mem::replace(&mut self.f.top_pos_let, true);
+                let code = self.value(value, indent);
+                self.f.top_pos_let = saved;
+                if let Some(root) = self.f.top_pos_root.take() {
+                    let p = self.fresh("h");
+                    let mut steps = root.steps.clone();
+                    steps.push(super::paths::SStep::Dyn(super::paths::PStep::Index, p.clone()));
+                    self.bind_handle(&local.0, super::paths::HandleBinding::Total(super::paths::Handle { root: root.root, steps }));
+                    return format!("{pad}let {p}: usize = {code};\n");
+                }
+                // Refused where the call was rendered.
+                return format!("{pad}let {n} = {code};\n");
+            }
             // [rs-path] Another name for a handle: the same binding.
             if let Some(r) = bare(value) {
                 if let Some(b) = self.handle_of(&r.0) {
@@ -5762,19 +5784,34 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                     }
                 }
-                // [rs-canbe-proj] A Salvo generic whose bare `T` parameter a
-                // slot stands over (`a: proj(?r) T`, rendered `&T`) bound to
-                // a projection would take `&&X`, and answering it needs a
-                // lifetime the fn does not name.
+                // [rs-slot-root] A type variable under a top-level slot of
+                // the callee, bound to a projection: the borrow `&X` where
+                // every occurrence is read-only, the position where one is
+                // written (RUST_RENDERING.md §2.3).
                 let platform_fn = self.s.ast_fn(id).is_some_and(|af| af.platform);
+                let mut top_args: Vec<Ty> = type_args.to_vec();
+                let mut top_reps: Vec<(String, String, super::slots::TopRep)> = Vec::new();
+                let mut top_pos_tis: Vec<usize> = Vec::new();
                 if !platform_fn && type_args.len() == f.type_params.len() {
-                    let bare_proj = f.type_params.iter().zip(type_args).find(|(t, a)| {
-                        sig::slot_over(self.s.slotted.of_fn(f), &t.name) && self.s.holds_proj(a) && f.params.iter().any(|p| p.mode != PassMode::Moved && matches!(&p.ty, Ty::Var(v) if *v == t.name)) && matches!(&f.ret, Ty::Var(v) if *v == t.name)
-                    });
-                    if bare_proj.is_some() {
-                        self.error(messages::rs_canbe_proj_answers_projection(&f.name));
+                    for (ti, v, s) in self.top_slots(f) {
+                        let arg = top_args[ti].clone();
+                        if !self.s.holds_proj(&arg) {
+                            continue;
+                        }
+                        match self.top_rep(f, &v, &s, &e.ty) {
+                            Ok(rep) => {
+                                if rep == super::slots::TopRep::Position {
+                                    top_pos_tis.push(ti);
+                                }
+                                top_args[ti] = super::slots::top_type_arg(&arg, rep);
+                                top_reps.push((v, s, rep));
+                            }
+                            Err(super::slots::TopRefusal::Element) => self.error(messages::rs_slot_root_element(&f.name, &v)),
+                            Err(super::slots::TopRefusal::AnswersWithCallback) => self.error(messages::rs_canbe_proj_answers_projection(&f.name)),
+                        }
                     }
                 }
+                let type_args: &[Ty] = &top_args;
                 let saved_subst = std::mem::take(&mut self.f.call_subst);
                 if type_args.len() == f.type_params.len() {
                     self.f.call_subst = f.type_params.iter().map(|t| t.name.clone()).zip(type_args.iter().cloned()).collect();
@@ -5902,6 +5939,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 let saved_cb = std::mem::replace(&mut self.f.callee_bundle, bundle_vars.clone().map(|v| (v, call_bundle_ty.clone())));
                 let (mut lets, mut a) = if sig::ref_anchors(self.s.slotted.of_fn(f)).is_empty() { self.call_args(&ps, args, indent) } else { self.anchored_args(f, &ps, args, indent) };
+                if !top_reps.is_empty() {
+                    self.top_slot_args(f, args, &top_reps, &mut a);
+                }
                 self.f.callee_bundle = saved_cb;
                 self.f.walk_elems = saved_we;
                 self.f.walk_cb_args = saved_wca;
@@ -6111,7 +6151,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                     format!("::<{}>", ts.join(", "))
                 } else if !erased && tps > 0 && type_args.len() == tps && type_args.iter().all(|t| !t.is_unknown() && !super::body::foreign_var(t, &self.f.generics) && (f.kind == FnKind::Plain || !self.s.holds_proj(t))) && !impl_params {
-                    let mut ts: Vec<String> = type_args.iter().map(|t| spell(self, t)).collect();
+                    let mut ts: Vec<String> = type_args.iter().enumerate().map(|(i, t)| if top_pos_tis.contains(&i) { self.type_arg(t) } else { spell(self, t) }).collect();
                     // [rs-path] The path type parameters are inferred.
                     ts.extend(std::iter::repeat_n("_".to_string(), Self::generic_path_pairs(f).len()));
                     // [rs-root-bundle] The bundle's type, last.

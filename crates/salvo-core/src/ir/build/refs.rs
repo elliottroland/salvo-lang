@@ -12,7 +12,8 @@
 //! - a mint's lent parameter, for a fn's result (`FnDecl::borrows`);
 //! - the named container parameter, for a `proj(c)` parameter
 //!   (`ir::sig::ref_anchors`);
-//! - the lent argument, for a call's result;
+//! - the lent argument, for a call's result (the container it is a handle
+//!   into, when it is one);
 //! - the walked container, for a `for` element;
 //! - the source, for a binding, a narrowing, a read or a `!`.
 
@@ -104,6 +105,35 @@ fn fix_fn_types(ty: &mut Ty) {
     }
 }
 
+/// Every fn's lend, by id: the parameter its result is lent from, and
+/// whether the result is that parameter's own place (`pick`'s `-> proj(?r)
+/// T` beside `a: proj(?r) T`).
+type Lends = HashMap<DeclId, (Option<usize>, bool)>;
+
+/// The slots a type's top projection names (`proj(?r) T`, `proj(?r) T?`).
+fn top_slots(ty: &Ty) -> Vec<String> {
+    match ty {
+        Ty::Qualified { quals, .. } => quals
+            .iter()
+            .filter(|q| crate::types::is_proj_name(&q.name))
+            .flat_map(|q| q.links.iter())
+            .flat_map(|l| match l {
+                Ty::Link(rs) => rs.iter().filter_map(|r| if let Ty::RootSlot(s) = r { Some(s.clone()) } else { None }).collect(),
+                _ => Vec::new(),
+            })
+            .collect(),
+        Ty::Union(arms) => arms.iter().flat_map(top_slots).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Whether `f`'s result is its parameter `k`'s own place: both are a
+/// projection in one slot at their top.
+fn answers_own_place(f: &FnDecl, k: usize) -> bool {
+    let ret = top_slots(&f.ret);
+    !ret.is_empty() && top_slots(&f.params[k].ty).iter().any(|s| ret.contains(s)) && storage(&f.ret).same_with_links(&storage(&f.params[k].ty))
+}
+
 /// The parameter a fn's result is lent from, for its container.
 fn lend_index(f: &FnDecl) -> Option<usize> {
     if let Some(i) = f.borrows.first() {
@@ -114,11 +144,12 @@ fn lend_index(f: &FnDecl) -> Option<usize> {
 
 pub fn annotate(program: &mut Program) {
     // Every fn's lend index, by id (a call's container is its lent argument).
-    let mut lends: HashMap<DeclId, Option<usize>> = HashMap::new();
+    let mut lends: Lends = HashMap::new();
     for m in &program.modules {
         for d in &m.decls {
             if let Decl::Fn(f) = d {
-                lends.insert(f.id.clone(), lend_index(f));
+                let k = lend_index(f);
+                lends.insert(f.id.clone(), (k, k.is_some_and(|k| answers_own_place(f, k))));
             }
         }
     }
@@ -149,7 +180,7 @@ pub fn annotate(program: &mut Program) {
     }
 }
 
-fn fn_decl(f: &mut FnDecl, lends: &HashMap<DeclId, Option<usize>>) {
+fn fn_decl(f: &mut FnDecl, lends: &Lends) {
     for p in &mut f.params {
         fix_fn_types(&mut p.ty);
     }
@@ -170,7 +201,7 @@ fn fn_decl(f: &mut FnDecl, lends: &HashMap<DeclId, Option<usize>>) {
     }
 }
 
-fn block(b: &mut Block, env: &mut HashMap<String, Ty>, lends: &HashMap<DeclId, Option<usize>>) {
+fn block(b: &mut Block, env: &mut HashMap<String, Ty>, lends: &Lends) {
     for s in &mut b.stmts {
         stmt(s, env, lends);
     }
@@ -187,7 +218,7 @@ fn copy_container(to: &mut Ty, from: &Ty) {
     }
 }
 
-fn stmt(s: &mut Stmt, env: &mut HashMap<String, Ty>, lends: &HashMap<DeclId, Option<usize>>) {
+fn stmt(s: &mut Stmt, env: &mut HashMap<String, Ty>, lends: &Lends) {
     match s {
         Stmt::Loop { body, .. } => block(body, env, lends),
         Stmt::ForEach { local, ty, iterable, body, .. } => {
@@ -243,7 +274,7 @@ fn stmt(s: &mut Stmt, env: &mut HashMap<String, Ty>, lends: &HashMap<DeclId, Opt
     }
 }
 
-fn place_exprs(p: &mut Place, env: &mut HashMap<String, Ty>, lends: &HashMap<DeclId, Option<usize>>) {
+fn place_exprs(p: &mut Place, env: &mut HashMap<String, Ty>, lends: &Lends) {
     for st in &mut p.steps {
         if let Step::Index(e) = st {
             expr(e, env, lends);
@@ -251,7 +282,7 @@ fn place_exprs(p: &mut Place, env: &mut HashMap<String, Ty>, lends: &HashMap<Dec
     }
 }
 
-fn expr(e: &mut Expr, env: &mut HashMap<String, Ty>, lends: &HashMap<DeclId, Option<usize>>) {
+fn expr(e: &mut Expr, env: &mut HashMap<String, Ty>, lends: &Lends) {
     // Children first: a container is read off what the value came from.
     match &mut e.kind {
         ExprKind::Read { place, .. } => place_exprs(place, env, lends),
@@ -346,8 +377,11 @@ fn expr(e: &mut Expr, env: &mut HashMap<String, Ty>, lends: &HashMap<DeclId, Opt
         ExprKind::Read { place, .. } if place.steps.is_empty() => env.get(&place.root.0).and_then(ref_container).cloned(),
         // A callee outside the built modules (a partial dump) lends from its
         // first non-scalar argument, the locator convention.
+        // A callee answering its lent argument's own place (`pick(a, b, c)`
+        // over two places in `squad`), given a handle there: the handle's
+        // container, which the result is a place in too.
         ExprKind::Call { target: FnRef::Decl(id), args, .. } => match lends.get(id) {
-            Some(k) => k.and_then(|k| args.get(k)).map(|a| storage(&a.ty)),
+            Some((k, own)) => k.and_then(|k| args.get(k)).map(|a| if *own { ref_container(&a.ty).cloned().unwrap_or_else(|| storage(&a.ty)) } else { storage(&a.ty) }),
             None => args.iter().find(|a| !is_scalar(&a.ty) && !matches!(a.ty.strip_quals(), Ty::Fn { .. })).map(|a| storage(&a.ty)),
         },
         ExprKind::Call { target: FnRef::Local(_), args, .. } | ExprKind::MemberCall { args, .. } => {

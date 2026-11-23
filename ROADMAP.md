@@ -1275,16 +1275,17 @@ WP-C2 entry, "C2's first slice"):
     snapshot shows the pick's `ref` container as `Player@main` (the lent
     argument's storage, ir/build/refs.rs), not `List<Mut Player@main>`:
     the IR builder takes a call result's container from its first lent
-    argument, which is itself a position here. No backend reads it for a
-    pick yet (the Rust call is refused, below). Owner: WP-J.
+    argument, which is itself a position here. *Fixed by WP-J3*: a lent
+    argument that is a handle lends its container (the snapshot shows
+    `List<Mut Player@main>`).
   - ~~`add(hurt, d)` owned-value message~~ (`proj-handle:owned-in-positions`).
   - **Found by C2's second part: a Salvo generic answering its lent bare
     `T` under a slot, given projections, failed rustc** (a regression of
     C2's first part: `pick(a, b, c)` over two elements of a `List<Player>`
     rendered `pick::<&Player>(a, b, c)` against `a: &T`, E0308/E0277;
     before slots it was typed at the owned element and rendered a copy).
-    Now refused on Rust (`rs-canbe-proj:answers-projection`); Kotlin runs
-    it. Owner: WP-J.
+    *Rendered by WP-J3* (a top-level slot, [rs-slot-root]); the id is
+    narrowed to a call also given a fn value over `T`, until J5.
   - The docs' example `total(List(), (q) -> q.hp, root = squad)`
     (Projections.md, before this part) never type-checked: `List()` has no
     element type to infer (`call-type-args`), so the page now shows the
@@ -1868,7 +1869,60 @@ WP-C2 entry, "C2's first slice"):
      included (the closure-building at a call hands one root), and so is a
      several-group body's call of another bundled fn; message reworded
      from "as one bundle" to "as hidden parameters".
+  6. **(J3b) A top-level slot is read off the slotted signature**
+     (`top_slots`): every occurrence of the slot outside fn types is a
+     *lent* parameter's or the result's top; a consumed one (std's
+     `emitted(value: proj(?root) T) => !value`) keeps today's rendering
+     (it hands the value on). The representation is chosen per call
+     (`top_rep`), and only where the binding holds a projection.
+  7. **A projection argument is lent one deeper; an owned one is not**:
+     the existing argument rendering already lends an owned bare `T`
+     argument (`Mut Player { … }`) as the representation (`&&X`) under the
+     borrow type argument, and a projection one as the element's borrow,
+     so only the latter is wrapped.
+  8. **The position needs handles**: each argument at the written slot
+     must be a handle local (one index step into a list, all in one
+     container); the call must be bound by `let` when it answers the slot;
+     a fn value over `T` is J5's. Otherwise `rs-slot-root:position` (new,
+     beside the design's ids). An element taken with `?:` is bound as a
+     `&mut` borrow on Rust, so the run-data `pick` takes its elements with
+     `get` and `is` (the `?:` form is Rust emit data, refused); `set_hp(h,
+     (x) -> { x.hp = 66 })`, which failed rustc E0308 at HEAD (RUST_RENDERING.md
+     R2-N2), is refused now, until J5.
+  9. **`ModuleEmitter::type_arg` spells only the top-level slot's
+     position** (`pick::<usize>`): applied to every turbofish it changed
+     std's `emitted::<&T>` (a `ref` type argument) to `usize`.
+  10. **The `ref` container of a call's result** comes from its lent
+     argument's own container when that argument is a handle and the
+     callee answers the argument's own place (`refs.rs`
+     `answers_own_place`: both a projection in one slot at their top), not
+     from the result type's link: the link names the root local (`view`
+     for `get(view.members, i)`), whose storage is not always the container
+     (`examples/cluster` changed when tried), and a mint answering a place
+     inside its argument (`leader(t) -> proj(team) Mut Player?`) keeps the
+     argument's storage (review).
+  11. **A position is one list index after fields**: a handle with any
+     other dynamic step (a nested list, a map slot) is
+     `rs-slot-root:position`, so the turbofish is always `usize`.
 - **WP-J3 left**:
+  - **§5.2's struct root groups are not built** (RUST_RENDERING.md §5.2,
+    the `Gate<T, __R0_>` emit-only case): a user struct with a fn field
+    over a declared root still renders as a borrowing struct
+    (`Gate<'s_, T>`), which is right for every value the checker lets one
+    hold today (checker defect 4 keeps positions out). Left for WP-S,
+    which runs it end to end, or a later J slice.
+  - **`slots::read_slots` is unchanged**: J3 reads the slot types through
+    the kept slotted signatures (`Slotted::of_fn`) instead; WP-J does not
+    close with it left.
+  - **A writable top-level slot with one `Mut` parameter**, `first_of<T>(a:
+    proj(?r) Mut T) -> proj(?r) Mut T` called `first_of(q)` with `q` taken by
+    `get` and `is`, is refused `rs-slot-root:position` and also
+    `rs-iter-place:unsupported` (the handle is not found for a `LentMut`
+    argument, and the call is read as handing out places); Kotlin runs it.
+  - **An element taken with `?:` from a `Mut` list is a `&mut` borrow on
+    Rust** even when only read, so `let p = get(squad, 0) ?: return 0; let
+    n = size(squad); p.hp` fails rustc (E0502) with no refusal (reproduced
+    without any generic). Owner: the `?:` lowering on Rust.
   - **A list-rooted fn writing elements through a callback over a
     read-only list parameter fails rustc**: `fn zip_heal<T, U>(xs:
     List<proj(?a) T>, ys: List<proj(?b) U>, f: (x: Mut T, y: Mut U) ->

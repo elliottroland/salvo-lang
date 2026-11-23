@@ -155,6 +155,59 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-23 — A slot at a top-level lent parameter renders as the borrow or the position on Rust (WP-J's third slice, second part, J3b, of ROOTS_BUILD_PLAN.md; [rs-slot-root] [rs-canbe-proj] [proj-handle])
+
+Planned in RUST_RENDERING.md §2.3 and §10's J3 row; no language change.
+Built by the agent (calls 6–10 in ROADMAP §0ce "WP-J3's agent's calls"):
+- **Top-level slots** (`ir_emit/slots.rs` `top_slots`, `top_rep`,
+  `top_slot_args`, `top_type_arg`): a slot right over a variable whose
+  every occurrence outside fn types is a lent parameter's or the result's
+  top, in a fn no group of which holds the variable, takes no root. Bound
+  to a projection, the variable is the borrow where every occurrence is
+  read-only (`pick::<&crate::Player>(&a, &b, c)`, `take::<&X>(&&*p)`,
+  `hp_or::<&X>(…, &&crate::Player { … }, …)`), and the position where one is
+  written: each argument the position of the handle it is, the type
+  argument its path type (`ModuleEmitter::type_arg`, for these only), the
+  `let` naming the result a handle into the arguments' container
+  (`let __h5__: usize = pick::<usize>(&__h3__, &__h4__, c);` then
+  `squad[__h5__].hp = 9`). Before, every such call given a writable
+  projection failed rustc (`take::<&mut Player>(&*&mut *p)`, E0277/E0308)
+  with no refusal, and `pick` was refused.
+- **Refusals**: `rs-slot-root:element` (a bare `T` consumed, answered,
+  held or beside a position: `hp_take` with `=> !d`); `rs-slot-root:position`
+  (new: a written slot whose argument is no handle, an element taken with
+  `?:` being a borrow on Rust, whose result no `let` binds, or which is
+  given a fn value over `T`: `set_hp(h, (x) -> { x.hp = 66 })`, a rustc
+  failure at HEAD, now refused until J5);
+  `rs-canbe-proj:answers-projection` **narrowed** to a callee answering the
+  slot and given a fn value over `T` (`h3(a, (p) -> p)`, written and read
+  only), message reworded.
+- **The IR's `ref` container of a call's result**: where the callee
+  answers its lent parameter's own place (both `proj(?r) T` at their top,
+  `refs.rs` `answers_own_place`) and the argument is a handle, the result
+  is in the handle's container, so a pick of two positions in `squad` is a
+  place in `List<Mut Player>` (golden
+  `ir_pick_of_two_positions_in_one_container`), not in `Player`; a mint
+  answering a place inside its argument keeps the argument's storage.
+- **Not built** (ROADMAP §0ce "WP-J3 left"): §5.2's struct root groups
+  (`Gate<T, __R0_>`; a borrowing `Gate<'s_, T>` is still right for every
+  value the checker lets such a struct hold), and the shrinking of
+  `slots::read_slots` (J3 reads slots through `Slotted::of_fn`).
+- **Gate**: generated code (`examples/*`, `lib/platform`, modules/aws)
+  byte-identical; Kotlin byte-identical.
+
+Tests: Rust emit data `handles/position_lists.sv` (the natural-bodied
+`pick` flipped to `emits:` of the borrow form; the written `pick` over
+handles; the written `pick` over `?:` elements refused `position`; `h3`
+written and read only refused `answers-projection`; `hp_or` with the borrow
+and no refusal; `hp_take` refused `element`); run data
+`types/root_slots.sv` (`a_pick_with_its_natural_body_answers_its_arguments_places`
+on both backends, its elements taken with `get` and `is`;
+`a_bare_t_beside_a_read_only_slot_takes_the_borrow`, `9` and `5`); the
+nested-position `pick` refused `position`.
+Warm `cargo nextest run --no-fail-fast` 813/813 (4m28 wall, 242s of
+tests; the machine loaded, as the CPU time shows).
+
 ### 2026-11-23 — Each root slot group gets its own hidden root on Rust (WP-J's third slice, first part, J3a, of ROOTS_BUILD_PLAN.md; [rs-slot-root] [rs-root-bundle] [proj-root-slot])
 
 Planned in RUST_RENDERING.md (§1, §10's J3 row, split in two commits:

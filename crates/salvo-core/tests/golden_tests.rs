@@ -79,7 +79,8 @@ export fn drops_it() -> Int { return attempt() ?: return 0 }\n";
 /// [proj-root-slot] [proj-handle] A pick of two positions in one container
 /// joins to a position in it (one root throughout keeps `ref`), so the IR
 /// types the pick and the write through it as a place in `squad`, as before
-/// slots were in the types.
+/// slots were in the types, its container `squad`'s list (the container its
+/// lent arguments are handles into).
 #[test]
 fn a_pick_of_two_positions_in_one_container_is_a_position() {
     let src = "\

@@ -1,6 +1,12 @@
 //! [proj-root-slot] [backend-core-layers] How the Rust backend reads the
-//! root slots in the IR's types, until it renders one hidden root per slot
-//! group (RUST_RENDERING.md §1, J3).
+//! root slots in the IR's types.
+//!
+//! [rs-slot-root] It groups a signature's slots ([`slot_groups`]), gives
+//! each group that takes a parameter a hidden root (`bundle.rs`
+//! `hidden_roots`), checks the roots a call hands them ([`root_conflict`]),
+//! and renders a slot at a top-level lent parameter, which takes none, as
+//! the borrow or the position (`top_slots`, `top_rep`, `top_slot_args`).
+//! The emitted types are still read with the slots taken out, once:
 //!
 //! The IR's types carry their slots (`proj(?r) T`, `It(?i)`, a struct root
 //! `ListIter<T>(?l)`), and a type variable under a slot binds only the type
@@ -21,7 +27,7 @@
 
 use std::collections::HashMap;
 
-use salvo_core::ir::nodes::{Decl, FnDecl, Member, MemberRef, Param, Program, RootBinding};
+use salvo_core::ir::nodes::{Decl, FnDecl, Member, MemberRef, Param, PassMode, Program, RootBinding};
 use salvo_core::ir::sig::Sig;
 use salvo_core::types::{Qual, Ty};
 use salvo_core::DeclId;
@@ -326,6 +332,261 @@ pub fn root_conflict(groups: &[Vec<(String, bool)>]) -> Option<RootConflict> {
         }
     }
     None
+}
+
+/// [rs-slot-root] How a call holds a type variable under a top-level slot
+/// of its callee (one that takes no root, RUST_RENDERING.md §2.3), bound
+/// to a projection.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TopRep {
+    /// Every occurrence is read-only: the variable is the borrow `&X`.
+    Borrow,
+    /// One occurrence is writable: the variable is the position.
+    Position,
+}
+
+/// [rs-slot-root] Why a call over a top-level slot is refused.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TopRefusal {
+    /// A bare `T` beside a position, or consumed, answered or held.
+    Element,
+    /// The callee answers the slot's projection and is given a fn value
+    /// over `T` (the call-site callbacks are J5's).
+    AnswersWithCallback,
+}
+
+/// Whether `t` is the slot `s` right over the variable `v` at its top
+/// (`proj(?s) T`, `proj(?s) Mut T`, `proj(?s) T?`).
+fn top_slot_at(t: &Ty, s: &str, v: &str) -> bool {
+    let t = match t {
+        Ty::Union(arms) if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) => arms.iter().find(|a| !a.is_none_ty()).unwrap_or(t),
+        _ => t,
+    };
+    let Ty::Qualified { quals, base } = t else { return false };
+    matches!(base.as_ref(), Ty::Var(x) if x == v) && quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name) && q.links.iter().flat_map(slots_of).any(|x| x == s))
+}
+
+/// Whether `t` is the bare variable `v` (`T`, `Mut T`, `T?`), no slot over it.
+fn bare_at(t: &Ty, v: &str) -> bool {
+    let t = match t {
+        Ty::Union(arms) if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) => arms.iter().find(|a| !a.is_none_ty()).unwrap_or(t),
+        _ => t,
+    };
+    matches!(t.strip_quals(), Ty::Var(x) if x == v) && !t.is_proj()
+}
+
+/// Whether `t` writes through `v`: `Mut T` at its top, or under a `Mut`
+/// element (`List<Mut T>`).
+fn writes_var(t: &Ty, v: &str) -> bool {
+    match t {
+        Ty::Qualified { quals, base } => (quals.iter().any(|q| q.name == "Mut") && matches!(base.as_ref(), Ty::Var(x) if x == v)) || writes_var(base, v),
+        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| writes_var(a, v)),
+        Ty::Array(e) => writes_var(e, v),
+        _ => false,
+    }
+}
+
+/// [rs-slot-root] The type argument a top-level-slot variable is spelled
+/// with: its projection read-only (`proj(squad) Player`, rendered `&X`) for
+/// the borrow, as a `ref` (its path type) for the position.
+pub fn top_type_arg(arg: &Ty, rep: TopRep) -> Ty {
+    let Ty::Qualified { quals, base } = arg else { return arg.clone() };
+    let quals: Vec<Qual> = match rep {
+        TopRep::Borrow => quals
+            .iter()
+            .filter(|q| q.name != "Mut")
+            .map(|q| if q.name == "ref" { Qual { name: "proj".into(), ..q.clone() } } else { q.clone() })
+            .collect(),
+        TopRep::Position => {
+            let mut qs: Vec<Qual> = quals.iter().map(|q| if q.name == "proj" { Qual { name: "ref".into(), ..q.clone() } } else { q.clone() }).collect();
+            if !qs.iter().any(|q| q.name == "Mut") {
+                qs.insert(0, Qual { name: "Mut".into(), args: Vec::new(), links: Vec::new(), effect: false });
+            }
+            qs
+        }
+    };
+    if quals.is_empty() { base.as_ref().clone() } else { Ty::Qualified { quals, base: base.clone() } }
+}
+
+impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
+    /// [rs-slot-root] A call's arguments at its callee's top-level slots
+    /// and the bare variables beside them, in the variable's
+    /// representation: a borrow `&X` is lent as `&&X`; a position is passed
+    /// as the position of the handle it is (`&h`), every one in one root,
+    /// which the `let` binding the call's result takes (`f.top_pos_root`).
+    pub fn top_slot_args(&mut self, f: &FnDecl, args: &[salvo_core::ir::Expr], reps: &[(String, String, TopRep)], a: &mut [String]) {
+        let tys: Vec<Ty> = self.s.slotted.of_fn(f).params.iter().map(|p| p.ty.clone()).collect();
+        let mut root: Option<super::paths::Handle> = None;
+        for (v, s, rep) in reps {
+            for (i, t) in tys.iter().enumerate().take(args.len().min(a.len())) {
+                let t = self.s.unalias(t);
+                let optional = t.has_none_arm();
+                let at_slot = top_slot_at(&t, s, v);
+                match rep {
+                    TopRep::Borrow => {
+                        // A projection argument is held as the element's
+                        // borrow (`&X`) and lent one deeper; an owned one
+                        // is already lent as the representation.
+                        if !optional && (at_slot || bare_at(&t, v)) && f.params[i].mode != PassMode::Moved && self.s.holds_proj(&args[i].ty) {
+                            let simple = a[i].starts_with('&') || a[i].chars().all(|c| c.is_alphanumeric() || c == '_');
+                            a[i] = if simple { format!("&{}", a[i]) } else { format!("&({})", a[i]) };
+                        }
+                    }
+                    TopRep::Position if at_slot => {
+                        let pos = if optional { None } else { super::body::bare(&args[i]).and_then(|r| self.handle_of(&r.0)) };
+                        let Some(super::paths::HandleBinding::Total(mut h)) = pos else {
+                            self.error(crate::messages::rs_slot_root_position(&f.name));
+                            return;
+                        };
+                        // One list index into a container reached by
+                        // fields: the position is a `usize`.
+                        let Some(super::paths::SStep::Dyn(super::paths::PStep::Index, code)) = h.steps.pop() else {
+                            self.error(crate::messages::rs_slot_root_position(&f.name));
+                            return;
+                        };
+                        if h.steps.iter().any(|st| !matches!(st, super::paths::SStep::Field(_) | super::paths::SStep::Tuple(_))) {
+                            self.error(crate::messages::rs_slot_root_position(&f.name));
+                            return;
+                        }
+                        let key = self.render_path(&h.root, &h.steps, false);
+                        if root.as_ref().is_some_and(|r| self.render_path(&r.root, &r.steps, false) != key) {
+                            self.error(crate::messages::rs_slot_root_position(&f.name));
+                            return;
+                        }
+                        // A body never writes a position it is lent: a
+                        // `Mut` one is lent as a copy.
+                        a[i] = if f.params[i].mode == PassMode::LentMut { format!("&mut {{ {code} }}") } else { format!("&{code}") };
+                        root = Some(h);
+                    }
+                    TopRep::Position => {}
+                }
+            }
+        }
+        for (v, s, rep) in reps {
+            if *rep != TopRep::Position {
+                continue;
+            }
+            // The callbacks over a position are built at the call (J5).
+            let callback = tys.iter().any(|t| matches!(self.s.unalias(t).strip_quals(), Ty::Fn { .. }) && super::rooted::mentions(t, v));
+            let answers = top_slot_at(self.s.slotted.of_fn(f).ret, s, v);
+            if callback || root.is_none() || (answers && !self.f.top_pos_let) {
+                self.error(crate::messages::rs_slot_root_position(&f.name));
+                return;
+            }
+            if answers {
+                self.f.top_pos_root = root.clone();
+            }
+        }
+    }
+
+    /// [rs-slot-root] A top-level slot's position as its call's turbofish
+    /// spells it: its path type (`pick::<usize>`; a list index where the
+    /// type names no container). Only these: other `ref` type arguments
+    /// keep `ty`'s spelling.
+    pub fn type_arg(&mut self, t: &Ty) -> String {
+        // `top_slot_args` passes only a list index (one `Dyn(Index)` step
+        // after fields): its path type.
+        if t.is_ref() {
+            return "usize".to_string();
+        }
+        self.ty(t)
+    }
+
+    /// [rs-slot-root] Whether `value` is a call answering a position of a
+    /// top-level slot (a writable result over places).
+    pub fn top_position_call(&self, value: &salvo_core::ir::Expr) -> bool {
+        let salvo_core::ir::ExprKind::Call { target: salvo_core::ir::FnRef::Decl(id), type_args, root_bindings, .. } = &value.kind else { return false };
+        let Some(f) = self.s.fn_decl(id) else { return false };
+        if self.s.ast_fn(id).is_some_and(|af| af.platform || af.intrinsic) || type_args.len() != f.type_params.len() {
+            return false;
+        }
+        let tas = self.s.slot_reps(id, type_args, root_bindings, &self.f.own_slots).unwrap_or_else(|| type_args.clone());
+        self.top_slots(f).iter().any(|(ti, v, s)| tas.get(*ti).is_some_and(|a| self.s.holds_proj(a)) && self.top_rep(f, v, s, &value.ty) == Ok(TopRep::Position))
+    }
+
+    /// [rs-slot-root] The callee's type variables under a **top-level
+    /// slot**: a slot written right over the variable that takes no root
+    /// (no list group or iterator group holds the variable), every
+    /// occurrence of which outside fn types is a parameter's or the
+    /// result's top (`a: proj(?r) T`, `-> proj(?r) T`, `proj(?r) T?`). By
+    /// type parameter index.
+    pub fn top_slots(&self, f: &FnDecl) -> Vec<(usize, String, String)> {
+        if !self.hidden_roots(f).is_empty() || self.s.is_locator(f) {
+            return Vec::new();
+        }
+        let rooted: Vec<String> = self.rooted_vars(f).into_iter().map(|r| r.var).collect();
+        let sig = self.s.slotted.of_fn(f);
+        let Some(over) = self.s.slotted.over.get(&f.id) else { return Vec::new() };
+        let mut out = Vec::new();
+        for (slot, ti) in over {
+            let Some(tp) = f.type_params.get(*ti) else { continue };
+            if rooted.contains(&tp.name) {
+                continue;
+            }
+            // A consumed parameter at the slot (`emitted(value: proj(?root)
+            // T) => !value`) hands the value on as it is.
+            let lent = sig.params.iter().skip(sig.effect_params).all(|p| p.mode != PassMode::Moved || !top_slot_at(&p.ty, slot, &tp.name));
+            let tys = sig.params.iter().skip(sig.effect_params).map(|p| &p.ty).chain(std::iter::once(sig.ret));
+            let top = tys.into_iter().all(|t| matches!(self.s.unalias(t).strip_quals(), Ty::Fn { .. }) || top_slot_at(t, slot, &tp.name) || !slots_of(t).contains(slot));
+            if top && lent && sig.params.iter().skip(sig.effect_params).any(|p| top_slot_at(&p.ty, slot, &tp.name)) {
+                out.push((*ti, tp.name.clone(), slot.clone()));
+            }
+        }
+        out
+    }
+
+    /// [rs-slot-root] How a call of `f` holds the top-level-slot variable
+    /// `v` (slot `s`) bound to a projection, or why it is refused. `e_ty`
+    /// is the call's type at the call (a writable result there makes `v`
+    /// the position), `fn_args` whether an argument at a fn type over `v`
+    /// is a fn value.
+    pub fn top_rep(&self, f: &FnDecl, v: &str, s: &str, e_ty: &Ty) -> Result<TopRep, TopRefusal> {
+        let sig = self.s.slotted.of_fn(f);
+        let params: Vec<&Param> = sig.params.iter().skip(sig.effect_params).collect();
+        let answers_slot = top_slot_at(sig.ret, s, v);
+        let fn_over = params.iter().any(|p| {
+            let t = self.s.unalias(&p.ty);
+            matches!(t.strip_quals(), Ty::Fn { .. }) && super::rooted::mentions(&t, v)
+        });
+        if answers_slot && fn_over {
+            return Err(TopRefusal::AnswersWithCallback);
+        }
+        // Writable: a `Mut` the signature writes over `v`, a fn type
+        // writing through a bare `v`, or a result the caller writes.
+        let writable = params.iter().any(|p| {
+            let t = self.s.unalias(&p.ty);
+            match t.strip_quals() {
+                Ty::Fn { params: fps, .. } => fps.iter().enumerate().any(|(j, x)| super::rooted::is_bare_var(x, v) && super::decls::fn_ty_param_mode(t.strip_quals(), j) == PassMode::LentMut),
+                _ => writes_var(&t, v),
+            }
+        }) || writes_var(sig.ret, v)
+            || (answers_slot && salvo_core::ir::build::refs::has_ref(e_ty));
+        // A bare `v` beside the slot: lent read-only it takes the borrow;
+        // consumed, answered or held it needs the element.
+        let mut bare = false;
+        for p in &params {
+            let t = self.s.unalias(&p.ty);
+            if matches!(t.strip_quals(), Ty::Fn { .. }) || top_slot_at(&t, s, v) {
+                continue;
+            }
+            if bare_at(&t, v) {
+                if p.mode == PassMode::Moved {
+                    return Err(TopRefusal::Element);
+                }
+                bare = true;
+            } else if super::rooted::mentions(&t, v) {
+                return Err(TopRefusal::Element);
+            }
+        }
+        if !answers_slot && super::rooted::mentions(sig.ret, v) {
+            return Err(TopRefusal::Element);
+        }
+        match (writable, bare) {
+            (true, true) => Err(TopRefusal::Element),
+            (true, false) => Ok(TopRep::Position),
+            (false, _) => Ok(TopRep::Borrow),
+        }
+    }
 }
 
 impl Shared<'_> {

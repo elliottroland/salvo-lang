@@ -242,6 +242,14 @@ salvo_syntax::messages! {
     );
 
     // [rs-slot-root]
+    /// A bare `T` beside a top-level slot that needs the element.
+    rs_slot_root_element = "rs-slot-root:element" (callee: &str, var: &str) => format!(
+        "`{callee}` takes its `{var}` both under a root slot (`proj(?r) {var}`) and bare, and this call needs the bare one as an element of its own (consumed, answered or kept, or beside a place written through), while the Rust backend holds `{var}` as the projection the slot is given, a borrow or a position, so it cannot render it (the Kotlin backend runs it). `copy(…)` the projection, or take the bare value as a parameter of another type"
+    );
+    /// A position at a top-level slot the backend does not hold as one.
+    rs_slot_root_position = "rs-slot-root:position" (callee: &str) => format!(
+        "`{callee}` is handed places written through here (its result, or a `Mut` parameter or callback over its type parameter), which the Rust backend passes as positions in one container, but it cannot here: an argument is not held as a position (an element taken with `?:`, say), the result is not bound by `let`, or a fn value over the type parameter is given (the Kotlin backend runs it). Take the element with `get(…)` and test it with `is`, and bind the result to a name"
+    );
     /// One slot group of a call needs two different roots.
     rs_slot_root_two_roots = "rs-slot-root:two-roots" (callee: &str) => format!(
         "this call hands `{callee}` positions in two different containers under one group of its root slots, and the Rust backend passes one root per group, so it cannot render it (the Kotlin backend runs it). Pass lists whose places are in one container"
@@ -312,7 +320,7 @@ salvo_syntax::messages! {
     /// A generic answering a projection of its type parameter, given a
     /// projection there.
     rs_canbe_proj_answers_projection = "rs-canbe-proj:answers-projection" (callee: &str) => format!(
-        "`{callee}` answers a projection of its type parameter (`-> proj(?r) T`) and is given a projection here, which the Rust backend cannot render yet: the answer would borrow its arguments for a lifetime the function does not name (the Kotlin backend runs it). `copy(…)` the arguments, or pass the containers they are in"
+        "`{callee}` answers a projection of its type parameter (`-> proj(?r) T`) and is given a projection and a fn value over `T` here, which the Rust backend cannot render yet (the Kotlin backend runs it). `copy(…)` the arguments, or pass the containers they are in"
     );
     /// An element of a read-only list of a type parameter handed to a writing position.
     rs_canbe_proj_elem_written = "rs-canbe-proj:elem-written" (list: &str) => format!(
