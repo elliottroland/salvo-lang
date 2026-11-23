@@ -730,6 +730,8 @@ fn fn_decl(
         ref_anchors,
         view_anchors,
         ret_roots,
+        // [iter-hands-out] The written parameter, past the effect pack.
+        hands_out_places: crate::check::hands_out_places(f).map(|i| i + effect_params),
         throws,
         result_check: if f.platform { ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, f.name.span)).and_then(|b| b.check.clone()) } else { None },
         factories: if f.platform { ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, f.name.span)).and_then(|b| b.factories.clone()) } else { None },

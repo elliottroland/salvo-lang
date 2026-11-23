@@ -1362,8 +1362,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 if let ExprKind::Call { target: FnRef::Decl(callee), .. } = &peel_wrappers(value).kind {
                     let declared_ref = self.s.fn_decl(callee).is_some_and(|f| ref_mut_arm(&f.ret) || f.ret.is_ref());
-                    let next = self.s.fn_decl(callee).is_some_and(|f| f.name == "next" && f.kind != FnKind::Platform);
-                    if next && ref_mut_arm(ty) && !declared_ref {
+                    let hands_out = self.s.fn_decl(callee).is_some_and(|f| f.hands_out_places.is_some());
+                    if hands_out && ref_mut_arm(ty) && !declared_ref {
                         self.f.iter_places.insert(local.0.clone());
                         let read = demote_refs(ty);
                         return self.let_stmt(local, &read, value, indent);
@@ -3805,7 +3805,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let Stmt::Loop { body, .. } = loop_s else { return None };
         let [Stmt::Let { local: step, value: next_call, .. }, Stmt::Expr(Expr { kind: ExprKind::Switch { subject, arms, .. }, .. })] = body.stmts.as_slice() else { return None };
         let ExprKind::Call { target: FnRef::Decl(next_id), args: nargs, .. } = &next_call.kind else { return None };
-        if next_id.name() != "next" || nargs.len() != 1 || bare(&nargs[0]) != Some(pass) || bare(subject) != Some(step) || arms.len() != 2 || !matches!(arms[1].body.stmts.as_slice(), [Stmt::Break]) {
+        // [iter-hands-out] The step must be declared in `enumerate`'s
+        // module: the loop by index replaces the step, so any other step
+        // would be skipped.
+        let steps = self.s.fn_decl(next_id).is_some_and(super::rooted::steps_positions) && next_id.module() == id.module();
+        if !steps || nargs.len() != 1 || bare(&nargs[0]) != Some(pass) || bare(subject) != Some(step) || arms.len() != 2 || !matches!(arms[1].body.stmts.as_slice(), [Stmt::Break]) {
             return None;
         }
         let [Stmt::Narrow { local: nar, ty: pair_ty, .. }, Stmt::Let { local: elem, value: ev, .. }, rest @ ..] = arms[0].body.stmts.as_slice() else { return None };

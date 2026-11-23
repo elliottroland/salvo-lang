@@ -14390,14 +14390,14 @@ between endpoints and delivers what arrives into the scheduler.
   dependent claims stripped [proj-write-claims], a projection of it held
   across poisoned), and an adaptor over a temporary (`filtering(iter(List(…)),
   …)`) may be driven but not bound [proj-anywhere], its elements still
-  borrows the loop only reads. **What `next` answers is a place too**
-  (P5b): a call to a `next` advancing a view of its roots only
-  (`views_only_its_roots`) whose result's projection arm carries `Mut`
-  answers it as a position (`answers_places_in_roots`; only a fn named
-  `next`, as the Rust backend reads its result through the iterator's
-  borrow [rs-iter-place], and not over a list of borrows, which holds no
-  places [proj-type-arg]), so `let a = next(it); if a is Emitted { a.hp =
-  5 }` writes into the source. **A callback handed the places writes them**
+  borrows the loop only reads. **What a step answers is a place too**
+  (P5b): a call to a fn that hands out places by its signature
+  [iter-hands-out], advancing a view of its roots only
+  (`views_only_its_roots`), whose result's projection arm carries `Mut`
+  answers it as a position (`answers_places_in_roots`; not over a list of
+  borrows, which holds no places [proj-type-arg]), so `let a = next(it); if
+  a is Emitted { a.hp = 5 }` writes into the source, and so does a step of
+  any other name with the same shape. **A callback handed the places writes them**
   (P4, 2026-11-21): a lambda at a `(x: Mut T)` callback position, its
   parameter's type a writable projection (not lent read-only
   [proj-generic-lend], and no walk over a list of borrows among the
@@ -14414,6 +14414,34 @@ between endpoints and delivers what arrives into the scheduler.
   from its one kept parameter by the default [proj-infer]. Rust: the element
   generic is retagged to `&T` at call sites whose filled `next` borrows
   [rs-proj-arm]; a place it hands out is read-only there (BACKEND_SPEC.rust.md).
+* [iter-hands-out] **Which fn hands out places is read off its signature,
+  whatever it is called** (user decision 2026-11-20, roots-in-types WP-G):
+  a fn hands out places in its view's roots when it advances (`Mut`) a
+  written parameter that every root of an arm of its result lies in (the
+  arm's outermost `proj(..)`, or a struct arm's written roots): a slot the
+  parameter's type names, or the parameter itself when its type is a view
+  by its signature, a struct or type variable written with root slots.
+  `next(p: Mut ListIter<proj(?root) T>(?l)) -> Emitted (proj(?l) proj(?root)
+  T) | Finished`, `step(p: Mut Walk<proj(?root) T>(?l)) -> …` the same,
+  `next(p: Mut ListEnumerateIter<proj(?root) T>(?l)) -> Emitted
+  Enumerated<proj(?root) T>(?l) | Finished`, an adaptor's `next(t: Mut
+  Filtering<It(?i), proj(?root) T, [E]>) -> Emitted (proj(?root) T) |
+  Finished`, and an `iter fn`'s generated step, `next(__p_: Mut
+  Pass<T>(?xs)) -> Emitted (proj(__p_) T) | Finished`. A platform or
+  intrinsic fn never does, nor does a projection into a list parameter
+  (`slice(list: Mut List<proj(?root) T>) -> proj(list) Mut Array<…>`). A
+  fn called `next` whose result lies elsewhere (`next(h: Mut Holder<T>) ->
+  Emitted (proj(h) T) | Finished`, into a holder that owns its list, no
+  view) hands out none. The fact holds of every fn kind's declaration; an
+  effect member's call answers no place, since its result holds its
+  declared lends, no view. `check::hands_out_places` is the one
+  definition: the checker asks it at a call ([iter-yield-proj]), and the IR
+  carries it as `FnDecl::hands_out_places` (the parameter's index) for the
+  backends. Whether a call answers a place still depends on what it is
+  called with: a view of its roots only, over writable elements. What stays
+  keyed on a name is the `for` protocol, which drives a subject through a
+  member named `next` [iter-protocol], and the operator shapes
+  [op-unique-shape].
 * [copy-opt-in] **A copy never happens without the program opting in**
   (user decision 2026-09-11, the principle behind phase 2b): `copy(x)` where
   a copy is wanted, a `_to` function that fills a destination the caller

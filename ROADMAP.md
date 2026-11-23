@@ -1735,6 +1735,64 @@ WP-C2 entry, "C2's first slice"):
      docs/language/Iteration.md's "A list of views passes on" paragraph
      (std's sequence fns "say `canbe proj`"), which needs rewording, not a
      spelling change (WP-F's first slice rewrote the `total` examples).
+- **WP-G's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-G entry):
+  1. **The fact is a function of the written signature, not a checker
+     table**: `check::hands_out_places` reads only the declaration, so the
+     checker asks it at each call and the IR builder stores it once per
+     declaration (`FnDecl::hands_out_places`); no `Checked` table, no
+     partition or cache change. When the root lowering's last readers move
+     to `Ty` (design §3.7), it reads the lowered signature instead.
+  2. **What "rooted in its view's slots" means**: every root of a result
+     arm (its outermost `proj(..)`, or a struct arm's written roots) is a
+     slot the parameter's written type names, its own slots included (an
+     adaptor's `proj(?root) T`), or the parameter itself when its type is a
+     struct or type variable written with root slots (a projection into a
+     view lies in its roots; needed for an `iter fn`'s step, `proj(__p_)`,
+     which the old name rule answered places for). The parameter is written
+     and declared `Mut`. A projection into a list parameter (`slice`), or
+     into a parameter of a type with no root slots (`next(h: Mut
+     Holder<T>) -> Emitted (proj(h) T)`), has none. An optional arm counts
+     (`-> (proj(?l) T)?`). A projection into an *unslotted* type-variable
+     parameter (`it: Mut It`, `-> proj(it) X`), which the old rule could
+     answer places for at a call over a list's walk, has none: no such fn
+     exists in the repository.
+  2b. **Effect members**: the fact is filled for an effect member's
+     declaration too, but a member call answers no place (its result holds
+     its declared lends, `BorrowKind::Held`, never a view), as before WP-G.
+     Answering places at a member call is a change to member lends, left
+     for the user.
+  3. **Rust steps a walk of positions through any generic step**: the
+     `std.core.list`/`std.core.seq` restriction on a positioned walk's step
+     is gone; the step must hand out places through its one written
+     parameter, shaped `Emitted T | Finished`, of a type generic in what it
+     walks, past an effect pack not mentioning it (`steps_positions`), so
+     the program's own `skip_one` over `iter(squad)` writes on Rust. A step
+     at one element type, or a fn handing out places that is no step
+     (`(proj(?l) T)?`), keeps the borrow (refused, as every step of the
+     program's own was).
+  4. **Native spellings of std fns stay keyed on their names** (and
+     module): `list_walk_call` (`iter`, `reversed`), `enumerate_positions`
+     (`enumerate`, `enumerate_rev`, and its step must be in their module,
+     since the loop by index replaces the step), `size` over positions,
+     and a program's `iter` answering std's `iter` (body.rs, any `std.`
+     module's `iter`, looser than the others). They say which std function
+     the backend writes a loop for, not which fns hand out places. They are
+     spelled as strings in the backend rather than through
+     `salvo_syntax::known` [doc-compilerknown]. For the user: whether these
+     are in the WP-G gate's "any fn name".
+  5. **Defect found, not fixed** (exists at 3a77830e): a `?Next` filled by
+     name with a step of the program's own at a callee whose callbacks are
+     element-generic fails on both backends:
+     ```salvo
+     fn step<T>(p: Mut ListIter<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
+         return next(p)
+     }
+     // with `both` from run data iterators_hand_out_places.sv's two_slots_over_one_root_share_one_bundle_entry
+     both(iter(squad), (p) -> { p.hp = p.hp * 2 }, (p) -> println("saw ${p.name}"), next = step)   // IR: no `to_str` for `?`
+     each_mut(iter(squad), (p) -> { p.hp = p.hp + 1 }, next = step)                                 // kotlinc fails
+     ```
+     The same calls with `next = next` or no fill run.
 - **WP-D's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-D entry):
   1. **A type variable's own slot is no projection the fn answers**, for

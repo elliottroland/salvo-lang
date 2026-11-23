@@ -269,3 +269,77 @@ fn main() -> None {
     //~ refused[rs-iter-place:call]
     two(iter(squad), iter(team), (p) -> { p.hp = 1 })
 }
+
+//--- a_walk_of_ones_own_writing_its_places_is_refused
+// [rs-iter-place] [iter-hands-out] A step of any name over a walk other than
+// a list's: its places are read through the walk's borrow, as a `next`'s
+// would be, so a write through one is refused.
+struct Player canbe Mut { name: Str, hp: Int }
+
+struct Walk<T>(l) canbe Mut {
+    items: proj(l) List<T>
+    at: Int
+}
+
+fn walk<T>(list: List<proj(?root) T>) [] -> Mut Walk<proj(?root) T>(list) => list {
+    return Mut Walk<proj(root) T> { items: list, at: 0 }
+}
+
+fn step<T>(p: Mut Walk<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
+    let elem = get(p.items, p.at)
+    if elem is None {
+        return finished()
+    }
+    p.at = p.at + 1
+    return emitted(elem)
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    let a = step(walk(squad))
+    if a is Emitted {
+        //~ refused[rs-iter-place:unsupported]
+        a.hp = 50
+    }
+}
+
+//--- a_step_not_generic_in_its_walk_writing_its_places_is_refused
+// [rs-iter-place] [iter-hands-out] A step over a list's walk at one element
+// type cannot be handed the walk of positions Rust holds: the walk keeps its
+// borrow, and a write through what the step answers is refused.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn step(p: Mut ListIter<Mut Player>(?l)) [] -> Emitted (proj(?l) Mut Player) | Finished => p: Mut {
+    return next(p)
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    let it = iter(squad)
+    let a = step(it)
+    if a is Emitted {
+        //~ refused[rs-iter-place:unsupported]
+        a.hp = 50
+    }
+}
+
+//--- a_step_answering_an_optional_writing_its_places_is_refused
+// [rs-iter-place] [iter-hands-out] A fn handing out places that is no step
+// (`(proj(?l) T)?`, not `Emitted T | Finished`) is not one a walk of
+// positions is stepped by: the walk keeps its borrow, and a write through
+// what it answers is refused.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn here<T>(p: Mut ListIter<proj(?root) T>(?l)) [] -> (proj(?l) proj(?root) T)? => p: Mut {
+    return get(p.items, p.at)
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    let it = iter(squad)
+    let o = here(it)
+    if o is Player {
+        //~ refused[rs-iter-place:unsupported]
+        o.hp = 3
+    }
+}

@@ -344,12 +344,29 @@ of writable elements a walk hands out places
 ```salvo
 for p in iter(squad) { p.hp = 10 }      // writes squad's players
 ```
- A map's `iter` answers a
-`MapEntriesIter`, whose elements are the map's entries. The backends keep
-their native loop as a fast path for a `for` straight over a list, an array
-or a string: their spelling of `next(iter(xs))` when those are std's own
-`iter` and `next`. An
-enclosing `?iter` or `?next` that takes the list is called instead.
+
+What a step answers outside a loop is a place too, and the signature is
+what says so, not the name `next`: a function that advances (`Mut`) a view
+and answers something in the roots that view's type names hands out
+places, whatever it is called. A function called `next` whose result lies
+anywhere else hands out none.
+
+```salvo
+fn skip_one<T>(p: Mut ListIter<proj(?root) T>(?l)) -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
+    let _ = next(p)
+    return next(p)
+}
+
+let it = iter(squad)
+let a = skip_one(it)
+if a is Emitted { a.hp = 50 }           // writes squad's second player
+```
+
+A map's `iter` answers a `MapEntriesIter`, whose elements are the map's
+entries. The backends keep their native loop as a fast path for a `for`
+straight over a list, an array or a string: their spelling of
+`next(iter(xs))` when those are std's own `iter` and `next`. An enclosing
+`?iter` or `?next` that takes the list is called instead.
 
 std's [`range(start, end, step)`](../../lib/std/core/range.sv#fn-range)
 mints a [`RangeIter`](../../lib/std/core/range.sv#struct-rangeiter), a

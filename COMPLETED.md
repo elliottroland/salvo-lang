@@ -155,6 +155,88 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-23 — Which functions hand out places is read off their signatures (WP-G of ROOTS_BUILD_PLAN.md; [iter-hands-out] [iter-yield-proj] [rs-iter-place])
+
+Decided by the user (2026-11-20, ROOTS_IN_TYPES.md §3.7): no rule keyed on
+the name `next` (or any fn name); "hands out places in its view's roots"
+is read off a signature whose result is rooted in its view parameter's
+slots, whatever the function is called. Built by the agent (calls in
+ROADMAP §0ce "WP-G's agent's calls"):
+- **The fact**: `check::hands_out_places(f)`, the one definition, a
+  function of the written signature: the index of a written parameter
+  declared `Mut` that every root of an arm of the result lies in (the
+  arm's outermost `proj(..)`, or a struct arm's written roots, so
+  `Emitted Enumerated<proj(?root) T>(?l)` counts): a slot its type names,
+  or the parameter itself when its type is a struct or type variable
+  written with root slots (`written_with_slots`), which is how an `iter
+  fn`'s generated step (`-> Emitted (proj(__p_) T) | Finished`) keeps
+  answering places, and why `slice(list: Mut List<proj(?root) T>) ->
+  proj(list) …` does not; platform and intrinsic fns never. It holds of
+  every fn kind's declaration; an effect member's call answers no place,
+  as before (its result holds its declared lends, no view). Over std it holds for exactly the `next`s of list, array,
+  deque, set, map, sorted and seq (checked by listing every declaration
+  the IR builder gives it), so every existing program keeps its
+  decisions.
+- **Checker**: `answers_places_in_roots` asks the fact instead of the
+  name; its call-site conditions (a view of its roots only, a `Mut`
+  projection arm, not over a list of borrows) are unchanged.
+- **IR**: `FnDecl::hands_out_places` (the parameter's index, past the
+  effect pack), filled from the fact by the builder; actors' generated
+  members have none. The dump does not show it.
+- **Rust**: every site that compared a callee's name with `"next"` reads
+  the fact: a place read through a walk's borrow (`Stmt::Let`'s
+  `iter_places`), the step of a walk held as positions (`positioned_walks`'
+  `next_of`, `positioned_let`), a `?Next` fill (a lambda or a named fn),
+  and `enumerate_positions`' step. A positioned walk's step is
+  `rooted::steps_positions`: a step (`Emitted T | Finished`) with the fact
+  on its one written parameter, of a type generic in what it walks, past
+  an effect pack that does not mention it. The step need no longer be std's: a
+  program's own generic step over a list's walk (`skip_one`) is called
+  over the walk of positions and writes work on Rust too. A step at one
+  element type, or a fn handing out places that is no step (`-> (proj(?l)
+  T)?`, which would reach rustc as E0614 if it were stepped as one),
+  keeps the walk's borrow (`rs-iter-place:unsupported`).
+  `enumerate_positions` replaces the loop's step with a loop by index, so
+  its step must be std's own (in `enumerate`'s module).
+
+What still compares a fn's name, and why: the `for` protocol (`for_fits`,
+`for_call`, the scope lookups of `next`/`iter` in check.rs), which drives a
+subject through a member named `next` [iter-protocol]; the operator shapes
+(`unique_shape.rs`); and the Rust backend's native spellings of particular
+std functions (`list_walk_call`: std.core.list's `iter`/`reversed`;
+`enumerate_positions`: `enumerate`/`enumerate_rev`; a program's `iter`
+answering std's `iter`; `size` over positions): these recognize a std
+function whose loop the backend writes itself, not which functions hand
+out places.
+
+Found (not fixed, ROADMAP §0ce): a `?Next` filled by name with a step of
+the program's own (`both(iter(squad), f, g, next = step)`,
+`each_mut(iter(squad), f, next = step)`) fails on both backends at
+3a77830e already (`no to_str for ?` in the IR; kotlinc).
+
+Tests: checker data `places/iterators.sv`
+`a_step_of_any_name_hands_out_places` (a walk of the program's own and its
+`step`: a write through the step's answer drops `Sorted`, advancing
+poisons nothing, a change to the source poisons it; a generic `skip_one`
+over a list's walk, also as a `?Next` fill),
+`an_iter_fns_step_hands_out_places` (an `iter fn` over a list of `Mut P`,
+`next` called directly, a write through what it answers: the first cut of
+the fact, slots only, refused it; review caught it) and
+`a_next_rooted_in_no_views_roots_hands_out_no_places` (a `next` into a
+holder owning its list: `proj-handle:no-place-write`; the old name rule
+refused it too, at its call-site conditions, so it pins the fact rather
+than a change); run data
+`iteration/iterators_hand_out_places.sv` `a_step_of_any_name_hands_out_places`
+(both backends) and `a_walk_of_ones_own_hands_out_places` (Kotlin; Rust
+refuses it as it refused a `next`); Rust emit data
+`iteration/sequences.sv` `a_walk_of_ones_own_writing_its_places_is_refused`,
+`a_step_not_generic_in_its_walk_writing_its_places_is_refused` and
+`a_step_answering_an_optional_writing_its_places_is_refused`.
+Docs: Iterators.md says what a step answers outside a loop.
+
+Gate: goldens, `lib/platform`, the examples' generated code and
+modules/aws byte-identical.
+
 ### 2026-11-23 — Effects and handlers take `T !canbe Mut` (WP-K2 of ROOTS_BUILD_PLAN.md; [generic-canbe-mut])
 
 Decided by the user (2026-11-21, plan §8 item 7, Q5): an effect's and a

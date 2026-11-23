@@ -368,6 +368,13 @@ pub struct FnDecl {
     /// indices of `xs` and `ys`); empty when the result names none, or names
     /// one that is not a parameter.
     pub ret_roots: Vec<usize>,
+    /// [iter-hands-out] The parameter (index into `params`) the fn hands
+    /// out places through, by its signature: one it advances that the
+    /// roots of an arm of the result lie in (`check::hands_out_places`).
+    /// Whether a call answers a place is the checker's, by what it is
+    /// called with; an effect member's call never does (its result holds
+    /// its declared lends, no view).
+    pub hands_out_places: Option<usize>,
     /// [throw] the message type this fn may throw, when it declares `[Throw<M>]`.
     pub throws: Option<Ty>,
     /// [platform-check] a platform fn's result check.

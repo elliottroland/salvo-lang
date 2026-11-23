@@ -241,3 +241,71 @@ fn main() [use] {
 //= big bo
 //= ada 2
 //= bo 8
+
+//--- a_step_of_any_name_hands_out_places
+// [iter-hands-out] [rs-iter-place] Which fn hands out places is read off its
+// signature, whatever it is called: `skip_one` advances a list's walk and
+// answers what it walks, so over writable elements it answers places in the
+// source, as `next` does; on Rust a walk it steps is held as positions.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn skip_one<T>(p: Mut ListIter<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
+    let _ = next(p)
+    return next(p)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 7 }, Mut Player { name: "cy", hp: 2 })
+    let it = iter(squad)
+    let a = skip_one(it)
+    if a is Emitted { a.hp = 50 }
+    let b = skip_one(it)
+    println(b is Finished)
+    for p in squad { println("${p.name} ${p.hp}") }
+}
+//= stdout
+//= true
+//= ada 1
+//= bo 50
+//= cy 2
+
+//--- a_walk_of_ones_own_hands_out_places
+// [iter-hands-out] A walk of the program's own, stepped by a fn not called
+// `next`: what it answers over writable elements is a place in the list.
+// (On Rust a walk other than a list's holds a borrow, as its `next` would:
+// refused, in the Rust emit data.)
+// BACKENDS: kotlin
+struct Player canbe Mut { name: Str, hp: Int }
+
+struct Walk<T>(l) canbe Mut {
+    items: proj(l) List<T>
+    at: Int
+}
+
+fn walk<T>(list: List<proj(?root) T>) [] -> Mut Walk<proj(?root) T>(list) => list {
+    return Mut Walk<proj(root) T> { items: list, at: 0 }
+}
+
+fn step<T>(p: Mut Walk<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
+    let elem = get(p.items, p.at)
+    if elem is None {
+        return finished()
+    }
+    p.at = p.at + 1
+    return emitted(elem)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 7 })
+    let w = walk(squad)
+    let a = step(w)
+    if a is Emitted { a.hp = 50 }
+    let b = step(w)
+    if b is Emitted { b.hp = b.hp + 1 }
+    for p in squad { println("${p.name} ${p.hp}") }
+}
+//= stdout
+//= ada 50
+//= bo 8

@@ -1095,6 +1095,8 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | ~~`proj?`/`proj!` read roots from fate links (`ir::flow` `Walker::probe` over `use_links`; positions in a root are the link's path, so `get(xs, 0)` reports `xs`, not `xs at [?]`)~~ — removed by WP-F's slice F3 (`ProjProbe::roots` from the place's type; `get(xs, 0)` is `xs at [?]`); added: where the type names no root, or unsaid ones, or a slot, the links' roots are reported (an owned field read off a projection, the bridge's sources) | WP-H | WP-F (removed); the fallback WP-F-late |
 | `Ty::RootedVar` not yet recognized by the `matches!(…, Ty::Var(_))` / `if let Ty::Var(..)` tests and the tuple matches of `unify`, `spec_cmp` (types.rs) and `tys_match_renamed` (single-type matches and the type-variable walkers already treat it as a variable) | WP-A1 | WP-C2 |
 | 25 compiler comments saying `canbe proj` | P1 | WP-P |
+| ~~"Hands out places" keyed on the name `next` (checker `answers_places_in_roots`; Rust `iter_places`, `positioned_walks`, `positioned_let`, `?Next` fills, `enumerate_positions`' step)~~ | P5b | removed by WP-G (`check::hands_out_places`, `FnDecl::hands_out_places`) |
+| The Rust backend's native spellings of std's list walks keyed on std fn names and modules (`list_walk_call`: `iter`/`reversed`; `enumerate_positions`: `enumerate`/`enumerate_rev`; `size` over positions; a program's `iter` answering std's) — what loop the backend writes for a std fn, not which fns hand out places (WP-G's agent's call 4) | before WP-G | open (the user's call whether the WP-G gate covers them) |
 
 ## 7. Status
 
@@ -1113,7 +1115,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | E | main | K | done (797 tests, 4m28; wiki regenerated after) | 3ff9482c |
 | F | main | E; consistency check clean; no rootless qual | done as far as before S: F1 b5a94ee9, F2a d5310067, F2b e4716b7c (Q4, Q-F2), F2c 856a0cdf (temporaries, 800/800, 4m03), F2d 80c044e2 (partly, 4m09), F3 960cfcab (partly, 3m57); left items moved to F-late | b5a94ee9, d5310067, e4716b7c, 856a0cdf, 80c044e2, 960cfcab |
 | R | main | F's second slice; §8 item 7 | done (798/798, 2m55) | db0af35d |
-| K2 | main | K | todo | |
+| K2 | main | K | done (802/802, 4m21) | 3a77830e |
 | F-late | main | S | todo | |
 | G | main | F | todo | |
 | L | main | G | todo | |

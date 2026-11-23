@@ -16570,19 +16570,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [iter-yield-proj] [iter-for-elem-write] Whether a call answers places
-    /// in the roots of a view it advances: its result borrows (a view, by
-    /// its signature) an argument it takes `Mut` whose type views only its
+    /// [iter-yield-proj] [iter-for-elem-write] [iter-hands-out] Whether a
+    /// call answers places in the roots of a view it advances: the fn hands
+    /// out places by its signature ([`hands_out_places`]), its result
+    /// borrows (a view) an argument it takes `Mut` whose type views only its
     /// roots (`views_only_its_roots`) and whose links reach a root, and a
     /// projection arm of the result carries `Mut` (`next(it)` at `it =
     /// iter(squad)` over `Mut Player`s).
     fn answers_places_in_roots(&self, decl: &FnDecl, args: &[&Expr], span: Span, result: &Ty) -> bool {
-        // The Rust backend reads a `next` result through the iterator's
-        // borrow ([rs-iter-place] keys on the name): another advancing fn
-        // answering places waits for positions there.
-        if decl.platform || decl.intrinsic || decl.name.name != "next" {
-            return false;
-        }
         let arms: Vec<&Ty> = match result {
             Ty::Union(arms) => arms.iter().collect(),
             other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![other],
@@ -16592,7 +16587,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return false;
         }
         let Some(borrow) = self.out.borrows.get(&self.key(span)) else { return false };
-        if borrow.kind != BorrowKind::View || borrow.from.is_empty() {
+        if borrow.kind != BorrowKind::View || borrow.from.is_empty() || hands_out_places(decl).is_none() {
             return false;
         }
         let positional: Vec<&ast::Param> = decl.params.iter().filter(|p| !p.implicit).collect();
@@ -44755,6 +44750,78 @@ pub fn ref_anchor_of(ty: &ast::Type) -> Option<&Ident> {
     match r.from.as_slice() {
         [c] if !salvo_syntax::roots::is_slot(c) => Some(c),
         _ => None,
+    }
+}
+
+/// [iter-yield-proj] [iter-hands-out] Whether `f` hands out places in its
+/// view's roots, read off its signature whatever it is called: the index
+/// among its written parameters of one it advances (declared `Mut`) that
+/// every root of an arm of the result lies in: a slot its type names
+/// (`ListIter<T>(?l)`, `Filtering<It(?i), proj(?root) T>`), or the
+/// parameter itself when it is a view by its signature
+/// ([`written_with_slots`]). An arm's roots are its outermost `proj(..)`'s, or a struct arm's
+/// written roots (`next(p: Mut ListIter<T>(?l)) -> Emitted (proj(?l) T) |
+/// Finished`, `-> Emitted Enumerated<T>(?l) | Finished`, an `iter fn`'s
+/// step `-> Emitted (proj(__p_) T) | Finished`). A platform or intrinsic fn
+/// answers host values, never places. Whether a call of it answers a place
+/// depends on what it is called with: the view an argument of a type that
+/// views only its roots, the arm `Mut` there.
+pub fn hands_out_places(f: &ast::FnDecl) -> Option<usize> {
+    if f.platform || f.intrinsic {
+        return None;
+    }
+    let ret = f.return_type.as_ref()?;
+    let mut arms: Vec<Vec<String>> = Vec::new();
+    result_arm_roots(ret, &mut arms);
+    arms.retain(|r| !r.is_empty());
+    f.params.iter().filter(|p| !p.implicit).position(|p| {
+        let in_view = |r: &String| if r.starts_with(salvo_syntax::roots::SLOT_PREFIX) { salvo_syntax::roots::names_slot(&p.ty, r) } else { *r == p.name.name && written_with_slots(&p.ty) };
+        crate::deduce::declared_quals(&p.ty).iter().any(|q| q == "Mut") && arms.iter().any(|roots| roots.iter().all(in_view))
+    })
+}
+
+/// [iter-hands-out] Whether a written parameter type is a view by its
+/// signature: a struct or a type variable written with root slots
+/// (`ListIter<T>(?l)`, `It(?i)`), so a projection into it lies in those.
+/// A list is no view (`List<proj(?root) T>` slots its elements).
+fn written_with_slots(t: &ast::Type) -> bool {
+    match t {
+        ast::Type::Named { base, .. } => base.value_args.iter().any(|a| matches!(a, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.binder)),
+        ast::Type::QualifiedGroup { base, .. } => written_with_slots(base),
+        _ => false,
+    }
+}
+
+/// [iter-hands-out] Each arm of a written result type, by the roots it lies
+/// in: its outermost projection's, or a struct's written roots (a slot with
+/// its `?`, `Enumerated<T>(?l)`; a name as written); empty for an arm in
+/// none. A root that is neither is kept as one no parameter names.
+/// Qualifiers other than a projection (`Emitted`) are looked through.
+fn result_arm_roots(t: &ast::Type, out: &mut Vec<Vec<String>>) {
+    let proj_roots = |qs: &[ast::TypeRef]| -> Option<Vec<String>> {
+        qs.iter().find(|q| salvo_syntax::positions::is_projection(&q.name.name)).map(|q| q.from.iter().map(|r| r.name.clone()).collect())
+    };
+    match t {
+        ast::Type::Union { arms, .. } => arms.iter().for_each(|a| result_arm_roots(a, out)),
+        ast::Type::Nullable { inner, .. } => result_arm_roots(inner, out),
+        ast::Type::QualifiedGroup { qualifiers, base, .. } => match proj_roots(qualifiers) {
+            Some(r) => out.push(r),
+            None => result_arm_roots(base, out),
+        },
+        ast::Type::Named { qualifiers, base } => out.push(proj_roots(qualifiers).unwrap_or_else(|| {
+            base.value_args
+                .iter()
+                .map(|a| match a {
+                    ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() && base.value_args.is_empty() => {
+                        if base.binder { format!("{}{}", salvo_syntax::roots::SLOT_PREFIX, base.name.name) } else { base.name.name.clone() }
+                    }
+                    // One of several roots (`(t | s)`) or anything else: no
+                    // one parameter's.
+                    _ => String::new(),
+                })
+                .collect()
+        })),
+        _ => out.push(Vec::new()),
     }
 }
 

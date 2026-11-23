@@ -368,3 +368,135 @@ fn main() -> None {
         let _h = m.hp
     }
 }
+
+//--- a_step_of_any_name_hands_out_places
+// [iter-hands-out] [iter-yield-proj] Which fn hands out places is read off
+// its signature, whatever it is called: `step` advances a view whose type
+// names the roots its result lies in, so what it answers over writable
+// elements is a place in the source, as `next`'s is: a write through it
+// drops the list's `Sorted`, advancing poisons nothing it handed out, and a
+// change to the source poisons it.
+struct P canbe Mut {
+    hp: Int
+
+    fn cmp(a: P, b: P) [] -> Int => a, b {
+        return a.hp - b.hp
+    }
+}
+
+struct Walk<T>(l) canbe Mut {
+    items: proj(l) List<T>
+    at: Int
+}
+
+fn walk<T>(list: List<proj(?root) T>) [] -> Mut Walk<proj(?root) T>(list) => list {
+    return Mut Walk<proj(root) T> { items: list, at: 0 }
+}
+
+fn step<T>(p: Mut Walk<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
+    let elem = get(p.items, p.at)
+    if elem is None {
+        return finished()
+    }
+    p.at = p.at + 1
+    return emitted(elem)
+}
+
+fn skip_one<T>(p: Mut ListIter<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
+    let _ = next(p)
+    return next(p)
+}
+
+fn total<It>(it: Mut It(?i), ?Next<It, proj(?i) Mut P>) [] -> Int => it: Mut {
+    let s = 0
+    for p in it { s = s + p.hp }
+    return s
+}
+
+fn over_a_walk_of_ones_own() -> None {
+    let xs = sort(List(Mut P { hp: 1 }, Mut P { hp: 2 }))
+    let w = walk(xs)
+    let a = step(w)
+    let _b = step(w)
+    if a is Emitted {
+        //~ type[proj(xs) Emitted Mut P]
+        type?(a)
+        a.hp = 5
+    }
+    //~ type[List<Mut P>]
+    type?(xs)
+    let ys = Mut List(Mut P { hp: 1 })
+    let c = step(walk(ys))
+    add(ys, Mut P { hp: 3 })
+    //~ error[fate-poison:shared-root]
+    if c is Emitted { let _h = c.hp }
+}
+
+fn over_a_lists_walk() -> None {
+    let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
+    let it = iter(xs)
+    let a = skip_one(it)
+    if a is Emitted { a.hp = 7 }
+    let _t = total(iter(xs), next = skip_one)
+}
+
+fn main() -> None {
+    over_a_walk_of_ones_own()
+    over_a_lists_walk()
+}
+
+//--- a_next_rooted_in_no_views_roots_hands_out_no_places
+// [iter-hands-out] A fn called `next` hands out places only by its
+// signature: this one's result lies in the holder itself, which owns its
+// list, not in roots its type names, so what it answers is read only.
+struct P canbe Mut { hp: Int }
+
+struct Holder<T> canbe Mut {
+    items: List<T>
+    at: Int
+}
+
+fn next<T>(h: Mut Holder<T>) [] -> Emitted (proj(h) T) | Finished => h: Mut {
+    let elem = get(h.items, h.at)
+    if elem is None {
+        return finished()
+    }
+    h.at = h.at + 1
+    return emitted(elem)
+}
+
+fn main() -> None {
+    let h = Mut Holder<Mut P> { items: Mut List(Mut P { hp: 1 }), at: 0 }
+    let a = next(h)
+    if a is Emitted {
+        //~ error[proj-handle:no-place-write]
+        a.hp = 7
+    }
+}
+
+//--- an_iter_fns_step_hands_out_places
+// [iter-hands-out] [iter-fn] An `iter fn`'s generated step answers a
+// projection into its pass (`proj(__p_)`), a view of the parameters it
+// borrows only: what it hands out over writable elements is a place in the
+// list, called directly as in a `for`.
+struct P canbe Mut { hp: Int }
+
+iter fn walk<T>(xs: List<T>) -> Emitted (proj(xs) T) | Finished {
+    state WalkIter {
+        at: Int = 0
+    }
+    let e = get(xs, at)
+    if e is None {
+        return finished()
+    }
+    at = at + 1
+    return emitted(e)
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut P { hp: 1 }, Mut P { hp: 2 })
+    let it = walk(squad)
+    let a = next(it)
+    if a is Emitted { a.hp = 50 }
+    for p in walk(squad) { p.hp = p.hp + 1 }
+}

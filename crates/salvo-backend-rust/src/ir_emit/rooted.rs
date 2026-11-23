@@ -395,6 +395,25 @@ pub(crate) fn list_walk_call(value: &salvo_core::ir::Expr) -> Option<(&salvo_cor
     Some((id, &args[0]))
 }
 
+/// [rs-iter-place] [iter-hands-out] Whether `g` can step a walk held as
+/// positions: a step (`Emitted T | Finished`) handing out places through
+/// its one written parameter (past its effect pack, which does not mention
+/// what it walks), of a type generic in what it walks
+/// (`ListIter<T>`, `Filtering<It, T>`), so it steps a walk of positions as
+/// it steps one of elements, whatever it is called.
+pub(crate) fn steps_positions(g: &FnDecl) -> bool {
+    let e = g.effect_params;
+    // A step's shape, `Emitted T | Finished`: what a walk's steps are
+    // tested and narrowed as.
+    let stepped = matches!(g.ret.strip_quals(), Ty::Union(arms) if arms.iter().any(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished")));
+    if g.hands_out_places != Some(e) || g.params.len() != e + 1 || !stepped {
+        return false;
+    }
+    let Ty::Named { args, .. } = g.params[e].ty.strip_quals() else { return false };
+    // An effect over what it walks would be instantiated at positions too.
+    args.first().and_then(|a| g.type_params.iter().find(|t| !t.effect && is_bare_var(a, &t.name))).is_some_and(|v| !g.params[..e].iter().any(|p| mentions(&p.ty, &v.name)))
+}
+
 /// [rs-iter-place] Whether a walk's type hands out writable places: its
 /// element is `Mut` (`Mut ListIter<Mut Player>`).
 fn walks_writable(t: &Ty) -> bool {
@@ -403,8 +422,8 @@ fn walks_writable(t: &Ty) -> bool {
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-iter-place] The walks of `b` held as positions: a local bound to
-    /// `iter(xs)` or `reversed(xs)` over writable places, read only as
-    /// `next`'s argument (a `for` over it is one), whose steps are only
+    /// `iter(xs)` or `reversed(xs)` over writable places, read only as a
+    /// step's argument ([`steps_positions`]; a `for` over it is one), whose steps are only
     /// tested and narrowed, and whose elements are written (a field
     /// assigned, or lent to a `Mut` parameter) and otherwise only read
     /// through, passed to a call, or bound to another name. Anything else
@@ -426,11 +445,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let next_of = |value: &salvo_core::ir::Expr| -> Option<String> {
             let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &value.kind else { return None };
-            if id.name() != "next" || !matches!(id.module().to_string().as_str(), "std.core.list" | "std.core.seq") {
-                return None;
-            }
             // An adaptor's `next` takes its effect pack first.
-            let effects = self.s.fn_decl(id).map(|g| g.effect_params).unwrap_or(0);
+            let effects = self.s.fn_decl(id).filter(|g| steps_positions(g))?.effect_params;
             if args.len() != effects + 1 {
                 return None;
             }
@@ -608,7 +624,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let pv = super::body::peel_wrappers(value);
         if let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &pv.kind {
             let effects = self.s.fn_decl(id).map(|g| g.effect_params).unwrap_or(0);
-            if id.name() == "next" && args.len() == effects + 1 {
+            if self.s.fn_decl(id).is_some_and(steps_positions) && args.len() == effects + 1 {
                 if let ExprKind::Read { place, .. } = &super::body::peel_wrappers(&args[effects]).kind {
                     if let Some(h) = self.f.pos_iters.get(&place.root.0).cloned().filter(|_| place.steps.is_empty()) {
                         let it = super::body::rs_local(&place.root.0);
@@ -861,7 +877,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         });
                         match call.map(|c| &super::body::peel_wrappers(c).kind) {
                             Some(ExprKind::Call { target: FnRef::Decl(nid), args: nargs, .. })
-                                if nid.name() == "next" && nargs.last().is_some_and(|x| matches!(&super::body::peel_wrappers(x).kind, ExprKind::Read { place, .. } if place.steps.is_empty() && Some(&place.root.0) == last.as_ref())) =>
+                                if self.s.fn_decl(nid).is_some_and(steps_positions) && nargs.last().is_some_and(|x| matches!(&super::body::peel_wrappers(x).kind, ExprKind::Read { place, .. } if place.steps.is_empty() && Some(&place.root.0) == last.as_ref())) =>
                             {
                                 let (nid, nargs, lps) = (nid.clone(), nargs.clone(), lps.clone());
                                 let fx: Vec<Result<usize, String>> = nargs[..nargs.len() - 1]
@@ -876,8 +892,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             _ => None,
                         }
                     }
-                    // A named `next` given as it is.
-                    ExprKind::FnValue(FnRef::Decl(nid)) if nid.name() == "next" => {
+                    // A named step given as it is.
+                    ExprKind::FnValue(FnRef::Decl(nid)) if self.s.fn_decl(nid).is_some_and(steps_positions) => {
                         let n = match t.strip_quals() {
                             Ty::Fn { params, effects, .. } => salvo_core::threaded_effects(effects).len() + params.len(),
                             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => 1,
@@ -890,7 +906,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 match fill {
                     Some(x) => fills.push(x),
-                    None => why = Some("steps the walk other than by its own `next`"),
+                    None => why = Some("steps the walk other than by a step of it"),
                 }
                 continue;
             }

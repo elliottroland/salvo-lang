@@ -1390,8 +1390,26 @@ the blanket rule:
   elements are written, the walk is over positions instead, the root kept
   outside (`ModuleEmitter::positioned_walks`, `positioned_let`,
   `ir_emit/rooted.rs`):
+  * **Its step is read off the IR, not a name** [iter-hands-out]: a walk's
+    step is a fn shaped `Emitted T | Finished` whose
+    `FnDecl::hands_out_places` is its one written parameter, of a type
+    generic in what it walks (`ListIter<T>`, `Filtering<It, T>`), past an
+    effect pack that does not mention what it walks
+    (`rooted::steps_positions`), so it steps a walk of positions as it
+    steps one of elements: std's `next`s, and a step of the
+    program's own over a list's walk (`skip_one(p: Mut
+    ListIter<proj(?root) T>(?l)) -> Emitted (proj(?l) proj(?root) T) |
+    Finished`), called as it is (`crate::skip_one(&mut it)`). A step at one
+    element type (`ListIter<Mut Player>`), or a fn handing out places that
+    is no step (`-> (proj(?l) T)?`), is not handed positions: its walk
+    keeps the borrow. A place answered by any fn handing out places
+    whose walk is not held as positions is read through the walk's borrow
+    (`iter_places`), a write through it refused, whatever the fn is called.
+    `for e in enumerate(hurt)` over a list of positions is a loop by index
+    only when the pass's step is std's own (in `enumerate`'s module): the
+    rendering replaces the step, so a step of another's would be skipped.
   * **A bound walk** (a `for`'s pass or a `let`) of `iter(xs)` or
-    `reversed(xs)` over writable places, read only as `next`'s argument,
+    `reversed(xs)` over writable places, read only as a step's argument,
     whose steps are only tested and narrowed and whose elements are only
     read through, passed to calls, bound to other names and, somewhere,
     written (a field assigned, or lent to a `Mut` parameter), walks the
@@ -1432,8 +1450,8 @@ the blanket rule:
     positions it borrows. A shape the wrapper cannot render is
     `rs-iter-place:call`, naming why: a kept (runtime) or `once` callback,
     a callback answering an element, the walk or an element in another
-    parameter, a second walk of writable places, a step other than the
-    walk's own `next`, a callback reading the walked list itself, or a
+    parameter, a second walk of writable places, a step that is no walk's
+    step (above), a callback reading the walked list itself, or a
     result holding them other than an adaptor. An adaptor answering values
     of its own (`mapping`) is no positioned adaptor: its walk keeps its
     borrow. The pass of a `for` over an adaptor is dropped as the loop
