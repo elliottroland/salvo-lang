@@ -732,6 +732,13 @@ call 3), so after S: the "no links matches any" wildcard
 (`types::chain_fits`, `links_match_renamed`, `struct_roots_fit`) and the
 bridge `fill_unsaid_roots` retire, with the entry-gate assertion (no
 rootless projection qual except an `is` test's type).
+Also left by F's slices F2d and F3 (ROADMAP §0ce "Left by WP-F's slice
+F2d/F3"): collapse read off the types (24 call sites disagreed with the
+hand-written rule: views, parameter aliases), `[proj-infer]`'s result-root
+inference where a type is not fully rooted, C2 part 3's `let`/`return`
+exemptions, the group-obligation comparison of view roots, the `proj?`
+fallback to fate links, and the list-of-projections parameter linked to
+nothing (an existing defect).
 
 ### WP-G — No name-keyed rules (main tree; checker and Rust together)
 
@@ -1104,7 +1111,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | D | main | C3 | done (794/794, 3m57; pass-struct rooting, print/round-trip un-skip, `It(?i)` sweep and the wildcard moved to WP-F) | 6660b11a |
 | K | main | D | done (796/796, 5m05) | 7179acf7 |
 | E | main | K | done (797 tests, 4m28; wiki regenerated after) | 3ff9482c |
-| F | main | E; consistency check clean; no rootless qual | partly: F1 pass structs rooted (b5a94ee9, 797/797, 3m58), F2a struct literals name owned places (d5310067, 797/797, 2m55); rest after R with §8 item 7's answers; wildcard and bridge moved to F-late | b5a94ee9, d5310067 |
+| F | main | E; consistency check clean; no rootless qual | done as far as before S: F1 b5a94ee9, F2a d5310067, F2b e4716b7c (Q4, Q-F2), F2c 856a0cdf (temporaries, 800/800, 4m03), F2d 80c044e2 (partly, 4m09), F3 960cfcab (partly, 3m57); left items moved to F-late | b5a94ee9, d5310067, e4716b7c, 856a0cdf, 80c044e2, 960cfcab |
 | R | main | F's second slice; §8 item 7 | done (798/798, 2m55) | db0af35d |
 | K2 | main | K | todo | |
 | F-late | main | S | todo | |

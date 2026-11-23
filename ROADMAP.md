@@ -1690,12 +1690,45 @@ WP-C2 entry, "C2's first slice"):
      handlers, `fns` groups); a qualifier's member fns see its marks. Ids
      `generic-canbe-mut:binds-mut` and `generic-canbe-mut:not-declared`.
      Heap and `Sorted` are claims, not keys, and stay unmarked.
-  5. **For the user: an effect's or a handler's type parameters take no
-     `!canbe Mut`** (as they take no `canbe`), so they are not refused for
-     want of one: `effect Registry<T> { fn all() -> Set<T> }` is accepted,
-     and a handler of it over `Mut Player` could key a set by writable
-     values, as before WP-K. Letting them take the mark (their members
-     seeing it as a qualifier's do) is a surface call.
+  5. ~~An effect's or a handler's type parameters take no `!canbe Mut`~~
+     — decided by the user (2026-11-21, plan §8 item 7, Q5): they take it,
+     and built by WP-K2 (COMPLETED.md).
+- **WP-K2's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-K2 entry):
+  1. **`fns` groups still take no `!canbe Mut`** (nor `canbe`): the
+     decision named effects and handlers, and a group's instantiation is a
+     spread, a separate path. Left open: a group member keying by the
+     group's parameter is not checked at all (`fns G<T> { fn all() ->
+     Set<T> }` is accepted), the gap effects had before WP-K2.
+  2. **Where an effect's marks are checked**: an effect written with
+     arguments is a written type wherever it is named (a fn's effect list,
+     a fn type's effect row, an effect alias, a handler's dependencies and
+     faces, an effect's prerequisites, `eff[…]`); a handler's construction
+     (`use` and `spawn`) checks the handler's own marks
+     against its type arguments. An effect-member call is not checked for
+     the effect's parameters: the binding it calls through was checked
+     where its effect was written.
+  3. **A handler's own written types** (constructor parameters, state
+     fields, dependencies, faces) are checked against its marks, and its
+     state initializers and parameter defaults see them, as its members
+     do.
+  4. **One diagnostic per missing mark**: an effect or a handler reports a
+     type parameter once, however many members key by it (and its state
+     initializers do not report it again, in either pass); a construction
+     whose type argument `proj-handler:type-arg` already refused is not
+     checked again; a member's effect list, refused whole, is not checked.
+     A call is exempt from the check (its container was checked where it
+     was made) only through a required, non-variadic parameter whose type
+     is itself keyed by the variable (`s: Set<T>`); WP-K's exemption
+     through any parameter mentioning it let `use H<Mut Player>()` (a
+     defaulted `items: Set<T> = …`), `maybe<Mut Player>(None)` (`Set<T>?`)
+     and `sizes(List<Set<Mut Player>>())` through.
+     A written `Mut` type is a mistake per place it is written: `handler W
+     for Registry<Mut Player>` reports `binds-mut` at its face and again at
+     a member's `Set<Mut Player>`.
+  5. **Left**: LSP hover and the wiki's signature of a *qualifier* still
+     print its generics without `!canbe Mut` (`qualifier_signature` uses
+     `generic_list`; WP-K's gap, not this package's surface).
   6. **For the user**: docs/language/Generics-and-Aliases.md still shows
      `canbe proj`, which WP-C3 retired (`proj-type-var:canbe-proj`); left
      for the docs sweep, not rewritten here. So does

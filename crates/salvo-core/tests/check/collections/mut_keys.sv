@@ -201,11 +201,9 @@ struct Twice<T> {
     b: Set<T>
 }
 
-//--- an_effect_member_says_it_and_an_effects_parameters_take_none
+//--- an_effect_member_says_it
 // [generic-canbe-mut] An effect member's own type parameter says
-// `!canbe Mut`, and its calls are checked; an effect's or a handler's type
-// parameters take no `!canbe`, as they take no `canbe`, so none is refused
-// for want of it.
+// `!canbe Mut`, and its calls are checked, in the effect and in a handler.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn hash(p: Player) [] -> Long {
@@ -216,7 +214,7 @@ fn eq(a: Player, b: Player) [] -> Bool {
     return a.name == b.name
 }
 
-effect Registry<T> {
+effect Registry<T !canbe Mut> {
     fn all() -> Set<T>
     fn index<K !canbe Mut>(keys: List<K>, ?Hashed<K>) -> Set<K> => keys
     //~ error[generic-canbe-mut:not-declared]
@@ -247,7 +245,7 @@ fn main() [use] -> None {
     let _s = index(hurt)
 }
 
-handler AnyRegistry<T> for Registry<T> {
+handler AnyRegistry<T !canbe Mut> for Registry<T> {
     fn all() -> Set<T> {
         //~ warning[assert-fn:todo]
         return todo!()
@@ -268,6 +266,210 @@ handler AnyRegistry<T> for Registry<T> {
 //~ error[generic-canbe-mut:not-declared]
 fn after<T>(s: Set<T>) -> Int => s {
     return size(s)
+}
+
+//--- an_effects_unmarked_parameter_keys_nothing
+// [generic-canbe-mut] An effect's type parameter keys a container in a
+// member only if the effect says `!canbe Mut`, as a qualifier's does: once
+// per parameter, however many members key by it.
+struct Player { name: Str }
+
+effect Registry<T> {
+    //~ error[generic-canbe-mut:not-declared]
+    fn all() -> Set<T>
+    fn some() -> Set<T>
+    fn first() -> T?
+}
+
+effect Marked<T !canbe Mut> {
+    fn all() -> Set<T>
+    fn by_name() -> Map<T, Str>
+}
+
+fn keyed<K !canbe Mut>(x: K) -> Int => x {
+    return 0
+}
+
+// A prerequisite names the effect at a type too.
+effect Needs<T> [
+    //~ error[generic-canbe-mut:not-declared]
+    Marked<T>
+] {
+    fn go() -> None
+}
+
+// A handler's own: its members, constructor parameters and state, whose
+// initializers are not refused again.
+//~ error[generic-canbe-mut:not-declared]
+handler Loose<T>(items: Set<T>, first: T) for Marked<Int> {
+    state {
+        //~ warning[assert-fn:todo]
+        seen: Set<T> = todo!()
+        n: Int = keyed(first)
+    }
+
+    fn all() -> Set<Int> {
+        //~ warning[assert-fn:todo]
+        return todo!()
+    }
+
+    fn by_name() -> Map<Int, Str> {
+        //~ warning[assert-fn:todo]
+        return todo!()
+    }
+}
+
+// An initializer is checked with the handler's marks.
+handler Plain<T>(first: T) for Marked<Int> {
+    state {
+        //~ error[generic-canbe-mut:not-declared]
+        n: Int = keyed(first)
+    }
+
+    fn all() -> Set<Int> {
+        //~ warning[assert-fn:todo]
+        return todo!()
+    }
+
+    fn by_name() -> Map<Int, Str> {
+        //~ warning[assert-fn:todo]
+        return todo!()
+    }
+}
+
+handler Kept<T !canbe Mut>(first: T) for Marked<Int> {
+    state {
+        n: Int = keyed(first)
+    }
+
+    fn all() -> Set<Int> {
+        //~ warning[assert-fn:todo]
+        return todo!()
+    }
+
+    fn by_name() -> Map<Int, Str> {
+        //~ warning[assert-fn:todo]
+        return todo!()
+    }
+}
+
+//--- an_effects_marked_parameter_binds_no_mut
+// [generic-canbe-mut] Where an effect's or a handler's `!canbe Mut`
+// parameter is bound — a handler's face, an effect list, a handler's
+// construction — it binds no type carrying `Mut`, and a type parameter
+// passed there says the mark too. An owned read-only type is a key.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn hash(p: Player) [] -> Long {
+    return hash(p.name)
+}
+
+fn eq(a: Player, b: Player) [] -> Bool {
+    return a.name == b.name
+}
+
+effect Registry<T !canbe Mut> {
+    fn add(x: T) -> None => !x
+    fn all() -> Set<T>
+}
+
+handler SetRegistry<T !canbe Mut>(items: Set<T>) for Registry<T> {
+    state {
+        seen: Set<T> = copy(items)
+    }
+
+    fn add(x: T) -> None {}
+
+    fn all() -> Set<T> {
+        return copy(items)
+    }
+}
+
+handler Empty<T !canbe Mut> for Registry<T> {
+    fn add(x: T) -> None {}
+
+    fn all() -> Set<T> {
+        //~ warning[assert-fn:todo]
+        return todo!()
+    }
+}
+
+//~ error[generic-canbe-mut:not-declared]
+handler Loose<T> for Registry<T> {
+    fn add(x: T) -> None {}
+
+    fn all() -> Set<T> {
+        //~ warning[assert-fn:todo]
+        return todo!()
+    }
+}
+
+//~ error[generic-canbe-mut:binds-mut]
+handler Writable for Registry<Mut Player> {
+    fn add(x: Mut Player) -> None {}
+
+    //~ error[generic-canbe-mut:binds-mut]
+    fn all() -> Set<Mut Player> {
+        //~ warning[assert-fn:todo]
+        return todo!()
+    }
+}
+
+fn keep(p: Player) [Registry<Player>] -> Int => !p {
+    add(p)
+    return size(all())
+}
+
+//~ error[generic-canbe-mut:binds-mut]
+fn keep_mut() [Registry<Mut Player>] -> None {}
+
+//~ error[generic-canbe-mut:not-declared]
+fn keep_any<T>() [Registry<T>] -> None {}
+
+// A handle's type, a fn type's effect row, an alias and a handler's
+// dependencies name the effect at a type as well.
+//~ error[generic-canbe-mut:binds-mut]
+fn hand(_h: eff[Registry<Mut Player>]) -> None {}
+
+//~ error[generic-canbe-mut:binds-mut]
+fn run(_g: () [Registry<Mut Player>] -> None) -> None {}
+
+//~ error[generic-canbe-mut:binds-mut]
+effects Writes = [Registry<Mut Player>]
+
+//~ error[generic-canbe-mut:binds-mut]
+handler Leaning() [Registry<Mut Player>] for Registry<Player> {
+    fn add(x: Player) -> None {}
+
+    fn all() -> Set<Player> {
+        //~ warning[assert-fn:todo]
+        return todo!()
+    }
+}
+
+fn keep_marked<T !canbe Mut>() [Registry<T>] -> Int {
+    return size(all())
+}
+
+fn wrap<T !canbe Mut>(x: T, ?Hashed<T>) [use] -> Int => !x {
+    use SetRegistry(Set<T>())
+    add(x)
+    return keep_marked<T>()
+}
+
+fn wrap_any<T>() [use] -> None {
+    //~ error[generic-canbe-mut:not-declared]
+    use Empty<T>()
+}
+
+fn main() [use] -> None {
+    use SetRegistry(Set<Player>())
+    let _n = keep(Player { name: "a", hp: 1 })
+}
+
+fn main_mut() [use] -> None {
+    //~ error[generic-canbe-mut:binds-mut]
+    use Empty<Mut Player>()
 }
 
 //--- a_binding_not_from_the_container_is_still_one_key
@@ -292,4 +494,71 @@ fn main() -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
     //~ error[call-resolve:no-overload]
     fill(s, hurt)
+}
+
+//--- a_spawned_handler_checks_its_marks
+// [generic-canbe-mut] A `spawn` constructs the handler as a `use` does.
+struct Player canbe Mut { name: Str, hp: Int }
+
+actor effect Pool<T !canbe Mut> {
+    send fn size(out: Reply<Int>) => !out
+}
+
+handler Pooled<T !canbe Mut>() for Pool<T> {
+    mailbox { capacity: 4 }
+
+    send fn size(out: Reply<Int>) {
+        out.send(0)
+    }
+}
+
+fn main() [spawn] -> None {
+    let p = pool(1)
+    let _a = spawn Pooled<Player>() on p
+    //~ error[generic-canbe-mut:binds-mut]
+    let _b = spawn Pooled<Mut Player>() on p
+}
+
+//--- a_container_the_call_may_leave_out_binds_nothing
+// [generic-canbe-mut] A call is not checked again only where it must be
+// given a container over the variable: a defaulted or nullable parameter,
+// or one holding containers in a list, may bind it with no container.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn hash(p: Player) [] -> Long {
+    return hash(p.name)
+}
+
+fn eq(a: Player, b: Player) [] -> Bool {
+    return a.name == b.name
+}
+
+effect Registry<T !canbe Mut> {
+    fn all() -> Set<T>
+}
+
+handler Defaulted<T !canbe Mut>(items: List<T> = List<T>(), seed: Set<T>? = None) for Registry<T> {
+    fn all() -> Set<T> {
+        //~ warning[assert-fn:todo]
+        return todo!()
+    }
+}
+
+fn sizes<T !canbe Mut>(sets: List<Set<T>>) -> Int => sets {
+    return size(sets)
+}
+
+fn maybe<T !canbe Mut>(s: Set<T>?) -> Int => s {
+    return 0
+}
+
+fn main() [use] -> None {
+    //~ error[generic-canbe-mut:binds-mut]
+    use Defaulted<Mut Player>()
+    //~ error[generic-canbe-mut:binds-mut]
+    let _a = sizes(List<Set<Mut Player>>())
+    //~ error[generic-canbe-mut:binds-mut]
+    let _b = maybe<Mut Player>(None)
+    let s = Set<Player>()
+    let _c = maybe(s)
 }

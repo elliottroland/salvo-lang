@@ -1163,6 +1163,10 @@ pub struct EffectDecl {
     pub is_actor: bool,
     pub name: Ident,
     pub generics: Vec<Ident>,
+    /// [generic-canbe-mut] The type parameters written `T !canbe Mut`
+    /// (`effect Registry<T !canbe Mut>`): they never bind a type carrying
+    /// `Mut`, so the members may key a container by them.
+    pub generic_not_canbe: Vec<(Ident, TypeRef)>,
     /// [effect-prereq] `effect Fs [Streams] { … }`: the effects that must be
     /// in scope wherever this one is. Not inheritance — a handler of `Fs`
     /// does not implement `Streams`; it *reaches* the `Streams` bound around
@@ -1218,6 +1222,9 @@ pub struct HandlerDecl {
     pub threadsafe: bool,
     pub name: Ident,
     pub generics: Vec<Ident>,
+    /// [generic-canbe-mut] The type parameters written `T !canbe Mut`, as on
+    /// an effect: never bound to a type carrying `Mut`.
+    pub generic_not_canbe: Vec<(Ident, TypeRef)>,
     /// Constructor parameters, e.g. `(values: Array<T>)`.
     pub params: Vec<Param>,
     /// The effects this handler *depends on*, written like a fn's

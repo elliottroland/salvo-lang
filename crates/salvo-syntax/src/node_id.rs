@@ -492,10 +492,11 @@ fn type_decl<V: MutVisitor>(n: &mut V, t: &mut TypeDecl) {
 }
 
 fn effect_decl<V: MutVisitor>(n: &mut V, e: &mut EffectDecl) {
-    let EffectDecl { docs: _, exported: _, is_actor: _, name, generics, prereqs, fns: _, span } = e;
+    let EffectDecl { docs: _, exported: _, is_actor: _, name, generics, generic_not_canbe, prereqs, fns: _, span } = e;
     n.visit_span(span);
     n.visit_ident(name);
     idents(n, generics);
+    canbe(n, generic_not_canbe);
     for p in prereqs {
         vm::walk_effect_ref(n, p);
     }
@@ -510,6 +511,7 @@ fn handler_decl<V: MutVisitor>(n: &mut V, h: &mut HandlerDecl) {
         threadsafe: _,
         name,
         generics,
+        generic_not_canbe,
         params,
         effects,
         of,
@@ -524,6 +526,7 @@ fn handler_decl<V: MutVisitor>(n: &mut V, h: &mut HandlerDecl) {
     n.visit_span(span);
     n.visit_ident(name);
     idents(n, generics);
+    canbe(n, generic_not_canbe);
     for p in params {
         param(n, p);
     }

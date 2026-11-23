@@ -86,6 +86,21 @@ A member with no return type returns `None`, as a function does, so
 deduction clause is still required: with no body there is nothing to infer
 it from (see [Deductions and ownership](Deductions-and-Ownership.md)).
 
+An effect may take type parameters, as a function does. A member that
+keys a set or a map by one needs the parameter to be
+`!canbe Mut`, as a generic function's would (see
+[What a type parameter may not stand for](Generics-and-Aliases.md#what-a-type-parameter-may-not-stand-for-canbe-mut)),
+and so does a handler's:
+
+```salvo
+effect Registry<T !canbe Mut> {
+    fn all() -> Set<T>
+}
+```
+
+The effect is then never given a `Mut` type: `[Registry<Mut Player>]` and
+`use` of a handler of it at `Mut Player` are errors.
+
 ## Writing a handler
 
 A handler names the effect it implements in its `for` clause and defines

@@ -1885,7 +1885,7 @@ impl<'n> Printer<'n> {
         }
         self.push("effect ");
         self.decl_name(&ef.name, strip);
-        self.generics(&ef.generics, &[], &[], &[]);
+        self.generics(&ef.generics, &[], &ef.generic_not_canbe, &[]);
         if !ef.prereqs.is_empty() {
             self.push(" ");
             self.effect_list(&ef.prereqs);
@@ -1914,11 +1914,11 @@ impl<'n> Printer<'n> {
         }
         self.push("handler ");
         self.decl_name(&h.name, strip);
-        self.generics(&h.generics, &[], &[], &[]);
+        self.generics(&h.generics, &[], &h.generic_not_canbe, &[]);
         // [ast-print] A constructor with no parameters is written without
         // brackets: `handler H for E`.
         if !h.params.is_empty() {
-            self.params(&h.params, &[], after_generics(h.name.span, &h.generics, &[]));
+            self.params(&h.params, &[], after_generics(h.name.span, &h.generics, &h.generic_not_canbe));
         }
         if let Some(effects) = &h.effects {
             self.push(" ");

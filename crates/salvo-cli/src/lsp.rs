@@ -4440,7 +4440,7 @@ pub(crate) fn qualifier_signature(decl: &salvo_syntax::ast::QualifierDecl) -> St
 /// `effect Random<T>` plus its member signatures, which are the whole
 /// point of hovering an effect.
 pub(crate) fn effect_signature(decl: &salvo_syntax::ast::EffectDecl) -> String {
-    let mut sig = format!("effect {}{}", decl.name.name, generic_list(&decl.generics));
+    let mut sig = format!("effect {}{}", decl.name.name, generic_list_with_bounds(&decl.generics, &[], &decl.generic_not_canbe, &[]));
     if !decl.fns.is_empty() {
         sig.push_str(" {");
         for f in &decl.fns {
@@ -4514,7 +4514,7 @@ pub(crate) fn handler_signature(decl: &salvo_syntax::ast::HandlerDecl) -> String
     format!(
         "handler {}{}{} for {}",
         decl.name.name,
-        generic_list(&decl.generics),
+        generic_list_with_bounds(&decl.generics, &[], &decl.generic_not_canbe, &[]),
         params,
         faces.join(", ")
     )
@@ -5166,6 +5166,18 @@ mod tests {
         let close_off = text.rfind('"').unwrap() as u32;
         assert_eq!(offset_to_position(text, close_off), Position::new(0, 11));
         assert_eq!(position_to_offset(text, Position::new(0, 11)), close_off);
+    }
+
+    // [generic-canbe-mut] An effect's and a handler's hover show the mark.
+    #[test]
+    fn effect_and_handler_signatures_show_not_canbe_mut() {
+        let (module, _) = salvo_syntax::parse_module(
+            "effect Registry<T !canbe Mut> {\n    fn all() -> Set<T>\n}\n\nhandler Mem<T !canbe Mut> for Registry<T> {\n}\n",
+        );
+        let salvo_syntax::ast::Item::Effect(e) = &module.items[0] else { panic!("expected an effect") };
+        assert!(effect_signature(e).starts_with("effect Registry<T !canbe Mut> {"), "{}", effect_signature(e));
+        let salvo_syntax::ast::Item::Handler(h) = &module.items[1] else { panic!("expected a handler") };
+        assert_eq!(handler_signature(h), "handler Mem<T !canbe Mut> for Registry<T>");
     }
 
     #[test]

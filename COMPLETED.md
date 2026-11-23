@@ -155,6 +155,70 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-23 — Effects and handlers take `T !canbe Mut` (WP-K2 of ROOTS_BUILD_PLAN.md; [generic-canbe-mut])
+
+Decided by the user (2026-11-21, plan §8 item 7, Q5): an effect's and a
+handler's type parameters may take `!canbe Mut`, their members see it as a
+qualifier's members do, and WP-K's exemption of them from
+`generic-canbe-mut:not-declared` ends. Built by the agent (calls in
+ROADMAP §0ce "WP-K2's agent's calls"):
+- **Syntax**: `EffectDecl` and `HandlerDecl` carry `generic_not_canbe`;
+  `parse_generics_not_canbe` keeps the mark and still refuses `canbe`,
+  fn slots and effect variables there. print.rs (so `salvo fmt`), LSP hover
+  and the wiki's signatures (`effect_signature`, `handler_signature`) print
+  it. `fns` groups still refuse both.
+- **Checker**: `unmarkable_generics` is gone. An effect's and a handler's
+  marks are `decl_not_mut_generics` while its members are checked (and a
+  handler's state initializers and defaults, through
+  `own_not_mut_generics`). `not_mut_positions` reads an effect's marks, so
+  an effect written with arguments is checked as a written type wherever
+  it is named: a fn's effect list (`check_not_mut_sig`), a fn type's
+  effect row (`check_not_mut_written`), an effect alias
+  (`check_effect_alias`), a handler's dependencies and faces and its
+  constructor parameters and state fields (`check_handler`, which keeps
+  what it refused in `HandlerSig::not_mut_reported` for the body pass), an
+  effect's prerequisites, `eff[…]`.
+  `check_not_mut_binds` (split out of `check_not_mut_instantiation`)
+  checks a handler's construction against its type arguments, written or
+  inferred. An effect or handler reports each type parameter once.
+- **WP-K's exemption narrowed** (found in review): a call skipped the
+  check whenever a parameter's type mentioned a keyed container over the
+  variable, so a defaulted `items: Set<T> = Set<T>()`, a `Set<T>?` given
+  `None` or a `List<Set<T>>` given an empty list bound `T` to `Mut Player`
+  unchecked. Now only a required, non-variadic parameter whose type is
+  itself keyed by the variable exempts the call
+  (`keys_by_not_mut_directly`, replacing `keys_by_not_mut`).
+
+Tests: checker data `collections/mut_keys.sv` (the old
+`an_effect_member_says_it_and_an_effects_parameters_take_none` rewritten
+as `an_effect_member_says_it` over a marked effect, and
+`an_effects_unmarked_parameter_keys_nothing`,
+`an_effects_marked_parameter_binds_no_mut`: `effect Registry<T> { fn
+all() -> Set<T> }` refused once, accepted marked; a handler state field,
+an unmarked handler over a marked effect, `for Registry<Mut Player>`,
+`[Registry<Mut Player>]`, `[Registry<T>]` unmarked, `eff[Registry<Mut
+Player>]`, a fn type's row, an effect alias, a handler's dependency, an
+effect's prerequisite, `use Empty<Mut Player>()` and `use Empty<T>()`
+unmarked refused; a state initializer checked with the handler's marks
+and not reported again after its header; an owned read-only `Player`
+through `add` and a marked generic layer accepted),
+`a_spawned_handler_checks_its_marks` and
+`a_container_the_call_may_leave_out_binds_nothing`; parser test
+`not_canbe_mut_parses_on_effects_and_handlers`; LSP unit test
+`effect_and_handler_signatures_show_not_canbe_mut`. Parser snapshots
+gained `generic_not_canbe: []` on effects and handlers.
+
+std, the examples and modules/aws needed no mark (no effect or handler
+keys a container by its type parameter); all analyze clean. Gate:
+goldens, `lib/platform` and the examples' generated code byte-identical;
+the wiki regenerated (std's pages unchanged, the two language pages
+follow their sources).
+
+Verified: `cargo build` warning-free; a warm `cargo nextest run
+--no-fail-fast` green, 802/802 (4m21 wall, 225s of tests, after a
+`salvo-core` rebuild, which misses every corpus and CLI stamp; the
+machine loaded).
+
 ### 2026-11-23 — `proj?` reports the roots a value's type names (WP-F's sixth slice, F3, of ROOTS_BUILD_PLAN.md; [proj-query] [proj-assert])
 
 Planned by the plan (WP-F: "WP-H's `proj?`/`proj!` switch to roots from

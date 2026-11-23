@@ -20,6 +20,7 @@ Module {
                         span: 14..15,
                     },
                 ],
+                generic_not_canbe: [],
                 prereqs: [],
                 fns: [
                     FnDecl {
@@ -87,6 +88,7 @@ Module {
                     span: 55..62,
                 },
                 generics: [],
+                generic_not_canbe: [],
                 prereqs: [],
                 fns: [
                     FnDecl {
@@ -269,6 +271,7 @@ Module {
                         span: 250..251,
                     },
                 ],
+                generic_not_canbe: [],
                 params: [
                     Param {
                         annotations: [],
@@ -532,6 +535,7 @@ Module {
                     span: 431..441,
                 },
                 generics: [],
+                generic_not_canbe: [],
                 params: [],
                 effects: None,
                 of: [

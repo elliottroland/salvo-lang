@@ -1741,8 +1741,19 @@ impl<'s> Parser<'s> {
 
     /// `<A, B, C>` — declaration-site generic parameters.
     fn parse_generics(&mut self) -> Vec<Ident> {
+        let (generics, not_canbe) = self.parse_generics_not_canbe();
+        for (ident, _) in &not_canbe {
+            self.error(messages::linear_generics_canbe_type_param_unsupported(), ident.span);
+        }
+        generics
+    }
+
+    /// [generic-canbe-mut] An effect's or a handler's generics: plain type
+    /// parameters, each of which may say `!canbe Mut` (no `canbe` opt-in,
+    /// fn slot or effect variable).
+    fn parse_generics_not_canbe(&mut self) -> (Vec<Ident>, Vec<(Ident, TypeRef)>) {
         let (generics, canbe, not_canbe, slots, effect_vars) = self.parse_generics_all();
-        for (ident, _) in canbe.iter().chain(&not_canbe) {
+        for (ident, _) in &canbe {
             self.error(messages::linear_generics_canbe_type_param_unsupported(), ident.span);
         }
         for e in &effect_vars {
@@ -1757,7 +1768,7 @@ impl<'s> Parser<'s> {
             let (name, span) = slot_name_span(slot);
             self.error(messages::cmp_carry_fn_slot_on_function(&name), span);
         }
-        generics
+        (generics, not_canbe)
     }
 
     /// [cmp-carry] A generics list that may declare **fn slots**:
@@ -2807,7 +2818,7 @@ impl<'s> Parser<'s> {
         let docs = self.docs_here();
         let start = self.expect(&TokenKind::KwEffect)?.span;
         let name = self.ident_type("effect")?;
-        let generics = self.parse_generics();
+        let (generics, generic_not_canbe) = self.parse_generics_not_canbe();
         // [effect-prereq] `effect Fs [Streams] { … }` — the dependency-list
         // spelling a handler already uses for "needs this from the scope".
         let prereqs = if self.at(&TokenKind::LBracket) {
@@ -2828,6 +2839,7 @@ impl<'s> Parser<'s> {
             is_actor,
             name,
             generics,
+            generic_not_canbe,
             prereqs,
             fns,
             span: start.to(end),
@@ -2954,7 +2966,7 @@ impl<'s> Parser<'s> {
         let docs = self.docs_here();
         let start = self.expect(&TokenKind::KwHandler)?.span;
         let name = self.ident_type("handler")?;
-        let generics = self.parse_generics();
+        let (generics, generic_not_canbe) = self.parse_generics_not_canbe();
         let mut params = Vec::new();
         if self.at(&TokenKind::LParen) {
             // A handler constructor takes no implicit parameters; the checker
@@ -3150,6 +3162,7 @@ impl<'s> Parser<'s> {
             threadsafe,
             name,
             generics,
+            generic_not_canbe,
             params,
             effects,
             of,

@@ -13775,11 +13775,12 @@ between endpoints and delivers what arrives into the scheduler.
 * [generic-canbe-mut] **`T !canbe Mut`: a type variable that never binds a
   type carrying `Mut`** (user, 2026-11-20; WP-K): written in a generic
   parameter list in place of a `canbe` (`<K !canbe Mut, V canbe linear>`),
-  on a fn, a struct, an `intrinsic`/`platform type`, a type alias or a
-  qualifier; only `Mut` follows `!canbe` (`generic-canbe-mut:not-mut`), and
-  an effect's, a handler's or a `fns` group's parameters take none, as
-  they take no `canbe`. The AST keeps it apart from the opt-ins
-  (`generic_not_canbe`). Checked:
+  on a fn, a struct, an `intrinsic`/`platform type`, a type alias, a
+  qualifier, an effect or a handler (user, 2026-11-21, WP-K2: `effect
+  Registry<T !canbe Mut>`); only `Mut` follows `!canbe`
+  (`generic-canbe-mut:not-mut`). An effect and a handler still take no
+  `canbe`, and a `fns` group takes neither. The AST keeps it apart from
+  the opt-ins (`generic_not_canbe`). Checked:
   * **At a call** (`check_not_mut_instantiation`, for fns and effect
     members): the variable's binding (under a slot, the slot pattern
     instantiated: `T := Mut Unit` with `?root := {units}` is the place) is
@@ -13790,22 +13791,34 @@ between endpoints and delivers what arrives into the scheduler.
     the list's own, and no key hands out a place into them). A type
     parameter of the calling fn bound there is
     `generic-canbe-mut:not-declared` unless it says `!canbe Mut` too, so
-    the property holds through generic layers. A call that takes a keyed
-    container over the variable (`size(s)`, `put(m, k, v)`) is not
-    checked: it reads a container already made, whose key was checked
-    where it was made (one mistake, one diagnostic); nor a type parameter
-    the calling fn's signature was already refused for. A type parameter
-    of an effect or a handler, which can take no `!canbe Mut`, is not
-    refused for want of one.
+    the property holds through generic layers. A call that must be given a
+    keyed container over the variable (`size(s)`, `put(m, k, v)`: a
+    required, non-variadic parameter whose type is itself keyed by it) is
+    not checked: it reads a container already made, whose key was checked
+    where it was made (one mistake, one diagnostic). A defaulted or
+    nullable parameter, or one holding the containers inside another type
+    (`List<Set<T>>`, which may be empty), binds the variable with no
+    container, so its call is checked (WP-K2); nor is a type parameter
+    the calling fn's signature was already refused for. A handler's
+    construction (`use Mem<T>()`, `spawn`) checks its `!canbe Mut`
+    parameters the same way, against the written or inferred type
+    arguments.
   * **In a written type** (`check_not_mut_written`: a fn's value
     parameters and result, an effect member's, a struct's fields, a type
     alias's body, a qualifier's value slots): an argument at a `!canbe
     Mut` position whose lowered type carries `Mut` or holds a writable
     place (`Mut X`, an alias of one, a view struct with a place field), or
     naming a type parameter in scope not written `!canbe Mut`, is refused
-    with the same two ids, once per type parameter of a declaration. A
-    qualifier's member fns see the qualifier's `!canbe Mut` parameters as
-    their own.
+    with the same two ids, once per type parameter of a declaration. An
+    effect written with arguments is such a type wherever it is named: a
+    fn's effect list (`[Registry<Mut Player>]`), a fn type's effect row, an
+    effect alias, a handler's dependencies and faces (`for Registry<T>`),
+    an effect's prerequisites, `eff[…]`. A
+    qualifier's, an effect's or a handler's members see its `!canbe Mut`
+    parameters as their own, and so do a handler's constructor
+    parameters, state fields and their initializers; an effect or a
+    handler reports a type parameter wanting the mark once, however many
+    members key by it.
   `canbe linear` [linear-generics] is the model: an opt-in the callee
   declares; `!canbe Mut` is the converse, a promise every caller keeps.
 * [proj-send] **No projection reaches an actor** (2026-11-17, Q3a/Q4): a

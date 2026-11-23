@@ -1464,7 +1464,8 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
                 refn(c, r);
             }
         }
-        Item::Effect(ast::EffectDecl { docs: _, exported: _, is_actor: _, name: _, generics: _, prereqs, fns, span: _ }) => {
+        Item::Effect(ast::EffectDecl { docs: _, exported: _, is_actor: _, name: _, generics: _, generic_not_canbe, prereqs, fns, span: _ }) => {
+            canbe(c, generic_not_canbe);
             for r in prereqs {
                 v::walk_effect_ref(c, r);
             }
@@ -1480,6 +1481,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             threadsafe: _,
             name: _,
             generics: _,
+            generic_not_canbe,
             params: ps,
             effects,
             of,
@@ -1491,6 +1493,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             fns,
             span: _,
         }) => {
+            canbe(c, generic_not_canbe);
             params(c, ps);
             for r in effects.iter().flatten() {
                 v::walk_effect_ref(c, r);

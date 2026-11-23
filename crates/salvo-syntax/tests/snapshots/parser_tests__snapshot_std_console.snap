@@ -52,6 +52,7 @@ Module {
                     span: 1455..1462,
                 },
                 generics: [],
+                generic_not_canbe: [],
                 prereqs: [],
                 fns: [
                     FnDecl {
@@ -328,6 +329,7 @@ Module {
                     span: 2284..2294,
                 },
                 generics: [],
+                generic_not_canbe: [],
                 params: [],
                 effects: None,
                 of: [

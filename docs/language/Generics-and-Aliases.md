@@ -118,6 +118,23 @@ of a `canbe`: `Map<K !canbe Mut, V canbe linear>`. It is the opposite of
 Rust's or Kotlin's bounds, which say what a type *can* do; here the
 parameter rules out what its values could have done to the container.
 
+An effect's or a handler's type parameter may say it too, and its members
+then key containers by it, as a generic function's would. Wherever the
+effect or handler is given a type (a function's effect list, a handler's
+`for`, a `use`), that type carries no `Mut`:
+
+```salvo
+effect Registry<T !canbe Mut> {
+    fn all() -> Set<T>
+}
+
+handler Fixed<T !canbe Mut>(seed: Set<T>) for Registry<T> {
+    fn all() -> Set<T> {
+        return copy(seed)
+    }
+}
+```
+
 ### A result type from generic qualifiers
 
 Using qualifiers and generics we can implement the equivalent of Rust's

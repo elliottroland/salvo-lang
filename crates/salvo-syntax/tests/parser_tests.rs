@@ -401,6 +401,34 @@ fn not_canbe_mut_parses_on_a_type_parameter() {
     assert!(printed.contains("fn Box<T !canbe Mut>("), "{printed}");
 }
 
+// [generic-canbe-mut] An effect's and a handler's type parameters take
+// `!canbe Mut` (and still no `canbe`), and `salvo fmt` keeps it.
+#[test]
+fn not_canbe_mut_parses_on_effects_and_handlers() {
+    let source = "effect Registry<T !canbe Mut> {\n    fn all() -> Set<T>\n}\n\nhandler Mem<T !canbe Mut>(seed: Set<T>) for Registry<T> {\n    fn all() -> Set<T> {\n        return copy(seed)\n    }\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(source);
+    let errors: Vec<_> = diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+    let salvo_syntax::ast::Item::Effect(e) = &module.items[0] else {
+        panic!("expected an effect item");
+    };
+    assert_eq!(e.generic_not_canbe.len(), 1);
+    assert_eq!(e.generic_not_canbe[0].0.name, "T");
+    let salvo_syntax::ast::Item::Handler(h) = &module.items[1] else {
+        panic!("expected a handler item");
+    };
+    assert_eq!(h.generic_not_canbe.len(), 1);
+    let printed = salvo_syntax::fmt::format(source).expect("formats");
+    assert!(printed.contains("effect Registry<T !canbe Mut> {"), "{printed}");
+    assert!(printed.contains("handler Mem<T !canbe Mut>(seed: Set<T>) for Registry<T> {"), "{printed}");
+    for refused in ["effect E<T canbe linear> {\n}\n", "handler H<T canbe linear> for E<T> {\n}\n"] {
+        let (_, diagnostics) = salvo_syntax::parse_module(refused);
+        assert!(diagnostics.iter().any(|d| d.id == Some("linear-generics:canbe-type-param-unsupported")), "{refused}: {diagnostics:?}");
+    }
+    let (_, diagnostics) = salvo_syntax::parse_module("effect E<T !canbe linear> {\n}\n");
+    assert!(diagnostics.iter().any(|d| d.id == Some("generic-canbe-mut:not-mut")), "{diagnostics:?}");
+}
+
 // [generic-canbe-mut] Only `Mut` follows `!canbe`.
 #[test]
 fn not_canbe_takes_only_mut() {
