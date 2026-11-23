@@ -2900,7 +2900,14 @@ fn sig_node_index<'p>(program: &'p Program, index: &WrittenIndex<'p>) -> SigNode
             }
             let s = f.name.span;
             let Some(sig) = index.get(&(s.file, s.start, s.end, s.expn)).copied() else { continue };
-            if sig.name.name != f.name.name || sig.params.len() != f.params.len() || sig.slots.is_empty() {
+            // [proj-root-slot] A signature with no slot but a binder written
+            // twice is lowered as written too: a struct root no projection
+            // names (`p: Mut SortedMapEntriesIter<K, V>(?m)) -> MapEntry<K,
+            // V>(?m)`) keeps the one slot in both. A qualifier's or a keyed
+            // type's identity binder written twice (`Sorted<T>(?cmp)`,
+            // `Set<T>(?hash, ?eq)`) lowers as it did: only a declared struct
+            // root becomes a slot.
+            if sig.name.name != f.name.name || sig.params.len() != f.params.len() || (sig.slots.is_empty() && !binder_written_twice(f)) {
                 continue;
             }
             for p in &f.params {
@@ -2922,6 +2929,28 @@ fn sig_node_index<'p>(program: &'p Program, index: &WrittenIndex<'p>) -> SigNode
 /// [proj-root-slot] Every module's written signatures (`Module::written_sigs`),
 /// by the declared fn's name: its file's tag, its offsets and its expansion.
 type WrittenIndex<'p> = HashMap<(u32, u32, u32, u32), &'p salvo_syntax::roots::WrittenSig>;
+
+/// Whether `f`'s signature writes one binder (`(?m)`, `(?cmp)`) twice, as
+/// a value argument of any written type.
+fn binder_written_twice(f: &FnDecl) -> bool {
+    struct Find(Vec<String>);
+    impl salvo_syntax::visit::Visitor for Find {
+        fn visit_type_ref(&mut self, r: &TypeRef) {
+            for a in &r.value_args {
+                if let ast::Type::Named { qualifiers, base } = a {
+                    if qualifiers.is_empty() && base.binder {
+                        self.0.push(base.name.name.clone());
+                    }
+                }
+            }
+        }
+    }
+    let mut find = Find(Vec::new());
+    for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.iter()) {
+        salvo_syntax::visit::walk_type(&mut find, t);
+    }
+    find.0.iter().enumerate().any(|(i, n)| find.0[..i].contains(n))
+}
 
 fn written_index(program: &Program) -> WrittenIndex<'_> {
     let mut out = HashMap::new();

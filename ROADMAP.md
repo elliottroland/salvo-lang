@@ -1777,21 +1777,9 @@ WP-C2 entry, "C2's first slice"):
   8. **The equality half of the `sig` tests** ran over std and the 538
      run-data programs that check before the fields went (all agreed once
      the optional rule of call 4 was in); it went with the fields.
-- **WP-J1 left**:
-  - **A written type the checker did not record reaches the IR without
-    its links** (owner: J3's entry gate, since its slot groups read these
-    facts): `Ctx::written_ty` falls back to `approx_keyed`, which builds
-    every qualifier with no links and drops struct value arguments, so
-    every `ir::sig` fact (`slot_over`, the anchors, `ret_roots`,
-    `field_root_slots`) is silently empty for such a signature or field.
-    Known instance: std's `sorted.next`; `salvo dump --phase generate-ir
-    --all` of a program iterating a `SortedMap` shows `next(lent_mut p: Mut
-    SortedMapEntriesIter<K, V>) -> MapEntry<K, V> | Finished borrows [p]`,
-    where `map.sv`'s `next` keeps `(?l)`. No other was found (the facts
-    agreed with the AST-derived fields over std and 538 run-data
-    programs). The fix is the checker's (record the signature's types with
-    their slots), or at least `approx_keyed` refusing a type with `proj`
-    links or struct roots rather than dropping them.
+- **WP-J1 left**: the struct root written as a binder twice and named by
+  no projection (std's `sorted.next`) was fixed by WP-J3 (COMPLETED.md's
+  WP-J3 entry).
 - **WP-J2's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-J2 entry):
   1. **The Rust backend still reads every type in a fn through
@@ -1840,6 +1828,59 @@ WP-C2 entry, "C2's first slice"):
      `mod.rs` ×4 (union arm identity, each with its `erase_eq` fallback):
      over the slotted IR now, and a slot's link, like any link, is not
      compared; byte-identical output confirms it.
+- **WP-J3's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-J3 entries):
+  1. **J1's finding was not `approx_keyed`**: the whole suite lowers no
+     type writing roots through it (measured). std's `sorted.next` lost its
+     `(?m)` because the syntax pass counts a struct's binder root as a slot
+     only where a projection names it, and the checker lowers a signature
+     "as written" (`sig_node_index`) only when it has a slot. A signature
+     that writes one binder twice (`binder_written_twice`, any written
+     type's value argument; a qualifier's or keyed type's identity binder,
+     `Sorted<T>(?cmp)`, lowers as it did) is now lowered as written too, so `next`'s
+     parameter and result share `?m`; a binder written once (`next(p: Mut
+     StrIter(?s)) -> Char`, `fn f(c: Cursor(?r))`) stays an identity binder,
+     as the checker's tests over `Cursor(?r)` bodies need (lowering every
+     signature as written changed `cursor.str` from `proj(cursor) Str` to
+     `proj(?r) Str` in four check-data programs; counting binders in the
+     syntax pass broke `Set<T>(?hash, ?eq)`, whose binders are fn slots).
+     And `Ctx::written_ty` answers `Unknown` rather than approximate a type
+     that writes roots, so a fact can no longer be silently empty there.
+  2. **Grouping reads the slotted signature** (`Slotted::of_fn`), not the
+     emitted types, so `read_slots` is unchanged by J3a.
+  3. **The "takes a parameter" rule is today's two predicates**:
+     `rooted_vars` (a list group per variable, `__R{k}_` already) and
+     `bundled_fn` (iterator groups); a bundled fn has several groups only
+     when two groups' variables are mentioned by steps. With one, the root
+     keeps the bundle's fn-type rule exactly (all variables), renamed
+     `__R0_`/`__r0_` in the declaration; the closures a caller writes keep
+     naming it `__b_` (a closure's own parameter, which must not shadow a
+     list-rooted caller's `__r0_`).
+  4. **`rs-slot-root:shared` and `:two-roots` are reachable**, not
+     defensive: `zip_heal(hurt, fine, f)` with both lists filtered from
+     `squad` failed rustc E0499 at HEAD, and `heal_both(hurt, tired, g)`
+     (two lists of one rooted variable, filtered from `squad` and `team`)
+     resolved `team`'s positions in `squad` at HEAD, silently writing the
+     wrong player; both check and run on Kotlin, and both are refused now
+     (every list of a rooted variable hands its root, not only the first).
+  5. **A call of a several-group fn** (other than a refused walk) is
+     `rs-root-bundle:unsupported`, a walk of places beside a walk of values
+     included (the closure-building at a call hands one root), and so is a
+     several-group body's call of another bundled fn; message reworded
+     from "as one bundle" to "as hidden parameters".
+- **WP-J3 left**:
+  - **A list-rooted fn writing elements through a callback over a
+    read-only list parameter fails rustc**: `fn zip_heal<T, U>(xs:
+    List<proj(?a) T>, ys: List<proj(?b) U>, f: (x: Mut T, y: Mut U) ->
+    None)`, called over two lists of positions, checks and runs on Kotlin,
+    and Rust passes `&mut xs[h]` with `xs: &Vec<T>` (E0596). The
+    `Mut List<…>` form renders (run data `types/root_slots.sv`). Owner:
+    WP-J (the rooted list's lending), or a refusal.
+  - **In such a body, an element taken with `?:` and written through a
+    callback fails rustc too**: `let x = get(xs, i) ?: return` then `f(x,
+    y)` with `f: (x: Mut T, y: Mut U)` over `xs: Mut List<proj(?a) T>`
+    binds `x` as `&xs[h]` and passes `&mut *x` (E0596); the `if x is None
+    { return }` form renders. Same owner.
 - **WP-C4's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-C4 entry):
   1. **A lambda's answer at a read-only result is judged only where the

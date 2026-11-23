@@ -149,3 +149,38 @@ fn main() [use] {
 //= stdout
 //= 16
 //= 9
+
+//--- two_lists_of_positions_in_two_roots_are_written_through
+// [rs-slot-root] Two list slots, each bound to positions in its own root:
+// the writes land in both containers.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn zip_heal<T, U>(xs: Mut List<proj(?a) T>, ys: Mut List<proj(?b) U>, f: (x: Mut T, y: Mut U) -> None) -> None {
+    for i in range(0, size(xs)) {
+        let x = get(xs, i)
+        let y = get(ys, i)
+        if x is None { return }
+        if y is None { return }
+        f(x, y)
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 9 }, Mut Player { name: "cy", hp: 2 })
+    let team = Mut List(Mut Player { name: "di", hp: 3 }, Mut Player { name: "ed", hp: 1 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let tired = filter(team, (p) -> p.hp < 5)
+    zip_heal(hurt, tired, (a, b) -> {
+        a.hp = a.hp + 10
+        b.hp = b.hp + 20
+    })
+    for p in squad { println("${p.name} ${p.hp}") }
+    for p in team { println("${p.name} ${p.hp}") }
+}
+//= stdout
+//= ada 11
+//= bo 9
+//= cy 12
+//= di 23
+//= ed 21

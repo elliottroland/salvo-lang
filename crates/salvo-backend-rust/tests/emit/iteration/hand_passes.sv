@@ -233,7 +233,7 @@ fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (proj(p) T) | Finished => p: Mut {
 fn take<It>(it: Mut It(?i), count: Int, ?Next<It, Int>) [] -> Int => it: Mut {
     let sum = 0
     let seen = 0
-    //~ emits: = next(&mut *it, &*__b_);
+    //~ emits: = next(&mut *it, &*__r0_);
     for n in it {
         sum = sum + n
         seen = seen + 1

@@ -302,6 +302,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if self.fn_ty_takes_bundle(t, &vars) {
             ps.push(Self::bundle_param_ty(&self.bundle_ty_here(), self.fn_ty_bundle_mut(t, &vars)));
         }
+        // [rs-slot-root] A declaration's further groups' roots, each to the
+        // fn types mentioning its variables.
+        if self.f.callee_bundle.is_none() {
+            for r in self.f.extra_roots.clone() {
+                if self.fn_ty_takes_bundle(t, &r.vars) {
+                    ps.push(Self::bundle_param_ty(&r.ty, self.fn_ty_bundle_mut(t, &r.vars)));
+                }
+            }
+        }
         let r = if lends {
             // [rs-path] A lending callback answers the path.
             let ret = ret.clone();
@@ -1290,11 +1299,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.own_slots = self.s.slotted.own_slots(&f.id);
         self.f.effect_vars = f.type_params.iter().filter(|t| t.effect).map(|t| t.name.clone()).collect();
         // [rs-root-bundle] A bundled fn's callbacks take its bundle.
-        let bundled = recv.is_none() && !loc && self.bundled_fn(f);
-        if bundled {
-            self.f.bundle_vars = self.bundle_vars_of(f).unwrap_or_default();
-            self.f.bundle = Some("__B_".to_string());
-            self.f.bundle_mut = self.bundled_fn_mut(f);
+        let roots = if recv.is_none() && !loc { self.hidden_roots(f) } else { Vec::new() };
+        if let Some((first, rest)) = roots.split_first() {
+            self.f.bundle_vars = first.vars.clone();
+            self.f.bundle = Some(first.ty.clone());
+            self.f.bundle_mut = first.mutable;
+            self.f.bundle_val = first.val.clone();
+            self.f.extra_roots = rest.to_vec();
         }
         // [rs-path] A handle into a container that is a type parameter is a
         // path type parameter of its own, resolved through `Proj`.
@@ -1473,11 +1484,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         // [rs-root-bundle] The bundle comes last.
-        if bundled {
-            tps.push("__B_".to_string());
-            let m = self.f.bundle_mut;
-            ps.push(format!("__b_: {}", Self::bundle_param_ty("__B_", m)));
-            self.f.kinds.insert("__b_".to_string(), if m { super::body::Kind::RefMut } else { super::body::Kind::Ref });
+        for r in &roots {
+            tps.push(r.ty.clone());
+            ps.push(format!("{}: {}", r.val, Self::bundle_param_ty(&r.ty, r.mutable)));
+            self.f.kinds.insert(r.val.clone(), if r.mutable { super::body::Kind::RefMut } else { super::body::Kind::Ref });
         }
         self.f.ret_view_roots = self.expected_ret_roots(f, &params);
         self.f.ret_root_paths = self.ret_root_paths(f, &params);

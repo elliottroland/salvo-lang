@@ -14144,7 +14144,14 @@ between endpoints and delivers what arrives into the scheduler.
     signature, at the type the slot is first written in). A slot shared by
     a projection and a struct's root (`ListIter<proj(?root) T>(?l)` beside
     `proj(?l) T`) is one slot, and a type variable's slot (`It(?i)`) is no
-    binder. std's tuple `eq` and `cmp` (pairs to six-tuples) and `to_str`
+    binder. A struct root slot no projection names is a slot where the
+    signature writes it on two struct types (std's `next(p: Mut
+    SortedMapEntriesIter<K, V>(?m)) -> Emitted MapEntry<K, V>(?m) |
+    Finished`: the entry is rooted where the iterator is), and lowered so
+    (`binder_written_twice`, WP-J3); written once (`next(p: Mut
+    StrIter(?s))`), it binds nothing the signature names again. (The
+    checker tests for any binder written twice; an identity binder of a
+    qualifier or keyed type, `Sorted<T>(?cmp)`, lowers as before.) std's tuple `eq` and `cmp` (pairs to six-tuples) and `to_str`
     (pairs and triples) write `?ra`, `?rb`, …
     (they were `?a`, `?b` beside parameters `a`, `b`).
     **Slots are in the checker's types** (WP-C2 of ROOTS_BUILD_PLAN.md,

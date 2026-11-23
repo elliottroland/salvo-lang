@@ -238,7 +238,17 @@ salvo_syntax::messages! {
     // [rs-root-bundle]
     /// A use of the root bundle the backend does not render.
     rs_root_bundle_unsupported = "rs-root-bundle:unsupported" (what: &str) => format!(
-        "{what}; the Rust backend passes a generic fn's roots as one bundle and cannot render this use of it yet (the Kotlin backend runs it)"
+        "{what}; the Rust backend passes a generic fn's roots as hidden parameters and cannot render this use of them yet (the Kotlin backend runs it)"
+    );
+
+    // [rs-slot-root]
+    /// One slot group of a call needs two different roots.
+    rs_slot_root_two_roots = "rs-slot-root:two-roots" (callee: &str) => format!(
+        "this call hands `{callee}` positions in two different containers under one group of its root slots, and the Rust backend passes one root per group, so it cannot render it (the Kotlin backend runs it). Pass lists whose places are in one container"
+    );
+    /// Two slot groups of a call need one root, one of them writably.
+    rs_slot_root_shared = "rs-slot-root:shared" (callee: &str) => format!(
+        "this call hands `{callee}` positions in one container under two of its root slots, and writes through one of them; the Rust backend passes each slot its own root, and two borrows of one container where one writes are refused by rustc, so it cannot render it (the Kotlin backend runs it). Pass one list of the places, or lists in different containers"
     );
 
     // [rs-proj-position]

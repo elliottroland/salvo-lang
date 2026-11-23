@@ -1038,9 +1038,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mut subst = self.f.call_subst.clone();
                 subst.insert(w.t_var.clone(), w.elem.clone());
                 let over = super::decls::subst_ty(&t, &subst);
-                let saved = (std::mem::take(&mut self.f.bundle_vars), self.f.callee_bundle.take());
+                let saved = (std::mem::take(&mut self.f.bundle_vars), self.f.callee_bundle.take(), std::mem::take(&mut self.f.extra_roots));
                 let over = self.fn_ty(&over, super::decls::FnPos::DynParam);
-                (self.f.bundle_vars, self.f.callee_bundle) = saved;
+                (self.f.bundle_vars, self.f.callee_bundle, self.f.extra_roots) = saved;
                 lets.push(format!("let {cb}: {over} = {};", a[j]));
             }
             let fx = salvo_core::threaded_effects(effects).len();

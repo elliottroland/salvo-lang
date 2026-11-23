@@ -7,6 +7,11 @@
 //! writes for the callee (lambdas, `?Next` fills, wrapped fns) resolve the
 //! positions there. No generic body resolves a position itself, so the
 //! bundle needs no selectors: its layout is known where it is made.
+//!
+//! [rs-slot-root] The bundle is a fn's slot group root: `__R0_`/`__r0_`
+//! in its declaration (one per group, [`ModuleEmitter::hidden_roots`]),
+//! `__B_`/`__b_` in a struct keeping a step and the fns over one, and
+//! `__b_` in the closures a caller writes.
 
 use salvo_core::ir::{FnDecl, FnKind, Ty};
 
@@ -132,8 +137,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     pub fn bundle_arg_here(&self, need_mut: bool) -> Option<String> {
         match (&self.f.bundle, need_mut) {
             (Some(_), true) if !self.f.bundle_mut => None,
-            (Some(_), true) => Some("&mut *__b_".to_string()),
-            (Some(_), false) => Some("&*__b_".to_string()),
+            (Some(_), m) => Some(self.bundle_reborrow(m)),
             (None, true) => Some("&mut ()".to_string()),
             (None, false) => Some("&()".to_string()),
         }
@@ -142,6 +146,64 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-root-bundle] A bundle parameter's Rust type.
     pub fn bundle_param_ty(bt: &str, mutable: bool) -> String {
         if mutable { format!("&mut {bt}") } else { format!("&{bt}") }
+    }
+
+    /// [rs-slot-root] The hidden roots a bundled fn takes, one per slot
+    /// group that takes a parameter, in group order: an iterator's group
+    /// (a step over one of its variables). With one such group, every fn
+    /// type mentioning a type variable of the fn takes its root, as the
+    /// bundle did; with several, a fn type takes the root of each group
+    /// whose variables it mentions. A fn taking or answering a bundled
+    /// struct keeps the bundle, `__B_` [rs-root-bundle]. Empty for any
+    /// other fn.
+    pub fn hidden_roots(&self, f: &FnDecl) -> Vec<HiddenRoot> {
+        if !self.bundled_fn(f) {
+            return Vec::new();
+        }
+        let all: Vec<String> = f.type_params.iter().filter(|t| !t.effect).map(|t| t.name.clone()).collect();
+        let one = |ty: &str, val: &str| vec![HiddenRoot { vars: all.clone(), ty: ty.to_string(), val: val.to_string(), mutable: self.bundled_fn_mut(f) }];
+        if f.params.iter().any(|p| self.names_bundled(&p.ty)) || self.names_bundled(&f.ret) {
+            return one("__B_", "__b_");
+        }
+        let sig = self.s.slotted.of_fn(f);
+        let steps: Vec<Ty> = sig.params.iter().skip(sig.effect_params).map(|p| self.s.unalias(&p.ty)).filter(is_step).collect();
+        let taking: Vec<super::slots::SlotGroup> = super::slots::slot_groups(sig, &all, &is_step)
+            .into_iter()
+            .filter(|g| steps.iter().any(|s| g.vars.iter().any(|v| mentions(s, v))))
+            .collect();
+        if taking.len() <= 1 {
+            return one("__R0_", "__r0_");
+        }
+        taking
+            .into_iter()
+            .enumerate()
+            .map(|(k, g)| HiddenRoot {
+                mutable: f.params.iter().any(|p| self.fn_ty_bundle_mut(&p.ty, &g.vars)),
+                vars: g.vars,
+                ty: format!("__R{k}_"),
+                val: format!("__r{k}_"),
+            })
+            .collect()
+    }
+}
+
+/// [rs-slot-root] A hidden root a fn takes: the type variables whose fn
+/// types take it, its Rust type and value parameter names, and whether it
+/// is lent `&mut`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HiddenRoot {
+    pub vars: Vec<String>,
+    pub ty: String,
+    pub val: String,
+    pub mutable: bool,
+}
+
+impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// [rs-slot-root] The hidden root in scope as its value (`__r0_` in a
+    /// declaration, `__b_` in a closure handed one), reborrowed.
+    pub fn bundle_reborrow(&self, mutable: bool) -> String {
+        let v = &self.f.bundle_val;
+        if mutable { format!("&mut *{v}") } else { format!("&*{v}") }
     }
 }
 

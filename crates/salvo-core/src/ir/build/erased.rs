@@ -38,6 +38,12 @@ impl<'p> Ctx<'p> {
         if let Some(t) = self.checked.written_types.get(&crate::check::written_type_key(ty)) {
             return erase(t);
         }
+        // [proj-root-slot] The approximation drops links and struct roots,
+        // so a type that writes them is not approximated: the signature
+        // facts read off it would be silently empty.
+        if writes_roots(ty) {
+            return Ty::Unknown;
+        }
         match self.approx_keyed(ty, &HashMap::new(), 0) {
             Some(t) => erase(&t),
             None => Ty::Unknown,
@@ -306,3 +312,19 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
     }
 }
 
+/// Whether a written type names a root: a projection's, or any value
+/// argument (a struct's roots, and deliberately also an identity binder
+/// such as `Sorted<T>(?cmp)`, which the approximation would drop too).
+fn writes_roots(t: &ast::Type) -> bool {
+    struct Find(bool);
+    impl salvo_syntax::visit::Visitor for Find {
+        fn visit_type_ref(&mut self, r: &ast::TypeRef) {
+            if (is_proj_name(&r.name.name) && !r.from.is_empty()) || !r.value_args.is_empty() {
+                self.0 = true;
+            }
+        }
+    }
+    let mut find = Find(false);
+    salvo_syntax::visit::walk_type(&mut find, t);
+    find.0
+}

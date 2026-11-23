@@ -83,6 +83,13 @@ pub(crate) struct FnState {
     pub bundle: Option<String>,
     /// [rs-root-bundle] Whether that `__b_` is lent writable (`&mut`).
     pub bundle_mut: bool,
+    /// [rs-slot-root] The name the hidden root in scope has: `__r0_` in a
+    /// declaration's body, `__b_` in a closure handed one or in a fn over
+    /// a bundled struct.
+    pub bundle_val: String,
+    /// [rs-slot-root] A declaration's hidden roots after the first, when
+    /// it has several groups that take a parameter.
+    pub extra_roots: Vec<super::bundle::HiddenRoot>,
     /// [rs-root-bundle] While a bundled callee's arguments render: its type
     /// parameters (whose fn types take the bundle) and the call's bundle type.
     pub callee_bundle: Option<(Vec<String>, String)>,
@@ -4859,8 +4866,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             params.push(if concrete && (always || retagged) { format!("__b_: {}", Self::bundle_param_ty(bt, *m)) } else { "__b_".to_string() });
         }
         if own_b {
+            // The closure's own root when the slot hands it one, else the
+            // one in scope.
             let m = self.fn_ty_bundle_mut(&own, &self.f.bundle_vars.clone());
-            conv.push(if m { "&mut *__b_".to_string() } else { "&*__b_".to_string() });
+            conv.push(match (&slot_b, m) {
+                (Some(_), true) => "&mut *__b_".to_string(),
+                (Some(_), false) => "&*__b_".to_string(),
+                (None, m) => self.bundle_reborrow(m),
+            });
         }
         Some(format!("|{}| {callee}({})", params.join(", "), conv.join(", ")))
     }
@@ -5004,11 +5017,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // type parameters takes the call's bundle, last.
         let saved_cb = self.f.callee_bundle.take();
         let takes_bundle = saved_cb.as_ref().filter(|(vars, _)| !walk_elem && self.fn_ty_takes_bundle(slot, vars)).map(|(vars, b)| (b.clone(), self.fn_ty_bundle_mut(slot, vars)));
-        let saved_bundle = (self.f.bundle.clone(), self.f.bundle_mut);
+        let saved_bundle = (self.f.bundle.clone(), self.f.bundle_mut, self.f.bundle_val.clone());
         if let Some((bt, m)) = &takes_bundle {
             ps.push(if annotate { format!("__b_: {}", Self::bundle_param_ty(bt, *m)) } else { "__b_".to_string() });
             self.f.bundle = Some(bt.clone());
             self.f.bundle_mut = *m;
+            self.f.bundle_val = "__b_".to_string();
             self.f.kinds.insert("__b_".to_string(), if *m { Kind::RefMut } else { Kind::Ref });
         }
         // A kept closure owns clones of what it captures, so inside it a
@@ -5079,7 +5093,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let lambda_pt = std::mem::replace(&mut self.f.loc_pt, saved_pt);
         self.f.kinds = saved_kinds;
         self.f.callee_bundle = saved_cb;
-        (self.f.bundle, self.f.bundle_mut) = saved_bundle;
+        (self.f.bundle, self.f.bundle_mut, self.f.bundle_val) = saved_bundle;
         self.f.walk_args = saved_wa;
         self.f.ret = saved_ret;
         self.f.ret_lt = saved_lt;
@@ -5227,10 +5241,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // the call's bundle, handed on to a bundled fn or dropped.
         let saved_cb = self.f.callee_bundle.take();
         let takes_bundle = saved_cb.as_ref().filter(|(vars, _)| self.fn_ty_takes_bundle(slot, vars)).map(|(vars, b)| (b.clone(), self.fn_ty_bundle_mut(slot, vars)));
-        let saved_bundle = (self.f.bundle.clone(), self.f.bundle_mut);
+        let saved_bundle = (self.f.bundle.clone(), self.f.bundle_mut, self.f.bundle_val.clone());
         if let Some((bt, m)) = &takes_bundle {
             self.f.bundle = Some(bt.clone());
             self.f.bundle_mut = *m;
+            self.f.bundle_val = "__b_".to_string();
             self.f.kinds.insert("__b_".to_string(), if *m { Kind::RefMut } else { Kind::Ref });
             roots.push(("__b_".to_string(), Self::bundle_param_ty(bt, *m)));
         }
@@ -5252,7 +5267,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.kinds = saved;
         self.f.views = saved_views;
         self.f.callee_bundle = saved_cb;
-        (self.f.bundle, self.f.bundle_mut) = saved_bundle;
+        (self.f.bundle, self.f.bundle_mut, self.f.bundle_val) = saved_bundle;
         // Annotated whenever the instantiated slot is concrete: inference
         // through `&mut *` needs the type.
         let inst_slot = super::decls::subst_ty(slot, &self.f.call_subst);
@@ -5675,6 +5690,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         None => self.error(messages::rs_root_bundle_unsupported("a callback writing through the elements is called where the roots are held read-only")),
                     }
                 }
+                // [rs-slot-root] And each further group's root it takes.
+                for r in self.f.extra_roots.clone() {
+                    if self.fn_ty_takes_bundle(&ty, &r.vars) {
+                        let m = self.fn_ty_bundle_mut(&ty, &r.vars);
+                        if m && !r.mutable {
+                            self.error(messages::rs_root_bundle_unsupported("a callback writing through the elements is called where the roots are held read-only"));
+                        }
+                        a.push(if m { format!("&mut *{}", r.val) } else { format!("&*{}", r.val) });
+                    }
+                }
                 let kind = self.f.kinds.get(&l.0).copied().unwrap_or(Kind::Owned);
                 let callee = match kind {
                     Kind::SelfField => format!("(self.{})", rs_local(&l.0)),
@@ -5823,6 +5848,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // as positions): the walk is over positions, its root the
                 // call's bundle, the callbacks over the elements wrapped.
                 let forced = self.f.force_pos.remove(&(e as *const Expr as usize));
+                let errors_before = self.s.errors.len();
                 let walk = if platform || !rooted.is_empty() {
                     None
                 } else {
@@ -5859,6 +5885,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // call's bundle: the one in scope, the root of a walk of
                 // positions, or none.
                 let bundle_vars = if platform { None } else { self.bundle_vars_of(f) };
+                // [rs-slot-root] A callee with several groups that take a
+                // root is rendered at its declaration only: its call would
+                // hand each group its own root.
+                if self.s.errors.len() == errors_before && bundle_vars.is_some() && self.hidden_roots(f).len() > 1 {
+                    self.error(messages::rs_root_bundle_unsupported("a fn whose steps walk two iterators (one hidden root each) is called"));
+                }
+                // [rs-slot-root] A body with several groups hands one root on
+                // to a bundled callee, which is not built.
+                if self.s.errors.len() == errors_before && bundle_vars.is_some() && !self.f.extra_roots.is_empty() {
+                    self.error(messages::rs_root_bundle_unsupported("a fn whose steps walk two iterators calls another fn over iterators"));
+                }
                 let call_bundle_ty = match &walk {
                     Some(w) => format!("Vec<{}>", self.ty(&w.elem)),
                     None => self.f.bundle.clone().unwrap_or_else(|| "()".to_string()),
@@ -5936,7 +5973,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // is passed as its own positions; anything else holds its
                 // elements itself, with the root `()`.
                 let mut rooted_tf: Vec<(Option<usize>, String, String, String)> = Vec::new();
+                // [rs-slot-root] The root each rooted parameter's group is
+                // passed, by its place, and whether `&mut`.
+                let mut group_roots: Vec<Vec<(String, bool)>> = Vec::new();
                 for r in &rooted {
+                    group_roots.push(Vec::new());
                     let ti = f.type_params.iter().position(|t| t.name == r.var);
                     let li = r.lists[0];
                     // [rs-canbe-proj] Positions travel in the fn's lists and
@@ -5974,6 +6015,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let own = bound.as_ref().is_some_and(|b| !b.is_ref() && !b.is_proj() && b.quals().iter().any(|q| q.name == "Mut") && !is_copy_ty(b)) && holds_position(&e.ty);
                     if let Some(h) = pos_args.get(li).cloned().flatten().and_then(|l| self.f.pos_lists.get(&l).cloned()) {
                         let (c, el) = super::rooted::pos_list_root(&args[li].ty).unwrap_or((Ty::Unknown, Ty::Unknown));
+                        // Every list of the variable hands its positions'
+                        // root: one group, one root.
+                        for &lj in &r.lists {
+                            if let Some(hj) = pos_args.get(lj).cloned().flatten().and_then(|l| self.f.pos_lists.get(&l).cloned()) {
+                                let hj = self.norm_handle(hj);
+                                let key = self.render_path(&hj.root, &hj.steps, false);
+                                group_roots.last_mut().expect("pushed").push((key, r.mutable));
+                            }
+                        }
                         let root = self.root_arg(&h, r.mutable);
                         a.push(root);
                         let (ct, et) = (self.ty(&c), self.ty(&el));
@@ -5987,6 +6037,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         };
                         let place = self.render_path(&h.root, &h.steps, false);
                         a[li] = format!("&(0..{place}.len()).collect::<Vec<usize>>()");
+                        group_roots.last_mut().expect("pushed").push((place, r.mutable));
                         let root = self.root_arg(&h, r.mutable);
                         a.push(root);
                         let lt = salvo_core::ir::build::refs::storage(&args[li].ty);
@@ -6004,6 +6055,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 // [rs-root-bundle] The bundle, last.
                 if let Some(w) = &walk {
+                    let wr = self.norm_handle(w.root.clone());
+                    let key = self.render_path(&wr.root, &wr.steps, false);
+                    group_roots.push(vec![(key, w.mutable)]);
                     let r = self.root_arg(&w.root, w.mutable);
                     a.push(r);
                 } else if bundle_vars.is_some() {
@@ -6011,6 +6065,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         Some(b) => a.push(b),
                         None => self.error(messages::rs_root_bundle_unsupported("a fn writing through the elements is called where the roots are held read-only")),
                     }
+                }
+                match super::slots::root_conflict(&group_roots) {
+                    Some(super::slots::RootConflict::TwoRoots) => self.error(messages::rs_slot_root_two_roots(&f.name)),
+                    Some(super::slots::RootConflict::Shared) => self.error(messages::rs_slot_root_shared(&f.name)),
+                    None => {}
                 }
                 // [runtime-kept-fn] A kept callback: boxed and owned, or a
                 // plain fn.

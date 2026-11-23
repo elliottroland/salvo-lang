@@ -337,3 +337,85 @@ fn main() [use] {
     let hurt = filter(squad, (p) -> p.hp < 50)
     println(apply(squad, hurt, (h: Mut List<proj(squad) Mut Player>) -> size(h)))
 }
+
+//--- two_lists_of_positions_in_two_roots_take_a_root_each
+// [rs-slot-root] [rs-canbe-proj] Two list slots, one group each: each takes
+// its own hidden root, and the call passes the root its positions are in.
+struct Player canbe Mut { name: Str, hp: Int }
+
+//~ emits: (xs: &mut Vec<T>, ys: &mut Vec<U>, f: &mut dyn FnMut(&mut __E0_, &mut __E1_), __r0_: &mut __R0_, __r1_: &mut __R1_) {
+fn zip_heal<T, U>(xs: Mut List<proj(?a) T>, ys: Mut List<proj(?b) U>, f: (x: Mut T, y: Mut U) -> None) -> None {
+    for i in range(0, size(xs)) {
+        let x = get(xs, i)
+        let y = get(ys, i)
+        if x is None { return }
+        if y is None { return }
+        f(x, y)
+    }
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 9 })
+    let team = Mut List(Mut Player { name: "di", hp: 3 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let tired = filter(team, (p) -> p.hp < 5)
+    //~ emits:     }, &mut squad, &mut team);
+    zip_heal(hurt, tired, (a, b) -> {
+        a.hp = a.hp + 10
+        b.hp = b.hp + 20
+    })
+}
+
+//--- two_lists_of_positions_in_one_root_written_through_are_refused
+// [rs-slot-root] Two list slots bound to positions in one container, written
+// through: one hidden root each would be two borrows of `squad`, one `&mut`
+// (Kotlin runs it).
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn zip_heal<T, U>(xs: Mut List<proj(?a) T>, ys: Mut List<proj(?b) U>, f: (x: Mut T, y: Mut U) -> None) -> None {
+    for i in range(0, size(xs)) {
+        let x = get(xs, i)
+        let y = get(ys, i)
+        if x is None { return }
+        if y is None { return }
+        f(x, y)
+    }
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 9 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let fine = filter(squad, (p) -> p.hp > 5)
+    //~ refused[rs-slot-root:shared]
+    zip_heal(hurt, fine, (a, b) -> {
+        a.hp = a.hp + 10
+        b.hp = b.hp + 20
+    })
+}
+
+//--- one_variable_s_lists_of_positions_in_two_roots_are_refused
+// [rs-slot-root] Two lists of one rooted variable, given positions in two
+// containers: the variable's one hidden root cannot be both, and resolving
+// `team`'s positions in `squad` would write the wrong player (Kotlin runs
+// it).
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn heal_both<T>(xs: Mut List<proj(?a) T>, ys: Mut List<proj(?b) T>, g: (x: Mut T) -> None) -> None {
+    for i in range(0, size(xs)) {
+        let x = get(xs, i) ?: return
+        g(x)
+    }
+    for i in range(0, size(ys)) {
+        let y = get(ys, i) ?: return
+        g(y)
+    }
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 9 })
+    let team = Mut List(Mut Player { name: "di", hp: 3 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let tired = filter(team, (p) -> p.hp < 5)
+    //~ refused[rs-slot-root:two-roots]
+    heal_both(hurt, tired, (a) -> { a.hp = a.hp + 10 })
+}

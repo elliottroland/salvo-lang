@@ -182,6 +182,17 @@ fn field_root_slots_index_the_struct_s_declared_roots() {
     assert_eq!(root_slots("Player", "hp"), Vec::<usize>::new());
 }
 
+/// [proj-root-slot] A struct root written as a slot in two places, and
+/// named by no projection, reaches the IR as a slot in both: std's sorted
+/// map step answers entries rooted where its iterator is.
+#[test]
+fn a_struct_root_slot_named_twice_keeps_its_links() {
+    let ir = ir();
+    let next = fn_named(&ir, "std.core.sorted", "next", "Mut SortedMapEntriesIter<");
+    assert_eq!(next.params[next.effect_params].ty.to_string(), "Mut SortedMapEntriesIter<K, V>(?m)");
+    assert_eq!(next.ret.to_string(), "MapEntry<K, V>(?m) | Finished");
+}
+
 /// [implicit-param] An effect member counts its trailing implicits, as a
 /// fn does.
 #[test]

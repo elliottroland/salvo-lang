@@ -1470,9 +1470,46 @@ the blanket rule:
     closure forwarding an adaptor's `next` leaves the borrows its parameter
     type holds as type arguments to inference (`&mut Filtering<ListIter<'_,
     String>, _, (), ()>`, `infer_nested_borrows`).
+* [rs-slot-root] **A fn takes one hidden root per slot group** (WP-J3,
+  2026-11-23; RUST_RENDERING.md §1; `ir_emit/slots.rs` `slot_groups`,
+  `ir_emit/bundle.rs` `hidden_roots`). Slots that lie within one another (a
+  chain `proj(?l) proj(?root) T`, a struct's root over its type arguments
+  `ListIter<proj(?root) T>(?l)`, a step over a rooted variable `It(?i)`
+  answering `Emitted proj(?e) T | Finished`) are one group. A group takes a
+  parameter `__r{k}_: &__R{k}_` (`&mut` when a fn type of the signature
+  writes through it) only when values under it reach the body held: as a
+  list's elements whose callbacks can be rebound ([rs-canbe-proj], one
+  group per list variable), or as an iterator's emissions. A slot at a
+  top-level lent parameter takes none: its value is a borrow. In a fn with
+  one group that takes a parameter, every fn type mentioning a type
+  variable of the fn takes the group's root last (`&mut` when any of them
+  writes through one), as the bundle did; in a fn with several such groups,
+  a fn type takes the root of each of them whose variables it mentions
+  (`two<I, J, T, U>`: `f: &mut dyn FnMut(&mut T, &mut __R0_)`, the `I` step
+  `… &__R0_`, the `J` step `… &__R1_`). The body hands a root on at every
+  call of a fn type taking it. Fns taking or answering a struct that keeps
+  a step over its type parameters keep the transitional bundle
+  [rs-root-bundle] until std's adaptors are rooted. The caller passes, per
+  group, the root its positions are in, or `()` when the values under it
+  hold no positions; the closures it writes for the callee take the root as
+  `__b_`.
+  * Refused at the call: `rs-slot-root:two-roots`, one group whose
+    positions are in two roots (`heal_both(hurt, tired, g)`, two lists of
+    one rooted variable filtered from `squad` and `team`: resolving both in
+    one root would write the wrong element); `rs-slot-root:shared`, two
+    groups handed one root, one of them `&mut` (`zip_heal(hurt, fine, f)`
+    with both lists filtered from `squad`, which rustc would refuse as two
+    borrows); `rs-root-bundle:unsupported`, a call of a fn with several
+    groups that take a root (a walk of places included, unless already
+    `rs-iter-place:call`), and a call of a bundled fn from such a fn's
+    body, since the closures a call builds take one root.
 * [rs-root-bundle] **A generic fn over an iterator takes its roots as one
   bundle** (explicit-roots run, P4b, 2026-11-21; ROADMAP §0ce point 16,
-  `ir_emit/bundle.rs`). A Salvo fn with a body that takes an iterator's
+  `ir_emit/bundle.rs`). *Since WP-J3 the bundle is a fn's group root
+  [rs-slot-root], named `__R0_`/`__r0_` in the fn's declaration; it is
+  still called `__B_`/`__b_` in a struct keeping a step over its type
+  parameters and in every fn taking or answering one, until WP-S, and the
+  closures a caller writes take it as `__b_`.* A Salvo fn with a body that takes an iterator's
   step over a type parameter written with a slot (a `?Next<It, proj(?e)
   T>` or any callback answering `Emitted T | Finished`), or takes or
   answers a struct keeping one (std's adaptors `Mapping`, `Filtering`,

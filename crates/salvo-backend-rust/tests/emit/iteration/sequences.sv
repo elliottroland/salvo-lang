@@ -164,11 +164,12 @@ fn main() -> None {
 }
 
 //--- each_mut_wraps_its_callback
-// [rs-iter-place] [rs-root-bundle] A walk handed to `each_mut`: positions
-// walked, the root passed as the bundle, and the callback bound over the
-// element and wrapped to resolve each position in the bundle.
+// [rs-iter-place] [rs-slot-root] A walk handed to `each_mut`: positions
+// walked, the root passed as its group's hidden root, and the callback bound
+// over the element and wrapped to resolve each position in it.
 struct Player canbe Mut { name: Str, hp: Int }
 
+//~ emits(std/core/seq.rs): pub fn each_mut<It, T: Clone, E: Clone, __R0_>(e_: &E, it: &mut It, f: &mut dyn FnMut(&E, &mut T, &mut __R0_), next: &mut dyn FnMut(&E, &mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __r0_: &mut __R0_) {
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     //~ emits: &mut |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve(*__x0_, &mut *__b_)), &mut |__p0_, __p1_, __b_| crate::std_core_list::next__ListIter_(&mut *__p1_), &mut squad); __wv_ }
@@ -189,9 +190,9 @@ fn both<It, T>(it: Mut It(?i), f: (x: Mut T) -> None, g: (x: T) -> None, ?Next<I
 
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
-    //~ emits: pub fn both<It: Clone, T: Clone, __B_>(it: &mut It, f: &mut dyn FnMut(&mut T, &mut __B_), g: &mut dyn FnMut(&T, &__B_), next: &mut dyn FnMut(&mut It, &__B_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __b_: &mut __B_) {
-    //~ emits: f(&mut x, &mut *__b_);
-    //~ emits: g(&x, &*__b_);
+    //~ emits: pub fn both<It: Clone, T: Clone, __R0_>(it: &mut It, f: &mut dyn FnMut(&mut T, &mut __R0_), g: &mut dyn FnMut(&T, &__R0_), next: &mut dyn FnMut(&mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __r0_: &mut __R0_) {
+    //~ emits: f(&mut x, &mut *__r0_);
+    //~ emits: g(&x, &*__r0_);
     both(iter(squad), (p) -> { p.hp = 3 }, (p) -> {})
 }
 
@@ -253,8 +254,8 @@ fn main() -> None {
 }
 
 //--- two_walks_of_places_in_one_call_are_refused
-// [rs-iter-place] [rs-root-bundle] Two walks of writable places would need
-// two roots in one bundle.
+// [rs-iter-place] [rs-slot-root] Two walks of writable places, one hidden
+// root each: the call builds one walk of positions only.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn two<I, J, T, U>(a: Mut I(?i), b: Mut J(?j), f: (x: Mut T) -> None, ?Next<I, proj(?e) Mut T>, ?Next<J, proj(?g) U>) -> None => a: Mut, b: Mut {
@@ -268,6 +269,62 @@ fn main() -> None {
     let team = Mut List(Mut Player { name: "bo", hp: 2 })
     //~ refused[rs-iter-place:call]
     two(iter(squad), iter(team), (p) -> { p.hp = 1 })
+}
+
+//--- a_fn_stepping_two_iterators_takes_a_root_per_group
+// [rs-slot-root] Two slot groups that take a parameter, `{?i, ?e}` and
+// `{?j, ?g}`: each fn type takes the root of the groups whose variables it
+// mentions, and only those. Declared, not called (the call is refused
+// above).
+struct Player canbe Mut { name: Str, hp: Int }
+
+//~ emits: pub fn two<I: Clone, J: Clone, T: Clone, U: Clone, __R0_, __R1_>(a: &mut I, b: &mut J, f: &mut dyn FnMut(&mut T, &mut __R0_), next: &mut dyn FnMut(&mut I, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, next__1: &mut dyn FnMut(&mut J, &__R1_) -> crate::unions::Union2<U, crate::std_core_iterator::Finished>, __r0_: &mut __R0_, __r1_: &__R1_) {
+//~ emits:             f(&mut x, &mut *__r0_);
+fn two<I, J, T, U>(a: Mut I(?i), b: Mut J(?j), f: (x: Mut T) -> None, ?Next<I, proj(?e) Mut T>, ?Next<J, proj(?g) U>) -> None => a: Mut, b: Mut {
+    for x in a {
+        f(x)
+    }
+}
+
+fn main() -> None {
+}
+
+//--- a_fn_stepping_two_iterators_is_refused_at_its_call
+// [rs-slot-root] [rs-root-bundle] A call to a fn with two groups that take a
+// root, over walks of no positions: each group would be handed its own root
+// and its own closures, which the Rust backend does not build (Kotlin runs
+// it).
+fn two<I, J, T, U>(a: Mut I(?i), b: Mut J(?j), f: (x: T) -> Int, ?Next<I, proj(?e) T>, ?Next<J, proj(?g) U>) -> Int => a: Mut, b: Mut {
+    let n = 0
+    for x in a {
+        n = n + f(x)
+    }
+    return n
+}
+
+fn main() -> None {
+    let xs = List(1, 2)
+    let ys = List("a")
+    //~ refused[rs-root-bundle:unsupported]
+    let _n = two(iter(xs), iter(ys), (n) -> n)
+}
+
+//--- a_fn_stepping_two_iterators_is_refused_beside_one_walk_of_places
+// [rs-slot-root] [rs-root-bundle] The same with one walk of writable places
+// and one of plain values: the walk would be handed as the first group's
+// root, and the second group's left with none.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn two<I, J, T, U>(a: Mut I(?i), b: Mut J(?j), f: (x: Mut T) -> None, ?Next<I, proj(?e) Mut T>, ?Next<J, proj(?g) U>) -> None => a: Mut, b: Mut {
+    for x in a {
+        f(x)
+    }
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    //~ refused[rs-root-bundle:unsupported]
+    two(iter(squad), iter(List(1, 2)), (p) -> { p.hp = 7 })
 }
 
 //--- a_walk_of_ones_own_writing_its_places_is_refused

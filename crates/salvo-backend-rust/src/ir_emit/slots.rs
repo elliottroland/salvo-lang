@@ -131,6 +131,203 @@ pub fn read_slots(ir: &mut Program) -> Slotted {
     slotted
 }
 
+/// [rs-slot-root] A group of a signature's root slots: slots lying within
+/// one another (a chain `proj(?a) proj(?b) T`, a struct's root over its
+/// type arguments `S<proj(?b) T>(?a)`, a step over a rooted variable
+/// `It(?i)` answering `Emitted proj(?e) T | Finished`) are one group, and
+/// `vars` are the type variables a slot of the group sits over.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SlotGroup {
+    pub slots: Vec<String>,
+    pub vars: Vec<String>,
+}
+
+/// Every slot `t` names, in order: a link's, a struct root's, a rooted
+/// variable's.
+fn slots_in(t: &Ty, out: &mut Vec<String>) {
+    let mut add = |s: &str| {
+        if !out.iter().any(|x| x == s) {
+            out.push(s.to_string());
+        }
+    };
+    match t {
+        Ty::RootSlot(s) => add(s),
+        Ty::RootedVar { slot, .. } => add(slot),
+        Ty::Link(rs) => rs.iter().for_each(|r| slots_in(r, out)),
+        Ty::Qualified { quals, base } => {
+            for q in quals {
+                q.links.iter().chain(q.args.iter()).for_each(|l| slots_in(l, out));
+            }
+            slots_in(base, out);
+        }
+        Ty::Named { roots, args, .. } => roots.iter().chain(args.iter()).for_each(|a| slots_in(a, out)),
+        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| slots_in(a, out)),
+        Ty::Array(e) => slots_in(e, out),
+        Ty::Fn { params, ret, .. } => {
+            params.iter().for_each(|a| slots_in(a, out));
+            slots_in(ret, out);
+        }
+        _ => {}
+    }
+}
+
+fn slots_of(t: &Ty) -> Vec<String> {
+    let mut out = Vec::new();
+    slots_in(t, &mut out);
+    out
+}
+
+/// The pairs of slots `t` says lie within one another by its shape: a
+/// chain's links, and a struct's root slots with the slots of its type
+/// arguments.
+fn within_pairs(t: &Ty, out: &mut Vec<(String, String)>) {
+    match t {
+        Ty::Qualified { quals, base } => {
+            for q in quals {
+                let chain: Vec<String> = q.links.iter().flat_map(slots_of).collect();
+                for w in chain.windows(2) {
+                    out.push((w[0].clone(), w[1].clone()));
+                }
+                q.args.iter().for_each(|a| within_pairs(a, out));
+            }
+            within_pairs(base, out);
+        }
+        Ty::Named { roots, args, .. } => {
+            let own: Vec<String> = roots.iter().flat_map(slots_of).collect();
+            let inner: Vec<String> = args.iter().flat_map(slots_of).collect();
+            for a in &own {
+                for b in &inner {
+                    out.push((a.clone(), b.clone()));
+                }
+            }
+            args.iter().for_each(|a| within_pairs(a, out));
+        }
+        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|a| within_pairs(a, out)),
+        Ty::Array(e) => within_pairs(e, out),
+        Ty::Fn { params, ret, .. } => {
+            params.iter().for_each(|a| within_pairs(a, out));
+            within_pairs(ret, out);
+        }
+        _ => {}
+    }
+}
+
+/// [rs-slot-root] The slot groups of a signature, in the order their first
+/// slot occurs. `vars` are its type variables (effect variables aside);
+/// `is_step` says which fn types are an iterator's step.
+pub fn slot_groups(sig: Sig<'_>, vars: &[String], is_step: &dyn Fn(&Ty) -> bool) -> Vec<SlotGroup> {
+    let tys: Vec<&Ty> = sig.params.iter().map(|p| &p.ty).chain(std::iter::once(sig.ret)).collect();
+    let mut order: Vec<String> = Vec::new();
+    for t in &tys {
+        slots_in(t, &mut order);
+    }
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    for t in &tys {
+        within_pairs(t, &mut pairs);
+    }
+    // A rooted variable's slot, by variable.
+    let mut rooted: Vec<(String, String)> = Vec::new();
+    fn rooted_in(t: &Ty, out: &mut Vec<(String, String)>) {
+        match t {
+            Ty::RootedVar { name, slot } => out.push((name.clone(), slot.clone())),
+            Ty::Qualified { quals, base } => {
+                quals.iter().flat_map(|q| q.args.iter()).for_each(|a| rooted_in(a, out));
+                rooted_in(base, out);
+            }
+            Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| rooted_in(a, out)),
+            Ty::Array(e) => rooted_in(e, out),
+            Ty::Fn { params, ret, .. } => {
+                params.iter().for_each(|a| rooted_in(a, out));
+                rooted_in(ret, out);
+            }
+            _ => {}
+        }
+    }
+    for t in &tys {
+        rooted_in(t, &mut rooted);
+    }
+    for t in tys.iter().filter(|t| is_step(t)) {
+        let Ty::Fn { params, ret, .. } = t.strip_quals() else { continue };
+        let answered = slots_of(ret);
+        for (v, s) in &rooted {
+            if params.iter().any(|p| super::rooted::mentions(p, v)) {
+                for e in &answered {
+                    pairs.push((s.clone(), e.clone()));
+                }
+            }
+        }
+    }
+    // Union-find over the slots' indices in `order`.
+    let mut parent: Vec<usize> = (0..order.len()).collect();
+    fn find(parent: &mut Vec<usize>, i: usize) -> usize {
+        let mut i = i;
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    let ix = |s: &str| order.iter().position(|x| x == s);
+    for (a, b) in &pairs {
+        let (Some(a), Some(b)) = (ix(a), ix(b)) else { continue };
+        let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
+        if ra != rb {
+            parent[ra.max(rb)] = ra.min(rb);
+        }
+    }
+    let over: Vec<(String, String)> = salvo_core::types::slots_over_vars(&tys);
+    let mut groups: Vec<(usize, SlotGroup)> = Vec::new();
+    for (i, s) in order.iter().enumerate() {
+        let r = find(&mut parent, i);
+        let at = match groups.iter().position(|(g, _)| *g == r) {
+            Some(at) => at,
+            None => {
+                groups.push((r, SlotGroup { slots: Vec::new(), vars: Vec::new() }));
+                groups.len() - 1
+            }
+        };
+        let g = &mut groups[at].1;
+        g.slots.push(s.clone());
+        let under = over.iter().filter(|(x, _)| x == s).map(|(_, v)| v).chain(rooted.iter().filter(|(_, x)| x == s).map(|(v, _)| v));
+        for v in under {
+            if vars.contains(v) && !g.vars.contains(v) {
+                g.vars.push(v.clone());
+            }
+        }
+    }
+    groups.into_iter().map(|(_, g)| g).collect()
+}
+
+/// [rs-slot-root] Why a call cannot hand its callee's groups their roots.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RootConflict {
+    /// One group's positions are in two different roots.
+    TwoRoots,
+    /// Two groups are handed one root, one of them `&mut`: two borrows of
+    /// it at once, which rustc refuses.
+    Shared,
+}
+
+/// [rs-slot-root] Whether the roots a call hands its callee's groups (per
+/// group, each root by its place and whether it is lent `&mut`) can all be
+/// passed: one root per group, and a root shared between groups only read.
+pub fn root_conflict(groups: &[Vec<(String, bool)>]) -> Option<RootConflict> {
+    for g in groups {
+        if g.iter().any(|(r, _)| *r != g[0].0) {
+            return Some(RootConflict::TwoRoots);
+        }
+    }
+    for (i, a) in groups.iter().enumerate() {
+        for b in &groups[i + 1..] {
+            let (Some((ra, ma)), Some((rb, mb))) = (a.first(), b.first()) else { continue };
+            if ra == rb && (*ma || *mb) {
+                return Some(RootConflict::Shared);
+            }
+        }
+    }
+    None
+}
+
 impl Shared<'_> {
     /// [rs-canbe-proj] The type arguments of a call
     /// of `callee` as this backend spells them: each whose variable sits
@@ -184,6 +381,71 @@ fn slot_rep(b: &RootBinding, arg: &Ty, own: &[String]) -> Option<Ty> {
 
 #[cfg(test)]
 mod tests {
+    /// [rs-slot-root] A call hands each group one root, and shares a root
+    /// between groups only when both read it.
+    #[test]
+    fn a_call_hands_each_group_one_root() {
+        use super::{root_conflict, RootConflict};
+        let r = |p: &str, m: bool| (p.to_string(), m);
+        assert_eq!(root_conflict(&[]), None);
+        assert_eq!(root_conflict(&[vec![r("squad", true)], vec![r("team", true)]]), None);
+        assert_eq!(root_conflict(&[vec![r("squad", false)], vec![r("squad", false)]]), None);
+        assert_eq!(root_conflict(&[vec![r("squad", true), r("squad", true)]]), None);
+        assert_eq!(root_conflict(&[vec![r("squad", true), r("hurt", true)]]), Some(RootConflict::TwoRoots));
+        assert_eq!(root_conflict(&[vec![r("squad", true)], vec![r("squad", false)]]), Some(RootConflict::Shared));
+        assert_eq!(root_conflict(&[vec![], vec![r("squad", true)], vec![r("squad", true)]]), Some(RootConflict::Shared));
+    }
+
+    /// [rs-slot-root] Slots lying within one another are one group: a
+    /// chain, a struct's root over its type arguments, a step over a rooted
+    /// variable; the groups come in the order their first slot is written.
+    #[test]
+    fn slots_lying_within_one_another_are_one_group() {
+        use salvo_core::ir::nodes::{Param, PassMode};
+        use salvo_core::ir::sig::Sig;
+        use salvo_core::types::{Qual, Ty};
+        let slot = |s: &str| Ty::Link(vec![Ty::RootSlot(s.into())]);
+        let proj = |links: Vec<Ty>, t: Ty| t.qualify(vec![Qual { name: "proj".into(), args: Vec::new(), links, effect: false }]);
+        let var = |v: &str| Ty::Var(v.into());
+        let rooted = |v: &str, s: &str| Ty::RootedVar { name: v.into(), slot: s.into() };
+        let finished = Ty::named("Finished");
+        let step = |it: &str, e: Ty| Ty::Fn { params: vec![var(it)], ret: Box::new(Ty::Union(vec![e, finished.clone()])), contract: None, effects: Vec::new() };
+        let param = |n: &str, ty: Ty| Param { local: salvo_core::ir::nodes::Local(n.into()), ty, mode: PassMode::Lent, variadic: false, check: None, span: salvo_syntax::Span::default() };
+        let is_step = |t: &Ty| matches!(t, Ty::Fn { ret, .. } if matches!(ret.as_ref(), Ty::Union(a) if a.iter().any(|x| matches!(x, Ty::Named { name, .. } if name == "Finished"))));
+        // `two<I, J, T, U>(a: I(?i), b: J(?j), ?Next<I, proj(?e) T>, ?Next<J, proj(?g) U>)`.
+        let ps = vec![
+            param("a", rooted("I", "i")),
+            param("b", rooted("J", "j")),
+            param("next", step("I", proj(vec![slot("e")], var("T")))),
+            param("next__1", step("J", proj(vec![slot("g")], var("U")))),
+        ];
+        let none = Ty::none();
+        let sig = Sig { params: &ps, effect_params: 0, implicit_params: 2, ret: &none };
+        let vars: Vec<String> = ["I", "J", "T", "U"].iter().map(|s| s.to_string()).collect();
+        let gs = super::slot_groups(sig, &vars, &is_step);
+        assert_eq!(gs.len(), 2, "{gs:?}");
+        assert_eq!(gs[0].slots, ["i", "e"]);
+        assert_eq!(gs[0].vars, ["I", "T"]);
+        assert_eq!(gs[1].slots, ["j", "g"]);
+        assert_eq!(gs[1].vars, ["J", "U"]);
+        // A chain, `proj(?l) proj(?root) T`, and a struct root over its
+        // arguments, `ListIter<proj(?root) T>(?l)`.
+        let iter = Ty::Named { name: "ListIter".into(), roots: vec![slot("l")], args: vec![proj(vec![slot("root")], var("T"))] };
+        let ret = Ty::Union(vec![proj(vec![slot("l"), slot("root")], var("T")), finished.clone()]);
+        let ps = vec![param("p", iter)];
+        let sig = Sig { params: &ps, effect_params: 0, implicit_params: 0, ret: &ret };
+        let gs = super::slot_groups(sig, &["T".to_string()], &is_step);
+        assert_eq!(gs.len(), 1, "{gs:?}");
+        assert_eq!(gs[0].slots, ["l", "root"]);
+        assert_eq!(gs[0].vars, ["T"]);
+        // Two list slots are two groups.
+        let list = |s: &str, v: &str| Ty::named_plain("List", vec![proj(vec![slot(s)], var(v))]);
+        let ps = vec![param("xs", list("a", "T")), param("ys", list("b", "U"))];
+        let sig = Sig { params: &ps, effect_params: 0, implicit_params: 0, ret: &none };
+        let gs = super::slot_groups(sig, &["T".to_string(), "U".to_string()], &is_step);
+        assert_eq!(gs.iter().map(|g| g.vars.clone()).collect::<Vec<_>>(), [vec!["T".to_string()], vec!["U".to_string()]]);
+    }
+
     /// [proj-root-slot] Reading the slots takes them out of the signatures
     /// this backend emits from, and answers them as they were: the signature
     /// facts (`ir::sig`) are read through what it answers, and a struct

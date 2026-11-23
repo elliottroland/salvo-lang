@@ -155,6 +155,67 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-23 — Each root slot group gets its own hidden root on Rust (WP-J's third slice, first part, J3a, of ROOTS_BUILD_PLAN.md; [rs-slot-root] [rs-root-bundle] [proj-root-slot])
+
+Planned in RUST_RENDERING.md (§1, §10's J3 row, split in two commits:
+this one the groups and their roots, J3b the top-level slots); no
+language change. Built by the agent (calls in ROADMAP §0ce "WP-J3's
+agent's calls"):
+- **J1's finding fixed at its cause**: std's `sorted.next` reached the IR
+  as `Mut SortedMapEntriesIter<K, V>` / `MapEntry<K, V>`, its `(?m)` gone,
+  because the checker lowers a signature with its slots only when the
+  syntax pass found one, and a struct root binder no projection names is
+  not one there. A signature writing one binder root on two struct types
+  is lowered as written now (`check.rs` `binder_written_twice`), so its
+  parameter and result share the slot (sig test
+  `a_struct_root_slot_named_twice_keeps_its_links`). `approx_keyed` was
+  never reached by a type writing roots in the whole suite (measured);
+  `Ctx::written_ty` now answers `Unknown` for one rather than drop its
+  links.
+- **Slot groups** (`ir_emit/slots.rs` `slot_groups`, over the slotted
+  signature): slots lying within one another (a chain, a struct root over
+  its type arguments, a step over a rooted variable) are one group, with
+  the variables its slots sit over. **Hidden roots per group**
+  (`ir_emit/bundle.rs` `hidden_roots`): a bundled fn whose steps mention
+  the variables of several groups takes one root per group (`two<I, J, T,
+  U>`: `__r0_: &mut __R0_, __r1_: &__R1_`, `f` taking `__R0_`, each step
+  its own group's), each fn type taking the roots of the groups whose
+  variables it mentions; with one group, today's rule exactly, the
+  bundle renamed `__R0_`/`__r0_`; a fn over a struct keeping a step keeps
+  `__B_`/`__b_` until WP-S. List groups (`rooted_vars`) already took one
+  root each. A call of a several-group fn (a walk of places included), and
+  a bundled call from its body, are `rs-root-bundle:unsupported`.
+- **Roots at the call** (`slots::root_conflict`): `rs-slot-root:shared` for
+  two groups handed one root, one `&mut` (`zip_heal(hurt, fine, f)` over
+  two lists filtered from `squad` failed rustc E0499), and
+  `rs-slot-root:two-roots` for one group's positions in two roots
+  (`heal_both(hurt, tired, g)`, two lists of one rooted variable from
+  `squad` and `team`, resolved `team`'s positions in `squad` before:
+  silently wrong). Every list of a rooted variable now hands its root.
+- **Gate**: Rust goldens changed by the rename only (`examples/{borrowing,
+  cluster,iteration}/rust`, 72 lines, every one `__B_`/`__b_` →
+  `__R0_`/`__r0_`; checked by reversing the rename over the diff); Kotlin,
+  `lib/platform` (`eq__TOpt_TOpt_` and the keyed containers' fns
+  included) and modules/aws byte-identical; `count`/`total` keep `iter`'s
+  root and `map_to`'s `add` keeps `&mut __R0_`.
+
+Tests: unit tests in `slots.rs` (`slots_lying_within_one_another_are_one_group`,
+`a_call_hands_each_group_one_root`); Rust emit data
+`iteration/sequences.sv` (`each_mut`'s declaration with `__r0_`, the
+two-group `two` declared alone, its calls over walks of no positions and
+beside one walk of places refused, the two-walk call still
+`rs-iter-place:call`) and `handles/position_lists.sv` (`zip_heal` over two
+lists in two roots with `__r0_` and `__r1_`, and in one root refused
+`shared`; `heal_both` refused `two-roots`); run data
+`types/root_slots.sv#two_lists_of_positions_in_two_roots_are_written_through`;
+renamed annotations in `implicits/{inferred_lend,mut_position}.sv` and
+`iteration/{hand_passes,seq_surface,sequences}.sv`. Found and left on
+ROADMAP §0ce "WP-J3 left": a list-rooted fn writing elements through a
+callback over a read-only list, or over an element taken with `?:`, fails
+rustc (E0596).
+Warm `cargo nextest run --no-fail-fast` 813/813 (3m12 wall, 190s of
+tests).
+
 ### 2026-11-23 — An owned value is not answered as a place, and a written list of places is what `filter` answers (WP-C4 of ROOTS_BUILD_PLAN.md; [proj-mixed] [proj-readonly-return] [proj-root-slot] [proj-type-arg])
 
 Planned in RUST_RENDERING.md §10 "WP-C4" (revisions 4 and 5: R3-B1,

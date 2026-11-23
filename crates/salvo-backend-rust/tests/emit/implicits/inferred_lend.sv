@@ -39,7 +39,7 @@ fn iter(list: List<Str>, step: Int) [] -> Mut Stepped(list) => list, step {
 
 // No root written on either slot.
 // Each lent parameter names its lifetime, and the slot takes both.
-//~ emits(main.rs): pub fn count<'k, 'c, C: Clone, K: Clone, It: Clone, T: Clone, __B_>(c: &'c C, k: &'k K, iter: &mut dyn FnMut(&'c C, &'k K, &__B_) -> It
+//~ emits(main.rs): pub fn count<'k, 'c, C: Clone, K: Clone, It: Clone, T: Clone, __R0_>(c: &'c C, k: &'k K, iter: &mut dyn FnMut(&'c C, &'k K, &__R0_) -> It
 fn count<C, K, It, T>(c: C, k: K, ?iter: (c: C, k: K) -> Mut It(?i), ?Next<It, proj(?e) T>) -> Int
 => c, k {
     let n = 0
@@ -50,7 +50,7 @@ fn count<C, K, It, T>(c: C, k: K, ?iter: (c: C, k: K) -> Mut It(?i), ?Next<It, p
 }
 
 // The one-parameter case ties the same way.
-//~ emits(main.rs): pub fn total<'c, C: Clone, It: Clone, T: Clone, __B_>(c: &'c C, iter: &mut dyn FnMut(&'c C, &__B_) -> It
+//~ emits(main.rs): pub fn total<'c, C: Clone, It: Clone, T: Clone, __R0_>(c: &'c C, iter: &mut dyn FnMut(&'c C, &__R0_) -> It
 fn total<C, It, T>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, proj(?e) T>) -> Int => c {
     let n = 0
     for _ in iter(c) {

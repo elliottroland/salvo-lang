@@ -299,11 +299,11 @@ pub fn sum_of<It: Clone>(it: &mut It, next: &mut dyn FnMut(&mut It) -> crate::un
     return total;
 }
 
-pub fn total<'c, C: Clone, It: Clone, __B_>(c: &'c C, iter: &mut dyn FnMut(&'c C, &__B_) -> It, next: &mut dyn FnMut(&mut It, &__B_) -> crate::unions::Union2<i32, crate::std_core_iterator::Finished>, __b_: &__B_) -> i32 {
+pub fn total<'c, C: Clone, It: Clone, __R0_>(c: &'c C, iter: &mut dyn FnMut(&'c C, &__R0_) -> It, next: &mut dyn FnMut(&mut It, &__R0_) -> crate::unions::Union2<i32, crate::std_core_iterator::Finished>, __r0_: &__R0_) -> i32 {
     let mut total: i32 = 0i32;
-    let mut __pass__1_: It = iter(c, &*__b_);
+    let mut __pass__1_: It = iter(c, &*__r0_);
     loop {
-        let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = next(&mut __pass__1_, &*__b_);
+        let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = next(&mut __pass__1_, &*__r0_);
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
             let mut __emitted__3_ = match &__step__2_ { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
             let mut n: i32 = __emitted__3_;
