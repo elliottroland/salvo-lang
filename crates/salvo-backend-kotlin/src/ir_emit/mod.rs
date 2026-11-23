@@ -2080,6 +2080,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     f.type_params.iter().any(|t| !t.effect && !f.params.iter().any(|p| kt_mentions_var(&p.ty, &t.name)) && !kt_mentions_var(&f.ret, &t.name))
                 });
                 let name = if invisible && !ta.is_empty() { format!("{name}{ta}") } else { name };
+                let mixed = self.mixed_elem_args(id, type_args, args);
                 // [generic-union-span] A type parameter bound to a span of
                 // ≥2 union arms makes the callee's slots nested where the
                 // argument/result is flat: rewrap each argument flat→nested,
@@ -2095,6 +2096,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             .enumerate()
                             .map(|(i, x)| {
                                 let code = self.expr(x, indent);
+                                if let Some(el) = &mixed[i] {
+                                    return Self::mixed_value(&code, &x.ty, el);
+                                }
                                 match ptys.get(i).and_then(|pt| self.span_nested_slot(pt, &subst)) {
                                     Some(nested) => self.rewrap(&code, &x.ty.strip_quals().clone(), &nested),
                                     None => code,
@@ -2108,9 +2112,88 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         };
                     }
                 }
-                let a = self.exprs(args, indent);
+                let mut a = self.exprs(args, indent);
+                for (i, el) in mixed.iter().enumerate() {
+                    if let Some(el) = el {
+                        a[i] = Self::mixed_value(&a[i], &args[i].ty, el);
+                    }
+                }
                 self.apart_call(e, id, args, &name, a)
             }
+        }
+    }
+
+    /// [kt-mixed-arg] [proj-mixed-eq] For each argument of the call of `id`, the Kotlin
+    /// type of its arms' value where the argument is a mixed union
+    /// (`proj(xs) Str | Str`: two or more arms Kotlin renders alike) given
+    /// at a top-level occurrence of a type variable (`proj(?r) T?`, `T`)
+    /// the call binds to the element (`eq<Str>(u, w)`), so it is passed as
+    /// that value: Salvo compares and hands on a mixed value as the value
+    /// its arm holds, where the wrappers would tell a view from an owned
+    /// value. A variable bound to the union (`contains<Str | Str>`, `twin`
+    /// over a lambda typed over the union) keeps the wrapper. An implicit's
+    /// fill carries no type arguments: there the variable is the element
+    /// unless the result or a fn value over it is over the union.
+    fn mixed_elem_args(&mut self, id: &DeclId, type_args: &[Ty], args: &[Expr]) -> Vec<Option<String>> {
+        let mut out: Vec<Option<String>> = vec![None; args.len()];
+        let Some(f) = self.ir_fn(id) else { return out };
+        if f.type_params.is_empty() {
+            return out;
+        }
+        for (i, (p, a)) in f.params.iter().zip(args).enumerate() {
+            let Some(v) = top_var(&p.ty) else { continue };
+            let Some(el) = self.mixed_elem(&a.ty) else { continue };
+            let element = match f.type_params.iter().position(|t| t.name == v) {
+                Some(ti) if type_args.len() == f.type_params.len() => {
+                    let ta = salvo_core::types::spread_union_quals(&type_args[ti]);
+                    ta.value_arms().len() == 1 && !matches!(ta.value_arms()[0].strip_quals(), Ty::Unknown | Ty::Var(_) | Ty::RootedVar { .. })
+                }
+                Some(_) if type_args.is_empty() => !kt_mentions_var(&f.ret, &v),
+                _ => false,
+            };
+            let over_union = f.params.iter().zip(args).any(|(q, b)| {
+                matches!(q.ty.strip_quals(), Ty::Fn { .. })
+                    && kt_mentions_var(&q.ty, &v)
+                    && match b.ty.strip_quals() {
+                        Ty::Fn { params, ret, .. } => params.iter().chain(std::iter::once(ret.as_ref())).any(|t| self.mixed_elem(t).is_some()),
+                        _ => true,
+                    }
+            });
+            if element && !over_union {
+                out[i] = Some(el);
+            }
+        }
+        out
+    }
+
+    /// [kt-mixed-arg] The Kotlin type of a mixed union's arms' value: `t`
+    /// has two or more value arms alike but for a projection, which Kotlin
+    /// renders alike (`Ok Str | Err Str` is not one).
+    fn mixed_elem(&mut self, t: &Ty) -> Option<String> {
+        let st = salvo_core::types::spread_union_quals(t);
+        let vs = st.value_arms();
+        if vs.len() < 2 || vs.iter().any(|a| a.strip_top_proj() != vs[0].strip_top_proj()) {
+            return None;
+        }
+        let first = self.ty(vs[0]);
+        for a in &vs[1..] {
+            if self.ty(a) != first {
+                return None;
+            }
+        }
+        Some(first)
+    }
+
+    /// [kt-mixed-arg] `code`, a mixed union of type `t`, as its arm's
+    /// value of Kotlin type `el` (`null` for a `None` arm).
+    fn mixed_value(code: &str, t: &Ty, el: &str) -> String {
+        let st = salvo_core::types::spread_union_quals(t);
+        let n = st.value_arms().len();
+        let stars = vec!["*"; n].join(", ");
+        if st.has_none_arm() {
+            format!("((({code}) as salvo.Union{n}<{stars}>?)?.value as {el}?)")
+        } else {
+            format!("((({code}) as salvo.Union{n}<{stars}>).value as {el})")
         }
     }
 
@@ -2900,6 +2983,20 @@ fn assigned_locals(b: &Block) -> HashSet<Local> {
     let mut out = HashSet::new();
     block(b, &mut out);
     out
+}
+
+/// [kt-mixed-arg] The type variable at `t`'s top level: `T`, `proj(?r) T`,
+/// `proj(?r) T?`, any qualifiers stripped.
+fn top_var(t: &Ty) -> Option<String> {
+    let st = salvo_core::types::spread_union_quals(t);
+    let vs = st.value_arms();
+    if vs.len() != 1 {
+        return None;
+    }
+    match vs[0].strip_quals() {
+        Ty::Var(v) | Ty::RootedVar { name: v, .. } => Some(v.clone()),
+        _ => None,
+    }
 }
 
 /// [throw] Whether `t` names the type variable `v` where Kotlin sees it: a fn

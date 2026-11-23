@@ -511,6 +511,28 @@ Conventions:
   * A `T?`-subject `when` lowers to a subject-less Kotlin `when` whose
     last branch becomes `else` (kotlinc demands one on expression `when`;
     sound because the checker proved exhaustiveness).
+* [kt-mixed-arg] [proj-mixed] [proj-mixed-eq] **A mixed value given where the
+  call binds its type variable to the element is passed as its arm's
+  value** (WP-KT of ROOTS_BUILD_PLAN.md; `ModuleEmitter::mixed_elem_args`,
+  `mixed_elem`, `mixed_value` in `ir_emit/mod.rs`, from `call`). A mixed
+  union (`proj(xs) Str | Str`, arms alike but for a projection, which
+  Kotlin renders alike: `Union2<String, String>`) keeps its two wrappers,
+  so a test can tell the view from the owned value; but the wrappers are
+  data classes, and comparing them would make a view of `"#3"` unequal to
+  an owned `"#3"`. So an argument that is a mixed union at a top-level
+  occurrence of a type variable (`proj(?r) T?`, `T`) is unwrapped,
+  `(((u) as salvo.Union2<*, *>).value as String)` (`?.value as String?`
+  where it has a `None` arm), when the call binds that variable to one
+  type (`eq__TOpt_TOpt_` for `eq<Str>(u, w)`, and `u == w`), or, for the
+  call a fill for an implicit makes (no type arguments: `same`'s `?eq`
+  filled with std's `eq`, `contains`'s inside), when the callee's result
+  does not mention it. Either way not where a fn value over the variable
+  is given one typed over the union (`twin(u, w)`, whose `?to_str` is
+  filled arm by arm): there, and where the call binds the variable to the
+  union (`contains<Str | Str>`, `pick<Str | Str>`, `hp_or`), the wrapper is
+  passed. The counterpart of Rust's [rs-mixed-arg], which lends each arm's
+  value as a borrow under the same split; a struct's own `eq` (`::eq`
+  over `P`) then gets the `P` it is typed over.
 * [kt-narrow-field-assert] A narrowing ([ir-narrow]) is a typed `val`
   binding where the test held: `val n: Int = x!!` for a `T?`, the arm's
   payload for a wrapper union (`((x as Union2.U1<*, *>).value as Int)`). One

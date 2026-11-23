@@ -852,6 +852,26 @@ change (each applies a rule LANGUAGE_SPEC.md states):
    fix changes which annotations are accepted beyond this comparison.
 Gate: goldens byte-identical, the moved emit-data case aside.
 
+### WP-KT — Kotlin compares a mixed union's values (main tree; before I; added 2026-11-21)
+
+Found by J6 (ROADMAP §0ce "WP-J6 left"): Kotlin compares a mixed union's
+wrappers instead of its arms' values, so with `u` a view of `"#3"` and `w`
+an owned `"#3"`, `same(u, w)`, `eq(u, w)`, `contains(ms, w)` and `u == w`
+print `false` on Kotlin and `true` on Rust (`true` is what Salvo means);
+over a struct (`proj(squad) P | P` with a user `eq`) they fail kotlinc. Fix
+in the Kotlin backend; J6's Rust-only run data runs on both backends.
+
+### WP-L2 — A write to part of a field drops its state qualifier (main tree; before I; added 2026-11-21)
+
+User, 2026-11-21 (ROADMAP §0ce "User's answers of 2026-11-21 (after
+WP-J)", 2): `s.inner.hp = -1` with `struct S { inner: Healthy Mut P }` is
+not refused; afterwards `s.inner` reads as `Mut P` and `s` loses its own
+state qualifiers (a write to a field modifies the container, as `s.inner:
+Mut` means `s: Mut`); passing `s` whole where an `S` is expected is refused
+until `s.inner` is re-established (re-tested `if s.inner is Healthy`, or
+assigned whole), with a message saying so. The same for a view's
+`proj(r) Healthy Mut P` field. Closes WP-L's open DECISION.
+
 ### WP-I — Platform functions emitted like any other function (backend)
 
 - The host gets the Rust ABI a Salvo function of that signature gets
@@ -870,7 +890,17 @@ Gate: goldens byte-identical, the moved emit-data case aside.
 - **Checkpoint with the user**: the host ABI as user host code sees it
   (one example host function), before it is built.
 
-### WP-M — The writable walk without the O(n) copy (backend)
+### WP-M — The writable walk without the O(n) copy, and no walks keyed on names (backend)
+
+- **Widened (user, 2026-11-21)**: no special case keyed on a std function's
+  name in the Rust backend's walks (`rooted.rs` `list_walk_call`'s
+  `iter`/`reversed`, `body.rs` `enumerate_positions`' `enumerate`/
+  `enumerate_rev`, `size` over positions, a program's `iter` answering
+  std's — WP-G's call 4, plan §6's open row): first delete each and let the
+  ordinary rendering handle it (WP-J's per-slot roots may make that
+  possible); where a native loop is still needed, key it on a declaration,
+  as `iterable platform type` does for `for x in xs` — and if that needs a
+  new declaration form, stop and bring the user the options.
 
 - `next` over an owned list answers a position from `at`; over a list of
   positions it copies the stored position out; one element shape.
@@ -1124,7 +1154,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | `rs-slot-root:two-roots` (one group's positions in two roots: `heal_both(hurt, tired, g)`, which before J3 resolved `team`'s positions in `squad`) and `rs-slot-root:shared` (two groups handed one root, one `&mut`: `zip_heal(hurt, fine, f)` over two lists filtered from `squad`, which failed rustc E0499 before J3); both run on Kotlin | WP-J (J3) | open (no remover: a root per list, or one root handed to both groups, would be the rendering) |
 | ~~Rust refuses a fn value answering a view over two roots (`rs-view:unsupported`, R5's refused case, Rust emit data `handles/views.sv#a_view_over_two_roots_answered_by_a_fn_value_is_refused`); Kotlin runs it~~ — removed by J7 (`fn_ty_view_result_params`: a root per root slot, a carried path per slot; the case renamed `…_looks_into_each_argument`) | WP-E | WP-J (J7, done) |
 | A call of a fn with several slot groups that take a root (unless refused `rs-iter-place:call`), and a bundled call from such a fn's body, are `rs-root-bundle:unsupported` on Rust (`two(iter(xs), iter(ys), f)`; Kotlin runs it): the declaration renders a root per group, the call side builds closures for one | WP-J (J3) | open (no remover yet) |
-| What WP-J closed with still open (ROADMAP §0ce "WP-J left"): `read_slots` unshrunk (above); §5.2's struct root groups; a lambda parameter of a list-of-positions type taking the root; no "one of" position; the Kotlin backend comparing a mixed union's wrappers (J6); `walk(slice(squad), …)` failing rustc E0308 (J5b); a lambda answering a view that carries its path (J7); `zip_heal` over read-only lists (E0596) and `count(squad, hurt)` (E0499); the `__pick{N}_` internal error beside the independence error (the Rust rendering record §9.3 defect 3) | WP-J (found) | §5.2: WP-S; the Kotlin comparison: the Kotlin backend; `__pick{N}_`: the `?:` lowering, not this build; the rest open, after the roots-in-types build |
+| What WP-J closed with still open (ROADMAP §0ce "WP-J left"): `read_slots` unshrunk (above); §5.2's struct root groups; a lambda parameter of a list-of-positions type taking the root; no "one of" position; ~~the Kotlin backend comparing a mixed union's wrappers (J6)~~ (fixed by WP-KT: [kt-mixed-arg]); `walk(slice(squad), …)` failing rustc E0308 (J5b); a lambda answering a view that carries its path (J7); `zip_heal` over read-only lists (E0596) and `count(squad, hurt)` (E0499); the `__pick{N}_` internal error beside the independence error (the Rust rendering record §9.3 defect 3) | WP-J (found) | §5.2: WP-S; the Kotlin comparison: WP-KT (done); `__pick{N}_`: the `?:` lowering, not this build; the rest open, after the roots-in-types build |
 | A fn value holds nothing for the concrete roots its type names (only its by-name captures, [fate-lambda-view]): Kotlin accepts a write, or a shape change, while a rootless holder keeps a fn value over the root (refused once Q lands); and the same for rule-2 sharing (a writable callback beside another argument reaching its root) and for a returned closure over positions; on Rust, the calls the retired rules refused are `rs-generic-proj:kept-callback` (J5b), clause (2) refusing a consumed bare `x: T` bound to a projection whose closure is returned or stored (`later`, `stash`), which reached rustc before J5b | WP-C3 | WP-Q (retires `rs-generic-proj:kept-callback`) |
 | ~~roots.rs lowering of the AST (read by the `.from` sites); its opt-in and `derived_return` recording; `It(?i)` lowered to the opt-in; `keep_top`; `SigPrint`~~ | P1 | removed by WP-D (the readers read slots: a variable's own slot is no answered projection, `roots::own_slot_quals`; other slots' roots are the parameters writing them, `roots::root_params`) |
 | ~~`iter fn` pass structs keep rootless borrows; round-trip/print tests skip `proj-type:rootless` in expanded code~~ | P2a | removed by WP-F's first slice (rooted at the borrowed parameters; emitted code unchanged, no presentation needed) |
@@ -1170,8 +1200,10 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | F-late | main | S | todo | |
 | G | main | F | done (802/802, 4m14) | 2b6dbf20 |
 | L | main | G | done (802/802, 3m55) | 8258c565 |
-| J | main (sequential) | E, G | J0 done (RUST_RENDERING.md); J1 0694730c, J2 f097b25b, J3a f76c55f7, J3b 7f7f3c40, J4 3d49bfbf, J5a 0bb1a444, J5b e26f3863, J6 5ea341e8, J7 1c89c890 (each green, 3m12–5m10); J8 docs todo | 0694730c … 1c89c890 |
+| J | main (sequential) | E, G | done: J0 design (record in COMPLETED.md "Design record: Rust rendering of roots in types"), J1 0694730c, J2 f097b25b, J3a f76c55f7, J3b 7f7f3c40, J4 3d49bfbf, J5a 0bb1a444, J5b e26f3863, J6 5ea341e8, J7 1c89c890, J8 b7de9722 (each green, 3m12–5m10); `read_slots` left open | 0694730c … b7de9722 |
 | C4 | main | before J3 | done (810/810, 3m58) | 99129e96 |
+| KT | main | J6 | todo | |
+| L2 | main | L | todo | |
 | I | backend | J; **stop: user checkpoint before** (host ABI) | todo | |
 | M | backend | I | todo | |
 | S | main | L, J, I, M | todo | |

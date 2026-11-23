@@ -13095,6 +13095,17 @@ between endpoints and delivers what arrives into the scheduler.
       `refuse_owned_answer` (from `check_lambda` and `Expr::Return`),
       `result_is_bound`, `refuse_owned_fn_answers` (from
       `resolve_named_call`, after the slots are bound).
+    * [proj-mixed-eq] **A mixed value compares as the value its arm holds**
+      (WP-KT, 2026-11-24; implied by J6's Rust rendering, Kotlin's
+      wrapper comparison recorded as a defect): which arm holds it, the
+      view or the owned value, takes no part, so with `u` a view of `"#3"`
+      and `w` an owned `"#3"`, `u == w`, `eq(u, w)` (`eq<Str>`, its slot
+      binding `T` to the element), a generic `same(u, w)` whose `?eq` is
+      filled with std's `eq`, and `contains(ms, w)` over a `List<proj(xs)
+      Str | Str>` are all `true`; a struct's arms compare by its `eq`. Each
+      backend passes a mixed value at a variable bound to the element as
+      the arm's value ([rs-mixed-arg], [kt-mixed-arg] in the backend
+      specs). Run data `types/mixed_unions.sv`.
     * **A copy of a mixed value is one owned type** (Q-G8, C2's second
       part, 2026-11-21): `copy`'s `proj(?root) T` binds a mixed union arm
       by arm, and arms alike but for the borrow are one owned arm, so

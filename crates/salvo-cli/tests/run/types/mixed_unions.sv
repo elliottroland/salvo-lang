@@ -1,9 +1,11 @@
-// [rs-mixed-arg] A mixed union (`proj(xs) Str | Str`) bound to a type
-// variable, run: where every occurrence of the variable is a top-level
-// lent parameter (std's `eq`, filled for an implicit too) each argument is
-// lent as a borrow of its arm's value; where the callee also holds the
-// variable in a container (`contains`, `map`), or does not slot it, the
-// variable is the union. Rust emit data `types/mixed_args.sv`.
+// [proj-mixed-eq] [proj-mixed] A mixed union (`proj(xs) Str | Str`) bound
+// to a type variable, run: where every occurrence of the variable is a
+// top-level parameter (std's `eq`, filled for an implicit too) each
+// argument is handed on as its arm's value (on Rust lent as a borrow of
+// it), so a view and an owned value compare by what they hold; where the
+// callee also holds the variable in a container (`contains`, `map`), or
+// does not slot it, the variable is the union. Emit data
+// `types/mixed_args.sv` (Rust) and `types/mixed_unions.sv` (Kotlin).
 
 //--- a_generic_comparison_of_mixed_values_fills_its_eq
 fn label(n: Int) [] -> Str {
@@ -33,9 +35,8 @@ fn main() [use] {
 //= true
 
 //--- a_view_and_an_owned_value_of_one_text_are_equal
-// Each arm compared as the `Str` it holds: a view of `"#3"` equals an owned
-// `"#3"`. Kotlin compares the union's wrappers (ROADMAP §0ce, WP-J6 left).
-// BACKENDS: rust
+// [proj-mixed-eq] Each arm compared as the `Str` it holds: a view of `"#3"`
+// equals an owned `"#3"`.
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
@@ -56,6 +57,7 @@ fn main() [use] {
     println(contains(ms, w))
     println(eq(u, label(3)))
     println(u == w)
+    println(u != w)
 }
 //= stdout
 //= true
@@ -63,6 +65,28 @@ fn main() [use] {
 //= true
 //= true
 //= true
+//= false
+
+//--- a_set_of_mixed_values_is_searched_by_value
+// [proj-mixed-eq] A view of `"#3"` is found in a set holding an owned
+// `"#3"`. Rust fails rustc here (ROADMAP §0ce, "WP-J6 left").
+// BACKENDS: kotlin
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a", "#3")
+    let u = get(xs, 1) ?: label(1)
+    let w = get(xs, 5) ?: label(3)
+    let s = Mut Set(w)
+    println(contains(s, u))
+    println(contains(s, get(xs, 0) ?: label(4)))
+}
+//= stdout
+//= true
+//= false
 
 //--- a_slot_over_the_union_answers_and_shows_it
 // A callee whose fn value is over the union (`?to_str` filled arm by arm)
@@ -191,9 +215,8 @@ fn main() [use] {
 //= #9
 
 //--- mixed_values_of_a_struct_compare_by_its_eq
-// The Kotlin backend fails kotlinc here (std's `eq` over the union given
-// the struct's `eq`; ROADMAP §0ce, WP-J6 left).
-// BACKENDS: rust
+// [proj-mixed-eq] std's `eq` given the struct's `eq` compares the arms'
+// values.
 struct P { hp: Int }
 
 fn eq(a: P, b: P) -> Bool {

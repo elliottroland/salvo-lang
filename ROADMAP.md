@@ -2156,21 +2156,18 @@ WP-C2 entry, "C2's first slice"):
      `Mut` element of a mixed union) a writable occurrence given a single
      arm. Rendering the first two is left (below).
 - **WP-J6 left**:
-  - **Kotlin compares a mixed union's wrappers** where Salvo compares the
-    arms' values (silently wrong): `same(u, w)`, `eq(u, w)` or
-    `contains(ms, w)` with `u` a view of `"#3"` and `w` an owned `"#3"`
-    prints `false` on Kotlin, `true` on Rust (run data
-    `types/mixed_unions.sv#a_view_and_an_owned_value_of_one_text_are_equal`,
-    Rust only). The `?eq` fill's call of std's `eq` passes the
-    `Union2<String, String>` where `eq`'s `T` is `Str`, and its inner
-    `==` compares `Union2` values. Owner: the Kotlin backend (the borrow
-    view's counterpart: each arm unwrapped to the element). Not WP-J's.
-  - **The same call over a struct fails kotlinc**: `eq(u, w)` with `u, w:
-    proj(squad) P | P` and a user `eq(a: P, b: P)` ("inapplicable
-    candidate(s): fun eq(a: P, b: P)": `::eq` given where `(Union2,
-    Union2) -> Boolean` is expected). Run data
-    `types/mixed_unions.sv#mixed_values_of_a_struct_compare_by_its_eq`,
-    Rust only. Owner: the Kotlin backend.
+  - ~~Kotlin compares a mixed union's wrappers; the same call over a struct
+    fails kotlinc~~ — fixed by WP-KT (COMPLETED.md, [kt-mixed-arg]).
+  - **A `Set` of mixed values fails rustc** (found by WP-KT's review, not
+    fixed): `let s = Mut Set(w)` then `contains(s, u)`, `u, w: proj(xs)
+    Str | Str`: E0282 on the `?hash` fill's closure (`&mut |__a0_| { …
+    Hash::hash(&__a0_[..], …) }`, untyped) and E0308 at
+    `contains_platform_(&s, &u, …)` (expected `&&Union2<&str, String>`).
+    Run data `types/mixed_unions.sv#a_set_of_mixed_values_is_searched_by_value`,
+    Kotlin only (prints `true`, [proj-mixed-eq]). `u != w` agrees on both
+    (`false`). A tuple holding a mixed value is refused by the checker
+    ("cannot store `w`, a projection of `xs`"). Owner: the Rust backend
+    (no work package scheduled).
   - **Refused by `rs-mixed-arg:arms`, Kotlin runs them**: a bare lent
     `T` beside a slot bound arm by arm (`hp_or(u, w, f)`), and a mixed
     value at a `proj(?r) T?` while `T` is the union (`longer(u, w)`). The
@@ -2251,9 +2248,6 @@ WP-C2 entry, "C2's first slice"):
     roots stays the checker's refusal on every backend
     (`proj-handle:several-roots`); a "one of" position needs a tag per
     value and a root per alternative for one slot. Open, not scheduled.
-  - **Kotlin compares a mixed union's wrappers** where Salvo compares the
-    arms' values (`same(u, w)` with a view and an owned `"#3"` prints
-    `false` on Kotlin; "WP-J6 left"). Owner: the Kotlin backend.
   - **A writable slice handed to a generic** (`walk(slice(squad), () ->
     { let _x = h.hp })`) fails rustc E0308 ("WP-J5b left"). Open, after
     the roots-in-types build.
@@ -2439,6 +2433,30 @@ WP-C2 entry, "C2's first slice"):
   5. **The hint** is given only at a refused call (`call-resolve:no-overload`
      becomes `call-resolve:no-overload-why` with the write named), not at a
      `let` annotation or a `return`.
+- **User's answers of 2026-11-21 (after WP-J)**:
+  1. Two temporaries are two roots: rebinding an inferred local to a
+     projection of another temporary stays refused (`var-no-widen:roots`);
+     the fix is to bind the values as non-temporaries, as with a local that
+     needs a wider root.
+  2. A write to part of a field whose declared type has a state qualifier
+     (`s.inner.hp = -1` with `inner: Healthy Mut P`) is **not refused**: it
+     drops the state qualifier, since a write to a field is a modification
+     of the container — as a deduction `s.inner: Mut` cannot be scoped down
+     and means `s: Mut`. After the write `s.inner` reads as `Mut P` and `s`
+     loses its own state qualifiers; passing `s` whole where an `S` is
+     expected is refused until `s.inner` is re-established (re-tested, or
+     assigned whole), with a message saying so (user, option (a)). Owner:
+     WP-L2 (ROOTS_BUILD_PLAN.md).
+  3. No special case keyed on a std function's name in the Rust backend's
+     walks (`list_walk_call`'s `iter`/`reversed`, `enumerate_positions`'
+     `enumerate`/`enumerate_rev`, `size` over positions, a program's `iter`
+     answering std's): render them from declarations, as `iterable
+     platform type` does for `for x in xs`: first delete each special case
+     and let the ordinary rendering handle it; where a native loop is still
+     needed, key it on a declaration, bringing the user the options if that
+     needs a new declaration form (user, agreed). Owner: WP-M (widened).
+  4. Kotlin's mixed-union comparison (J6's finding) is fixed soon: owner
+     WP-KT (ROOTS_BUILD_PLAN.md). Done (COMPLETED.md's WP-KT entry).
 - **WP-L left**:
   - **DECISION: a struct field declared with a state qualifier.**
     `struct S canbe Mut { inner: Healthy Mut P }`, then `s.inner.hp = -1`:

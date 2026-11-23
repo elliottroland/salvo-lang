@@ -324,6 +324,11 @@ add(mixed, label(6))                    // fine: the owned arm
 A named mixed value is an owner too: after `let e = get(xs, 9) ?:
 label(4)`, `add(views, e)` puts `e` in a `Mut List<proj(xs | e) Str>`.
 
+A mixed value compares as the value it holds, whichever arm holds it: a
+view of `"#3"` equals an owned `"#3"`, through `==`, `eq`, `contains` or a
+generic function's `?eq` alike. Only a test (`is proj Str`) tells the two
+arms apart.
+
 A result over a root slot answers a place in what the call's arguments
 are in, so an owned value there is refused however it is made: a copy, a
 callback's owned answer, a value given to the function. The same holds
@@ -2430,7 +2435,10 @@ element and a projection are both the element reference. A slice is the
 array or list with a start and an end. Where one call takes two writable
 projections that a `Disjoint` claim let through, Kotlin checks at the call
 that they are two places, so a wrong `disjoint` stops the program as it
-does on Rust.
+does on Rust. A mixed value keeps one wrapper per arm, so a test can tell
+the view from the owned value; where a function's `T` is the element
+(`eq(u, w)`), each mixed argument is passed as its arm's value, so the
+comparison is of the values, not of the wrappers.
 
 **Rust** has borrows, and a read-only projection with one root is a
 borrow: a `proj(xs) Str` is a `&str` (an optional or union one

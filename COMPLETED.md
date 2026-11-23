@@ -155,6 +155,52 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — Kotlin compares a mixed union's values (WP-KT of ROOTS_BUILD_PLAN.md; [kt-mixed-arg] [proj-mixed-eq] [proj-mixed])
+
+Found by J6 ("WP-J6 left"); built by the agent. With `u` a view of `"#3"`
+and `w` an owned `"#3"` (both `proj(xs) Str | Str`), `same(u, w)`, `eq(u,
+w)`, `contains(ms, w)` and `u == w` printed `false` on Kotlin and `true` on
+Rust; over a struct (`proj(squad) P | P` with a user `eq`) the calls
+failed kotlinc.
+- **The cause**: a mixed union is `Union2<String, String>` on Kotlin, two
+  data-class wrappers, and the Kotlin backend passed it whole where the
+  checker binds std's `eq<T>` to the element (`eq<Str>(u, w)`, the IR's
+  type argument), so Kotlin inferred `T` as the union and the inner `==`
+  compared `U1("#3")` with `U2("#3")`. The `?eq` fill (`same`'s,
+  `contains`'s) calls std's `eq` with no type arguments over lambda
+  parameters typed as the union, the same way. Over a struct the inner
+  `eq` is `::eq` over `P`, which kotlinc refused for `(Union2, Union2)`.
+- **The fix, in the Kotlin backend only** ([kt-mixed-arg],
+  `ModuleEmitter::mixed_elem_args` from `call`): an argument that is a
+  mixed union (two or more value arms alike but for a projection, which
+  Kotlin renders alike; `Ok Str | Err Str` is not one) at a top-level
+  occurrence of a type variable is passed as its arm's value, `(((u) as
+  salvo.Union2<*, *>).value as String)` (`?.value as String?` with a
+  `None` arm), where the call binds the variable to one type, or, for a
+  fill (no type arguments), where the callee's result does not mention it;
+  never where a fn value over the variable is typed over the union
+  (`twin`'s `?to_str` filled arm by arm). A variable bound to the union
+  (`contains<Str | Str>`, `pick`, `hp_or`, `longer`) keeps the wrapper. The
+  split is Rust's [rs-mixed-arg] without the borrows.
+- **The rule stated**: [proj-mixed-eq] (LANGUAGE_SPEC.md, under
+  [proj-mixed]): a mixed value compares as the value its arm holds; it was
+  implied (Rust printed `true`, and the user called Kotlin's `false` a
+  defect). Projections.md says so beside the mixed type, and in "What the
+  backends do" for Kotlin.
+- **Tests**: run data `types/mixed_unions.sv`'s
+  `a_view_and_an_owned_value_of_one_text_are_equal` and
+  `mixed_values_of_a_struct_compare_by_its_eq` run on both backends (were
+  Rust only); Kotlin emit data `types/mixed_unions.sv` (new: the unwrapped
+  arguments of `eq`, of the fill, of an optional mixed value, and the
+  wrapper kept at `contains` and `twin`). Review additions: `u != w`
+  (`false` on both) in the first, and `a_set_of_mixed_values_is_searched_by_value`
+  (Kotlin only: a `Set` of mixed values fails rustc, E0282/E0308, recorded
+  in ROADMAP §0ce "WP-J6 left"; Kotlin's set already compared by value
+  through its `?hash`/`?eq` fills). A tuple holding a mixed value is the
+  checker's refusal, so there is no tuple case.
+- **Output**: no Kotlin golden, example, `lib/platform` or `modules/aws`
+  file changed (regenerated and compared); Rust untouched.
+
 ### 2026-11-23 — The Rust rendering note is retired into the specs (WP-J's eighth slice, J8, of ROOTS_BUILD_PLAN.md; [rs-slot-root] [rs-root-bundle] [rs-canbe-proj] [rs-generic-proj] [rs-place] [rs-mixed-arg] [rs-pos-list])
 
 Docs only; no compiler behaviour changed. By the agent, under the user's
