@@ -155,6 +155,72 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-23 — An owned value is not answered as a place, and a written list of places is what `filter` answers (WP-C4 of ROOTS_BUILD_PLAN.md; [proj-mixed] [proj-readonly-return] [proj-root-slot] [proj-type-arg])
+
+Planned in RUST_RENDERING.md §10 "WP-C4" (revisions 4 and 5: R3-B1,
+R4-B1, R4-N1), landing before J3; no language change: both rules apply
+what LANGUAGE_SPEC.md already stated. Built by the agent (calls in ROADMAP
+§0ce "WP-C4's agent's calls"):
+- **Rule 1, an owned value answered where a place is** (checker defect 2
+  of RUST_RENDERING.md §9.3, with R2-B3's transitive case and R3-B1's
+  general form): a result typed by a type variable's own slot (`->
+  proj(?s) T`) had no derived source, so `check_derived_return_value` was
+  never reached and `return copy(a)` checked, the caller writing through a
+  copy (`w.hp = 50` printed `1` on Kotlin). Now `Expr::Return` refuses an
+  owned value there (`Checker::answers_own_slot`,
+  `owned_answered_as_place`): `pick`'s `return copy(a)`, `helper`'s
+  `return copy(x)` (its callers raise nothing), `h2`'s `return f(x)`,
+  `h5`'s `return d`, and a join with such an arm (`b ?: copy(a)`). A
+  lambda's answer, its expression or a block body's `return`, is judged
+  against the fn type's result the call has bound (`refuse_owned_answer`,
+  from `check_lambda`): `h3(a, (p) -> copy(p))`, written, read-only and in
+  a statement, and `h3(a, (p) -> d)` with a captured `d`, are
+  `proj-type:owned-value` at the answer, with a text of its own
+  (`proj_type_owned_value`'s `answer` form); a writable result is judged whatever names
+  its root; a named fn is judged after the call has bound its slots
+  (`refuse_owned_fn_answers`: `h3(a, copy)`, `copy`'s `T` being the owned
+  element under its slot); `(p) -> p`, `map(names, (n) ->
+  "${n}!")` and every std fn check as before. The Rust emit-data `pick`
+  with `return copy(a)` (`handles/position_lists.sv`) no longer checks and
+  is check data now; the natural-bodied `pick` stays
+  `rs-canbe-proj:answers-projection` for J3 to flip.
+- **Rule 2, a written writable-element annotation** (§9.3 item 3): the
+  positions pass marked a held `proj(c) Mut X` as a position in a
+  parameter's type and a result's, not in a local's annotation, a lambda
+  parameter's or a struct field's, so those stayed `proj` where `filter`
+  answers `ref`, and were refused printing alike. `positions::mark_held_places`
+  marks them (one root at most; `mark_held` is the walker both share, and
+  it now reads a fn type's parameters and result, so `f: (h: Mut
+  List<proj(squad) Mut Player>) -> Int` takes a list of positions).
+  `let h2: Mut List<proj(squad) Mut Player>`, `let hurt: List<proj(squad)
+  Mut Player>`, `Hold(squad) { items: filter(squad, …) }` and `(h: Mut
+  List<proj(squad) Mut Player>) -> size(h)` given `hurt` check; the `let`
+  forms run on both backends, the struct and the lambda on Kotlin, the
+  Rust backend refusing them (`rs-pos-list:unsupported`; the struct is
+  refused at its declaration, `ModuleEmitter::struct_decl`, where it had
+  rendered `Vec<usize>` under an unused `'s_`, E0392).
+- **Rechecked, not the same cause**: WP-E's call 7 (`type!` of a fn type
+  with a writable projection result) fails for a fn type's contract, not
+  the spelling (`type!(b: (a: Mut List<Int>) -> Int)` fails too); WP-A2's
+  `type!` note holds now for a `for` element and a list, not for
+  `next(it)`'s union arm. Both stay on ROADMAP, the causes corrected. Found:
+  a declared list-of-places parameter beside its root, `count(squad, hurt)`,
+  fails rustc (E0499), and a lambda checked before the argument binding its
+  slot is not checked at all (`h3b((p) -> p.zzz, a)`), both recorded in
+  ROADMAP §0ce "WP-C4 left".
+
+Tests: check data `places/owned_answers.sv` (eight programs: the refused
+bodies, the helper chain, `h2`/`h5`, joins, a named fn, a writable result
+rooted in the lambda's parameter, every lambda form, and what still
+checks) and `places/written_positions.sv` (the four annotations, the declared
+parameter and two fn types taking a list of positions, clean); run data `types/written_positions.sv`; Rust
+emit data `handles/position_lists.sv` (the struct, optional-field and lambda refusals; the
+`copy` `pick` moved out). Gate: goldens, `examples/*/{rust,kotlin}`,
+`lib/platform` and modules/aws byte-identical; `salvo analyze` clean in
+`lib/`, every example and modules/aws.
+Warm `cargo nextest run --no-fail-fast` 810/810 (3m58 wall, 220s of
+tests).
+
 ### 2026-11-23 — The presentation pass is retired (WP-J's second slice, J2, of ROOTS_BUILD_PLAN.md; [proj-root-slot] [rs-canbe-proj] [proj-type])
 
 Planned in RUST_RENDERING.md (§0, §2.2, §8, §10's J2 row); no language

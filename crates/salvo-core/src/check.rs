@@ -2589,6 +2589,17 @@ fn check_std_deductions_total(program: &Program, out: &mut Checked) {
     }
 }
 
+/// [proj-root-slot] Whether `f` answers a type variable it writes under a
+/// slot elsewhere, bare (`copy<T>(value: proj(?root) T) -> T`): the variable
+/// is the element under the slot, so the answer is owned.
+fn answers_slotted_var_bare(f: &FnDecl) -> bool {
+    let Some(ast::Type::Named { qualifiers, base }) = &f.return_type else { return false };
+    qualifiers.is_empty()
+        && base.args.is_empty()
+        && f.generics.iter().any(|g| g.name == base.name.name)
+        && salvo_syntax::roots::slotted_vars(f).contains(&base.name.name)
+}
+
 /// [proj-local] Whether a type is itself a borrow at its top level: a `proj`
 /// or `ref` value, or a union with such an arm (`proj Str?`). A Copy scalar's
 /// `proj` erases, so it never is.
@@ -4477,6 +4488,10 @@ struct Checker<'p, 'r> {
     /// scope-frame boundary of each (locals below it are *captures*)
     /// plus the captures recorded so far. Innermost last.
     lambda_ctx: Vec<LambdaCtx>,
+    /// [proj-mixed] [proj-root-slot] The lambdas whose answers were judged
+    /// against a result already bound when they were checked: the call's
+    /// later judgement of its fn-valued arguments skips them.
+    answers_judged: HashSet<Span>,
     /// [proj-generic-lend] The lambda about to be checked as a call's
     /// argument (its span), the parameters a bare-`T` callback position
     /// lends it read-only (`f: (x: T)` at a `T` that carries `Mut`), and
@@ -4731,6 +4746,11 @@ struct LambdaCtx {
     /// roots are not known, so the block's answer type cannot vouch for the
     /// roots it names.
     rootless_return: bool,
+    /// The lambda's parameter names: a result root naming one is the
+    /// lambda's own, no place of the caller's.
+    params: Vec<String>,
+    /// An answer was judged against a bound result ([`Checker::refuse_owned_answer`]).
+    judged: bool,
 }
 
 struct CaptureInfo {
@@ -5005,6 +5025,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             own_discharges: std::collections::HashSet::new(),
             own_written: Vec::new(),
             lambda_ctx: Vec::new(),
+            answers_judged: HashSet::new(),
             lent_ro_pending: None,
             lent_ro_params: HashMap::new(),
             lambda_place_params: HashSet::new(),
@@ -17032,7 +17053,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // result type.
         if let Some(t) = self.out.expr_ty.get(&self.key(value.span())).cloned() {
             if holds_top_borrow(&t) && expr_literal(value).is_none() && self.owned_needs_owner(&t, result) {
-                self.error(value.span(), messages::proj_type_owned_value(result, &owned_part(&t), true));
+                self.error(value.span(), messages::proj_type_owned_value(result, &owned_part(&t), true, false));
                 return;
             }
         }
@@ -17062,7 +17083,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // read-only result; another owned value needs an owned arm
                 // (`-> proj(xs) Str | Str`).
                 if expr_literal(value).is_none() && self.owned_needs_owner(&t, result) {
-                    self.error(value.span(), messages::proj_type_owned_value(result, &owned_part(&t), true));
+                    self.error(value.span(), messages::proj_type_owned_value(result, &owned_part(&t), true, false));
                 } else {
                     self.note_held(value.span(), &t, result);
                 }
@@ -18072,14 +18093,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [proj-mixed] A computed owned value has no owner the slot
                 // could borrow: refused, naming the remedies (bind it, or the
                 // mixed element type).
-                self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), false));
+                self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), false, false));
                 return;
             }
             self.note_held_in(value.span(), value_ty, slot, true);
         } else if !self.is_owner(value) && self.owned_needs_owner(value_ty, slot) {
             // [proj-mixed] A mixed value no name holds (`get(xs, i) ?:
             // label(n)`): its owned arm has no owner the slot could borrow.
-            self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), false));
+            self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), false, false));
         }
     }
 
@@ -18173,6 +18194,146 @@ impl<'p, 'r> Checker<'p, 'r> {
         })
     }
 
+    /// [proj-mixed] [proj-readonly-return] [proj-root-slot] Whether an owned
+    /// value of type `value` answered where `slot` is wanted would be passed
+    /// off as a place: an owned arm, no literal and no Copy scalar, that no
+    /// owned arm of the slot takes and that a projection arm of it — read-only
+    /// or writable — would. Unlike [`Self::owned_needs_owner`] a name is no
+    /// owner here: what is answered outlives the answering body.
+    fn owned_answered_as_place(&self, value: &Ty, slot: &Ty) -> bool {
+        if value.is_unknown() || !holds_top_borrow(slot) {
+            return false;
+        }
+        let covers = |p: &Ty, o: &Ty| {
+            let bare = p.strip_top_proj();
+            crate::types::same_but_spelling(&bare, &crate::literal::widen(o)) || is_subtype(o, &bare)
+        };
+        value.arms().iter().any(|a| {
+            !a.is_none_ty()
+                && !a.is_proj()
+                && !matches!(a, Ty::Never | Ty::Unknown)
+                && !matches!(a.strip_quals(), Ty::Lit(_))
+                && !crate::types::is_copy_scalar(a.strip_quals())
+                && !slot.arms().iter().any(|s| !s.is_proj() && !s.is_none_ty() && is_subtype(a, s))
+                && slot.arms().iter().any(|s| s.is_proj() && covers(s, a))
+        })
+    }
+
+    /// [proj-root-slot] Whether a result's projection arms are rooted only
+    /// in slots (`-> proj(?s) T`): the places the call's other occurrences
+    /// bind.
+    fn answers_own_slot(result: &Ty) -> bool {
+        let mut any = false;
+        for a in result.arms() {
+            for q in a.quals().iter().filter(|q| crate::types::is_proj_name(&q.name)) {
+                for l in &q.links {
+                    let Ty::Link(rs) = l else { return false };
+                    if rs.is_empty() || !rs.iter().all(|r| matches!(r, Ty::RootSlot(_))) {
+                        return false;
+                    }
+                    any = true;
+                }
+            }
+        }
+        any
+    }
+
+    /// [proj-mixed] [proj-readonly-return] [proj-root-slot] A fn value's
+    /// answer at a result the call has bound to a root through another
+    /// occurrence of its slot (`h3(a, (p) -> copy(p))`, `?s := squad` from
+    /// `a`), or at a writable result whatever names its root: an owned value
+    /// there has no owner in the result, so it is refused at the answer. A
+    /// read-only result whose roots are the lambda's own parameters, or
+    /// that the answer itself binds (`map`'s `proj(?u) U`, still unbound
+    /// here), is not judged. Whether it reported.
+    fn refuse_owned_answer(&mut self, value: &Expr, value_ty: &Ty, want: &Ty) -> bool {
+        let own: Vec<String> = self.lambda_ctx.last().map(|c| c.params.clone()).unwrap_or_default();
+        if !Self::result_is_bound(want, &own) {
+            return false;
+        }
+        if let Some(ctx) = self.lambda_ctx.last_mut() {
+            ctx.judged = true;
+        }
+        // A mixed answer at a writable result is already refused by the fit:
+        // a writable target is invariant (one mistake, one diagnostic).
+        let writable = want.arms().iter().any(|a| a.is_ref() || (a.is_proj() && Self::carries_mut(a)));
+        if expr_literal(value).is_some() || (writable && holds_top_borrow(value_ty)) || !self.owned_answered_as_place(value_ty, want) {
+            return false;
+        }
+        self.error(value.span(), messages::proj_type_owned_value(want, &owned_part(value_ty), true, true));
+        true
+    }
+
+    /// [proj-mixed] [proj-readonly-return] [proj-root-slot] A call's
+    /// fn-valued arguments, judged once every argument has bound the
+    /// callee's slots: a named fn (`h3(a, copy)`) whose result is owned
+    /// where the parameter's fn type answers a bound place, refused at the
+    /// argument, and a lambda checked before the argument binding its
+    /// result's slot (`h3b((p) -> copy(p), a)`), refused at its answer. A
+    /// lambda already judged when it was checked is skipped.
+    fn refuse_owned_fn_answers(&mut self, decl: &'p FnDecl, args: &[&'p Expr], subst: &HashMap<String, Ty>, callee_generics: &HashSet<String>) {
+        for (i, p) in decl.params.iter().enumerate() {
+            if p.implicit || p.variadic || !matches!(p.ty, ast::Type::Fn { .. }) {
+                continue;
+            }
+            let Some(arg) = args.get(i).copied() else { break };
+            if matches!(arg, Expr::Lambda { .. }) && self.answers_judged.contains(&arg.span()) {
+                continue;
+            }
+            let saved = self.enter_generics(&decl.generics);
+            let want = substitute_vars(&self.lower_type(&p.ty), subst, callee_generics);
+            self.generics = saved;
+            let (Ty::Fn { ret: want_ret, .. }, Some(Ty::Fn { ret: got_ret, .. })) = (want.strip_quals(), self.out.expr_ty.get(&self.key(arg.span())).map(|t| t.strip_quals().clone())) else {
+                continue;
+            };
+            let own: Vec<String> = match arg {
+                Expr::Lambda { params, .. } => params.iter().map(|q| q.name.name.clone()).collect(),
+                _ => Vec::new(),
+            };
+            // A named fn answering its slotted type variable bare (`copy<T>(value:
+            // proj(?root) T) -> T`) answers the element, owned, though the
+            // variable binds the projection when the fn is matched as a value.
+            let element_answer = !matches!(arg, Expr::Lambda { .. })
+                && self.out.fn_refs.get(&self.key(arg.span())).copied().and_then(|k| self.fn_decl_by_key(k)).is_some_and(answers_slotted_var_bare);
+            let got_ret = if element_answer { got_ret.strip_top_proj() } else { (*got_ret).clone() };
+            if !Self::result_is_bound(want_ret, &own) || !self.owned_answered_as_place(&got_ret, want_ret) {
+                continue;
+            }
+            let at = match arg {
+                Expr::Lambda { body: LambdaBody::Expr(e), .. } => {
+                    if expr_literal(e).is_some() {
+                        continue;
+                    }
+                    e.span()
+                }
+                other => other.span(),
+            };
+            self.error(at, messages::proj_type_owned_value(want_ret, &owned_part(&got_ret), true, true));
+        }
+    }
+
+    /// [proj-root-slot] Whether a fn type's result `want` answers a place the
+    /// call has fixed: a projection arm linked to a value that is none of
+    /// `own` (the fn type's own parameters, by name), or a writable arm
+    /// linked to anything but a slot.
+    fn result_is_bound(want: &Ty, own: &[String]) -> bool {
+        let named = |r: &Ty, foreign_only: bool| match r {
+            Ty::ValueRef { path, .. } => {
+                let head = path.split('.').next().unwrap_or(path);
+                !foreign_only || !own.iter().any(|p| p == head)
+            }
+            Ty::RootSlot(_) => false,
+            Ty::RootParam(_) => !foreign_only,
+            _ => true,
+        };
+        want.arms().iter().any(|a| {
+            let writable = a.is_ref() || (a.is_proj() && Self::carries_mut(a));
+            a.quals().iter().filter(|q| crate::types::is_proj_name(&q.name)).any(|q| {
+                q.links.iter().any(|l| matches!(l, Ty::Link(rs) if rs.iter().any(|r| named(r, !writable))))
+            })
+        })
+    }
+
     /// [proj-mixed] Whether `value` is an owner a read-only projection slot
     /// may hold an owned value through: a literal (a constant place), a
     /// variable, or a field of one (`let d = label(n)`, then `d`).
@@ -18192,7 +18353,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// or a named one is refused, naming both remedies. Whether it reported.
     fn refuse_ownerless(&mut self, value: &Expr, value_ty: &Ty, slot: &Ty) -> bool {
         if self.owned_needs_owner(value_ty, slot) && !self.is_owner(value) {
-            self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), false));
+            self.error(value.span(), messages::proj_type_owned_value(slot, &owned_part(value_ty), false, false));
             return true;
         }
         false
@@ -29973,7 +30134,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                     None if self.owned_needs_owner(value_ty, target_ty) => {
-                        self.error(at, messages::proj_type_owned_value(target_ty, &owned_part(value_ty), false));
+                        self.error(at, messages::proj_type_owned_value(target_ty, &owned_part(value_ty), false, false));
                     }
                     None => {}
                 }
@@ -31223,6 +31384,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                         let vty = self.check_expr(v, Some(&expected));
                         self.lending_ctor = saved_lending;
+                        let mut owned_refused = false;
+                        if !self.lambda_ctx.is_empty() {
+                            owned_refused = self.refuse_owned_answer(v, &vty, &expected);
+                        } else if self.own_derived_return.is_none() && Self::answers_own_slot(&expected) && expr_literal(v).is_none() && self.owned_answered_as_place(&vty, &expected) {
+                            // [proj-mixed] [proj-readonly-return] [proj-root-slot]
+                            // A result typed by a type variable's own slot
+                            // (`-> proj(?s) T`) answers a place in what the
+                            // call's other occurrences of `?s` bind: an owned
+                            // value (`copy(x)`, a fn value's `T`, a consumed
+                            // `d: T`) is in none of them.
+                            self.error(v.span(), messages::proj_type_owned_value(&expected, &owned_part(&vty), true, true));
+                            owned_refused = true;
+                        }
                         if crate::types::has_rootless_proj(&vty) {
                             if let Some(ctx) = self.lambda_ctx.last_mut() {
                                 ctx.rootless_return = true;
@@ -31244,7 +31418,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // handle comes from a place or a mint, never from a
                         // reader's borrow, which has forgotten where the
                         // element is.
-                        if ref_mint {
+                        if ref_mint && !owned_refused {
                             if let Some(name) = self.reader_call(v) {
                                 self.error(v.span(), messages::proj_handle_from_reader(&name));
                             }
@@ -33091,6 +33265,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             boundary: self.locals.len(),
             captures: Vec::new(),
             rootless_return: false,
+            params: params.iter().map(|p| p.name.name.clone()).collect(),
+            judged: false,
         });
         self.locals.push(HashMap::new());
         let lent_ro = self.lent_ro_pending.take().filter(|(at, _, _)| *at == span);
@@ -33224,6 +33400,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             // expected (found building `args`, 2026-10-20).
             LambdaBody::Expr(e) => {
                 let t = self.check_expr(e, exp_ret.as_ref());
+                if let Some(want) = &exp_ret {
+                    let _ = self.refuse_owned_answer(e, &t, want);
+                }
                 match &exp_ret {
                     Some(want) if t.is_none_ty() && !want.is_none_ty() && want.has_none_arm() => want.clone(),
                     _ => t,
@@ -33302,6 +33481,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.effect_env.truncate(open_mark);
         }
         let ctx = self.lambda_ctx.pop().expect("lambda ctx pushed above");
+        if ctx.judged {
+            self.answers_judged.insert(span);
+        }
         let rootless_return = ctx.rootless_return;
         let consumes_captures = ctx.captures.iter().any(|c| c.moved);
         self.finish_lambda_captures(ctx, span);
@@ -41968,6 +42150,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.resolve_implicits(decl, best_key, &mut subst, &callee_generics, named, span);
         self.call_fixed_params = HashSet::new();
         self.sync_root_bindings(span, &mut subst);
+        self.refuse_owned_fn_answers(decl, args, &subst, &callee_generics);
         // [proj-mixed] Q-G8: a copy of a mixed value is one owned type, its
         // arms alike but for the borrow merged (`copy(proj(xs) Str | Str)` is
         // a `Str`). Only `copy`'s: a `T` another parameter shares keeps the

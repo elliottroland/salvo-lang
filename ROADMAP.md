@@ -1656,8 +1656,13 @@ WP-C2 entry, "C2's first slice"):
      position (`ref`, positions.rs) and an annotation's stays `proj`, so
      `type!(mk: (a: Mut List<Int>) -> proj(a) Mut List<Int>)` reports a
      mismatch printing alike ("a fn type's contract"). It predates WP-E
-     (before, the annotation's `a` named no local); owner WP-J or whoever
-     retires the `ref` spelling.
+     (before, the annotation's `a` named no local). *(WP-C4: not the
+     `ref` spelling — renaming the annotation's result to a position
+     leaves it failing, and `type!(b: (a: Mut List<Int>) -> Int)` of `fn
+     bump(a: Mut List<Int>) -> Int` fails the same way: the value's fn
+     type carries the declaration's contract (a kept `Mut` parameter), the
+     annotation's none. Owner: whoever makes a written fn type's contract
+     the default one.)*
 
 - **WP-K's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-K entry):
@@ -1835,6 +1840,80 @@ WP-C2 entry, "C2's first slice"):
      `mod.rs` ×4 (union arm identity, each with its `erase_eq` fallback):
      over the slotted IR now, and a slot's link, like any link, is not
      compared; byte-identical output confirms it.
+- **WP-C4's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-C4 entry):
+  1. **A lambda's answer at a read-only result is judged only where the
+     call has bound the result's root to one of the caller's places**: an
+     expected read-only result whose projection links name only the
+     lambda's own parameters (`(y: T) -> proj(y) U`) or nothing yet
+     (`map`'s `proj(?u) U`, unbound when the lambda is checked) is not
+     judged. [proj-mixed] would refuse an owned non-literal answer there
+     too; leaving it keeps every std callback checking, and nothing at HEAD
+     writes one. A writable result is judged whatever names its root
+     (review).
+  2. **The refusal has a text of its own under the same id**
+     (`proj_type_owned_value`'s `answer` form, `proj-type:owned-value`;
+     one message fn per id): the slot's
+     remedies ("bind it with `let`", "give the result an owned arm") do not
+     apply to an answer, where a name is no owner and the result type is
+     the callee's.
+  3. **A block-bodied lambda's `return copy(p)`** at a writable bound
+     result reported `proj-handle:from-reader` beside the new refusal; the
+     reader error is skipped once the answer is refused (one mistake, one
+     diagnostic).
+  4. **Rule 2 marks held writable projections in a local's annotation, a
+     lambda parameter's, a struct field's and a fn type's parameters and
+     result** (in a signature too: `f: (h: Mut List<proj(squad) Mut
+     Player>) -> Int`, which no program could call before, its parameter
+     `proj` against the argument's position), not their top level (a lambda
+     parameter `(p: proj Mut X)` stays as it was): only the element
+     comparison was in scope. One written over several roots stays
+     a borrow, as a local's top level does (WP-C1's call 7).
+  5. **The Rust backend refuses a struct holding a list of positions**
+     (`rs-pos-list:unsupported` at the struct): once its field is a
+     position list it rendered `Vec<usize>` under an unused `'s_` (rustc
+     E0392). The struct and the lambda-parameter cases therefore run on
+     Kotlin only (`run/types/written_positions.sv`); the `let` forms run on
+     both. Rendering them is WP-J's (a struct root group, §5.2) and a
+     lambda parameter taking the root. The refusal looks through the
+     field's type (an optional, a type argument, a tuple, a fn type), and a
+     fn value given a list of positions through a fn type's parameter
+     (`apply`'s `f(hurt)`) is refused at the call, as a lambda's is.
+  6. **A named fn given at a bound place result is judged by its written
+     result** (`refuse_owned_fn_answers`): matched as a value, `copy`'s
+     `T` binds the whole projection (`(value) -> proj(squad) Mut Player`),
+     so its type looks like a place; a fn answering bare a type variable
+     it writes under a slot (`answers_slotted_var_bare`) answers the
+     element, owned. Only named calls are judged so (`resolve_named_call`);
+     an implicit fn value is not.
+- **WP-C4 left**:
+  - **A named fn at a mixed fn-type result fails kotlinc**: `h4(a, copy)`
+    with `h4<T>(x: proj(?s) T, f: (y: proj(?s) T) -> proj(?s) T | T) ->
+    proj(?s) T | T` checks (rightly: the owned arm takes `copy`'s answer)
+    but Kotlin passes `{ __a0_ -> __a0_.copy() }` where a
+    `Union2<Player, Player>` is answered ("return type mismatch"). And a
+    `when` over the result at `Mut` elements reports the projection arm
+    unhandled after `is proj Player`. Pre-existing; owner: the fn-value
+    conversion at a union result.
+  - **A lambda checked before the argument that binds its slot is not
+    checked at all**: `h3b((p) -> p.zzz, a)` with `h3b<T>(f: (y: proj(?s)
+    T) -> proj(?s) T, x: proj(?s) T)` is accepted (the lambda is typed
+    `(Unknown) -> Unknown`, [type-unknown-lenient]), so `h3b((p) ->
+    copy(p), a)` is too. Pre-existing; owner: the call's argument order
+    (check a lambda after the arguments that bind its expected type).
+  - **A declared list-of-places parameter beside its root fails rustc**:
+    `fn count(squad: List<Mut Player>, hurt: Mut List<proj(squad) Mut
+    Player>) -> Int`, called `count(squad, hurt)` with `hurt =
+    filter(squad, …)`, checks (and runs on Kotlin) but the Rust call passes
+    `&mut squad` twice (`count(&mut squad, &mut hurt, &mut squad)`, E0499:
+    the hidden root beside the explicit one). Pre-existing; owner WP-J
+    (the anchored root is the explicit parameter).
+  - WP-A2's `type!` note is narrowed: `type!(p: proj(squad) Mut Player)`
+    over a `for` element and `type!(hurt: Mut List<proj(squad) Mut
+    Player>)` hold; `type!(e: proj(squad) Emitted Mut Player | Finished)`
+    over `next(iter(squad))` still fails ("their claims are about other
+    values"): the value's arm is a position, the annotation's union arm a
+    borrow (positions.rs marks only a result's or an optional's arm).
 - **WP-G's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-G entry):
   1. **The fact is a function of the written signature, not a checker

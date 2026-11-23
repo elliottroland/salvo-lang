@@ -13063,6 +13063,38 @@ between endpoints and delivers what arrives into the scheduler.
     0) ?: label(n); return v` from `-> proj(xs) Str`: a local dies with the
     call). Implementation: `Checker::owned_needs_owner`, `is_owner`,
     `refuse_ownerless`, `note_stored`, `check_derived_return_value`.
+    * **An owned value answered where a place is is refused at the
+      answer** (WP-C4, 2026-11-23, [proj-readonly-return]
+      [proj-root-slot]): a result typed by a type variable's own slot
+      (`-> proj(?s) T`) answers a place in what the call's other
+      occurrences of `?s` bind, so `return copy(x)`, `return f(x)` with `f:
+      (y: T) -> T`, `return d` of a consumed `d: T`, and a join with such
+      an arm (`b ?: copy(a)`, `if c { a } else { copy(a) }`) are
+      `proj-type:owned-value` (a name is no owner in a result; nothing
+      calling such a fn reports anything of its own). **Lambdas
+      included**: a lambda's answer (its expression, or a block body's
+      `return`) at a fn type's result the call has bound to a root through
+      another occurrence of the slot (`h3(a, (p) -> copy(p))` with `h3<T>(x:
+      proj(?s) T, f: (y: proj(?s) T) -> proj(?s) T) -> proj(?s) T`, `?s :=
+      squad` from `a`) is refused at the answer, read-only or writable,
+      a copy or a captured owned value alike; the parameter answered back
+      (`(p) -> p`) is the place. A writable result answers places only
+      whatever names its root, so an owned answer at `(ys: Mut List<Mut
+      P>) -> proj(ys) Mut P` is refused too. A **named fn** given there is
+      judged once the call's arguments have bound the slot: `h3(a, copy)`
+      is refused at `copy`, whose `T` is the element under its slot (owned),
+      while a fn answering its parameter (`same<T>(y: proj(?r) T) ->
+      proj(?r) T`) is the place. An answer that binds its own slot stays
+      free (`map(names, (n) -> "${n}!")`: `map`'s `proj(?u) U` is unbound
+      when the lambda is checked), and so does a read-only result naming
+      only the lambda's own parameters. `None`, a literal in a read-only
+      result and an owned arm of a result union stay free; a mixed answer at
+      a writable result is left to the fit, which refuses it (a writable
+      target is invariant). Implementation:
+      `Checker::owned_answered_as_place`, `answers_own_slot`,
+      `refuse_owned_answer` (from `check_lambda` and `Expr::Return`),
+      `result_is_bound`, `refuse_owned_fn_answers` (from
+      `resolve_named_call`, after the slots are bound).
     * **A copy of a mixed value is one owned type** (Q-G8, C2's second
       part, 2026-11-21): `copy`'s `proj(?root) T` binds a mixed union arm
       by arm, and arms alike but for the borrow are one owned arm, so
@@ -13838,6 +13870,17 @@ between endpoints and delivers what arrives into the scheduler.
   marks the held projections as positions (`mark_held_positions` over a
   parameter's type); Rust refuses such a parameter until Q3b
   (`rs-pos-list:unsupported`).
+  * **A written annotation is the same type** (WP-C4, 2026-11-23): a
+    held writable projection in a local's annotation, a lambda
+    parameter's or a struct field's (`let h2: Mut List<proj(squad) Mut
+    Player>`, `(h: Mut List<proj(squad) Mut Player>) -> size(h)`, `items:
+    Mut List<proj(e) Mut Player>`, and a fn type's parameter or result,
+    `f: (h: Mut List<proj(squad) Mut Player>) -> Int`) is a position too
+    (`positions::mark_held_places`, `mark_held`), so each is the type `filter` answers
+    over a `List<Mut Player>`; before, the annotation kept `proj` where
+    the value was a position, and the two were refused though they print
+    alike. One written over several roots stays a borrow, as at a local's
+    top level.
 * [fn-param-const] **A parameter is a constant binding** (user decision
   2026-09-25): assigning one — `n = n + 1`, `n++`, `h = Holder {…}` — is an
   error, whatever its type. The reading is that a parameter is `const`, and

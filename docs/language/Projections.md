@@ -324,6 +324,28 @@ add(mixed, label(6))                    // fine: the owned arm
 A named mixed value is an owner too: after `let e = get(xs, 9) ?:
 label(4)`, `add(views, e)` puts `e` in a `Mut List<proj(xs | e) Str>`.
 
+A result over a root slot answers a place in what the call's arguments
+are in, so an owned value there is refused however it is made: a copy, a
+callback's owned answer, a value given to the function. The same holds
+for a function value answering such a result, once the call has bound
+its root through another argument:
+
+```salvo
+fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+    if first {
+        return a                        // fine: a place in `a`'s root
+    }
+    return copy(b)                      // error: a copy is in no root
+}
+
+fn apply<T>(x: proj(?s) T, f: (y: proj(?s) T) -> proj(?s) T) -> proj(?s) T {
+    return f(x)
+}
+
+let w = apply(get(squad, 0) ?: unreachable!(), (p) -> p)        // fine
+let c = apply(get(squad, 0) ?: unreachable!(), (p) -> copy(p))  // error
+```
+
 A **linear** value never fits a projection's place, named or not: a linear
 value must be used, and nothing may consume a projection.
 

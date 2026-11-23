@@ -427,6 +427,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         let view_fields = if view { self.view_fields(&key) } else { Vec::new() };
+        // [rs-pos-list] A field holding a list of positions would need its
+        // root beside it, which a struct does not carry yet (WP-J/WP-S):
+        // refused rather than a struct whose lifetime nothing uses.
+        if s.fields.iter().any(|f| holds_pos_list(&f.ty)) {
+            self.error_at(s.span, messages::rs_pos_list_unsupported("held in a struct field"));
+        }
         for f in &s.fields {
             if let Some((_, pt)) = view_fields.iter().find(|(n, _)| *n == f.name) {
                 let pt = pt.clone();
@@ -1878,4 +1884,20 @@ pub(crate) fn _unused(_: &HashSet<String>) {}
 /// Whether `code` mentions `word` as a whole identifier.
 fn mentions_word(code: &str, word: &str) -> bool {
     code.split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|w| w == word)
+}
+
+/// [rs-pos-list] Whether a type holds a list of positions anywhere: itself,
+/// an arm, a type argument, a tuple element, an array's element or a fn
+/// type's parameter or result.
+fn holds_pos_list(t: &Ty) -> bool {
+    if super::body::is_pos_list(t) {
+        return true;
+    }
+    match t {
+        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(holds_pos_list),
+        Ty::Qualified { base, .. } => holds_pos_list(base),
+        Ty::Array(e) => holds_pos_list(e),
+        Ty::Fn { params, ret, .. } => params.iter().any(holds_pos_list) || holds_pos_list(ret),
+        _ => false,
+    }
 }

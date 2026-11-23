@@ -241,32 +241,11 @@ fn main() [use] {
     println(size(names))
 }
 
-//--- a_generic_answering_a_projection_of_its_type_parameter_is_refused
+//--- a_pick_with_its_natural_body_is_refused_too
 // [rs-canbe-proj] `pick` lends its bare `T` parameters (`&T`) and answers
 // `T`, so given projections it would take `&&X` and answer a borrow with no
-// lifetime named: refused until the backend renders slots as roots.
-struct Player canbe Mut { name: Str, hp: Int }
-
-fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
-    if first {
-        return copy(a)
-    }
-    return copy(b)
-}
-
-fn one(squad: List<Player>, c: Bool) [use] -> None {
-    use StdConsole()
-    let a = get(squad, 0) ?: return
-    let b = get(squad, 1) ?: return
-    //~ refused[rs-canbe-proj:answers-projection]
-    let w = pick(a, b, c)
-    println(w.name)
-}
-
-//--- a_pick_with_its_natural_body_is_refused_too
-// [rs-canbe-proj] The same with `pick` written as it reads (it returns its
-// parameters, which the checker accepts since the signature reads slots):
-// still a borrow with no lifetime named on Rust.
+// lifetime named: refused until the backend renders slots as roots. (A body
+// answering `copy(a)` there is the checker's `proj-type:owned-value`.)
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
@@ -283,4 +262,78 @@ fn one(squad: List<Player>, c: Bool) [use] -> None {
     //~ refused[rs-canbe-proj:answers-projection]
     let w = pick(a, b, c)
     println(w.name)
+}
+
+//--- a_struct_field_holding_positions_is_refused
+// [rs-pos-list] A field holding a list of positions would need its root
+// beside it, which a struct does not carry yet: refused at the struct
+// (Kotlin runs it, run/types/written_positions.sv).
+struct Player canbe Mut { name: Str, hp: Int }
+
+//~ refused[rs-pos-list:unsupported]
+struct Hold(e) {
+    items: Mut List<proj(e) Mut Player>
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ann", hp: 3 }, Mut Player { name: "bo", hp: 90 })
+    let hold = Hold(squad) { items: filter(squad, (p) -> p.hp < 50) }
+    println(size(hold.items))
+}
+
+//--- an_optional_field_holding_positions_is_refused
+// [rs-pos-list] The same for a list of positions held deeper in a field's
+// type.
+struct Player canbe Mut { name: Str, hp: Int }
+
+//~ refused[rs-pos-list:unsupported]
+struct Hold(e) {
+    items: (Mut List<proj(e) Mut Player>)?
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ann", hp: 3 }, Mut Player { name: "bo", hp: 90 })
+    let hold = Hold(squad) { items: filter(squad, (p) -> p.hp < 50) }
+    //~ refused[rs-pos-list:unsupported]
+    let n = hold.items ?: return
+    println(size(n))
+}
+
+//--- a_list_of_positions_given_to_a_lambda_is_refused
+// [rs-pos-list] A lambda's parameter takes no root, so the positions it is
+// given cannot be resolved (Kotlin runs it, run/types/written_positions.sv).
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ann", hp: 3 }, Mut Player { name: "bo", hp: 90 })
+    let hurt = filter(squad, (p) -> p.hp < 50)
+    let heal = (h: Mut List<proj(squad) Mut Player>) -> size(h)
+    //~ refused[rs-pos-list:unsupported]
+    println(heal(hurt))
+}
+
+//--- a_fn_type_taking_positions_is_refused
+// [rs-pos-list] A fn type's parameter takes no root either: a struct field
+// of that type is refused at the struct, and a fn value given a list of
+// positions at the call (Kotlin runs `apply`, run/types/written_positions.sv).
+struct Player canbe Mut { name: Str, hp: Int }
+
+//~ refused[rs-pos-list:unsupported]
+struct Meter(e) {
+    f: (h: Mut List<proj(e) Mut Player>) -> Int
+}
+
+fn apply(squad: List<Mut Player>, hurt: Mut List<proj(squad) Mut Player>, f: (h: Mut List<proj(squad) Mut Player>) -> Int) -> Int {
+    //~ refused[rs-pos-list:unsupported]
+    return f(hurt)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ann", hp: 3 }, Mut Player { name: "bo", hp: 90 })
+    let hurt = filter(squad, (p) -> p.hp < 50)
+    println(apply(squad, hurt, (h: Mut List<proj(squad) Mut Player>) -> size(h)))
 }

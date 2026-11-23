@@ -115,6 +115,16 @@ pub fn lower(module: &mut Module, path: &str) -> Vec<Diagnostic> {
                     lower_fn(m, &generics, false, &mut diags);
                 }
             }
+            // [proj-type-arg] A struct field's held writable projections
+            // are positions, as a parameter's are (`items: Mut List<proj(e)
+            // Mut Player>` holds what `filter` answers).
+            Item::Struct(s) => {
+                for field in &mut s.fields {
+                    if let Some(t) = &mut field.ty {
+                        mark_held_places(t);
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -284,32 +294,59 @@ fn lower_result(rt: &mut Type, generics: &[String], host: bool, diags: &mut Vec<
 /// A projection over a bare type parameter stays a borrow: a list of
 /// `proj(xs) T` holds positions only where its type says `Mut`.
 fn mark_held_positions(ty: &mut Type, inside_arg: bool, diags: &mut Vec<Diagnostic>) {
+    mark_held(ty, inside_arg, &mut |q| mark_position(q, diags));
+}
+
+/// [proj-type-arg] [proj-local] A written annotation's held writable
+/// projections (a local's, a lambda parameter's, a struct field's: `Mut
+/// List<proj(squad) Mut Player>`) are positions, as a parameter's are, so
+/// the annotation is the type `filter` answers. One written over several
+/// roots stays a borrow, as at a local's top level: a position is in one
+/// container.
+fn mark_held_places(ty: &mut Type) {
+    mark_held(ty, false, &mut |q| {
+        if q.from.len() <= 1 {
+            q.name.name = POSITION.to_string();
+        }
+    });
+}
+
+fn mark_held(ty: &mut Type, inside_arg: bool, mark: &mut dyn FnMut(&mut TypeRef)) {
     match ty {
         Type::Named { qualifiers, base } => {
             if inside_arg && qualifiers.iter().any(|q| q.name.name == "Mut") {
                 if let Some(q) = qualifiers.iter_mut().find(|q| q.name.name == "proj") {
-                    mark_position(q, diags);
+                    mark(q);
                 }
             }
             for a in &mut base.args {
-                mark_held_positions(a, true, diags);
+                mark_held(a, true, mark);
             }
         }
         Type::QualifiedGroup { qualifiers, base, .. } => {
             if inside_arg && qualifiers.iter().any(|q| q.name.name == "Mut") {
                 if let Some(q) = qualifiers.iter_mut().find(|q| q.name.name == "proj") {
-                    mark_position(q, diags);
+                    mark(q);
                 }
             }
-            mark_held_positions(base, inside_arg, diags);
+            mark_held(base, inside_arg, mark);
         }
-        Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } => mark_held_positions(inner, inside_arg, diags),
+        Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } => mark_held(inner, inside_arg, mark),
         Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
             for a in arms {
-                mark_held_positions(a, inside_arg, diags);
+                mark_held(a, inside_arg, mark);
             }
         }
-        Type::Literal { .. } | Type::Fn { .. } => {}
+        Type::Fn { params, ret, .. } => {
+            // A fn type's parameters and result are written types too
+            // (`f: (h: Mut List<proj(squad) Mut Player>) -> Int` takes what
+            // a lambda written so takes).
+            for p in params {
+                mark_held(p, false, mark);
+            }
+            mark_held(ret, false, mark);
+        }
+        Type::Literal { .. } => {}
     }
 }
 
@@ -441,6 +478,7 @@ impl MutVisitor for Locals<'_> {
         if let Stmt::Let { ty: Some(t), .. } = stmt {
             lower_local_annotation(t);
             mark_generic_held(t, false, self.elem_roots);
+            mark_held_places(t);
             lower_fn_types(t, self.generics);
         }
     }
@@ -450,6 +488,15 @@ impl MutVisitor for Locals<'_> {
     fn visit_expr(&mut self, expr: &mut Expr) {
         if let Expr::TypeAssert { ty: Some(t), .. } = expr {
             lower_annotation(t);
+        }
+        // [proj-type-arg] A lambda parameter's written type is an
+        // annotation too.
+        if let Expr::Lambda { params, .. } = expr {
+            for p in params {
+                if let Some(t) = &mut p.ty {
+                    mark_held_places(t);
+                }
+            }
         }
     }
 }

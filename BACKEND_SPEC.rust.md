@@ -1327,7 +1327,12 @@ the blanket rule:
     positions are (`pos_list_let`). A list of positions read anywhere else,
     or passed to a parameter that takes no root, is refused
     (`rs-pos-list:unsupported`); a list built in Salvo outside a `canbe
-    proj` body (`let out: Mut List<proj(xs) Mut X> = Mut List()`) still is. A rooted fn given a list of positions and a callback that answers a
+    proj` body (`let out: Mut List<proj(xs) Mut X> = Mut List()`) still is. A struct
+    with a field holding a list of positions (`items: Mut List<proj(e) Mut
+    Player>`) is refused at the struct (`ModuleEmitter::struct_decl`, WP-C4,
+    2026-11-23): it would need its root beside it, which no struct carries
+    yet, and rendered as `Vec<usize>` its lifetime went unused (E0392); a
+    lambda parameter of that type, given a list, is refused at the call. A rooted fn given a list of positions and a callback that answers a
     projection of its element (`map(hurt, (p) -> p)`) is refused too
     (`rs-pos-list:unsupported`, WP-C2's second part, 2026-11-21): the
     rebinding closure would hand back a borrow it cannot name a lifetime

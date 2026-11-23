@@ -4987,15 +4987,26 @@ messages! {
     // [proj-type]
     /// [proj-mixed] A computed owned value given to a read-only projection
     /// slot or result: it has no owner.
-    proj_type_owned_value = "proj-type:owned-value" (slot: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, result: bool) => format!(
-        "an owned `{value_ty}` cannot be held as a `{slot}`: a projection slot holds only \
-         projections, and this value is neither a literal nor a named value. {}",
-        if result {
-            format!("Give the result an owned arm: `{slot} | {value_ty}`")
-        } else {
-            format!("Bind it with `let` and give the name, or write the type with an owned arm: `{slot} | {value_ty}`")
-        }
-    );
+    proj_type_owned_value = "proj-type:owned-value" (slot: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, result: bool, answer: bool) => if answer {
+        // An owned value answered where the type says a place is: a result
+        // typed by a type variable's own slot, or a fn value's result the
+        // call has bound to a root.
+        format!(
+            "an owned `{value_ty}` cannot be answered as a `{slot}`: the result is a place in what \
+             the caller passed, and an owned value (a copy, a computed or a named value) is in \
+             none of it. Answer the projection itself, or give the result an owned type"
+        )
+    } else {
+        format!(
+            "an owned `{value_ty}` cannot be held as a `{slot}`: a projection slot holds only \
+             projections, and this value is neither a literal nor a named value. {}",
+            if result {
+                format!("Give the result an owned arm: `{slot} | {value_ty}`")
+            } else {
+                format!("Bind it with `let` and give the name, or write the type with an owned arm: `{slot} | {value_ty}`")
+            }
+        )
+    };
     /// A named value given to a read-only projection slot that outlives it.
     proj_type_named_escapes = "proj-type:named-escapes" (name: &dyn std::fmt::Display, slot: &dyn std::fmt::Display) => format!(
         "`{name}` cannot be held as a `{slot}` here: a slot holding projections only borrows a \
