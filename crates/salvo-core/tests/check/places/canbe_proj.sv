@@ -1,8 +1,8 @@
 // [proj-type-var] [proj-generic-lend] [proj-send] A type parameter binds
 // a projection the function holds (inside a `List<T>`, in its result) with
 // or without a slot over it, and one passed to a bare kept `x: T` is lent
-// for the call. The Rust backend refuses the unslotted ones for now
-// (`rs-generic-proj:unsupported`, Rust emit data `types/generic_proj.sv`).
+// for the call. The Rust backend's handling of the unslotted ones is in its
+// emit data `types/generic_proj.sv`.
 
 //--- the_call_rule
 fn keep<T>(xs: List<T>) -> Int => xs {

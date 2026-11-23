@@ -350,9 +350,6 @@ pub enum TopRep {
 pub enum TopRefusal {
     /// A bare `T` beside a position, or consumed, answered or held.
     Element,
-    /// The callee answers the slot's projection and is given a fn value
-    /// over `T` (the call-site callbacks are J5's).
-    AnswersWithCallback,
 }
 
 /// Whether `t` is the slot `s` right over the variable `v` at its top
@@ -559,19 +556,12 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
     /// [rs-slot-root] How a call of `f` holds the top-level-slot variable
     /// `v` (slot `s`) bound to a projection, or why it is refused. `e_ty`
     /// is the call's type at the call (a writable result there makes `v`
-    /// the position), `fn_args` whether an argument at a fn type over `v`
-    /// is a fn value.
+    /// the position). A fn value over `v` is built at the call over the
+    /// representation (`free_callbacks`; `h3(a, (p) -> p)`).
     pub fn top_rep(&self, f: &FnDecl, v: &str, s: &str, e_ty: &Ty) -> Result<TopRep, TopRefusal> {
         let sig = self.s.slotted.of_fn(f);
         let params: Vec<&Param> = sig.params.iter().skip(sig.effect_params).collect();
         let answers_slot = top_slot_at(sig.ret, s, v);
-        let fn_over = params.iter().any(|p| {
-            let t = self.s.unalias(&p.ty);
-            matches!(t.strip_quals(), Ty::Fn { .. }) && super::rooted::mentions(&t, v)
-        });
-        if answers_slot && fn_over {
-            return Err(TopRefusal::AnswersWithCallback);
-        }
         // Writable: a `Mut` the signature writes over `v`, a fn type
         // writing through a bare `v`, or a result the caller writes.
         let writable = params.iter().any(|p| {

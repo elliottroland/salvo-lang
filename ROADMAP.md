@@ -1250,9 +1250,8 @@ WP-C2 entry, "C2's first slice"):
   - ~~`pick`'s natural body is refused~~ (built by WP-D: deduction reads
     a slot's roots as the parameters writing it; checker data
     `slots/bind.sv#a_pick_with_its_natural_body_answers_its_arguments_places`,
-    run data `types/root_slots.sv` on Kotlin, Rust's
-    `rs-canbe-proj:answers-projection` in Rust emit data
-    `handles/position_lists.sv`).
+    run data `types/root_slots.sv`; on Rust it renders since J3, and
+    `h3`'s fn-value form since J5b).
   - ~~A write through a projection with several roots~~ (decided by the
     user 2026-11-21, built: `proj-handle:several-roots`; reads, and a read
     of one root between two reads, stay valid). Revisit when WP-J can
@@ -1390,7 +1389,8 @@ WP-C2 entry, "C2's first slice"):
   3. New ids rather than new wording under old ids: `proj-handle:
      several-roots`, `proj-handle:foreign-place`, `proj-handle:
      owned-in-positions` (each its own refusal), the override's two
-     `proj-root-slot:` ids, and Rust's `rs-canbe-proj:answers-projection`.
+     `proj-root-slot:` ids, and Rust's `rs-canbe-proj:answers-projection`
+     (retired by WP-J5b).
      `proj-type:owned-value` keeps its text for read-only slots.
   4. `copy` of a mixed union merges alike arms of `copy`'s type argument
      only (`Ty::union_of`, after the call's bindings): another generic's `T`
@@ -1416,11 +1416,11 @@ WP-C2 entry, "C2's first slice"):
     Owner: WP-Q. ~~A generic handler's state holding a projection is the
     same gap.~~ (Closed by WP-C3: a handler's type arguments never reach
     a place, `proj-handler:type-arg`.)
-  - A returned closure over a consumed projection, with no later write
-    (`later`, `stash` in review 9.2), fails rustc (E0277, E0502, E0597);
-    owner WP-J clause (2). Its non-generic form `fn later(x: P, f: (x: P)
-    -> Str) -> () -> Str => !x { return () -> f(x) }` fails rustc E0277.
-    Unowned.
+  - ~~A returned closure over a consumed projection (`later`, `stash` in
+    review 9.2) fails rustc~~: refused since WP-J5b
+    (`rs-generic-proj:kept-callback`, clause 2). Its non-generic form `fn
+    later(x: P, f: (x: P) -> Str) -> () -> Str => !x { return () -> f(x)
+    }` fails rustc E0277. Unowned.
   - A capturing lambda stored in a container is not held by it: `let fs =
     Mut List<() -> Str>(); add(fs, () -> copy(get(xs, 0) ?: "none"));
     remove_first(xs)`, then calling it, is accepted. Owner: WP-Q.
@@ -2031,18 +2031,78 @@ WP-C2 entry, "C2's first slice"):
      read-only `proj(squad) Str` binding as the owned `String`
      (`lmap::<usize, String>`, `squad[p].name.clone()`), which is how it
      renders such a binding elsewhere.
-- **WP-J5a left** (for J5b unless said):
-  - §7's `rs-generic-proj:kept-callback` replacing what is left of
-    `unsupported`; N8's capture reading; N10 (`canbe_proj.sv:5`); the
-    emit-data rewrite of `types/generic_proj.sv` (only its first case
-    flipped, to `emits:`); `types/free_binding.sv`'s flips (its program
-    still needs `sum_rootless(iter(xs))`, a view); `h3` and
-    `rs-canbe-proj:answers-projection`.
+- **WP-J5a left** (J5b built the rest: §7's `kept-callback`, N8, N10,
+  the `types/generic_proj.sv` rewrite, `types/free_binding.sv`'s flips,
+  `h3`):
   - **A lambda's parameter assigned whole fails kotlinc** (`'val' cannot
     be reassigned`): `bump(hurt, (x) -> { x = h; x.hp = 70 })` checks, and
     Rust rebinds its copy (run data `types/free_callbacks.sv`, Rust only).
     Owner: the Kotlin backend (a `var` copy of an assigned lambda
     parameter). Not WP-J's.
+- **WP-J5b's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-J5b entry):
+  1. **Clauses 1 and 2 read every variable no slot touches** bound to a
+     projection, a value holding one, or a type with roots, held or bare
+     (`Shared::kept_callback_call`), not only the variables
+     `generic_proj_vars` flags: `later<T>(x: T, ?to_str) -> () -> Str =>
+     !x` never holds its `T` but keeps a closure over it, and reached
+     rustc before. A refused call renders nothing more (`()`), so no
+     second refusal follows it.
+  2. **An implicit is a fn value whatever its type** (a fn type, a group):
+     consumed or written (`=> !to_str`) and mentioning the variable in its
+     own fn type, it is clause 1. A struct's fn binder (a `Ty::FnName`
+     type argument) counts as a fn value over every other type argument
+     of the struct.
+  3. **Clause 3 over a variable rendered as the caller holds it** (a
+     borrow, a view, a type with roots; `borrow_captures`): the arguments
+     at its parameters borrow every root its binding names (links and a
+     struct's roots), `&mut` only at a `Mut` parameter or consumed while
+     the binding holds a writable projection; a lambda of the call writing
+     such a root (assigning through a capture of it or of a handle into
+     it, lending one to a writer, calling it) beside them, or capturing
+     one they take writably, is refused (`walk(iter(squad), () -> { h.hp =
+     3 })`, which failed rustc E0502 once views rendered; found by the
+     review). The IR marks a handle's capture `mut` even where the lambda
+     only reads it, so the body is read, through every local bound from
+     the capture (a `for` over it, an alias, a `let`, a narrowing, an
+     unpacking). A fn value a `let` of this fn bound, passed or used inside
+     a lambda of the call (a call of a local is no IR capture), is refused
+     beside such a binding (its captures are not read); a parameter's is
+     not. Over
+     positions (`free_callbacks`) N8's lambda
+     reading counts a use of the parameter as any `Read`, an assignment,
+     an alias, a narrowing or an unpacking of it.
+  4. **The ids for what is not rendered yet** (§7's "an id that says so"):
+     `rs-generic-proj:shape` (one id, the shape named in the text) for the
+     position rendering's limits, a union holding a projection (J6's) and
+     a value holding writable projections without being one (a list of
+     positions bound to `T`, say: no position stands for it);
+     `rs-generic-proj:host` for a platform fn or an intrinsic (no program
+     in the suite reaches it). A read-only holder, a scalar's projection,
+     a view or a type with roots, and the enclosing fn's slotted variable
+     render as the caller holds them, at any parameter or result shape
+     (`first_of::<&str>(&long)` answering `T?`).
+  5. **`first_of` renders as the borrow** (`first_of::<&str>(&long)`), not
+     §10's `first_of::<usize>`: the emit-data program's `long` is a list of
+     read-only borrows, as `count_owned`'s is (J5a's call 1).
+  6. **`each_with(hurt, (p) -> { p.hp = 1 }, first.hp)` stays refused**
+     (clause 3): `first.hp` is a place in `squad` lent as `&squad[h].hp`;
+     hoisting a Copy scalar's value ahead of the closures would render it,
+     and is left for when a program needs it.
+  7. **`h3`'s read-only form given a handle is the position**
+     (`h3::<usize>(&__h1__, …)`), as `pick`'s handle arguments are; given a
+     borrow (a `proj(?r) Player` parameter) it is the design's
+     `h3::<&crate::Player>(&x, …)` (run data covers both).
+- **WP-J5b left**:
+  - `rs-generic-proj:shape`'s cases have no remover yet (the union case
+    is J6's); `rs-generic-proj:host` waits for WP-I.
+  - §7's clause 3 second half stays defensive (case (ii), unreachable).
+  - **Found, not WP-J5b's**: a writable slice handed to a generic,
+    `walk(slice(squad), () -> { let _x = h.hp })` with `walk<It>(it: It,
+    f: () -> None)`, fails rustc E0308 (`expected &Vec<Player>, found
+    &&mut [Player]`): the IR erases the call's type argument to `Mut
+    Array<Mut Player>` (`borrow_as`), so nothing marks it a view, as
+    before J5b. Unowned.
 - **WP-C4's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-C4 entry):
   1. **A lambda's answer at a read-only result is judged only where the
@@ -2358,8 +2418,10 @@ WP-C2 entry, "C2's first slice"):
     `note<T>(xs: List<T>, ?to_str) [Log] => !xs { keep(() -> to_str(get(xs,
     0) ?: return "none")) }` given `filter(squad, …)` (before C3 refused by
     `proj-type-var:held` for the unslotted form, accepted for
-    `xs: List<proj(?r) T>`); Rust refuses the generic call
-    (`rs-generic-proj:unsupported`), Kotlin runs it. Owner: WP-Q (a `use`
+    `xs: List<proj(?r) T>`); on Rust the checker refuses moving a
+    projection there, and a lent `xs` meets the unowned defect of a fn
+    value added to a `Mut List<() -> Str>` (E0308) in the handler; Kotlin
+    runs it. Owner: WP-Q (a `use`
     holds what its handler keeps: the held rule's handler case, as for its
     constructor arguments).
   - **A closure stored through a field path gains no link**:

@@ -1,11 +1,13 @@
 //! [rs-generic-proj] The calls whose type variables bind a projection or a
 //! type with roots where the callee writes no slot over them. The checker
 //! accepts them (a type variable binds any type), and Kotlin runs them.
-//! `Shared::generic_proj_vars` finds them; `ModuleEmitter::free_plan`
-//! renders a Salvo fn's call where each such variable is the position or
-//! the borrow the caller holds, with each fn value over a position built at
-//! the call over it (`free_callbacks`, RUST_RENDERING.md §2.1, §3); every
-//! other such call is refused.
+//! `Shared::kept_callback_call` refuses the callees that may keep a fn
+//! value over such a binding (RUST_RENDERING.md §7 clauses 1 and 2);
+//! `Shared::generic_proj_vars` finds the rest, and `ModuleEmitter::
+//! free_plan` renders a Salvo fn's call where each such variable is the
+//! position or what the caller holds, with each fn value over a position
+//! built at the call over it (`free_callbacks`, §2.1, §3, §7 clause 3);
+//! a shape with no rendering yet is refused under `shape`.
 //!
 //! Computed from the IR alone: the call's type arguments, the callee's
 //! parameter types, implicit parameters and result, the slots the callee's
@@ -37,17 +39,11 @@ pub(crate) struct CalleeSig<'a> {
 }
 
 impl<'p> Shared<'p> {
-    /// [rs-generic-proj] The first of the callee's type variables, with its
-    /// binding, that this call binds to what the Rust backend cannot render
-    /// in a generic body: a projection (or a value holding one) the callee
-    /// holds, or a type with roots at a variable no slot is written over.
-    /// `own_proj` is the enclosing fn's slotted type variables.
-    pub(crate) fn generic_proj_unsupported(&self, f: &CalleeSig<'_>, type_args: &[Ty], own_proj: &HashSet<String>) -> Option<(String, Ty)> {
-        self.generic_proj_vars(f, type_args, own_proj).into_iter().next()
-    }
-
     /// [rs-generic-proj] Every one of the callee's type variables, with its
-    /// binding, that `generic_proj_unsupported` reads (in order).
+    /// binding, that this call binds to what a generic body may hold over
+    /// the caller's places: a projection (or a value holding one) the callee
+    /// holds, or a type with roots, at a variable no slot is written over
+    /// (in order). `own_proj` is the enclosing fn's slotted type variables.
     pub(crate) fn generic_proj_vars(&self, f: &CalleeSig<'_>, type_args: &[Ty], own_proj: &HashSet<String>) -> Vec<(String, Ty)> {
         let mut out = Vec::new();
         if type_args.len() != f.type_params.len() {
@@ -76,8 +72,120 @@ impl<'p> Shared<'p> {
         out
     }
 
+    /// [rs-generic-proj] The first of the callee's variables no slot
+    /// touches, bound to a projection (or a value holding one) or a type
+    /// with roots, that `kept_callback` refuses: the variable, its binding
+    /// and why. Every such variable counts, held or bare (`later<T>(x: T,
+    /// ?to_str) -> () -> Str => !x`).
+    pub(crate) fn kept_callback_call(&self, f: &CalleeSig<'_>, type_args: &[Ty], own_proj: &HashSet<String>) -> Option<(String, Ty, &'static str)> {
+        if type_args.len() != f.type_params.len() {
+            return None;
+        }
+        f.type_params.iter().zip(type_args).find_map(|(tp, ty)| {
+            if tp.effect || ty.is_unknown() || sig::slot_over(f.slotted, &tp.name) || !(self.is_or_holds_projection(ty, own_proj) || self.declares_roots(ty)) {
+                return None;
+            }
+            self.kept_callback(f, &tp.name).map(|why| (tp.name.clone(), ty.clone(), why))
+        })
+    }
+
+    /// [rs-generic-proj] §7's clauses 1 and 2 (RUST_RENDERING.md), read
+    /// from the callee's signature for its variable `v`: why a call binding
+    /// `v` to a projection or a type with roots is `kept-callback`, if it
+    /// is. Struct types are expanded to their fields; fn binders, implicit
+    /// parameters and groups count as fn types, a qualifier claim's binders
+    /// do not.
+    fn kept_callback(&self, f: &CalleeSig<'_>, v: &str) -> Option<&'static str> {
+        let implicit_from = f.params.len().saturating_sub(f.implicit_params);
+        let over = FnSearch::Over(v);
+        // 1. A kept fn value over `v`.
+        let mut kept = self.holds_fn(f.ret, over, &mut Vec::new());
+        let mut consumed_v = false;
+        let mut writable_fn = self.holds_fn(f.ret, FnSearch::Any, &mut Vec::new());
+        for (i, p) in f.params.iter().enumerate() {
+            let t = self.unalias(&p.ty);
+            let implicit = i >= implicit_from;
+            let kept_here = matches!(p.mode, PassMode::Moved | PassMode::LentMut);
+            if implicit {
+                // An implicit is a fn value (a group, its members).
+                if kept_here && implicit_mentions(&t, v) {
+                    kept = true;
+                }
+                continue;
+            }
+            if kept_here && self.holds_fn(&t, over, &mut Vec::new()) {
+                kept = true;
+            }
+            if p.mode == PassMode::LentMut && self.holds_fn(&t, FnSearch::Any, &mut Vec::new()) {
+                writable_fn = true;
+            }
+            if p.mode == PassMode::Moved && !matches!(t.strip_quals(), Ty::Fn { .. }) && mentions(&t, v) {
+                consumed_v = true;
+            }
+        }
+        if kept {
+            return Some("may keep a fn value over it");
+        }
+        // 2. A closure over what the call consumed.
+        if writable_fn && consumed_v {
+            return Some("may keep a closure over an argument it consumes");
+        }
+        None
+    }
+
+    /// Whether a fn type `what` looks for occurs in `t`, struct fields
+    /// expanded (`seen` guards a cycle by struct name).
+    fn holds_fn(&self, t: &Ty, what: FnSearch<'_>, seen: &mut Vec<String>) -> bool {
+        match t {
+            Ty::Fn { .. } => match what {
+                FnSearch::Any => true,
+                FnSearch::Over(v) => super::rooted::mentions(t, v),
+            },
+            // A claim's binders (`Sorted<T>(?cmp)`) are not held.
+            Ty::Qualified { base, .. } => self.holds_fn(base, what, seen),
+            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|x| self.holds_fn(x, what, seen)),
+            Ty::Array(e) => self.holds_fn(e, what, seen),
+            Ty::Named { name, args, .. } => {
+                // A fn binder (`Set<T>(?hash, ?eq)`) is a fn value over the
+                // type arguments beside it.
+                if args.iter().any(|a| matches!(a, Ty::FnName(_))) {
+                    let hit = match what {
+                        FnSearch::Any => true,
+                        FnSearch::Over(v) => args.iter().any(|a| super::rooted::mentions(a, v)),
+                    };
+                    if hit {
+                        return true;
+                    }
+                }
+                if args.iter().any(|a| self.holds_fn(a, what, seen)) {
+                    return true;
+                }
+                if seen.contains(name) {
+                    return false;
+                }
+                let Some(d) = self.struct_decl(name) else { return false };
+                seen.push(name.clone());
+                let subst: std::collections::HashMap<String, Ty> = d.type_params.iter().map(|tp| tp.name.clone()).zip(args.iter().cloned()).collect();
+                let hit = d.fields.iter().any(|fd| self.holds_fn(&super::decls::subst_ty(&fd.ty, &subst), what, seen));
+                seen.pop();
+                hit
+            }
+            _ => false,
+        }
+    }
+}
+
+/// What `Shared::holds_fn` looks for: any fn type, or one mentioning a
+/// type variable.
+#[derive(Clone, Copy)]
+enum FnSearch<'v> {
+    Any,
+    Over(&'v str),
+}
+
+impl<'p> Shared<'p> {
     /// Whether `ty` is a struct type declaring roots.
-    fn declares_roots(&self, ty: &Ty) -> bool {
+    pub(crate) fn declares_roots(&self, ty: &Ty) -> bool {
         let Ty::Named { name, roots, .. } = ty.strip_quals() else { return false };
         !roots.is_empty() || self.struct_decl(name).is_some_and(|d| d.fields.iter().any(|f| !sig::field_root_slots(d, f).is_empty()))
     }
@@ -190,10 +298,21 @@ pub struct FreePlan {
 /// is refused.
 #[derive(Clone, Debug)]
 pub enum FreeRefusal {
-    /// What the backend does not render yet (the variable and its binding).
-    Unsupported(String, Ty),
+    /// A shape the position rendering does not cover (the variable, its
+    /// binding, and the shape).
+    Shape(String, Ty, &'static str),
     /// A borrow beside positions (the variable).
     TwoReps(String),
+}
+
+/// [rs-generic-proj] Why a call's fn values over positions are refused.
+#[derive(Clone, Debug)]
+pub enum CbRefusal {
+    /// §7 clause 3: a fn value capturing the root (named) beside another
+    /// use of it.
+    Captures(String),
+    /// A fn-typed parameter shape the call-site callbacks do not cover.
+    Shape(&'static str),
 }
 
 /// A lent list parameter holding `v` as its element (`List<T>`,
@@ -230,6 +349,16 @@ fn holds_fn_over(t: &Ty, v: &str) -> bool {
     }
 }
 
+/// Whether `t` holds a writable projection outside fn types.
+fn holds_mut_proj(t: &Ty) -> bool {
+    match t {
+        Ty::Qualified { quals, base } => (quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name)) && quals.iter().any(|q| q.name == "Mut")) || holds_mut_proj(base),
+        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(holds_mut_proj),
+        Ty::Array(e) => holds_mut_proj(e),
+        _ => false,
+    }
+}
+
 /// A binding the position rendering takes: a projection (`proj`/`ref`,
 /// with or without `Mut`) of a struct or other non-scalar named type.
 fn simple_proj(b: &Ty) -> bool {
@@ -262,10 +391,40 @@ fn collect_link_roots(t: &Ty, out: &mut Vec<String>) {
             }
             collect_link_roots(base, out);
         }
-        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| collect_link_roots(a, out)),
+        Ty::Named { args, roots, .. } => {
+            args.iter().chain(roots).for_each(|a| collect_link_roots(a, out));
+        }
+        Ty::Link(rs) => {
+            for r in rs {
+                if let Ty::ValueRef { path, .. } = r {
+                    out.push(super::body::rs_local(path.split('.').next().unwrap_or(path)));
+                }
+            }
+        }
+        Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| collect_link_roots(a, out)),
         Ty::Array(e) => collect_link_roots(e, out),
         _ => {}
     }
+}
+
+/// Whether `body` uses the local `local` (reads it, or assigns it).
+fn block_uses(body: &salvo_core::ir::Block, local: &str) -> bool {
+    let hit = std::cell::Cell::new(false);
+    super::body::walk_block(
+        body,
+        &mut |st| match st {
+            salvo_core::ir::Stmt::Assign { place, .. } | salvo_core::ir::Stmt::Alias { place, .. } | salvo_core::ir::Stmt::Narrow { from: place, .. } | salvo_core::ir::Stmt::Unpack { from: place, .. } if place.root.0 == local => hit.set(true),
+            _ => {}
+        },
+        &mut |x| {
+            if let ExprKind::Read { place, .. } = &x.kind {
+                if place.root.0 == local {
+                    hit.set(true);
+                }
+            }
+        },
+    );
+    hit.get()
 }
 
 /// Whether `e` mentions the local whose Rust name is `root`.
@@ -286,20 +445,33 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// signature writes it, and otherwise rendered as the caller holds it.
     /// `pos_args` are the lists of positions among the arguments.
     pub(crate) fn free_plan(&mut self, f: &FnDecl, flagged: &[(String, Ty)], args: &[Expr], pos_args: &[Option<String>], e_ty: &Ty) -> Result<FreePlan, FreeRefusal> {
-        let first = || FreeRefusal::Unsupported(flagged[0].0.clone(), flagged[0].1.clone());
-        if f.kind != FnKind::Plain || f.body.is_none() || self.s.is_locator(f) || self.stores_callbacks_pub(f) || !self.rooted_vars(f).is_empty() || self.bundle_vars_of(f).is_some() || !self.hidden_roots(f).is_empty() {
-            return Err(first());
-        }
+        let renders_positions = f.kind == FnKind::Plain && f.body.is_some() && !self.s.is_locator(f) && !self.stores_callbacks_pub(f) && self.rooted_vars(f).is_empty() && self.bundle_vars_of(f).is_none() && self.hidden_roots(f).is_empty();
         let tys: Vec<Ty> = f.params.iter().map(|p| self.s.unalias(&p.ty)).collect();
         let mut plan = FreePlan::default();
         // Variables with no argument holding them, bound to a writable
         // projection: positions in the root their link names.
         let mut linked: Vec<(String, usize, Ty)> = Vec::new();
         for (v, b) in flagged {
-            let unsupported = || FreeRefusal::Unsupported(v.clone(), b.clone());
-            let Some(ti) = f.type_params.iter().position(|t| &t.name == v) else { return Err(unsupported()) };
-            if self.s.declares_roots(b) || !simple_proj(b) {
-                return Err(unsupported());
+            let shape = |why: &'static str| FreeRefusal::Shape(v.clone(), b.clone(), why);
+            let Some(ti) = f.type_params.iter().position(|t| &t.name == v) else { return Err(shape("the callee does not declare it")) };
+            if self.s.declares_roots(b) {
+                // §2.1's table: a view or a type with roots is the caller's
+                // own representation.
+                continue;
+            }
+            if !simple_proj(b) {
+                // A union holding a projection is J6's (RUST_RENDERING.md
+                // §6); a value holding writable projections without being
+                // one has no position to stand for it. Otherwise (a
+                // scalar's projection, a read-only holder, the enclosing
+                // fn's slotted variable) the caller's own representation.
+                if matches!(b.strip_quals(), Ty::Union(_)) {
+                    return Err(shape("a union holding a projection is bound to it"));
+                }
+                if holds_mut_proj(b) {
+                    return Err(shape("a value holding writable projections, without being one, is bound to it"));
+                }
+                continue;
             }
             let mut root: Option<Handle> = None;
             let mut borrow = false;
@@ -312,19 +484,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     continue;
                 }
                 if p.variadic || i >= args.len() {
-                    return Err(unsupported());
+                    return Err(shape("a variadic parameter is over it"));
                 }
                 if list_of(t, v) && p.mode != PassMode::Moved {
                     match pos_args.get(i).cloned().flatten().and_then(|l| self.f.pos_lists.get(&l).cloned()) {
                         Some(h) => {
                             let h = self.norm_handle(h);
                             if !self.same_root(&mut root, h) {
-                                return Err(unsupported());
+                                return Err(shape("its positions are into two containers"));
                             }
                             position = true;
                             lists.push(i);
                         }
-                        None if pos_args.get(i).is_some_and(|l| l.is_some()) => return Err(unsupported()),
+                        None if pos_args.get(i).is_some_and(|l| l.is_some()) => return Err(shape("a list of its positions has no container known here")),
                         None => borrow = true,
                     }
                 } else if bare_plain(t, v) && p.mode != PassMode::Moved {
@@ -338,18 +510,22 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                     }
                 } else {
-                    return Err(unsupported());
+                    return Err(shape("a parameter over it is neither `List<T>`, `List<Mut T>` nor a lent bare `T`"));
                 }
             }
             let writes = tys.iter().skip(f.effect_params).any(|t| writes_var(t, v));
             // The result: a list of the positions the caller holds as one,
             // or of what it holds as borrows.
             let mut ret_borrow = false;
+            let mut ret_other = false;
             if super::rooted::mentions(&f.ret, v) {
-                if !list_of(&f.ret, v) || holds_fn_over(&f.ret, v) {
-                    return Err(unsupported());
+                if holds_fn_over(&f.ret, v) {
+                    return Err(shape("its result holds a fn value over it"));
                 }
-                if super::body::is_pos_list(e_ty) {
+                if !list_of(&f.ret, v) {
+                    // Any result shape over the borrow the caller holds.
+                    ret_other = true;
+                } else if super::body::is_pos_list(e_ty) {
                     position = true;
                 } else {
                     ret_borrow = true;
@@ -358,9 +534,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if !(position || writes) {
                 // Rendered as the caller holds it: a borrow, as before.
                 if !adapt.is_empty() {
-                    return Err(unsupported());
+                    return Err(shape("a handle is given at a read-only bare `T` beside no list of its positions"));
                 }
-                if !borrow && !ret_borrow && b.quals().iter().any(|q| q.name == "Mut") {
+                if !borrow && !ret_borrow && !ret_other && b.quals().iter().any(|q| q.name == "Mut") {
                     linked.push((v.clone(), ti, b.clone()));
                 }
                 plan.deeper.extend(deeper);
@@ -369,10 +545,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if borrow || ret_borrow {
                 return Err(FreeRefusal::TwoReps(v.clone()));
             }
+            if ret_other {
+                return Err(shape("its result over it is not a list, beside its positions"));
+            }
             for (i, h, code) in adapt {
                 let h = self.norm_handle(h);
                 if !self.same_root(&mut root, h) {
-                    return Err(unsupported());
+                    return Err(shape("its positions are into two containers"));
                 }
                 plan.handles.push((i, code));
             }
@@ -381,7 +560,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     linked.push((v.clone(), ti, b.clone()));
                     continue;
                 }
-                return Err(unsupported());
+                return Err(shape("no argument gives its container"));
             };
             plan.lists.extend(lists);
             plan.pos.push(FreePos { var: v.clone(), ti, root, elem: elem_of(b) });
@@ -393,14 +572,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let name = match link {
                 Some(Ty::Link(rs)) => match rs.as_slice() {
                     [Ty::ValueRef { path, .. }] if !path.contains('.') => super::body::rs_local(path),
-                    _ => return Err(FreeRefusal::Unsupported(v, b)),
+                    _ => return Err(FreeRefusal::Shape(v, b, "its container is not one local")),
                 },
-                _ => return Err(FreeRefusal::Unsupported(v, b)),
+                _ => return Err(FreeRefusal::Shape(v, b, "its container is not one local")),
             };
             let Some(root) = plan.pos.iter().find(|p| p.root.steps.is_empty() && p.root.root == name).map(|p| p.root.clone()) else {
-                return Err(FreeRefusal::Unsupported(v, b));
+                return Err(FreeRefusal::Shape(v, b, "no argument gives its container"));
             };
             plan.pos.push(FreePos { var: v, ti, root, elem: elem_of(&b) });
+        }
+        if !renders_positions && (!plan.pos.is_empty() || !plan.handles.is_empty() || !plan.lists.is_empty()) {
+            let v = plan.pos.first().map(|p| p.var.clone()).unwrap_or_else(|| flagged[0].0.clone());
+            let b = flagged.iter().find(|(x, _)| *x == v).map(|(_, t)| t.clone()).unwrap_or_else(|| flagged[0].1.clone());
+            return Err(FreeRefusal::Shape(v, b, "the callee is a locator, keeps its callbacks or takes a root group"));
         }
         Ok(plan)
     }
@@ -444,33 +628,22 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-generic-proj] The call's fn values over `plan`'s position
     /// variables (RUST_RENDERING.md §3.1), and whether the closures it
     /// builds over their roots meet another use of those roots (§7 clause
-    /// 3, over-approximated): answers the variable a refusal names.
-    pub(crate) fn free_callbacks(&mut self, f: &FnDecl, args: &[Expr], plan: &mut FreePlan) -> Result<(), String> {
+    /// 3): answers the variable a refusal names, and why.
+    pub(crate) fn free_callbacks(&mut self, f: &FnDecl, args: &[Expr], plan: &mut FreePlan) -> Result<(), (String, CbRefusal)> {
         let vars: Vec<String> = plan.pos.iter().map(|p| p.var.clone()).collect();
         let over = |t: &Ty| vars.iter().find(|v| super::rooted::mentions(t, v)).cloned();
         if let Some(v) = vars.iter().find(|v| holds_fn_over(&f.ret, v)) {
-            return Err(v.clone());
+            return Err((v.clone(), CbRefusal::Shape("its result holds a fn value over it")));
         }
-        let mut writing: Vec<String> = Vec::new();
+        // Per callback: the variables whose root it captures, and those it
+        // captures writably (N8).
+        let mut caps: Vec<(usize, Vec<String>, Vec<String>)> = Vec::new();
         for (i, p) in f.params.iter().enumerate().skip(f.effect_params) {
             let t = self.s.unalias(&p.ty);
             let Ty::Fn { params: fps, ret: fret, .. } = t.strip_quals() else { continue };
             let Some(v) = over(&t) else { continue };
             if p.mode != PassMode::Lent || p.variadic || i >= args.len() {
-                return Err(v);
-            }
-            for (j, fp) in fps.iter().enumerate() {
-                if over(fp).is_none() {
-                    continue;
-                }
-                if !vars.iter().any(|v| bare_plain(fp, v)) {
-                    return Err(v);
-                }
-                match fn_ty_param_mode(t.strip_quals(), j) {
-                    PassMode::Moved => return Err(v),
-                    PassMode::LentMut => writing.push(v.clone()),
-                    PassMode::Lent => {}
-                }
+                return Err((v, CbRefusal::Shape("a fn value over it is consumed, written or variadic")));
             }
             let x = super::body::peel_wrappers(&args[i]);
             let kind = match &x.kind {
@@ -479,10 +652,44 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 ExprKind::Read { place, .. } if place.steps.is_empty() => CbKind::Wrap,
                 _ => CbKind::Computed,
             };
+            // A lambda's parameters line up with the fn type's from the end
+            // (its threaded effects come first).
+            let lambda_params: Option<&[Param]> = match &x.kind {
+                ExprKind::Lambda { params, .. } => Some(params.as_slice()),
+                _ => None,
+            };
+            let mut captured = Vec::new();
+            let mut written = Vec::new();
+            for (j, fp) in fps.iter().enumerate() {
+                let Some(pv) = vars.iter().find(|v| super::rooted::mentions(fp, v)).cloned() else { continue };
+                if !vars.iter().any(|v| bare_plain(fp, v)) {
+                    return Err((v, CbRefusal::Shape("a fn value's parameter over it is not a bare `T`")));
+                }
+                let mode = fn_ty_param_mode(t.strip_quals(), j);
+                if mode == PassMode::Moved {
+                    return Err((v, CbRefusal::Shape("a fn value's parameter over it is consumed")));
+                }
+                // A wrapper always captures the root; a lambda only when its
+                // body uses the parameter (each use resolves the handle).
+                let uses = match (&x.kind, lambda_params) {
+                    (ExprKind::Lambda { body, .. }, Some(lps)) => {
+                        let off = lps.len().saturating_sub(fps.len());
+                        lps.get(off + j).map_or(true, |lp| block_uses(body, &lp.local.0))
+                    }
+                    _ => true,
+                };
+                if uses {
+                    captured.push(pv.clone());
+                    if mode == PassMode::LentMut {
+                        written.push(pv);
+                    }
+                }
+            }
             if over(fret).is_some() && !(kind == CbKind::Lambda && vars.iter().any(|v| bare_plain(fret, v))) {
-                return Err(v);
+                return Err((v, CbRefusal::Shape("a fn value over it answers something other than a bare `T`")));
             }
             plan.cbs.push(FreeCb { idx: i, kind });
+            caps.push((i, captured, written));
         }
         // [rs-generic-proj] Captures (§7 clause 3): a callback over a
         // position captures its root, writably when it writes the element.
@@ -496,7 +703,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         for (root, vs) in roots {
-            let cbs: Vec<usize> = plan
+            let cb_args: Vec<usize> = plan
                 .cbs
                 .iter()
                 .filter(|c| {
@@ -505,39 +712,54 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 })
                 .map(|c| c.idx)
                 .collect();
-            if cbs.is_empty() {
+            if cb_args.is_empty() {
                 continue;
             }
-            // A callback lambda's by-name captures: one written that is the
-            // root or a handle into it writes the root; one whose value
-            // borrows it reaches it from inside the closure.
-            let mut writes = vs.iter().any(|v| writing.contains(v));
+            let refuse = || Err((vs[0].clone(), CbRefusal::Captures(root.clone())));
+            // The callbacks capturing the root, and whether one writes it:
+            // through a parameter (N8), or by a by-name capture written that
+            // is the root or a handle into it. A by-name capture whose value
+            // borrows the root reaches it from inside the closure.
+            let mut capturing = 0usize;
+            let mut writes = false;
             let mut inner_reach = false;
-            for &j in &cbs {
+            for &j in &cb_args {
+                let (mut cap, mut wr) = caps.iter().find(|(i, _, _)| *i == j).map(|(_, c, w)| (vs.iter().any(|v| c.contains(v)), vs.iter().any(|v| w.contains(v)))).unwrap_or((true, false));
+                let x = super::body::peel_wrappers(&args[j]);
                 // A local fn value's captures are not seen here: it may
                 // hold a borrow of the root.
-                let x = super::body::peel_wrappers(&args[j]);
                 if matches!(&x.kind, ExprKind::FnValue(salvo_core::ir::FnRef::Local(_))) || matches!(&x.kind, ExprKind::Read { .. }) {
                     inner_reach = true;
                 }
-                let ExprKind::Lambda { captures, .. } = &x.kind else { continue };
-                for c in captures {
-                    let name = super::body::rs_local(&c.local.0);
-                    let handle = self.handle_root(&c.local.0);
-                    let into_root = name == root || handle.as_deref() == Some(root.as_str()) || self.f.pos_lists.get(&c.local.0).is_some_and(|h| h.root == root);
-                    if c.mutable && into_root {
-                        writes = true;
-                    }
-                    if handle.is_none() && name != root && self.f.tys.get(&c.local.0).is_some_and(|t| self.borrows_root(t, &root)) {
-                        inner_reach = true;
+                if let ExprKind::Lambda { captures, .. } = &x.kind {
+                    for c in captures {
+                        let name = super::body::rs_local(&c.local.0);
+                        let handle = self.handle_root(&c.local.0);
+                        let into_root = name == root || handle.as_deref() == Some(root.as_str()) || self.f.pos_lists.get(&c.local.0).is_some_and(|h| h.root == root);
+                        if into_root {
+                            cap = true;
+                            if c.mutable {
+                                wr = true;
+                            }
+                        }
+                        if handle.is_none() && name != root && self.f.tys.get(&c.local.0).is_some_and(|t| self.borrows_root(t, &root)) {
+                            inner_reach = true;
+                        }
                     }
                 }
+                if cap {
+                    capturing += 1;
+                }
+                writes |= wr;
             }
-            if writes && (cbs.len() > 1 || inner_reach) {
-                return Err(vs[0].clone());
+            if capturing == 0 {
+                continue;
+            }
+            if writes && (capturing > 1 || inner_reach) {
+                return refuse();
             }
             for (j, x) in args.iter().enumerate() {
-                if cbs.contains(&j) || plan.lists.contains(&j) || plan.at_slots.contains(&j) || plan.handles.iter().any(|(i, _)| *i == j) {
+                if cb_args.contains(&j) || plan.lists.contains(&j) || plan.at_slots.contains(&j) || plan.handles.iter().any(|(i, _)| *i == j) {
                     continue;
                 }
                 let mode = f.params.get(j).map(|p| p.mode).unwrap_or(PassMode::Lent);
@@ -555,10 +777,205 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     _ => (self.borrows_root(&x.ty, &root), false),
                 };
                 if (writes && reaches) || takes {
-                    return Err(vs[0].clone());
+                    return refuse();
                 }
             }
         }
         Ok(())
+    }
+
+    /// Whether `body` may write through the local `local`, or through a
+    /// local bound from it (a `for` over it, an alias, a `let`, a narrowing
+    /// or an unpacking of it, transitively): an assignment of a place
+    /// rooted at one, one lent to a parameter not read-only (or to an
+    /// effect member, a handler member or a fn value), or a call of one.
+    /// Anything else reads.
+    fn block_writes(&self, body: &salvo_core::ir::Block, local: &str) -> bool {
+        use salvo_core::ir::Stmt;
+        let mut set: HashSet<String> = HashSet::from([local.to_string()]);
+        let rooted = |e: &Expr, set: &HashSet<String>| {
+            let hit = std::cell::Cell::new(false);
+            super::body::walk_expr(e, &mut |_| {}, &mut |x| {
+                if let ExprKind::Read { place, .. } = &x.kind {
+                    if set.contains(&place.root.0) {
+                        hit.set(true);
+                    }
+                }
+            });
+            hit.get()
+        };
+        loop {
+            let mut grew: Vec<String> = Vec::new();
+            super::body::walk_block(
+                body,
+                &mut |st| {
+                    let derived = match st {
+                        Stmt::ForEach { local: l, iterable, .. } => rooted(iterable, &set).then_some(l),
+                        Stmt::Let { local: l, value, .. } => rooted(value, &set).then_some(l),
+                        Stmt::Alias { local: l, place, .. } | Stmt::Narrow { local: l, from: place, .. } => set.contains(&place.root.0).then_some(l),
+                        _ => None,
+                    };
+                    if let Some(l) = derived {
+                        if !set.contains(&l.0) {
+                            grew.push(l.0.clone());
+                        }
+                    }
+                    if let Stmt::Unpack { locals, from, .. } = st {
+                        if set.contains(&from.root.0) {
+                            grew.extend(locals.iter().filter(|(l, _)| !set.contains(&l.0)).map(|(l, _)| l.0.clone()));
+                        }
+                    }
+                },
+                &mut |_| {},
+            );
+            if grew.is_empty() {
+                break;
+            }
+            set.extend(grew);
+        }
+        let hit = std::cell::Cell::new(false);
+        let at = |a: &Expr| matches!(&super::body::peel_wrappers(a).kind, ExprKind::Read { place, .. } if set.contains(&place.root.0));
+        super::body::walk_block(
+            body,
+            &mut |st| {
+                if let Stmt::Assign { place, .. } = st {
+                    if set.contains(&place.root.0) {
+                        hit.set(true);
+                    }
+                }
+            },
+            &mut |x| match &x.kind {
+                ExprKind::Call { target, args, .. } => {
+                    let modes: Option<Vec<PassMode>> = match target {
+                        salvo_core::ir::FnRef::Decl(id) => self.s.fn_decl(id).map(|f| f.params.iter().map(|p| p.mode).collect()),
+                        salvo_core::ir::FnRef::Local(l) => {
+                            if set.contains(&l.0) {
+                                hit.set(true);
+                            }
+                            None
+                        }
+                    };
+                    for (i, a) in args.iter().enumerate() {
+                        if at(a) && modes.as_ref().map_or(true, |m| m.get(i).map_or(true, |m| *m != PassMode::Lent)) {
+                            hit.set(true);
+                        }
+                    }
+                }
+                ExprKind::MemberCall { args, .. } | ExprKind::HandlerCall { args, .. } => {
+                    if args.iter().any(at) {
+                        hit.set(true);
+                    }
+                }
+                _ => {}
+            },
+        );
+        hit.get()
+    }
+
+    /// Whether `body` calls or uses a fn value bound by a `let` outside it
+    /// (not a parameter of the enclosing fn, whose fn values cannot hold
+    /// its locals).
+    fn uses_let_fn(&self, params: &[Param], body: &salvo_core::ir::Block) -> bool {
+        use salvo_core::ir::Stmt;
+        let own = std::cell::RefCell::new(params.iter().map(|p| p.local.0.clone()).collect::<HashSet<String>>());
+        super::body::walk_block(
+            body,
+            &mut |st| {
+                if let Stmt::Let { local, .. } | Stmt::ForEach { local, .. } | Stmt::Alias { local, .. } | Stmt::Narrow { local, .. } = st {
+                    own.borrow_mut().insert(local.0.clone());
+                }
+            },
+            &mut |x| {
+                if let ExprKind::Lambda { params, .. } = &x.kind {
+                    own.borrow_mut().extend(params.iter().map(|p| p.local.0.clone()));
+                }
+            },
+        );
+        let own = own.into_inner();
+        let outer = |l: &str| !own.contains(l) && !matches!(self.f.kinds.get(l), Some(super::body::Kind::Ref | super::body::Kind::RefMut));
+        let hit = std::cell::Cell::new(false);
+        super::body::walk_block(body, &mut |_| {}, &mut |x| match &x.kind {
+            ExprKind::Call { target: salvo_core::ir::FnRef::Local(l), .. } | ExprKind::FnValue(salvo_core::ir::FnRef::Local(l)) if outer(&l.0) => hit.set(true),
+            ExprKind::Read { place, .. } if matches!(x.ty.strip_quals(), Ty::Fn { .. }) && outer(&place.root.0) => hit.set(true),
+            _ => {}
+        });
+        hit.get()
+    }
+
+    /// [rs-generic-proj] §7 clause 3 for the variables `plan` renders as
+    /// the caller holds them (a borrow, a view, a type with roots): the
+    /// arguments at their parameters borrow the roots their bindings name,
+    /// so a lambda of the call writing one of those roots beside them, or
+    /// capturing one an argument takes writably, is refused, and so is a
+    /// fn value a `let` of this fn bound (its captures are not read). Answers the
+    /// variable and the root.
+    pub(crate) fn borrow_captures(&self, f: &FnDecl, flagged: &[(String, Ty)], args: &[Expr], plan: &FreePlan) -> Option<(String, String)> {
+        let tys: Vec<Ty> = f.params.iter().map(|p| self.s.unalias(&p.ty)).collect();
+        for (v, b) in flagged {
+            if plan.pos.iter().any(|p| &p.var == v) {
+                continue;
+            }
+            let mut roots = Vec::new();
+            collect_link_roots(b, &mut roots);
+            roots.sort();
+            roots.dedup();
+            for root in &roots {
+                // The arguments holding `v`: they borrow `root`; one at a
+                // writable or consumed parameter takes it so.
+                let mut reaches = false;
+                let mut takes = false;
+                for (i, (p, t)) in f.params.iter().zip(&tys).enumerate().skip(f.effect_params) {
+                    if i >= args.len() || matches!(t.strip_quals(), Ty::Fn { .. }) || !super::rooted::mentions(t, v) {
+                        continue;
+                    }
+                    reaches = true;
+                    // However passed, the value keeps the borrow it holds:
+                    // `&mut` where the binding holds a writable projection.
+                    takes |= p.mode == PassMode::LentMut || holds_mut_proj(b);
+                }
+                if !reaches {
+                    continue;
+                }
+                for x in args {
+                    let x = super::body::peel_wrappers(x);
+                    // A fn value bound by a `let` of this fn may hold a
+                    // borrow of the root for as long as it lives (its
+                    // captures are not seen here); a parameter's cannot.
+                    let local_fn = match &x.kind {
+                        ExprKind::FnValue(salvo_core::ir::FnRef::Local(l)) => Some(&l.0),
+                        ExprKind::Read { place, .. } if place.steps.is_empty() && matches!(x.ty.strip_quals(), Ty::Fn { .. }) => Some(&place.root.0),
+                        _ => None,
+                    };
+                    if local_fn.is_some_and(|l| !matches!(self.f.kinds.get(l), Some(super::body::Kind::Ref | super::body::Kind::RefMut))) {
+                        return Some((v.clone(), root.clone()));
+                    }
+                    let ExprKind::Lambda { captures, body, params: lps, .. } = &x.kind else { continue };
+                    // A fn value a `let` of this fn bound, called or used
+                    // inside the lambda (a call of a local is no capture).
+                    if self.uses_let_fn(lps, body) {
+                        return Some((v.clone(), root.clone()));
+                    }
+                    for c in captures {
+                        let name = super::body::rs_local(&c.local.0);
+                        let into = name == *root || self.handle_root(&c.local.0).as_deref() == Some(root.as_str()) || self.f.pos_lists.get(&c.local.0).is_some_and(|h| h.root == *root);
+                        let borrows = self.f.tys.get(&c.local.0).is_some_and(|t| self.borrows_root(t, root));
+                        // A captured fn value a `let` bound: as at the call.
+                        let let_fn = self.f.tys.get(&c.local.0).is_some_and(|t| matches!(t.strip_quals(), Ty::Fn { .. })) && !matches!(self.f.kinds.get(&c.local.0), Some(super::body::Kind::Ref | super::body::Kind::RefMut));
+                        if let_fn {
+                            return Some((v.clone(), root.clone()));
+                        }
+                        // A capture the IR marks `mut` the body may only
+                        // read (a handle into a `Mut` list): it writes when
+                        // the body assigns through it or lends it to a
+                        // writer.
+                        let writes = c.mutable && self.block_writes(body, &c.local.0);
+                        if (writes && into) || (takes && (into || borrows)) {
+                            return Some((v.clone(), root.clone()));
+                        }
+                    }
+                }
+            }
+        }
+        None
     }
 }

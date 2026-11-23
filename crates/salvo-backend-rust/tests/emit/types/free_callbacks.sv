@@ -216,39 +216,6 @@ fn main() -> None {
     set_hp(h, (x) -> { x.hp = 66 })
 }
 
-//--- a_writing_callback_beside_a_borrow_of_its_root_stays_refused
-// The closure would capture `squad` `&mut` while `first` is lent as a
-// borrow into it (RUST_RENDERING.md §7 clause 3).
-struct Player canbe Mut { name: Str, hp: Int }
-
-fn each_with<T, U>(xs: Mut List<Mut T>, f: (x: Mut T) -> None, v: U) -> None {
-    for x in xs { f(x) }
-}
-
-fn main() -> None {
-    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
-    let hurt = filter(squad, (p) -> p.hp < 5)
-    let first = get(squad, 0) ?: unreachable!()
-    //~ refused[rs-generic-proj:unsupported]
-    each_with(hurt, (p) -> { p.hp = 1 }, first)
-}
-
-//--- a_kept_callback_over_positions_stays_refused
-struct Player canbe Mut { name: Str, hp: Int }
-
-fn keeper<T>(xs: List<T>, f: (x: T) -> Bool) -> (y: T) -> Bool => !f {
-    return f
-}
-
-fn main() [use] -> None {
-    use StdConsole()
-    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
-    let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ refused[rs-generic-proj:unsupported]
-    let k = keeper(hurt, (q) -> q.hp < 2)
-    println(k(get(hurt, 0) ?: unreachable!()))
-}
-
 //--- a_placed_locator_over_positions_answers_the_stored_position
 // [rs-place] The place of a position collapses to the position (`Stored`):
 // a handle into the positions' root.
@@ -284,7 +251,7 @@ fn main() [use] -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
     let h = get(squad, 1) ?: unreachable!()
     let first = get(squad, 0) ?: unreachable!()
-    //~ refused[rs-generic-proj:unsupported]
+    //~ refused[rs-generic-proj:kept-callback]
     println(look_with(hurt, (q) -> {
         h.hp = 3
         q.hp < 2
@@ -323,6 +290,6 @@ fn main() -> None {
     let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
     let hurt = filter(squad, (p) -> p.hp < 5)
     let first = get(squad, 1) ?: unreachable!()
-    //~ refused[rs-generic-proj:unsupported]
+    //~ refused[rs-generic-proj:kept-callback]
     each_with(hurt, (p) -> { p.hp = 1 }, first.hp)
 }

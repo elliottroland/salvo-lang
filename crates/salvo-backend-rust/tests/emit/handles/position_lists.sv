@@ -343,42 +343,6 @@ fn write(teams: Mut List<Mut Team>, c: Bool) -> None => teams: Mut {
 fn main() -> None {
 }
 
-//--- a_generic_answering_its_slot_with_a_fn_value_is_refused
-// [rs-canbe-proj] Given a projection and a fn value over `T`, a callee
-// answering `proj(?s) T` needs the fn value built at the call over the
-// representation, which the Rust backend does not build yet (Kotlin runs
-// it). Written through:
-struct Player canbe Mut { name: Str, hp: Int }
-
-fn h3<T>(x: proj(?s) T, f: (y: proj(?s) T) -> proj(?s) T) -> proj(?s) T {
-    return f(x)
-}
-
-fn main() -> None {
-    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 2 })
-    let a = get(squad, 0) ?: unreachable!()
-    //~ refused[rs-canbe-proj:answers-projection]
-    let w = h3(a, (p) -> p)
-    w.hp = 50
-}
-
-//--- a_generic_answering_its_slot_with_a_fn_value_is_refused_read_only
-// [rs-canbe-proj] The same, read only.
-struct Player canbe Mut { name: Str, hp: Int }
-
-fn h3<T>(x: proj(?s) T, f: (y: proj(?s) T) -> proj(?s) T) -> proj(?s) T {
-    return f(x)
-}
-
-fn main() [use] {
-    use StdConsole()
-    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 2 })
-    let a = get(squad, 1) ?: unreachable!()
-    //~ refused[rs-canbe-proj:answers-projection]
-    let w = h3(a, (p) -> p)
-    println(w.hp)
-}
-
 //--- a_bare_t_beside_a_read_only_slot_is_lent_as_the_borrow
 // [rs-slot-root] Read only, a bare `T` beside the slot is lent as the
 // borrow (`&&X`) and a callback over `T` takes it; no root. A fn value over

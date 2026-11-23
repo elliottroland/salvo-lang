@@ -155,6 +155,58 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-23 — Rust refuses only callbacks a callee keeps over projections (WP-J's fifth slice, second part, J5b, of ROOTS_BUILD_PLAN.md; [rs-generic-proj] [rs-canbe-proj] [rs-slot-root])
+
+Planned in RUST_RENDERING.md §7 (all), §2.3 and §10's J5 row; no language
+change. Built by the agent (calls in ROADMAP §0ce "WP-J5b's agent's
+calls"), resuming an attempt that stopped on a service error (its
+uncommitted `free_plan` edit was kept and refined: a view or a type with
+roots is the caller's own value, a result over a borrow renders):
+- **`rs-generic-proj:unsupported` is retired**, replaced by
+  `rs-generic-proj:kept-callback` (`Shared::kept_callback_call`, at fn calls
+  and effect members), for every variable no slot touches bound to a
+  projection or a type with roots, read off the signature with struct types
+  expanded: (1) a fn type over the variable in the result, a consumed or a
+  writable parameter (`keeper(hurt, …)`, `shower(hurt)`'s kept
+  `?to_str`); (2) a result or writable parameter holding a fn type beside a
+  consumed argument bound the variable (`later`, `stash`, which reached
+  rustc before); (3) a fn value built at the call capturing a root beside
+  another use of it (`each_with(hurt, (p) -> { p.hp = 1 }, first)`), with
+  N8's capture reading: a lambda captures the root only if its body uses its
+  parameter (`each_with(hurt, (p) -> { let _n = 1 }, first)` renders); and
+  over a binding the caller holds, a lambda writing a root the binding
+  names (`walk(iter(squad), () -> { h.hp = 3 })`, found by the review: it
+  failed rustc E0502 once views rendered).
+- **Everything else renders as the caller holds it**: views and types with
+  roots (`sum_rootless(iter(xs))`, `keep(ws)`, `total(words)`), the
+  enclosing fn's slotted variable (`pass_on`), a read-only borrow at any
+  shape (`first_of::<&str>(&long)`). What has no rendering yet is
+  `rs-generic-proj:shape` (the shape named: a union holding a projection,
+  J6's; a value holding writable projections without being one; the
+  position rendering's limits) or `rs-generic-proj:host` (a platform fn or
+  an intrinsic), never a rustc failure.
+- **`rs-canbe-proj:answers-projection` is retired**: `h3(a, (p) -> p)`
+  builds its fn value over the representation (`h3::<usize>(&__h1__, &mut
+  |p| -> usize { … p })`, or `h3::<&crate::Player>(&x, …)` over a borrow).
+- **N10**: `check/places/canbe_proj.sv` names no backend label.
+- **Gate**: Rust goldens, `lib/platform`, the examples and modules/aws
+  byte-identical; Kotlin byte-identical.
+
+Tests: Rust emit data `types/generic_proj.sv` rewritten (each former
+refusal an `emits:` case; `kept-callback` for (i) `each_with`, (iii)
+`keeper`, (iv) `shower`, `later`, `stash`; N8's ignoring lambda; an owned
+`later`; a view beside a lambda writing its root, refused, and reading
+it, rendered), `types/free_callbacks.sv`'s two remaining refusals now
+`kept-callback` (two moved to `generic_proj.sv`),
+`handles/position_lists.sv`'s two `h3` refusals moved to run data; run
+data `types/free_binding.sv` on both backends (its Kotlin-only program, a
+view struct and a variable met through implicits, N8's program, `h3`
+written, `50 2`, and read only, `2 1 1`). Case (ii) stays defensive
+(unreachable); the let-bound fn value beside a view (passed, and called
+in a lambda) refused. Warm `cargo nextest run --no-fail-fast` 814/814
+(3m12 wall, 190s of tests; after a `salvo-backend-rust` rebuild, the
+machine loaded).
+
 ### 2026-11-23 — A type variable bound to a projection renders with call-site callbacks on Rust (WP-J's fifth slice, first part, J5a, of ROOTS_BUILD_PLAN.md; [rs-generic-proj] [rs-pos-list] [rs-place] [rs-slot-root])
 
 Planned in RUST_RENDERING.md §2.1, §2.3 (third case) and §3, and §10's J5

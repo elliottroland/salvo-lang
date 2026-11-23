@@ -1530,11 +1530,14 @@ the blanket rule:
     `rs-slot-root:element`, a bare `T` beside a position, or consumed,
     answered or held (`hp_take(…)` with `=> !d`); `rs-slot-root:position`,
     a written slot whose argument is not held as a position (an element
-    taken with `?:` is a borrow), or whose result no `let` binds;
-    `rs-canbe-proj:answers-projection` (above). A fn value over a written
-    slot's `T` is a call-site callback over the position, built as for a
-    free variable [rs-generic-proj] (`set_hp::<usize>(&mut { __h2__ },
-    &mut |x| { let mut x: usize = *x; squad[x].hp = 66i32; })`).
+    taken with `?:` is a borrow), or whose result no `let` binds. A fn
+    value over a written slot's `T` is a call-site callback over the
+    position, built as for a free variable [rs-generic-proj]
+    (`set_hp::<usize>(&mut { __h2__ }, &mut |x| { let mut x: usize = *x;
+    squad[x].hp = 66i32; })`), a callee answering the slot's projection
+    included (`h3::<usize>(&__h1__, &mut |p| -> usize { let mut p: usize =
+    *p; p })`); over a read-only one, the fn value takes the borrow
+    (`h3::<&crate::Player>(&x, &mut |p| -> &crate::Player { … })`).
     Bound to owned temporaries (`?r := None`), the variable is the owned
     type, as any generic call.
 * [rs-root-bundle] **A generic fn over an iterator takes its roots as one
@@ -1582,37 +1585,73 @@ the blanket rule:
     writes through the elements, called where the bundle in scope is held
     read-only.
 * [rs-generic-proj] **A type variable no slot is written over, bound to a
-  projection it holds or to a type with roots, is refused for now**
-  (WP-C3 of ROOTS_BUILD_PLAN.md, 2026-11-21; [proj-type-var]):
-  `rs-generic-proj:unsupported`, at exactly the calls the checker refused
-  before type variables bound projections (`proj-type-var:rooted` and
-  `:held`, retired), so every program Rust rendered before still renders
-  and none it cannot render reaches rustc. The predicate reads the IR only
-  (`ir_emit/generic_proj.rs`, `Shared::generic_proj_unsupported`): for each
-  of the callee's type parameters with no slot over it
-  (`ir::sig::slot_over`, read off the signature's types with their slots;
-  an effect member's own implicits counted by `ir::Member.implicit_params`),
-  bound by the call's `type_args`, the call is refused when the callee
-  *holds* the variable (it appears in a value parameter's type other than
-  bare, in the result, or in an implicit's type unless a value parameter
-  is the bare variable) and the binding is or holds a projection (a
-  `proj`/`ref` qualifier outside a fn type, a struct with roots or a field
-  holding one, or a slotted type variable of the enclosing fn, so a
-  slotted body handing its own `T` to such a generic is refused at the
-  definition), or when it does not hold it and the binding is a struct type
-  with roots. Fn calls, intrinsics but std's `send` of a reply (the
-  checker's [proj-send]), and effect members' own type parameters. No
-  mixed-union refusal: a mixed union at a bare `T` that rendered keeps
-  rendering. Kotlin runs these calls (run data `types/free_binding.sv`).
-  **Narrowed by WP-J5a** (RUST_RENDERING.md §2.1, §3; `generic_proj.rs`
-  `ModuleEmitter::free_plan`, `free_callbacks`, `body.rs` `free_args`):
-  for a Salvo fn with a body (not a locator, not keeping its callbacks, no
-  root group), each such variable bound to a projection (`proj`/`ref`,
-  `Mut` or not, of a named non-scalar type) is rendered as follows, and
-  the call stays refused (`unsupported`) for anything else (a view, a
-  type with roots, a slotted variable of the enclosing fn, a parameter
-  shape other than `List<T>` or a bare lent `T`, a result other than
-  `List<T>`, a platform fn, an effect member).
+  projection, a value holding one or a type with roots, is rendered, and
+  refused only where the callee may keep a fn value over it**
+  (`rs-generic-proj:kept-callback`; WP-C3 of ROOTS_BUILD_PLAN.md
+  2026-11-21, [proj-type-var]; narrowed by WP-J5a and J5b,
+  RUST_RENDERING.md §2.1, §3, §7; `ir_emit/generic_proj.rs`). The
+  predicates read the IR only: the callee's type parameters with no slot
+  over them (`ir::sig::slot_over`; an effect member's own implicits
+  counted by `ir::Member.implicit_params`), bound by the call's
+  `type_args`. `Shared::generic_proj_vars` finds the variables the callee
+  *holds* (in a value parameter's type other than bare, in the result, or
+  in an implicit's type unless a value parameter is the bare variable)
+  bound to a projection or a value holding one (a `proj`/`ref` qualifier
+  outside a fn type, a struct with roots or a field holding one, or a
+  slotted type variable of the enclosing fn), and those it does not hold
+  bound to a type with roots. std's `send` of a reply is the checker's
+  [proj-send].
+  * **Refused, `rs-generic-proj:kept-callback`** (`Shared::
+    kept_callback_call`, at fn calls and effect members alike), for any
+    variable no slot touches bound to a projection or a type with roots,
+    held or bare, read off the signature with struct types expanded to
+    their fields (fn binders such as `Set<T>(?hash, ?eq)`, implicit
+    parameters and groups count as fn types; a qualifier claim's binders,
+    `Sorted<T>(?cmp)`, do not): (1) a fn type mentioning the variable in
+    the result, a consumed parameter or a writable one (`keeper(hurt, (q)
+    -> q.hp < 2)`, `shower(hurt)` keeping its `?to_str`); (2) the result
+    or a writable parameter holding any fn type while an argument bound the
+    variable at a consumed parameter (`later(get(xs, 0) ?: …)`,
+    `stash(…)`); (3) a fn value built at the call capturing a root
+    writably beside another argument or fn value that reaches it, or
+    capturing a root another argument takes writably or consumes
+    (`each_with(hurt, (p) -> { p.hp = 1 }, first)`, `first` lent as
+    `&squad[0]`; `walk(iter(squad), () -> { h.hp = 3 })`, the view
+    borrowing `squad`). An argument *reaches* a root when its Rust value
+    borrows it (a place in it, a projection whose links name it, a view or
+    a type with roots naming it, a lambda mentioning it); positions hold
+    no borrow, and an owned value with effects is evaluated first. A
+    lambda writes a root it captures when its body assigns through the
+    capture or a local bound from it (a `for` over it, an alias, a `let`),
+    lends one to a writer or calls one (the IR's `mut` capture of a handle
+    alone is not a write); a fn value a `let` of the caller bound, passed
+    or used inside a lambda of the call, is refused beside such a binding,
+    its captures unread. *What a callback captures* (N8): a wrapper
+    (a fn by name, a local, an implicit fill, a computed fn value) always
+    captures the root, writably when its parameter over the variable is
+    `Mut T`; a lambda only when its body uses that parameter (so
+    `each_with(hurt, (p) -> { let _n = 1 }, first)` renders), and through
+    its by-name captures of the root or a handle into it. The call
+    renders nothing more once refused.
+  * **Rendered as the caller holds it**: a read-only projection is the
+    borrow (`count_owned::<&str>(&long)`, `first_of::<&str>(&long)`), a
+    view or a type with roots the caller's own value
+    (`sum_rootless::<ListIter<'_, i32>>(&mut iter(&xs), …)`,
+    `keep::<crate::Window<i32>>(&ws)`, `total(words)`), a slotted
+    variable of the enclosing fn its own `T` (`return keep::<T>(xs)` in
+    `pass_on`), whatever the parameter and result shapes.
+  * **Refused, `rs-generic-proj:shape`**, where no rendering is given yet,
+    naming the shape: a union holding a projection (WP-J6's), a value
+    holding writable projections without being one; and, for a variable
+    held as positions, a parameter over it other than `List<T>`, `List<Mut
+    T>` or a lent bare `T`, a variadic one, a non-list result, positions
+    into two containers, a handle at a read-only bare `T` beside no list
+    of positions, a callee that is a locator, keeps its callbacks or takes
+    a root group, a fn value consumed or over a non-bare `T`, a lambda
+    answering anything but its own parameter or assigning its parameter
+    anything but a handle into its container.
+  * **Refused, `rs-generic-proj:host`**: a platform fn or an intrinsic
+    (but `send`) binding such a variable.
   * **The representation** is read off the arguments and the
     signature's occurrences, not the binding alone (the checker splits a
     written element's `Mut` off into the signature: `bump<T>(xs: Mut
@@ -1644,14 +1683,8 @@ the blanket rule:
     value, a place indexed by locals or literals) is evaluated first, in
     source order, into a temporary (`let __arg1__ = …size…(&squad);
     crate::each::<usize>(&mut hurt, &mut |p| …, __arg1__)`), so the
-    closures over the root are built last. Refused (`unsupported`, until
-    J5b's `kept-callback`): a callback the callee keeps (in its result, a
-    consumed or `Mut` parameter), one over a shape other than a bare `T`
-    parameter, one answering a position other than its own parameter,
-    two callbacks over one root one of which writes, or a writing callback
-    beside another argument that may borrow the root (a place in it, a
-    projection whose links name it), or any callback beside one lending
-    the root mutably or consuming it.
+    closures over the root are built last. The refusals are
+    `kept-callback`'s clause 3 and `shape`'s, above.
   * A `Placed` locator over a list of positions spells `Stored`, and its
     result is a handle into the positions' root [rs-place].
 * [rs-canbe-proj] **A fn over a root slot is emitted once, generic over how
@@ -1734,12 +1767,11 @@ the blanket rule:
     b: proj(?r) T, first: Bool) -> proj(?r) T`, rendered `a: &T` and `-> T`)
     given projections renders since WP-J3 as a top-level slot
     [rs-slot-root] (`pick::<&X>(&&a, &&b, c)`, or `pick::<usize>(&h1, &h2,
-    c)` written through). `rs-canbe-proj:answers-projection` is narrowed
-    to such a callee **given a fn value over `T`** as well (`h3(a, (p) ->
-    p)` with `h3<T>(x: proj(?s) T, f: (y: proj(?s) T) -> proj(?s) T) ->
-    proj(?s) T`, written or read only), which needs the fn value built at
-    the call over the representation (J5). A consumed `T` (std's
-    `emitted`) is rendered as before. Kotlin runs it.
+    c)` written through), and since WP-J5b given a fn value over `T` as
+    well (`h3(a, (p) -> p)` with `h3<T>(x: proj(?s) T, f: (y: proj(?s) T)
+    -> proj(?s) T) -> proj(?s) T`, written or read only: the fn value is
+    built at the call over the representation). A consumed `T` (std's
+    `emitted`) is rendered as before.
   * **`copy` of a mixed value** (`proj(xs) Str | Str`, [proj-mixed]) whose
     result collapses the arms (a `Str`) lands each arm's copy in the
     result's arm it is alike to (`intrinsic_call`'s `copy`); a result arm

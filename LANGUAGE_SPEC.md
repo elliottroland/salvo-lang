@@ -13720,8 +13720,9 @@ between endpoints and delivers what arrives into the scheduler.
     handed to an `x: Mut T` callback, which writes the caller's root when
     `T` is a place (2026-11-17, Q3b-1); a bare `(x: T)` one lends read-only.
   * **Backends**: Kotlin erases projections, so a type variable bound to one
-    is a reference. Rust refuses, for now, exactly the calls the retired
-    refusals refused ([rs-generic-proj] in BACKEND_SPEC.rust.md).
+    is a reference. Rust renders such a call with the position or the
+    borrow the caller holds, and refuses, for now, a callee that may keep a
+    fn value over the binding ([rs-generic-proj] in BACKEND_SPEC.rust.md).
   * Implementation: `Checker::check_proj_instantiation` (called at named
     calls beside the [linear-generics] loop, and in `finish_member_call`)
     keeps the reply, key and writable-callback rules;

@@ -312,10 +312,25 @@ salvo_syntax::messages! {
     );
 
     // [rs-generic-proj]
-    /// A type variable no slot is written over, bound to a projection the
-    /// callee holds or to a type with roots.
-    rs_generic_proj_unsupported = "rs-generic-proj:unsupported" (callee: &str, var: &str, ty: &str) => format!(
-        "`{callee}`'s `{var}` is bound to `{ty}`, which reaches the caller's places, and `{callee}` writes no root slot over `{var}`: the Rust backend cannot render a generic holding such a value yet (the Kotlin backend runs it). `copy(…)` the value, or write `proj(?r) {var}` (`{var}(?r)` for a view) in `{callee}`'s signature"
+    /// A type variable no slot is written over, bound to a projection or a
+    /// type with roots, where the callee may keep a fn value over it or a
+    /// closure over what it consumes, or where a fn value built at the call
+    /// captures a root beside another use of it.
+    rs_generic_proj_kept_callback = "rs-generic-proj:kept-callback" (callee: &str, var: &str, ty: &str, why: &str) => format!(
+        "`{callee}`'s `{var}` is bound to `{ty}`, which reaches the caller's places, and `{callee}` {why}: the Rust backend cannot render such a call yet (the Kotlin backend runs it). `copy(…)` the value, or write a slot over `{var}` in `{callee}`'s signature (`proj(?r) {var}`, `{var}(?r)` for a view)"
+    );
+
+    /// A type variable no slot is written over, bound to a projection, in a
+    /// shape the Rust rendering of such a call (a position or the caller's
+    /// borrow) does not cover.
+    rs_generic_proj_shape = "rs-generic-proj:shape" (callee: &str, var: &str, ty: &str, why: &str) => format!(
+        "`{callee}`'s `{var}` is bound to `{ty}`, which reaches the caller's places, and {why}: the Rust backend cannot render that yet (the Kotlin backend runs it). `copy(…)` the value, or write a slot over `{var}` in `{callee}`'s signature (`proj(?r) {var}`)"
+    );
+
+    /// A type variable no slot is written over, bound to a projection, at
+    /// a platform fn or an intrinsic.
+    rs_generic_proj_host = "rs-generic-proj:host" (callee: &str, var: &str, ty: &str) => format!(
+        "`{callee}`'s `{var}` is bound to `{ty}`, which reaches the caller's places, and `{callee}` is a platform fn or an intrinsic, whose host code the Rust backend cannot hand such a value yet (the Kotlin backend runs it). `copy(…)` the value, or write a slot over `{var}` in `{callee}`'s signature (`proj(?r) {var}`)"
     );
 
     /// A type variable no slot is written over, held as positions by one
@@ -330,11 +345,6 @@ salvo_syntax::messages! {
     /// elements where their root cannot follow.
     rs_canbe_proj_unsupported = "rs-canbe-proj:unsupported" (callee: &str, why: &str) => format!(
         "a list of writable projections is passed to `{callee}`, which {why}; the Rust backend cannot render that yet (the Kotlin backend runs it): walk the list with `for` and pass each element on"
-    );
-    /// A generic answering a projection of its type parameter, given a
-    /// projection there.
-    rs_canbe_proj_answers_projection = "rs-canbe-proj:answers-projection" (callee: &str) => format!(
-        "`{callee}` answers a projection of its type parameter (`-> proj(?r) T`) and is given a projection and a fn value over `T` here, which the Rust backend cannot render yet (the Kotlin backend runs it). `copy(…)` the arguments, or pass the containers they are in"
     );
     /// An element of a read-only list of a type parameter handed to a writing position.
     rs_canbe_proj_elem_written = "rs-canbe-proj:elem-written" (list: &str) => format!(

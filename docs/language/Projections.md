@@ -2181,10 +2181,13 @@ Three things still refuse a projection at a type variable:
   its state lives for the whole `use`. Inside a generic body, `use
   Keep<T>()` is fine: the `use` ends before the call returns.
 
-The Rust backend does not render every such call yet: a call binding a
-type variable with no slot over it to a projection the function holds, or
-to a type with roots, is refused there for now, and the Kotlin backend runs
-it.
+The Rust backend does not render every such call yet. It refuses, for
+now, a call binding a type variable with no slot over it to a projection
+or a type with roots where the function may keep a fn value over it (in
+its result, or in a consumed or `Mut` parameter), may keep a closure over
+an argument it consumes, or is given a fn value that captures a container
+beside another use of it, and a few shapes it does not render yet; the
+Kotlin backend runs them.
 
 ### Type variables and roots
 

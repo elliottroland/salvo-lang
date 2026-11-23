@@ -1492,7 +1492,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         return match self.pos_rebind(&place.root.0, value) {
                             Some(code) => format!("{pad}{n} = {code};\n"),
                             None => {
-                                self.error(messages::rs_generic_proj_unsupported(&why.0, &why.1, &why.2));
+                                self.error(messages::rs_generic_proj_shape(&why.0, &why.1, &why.2, "a callback's parameter over it is assigned a value other than a position in its container"));
                                 String::new()
                             }
                         };
@@ -2546,8 +2546,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // [rs-generic-proj] As at a fn call, over the member's own
                 // type parameters.
                 let sig = super::generic_proj::CalleeSig { type_params: &m.type_params, params: &m.params, implicit_params: m.implicit_params, ret: &m.ret, slotted: self.s.slotted.of_member(member, m) };
-                if let Some((var, ty)) = self.s.generic_proj_unsupported(&sig, type_args, &self.f.own_proj) {
-                    self.error(messages::rs_generic_proj_unsupported(&m.name, &var, &ty.to_string()));
+                // A member with type parameters of its own is refused at its
+                // declaration (`effect-member-generics`); the call's own
+                // refusal is §7's.
+                if let Some((var, ty, why)) = self.s.kept_callback_call(&sig, type_args, &self.f.own_proj) {
+                    self.error(messages::rs_generic_proj_kept_callback(&m.name, &var, &ty.to_string(), why));
                 }
                 // [rs-path] A lending member used as a value: its path, walked once.
                 if self.s.interface_by_id(&member.interface).is_some_and(|i| self.s.member_lends_mut(i, m)) {
@@ -5271,7 +5274,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             });
             let code = if let Some((own, why)) = pos_answer {
                 own.unwrap_or_else(|| {
-                    self.error(messages::rs_generic_proj_unsupported(&why.0, &why.1, &why.2));
+                    self.error(messages::rs_generic_proj_shape(&why.0, &why.1, &why.2, "a callback over it answers something other than its own parameter, as its value"));
                     "0usize".to_string()
                 })
             } else if lends {
@@ -6026,18 +6029,26 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             FnRef::Decl(id) => {
                 // [rs-generic-proj] A type variable no slot is written over,
                 // bound to a projection it holds or to a type with roots:
-                // rendered by `free_plan` for a Salvo fn, refused otherwise.
+                // refused where the callee may keep a fn value over it (§7
+                // clauses 1 and 2) or is host code, rendered by `free_plan`
+                // otherwise.
                 let mut flagged: Vec<(String, Ty)> = Vec::new();
                 if let Some(f) = self.s.fn_decl(id) {
                     let send = id.name() == "send" && self.s.ast_fn(id).is_some_and(|af| af.intrinsic);
                     let sig = super::generic_proj::CalleeSig { type_params: &f.type_params, params: &f.params[f.effect_params.min(f.params.len())..], implicit_params: f.implicit_params, ret: &f.ret, slotted: self.s.slotted.of_fn(f) };
-                    let vars = self.s.generic_proj_vars(&sig, type_args, &self.f.own_proj);
+                    let vars = if send { Vec::new() } else { self.s.generic_proj_vars(&sig, type_args, &self.f.own_proj) };
                     let salvo_fn = self.s.ast_fn(id).is_some_and(|af| !af.intrinsic && !af.platform);
-                    if let Some((var, ty)) = vars.first().filter(|_| !send) {
+                    let kept = if send { None } else { self.s.kept_callback_call(&sig, type_args, &self.f.own_proj) };
+                    if let Some((var, ty, why)) = kept {
+                        // Refused whole: the call renders nothing more (one
+                        // mistake, one diagnostic).
+                        self.error(messages::rs_generic_proj_kept_callback(&f.name, &var, &ty.to_string(), why));
+                        return "()".to_string();
+                    } else if let Some((var, ty)) = vars.first() {
                         if salvo_fn {
                             flagged = vars.clone();
                         } else {
-                            self.error(messages::rs_generic_proj_unsupported(&f.name, var, &ty.to_string()));
+                            self.error(messages::rs_generic_proj_host(&f.name, var, &ty.to_string()));
                         }
                     }
                 }
@@ -6083,7 +6094,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                                 top_reps.push((v, s, rep));
                             }
                             Err(super::slots::TopRefusal::Element) => self.error(messages::rs_slot_root_element(&f.name, &v)),
-                            Err(super::slots::TopRefusal::AnswersWithCallback) => self.error(messages::rs_canbe_proj_answers_projection(&f.name)),
                         }
                     }
                 }
@@ -6120,11 +6130,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mut free_refused = false;
                 if !flagged.is_empty() {
                     match self.free_plan(f, &flagged, args, &pos_args, &e.ty) {
-                        Ok(p) => free = p,
+                        Ok(p) => {
+                            if let Some((v, root)) = self.borrow_captures(f, &flagged, args, &p) {
+                                let b = flagged.iter().find(|(x, _)| *x == v).map(|(_, t)| t.to_string()).unwrap_or_default();
+                                self.error(messages::rs_generic_proj_kept_callback(&f.name, &v, &b, &format!("is given a fn value that captures `{root}` beside another use of it")));
+                                return "()".to_string();
+                            }
+                            free = p
+                        }
                         Err(r) => {
                             free_refused = true;
                             match r {
-                                super::generic_proj::FreeRefusal::Unsupported(v, t) => self.error(messages::rs_generic_proj_unsupported(&f.name, &v, &t.to_string())),
+                                super::generic_proj::FreeRefusal::Shape(v, t, why) => self.error(messages::rs_generic_proj_shape(&f.name, &v, &t.to_string(), why)),
                                 super::generic_proj::FreeRefusal::TwoReps(v) => self.error(messages::rs_generic_proj_two_reps(&f.name, &v)),
                             }
                         }
@@ -6147,9 +6164,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     free.pos.push(super::generic_proj::FreePos { var: v.clone(), ti, root, elem });
                 }
                 if !free.pos.is_empty() {
-                    if let Err(v) = self.free_callbacks(f, args, &mut free) {
+                    if let Err((v, why)) = self.free_callbacks(f, args, &mut free) {
                         let b = free.pos.iter().find(|p| p.var == v).and_then(|p| bound_args.get(p.ti)).cloned().unwrap_or(Ty::Unknown);
-                        self.error(messages::rs_generic_proj_unsupported(&f.name, &v, &b.to_string()));
+                        match why {
+                            super::generic_proj::CbRefusal::Captures(root) => self.error(messages::rs_generic_proj_kept_callback(&f.name, &v, &b.to_string(), &format!("is given a fn value that captures `{root}` beside another use of it"))),
+                            super::generic_proj::CbRefusal::Shape(why) => self.error(messages::rs_generic_proj_shape(&f.name, &v, &b.to_string(), why)),
+                        }
                         free.cbs.clear();
                     }
                 }
