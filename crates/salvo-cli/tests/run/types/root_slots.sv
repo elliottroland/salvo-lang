@@ -109,10 +109,9 @@ fn main() [use] {
 //--- a_pick_with_its_natural_body_answers_its_arguments_places
 // [proj-root-slot] [rs-slot-root] `pick` written as it reads returns its
 // parameters: a pick across two containers is read (on Rust, `T` the
-// borrow), one within a container written through (`T` the position). The
-// elements are taken with `get` and tested with `is`: taken with `?:` they
-// are held as borrows on Rust, so the written pick is refused there
-// (`rs-slot-root:position`, Rust emit data `handles/position_lists.sv`).
+// borrow), one within a container written through (`T` the position).
+// [rs-pick-handle] The elements are taken with `?:`, handles as ones taken
+// with `get` and tested with `is` are.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
@@ -123,10 +122,8 @@ fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
 }
 
 fn read(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, c: Bool) -> Int => squad: Mut, other: Mut {
-    let p = get(squad, 0)
-    let q = get(other, 0)
-    if p is None { return 0 }
-    if q is None { return 0 }
+    let p = get(squad, 0) ?: return 0
+    let q = get(other, 0) ?: return 0
     let w = pick(p, q, c)
     let a = w.hp
     let n = size(squad)
@@ -134,10 +131,8 @@ fn read(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, c: Bool) -> In
 }
 
 fn write(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
-    let p = get(squad, 0)
-    let q = get(squad, 1)
-    if p is None { return }
-    if q is None { return }
+    let p = get(squad, 0) ?: return
+    let q = get(squad, 1) ?: return
     let w = pick(p, q, c)
     w.hp = 9
 }
@@ -161,10 +156,8 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 fn zip_heal<T, U>(xs: Mut List<proj(?a) T>, ys: Mut List<proj(?b) U>, f: (x: Mut T, y: Mut U) -> None) -> None {
     for i in range(0, size(xs)) {
-        let x = get(xs, i)
-        let y = get(ys, i)
-        if x is None { return }
-        if y is None { return }
+        let x = get(xs, i) ?: return
+        let y = get(ys, i) ?: return
         f(x, y)
     }
 }

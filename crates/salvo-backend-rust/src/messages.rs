@@ -256,7 +256,7 @@ salvo_syntax::messages! {
     );
     /// A position at a top-level slot the backend does not hold as one.
     rs_slot_root_position = "rs-slot-root:position" (callee: &str) => format!(
-        "`{callee}` is handed places written through here (its result, or a `Mut` parameter or callback over its type parameter), which the Rust backend passes as positions in one container, but it cannot here: an argument is not held as a position (an element taken with `?:`, say), the result is not bound by `let`, or a fn value over the type parameter is given (the Kotlin backend runs it). Take the element with `get(…)` and test it with `is`, and bind the result to a name"
+        "`{callee}` is handed places written through here (its result, or a `Mut` parameter or callback over its type parameter), which the Rust backend passes as positions in one container, but it cannot here: an argument is not held as a position (an element taken with `?:` and a default, say), the result is not bound by `let`, or a fn value over the type parameter is given (the Kotlin backend runs it). Take the element with `get(…)` and test it with `is` (or end its `?:` with `return`), and bind the result to a name"
     );
     /// One slot group of a call needs two different roots.
     rs_slot_root_two_roots = "rs-slot-root:two-roots" (callee: &str) => format!(

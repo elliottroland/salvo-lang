@@ -155,6 +155,58 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — An element taken with `?:` from a writable list is a handle on Rust (WP-E1 of ROOTS_BUILD_PLAN.md; [rs-pick-handle])
+
+A defect fix (ROADMAP §0ce, L3's "Rust fails on the inline call"):
+`let p = get(squad, 0) ?: return 0; let n = size(squad); p.hp` failed
+rustc E0502 and `same(get(hurt, 0) ?: …, get(hurt, 1) ?: …)` E0499, with
+no Salvo diagnostic. **Cause**: the Rust emitter knew a pick as a locator
+only when its right side traps (`?: unreachable!()`); any other pick was
+rendered as its block, whose value, the narrowed element of type `proj
+Mut P`, materialized `&mut squad[h]`, bound to a `&mut` local even where
+only read, or lent `&*{ … &mut … }` to a read-only parameter. **Fix**
+(calls in ROADMAP §0ce "WP-E1's agent's calls"):
+- `locator` (`ir_emit/paths.rs`) takes a pick whose right side diverges
+  (`return`, `continue`, `break`, `throw`): its path is `let __h1__:
+  Option<usize> = …;` then `match __h1__ { Some(__l2__) => __l2__, None =>
+  { return 0i32; } }`. A `let` of it binds a handle resolved at each use,
+  as `get` + `is` does; `borrow` lends a picked element to a read-only
+  parameter as a shared borrow (`&hurt[__l3__]`).
+- `value_into` borrows a place handed to a slot of read-only projections
+  (`shared_proj_slot`, `place_shared`) shared: the projection arm of `get(
+  squad, i) ?: d` (`Union2::U1(&squad[__h2__])`) and a pick with another
+  element as default (`get(squad, i) ?: get(squad, 0) ?: return 0`), both
+  E0502 beside `size(squad)` before.
+- Only a pick whose found arm keeps every present arm of its subject is a
+  handle (the trap form too). A nested locator (`get((get(teams, idx())
+  ?: …).members, 1)`) is evaluated once: `anchor_handle` binds its path
+  and the outer call is lent it while that one call renders
+  (`with_bound_anchor`, `FnState::bound_anchors`); before, the
+  container argument was rendered again, so `idx()` ran twice on Rust,
+  with `?: unreachable!()` too, a silent divergence found building this.
+- The run data written around the defect is back to `?:`:
+  `types/root_slots.sv`'s `pick` (J3 had moved it to `get` + `is`) and
+  `zip_heal` (whose `?: return` form, E0596 in ROADMAP §0ce "WP-J3 left",
+  renders now too); L3's `a_generic_implicit_over_a_projection_finds_the_element_s_function`
+  gains the inline call. Rust emit data `handles/position_lists.sv#a_pick_written_through_over_borrowed_elements_is_refused`
+  (`rs-slot-root:position`) became `…over_picked_elements_answers_a_position`,
+  an `emits:` case of the positions; the id's message no longer names
+  `?:` as the usual cause.
+
+Tests: run data `handles/picked_elements.sv` (new: read beside `size`
+with `?: return 0`, `?: unreachable!()`, `?: d` and an element default;
+written through around `size`; lent `Mut`; in loops with `continue` and
+`break`; two picks lent to one call, with `return false` and
+`unreachable!()`; a pick of a list of positions written through; a
+`throw` escape and a `return` inside a lambda; a pick inside another,
+its index evaluated once; a `for` over a picked element's field), on both backends with identical output; Rust
+emit data `handles/element_handles.sv` (five cases: the handle and its
+uses, the shared borrows of two lent picks, the union arm, the element
+default, the nested pick bound once).
+Goldens: none changed; `lib/platform`, `examples/` and `modules/aws`
+regenerate byte-identical; Kotlin untouched. Warm `cargo nextest run
+--no-fail-fast` 814/814 (3m46 wall after an emitter rebuild, 217s of tests).
+
 ### 2026-11-24 — A write that would drop a declared field's qualifier is refused (WP-L3 of ROOTS_BUILD_PLAN.md; [proj-write-own-state])
 
 Decided by the user (2026-11-21, replacing WP-L2's acceptance of the write;

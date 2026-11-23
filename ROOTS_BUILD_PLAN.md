@@ -895,6 +895,28 @@ proves too restrictive, we can relax it later."
   finding a user `eq(a: P, b: P)` — checker data (the fill selected) and run
   data on both backends (`true`).
 
+### WP-E1 — An element taken with `?:` from a `Mut` list on Rust (backend; before M; added 2026-11-21)
+
+ROADMAP §0ce ("An element taken with `?:` from a `Mut` list is a `&mut`
+borrow on Rust"; L3's "Rust fails on the inline call"): `let p = get(squad,
+0) ?: return 0; let n = size(squad); p.hp` and `same(get(hurt, 0) ?: …,
+get(hurt, 1) ?: …)` fail rustc (E0502, E0499) with no Salvo diagnostic
+[backend-never-wrong]. Render such an element as `get` + `is` renders it (a
+handle resolved at each use, or a read-only borrow where it is only read),
+or refuse with an id where that cannot be done; run data on both backends
+for both programs.
+
+### WP-X — No known rustc failure left (backend; before P; added 2026-11-21)
+
+Every rustc failure with no Salvo diagnostic recorded in ROADMAP §0ce
+during this build (grep "fails rustc", "E0" in the roots-in-types items:
+E0596 `zip_heal` over read-only lists, E0499 `count(squad, hurt)`,
+`walk(slice(squad), …)` E0308, a view over a `Mut` parameter E0596, the
+`Set` of mixed values E0282/E0308, `total_ro` over an owned list E0308, the
+lambda added to a `Mut List<() -> Str>` E0308, …) is rendered or refused
+with an id before the build hands over, so the build ends with no known
+checker/emitter disagreement.
+
 ### WP-I — Platform functions emitted like any other function (backend)
 
 - The host gets the Rust ABI a Salvo function of that signature gets
@@ -1098,7 +1120,7 @@ proves too restrictive, we can relax it later."
 ## 4. Sequencing and parallelism
 
 ```
-P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) ─ R ─ F ─ K2 ─ G ─ L ─ J ─ C4 ─ KT ─ L2 ─ L3 ─ M ─ S ─ I ─ F-late ─ Q ─ N ─ P
+P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) ─ R ─ F ─ K2 ─ G ─ L ─ J ─ C4 ─ KT ─ L2 ─ L3 ─ E1 ─ M ─ S ─ I ─ F-late ─ Q ─ N ─ X ─ P
                                               └ J ─ I ─ M ┘   (backend lane)
 ```
 
@@ -1176,7 +1198,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | ~~A per-arm slot binding reaches the backends as `RootBinding.arms`, presented as the variable's type argument; since J2 the Rust backend spells it so itself (`Shared::slot_reps`), Kotlin reads none~~ — J6 reads it by the Rust rendering record §6's rules: a variable whose every occurrence is a top-level lent slot is the borrowed element, each mixed argument a borrow of its arm's value (`ir_emit/mixed.rs`, read off the arguments where the binding records no arms or a fill has none); a container, writable or consumed occurrence keeps the union (`slot_reps`, which stays: it *is* the rendering of rule 3). Added: **`rs-mixed-arg:arms`** (at a top-level slot whose union is what renders: a bare lent `T` beside it, `hp_or(u, w, f)`; a mixed value at an optional occurrence; a type argument that is not the union; a writable occurrence given a single arm, defensive; Kotlin runs them) | WP-C2 | WP-J (J6, done); `rs-mixed-arg:arms` open, no remover yet |
 | `map(hurt, (p) -> p)` on Rust: a rooted fn given a list of positions and a callback answering a borrow is `rs-pos-list:unsupported` (restored by C2's second part after C2's first part let it reach rustc); run data Kotlin-only | WP-C2 | WP-S (moved from WP-J by the Rust rendering record §8: std's slotted `map` rebinds its callback over the element; unslotted, the call is a call-site callback, as the user-written `lmap(hurt, (p) -> p)` is since J5a) |
 | ~~A Salvo generic answering its lent bare `T` under a slot (`pick`), given projections, is `rs-canbe-proj:answers-projection` on Rust; narrowed by J3 to such a call also given a fn value over `T` (`h3(a, (p) -> p)`)~~ — removed by J5b (the fn value is built at the call over the representation; run data `types/free_binding.sv`) | WP-C2 (second part) | WP-J (J3 narrowed; J5b removed) |
-| `rs-slot-root:element` (a bare `T` beside a top-level slot, consumed, answered, held, or beside a position: `hp_take(…)` with `=> !d`) and `rs-slot-root:position` (a written top-level slot whose argument is no handle, e.g. taken with `?:`, or whose result no `let` binds); Kotlin runs both. ~~`position`'s fn-value case (`set_hp(h, (x) -> { x.hp = 66 })`)~~ removed by J5a (its callbacks are built at the call) | WP-J (J3) | open (J5a removed the fn-value case) |
+| `rs-slot-root:element` (a bare `T` beside a top-level slot, consumed, answered, held, or beside a position: `hp_take(…)` with `=> !d`) and `rs-slot-root:position` (a written top-level slot whose argument is no handle, e.g. a position under another position (taken with `?:` and an escape it is a handle since WP-E1), or whose result no `let` binds); Kotlin runs both. ~~`position`'s fn-value case (`set_hp(h, (x) -> { x.hp = 66 })`)~~ removed by J5a (its callbacks are built at the call) | WP-J (J3) | open (J5a removed the fn-value case) |
 | A struct field holding a list of positions (`items: Mut List<proj(e) Mut Player>`, a position list since C4's rule 2) is `rs-pos-list:unsupported` at the struct on Rust (it rendered `Vec<usize>` under an unused `'s_`, E0392), and a lambda parameter of that type given a list is `rs-pos-list:unsupported` at the call; Kotlin runs both (`run/types/written_positions.sv`, Kotlin-only) | WP-C4 | WP-S (a struct root group, the Rust rendering record §5.2, not built by WP-J); the lambda parameter taking the root: open, after the roots-in-types build |
 | ~~A call result's `ref` container in the IR is its first lent argument's storage, so a pick of two positions in one container shows `proj<Player>` (golden `ir_pick_of_two_positions_in_one_container`), not the list~~ — removed by J3 (a lent argument that is a handle lends its container) | WP-C2 (recorded) | WP-J (J3, done) |
 | ~~The `root = x` override is checked by equality (every argument's root is `x`; an owned argument refuses it), not design §3.9's subtyping; effect members do not take an override yet~~ | WP-C2 (second part) | removed by C2's third part (subtyping: an owned temporary agrees; effect members take it) |
@@ -1252,7 +1274,8 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | C4 | main | before J3 | done (810/810, 3m58) | 99129e96 |
 | KT | main | J6 | done (814/814, 3m59) | 6cd00a53 |
 | L2 | main | L | done (814/814, 4m09) | 9bc78531 |
-| L3 | main | L2 | todo | |
+| L3 | main | L2 | done (814/814, 4m32) | e7a71400 |
+| E1 | main | L3 | todo | |
 | I | backend | J; **stop: user checkpoint before** (host ABI) | todo | |
 | M | backend | I | todo | |
 | S | main | L, J, I, M | todo | |

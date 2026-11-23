@@ -190,3 +190,99 @@ fn main() [use] {
     trade(squad.members, get(squad.members, i) ?: unreachable!(), get(squad.members, i) ?: unreachable!())
     println("${(get(squad.members, 0) ?: unreachable!()).energy} ${(get(squad.members, 1) ?: unreachable!()).energy}")
 }
+
+//--- an_element_picked_with_an_escape_is_a_handle
+// [rs-pick-handle] `get(squad, 0) ?: return 0` binds the element's position,
+// the escape where it is absent, and resolves it at each use: the reads of
+// `squad` beside it share no `&mut` with it, and writes go through it.
+struct P canbe Mut { name: Str, hp: Int }
+
+fn read(squad: Mut List<Mut P>) -> Int => squad: Mut {
+    //~ emits:     let __h1__: Option<usize> = crate::std_core_list::get_platform_(&*squad, 0i32);
+    //~|     let __h3__: usize = match __h1__ { Some(__l2__) => __l2__, None => { return 0i32; } };
+    let p = get(squad, 0) ?: return 0
+    let n = size(squad)
+    //~ emits: return i32::wrapping_add(squad[__h3__].hp, n);
+    return p.hp + n
+}
+
+fn write(squad: Mut List<Mut P>) -> Int => squad: Mut {
+    let p = get(squad, 0) ?: return 0
+    //~ emits: squad[__h3__].hp = 3i32;
+    p.hp = 3
+    let n = size(squad)
+    //~ emits: squad[__h3__].hp = n;
+    p.hp = n
+    return n
+}
+
+fn main() -> None {
+}
+
+//--- two_picked_elements_lent_for_reading_are_shared_borrows
+// [rs-pick-handle] Picks lent to read-only parameters are shared borrows of
+// their list, so one call may take two.
+struct P canbe Mut { name: Str, hp: Int }
+
+fn same(a: P, b: P) -> Bool => a, b {
+    return a.hp == b.hp
+}
+
+fn both(hurt: Mut List<Mut P>) -> Bool => hurt: Mut {
+    //~ emits: return crate::same({ let __h1__: Option<usize> = crate::std_core_list::get_platform_(&*hurt, 0i32); let __l3__ = match __h1__ { Some(__l2__) => __l2__, None => { return false; } }; &hurt[__l3__] }, {
+    return same(get(hurt, 0) ?: return false, get(hurt, 1) ?: return false)
+}
+
+fn main() -> None {
+}
+
+//--- an_element_picked_with_a_default_is_held_shared
+// [rs-pick-handle] With an owned default the pick is a union, whose
+// projection arm is a shared borrow: the element is borrowed shared, so a
+// read of the list beside it compiles.
+struct P canbe Mut { name: Str, hp: Int }
+
+fn read(squad: Mut List<Mut P>) -> Int => squad: Mut {
+    let d = Mut P { name: "d", hp: 50 }
+    //~ emits: crate::unions::Union2::U1(&squad[__h2__])
+    let p = get(squad, 5) ?: d
+    let n = size(squad)
+    return p.hp + n
+}
+
+fn main() -> None {
+}
+
+//--- an_element_picked_with_another_element_as_default_is_borrowed_shared
+// [rs-pick-handle] `get(squad, i) ?: get(squad, 0) ?: return 0` has no single
+// place (the checker lets it only be read), so it is a shared borrow: both
+// elements are borrowed `&`, and `size(squad)` beside it compiles.
+struct P canbe Mut { name: Str, hp: Int }
+
+fn read(squad: Mut List<Mut P>, i: Int) -> Int => squad: Mut {
+    //~ emits: Some(&squad[__h2__])
+    let p = get(squad, i) ?: get(squad, 0) ?: return 0
+    //~ emits: { match crate::std_core_list::get_platform_(&*squad, 0i32) { Some(__l3__) => Some(&squad[__l3__]), None => None } }
+    let n = size(squad)
+    return p.hp + n
+}
+
+fn main() -> None {
+}
+
+//--- a_pick_inside_another_pick_is_bound_once
+// [rs-pick-handle] A nested locator's path is bound in the call's `pre`, and
+// the outer locator is lent that path, not the inner pick evaluated again.
+struct P canbe Mut { name: Str, hp: Int }
+struct Team canbe Mut { members: Mut List<Mut P> }
+
+fn second(teams: Mut List<Mut Team>) -> Int => teams: Mut {
+    //~ emits:     let __q3__ = match __h1__ { Some(__l2__) => __l2__, None => { return 0i32; } };
+    //~|     let __h4__: Option<usize> = crate::std_core_list::get_platform_(&teams[__q3__].members, 1i32);
+    let p = get((get(teams, 0) ?: return 0).members, 1) ?: return 0
+    let n = size(teams)
+    return p.hp + n
+}
+
+fn main() -> None {
+}

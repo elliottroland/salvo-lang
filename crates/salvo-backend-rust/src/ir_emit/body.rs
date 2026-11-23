@@ -59,6 +59,12 @@ pub(crate) struct FreeLambda {
 #[derive(Default)]
 pub(crate) struct FnState {
     pub kinds: HashMap<String, Kind>,
+    /// [rs-pick-handle] While a locator's call is rendered
+    /// (`with_bound_anchor`), its container argument when a nested locator
+    /// answers it (`get(get(ts, i) ?: return, 0)`): the argument's address
+    /// and the path bound in the call's `pre`, which it is lent as instead
+    /// of being evaluated again.
+    pub bound_anchors: HashMap<usize, super::paths::Handle>,
     /// [rs-iter-place] The locals holding an element an iterator handed out
     /// as a writable place: read-only borrows here, so a write is refused.
     pub iter_places: HashSet<String>,
@@ -652,6 +658,13 @@ fn copy_into_tails(e: &Expr, wrap: &dyn Fn(Expr) -> Expr, ty: &Ty) -> Option<Exp
     Some(Expr { ty: ty.clone(), span: e.span, kind })
 }
 
+/// Whether a block ends in an escape: its value diverges, or it has none
+/// and its last statement is a `return`, `break`, `continue` or a
+/// diverging expression.
+pub(crate) fn block_diverges(b: &Block) -> bool {
+    b.value.as_ref().map(|v| diverges(v)).unwrap_or_else(|| matches!(b.stmts.last(), Some(Stmt::Return(..) | Stmt::Break | Stmt::Continue)) || matches!(b.stmts.last(), Some(Stmt::Expr(x)) if diverges(x)))
+}
+
 pub(crate) fn diverges(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Throw { .. } | ExprKind::Unreachable { .. } => true,
@@ -661,12 +674,10 @@ pub(crate) fn diverges(e: &Expr) -> bool {
         // Every arm of a choice ends in an escape (a `when` whose arms all
         // `return`).
         ExprKind::Switch { arms, .. } => {
-            let blk = |b: &Block| b.value.as_ref().map(|v| diverges(v)).unwrap_or_else(|| matches!(b.stmts.last(), Some(Stmt::Return(..) | Stmt::Break | Stmt::Continue)) || matches!(b.stmts.last(), Some(Stmt::Expr(x)) if diverges(x)));
-            !arms.is_empty() && arms.iter().all(|a| blk(&a.body))
+            !arms.is_empty() && arms.iter().all(|a| block_diverges(&a.body))
         }
         ExprKind::Branch { arms, otherwise, .. } => {
-            let blk = |b: &Block| b.value.as_ref().map(|v| diverges(v)).unwrap_or_else(|| matches!(b.stmts.last(), Some(Stmt::Return(..) | Stmt::Break | Stmt::Continue)) || matches!(b.stmts.last(), Some(Stmt::Expr(x)) if diverges(x)));
-            arms.iter().all(|(_, b)| blk(b)) && otherwise.as_ref().map_or(arms.len() == 1 && matches!(arms[0].0.kind, ExprKind::Bool(true)), blk)
+            arms.iter().all(|(_, b)| block_diverges(b)) && otherwise.as_ref().map_or(arms.len() == 1 && matches!(arms[0].0.kind, ExprKind::Bool(true)), block_diverges)
         }
         _ => false,
     }
@@ -2281,6 +2292,32 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     // ------------------------------------------------------- expressions --
 
+    /// [rs-pick-handle] Whether a slot holds read-only projections only
+    /// (`proj(xs) Mut P`, `proj(xs) Mut P?`), rendered `&T`: no handle, no
+    /// mutable borrow.
+    fn shared_proj_slot(&self, slot: &Ty) -> bool {
+        let t = salvo_core::types::spread_union_quals(slot);
+        let arms = t.value_arms();
+        !arms.is_empty() && arms.iter().all(|a| is_proj(a) && !is_mut_borrow(a)) && !salvo_core::ir::build::refs::has_ref(slot)
+    }
+
+    /// [rs-pick-handle] A place (a handle local, a locator's answer) borrowed
+    /// shared, or `None` where `e` is neither.
+    fn place_shared(&mut self, e: &Expr, indent: usize) -> Option<String> {
+        match &e.kind {
+            ExprKind::DropMut { value } => self.place_shared(value, indent),
+            ExprKind::Read { place, .. } if place.steps.is_empty() && !is_copy_ty(&e.ty) => match self.handle_of(&place.root.0) {
+                Some(super::paths::HandleBinding::Total(h)) => Some(format!("&{}", self.render_path(&h.root, &h.steps, false))),
+                _ => None,
+            },
+            ExprKind::Call { .. } | ExprKind::MemberCall { .. } | ExprKind::Branch { .. } => {
+                let m = self.locator(e, indent)?;
+                Some(self.materialize_as(m, &e.ty, false))
+            }
+            _ => None,
+        }
+    }
+
     /// The value of `e` for a slot of type `slot`: a borrow where the slot
     /// is a `proj` the value is not.
     pub fn value_into(&mut self, e: &Expr, slot: &Ty, indent: usize) -> String {
@@ -2294,6 +2331,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             },
             _ => e.ty.clone(),
         };
+        // [rs-pick-handle] A place handed to a read-only projection's slot (a
+        // pick whose default is another element, `get(xs, 5) ?: get(xs, 0)
+        // ?: …`): borrowed shared, as the slot holds it, so reads of its
+        // container beside it compile.
+        if self.shared_proj_slot(slot) && salvo_core::ir::build::refs::has_ref(&e.ty) && slot.strip_quals().has_none_arm() == e.ty.strip_quals().has_none_arm() {
+            if let Some(code) = self.place_shared(e, indent) {
+                return code;
+            }
+        }
         // [type-none-unit] A `None`-typed expression into an *optional* slot
         // (`T?`, a union with both value arms and `None`): the value is
         // absent, but the expression may have an effect (`return ignore(_)`
@@ -2351,6 +2397,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if let ExprKind::DropMut { value } = &e.kind {
             return self.borrow(value, indent);
         }
+        if let Some(h) = self.f.bound_anchors.get(&(e as *const Expr as usize)).cloned() {
+            return format!("&{}", self.render_path(&h.root, &h.steps, false));
+        }
         if diverges(e) {
             return self.value(e, indent);
         }
@@ -2358,6 +2407,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if self.f.kinds.get(&place.root.0) == Some(&Kind::Elem) {
                 let (text, _) = self.place_text(place, indent);
                 return format!("&{text}");
+            }
+        }
+        // [rs-pick-handle] An element picked out of a container and lent
+        // for reading: a shared borrow, which other reads of the container
+        // beside it (a second pick, a `size`) may share.
+        if is_proj(&e.ty) && is_mut(&e.ty) && matches!(e.kind, ExprKind::Branch { .. }) {
+            if let Some(m) = self.locator(e, indent) {
+                return self.materialize_as(m, &e.ty, false);
             }
         }
         if is_proj(&e.ty) {
@@ -2452,6 +2509,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     pub fn raw(&mut self, e: &Expr, indent: usize) -> String {
         if let ExprKind::DropMut { value } = &e.kind {
             return self.raw(value, indent);
+        }
+        if let Some(h) = self.f.bound_anchors.get(&(e as *const Expr as usize)).cloned() {
+            return format!("&{}", self.render_path(&h.root, &h.steps, false));
         }
         if is_copy_ty(&e.ty) {
             return self.value(e, indent);
@@ -3134,7 +3194,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     // ----------------------------------------------------- control flow --
 
-    fn block(&mut self, b: &Block, slot: Option<&Ty>, indent: usize) -> String {
+    pub(crate) fn block(&mut self, b: &Block, slot: Option<&Ty>, indent: usize) -> String {
         let pad = Self::pad(indent);
         let saved = self.f.kinds.clone();
         let tail = self.f.borrow_tail.take();
@@ -4449,6 +4509,21 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn arg(&mut self, a: &Expr, p: &Param, fn_pos: FnPos, indent: usize) -> String {
+        // [rs-pick-handle] A container a nested locator answered, its path
+        // already bound: lent as that path.
+        {
+            let mut inner = a;
+            while let ExprKind::DropMut { value } = &inner.kind {
+                inner = value;
+            }
+            if let Some(h) = self.f.bound_anchors.get(&(inner as *const Expr as usize)).cloned() {
+                match p.mode {
+                    PassMode::LentMut => return format!("&mut {}", self.render_path(&h.root, &h.steps, true)),
+                    PassMode::Lent => return format!("&{}", self.render_path(&h.root, &h.steps, false)),
+                    PassMode::Moved => {}
+                }
+            }
+        }
         // [generic-union-span] A type parameter bound to a *span* of ≥2
         // union arms makes the callee's slot nested (`Union2<Union2<A,B>,
         // C>`) where the argument is flat (`Union3<A,B,C>`): the arg is

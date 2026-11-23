@@ -291,10 +291,10 @@ fn write(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
 fn main() -> None {
 }
 
-//--- a_pick_written_through_over_borrowed_elements_is_refused
-// [rs-slot-root] An element taken with `?:` is held as a borrow, not a
-// position, so a pick written through cannot be handed its positions
-// (Kotlin runs it).
+//--- a_pick_written_through_over_picked_elements_answers_a_position
+// [rs-slot-root] [rs-pick-handle] An element taken with `?: return` is a
+// handle, as one taken with `get` and `is`: a pick written through is handed
+// its positions.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
@@ -305,9 +305,12 @@ fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
 }
 
 fn write(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
+    //~ emits:     let __h1__: Option<usize> = crate::std_core_list::get_platform_(&*squad, 0i32);
+    //~|     let __h3__: usize = match __h1__ { Some(__l2__) => __l2__, None => { return; } };
     let p = get(squad, 0) ?: return
     let q = get(squad, 1) ?: return
-    //~ refused[rs-slot-root:position]
+    //~ emits:     let __h7__: usize = crate::pick::<usize>(&__h3__, &__h6__, c);
+    //~|     squad[__h7__].hp = 9i32;
     let w = pick(p, q, c)
     w.hp = 9
 }

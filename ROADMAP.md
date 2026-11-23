@@ -1891,9 +1891,9 @@ WP-C2 entry, "C2's first slice"):
      must be a handle local (one index step into a list, all in one
      container); the call must be bound by `let` when it answers the slot;
      a fn value over `T` is J5's. Otherwise `rs-slot-root:position` (new,
-     beside the design's ids). An element taken with `?:` is bound as a
-     `&mut` borrow on Rust, so the run-data `pick` takes its elements with
-     `get` and `is` (the `?:` form is Rust emit data, refused); `set_hp(h,
+     beside the design's ids). An element taken with `?:` and an escape
+     is a handle since WP-E1 (the run-data `pick` takes its elements so
+     again); `set_hp(h,
      (x) -> { x.hp = 66 })`, which failed rustc E0308 at HEAD (the Rust rendering record
      R2-N2), was refused until J5a, which builds its callbacks at the call.
   9. **`ModuleEmitter::type_arg` spells only the top-level slot's
@@ -1926,10 +1926,6 @@ WP-C2 entry, "C2's first slice"):
     `get` and `is`, is refused `rs-slot-root:position` and also
     `rs-iter-place:unsupported` (the handle is not found for a `LentMut`
     argument, and the call is read as handing out places); Kotlin runs it.
-  - **An element taken with `?:` from a `Mut` list is a `&mut` borrow on
-    Rust** even when only read, so `let p = get(squad, 0) ?: return 0; let
-    n = size(squad); p.hp` fails rustc (E0502) with no refusal (reproduced
-    without any generic). Owner: the `?:` lowering on Rust.
   - **A list-rooted fn writing elements through a callback over a
     read-only list parameter fails rustc**: `fn zip_heal<T, U>(xs:
     List<proj(?a) T>, ys: List<proj(?b) U>, f: (x: Mut T, y: Mut U) ->
@@ -1938,11 +1934,6 @@ WP-C2 entry, "C2's first slice"):
     `Mut List<…>` form renders (run data `types/root_slots.sv`). Not
     taken by WP-J (still E0596 at `1c89c890`): open, after the
     roots-in-types build (the rooted list's lending, or a refusal).
-  - **In such a body, an element taken with `?:` and written through a
-    callback fails rustc too**: `let x = get(xs, i) ?: return` then `f(x,
-    y)` with `f: (x: Mut T, y: Mut U)` over `xs: Mut List<proj(?a) T>`
-    binds `x` as `&xs[h]` and passes `&mut *x` (E0596); the `if x is None
-    { return }` form renders. Same owner.
 - **WP-J4's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-J4 entry):
   1. **Which locators take `Placed`** (`placed::placed_var`): a top-level
@@ -2500,6 +2491,37 @@ WP-C2 entry, "C2's first slice"):
     }
     ```
     Over a local `x` it runs (`writes_drop_state.sv`).
+- **WP-E1's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-E1 entry):
+  1. **A pick whose right side escapes is a locator** (`locator` in
+     `ir_emit/paths.rs`): `get(squad, 0) ?: return 0` (or `continue`,
+     `break`, `throw`, any diverging block) answers the path or runs the
+     escape, so every user of a locator takes it as it takes `get` and
+     `is`: a `let` binds a handle, a read-only lend borrows shared, a
+     nested locator anchors on it. Only where the found arm is the
+     narrowed element itself; a pick into a union keeps its block.
+  2. **A place handed to a read-only projection's slot is borrowed
+     shared** (`value_into`): a union arm `proj Mut P` (`?: d`) and an
+     optional with another element as default (`get(squad, i) ?:
+     get(squad, 0) ?: …`, which the checker lets only be read) take `&`,
+     never a `&mut` that coerced. Rendered, not refused; no program
+     writes through either (the checker refuses it).
+  3. **A one-statement escape stays on the binding's line**
+     (`None => { return 0i32; } };`); a longer one keeps its lines.
+  4. **Only a pick keeping every present arm is a handle**: the found
+     arm's narrowing must keep as many value arms as the subject has, or
+     the pick keeps its block (the trap form included). No program the
+     checker accepts reaches the other case today (`x is A` over a
+     `proj (Mut A | Mut B)?` is "can never succeed"); the guard is
+     defensive.
+  5. **A nested locator is evaluated once** (found building WP-E1, also
+     true of `?: unreachable!()`): `get((get(teams, idx()) ?:
+     unreachable!()).members, 1)` printed `idx` twice on Rust, once on
+     Kotlin, as the outer call re-rendered its container argument beside
+     the path `anchor_handle` bound. The bound path is now the argument
+     for the length of that call's render (`with_bound_anchor`, in each
+     locator arm; `FnState::bound_anchors`, read by `arg`, `borrow` and
+     `raw`), so a probe that drops its `pre` leaves nothing behind.
 - **WP-L3's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-L3 entry):
   1. **What a declaration fixes is its written type, generics as
@@ -2551,12 +2573,6 @@ WP-C2 entry, "C2's first slice"):
     through a parameter its type says it keeps. Nor is a fn value whose
     parameter has `Mut` type arguments (`g: (xs: Mut List<Mut P>) -> None`,
     `g(s.ps)`) judged by the field's declared element types.
-  - Rust: `same(get(hurt, 0) ?: unreachable!(), get(hurt, 1) ?:
-    unreachable!())` (`same<T>(a: T, b: T, ?eq)`, `hurt = filter(squad,
-    …)` over `squad: Mut List<Mut P>`) fails rustc (E0499 and E0502: two
-    `&mut squad[…]` handles live in one call) with no Salvo diagnostic;
-    with the handles bound to locals first it runs on both backends (run
-    data `implicits/implicit_parameters.sv`). Found by WP-L3.
 - **WP-D's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-D entry):
   1. **A type variable's own slot is no projection the fn answers**, for

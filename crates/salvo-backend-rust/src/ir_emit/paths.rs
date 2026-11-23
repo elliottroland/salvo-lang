@@ -843,6 +843,29 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
+    /// [rs-pick-handle] Renders a locator's call with its anchor argument
+    /// `a` lent as `prefix`, the path `anchor_handle` bound in `pre`, when
+    /// that bound a nested locator (`pre` grew past `before`): evaluated
+    /// again, the nested locator's arguments' effects (`get(get(ts, idx())
+    /// ?: …)`) would run twice. The binding lives for this one render.
+    fn with_bound_anchor<R>(&mut self, a: &salvo_core::ir::Expr, prefix: &Handle, bound: bool, render: impl FnOnce(&mut Self) -> R) -> R {
+        let mut inner = a;
+        while let salvo_core::ir::ExprKind::DropMut { value } = &inner.kind {
+            inner = value;
+        }
+        let key = inner as *const salvo_core::ir::Expr as usize;
+        if !bound || matches!(inner.kind, salvo_core::ir::ExprKind::Read { .. }) {
+            return render(self);
+        }
+        let saved = self.f.bound_anchors.insert(key, prefix.clone());
+        let out = render(self);
+        match saved {
+            Some(h) => self.f.bound_anchors.insert(key, h),
+            None => self.f.bound_anchors.remove(&key),
+        };
+        out
+    }
+
     /// The locator call `e` is, when it is one: a call to a fn answering a handle
     /// (a path fn), a reader used as a handle (its locator), a lending
     /// member or callback, or `x!` of one.
@@ -916,6 +939,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 let mut pre = Vec::new();
                 let prefix = self.anchor_handle(args.get(k)?, indent, &mut pre)?;
+                let bound = !pre.is_empty();
                 let pt = if salvo_core::ir::build::refs::has_ref(&e.ty) {
                     self.handle_path_ty(&e.ty)?
                 } else {
@@ -927,7 +951,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                     }
                 };
-                let code = self.loc_call(id, f, type_args, args, indent);
+                let code = self.with_bound_anchor(&args[k], &prefix, bound, |me| me.loc_call(id, f, type_args, args, indent));
                 // Optional where the locator's declared result is: an element
                 // type that is itself optional (`List<Str?>`) is not.
                 let opt = f.ret.strip_quals().has_none_arm();
@@ -941,14 +965,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 let name = af.name.name.clone();
                 let recv = af.params.first().and_then(|p| salvo_backend::emit_util::type_base_name(&p.ty));
-                let mut raw: Vec<String> = args.iter().map(|x| self.raw(x, indent)).collect();
+                let mut pre = Vec::new();
+                let prefix = self.anchor_handle(args.first()?, indent, &mut pre)?;
+                let bound = !pre.is_empty();
+                let mut raw: Vec<String> = self.with_bound_anchor(&args[0], &prefix, bound, |me| args.iter().map(|x| me.raw(x, indent)).collect());
                 if crate::intrinsics::takes_location(&name, recv) {
                     self.s.needs_index = true;
                     raw.push(format!("{:?}", self.location(e.span)));
                 }
                 let code = crate::intrinsics::fn_call(&name, recv, &raw, crate::intrinsics::Spread::None, true)?;
-                let mut pre = Vec::new();
-                let prefix = self.anchor_handle(args.first()?, indent, &mut pre)?;
                 let pt = match self.s.path_ty(&args[0].ty, &storage(&e.ty)) {
                     Ok(p) => p,
                     Err(msg) => {
@@ -964,10 +989,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     return None;
                 }
                 let mut pre = Vec::new();
-                let prefix = args.iter().find(|a| !super::is_copy_ty(&a.ty)).and_then(|a| self.anchor_handle(a, indent, &mut pre))?;
+                let anchor = args.iter().find(|a| !super::is_copy_ty(&a.ty))?;
+                let prefix = self.anchor_handle(anchor, indent, &mut pre)?;
+                let bound = !pre.is_empty();
                 let pt = self.handle_path_ty(&e.ty)?;
                 let saved = std::mem::replace(&mut self.f.want_path, true);
-                let code = self.call(e, target, type_args, args, indent);
+                let code = self.with_bound_anchor(anchor, &prefix, bound, |me| me.call(e, target, type_args, args, indent));
                 self.f.want_path = saved;
                 let opt = match ty.strip_quals() {
                     Ty::Fn { ret, .. } => ret.strip_quals().has_none_arm(),
@@ -985,11 +1012,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let k = self.s.member_lend_param(m)?;
                 let mut pre = Vec::new();
                 let prefix = self.anchor_handle(args.get(k)?, indent, &mut pre)?;
+                let bound = !pre.is_empty();
                 let pt = self.handle_path_ty(&e.ty)?;
                 let inst = self.raw(instance, indent);
                 let mut ps = self.s.unalias_params(&m.params);
                 ps[k].mode = PassMode::Lent;
-                let a = self.args(&ps, args, super::decls::FnPos::DynParam, indent);
+                let a = self.with_bound_anchor(&args[k], &prefix, bound, |me| me.args(&ps, args, super::decls::FnPos::DynParam, indent));
                 let code = format!("{inst}.{}({})", rs_ident(&m.emitted_name), a.join(", "));
                 let opt = m.ret.strip_quals().has_none_arm();
                 Some(LocatorUse { pre, prefix, pt, code, opt })
@@ -1012,27 +1040,81 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         _ => from_stmt,
                     }
                 };
-                let at = match &v.kind {
+                // The arm that found the element, and the one that did not.
+                let (hit, miss) = match &v.kind {
                     ExprKind::Branch { arms: picks, otherwise: Some(other), .. } if picks.len() == 1 => {
                         let ExprKind::Test { subject, .. } = &picks[0].0.kind else { return None };
                         if super::body::bare(subject) != Some(local) {
                             return None;
                         }
-                        trap_at(other)?
+                        (&picks[0].1, other)
                     }
                     ExprKind::Switch { subject, arms: sarms, .. } => {
                         if super::body::bare(subject) != Some(local) {
                             return None;
                         }
-                        sarms.iter().find_map(|a| trap_at(&a.body))?
+                        let [h, m] = sarms.as_slice() else {
+                            let at = sarms.iter().find_map(|a| trap_at(&a.body))?;
+                            let mut m = self.locator(value, indent)?;
+                            if m.opt {
+                                m.code = format!("{}.expect(\"salvo: value is absent at {at}\")", m.code);
+                                m.opt = false;
+                            }
+                            return Some(m);
+                        };
+                        if trap_at(&h.body).is_some() {
+                            (&m.body, &h.body)
+                        } else {
+                            (&h.body, &m.body)
+                        }
                     }
                     _ => return None,
                 };
-                let mut m = self.locator(value, indent)?;
-                if m.opt {
-                    m.code = format!("{}.expect(\"salvo: value is absent at {at}\")", m.code);
-                    m.opt = false;
+                // The found arm must keep every present arm of the subject:
+                // the path answers any element there is, so a block that
+                // keeps only some (`if x is A { x } else { return 0 }` over
+                // `A | B` elements) is not this pick.
+                let keeps_all = |blk: &salvo_core::ir::Block| -> bool {
+                    let [Stmt::Narrow { local: nar, ty, from, from_ty, .. }] = blk.stmts.as_slice() else { return false };
+                    let arms = |t: &Ty| salvo_core::types::spread_union_quals(t).value_arms().len();
+                    blk.value.as_ref().and_then(|v| super::body::bare(v)) == Some(nar)
+                        && from.root == *local
+                        && from.steps.is_empty()
+                        && !ty.strip_quals().has_none_arm()
+                        && arms(ty) == arms(from_ty)
+                };
+                if let Some(at) = trap_at(miss) {
+                    if !keeps_all(hit) {
+                        return None;
+                    }
+                    let mut m = self.locator(value, indent)?;
+                    if m.opt {
+                        m.code = format!("{}.expect(\"salvo: value is absent at {at}\")", m.code);
+                        m.opt = false;
+                    }
+                    return Some(m);
                 }
+                // [rs-pick-handle] `x ?: return …` (or `continue`, `break`,
+                // `throw`): the path, or the escape. Only where the found arm
+                // is the element itself, not a union holding it.
+                if !keeps_all(hit) || !super::body::block_diverges(miss) {
+                    return None;
+                }
+                let mut m = self.locator(value, indent)?;
+                if !m.opt {
+                    return None;
+                }
+                let opt = self.fresh("h");
+                let x = self.fresh("l");
+                let pt_text = self.path_rust(&m.pt);
+                m.pre.push(format!("let {opt}: Option<{pt_text}> = {};", m.code));
+                let escape = self.block(miss, None, indent);
+                // A one-statement escape stays on the binding's line (an
+                // emitted line carries no `//` comment, so joining is safe).
+                let lines: Vec<&str> = escape.lines().map(str::trim).collect();
+                let escape = if lines.len() <= 3 { lines.join(" ") } else { escape };
+                m.code = format!("match {opt} {{ Some({x}) => {x}, None => {escape} }}");
+                m.opt = false;
                 Some(m)
             }
             ExprKind::Present { value } => {
@@ -1078,7 +1160,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.borrow(e, indent)
     }
 
-    fn materialize_as(&mut self, m: LocatorUse, ty: &Ty, mutable: bool) -> String {
+    pub(crate) fn materialize_as(&mut self, m: LocatorUse, ty: &Ty, mutable: bool) -> String {
         // [copy-scalar-free] A projection of a Copy scalar is the number:
         // read out, never borrowed.
         let arms = salvo_core::types::spread_union_quals(ty);

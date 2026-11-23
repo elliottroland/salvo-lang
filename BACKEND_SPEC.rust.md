@@ -1036,6 +1036,34 @@ the blanket rule:
     E0502 — the same alignment argument as [rs-borrow-locals], resolved the
     other way. The total locator answers `usize` directly
     (`let __h11__: usize = crate::std_core_list::get(&squad, i);`).
+  * [rs-pick-handle] **An element picked with an escape** (WP-E1,
+    2026-11-24): `let p = get(squad, 0) ?: return 0` (or `continue`,
+    `break`, `throw`; any right side that diverges) is a bound handle
+    too, the escape where the locator answers none:
+    `let __h1__: Option<usize> = crate::std_core_list::get_platform_(&*squad, 0i32);`
+    then `let __h3__: usize = match __h1__ { Some(__l2__) => __l2__, None => { return 0i32; } };`,
+    the place re-rendered at each use as above, so `size(squad)` between
+    two uses compiles. Until WP-E1 the pick's block answered `&mut
+    squad[__h2__]`, bound as a `&mut` local even where only read, which
+    rustc refused (E0502) beside any other use of `squad`. A pick lent
+    to a read-only parameter, `same(get(hurt, 0) ?: return false,
+    get(hurt, 1) ?: return false)`, is a shared borrow of its element
+    (`{ let __h1__ = …; let __l3__ = match __h1__ { … }; &hurt[__l3__] }`),
+    so one call takes two (it was two `&mut`, E0499). With a default
+    that is not an element (`get(squad, i) ?: d`) the pick is a union
+    whose projection arm is `&T`, and the element is borrowed shared
+    into it (`Union2::U1(&squad[__h2__])`), never `&mut`; with another
+    element as default (`get(squad, i) ?: get(squad, 0) ?: return 0`,
+    which the checker lets only be read) both are borrowed shared
+    (`Some(&squad[__h2__])`). Generally a place handed to a slot holding
+    read-only projections (rendered `&T`) is borrowed shared there
+    (`value_into`), whatever `Mut` its element carries. Only a pick whose
+    found arm keeps every present arm of the subject is a handle (the path
+    answers any element there is). A pick used as another locator's
+    container (`get((get(teams, i) ?: return 0).members, 1)`) is bound
+    once in the call's `pre`, and the outer call is lent that path
+    (`get_platform_(&teams[__q3__].members, 1i32)`), so the inner index is
+    evaluated once (it was twice, with `?: unreachable!()` too).
   * **A `for`'s writable element whose body names the list too** (P2a,
     2026-11-21): `for x in squad { bump(squad, x) }` or `{ x.hp =
     size(squad) }` would hold `iter_mut()`'s borrow against the body's
@@ -1551,7 +1579,9 @@ the blanket rule:
     `rs-slot-root:element`, a bare `T` beside a position, or consumed,
     answered or held (`hp_take(…)` with `=> !d`); `rs-slot-root:position`,
     a written slot whose argument is not held as a position (an element
-    taken with `?:` is a borrow), or whose result no `let` binds. A fn
+    taken with `?:` and a default that is not an element, a union), or
+    whose result no `let` binds; one taken with `get` and `is`, or with
+    `?:` and an escape [rs-pick-handle], is a position. A fn
     value over a written slot's `T` is a call-site callback over the
     position, built as for a free variable [rs-generic-proj]
     (`set_hp::<usize>(&mut { __h2__ }, &mut |x| { let mut x: usize = *x;

@@ -1476,7 +1476,10 @@ fn main() [use] -> None {
     println(same(a, b))
     let x = get(squad, 1) ?: unreachable!()
     println(contains(hurt, x))
+    // [rs-pick-handle] The picks inline: both lent for reading at once.
+    println(same(get(hurt, 0) ?: unreachable!(), get(hurt, 1) ?: unreachable!()))
 }
 //= stdout
+//= true
 //= true
 //= true
