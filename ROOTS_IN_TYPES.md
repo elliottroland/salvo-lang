@@ -382,7 +382,10 @@ against `x: proj(?l) T` with `?l := squad`).
    index, f: (elem: Mut T))` is the same case over a list of places (it
    hands `squad` to `list` for reading and to `f` for writing), so it
    gains a slot (it has none today).
-4. **It keeps fn binders over its elements**: the keyed containers
+4. ~~**It keeps fn binders over its elements**~~ (*withdrawn by the user,
+   2026-11-21*: a keyed container holds its binders' roots, and a write to
+   the root invalidates it under the view rule, which hashing needs; no
+   slot): the keyed containers
    (`Set<T>(?hash, ?eq)`, `Map`, `SortedSet<T>(?cmp)`, …) keep their slots,
    since a set of positions keeps `?eq`/`?hash` over them for its life
    (rule 1's case, in a type).

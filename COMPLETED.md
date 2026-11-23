@@ -155,7 +155,105 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — A write that would drop a declared field's qualifier is refused (WP-L3 of ROOTS_BUILD_PLAN.md; [proj-write-own-state])
+
+Decided by the user (2026-11-21, replacing WP-L2's acceptance of the write;
+ROADMAP §0ce "User's answers of 2026-11-21 (after WP-J)", 2, now marked
+superseded): if a type declaration fixes a qualifier (a struct field
+`inner: Healthy Mut P`, a view's `proj(r) Healthy Mut P` field), any action
+that would drop it is an error, saying to declare the field without the
+qualifier or to assign the field whole with a value that has it; a
+variable's or a parameter's own declared type keeps WP-L's rule. "If it
+proves too restrictive, we can relax it later." Built by the agent (calls
+in ROADMAP §0ce "WP-L3's agent's calls"):
+- **The refusal** (`proj-write-own-state:declared-field`, new), one per
+  write: `refuse_write_inside` (from `fate_mutation_through_kind`, so for
+  every assignment, step and call writing a place) judges each place above
+  the written one by the type its field declaration writes, generics as
+  variables (`declared_place_ty`, `declared_field_shape`), walked down
+  tuple and element steps (`t.xs[0]` is the declared element type);
+  `refuse_call_declared_drop` (both call-argument loops) judges the
+  argument place itself by the call's deductions and, for a callee that
+  may write elements, by the declared element types;
+  `refuse_link_declared_drop` (from `mutate_link`, which now takes the
+  write's span and a `LinkWrite`: anywhere, through a handle of a known
+  type, or the linked place replaced whole) walks a link's path in its
+  root, so a write through a view, a handle, a `for` element or a list of
+  places into a field is refused. The dedup (`declared_drop_refused`) is
+  put back with a loop's `ReportMemo`, since only a loop's last walk keeps
+  its diagnostics.
+- **Calls are judged as they are applied to a variable** (`call_removal`,
+  the call at hand in `write_call`): the deductions' removal set and a
+  refinement's removals, less what a refinement, a `+Q` or a reported gain
+  gives back, so `add`/`swap` keep a `NonEmpty` list field; a call keeping
+  its parameter (`=> p`) writes nothing, directly or through a handle.
+  Below a field whose declaration typed it, a field's declared type is
+  read under that declaration's type arguments (`declared_field_step`:
+  `s.b.v.hp = -1` with `b: Mut Box<Healthy Mut P>` is refused).
+- **WP-L2's tracking is gone**: with nothing able to take a declared
+  qualifier from a field, no field place reads without one, so
+  `PlaceNarrow::lost`, `written_fields_lose_state`,
+  `call_drops_field_state`, `link_write_loses_field_state`,
+  `lose_field_state_at`, `mutate_link_below`, `lost_below`,
+  `refuse_lost_below`, `refuse_lost_at_exit`, `reading_part`/`part_key`,
+  `handed_back`, `put_place_narrow`, the join's and the invalidation's
+  handling of losses and the hint's field-place branch went (check.rs
+  back to its state before WP-L2, plus the refusal); the ids
+  `proj-write-own-state:field-lost` and `:field-lost-at-exit` are retired.
+  What stayed reachable is WP-L's: the variable's own state, and what its
+  type arguments say. A qualifier a type argument gives a field (`v: T` in
+  `b: Mut Box<Healthy Mut P>`) is not the declaration's, so to stay sound
+  without the field losses a write inside a field place, or a call
+  writing one, drops the state of the variable's writable type arguments
+  (`b` is a `Mut Box<Mut P>` after `b.v.hp = -1`); and a call that may
+  write the elements of a non-identifier argument (`hurt_each(t.xs, …)`)
+  now counts as writing them, which it did not before.
+- **Sweep**: std (`salvo analyze` in `lib/`), the examples, modules/aws and
+  its examples and demo analyze as before, and the run data runs; nothing
+  writes inside a field whose declaration fixes a state qualifier. Only
+  WP-L2's own tests did, rewritten below.
+- **Also built: a generic implicit over a projection** (user, 2026-11-21):
+  `same<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool)` over two handles
+  `get(hurt, i)` answers (`hurt = filter(squad, …)`), and `contains(hurt,
+  x)` with `T := proj(squad) Mut P`, fill `?eq` with the program's `eq(a:
+  P, b: P)`. Checker data (the types, and no error: the program's `eq` is
+  the only one over a `P`) and run data on both backends (`true` twice:
+  the `eq` compares `hp` only and the players differ by name). Found on
+  the way: with the two `get(hurt, i) ?: unreachable!()` written inline in
+  `same(…)` the Rust output fails rustc (two `&mut squad[…]` live in one
+  call); bound to locals first it runs (ROADMAP §0ce "WP-L3 left").
+
+Tests: checker data `places/write_field_state.sv`, rewritten to the rule
+(a write to a part, a step, a call and a dot call refused, a call keeping
+the parameter accepted; the field assigned whole with a `Healthy` value
+accepted, with a plain one refused by its type; another field; a
+variable's own type and a local list's elements dropping as WP-L says; a
+type argument's qualifier dropped from the variable, and one a field's
+declaration writes refused (directly, by a call, through a view); `add`
+and `swap` on a `NonEmpty` list field accepted; two levels; a
+field's elements written, replaced whole, and written by a call; a handle
+`get` answers over a `Mut List<Mut Q>` parameter written in `q.b`, then
+`q.b` assigned whole; `for` elements, handles, a call on a handle (and a
+call keeping it, accepted) and on a call's result, and a list of places
+over list fields; a view over a
+field, a view's own qualified field, and a view written below its
+projected place); checker data `implicits/over_projections.sv`; run data
+`qualifiers/writes_drop_state.sv`'s
+`a_declared_field_keeps_its_qualifier` (replacing WP-L2's case: a field
+assigned whole, a field without the qualifier written and tested, a view
+over a local) and `implicits/implicit_parameters.sv`'s
+`a_generic_implicit_over_a_projection_finds_the_element_s_function`.
+WP-L's tests (`places/write_own_state.sv`, `write_claims.sv`) unchanged
+and green.
+Gate: goldens, `lib/platform`, the examples' generated code and
+modules/aws byte-identical. Warm `cargo nextest run --no-fail-fast`
+814/814 (4m32 wall after a `salvo-core` rebuild, 233s of tests; the wiki
+test, stale until `salvo docs` ran last, passed on its own afterwards).
+
 ### 2026-11-24 — A write to part of a field drops its state qualifier (WP-L2 of ROOTS_BUILD_PLAN.md; [proj-write-own-state])
+
+*(Superseded by WP-L3, above: the write is refused, and the tracking
+below is gone.)*
 
 Decided by the user (2026-11-21, ROADMAP §0ce "User's answers of 2026-11-21
 (after WP-J)", 2; option (a) of WP-L's DECISION, which this closes):
@@ -53880,6 +53978,15 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **A "reported once" memo in the checker must ride a loop's
+  `ReportMemo`** (2026-11-24, WP-L3): a loop body is walked until its head
+  settles and only the last walk's diagnostics are kept
+  (`finish_rewalks`), so a set of spans already reported, filled by the
+  first walk, silently swallows the last walk's report and the error
+  vanishes (`for h in hurt { h.hp = -1 }` was accepted). Put the memo in
+  `ReportMemo` and restore it in `begin_rewalk`, as `reported_identities`
+  is; and check the remembered diagnostic still stands, since a
+  speculative check cuts its errors back too.
 - **A fate link added to a checker variable after its binding is not seen
   by the flow pass** (2026-11-21, WP-C3): the IR flow pass poisons by what
   `record_fate_bind` recorded at the binding, so pushing onto

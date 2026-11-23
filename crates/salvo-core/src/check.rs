@@ -3404,14 +3404,34 @@ fn elem_ty(ty: &Ty) -> Option<Ty> {
     }
 }
 
-/// [proj-write-own-state] The identity of a node read as a part's base
-/// (`Checker::reading_part`): an identifier by its `Ident`, which is what
-/// `check_ident` is handed, anything else by the node itself.
-fn part_key(e: &Expr) -> usize {
-    match e {
-        Expr::Ident(id) => id as *const Ident as usize,
-        other => other as *const Expr as usize,
-    }
+/// [proj-write-own-state] The id of a write refused for dropping a
+/// qualifier a field declaration fixes.
+const DECLARED_FIELD_ID: &str = "proj-write-own-state:declared-field";
+
+/// [proj-write-own-state] The call whose argument is being written: what
+/// its deductions do to the parameter, and the declaration and parameter
+/// its refinements and `+Q` are looked up by. `decl` is `None` for a call
+/// through a fn value, which has only its type's contract.
+#[derive(Clone)]
+struct WriteCall<'p> {
+    effect: QualEffect,
+    callee: Option<DeclId>,
+    decl: Option<&'p FnDecl>,
+    param: String,
+}
+
+/// [proj-write-own-state] Where a write through a link lands in the place
+/// the link names.
+#[derive(Clone, Copy)]
+enum LinkWrite<'a> {
+    /// Anywhere in it, its elements included.
+    Anywhere,
+    /// Through a handle of this type, outside the handle's elements: in the
+    /// place itself when the handle is the place, not an element of it.
+    InHandle(&'a Ty),
+    /// The place is replaced whole: an assignment to the place the link
+    /// names (`q.b = fresh()` through a handle `q`).
+    Replaced,
 }
 
 /// One narrowed projection place [flow-place]: the path out of the
@@ -3424,13 +3444,6 @@ struct PlaceNarrow {
     path: Vec<Step>,
     narrowed: Ty,
     declared: Ty,
-    /// [proj-write-own-state] The state qualifiers of the declared type a
-    /// write to a part of the place took from it, each with the write
-    /// (`("Healthy", "the write to `s.inner.hp`", true)`), and whether the
-    /// place's own (`true`) or its writable element types' (`false`): until
-    /// a test (of an own one) or a whole assignment gives them back, the
-    /// variable is not used whole.
-    lost: Vec<(String, String, bool)>,
 }
 
 /// [qual-depend-field] A claim's identity: its fate roots with, parallel to
@@ -4036,6 +4049,7 @@ struct ReportMemo {
     first_start: usize,
     slot_misses: HashSet<(Option<DeclId>, String)>,
     identities: HashSet<(usize, Span)>,
+    declared_drops: HashMap<Span, usize>,
     copy_warnings: usize,
 }
 
@@ -4370,10 +4384,18 @@ struct Checker<'p, 'r> {
     /// [proj-write-own-state] A place is being lent to a locator, not
     /// written (`fate_mutation_through_lent`).
     lending_place: bool,
-    /// [proj-write-own-state] The node (`part_key`) read as the base of a
-    /// part (`s` of `s.inner`), an assignment's target or a query's subject,
-    /// not as a value: a whole use of it is not one.
-    reading_part: Option<usize>,
+    /// [proj-write-own-state] The writes already refused for dropping a
+    /// declared field's qualifier, with where the refusal is in the errors:
+    /// one refusal per write, however many ways (directly, through a link)
+    /// it reaches the field, while that refusal stands (a speculative check
+    /// takes its errors back; a loop's next walk puts this back as it was).
+    declared_drop_refused: HashMap<Span, usize>,
+    /// [proj-write-own-state] The write being made through a place (`the
+    /// write to `p.hp``), for a refusal its links report.
+    write_what: Option<String>,
+    /// [proj-write-own-state] The call writing the argument at hand, if a
+    /// call is: its contract decides what the write takes.
+    write_call: Option<WriteCall<'p>>,
     /// Fresh-id counter for local bindings [fate-link], per declaration
     /// [node-id].
     next_var_id: u32,
@@ -4561,11 +4583,6 @@ struct Checker<'p, 'r> {
     /// [proj-generic-lend] Lambda parameters lent read-only so, by binding
     /// id: the callee whose `(x: T)` position lent them.
     lent_ro_params: HashMap<u32, String>,
-    /// [proj-write-own-state] The variables the enclosing fn hands back to
-    /// its caller when it ends (its parameters it does not consume, a
-    /// handler's state): none may end with a field that lost a state
-    /// qualifier its declared type says.
-    handed_back: Vec<String>,
     /// [iter-yield-proj] Lambda parameters at a callback position that
     /// lends a writable projection mutably (`f: (x: Mut T)` over places),
     /// by binding id: places, written through as a fn's `proj(?r) Mut`
@@ -5050,7 +5067,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             own_mut_paths: Vec::new(),
             write_drops: HashMap::new(),
             lending_place: false,
-            reading_part: None,
+            declared_drop_refused: HashMap::new(),
+            write_what: None,
+            write_call: None,
             next_var_id: 0,
             temp_roots: std::cell::RefCell::new(HashMap::new()),
             key_hint: std::cell::Cell::new(0),
@@ -5095,7 +5114,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             answers_judged: HashSet::new(),
             lent_ro_pending: None,
             lent_ro_params: HashMap::new(),
-            handed_back: Vec::new(),
             lambda_place_params: HashSet::new(),
             annotated_locals: HashSet::new(),
             lambda_over_borrows: false,
@@ -12795,25 +12813,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // parameters.)
         self.root_declared_claims();
         let saved_mut_paths = std::mem::take(&mut self.own_mut_paths);
-        let handed_back = f
-            .params
-            .iter()
-            .filter(|p| !p.implicit)
-            .filter(|p| {
-                !f.deductions.iter().flatten().any(|d| {
-                    matches!(&d.target, ast::DeductionTarget::Param { name, path } if name.name == p.name.name && path.is_empty())
-                        && matches!(d.kind, ast::DeductionKind::Moved)
-                })
-            })
-            .map(|p| p.name.name.clone())
-            .chain(state.iter().map(|s| s.name.name.clone()))
-            .collect();
-        let saved_handed_back = std::mem::replace(&mut self.handed_back, handed_back);
         self.check_block_value(body);
-        if !self.block_returns(body) {
-            self.refuse_lost_at_exit(f.name.span);
-        }
-        self.handed_back = saved_handed_back;
         // [deduce-field] A written field entry is a promise about *where*
         // this body mutates, and the caller's precision rests on it: every
         // mutation the body performed must be covered by a declared path,
@@ -14316,12 +14316,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         #[cfg(debug_assertions)]
         if self.lookup(&id.name).is_none() {
             self.check_value_members(id);
-        }
-        // [proj-write-own-state] Read whole, while a field of it lost a
-        // state qualifier its declared type still says.
-        let key = id as *const Ident as usize;
-        if self.reading_part.take_if(|k| *k == key).is_none() {
-            self.refuse_lost_below(Some(Place::root(id.name.clone())), id.span);
         }
         if let Some(var) = self.lookup(&id.name) {
             let mut narrowed = var.narrowed.clone();
@@ -17317,8 +17311,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             let Expr::Ident(id) = arg else {
                 if kept && mutable {
+                    let saved_what = self.write_what.replace("a call through a function value".to_string());
+                    let call = WriteCall { effect: effect.clone(), callee: None, decl: None, param: String::new() };
+                    let saved_call = self.write_call.replace(call.clone());
                     self.fate_mutation_through(arg, span);
-                    self.call_drops_field_state(arg, &effect, "a call through a function value");
+                    self.write_what = saved_what;
+                    self.write_call = saved_call;
+                    self.refuse_call_declared_drop(arg, Some(&call), false, span, "a call through a function value");
                 } else if !kept {
                     self.projection_move(arg, span);
                     // Data moved out of the projection: nothing narrowed
@@ -22097,15 +22096,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.record_mutation(l.root_id, &l.root_name, span, l.path.as_deref(), id, None, chain.clone(), false);
                         self.spare_anchored_siblings(span, &l.root_name, &chain);
                         // [proj-write-own-state] Below the view's field, the
-                        // write is in the place the field projects.
-                        let (below, field_ty) = match event_path {
-                            Some([Step::Field(f), rest @ ..]) => {
+                        // write is in the place the field projects: outside
+                        // its elements when an assignment's path says so.
+                        let handle = match event_path {
+                            Some([Step::Field(f), rest @ ..]) if !contents_only && !rest.iter().any(|s| matches!(s, Step::Element)) => {
                                 let ty = self.lookup(name).map(|v| v.narrowed.clone()).unwrap_or(Ty::Unknown);
-                                (rest.to_vec(), self.declared_field_ty(&ty, f))
+                                self.declared_field_ty(&ty, f)
                             }
-                            _ => (Vec::new(), None),
+                            _ => None,
                         };
-                        self.mutate_link_below(&l, &below, field_ty.as_ref());
+                        self.mutate_link(&l, span, handle.as_ref().map_or(LinkWrite::Anywhere, LinkWrite::InHandle));
                     }
                     return;
                 }
@@ -22193,8 +22193,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.keep_shape(span, &l.root_name);
                     self.spare_anchored_siblings(span, &l.root_name, &l.views);
                     // [proj-write-claims] The write mutates the link.
-                    let handle = self.lookup(name).map(|v| v.narrowed.clone());
-                    self.mutate_link_below(&l, event_path.unwrap_or(&[]), handle.as_ref());
+                    let handle = match event_path {
+                        Some(path) if !path.iter().any(|s| matches!(s, Step::Element)) => self.lookup(name).map(|v| v.narrowed.clone()),
+                        _ => None,
+                    };
+                    self.mutate_link(&l, span, handle.as_ref().map_or(LinkWrite::Anywhere, LinkWrite::InHandle));
                     let mut spare: Vec<String> = holders.iter().filter(|(_, roots)| roots.contains(&l.root_id)).map(|(n, _)| n.clone()).collect();
                     // [iter-yield-proj] A view the handle was reached through
                     // (an iterator that handed it out) holds positions or a
@@ -22264,16 +22267,15 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// in the element's own root, and the list of places is unchanged.
     /// Nothing is preserved here: a callee's `preserve` is about the
     /// parameter it names, which the caller's own path handles.
-    fn mutate_link(&mut self, link: &FateLink) {
-        self.mutate_link_below(link, &[], None);
-    }
-
-    /// `mutate_link`, told where under the acting handle (of type `handle`)
-    /// the write landed [proj-write-own-state].
-    fn mutate_link_below(&mut self, link: &FateLink, below: &[Step], handle: Option<&Ty>) {
+    /// `span` is the write; `at` where it lands in the linked place
+    /// [proj-write-own-state].
+    fn mutate_link(&mut self, link: &FateLink, span: Span, at: LinkWrite) {
         if link.apart {
             return;
         }
+        // [proj-write-own-state] …into a field whose declaration fixes a
+        // state qualifier the write would drop: refused.
+        self.refuse_link_declared_drop(link, span, at);
         let removed = self.drop_state_quals(&link.root_name, link.root_id);
         self.remember_write_drops(link.root_id, removed, "a write through one of its elements");
         // [proj-write-own-state] A write through a projection into the root
@@ -22281,12 +22283,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         // every element alike: theirs go too (`List<Healthy Mut P>` is
         // `List<Mut P>` after `p.hp = -1` through `p = get(squad, 0)`).
         self.drop_mut_elems_state(link.root_id);
-        // [proj-write-own-state] …and a link into a field of the root (a
-        // view over `s.inner`) writes that field: it loses its state as a
-        // write to a part of it would.
-        if let Some(path) = link.path.clone() {
-            self.link_write_loses_field_state(&link.root_name, link.root_id, &path, below, handle);
-        }
         // The claims about the link at its place, above it or below it; a
         // claim about a value derived from it (a marked position: `hurt`
         // over `squad`) is that value's, and the write leaves it.
@@ -22320,116 +22316,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
-    }
-
-    /// [proj-write-own-state] A write through a link of the variable `root`
-    /// at `path` (a view over `s.inner`, a position in `s.items`): every
-    /// field place along the path, the linked place included, loses the
-    /// state qualifiers its declared type says, and the linked place (or the
-    /// one above an element step) its writable element types' too, an
-    /// element link carrying no element step. `below` is where under the
-    /// handle (of type `handle`) the write landed (`[.b, .hp]` of
-    /// `q.b.hp = -1`): the field places on the way there are the root's
-    /// too, under an element step when the handle is an element of the
-    /// linked place rather than the place itself. A place whose type names
-    /// roots of its own is left as it reads.
-    fn link_write_loses_field_state(&mut self, root: &str, id: u32, path: &[Step], below: &[Step], handle: Option<&Ty>) {
-        let Some(var) = self.lookup(root).filter(|v| v.id == id) else { return };
-        let mut ty = var.narrowed.clone();
-        let cut = path.iter().position(|s| matches!(s, Step::Element)).unwrap_or(path.len());
-        let wrote = "a write through a projection of it";
-        // The path as a place of the root: an element link carries no
-        // element step, so a field step a collection does not have is one
-        // of its element's (`[.qs, .b]` of `let b = q.b` over `for q in
-        // s.qs` is `s.qs[?].b`).
-        let mut at: Vec<Step> = Vec::new();
-        for k in 0..cut {
-            let next = match self.step_ty(&ty, &path[k]) {
-                Some(t) => t,
-                None => {
-                    let Some(t) = elem_ty(&ty).and_then(|e| self.step_ty(&e, &path[k])) else { return };
-                    if !at.is_empty() {
-                        self.lose_field_state_at(root, at.clone(), &ty, true, wrote);
-                    }
-                    at.push(Step::Element);
-                    t
-                }
-            };
-            ty = next;
-            if Self::has_links(&ty) {
-                return;
-            }
-            at.push(path[k].clone());
-            // The linked place itself may be written in any of its
-            // writable elements (an element link carries no element step).
-            self.lose_field_state_at(root, at.clone(), &ty, k + 1 == cut, wrote);
-        }
-        let Some(handle) = handle.filter(|_| below.len() > 1) else { return };
-        if cut < path.len() {
-            at.extend(path[cut..].iter().cloned());
-        }
-        // The handle is the linked place (a view's field over `s.inner`) or
-        // an element of it (a `for` over `s.xs`, `get(s.items, 0)`).
-        let same = cut == path.len() && crate::ir::build::erase(&ty.strip_quals()) == crate::ir::build::erase(&handle.strip_quals());
-        if cut == path.len() && !same {
-            at.push(Step::Element);
-        }
-        let mut ty = handle.strip_quals().clone();
-        for k in 0..below.len() - 1 {
-            if matches!(below[k], Step::Element) {
-                return;
-            }
-            let Some(next) = self.step_ty(&ty, &below[k]) else { return };
-            ty = next;
-            if Self::has_links(&ty) {
-                return;
-            }
-            at.push(below[k].clone());
-            let in_element = matches!(below.get(k + 1), Some(Step::Element));
-            self.lose_field_state_at(root, at.clone(), &ty, in_element, wrote);
-        }
-    }
-
-    /// The type one place step below a place of type `ty`: a field's
-    /// declared type, a tuple's element; `None` for an element step or
-    /// anything not known.
-    fn step_ty(&mut self, ty: &Ty, step: &Step) -> Option<Ty> {
-        match step {
-            Step::Field(f) => self.field_ty(ty, f),
-            Step::Index(i) => match ty.strip_quals() {
-                Ty::Tuple(elems) => elems.get(*i).cloned(),
-                _ => None,
-            },
-            Step::Element => None,
-        }
-    }
-
-    /// [proj-write-own-state] The field place `path` of the variable `root`,
-    /// whose type there is `ty`, written in a part: it loses the state
-    /// qualifiers `ty` says (and its writable element types' when
-    /// `in_element`), remembered as lost to `wrote`, on top of what it had
-    /// lost already.
-    fn lose_field_state_at(&mut self, root: &str, path: Vec<Step>, ty: &Ty, in_element: bool, wrote: &str) {
-        let place = Place { root: root.to_string(), path };
-        let (_, removed) = self.state_dropped(ty, in_element);
-        let prior = self.place_narrow_entry(&place).cloned();
-        if removed.is_empty() && prior.as_ref().is_none_or(|p| p.lost.is_empty()) {
-            return;
-        }
-        let own_names: Vec<String> = ty.quals().iter().map(|q| q.name.clone()).collect();
-        let own = self.state_removal(&own_names);
-        let base = prior.as_ref().map(|p| p.narrowed.clone()).unwrap_or_else(|| ty.clone());
-        let (narrowed, _) = self.state_dropped(&base, in_element);
-        let declared = prior.as_ref().map(|p| p.declared.clone()).unwrap_or_else(|| ty.clone());
-        let mut lost = prior.map(|p| p.lost).unwrap_or_default();
-        let mut removed: Vec<String> = removed.into_iter().collect();
-        removed.sort();
-        for q in removed {
-            let is_own = own.contains(&q);
-            lost.retain(|(had, _, o)| *had != q || *o != is_own);
-            lost.push((q, wrote.to_string(), is_own));
-        }
-        self.put_place_narrow(root, PlaceNarrow { path: place.path, narrowed, declared, lost });
     }
 
     /// [proj-write-claims] Drops the state qualifiers of the variable
@@ -22552,13 +22438,13 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [proj-write-claims] A value holding writable positions (a list of
     /// places, `hurt` over `squad`) lent to a `Mut` position: the callee may
     /// write through them, which mutates the links behind them.
-    fn mutate_lent_links(&mut self, name: &str) {
+    fn mutate_lent_links(&mut self, name: &str, span: Span) {
         let Some(var) = self.lookup(name) else { return };
         if var.links.is_empty() || !(self.ty_is_or_holds_projection(&var.narrowed, true) || holds_mut_proj(&var.narrowed)) {
             return;
         }
         for l in var.links.clone() {
-            self.mutate_link(&l);
+            self.mutate_link(&l, span, LinkWrite::Anywhere);
         }
     }
 
@@ -22577,35 +22463,18 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// Records a projection narrowing, returning the fact it displaced.
     fn set_place_narrow(&mut self, narrow: &Narrow) -> Option<PlaceNarrow> {
-        let mut entry = PlaceNarrow {
+        let entry = PlaceNarrow {
             path: narrow.place.path.clone(),
             narrowed: narrow.narrowed.clone(),
             declared: narrow.declared.clone(),
-            lost: Vec::new(),
         };
         let var = self.lookup_mut(&narrow.place.root)?;
-        // [proj-write-own-state] A fact about the place gives back only the
-        // lost qualifiers it states.
-        if let Some(old) = var.place_narrows.iter().find(|n| n.path == entry.path) {
-            let has: Vec<&str> = entry.narrowed.quals().iter().map(|q| q.name.as_str()).collect();
-            entry.lost = old.lost.iter().filter(|(q, _, own)| !*own || !has.contains(&q.as_str())).cloned().collect();
-        }
         match var.place_narrows.iter().position(|n| n.path == entry.path) {
             Some(i) => Some(std::mem::replace(&mut var.place_narrows[i], entry)),
             None => {
                 var.place_narrows.push(entry);
                 None
             }
-        }
-    }
-
-    /// Puts back a projection narrowing as it was, its lost qualifiers
-    /// included.
-    fn put_place_narrow(&mut self, root: &str, entry: PlaceNarrow) {
-        let Some(var) = self.lookup_mut(root) else { return };
-        match var.place_narrows.iter().position(|n| n.path == entry.path) {
-            Some(i) => var.place_narrows[i] = entry,
-            None => var.place_narrows.push(entry),
         }
     }
 
@@ -22635,18 +22504,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     root: root.clone(),
                     path: path.clone(),
                 };
-                // [proj-write-own-state] A loss inside an element stands for
-                // every element: an event on one of them (`t.xs[1].b =
-                // fresh()`) does not give it back, only one covering the
-                // whole collection above it.
-                if !n.lost.is_empty() {
-                    if let Some(i) = n.path.iter().position(|s| matches!(s, Step::Element)) {
-                        let covers = path.len() <= i && n.path.starts_with(&path);
-                        if !covers {
-                            return true;
-                        }
-                    }
-                }
                 !event.overlaps(&other)
             });
         }
@@ -22683,6 +22540,21 @@ impl<'p, 'r> Checker<'p, 'r> {
         // cannot spell gives `None` — conservative, as before.
         let place = self.place_of(expr);
         let event_path: Option<&[Step]> = place.as_ref().map(|p| p.path.as_slice());
+        // [proj-write-own-state] A write inside a field whose declaration
+        // fixes a state qualifier is refused, by the place written (before
+        // the links it goes through say it again).
+        // A call that keeps the place (`=> p`) does not change it.
+        let keeps = self.write_call.as_ref().is_some_and(|c| matches!(c.effect, QualEffect::KeepAll));
+        let saved_what = self.write_what.clone();
+        if self.write_what.is_none() {
+            self.write_what = Some(match &place {
+                Some(p) => format!("the write to `{p}`"),
+                None => "this write".to_string(),
+            });
+        }
+        if !keeps {
+            self.refuse_write_inside(expr, span);
+        }
         for name in &names {
             self.fate_mutation_kind(name, span, event_path, contents_only);
         }
@@ -22696,9 +22568,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             if let Some(id) = self.lookup(&p.root).map(|v| v.id) {
                 self.drop_written_state(&p.root, id, &format!("the write to `{p}`"));
                 // An element replaced whole (`xs[0] = c`) is a value of the
-                // element type, which the type still says of it.
-                let last = p.path.len().saturating_sub(1);
-                let inside = p.path.iter().enumerate().any(|(i, s)| matches!(s, Step::Element) && (i < last || contents_only));
+                // element type, which the type still says of it. A write
+                // inside a field, or a call writing one, may change what the
+                // variable's type arguments say of it (`b.v.hp = -1` with
+                // `b: Mut Box<Healthy Mut P>`): the variable's type says it,
+                // so theirs go as an element's would.
+                let inside = (p.path.len() > 1 || contents_only) && !keeps;
                 if inside {
                     self.drop_mut_elems_state(id);
                 }
@@ -22710,20 +22585,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         // above.
         for l in self.links_for_value(expr, span) {
             if !l.held && !names.contains(&l.root_name) {
-                self.mutate_link(&l);
+                let at = if contents_only { LinkWrite::Anywhere } else { LinkWrite::Replaced };
+                self.mutate_link(&l, span, at);
             }
         }
-        let lost_fields = match place.as_ref().filter(|p| !p.is_root() && !self.lending_place) {
-            Some(p) => self.written_fields_lose_state(expr, p, contents_only),
-            None => Vec::new(),
-        };
+        self.write_what = saved_what;
         match &place {
-            Some(place) => {
-                self.invalidate_place_narrows(place);
-                for entry in lost_fields {
-                    self.put_place_narrow(&place.root, entry);
-                }
-            }
+            Some(place) => self.invalidate_place_narrows(place),
             // Not a place rooted in a variable (a call result, say): the
             // provenance roots are still mutated, so nothing projected out
             // of them survives.
@@ -22735,169 +22603,313 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [proj-write-own-state] A write to the place `written` (made by
-    /// `expr`) changes every field of the variable it is part of: each
-    /// field place on the way (`s.inner` of `s.inner.hp`; `s.a` and `s.a.b`
-    /// of `s.a.b.hp`) reads without its state qualifiers afterwards, and
-    /// without those of its writable element types when the write lands in
-    /// an element of it (`s.items[0].hp`). The field's declared type cannot
-    /// say so for one value, so each is a place narrowing that remembers
-    /// what it lost, for the variable's whole uses to refuse
-    /// (`proj-write-own-state:field-lost`) until a test or a whole
-    /// assignment gives it back. Computed before the write's invalidation
-    /// drops the facts above the place, put after it.
-    fn written_fields_lose_state(&mut self, expr: &Expr, written: &Place, contents_only: bool) -> Vec<PlaceNarrow> {
-        let wrote = format!("the write to `{written}`");
-        let mut out = Vec::new();
-        // A call writing the place's contents keeps what it had lost
-        // already; what the call itself takes is its deductions' to say
-        // (`call_drops_field_state`). An assignment replaces it whole.
-        if contents_only && matches!(expr, Expr::Field { .. } | Expr::TupleIndex { .. }) {
-            if let Some(prior) = self.place_narrow_entry(written).filter(|n| !n.lost.is_empty()) {
-                out.push(prior.clone());
+    /// [proj-write-own-state] The type the declaration of a struct field
+    /// gives the place `e` (the field, or a tuple element or an element
+    /// below it: `s.pair.0`, `t.xs[0]`), its generics as type variables, with
+    /// the field's declaration (`S.inner: Healthy Mut P`). `None` for a
+    /// place no field declaration types: a variable, or an element of one.
+    fn declared_place_ty(&mut self, e: &Expr) -> Option<(String, Ty)> {
+        match e {
+            Expr::Field { base, field, .. } => {
+                let base_ty = match base.as_ref() {
+                    Expr::Ident(id) => self.lookup(&id.name).map(|v| v.narrowed.clone()),
+                    _ => None,
+                };
+                let base_ty = base_ty.or_else(|| self.expr_ty_recorded(base))?;
+                let outer = self.declared_place_ty(base);
+                self.declared_field_step(&base_ty, outer.as_ref(), &field.name)
             }
-        }
-        let mut in_element = false;
-        let mut e = expr;
-        loop {
-            let base = match e {
-                Expr::Field { base, .. } | Expr::TupleIndex { base, .. } => base.as_ref(),
-                Expr::Index { base, .. } => {
-                    // An element replaced whole is a value of the element
-                    // type; its contents written, or anything below it, is
-                    // a write into it.
-                    if !std::ptr::eq(e, expr) || contents_only {
-                        in_element = true;
-                    }
-                    base.as_ref()
+            Expr::TupleIndex { base, index, .. } => {
+                let (field, ty) = self.declared_place_ty(base)?;
+                match ty.strip_quals() {
+                    Ty::Tuple(elems) => elems.get(*index).cloned().map(|t| (field, t)),
+                    _ => None,
                 }
-                _ => break,
-            };
-            e = base;
-            if !matches!(base, Expr::Field { .. } | Expr::TupleIndex { .. }) {
-                continue;
             }
-            let Some(bp) = self.place_of(base).filter(|p| !p.is_root() && p.root == written.root) else { continue };
-            let Some(t) = self.expr_ty_recorded(base) else { continue };
-            let prior = self.place_narrow_entry(&bp).cloned();
-            // What the field's type says now, the variable's own state
-            // dropped above: a qualifier it no longer says (an element type
-            // argument of the variable's, `q.items[0].v`) is no loss of the
-            // field's.
-            let Some(says) = self.peek_place_ty(base) else { continue };
-            let says_own: Vec<String> = says.quals().iter().map(|q| q.name.clone()).collect();
-            let own = self.state_removal(&says_own);
-            let removed = self.state_dropped(&says, in_element).1;
-            let (narrowed, _) = self.state_dropped(&t, in_element);
-            let mut lost = prior.as_ref().map(|p| p.lost.clone()).unwrap_or_default();
-            let mut removed: Vec<String> = removed.into_iter().collect();
-            removed.sort();
-            for q in removed {
-                let is_own = own.contains(&q);
-                lost.retain(|(had, _, o)| *had != q || *o != is_own);
-                lost.push((q, wrote.clone(), is_own));
+            Expr::Index { base, .. } => {
+                let (field, ty) = self.declared_place_ty(base)?;
+                elem_ty(&ty).map(|t| (field, t))
             }
-            if lost.is_empty() {
-                continue;
-            }
-            let declared = prior.map(|p| p.declared).unwrap_or(t);
-            out.push(PlaceNarrow { path: bp.path, narrowed, declared, lost });
+            _ => None,
         }
-        out
     }
 
-    /// [proj-write-own-state] A field place handed to a kept `Mut` parameter
-    /// of a call (`bump(s.inner)`): the state qualifiers the call's
-    /// deductions drop from an argument go from the place as they would from
-    /// a variable, and while its declared type says them it remembers the
-    /// loss. Called after the call's mutation of the place
-    /// (`fate_mutation_through`). A refinement or a `+Q` the callee gives
-    /// back is not applied to a place (the field keeps the loss).
-    fn call_drops_field_state(&mut self, arg: &Expr, effect: &QualEffect, wrote: &str) {
-        let Some(place) = self.place_of(arg).filter(|p| !p.is_root() && p.narrowable()) else { return };
-        let Some(t) = self.expr_ty_recorded(arg) else { return };
-        let Some(says) = self.peek_place_ty(arg) else { return };
-        let have: Vec<String> = t.quals().iter().map(|q| q.name.clone()).collect();
-        let removed = effect.removal_set(&have, |q| self.survives_calls(q) || crate::types::qual_drop_block(q).is_some());
-        let removed = self.widen_removal(removed, &have);
-        let said: Vec<String> = says.quals().iter().map(|q| q.name.clone()).collect();
-        let mut removed: Vec<String> = removed.into_iter().filter(|q| said.contains(q)).collect();
-        if removed.is_empty() {
+    /// [proj-write-own-state] The type the declaration of the field `field`
+    /// of a struct value of type `base_ty` writes, its generics as type
+    /// variables: what the declaration fixes, whatever the value's type
+    /// arguments add. An inferred field (a generated iterator's state) fixes
+    /// nothing.
+    fn declared_field_shape(&mut self, base_ty: &Ty, field: &str) -> Option<(String, Ty)> {
+        let Ty::Named { name, .. } = base_ty.strip_quals() else { return None };
+        let decl: &'p StructDecl = self.symbols.structs.get(name.as_str())?;
+        let f = decl.fields.iter().find(|f| f.name.name == field)?;
+        f.ty.as_ref()?;
+        let as_declared: HashMap<String, Ty> = decl.generics.iter().map(|g| (g.name.clone(), Ty::Var(g.name.clone()))).collect();
+        // The declaration was lowered (and judged) where it stands.
+        let errors = self.out.errors.len();
+        let ty = self.lower_type_subst(f.written_ty(), &as_declared, 1);
+        self.out.errors.truncate(errors);
+        Some((format!("{}.{field}: {ty}", decl.name.name), ty))
+    }
+
+    /// [proj-write-own-state] The declared type of the field `field` of a
+    /// place of type `base_ty`, the place's own declared type being
+    /// `outer` when a field declaration types it: the field's declaration
+    /// (`declared_field_shape`) under the type arguments the outer
+    /// declaration gives the place, so `s.b.v` with `b: Mut Box<Healthy Mut
+    /// P>` and `Box<T> { v: T }` is `Healthy Mut P`. Named after the field's
+    /// declaration when it fixes state of its own, else after the outer one.
+    fn declared_field_step(&mut self, base_ty: &Ty, outer: Option<&(String, Ty)>, field: &str) -> Option<(String, Ty)> {
+        let own = self.declared_field_shape(base_ty, field);
+        let Some((outer_field, outer_ty)) = outer else { return own };
+        let errors = self.out.errors.len();
+        let under = self.declared_field_ty(outer_ty, field);
+        self.out.errors.truncate(errors);
+        let Some(under) = under else { return own };
+        let fixes_own = match &own {
+            Some((_, t)) => {
+                let have: Vec<String> = t.quals().iter().map(|q| q.name.clone()).collect();
+                let mut state = self.state_removal(&have);
+                self.mut_elems_state_dropped(t, &mut state);
+                !state.is_empty()
+            }
+            None => false,
+        };
+        match own {
+            Some((own_field, _)) if fixes_own => Some((own_field, under)),
+            _ => Some((outer_field.clone(), under)),
+        }
+    }
+
+    /// [proj-write-own-state] Refuses the write at `span` for dropping
+    /// `removed` (the state qualifiers it takes) from `place`, or
+    /// `from_elements` from its elements, where `place`'s field declaration
+    /// fixes them; once per write. Whether it refused.
+    fn refuse_declared_drop(&mut self, span: Span, what: &str, place: &Place, field: &str, removed: HashSet<String>, from_elements: HashSet<String>) -> bool {
+        let first = |set: HashSet<String>| {
+            let mut v: Vec<String> = set.into_iter().collect();
+            v.sort();
+            v.into_iter().next()
+        };
+        let mut place = place.clone();
+        let q = match first(removed) {
+            Some(q) => q,
+            None => {
+                let Some(q) = first(from_elements) else { return false };
+                place.path.push(Step::Element);
+                q
+            }
+        };
+        let standing = self.declared_drop_refused.get(&span).and_then(|i| self.out.errors.get(*i));
+        if standing.is_some_and(|e| e.span == span && e.id == Some(DECLARED_FIELD_ID)) {
+            return true;
+        }
+        self.declared_drop_refused.insert(span, self.out.errors.len());
+        let q = &q;
+        // The field the declaration is of, which is what is assigned whole.
+        let mut whole = place.clone();
+        if let Some(i) = whole.path.iter().rposition(|s| matches!(s, Step::Field(_))) {
+            whole.path.truncate(i + 1);
+        }
+        let place = match place.path.split_last() {
+            Some((Step::Element, above)) => format!("an element of `{}`", Place { root: place.root.clone(), path: above.to_vec() }),
+            _ => format!("`{place}`"),
+        };
+        self.error(span, messages::proj_write_own_state_declared_field(&what, q, &place, &field, &format!("`{whole}`")));
+        true
+    }
+
+    /// [proj-write-own-state] A write to the place `expr` lands inside every
+    /// place above it (`s.inner` of `s.inner.hp = -1`; `t.xs` and `t.xs[0]`
+    /// of `t.xs[0].hp = -1`): it would drop each one's state qualifiers, so
+    /// the write is refused where a field declaration fixes one. The place
+    /// itself is replaced whole (an assignment, which its type judges) or
+    /// written as the call's deductions say (`refuse_call_declared_drop`).
+    fn refuse_write_inside(&mut self, expr: &Expr, span: Span) {
+        if self.lending_place {
             return;
         }
-        removed.sort();
-        let prior = self.place_narrow_entry(&place).cloned();
-        let gone: HashSet<String> = removed.iter().cloned().collect();
-        let narrowed = prior.as_ref().map(|p| p.narrowed.clone()).unwrap_or_else(|| t.clone()).remove_quals(&gone);
-        let declared = prior.as_ref().map(|p| p.declared.clone()).unwrap_or(t);
-        let mut lost = prior.map(|p| p.lost).unwrap_or_default();
-        for q in removed {
-            lost.retain(|(had, _, own)| *had != q || !*own);
-            lost.push((q, wrote.to_string(), true));
-        }
-        self.put_place_narrow(&place.root, PlaceNarrow { path: place.path, narrowed, declared, lost });
-    }
-
-    /// `ty` without its state qualifiers, and without those of its writable
-    /// element types when `in_element`, with the names that went.
-    fn state_dropped(&mut self, ty: &Ty, in_element: bool) -> (Ty, HashSet<String>) {
-        let have: Vec<String> = ty.quals().iter().map(|q| q.name.clone()).collect();
-        let mut removed = self.state_removal(&have);
-        let mut out = ty.clone().remove_quals(&removed);
-        if in_element {
-            out = self.mut_elems_state_dropped(&out, &mut removed);
-        }
-        (out, removed)
-    }
-
-    /// [proj-write-own-state] The first state qualifier a write took from a
-    /// field place strictly below `place` (with the field and the write),
-    /// while it is not given back: `place` cannot be used whole, the type
-    /// of the field saying what its value no longer is.
-    /// Also the place whose whole assignment gives it back: the field, or
-    /// the collection above an element step on its path.
-    fn lost_below(&self, place: &Place) -> Option<(String, String, String, bool, String)> {
-        let var = self.lookup(&place.root)?;
-        var.place_narrows.iter().find_map(|n| {
-            let below = n.path.len() > place.path.len() && n.path.starts_with(&place.path);
-            let (q, wrote, own) = n.lost.first().filter(|_| below)?;
-            let field = Place { root: place.root.clone(), path: n.path.clone() };
-            let testable = *own && field.narrowable();
-            let cut = n.path.iter().position(|s| matches!(s, Step::Element)).unwrap_or(n.path.len());
-            let whole = Place { root: place.root.clone(), path: n.path[..cut].to_vec() };
-            Some((field.to_string(), q.clone(), wrote.clone(), testable, whole.to_string()))
-        })
-    }
-
-    /// [proj-write-own-state] Refuses a whole use of `place` (read as a
-    /// value, not as the base of a part) while a field below it has lost a
-    /// state qualifier to a write.
-    fn refuse_lost_below(&mut self, place: Option<Place>, span: Span) {
-        let Some(place) = place else { return };
-        if let Some((field, q, wrote, own, whole)) = self.lost_below(&place) {
-            let predicate = own && self.qualifier_named(&q).is_some_and(|d| d.fns.iter().any(|f| f.name.name == "qualifies"));
-            self.error(span, messages::proj_write_own_state_field_lost(&place, &field, &q, &wrote, predicate, &whole));
-        }
-    }
-
-    /// [proj-write-own-state] At an end of the enclosing fn: a variable it
-    /// hands back to its caller (a parameter it lends back, a handler's
-    /// state) goes back as its declared type, which a field that lost a
-    /// state qualifier to a write no longer is.
-    fn refuse_lost_at_exit(&mut self, span: Span) {
-        for name in self.handed_back.clone() {
-            if let Some((field, q, wrote, own, whole)) = self.lost_below(&Place::root(name.clone())) {
-                let predicate = own && self.qualifier_named(&q).is_some_and(|d| d.fns.iter().any(|f| f.name.name == "qualifies"));
-                self.error(span, messages::proj_write_own_state_field_lost_at_exit(&name, &field, &q, &wrote, predicate, &whole));
+        let what = self.write_what.clone().unwrap_or_else(|| "this write".to_string());
+        let mut e = expr;
+        while let Expr::Field { base, .. } | Expr::TupleIndex { base, .. } | Expr::Index { base, .. } = e {
+            e = base;
+            let Some((field, declared)) = self.declared_place_ty(e) else { continue };
+            let Some(place) = self.place_of(e) else { continue };
+            let have: Vec<String> = declared.quals().iter().map(|q| q.name.clone()).collect();
+            let removed = self.state_removal(&have);
+            if self.refuse_declared_drop(span, &what, &place, &field, removed, HashSet::new()) {
+                return;
             }
         }
+    }
+
+    /// [proj-write-own-state] A call writing the place `arg` as its
+    /// deductions say (`effect`), or writing its elements (`elements`: the
+    /// parameter's type arguments are `Mut`, or it takes a callback with a
+    /// `Mut` parameter): refused where it would drop a state qualifier the
+    /// place's field declaration fixes (`bump(s.inner)` with `bump(p: Mut
+    /// P) => p: Mut` and `inner: Healthy Mut P`).
+    fn refuse_call_declared_drop(&mut self, arg: &Expr, call: Option<&WriteCall<'p>>, elements: bool, span: Span, what: &str) {
+        if self.lending_place {
+            return;
+        }
+        let Some((field, declared)) = self.declared_place_ty(arg) else { return };
+        let Some(place) = self.place_of(arg) else { return };
+        let have: Vec<String> = declared.quals().iter().map(|q| q.name.clone()).collect();
+        let removed = match call {
+            Some(call) => self.call_removal(call, &have),
+            None => HashSet::new(),
+        };
+        let mut from_elements = HashSet::new();
+        if elements {
+            self.mut_elems_state_dropped(&declared, &mut from_elements);
+        }
+        self.refuse_declared_drop(span, what, &place, &field, removed, from_elements);
+    }
+
+    /// [proj-write-own-state] The qualifiers of `have` a call writing a value
+    /// carrying them leaves it without: what its deductions drop (widened by
+    /// implication), and what a refinement drops, less what a refinement,
+    /// a `+Q` or a reported gain gives back, as the call applies them to a
+    /// variable.
+    fn call_removal(&mut self, call: &WriteCall<'p>, have: &[String]) -> HashSet<String> {
+        let removed = call.effect.removal_set(have, |q| self.survives_calls(q) || crate::types::qual_drop_block(q).is_some());
+        let mut removed = self.widen_removal(removed, have);
+        if let Some(key) = call.callee {
+            let groups: Vec<crate::refine::RefnGroup> = self
+                .refinements
+                .for_param_all(self.file_idx, key, &call.param)
+                .into_iter()
+                .filter(|g| g.requires.iter().all(|q| have.iter().any(|h| h == q)))
+                .cloned()
+                .collect();
+            for g in groups {
+                removed.extend(g.remove.iter().filter(|q| have.contains(q)).cloned());
+                for q in &g.add {
+                    removed.remove(q);
+                }
+            }
+            // A `+Q` with arguments (`+Heap<T>(?cmp)`) may establish another
+            // claim than the one a declaration fixes: it gives nothing back.
+            if let Some(quals) = self.out.established_quals.get(&Key::name_of(key)).and_then(|by| by.iter().find(|(p, _)| *p == call.param)) {
+                for q in quals.1.iter().filter(|q| q.args.is_empty()) {
+                    removed.remove(&q.name);
+                }
+            }
+        }
+        if let Some(decl) = call.decl {
+            for q in self.plain_gains(decl, &call.param) {
+                removed.remove(&q);
+            }
+        }
+        removed
+    }
+
+    /// [proj-write-own-state] A write through `link` (a view over `s.inner`,
+    /// a handle into `s.items`) lands in its root at the link's path: every
+    /// field place on the way is written in a part, and so is the linked
+    /// place unless it is replaced whole (`at`), in any of its writable
+    /// elements unless the write is known to land outside the elements of a
+    /// handle that is the place itself rather than an element of it.
+    /// Refused where a field declaration fixes a state qualifier that would
+    /// go.
+    fn refuse_link_declared_drop(&mut self, link: &FateLink, span: Span, at_link: LinkWrite) {
+        if self.lending_place || link.apart {
+            return;
+        }
+        let Some(path) = link.path.clone() else { return };
+        let Some(var) = self.lookup(&link.root_name).filter(|v| v.id == link.root_id) else { return };
+        let mut actual = var.narrowed.clone();
+        let root = link.root_name.clone();
+        let what = self.write_what.clone().unwrap_or_else(|| format!("a write through a projection into `{root}`"));
+        let what = what.as_str();
+        let cut = path.iter().position(|s| matches!(s, Step::Element)).unwrap_or(path.len());
+        let mut at: Vec<Step> = Vec::new();
+        let mut declared: Option<(String, Ty)> = None;
+        // Moving below the place `at`, of declared type `d`: it is written
+        // in a part.
+        let below = |this: &mut Self, at: &[Step], d: &Option<(String, Ty)>| -> bool {
+            let Some((field, d)) = d else { return false };
+            let have: Vec<String> = d.quals().iter().map(|q| q.name.clone()).collect();
+            let removed = this.state_removal(&have);
+            let place = Place { root: root.clone(), path: at.to_vec() };
+            this.refuse_declared_drop(span, what, &place, field, removed, HashSet::new())
+        };
+        for step in &path[..cut] {
+            if below(self, &at, &declared) {
+                return;
+            }
+            let (next, next_declared) = match step {
+                Step::Field(f) => match self.field_ty(&actual, f) {
+                    Some(t) => (t, self.declared_field_step(&actual, declared.as_ref(), f)),
+                    // An element link carries no element step: a field the
+                    // collection does not have is its element's
+                    // (`[.qs, .b]` is `s.qs[?].b`).
+                    None => {
+                        let Some(elem) = elem_ty(&actual) else { return };
+                        at.push(Step::Element);
+                        declared = declared.and_then(|(field, d)| elem_ty(&d).map(|t| (field, t)));
+                        if below(self, &at, &declared) {
+                            return;
+                        }
+                        let Some(t) = self.field_ty(&elem, f) else { return };
+                        (t, self.declared_field_step(&elem, declared.as_ref(), f))
+                    }
+                },
+                Step::Index(i) => {
+                    let Ty::Tuple(elems) = actual.strip_quals() else { return };
+                    let Some(t) = elems.get(*i).cloned() else { return };
+                    let d = declared.and_then(|(field, d)| match d.strip_quals() {
+                        Ty::Tuple(ds) => ds.get(*i).cloned().map(|t| (field, t)),
+                        _ => None,
+                    });
+                    (t, d)
+                }
+                Step::Element => return,
+            };
+            at.push(step.clone());
+            actual = next;
+            declared = next_declared;
+        }
+        let Some((field, d)) = declared else { return };
+        if matches!(at_link, LinkWrite::Replaced) && cut == path.len() {
+            return;
+        }
+        let have: Vec<String> = d.quals().iter().map(|q| q.name.clone()).collect();
+        let erase = |t: &Ty| crate::ir::build::erase(&t.strip_quals());
+        let own = cut == path.len() && matches!(at_link, LinkWrite::InHandle(h) if erase(h) == erase(&actual));
+        let mut from_elements = HashSet::new();
+        if !own {
+            self.mut_elems_state_dropped(&d, &mut from_elements);
+        }
+        // A call writing the handle takes what its contract says: from the
+        // place itself when the handle is it, from the elements when the
+        // handle is one (the place's own state goes with any write into an
+        // element).
+        let call = self.write_call.clone();
+        let removed = match &call {
+            Some(call) if own => self.call_removal(call, &have),
+            Some(call) => {
+                let names: Vec<String> = from_elements.iter().cloned().collect();
+                let taken = self.call_removal(call, &names);
+                from_elements.retain(|q| taken.contains(q));
+                if from_elements.is_empty() {
+                    HashSet::new()
+                } else {
+                    self.state_removal(&have)
+                }
+            }
+            None => self.state_removal(&have),
+        };
+        let place = Place { root, path: at };
+        self.refuse_declared_drop(span, what, &place, &field, removed, from_elements);
     }
 
     /// A mutation of a whole variable: every projection fact under it
     /// falls [flow-place-invalidate].
     fn fate_mutation_root(&mut self, name: &str, span: Span) {
         self.fate_mutation(name, span);
-        self.mutate_lent_links(name);
+        self.mutate_lent_links(name, span);
         self.invalidate_place_narrows(&Place::root(name));
         self.strip_dependent_claims(name, &[DISJOINT.to_string()]);
     }
@@ -22955,7 +22967,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// **preserves** some dependent claims: those survive the strip.
     fn fate_mutation_root_preserving(&mut self, name: &str, span: Span, preserve: &[String]) {
         self.fate_mutation(name, span);
-        self.mutate_lent_links(name);
+        self.mutate_lent_links(name, span);
         self.invalidate_place_narrows(&Place::root(name));
         self.strip_dependent_claims(name, &with_identity(preserve));
     }
@@ -22980,7 +22992,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 path: path.clone(),
             });
         }
-        self.mutate_lent_links(name);
+        self.mutate_lent_links(name, span);
         // Claims about the value are stripped as ever: a claim's own
         // precision is the follow-on (qualifiers on struct fields).
         self.strip_dependent_claims(name, &with_identity(preserve));
@@ -23213,9 +23225,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // A read inside a lambda would capture the local [fate-lambda]: the
         // captures recorded so far are all that is kept.
         let captured: Vec<usize> = self.lambda_ctx.iter().map(|c| c.captures.len()).collect();
-        self.reading_part = Some(part_key(place));
         let ty = self.check_expr(place, None);
-        self.reading_part = None;
         if let Some(var) = self.lookup_mut(&p.root) {
             var.used = was;
         }
@@ -23513,7 +23523,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 continue;
             }
             match displaced {
-                Some(previous) => self.put_place_narrow(&place.root, previous),
+                Some(previous) => {
+                    self.set_place_narrow(&Narrow {
+                        place,
+                        narrowed: previous.narrowed,
+                        declared: previous.declared,
+                    });
+                }
                 None => self.drop_place_narrow(&place),
             }
         }
@@ -23724,6 +23740,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             first_start: self.out.errors.len(),
             slot_misses: self.reported_slot_misses.clone(),
             identities: self.reported_identities.clone(),
+            declared_drops: self.declared_drop_refused.clone(),
             copy_warnings: self.copy_warnings.len(),
         }
     }
@@ -23769,6 +23786,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         walks.copy_last = self.copy_warnings.len();
         self.reported_slot_misses = walks.memo.slot_misses.clone();
         self.reported_identities = walks.memo.identities.clone();
+        self.declared_drop_refused = walks.memo.declared_drops.clone();
         for &(decl, file, lo, hi) in &walks.nodes {
             self.out.forget_nodes(decl, file, lo, hi);
         }
@@ -23917,7 +23935,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // otherwise the place falls back to its declared type,
                 // which is always a supertype. A `Never` variable keeps no
                 // facts about its parts.
-                let mut place_narrows: Vec<PlaceNarrow> = if matches!(joined, Ty::Never) {
+                let place_narrows: Vec<PlaceNarrow> = if matches!(joined, Ty::Never) {
                     Vec::new()
                 } else {
                     states[0]
@@ -23931,37 +23949,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                         .cloned()
                         .collect()
                 };
-                // [proj-write-own-state] A field that lost a state qualifier
-                // to a write on some path has lost it after the join: its
-                // type there is the join of the paths' (the declared one
-                // where a path says nothing), and it remembers every path's
-                // losses.
-                if !matches!(joined, Ty::Never) {
-                    let lost_paths: Vec<(Vec<Step>, Ty)> = states
-                        .iter()
-                        .flat_map(|s| s.place_narrows.iter())
-                        .filter(|n| !n.lost.is_empty())
-                        .map(|n| (n.path.clone(), n.declared.clone()))
-                        .collect();
-                    for (path, declared) in lost_paths {
-                        if place_narrows.iter().any(|n| n.path == path) {
-                            continue;
-                        }
-                        let at: Vec<Option<&PlaceNarrow>> = states.iter().map(|s| s.place_narrows.iter().find(|n| n.path == path)).collect();
-                        let tys: Vec<&Ty> = at.iter().map(|n| n.map(|n| &n.narrowed).unwrap_or(&declared)).collect();
-                        let narrowed = self.join_on_paths(&tys, &declared);
-                        let has: Vec<&str> = narrowed.quals().iter().map(|q| q.name.as_str()).collect();
-                        let mut lost: Vec<(String, String, bool)> = Vec::new();
-                        for (q, wrote, own) in at.iter().flatten().flat_map(|n| n.lost.iter()) {
-                            if (!*own || !has.contains(&q.as_str())) && !lost.iter().any(|(had, _, o)| had == q && o == own) {
-                                lost.push((q.clone(), wrote.clone(), *own));
-                            }
-                        }
-                        if !lost.is_empty() {
-                            place_narrows.push(PlaceNarrow { path, narrowed, declared, lost });
-                        }
-                    }
-                }
                 // [qual-retype] A storage view survives the join only where
                 // every path agrees on it and it is the declared storage as
                 // the IR holds it: a rebinding the IR made inside a branch
@@ -31266,14 +31253,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.fn_value_by_name(&name.name, name.span, Some(Selector::Module(module)), expected)
             }
             Expr::Field { base, field, span, .. } => {
-                let whole = self.reading_part.take_if(|k| *k == part_key(expr)).is_none();
-                self.reading_part = Some(part_key(base));
                 let base_ty = self.check_expr(base, None);
-                self.reading_part = None;
-                if whole {
-                    let place = self.place_of(expr);
-                    self.refuse_lost_below(place, *span);
-                }
                 // A predicate-qualifier field override refines the type
                 // [qual-field-override];
                 // the backend casts + asserts at the access site.
@@ -31328,14 +31308,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             Expr::TupleIndex { base, index, span } => {
-                let whole = self.reading_part.take_if(|k| *k == part_key(expr)).is_none();
-                self.reading_part = Some(part_key(base));
                 let base_ty = self.check_expr(base, None);
-                self.reading_part = None;
-                if whole {
-                    let place = self.place_of(expr);
-                    self.refuse_lost_below(place, *span);
-                }
                 // [flow-place] A narrowed element place reads at its
                 // narrowed type, exactly as a field does.
                 if let Some(place) = self.place_of(expr) {
@@ -31390,14 +31363,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 ty
             }
             Expr::Index { base, index, span, .. } => {
-                let whole = self.reading_part.take_if(|k| *k == part_key(expr)).is_none();
-                self.reading_part = Some(part_key(base));
                 let base_ty = self.check_expr(base, None);
-                self.reading_part = None;
-                if whole {
-                    let place = self.place_of(expr);
-                    self.refuse_lost_below(place, *span);
-                }
                 self.check_expr(index, Some(&Ty::named("Int")));
                 match base_ty.strip_quals() {
                     Ty::Array(elem) => (**elem).clone(),
@@ -31800,9 +31766,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             // from when they were statements — only where they live is.
             Expr::Return { value, span } => {
                 let expected = self.ret_ty.clone();
-                if self.lambda_ctx.is_empty() {
-                    self.refuse_lost_at_exit(*span);
-                }
                 // [deduce-conditional] Proof-only: a `return true` in a fn
                 // with a qualifier-conditional response must have narrowed
                 // each `is`-subject to its qualifier on this path (and each
@@ -36384,11 +36347,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             at = base;
         }
         let fresh: Vec<Span> = chain.into_iter().filter(|s| self.no_dispatch.insert(*s)).collect();
-        // [proj-write-own-state] Writing a place is not a whole use of it:
-        // assigning a field whole is what gives back what it lost.
-        self.reading_part = Some(part_key(e));
         let ty = self.check_expr(e, None);
-        self.reading_part = None;
         for s in fresh {
             self.no_dispatch.remove(&s);
         }
@@ -42174,22 +42133,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             // qualifier a candidate's parameter needs: say which write, and
             // how to have it back.
             let dropped_hint = args.iter().enumerate().find_map(|(i, a)| {
-                // A variable, by the writes it remembers; a field place, by
-                // what its narrowing lost [proj-write-own-state].
-                let (name, drops, carried): (String, Vec<(String, String)>, Vec<String>) = match a {
-                    Expr::Ident(id) => {
-                        let var = self.lookup(&id.name)?;
-                        let drops = self.write_drops.get(&var.id)?.clone();
-                        (id.name.clone(), drops, var.narrowed.quals().iter().map(|q| q.name.clone()).collect())
-                    }
-                    _ => {
-                        let place = self.place_of(a).filter(|p| !p.is_root() && p.narrowable())?;
-                        let entry = self.place_narrow_entry(&place)?;
-                        let own = entry.lost.iter().filter(|(_, _, own)| *own).map(|(q, w, _)| (q.clone(), w.clone())).collect();
-                        (place.to_string(), own, entry.narrowed.quals().iter().map(|q| q.name.clone()).collect())
-                    }
-                };
-                drops.iter().filter(|(q, _)| !carried.contains(q)).find_map(|(q, what)| {
+                let Expr::Ident(id) = a else { return None };
+                let var = self.lookup(&id.name)?;
+                let drops = self.write_drops.get(&var.id)?;
+                let carried: Vec<&str> = var.narrowed.quals().iter().map(|q| q.name.as_str()).collect();
+                drops.iter().filter(|(q, _)| !carried.contains(&q.as_str())).find_map(|(q, what)| {
                     candidates
                         .iter()
                         .any(|c| {
@@ -42204,7 +42152,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             let predicate = self
                                 .qualifier_named(q)
                                 .is_some_and(|d| d.fns.iter().any(|f| f.name.name == "qualifies"));
-                            messages::proj_write_own_state_hint(&name, q, what, predicate)
+                            messages::proj_write_own_state_hint(&id.name, q, what, predicate)
                         })
                 })
             });
@@ -42851,6 +42799,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .find(|p| p.variadic)
                 .and_then(|p| contract.iter().find(|d| d.param == p.name.name))
                 .is_some_and(|d| !d.kept);
+            // [proj-write-own-state] What a refusal of a write the call makes
+            // says it is.
+            let saved_what = self.write_what.replace(format!("the call to `{}`", decl.name.name));
             for (i, arg) in args.iter().enumerate() {
                 if i >= fixed_count {
                     // [linear-generics] A *kept* tail lends its elements to
@@ -42887,6 +42838,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 } else {
                     d
                 };
+                // [proj-write-own-state] A write this argument's handling
+                // makes is this call's.
+                self.write_call = Some(WriteCall { effect: d.effect.clone(), callee: best.key, decl: Some(decl), param: param.name.name.clone() });
                 let Expr::Ident(id) = arg else {
                     // A non-identifier argument in a *kept `Mut`* position
                     // lets the callee mutate through the projection: that
@@ -42903,7 +42857,21 @@ impl<'p, 'r> Checker<'p, 'r> {
                             self.fate_mutation_through_lent(arg, span);
                         } else {
                             self.fate_mutation_through(arg, span);
-                            self.call_drops_field_state(arg, &d.effect, &format!("the call to `{}`", decl.name.name));
+                            let elements = ast_args_carry_mut(&param.ty) || takes_mut_callback(decl);
+                            let call = self.write_call.clone();
+                            self.refuse_call_declared_drop(arg, call.as_ref(), elements, span, &format!("the call to `{}`", decl.name.name));
+                        }
+                    } else if d.kept
+                        && (ast_args_carry_mut(&param.ty) || takes_mut_callback(decl))
+                        && self.expr_ty_recorded(arg).is_some_and(|t| holds_mut_elements(&t))
+                    {
+                        // [proj-write-own-state] A callee that may write the
+                        // place's elements: refused where the place's field
+                        // declaration fixes their state, and their state goes
+                        // from what the variable's type says of them.
+                        self.refuse_call_declared_drop(arg, None, true, span, &format!("the call to `{}`", decl.name.name));
+                        if let Some(id) = self.place_of(arg).and_then(|p| self.lookup(&p.root).map(|v| v.id)) {
+                            self.drop_mut_elems_state(id);
                         }
                     } else if !d.kept {
                         // A projection in a *moved* position moves data
@@ -43100,7 +43068,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.drop_mut_elems_state(var_id);
                     }
                     self.strip_dependent_claims(&name, &with_identity(&preserved));
-                    self.mutate_lent_links(&name);
+                    self.mutate_lent_links(&name, span);
                 }
                 // [deduce-syntax] Computed against what the argument
                 // actually carries: an exhaustive list drops qualifiers
@@ -43170,6 +43138,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
             }
+            self.write_what = saved_what;
+            self.write_call = None;
         }
         // [proj-readonly-return] Record derived-return calls: the result
         // borrows the annotated argument — the caller links the result

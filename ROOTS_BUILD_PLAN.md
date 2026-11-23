@@ -872,6 +872,29 @@ until `s.inner` is re-established (re-tested `if s.inner is Healthy`, or
 assigned whole), with a message saying so. The same for a view's
 `proj(r) Healthy Mut P` field. Closes WP-L's open DECISION.
 
+### WP-L3 — A write that would drop a declared field's qualifier is refused (main tree; before M; added 2026-11-21)
+
+User, 2026-11-21 (replacing WP-L2's acceptance of the write): if a type
+declaration fixes a qualifier (a struct field `inner: Healthy Mut P`, a
+view's `proj(r) Healthy Mut P` field), any action that would drop it is an
+error: `s.inner.hp = -1`, `s.inner.a.hp = -1`, a write into an element of
+such a field, a call that would drop it (`bump(s.inner)` with `bump`
+taking `Mut P`), the same through a view or a projection into the field,
+and a write through `get(xs, 0)` into `q.b` with `xs: Mut List<Mut Q>`.
+The message says to declare the field without the qualifier, or to assign
+the field whole with a value that has it. A general rule, not only for
+projections. A local's or a parameter's own declared type keeps WP-L's
+behaviour (the write drops the qualifier). WP-L2's "lost field" tracking
+(`PlaceNarrow.lost`, `proj-write-own-state:field-lost`,
+`:field-lost-at-exit`) goes where the refusal makes it unreachable. "If it
+proves too restrictive, we can relax it later."
+- **Also (user, 2026-11-21): a test that a generic implicit over a
+  projection resolves to the element's function**, lent the values:
+  `same<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool)` over `get(hurt, 0)` and
+  `get(hurt, 1)`, and `contains(hurt, x)` with `T := proj(squad) Mut P`,
+  finding a user `eq(a: P, b: P)` — checker data (the fill selected) and run
+  data on both backends (`true`).
+
 ### WP-I — Platform functions emitted like any other function (backend)
 
 - The host gets the Rust ABI a Salvo function of that signature gets
@@ -888,7 +911,30 @@ assigned whole), with a message saying so. The same for a view's
 - Rewrites Projections.md's "Platform functions" (~2089: "never resolves
   a projection") in this package.
 - **Checkpoint with the user**: the host ABI as user host code sees it
-  (one example host function), before it is built.
+  (one example host function), before it is built. **Held 2026-11-21**
+  (notes/WP-I-checkpoint.md); the user's answers:
+  - WP-I comes **after WP-S**: with std's signatures unslotted, a platform
+    fn whose generic needs no roots takes none (its host's signature is
+    today's), and callbacks resolve at the call site (J5), so the old host
+    glue (`wrap_host_callbacks`, `HostPos`, `host_positions`) retires.
+  - A host's `T` gets the bounds a Salvo fn's gets (`Clone`, `Proj` where
+    it applies), not `Send + 'static`.
+  - A host over a list of a concrete element type
+    (`List<proj(?r) Mut Fighter>`) stays refused on Rust
+    (`platform-proj:concrete-element`'s Rust form) until after WP-S, then
+    renders generically (`T: Proj<R, Fighter>`).
+  - **Host locators answer what the emitter answers**: a list index, the
+    `Placed` form over a type variable (`T::place_in(list, i)`), a struct
+    path (the tuple of dynamic steps, or a generated enum with one variant
+    per way, **named after the field path** — `Captain`, `Bench(usize)` —
+    with every way present since a host has no body; the stub writer
+    emits the enum and a stub using it); `platform-proj:salvo-root` retires.
+  - Root parameters come last, named after their slot (a group after its
+    innermost slot); `It(?i)` over a struct with several roots stays
+    refused (`rs-slot-root:two-roots`) until the root bundle, which the
+    user will revisit with this as the motivating example (ROADMAP).
+  - std's existing host files are edited by hand; the stub writer learns
+    the new shape; `salvo platform generate` still never overwrites.
 
 ### WP-M — The writable walk without the O(n) copy, and no walks keyed on names (backend)
 
@@ -957,9 +1003,11 @@ assigned whole), with a message saying so. The same for a view's
   result slots of answer 5 (`-> proj(?u) U` → `-> U`, `Mut List<proj(?u) U>`
   → `Mut List<U>`; Q-G3). `update` (list.sv ~442) **gains** a slot (rule 2:
   over a list of places it hands `squad` to `list` and to `f`; it has none
-  today). The keyed containers keep theirs (rule 4: `Set<T>(?hash, ?eq)`,
-  `Map`, `SortedSet<T>(?cmp)` keep fn binders over their elements for
-  their life). The site list (grep of `proj(?` and `(?` in
+  today). **The keyed containers lose theirs too** (user, 2026-11-21,
+  replacing design §5.4's rule 4): a set of positions holds its `?eq`/`?hash`
+  over them, and so holds the root (WP-Q), and a write to the root
+  invalidates the set under the view rule, which hashing needs anyway. The
+  site list (grep of `proj(?` and `(?` in
   `lib/std`, ~210 occurrences in 11 files) is classified by rule in
   notes/WP-S.md first, each "keeps" row naming its rule; a site whose rule
   is unclear goes to the user (§5 step 5a). The list goes into the commit's
@@ -1050,7 +1098,7 @@ assigned whole), with a message saying so. The same for a view's
 ## 4. Sequencing and parallelism
 
 ```
-P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) ─ R ─ F ─ K2 ─ G ─ L ─────── S ─ F-late ─ Q ─ N ─ P
+P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) ─ R ─ F ─ K2 ─ G ─ L ─ J ─ C4 ─ KT ─ L2 ─ L3 ─ M ─ S ─ I ─ F-late ─ Q ─ N ─ P
                                               └ J ─ I ─ M ┘   (backend lane)
 ```
 
@@ -1202,8 +1250,9 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | L | main | G | done (802/802, 3m55) | 8258c565 |
 | J | main (sequential) | E, G | done: J0 design (record in COMPLETED.md "Design record: Rust rendering of roots in types"), J1 0694730c, J2 f097b25b, J3a f76c55f7, J3b 7f7f3c40, J4 3d49bfbf, J5a 0bb1a444, J5b e26f3863, J6 5ea341e8, J7 1c89c890, J8 b7de9722 (each green, 3m12–5m10); `read_slots` left open | 0694730c … b7de9722 |
 | C4 | main | before J3 | done (810/810, 3m58) | 99129e96 |
-| KT | main | J6 | todo | |
-| L2 | main | L | todo | |
+| KT | main | J6 | done (814/814, 3m59) | 6cd00a53 |
+| L2 | main | L | done (814/814, 4m09) | 9bc78531 |
+| L3 | main | L2 | todo | |
 | I | backend | J; **stop: user checkpoint before** (host ABI) | todo | |
 | M | backend | I | todo | |
 | S | main | L, J, I, M | todo | |

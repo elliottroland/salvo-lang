@@ -1450,3 +1450,33 @@ fn main() [use] {
 }
 //= stdout
 //= false true 1
+
+//--- a_generic_implicit_over_a_projection_finds_the_element_s_function
+// [proj-generic-lend] [implicit-resolve] `same`'s `T` binds the element the
+// projections `get(hurt, i)` lend, `contains`'s `proj(squad) Mut P`; both
+// fill `?eq` with the program's `eq(a: P, b: P)`, which compares `hp` only:
+// the two players differ by name, so `true` says it was the one called.
+
+struct P canbe Mut { name: Str, hp: Int }
+
+fn eq(a: P, b: P) -> Bool => a, b {
+    return a.hp == b.hp
+}
+
+fn same<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool) -> Bool => a, b {
+    return eq(a, b)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = Mut List(Mut P { name: "a", hp: 3 }, Mut P { name: "b", hp: 3 }, Mut P { name: "c", hp: 9 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let a = get(hurt, 0) ?: unreachable!()
+    let b = get(hurt, 1) ?: unreachable!()
+    println(same(a, b))
+    let x = get(squad, 1) ?: unreachable!()
+    println(contains(hurt, x))
+}
+//= stdout
+//= true
+//= true

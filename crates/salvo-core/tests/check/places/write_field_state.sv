@@ -1,13 +1,15 @@
-// A write to a part of a field changes the field [proj-write-own-state]:
-// `s.inner.hp = -1` with `inner: Healthy Mut P` is accepted, and afterwards
-// `s.inner` reads without `Healthy` and `s` without its own state
-// qualifiers. The field's declared type still says `Healthy`, so `s` cannot
-// be used whole (passed, assigned, returned, handed back to the caller at
-// the fn's end) until `s.inner` has it again: tested, or assigned whole.
-// Which field a qualifier reads is not tracked: a write to `s.n` drops
-// `s`'s own state qualifiers and leaves `s.inner`'s declared type standing.
+// A write that would drop a state qualifier a struct field's declaration
+// fixes is refused [proj-write-own-state]: with `inner: Healthy Mut P`,
+// `s.inner.hp = -1` would leave `s.inner` without `Healthy`, which its
+// declared type says of every `S`. So is a write deeper down, into an
+// element of such a field, a call that would drop it, and the same through a
+// view, a handle or a `for` element. Assigning the field whole, with a value
+// that has the qualifier, is the way to change it. A variable's own declared
+// type is not a field declaration: a write drops the qualifier there, and so
+// it does where a field's qualifier comes from the variable's type
+// arguments (`b: Mut Box<Healthy Mut P>`).
 
-//--- a_write_to_part_of_a_field_drops_the_field_s_state
+//--- a_write_inside_a_declared_field_is_refused
 struct P canbe Mut { hp: Int }
 
 qualifier Healthy for P {
@@ -24,14 +26,6 @@ qualifier Counted for S {
     }
 }
 
-fn need(p: Healthy P) -> Int => p {
-    return p.hp
-}
-
-fn take_s(s: S) -> Int => s {
-    return s.n
-}
-
 fn fresh() -> Healthy Mut P {
     let p = Mut P { hp: 5 }
     if p is Healthy {
@@ -40,116 +34,108 @@ fn fresh() -> Healthy Mut P {
     unreachable!()
 }
 
-// The direct case: the field and the variable lose their state, a position
-// needing `Healthy` says which write took it, `s` whole is refused until a
-// test gives it back, and after the test's branch it is lost again.
-//~ error[proj-write-own-state:field-lost-at-exit]
-fn direct(s: Counted Mut S) -> None => s: Mut {
-    s.inner.hp = -1
-    //~ type[Mut P]
-    type?(s.inner)
-    //~ type[Mut S]
-    type?(s)
-    //~ error[call-resolve:no-overload-why]
-    let _a = need(s.inner)
-    //~ error[proj-write-own-state:field-lost]
-    let _b = take_s(s)
-    if s.inner is Healthy {
-        let _c = take_s(s)
-        let _d = need(s.inner)
-    }
-    //~ error[proj-write-own-state:field-lost]
-    let _e = take_s(s)
-}
-
-// Assigned whole a `Healthy` value (the field's type), the field has it
-// back.
-fn assigned(s: Mut S) -> None => s: Mut {
-    s.inner.hp = -1
-    s.inner = fresh()
-    //~ type[Healthy Mut P]
-    type?(s.inner)
-    let _b = take_s(s)
-}
-
-// Every whole use is one: a binding, a return.
-fn whole_uses() -> S {
-    let s = Mut S { inner: fresh(), n: 1 }
-    s.inner.hp = -1
-    //~ error[proj-write-own-state:field-lost]
-    let _t = s
-    //~ error[proj-write-own-state:field-lost]
-    return s
-}
-
-// A second write keeps it lost; a write on one path leaves it lost after
-// the join; a loop's next pass sees the write its last pass made.
-//~ error[proj-write-own-state:field-lost-at-exit]
-fn twice(s: Mut S) -> None => s: Mut {
-    s.inner.hp = -1
-    s.inner.hp = 3
-    //~ type[Mut P]
-    type?(s.inner)
-    //~ error[proj-write-own-state:field-lost]
-    let _b = take_s(s)
-}
-
-//~ error[proj-write-own-state:field-lost-at-exit]
-fn one_path(s: Mut S, c: Bool) -> None => s: Mut {
-    if c {
-        s.inner.hp = -1
-    }
-    //~ type[Mut P]
-    type?(s.inner)
-}
-
-//~ error[proj-write-own-state:field-lost-at-exit]
-fn looped(s: Mut S, c: Bool) -> None => s: Mut {
-    while c {
-        //~ error[proj-write-own-state:field-lost]
-        let _b = take_s(s)
-        s.inner.hp = -1
-    }
-}
-
-// Given back before the fn ends, the parameter goes back whole; a
-// parameter the fn consumes does not go back.
-fn retested(s: Mut S) -> None => s: Mut {
-    s.inner.hp = -1
-    if s.inner is Healthy {
-        return
-    }
-    s.inner = fresh()
-}
-
-fn consumed(s: Mut S) -> None => !s {
-    s.inner.hp = -1
-}
-
-// A write to another field drops `s`'s own state qualifiers only: no
-// field's declared type is broken.
-fn other_field(s: Counted Mut S) -> None => s: Mut {
-    s.n = 1
-    //~ type[Mut S]
-    type?(s)
-    let _b = take_s(s)
-}
-
 fn bump(p: Mut P) -> None => p: Mut {
     p.hp = -1
 }
 
-// A call writing the field takes what its deductions drop from it.
-//~ error[proj-write-own-state:field-lost-at-exit]
-fn called(s: Mut S) -> None => s: Mut {
-    bump(s.inner)
-    //~ type[Mut P]
-    type?(s.inner)
-    //~ error[call-resolve:no-overload-why]
-    let _a = need(s.inner)
+fn peek(p: Mut P) -> Int => p {
+    return p.hp
 }
 
-//--- two_levels_and_a_view
+// Directly, by a step, and by a call whose deductions drop it, a dot call
+// included; a call that keeps it is not a write.
+fn direct(s: Mut S) -> None => s: Mut {
+    //~ error[proj-write-own-state:declared-field]
+    s.inner.hp = -1
+    //~ error[proj-write-own-state:declared-field]
+    s.inner.hp++
+    //~ error[proj-write-own-state:declared-field]
+    bump(s.inner)
+    //~ error[proj-write-own-state:declared-field]
+    s.inner.bump()
+    let _a = peek(s.inner)
+    //~ type[Healthy Mut P]
+    type?(s.inner)
+}
+
+// Assigned whole a value that has the qualifier, the field is changed; a
+// value without it is not one for the field.
+fn assigned(s: Mut S) -> None => s: Mut {
+    s.inner = fresh()
+    //~ type[Healthy Mut P]
+    type?(s.inner)
+    //~ error[var-no-widen:assign-mismatch]
+    s.inner = Mut P { hp: 1 }
+}
+
+// A write to another field drops `s`'s own state qualifiers only: `s`'s
+// type is the variable's, and no field's declaration is broken.
+fn other_field(s: Counted Mut S) -> None => s: Mut {
+    s.n = 1
+    //~ type[Mut S]
+    type?(s)
+}
+
+// A variable's own declared type keeps its rule: the write drops it.
+fn own(p: Healthy Mut P) -> None => p: Mut {
+    p.hp = -1
+    //~ type[Mut P]
+    type?(p)
+}
+
+fn own_elements(squad: Mut List<Healthy Mut P>) -> None => squad: Mut {
+    let p = get(squad, 0) ?: return
+    p.hp = -1
+    //~ type[Mut List<Mut P>]
+    type?(squad)
+}
+
+// A qualifier a type argument gives the field is the variable's type's: the
+// write drops it there.
+struct Box<T> canbe Mut { v: T }
+
+fn boxed(b: Mut Box<Healthy Mut P>) -> None => b: Mut {
+    b.v.hp = -1
+    //~ type[Mut P]
+    type?(b.v)
+    //~ type[Mut Box<Mut P>]
+    type?(b)
+}
+
+// …but a type argument a field's declaration writes is that declaration's:
+// `S2.b` fixes `Healthy` for `s.b.v`, directly, by a call and through a
+// view.
+struct S2 canbe Mut { b: Mut Box<Healthy Mut P> }
+
+struct V(r) { p: proj(r) Mut P }
+
+fn view(p: Mut P) -> V(p) {
+    return V { p: p }
+}
+
+fn boxed_field(s: Mut S2) -> None => s: Mut {
+    //~ error[proj-write-own-state:declared-field]
+    s.b.v.hp = -1
+    //~ error[proj-write-own-state:declared-field]
+    bump(s.b.v)
+    let _a = peek(s.b.v)
+    let v = view(s.b.v)
+    //~ error[proj-write-own-state:declared-field]
+    v.p.hp = -1
+}
+
+// A call whose refinements keep the qualifier does not drop it: `add`
+// makes a list non-empty, `swap` keeps a non-empty one so.
+struct Team canbe Mut { members: NonEmpty Mut List<P> }
+
+fn refined(t: Mut Team, p: P) -> None => t: Mut, !p {
+    add(t.members, p)
+    ignore(swap(t.members, 0, 1))
+    //~ type[NonEmpty Mut List<P>]
+    type?(t.members)
+}
+
+//--- deeper_and_in_elements
 struct P canbe Mut { hp: Int }
 
 qualifier Healthy for P {
@@ -158,8 +144,12 @@ qualifier Healthy for P {
     }
 }
 
-fn need(p: Healthy P) -> Int => p {
-    return p.hp
+fn fresh() -> Healthy Mut P {
+    let p = Mut P { hp: 5 }
+    if p is Healthy {
+        return p
+    }
+    unreachable!()
 }
 
 struct A canbe Mut { b: Healthy Mut P }
@@ -170,99 +160,98 @@ qualifier Ok for A {
     }
 }
 
-struct T canbe Mut { a: Ok Mut A }
+struct T canbe Mut { a: Ok Mut A, plain: Mut A }
 
-fn take_a(a: A) -> Int => a {
-    return a.b.hp
-}
-
-fn take_t(t: T) -> Int => t {
-    return t.a.b.hp
-}
-
-// Every field on the way loses its state: `t.a` its `Ok`, `t.a.b` its
-// `Healthy`, and each has to be given back for its container to be used.
+// Two levels down: one refusal for the write, at the first field on the
+// way whose declaration fixes a qualifier.
 fn nested(t: Mut T) -> None => t: Mut {
+    //~ error[proj-write-own-state:declared-field]
     t.a.b.hp = -1
-    //~ type[Mut A]
-    type?(t.a)
-    //~ type[Mut P]
-    type?(t.a.b)
-    //~ error[proj-write-own-state:field-lost]
-    let _x = take_a(t.a)
-    if t.a.b is Healthy {
-        let _y = take_a(t.a)
-        //~ error[proj-write-own-state:field-lost]
-        let _z = take_t(t)
-        if t.a is Ok {
-            let _w = take_t(t)
-            return
-        }
-    }
-    t.a.b.hp = 5
-    if t.a.b is Healthy {
-        if t.a is Ok {
-            return
-        }
-    }
-    unreachable!()
+    //~ error[proj-write-own-state:declared-field]
+    t.plain.b.hp = -1
+    t.plain.b = fresh()
 }
 
-// A view's writable projection field: the same.
-struct V(r) { p: proj(r) Healthy Mut P }
+// A field's elements: a write into one would drop the element type's
+// qualifier; an element replaced whole keeps it.
+struct Team canbe Mut { arr: Mut Array<Healthy Mut P>, xs: Mut List<Healthy Mut P> }
 
-fn view(p: Healthy Mut P) -> V(p) {
-    return V { p: p }
-}
-
-fn look(v: V(?r)) -> Int {
-    return v.p.hp
-}
-
-fn viewed(x: Healthy Mut P) -> None => x: Mut {
-    let v = view(x)
-    v.p.hp = -1
-    //~ type[proj(x) Mut P]
-    type?(v.p)
-    //~ error[call-resolve:no-overload-why]
-    let _a = need(v.p)
-    //~ error[proj-write-own-state:field-lost]
-    let _b = look(v)
-    //~ type[Mut P]
-    type?(x)
-    if v.p is Healthy {
-        let _c = look(v)
+fn hurt_each<T>(xs: Mut List<Mut T>, f: (x: Mut T) -> None) -> None => xs: Mut {
+    for x in xs {
+        f(x)
     }
 }
 
-// A field's elements: a write into one drops the state of the field's
-// writable element types, which only a whole assignment gives back.
-struct Team canbe Mut { xs: Mut Array<Healthy Mut P> }
-
-fn take_team(t: Team) -> Int => t {
-    return size(t.xs)
+fn hurt(p: Mut P) -> None => p: Mut {
+    p.hp = -1
 }
 
-//~ error[proj-write-own-state:field-lost-at-exit]
 fn element(t: Mut Team) -> None => t: Mut {
-    t.xs[0].hp = -1
-    //~ type[Mut Array<Mut P>]
-    type?(t.xs)
-    //~ error[proj-write-own-state:field-lost]
-    let _b = take_team(t)
+    //~ error[proj-write-own-state:declared-field]
+    t.arr[0].hp = -1
+    t.arr[0] = fresh()
+    //~ type[Mut Array<Healthy Mut P>]
+    type?(t.arr)
+    //~ error[proj-write-own-state:declared-field]
+    hurt_each(t.xs, (p) -> hurt(p))
 }
 
-//--- through_elements_aliases_and_assignments
+// A field declared in an element's struct, written through a handle `get`
+// answers or through a `for` element: the handle's `b` is a `Q`'s field.
+struct Q canbe Mut { b: Healthy Mut P }
+
+fn got(xs: Mut List<Mut Q>) -> None => xs: Mut {
+    let q = get(xs, 0) ?: return
+    //~ error[proj-write-own-state:declared-field]
+    q.b.hp = -1
+    q.b = fresh()
+}
+
+struct Squad canbe Mut { qs: Mut List<Mut Q>, ps: Mut List<Healthy Mut P> }
+
+fn handles(s: Mut Squad) -> None => s: Mut {
+    for q in s.qs {
+        //~ error[proj-write-own-state:declared-field]
+        q.b.hp = -1
+    }
+    // An element of a field whose declared element type has the qualifier.
+    for p in s.ps {
+        //~ error[proj-write-own-state:declared-field]
+        p.hp = -1
+    }
+    let p = get(s.ps, 0) ?: return
+    //~ error[proj-write-own-state:declared-field]
+    p.hp = -1
+    // A call writing a handle, or a value a call answers; a call keeping
+    // the handle is no write.
+    //~ error[proj-write-own-state:declared-field]
+    bump(p)
+    let _k = peek(p)
+    //~ error[proj-write-own-state:declared-field]
+    bump(get(s.ps, 1) ?: unreachable!())
+    // Through a list of places over the field.
+    let hurt = filter(s.ps, (x) -> x.hp < 5)
+    for h in hurt {
+        //~ error[proj-write-own-state:declared-field]
+        h.hp = -1
+    }
+}
+
+fn bump(p: Mut P) -> None => p: Mut {
+    p.hp = -1
+}
+
+fn peek(p: Mut P) -> Int => p {
+    return p.hp
+}
+
+//--- through_views
 struct P canbe Mut { hp: Int }
 
 qualifier Healthy for P {
     fn qualifies(p: P) -> Bool {
         return p.hp > 0
     }
-}
-
-fn need(p: Healthy P) -> Int => p {
-    return p.hp
 }
 
 fn fresh() -> Healthy Mut P {
@@ -273,56 +262,7 @@ fn fresh() -> Healthy Mut P {
     unreachable!()
 }
 
-struct Q canbe Mut { b: Healthy Mut P }
-
-fn fresh_q() -> Mut Q {
-    return Mut Q { b: fresh() }
-}
-
-fn take_q(q: Q) -> Int => q {
-    return q.b.hp
-}
-
-struct Team canbe Mut { xs: Mut Array<Mut Q> }
-
-fn take_team(t: Team) -> Int => t {
-    return size(t.xs)
-}
-
-// A field of an element stands for that field of every element: a write
-// to another element's, or another element replaced whole, does not give
-// it back; an element is not used whole either. Only the collection
-// assigned whole does.
-fn in_elements(t: Mut Team, fresh_xs: Mut Array<Mut Q>) -> None => t: Mut, !fresh_xs {
-    t.xs[0].b.hp = -1
-    t.xs[1].b = fresh()
-    //~ error[call-resolve:no-overload]
-    let _a = need(t.xs[0].b)
-    t.xs[1] = fresh_q()
-    //~ error[proj-write-own-state:field-lost]
-    let _b = take_q(t.xs[0])
-    //~ error[proj-write-own-state:field-lost]
-    let _c = take_team(t)
-    t.xs = fresh_xs
-    let _d = take_team(t)
-}
-
-struct S canbe Mut { inner: Q }
-
-fn take_s(s: S) -> Int => s {
-    return s.inner.b.hp
-}
-
-// A field above the one that lost its state, assigned whole, gives
-// everything below it back.
-fn above_assigned(s: Mut S) -> None => s: Mut {
-    s.inner.b.hp = -1
-    //~ error[proj-write-own-state:field-lost]
-    let _a = take_s(s)
-    s.inner = fresh_q()
-    let _b = take_s(s)
-}
-
+// A view over the field: the write lands in it.
 struct V(r) { p: proj(r) Mut P }
 
 fn view(p: Mut P) -> V(p) {
@@ -331,86 +271,41 @@ fn view(p: Mut P) -> V(p) {
 
 struct H canbe Mut { inner: Healthy Mut P }
 
-// Through a view over the field: the write lands in it.
-//~ error[proj-write-own-state:field-lost-at-exit]
 fn aliased(h: Mut H) -> None => h: Mut {
     let v = view(h.inner)
+    //~ error[proj-write-own-state:declared-field]
     v.p.hp = -1
-    //~ type[Mut P]
-    type?(h.inner)
-    //~ error[call-resolve:no-overload-why]
-    let _a = need(h.inner)
 }
 
-// Dot calls are calls: the receiver is an argument.
-fn take_h(h: H) -> Int => h {
-    return h.inner.hp
+// A view's own projection field declared with the qualifier: the view's
+// declaration fixes it.
+struct W(r) { p: proj(r) Healthy Mut P }
+
+fn view_healthy(p: Healthy Mut P) -> W(p) {
+    return W { p: p }
 }
 
-fn dotted(h: Mut H) -> None => h: Mut {
-    h.inner.hp = -1
-    //~ error[proj-write-own-state:field-lost]
-    let _a = h.take_h()
-    //~ error[call-resolve:no-overload-why]
-    let _b = h.inner.need()
-    h.inner = fresh()
+fn viewed() -> None {
+    let x = fresh()
+    let w = view_healthy(x)
+    //~ error[proj-write-own-state:declared-field]
+    w.p.hp = -1
 }
 
-// Through a handle into a field's elements, and through a view over a
-// field, below the place the link names: the fields on the way lose it.
-struct Squad canbe Mut { qs: Mut List<Mut Q> }
+// Below the place the link names: `b` is a field of the `Q` the view
+// projects.
+struct Q canbe Mut { b: Healthy Mut P }
 
-fn take_squad(s: Squad) -> Int => s {
-    return size(s.qs)
-}
+struct VQ(r) { q: proj(r) Mut Q }
 
-//~ error[proj-write-own-state:field-lost-at-exit]
-fn handles(s: Mut Squad) -> None => s: Mut {
-    for q in s.qs {
-        q.b.hp = -1
-    }
-    //~ error[proj-write-own-state:field-lost]
-    let _b = take_squad(s)
-}
-
-struct W(r) { p: proj(r) Mut Q }
-
-fn view_q(q: Mut Q) -> W(q) {
-    return W { p: q }
+fn view_q(q: Mut Q) -> VQ(q) {
+    return VQ { q: q }
 }
 
 struct H2 canbe Mut { q: Mut Q }
 
-fn take_h2(h: H2) -> Int => h {
-    return h.q.b.hp
-}
-
-//~ error[proj-write-own-state:field-lost-at-exit]
 fn deep_view(h: Mut H2) -> None => h: Mut {
-    let w = view_q(h.q)
-    w.p.b.hp = -1
-    //~ type[Mut P]
-    type?(h.q.b)
-    //~ error[proj-write-own-state:field-lost]
-    let _a = take_h2(h)
-}
-
-// A field of an element handle bound to a local is a read-only alias: no
-// write goes through it. A handle `get` answers is an element of the list
-// field, and a write below it is a write to that field of every element.
-fn field_of_an_element(s: Mut Squad) -> None => s: Mut {
-    for q in s.qs {
-        let b = q.b
-        //~ error[fate-derived-readonly:shares-fate]
-        b.hp = -1
-    }
-    let _b = take_squad(s)
-}
-
-//~ error[proj-write-own-state:field-lost-at-exit]
-fn got(s: Mut Squad) -> None => s: Mut {
-    let q = get(s.qs, 0) ?: unreachable!()
-    q.b.hp = -1
-    //~ error[proj-write-own-state:field-lost]
-    let _b = take_squad(s)
+    let v = view_q(h.q)
+    //~ error[proj-write-own-state:declared-field]
+    v.q.b.hp = -1
 }

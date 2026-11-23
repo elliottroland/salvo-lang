@@ -14432,52 +14432,69 @@ between endpoints and delivers what arrives into the scheduler.
   how to have it back (`call-resolve:no-overload-why`, the `write_drops`
   table). Implementation: `fate_mutation_through_kind` (the direct case),
   `mutate_link` and the callee rule (`drop_mut_elems_state`).
-  * **A field declared with a state qualifier** (user, 2026-11-21, option
-    (a) of WP-L's DECISION; built by WP-L2): a write to a part of the field
-    (`s.inner.hp = -1` with `inner: Healthy Mut P`) is accepted and drops
-    the field's state qualifiers, as it drops `s`'s own (a write to a field
-    modifies the container, as `s.inner: Mut` means `s: Mut`). Every field
-    place on the way loses them (`s.a` and `s.a.b` of `s.a.b.hp = -1`), and
-    the state of its writable element types when the write lands in one of
-    its elements (`t.xs[0].hp = -1`); a call writing the field
-    (`bump(s.inner)`) drops what its deductions drop from an argument (a
-    refinement or a `+Q` it gives back is not applied to a place); a write
+  * **A write that would drop a qualifier a field's declaration fixes is
+    refused** (user, 2026-11-21, replacing WP-L2's acceptance; built by
+    WP-L3; `proj-write-own-state:declared-field`). A struct field declared
+    with a state qualifier (`inner: Healthy Mut P`; a view's `p: proj(r)
+    Healthy Mut P`) says it of every value of the struct, so any action
+    that would take it from one is an error at the write or the call: a
+    write to a part of the field (`s.inner.hp = -1`, `s.inner.hp++`), or
+    deeper (`s.inner.a.hp = -1`: the field nearest the write whose
+    declaration fixes one is named); a write into an element of a field
+    whose declared element type has one (`t.xs[0].hp = -1` with `xs: Mut
+    Array<Healthy Mut P>`), and a call that may write the field's elements
+    (a parameter whose type arguments are `Mut`, or a callback taking a
+    `Mut` parameter); a call that would drop it from the field
+    (`bump(s.inner)` with `bump(p: Mut P) => p: Mut`, a dot call's receiver
+    included), judged as the call is applied to a variable: its deductions'
+    removal set, a refinement's removals, less what a refinement, a `+Q` or
+    a reported gain gives back (`add(t.members, p)` and `swap(t.members, 0,
+    1)` keep `members: NonEmpty Mut List<P>`), and a call keeping the
+    parameter (`=> p`) is no write at all; a write
     through a projection into the field (a view over `s.inner`, a `for`
-    over `s.items`) drops it from every field place along the link's path
-    and, below it, along the path the write took under the handle (`q.b`
-    of `q.b.hp = -1` with `q` an element of `s.qs` is `s.qs[?].b`). A loss
-    below an element step (`t.xs[0].b.hp = -1`) stands for that field of
-    every element: only an assignment of the collection, or of a place
-    above it, gives it back. The field
-    then reads without them (`type?(s.inner)` is `Mut P`), and a call
-    needing one says which write took it (`call-resolve:no-overload-why`).
-    The field's declared type still says them, so while one is lost the
-    variable, or a field place above the lost one, is not used whole:
-    passed (a dot call's receiver included), bound, returned or tested
-    (`proj-write-own-state:field-lost`),
-    or handed back to the caller by a `return` or the end of the body when
-    it is a parameter the fn does not consume or a handler's state
-    (`proj-write-own-state:field-lost-at-exit`). A test of the field (`if
-    s.inner is Healthy`) gives back what it states; a whole assignment of
-    the field, of a field above it, or of the variable gives back
-    everything below it (an assignment's target is not a whole use); a
-    further write
-    keeps it lost; a join keeps it lost if any path lost it. The same holds
-    for a view's writable projection field (`p: proj(r) Healthy Mut P`).
-    What a qualifier's predicate reads is still not tracked: a write to
-    `s.n` breaks no field's declared type and drops only `s`'s own.
-    Implementation: `PlaceNarrow::lost`, set by
-    `Checker::written_fields_lose_state` (from `fate_mutation_through_kind`),
-    `call_drops_field_state` and `link_write_loses_field_state` (from
-    `mutate_link`), kept by `invalidate_place_narrows` under an element
-    step, joined in the branch merge, refused by `refuse_lost_below`
-    (identifier, field, tuple-index and subscript reads; the base of a
-    part, an assignment's target and a `type?`/`type!` subject are not
-    whole uses, told apart by node, `reading_part`) and
-    `refuse_lost_at_exit`.
-  * Not covered: a `throw` or a lambda's `return` is not an exit that hands
-    a parameter back (ROADMAP §0ce, "WP-L2 left"); the hint is given at
-    calls only.
+    element or a handle `get` answers over `s.items`, a list of places
+    over it), which writes every field place on the link's path and the
+    linked place, in any of its writable elements unless the write is
+    known to land in a handle that is the place itself outside its
+    elements, a call writing the handle being judged by its contract as
+    above (`peek(p)` with `peek(p: Mut P) => p` is no write); and a write
+    through a handle into a field of the element's
+    own struct (`q.b.hp = -1` with `q = get(xs, 0) ?: …`, `xs: Mut
+    List<Mut Q>` and `struct Q { b: Healthy Mut P }`), which is the direct
+    case again. The message says to declare the field without the
+    qualifier, or to assign the field whole with a value that has it: an
+    assignment of the place itself (`s.inner = fresh()`, `q.b = fresh()`
+    through a handle, `t.xs[0] = fresh()` for an element) is judged by its
+    type and changes nothing the declaration says. What a declaration
+    fixes is its written type with the struct's generics as variables
+    (`declared_field_shape`), and below a field whose declaration typed it,
+    the type arguments that declaration gives (`declared_field_step`: with
+    `struct S { b: Mut Box<Healthy Mut P> }` and `Box<T> { v: T }`,
+    `s.b.v.hp = -1` is refused, `S.b` named). A qualifier a variable's own
+    type argument gives a field (`v: T` in `b: Mut Box<Healthy Mut P>`) is
+    the variable's type's, and
+    the write drops it there, as an element's (`b.v.hp = -1` leaves `b` a
+    `Mut Box<Mut P>`; a write inside a field, or a call writing a field,
+    drops the state of the variable's writable type arguments,
+    `drop_mut_elems_state`). A variable's or a parameter's own declared
+    type keeps the rule above (the write drops it). What a qualifier's
+    predicate reads is still not tracked: a write to `s.n` breaks no
+    field's declaration and drops only `s`'s own. So no field place reads
+    without a qualifier a declaration fixes for it, and nothing needs to
+    stop a variable being used whole or handed back. "If it proves too
+    restrictive, we can relax it later." Implementation: `Checker::refuse_write_inside` (the places
+    above a written one, from `fate_mutation_through_kind`),
+    `refuse_call_declared_drop` (the call's argument loops, by
+    `call_removal` and the element rule), `refuse_link_declared_drop` (from
+    `mutate_link`, told where under the handle the write landed,
+    `LinkWrite`, and by the call writing the handle, `write_call`), one
+    refusal per write (`declared_drop_refused`, put back
+    for a loop's next walk with `ReportMemo`).
+  * Not covered: a call through a fn value whose type keeps its `Mut`
+    parameter (a local lambda `(x: Mut P) -> bump(x)` called `f(p)`) drops
+    nothing, from a variable or a field, and one whose parameter has `Mut`
+    type arguments is not judged by a field's element types (ROADMAP §0ce,
+    "WP-L3 left"); the hint is given at calls only.
 * [fate-lambda-view] **A capturing lambda is a view** (user decision
   2026-09-12): the closure holds a borrow of every non-Copy capture its
   body only reads, exactly as a struct holds its `proj` fields

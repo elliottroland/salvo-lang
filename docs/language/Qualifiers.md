@@ -638,18 +638,21 @@ type is `Mut` or it takes a callback with a `Mut` parameter, drops the
 element type's state qualifiers at the call in the same way, whether or not
 it writes them on a given run.
 
-A field whose declared type has a state qualifier loses it the same way. A
-write to a part of the field (`s.inner.hp = -1` with
-`inner: Healthy Mut P`), or a call writing the field whose deductions drop
-the qualifier, is accepted. Afterwards `s.inner` reads as a `Mut P`, and
-`s` loses its own state qualifiers, since writing a field modifies its
-container. The declaration of `S` still says that `inner` is `Healthy`, so
-`s` cannot be used whole while `s.inner` is not: it cannot be passed,
-bound, returned, or handed back to the caller when the function ends. Test
-the field again, or assign it a `Healthy` value whole, and `s` is whole
-again. Two levels down (`t.a.b.hp = -1`), every field on the way loses its
-state, and each has to be given back. A view's writable projection field
-(`p: proj(r) Healthy Mut P`) works the same way:
+A field whose declared type has a state qualifier is different: the
+declaration of the struct says the qualifier of every value of it, so
+nothing may take it away. A write to a part of the field
+(`s.inner.hp = -1` with `inner: Healthy Mut P`), a write deeper inside it,
+a write into an element of a field whose element type has the qualifier, a
+call whose deductions would drop it (`bump(s.inner)` with
+`bump(p: Mut P) => p: Mut`), and
+the same writes through a view, a `for` element or a handle into the field,
+are all refused. To change such a field, assign it whole a value that has
+the qualifier, or declare the field without it and test it where it
+matters. A call that keeps the qualifier is no such write: `add` makes a
+list non-empty, so `add(t.members, p)` with `members: NonEmpty Mut List<P>`
+is accepted, as is a call that keeps its parameter (`=> p`). A view's
+writable projection field (`p: proj(r) Healthy Mut P`) follows the same
+rule, since the view's declaration fixes it:
 
 ```salvo
 struct P canbe Mut { hp: Int }
@@ -662,26 +665,33 @@ qualifier Healthy for P {
 
 struct S canbe Mut { inner: Healthy Mut P, n: Int }
 
-fn total(s: S) -> Int => s {
-    return s.inner.hp + s.n
-}
+struct T canbe Mut { inner: Mut P }
 
-fn hurt(s: Mut S) -> Int => s: Mut {
-    s.inner.hp = s.inner.hp - 5           // s.inner is a Mut P now
-    if s.inner is Healthy {
-        return total(s)                   // tested again: s is whole
-    }
-    s.inner.hp = 1                        // a write keeps it lost
-    if s.inner is Healthy {
-        return total(s)
+fn fresh(hp: Int) -> Healthy Mut P {
+    let p = Mut P { hp: hp }
+    if p is Healthy {
+        return p
     }
     unreachable!()
 }
+
+fn heal(s: Mut S, t: Mut T) -> None => s: Mut, t: Mut {
+    // s.inner.hp = 1                     // refused: `inner` is declared Healthy
+    s.inner = fresh(9)                    // assigned whole a Healthy value
+    t.inner.hp = t.inner.hp - 5           // `T.inner` fixes no qualifier
+    if t.inner is Healthy {
+        let _ok = t.inner.hp
+    }
+}
 ```
 
-A plain `return 0` in place of the `unreachable!()` would be refused: the
-function would end with the caller's `s.inner` typed `Healthy` although it
-is not.
+The rule is about what a type declaration fixes. A variable's or a
+parameter's own declared type is the one above: `p.hp = -1` with
+`p: Healthy Mut P` drops `Healthy` from `p`. So does a qualifier a type
+argument gives a field: with `struct Box<T> canbe Mut { v: T }` and a
+variable `b: Mut Box<Healthy Mut P>`, the `Healthy` is in `b`'s type, and
+`b.v.hp = -1` leaves `b` a `Mut Box<Mut P>`. Inside a struct, a field
+`b: Mut Box<Healthy Mut P>` fixes it again, and `s.b.v.hp = -1` is refused.
 
 Further rules follow from provenance being about the handle rather than the
 data:

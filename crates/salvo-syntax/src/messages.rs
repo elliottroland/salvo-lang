@@ -2955,36 +2955,15 @@ messages! {
     call_resolve_no_overload_why = "call-resolve:no-overload-why" (name: &dyn std::fmt::Display, args: &dyn std::fmt::Display, hint: &dyn std::fmt::Display) => format!(
         "no matching overload for `{name}({args})`: {hint}"
     );
-    /// [proj-write-own-state] A value used whole while a field of it lost a
-    /// state qualifier its declared type says, to a write to a part of the
-    /// field; `predicate` whether an `is` test can give it back; `whole` the
-    /// place whose assignment does (the field, or the collection above an
-    /// element step).
-    proj_write_own_state_field_lost = "proj-write-own-state:field-lost" (name: &dyn std::fmt::Display, field: &dyn std::fmt::Display, q: &dyn std::fmt::Display, what: &dyn std::fmt::Display, predicate: bool, whole: &dyn std::fmt::Display) => {
-        let again = if predicate {
-            format!("test it again (`if {field} is {q} {{ … }}`) or assign `{whole}` whole")
-        } else {
-            format!("assign `{whole}` whole")
-        };
-        format!(
-            "`{name}` cannot be used whole here: `{field}` lost `{q}` at {what}, which its \
-             declared type still says; {again} first"
-        )
-    };
-    /// [proj-write-own-state] A function ends handing a variable back to its
-    /// caller (a parameter it lends back, a handler's state) while a field of
-    /// it lost a state qualifier its declared type says.
-    proj_write_own_state_field_lost_at_exit = "proj-write-own-state:field-lost-at-exit" (name: &dyn std::fmt::Display, field: &dyn std::fmt::Display, q: &dyn std::fmt::Display, what: &dyn std::fmt::Display, predicate: bool, whole: &dyn std::fmt::Display) => {
-        let again = if predicate {
-            format!("test it again (`if {field} is {q} {{ … }}`) or assign `{whole}` whole")
-        } else {
-            format!("assign `{whole}` whole")
-        };
-        format!(
-            "`{name}` goes back to the caller here with `{field}` without `{q}`, lost at {what}, \
-             which its declared type still says; {again} before the function ends"
-        )
-    };
+    /// [proj-write-own-state] A write (or a call) that would drop a state
+    /// qualifier the declaration of a struct field fixes: `place` the
+    /// place that would lose it (`` `s.inner` ``, `` an element of `s.xs` ``),
+    /// `field` the field's declaration (`S.inner: Healthy Mut P`),
+    /// `whole` the field's place, which an assignment may change whole.
+    proj_write_own_state_declared_field = "proj-write-own-state:declared-field" (what: &dyn std::fmt::Display, q: &dyn std::fmt::Display, place: &dyn std::fmt::Display, field: &dyn std::fmt::Display, whole: &dyn std::fmt::Display) => format!(
+        "{what} would drop `{q}` from {place}, which the declaration `{field}` fixes; \
+         declare the field without `{q}`, or assign {whole} whole with a value that has it"
+    );
     /// A call no overload fits.
     call_resolve_no_overload = "call-resolve:no-overload" (name: &dyn std::fmt::Display, args: &dyn std::fmt::Display, hint: &dyn std::fmt::Display) => format!(
         "no matching overload for `{name}({args})`{hint}"

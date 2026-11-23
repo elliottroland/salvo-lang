@@ -64,11 +64,11 @@ fn main() [use] -> None {
 //= healthy (1)
 //= unknown (7)
 
-//--- a_write_to_part_of_a_field_drops_the_field_s_state
-// `s.inner.hp = …` with `inner: Healthy Mut P`: `s.inner` takes the plain
-// overload after the write, and `s` is passed whole again once a test (or a
-// whole assignment) gives `s.inner` its `Healthy` back; two levels down and
-// through a view's field the same.
+//--- a_declared_field_keeps_its_qualifier
+// `inner: Healthy Mut P` is changed by assigning it whole a `Healthy` value
+// (a write to a part of it is refused); a field declared without the
+// qualifier is written in part, and a test gives the qualifier back; a
+// write through a view drops the viewed local's.
 
 struct P canbe Mut { hp: Int }
 
@@ -80,11 +80,9 @@ qualifier Healthy for P {
 
 struct S canbe Mut { inner: Healthy Mut P, n: Int }
 
-struct A canbe Mut { b: Healthy Mut P }
+struct T canbe Mut { inner: Mut P }
 
-struct T canbe Mut { a: Mut A }
-
-struct V(r) { p: proj(r) Healthy Mut P }
+struct V(r) { p: proj(r) Mut P }
 
 fn status(p: P) -> Str => p {
     return "unknown (${p.hp})"
@@ -98,15 +96,7 @@ fn total(s: S) -> Int => s {
     return s.inner.hp + s.n
 }
 
-fn deep(t: T) -> Int => t {
-    return t.a.b.hp
-}
-
-fn seen(v: V(?r)) -> Int {
-    return v.p.hp
-}
-
-fn view(p: Healthy Mut P) -> V(p) {
+fn view(p: Mut P) -> V(p) {
     return V { p: p }
 }
 
@@ -120,55 +110,50 @@ fn fresh(hp: Int) -> Healthy Mut P {
 
 fn field(s: Mut S) [Console] -> None => s: Mut {
     println(status(s.inner))
-    s.inner.hp = s.inner.hp - 5
-    println(status(s.inner))
-    if s.inner is Healthy {
-        println("still ${total(s)}")
-    } else {
-        println("down")
-    }
     s.inner = fresh(9)
     println(status(s.inner))
     println("total ${total(s)}")
 }
 
-fn nested(t: Mut T) [Console] -> None => t: Mut {
-    t.a.b.hp = t.a.b.hp + 1
-    println(status(t.a.b))
-    if t.a.b is Healthy {
-        println("deep ${deep(t)}")
-        return
+fn plain(t: Mut T) [Console] -> None => t: Mut {
+    println(status(t.inner))
+    if t.inner is Healthy {
+        println(status(t.inner))
     }
-    t.a.b = fresh(1)
+    t.inner.hp = t.inner.hp - 5
+    println(status(t.inner))
+    if t.inner is Healthy {
+        println(status(t.inner))
+    } else {
+        println("down")
+    }
 }
 
 fn viewed() [Console] -> None {
     let x = fresh(4)
+    println(status(x))
     let v = view(x)
     v.p.hp = 0
     println(status(v.p))
-    if v.p is Healthy {
-        println("seen ${seen(v)}")
-    } else {
-        println("view down")
-    }
+    println(status(x))
 }
 
 fn main() [use] -> None {
     use StdConsole()
     let s = Mut S { inner: fresh(3), n: 10 }
     field(s)
-    let t = Mut T { a: Mut A { b: fresh(2) } }
-    nested(t)
+    let t = Mut T { inner: Mut P { hp: 4 } }
+    plain(t)
     viewed()
 }
 //= stdout
 //= healthy (3)
-//= unknown (-2)
-//= down
 //= healthy (9)
 //= total 19
-//= unknown (3)
-//= deep 3
+//= unknown (4)
+//= healthy (4)
+//= unknown (-1)
+//= down
+//= healthy (4)
 //= unknown (0)
-//= view down
+//= unknown (0)
