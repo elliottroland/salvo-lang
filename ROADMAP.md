@@ -2446,7 +2446,7 @@ WP-C2 entry, "C2's first slice"):
      loses its own state qualifiers; passing `s` whole where an `S` is
      expected is refused until `s.inner` is re-established (re-tested, or
      assigned whole), with a message saying so (user, option (a)). Owner:
-     WP-L2 (ROOTS_BUILD_PLAN.md).
+     WP-L2 (ROOTS_BUILD_PLAN.md). Done (COMPLETED.md's WP-L2 entry).
   3. No special case keyed on a std function's name in the Rust backend's
      walks (`list_walk_call`'s `iter`/`reversed`, `enumerate_positions`'
      `enumerate`/`enumerate_rev`, `size` over positions, a program's `iter`
@@ -2458,17 +2458,9 @@ WP-C2 entry, "C2's first slice"):
   4. Kotlin's mixed-union comparison (J6's finding) is fixed soon: owner
      WP-KT (ROOTS_BUILD_PLAN.md). Done (COMPLETED.md's WP-KT entry).
 - **WP-L left**:
-  - **DECISION: a struct field declared with a state qualifier.**
-    `struct S canbe Mut { inner: Healthy Mut P }`, then `s.inner.hp = -1`:
-    `s.inner` is still `Healthy Mut P` (the declared field type), so
-    `need(s.inner)` is accepted over `hp = -1`. Unsound today, before WP-L
-    too. A field's declared type cannot lose a qualifier for one value.
-    Options: (a) refuse a write to a part of a field whose declared type
-    carries a state qualifier (assign the field whole instead, or declare it
-    without the qualifier) — recommended; (b) a place narrow `s.inner: Mut
-    P` for the rest of the flow, and refuse passing `s` whole while it
-    stands; (c) leave it. The same for a view's `proj(r) Healthy Mut P`
-    field.
+  - *(A struct field declared with a state qualifier: decided by the user
+    2026-11-21, option (a) as "User's answers of 2026-11-21 (after WP-J)", 2
+    states it; built by WP-L2, COMPLETED.md.)*
   - A join still falls back to the declared type where a state matches no
     declared arm by subtyping or by shape (`join_types_on_paths`' `return
     whole`), and for a qualified union (`Q (A | B)`): the fallback says
@@ -2478,6 +2470,79 @@ WP-C2 entry, "C2's first slice"):
     optional list now meets arm by arm).
   - The hint reads a call's positional arguments against its candidates'
     non-implicit parameters in order.
+- **WP-L2's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-L2 entry):
+  1. **Every whole use is refused, not only a call's argument**: a binding
+     (`let t = s`), a `return`, a capture of `s` whole, `if s is Q` (whose
+     predicate takes `s` whole) and a call taking `s` at any position
+     (generic or not), while a field of `s` has lost a state qualifier its
+     declared type says. A part read (`s.n`, `s.inner.hp`) and a
+     `type?`/`type!` subject are not whole uses.
+  2. **A parameter handed back to the caller is a whole use at the fn's
+     end**: a `return` (outside a lambda) or a body falling through, while a
+     parameter the fn does not consume (no `!s`) or a handler's state field
+     has a loss, is refused (`proj-write-own-state:field-lost-at-exit`):
+     the caller's `s.inner` would be typed `Healthy` otherwise.
+  3. **A call writing the field counts** (`bump(s.inner)` with `bump(p: Mut
+     P) => p: Mut`): the field loses what the call's deductions drop from
+     an argument; a refinement or a `+Q` the callee gives back is not
+     applied to a field place, so the loss stands (conservative).
+  4. **A write into an element of a field** (`t.xs[0].hp = -1` with `xs:
+     Mut Array<Healthy Mut P>`) drops the field's writable element types'
+     state and counts as a loss, which only a whole assignment of the field
+     gives back (an element type cannot be tested).
+     A loss below an element step (`t.xs[0].b.hp = -1`, or `q.b.hp = -1`
+     through a handle `get(xs, 0)` or a `for` element, with `b: Healthy Mut
+     P` declared in the element's struct) stands for that field of every
+     element (no element is told apart): a write to another element's field,
+     or another element replaced whole, keeps it; only an assignment of the
+     collection (or above) gives it back. **To bring to the user**: a
+     parameter cannot be assigned, so a fn writing a qualified field of an
+     element of a list parameter (`fn f(xs: Mut List<Mut Q>)`, `q.b.hp = -1`
+     through `get(xs, 0)`) cannot end at all
+     (`proj-write-own-state:field-lost-at-exit`), nor pass `xs` on. Sound,
+     and nothing in std, the examples, modules/aws or the tests does it; a
+     per-element re-test (`if q.b is Healthy` giving the root's elements
+     back) or a declared weakening is a language question.
+  5. **No field dependency**, as WP-L's call 1: a write to `s.n` breaks no
+     field's declared type, and drops only `s`'s own state qualifiers.
+  6. **A write through a projection into a field** (a view over `s.inner`,
+     a position or a `for` over `s.items`) drops the state of every field
+     place along the link's path, and of the linked place's writable
+     element types (WP-L's call 2: an element link carries no element
+     step), and below it the field places the write went through under the
+     handle (`q.b` of `q.b.hp`, at `s.qs[?].b` when `q` is an element of
+     `s.qs`; the handle is an element when its type is not the linked
+     place's). A place whose type names roots of its own (a view field
+     inside the path) is skipped (`link_write_loses_field_state`).
+- **WP-L2 left**:
+  - A `throw` is not an exit that hands a parameter back: a fn that throws
+    after `s.inner.hp = -1` leaves a caller that catches with `s.inner`
+    typed `Healthy`. A lambda's `return` is not checked either (a lambda
+    writing a captured `s.inner`).
+  - A write through a link into a field place whose type names roots of
+    its own (a view stored in a field, written through a view over that
+    field) does not drop that place's state: `link_write_loses_field_state`
+    stops at a type with links, having no read to substitute them from.
+  - A write through one writable field of a view whose fields link several
+    fields of one root drops the state of every linked field, not only the
+    written one's (`W(r) { a: proj(r) Mut P, b: proj(r) Mut P }` over
+    `h.x` and `h.y`: `w.a.hp = -1` leaves `h.y` lost too). Conservative
+    (claim stripping is as broad); a link does not say which view field it
+    backs.
+  - A view over a `Mut` parameter, read through its writable field, fails
+    rustc (E0596), with or without a qualifier (found by WP-L2, open at
+    `6cd00a53`):
+    ```salvo
+    struct V(r) { p: proj(r) Mut P }
+    fn view(p: Mut P) -> V(p) { return V { p: p } }
+    fn viewed(x: Mut P) [Console] -> None => x: Mut {
+        let v = view(x)
+        v.p.hp = 0
+        println(status(v.p))      // rustc: `&*&mut x` with `x: &mut P`
+    }
+    ```
+    Over a local `x` it runs (`writes_drop_state.sv`).
 - **WP-D's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-D entry):
   1. **A type variable's own slot is no projection the fn answers**, for

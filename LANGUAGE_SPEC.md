@@ -14432,9 +14432,52 @@ between endpoints and delivers what arrives into the scheduler.
   how to have it back (`call-resolve:no-overload-why`, the `write_drops`
   table). Implementation: `fate_mutation_through_kind` (the direct case),
   `mutate_link` and the callee rule (`drop_mut_elems_state`).
-  * Not covered (ROADMAP §0ce, "WP-L left"): a struct field *declared* with
-    a state qualifier (`struct S { inner: Healthy Mut P }`) keeps it across
-    `s.inner.hp = -1`; the hint is given at calls only.
+  * **A field declared with a state qualifier** (user, 2026-11-21, option
+    (a) of WP-L's DECISION; built by WP-L2): a write to a part of the field
+    (`s.inner.hp = -1` with `inner: Healthy Mut P`) is accepted and drops
+    the field's state qualifiers, as it drops `s`'s own (a write to a field
+    modifies the container, as `s.inner: Mut` means `s: Mut`). Every field
+    place on the way loses them (`s.a` and `s.a.b` of `s.a.b.hp = -1`), and
+    the state of its writable element types when the write lands in one of
+    its elements (`t.xs[0].hp = -1`); a call writing the field
+    (`bump(s.inner)`) drops what its deductions drop from an argument (a
+    refinement or a `+Q` it gives back is not applied to a place); a write
+    through a projection into the field (a view over `s.inner`, a `for`
+    over `s.items`) drops it from every field place along the link's path
+    and, below it, along the path the write took under the handle (`q.b`
+    of `q.b.hp = -1` with `q` an element of `s.qs` is `s.qs[?].b`). A loss
+    below an element step (`t.xs[0].b.hp = -1`) stands for that field of
+    every element: only an assignment of the collection, or of a place
+    above it, gives it back. The field
+    then reads without them (`type?(s.inner)` is `Mut P`), and a call
+    needing one says which write took it (`call-resolve:no-overload-why`).
+    The field's declared type still says them, so while one is lost the
+    variable, or a field place above the lost one, is not used whole:
+    passed (a dot call's receiver included), bound, returned or tested
+    (`proj-write-own-state:field-lost`),
+    or handed back to the caller by a `return` or the end of the body when
+    it is a parameter the fn does not consume or a handler's state
+    (`proj-write-own-state:field-lost-at-exit`). A test of the field (`if
+    s.inner is Healthy`) gives back what it states; a whole assignment of
+    the field, of a field above it, or of the variable gives back
+    everything below it (an assignment's target is not a whole use); a
+    further write
+    keeps it lost; a join keeps it lost if any path lost it. The same holds
+    for a view's writable projection field (`p: proj(r) Healthy Mut P`).
+    What a qualifier's predicate reads is still not tracked: a write to
+    `s.n` breaks no field's declared type and drops only `s`'s own.
+    Implementation: `PlaceNarrow::lost`, set by
+    `Checker::written_fields_lose_state` (from `fate_mutation_through_kind`),
+    `call_drops_field_state` and `link_write_loses_field_state` (from
+    `mutate_link`), kept by `invalidate_place_narrows` under an element
+    step, joined in the branch merge, refused by `refuse_lost_below`
+    (identifier, field, tuple-index and subscript reads; the base of a
+    part, an assignment's target and a `type?`/`type!` subject are not
+    whole uses, told apart by node, `reading_part`) and
+    `refuse_lost_at_exit`.
+  * Not covered: a `throw` or a lambda's `return` is not an exit that hands
+    a parameter back (ROADMAP §0ce, "WP-L2 left"); the hint is given at
+    calls only.
 * [fate-lambda-view] **A capturing lambda is a view** (user decision
   2026-09-12): the closure holds a borrow of every non-Copy capture its
   body only reads, exactly as a struct holds its `proj` fields

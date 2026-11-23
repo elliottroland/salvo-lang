@@ -638,6 +638,51 @@ type is `Mut` or it takes a callback with a `Mut` parameter, drops the
 element type's state qualifiers at the call in the same way, whether or not
 it writes them on a given run.
 
+A field whose declared type has a state qualifier loses it the same way. A
+write to a part of the field (`s.inner.hp = -1` with
+`inner: Healthy Mut P`), or a call writing the field whose deductions drop
+the qualifier, is accepted. Afterwards `s.inner` reads as a `Mut P`, and
+`s` loses its own state qualifiers, since writing a field modifies its
+container. The declaration of `S` still says that `inner` is `Healthy`, so
+`s` cannot be used whole while `s.inner` is not: it cannot be passed,
+bound, returned, or handed back to the caller when the function ends. Test
+the field again, or assign it a `Healthy` value whole, and `s` is whole
+again. Two levels down (`t.a.b.hp = -1`), every field on the way loses its
+state, and each has to be given back. A view's writable projection field
+(`p: proj(r) Healthy Mut P`) works the same way:
+
+```salvo
+struct P canbe Mut { hp: Int }
+
+qualifier Healthy for P {
+    fn qualifies(p: P) -> Bool {
+        return p.hp > 0
+    }
+}
+
+struct S canbe Mut { inner: Healthy Mut P, n: Int }
+
+fn total(s: S) -> Int => s {
+    return s.inner.hp + s.n
+}
+
+fn hurt(s: Mut S) -> Int => s: Mut {
+    s.inner.hp = s.inner.hp - 5           // s.inner is a Mut P now
+    if s.inner is Healthy {
+        return total(s)                   // tested again: s is whole
+    }
+    s.inner.hp = 1                        // a write keeps it lost
+    if s.inner is Healthy {
+        return total(s)
+    }
+    unreachable!()
+}
+```
+
+A plain `return 0` in place of the `unreachable!()` would be refused: the
+function would end with the caller's `s.inner` typed `Healthy` although it
+is not.
+
 Further rules follow from provenance being about the handle rather than the
 data:
 

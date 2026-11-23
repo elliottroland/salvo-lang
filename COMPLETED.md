@@ -155,6 +155,79 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — A write to part of a field drops its state qualifier (WP-L2 of ROOTS_BUILD_PLAN.md; [proj-write-own-state])
+
+Decided by the user (2026-11-21, ROADMAP §0ce "User's answers of 2026-11-21
+(after WP-J)", 2; option (a) of WP-L's DECISION, which this closes):
+`s.inner.hp = -1` with `struct S { inner: Healthy Mut P }` is not refused;
+afterwards `s.inner` reads as `Mut P` and `s` loses its own state
+qualifiers; `s` passed whole where an `S` is expected is refused until
+`s.inner` is re-established, with a message saying so; the same for a
+view's `proj(r) Healthy Mut P` field. Built by the agent (calls in ROADMAP
+§0ce "WP-L2's agent's calls"):
+- **The fact**: a place narrowing (`PlaceNarrow`) gains `lost`, the state
+  qualifiers a write took from the field place while its declared type
+  still says them, each with the write and whether it was the place's own
+  or its writable element types'. `written_fields_lose_state` (called by
+  `fate_mutation_through_kind` after its invalidation, which would
+  otherwise drop the facts above the written place) sets one on every field
+  place on the way (`s.a` and `s.a.b` of `s.a.b.hp`); what the field's
+  type says is read off the variable's current type (`peek_place_ty`), so
+  a qualifier that came from a type argument the variable itself lost
+  (`q.items[0].v`, WP-L) is no loss of the field's.
+  `call_drops_field_state` does the same for a field handed to a kept
+  `Mut` parameter (`bump(s.inner)`), by the call's deductions, and
+  `link_write_loses_field_state` (from `mutate_link`) for a write through a
+  projection into a field (a view over `s.inner`). A loss under an element
+  step stands for every element: `invalidate_place_narrows` keeps it until
+  an event covers the collection.
+- **Giving it back**: a test of the place carries over only the lost
+  qualifiers it does not state (`set_place_narrow`); a whole assignment of
+  the field or the variable clears it; a branch's restore puts the
+  displaced narrowing back whole (`put_place_narrow`); a join keeps a loss
+  any path made (at the join of the paths' types).
+- **Whole uses refused** (`proj-write-own-state:field-lost`, new): an
+  identifier, field, tuple-index or subscript read of a place with a loss
+  strictly below it, except as the base of a part, an assignment's target
+  or a `type?`/`type!` subject (`reading_part`, keyed by node, not span); **fn exits** (`proj-write-own-state:field-lost-at-exit`,
+  new): a `return` outside a lambda, or the end of a body that falls
+  through, while a parameter the fn does not consume (`!s`) or a handler's
+  state field has a loss.
+- **The hint** at a refused call now reads a field argument's losses too
+  (`need(s.inner)`: "`s.inner` lost `Healthy` at the write to
+  `s.inner.hp`").
+- **Sweep**: std, the examples, modules/aws (and its examples) and the run
+  data analyze as before; nothing relied on the old behaviour, and no
+  generated file changed.
+
+Tests: checker data `places/write_field_state.sv` (the direct case; a
+whole assignment; a binding and a return; a second write; one path; a
+loop; given back before the end; a consumed parameter; another field; a
+call writing the field; two levels; a view's field; a field's elements;
+a field of an element written, then another element's, then another
+element replaced; a field above the lost one assigned whole; a view over
+a field; dot calls; a `for` element of a list field written below it; a
+view over a field written below it; a handle `get` answers written below
+it; a field of an element bound to a local, refused as before);
+run data `qualifiers/writes_drop_state.sv`'s
+`a_write_to_part_of_a_field_drops_the_field_s_state` (both backends: the
+overload on `Healthy` chosen before the write and after a whole
+assignment, the plain one after the write, two levels down, a view's
+field). The reviews found holes in the first cuts, fixed before the suite: an
+assignment of a field above the lost one was refused as a whole use; a
+loss under an element step was erased by an event on another element; a
+write through a view over a field left the field `Healthy`; and a write
+below the linked place (`q.b.hp` through a `for` element of `s.qs`, `w.p.b.hp`
+through a view over `h.q`) recorded nothing (`mutate_link_below` now carries
+the path under the handle). Found on the
+way: a view over a `Mut` *parameter* read through its
+field fails rustc (E0596, `&*&mut x`), with or without a qualifier; the run
+data builds its view over a local, and the defect is in ROADMAP §0ce
+"WP-L2 left".
+Gate: goldens, `lib/platform`, the examples' generated code and
+modules/aws byte-identical. Warm `cargo nextest run --no-fail-fast`
+814/814 (4m09 wall after a `salvo-core` rebuild, 228s of tests).
+
 ### 2026-11-24 — Kotlin compares a mixed union's values (WP-KT of ROOTS_BUILD_PLAN.md; [kt-mixed-arg] [proj-mixed-eq] [proj-mixed])
 
 Found by J6 ("WP-J6 left"); built by the agent. With `u` a view of `"#3"`
