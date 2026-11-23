@@ -254,10 +254,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let t = &self.s.unalias(t);
         let Ty::Fn { params, ret, effects, .. } = t.strip_quals() else { return self.ty(t) };
         // [rs-view] A fn value answering a view answers positions in the
-        // one parameter its result looks into; one taking a view takes the
-        // view's root alongside (below).
-        if self.s.view_in(ret).is_some() && self.fn_ty_view_result_param(t).is_none() {
-            self.error(messages::rs_view_unsupported("a fn type answering a writable view over no one parameter (its result's root is not known where it is called)"));
+        // parameter each of its result's root slots looks into; one taking
+        // a view takes the view's root alongside (below).
+        if self.s.view_in(ret).is_some() && self.s.fn_ty_view_result_params(t).is_none() {
+            self.error(messages::rs_view_unsupported("a fn type answering a writable view over no one parameter per root (its result's roots are not known where it is called)"));
         }
         // [rs-view] `dyn FnMut(&A, &B) -> S<'_>` names no lifetime: a struct
         // holding projections answered over more than one borrowed parameter

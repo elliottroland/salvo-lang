@@ -312,9 +312,9 @@ fn main() -> None {
     each(List(mixed(q, a)), shift)
 }
 
-//--- a_view_over_two_roots_answered_by_a_fn_value_is_refused
-// [rs-view] A fn value answering a view answers positions in one parameter;
-// a view over two roots it answers is refused.
+//--- a_view_over_two_roots_answered_by_a_fn_value_looks_into_each_argument
+// [rs-view] [fn-type-roots] A fn value answering a view over two roots: each
+// root slot looks into the argument at the parameter it names.
 struct Pair<T, U>(a, b) {
     first: proj(a) Mut Array<T>,
     second: proj(b) Mut Array<U>
@@ -328,16 +328,86 @@ fn bump(p: Pair<Int, Int>(?a, ?b)) -> None {
     p.first[0] += 10
 }
 
-//~ refused[rs-view:unsupported]
+//~ emits: pub fn make(xs: &mut [i32], ys: &mut [i32], mk: &mut dyn FnMut(&mut [i32], &mut [i32]) -> crate::Pair<i32, i32>) {
 fn make(xs: Mut Array<Int>, ys: Mut Array<Int>, mk: (xs: Mut Array<Int>, ys: Mut Array<Int>) -> Pair<Int, Int>(xs, ys)) -> None {
+    let p = mk(ys, xs)
+    //~ emits: crate::bump(&p, &mut *ys, &mut *xs);
+    bump(p)
+}
+
+fn main() -> None {
+    //~ emits: crate::make(&mut vec![1i32], &mut vec![2i32], &mut |__a0_: &mut [i32], __a1_: &mut [i32]| crate::pair_up(&mut *__a0_, &mut *__a1_));
+    make(array_of(1), array_of(2), pair_up)
+}
+
+//--- a_view_over_two_roots_answered_by_a_fn_value_over_a_view_is_refused
+// [rs-view] A fn value's root slot naming a parameter that is itself a view
+// is refused: which of that view's roots the slot looks into is not known.
+struct Run<T>(a) {
+    items: proj(a) Mut Array<T>
+}
+
+struct Pair<T, U>(a, b) {
+    first: proj(a) Mut Array<T>,
+    second: proj(b) Mut Array<U>
+}
+
+fn rerun(r: Run<Int>(?x), ys: Mut Array<Int>) -> Pair<Int, Int>(r, ys) {
+    return Pair { first: r.items, second: ys }
+}
+
+fn bump(p: Pair<Int, Int>(?a, ?b)) -> None {
+    p.first[0] += 10
+}
+
+//~ refused[rs-view:unsupported]
+fn make(r: Run<Int>(?x), ys: Mut Array<Int>, mk: (r: Run<Int>(?x), ys: Mut Array<Int>) -> Pair<Int, Int>(r, ys)) -> None {
     //~ refused[rs-view:unsupported]
-    let p = mk(xs, ys)
+    let p = mk(r, ys)
     //~ refused[rs-view:unsupported]
     bump(p)
 }
 
 fn main() -> None {
-    make(array_of(1), array_of(2), pair_up)
+    let xs = array_of(1)
+    make(Run { items: xs }, array_of(2), rerun)
+}
+
+//--- a_view_over_two_roots_answered_by_a_fn_value_carries_a_path_per_root
+// [rs-view] A fn value's view over two roots, each over a field the returns
+// disagree on, carries a path per root slot (`__root0_`, `__root1_`), read
+// off the value where the fn value is called.
+struct Deque canbe Mut { items: Mut Array<Int>, head: Int }
+
+struct Outer canbe Mut { a: Mut Deque, b: Mut Deque }
+
+struct Two(d, e) {
+    left: proj(d) Mut Deque,
+    right: proj(e) Mut Deque
+}
+
+fn pick(o: Mut Outer, p: Mut Outer, first: Bool) -> Two(o, p) {
+    if first {
+        return Two { left: o.a, right: p.b }
+    }
+    return Two { left: o.b, right: p.a }
+}
+
+fn bump(t: Two(?d, ?e)) -> None {
+    t.left.items[0] += 10
+    t.right.items[0] += 1
+}
+
+fn via(o: Mut Outer, p: Mut Outer, mk: (o: Mut Outer, p: Mut Outer, first: Bool) -> Two(o, p)) -> None {
+    let t = mk(p, o, false)
+    //~ emits: crate::bump(&t, &mut (*match crate::__Proj_Outer__Deque_::__from_root(t.__root0_) { crate::__Proj_Outer__Deque_::V0 => &mut p.a, crate::__Proj_Outer__Deque_::V1 => &mut p.b }), &mut (*match crate::__Proj_Outer__Deque_::__from_root(t.__root1_) { crate::__Proj_Outer__Deque_::V0 => &mut o.a, crate::__Proj_Outer__Deque_::V1 => &mut o.b }));
+    bump(t)
+}
+
+fn main() -> None {
+    let o = Mut Outer { a: Mut Deque { items: array_of(1), head: 0 }, b: Mut Deque { items: array_of(2), head: 0 } }
+    let p = Mut Outer { a: Mut Deque { items: array_of(3), head: 0 }, b: Mut Deque { items: array_of(4), head: 0 } }
+    via(o, p, pick)
 }
 
 //--- a_fn_answering_a_view_over_a_field_taken_as_a_fn_value_carries_its_path

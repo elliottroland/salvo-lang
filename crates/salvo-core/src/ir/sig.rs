@@ -126,6 +126,13 @@ pub fn ret_roots(sig: Sig<'_>) -> Vec<usize> {
     result_root_params(&crate::types::name_root_params(sig.ret, &names))
 }
 
+/// [fn-type-roots] The parameters a fn type's result struct's roots name,
+/// one per root slot in order (`(a: X, b: Y) -> Pair<T, U>(a, b)` is `[0,
+/// 1]`), as [`ret_roots`] reads a declared fn's; empty as there.
+pub fn fn_ty_ret_roots(ret: &Ty) -> Vec<usize> {
+    result_root_params(ret)
+}
+
 fn result_root_params(t: &Ty) -> Vec<usize> {
     fn walk(t: &Ty) -> Option<Vec<usize>> {
         match t {

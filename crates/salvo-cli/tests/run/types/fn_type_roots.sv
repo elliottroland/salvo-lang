@@ -1,11 +1,9 @@
 // [fn-type-roots] A fn type names its result's roots by its own
 // parameters, and a call through the value is in the arguments' places.
-// Kotlin only: a fn value answering a view over two roots is
-// `rs-view:unsupported` on Rust (Rust emit data
-// `handles/views.sv#a_view_over_two_roots_answered_by_a_fn_value_is_refused`).
 
 //--- a_fn_value_answering_a_view_over_two_roots
-// BACKENDS: kotlin
+// [fn-type-roots] Each root slot of a fn value's view result looks into the
+// argument at the parameter it names.
 struct Pair<T, U>(a, b) {
     first: proj(a) Mut Array<T>,
     second: proj(b) Mut Array<U>
@@ -39,3 +37,44 @@ fn main() [use] -> None {
 //= stdout
 //= 12 13
 //= 23 24
+
+//--- a_fn_value_answering_a_view_over_fields_of_two_roots
+// [fn-type-roots] A fn value's view over two roots, each over a field its
+// returns disagree on, looks into each argument at the field it answered.
+struct Deque canbe Mut { items: Mut Array<Int>, head: Int }
+
+struct Outer canbe Mut { a: Mut Deque, b: Mut Deque }
+
+struct Two(d, e) {
+    left: proj(d) Mut Deque,
+    right: proj(e) Mut Deque
+}
+
+fn pick(o: Mut Outer, p: Mut Outer, first: Bool) -> Two(o, p) {
+    if first {
+        return Two { left: o.a, right: p.b }
+    }
+    return Two { left: o.b, right: p.a }
+}
+
+fn bump(t: Two(?d, ?e)) -> None {
+    t.left.items[0] += 10
+    t.right.items[0] += 1
+}
+
+fn via(o: Mut Outer, p: Mut Outer, mk: (o: Mut Outer, p: Mut Outer, first: Bool) -> Two(o, p)) -> None {
+    let t = mk(o, p, false)
+    bump(t)
+    let u = mk(p, o, true)
+    bump(u)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let o = Mut Outer { a: Mut Deque { items: array_of(1), head: 0 }, b: Mut Deque { items: array_of(2), head: 0 } }
+    let p = Mut Outer { a: Mut Deque { items: array_of(3), head: 0 }, b: Mut Deque { items: array_of(4), head: 0 } }
+    via(o, p, pick)
+    println("${o.a.items[0]} ${o.b.items[0]} ${p.a.items[0]} ${p.b.items[0]}")
+}
+//= stdout
+//= 1 13 14 4

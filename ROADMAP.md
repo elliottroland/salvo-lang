@@ -2172,6 +2172,39 @@ WP-C2 entry, "C2's first slice"):
     second(ms)` (`proj(ms) (proj(xs) Str | Str)?`) then `when s { is
     proj Str {…} is Str {…} }` is "this `when` branch matches no remaining
     union arm" on both arms. Checker; unowned.
+  - **A fill for an implicit records no bindings** (WP-J6's call 1): the
+    checker's fill (`same`'s `?eq` filled with std's `eq`) carries no
+    bindings and no type arguments (`ir/build/body/exprs.rs`
+    `implicit_list`), so the Rust backend reads a mixed union's arms off
+    the arguments at a top-level slot instead. Recording the fill's
+    bindings in the checker would be the cleaner source, and would let a
+    fill whose callee has a variable that is not a top-level slot render.
+    Not needed by any program yet. Checker; unowned.
+- **WP-J7's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-J7 entry):
+  1. **A slot over a view parameter stays refused** for a fn value over
+     several roots (`fn_ty_view_result_params` asks each slot's parameter
+     to be borrowed and no view): a view of a view over several roots is
+     refused anyway (`one_view_root`), and no program needs it.
+  2. **A slot's argument is anchored as the one-root case anchors it**
+     (`anchor_handle`), not through `slot_arg_root` as a declared fn's:
+     the two differ only for a view argument, which (1) excludes.
+  3. **The array fix is made where closures' parameters are spelled**
+     (`closure_params_at`), so it reaches a declared fn's forwarding
+     closure and a lambda annotated at a concrete slot alike (`let f: (xs:
+     Mut Array<Int>) -> None = (ys) -> …` renders `|mut ys: &mut [i32]|`): a lent array
+     is `&mut [i32]` / `&[i32]` as `fn_ty` spells it (run data
+     `functions/declared_callees_and_calls_through_fn_values.sv#a_declared_fn_lending_an_array_passed_as_a_fn_value`,
+     both).
+- **WP-J7 left**:
+  - **A lambda answering a view that carries its path is refused**, over
+    one root or several (`via(o, (x, f) -> pick(x, f))` with `pick`'s
+    returns over `o.a` and `o.b`: "a view returned that does not look
+    into the places its result's roots name"): a lambda's result must
+    look into its parameters whole, since `ret_root_paths` is a declared
+    fn's. Kotlin runs it. Rendering it would write the inner call's
+    `__root{k}_` through, as `check_view_return` does for a declared fn.
+    Rust backend; unowned.
 - **WP-C4's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-C4 entry):
   1. **A lambda's answer at a read-only result is judged only where the
@@ -3208,8 +3241,8 @@ R5 left (2026-11-18; COMPLETED.md's R5 entries):
   that slot's hidden root.
 - *(A fn type's result roots by parameter (option (a), decided
   2026-11-18): built by WP-E of the roots-in-types build, COMPLETED.md.
-  Kotlin runs a fn value answering a view over two roots; Rust still
-  refuses it, `rs-view:unsupported`, until WP-J.)*
+  Rust renders a fn value answering a view over two roots since WP-J's
+  J7.)*
 - **Decided (user, 2026-11-18): option (a), proven apart. May two root
   slots of one view be given overlapping runs of one root?** `let p = Pair { first: xs[0..3], second: xs[2..4] }`
   then a call writing through both is refused on Rust (refusal 6, emit

@@ -275,7 +275,7 @@ impl<'p> Shared<'p> {
                     }
                     // [rs-view] A view result carrying the path from its
                     // parameter, and a fn type answering one.
-                    let carried: Vec<(Ty, Ty)> = self.ret_root_pairs(f).into_iter().flatten().chain(f.params.iter().filter_map(|p| self.fn_ty_root_pair(&p.ty))).collect();
+                    let carried: Vec<(Ty, Ty)> = self.ret_root_pairs(f).into_iter().flatten().chain(f.params.iter().flat_map(|p| self.fn_ty_root_pairs(&p.ty).into_iter().flatten())).collect();
                     root_pairs.extend(carried.iter().cloned());
                     pairs.extend(carried);
                     if let Some(b) = &f.body {

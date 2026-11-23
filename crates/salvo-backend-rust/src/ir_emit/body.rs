@@ -5075,6 +5075,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             let inner = self.ty(&infer_nested_borrows(&ip[i]));
             let by_value = is_copy_ty(p) || is_proj(p) || matches!(p.strip_quals(), Ty::Fn { .. });
+            // An array the slot lends is unsized, as `fn_ty` spells it.
+            let inner = if !by_value && mode != PassMode::Moved && matches!(p.strip_quals(), Ty::Array(_)) { self.unsized_ty(&infer_nested_borrows(&ip[i])) } else { inner };
             let (rt, m) = if by_value {
                 (inner, PassMode::Moved)
             } else {
@@ -5251,12 +5253,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let mut b = String::new();
         self.f.owners.push(Vec::new());
-        // [rs-view] A lambda answering a view answers positions in the one
-        // parameter its slot's result looks into.
-        let view_ret = self.fn_ty_view_result_param(slot).and_then(|k| params.get(k + slot_effects)).map(|p| rs_local(&p.local.0));
+        // [rs-view] A lambda answering a view answers positions in the
+        // parameter each root slot of its slot's result looks into.
+        let view_ret: Option<Vec<String>> = self.s.fn_ty_view_result_params(slot).and_then(|ks| ks.iter().map(|k| params.get(k + slot_effects).map(|p| rs_local(&p.local.0))).collect());
         // A view of a view parameter looks into that view's root.
-        let view_ret = view_ret.map(|r| self.param_view_root(&r));
-        let saved_vr = std::mem::replace(&mut self.f.ret_view_roots, view_ret.map(|h| vec![h]));
+        let view_ret = view_ret.map(|rs| rs.iter().map(|r| self.param_view_root(r)).collect());
+        let saved_vr = std::mem::replace(&mut self.f.ret_view_roots, view_ret);
         let saved_rp = self.f.ret_root_paths.take();
         b.push_str(&self.stmts(&body.stmts, indent + 1));
         if let Some(v) = &body.value {
@@ -5359,16 +5361,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // their shapes alike (a field of a type parameter is no shape of
         // the generic pair).
         if carries {
-            let decl = self.s.fn_decl(id).and_then(|f| self.s.ret_root_pairs(f).into_iter().next().flatten());
-            let at = self.s.fn_ty_root_pair(&super::decls::subst_ty(&self.s.unalias(slot), &self.f.call_subst));
-            let same = match (decl, at) {
+            let decl = self.s.fn_decl(id).map(|f| self.s.ret_root_pairs(f)).unwrap_or_default();
+            let at = self.s.fn_ty_root_pairs(&super::decls::subst_ty(&self.s.unalias(slot), &self.f.call_subst));
+            // One pair per root slot, compared slot by slot.
+            let same = (0..decl.len().max(at.len())).all(|k| match (decl.get(k).cloned().flatten(), at.get(k).cloned().flatten()) {
                 (None, None) => true,
                 (Some((a, r)), Some((b, q))) => match (self.s.path_ty(&a, &r), self.s.path_ty(&b, &q)) {
                     (Ok(x), Ok(y)) => x.shapes == y.shapes,
                     _ => false,
                 },
                 _ => false,
-            };
+            });
             if !same {
                 self.error(messages::rs_view_unsupported("a fn answering a view over a field of its root, taken as a fn value whose type reaches the root another way"));
             }

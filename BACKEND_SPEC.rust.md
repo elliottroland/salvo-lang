@@ -1231,7 +1231,17 @@ the blanket rule:
     its result looks into (the one its contract lends, or its one borrowed
     parameter; `fn_ty_view_result_param`): the call's view looks into the
     argument there (`let w = mk(d)` binds `w` to `d`), and a lambda's
-    result is checked to look into that parameter, whole.
+    result is checked to look into that parameter, whole. **Over several
+    roots** (J7) each root slot looks into the parameter the fn type's
+    result names for it (`(a: Mut Array<Int>, b: Mut Array<Int>) ->
+    Pair<Int, Int>(a, b)`, [fn-type-roots]; `fn_ty_view_result_params`),
+    as `ret_roots` reads a declared fn's: `let p = mk(ys, xs)` binds `p`'s
+    slots to `ys` and `xs`, and a view carrying its path carries one
+    `crate::seq::Root` per slot (`__root0_`, `__root1_`;
+    `fn_ty_root_pairs`), read off the value where it is called. A slot
+    naming no borrowed parameter, or one holding a view, is still refused.
+    A lambda answering a view carrying its path is refused (its result
+    must look into its parameters whole), over one root or several.
   * **A fn type answering a struct holding projections over several
     borrowed parameters** is higher-ranked (Q3b-4): one lifetime ties every
     borrowed parameter and the result,
@@ -1272,7 +1282,8 @@ the blanket rule:
     known there (or that is computed in the call and needs a path), a view
     anchored in a parameter of a type parameter's type that holds its
     root, a view over several roots
-    answered by a fn value, a view of a view over several roots (which of them it
+    answered by a fn value whose type's result names no borrowed
+    parameter (none a view) for each root slot, a view of a view over several roots (which of them it
     looks into is not known), two roots of one view given one root and
     written, and a lambda reaching a
     root its call lends alongside `&mut`. Kotlin runs all of them as

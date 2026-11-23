@@ -232,23 +232,49 @@ impl<'p> Shared<'p> {
         }
     }
 
-    /// [rs-view] The (parameter type, root type) pair of a fn type answering
-    /// a view over one root that carries its path (`view_root_structs`),
-    /// where the parameter its result looks into is not of the root's type.
-    pub fn fn_ty_root_pair(&self, t: &Ty) -> Option<(Ty, Ty)> {
-        let k = self.fn_ty_view_result_param(t)?;
+    /// [rs-view] [fn-type-roots] The parameters a fn type's view result
+    /// looks into, one per root slot: for a view over one root, the one
+    /// `fn_ty_view_result_param` names; for a view over several, the
+    /// parameter each root slot names (`(a: X, b: Y) -> Pair<T, U>(a, b)`
+    /// is `[0, 1]`), each borrowed and none a view. `None` when the type
+    /// answers no view or a slot names no such parameter.
+    pub fn fn_ty_view_result_params(&self, t: &Ty) -> Option<Vec<usize>> {
         let t = self.unalias(t);
         let Ty::Fn { params, ret, .. } = t.strip_quals() else { return None };
-        let (name, _) = self.view_of(ret)?;
-        if !self.view_root_structs.contains(&name) || self.view_slot_count(&name) != 1 {
-            return None;
+        let (name, _) = self.view_in(ret)?;
+        let slots = self.view_slot_count(&name);
+        if slots <= 1 {
+            return self.fn_ty_view_result_param(&t).map(|k| vec![k]);
         }
-        let pty = params.get(k)?;
-        if self.view_in(pty).is_some() {
-            return None;
+        let roots = salvo_core::ir::sig::fn_ty_ret_roots(ret);
+        let named = roots.len() == slots && roots.iter().all(|k| params.get(*k).is_some_and(|p| !super::is_copy_ty(p) && self.view_in(p).is_none()));
+        named.then_some(roots)
+    }
+
+    /// [rs-view] The (parameter type, root type) pair of each root slot of
+    /// a fn type answering a view that carries its path
+    /// (`view_root_structs`), where the parameter the slot looks into is
+    /// not of the slot's root type; empty when the view carries none.
+    pub fn fn_ty_root_pairs(&self, t: &Ty) -> Vec<Option<(Ty, Ty)>> {
+        let Some(ks) = self.fn_ty_view_result_params(t) else { return Vec::new() };
+        let t = self.unalias(t);
+        let Ty::Fn { params, ret, .. } = t.strip_quals() else { return Vec::new() };
+        let Some((name, _)) = self.view_of(ret) else { return Vec::new() };
+        if !self.view_root_structs.contains(&name) {
+            return Vec::new();
         }
-        let (a, r) = (storage(pty), self.view_roots_at(ret)?.first()?.clone());
-        (a != r && r != Ty::Unknown).then_some((a, r))
+        let roots = self.view_roots_at(ret).unwrap_or_default();
+        ks.iter()
+            .enumerate()
+            .map(|(slot, k)| {
+                let pty = params.get(*k)?;
+                if self.view_in(pty).is_some() {
+                    return None;
+                }
+                let (a, r) = (storage(pty), roots.get(slot)?.clone());
+                (a != r && r != Ty::Unknown).then_some((a, r))
+            })
+            .collect()
     }
 
     /// [rs-view] The view struct a field of the view struct `name` holds,
@@ -567,20 +593,43 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // result looks into.
             ExprKind::Call { target: FnRef::Local(l), args, .. } => {
                 let ty = self.f.tys.get(&l.0).cloned().unwrap_or(Ty::Unknown);
-                let Some(k) = self.fn_ty_view_result_param(&ty) else {
-                    self.error(messages::rs_view_unsupported("a view answered by a fn value over no one parameter"));
-                    return None;
-                };
-                if self.s.view_in(&e.ty).is_some_and(|(n, _)| self.s.view_slot_count(&n) > 1) {
-                    self.error(messages::rs_view_unsupported("a view over several roots answered by a fn value"));
-                    return None;
-                }
                 let n = match self.s.unalias(&ty).strip_quals() {
                     Ty::Fn { params, .. } => params.len(),
                     Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => 0,
                     _ => 0,
                 };
-                let Some(a) = args.get(args.len().saturating_sub(n) + k).cloned() else {
+                let first = args.len().saturating_sub(n);
+                // [fn-type-roots] A view over several roots: each root slot
+                // looks into the argument at the parameter it names.
+                if self.s.view_in(&e.ty).is_some_and(|(n, _)| self.s.view_slot_count(&n) > 1) {
+                    let Some(ks) = self.s.fn_ty_view_result_params(&ty) else {
+                        self.error(messages::rs_view_unsupported("a view over several roots answered by a fn value whose result does not name a parameter for each"));
+                        return None;
+                    };
+                    let pairs = self.s.fn_ty_root_pairs(&ty);
+                    let mut out = Vec::new();
+                    for (slot, k) in ks.iter().enumerate() {
+                        let Some(a) = args.get(first + k).cloned() else {
+                            self.error(messages::rs_view_unsupported("a view answered by a fn value whose root argument is not found"));
+                            return None;
+                        };
+                        let h = self.anchor_handle(&a, indent, pre);
+                        if h.is_none() {
+                            self.error(messages::rs_view_unsupported("a view answered by a fn value over an argument that is not a known place"));
+                        }
+                        let mut h = h?;
+                        if let Some(pair) = pairs.get(slot).filter(|p| p.is_some()) {
+                            h.steps.extend(self.carried_steps(pair, slot)?);
+                        }
+                        out.push(h);
+                    }
+                    return Some(out);
+                }
+                let Some(k) = self.fn_ty_view_result_param(&ty) else {
+                    self.error(messages::rs_view_unsupported("a view answered by a fn value over no one parameter"));
+                    return None;
+                };
+                let Some(a) = args.get(first + k).cloned() else {
                     self.error(messages::rs_view_unsupported("a view answered by a fn value whose root argument is not found"));
                     return None;
                 };
@@ -594,8 +643,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mut h = h?;
                 // A view carrying its path from the argument (`via(o,
                 // inner_window)`): read off the value.
-                if let Some(pair) = self.s.fn_ty_root_pair(&ty) {
-                    h.steps.extend(self.carried_steps(&Some(pair), 0)?);
+                if let Some(pair) = self.s.fn_ty_root_pairs(&ty).first().filter(|p| p.is_some()) {
+                    h.steps.extend(self.carried_steps(pair, 0)?);
                 }
                 Some(vec![h])
             }

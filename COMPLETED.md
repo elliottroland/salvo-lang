@@ -155,6 +155,45 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-23 — A fn value answers a view over two roots on Rust (WP-J's seventh slice, J7, of ROOTS_BUILD_PLAN.md; [rs-view] [fn-type-roots])
+
+Planned in RUST_RENDERING.md §8's `RootParam` row and §10's J7 row; no
+language change. Built by the agent (calls in ROADMAP §0ce "WP-J7's
+agent's calls"):
+- **A root per root slot**: `Shared::fn_ty_view_result_params`
+  (`ir_emit/views.rs`) reads a fn type's result roots by parameter
+  (`(a: Mut Array<Int>, b: Mut Array<Int>) -> Pair<Int, Int>(a, b)` is
+  `[0, 1]`; core's `ir::sig::fn_ty_ret_roots`, the fn-type form of
+  `ret_roots`), one parameter per slot, each borrowed and none a view;
+  over one root it is `fn_ty_view_result_param` as before. A call
+  through the value binds each slot to the argument there (`let p =
+  mk(ys, xs)` then `crate::bump(&p, &mut *ys, &mut *xs)`), a lambda's
+  result is checked against each, and `fn_ty`'s refusal narrows to a
+  slot naming no such parameter.
+- **A carried path per slot**: `fn_ty_root_pairs` replaces
+  `fn_ty_root_pair`, one (parameter, root) pair per slot, so a fn value
+  answering a view over fields of two roots reads `__root0_` and
+  `__root1_` off the value where it is called; a declared fn taken as
+  such a value is compared with the slot's type slot by slot.
+- **Found and fixed**: a declared fn lending an array, passed as a fn
+  value, failed rustc E0631 (`closure_params_at` spelled `&mut Vec<i32>`
+  where `fn_ty` spells `&mut [i32]`); `closure_params_at` now unsizes a
+  lent array as `fn_ty` does, for a forwarding closure and an annotated
+  lambda alike. Run data
+  `functions/declared_callees_and_calls_through_fn_values.sv#a_declared_fn_lending_an_array_passed_as_a_fn_value`.
+- **Gate**: Rust goldens, the examples, `lib/platform` and modules/aws
+  byte-identical; Kotlin untouched.
+
+Tests: Rust emit data
+`handles/views.sv#a_view_over_two_roots_answered_by_a_fn_value_looks_into_each_argument`
+(was `…_is_refused`), `…_carries_a_path_per_root` and
+`…_over_a_view_is_refused` (a slot naming a view parameter); run data
+`types/fn_type_roots.sv#a_fn_value_answering_a_view_over_two_roots` on
+both backends (was Kotlin only) and
+`#a_fn_value_answering_a_view_over_fields_of_two_roots`.
+Warm `cargo nextest run --no-fail-fast` 814/814 (3m43 wall, 206s of
+tests; after a `salvo-backend-rust` rebuild, the machine loaded).
+
 ### 2026-11-23 — A mixed union bound to a type variable renders on Rust (WP-J's sixth slice, J6, of ROOTS_BUILD_PLAN.md; [rs-mixed-arg] [rs-generic-proj] [proj-root-slot] [proj-mixed])
 
 Planned in RUST_RENDERING.md §6 (rules 1–4), N6 and B6, and §10's J6
