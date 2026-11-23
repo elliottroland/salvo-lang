@@ -896,6 +896,24 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let type_args: &[Ty] = reps.as_deref().unwrap_or(type_args);
                 let f = self.s.fn_decl(id)?;
                 let k = self.s.lend_param(f)?;
+                // [rs-place] [rs-generic-proj] A `Placed` locator over a list
+                // of positions: the place collapses to the stored position
+                // (`Stored`), a handle into the positions' root.
+                // Only where nothing but the anchor mentions the variable:
+                // any other argument over it would be rendered over the
+                // binding, not the position.
+                let alone = |v: &str| f.params.iter().enumerate().all(|(i, p)| i == k || !super::rooted::mentions(&self.s.unalias(&p.ty), v));
+                if self.s.placed_var(f).is_some_and(|v| alone(&v)) {
+                    if let Some(root) = self.pos_list_arg(args.get(k)?).and_then(|l| self.f.pos_lists.get(&l).cloned()) {
+                        self.f.placed_stored = true;
+                        let saved = std::mem::replace(&mut self.f.pos_list_size, true);
+                        let code = self.loc_call(id, f, type_args, args, indent);
+                        self.f.pos_list_size = saved;
+                        let pt = PathTy { shapes: vec![vec![PStep::Index]], enum_name: None, home: None, generic: None };
+                        let opt = f.ret.strip_quals().has_none_arm();
+                        return Some(LocatorUse { pre: Vec::new(), prefix: root, pt, code, opt });
+                    }
+                }
                 let mut pre = Vec::new();
                 let prefix = self.anchor_handle(args.get(k)?, indent, &mut pre)?;
                 let pt = if salvo_core::ir::build::refs::has_ref(&e.ty) {

@@ -1326,7 +1326,10 @@ the blanket rule:
     positions (`filter(hurt, keep)`) is rooted where the argument's
     positions are (`pos_list_let`). A list of positions read anywhere else,
     or passed to a parameter that takes no root, is refused
-    (`rs-pos-list:unsupported`); a list built in Salvo outside a `canbe
+    (`rs-pos-list:unsupported`), but for a `List<T>` or `List<Mut T>`
+    parameter of a type variable no slot is written over (since WP-J5a:
+    the list passes as it is, `T` is the position, and the callbacks over
+    `T` capture the root at the call, [rs-generic-proj]); a list built in Salvo outside a `canbe
     proj` body (`let out: Mut List<proj(xs) Mut X> = Mut List()`) still is. A struct
     with a field holding a list of positions (`items: Mut List<proj(e) Mut
     Player>`) is refused at the struct (`ModuleEmitter::struct_decl`, WP-C4,
@@ -1527,9 +1530,11 @@ the blanket rule:
     `rs-slot-root:element`, a bare `T` beside a position, or consumed,
     answered or held (`hp_take(…)` with `=> !d`); `rs-slot-root:position`,
     a written slot whose argument is not held as a position (an element
-    taken with `?:` is a borrow), whose result no `let` binds, or which is
-    given a fn value over `T` (`set_hp(h, (x) -> { x.hp = 66 })`; J5
-    builds those callbacks); `rs-canbe-proj:answers-projection` (above).
+    taken with `?:` is a borrow), or whose result no `let` binds;
+    `rs-canbe-proj:answers-projection` (above). A fn value over a written
+    slot's `T` is a call-site callback over the position, built as for a
+    free variable [rs-generic-proj] (`set_hp::<usize>(&mut { __h2__ },
+    &mut |x| { let mut x: usize = *x; squad[x].hp = 66i32; })`).
     Bound to owned temporaries (`?r := None`), the variable is the owned
     type, as any generic call.
 * [rs-root-bundle] **A generic fn over an iterator takes its roots as one
@@ -1598,9 +1603,57 @@ the blanket rule:
   with roots. Fn calls, intrinsics but std's `send` of a reply (the
   checker's [proj-send]), and effect members' own type parameters. No
   mixed-union refusal: a mixed union at a bare `T` that rendered keeps
-  rendering. Narrowed by WP-J (to the calls whose callbacks it cannot
-  render yet, `rs-generic-proj:kept-callback`).
-  Kotlin runs these calls (run data `types/free_binding.sv`).
+  rendering. Kotlin runs these calls (run data `types/free_binding.sv`).
+  **Narrowed by WP-J5a** (RUST_RENDERING.md §2.1, §3; `generic_proj.rs`
+  `ModuleEmitter::free_plan`, `free_callbacks`, `body.rs` `free_args`):
+  for a Salvo fn with a body (not a locator, not keeping its callbacks, no
+  root group), each such variable bound to a projection (`proj`/`ref`,
+  `Mut` or not, of a named non-scalar type) is rendered as follows, and
+  the call stays refused (`unsupported`) for anything else (a view, a
+  type with roots, a slotted variable of the enclosing fn, a parameter
+  shape other than `List<T>` or a bare lent `T`, a result other than
+  `List<T>`, a platform fn, an effect member).
+  * **The representation** is read off the arguments and the
+    signature's occurrences, not the binding alone (the checker splits a
+    written element's `Mut` off into the signature: `bump<T>(xs: Mut
+    List<Mut T>, f: (x: Mut T) -> None)` binds `T := proj(squad)
+    Player`): the **position** (the path type, spelled `usize` in the
+    turbofish) where an argument at a `List<T>` holds positions, the
+    signature writes the variable (`Mut T`, `List<Mut T>`, a fn type's
+    `(x: Mut T)`), or the call's result is a list of positions; then a
+    handle at a bare `x: T` is passed as its position (`two::<usize>(&hurt,
+    &__h1__, …)`), and all positions must be in one container.
+    Otherwise the variable is what the caller holds (a borrow, as
+    `count_owned::<&str>(&long)`), a projection argument at a bare lent
+    `T` lent one deeper (`&b`). A variable no argument holds, bound to a
+    writable projection or answered as positions (`lmap(hurt, (p) -> p)`'s
+    `U`), takes the position in the root its link names. A borrow beside
+    positions (a `p: proj(?r) Mut Player` parameter, a `&mut Player`,
+    given beside a list of positions) is `rs-generic-proj:two-reps`.
+  * **Call-site callbacks**: each fn value over a position variable is
+    built at the call over the position, resolving it in its container:
+    a lambda directly, each parameter over the variable a copy of the
+    position bound as a handle (`&mut |q| { let mut q: usize = *q;
+    squad[q].hp < 2i32 }`), answering a parameter as its position (`->
+    usize`); a fn by name, a local or an implicit fill wrapped (`&mut
+    |__x0_| (&mut |__a0_: &crate::Player| crate::label(__a0_))(&squad[*__x0_])`);
+    a fn value computed by an expression evaluated in its place and
+    wrapped. Assigning a lambda's parameter whole rebinds its copy (`x =
+    __h1__;`), never the callee's stored position. With callbacks, every
+    other argument that is not effect-free (a literal, a lambda, a fn
+    value, a place indexed by locals or literals) is evaluated first, in
+    source order, into a temporary (`let __arg1__ = …size…(&squad);
+    crate::each::<usize>(&mut hurt, &mut |p| …, __arg1__)`), so the
+    closures over the root are built last. Refused (`unsupported`, until
+    J5b's `kept-callback`): a callback the callee keeps (in its result, a
+    consumed or `Mut` parameter), one over a shape other than a bare `T`
+    parameter, one answering a position other than its own parameter,
+    two callbacks over one root one of which writes, or a writing callback
+    beside another argument that may borrow the root (a place in it, a
+    projection whose links name it), or any callback beside one lending
+    the root mutably or consuming it.
+  * A `Placed` locator over a list of positions spells `Stored`, and its
+    result is a handle into the positions' root [rs-place].
 * [rs-canbe-proj] **A fn over a root slot is emitted once, generic over how
   its elements are held** (user decision 2026-11-17, Q3b-1; Projections.md "What
   the backends do"; `ir_emit/rooted.rs`). Since 2026-11-18 (P1 of the
@@ -1792,9 +1845,14 @@ the blanket rule:
     result is the path a locator's is (a handle, or materialized,
     [rs-loc]). The bound is not transitive: a fn takes it only by the rule
     above, never because it calls a `Placed` locator.
-  * **A projection binding spells `Owned`** until WP-J5: read-only, the
-    place is in the list of borrows, materialized as `&long[i]`; a list of
-    positions is refused before the call (`rs-pos-list:unsupported`).
+  * **A projection binding**: given a list of positions (WP-J5a), the
+    call spells `Stored` and answers the stored position, which the caller
+    holds as a handle into the positions' root (`let __h1__: usize =
+    crate::second::<_, crate::seq::Stored>(&hurt).expect(…)`, then
+    `squad[__h1__].hp = 7i32`; `ModuleEmitter::locator`). Read-only, it
+    spells `Owned`: the place is in the list of borrows, materialized as
+    `&long[i]` (`Stored` would answer the list's `&String` where the
+    caller binds `&str`).
   * The emitter never writes a bound on a place type (`T::Place<P>:
     Placed<…>`): rustc prefers the where-clause, so the blanket impl's
     `Place` would stop normalizing (E0277).

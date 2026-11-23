@@ -1888,7 +1888,7 @@ WP-C2 entry, "C2's first slice"):
      `&mut` borrow on Rust, so the run-data `pick` takes its elements with
      `get` and `is` (the `?:` form is Rust emit data, refused); `set_hp(h,
      (x) -> { x.hp = 66 })`, which failed rustc E0308 at HEAD (RUST_RENDERING.md
-     R2-N2), is refused now, until J5.
+     R2-N2), was refused until J5a, which builds its callbacks at the call.
   9. **`ModuleEmitter::type_arg` spells only the top-level slot's
      position** (`pick::<usize>`): applied to every turbofish it changed
      std's `emitted::<&T>` (a `ref` type argument) to `usize`.
@@ -1975,6 +1975,74 @@ WP-C2 entry, "C2's first slice"):
   6. **A deque's `resolve_split`** makes the deque contiguous first
      (`make_contiguous`: storage moves, the logical order does not), then
      splits as a list does. Nothing calls it yet.
+- **WP-J5a's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-J5a entry):
+  1. **What J5a renders of `rs-generic-proj:unsupported`'s calls**: a
+     Salvo fn with a body (not a locator, not keeping callbacks, no root
+     group), each flagged variable bound to a plain projection of a named
+     non-scalar type, at a `List<T>` or bare lent `T` parameter, with a
+     `List<T>` result at most. The position where an argument holds
+     positions, the signature writes the variable, or the result is a list
+     of positions; otherwise the borrow as the caller holds it (so
+     `count_owned(long)` renders, `count_owned::<&str>(&long)`, a
+     projection argument at a bare `T` lent one deeper). Everything else
+     keeps `unsupported` for J5b.
+  2. **A handle at a read-only bare `T` beside no positions stays refused**
+     (`unsupported`): the materialized borrow (`&&squad[h]`, §2.1 rule 1)
+     is not built in J5a.
+  3. **A lambda's parameter over a position is always a copy** (`let mut
+     x: usize = *x;`), bound as a handle into the container: N7's
+     rebinding falls out (`x = h` is `x = __h1__;`), and a whole-value
+     assignment of anything but a handle in the same container is
+     `unsupported`. A lambda answering a position must answer one of its
+     own parameters, as its body's value (no `return`).
+  4. **What a callback captures is over-approximated**: every callback
+     over a position captures its root, writably when a parameter is `Mut
+     T` or a lambda's by-name capture written is the root or a handle into
+     it (`(q) -> { h.hp = 3; … }`); an argument reaches the root when it is
+     a place in it or read through a handle into it (`first.hp`), a
+     projection whose links name it (or name no local), or a lambda
+     mentioning or capturing it, and a writing lambda's capture of such a
+     borrow reaches it too; two callbacks over one root one of which
+     writes, and a local fn value as a callback beside a write (its
+     captures are not read; defensive, the checker refused every such
+     program tried), are refused. N8's finer reading is J5b's.
+  5. **B2's hoisting**: with a callback over a position, every other
+     argument that is not a literal, a lambda, a fn value or a place indexed
+     by locals or literals is bound first, in order (a list of positions
+     made by a call too: `keep_n(filter(squad, …), …, grow(squad))`); a
+     place with a
+     computed index is hoisted whole (its borrow evaluated in order) rather
+     than step by step (R2-N4); one that borrows the root is clause 3's
+     refusal.
+  6. **A wrapped fn value is the fn value rendered over the element,
+     called inside the wrapper** (`&mut |__x0_| (&mut |__a0_: &X|
+     crate::label(__a0_))(&squad[*__x0_])`); a computed one is bound in its
+     place (`let __arg1__ = &mut { … crate::below(2i32) … };`).
+  7. **`Stored` only for a list of positions** at a `Placed` locator
+     whose variable nothing but its anchor mentions
+     (`ModuleEmitter::locator`): the caller's handle is into the
+     positions' root; a locator with a callback over the variable
+     (`second_if(hurt, keep)`) stays `rs-pos-list:unsupported`. A read-only projection binding keeps `Owned` (J4's
+     call 2 still holds: `Stored` would answer `&String` where the caller
+     binds `&str`).
+  8. **A read-only lambda answering a borrow** (`lmap(hurt, (p) ->
+     p.name)`) needed no block of its own (R2-N1): the backend renders a
+     read-only `proj(squad) Str` binding as the owned `String`
+     (`lmap::<usize, String>`, `squad[p].name.clone()`), which is how it
+     renders such a binding elsewhere.
+- **WP-J5a left** (for J5b unless said):
+  - §7's `rs-generic-proj:kept-callback` replacing what is left of
+    `unsupported`; N8's capture reading; N10 (`canbe_proj.sv:5`); the
+    emit-data rewrite of `types/generic_proj.sv` (only its first case
+    flipped, to `emits:`); `types/free_binding.sv`'s flips (its program
+    still needs `sum_rootless(iter(xs))`, a view); `h3` and
+    `rs-canbe-proj:answers-projection`.
+  - **A lambda's parameter assigned whole fails kotlinc** (`'val' cannot
+    be reassigned`): `bump(hurt, (x) -> { x = h; x.hp = 70 })` checks, and
+    Rust rebinds its copy (run data `types/free_callbacks.sv`, Rust only).
+    Owner: the Kotlin backend (a `var` copy of an assigned lambda
+    parameter). Not WP-J's.
 - **WP-C4's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-C4 entry):
   1. **A lambda's answer at a read-only result is judged only where the

@@ -10,10 +10,12 @@
 //! it forwards a place of its own `T` unchanged, `Owned` otherwise (the
 //! place is the path, which the caller uses as any locator's).
 //!
-//! In J4 only an unslotted `T` held as a list's or a deque's element takes
-//! the bound, and a projection binding keeps `Owned` (RUST_RENDERING.md
-//! §4.3; J5 renders projection bindings). Any other locator answers its path
-//! as before, which is the `Owned` reading of the same place.
+//! Only an unslotted `T` held as a list's or a deque's element takes the
+//! bound. A projection binding keeps `Owned`, but for a list of positions,
+//! whose call spells `Stored` and answers the stored position
+//! (`ModuleEmitter::locator`, `FnState::placed_stored`). Any other locator
+//! answers its path as before, which is the `Owned` reading of the same
+//! place.
 
 use salvo_core::ir::{FnDecl, FnKind};
 use salvo_core::Ty;

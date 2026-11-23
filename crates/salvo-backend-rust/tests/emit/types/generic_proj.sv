@@ -1,9 +1,11 @@
 // [rs-generic-proj] A call whose type variable, with no slot written over
 // it, binds a projection the callee holds, or a type with roots, is refused
-// on Rust for now (the checker accepts it, and Kotlin runs it: run data
-// `types/free_binding.sv`). A bare kept `x: T` is lent, so it renders.
+// on Rust where the backend does not render it yet (the checker accepts it,
+// and Kotlin runs it: run data `types/free_binding.sv`). A bare kept `x: T`
+// is lent, so it renders; positions are `types/free_callbacks.sv`.
 
 //--- a_list_of_projections_at_a_bare_variable
+// Read-only projections held as borrows: `T` is the borrow.
 fn count_owned<T>(xs: List<T>) -> Int => xs {
     return size(xs)
 }
@@ -12,7 +14,7 @@ fn main() [use] -> None {
     use StdConsole()
     let words = Mut List("a", "bbbb", "cccc")
     let long = filter(words, (w) -> size(w) > 3)
-    //~ refused[rs-generic-proj:unsupported]
+    //~ emits: crate::count_owned::<&str>(&long)
     println(count_owned(long))
 }
 

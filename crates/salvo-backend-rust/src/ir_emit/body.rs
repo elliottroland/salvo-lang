@@ -43,6 +43,18 @@ pub(crate) struct Partial {
     pub list: Option<HashMap<usize, Option<String>>>,
 }
 
+/// [rs-generic-proj] A call-site callback lambda over positions
+/// (RUST_RENDERING.md §3.1): its fn type's parameters over a position
+/// variable (by index, effects not counted) and the container each
+/// indexes, whether it answers a position, and the refusal's words
+/// (callee, variable, binding) should its body be one not rendered.
+#[derive(Clone, Debug)]
+pub(crate) struct FreeLambda {
+    pub params: Vec<(usize, super::paths::Handle)>,
+    pub answers_pos: bool,
+    pub why: (String, String, String),
+}
+
 /// Per-fn state.
 #[derive(Default)]
 pub(crate) struct FnState {
@@ -61,6 +73,14 @@ pub(crate) struct FnState {
     /// itself (`&mut Player`), not a borrow of a borrow, so its parameters
     /// are not peeled, and no bundle (its wrapper takes that).
     pub walk_elems: HashSet<usize>,
+    /// [rs-generic-proj] While a call's arguments render, its call-site
+    /// callbacks written as lambdas (by body address): each fn-type
+    /// parameter over a position (by index) and the container it indexes,
+    /// whether the lambda answers a position, and the refusal's words.
+    pub free_cbs: HashMap<usize, FreeLambda>,
+    /// [rs-generic-proj] Inside such a lambda, its parameters over a
+    /// position (a copy of it, bound as a handle), with the refusal's words.
+    pub free_params: HashMap<String, (String, String, String)>,
     /// [rs-iter-place] The same callbacks' arguments (by address), however
     /// written (a lambda, a named fn, a local).
     pub walk_cb_args: HashSet<usize>,
@@ -155,6 +175,10 @@ pub(crate) struct FnState {
     /// [rs-place] The locator call being rendered is this fn's forward of a
     /// place of its own `T`, which passes its own marker.
     pub placed_fwd: bool,
+    /// [rs-place] [rs-generic-proj] Set for the next `loc_call`: its
+    /// variable is bound to positions the caller holds, so the place
+    /// collapses to the stored position (`Stored`).
+    pub placed_stored: bool,
     /// [rs-path] Handle locals: the container's root and the path.
     pub ref_handles: HashMap<String, super::paths::HandleBinding>,
     /// [rs-pos-list] Lists of positions (`List<proj(xs) Mut X>`, a
@@ -653,6 +677,20 @@ fn read_root(e: &Expr) -> Option<String> {
         ExprKind::Read { place, .. } => Some(place.root.0.clone()),
         ExprKind::DropMut { value } => read_root(value),
         _ => None,
+    }
+}
+
+/// [rs-generic-proj] Whether evaluating `e` has no effect: a literal, a
+/// lambda, a fn value, or a place whose index steps are locals or literals
+/// (an index computed by a call is evaluated with the other arguments).
+fn effect_free(e: &Expr) -> bool {
+    match &peel_wrappers(e).kind {
+        ExprKind::Int(_) | ExprKind::Long(_) | ExprKind::Float(_) | ExprKind::Double(_) | ExprKind::Bool(_) | ExprKind::Char(_) | ExprKind::Str(_) | ExprKind::Unit | ExprKind::MakeNone | ExprKind::Lambda { .. } | ExprKind::FnValue(_) => true,
+        ExprKind::Read { place, .. } => place.steps.iter().all(|s| match s {
+            Step::Index(x) => matches!(peel_wrappers(x).kind, ExprKind::Int(_) | ExprKind::Long(_)) || bare(x).is_some(),
+            Step::Field(_) | Step::Tuple(_) => true,
+        }),
+        _ => false,
     }
 }
 
@@ -1444,6 +1482,21 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Stmt::Assign { place, value } => {
                 if !place.steps.is_empty() && self.f.iter_places.contains(&place.root.0) {
                     self.error(messages::rs_iter_place_unsupported());
+                }
+                // [rs-generic-proj] A callback's parameter over a position
+                // assigned whole is rebound: its copy takes the other
+                // position, and the callee's stored one is untouched.
+                if place.steps.is_empty() {
+                    if let Some(why) = self.f.free_params.get(&place.root.0).cloned() {
+                        let n = rs_local(&place.root.0);
+                        return match self.pos_rebind(&place.root.0, value) {
+                            Some(code) => format!("{pad}{n} = {code};\n"),
+                            None => {
+                                self.error(messages::rs_generic_proj_unsupported(&why.0, &why.1, &why.2));
+                                String::new()
+                            }
+                        };
+                    }
                 }
                 // [rs-view] A view's root is fixed where it is bound.
                 if place.steps.is_empty() && self.f.views.contains_key(&rs_local(&place.root.0)) {
@@ -4066,6 +4119,87 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.call_args_with(params, args, &[], indent)
     }
 
+    /// [rs-generic-proj] The position a callback's parameter over a
+    /// position is rebound to by `local = value`: `value`'s, when it is a
+    /// handle into the same container.
+    fn pos_rebind(&mut self, local: &str, value: &Expr) -> Option<String> {
+        let Some(super::paths::HandleBinding::Total(mut h)) = self.handle_of(local) else { return None };
+        h.steps.pop();
+        let (vh, code) = self.index_handle(value)?;
+        let (a, b) = (self.render_path(&h.root, &h.steps, false), self.render_path(&vh.root, &vh.steps, false));
+        (a == b).then_some(code)
+    }
+
+    /// [rs-generic-proj] A call binding free variables to positions
+    /// (RUST_RENDERING.md §2.1, §3): each handle argument passed as its
+    /// position; with call-site callbacks, every other argument that is not
+    /// effect-free evaluated first, in source order, into a temporary,
+    /// so building the closures over the roots last keeps the order of
+    /// effects; each callback that is not a lambda wrapped in a closure over
+    /// the positions, resolving each in its container.
+    fn free_args(&mut self, free: &super::generic_proj::FreePlan, ps: &[Param], args: &[Expr], lets: &mut Vec<String>, a: &mut [String], indent: usize) {
+        use super::generic_proj::CbKind;
+        for (i, code) in &free.handles {
+            if *i < a.len() {
+                a[*i] = if ps.get(*i).is_some_and(|p| p.mode == PassMode::LentMut) { format!("&mut {{ {code} }}") } else { format!("&{code}") };
+            }
+        }
+        if free.cbs.is_empty() {
+            return;
+        }
+        // A callback that is not a lambda, rendered over the elements.
+        let over_elems = |s: &mut Self, j: usize| {
+            let saved = s.f.call_subst.clone();
+            for p in &free.pos {
+                s.f.call_subst.insert(p.var.clone(), p.elem.clone());
+            }
+            let c = s.arg(&args[j], &ps[j], FnPos::Param, indent);
+            s.f.call_subst = saved;
+            c
+        };
+        for j in 0..args.len().min(a.len()) {
+            let cb = free.cbs.iter().find(|c| c.idx == j).map(|c| c.kind);
+            if matches!(cb, Some(CbKind::Lambda | CbKind::Wrap)) || free.at_slots.contains(&j) || free.handles.iter().any(|(i, _)| *i == j) {
+                continue;
+            }
+            if cb == Some(CbKind::Computed) {
+                a[j] = over_elems(self, j);
+            } else if effect_free(&args[j]) || a[j].chars().all(|c| c.is_alphanumeric() || c == '_') {
+                continue;
+            }
+            let t = self.fresh("arg");
+            lets.push(format!("let {t} = {};", a[j]));
+            a[j] = t;
+        }
+        for cb in &free.cbs {
+            if cb.kind == CbKind::Lambda {
+                continue;
+            }
+            let inner = if cb.kind == CbKind::Wrap { over_elems(self, cb.idx) } else { a[cb.idx].clone() };
+            let t = self.s.unalias(&ps[cb.idx].ty);
+            let Ty::Fn { params, effects, .. } = t.strip_quals() else { continue };
+            let mut xs = Vec::new();
+            let mut call = Vec::new();
+            for k in 0..salvo_core::threaded_effects(effects).len() {
+                xs.push(format!("__f{k}_"));
+                call.push(format!("__f{k}_"));
+            }
+            for (j, x) in params.iter().enumerate() {
+                let n = format!("__x{j}_");
+                xs.push(n.clone());
+                match free.pos.iter().find(|p| super::generic_proj::bare_plain(x, &p.var)) {
+                    Some(p) => {
+                        let m = fn_ty_param_mode(t.strip_quals(), j) == PassMode::LentMut;
+                        let c = self.render_path(&p.root.root, &p.root.steps, m);
+                        call.push(format!("&{}{c}[*{n}]", if m { "mut " } else { "" }));
+                    }
+                    None => call.push(n),
+                }
+            }
+            a[cb.idx] = format!("&mut |{}| ({inner})({})", xs.join(", "), call.join(", "));
+        }
+    }
+
     fn call_args_with(&mut self, params: &[Param], args: &[Expr], extra: &[String], indent: usize) -> (Vec<String>, Vec<String>) {
         // [rs-elem-mut] [rs-path] Two mutable handles into one container,
         // proven apart: one split borrow, where their paths diverge.
@@ -4965,8 +5099,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let saved_kinds = self.f.kinds.clone();
         // [rs-path] A parameter shadows a handle of the same name.
         let saved_handles = self.f.ref_handles.clone();
+        let saved_fp = self.f.free_params.clone();
         for p in params {
             self.f.ref_handles.remove(&p.local.0);
+            self.f.free_params.remove(&p.local.0);
         }
         let saved_ret = self.f.ret.replace(ret.clone());
         // [rs-throw-controlflow] A closure throws only where its slot's fn
@@ -4986,6 +5122,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let (cps, modes) = self.closure_params_at(slot, &inst);
         let annotate = !matches!(pos, FnPos::Param | FnPos::DynParam);
         let walk_elem = self.f.walk_elems.contains(&(body as *const Block as usize));
+        // [rs-generic-proj] A call-site callback over positions: each
+        // parameter over a position is a handle into its container.
+        let free = self.f.free_cbs.get(&(body as *const Block as usize)).cloned();
+        // The call's lists of positions are its own arguments; inside the
+        // callback a list of positions is checked as anywhere else.
+        let saved_pls = if free.is_some() { Some(std::mem::replace(&mut self.f.pos_list_size, false)) } else { None };
         // [rs-iter-place] A wrapped callback is typed over the element its
         // wrapper resolves.
         let (cps, modes) = if walk_elem { self.closure_params_at(slot, &inst_slot) } else { (cps, modes) };
@@ -4993,7 +5135,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let saved_wa = std::mem::replace(&mut self.f.walk_args, false);
         // [rs-iter-place] A lambda handed places it writes renders only as a
         // walk call's wrapped callback.
-        if !walk_elem && !self.f.walk_refused && params.iter().any(|p| is_proj(&p.ty) && is_mut(&p.ty) && !p.ty.is_ref() && writes_param(body, &p.local.0, &self.s.decls, &self.f.tys)) {
+        if free.is_none() && !walk_elem && !self.f.walk_refused && params.iter().any(|p| is_proj(&p.ty) && is_mut(&p.ty) && !p.ty.is_ref() && writes_param(body, &p.local.0, &self.s.decls, &self.f.tys)) {
             self.error(messages::rs_iter_place_unsupported());
         }
         let mut ps = Vec::new();
@@ -5001,6 +5143,24 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         for (i, p) in params.iter().enumerate() {
             let n = rs_local(&p.local.0);
             let mode = modes.get(i).copied().unwrap_or(PassMode::Moved);
+            // [rs-generic-proj] A position arrives lent (`&usize`, `&mut
+            // usize`): the lambda holds a copy of it, so assigning the
+            // whole parameter rebinds the copy, never the callee's stored
+            // position; reads and writes through it resolve in the
+            // container.
+            if let Some(h) = free.as_ref().and_then(|fl| fl.params.iter().find(|(j, _)| j + slot_effects == i)).map(|(_, h)| h.clone()) {
+                peel.push_str(&format!("{}let mut {n}: usize = *{n};\n", Self::pad(indent + 1)));
+                self.f.tys.insert(p.local.0.clone(), p.ty.clone());
+                let mut steps = h.steps.clone();
+                steps.push(super::paths::SStep::Dyn(super::paths::PStep::Index, n.clone()));
+                self.bind_handle(&p.local.0, super::paths::HandleBinding::Total(super::paths::Handle { root: h.root.clone(), steps }));
+                if let Some(fl) = &free {
+                    self.f.free_params.insert(p.local.0.clone(), fl.why.clone());
+                }
+                let r = if mode == PassMode::LentMut { "&mut usize" } else { "&usize" };
+                ps.push(if annotate { format!("{n}: {r}") } else { n });
+                continue;
+            }
             let mut k = match mode {
                 PassMode::Moved => Kind::Owned,
                 PassMode::Lent => Kind::Ref,
@@ -5098,7 +5258,23 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         b.push_str(&self.stmts(&body.stmts, indent + 1));
         if let Some(v) = &body.value {
             self.check_view_return(v, ret, indent + 1);
-            let code = if lends {
+            // [rs-generic-proj] A callback answering a position answers
+            // the one its parameter holds.
+            let pos_answer = free.as_ref().filter(|fl| fl.answers_pos).map(|fl| {
+                let own = match &peel_wrappers(v).kind {
+                    ExprKind::Read { place, .. } if place.steps.is_empty() => params.iter().enumerate().any(|(i, p)| p.local == place.root && fl.params.iter().any(|(j, _)| j + slot_effects == i)).then(|| rs_local(&place.root.0)),
+                    _ => None,
+                };
+                let mut returns = false;
+                walk_block(body, &mut |s| returns |= matches!(s, Stmt::Return(..)), &mut |_| {});
+                (own.filter(|_| !returns), fl.why.clone())
+            });
+            let code = if let Some((own, why)) = pos_answer {
+                own.unwrap_or_else(|| {
+                    self.error(messages::rs_generic_proj_unsupported(&why.0, &why.1, &why.2));
+                    "0usize".to_string()
+                })
+            } else if lends {
                 let opt = ret.strip_quals().has_none_arm();
                 self.loc_expr(v, opt, indent + 1)
             } else {
@@ -5117,6 +5293,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.placed = saved_placed;
         self.f.loc_index = saved_li;
         self.f.ref_handles = saved_handles;
+        self.f.free_params = saved_fp;
+        if let Some(p) = saved_pls {
+            self.f.pos_list_size = p;
+        }
         self.f.views = saved_views;
         self.f.ret_view_roots = saved_vr;
         self.f.ret_root_paths = saved_rp;
@@ -5129,7 +5309,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.ret_lt = saved_lt;
         self.f.throws = saved_throws;
         self.f.tries = saved_tries;
-        let r = if lends {
+        let r = if free.as_ref().is_some_and(|fl| fl.answers_pos) {
+            " -> usize".to_string()
+        } else if lends {
             let p = lambda_pt.clone().map(|pt| self.path_rust(&pt)).unwrap_or_else(|| "usize".to_string());
             if ret.strip_quals().has_none_arm() { format!(" -> Option<{p}>") } else { format!(" -> {p}") }
         } else if lambda_throws.is_some() {
@@ -5631,9 +5813,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [rs-place] A `Placed` callee's marker, spelled with `_` for every
         // type argument, which its arguments fill.
         let fwd = std::mem::take(&mut self.f.placed_fwd);
+        let stored = std::mem::take(&mut self.f.placed_stored);
         let ta = match self.s.placed_var(f) {
             Some(var) => {
-                let marker = self.s.placed_marker(self.s.placed_binding(f, &var, type_args), fwd);
+                let marker = if stored { "crate::seq::Stored".to_string() } else { self.s.placed_marker(self.s.placed_binding(f, &var, type_args), fwd) };
                 let mut ts = vec!["_".to_string(); f.type_params.len()];
                 ts.push(marker);
                 format!("::<{}>", ts.join(", "))
@@ -5842,12 +6025,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             FnRef::Decl(id) => {
                 // [rs-generic-proj] A type variable no slot is written over,
-                // bound to a projection it holds or to a type with roots.
+                // bound to a projection it holds or to a type with roots:
+                // rendered by `free_plan` for a Salvo fn, refused otherwise.
+                let mut flagged: Vec<(String, Ty)> = Vec::new();
                 if let Some(f) = self.s.fn_decl(id) {
                     let send = id.name() == "send" && self.s.ast_fn(id).is_some_and(|af| af.intrinsic);
                     let sig = super::generic_proj::CalleeSig { type_params: &f.type_params, params: &f.params[f.effect_params.min(f.params.len())..], implicit_params: f.implicit_params, ret: &f.ret, slotted: self.s.slotted.of_fn(f) };
-                    if let Some((var, ty)) = self.s.generic_proj_unsupported(&sig, type_args, &self.f.own_proj).filter(|_| !send) {
-                        self.error(messages::rs_generic_proj_unsupported(&f.name, &var, &ty.to_string()));
+                    let vars = self.s.generic_proj_vars(&sig, type_args, &self.f.own_proj);
+                    let salvo_fn = self.s.ast_fn(id).is_some_and(|af| !af.intrinsic && !af.platform);
+                    if let Some((var, ty)) = vars.first().filter(|_| !send) {
+                        if salvo_fn {
+                            flagged = vars.clone();
+                        } else {
+                            self.error(messages::rs_generic_proj_unsupported(&f.name, var, &ty.to_string()));
+                        }
                     }
                 }
                 if let Some(af) = self.s.ast_fn(id) {
@@ -5874,6 +6065,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // written (RUST_RENDERING.md §2.3).
                 let platform_fn = self.s.ast_fn(id).is_some_and(|af| af.platform);
                 let mut top_args: Vec<Ty> = type_args.to_vec();
+                let bound_args: Vec<Ty> = type_args.to_vec();
                 let mut top_reps: Vec<(String, String, super::slots::TopRep)> = Vec::new();
                 let mut top_pos_tis: Vec<usize> = Vec::new();
                 if !platform_fn && type_args.len() == f.type_params.len() {
@@ -5921,6 +6113,57 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     .filter(|&i| measures || is_pos_list(&ps[i].ty) || rooted.iter().any(|r| r.lists.contains(&i)))
                     .collect();
                 let pos_args: Vec<Option<String>> = args.iter().map(|x| self.pos_list_arg(x).or_else(|| self.temp_pos_list(x, indent))).collect();
+                // [rs-generic-proj] The free variables held as positions,
+                // and the call-site callbacks over them (RUST_RENDERING.md
+                // §2.1, §3); with a written top-level slot's (§2.3).
+                let mut free = super::generic_proj::FreePlan::default();
+                let mut free_refused = false;
+                if !flagged.is_empty() {
+                    match self.free_plan(f, &flagged, args, &pos_args, &e.ty) {
+                        Ok(p) => free = p,
+                        Err(r) => {
+                            free_refused = true;
+                            match r {
+                                super::generic_proj::FreeRefusal::Unsupported(v, t) => self.error(messages::rs_generic_proj_unsupported(&f.name, &v, &t.to_string())),
+                                super::generic_proj::FreeRefusal::TwoReps(v) => self.error(messages::rs_generic_proj_two_reps(&f.name, &v)),
+                            }
+                        }
+                    }
+                }
+                let free_pos_tis: Vec<usize> = free.pos.iter().map(|p| p.ti).collect();
+                for p in &free.pos {
+                    if let Some(b) = bound_args.get(p.ti) {
+                        self.f.call_subst.insert(p.var.clone(), super::slots::top_type_arg(b, super::slots::TopRep::Position));
+                    }
+                }
+                for (v, s, rep) in &top_reps {
+                    if *rep != super::slots::TopRep::Position {
+                        continue;
+                    }
+                    let (Some(ti), Some((root, at))) = (f.type_params.iter().position(|t| &t.name == v), self.top_slot_root(f, args, v, s)) else { continue };
+                    let root = self.norm_handle(root);
+                    free.at_slots.extend(at);
+                    let elem = super::generic_proj::elem_of(&bound_args[ti]);
+                    free.pos.push(super::generic_proj::FreePos { var: v.clone(), ti, root, elem });
+                }
+                if !free.pos.is_empty() {
+                    if let Err(v) = self.free_callbacks(f, args, &mut free) {
+                        let b = free.pos.iter().find(|p| p.var == v).and_then(|p| bound_args.get(p.ti)).cloned().unwrap_or(Ty::Unknown);
+                        self.error(messages::rs_generic_proj_unsupported(&f.name, &v, &b.to_string()));
+                        free.cbs.clear();
+                    }
+                }
+                // [rs-generic-proj] Each callback lambda over a position is
+                // rendered over it (`lambda`).
+                for cb in free.cbs.iter().filter(|c| c.kind == super::generic_proj::CbKind::Lambda) {
+                    let ExprKind::Lambda { body, .. } = &peel_wrappers(&args[cb.idx]).kind else { continue };
+                    let Ty::Fn { params: fps, ret: fret, .. } = self.s.unalias(&ps[cb.idx].ty).strip_quals().clone() else { continue };
+                    let over: Vec<(usize, super::paths::Handle)> = fps.iter().enumerate().filter_map(|(j, fp)| free.pos.iter().find(|p| super::generic_proj::bare_plain(fp, &p.var)).map(|p| (j, p.root.clone()))).collect();
+                    let answers_pos = free.pos.iter().any(|p| super::generic_proj::bare_plain(&fret, &p.var));
+                    let p0 = &free.pos[0];
+                    let why = (f.name.clone(), p0.var.clone(), bound_args.get(p0.ti).map(|t| t.to_string()).unwrap_or_default());
+                    self.f.free_cbs.insert(body as *const Block as usize, FreeLambda { params: over, answers_pos, why });
+                }
                 // [rs-host-wrap] Host code never resolves a projection: a
                 // list of positions given to a host fn's `List<T>` is the
                 // host's `T`, and its callbacks are wrapped below.
@@ -5940,7 +6183,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     if host_pos.iter().any(|h| h.lists.contains(&i)) || platform {
                         continue;
                     }
-                    if l.is_some() && !takes_pos_lists.contains(&i) {
+                    if l.is_some() && !takes_pos_lists.contains(&i) && !free.lists.contains(&i) && !free_refused {
                         self.error(messages::rs_pos_list_unsupported("passed to a parameter that does not take its root alongside"));
                     }
                 }
@@ -6025,6 +6268,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let (mut lets, mut a) = if sig::ref_anchors(self.s.slotted.of_fn(f)).is_empty() { self.call_args(&ps, args, indent) } else { self.anchored_args(f, &ps, args, indent) };
                 if !top_reps.is_empty() {
                     self.top_slot_args(f, args, &top_reps, &mut a);
+                }
+                for &i in &free.deeper {
+                    if i < a.len() {
+                        let simple = a[i].starts_with('&') || a[i].chars().all(|c| c.is_alphanumeric() || c == '_');
+                        a[i] = if simple { format!("&{}", a[i]) } else { format!("&({})", a[i]) };
+                    }
+                }
+                if !free.pos.is_empty() {
+                    self.free_args(&free, &ps, args, &mut lets, &mut a, indent);
+                    for cb in &free.cbs {
+                        if let ExprKind::Lambda { body, .. } = &peel_wrappers(&args[cb.idx]).kind {
+                            self.f.free_cbs.remove(&(body as *const Block as usize));
+                        }
+                    }
                 }
                 self.f.callee_bundle = saved_cb;
                 self.f.walk_elems = saved_we;
@@ -6235,7 +6492,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                     format!("::<{}>", ts.join(", "))
                 } else if !erased && tps > 0 && type_args.len() == tps && type_args.iter().all(|t| !t.is_unknown() && !super::body::foreign_var(t, &self.f.generics) && (f.kind == FnKind::Plain || !self.s.holds_proj(t))) && !impl_params {
-                    let mut ts: Vec<String> = type_args.iter().enumerate().map(|(i, t)| if top_pos_tis.contains(&i) { self.type_arg(t) } else { spell(self, t) }).collect();
+                    let mut ts: Vec<String> = type_args.iter().enumerate().map(|(i, t)| if free_pos_tis.contains(&i) { "usize".to_string() } else if top_pos_tis.contains(&i) { self.type_arg(t) } else { spell(self, t) }).collect();
                     // [rs-path] The path type parameters are inferred.
                     ts.extend(std::iter::repeat_n("_".to_string(), Self::generic_path_pairs(f).len()));
                     // [rs-root-bundle] The bundle's type, last.

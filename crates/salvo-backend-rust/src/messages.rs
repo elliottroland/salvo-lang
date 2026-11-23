@@ -318,6 +318,12 @@ salvo_syntax::messages! {
         "`{callee}`'s `{var}` is bound to `{ty}`, which reaches the caller's places, and `{callee}` writes no root slot over `{var}`: the Rust backend cannot render a generic holding such a value yet (the Kotlin backend runs it). `copy(…)` the value, or write `proj(?r) {var}` (`{var}(?r)` for a view) in `{callee}`'s signature"
     );
 
+    /// A type variable no slot is written over, held as positions by one
+    /// argument (or written) and as a borrow by another.
+    rs_generic_proj_two_reps = "rs-generic-proj:two-reps" (callee: &str, var: &str) => format!(
+        "`{callee}`'s `{var}` is bound to a projection that this call holds as positions in one argument (or that `{callee}` writes) and as a borrow in another, and the Rust backend holds one `{var}` one way only (the Kotlin backend runs it): pass the borrowed value as a handle, or `copy(…)` it"
+    );
+
     // [rs-canbe-proj]
     /// A list of positions handed to a generic whose type variable stands
     /// beside a root slot (`List<proj(?root) T>`), which would hold its

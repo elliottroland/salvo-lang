@@ -1,7 +1,8 @@
 // [proj-type-var] A type variable binds any type: a projection, a view or a
-// type with roots. Kotlin only: the Rust backend refuses a call binding an
-// unslotted type variable to one (`rs-generic-proj:unsupported`, Rust emit
-// data `types/generic_proj.sv`) until it renders call-site callbacks.
+// type with roots. Kotlin only: the Rust backend still refuses a call
+// binding an unslotted type variable to a view (`sum_rootless(iter(xs))`,
+// `rs-generic-proj:unsupported`, Rust emit data `types/generic_proj.sv`);
+// positions render (run data `types/free_callbacks.sv`).
 
 //--- a_generic_holds_projections_and_views
 // BACKENDS: kotlin

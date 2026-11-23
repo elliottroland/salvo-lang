@@ -409,6 +409,27 @@ pub fn top_type_arg(arg: &Ty, rep: TopRep) -> Ty {
 }
 
 impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
+    /// [rs-slot-root] [rs-generic-proj] The position `arg` is, when it is
+    /// a handle one list index into a container reached by fields: the
+    /// container's handle and the index's code (a `usize`).
+    pub fn index_handle(&self, arg: &salvo_core::ir::Expr) -> Option<(super::paths::Handle, String)> {
+        let Some(super::paths::HandleBinding::Total(mut h)) = super::body::bare(arg).and_then(|r| self.handle_of(&r.0)) else { return None };
+        let Some(super::paths::SStep::Dyn(super::paths::PStep::Index, code)) = h.steps.pop() else { return None };
+        if h.steps.iter().any(|st| !matches!(st, super::paths::SStep::Field(_) | super::paths::SStep::Tuple(_))) {
+            return None;
+        }
+        Some((h, code))
+    }
+
+    /// [rs-slot-root] The container a call's written top-level slot `s`
+    /// over `v` holds its positions in: its first argument at the slot's.
+    pub fn top_slot_root(&self, f: &FnDecl, args: &[salvo_core::ir::Expr], v: &str, s: &str) -> Option<(super::paths::Handle, Vec<usize>)> {
+        let sig = self.s.slotted.of_fn(f);
+        let at: Vec<usize> = sig.params.iter().take(args.len()).enumerate().filter(|(_, p)| top_slot_at(&self.s.unalias(&p.ty), s, v)).map(|(i, _)| i).collect();
+        let h = at.first().and_then(|&i| self.index_handle(&args[i])).map(|(h, _)| h)?;
+        Some((h, at))
+    }
+
     /// [rs-slot-root] A call's arguments at its callee's top-level slots
     /// and the bare variables beside them, in the variable's
     /// representation: a borrow `&X` is lent as `&&X`; a position is passed
@@ -466,10 +487,10 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
             if *rep != TopRep::Position {
                 continue;
             }
-            // The callbacks over a position are built at the call (J5).
-            let callback = tys.iter().any(|t| matches!(self.s.unalias(t).strip_quals(), Ty::Fn { .. }) && super::rooted::mentions(t, v));
+            // The callbacks over a position are built at the call
+            // (`ModuleEmitter::free_callbacks`).
             let answers = top_slot_at(self.s.slotted.of_fn(f).ret, s, v);
-            if callback || root.is_none() || (answers && !self.f.top_pos_let) {
+            if root.is_none() || (answers && !self.f.top_pos_let) {
                 self.error(crate::messages::rs_slot_root_position(&f.name));
                 return;
             }

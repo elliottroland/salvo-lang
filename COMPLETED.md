@@ -155,6 +155,62 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-23 — A type variable bound to a projection renders with call-site callbacks on Rust (WP-J's fifth slice, first part, J5a, of ROOTS_BUILD_PLAN.md; [rs-generic-proj] [rs-pos-list] [rs-place] [rs-slot-root])
+
+Planned in RUST_RENDERING.md §2.1, §2.3 (third case) and §3, and §10's J5
+row, split by the orchestrator (J5b: §7's `kept-callback`, N8, N10, the
+`types/generic_proj.sv` rewrite, `types/free_binding.sv`'s flips, `h3`);
+no language change. Built by the agent (calls in ROADMAP §0ce "WP-J5a's
+agent's calls"):
+- **The representation of an unslotted `T` bound to a projection**
+  (`generic_proj.rs` `ModuleEmitter::free_plan`): the position (`usize`
+  in the turbofish) where an argument at `List<T>` holds positions, the
+  signature writes `T` (`Mut T`, `List<Mut T>`, `(x: Mut T)`: B1's
+  `bump::<usize>(&mut hurt, …)`), or the result is a list of positions; a
+  handle at a bare `x: T` beside them passed as its position
+  (`two::<usize>(&hurt, &__h1__, …)`, R2-B2); a variable no argument
+  holds takes the position its link names (`lmap(hurt, (p) -> p)`'s
+  `U`). Otherwise the borrow the caller holds (`count_owned::<&str>(&long)`).
+  A borrow beside positions is `rs-generic-proj:two-reps` (new: `inner2`,
+  `inner`).
+- **Call-site callbacks** (`free_callbacks`, `body.rs` `free_args`,
+  `lambda`): a lambda over a position is rendered over it, each such
+  parameter a copy bound as a handle into the container, so a whole-value
+  assignment rebinds the copy (N7); a fn by name, a local or an implicit
+  fill is wrapped; a computed fn value is evaluated in its place and
+  wrapped; every other argument with effects is evaluated first, in order
+  (B2: `each(hurt, (p) -> { p.hp = 10 }, size(squad))` and `keep_n(hurt2,
+  (q) -> q.hp < 2, grow(squad))`, which rustc refuses with the closure
+  built in place). A writable top-level slot's callbacks are built the same
+  way (`set_hp(h, (x) -> { x.hp = 66 })`, `rs-slot-root:position`'s
+  fn-value case removed).
+- **`rs-pos-list`** no longer refuses a list of positions at a `List<T>`
+  or `List<Mut T>` parameter of such a variable; a `Placed` locator given
+  one spells `Stored` and answers the stored position, a handle into the
+  root (`second(hurt)`).
+- **`rs-generic-proj:unsupported` narrowed** to the rest: views and types
+  with roots, a slotted variable of the enclosing fn, platform fns and
+  effect members, other parameter and result shapes, a handle beside no
+  positions, kept callbacks and captures meeting another use of their root
+  (each_with's `first`, `keeper`).
+- **Gate**: Rust goldens, `lib/platform`, the examples and modules/aws
+  byte-identical (nothing that rendered before changed); Kotlin
+  byte-identical. Found: a lambda's parameter assigned whole fails kotlinc
+  (ROADMAP §0ce "WP-J5a left").
+
+Tests: Rust emit data `types/free_callbacks.sv` (each shape above, the two
+`two-reps` programs, the stays-refused `each_with` and `keeper`, the
+`Stored` locator) and `types/generic_proj.sv`'s `count_owned(long)` flipped
+to `emits:`; run data `types/free_callbacks.sv` on both backends
+(`2 1 12`, `101 9 102`; `3`, `4`; `1`, `a:1c:2`, `2`, `2`; `66`;
+`second(hurt)` then a write; a list made by a call evaluated in its
+place, `5`; read-only projections held as borrows through every shape),
+and the N7 program on Rust only; the stays-refused `look_with` (a
+callback writing its root by name) and `second_if` (a `Placed` locator
+with a callback) in emit data.
+Warm `cargo nextest run --no-fail-fast` 814/814 (4m20 wall, 244s of
+tests; the first run after a relink, the machine loaded).
+
 ### 2026-11-23 — A generic locator's places collapse through a `Placed` trait on Rust (WP-J's fourth slice, J4, of ROOTS_BUILD_PLAN.md; [rs-place] [rs-loc] [rs-path])
 
 Planned in RUST_RENDERING.md §4 and §10's J4 row; no language change.
