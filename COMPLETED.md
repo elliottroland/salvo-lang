@@ -155,6 +155,83 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — A writable walk on Rust copies nothing, and its maker is read off its signature (WP-M of ROOTS_BUILD_PLAN.md; [rs-iter-place] [iter-hands-out])
+
+Two user rules built: a writable walk must not copy the list (2026-11-20,
+"no O(n) copy"), and no Rust walk is keyed on a std fn's name (2026-11-21,
+widening WP-M; WP-G's agent's call 4). Calls in ROADMAP §0ce "WP-M's agent's
+calls".
+
+- **The walk without the copy** (`ir_emit/rooted.rs` `walk_source`,
+  `step_through`, `Detach`, `WalkShape`; runtime `seq.rs` `nil_of`): P4's
+  written walk stepped a `Vec<usize>` of `0..len` collected where it was
+  bound. A walk over a list it owns the elements of is now made over the
+  list and held **detached**, its view fields pointing at an empty list
+  (`crate::seq::nil_of(&squad)`, no allocation), its scalars kept; each
+  step makes the struct again over the list for that step only (`ListIter
+  { items: &squad, at: it.at }`), steps it with the walk's own step (std's
+  `next`, or the program's), writes the scalars back, and answers the
+  position of what it found (`crate::seq::index_in`). The same in a `?Next`
+  fill, over the bundle it is handed (the list). Each index on the way to
+  the list is evaluated once, where the walk is made (`let __wi1__ =
+  crate::index::SalvoIx(…);`): a step and an element find the list again,
+  and `for p in iter(rows[r]) { …; r = 1 }` wrote `rows[1]`'s elements on
+  Rust, `rows[0]`'s on Kotlin (found by the review; the elements' handles
+  re-evaluated `r` under P4's rendering too). A walk over a list of
+  positions borrows that list, as before, and each step copies the
+  position out: **one element shape**, a position by value, through steps,
+  fills, wrappers (`Path::resolve(&*__x0_, …)`) and handles (`squad[e]`;
+  `squad[*e]` before).
+- **Walk makers by signature** (`ModuleEmitter::walk_maker`, replacing
+  `list_walk_call`'s `iter`/`reversed`): one lent `List<proj(?root) T>`
+  parameter, answering a struct of one root, that parameter, over `T`,
+  whose fields view the list read-only or are scalars, rooted over its
+  list's elements as any such fn is ([rs-canbe-proj]). std's `iter`, `reversed`,
+  `enumerate`, `enumerate_rev` and a walk of the program's own alike: run
+  data `a_walk_of_ones_own_hands_out_places` ran on Kotlin only and now
+  runs on both, over a list and a list of positions.
+- **`enumerate_positions` deleted** (body.rs; `for e in enumerate(hurt)` was
+  a loop by index keyed on `enumerate`'s name and module, valid only
+  because it replaced std's own step). A walk of a list of positions is
+  held as positions even when only read, so `enumerate(hurt)` is std's walk
+  and step over the positions, its pair bound as a view whose `elem`
+  resolves at the root (another name for the pair too), and the read-only
+  `for p in iter(hurt) { println(p.name) }`, refused before, renders.
+- **`size` over positions deleted** (body.rs): the ordinary call,
+  `size_platform_(&hurt)`, is right (a list of positions is as long as the
+  list of places), O(1).
+- **Left, a DECISION for the user** (ROADMAP §0ce "WP-M left"): body.rs
+  `search_loop`, in a locator a `for` over a container of the program's own
+  whose `iter` answers std's `iter`, is a native loop keyed on the callee
+  being an `iter` of a `std.` module. The loop replaces the step, so it has
+  to know the walk is front to back; no declaration says so for an array,
+  so keying it on one needs a checker fact (recommended), a declaration
+  form, or no native loop. Also left, not walks: `locator`'s `get`/
+  `first`/`last` over positions and the array `Idx` test's `size`.
+
+Cost, measured on the emitted code: the walk's per-step work is a struct
+literal of its fields and the step; no allocation and no O(n) pass where it
+is bound (before: one `Vec<usize>` of the list's length per walk).
+
+Tests: Rust emit data `iteration/sequences.sv` (five cases rewritten to the
+detached walk, each asserting `!emits: (0..squad.len())`, and new
+`a_walk_of_ones_own_writes_through_positions`,
+`a_walk_of_a_list_of_positions_copies_each_position_out`; the refused
+user-walk case renamed `…_not_bound_…`, a temporary walk still borrows) and
+`handles/position_lists.sv` (`size` and `enumerate` cases rewritten; the
+pair bound again renders, `…_passed_whole_is_refused` replaces the
+used-whole refusal; a walk bound again is refused). Run data
+`iteration/iterators_hand_out_places.sv`: `a_walk_of_ones_own_hands_out_places`
+on both backends (and over a list of positions), new
+`walks_over_a_list_of_positions` (written front to back, read back to
+front, stepped by hand, `enumerate` and `enumerate_rev` with the pair bound
+again) and `the_list_a_walk_is_over_is_found_once`; Rust emit data
+`a_walk_viewing_its_list_writable_keeps_its_borrow` (refused). Goldens: the five Rust goldens gain the runtime's `nil_of` only;
+`lib/platform`, `examples/` and `modules/aws` regenerate with the same
+`seq.rs` change only (none of their programs holds a walk as positions);
+Kotlin untouched. Warm `cargo nextest run --no-fail-fast` 814/814 (3m55
+wall after an emitter rebuild, 226s of tests).
+
 ### 2026-11-24 — An element taken with `?:` from a writable list is a handle on Rust (WP-E1 of ROOTS_BUILD_PLAN.md; [rs-pick-handle])
 
 A defect fix (ROADMAP §0ce, L3's "Rust fails on the inline call"):

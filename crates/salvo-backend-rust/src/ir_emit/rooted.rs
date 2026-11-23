@@ -383,15 +383,54 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 }
 
-/// [rs-iter-place] Whether `value` makes a walk of a list's places: std's
-/// `iter` or `reversed` over a list. Answers the call and the list.
-pub(crate) fn list_walk_call(value: &salvo_core::ir::Expr) -> Option<(&salvo_core::ir::DeclId, &salvo_core::ir::Expr)> {
-    use salvo_core::ir::{ExprKind, FnRef};
-    let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &super::body::peel_wrappers(value).kind else { return None };
-    if id.module().to_string() != "std.core.list" || !matches!(id.name(), "iter" | "reversed") || args.len() != 1 {
+/// [rs-iter-place] How a walk of positions is held.
+#[derive(Clone, Debug)]
+pub enum WalkShape {
+    /// Over a list it owns the elements of: the walk struct with its view
+    /// of the list detached (see [`Detach`]), each step lent the list.
+    Detached(Detach),
+    /// Over a list of positions: the walk borrows that list, and each step
+    /// copies the position it answers out.
+    Stored,
+}
+
+/// [rs-iter-place] A walk struct held apart from the list it walks: its
+/// fields viewing the list (`items: proj(l) List<T>`) point at an empty
+/// list between steps, and each step makes the struct again over the list
+/// for that step only, its other fields (scalars: `at`) carried in and back.
+#[derive(Clone, Debug)]
+pub struct Detach {
+    /// The struct's Rust path (`crate::std_core_list::ListIter`).
+    pub path: String,
+    /// The fields viewing the list, and the others, by Rust name.
+    pub views: Vec<String>,
+    pub state: Vec<String>,
+}
+
+impl Detach {
+    /// The struct over `list` (a borrow of the list) with `from`'s state.
+    pub fn over(&self, list: &str, from: &str) -> String {
+        let fields: Vec<String> = self.views.iter().map(|v| format!("{v}: {list}")).chain(self.state.iter().map(|s| format!("{s}: {from}.{s}"))).collect();
+        format!("{} {{ {} }}", self.path, fields.join(", "))
+    }
+
+    /// The statements writing `from`'s state back into `to`.
+    pub fn back(&self, from: &str, to: &str) -> String {
+        self.state.iter().map(|s| format!("{to}.{s} = {from}.{s};")).collect::<Vec<_>>().join(" ")
+    }
+}
+
+/// [rs-iter-place] Re-arms a step's answer (`Emitted X | Finished`, `ret`
+/// its type) with the emitted element mapped by `map` (the bound name
+/// `__e_`); `None` when the step answers another shape.
+pub(crate) fn map_emitted(ret: &Ty, code: &str, map: &str) -> Option<String> {
+    let Ty::Union(arms) = ret.strip_quals() else { return None };
+    let fin = arms.iter().position(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished"))?;
+    if arms.len() != 2 || !arms[1 - fin].is_proj() {
         return None;
     }
-    Some((id, &args[0]))
+    let (e, f) = (2 - fin, fin + 1);
+    Some(format!("match {code} {{ crate::unions::Union2::U{e}(__e_) => crate::unions::Union2::U{e}({map}), crate::unions::Union2::U{f}(__f_) => crate::unions::Union2::U{f}(__f_) }}"))
 }
 
 /// [rs-iter-place] [iter-hands-out] Whether `g` can step a walk held as
@@ -420,22 +459,125 @@ fn walks_writable(t: &Ty) -> bool {
 }
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// [rs-iter-place] [iter-hands-out] Whether `g` makes a walk positions
+    /// can stand in for its list in: one lent parameter, a list of a type
+    /// parameter's elements (`list: List<proj(?root) T>`), answering a
+    /// struct of one root, that list, over the same type parameter (`-> Mut
+    /// ListIter<proj(?root) T>(list)`), whose fields either view the list
+    /// (`items: proj(l) List<T>`) or are scalars ([`Detach`]). Generic in
+    /// what it walks, it walks positions as it walks elements, whatever it
+    /// is called: std's `iter`, `reversed`, `enumerate` and a walk of the
+    /// program's own alike.
+    pub(crate) fn walk_maker(&self, g: &FnDecl) -> Option<Detach> {
+        if g.effect_params != 0 || g.implicit_params != 0 || g.params.len() != 1 || g.params[0].mode != PassMode::Lent {
+            return None;
+        }
+        // Rendered as any fn rooted over its list's elements: the list, then
+        // its hidden root (`iter(&squad, &())`) [rs-canbe-proj].
+        if !matches!(self.rooted_vars(g).as_slice(), [r] if r.lists == [0]) {
+            return None;
+        }
+        let Ty::Named { name, args, .. } = g.params[0].ty.strip_quals() else { return None };
+        if name != "List" || args.len() != 1 {
+            return None;
+        }
+        let v = g.type_params.iter().find(|t| !t.effect && is_bare_var(&args[0], &t.name))?;
+        let Ty::Named { name: s, args: rargs, roots } = g.ret.strip_quals() else { return None };
+        if roots.len() != 1 || !rargs.first().is_some_and(|a| is_bare_var(a, &v.name)) || salvo_core::ir::sig::ret_roots(salvo_core::ir::sig::Sig::of(g)) != [0] {
+            return None;
+        }
+        let sd = self.s.struct_decl(s)?;
+        let t0 = &sd.type_params.iter().find(|t| !t.effect)?.name;
+        if sd.roots.len() != 1 || sd.type_params.iter().filter(|t| !t.effect).count() != 1 {
+            return None;
+        }
+        let (mut views, mut state) = (Vec::new(), Vec::new());
+        for f in &sd.fields {
+            let n = crate::emit::rs_ident(&f.name);
+            if !salvo_core::ir::sig::field_root_slots(sd, f).is_empty() {
+                // A projection of type `List<T>` into a `List<T>` with `T`
+                // opaque is the list itself; read-only, it is held as a
+                // borrow (a writable one would be a position).
+                let list = matches!(f.ty.strip_quals(), Ty::Named { name, args, .. } if name == "List" && args.len() == 1 && is_bare_var(&args[0], t0));
+                if !list || !f.ty.is_proj() || super::is_mut(&f.ty) {
+                    return None;
+                }
+                views.push(n);
+            } else if super::is_copy_ty(&f.ty) && !mentions(&f.ty, t0) {
+                state.push(n);
+            } else {
+                return None;
+            }
+        }
+        if views.is_empty() {
+            return None;
+        }
+        let path = self.type_path(&self.s.key_of(&sd.id, &sd.name));
+        Some(Detach { path, views, state })
+    }
+
+    /// [rs-iter-place] Whether `value` makes a walk of a list's places (a
+    /// call of a [`walk_maker`](Self::walk_maker)); answers the call, the
+    /// list and how the walk detaches from it.
+    pub(crate) fn walk_maker_call<'e>(&self, value: &'e salvo_core::ir::Expr) -> Option<(&'e salvo_core::ir::DeclId, &'e salvo_core::ir::Expr, Detach)> {
+        use salvo_core::ir::{ExprKind, FnRef};
+        let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &super::body::peel_wrappers(value).kind else { return None };
+        let d = self.s.fn_decl(id).and_then(|g| self.walk_maker(g))?;
+        if args.len() != 1 {
+            return None;
+        }
+        Some((id, &args[0], d))
+    }
+
+    /// [rs-iter-place] A step of the walk `it` (its text: a local, or a
+    /// closure's `__p1_`) held as `shape`, through `call` (given the walk
+    /// argument's text), answering the position by value: over a detached
+    /// walk the struct is made again over `list` (a borrow of the list) for
+    /// the step only and the answered borrow becomes its index; over a list
+    /// of positions the position is copied out. `ret` is the step's result.
+    pub(crate) fn step_through(&self, shape: &WalkShape, ret: &Ty, it: &str, list: &str, call: impl FnOnce(&str) -> String) -> Option<String> {
+        match shape {
+            WalkShape::Detached(d) => {
+                let made = d.over(list, it);
+                let back = d.back("__w_", it);
+                let mapped = map_emitted(ret, "__s_", &format!("crate::seq::index_in({list}, __e_)"))?;
+                Some(format!("{{ let mut __w_ = {made}; let __s_ = {}; {back} {mapped} }}", call("&mut __w_")))
+            }
+            WalkShape::Stored => {
+                let step = call(&format!("&mut {it}"));
+                // A view holding positions (an `Enumerated` pair) is
+                // answered as it is.
+                match map_emitted(ret, "__s_", "*__e_") {
+                    Some(mapped) => Some(format!("{{ let __s_ = {step}; {mapped} }}")),
+                    None => Some(step),
+                }
+            }
+        }
+    }
+
     /// [rs-iter-place] The walks of `b` held as positions: a local bound to
-    /// `iter(xs)` or `reversed(xs)` over writable places, read only as a
-    /// step's argument ([`steps_positions`]; a `for` over it is one), whose steps are only
-    /// tested and narrowed, and whose elements are written (a field
-    /// assigned, or lent to a `Mut` parameter) and otherwise only read
-    /// through, passed to a call, or bound to another name. Anything else
-    /// keeps the walk a borrow of its source (and a write through it
-    /// refused).
+    /// a walk maker's call ([`Self::walk_maker`]) over writable places, read
+    /// only as a step's argument ([`steps_positions`]; a `for` over it is
+    /// one), whose steps are only tested and narrowed, and whose elements
+    /// are written (a field assigned, or lent to a `Mut` parameter; any use
+    /// at all over a list of positions) and otherwise only read through,
+    /// passed to a call (not a view holding positions), or bound to another
+    /// name. Anything else keeps the walk a borrow of its source (and a
+    /// write through it refused).
     pub(crate) fn positioned_walks(&self, b: &salvo_core::ir::Block) -> HashSet<String> {
         use salvo_core::ir::{ExprKind, FnRef, Stmt};
         use super::body::{peel_wrappers, walk_block};
         let mut iters: HashSet<String> = HashSet::new();
+        // The walks over a list of positions: held as positions even when
+        // only read, since a borrow of the list would read positions.
+        let mut over_positions: HashSet<String> = HashSet::new();
         walk_block(b, &mut |s| {
             if let Stmt::Let { local, value, .. } = s {
-                if self.adaptor_chain(value).is_some() {
+                if let Some(inner) = self.adaptor_chain(value) {
                     iters.insert(local.0.clone());
+                    if self.walk_maker_call(inner).is_some_and(|(_, l, _)| super::body::is_pos_list(&l.ty)) {
+                        over_positions.insert(local.0.clone());
+                    }
                 }
             }
         }, &mut |_| {});
@@ -458,6 +600,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // bound in several scopes).
         let mut steps: HashMap<String, std::collections::BTreeSet<String>> = HashMap::new();
         let mut elems: HashMap<String, std::collections::BTreeSet<String>> = HashMap::new();
+        // The elements that are views holding positions (an `Enumerated`
+        // pair), read only through their fields.
+        let mut views: HashSet<String> = HashSet::new();
         let size = |m: &HashMap<String, std::collections::BTreeSet<String>>| m.values().map(|v| v.len()).sum::<usize>();
         loop {
             let before = size(&steps) + size(&elems);
@@ -468,12 +613,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     } else if let ExprKind::Read { place, .. } = &peel_wrappers(value).kind {
                         if let Some(its) = elems.get(&place.root.0).filter(|_| place.steps.is_empty()).cloned() {
                             elems.entry(local.0.clone()).or_default().extend(its);
+                            if views.contains(&place.root.0) {
+                                views.insert(local.0.clone());
+                            }
                         }
                     }
                 }
-                Stmt::Narrow { local, from, .. } if from.steps.is_empty() => {
+                Stmt::Narrow { local, from, ty, .. } if from.steps.is_empty() => {
                     if let Some(its) = steps.get(&from.root.0).cloned() {
                         elems.entry(local.0.clone()).or_default().extend(its);
+                        if !ty.is_proj() {
+                            views.insert(local.0.clone());
+                        }
                     }
                 }
                 _ => {}
@@ -550,6 +701,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                     if let Some(its) = elems.get(&place.root.0) {
                         *ok.borrow_mut().entry(place.root.0.clone()).or_default() += 1;
+                        if views.contains(&place.root.0) {
+                            // A pair holding a position, where the callee
+                            // expects one holding the element.
+                            bad.borrow_mut().extend(its.iter().cloned());
+                        }
                         let lends_mut = decls.get(id).and_then(|d| match d {
                             salvo_core::ir::Decl::Fn(f) => f.params.get(i).map(|p| p.mode == PassMode::LentMut),
                             _ => None,
@@ -580,18 +736,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         let (written, bad) = (written.into_inner(), bad.into_inner());
-        iters.into_iter().filter(|it| written.contains(it) && !bad.contains(it)).collect()
+        iters.into_iter().filter(|it| (written.contains(it) || over_positions.contains(it)) && !bad.contains(it)).collect()
     }
 }
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-iter-place] A `let` of a walk held as positions, of one of its
-    /// steps, or of another name for one of its elements:
-    /// `let __ps1__ = (0..squad.len()).collect::<Vec<usize>>(); let mut it =
-    /// crate::std_core_list::iter::<usize, (), _>(&__ps1__, &());` walks the
-    /// positions, `let mut __step__2_ = crate::std_core_list::next__ListIter_(&mut it);`
-    /// answers a borrow of one, and the element is a handle into the root at
-    /// it (`squad[*__emitted__3_].hp`).
+    /// steps, or of another name for one of its elements: the walk as
+    /// [`Self::walk_source`] makes it, each step as [`Self::step_through`]
+    /// takes it (a position, by value), and the element a handle into the
+    /// root at it (`squad[__emitted__3_].hp`).
     pub(crate) fn positioned_let(&mut self, local: &salvo_core::ir::Local, ty: &Ty, value: &salvo_core::ir::Expr, indent: usize) -> Option<String> {
         use salvo_core::ir::{ExprKind, FnRef};
         let pad = "    ".repeat(indent);
@@ -599,7 +753,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if self.f.pos_walks.contains(&local.0) {
             // [rs-root-bundle] An adaptor over a walk of positions: rendered
             // positioned, its positions bound ahead of it.
-            if list_walk_call(value).is_none() {
+            if self.walk_maker_call(value).is_none() {
                 let inner = self.adaptor_chain(value)?.clone();
                 let (h, _) = self.walk_root(&inner, indent)?;
                 self.f.force_pos.insert(super::body::peel_wrappers(value) as *const salvo_core::ir::Expr as usize);
@@ -610,15 +764,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.f.pos_iters.insert(local.0.clone(), h);
                 return Some(format!("{binds}{pad}let mut {n} = {v};\n"));
             }
-            let (id, list) = list_walk_call(value)?;
-            let (id, list) = (id.clone(), list.clone());
-            let (ps, bind, h) = self.walk_positions(&list, indent)?;
-            let path = self.fn_path(&id);
+            let (_, list, d) = self.walk_maker_call(value)?;
+            let list = list.clone();
+            let (walk, bind, h, shape) = self.walk_source(value, &list, d, indent)?;
             self.f.tys.insert(local.0.clone(), ty.clone());
             self.f.kinds.insert(local.0.clone(), super::body::Kind::Owned);
             self.f.pos_iters.insert(local.0.clone(), h);
+            self.f.pos_shapes.insert(local.0.clone(), shape);
             let bind = bind.map(|b| format!("{pad}{b}\n")).unwrap_or_default();
-            return Some(format!("{bind}{pad}let mut {n} = {path}::<usize, (), _>({ps}, &());\n"));
+            return Some(format!("{bind}{pad}let mut {n} = {walk};\n"));
         }
         let pv = super::body::peel_wrappers(value);
         if let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &pv.kind {
@@ -635,7 +789,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         // effect pack first and the root as its bundle.
                         let g = self.s.fn_decl(id).filter(|g| self.bundled_fn(g));
                         let Some(g) = g else {
-                            return Some(format!("{pad}let mut {n} = {path}(&mut {it});\n"));
+                            // A step of the walk itself, answering the position.
+                            let Some(shape) = self.f.pos_shapes.get(&place.root.0).cloned() else {
+                                return Some(format!("{pad}let mut {n} = {path}(&mut {it});\n"));
+                            };
+                            let ret = self.s.fn_decl(id).map(|g| g.ret.clone()).unwrap_or(Ty::Unknown);
+                            let list = self.root_arg(&h, false);
+                            let Some(step) = self.step_through(&shape, &ret, &it, &list, |w| format!("{path}({w})")) else {
+                                self.error(super::super::messages::rs_iter_place_unsupported());
+                                return Some(String::new());
+                            };
+                            return Some(format!("{pad}let mut {n} = {step};\n"));
                         };
                         let ps = self.s.unalias_params(&g.params);
                         let (lets, mut a) = self.call_args(&ps[..effects], &args[..effects], indent);
@@ -650,6 +814,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         if let ExprKind::Read { place, .. } = &pv.kind {
+            if place.steps.is_empty() && self.f.pos_views.contains(&place.root.0) {
+                // Another name for a view holding positions: the pair, and
+                // its fields resolved as the first name's are.
+                let from = super::body::rs_local(&place.root.0);
+                let v = self.f.views.get(&from).cloned()?;
+                self.f.tys.insert(local.0.clone(), ty.clone());
+                self.f.views.insert(n.clone(), v);
+                self.f.kinds.insert(local.0.clone(), super::body::Kind::Owned);
+                self.f.pos_views.insert(local.0.clone());
+                return Some(format!("{pad}let mut {n} = {from};\n"));
+            }
             if place.steps.is_empty() {
                 if let Some(b) = self.f.pos_elems.get(&place.root.0).cloned() {
                     self.f.tys.insert(local.0.clone(), ty.clone());
@@ -666,19 +841,51 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     pub(crate) fn forget_walk(&mut self, name: &str) {
         self.f.pos_iters.remove(name);
         self.f.pos_steps.remove(name);
+        self.f.pos_shapes.remove(name);
+        if self.f.pos_views.remove(name) {
+            self.f.views.remove(&super::body::rs_local(name));
+        }
         if self.f.pos_elems.remove(name).is_some() {
             self.f.ref_handles.remove(name);
         }
     }
 
-    /// [rs-iter-place] Binds the narrowed step `local` (a borrow of a
-    /// position) as a handle into the walk's root at it.
-    pub(crate) fn bind_pos_elem(&mut self, local: &str, root: super::paths::Handle) {
+    /// [rs-iter-place] Binds the narrowed step `local` (a position, by
+    /// value) as a handle into the walk's root at it; or, when the step
+    /// answers a view holding positions (`Enumerated { index, elem }` over a
+    /// list of positions), as that view, each of its fields into the root
+    /// resolved there (`squad[*e.elem]`).
+    pub(crate) fn bind_pos_elem(&mut self, local: &str, root: super::paths::Handle, ty: &Ty) -> bool {
+        if !ty.is_proj() {
+            let Some(sd) = (match ty.strip_quals() {
+                Ty::Named { name, .. } => self.s.struct_decl(name),
+                _ => None,
+            }) else { return false };
+            let Some((c, el)) = pos_list_root(ty) else { return false };
+            let Ok(pt) = self.s.path_ty(&c, &el) else { return false };
+            let t0 = sd.type_params.iter().find(|t| !t.effect).map(|t| t.name.clone()).unwrap_or_default();
+            let mut fields = Vec::new();
+            for f in &sd.fields {
+                if salvo_core::ir::sig::field_root_slots(sd, f).is_empty() {
+                    continue;
+                }
+                if !f.ty.is_proj() || !is_bare_var(&f.ty, &t0) {
+                    return false;
+                }
+                fields.push((f.name.clone(), pt.clone()));
+            }
+            let name = sd.name.clone();
+            let n = super::body::rs_local(local);
+            self.f.views.insert(n, super::views::ViewBinding { roots: vec![root], fields, name, deref: true });
+            self.f.pos_views.insert(local.to_string());
+            return true;
+        }
         let mut steps = root.steps.clone();
-        steps.push(super::paths::SStep::Dyn(super::paths::PStep::Index, format!("*{}", super::body::rs_local(local))));
+        steps.push(super::paths::SStep::Dyn(super::paths::PStep::Index, super::body::rs_local(local)));
         let h = super::paths::Handle { root: root.root.clone(), steps };
         self.f.pos_elems.insert(local.to_string(), h.clone());
         self.bind_handle(local, super::paths::HandleBinding::Total(h));
+        true
     }
 }
 
@@ -712,9 +919,9 @@ pub struct WalkCall {
 /// [rs-iter-place] How a positioned call's walk argument is made.
 #[derive(Clone, Debug)]
 pub enum WalkArg {
-    /// `iter(xs)` or `reversed(xs)`, made here over the positions (bound
-    /// first when they are a copy).
-    Make { maker: salvo_core::ir::DeclId, positions: String, bind: Option<String> },
+    /// A walk maker's call (`iter(xs)`), made here (see
+    /// [`ModuleEmitter::walk_source`]), with what is bound ahead of it.
+    Make { walk: String, bind: Option<String>, shape: WalkShape },
     /// A local walk held as positions already.
     Local(String),
     /// An adaptor over such a walk, rendered positioned by its own call.
@@ -723,7 +930,8 @@ pub enum WalkArg {
 
 /// [rs-iter-place] Where a positioned walk's elements come from.
 enum WalkSrc<'e> {
-    Make(&'e salvo_core::ir::DeclId, &'e salvo_core::ir::Expr),
+    /// The maker's call, its list and how the walk detaches from it.
+    Make(&'e salvo_core::ir::Expr, &'e salvo_core::ir::Expr, Detach),
     Local(String),
     Adaptor(&'e salvo_core::ir::Expr),
 }
@@ -735,7 +943,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     pub(crate) fn adaptor_chain<'e>(&self, value: &'e salvo_core::ir::Expr) -> Option<&'e salvo_core::ir::Expr> {
         use salvo_core::ir::{ExprKind, FnRef};
         let v = super::body::peel_wrappers(value);
-        if list_walk_call(v).is_some() {
+        if self.walk_maker_call(v).is_some() {
             return walks_writable(&v.ty).then_some(v);
         }
         let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &v.kind else { return None };
@@ -778,8 +986,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn walk_src<'e>(&self, a: &'e salvo_core::ir::Expr) -> Option<WalkSrc<'e>> {
         use salvo_core::ir::ExprKind;
         let v = super::body::peel_wrappers(a);
-        if let Some((id, list)) = list_walk_call(v) {
-            return walks_writable(&v.ty).then_some(WalkSrc::Make(id, list));
+        if let Some((_, list, d)) = self.walk_maker_call(v) {
+            return walks_writable(&v.ty).then_some(WalkSrc::Make(v, list, d));
         }
         if let ExprKind::Read { place, .. } = &v.kind {
             if place.steps.is_empty() && self.f.pos_iters.contains_key(&place.root.0) {
@@ -798,7 +1006,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             _ => Ty::Unknown,
         };
         match self.walk_src(a)? {
-            WalkSrc::Make(_, list) => {
+            WalkSrc::Make(_, list, _) => {
                 let elem = elem_of(&list.ty);
                 if let Some(l) = self.pos_list_arg(list) {
                     return Some((self.f.pos_lists.get(&l).cloned()?, elem));
@@ -960,12 +1168,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         let walk = match self.walk_src(&args[idx]) {
-            Some(WalkSrc::Make(maker, list)) => {
+            Some(WalkSrc::Make(maker, list, d)) => {
                 let (maker, list) = (maker.clone(), list.clone());
-                let Some((positions, bind, _)) = self.walk_positions(&list, indent) else {
+                let Some((walk, bind, _, shape)) = self.walk_source(&maker, &list, d, indent) else {
                     return Some(Err("walks a list that is not a place"));
                 };
-                WalkArg::Make { maker, positions, bind }
+                WalkArg::Make { walk, bind, shape }
             }
             Some(WalkSrc::Local(n)) => WalkArg::Local(n),
             Some(WalkSrc::Adaptor(v)) => {
@@ -983,9 +1191,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// closure handing the bundle on, each callback over the elements bound
     /// over the element and handed on inside a closure resolving it in the
     /// bundle, and the root itself as the bundle:
-    /// `crate::std_core_seq::each_mut(&(), &mut crate::std_core_list::iter::<usize, (), _>(&__ps1__, &()),
-    /// &mut |__f0_, __x0_, __b_| __wcb3__(__f0_, crate::seq::Path::resolve(*__x0_, &mut *__b_)),
-    /// &mut |__p0_, __p1_, __b_| crate::std_core_list::next__ListIter_(&mut *__p1_), &mut squad)`.
+    /// `crate::std_core_seq::each_mut(&(), &mut { let __w_ = crate::std_core_list::iter::<_, (), _>(&squad, &()); … },
+    /// &mut |__f0_, __x0_, __b_| __wcb3__(__f0_, crate::seq::Path::resolve(&*__x0_, &mut *__b_)),
+    /// &mut |__p0_, __p1_, __b_| { let mut __w_ = crate::std_core_list::ListIter { items: &*__b_, at: (*__p1_).at }; … }, &mut squad)`:
+    /// a fill stepping the walk itself steps it as [`Self::step_through`] does.
     pub fn render_walk_call(&mut self, w: &WalkCall, ps: &[Param], lets: &mut Vec<String>, a: &mut Vec<String>) {
         let lend = match ps[w.idx].mode {
             PassMode::LentMut => "&mut ",
@@ -993,7 +1202,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             PassMode::Moved => "",
         };
         match &w.walk {
-            WalkArg::Make { maker, positions, bind } => {
+            WalkArg::Make { walk, bind, .. } => {
                 if let Some(b) = bind {
                     if w.forced {
                         self.f.walk_binds.push(b.clone());
@@ -1001,12 +1210,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         lets.insert(0, b.clone());
                     }
                 }
-                let maker = self.fn_path(maker);
-                a[w.idx] = format!("{lend}{maker}::<usize, (), _>({positions}, &())");
+                a[w.idx] = format!("{lend}{walk}");
             }
             WalkArg::Local(n) => a[w.idx] = format!("{lend}{}", super::body::rs_local(n)),
             WalkArg::Adaptor => {}
         }
+        let shape = match &w.walk {
+            WalkArg::Make { shape, .. } => Some(shape.clone()),
+            WalkArg::Local(n) => self.f.pos_shapes.get(n).cloned(),
+            WalkArg::Adaptor => None,
+        };
         for (j, nid, n, fxs) in &w.fills {
             let next = self.fn_path(nid);
             let mut xs: Vec<String> = (0..*n).map(|k| format!("__p{k}_")).collect();
@@ -1022,7 +1235,21 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     xa.push(if self.bundled_fn_mut(g) { "&mut *__b_".to_string() } else { "&*__b_".to_string() });
                     format!("{next}({})", xa.join(", "))
                 }
-                None => format!("{next}({it})"),
+                // A step of the walk itself, answering the position: the
+                // bundle is the list a detached walk walks.
+                None => match (&shape, self.s.fn_decl(nid)) {
+                    (Some(shape), Some(g)) => {
+                        let held = format!("(*__p{}_)", n.saturating_sub(1));
+                        match self.step_through(shape, &g.ret, &held, "&*__b_", |w| format!("{next}({w})")) {
+                            Some(step) => step,
+                            None => {
+                                self.error(super::super::messages::rs_iter_place_unsupported());
+                                String::new()
+                            }
+                        }
+                    }
+                    _ => format!("{next}({it})"),
+                },
             };
             let stored = ps[*j].mode == PassMode::Moved;
             a[*j] = if stored { format!("move |{}| {call}", xs.join(", ")) } else { format!("&mut |{}| {call}", xs.join(", ")) };
@@ -1055,9 +1282,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 xs.push(n.clone());
                 if is_bare_var(x, &w.t_var) {
                     if fn_ty_param_mode(t.strip_quals(), k) == PassMode::LentMut {
-                        call.push(format!("crate::seq::Path::resolve(*{n}, &mut *__b_)"));
+                        call.push(format!("crate::seq::Path::resolve(&*{n}, &mut *__b_)"));
                     } else {
-                        call.push(format!("crate::seq::Path::resolve_ref(*{n}, &*__b_)"));
+                        call.push(format!("crate::seq::Path::resolve_ref(&*{n}, &*__b_)"));
                     }
                 } else {
                     call.push(n);
@@ -1074,20 +1301,55 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 }
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
-    /// [rs-iter-place] The positions a walk of `list` steps through and the
-    /// root they are in: a list of positions is its own (`&hurt`, rooted
-    /// where its positions are); any other list's are bound first
-    /// (`let __ps1__: Vec<usize> = (0..squad.len()).collect();`).
-    pub(crate) fn walk_positions(&mut self, list: &salvo_core::ir::Expr, indent: usize) -> Option<(String, Option<String>, super::paths::Handle)> {
+    /// [rs-iter-place] The walk a maker's call `maker` makes over `list`,
+    /// held as positions, what is bound ahead of it, the root its positions
+    /// are in and how it is held. A list of positions is walked as it is
+    /// (`iter::<usize, (), _>(&hurt, &())`, rooted where its positions are);
+    /// any other list's walk is made over the list and detached from it, its
+    /// view pointing at an empty list bound first:
+    /// `let __nil1__ = crate::seq::nil_of(&squad);` and
+    /// `{ let __w_ = crate::std_core_list::iter(&squad, &()); crate::std_core_list::ListIter { items: &__nil1__, at: __w_.at } }`.
+    /// Nothing is copied: each step lends it the list ([`Self::step_through`]).
+    pub(crate) fn walk_source(&mut self, maker: &salvo_core::ir::Expr, list: &salvo_core::ir::Expr, d: Detach, indent: usize) -> Option<(String, Option<String>, super::paths::Handle, WalkShape)> {
+        use salvo_core::ir::{ExprKind, FnRef};
+        let ExprKind::Call { target: FnRef::Decl(id), .. } = &super::body::peel_wrappers(maker).kind else { return None };
         if let Some(l) = self.pos_list_arg(list) {
             let root = self.f.pos_lists.get(&l).cloned()?;
-            return Some((format!("&{}", super::body::rs_local(&l)), None, root));
+            let path = self.fn_path(id);
+            return Some((format!("{path}::<usize, (), _>(&{}, &())", super::body::rs_local(&l)), None, root, WalkShape::Stored));
         }
         let mut pre = Vec::new();
         let h = self.anchor_handle(list, indent, &mut pre).filter(|_| pre.is_empty())?;
         let h = self.norm_handle(h);
+        // Each position on the way to the list is evaluated once, where the
+        // walk is made: the steps and the elements resolve the list again,
+        // and an index written while the walk lives must not move them.
+        let mut binds = Vec::new();
+        let steps = h
+            .steps
+            .iter()
+            .map(|st| {
+                let mut once = |code: &String| {
+                    let v = self.fresh("wi");
+                    binds.push(format!("let {v} = {code};"));
+                    v
+                };
+                match st {
+                    super::paths::SStep::Dyn(k, code) => super::paths::SStep::Dyn(k.clone(), once(code)),
+                    super::paths::SStep::Opaque(t, code) => super::paths::SStep::Opaque(t.clone(), once(code)),
+                    super::paths::SStep::Proj(code) => super::paths::SStep::Proj(once(code)),
+                    other => other.clone(),
+                }
+            })
+            .collect();
+        let h = super::paths::Handle { root: h.root, steps };
         let place = self.render_path(&h.root, &h.steps, false);
-        let ps = self.fresh("ps");
-        Some((format!("&{ps}"), Some(format!("let {ps}: Vec<usize> = (0..{place}.len()).collect();")), h))
+        let nil = self.fresh("nil");
+        // The maker over the list as the steps will lend it (its hidden
+        // root `()`: the list's elements are its own, [rs-slot-root]).
+        let maker = self.fn_path(id);
+        let walk = format!("{{ let __w_ = {maker}::<_, (), _>(&{place}, &()); {} }}", d.over(&format!("&{nil}"), "__w_"));
+        binds.push(format!("let {nil} = crate::seq::nil_of(&{place});"));
+        Some((walk, Some(binds.join(" ")), h, WalkShape::Detached(d)))
     }
 }

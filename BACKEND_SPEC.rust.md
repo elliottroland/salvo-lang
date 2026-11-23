@@ -1344,8 +1344,10 @@ the blanket rule:
   }.expect(…)`, then `squad[__h1__].hp = 20`.
   * Since R8 (2026-11-18) `get(hurt, i)`, `size(hurt)` and the `Idx` form
     are std's platform `get`, `size` and `get_at` at `T = proj(squad) Mut
-    Player` [platform-proj]: the backend renders each call as above
-    (`size` is `(hurt.len() as i32)`), O(1), and never calls the host's.
+    Player` [platform-proj]: the backend renders `get` as above, O(1), and
+    never calls the host's; `size` is rendered as any call
+    (`crate::std_core_list::size_platform_(&hurt)`: the list of positions is
+    as long as the list of places).
     `first(hurt)` and `last(hurt)` are rendered the same way, as `get` at
     `0` and at `(hurt.len() as i32 - 1)` (`ModuleEmitter::locator`), and `i is
     Idx(hurt)` passes the positions as they are (`Idx`'s `qualifies` only
@@ -1455,22 +1457,65 @@ the blanket rule:
     keeps the borrow. A place answered by any fn handing out places
     whose walk is not held as positions is read through the walk's borrow
     (`iter_places`), a write through it refused, whatever the fn is called.
-    `for e in enumerate(hurt)` over a list of positions is a loop by index
-    only when the pass's step is std's own (in `enumerate`'s module): the
-    rendering replaces the step, so a step of another's would be skipped.
-  * **A bound walk** (a `for`'s pass or a `let`) of `iter(xs)` or
-    `reversed(xs)` over writable places, read only as a step's argument,
-    whose steps are only tested and narrowed and whose elements are only
-    read through, passed to calls, bound to other names and, somewhere,
-    written (a field assigned, or lent to a `Mut` parameter), walks the
-    list's positions: `let __ps1__: Vec<usize> = (0..squad.len()).collect();
-    let mut __pass__1_ = crate::std_core_list::iter::<usize, (), _>(&__ps1__, &());`
-    (a list of positions [rs-pos-list] is walked as it is, `&hurt`, rooted
-    where its positions are). `next` answers a borrow of a position, and the
-    narrowed element is a handle into the root at it:
-    `squad[*__emitted__3_].hp = 3i32`. The positions are a copy made where
-    the walk is bound, O(n); the checker refuses a shape change of the
-    source while the walk lives ([fate-poison]), so they stay valid.
+  * **Its walk is read off its maker's signature, not a name** (WP-M,
+    2026-11-24; `ModuleEmitter::walk_maker`): a fn of one lent parameter, a
+    list of a type parameter's elements (`list: List<proj(?root) T>`),
+    answering a struct of one root, that list, over the same type parameter
+    (`-> Mut ListIter<proj(?root) T>(list)`), whose fields either view the
+    list (`items: proj(l) List<T>`: with `T` opaque, the list itself) or are
+    scalars (`at: Int`). Generic in what it walks, it walks positions as it
+    walks elements: std's `iter`, `reversed`, `enumerate`, `enumerate_rev`,
+    and a walk of the program's own of that shape
+    (`walk<T>(list: List<proj(?root) T>) -> Mut Walk<proj(?root) T>(list)`)
+    alike. The parameter is lent read-only, the view fields are read-only
+    (a borrow on Rust), and the fn is rooted over its list's elements
+    [rs-canbe-proj], so its call is `walk::<_, (), _>(&squad, &())`.
+  * **A bound walk** (a `for`'s pass or a `let`) of such a maker's call over
+    writable places, read only as a step's argument, whose steps are only
+    tested and narrowed and whose elements are only read through, passed to
+    calls, bound to other names and, somewhere, written (a field assigned,
+    or lent to a `Mut` parameter), is held as positions; a walk of a list
+    of positions [rs-pos-list] is held as positions even when only read (a
+    borrow of that list would read positions). **Nothing is copied** (the
+    user, 2026-11-20: no O(n) copy):
+    * **Over a list it owns the elements of**, the walk is made over the
+      list and held **detached** from it (`ModuleEmitter::walk_source`,
+      `rooted::Detach`): its view fields point at an empty list of the
+      element type bound first (`crate::seq::nil_of`, no allocation), its
+      scalars kept, and each index on the way to the list evaluated once,
+      there (`let __wi1__ = crate::index::SalvoIx(…);`), since every step
+      and element resolves the list again: `let __nil1__ = crate::seq::nil_of(&squad); let mut
+      __pass__1_ = { let __w_ = crate::std_core_list::iter::<crate::Player,
+      (), _>(&squad, &()); crate::std_core_list::ListIter { items:
+      &__nil1__, at: __w_.at } };`. Each step makes the struct again over
+      the list for that step only, steps it, writes its scalars back, and
+      answers the position of the borrow the step answered
+      (`crate::seq::index_in`, from the two addresses; no element is read):
+      `let mut __step__2_ = { let mut __w_ = crate::std_core_list::ListIter
+      { items: &squad, at: __pass__1_.at }; let __s_ =
+      crate::std_core_list::next__ListIter_(&mut __w_); __pass__1_.at =
+      __w_.at; match __s_ { U1(__e_) => U1(crate::seq::index_in(&squad,
+      __e_)), U2(__f_) => U2(__f_) } };` (`ModuleEmitter::step_through`).
+      The step is whichever the walk is stepped by, std's or the program's
+      own, so how it moves through the list stays its own. A step answering
+      anything but a projection over a detached walk is
+      `rs-iter-place:unsupported`.
+    * **Over a list of positions** the walk is made over that list as it
+      is, at `T = usize` (`iter::<usize, (), _>(&hurt, &())`, rooted where
+      its positions are), and each step copies the position it answers out
+      (`U1(__e_) => U1(*__e_)`); a step answering a view holding positions
+      (`enumerate`'s `Enumerated { index, elem }`) is answered as it is, and
+      the narrowed pair is bound as a view whose `elem` resolves at the
+      root (`squad[(*e.elem)].hp`; another name for it too), so its fields
+      are read through it; passed whole the pair would hand a position
+      where an element is meant, and the walk is not held as positions
+      (then refused as a list of positions held inside a value,
+      `rs-canbe-proj:unsupported`).
+    * **One element shape**: every step of a walk of positions answers a
+      position by value, and the narrowed element is a handle into the root
+      at it: `squad[__emitted__3_].hp = 3i32`. The checker refuses a shape
+      change of the list while the walk lives ([fate-poison]), so the
+      positions stay valid.
   * **A walk handed to a bundled fn whose callback writes its elements**
     (std's `each_mut(iter(squad), f)`; `ModuleEmitter::walk_call`), and
     **an adaptor over such a walk** (`for p in filtering(iter(squad), keep)
@@ -1485,13 +1530,15 @@ the blanket rule:
     squad` as the callee lends its bundle; the type arguments are left to
     rustc:
     `let __wcb2__: &mut dyn FnMut(&(), &mut crate::Player) = &mut |…| …;
-    let __wv_ = crate::std_core_seq::each_mut(&(), &mut crate::std_core_list::iter::<usize, (), _>(&__ps1__, &()),
-    &mut |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve(*__x0_, &mut *__b_)),
-    &mut |__p0_, __p1_, __b_| crate::std_core_list::next__ListIter_(&mut *__p1_), &mut squad); __wv_`.
+    let __wv_ = crate::std_core_seq::each_mut(&(), &mut { let __w_ = crate::std_core_list::iter::<_, (), _>(&squad, &()); … },
+    &mut |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve(&*__x0_, &mut *__b_)),
+    &mut |__p0_, __p1_, __b_| { let mut __w_ = crate::std_core_list::ListIter { items: &*__b_, at: (*__p1_).at }; … }, &mut squad); __wv_`
+    (a fill stepping a detached walk makes it again over the bundle, which
+    is the walked list, as a bound step does over the list).
     A stored callback (an adaptor's `keep`) is moved into its wrapper,
-    `move |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve_ref(*__x0_, &*__b_))`;
+    `move |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve_ref(&*__x0_, &*__b_))`;
     a bound adaptor's steps are `next__Filtering_(&(), &mut __pass__1_,
-    &squad)`, and its element a handle (`squad[*__emitted__3_].hp`). Since
+    &squad)`, and its element a handle (`squad[__emitted__3_].hp`). Since
     no callback holds the root, several callbacks over the elements and an
     adaptor's own `keep` beside the caller's writes need nothing more. A
     walk bound first (`let it = iter(squad); each_mut(it, f)`) is handed on
@@ -1864,18 +1911,19 @@ the blanket rule:
     (`contains(hurt, p)`) is passed as that position, `&__h2__`, and read
     through the root as the list's elements are
     (`ModuleEmitter::position_in`).
-  * **`for e in enumerate(hurt)`** (and `enumerate_rev`, Q3b-4) is a loop by
-    index over the list of positions, each pair holding the position, which
-    every use of `e.elem` resolves at the root (`ModuleEmitter::enumerate_positions`;
-    the pair is bound as a view whose `elem` is held by reference):
-    `for __pi1__ in 0..hurt.len() { let e = crate::std_core_list::Enumerated { index: __pi1__ as i32, elem: &hurt[__pi1__] }; … squad[(*e.elem)].hp … }`.
+  * **`for e in enumerate(hurt)`** (and `enumerate_rev`, Q3b-4) walks the
+    list of positions with std's own walk and step, each pair holding a
+    position, which every use of `e.elem` resolves at the root (the pair is
+    bound as a view whose `elem` is held by reference; [rs-iter-place]):
+    `let mut __pass__3_ = crate::std_core_list::enumerate::<usize,
+    (), _>(&hurt, &()); … squad[(*e.elem)].hp …`.
   * **Refused** (`rs-canbe-proj:unsupported`, the call naming the callee):
     a list of positions given to a rooted fn whose result holds `T` other
-    than as `List<proj(list) T>`, except `enumerate` as a `for`'s subject
-    (the positions would travel inside a value, with no root), an
-    `enumerate` pair over positions used whole rather than through its
-    fields, and an element beside the list that is not a handle into its
-    root. Kotlin runs all of them. A lambda that writes through its
+    than as `List<proj(list) T>`, except a walk maker's call bound as a walk
+    of positions [rs-iter-place] (the positions would travel inside a value,
+    with no root), so also a walk of positions whose `enumerate` pair is
+    used whole rather than through its fields, and an element beside the
+    list that is not a handle into its root. Kotlin runs all of them. A lambda that writes through its
     parameter given to a callback over the bare `T` (`each(hurt, (p) -> {
     p.hp = 9 })` with `f: (x: T)`) is the checker's error on both backends
     (2026-11-18), `proj-generic-lend:writing-callback`.

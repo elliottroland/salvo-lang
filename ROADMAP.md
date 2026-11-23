@@ -2373,16 +2373,11 @@ WP-C2 entry, "C2's first slice"):
      at one element type, or a fn handing out places that is no step
      (`(proj(?l) T)?`), keeps the borrow (refused, as every step of the
      program's own was).
-  4. **Native spellings of std fns stay keyed on their names** (and
-     module): `list_walk_call` (`iter`, `reversed`), `enumerate_positions`
-     (`enumerate`, `enumerate_rev`, and its step must be in their module,
-     since the loop by index replaces the step), `size` over positions,
-     and a program's `iter` answering std's `iter` (body.rs, any `std.`
-     module's `iter`, looser than the others). They say which std function
-     the backend writes a loop for, not which fns hand out places. They are
-     spelled as strings in the backend rather than through
-     `salvo_syntax::known` [doc-compilerknown]. For the user: whether these
-     are in the WP-G gate's "any fn name".
+  4. *(Mostly retired by WP-M, 2026-11-24: `list_walk_call`'s `iter`/
+     `reversed`, `enumerate_positions`' `enumerate`/`enumerate_rev` and
+     `size` over positions are gone, walk makers read off their signature;
+     a program's `iter` answering std's `iter` in a locator, `search_loop`,
+     remains, a DECISION under "WP-M's agent's calls" below.)*
   5. **Defect found, not fixed** (exists at 3a77830e): a `?Next` filled by
      name with a step of the program's own at a callee whose callbacks are
      element-generic fails on both backends:
@@ -2573,6 +2568,80 @@ WP-C2 entry, "C2's first slice"):
     through a parameter its type says it keeps. Nor is a fn value whose
     parameter has `Mut` type arguments (`g: (xs: Mut List<Mut P>) -> None`,
     `g(s.ps)`) judged by the field's declared element types.
+- **WP-M's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-M entry):
+  1. **A walk maker is read off its signature**
+     (`ModuleEmitter::walk_maker`): one parameter `List<proj(?root) T>` over
+     a type parameter, lent read-only, answering a struct of one root, that
+     parameter, over the same type parameter, whose fields view the list
+     read-only (`proj(l) List<T>`, a borrow on Rust) or are Copy scalars
+     mentioning no type parameter, and rooted over its list's elements
+     ([rs-canbe-proj]'s `rooted_vars`, so its call is `(&list, &())`).
+     Generic in `T`, such a fn walks positions as it walks elements, so it
+     is instantiated at positions (a list of positions) or detached (an
+     owned list) whatever it is called. A struct with a field of any other
+     kind (a callback, a `T`, a second list) is no maker: its walk keeps
+     its borrow, and a write through it stays refused. Deques, sets and
+     arrays are not covered (their walks were never positioned).
+  2. **The position a detached step answers is recovered from the borrow
+     the step answered** (`crate::seq::index_in`, from the two addresses,
+     no element read), not computed from `at`: the step is the program's
+     or std's own and how it moves `at` is its business. Over a list of a
+     zero-sized element type every borrow has one address and
+     `index_in` answers 0; a write through such an element writes nothing,
+     so no program can tell.
+  3. **A walk of a list of positions is held as positions even when only
+     read** (`positioned_walks`' `over_positions`): a borrow of that list
+     reads positions, so the read-only `for p in iter(hurt) { println(p.name) }`,
+     refused before, renders, and `for e in enumerate(hurt)` is std's walk
+     and step over the positions (no loop by index). An `Enumerated` pair
+     over positions bound to another name is the same view (rendered, the
+     refusal `an_enumerate_pair_over_positions_used_whole_is_refused`
+     retired); passed whole to a call the walk is not positioned and the
+     call is refused as a list of positions held inside a value
+     (`rs-canbe-proj:unsupported`).
+  3b. **The list a walk is over is found once**: every index on the way
+     to it (`iter(rows[r])`) is bound where the walk is made, since each
+     step and each element finds the list again; a write of `r` inside the
+     loop moved them on Rust (the elements already under P4).
+  4. **One element shape: a position by value** (`usize`): over a list of
+     positions each step copies its position out (`*__e_`), so a wrapper
+     resolves `Path::resolve(&*__x0_, …)` and a handle is `squad[e]`,
+     where before WP-M a step over positions answered `&usize`.
+- **WP-M left**:
+  - **DECISION: the last walk keyed on a name, `search_loop`** (body.rs):
+    in a locator, a `for` over a container of the program's own whose
+    `iter` answers std's `iter` over a list or array of it (`fn iter<T>(list:
+    ArrayList<T>) -> Mut ArrayIter<T>(list) => list { return
+    iter(list.items) }`) is a native loop by position, keyed on the callee
+    being called `iter` in a `std.` module: the loop replaces the step, so
+    it must know the walk goes front to back over the whole run (a
+    `reversed` there would search in the wrong order). No existing
+    declaration says so for arrays (an array is a language type with no
+    `: Iter<self, It, T>` clause), so keying it on a declaration needs one
+    of: (a) a checker fact, no new syntax: the IR marks a call that is the
+    iteration a native `for` over its argument would make (the `iter` a
+    `for x in run` over an array or an `iterable platform type` resolves
+    to, [iter-for-native]); (b) a declaration form on std's `iter`s (a
+    modifier or tag saying "the container's native walk"), new surface;
+    (c) no native loop: render the locator's `for` through the walk's own
+    maker and step over positions, as WP-M renders a bound walk (needs the
+    locator path to take walks of positions, and array makers). Agent's
+    recommendation: (a), since it is the fact [iter-for-native] already
+    relies on and adds no syntax; (c) if the user wants no native loop at
+    all. Today's code is kept; run data `handles/user_locators.sv`
+    `a_hash_map_delegates_and_searches`.
+  - **Other backend sites still keyed on a std fn's name, not walks**:
+    `paths.rs` `locator`'s `get`/`first`/`last` over a list of positions
+    (std.core.list, [rs-pos-list]: the position at an index, O(1)), and
+    body.rs's `Idx` `qualifies` test over an array measured by
+    `std.core.array`'s `size` ([col-slice]). Neither is a walk; both are
+    for the user to put under the same rule or not.
+  - `filter` (and the other list fns) over an owned list on Rust still
+    hands its generic body the list's positions as a collected
+    `Vec<usize>` (`&(0..squad.len()).collect::<Vec<usize>>()`, [rs-canbe-proj]):
+    not a walk, and O(n) where `filter` is O(n) anyway, but a copy WP-M's
+    rule would also remove (a `Proj` over the list itself).
 - **WP-D's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-D entry):
   1. **A type variable's own slot is no projection the fn answers**, for

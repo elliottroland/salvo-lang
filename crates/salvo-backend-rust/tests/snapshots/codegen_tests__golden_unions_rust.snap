@@ -2223,6 +2223,12 @@ pub fn index_in<E>(root: &[E], e: &E) -> usize {
     i
 }
 
+/// [rs-iter-place] An empty list of `list`'s element type, for a walk held
+/// apart from the list it walks to view between steps (allocates nothing).
+pub fn nil_of<E>(_: &Vec<E>) -> Vec<E> {
+    Vec::new()
+}
+
 /// [rs-proj-partial] The position in its list root of the element a borrow
 /// of what the element holds (`&str` of a `String`) points at, found by
 /// identity. Traps when no element holds it.

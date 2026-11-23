@@ -271,11 +271,10 @@ fn main() [use] {
 //= cy 2
 
 //--- a_walk_of_ones_own_hands_out_places
-// [iter-hands-out] A walk of the program's own, stepped by a fn not called
-// `next`: what it answers over writable elements is a place in the list.
-// (On Rust a walk other than a list's holds a borrow, as its `next` would:
-// refused, in the Rust emit data.)
-// BACKENDS: kotlin
+// [iter-hands-out] [rs-iter-place] A walk of the program's own, stepped by a
+// fn not called `next`: what it answers over writable elements is a place in
+// the list. On Rust it is held as positions as std's walk is, read off its
+// maker's signature, over a list and over a list of positions alike.
 struct Player canbe Mut { name: Str, hp: Int }
 
 struct Walk<T>(l) canbe Mut {
@@ -304,8 +303,71 @@ fn main() [use] {
     if a is Emitted { a.hp = 50 }
     let b = step(w)
     if b is Emitted { b.hp = b.hp + 1 }
+    let hurt = filter(squad, (q) -> q.hp < 10)
+    let v = walk(hurt)
+    let c = step(v)
+    if c is Emitted { c.hp = c.hp + 100 }
     for p in squad { println("${p.name} ${p.hp}") }
 }
 //= stdout
 //= ada 50
-//= bo 8
+//= bo 108
+
+//--- walks_over_a_list_of_positions
+// [rs-iter-place] [rs-pos-list] Walks over a list of places (`filter`'s
+// answer): written through, front to back and back to front, stepped by hand,
+// and enumerated, the pair's element read through; on Rust every one is a
+// walk of the positions themselves, each step copying its position out.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ada", hp: 3 }, Mut Player { name: "bo", hp: 7 }, Mut Player { name: "cy", hp: 1 })
+    let hurt = filter(squad, (q) -> q.hp < 5)
+    for p in iter(hurt) { p.hp = p.hp + 10 }
+    for p in reversed(hurt) { println(p.name) }
+    let it = reversed(hurt)
+    let a = next(it)
+    if a is Emitted { a.hp = a.hp * 2 }
+    for e in enumerate(hurt) { println("${e.index} ${e.elem.name} ${e.elem.hp}") }
+    for e in enumerate_rev(hurt) {
+        let f = e
+        println("${f.index} ${f.elem.name}")
+    }
+    for p in squad { println("${p.name} ${p.hp}") }
+}
+//= stdout
+//= cy
+//= ada
+//= 0 ada 13
+//= 1 cy 22
+//= 1 cy
+//= 0 ada
+//= ada 13
+//= bo 7
+//= cy 22
+
+//--- the_list_a_walk_is_over_is_found_once
+// [rs-iter-place] The list a walk is over is found where the walk is made:
+// an index written inside the loop moves neither the walk nor the elements
+// it hands out (on Rust each step finds the list again, so the index is
+// evaluated once, ahead of the walk).
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let rows = array_of(Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 2 }), Mut List(Mut Player { name: "c", hp: 3 }, Mut Player { name: "d", hp: 4 }))
+    let r = 0
+    if r is Idx(rows) {
+        for p in iter(rows[r]) {
+            p.hp = p.hp + 10
+            r = 1
+        }
+    }
+    for u in rows { for p in u { println("${p.name} ${p.hp}") } }
+}
+//= stdout
+//= a 11
+//= b 12
+//= c 3
+//= d 4

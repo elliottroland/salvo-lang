@@ -2335,8 +2335,10 @@ Conventions:
   place is a position, `proj(xs) Mut T` [proj-handle]; so, since
   2026-11-18 (P5 of the explicit-roots run), is the element of a walk over
   an iterator viewing a place (`for p in iter(xs)`, `for p in it`): what an
-  iterator hands out lives in its roots [iter-yield-proj]. On Rust a write
-  through an iterator's element is still refused (BACKEND_SPEC.rust.md).
+  iterator hands out lives in its roots [iter-yield-proj]. On Rust a walk
+  whose elements are written steps through positions in its source, copying
+  nothing, and a shape the backend cannot hold so is refused
+  (BACKEND_SPEC.rust.md).
   Rust iterates `iter_mut()` when the body assigns through the element;
   Kotlin needed nothing.
 * [var-let-destructure] `let (a, b) = ...` and `let {field, field: name} = ...`

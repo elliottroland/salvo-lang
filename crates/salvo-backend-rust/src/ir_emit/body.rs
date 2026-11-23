@@ -74,6 +74,12 @@ pub(crate) struct FnState {
     pub pos_iters: HashMap<String, super::paths::Handle>,
     pub pos_steps: HashMap<String, super::paths::Handle>,
     pub pos_elems: HashMap<String, super::paths::Handle>,
+    /// [rs-iter-place] How each walk of positions (not an adaptor over one)
+    /// is held: detached from the list it walks, or over a list of positions.
+    pub pos_shapes: HashMap<String, super::rooted::WalkShape>,
+    /// [rs-iter-place] The elements of such walks bound as views (an
+    /// `Enumerated` pair over a list of positions).
+    pub pos_views: HashSet<String>,
     /// [rs-iter-place] While a walk call's arguments render, the bodies of
     /// its callbacks over the elements (by address): each takes the element
     /// itself (`&mut Player`), not a borrow of a borrow, so its parameters
@@ -1353,11 +1359,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if std::mem::take(&mut skip) {
                 continue;
             }
-            if let Some(code) = stmts.get(k + 1).and_then(|next| self.enumerate_positions(s, next, &stmts[k + 2..], indent)) {
-                out.push_str(&code);
-                skip = true;
-                continue;
-            }
             if self.f.loc.is_some() {
                 if let Some(code) = stmts.get(k + 1).and_then(|next| self.search_loop(s, next, indent)) {
                     out.push_str(&code);
@@ -1450,7 +1451,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     // [rs-iter-place] A step of a walk held as positions:
                     // the position, and the element a handle at it.
                     let code = self.narrow(local, &demote_refs(ty), from, &demote_refs(from_ty), because, indent);
-                    self.bind_pos_elem(&local.0, root);
+                    if !self.bind_pos_elem(&local.0, root, ty) {
+                        self.error(messages::rs_iter_place_unsupported());
+                    }
                     return code;
                 }
                 if self.f.iter_places.contains(&from.root.0) {
@@ -3940,99 +3943,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         format!("{pad}for mut {n} in {head} {{\n{b}{pad}}}\n")
     }
 
-    /// [rs-canbe-proj] `for e in enumerate(hurt)` over a list of positions:
-    /// a loop by index over the list, each pair `Enumerated { index, elem }`
-    /// holding the position, which every use of `e.elem` resolves at the
-    /// list's root (`squad[*e.elem]`). `pass_s` binds the pass, `loop_s`
-    /// drives it; the pair is only read through its fields.
-    fn enumerate_positions(&mut self, pass_s: &Stmt, loop_s: &Stmt, after: &[Stmt], indent: usize) -> Option<String> {
-        let Stmt::Let { local: pass, value: call, .. } = pass_s else { return None };
-        let ExprKind::Call { target: FnRef::Decl(id), args: cargs, .. } = &call.kind else { return None };
-        let rev = match id.name() {
-            "enumerate" => false,
-            "enumerate_rev" => true,
-            _ => return None,
-        };
-        if id.module().to_string() != "std.core.list" || cargs.len() != 1 {
-            return None;
-        }
-        let list = bare(peel_wrappers(&cargs[0]))?.clone();
-        let root = self.f.pos_lists.get(&list.0).cloned()?;
-        let Stmt::Loop { body, .. } = loop_s else { return None };
-        let [Stmt::Let { local: step, value: next_call, .. }, Stmt::Expr(Expr { kind: ExprKind::Switch { subject, arms, .. }, .. })] = body.stmts.as_slice() else { return None };
-        let ExprKind::Call { target: FnRef::Decl(next_id), args: nargs, .. } = &next_call.kind else { return None };
-        // [iter-hands-out] The step must be declared in `enumerate`'s
-        // module: the loop by index replaces the step, so any other step
-        // would be skipped.
-        let steps = self.s.fn_decl(next_id).is_some_and(super::rooted::steps_positions) && next_id.module() == id.module();
-        if !steps || nargs.len() != 1 || bare(&nargs[0]) != Some(pass) || bare(subject) != Some(step) || arms.len() != 2 || !matches!(arms[1].body.stmts.as_slice(), [Stmt::Break]) {
-            return None;
-        }
-        let [Stmt::Narrow { local: nar, ty: pair_ty, .. }, Stmt::Let { local: elem, value: ev, .. }, rest @ ..] = arms[0].body.stmts.as_slice() else { return None };
-        if bare(ev) != Some(nar) {
-            return None;
-        }
-        // Only a `for`'s own pass: the iterator and its step are read
-        // nowhere else.
-        let reads = |stmts: &[Stmt], names: &[&Local]| {
-            let mut hit = false;
-            let block = Block { stmts: stmts.to_vec(), value: None, span: body.span };
-            walk_block(&block, &mut |_| {}, &mut |e| {
-                if let ExprKind::Read { place, .. } = &e.kind {
-                    if names.contains(&&place.root) {
-                        hit = true;
-                    }
-                }
-            });
-            hit
-        };
-        if reads(rest, &[pass, step, nar]) || reads(after, &[pass]) {
-            return None;
-        }
-        // The pair holds a position, not the element: a use of it whole
-        // would pass the position where the element is meant.
-        let mut whole = false;
-        let block = Block { stmts: rest.to_vec(), value: None, span: body.span };
-        walk_block(&block, &mut |_| {}, &mut |e| {
-            if let ExprKind::Read { place, .. } = &e.kind {
-                if place.root == *elem && place.steps.is_empty() {
-                    whole = true;
-                }
-            }
-        });
-        if whole {
-            self.error(messages::rs_canbe_proj_unsupported(id.name(), "answers pairs holding positions, here used whole rather than through `.index` and `.elem`"));
-            return Some(String::new());
-        }
-        let (c, el) = super::rooted::pos_list_root(&cargs[0].ty)?;
-        let pt = self.s.path_ty(&c, &el).ok()?;
-        let pad = Self::pad(indent);
-        let i = self.fresh("pi");
-        let l = rs_local(&list.0);
-        let n = rs_local(&elem.0);
-        let pair = self.ty(pair_ty);
-        let pair = pair.split('<').next().unwrap_or(&pair).to_string();
-        let saved = (self.f.kinds.clone(), self.f.views.clone(), self.f.tys.get(&elem.0).cloned());
-        self.f.kinds.insert(elem.0.clone(), Kind::Owned);
-        self.f.tys.insert(elem.0.clone(), pair_ty.clone());
-        let name = match pair_ty.strip_quals() {
-            Ty::Named { name, .. } => name.clone(),
-            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => String::new(),
-            _ => String::new(),
-        };
-        self.f.views.insert(n.clone(), super::views::ViewBinding { roots: vec![root], fields: vec![("elem".to_string(), pt)], name, deref: true });
-        let b = self.stmts(rest, indent + 1);
-        self.f.kinds = saved.0;
-        self.f.views = saved.1;
-        match saved.2 {
-            Some(t) => self.f.tys.insert(elem.0.clone(), t),
-            None => self.f.tys.remove(&elem.0),
-        };
-        let range = if rev { format!("(0..{l}.len()).rev()") } else { format!("0..{l}.len()") };
-        let inner = Self::pad(indent + 1);
-        Some(format!("{pad}for {i} in {range} {{\n{inner}let {n} = {pair} {{ index: {i} as i32, elem: &{l}[{i}] }};\n{b}{pad}}}\n"))
-    }
-
     /// [rs-loc] [rs-path] In a locator, a `for` over a container of the
     /// program's own whose `iter` answers the iteration of a place in it
     /// (`iter(list.items[0..list.len])`): a search loop by position, each
@@ -5939,21 +5849,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // runs directly: the generic `qualifies` would take each slice as a
         // `&Vec`, which a run of one is not.
         if let FnRef::Decl(id) = target {
-            // [rs-pos-list] `size(hurt)` over a list of positions: its length
-            // is the list's.
-            if id.name() == "size" && id.module().to_string() == "std.core.list" && args.len() == 1 && is_pos_list(&args[0].ty) {
-                let mut l = &args[0];
-                while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } = &l.kind {
-                    l = value;
-                }
-                let saved = std::mem::replace(&mut self.f.pos_list_size, true);
-                let list = match bare(l) {
-                    Some(local) => rs_local(&local.0),
-                    None => format!("({})", self.value(l, indent)),
-                };
-                self.f.pos_list_size = saved;
-                return format!("({list}.len() as i32)");
-            }
             let is_disjoint_test = id.name() == "qualifies"
                 && id.path().first().is_some_and(|q| q == salvo_syntax::known::DISJOINT_QUALIFIER)
                 && id.module().to_string() == "std.core.ref"

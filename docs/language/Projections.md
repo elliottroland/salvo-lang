@@ -2488,14 +2488,15 @@ positions in the root they are handed:
 pub fn each_mut<It, T, E, __R0_>(e_: &E, it: &mut It, f: &mut dyn FnMut(&E, &mut T, &mut __R0_),
     next: &mut dyn FnMut(&E, &mut It, &__R0_) -> Union2<T, Finished>, __r0_: &mut __R0_)
 
-// each_mut(iter(squad), (p) -> { p.hp = p.hp + 1 }), abridged: the walk is over squad's positions
-each_mut(&(), &mut iter(&positions, &()), &mut |_, x, root| bump(Path::resolve(*x, &mut *root)), …, &mut squad)
+// each_mut(iter(squad), (p) -> { p.hp = p.hp + 1 }), abridged: the walk is held apart from squad,
+// and each step is made over the root it is handed, answering a position
+each_mut(&(), &mut detached_walk, &mut |_, x, root| bump(Path::resolve(&*x, &mut *root)), …, &mut squad)
 ```
 
 No callback holds the root, so a walk of written places is advanced while
 the elements it handed out are in use: a walk only read holds a borrow of
-its source, and a walk whose places are written steps through a copy of
-the source's positions. So `for p in iter(squad) { p.hp = 10 }`, a bound
+its source, and a walk whose places are written steps through positions
+in it, holding no borrow between steps and copying nothing. So `for p in iter(squad) { p.hp = 10 }`, a bound
 walk's `next` results, `each_mut`, and the elements of adaptors over such
 walks (`for p in filtering(iter(squad), (q) -> q.hp < 5) { p.hp = 10 }`,
 `each_mut(taking(…), f)`) all write `squad[i].hp`: each step is handed

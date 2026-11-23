@@ -1247,7 +1247,8 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | `Ty::RootedVar` not yet recognized by the `matches!(…, Ty::Var(_))` / `if let Ty::Var(..)` tests and the tuple matches of `unify`, `spec_cmp` (types.rs) and `tys_match_renamed` (single-type matches and the type-variable walkers already treat it as a variable) | WP-A1 | WP-C2 |
 | 25 compiler comments saying `canbe proj` | P1 | WP-P |
 | ~~"Hands out places" keyed on the name `next` (checker `answers_places_in_roots`; Rust `iter_places`, `positioned_walks`, `positioned_let`, `?Next` fills, `enumerate_positions`' step)~~ | P5b | removed by WP-G (`check::hands_out_places`, `FnDecl::hands_out_places`) |
-| The Rust backend's native spellings of std's list walks keyed on std fn names and modules (`list_walk_call`: `iter`/`reversed`; `enumerate_positions`: `enumerate`/`enumerate_rev`; `size` over positions; a program's `iter` answering std's) — what loop the backend writes for a std fn, not which fns hand out places (WP-G's agent's call 4) | before WP-G | open (the user's call whether the WP-G gate covers them) |
+| ~~The Rust backend's native spellings of std's list walks keyed on std fn names and modules (`list_walk_call`: `iter`/`reversed`; `enumerate_positions`: `enumerate`/`enumerate_rev`; `size` over positions)~~ — removed by WP-M (walk makers read off their signature, `ModuleEmitter::walk_maker`; `enumerate` over positions is std's own walk and step; `size` renders as any call); **still open**: a program's `iter` answering std's in a locator (`search_loop`, body.rs), a DECISION in ROADMAP §0ce "WP-M left" (WP-G's agent's call 4) | before WP-G | WP-M (three of four); `search_loop`: the user's call |
+| ~~A written walk on Rust steps a `Vec<usize>` of its source's positions collected where it is bound (O(n))~~ | P4 | removed by WP-M (the walk held detached from its list, each step made over it for the step only) |
 
 ## 7. Status
 
@@ -1275,7 +1276,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | KT | main | J6 | done (814/814, 3m59) | 6cd00a53 |
 | L2 | main | L | done (814/814, 4m09) | 9bc78531 |
 | L3 | main | L2 | done (814/814, 4m32) | e7a71400 |
-| E1 | main | L3 | todo | |
+| E1 | main | L3 | done (814/814, 3m46) | 4f3e1d2c |
 | I | backend | J; **stop: user checkpoint before** (host ABI) | todo | |
 | M | backend | I | todo | |
 | S | main | L, J, I, M | todo | |

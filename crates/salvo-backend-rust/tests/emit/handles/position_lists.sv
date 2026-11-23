@@ -19,12 +19,13 @@ fn heal(squad: Mut List<Mut Player>) -> None {
 
 //--- size_of_a_position_list_is_its_length
 // [rs-pos-list] [platform-proj] `size` over a list of places is std's Salvo
-// overload, rendered at the call as the list's length.
+// overload, rendered as any call: the list of positions is as long as the
+// list of places.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn count_hurt(squad: Mut List<Mut Player>) -> Int {
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits: return (hurt.len() as i32);
+    //~ emits: return crate::std_core_list::size_platform_(&hurt);
     return size(hurt)
 }
 
@@ -100,34 +101,57 @@ fn heal(squad: Mut List<Mut Player>) -> None {
     }
 }
 
-//--- enumerating_a_position_list_loops_by_index
-// [rs-canbe-proj] `for e in enumerate(hurt)`: a loop by index over the list,
-// each pair holding the position, which `e.elem` resolves at the root.
+//--- enumerating_a_position_list_walks_its_positions
+// [rs-iter-place] [rs-canbe-proj] `for e in enumerate(hurt)`: std's own walk
+// and step over the list of positions, each pair holding a position, which
+// `e.elem` resolves at the root.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn show(squad: Mut List<Mut Player>) [use] -> None {
     use StdConsole()
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits: for __pi1__ in 0..hurt.len() {
-    //~|         let e = crate::std_core_list::Enumerated { index: __pi1__ as i32, elem: &hurt[__pi1__] };
+    //~ emits:     let mut __pass__3_ = crate::std_core_list::enumerate::<usize, (), _>(&hurt, &());
+    //~|     loop {
+    //~|         let mut __step__4_ = crate::std_core_list::next__ListEnumerateIter_(&mut __pass__3_);
     for e in enumerate(hurt) {
         //~ emits: squad[(*e.elem)].hp
         println(e.elem.hp)
     }
 }
 
-//--- an_enumerate_pair_over_positions_used_whole_is_refused
-// [rs-canbe-proj] The pair holds a position, not the element: used whole it
-// would pass the position where the element is meant.
+//--- an_enumerate_pair_over_positions_bound_again_resolves_the_same
+// [rs-iter-place] The pair bound to another name is the same pair, its
+// position resolved at the same root.
 struct Player canbe Mut { name: Str, hp: Int }
+
+fn show(squad: Mut List<Mut Player>) [use] -> None {
+    use StdConsole()
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    for e in enumerate(hurt) {
+        //~ emits: let mut f = e;
+        let f = e
+        //~ emits: squad[(*f.elem)].hp
+        println("${f.index} ${f.elem.hp}")
+    }
+}
+
+//--- an_enumerate_pair_over_positions_passed_whole_is_refused
+// [rs-iter-place] [rs-canbe-proj] The pair holds a position, not the
+// element: passed whole it would hand the position where the element is
+// meant, so the walk is not held as positions, and a list of positions held
+// inside a value is refused.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn idx<T>(p: Enumerated<proj(?root) T>(?l)) [] -> Int {
+    return p.index
+}
 
 fn show(squad: Mut List<Mut Player>) [use] -> None {
     use StdConsole()
     let hurt = filter(squad, (p) -> p.hp < 5)
     //~ refused[rs-canbe-proj:unsupported]
     for e in enumerate(hurt) {
-        let f = e
-        println(f.index)
+        println(idx(e))
     }
 }
 
@@ -158,8 +182,9 @@ fn has(squad: Mut List<Mut Player>, bench: Mut List<Mut Player>) [use] -> None {
 }
 
 //--- enumerate_over_positions_kept_as_a_value_is_refused
-// [rs-canbe-proj] Only a `for`'s own `enumerate(hurt)` is a loop by index;
-// the iterator kept as a value would carry positions with no root.
+// [rs-iter-place] [rs-canbe-proj] A walk of a list of positions is held as
+// positions only where every use is one the emitter renders; bound again
+// it would carry positions with no root.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn show(squad: Mut List<Mut Player>) [use] -> None {
@@ -167,6 +192,7 @@ fn show(squad: Mut List<Mut Player>) [use] -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
     //~ refused[rs-canbe-proj:unsupported]
     let it = enumerate(hurt)
+    let again = it
     println("${size(hurt)}")
 }
 

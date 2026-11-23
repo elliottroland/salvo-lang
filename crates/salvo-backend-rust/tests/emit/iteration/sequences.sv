@@ -99,21 +99,27 @@ fn main() [use] {
 //--- an_iterators_place_written_walks_positions
 // [rs-iter-place] A walk whose places are written steps through positions in
 // its source, each element a handle into it; a read-only walk keeps its
-// borrow.
+// borrow. Nothing is copied: the walk is made over the list and held apart
+// from it, its view of the list an empty list, and each step makes it again
+// over the list for that step only, answering the position by value.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal(p: Mut Player) -> None { p.hp = p.hp + 1 }
 
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    //~ !emits: (0..squad.len())
+    //~ !emits: squad.clone()
+    //~ !emits: squad.to_vec()
     for p in iter(squad) {
-        //~ emits:     let __ps1__: Vec<usize> = (0..squad.len()).collect();
-        //~|     let mut __pass__1_ = crate::std_core_list::iter::<usize, (), _>(&__ps1__, &());
-        //~ emits:             squad[*__emitted__3_].hp = 3i32;
+        //~ emits:     let __nil1__ = crate::seq::nil_of(&squad);
+        //~|     let mut __pass__1_ = { let __w_ = crate::std_core_list::iter::<_, (), _>(&squad, &()); crate::std_core_list::ListIter { items: &__nil1__, at: __w_.at } };
+        //~ emits:         let mut __step__2_ = { let mut __w_ = crate::std_core_list::ListIter { items: &squad, at: __pass__1_.at }; let __s_ = crate::std_core_list::next__ListIter_(&mut __w_); __pass__1_.at = __w_.at; match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(crate::seq::index_in(&squad, __e_)), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } };
+        //~ emits:             squad[__emitted__3_].hp = 3i32;
         p.hp = 3
     }
     for p in iter(squad) {
-        //~ emits:             crate::heal(&mut squad[*__emitted__6_]);
+        //~ emits:             crate::heal(&mut squad[__emitted__6_]);
         heal(p)
     }
 }
@@ -126,10 +132,11 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
-    //~ emits: crate::std_core_seq::filtering(crate::std_core_list::iter::<usize, (), _>(&__ps1__, &()), move |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve_ref(*__x0_, &*__b_)), move |__p0_, __p1_, __b_| crate::std_core_list::next__ListIter_(&mut *__p1_), &squad)
+    //~ !emits: (0..squad.len())
+    //~ emits: crate::std_core_seq::filtering({ let __w_ = crate::std_core_list::iter::<_, (), _>(&squad, &()); crate::std_core_list::ListIter { items: &__nil1__, at: __w_.at } }, move |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve_ref(&*__x0_, &*__b_)), move |__p0_, __p1_, __b_| { let mut __w_ = crate::std_core_list::ListIter { items: &*__b_, at: (*__p1_).at }; let __s_ = crate::std_core_list::next__ListIter_(&mut __w_); (*__p1_).at = __w_.at; match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(crate::seq::index_in(&*__b_, __e_)), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } }, &squad)
     //~ emits: let mut __step__2_ = crate::std_core_seq::next__Filtering_(&(), &mut __pass__1_, &squad);
     for p in filtering(iter(squad), (q) -> q.hp < 5) {
-        //~ emits: squad[*__emitted__3_].hp = 3i32;
+        //~ emits: squad[__emitted__3_].hp = 3i32;
         p.hp = 3
     }
 }
@@ -142,23 +149,23 @@ fn heal(p: Mut Player) -> None { p.hp = p.hp + 1 }
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     for p in taking(iter(squad), 1) {
-        //~ emits: crate::heal(&mut squad[*__emitted__3_]);
+        //~ emits: crate::heal(&mut squad[__emitted__3_]);
         heal(p)
     }
 }
 
 //--- a_next_result_written_is_a_position
 // [rs-iter-place] What `next` answers over a walk held as positions is a
-// borrow of a position, and the narrowed element a handle at it.
+// position, by value, and the narrowed element a handle at it.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     let it = iter(squad)
     let a = next(it)
-    //~ emits:     let mut a = crate::std_core_list::next__ListIter_(&mut it);
+    //~ emits:     let mut a = { let mut __w_ = crate::std_core_list::ListIter { items: &squad, at: it.at }; let __s_ = crate::std_core_list::next__ListIter_(&mut __w_); it.at = __w_.at; match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(crate::seq::index_in(&squad, __e_)), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } };
     if a is Emitted {
-        //~ emits:         squad[*a__1_].hp = 3i32;
+        //~ emits:         squad[a__1_].hp = 3i32;
         a.hp = 3
     }
 }
@@ -172,7 +179,7 @@ struct Player canbe Mut { name: Str, hp: Int }
 //~ emits(std/core/seq.rs): pub fn each_mut<It, T: Clone, E: Clone, __R0_>(e_: &E, it: &mut It, f: &mut dyn FnMut(&E, &mut T, &mut __R0_), next: &mut dyn FnMut(&E, &mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __r0_: &mut __R0_) {
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
-    //~ emits: &mut |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve(*__x0_, &mut *__b_)), &mut |__p0_, __p1_, __b_| crate::std_core_list::next__ListIter_(&mut *__p1_), &mut squad); __wv_ }
+    //~ emits: &mut |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve(&*__x0_, &mut *__b_)), &mut |__p0_, __p1_, __b_| { let mut __w_ = crate::std_core_list::ListIter { items: &*__b_, at: (*__p1_).at }; let __s_ = crate::std_core_list::next__ListIter_(&mut __w_); (*__p1_).at = __w_.at; match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(crate::seq::index_in(&*__b_, __e_)), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } }, &mut squad); __wv_ }
     each_mut(iter(squad), (p) -> { p.hp = 3 })
 }
 
@@ -327,10 +334,103 @@ fn main() -> None {
     two(iter(squad), iter(List(1, 2)), (p) -> { p.hp = 7 })
 }
 
-//--- a_walk_of_ones_own_writing_its_places_is_refused
-// [rs-iter-place] [iter-hands-out] A step of any name over a walk other than
-// a list's: its places are read through the walk's borrow, as a `next`'s
-// would be, so a write through one is refused.
+//--- a_walk_of_ones_own_writes_through_positions
+// [rs-iter-place] [iter-hands-out] Which walk is made over positions is read
+// off the maker's signature, not its name: `walk` takes a list of a type
+// parameter's elements and answers a struct rooted in it whose fields view
+// the list or are scalars, as std's `iter` does, so a bound walk of it whose
+// places are written is held apart from the list and stepped by `step` (any
+// name: [iter-hands-out]) over it, as std's walk is.
+struct Player canbe Mut { name: Str, hp: Int }
+
+struct Walk<T>(l) canbe Mut {
+    items: proj(l) List<T>
+    at: Int
+}
+
+fn walk<T>(list: List<proj(?root) T>) [] -> Mut Walk<proj(?root) T>(list) => list {
+    return Mut Walk<proj(root) T> { items: list, at: 0 }
+}
+
+fn step<T>(p: Mut Walk<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
+    let elem = get(p.items, p.at)
+    if elem is None {
+        return finished()
+    }
+    p.at = p.at + 1
+    return emitted(elem)
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    //~ !emits: (0..squad.len())
+    //~ emits:     let mut w = { let __w_ = crate::walk::<_, (), _>(&squad, &()); crate::Walk { items: &__nil1__, at: __w_.at } };
+    let w = walk(squad)
+    //~ emits:     let mut a = { let mut __w_ = crate::Walk { items: &squad, at: w.at }; let __s_ = crate::step(&mut __w_); w.at = __w_.at; match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(crate::seq::index_in(&squad, __e_)), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } };
+    let a = step(w)
+    if a is Emitted {
+        //~ emits:         squad[a__1_].hp = 50i32;
+        a.hp = 50
+    }
+}
+
+//--- a_walk_viewing_its_list_writable_keeps_its_borrow
+// [rs-iter-place] A maker lending its list writable, whose walk views it
+// writable (`proj(l) Mut List<T>`, a position on Rust, not a borrow), is no
+// maker a walk of positions is made by: the walk keeps its borrow, and a
+// write through what its step answers is refused (the Kotlin backend runs
+// it).
+struct Player canbe Mut { name: Str, hp: Int }
+
+struct MWalk<T>(l) canbe Mut {
+    items: proj(l) Mut List<T>
+    at: Int
+}
+
+fn mwalk<T>(list: Mut List<proj(?root) T>) [] -> Mut MWalk<proj(?root) T>(list) => list: Mut {
+    return Mut MWalk<proj(root) T> { items: list, at: 0 }
+}
+
+fn mstep<T>(p: Mut MWalk<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
+    let elem = get(p.items, p.at)
+    if elem is None {
+        return finished()
+    }
+    p.at = p.at + 1
+    return emitted(elem)
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 })
+    let w = mwalk(squad)
+    let a = mstep(w)
+    if a is Emitted {
+        //~ refused[rs-iter-place:unsupported]
+        a.hp = 50
+    }
+}
+
+//--- a_walk_of_a_list_of_positions_copies_each_position_out
+// [rs-iter-place] [rs-pos-list] A walk of a list of positions borrows that
+// list (the root is another), and each step copies the position it answers
+// out: one element shape, a position by value, over either kind of list.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 9 })
+    let hurt = filter(squad, (q) -> q.hp < 5)
+    //~ emits:     let mut __pass__1_ = crate::std_core_list::reversed::<usize, (), _>(&hurt, &());
+    //~ emits:         let mut __step__2_ = { let __s_ = crate::std_core_list::next__ListReversedIter_(&mut __pass__1_); match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(*__e_), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } };
+    for p in reversed(hurt) {
+        //~ emits:             squad[__emitted__3_].hp = 2i32;
+        p.hp = 2
+    }
+}
+
+//--- a_walk_of_ones_own_not_bound_writing_its_places_is_refused
+// [rs-iter-place] [iter-hands-out] A walk stepped where it is made (not bound
+// to a name) is not held as positions: its places are read through the
+// walk's borrow, as a `next`'s would be, so a write through one is refused.
 struct Player canbe Mut { name: Str, hp: Int }
 
 struct Walk<T>(l) canbe Mut {

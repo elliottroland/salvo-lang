@@ -62,9 +62,13 @@ exists, and Kotlin never needs a path.
   bound (each element's index, from its address), so functions keep one
   Rust type per Salvo type: parameters and results stay borrows.
 - An **iterator** holds a borrow of what it walks, except a walk whose
-  places are written (`[rs-iter-place]`, P4 of the explicit-roots run): it
-  walks a copy of its source's positions, its `next` answers a position, and
-  each element is a handle into the source. Handed to a generic fn whose
+  places are written (`[rs-iter-place]`, P4 of the explicit-roots run;
+  without copying since WP-M): it is held apart from the list it walks,
+  each step made over the list for that step only and answering the
+  position, by value, of what it found (over a list of positions, the
+  position it holds, copied out), and each element is a handle into the
+  source. Which calls make such a walk is read off the maker's signature
+  (one list parameter, a struct rooted in it answered), not its name. Handed to a generic fn whose
   callback writes the elements (`each_mut`), or to an adaptor (`filtering`,
   `taking`), the walk is positions too, and the root travels as a hidden
   parameter. No callback holds the root, so an adaptor's `keep` reads it at
