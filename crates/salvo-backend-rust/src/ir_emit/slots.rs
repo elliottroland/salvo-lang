@@ -354,7 +354,7 @@ pub enum TopRefusal {
 
 /// Whether `t` is the slot `s` right over the variable `v` at its top
 /// (`proj(?s) T`, `proj(?s) Mut T`, `proj(?s) T?`).
-fn top_slot_at(t: &Ty, s: &str, v: &str) -> bool {
+pub(crate) fn top_slot_at(t: &Ty, s: &str, v: &str) -> bool {
     let t = match t {
         Ty::Union(arms) if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) => arms.iter().find(|a| !a.is_none_ty()).unwrap_or(t),
         _ => t,
@@ -364,7 +364,7 @@ fn top_slot_at(t: &Ty, s: &str, v: &str) -> bool {
 }
 
 /// Whether `t` is the bare variable `v` (`T`, `Mut T`, `T?`), no slot over it.
-fn bare_at(t: &Ty, v: &str) -> bool {
+pub(crate) fn bare_at(t: &Ty, v: &str) -> bool {
     let t = match t {
         Ty::Union(arms) if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) => arms.iter().find(|a| !a.is_none_ty()).unwrap_or(t),
         _ => t,

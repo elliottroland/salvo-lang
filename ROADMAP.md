@@ -1401,9 +1401,8 @@ WP-C2 entry, "C2's first slice"):
      a borrow (`holds_proj`), not only `map`.
 - **Defects recorded with C2** (found by reviews 9.1–9.4,
   notes/roots-plan-reviews.md; none caused by C2):
-  - A mixed union bound to a bare `T` fails rustc E0282: `same(u, w)` with
-    `u, w: proj(xs) Str | Str` (the `?eq` closure in `eq__TOpt_TOpt_`;
-    RUST_RENDERING.md §6.1). Owner: WP-J (J6).
+  - ~~A mixed union bound to a bare `T` fails rustc E0282: `same(u, w)`
+    and `contains(ms, u)`~~: fixed by WP-J6 (COMPLETED.md).
   - A lambda added to a `Mut List<() -> Str>` fails rustc E0308 (not boxed
     into `Arc<dyn Fn…>`): `let fs = Mut List<() -> Str>(); add(fs, () ->
     "x")`. Unowned.
@@ -2095,7 +2094,7 @@ WP-C2 entry, "C2's first slice"):
      `h3::<&crate::Player>(&x, …)` (run data covers both).
 - **WP-J5b left**:
   - `rs-generic-proj:shape`'s cases have no remover yet (the union case
-    is J6's); `rs-generic-proj:host` waits for WP-I.
+    was removed by J6); `rs-generic-proj:host` waits for WP-I.
   - §7's clause 3 second half stays defensive (case (ii), unreachable).
   - **Found, not WP-J5b's**: a writable slice handed to a generic,
     `walk(slice(squad), () -> { let _x = h.hp })` with `walk<It>(it: It,
@@ -2103,6 +2102,76 @@ WP-C2 entry, "C2's first slice"):
     &&mut [Player]`): the IR erases the call's type argument to `Mut
     Array<Mut Player>` (`borrow_as`), so nothing marks it a view, as
     before J5b. Unowned.
+- **WP-J6's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-J6 entry):
+  1. **The arms are read off the arguments where the binding records
+     none.** A direct `eq(u, w)` binds `T := Str` and `?root` to the
+     projection arm's roots with no `arms` (the checker records arms for
+     a container occurrence), and the fill a call makes for an implicit
+     (`same`'s `?eq` filled with std's `eq`) carries no bindings and no
+     type arguments at all (`ir/build/body/exprs.rs` `implicit_list`). So
+     at a callee whose variable is a top-level slot only (`top_slots`), an
+     argument at the slot that is a mixed union gives the arms; a fill is
+     rendered so only when every variable of its callee is such a slot.
+     Recording a fill's bindings in the checker would be the cleaner
+     source; not done (no program needs more than std's `eq`).
+  2. **A fill's parameters lose the arms' projections** (`Str | Str`: the
+     call's type arguments are erased before the fill is built), so the
+     arm view there borrows each arm in a form that takes either
+     (`&__a_[..]` for a string, a deref coercion `{ let __r_: &crate::P =
+     __a_; __r_ }` otherwise) rather than the design's per-arm `*s` /
+     `&s[..]`, which is what it writes where the arms are known.
+  3. **Rule 1's written parameter types on a fn value over the union were
+     not needed**: once the inner call is typed (`eq__TOpt_TOpt_::<&str>`)
+     every closure of the J6 programs takes its types from the callee's
+     turbofish, so `lambda`'s `annotate` is unchanged (the E0282 was the
+     inner closure's, whose `T` nothing named). Not built.
+  4. **`held`'s per-arm lending is not folded into `mixed_view`**
+     (RUST_RENDERING.md §6.2's one helper): its text differs for a Copy
+     arm and folding it would move goldens; the two stay side by side.
+  5. **`second(ms)` needed nothing**: the checker answers `proj(ms)
+     (proj(xs) Str | Str)?` (a place of the union, not joined arm by arm
+     as §4.3's N6 paragraph expected), which J4 already materialized as
+     `&ms[i]`, a `&Union2<&str, String>`; run data asserts it.
+  6. **Rule 2 is narrower than "every occurrence top-level"** (review):
+     a lambda or a fill the checker typed over the arms (`twin(u, w)`'s
+     `?to_str`, `both(u, w, (x, y) -> …)`) and a result over `T` (`pick(u,
+     w)`) keep the union, which renders them (`&&u` lent as `&Union2`).
+     **`rs-mixed-arg:arms` refuses what neither renders** at a top-level
+     slot: a bare lent `T` beside it (`hp_or(u, w, (p) -> size(p))`,
+     which failed rustc E0308 at e26f3863), a mixed value at an optional
+     occurrence while `T` is the union (`longer(u, w)` with `longer<T>(a:
+     proj(?r) T, b: proj(?r) T?, ?eq: (T, T) -> Bool)`, whose arm
+     conversion failed rustc at e26f3863), a type argument that is not
+     the union, and (defensive: the checker refuses writing through a
+     `Mut` element of a mixed union) a writable occurrence given a single
+     arm. Rendering the first two is left (below).
+- **WP-J6 left**:
+  - **Kotlin compares a mixed union's wrappers** where Salvo compares the
+    arms' values (silently wrong): `same(u, w)`, `eq(u, w)` or
+    `contains(ms, w)` with `u` a view of `"#3"` and `w` an owned `"#3"`
+    prints `false` on Kotlin, `true` on Rust (run data
+    `types/mixed_unions.sv#a_view_and_an_owned_value_of_one_text_are_equal`,
+    Rust only). The `?eq` fill's call of std's `eq` passes the
+    `Union2<String, String>` where `eq`'s `T` is `Str`, and its inner
+    `==` compares `Union2` values. Owner: the Kotlin backend (the borrow
+    view's counterpart: each arm unwrapped to the element). Not WP-J's.
+  - **The same call over a struct fails kotlinc**: `eq(u, w)` with `u, w:
+    proj(squad) P | P` and a user `eq(a: P, b: P)` ("inapplicable
+    candidate(s): fun eq(a: P, b: P)": `::eq` given where `(Union2,
+    Union2) -> Boolean` is expected). Run data
+    `types/mixed_unions.sv#mixed_values_of_a_struct_compare_by_its_eq`,
+    Rust only. Owner: the Kotlin backend.
+  - **Refused by `rs-mixed-arg:arms`, Kotlin runs them**: a bare lent
+    `T` beside a slot bound arm by arm (`hp_or(u, w, f)`), and a mixed
+    value at a `proj(?r) T?` while `T` is the union (`longer(u, w)`). The
+    second's callee also fails rustc on its own, mixed or not: `longer`'s
+    body `eq(a, b)` renders `eq__TOpt_TOpt_::<&T>(&Some(a.clone()), b, …)`
+    (E0308, at e26f3863 too). Unowned.
+  - **A place of a mixed union does not narrow arm by arm**: `let s =
+    second(ms)` (`proj(ms) (proj(xs) Str | Str)?`) then `when s { is
+    proj Str {…} is Str {…} }` is "this `when` branch matches no remaining
+    union arm" on both arms. Checker; unowned.
 - **WP-C4's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-C4 entry):
   1. **A lambda's answer at a read-only result is judged only where the

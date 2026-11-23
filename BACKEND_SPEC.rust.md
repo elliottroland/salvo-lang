@@ -1635,14 +1635,15 @@ the blanket rule:
     renders nothing more once refused.
   * **Rendered as the caller holds it**: a read-only projection is the
     borrow (`count_owned::<&str>(&long)`, `first_of::<&str>(&long)`), a
-    view or a type with roots the caller's own value
+    view or a type with roots the caller's own value, a mixed union the
+    union [rs-mixed-arg]
     (`sum_rootless::<ListIter<'_, i32>>(&mut iter(&xs), …)`,
     `keep::<crate::Window<i32>>(&ws)`, `total(words)`), a slotted
     variable of the enclosing fn its own `T` (`return keep::<T>(xs)` in
     `pass_on`), whatever the parameter and result shapes.
   * **Refused, `rs-generic-proj:shape`**, where no rendering is given yet,
-    naming the shape: a union holding a projection (WP-J6's), a value
-    holding writable projections without being one; and, for a variable
+    naming the shape: a value holding writable projections without being
+    one; and, for a variable
     held as positions, a parameter over it other than `List<T>`, `List<Mut
     T>` or a lent bare `T`, a variadic one, a non-list result, positions
     into two containers, a handle at a read-only bare `T` beside no list
@@ -1687,6 +1688,62 @@ the blanket rule:
     `kept-callback`'s clause 3 and `shape`'s, above.
   * A `Placed` locator over a list of positions spells `Stored`, and its
     result is a handle into the positions' root [rs-place].
+* [rs-mixed-arg] **A slot bound arm by arm over a mixed union whose
+  variable occurs only at top-level lent parameters is passed as a borrow
+  of each arm's value, the variable rendered as the borrowed element**
+  (WP-J6 of ROOTS_BUILD_PLAN.md, RUST_RENDERING.md §6; [proj-root-slot]
+  [proj-mixed]; `ir_emit/mixed.rs`, read at the call in `body.rs`'s
+  `top_slots` loop). A mixed union is `proj(xs) Str | Str`, arms alike but
+  for a projection, `Union2<&str, String>` on Rust.
+  * **Every occurrence top-level lent** (`proj(?r) T` or `proj(?r) T?`,
+    read-only; `top_slots` with a read-only `top_rep`), no bare `T`
+    beside it, none in the result, and every fn value over `T` given not
+    over the union (a fn by name such as std's `eq@std.core.string`; a
+    lambda or a fill the checker typed over the arms keeps the union,
+    below; `ModuleEmitter::mixed_borrow`):
+    `T` is the element as a projection of no root (`eq__TOpt_TOpt_::<&str>`,
+    `&crate::P` for a struct), and each argument that is a mixed union is
+    lent first as the union (`mixed_params`) and then as its arm's value,
+    `Some(…)` at an optional parameter, a `None` arm kept (a single arm's
+    value is lent as the element, as at any `T := &B`): `&Some(match &u { crate::unions::Union2::U1(__a_) => *__a_,
+    crate::unions::Union2::U2(__a_) => __a_.as_str() })`. Callbacks over
+    `T` are over `&B` (`&mut |__a0_: &&str, __a1_: &&str| …`), which is
+    what the checker's choice of `eq@std.core.string` for the inner `?eq`
+    means. The arms are the binding's `arms`; where it records none (a
+    top-level slot binds `T := Str`, `?r` to the projection arm's roots:
+    `eq(u, w)`) or there is no binding (the call a fill for an implicit
+    makes, `?eq` filled with std's `eq`, carries none, nor type arguments:
+    then every variable of the callee must be such a slot), the argument
+    at the slot gives them. A fill's parameters are written without the
+    arms' projections (`Str | Str`, the call's type arguments erased), so
+    each arm is borrowed in a form that takes either: `&__a_[..]` for a
+    string, `{ let __r_: &crate::P = __a_; __r_ }` (a deref coercion)
+    otherwise.
+  * **A container, writable or consumed occurrence, a result over `T`,
+    or a fn value over the union** (`contains`, `add`, `map` over a list
+    of mixed values; `pick(u, w)` answering its slot; `twin(u, w)` whose
+    `?to_str` is filled arm by arm):
+    the variable is the union for the whole callee, as the checker lets
+    the container decide (`Shared::slot_reps` spells `arms`): a lone
+    argument is lent as the union, a single arm's value wrapped into its
+    arm (`contains::<Union2<&str, String>, …>(&ms,
+    &crate::unions::Union2::U2(crate::label(4i32)), …)`); the `?Eq<T>`
+    fill over the union calls std's `eq` by the first rule inside. An
+    unslotted variable bound to a mixed union (`count_all<T>(xs:
+    List<T>)` given `ms`) is the union too, as the caller holds it
+    [rs-generic-proj]. A fn value over such a `T` is a fn value over the
+    union, its parameters typed from the callee's turbofish.
+  * **Refused, `rs-mixed-arg:arms`** (`mixed_union_refused`), at a
+    top-level slot where the union is what renders: a bare lent `T`
+    beside it (`hp_or(u, w, f)` with `hp_or<T>(a: proj(?r) T?, d: T, f:
+    (x: T) -> Int)`: no rendering lends the union and its element
+    together), a mixed value at an optional occurrence (`proj(?r) T?`
+    would need the union copied into an option), a type argument that is
+    not the union, and a writable occurrence (`proj(?r) Mut T`) given a
+    single arm's value (a write through the wrapped arm would reach a
+    temporary, not the place; defensive: the checker refuses writing
+    through a `Mut` element of a mixed union, "no known place"). A
+    consumed bare `T` stays `rs-slot-root:element`'s. Kotlin runs them.
 * [rs-canbe-proj] **A fn over a root slot is emitted once, generic over how
   its elements are held** (user decision 2026-11-17, Q3b-1; Projections.md "What
   the backends do"; `ir_emit/rooted.rs`). Since 2026-11-18 (P1 of the

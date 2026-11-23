@@ -460,14 +460,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 continue;
             }
             if !simple_proj(b) {
-                // A union holding a projection is J6's (RUST_RENDERING.md
-                // §6); a value holding writable projections without being
-                // one has no position to stand for it. Otherwise (a
-                // scalar's projection, a read-only holder, the enclosing
-                // fn's slotted variable) the caller's own representation.
-                if matches!(b.strip_quals(), Ty::Union(_)) {
-                    return Err(shape("a union holding a projection is bound to it"));
-                }
+                // A value holding writable projections without being one
+                // has no position to stand for it. Otherwise (a scalar's
+                // projection, a read-only holder, a union holding a
+                // projection, the enclosing fn's slotted variable) the
+                // caller's own representation: a mixed union is the union
+                // ([rs-mixed-arg], RUST_RENDERING.md §6.2 rule 1).
                 if holds_mut_proj(b) {
                     return Err(shape("a value holding writable projections, without being one, is bound to it"));
                 }

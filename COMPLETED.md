@@ -155,6 +155,62 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-23 — A mixed union bound to a type variable renders on Rust (WP-J's sixth slice, J6, of ROOTS_BUILD_PLAN.md; [rs-mixed-arg] [rs-generic-proj] [proj-root-slot] [proj-mixed])
+
+Planned in RUST_RENDERING.md §6 (rules 1–4), N6 and B6, and §10's J6
+row; no language change. Built by the agent (calls in ROADMAP §0ce
+"WP-J6's agent's calls"):
+- **Rule 2, the borrow view** (`ir_emit/mixed.rs`, read in `body.rs`'s
+  `top_slots` loop): a slot bound arm by arm over a mixed union
+  (`proj(xs) Str | Str`) whose variable occurs only at top-level lent
+  parameters renders the variable as the borrowed element
+  (`eq__TOpt_TOpt_::<&str>`) and lends each mixed argument as its arm's
+  value, `&Some(match &u { …U1(__a_) => *__a_, …U2(__a_) =>
+  __a_.as_str() })`, a `None` arm kept. The arms come from the binding,
+  else from the argument at the slot (a direct `eq(u, w)` records none; a
+  fill for an implicit has no bindings and no type arguments); a fill's
+  erased parameters (`Str | Str`) are borrowed in a form that takes either
+  arm. This is what fixes the E0282 of `same(u, w)` and `contains(ms,
+  u)`: the `?eq` fill's call of std's `eq` passed the union where `eq`
+  takes `Option<&str>`.
+- **Rules 1 and 3, the union**: a container, writable or consumed
+  occurrence keeps the union for the whole callee (`slot_reps`, as
+  before; `contains`, `map`), a single arm wrapped into its arm; an
+  unslotted variable bound to a mixed union is the union as the caller
+  holds it (`count_all(ms)`, `show_all(ms)`): `rs-generic-proj:shape`'s
+  union case is removed. Rule 1's written closure parameter types proved
+  unnecessary once the inner call is typed.
+- **Rule 4, `rs-mixed-arg:arms`** (new): at a top-level slot whose
+  union is what renders, a bare lent `T` beside it (`hp_or(u, w, f)`), a
+  mixed value at an optional occurrence, a type argument that is not the
+  union, and (defensive) a writable occurrence given a single arm; the
+  first two failed rustc before. A lambda or fill over the arms
+  (`twin(u, w)`) or a result over `T` (`pick(u, w)`) keeps the union,
+  which renders (review).
+- **N6**: `second(ms)` over a list of mixed values already rendered
+  (`Owned`, the place read as `&Union2<&str, String>`); the checker does
+  not join the place arm by arm (ROADMAP §0ce "WP-J6 left").
+- **Found**: Kotlin compares a mixed union's wrappers, so a view and an
+  owned value of one text are unequal there (silently wrong), and the same
+  call over a struct fails kotlinc; both recorded in ROADMAP §0ce "WP-J6
+  left", their run data Rust only.
+- **Gate**: Rust goldens, `lib/platform`, the examples and modules/aws
+  byte-identical; Kotlin byte-identical.
+
+Tests: Rust emit data `types/mixed_args.sv` (the borrow view at a direct
+call and in a fill, the union at `contains` with a wrapped arm and its
+fill's erased form, the union at an unslotted `count_all`, an optional
+mixed value, the union under a fn value over it, `hp_or` refused); run
+data `types/mixed_unions.sv` (`same(u, w)`, `eq(u, w)`,
+`contains(ms, u)` and with single arms, `show(u)` and `show_all(ms)`
+through `?to_str`, `count_all(ms)`, `second(ms)`, optional values,
+`twin` and `pick` over the union on both backends; a view against an
+owned value, `eq(u, label(3))`, `u == w` and a struct's `eq` on Rust
+only); `types/root_slots.sv#a_map_collects_mixed_values_arm_by_arm` still
+runs on both (B6).
+Warm `cargo nextest run --no-fail-fast` 814/814 (4m14 wall, 244s of
+tests; after a `salvo-backend-rust` rebuild, the machine loaded).
+
 ### 2026-11-23 — Rust refuses only callbacks a callee keeps over projections (WP-J's fifth slice, second part, J5b, of ROOTS_BUILD_PLAN.md; [rs-generic-proj] [rs-canbe-proj] [rs-slot-root])
 
 Planned in RUST_RENDERING.md §7 (all), §2.3 and §10's J5 row; no language

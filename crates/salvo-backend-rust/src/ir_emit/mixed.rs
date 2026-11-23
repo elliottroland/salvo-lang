@@ -1,0 +1,236 @@
+//! [rs-mixed-arg] A root slot bound arm by arm over a mixed union
+//! (`proj(xs) Str | Str`, `RootBinding.arms`): where every occurrence of
+//! the slot's type variable is a top-level lent parameter, the variable is
+//! the borrowed element and each argument is lent as a borrow of its arm's
+//! value; otherwise the variable is the union for the whole callee.
+
+use salvo_core::ir::{Expr, ExprKind, FnDecl, Param, PassMode};
+use salvo_core::types::Qual;
+use salvo_core::Ty;
+
+use super::body::alike;
+use super::slots::{bare_at, top_slot_at, TopRep};
+use super::{is_copy_ty, is_proj, is_str, ModuleEmitter};
+
+/// Whether `t` is a mixed union: two or more value arms alike to one
+/// element (a projection's and an owned value's), no `Mut` arm.
+fn is_mixed(t: &Ty) -> bool {
+    let st = salvo_core::types::spread_union_quals(t);
+    let vs = st.value_arms();
+    vs.len() >= 2 && vs.iter().all(|a| alike(a, vs[0])) && !vs.iter().any(|a| super::is_mut_borrow(a))
+}
+
+impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// [rs-mixed-arg] The arms the call `e` of `f` bound its slot `slot`
+    /// (over `var`) to, when it bound it arm by arm. Where the binding
+    /// records none (a top-level slot binds `T` to the element and the
+    /// slot to the projection arm's roots: `eq(u, w)` is `T := Str`), or
+    /// there is none (a fill the IR builds for an implicit, `?eq` filled
+    /// with std's `eq`, carries no bindings), an argument at the slot that
+    /// is a mixed union gives the arms, its `None` arm dropped where the
+    /// parameter is optional too.
+    pub(crate) fn mixed_arms(&self, e: &Expr, f: &FnDecl, var: &str, slot: &str) -> Option<Ty> {
+        let ExprKind::Call { root_bindings, args, .. } = &e.kind else { return None };
+        if let Some(arms) = root_bindings.iter().find(|b| b.slot.get(1..) == Some(slot)).and_then(|b| b.arms.clone()) {
+            return Some(arms);
+        }
+        let tys: Vec<Ty> = self.s.slotted.of_fn(f).params.iter().map(|p| self.s.unalias(&p.ty)).collect();
+        tys.iter().zip(args).find_map(|(t, a)| {
+            if !top_slot_at(t, slot, var) || !is_mixed(&a.ty) {
+                return None;
+            }
+            let st = salvo_core::types::spread_union_quals(&a.ty);
+            if st.has_none_arm() && !t.has_none_arm() {
+                return None;
+            }
+            Some(Ty::Union(st.value_arms().into_iter().cloned().collect()))
+        })
+    }
+
+    /// [rs-mixed-arg] Where the call `e` of `f` holds its top-level slot
+    /// `slot` over `var`, bound arm by arm, as the borrowed element (rule
+    /// 2 of RUST_RENDERING.md §6.2): the arms and the element's type
+    /// argument (`proj Str`, `&str`). Only where every occurrence of `var`
+    /// is a top-level lent read-only parameter (`proj(?r) T`, `proj(?r)
+    /// T?`) or a fn type whose argument is not over the union (a lambda
+    /// the checker typed over the arms keeps the union): no bare `T`
+    /// beside it, `T` nowhere in the result.
+    pub(crate) fn mixed_borrow(&self, e: &Expr, f: &FnDecl, args: &[Expr], var: &str, slot: &str) -> Option<(Ty, Ty)> {
+        let arms = self.mixed_arms(e, f, var, slot)?;
+        if !matches!(self.top_rep(f, var, slot, &e.ty), Ok(TopRep::Borrow)) {
+            return None;
+        }
+        let sig = self.s.slotted.of_fn(f);
+        if super::rooted::mentions(sig.ret, var) {
+            return None;
+        }
+        for (i, p) in sig.params.iter().enumerate().skip(sig.effect_params) {
+            let t = self.s.unalias(&p.ty);
+            if bare_at(&t, var) {
+                return None;
+            }
+            if let Ty::Fn { .. } = t.strip_quals() {
+                if !super::rooted::mentions(&t, var) {
+                    continue;
+                }
+                let over_union = args.get(i).is_some_and(|a| match a.ty.strip_quals() {
+                    Ty::Fn { params, ret, .. } => params.iter().chain(std::iter::once(ret.as_ref())).any(is_mixed),
+                    _ => true,
+                });
+                if over_union {
+                    return None;
+                }
+            }
+        }
+        let el = Self::mixed_elem(&arms)?;
+        Some((arms, el))
+    }
+
+    /// [rs-mixed-arg] The borrowed element a variable bound arm by arm to
+    /// `arms` is rendered as at a call holding it read-only: the element
+    /// the arms are alike to, as a projection of no root (`&str` for `proj(xs)
+    /// Str | Str`). `None` when the arms are not one element's.
+    fn mixed_elem(arms: &Ty) -> Option<Ty> {
+        let st = salvo_core::types::spread_union_quals(arms);
+        if st.has_none_arm() || !is_mixed(&st) {
+            return None;
+        }
+        let base = st.value_arms()[0].strip_top_proj();
+        Some(base.qualify(vec![Qual { name: "proj".into(), args: Vec::new(), links: Vec::new(), effect: false }]))
+    }
+
+    /// [rs-mixed-arg] The parameters at `f`'s slot `slot` over `var` given
+    /// a mixed value, in `ps`, typed as the union `arms` (optional where
+    /// the argument is), so the argument is lent as the union before
+    /// `mixed_args` views it. A single arm's value keeps the parameter,
+    /// lent as the element as any argument at `T := &B` is.
+    pub(crate) fn mixed_params(&self, f: &FnDecl, args: &[Expr], var: &str, slot: &str, arms: &Ty, ps: &mut [Param]) {
+        let tys: Vec<Ty> = self.s.slotted.of_fn(f).params.iter().map(|p| self.s.unalias(&p.ty)).collect();
+        for (i, t) in tys.iter().enumerate() {
+            if !top_slot_at(t, slot, var) || i >= ps.len() || i >= args.len() || !is_mixed(&args[i].ty) {
+                continue;
+            }
+            let mut u = salvo_core::types::spread_union_quals(arms);
+            if t.has_none_arm() && args[i].ty.has_none_arm() {
+                if let Ty::Union(a) = &mut u {
+                    a.push(Ty::none());
+                }
+            }
+            ps[i].ty = u;
+        }
+    }
+
+    /// [rs-mixed-arg] `code`, a borrow of a mixed value of type `src` (`&Union2<&str,
+    /// String>`), as a borrow of its arm's value (`&str`): a projection arm
+    /// is already one, an owned arm is borrowed where it is. Optional
+    /// (`Some(…)`) where `opt`; a source with a `None` arm stays `None`.
+    /// `None` when `src` is not a mixed union.
+    fn mixed_view(&mut self, code: &str, src: &Ty, opt: bool) -> Option<String> {
+        let st = salvo_core::types::spread_union_quals(src);
+        if !is_mixed(&st) {
+            return None;
+        }
+        let vs: Vec<Ty> = st.value_arms().into_iter().cloned().collect();
+        let src_opt = st.has_none_arm();
+        if src_opt && !opt {
+            return None;
+        }
+        let n = vs.len();
+        self.s.union_sizes.insert(n);
+        // A fill's parameters are erased (`Str | Str`): which arm is the
+        // borrow is not written, so each arm is borrowed in a form that
+        // takes either.
+        let erased = !vs.iter().any(is_proj);
+        let elem = if erased && !is_str(&vs[0]) && !is_copy_ty(&vs[0]) {
+            let el = Self::mixed_elem(&st)?;
+            Some(self.ty(&el))
+        } else {
+            None
+        };
+        let mut arms: Vec<String> = vs
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let x = if is_copy_ty(a) || (!erased && is_proj(a)) {
+                    "*__a_".to_string()
+                } else if erased && is_str(a) {
+                    "&__a_[..]".to_string()
+                } else if let Some(el) = &elem {
+                    format!("{{ let __r_: {el} = __a_; __r_ }}")
+                } else if is_str(a) {
+                    "__a_.as_str()".to_string()
+                } else {
+                    "__a_".to_string()
+                };
+                let pat = format!("crate::unions::Union{n}::U{}(__a_)", i + 1);
+                if src_opt { format!("Some({pat}) => Some({x})") } else { format!("{pat} => {x}") }
+            })
+            .collect();
+        if src_opt {
+            arms.push("None => None".to_string());
+        }
+        let m = format!("(match {code} {{ {} }})", arms.join(", "));
+        Some(if opt && !src_opt { format!("Some{m}") } else { m })
+    }
+
+    /// [rs-mixed-arg] Each mixed argument of `f` at its top-level slot
+    /// `slot` over `var`, lent as a borrow of its arm's value: `a[i]`, the
+    /// argument's rendering at `ps[i]` (`mixed_params`' union), is a
+    /// borrow of the union.
+    pub(crate) fn mixed_args(&mut self, f: &FnDecl, args: &[Expr], ps: &[Param], var: &str, slot: &str, a: &mut [String]) {
+        let tys: Vec<Ty> = self.s.slotted.of_fn(f).params.iter().map(|p| self.s.unalias(&p.ty)).collect();
+        for (i, t) in tys.iter().enumerate().take(ps.len().min(a.len()).min(args.len())) {
+            if !top_slot_at(t, slot, var) || f.params[i].mode == PassMode::Moved || !is_mixed(&args[i].ty) {
+                continue;
+            }
+            let code = a[i].clone();
+            match self.mixed_view(&code, &ps[i].ty, t.has_none_arm()) {
+                Some(v) => a[i] = format!("&{v}"),
+                None => self.error(crate::messages::rs_mixed_arg_arms(&f.name, var, "an argument at it is not one of its arms")),
+            }
+        }
+    }
+
+    /// [rs-mixed-arg] Whether the call `e` of `f`, which binds its
+    /// top-level slot `slot` over `var` arm by arm but does not hold it as
+    /// the element (`mixed_borrow`), is refused: the union is what renders
+    /// it (`type_arg`, `slot_reps`' arms), so a type argument that is not
+    /// the union (the binding records the element, `T := Str`), a bare
+    /// `T` lent beside the slot (`hp_or(u, w, f)`: no rendering lends the
+    /// union and its arms' element together), a mixed value at an
+    /// optional occurrence (`proj(?r) T?` would need the union copied into
+    /// an option), and a writable occurrence given a single arm's value (a
+    /// write through the arm wrapped into a union would reach a temporary,
+    /// not the place) are refused. A consumed bare `T` stays
+    /// `rs-slot-root:element`'s.
+    pub(crate) fn mixed_union_refused(&mut self, e: &Expr, f: &FnDecl, args: &[Expr], var: &str, slot: &str, type_arg: &Ty) -> bool {
+        let rep = self.top_rep(f, var, slot, &e.ty);
+        if rep.is_err() {
+            return false;
+        }
+        let refuse = |me: &mut Self, why: &str| {
+            me.error(crate::messages::rs_mixed_arg_arms(&f.name, var, why));
+            true
+        };
+        if !is_mixed(type_arg) {
+            return refuse(self, "the call binds it to the element while an argument is the union");
+        }
+        let sig = self.s.slotted.of_fn(f);
+        let tys: Vec<Ty> = sig.params.iter().map(|p| self.s.unalias(&p.ty)).collect();
+        let effect_params = sig.effect_params;
+        if tys.iter().skip(effect_params).any(|t| bare_at(t, var)) {
+            return refuse(self, "it also takes the variable bare");
+        }
+        if tys.iter().zip(args).any(|(t, a)| top_slot_at(t, slot, var) && t.has_none_arm() && is_mixed(&a.ty)) {
+            return refuse(self, "a mixed value is given where it takes the variable optional");
+        }
+        if matches!(rep, Ok(TopRep::Position)) {
+            for (i, t) in tys.iter().enumerate().take(args.len()) {
+                if top_slot_at(t, slot, var) && f.params[i].mode == PassMode::LentMut && !is_mixed(&args[i].ty) {
+                    return refuse(self, "a single arm's value is given where it writes through the union");
+                }
+            }
+        }
+        false
+    }
+}

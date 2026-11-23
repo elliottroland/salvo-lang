@@ -703,7 +703,7 @@ pub(crate) fn bare(e: &Expr) -> Option<&Local> {
 }
 
 /// Two types alike once their qualifiers go (a narrowing's arm by type).
-fn alike(a: &Ty, b: &Ty) -> bool {
+pub(crate) fn alike(a: &Ty, b: &Ty) -> bool {
     strip_all(a) == strip_all(b)
 }
 
@@ -6079,8 +6079,33 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let bound_args: Vec<Ty> = type_args.to_vec();
                 let mut top_reps: Vec<(String, String, super::slots::TopRep)> = Vec::new();
                 let mut top_pos_tis: Vec<usize> = Vec::new();
-                if !platform_fn && type_args.len() == f.type_params.len() {
+                // [rs-mixed-arg] One bound arm by arm over a mixed union:
+                // the borrowed element where every occurrence is lent
+                // read-only, the union otherwise (RUST_RENDERING.md §6.2).
+                let mut mixed_borrow: Vec<(String, String, Ty)> = Vec::new();
+                // An implicit's fill carries no type arguments: where every
+                // variable of the callee is a slot's bound arm by arm, each
+                // is the element the arms give (below).
+                if !platform_fn && type_args.is_empty() && !f.type_params.is_empty() {
+                    let tops = self.top_slots(f);
+                    let all = (0..f.type_params.len()).all(|ti| tops.iter().any(|(t, v, s)| *t == ti && self.mixed_borrow(e, f, args, v, s).is_some()));
+                    if all {
+                        top_args = vec![Ty::Unknown; f.type_params.len()];
+                    }
+                }
+                if !platform_fn && top_args.len() == f.type_params.len() {
                     for (ti, v, s) in self.top_slots(f) {
+                        if let Some((arms, el)) = self.mixed_borrow(e, f, args, &v, &s) {
+                            top_args[ti] = el;
+                            mixed_borrow.push((v, s, arms));
+                            continue;
+                        }
+                        // Any other shape takes the union, as the binding
+                        // spells it (`slot_reps`), where the backend renders
+                        // it so.
+                        if self.mixed_arms(e, f, &v, &s).is_some() && self.mixed_union_refused(e, f, args, &v, &s, &top_args[ti]) {
+                            continue;
+                        }
                         let arg = top_args[ti].clone();
                         if !self.s.holds_proj(&arg) {
                             continue;
@@ -6285,9 +6310,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     None => self.f.bundle.clone().unwrap_or_else(|| "()".to_string()),
                 };
                 let saved_cb = std::mem::replace(&mut self.f.callee_bundle, bundle_vars.clone().map(|v| (v, call_bundle_ty.clone())));
-                let (mut lets, mut a) = if sig::ref_anchors(self.s.slotted.of_fn(f)).is_empty() { self.call_args(&ps, args, indent) } else { self.anchored_args(f, &ps, args, indent) };
+                // [rs-mixed-arg] An argument at a slot lent as the element
+                // is first lent as the union (a single arm wrapped into it),
+                // then viewed as its arm's value (`mixed_args`).
+                let mut arg_ps = ps.clone();
+                for (v, s, arms) in &mixed_borrow {
+                    self.mixed_params(f, args, v, s, arms, &mut arg_ps);
+                }
+                let (mut lets, mut a) = if sig::ref_anchors(self.s.slotted.of_fn(f)).is_empty() { self.call_args(&arg_ps, args, indent) } else { self.anchored_args(f, &arg_ps, args, indent) };
                 if !top_reps.is_empty() {
                     self.top_slot_args(f, args, &top_reps, &mut a);
+                }
+                for (v, s, _) in &mixed_borrow {
+                    self.mixed_args(f, args, &arg_ps, v, s, &mut a);
                 }
                 for &i in &free.deeper {
                     if i < a.len() {

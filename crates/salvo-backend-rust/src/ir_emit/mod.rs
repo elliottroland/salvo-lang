@@ -27,6 +27,7 @@ mod bundle;
 mod decls;
 mod derived_names;
 mod generic_proj;
+mod mixed;
 mod paths;
 mod placed;
 mod repoint;

@@ -267,6 +267,13 @@ salvo_syntax::messages! {
         "this call hands `{callee}` positions in one container under two of its root slots, and writes through one of them; the Rust backend passes each slot its own root, and two borrows of one container where one writes are refused by rustc, so it cannot render it (the Kotlin backend runs it). Pass one list of the places, or lists in different containers"
     );
 
+    // [rs-mixed-arg]
+    /// A slot bound arm by arm over a mixed union, at a call the backend
+    /// cannot hold it in.
+    rs_mixed_arg_arms = "rs-mixed-arg:arms" (callee: &str, var: &str, why: &str) => format!(
+        "this call binds `{callee}`'s `{var}` arm by arm over a union of projections and owned values, and {why}; the Rust backend holds `{var}` as the union there, so it cannot render it (the Kotlin backend runs it). Pass a value of the union's type, or `copy(…)` it"
+    );
+
     // [rs-proj-position]
     /// A read that stands only by per-position poisoning: the value holds
     /// borrows of several roots, and Rust renders them with one lifetime.

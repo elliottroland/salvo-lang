@@ -1,0 +1,160 @@
+// [rs-mixed-arg] A slot bound arm by arm over a mixed union, at a callee
+// whose variable occurs only at top-level lent parameters, renders the
+// variable as the borrowed element and lends each argument as a borrow of
+// its arm's value; a callee holding the variable in a container takes the
+// union. Run data: `types/mixed_unions.sv`.
+
+//--- a_top_level_slot_lends_each_arm_as_the_element
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = List("a", "#3")
+    let u = get(xs, 1) ?: label(1)
+    let w = get(xs, 5) ?: label(3)
+    //~ emits: crate::std_core_basic::eq__TOpt_TOpt_::<&str>(&Some(match &u { crate::unions::Union2::U1(__a_) => *__a_, crate::unions::Union2::U2(__a_) => __a_.as_str() }), &Some(match &w {
+    println(eq(u, w))
+}
+
+//--- an_implicit_fill_over_the_union_lends_each_arm_as_the_element
+// The fill `?eq` takes (std's `eq`) is called over the union `same` is
+// given: each argument a borrow of its arm's value.
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn same<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool) [] -> Bool {
+    return eq(a, b)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = List("a", "#3")
+    let u = get(xs, 1) ?: label(1)
+    let w = get(xs, 5) ?: label(3)
+    //~ emits: crate::same::<crate::unions::Union2<&str, String>>(&u, &w, &mut |mut __i0_, mut __i1_| -> bool {
+    //~|         crate::std_core_basic::eq__TOpt_TOpt_::<&str>(&Some(match __i0_ { crate::unions::Union2::U1(__a_) => *__a_, crate::unions::Union2::U2(__a_) => __a_.as_str() }), &Some(match __i1_ { crate::unions::Union2::U1(__a_) => *__a_, crate::unions::Union2::U2(__a_) => __a_.as_str() }), &mut |__a0_: &&str, __a1_: &&str| (&__a0_[..] == &__a1_[..]))
+    println(same(u, w))
+}
+
+//--- a_container_beside_the_slot_takes_the_union
+// `contains` holds `T` in its list: `T` is the union for the whole callee,
+// a single arm's value wrapped into its arm. Its `?Eq<T>` fill's parameters
+// are written without the arms' projections (`Str | Str`), so each arm is
+// borrowed in a form that takes either.
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = List("a", "b")
+    let ms: Mut List<proj(xs) Str | Str> = Mut List()
+    add(ms, get(xs, 0) ?: unreachable!())
+    let u = get(xs, 5) ?: label(3)
+    //~ emits: crate::std_core_list::contains::<crate::unions::Union2<&str, String>, (), _>(&ms, &u,
+    //~ emits: crate::std_core_basic::eq__TOpt_TOpt_::<&str>(&Some(match __i0_ { crate::unions::Union2::U1(__a_) => &__a_[..], crate::unions::Union2::U2(__a_) => &__a_[..] }),
+    println(contains(ms, u))
+    //~ emits: crate::std_core_list::contains::<crate::unions::Union2<&str, String>, (), _>(&ms, &crate::unions::Union2::U2(crate::label(4i32)),
+    println(contains(ms, label(4)))
+}
+
+//--- an_unslotted_variable_bound_to_a_mixed_union_is_the_union
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn count_all<T>(xs: List<T>) -> Int {
+    return size(xs)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = List("a", "b")
+    let ms: Mut List<proj(xs) Str | Str> = Mut List()
+    add(ms, label(3))
+    //~ emits: crate::count_all::<crate::unions::Union2<&str, String>>(&ms)
+    println(count_all(ms))
+}
+
+//--- an_optional_mixed_value_keeps_its_none
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn pick(xs: List<Str>, i: Int) -> proj(xs) Str | Str | None => xs {
+    if i > 5 { return None }
+    return get(xs, i) ?: label(i)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = List("a", "b")
+    let o = pick(xs, 0)
+    //~ emits: &(match &o { Some(crate::unions::Union2::U1(__a_)) => Some(*__a_), Some(crate::unions::Union2::U2(__a_)) => Some(__a_.as_str()), None => None })
+    println(eq(o, pick(xs, 9)))
+}
+
+//--- a_fn_value_over_the_union_keeps_the_union
+// `?to_str` is filled over the union (each arm dispatched), so `T` is the
+// union for the whole callee and each argument is lent as it.
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn twin<T>(a: proj(?r) T, b: proj(?r) T, ?to_str: (T) -> Str) -> Str {
+    return "${to_str(a)}/${to_str(b)}"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = List("a", "#3")
+    let u = get(xs, 1) ?: label(1)
+    let w = get(xs, 5) ?: label(3)
+    //~ emits: crate::twin::<crate::unions::Union2<&str, String>>(&&u, &&w,
+    println(twin(u, w))
+    //~ emits: crate::twin::<crate::unions::Union2<&str, String>>(&&u, &&crate::unions::Union2::U2(crate::label(4i32)),
+    println(twin(u, label(4)))
+}
+
+//--- a_bare_variable_beside_a_slot_bound_arm_by_arm_is_refused
+// No rendering lends the union and its arms' element together.
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn hp_or<T>(a: proj(?r) T?, d: T, f: (x: T) -> Int) -> Int {
+    if a is None { return f(d) }
+    return f(a)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = List("a", "#3")
+    let u = get(xs, 1) ?: label(1)
+    let w = get(xs, 5) ?: label(3)
+    //~ refused[rs-mixed-arg:arms]
+    println(hp_or(u, w, (p) -> size(p)))
+}
+
+//--- a_mixed_value_at_an_optional_slot_over_the_union_is_refused
+// `?eq` is filled over the union, so `T` is the union, and `b: proj(?r)
+// T?` would need it copied into an option.
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn longer<T>(a: proj(?r) T, b: proj(?r) T?, ?eq: (T, T) -> Bool) -> Bool {
+    return eq(a, b)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = List("a", "#3")
+    let u = get(xs, 1) ?: label(1)
+    let w = get(xs, 5) ?: label(3)
+    //~ refused[rs-mixed-arg:arms]
+    println(longer(u, w))
+}
