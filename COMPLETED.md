@@ -155,6 +155,50 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-23 — The presentation pass is retired (WP-J's second slice, J2, of ROOTS_BUILD_PLAN.md; [proj-root-slot] [rs-canbe-proj] [proj-type])
+
+Planned in RUST_RENDERING.md (§0, §2.2, §8, §10's J2 row); no language
+change. Built by the agent (calls in ROADMAP §0ce "WP-J2's agent's calls"):
+- **`salvo-backend`'s `present.rs` is deleted**, with its three calls.
+  **Kotlin reads the IR as built**: slots, links and `Ty::RootParam`
+  included, link-blind; its one `ir::sig` reader reads `Sig::of(f)`. Its
+  output did not change anywhere.
+- **The Rust backend reads the slots itself** (`ir_emit/slots.rs`, which
+  J3 extends with slot groups): `read_slots` takes the slots out of every
+  type of the IR it emits, once, after `build_program` (`types::unslot`, a
+  fn's own slots over its variables), keeping the signatures as built
+  (`slots::Slotted`, J1's stopgap moved here) for `ir::sig`; and
+  `Shared::slot_reps` (RUST_RENDERING.md §2.2) spells a slotted variable's
+  type argument at a call (`call`, and the locator path in `paths.rs`)
+  from the binding's `held_roots`, `kind` and `arms`, and the calling fn's
+  own slots (`FnState.own_slots`); in `call`, it also spells calls the
+  pass never walked (a state default, a static's initializer), as a fn
+  body's. Each former presentation: the per-arm
+  binding and the free-bound variable under a slot are `slot_reps`; the
+  rootless struct-root slot and `It(?i)` are `read_slots`; `RootParam`
+  result roots needed nothing (no output on either backend changed without
+  `fn_roots_named`, which is deleted); the erased temporary root stays in
+  `ir/build/erased.rs`.
+- **Why `read_slots` is a step and not a reading at each site**: with no
+  unslotting, 208 checked-in generated files change (4135+/4425−) over
+  about 540 type reads in the Rust emitter, so the per-site reading cannot
+  be a byte-identical slice. J3 rewrites those readers for slot groups,
+  and `read_slots` shrinks with them.
+- **The `same_repr`/`key_display` review** (RUST_RENDERING.md §8): every
+  site stays link-blind; the list with reasons is ROADMAP §0ce's call 4.
+
+Tests: unit tests in `slots.rs`:
+`reading_the_slots_answers_the_slotted_signatures` (the codegen test that
+pinned `present::Slotted`, moved) and
+`a_slotted_variable_is_the_projection_its_slot_bound` (`slot_rep`'s cases,
+and spelling twice changes nothing).
+Gate: Rust and Kotlin goldens, `lib/platform`, the examples' generated
+code and modules/aws byte-identical, and every run-data program's
+generated code on both backends identical (all 29,372 emitted files
+compared before and after). `rg present_slots_as_opt_in crates` is empty.
+Warm `cargo nextest run --no-fail-fast` 810/810 (4m15 wall, 227s of
+tests).
+
 ### 2026-11-23 — The IR's signature facts are read off its types (WP-J's first slice, J1, of ROOTS_BUILD_PLAN.md; [proj-root-slot] [proj-anchor] [rs-generic-proj])
 
 Planned in RUST_RENDERING.md (§1.4, §10's J1 row; reviewed to agreement

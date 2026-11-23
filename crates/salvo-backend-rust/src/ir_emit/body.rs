@@ -176,6 +176,9 @@ pub(crate) struct FnState {
     /// written over (`ir::sig::slot_over`): its body's `T` may be a
     /// projection.
     pub own_proj: HashSet<String>,
+    /// [proj-root-slot] The enclosing fn's slots written right over one of
+    /// its type variables (`slots::Slotted::own_slots`).
+    pub own_slots: Vec<String>,
     /// [rs-elem-mut] Elem locals: the anchor (or place) text, and the
     /// position variable when it is an element.
     pub elem: HashMap<String, (String, Option<String>)>,
@@ -5546,6 +5549,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     pub(crate) fn call(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
+        // [proj-root-slot] A variable under one of the callee's slots is
+        // bound to the projection the slot bound.
+        let reps = match (&e.kind, target) {
+            (ExprKind::Call { root_bindings, .. }, FnRef::Decl(id)) => self.s.slot_reps(id, type_args, root_bindings, &self.f.own_slots),
+            _ => None,
+        };
+        let type_args: &[Ty] = reps.as_deref().unwrap_or(type_args);
         // [col-slice] [proj-disjoint] `b is Disjoint(a)` over arrays tests the
         // runs directly: the generic `qualifies` would take each slice as a
         // `&Vec`, which a run of one is not.

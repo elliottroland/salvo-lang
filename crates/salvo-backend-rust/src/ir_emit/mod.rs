@@ -32,6 +32,7 @@ mod repoint;
 mod rooted;
 mod send;
 mod skeleton;
+mod slots;
 mod views;
 
 
@@ -75,7 +76,7 @@ fn run(
     if !build_errors.is_empty() {
         return Err(build_errors);
     }
-    let slotted = salvo_backend::present::present_slots_as_opt_in(&mut ir);
+    let slotted = slots::read_slots(&mut ir);
     // [proj-opt-slot] A borrow of one value is that value here.
     salvo_core::ir::walk::unwrap_single_borrows(&mut ir);
     PLAIN_EFFECTS.with(|p| *p.borrow_mut() = symbols.effects.iter().filter(|(_, e)| !e.is_actor).map(|(k, _)| k.to_string()).collect());
@@ -478,8 +479,8 @@ pub(crate) struct Shared<'p> {
     pub abi: bool,
     pub ir: &'p IrProgram,
     /// [proj-root-slot] The signatures with their slots, which `ir::sig`
-    /// reads (the presentation pass took them out of `ir`'s).
-    pub slotted: &'p salvo_backend::present::Slotted,
+    /// reads (`slots::read_slots` read them out of `ir`'s).
+    pub slotted: &'p slots::Slotted,
     pub fn_names: &'p salvo_core::naming::FnNames,
     /// Per module: the path prefix of its items (`crate::std_core_list::`).
     pub prefixes: HashMap<ModulePath, String>,

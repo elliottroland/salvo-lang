@@ -1120,9 +1120,10 @@ WP-C1 entry):
   parts, a union arm's fill, predicate checks, generated glue) and calls a
   backend rebuilds carry none (the Rust emitter's argument-hoisting copy keeps them). The IR's
   type walkers do not visit them; the IR dump does not print them.
-- **The presentation pass** is `salvo_backend::present::present_slots_as_opt_in(&mut
-  ir::Program)`, run right after `build_program` by the Rust and Kotlin
-  drivers and the Kotlin skeleton emitter; the identity.
+- **The presentation pass** was retired by WP-J2: Kotlin reads the IR as
+  built, and the Rust backend reads the slots itself
+  (`salvo-backend-rust` `ir_emit/slots.rs`: `read_slots`, run right after
+  `build_program`, and `Shared::slot_reps` at a call).
 
 WP-C2's agent's calls (roots-in-types build), to confirm (COMPLETED.md's
 WP-C2 entry, "C2's first slice"):
@@ -1237,9 +1238,9 @@ WP-C2 entry, "C2's first slice"):
   7. A local or `type!` annotation `proj(a | b) Mut X` over several roots
      is a borrow, not a position (positions.rs): a position is in one
      container.
-  8. `RootBinding.arms` carries a per-arm binding to the presentation
-     pass, which shows it as the variable's type argument (`remove_first`
-     over a list of mixed values on Rust).
+  8. `RootBinding.arms` carries a per-arm binding, which the Rust backend
+     spells as the variable's type argument (`Shared::slot_reps` since
+     WP-J2; `remove_first` over a list of mixed values on Rust).
 - **Left by C2's first commit** (owned by C2's second part unless said;
   struck items were built by C2's second part, COMPLETED.md's entry):
   - ~~The written override `root = x`~~ (built for declared fns; effect
@@ -1744,9 +1745,10 @@ WP-C2 entry, "C2's first slice"):
      holding a projection it names no root of, is a checker inference no
      type spells. No `sig::borrows` was added.
   2. **The backends read the facts off the signatures as the builder gave
-     them**: the presentation pass unslots every fn type, so it answers
+     them**: the presentation pass unslotted every fn type, so it answered
      the slotted signatures (`present::Slotted`) and both backends read
-     `ir::sig` through it; transitional, gone with the pass in J2.
+     `ir::sig` through it. Since J2 Kotlin reads `Sig::of(f)`; the Rust
+     backend's `slots::Slotted` keeps them (WP-J2's call 1).
   3. **`StructDecl.roots`** (the declared roots by name, not dumped) is
      what `ir::sig::field_root_slots` indexes; the IR had no other record
      of them.
@@ -1785,6 +1787,54 @@ WP-C2 entry, "C2's first slice"):
     programs). The fix is the checker's (record the signature's types with
     their slots), or at least `approx_keyed` refusing a type with `proj`
     links or struct roots rather than dropping them.
+- **WP-J2's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-J2 entry):
+  1. **The Rust backend still reads every type in a fn through
+     `types::unslot`, once, as its own step** (`ir_emit/slots.rs`
+     `read_slots`, run where the pass ran), and keeps the slotted
+     signatures for `ir::sig` (`slots::Slotted`, J1's stopgap moved into
+     the Rust crate). Reading `RootSlot`/`RootedVar` at each site instead
+     was measured: with no unslotting, 208 checked-in generated files
+     change (4135+/4425−; `Vec<&T>` for `List<proj(?r) T>`, `&elem` for a
+     slotted element, lifetimes, the rooted `__R0_` bounds gone), over
+     ~540 type reads in 14.8k lines of emitter. That is not a
+     byte-identical slice, and J3 rewrites those readers for slot groups
+     anyway, so the per-site reading moves to J3 onward: each reader a J
+     slice rewrites reads the slot types, and `read_slots` shrinks with
+     them; WP-J does not close with it left (RUST_RENDERING.md §10's J3
+     row, ROOTS_BUILD_PLAN.md §6). Kotlin needed nothing: with no pass its
+     output is byte-identical everywhere.
+  2. **`fn_roots_named` is not applied by either backend**: dropping it
+     changed no golden, checked-in tree or run-data program on either
+     backend, so a fn type's roots by index (`Ty::RootParam`) reach both
+     as built. `types::fn_roots_named` had no other reader and is deleted
+     (with its unit-test lines).
+  3. **`Shared::slot_reps` is applied where a call's type arguments are
+     read**: at the top of `call` and before `loc_call` (the locator path
+     in `paths.rs`), from the callee's slots (`Slotted::over`), the
+     binding's `held_roots`/`kind`/`arms`, and the calling fn's own slots
+     (`FnState.own_slots`, set where `own_proj` is and for a private send
+     member); effect-member calls were never presented and still are not.
+     Being in `call`, it also spells calls the pass never walked (a
+     handler state field's default, a module static's initializer), with
+     no own slots; no output changed, and it is the same spelling a fn
+     body's call gets.
+  4. **The `same_repr`/`key_display` review** (RUST_RENDERING.md §8):
+     every site stays link-blind, none reads which root a link names.
+     IR builder: `narrowed_local` (declared vs logical type, to decide a
+     retype), `retype_stmt` ×2 (a view's own type vs the bound one),
+     exprs.rs ×3 (a declared vs inferred local type; an optional result's
+     `let`; a default's `key_display` in a message's text), `erased` (two erased arms colliding), `actors` ×3 (a generic
+     actor instance by type arguments), `refs` (a storage walk's fixpoint):
+     each chooses storage, never a root. Rust `body.rs` ×5 (union arm
+     identity for a conversion, landing and fill) and `paths.rs` (path
+     keys and generated names `key_display` ×5, the container-element match
+     `same_repr` ×2):
+     they read the backend's unslotted types and pick a representation
+     that is a function of the qualifier and `Mut`, not the link. Kotlin
+     `mod.rs` ×4 (union arm identity, each with its `erase_eq` fallback):
+     over the slotted IR now, and a slot's link, like any link, is not
+     compared; byte-identical output confirms it.
 - **WP-G's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-G entry):
   1. **The fact is a function of the written signature, not a checker

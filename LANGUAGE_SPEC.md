@@ -718,9 +718,9 @@ Conventions:
     the obligation's `proj(r) T` over the struct's root).
   * `ir::sig::ret_roots` is read off the result's type the same way
     (`result_root_params`).
-  * **Backends**: the presentation pass names the roots again by the
-    contract's parameter names, unsaid where it keeps none
-    (`types::fn_roots_named`), the shape fn types had before; Kotlin runs a
+  * **Backends** read the roots by index as the IR gives them (until
+    WP-J2 a shared presentation pass named them again by the contract's
+    parameter names; neither backend's output depended on it); Kotlin runs a
     fn value answering a view over two roots, and Rust still refuses it
     (`rs-view:unsupported`) until WP-J.
 * [proj-root-subst] **A call's parameter and result types name the
@@ -14217,9 +14217,9 @@ between endpoints and delivers what arrives into the scheduler.
     any, `contains(hurt, b)`'s `squad`, else the binding's own) and, where
     it was bound arm by arm, the arms (`arms`). The IR's call nodes carry
     them (`root_bindings`, beside `type_args`; the links of both name IR
-    locals, `local_links`; the bindings are not dumped), and both backends'
-    presentation pass (`salvo_backend::present::present_slots_as_opt_in`)
-    reads them until the Rust backend does (WP-J).
+    locals, `local_links`; the bindings are not dumped). The Rust backend
+    reads them for a slotted variable's type argument; Kotlin, link-blind,
+    reads neither.
 * [proj-chain] **A chain collapses at the caller** (user and orchestrator,
   2026-11-18, points 2 and 13; built 2026-11-18, P1): `get<T>(list:
   List<proj(?root) T>, index: Idx(list) Int) -> proj(list) proj(?root) T`

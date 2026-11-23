@@ -1537,10 +1537,14 @@ the blanket rule:
   T>`, where it wrote `T canbe proj`; the IR's signature says which type
   parameters are written with a slot (`salvo_core::ir::sig::slot_over`,
   read off its types since WP-J1: `It(?i)` counts; read through
-  `present::Slotted`, the signatures as they were before the presentation
-  pass unslotted them), and that pass
-  (`salvo-backend` `present.rs`) shows this emitter the shape it was
-  written for, from the slot types alone, so this rendering maps each slot
+  `slots::Slotted`, the signatures as they were before this backend read
+  their slots), and this backend reads the slots (`ir_emit/slots.rs`,
+  since WP-J2; before, the shared presentation pass did) in the shape it
+  was written for: in a fn's own types a slot right over its type
+  variable is the variable, any other slot leaves its link
+  (`types::unslot`), and at a call a variable under the callee's slot is
+  the projection the slot bound (`Shared::slot_reps`, from the binding's
+  `held_roots`), so this rendering maps each slot
   onto the hidden root below (`None` is the root `()`, `impl<E> Proj<(),
   E> for E`) until the root bundle replaces it (WP-J). Below, "a `canbe
   proj` type parameter" is one written with a slot. Each `canbe proj` type parameter
@@ -1605,7 +1609,7 @@ the blanket rule:
   * **A generic answering its lent bare `T`** (`fn pick<T>(a: proj(?r) T,
     b: proj(?r) T, first: Bool) -> proj(?r) T`, rendered `a: &T` and `-> T`)
     given projections is `rs-canbe-proj:answers-projection` (WP-C2's second
-    part, 2026-11-21): the presentation pass gives it `T = &X`, so it would
+    part, 2026-11-21): `Shared::slot_reps` gives it `T = &X`, so it would
     take `&&X` and answer a borrow with no lifetime named (rustc E0308,
     E0277). Before slots were in the checker's types the call was typed at
     the owned element and rendered a copy. A consumed `T` (std's `emitted`)

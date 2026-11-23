@@ -889,9 +889,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         match &e.kind {
             // Inside a locator, a forwarded call answers its own locator's
             // path whatever its type says (a reader forwarding a reader).
-            ExprKind::Call { target: FnRef::Decl(id), args, type_args, .. }
+            ExprKind::Call { target: FnRef::Decl(id), args, type_args, root_bindings, .. }
                 if self.lends_loc(e) && !self.s.ast_fn(id).is_some_and(|af| af.intrinsic) =>
             {
+                let reps = self.s.slot_reps(id, type_args, root_bindings, &self.f.own_slots);
+                let type_args: &[Ty] = reps.as_deref().unwrap_or(type_args);
                 let f = self.s.fn_decl(id)?;
                 let k = self.s.lend_param(f)?;
                 let mut pre = Vec::new();

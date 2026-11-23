@@ -1039,6 +1039,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.f = super::body::FnState::default();
             self.f.current_impl = Some(self.s.key_of(&h.id, &h.name));
             self.f.generics = h.type_params.iter().map(|t| t.name.clone()).collect();
+            self.f.own_slots = self.s.slotted.own_slots(&m.id);
             for p in &h.ctor_params {
                 self.f.kinds.insert(p.local.0.clone(), super::body::Kind::SelfField);
             }
@@ -1189,6 +1190,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.current_impl = Some(self.s.key_of(&h.id, &h.name));
         self.f.generics = h.type_params.iter().chain(&f.type_params).map(|t| t.name.clone()).collect();
         self.f.own_proj = self.s.slotted_vars(f).into_iter().map(str::to_string).collect();
+        self.f.own_slots = self.s.slotted.own_slots(&f.id);
         for p in &h.ctor_params {
             self.f.kinds.insert(p.local.0.clone(), super::body::Kind::SelfField);
         }
@@ -1279,6 +1281,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         self.f.generics = f.type_params.iter().map(|t| t.name.clone()).collect();
         self.f.own_proj = self.s.slotted_vars(f).into_iter().map(str::to_string).collect();
+        self.f.own_slots = self.s.slotted.own_slots(&f.id);
         self.f.effect_vars = f.type_params.iter().filter(|t| t.effect).map(|t| t.name.clone()).collect();
         // [rs-root-bundle] A bundled fn's callbacks take its bundle.
         let bundled = recv.is_none() && !loc && self.bundled_fn(f);

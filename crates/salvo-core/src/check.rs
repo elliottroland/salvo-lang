@@ -36876,7 +36876,7 @@ fn bind_slot(subst: &mut HashMap<String, Ty>, slot: &str, kind: Option<&str>, ro
         return;
     }
     // What the occurrences inside a container's type arguments joined, on
-    // their own: what the presentation pass shows the backends.
+    // their own: the binding's `held_roots`.
     if kind.is_some() && SLOT_NESTED.with(|c| c.get()) {
         let nkey = slot_nested_key(slot);
         let (_, mut have) = subst.get(&nkey).map(slot_entry_parts).unwrap_or((None, Vec::new()));

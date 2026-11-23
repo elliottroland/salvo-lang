@@ -30,11 +30,10 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
     if wanted.is_empty() {
         return Ok(Vec::new());
     }
-    let (mut ir, build_errors) = salvo_core::ir::build_program(program, &symbols, &resolution, &checked, None);
+    let (ir, build_errors) = salvo_core::ir::build_program(program, &symbols, &resolution, &checked, None);
     if !build_errors.is_empty() {
         return Err(build_errors);
     }
-    let slotted = salvo_backend::present::present_slots_as_opt_in(&mut ir);
     let fn_names = salvo_core::naming::FnNames::compute(program);
     let mut shared = Shared {
         program,
@@ -43,7 +42,6 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
         erased: &erased,
         abi: true,
         ir: &ir,
-        slotted: &slotted,
         fn_names: &fn_names,
         union_sizes: BTreeSet::new(),
         tuple_sizes: BTreeSet::new(),

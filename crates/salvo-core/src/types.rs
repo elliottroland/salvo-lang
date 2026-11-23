@@ -1579,7 +1579,7 @@ pub fn slots_over_vars(tys: &[&Ty]) -> Vec<(String, String)> {
 }
 
 /// [proj-root-slot] `t` with every root slot taken out, the shape a fn
-/// value's type and the backends' input have until fn types carry slots: a
+/// value's type has until fn types carry slots: a
 /// slot in `over_vars` (see [`slots_over_vars`]) right over its type
 /// variable goes with its link (the variable stands for what it binds), any
 /// other slot leaves its link (a projection left with no link is a
@@ -1786,31 +1786,6 @@ pub fn has_root_params(t: &Ty) -> bool {
         Ty::Link(rs) => rs.iter().any(|r| matches!(r, Ty::RootParam(_))),
         Ty::RootParam(_) => true,
         _ => false,
-    }
-}
-
-/// [fn-type-roots] `t` with every fn type's parameter roots, at any depth,
-/// named again by the parameter names its contract keeps (unsaid where it
-/// keeps none): the shape fn types had before they named roots by index,
-/// which the presentation pass shows the backends.
-pub fn fn_roots_named(t: &Ty) -> Ty {
-    match t {
-        Ty::Fn { params, ret, contract, effects } => {
-            let names: Vec<Option<String>> = contract.iter().flatten().map(|c| c.name.clone()).collect();
-            let mut show = |i: usize| -> Vec<Ty> { names.get(i).cloned().flatten().map(|n| vec![Ty::ValueRef { path: n, roots: Vec::new(), at: Vec::new() }]).unwrap_or_default() };
-            Ty::Fn {
-                params: params.iter().map(|p| fn_roots_named(&subst_root_params(p, &mut show))).collect(),
-                ret: Box::new(fn_roots_named(&subst_root_params(ret, &mut show))),
-                contract: contract.clone(),
-                effects: effects.iter().map(fn_roots_named).collect(),
-            }
-        }
-        Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.iter().map(|q| Qual { args: q.args.iter().map(fn_roots_named).collect(), ..q.clone() }).collect(), base: Box::new(fn_roots_named(base)) },
-        Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(fn_roots_named).collect() },
-        Ty::Union(xs) => Ty::Union(xs.iter().map(fn_roots_named).collect()),
-        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(fn_roots_named).collect()),
-        Ty::Array(x) => Ty::Array(Box::new(fn_roots_named(x))),
-        other => other.clone(),
     }
 }
 
@@ -3524,8 +3499,7 @@ mod tests {
     }
 
     // [fn-type-roots] A fn type's roots naming its own parameters are theirs
-    // by index; a call substitutes them, the presentation pass names them
-    // again, and the type prints them by name.
+    // by index; a call substitutes them, and the type prints them by name.
     #[test]
     fn a_fn_type_names_its_result_s_roots_by_parameter() {
         let pair = |a: Ty, b: Ty| Ty::Named { name: "Pair".into(), roots: vec![Ty::Link(vec![a]), Ty::Link(vec![b])], args: vec![] };
@@ -3546,9 +3520,6 @@ mod tests {
         // Unsaid, the struct is rootless.
         let Ty::Named { roots, .. } = subst_root_params(ret, &mut |_| Vec::new()) else { unreachable!() };
         assert!(roots.is_empty());
-        // Presented, the roots are the contract's names again.
-        let Ty::Fn { ret: shown, .. } = fn_roots_named(&renamed) else { unreachable!() };
-        assert!(shown.same_with_links(&pair(place("a"), place("b"))));
         // A nested fn type keeps its own parameters.
         let inner = Ty::Fn { params: vec![arr.clone()], ret: Box::new(pair(place("xs"), place("xs"))), contract: Some(vec![contract("xs")]), effects: vec![] };
         let outer = Ty::Fn { params: vec![arr.clone(), arr], ret: Box::new(inner), contract: None, effects: vec![] };
