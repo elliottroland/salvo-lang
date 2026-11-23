@@ -241,9 +241,9 @@ fn struct_root_slots(f: &FnDecl, vars: &BTreeSet<String>) -> BTreeSet<String> {
 /// [proj-root-slot] [proj-type-var] The type variables of `f` its
 /// signature writes with a root slot: `V(?i)`, or `proj(?r) V` where the
 /// slot is `V`'s own (the innermost projection, written with slots only,
-/// none of them a struct parameter's root). What the IR's
-/// `TypeParam.canbe_proj` and the checker's slotted generics are derived
-/// from.
+/// none of them a struct parameter's root). What the checker's slotted
+/// generics are derived from; the IR reads the same off its types
+/// (`salvo_core::ir::sig::slot_over`).
 pub fn slotted_vars(f: &FnDecl) -> BTreeSet<String> {
     let vars = type_vars(f);
     let struct_slots = struct_root_slots(f, &vars);

@@ -148,11 +148,6 @@ pub struct TypeParam {
     pub name: String,
     /// [canbe-linear] the parameter may be instantiated at a linear type.
     pub canbe_linear: bool,
-    /// [proj-root-slot] the signature writes the parameter with a root
-    /// slot (`proj(?r) T`, `It(?i)`; `salvo_syntax::roots::slotted_vars`):
-    /// the Rust backend then passes how its elements are held, until it
-    /// reads slots itself.
-    pub canbe_proj: bool,
     /// [effect-var] An effect variable (`[E]`): it stands for the pack of
     /// the effects a call binds it to, and `eff[E]` is that pack.
     pub effect: bool,
@@ -163,6 +158,9 @@ pub struct StructDecl {
     pub name: String,
     pub exported: bool,
     pub type_params: Vec<TypeParam>,
+    /// [proj-root-slot] The struct's declared roots, in order
+    /// (`ListIter<T>(l)`'s `l`): what its fields' links name.
+    pub roots: Vec<String>,
     pub fields: Vec<Field>,
     pub linear: bool,
     pub opaque: bool,
@@ -180,12 +178,6 @@ pub struct Field {
     /// [struct-field-canbe-mut] `Mut` when the struct value is `Mut`.
     pub canbe_mut: bool,
     pub default: Option<Expr>,
-    /// [proj-root-slot] The struct's root slots this field looks into, by
-    /// index: one for a `proj(a)` field, and for a field holding a value of
-    /// a struct with roots (`Window<T>(a)`, `List<Pair<T, U>(a, b)>`) the
-    /// slot each of the held struct's roots names, in its order. Empty for
-    /// a field that names no root of its struct.
-    pub root_slots: Vec<usize>,
 }
 
 /// A named union type (`type Either = A | B`). Arms in identity order
@@ -228,7 +220,10 @@ pub struct Member {
     /// [effect-member-overload]; equal to `name` otherwise.
     pub emitted_name: String,
     pub type_params: Vec<TypeParam>,
+    /// The declared parameters, then the implicit ones [implicit-param].
     pub params: Vec<Param>,
+    /// How many trailing `params` are implicits.
+    pub implicit_params: usize,
     pub ret: Ty,
     /// [actor-send-fn] a message: asynchronous, answers nothing.
     pub send: bool,
@@ -354,20 +349,6 @@ pub struct FnDecl {
     /// [deduce-field] `p.f: proj(q)`: after the call, parameter `.0` holds a
     /// view of parameter `.1` (indices into `params`).
     pub holds: Vec<(usize, usize)>,
-    /// [proj-anchor] `a: proj(c) Mut T`: parameter `.0` is a handle into the
-    /// container parameter `.1` (indices into `params`). Two parameters
-    /// anchored at one container may alias; a backend with ownership
-    /// passes the container once and each handle as a position in it.
-    pub ref_anchors: Vec<(usize, usize)>,
-    /// [proj-anchor] `w: Window<T>(d)`: parameter `.0` is a view anchored in
-    /// parameter `.1` by a root written on its struct, so the view looks
-    /// into the very `d` the caller passes.
-    pub view_anchors: Vec<(usize, usize)>,
-    /// [proj-root-slot] The parameters a result struct's written roots
-    /// name, one per root slot in order (`-> Pair<T, U>(xs, ys)` is the
-    /// indices of `xs` and `ys`); empty when the result names none, or names
-    /// one that is not a parameter.
-    pub ret_roots: Vec<usize>,
     /// [iter-hands-out] The parameter (index into `params`) the fn hands
     /// out places through, by its signature: one it advances that the
     /// roots of an arm of the result lie in (`check::hands_out_places`).

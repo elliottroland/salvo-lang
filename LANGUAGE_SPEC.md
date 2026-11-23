@@ -716,7 +716,7 @@ Conventions:
     member and its candidate are matched with them unsaid, as before fn
     types named them (a candidate's `proj(p) T` over its view parameter is
     the obligation's `proj(r) T` over the struct's root).
-  * `FnDecl::ret_roots` is read off the result's type the same way
+  * `ir::sig::ret_roots` is read off the result's type the same way
     (`result_root_params`).
   * **Backends**: the presentation pass names the roots again by the
     contract's parameter names, unsaid where it keeps none
@@ -13531,7 +13531,8 @@ between endpoints and delivers what arrives into the scheduler.
     mutably when the handle carries `Mut`.
   * Implementation: `check_elem_handle_pairs`'s `anchors`, `ref_anchor_of`,
     the body's links in `check_fn_body` (`anchored_params`);
-    IR `FnDecl::ref_anchors` (dumped as `anchors a in c`); the Rust
+    the IR's `ir::sig::ref_anchors`, read off the parameters' types
+    (dumped as `anchors a in c`); the Rust
     rendering is the container once plus a position per handle [rs-loc].
 * [proj-independent] **Parameters are independent unless anchored**
   (user decision 2026-11-17, Q2; Projections.md "Parameters are
@@ -14210,11 +14211,15 @@ between endpoints and delivers what arrives into the scheduler.
     argument, a Copy scalar, or a slot no argument binds, and the
     positional arguments it was bound from (both of `pick(a: proj(?r) T,
     b: proj(?r) T, …)`'s, each element of a variadic; a call naming a
-    defaulted parameter that writes a slot records none). The IR's call nodes
-    carry them (`root_bindings`, beside `type_args`, links by IR local
-    names; not dumped). Nothing reads them yet, and both backends run the
-    presentation pass `salvo_backend::present::present_slots_as_opt_in`
-    over their IR, today the identity.
+    defaulted parameter that writes a slot records none). Each binding also
+    says the roots the values under the slot live in (`held_roots`: those
+    its occurrences inside containers' type arguments bound, where it has
+    any, `contains(hurt, b)`'s `squad`, else the binding's own) and, where
+    it was bound arm by arm, the arms (`arms`). The IR's call nodes carry
+    them (`root_bindings`, beside `type_args`; the links of both name IR
+    locals, `local_links`; the bindings are not dumped), and both backends'
+    presentation pass (`salvo_backend::present::present_slots_as_opt_in`)
+    reads them until the Rust backend does (WP-J).
 * [proj-chain] **A chain collapses at the caller** (user and orchestrator,
   2026-11-18, points 2 and 13; built 2026-11-18, P1): `get<T>(list:
   List<proj(?root) T>, index: Idx(list) Int) -> proj(list) proj(?root) T`
@@ -14252,12 +14257,13 @@ between endpoints and delivers what arrives into the scheduler.
     xs, q)` is refused). Anywhere else
     in a parameter (a nested struct, a root naming no other parameter) they
     are `proj-root-slot:param`. (`Checker::param_anchors`; the IR's
-    `FnDecl::view_anchors`.)
-  * **The IR keeps which slot is which** (Q3b-6, 2026-11-17): a struct
-    field's `Field.root_slots` are the slots it looks into (one for a
-    `proj(a)` field, one per root of a view it holds, in that view's slot
-    order), and a fn's `FnDecl.ret_roots` the parameter its result names
-    for each slot, so a backend can give each root of a view its own place
+    `ir::sig::view_anchors`, read off the parameters' types.)
+  * **The IR keeps which slot is which** (Q3b-6, 2026-11-17; read off the
+    IR's types since WP-J1, `salvo_core::ir::sig`): a struct field's
+    `field_root_slots` are the slots it looks into (one for a `proj(a)`
+    field, one per root of a view it holds, in that view's slot order,
+    indexing the struct's declared `StructDecl.roots`), and a fn's
+    `ret_roots` the parameter its result names for each slot, so a backend can give each root of a view its own place
     (Rust passes one per slot, [rs-view]).
   * **On a `let`** they are inferred, or written and checked: each names a
     value in scope (`proj-root-slot:not-a-value`) and the value's fate

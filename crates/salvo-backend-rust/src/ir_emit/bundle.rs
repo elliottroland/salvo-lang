@@ -63,7 +63,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if erased || !self.rooted_vars(f).is_empty() {
             return false;
         }
-        let slotted: Vec<&str> = f.type_params.iter().filter(|t| t.canbe_proj && !t.effect).map(|t| t.name.as_str()).collect();
+        let slotted: Vec<&str> = self.s.slotted_vars(f);
         let step = f.params.iter().skip(f.effect_params).any(|p| {
             let t = self.s.unalias(&p.ty);
             is_step(&t) && slotted.iter().any(|v| mentions(&t, v))

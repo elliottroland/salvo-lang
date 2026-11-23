@@ -560,6 +560,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             emitted_name: m.emitted_name.clone(),
             type_params: Vec::new(),
             params,
+            implicit_params: m.implicit_params,
             ret: Ty::none(),
             send: false,
             result_check: None,
@@ -1163,6 +1164,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let subst: std::collections::HashMap<String, Ty> = iface.type_params.iter().map(|t| t.name.clone()).zip(face_args.iter().cloned()).collect();
         let sig_member = salvo_core::ir::Member {
             params: m.params.clone(),
+            implicit_params: m.implicit_params,
             ret: m.ret.clone(),
             name: m.name.clone(),
             emitted_name: m.emitted_name.clone(),
@@ -1186,7 +1188,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.render_subst = subst.clone();
         self.f.current_impl = Some(self.s.key_of(&h.id, &h.name));
         self.f.generics = h.type_params.iter().chain(&f.type_params).map(|t| t.name.clone()).collect();
-        self.f.own_proj = h.type_params.iter().chain(&f.type_params).filter(|t| t.canbe_proj && !t.effect).map(|t| t.name.clone()).collect();
+        self.f.own_proj = self.s.slotted_vars(f).into_iter().map(str::to_string).collect();
         for p in &h.ctor_params {
             self.f.kinds.insert(p.local.0.clone(), super::body::Kind::SelfField);
         }
@@ -1276,7 +1278,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         self.f.generics = f.type_params.iter().map(|t| t.name.clone()).collect();
-        self.f.own_proj = f.type_params.iter().filter(|t| t.canbe_proj && !t.effect).map(|t| t.name.clone()).collect();
+        self.f.own_proj = self.s.slotted_vars(f).into_iter().map(str::to_string).collect();
         self.f.effect_vars = f.type_params.iter().filter(|t| t.effect).map(|t| t.name.clone()).collect();
         // [rs-root-bundle] A bundled fn's callbacks take its bundle.
         let bundled = recv.is_none() && !loc && self.bundled_fn(f);
@@ -1360,7 +1362,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // container is passed once and every handle into it indexes it, so
         // two handles may coincide.
         let anchors: std::collections::HashMap<usize, usize> =
-            if loc { std::collections::HashMap::new() } else { f.ref_anchors.iter().copied().collect() };
+            if loc { std::collections::HashMap::new() } else { salvo_core::ir::sig::ref_anchors(self.s.slotted.of_fn(f)).into_iter().collect() };
         for (i, p) in params.iter().enumerate() {
             let n = rs_ident(&p.local.0);
             if let Some(&k) = anchors.get(&i) {
@@ -1434,7 +1436,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         // [rs-view] A view parameter's root comes alongside, after the
         // declared parameters.
-        let hidden = self.bind_view_params(&params, &f.id, loc, if loc { &[] } else { &f.view_anchors });
+        let view_anchors = if loc { Vec::new() } else { salvo_core::ir::sig::view_anchors(self.s.slotted.of_fn(f)) };
+        let hidden = self.bind_view_params(&params, &f.id, loc, &view_anchors);
         ps.extend(hidden);
         // [rs-pos-list] A list of places in the caller's root takes that
         // root alongside, lent `&mut`.

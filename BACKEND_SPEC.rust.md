@@ -1099,12 +1099,12 @@ the blanket rule:
   * **A view over several root slots takes a root for each** (Q3b-6,
     2026-11-17, [proj-root-slot]): `struct Mixed<T>(d, a) { deque: proj(d)
     Mut Deque<T>, extra: proj(a) Mut Array<T> }` is one root of each
-    slot's own type (the IR's `Field.root_slots` says which slot a field,
-    or each root of a view it holds, looks into), so roots of two types and
+    slot's own type (`salvo_core::ir::sig::field_root_slots` says which
+    slot a field, or each root of a view it holds, looks into), so roots of two types and
     several roots of one type render alike: each view binding holds one
     handle per slot, a fn taking the view takes one hidden root per slot
     (`__vr0_`, then `__vr0_1_`), and a call answering one resolves each
-    slot at the argument its result names there (`FnDecl.ret_roots`, `->
+    slot at the argument its result names there (`ir::sig::ret_roots`, `->
     Mixed<T>(d, a)`):
     `pub fn shift(m: &crate::Mixed<i32>, __vr0_: &mut crate::Deque<i32>, __vr0_1_: &mut [i32])`,
     called `crate::shift(&m, &mut q, &mut a)`. Within one slot the fields
@@ -1513,7 +1513,9 @@ the blanket rule:
   `:held`, retired), so every program Rust rendered before still renders
   and none it cannot render reaches rustc. The predicate reads the IR only
   (`ir_emit/generic_proj.rs`, `Shared::generic_proj_unsupported`): for each
-  of the callee's type parameters without `canbe_proj` (no slot over it),
+  of the callee's type parameters with no slot over it
+  (`ir::sig::slot_over`, read off the signature's types with their slots;
+  an effect member's own implicits counted by `ir::Member.implicit_params`),
   bound by the call's `type_args`, the call is refused when the callee
   *holds* the variable (it appears in a value parameter's type other than
   bare, in the result, or in an implicit's type unless a value parameter
@@ -1532,9 +1534,11 @@ the blanket rule:
   its elements are held** (user decision 2026-11-17, Q3b-1; Projections.md "What
   the backends do"; `ir_emit/rooted.rs`). Since 2026-11-18 (P1 of the
   explicit-roots run) the source writes a root slot, `xs: List<proj(?root)
-  T>`, where it wrote `T canbe proj`; the IR marks each type parameter
-  written with a slot (`TypeParam.canbe_proj`, derived from the slots
-  since WP-D: `It(?i)` counts), and the presentation pass
+  T>`, where it wrote `T canbe proj`; the IR's signature says which type
+  parameters are written with a slot (`salvo_core::ir::sig::slot_over`,
+  read off its types since WP-J1: `It(?i)` counts; read through
+  `present::Slotted`, the signatures as they were before the presentation
+  pass unslotted them), and that pass
   (`salvo-backend` `present.rs`) shows this emitter the shape it was
   written for, from the slot types alone, so this rendering maps each slot
   onto the hidden root below (`None` is the root `()`, `impl<E> Proj<(),

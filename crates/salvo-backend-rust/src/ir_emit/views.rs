@@ -14,6 +14,7 @@
 use std::collections::HashMap;
 
 use salvo_core::ir::build::refs::storage;
+use salvo_core::ir::sig;
 use salvo_core::ir::{Expr, ExprKind, FnDecl, FnRef, Param, PassMode};
 use salvo_core::types::Ty;
 
@@ -69,9 +70,10 @@ impl<'p> Shared<'p> {
     /// into slot 0, every root of a view it holds included: a literal giving
     /// those roots different places is refused (`view_root_of`).
     pub fn field_slots(&self, name: &str, field: &str) -> Vec<usize> {
-        let Some(f) = self.struct_decl(name).and_then(|s| s.fields.iter().find(|f| f.name == field)) else { return vec![0] };
-        if !f.root_slots.is_empty() {
-            return f.root_slots.clone();
+        let Some((d, f)) = self.struct_decl(name).and_then(|s| Some((s, s.fields.iter().find(|f| f.name == field)?))) else { return vec![0] };
+        let root_slots = sig::field_root_slots(d, f);
+        if !root_slots.is_empty() {
+            return root_slots;
         }
         match self.view_in(&storage(&f.ty)) {
             Some((inner, _)) if !writable_proj(&f.ty) => vec![0; self.view_slot_count(&inner)],
@@ -176,7 +178,7 @@ impl<'p> Shared<'p> {
     /// root is then data the call passes. `None` for a slot whose anchor is
     /// the root itself.
     pub fn anchor_root_pairs(&self, f: &FnDecl, i: usize) -> Vec<Option<(Ty, Ty)>> {
-        let anchors: Vec<usize> = f.view_anchors.iter().filter(|(v, _)| *v == i).map(|(_, k)| *k).collect();
+        let anchors: Vec<usize> = sig::view_anchors(self.slotted.of_fn(f)).into_iter().filter(|(v, _)| *v == i).map(|(_, k)| k).collect();
         let roots = f.params.get(i).and_then(|p| self.view_roots_at(&p.ty)).unwrap_or_default();
         anchors
             .iter()
@@ -603,8 +605,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // [proj-root-slot] The result names a parameter per root
                 // slot (`-> Pair<T, U>(xs, ys)`): each slot looks into its
                 // argument, at the path the fn's returns give it.
-                if f.ret_roots.len() == slots && slots > 1 {
-                    let ret_roots = f.ret_roots.clone();
+                let ret_roots = sig::ret_roots(self.s.slotted.of_fn(f));
+                if ret_roots.len() == slots && slots > 1 {
                     let steps = self.s.view_ret_steps.get(id).cloned().unwrap_or_default();
                     let pairs = self.s.ret_root_pairs(f);
                     let mut out = Vec::new();
@@ -826,7 +828,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if self.s.view_in(&p.ty).is_none() {
                 continue;
             }
-            if !loc && f.view_anchors.iter().any(|(v, _)| *v == i) {
+            if !loc && sig::view_anchors(self.s.slotted.of_fn(f)).iter().any(|(v, _)| *v == i) {
                 out.extend(self.anchored_view_args(f, i, args, indent, pre));
                 continue;
             }
@@ -846,7 +848,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// roots are not known here, or that looks outside its anchor, is
     /// refused. Answers the path arguments, in slot order.
     fn anchored_view_args(&mut self, f: &FnDecl, i: usize, args: &[Expr], indent: usize, pre: &mut Vec<String>) -> Vec<String> {
-        let anchors: Vec<usize> = f.view_anchors.iter().filter(|(v, _)| *v == i).map(|(_, k)| *k).collect();
+        let anchors: Vec<usize> = sig::view_anchors(self.s.slotted.of_fn(f)).into_iter().filter(|(v, _)| *v == i).map(|(_, k)| k).collect();
         let pairs = self.s.anchor_root_pairs(f, i);
         let Some(a) = args.get(i) else { return Vec::new() };
         // Read only: the view and its anchors are computed by the call's own
@@ -1351,8 +1353,9 @@ pub(crate) fn compute_view_ret_steps(s: &Shared) -> HashMap<salvo_core::ir::Decl
 /// result's written roots, or (one slot) the one parameter it borrows.
 pub(crate) fn ret_slot_params(s: &Shared, f: &FnDecl, name: &str) -> Option<Vec<usize>> {
     let slots = s.view_slot_count(name);
-    if f.ret_roots.len() == slots {
-        return Some(f.ret_roots.clone());
+    let ret_roots = sig::ret_roots(s.slotted.of_fn(f));
+    if ret_roots.len() == slots {
+        return Some(ret_roots);
     }
     match (f.borrows.as_slice(), slots) {
         ([p], 1) => Some(vec![*p]),

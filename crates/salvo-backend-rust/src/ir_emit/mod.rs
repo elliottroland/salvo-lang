@@ -75,7 +75,7 @@ fn run(
     if !build_errors.is_empty() {
         return Err(build_errors);
     }
-    salvo_backend::present::present_slots_as_opt_in(&mut ir);
+    let slotted = salvo_backend::present::present_slots_as_opt_in(&mut ir);
     // [proj-opt-slot] A borrow of one value is that value here.
     salvo_core::ir::walk::unwrap_single_borrows(&mut ir);
     PLAIN_EFFECTS.with(|p| *p.borrow_mut() = symbols.effects.iter().filter(|(_, e)| !e.is_actor).map(|(k, _)| k.to_string()).collect());
@@ -102,6 +102,7 @@ fn run(
         erased: &erased,
         abi,
         ir: &ir,
+        slotted: &slotted,
         fn_names: &fn_names,
         prefixes,
         union_sizes: BTreeSet::new(),
@@ -476,6 +477,9 @@ pub(crate) struct Shared<'p> {
     pub erased: &'p salvo_core::Erased,
     pub abi: bool,
     pub ir: &'p IrProgram,
+    /// [proj-root-slot] The signatures with their slots, which `ir::sig`
+    /// reads (the presentation pass took them out of `ir`'s).
+    pub slotted: &'p salvo_backend::present::Slotted,
     pub fn_names: &'p salvo_core::naming::FnNames,
     /// Per module: the path prefix of its items (`crate::std_core_list::`).
     pub prefixes: HashMap<ModulePath, String>,
@@ -735,6 +739,14 @@ impl<'p> Shared<'p> {
         let Some(af) = self.ast_fn(&f.id) else { return false };
         let Some(ap) = af.params.iter().filter(|p| !p.implicit).nth(i - f.effect_params) else { return false };
         matches!(&ap.ty, salvo_syntax::ast::Type::QualifiedGroup { qualifiers, base, .. } if qualifiers.iter().any(|q| q.name.name == "once") && matches!(base.as_ref(), salvo_syntax::ast::Type::Fn { .. }))
+    }
+
+    /// [proj-root-slot] `f`'s type parameters its signature writes a slot
+    /// over (`proj(?r) T`, `It(?i)`; `ir::sig::slot_over`), effect
+    /// variables aside, in declaration order.
+    pub fn slotted_vars<'a>(&'a self, f: &'a FnDecl) -> Vec<&'a str> {
+        let sig = self.slotted.of_fn(f);
+        f.type_params.iter().filter(|t| !t.effect && salvo_core::ir::sig::slot_over(sig, &t.name)).map(|t| t.name.as_str()).collect()
     }
 
     /// The parameter a fn's result borrows from.

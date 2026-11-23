@@ -21,17 +21,86 @@
 //!   the projection the slot bound (`T = proj(squad) Mut Player`), from the
 //!   call's `root_bindings`.
 //!
+//! It answers the signatures as the builder gave them, slots in
+//! ([`Slotted`]): what a backend reads `salvo_core::ir::sig`'s facts off.
+//!
 //! It retires when the Rust backend reads slots itself (WP-J).
 
 use std::collections::HashMap;
 
-use salvo_core::ir::nodes::{Decl, ExprKind, FnDecl, FnRef, Program};
+use salvo_core::ir::nodes::{Decl, ExprKind, FnDecl, FnRef, Member, MemberRef, Param, Program};
+use salvo_core::ir::sig::Sig;
 use salvo_core::DeclId;
 use salvo_core::{Qual, Ty};
 
+/// [proj-root-slot] The fns' and effect members' signatures as the IR
+/// builder gave them, before [`present_slots_as_opt_in`] took their slots
+/// out: the types `salvo_core::ir::sig` reads its facts off.
+#[derive(Default)]
+pub struct Slotted {
+    fns: HashMap<DeclId, Signature>,
+    members: HashMap<(DeclId, usize), Signature>,
+}
+
+struct Signature {
+    params: Vec<Param>,
+    effect_params: usize,
+    implicit_params: usize,
+    ret: Ty,
+}
+
+impl Signature {
+    fn sig(&self) -> Sig<'_> {
+        Sig { params: &self.params, effect_params: self.effect_params, implicit_params: self.implicit_params, ret: &self.ret }
+    }
+}
+
+impl Slotted {
+    /// `f`'s signature with its slots. Every fn of the presented program is
+    /// kept; one that is not was never presented, and is read as it is.
+    pub fn of_fn<'a>(&'a self, f: &'a FnDecl) -> Sig<'a> {
+        debug_assert!(self.fns.is_empty() || self.fns.contains_key(&f.id), "[proj-root-slot] `{}` was presented but not kept", f.name);
+        self.fns.get(&f.id).map(Signature::sig).unwrap_or_else(|| Sig::of(f))
+    }
+
+    /// The signature of the effect member `at` (declared as `m`) with its
+    /// slots, read as it is when it was never presented.
+    pub fn of_member<'a>(&'a self, at: &MemberRef, m: &'a Member) -> Sig<'a> {
+        debug_assert!(self.members.is_empty() || self.members.contains_key(&(at.interface.clone(), at.index)), "[proj-root-slot] `{}` was presented but not kept", m.name);
+        self.members.get(&(at.interface.clone(), at.index)).map(Signature::sig).unwrap_or_else(|| Sig::of_member(m))
+    }
+
+    fn keep(&mut self, ir: &Program) {
+        let fn_sig = |f: &FnDecl| Signature { params: f.params.clone(), effect_params: f.effect_params, implicit_params: f.implicit_params, ret: f.ret.clone() };
+        for m in &ir.modules {
+            for d in &m.decls {
+                match d {
+                    Decl::Fn(fd) => {
+                        self.fns.insert(fd.id.clone(), fn_sig(fd));
+                    }
+                    Decl::Impl(h) => {
+                        for fd in h.members.iter().chain(h.init.iter()) {
+                            self.fns.insert(fd.id.clone(), fn_sig(fd));
+                        }
+                    }
+                    Decl::Interface(i) => {
+                        for (k, mem) in i.members.iter().enumerate() {
+                            let s = Signature { params: mem.params.clone(), effect_params: 0, implicit_params: mem.implicit_params, ret: mem.ret.clone() };
+                            self.members.insert((i.id.clone(), k), s);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
 /// Presents `ir`'s root slots to a backend as the opt-in shape it emits
-/// (see the module doc).
-pub fn present_slots_as_opt_in(ir: &mut Program) {
+/// (see the module doc), answering the signatures as they were.
+pub fn present_slots_as_opt_in(ir: &mut Program) -> Slotted {
+    let mut slotted = Slotted::default();
+    slotted.keep(ir);
     // Which type parameter (by index) each fn's slots sit directly over.
     let mut over: HashMap<DeclId, Vec<(String, usize)>> = HashMap::new();
     for m in &ir.modules {
@@ -71,6 +140,7 @@ pub fn present_slots_as_opt_in(ir: &mut Program) {
             }
         }
     }
+    slotted
 }
 
 /// At each call in `fd`'s body, a type argument whose variable sits right
@@ -94,7 +164,7 @@ fn present_calls(fd: &mut FnDecl, over: &HashMap<DeclId, Vec<(String, usize)>>) 
                 }
                 continue;
             }
-            let bound = link_roots(&b.shown);
+            let bound = link_roots(&b.held_roots);
             let roots: Vec<Ty> = bound.iter().filter(|r| !matches!(r, Ty::RootSlot(_))).cloned().collect();
             // A projection of no root (a temporary's elements), or one in a
             // root of the caller's own that is no opt-in of its variables.

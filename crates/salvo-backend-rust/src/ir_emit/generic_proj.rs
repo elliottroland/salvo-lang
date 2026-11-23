@@ -6,25 +6,28 @@
 //! call-site callbacks are rendered.
 //!
 //! Computed from the IR alone: the call's type arguments, the callee's
-//! parameter types, implicit parameters and result, `TypeParam.canbe_proj`
-//! of the callee (a slot over the variable) and of the enclosing fn (a
-//! slotted body's own `T` may be a projection), and the structs' roots.
+//! parameter types, implicit parameters and result, the slots the callee's
+//! signature writes over its variables (`ir::sig::slot_over`) and the
+//! enclosing fn's (a slotted body's own `T` may be a projection), and the
+//! structs' roots.
 
 use std::collections::HashSet;
 
+use salvo_core::ir::sig::{self, Sig};
 use salvo_core::ir::{Param, TypeParam};
 use salvo_core::Ty;
 
 use super::Shared;
 
 /// What a callee shows the predicate: its type parameters, its parameters
-/// (effect instances dropped), how many trailing ones are implicit, and its
-/// result.
+/// (effect instances dropped), how many trailing ones are implicit, its
+/// result, and its signature with its slots.
 pub(crate) struct CalleeSig<'a> {
     pub type_params: &'a [TypeParam],
     pub params: &'a [Param],
     pub implicit_params: usize,
     pub ret: &'a Ty,
+    pub slotted: Sig<'a>,
 }
 
 impl<'p> Shared<'p> {
@@ -49,7 +52,7 @@ impl<'p> Shared<'p> {
             }) || mentions(f.ret, v)
         };
         for (tp, ty) in f.type_params.iter().zip(type_args) {
-            if tp.canbe_proj || tp.effect || ty.is_unknown() {
+            if tp.effect || ty.is_unknown() || sig::slot_over(f.slotted, &tp.name) {
                 continue;
             }
             let refused = if held(&tp.name) { self.is_or_holds_projection(ty, own_proj) } else { self.declares_roots(ty) };
@@ -63,7 +66,7 @@ impl<'p> Shared<'p> {
     /// Whether `ty` is a struct type declaring roots.
     fn declares_roots(&self, ty: &Ty) -> bool {
         let Ty::Named { name, roots, .. } = ty.strip_quals() else { return false };
-        !roots.is_empty() || self.struct_decl(name).is_some_and(|d| d.fields.iter().any(|f| !f.root_slots.is_empty()))
+        !roots.is_empty() || self.struct_decl(name).is_some_and(|d| d.fields.iter().any(|f| !sig::field_root_slots(d, f).is_empty()))
     }
 
     /// Whether `ty` is, or holds, a projection: a `proj`/`ref` qualifier
@@ -90,7 +93,7 @@ impl<'p> Shared<'p> {
                 }
                 seen.push(name.clone());
                 let Some(d) = self.struct_decl(name) else { return false };
-                d.fields.iter().any(|f| !f.root_slots.is_empty() || self.holds_projection_in(&f.ty, &HashSet::new(), seen))
+                d.fields.iter().any(|f| !sig::field_root_slots(d, f).is_empty() || self.holds_projection_in(&f.ty, &HashSet::new(), seen))
             }
             Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| self.holds_projection_in(a, own_proj, seen)),
             Ty::Array(e) => self.holds_projection_in(e, own_proj, seen),

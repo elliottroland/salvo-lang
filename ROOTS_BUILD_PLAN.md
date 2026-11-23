@@ -819,6 +819,37 @@ nothing (an existing defect).
   (iii) a generic body returning a closure over positions, (iv) a kept
   implicit (a stored `?to_str`).
 
+- **J0 done (2026-11-21)**: RUST_RENDERING.md, reviewed in five rounds to
+  agreement. WP-J is built as its §10 slices **J1–J8**, one green commit
+  each, in the main tree (the lane is sequential now that S and Q wait on
+  it): J1 facts from types → J2 presentation pass retired → **WP-C4** →
+  J3 per-slot roots and top-level slots → J4 `Placed` → J5 free binding
+  renders → J6 mixed unions; J7 (fn values answering views over two roots)
+  after J2; J8 docs (or each slice's docs in its own commit). Each slice's
+  scope, gate and acceptance are RUST_RENDERING.md §10's table, verbatim.
+  Plan deviations it records: the `Placed` markers are `Owned`/`Stored`
+  (`Lent` deferred to S); the `map(hurt, (p) -> p)` row moves to S; struct
+  fn fields over declared roots run end to end only in S; the J5 cases over
+  an unslotted iterator `filter` are replaced by list forms; WP-C4 is new.
+
+### WP-C4 — Checker fixes before J3 (main tree; before J3; added 2026-11-21)
+
+RUST_RENDERING.md §10 "WP-C4" is the full text. In short, no language
+change (each applies a rule LANGUAGE_SPEC.md states):
+1. **An owned value [proj-mixed] gives no owner is not a place**: answered
+   or stored where the type says `proj(…) T` or at a writable result,
+   lambdas included (refused at the answer when the call binds the slot to
+   a root through another occurrence: `h3(a, (p) -> copy(p))`, `h3(a, (p)
+   -> d)`, `h5`'s `return d`, `helper`'s `return copy(x)`, `h2`'s `return
+   f(x)`); `h3(a, (p) -> p)`, `pick`'s natural body, `copy`, `map(names,
+   (n) -> "${n}!")` and std still check.
+2. **A written writable-element annotation equals the inferred type**
+   (`let h2: Mut List<proj(squad) Mut Player>`, `let hurt: List<proj(squad)
+   Mut Player> = filter(…)`, a struct field, a lambda parameter): the
+   `ref`/`proj` spelling no longer makes them differ. Stop and ask if the
+   fix changes which annotations are accepted beyond this comparison.
+Gate: goldens byte-identical, the moved emit-data case aside.
+
 ### WP-I — Platform functions emitted like any other function (backend)
 
 - The host gets the Rust ABI a Salvo function of that signature gets
@@ -862,6 +893,13 @@ nothing (an existing defect).
 
 ### WP-S — std's slots reduced to design §5.4 (main tree; after M)
 
+- **Entry gate (added 2026-11-21, RUST_RENDERING.md §9.3)**: WP-J and
+  WP-C4 landed; S builds, first, the two checker defects §9.3 assigns it: a
+  user-written unslotted iterator consumer with a callback over non-scalar
+  elements is "no matching overload" (`cw(iter(squad), (q) -> q.hp < 5)`),
+  and a body cannot spell a struct root as its own slot (`return
+  Gate<T>(e) { … }` in a fn answering `Gate<T>(?e)`); and the `Lent`
+  marker of J4's `Placed`.
 - **Q-G1, the binding of bare occurrences** (moved here from C3; design
   §5.2 as the user answers it; recommended default below): a projection at
   a bare `x: T` is lent where an occurrence of `T` that is not a bare value
@@ -1061,7 +1099,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | A call result's `ref` container in the IR is its first lent argument's storage, so a pick of two positions in one container shows `proj<Player>` (golden `ir_pick_of_two_positions_in_one_container`), not the list | WP-C2 (recorded) | WP-J |
 | ~~The `root = x` override is checked by equality (every argument's root is `x`; an owned argument refuses it), not design §3.9's subtyping; effect members do not take an override yet~~ | WP-C2 (second part) | removed by C2's third part (subtyping: an owned temporary agrees; effect members take it) |
 | Rust refuses the calls the retired `proj-type-var:rooted`/`held` refused (`rs-generic-proj:unsupported`); Kotlin renders them | WP-C3 | WP-J (narrowed to `rs-generic-proj:kept-callback`) |
-| The Rust predicate over an effect member's own type parameters counts every member parameter as a value parameter (`ir::Member` has no implicit count; WP-C3's agent's call 5) | WP-C3 | WP-J |
+| ~~The Rust predicate over an effect member's own type parameters counts every member parameter as a value parameter (`ir::Member` has no implicit count; WP-C3's agent's call 5)~~ — removed by J1 (`ir::Member.implicit_params`) | WP-C3 | WP-J (J1, done) |
 | The presentation pass presents a type variable written under a slot and bound to a projection as today's opt-in | WP-C2 | WP-J |
 | A mixed union bound to a bare `T` fails rustc (E0282) where it does today (an existing defect, not refused) | before P1 (ROADMAP from C2's commit) | WP-J (J0) |
 | A handler's constructor arguments are not held by its `use` (an existing defect: Rust and Kotlin print different things) | before P1 (ROADMAP from C2's commit) | WP-Q |
@@ -1070,7 +1108,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | A capturing lambda stored in a container is not held by it (`add(fs, () -> copy(get(xs, 0) ?: "none"))`, `remove_first(xs)`, then calling it: accepted; an existing defect) | before P1 (ROADMAP from C2's commit) | WP-Q |
 | ~~col-key-place:writable reads the instantiated slot pattern (C2) and every type variable (C3)~~ | WP-C2, WP-C3 | removed by WP-K (`T !canbe Mut`, `generic-canbe-mut:binds-mut`/`not-declared`; the id and `keyed_by_slots` retired) |
 | A bare kept `x: T` lends a projection whatever binds `T` (2026-11-17 Q2) | built | WP-S (Q-G1) |
-| `TypeParam.canbe_proj` kept, derived from slots (`roots::slotted_vars`; `It(?i)` counts), for the interim Rust predicate and the presentation pass's Rust rendering | WP-D (built) | WP-J |
+| ~~`TypeParam.canbe_proj` kept, derived from slots (`roots::slotted_vars`; `It(?i)` counts), for the interim Rust predicate and the presentation pass's Rust rendering~~ — removed by J1 (`ir::sig::slot_over`, with `ref_anchors`, `view_anchors`, `ret_roots` and `field_root_slots` read off the IR's types; `FnDecl.borrows` stays, RUST_RENDERING.md §1.4); added: **the backends read those facts off the signatures the presentation pass answers** (`present::Slotted`, the types before it unslots them) | WP-D (built); `Slotted` J1 | WP-J (J1, done); `Slotted` J2 (with the pass) |
 | ~~D's `It(?i)` consumer rewrites, needed only by Rust~~ — not needed: a rooted pass struct is no Rust view (its fields are read-only), so every emitted file stayed byte-identical | WP-D (not built) | closed by WP-F's first slice |
 | std keeps slots design §5.4 does not need (`List<proj(?root) T>`; answer 5's `proj(?u) U` results, built in C2) | P1, WP-C2 | WP-S |
 | P4b's iterator bundle kept for std's adaptors | WP-J | WP-S (adaptors rooted) |
@@ -1088,7 +1126,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | The bridge: a binding's unsaid roots (rootless projection, unsaid view roots) filled from its fate links (`fill_unsaid_roots`); expression types are not filled. *WP-F's slice F2d*: still 240 fills over checker data, the corpus and the goldens (12 in std's sorted.sv), from the sources WP-S roots (lambda parameters at bare-`T` callbacks, callbacks' results) and the rest of the first slice's census (`proj K` map keys, view structs in a local's annotation or type argument, literals with spreads or defaults, adaptors' element type arguments); temporaries no longer reach it | WP-B | WP-F-late (after WP-S) |
 | The consistency check asks of a written (named) root only that it names a local in scope, skips parameters and lambda parameters, and covers a `for` element by its pass's roots (`check_link_coverage`); since F2c it skips a temporary's root (no binding links to one). *F2d revisited*: each exemption stays: a written root is the program's claim, which `[proj-local]` checks; a parameter's roots are its slots; a lambda parameter's are WP-S's; a `for` element lives no longer than its pass | WP-B | WP-F-late (with the bridge) |
 | **A binding's links are fully its type's only where `fully_rooted`** (WP-F's slice F2d, `cut_links_to_type`): a held link the type does not account for is dropped only where every value the type holds is a Copy scalar or in a named root and it holds no fn type; a type with an owned part (a callback's result may be a borrow it does not say), a fn type (captures), or unsaid roots keeps its links; links a value is reached through (not held) keep theirs; and the link-level collapse (`links_for_value`, the list link kept `apart`) is still the hand-written rule, since reading it off the types also folds views and aliases of parameters, whose links must stay live (measured: 24 call sites where the two disagree) | WP-F (F2d) | WP-F-late (after WP-S roots callbacks' results) |
-| IR links renamed to IR local names (a narrowing alias to its storage) only where `Lower::ty_of` reads a type (`local_links`), by resolving the spelling in scope, not by the checker's binding id; written types and declaration tables keep the source spelling | WP-B | WP-J |
+| IR links renamed to IR local names (a narrowing alias to its storage) only where `Lower::ty_of` reads a type and in a call's `type_args` and `root_bindings` (`local_links`; the type arguments since J1), by resolving the spelling in scope, not by the checker's binding id; written types and declaration tables keep the source spelling | WP-B | WP-J |
 | A projection qual with no links (a temporary's, a field of a struct whose roots are unsaid, a slot taken out of a fn value's type by `types::unslot`; no longer a lowered slot, WP-D) matches any links, in the link-aware relations too (`types::chain_fits`); chains of different lengths compare on the links they share, lined up at either end (C2's third part; std's `filter`/`to_list` bodies over an iterator, seq.sv, need the inner alignment: `add(out, x)` with `out: Mut List<proj(it) proj(root) T>` and `x: proj(root) T`, and `bind_pattern_slots` strips the slot's recorded tail from such an argument); since WP-E also a fn type's root by parameter bound out of it (row above) | WP-A2 | WP-F (moved from WP-D, which retired only the lowered slot's case; WP-E retired the declared fn's and the lambda's unsaid results, not the wildcard) |
 | Presentation pass (`salvo-backend`) showing both backends the old shape | WP-C1 | WP-J |
 | `root_bindings` read positionally from the written signature and the argument types (`record_root_bindings`, `slot_link_at`), not through fn types, union arms or qualifier arguments; none for stamped declarations, `iter fn` expansions, or a call naming a defaulted parameter that writes a slot | WP-C1 | WP-C2: declared fns' and (second part) effect members' calls from the `^name` slot entries (`sync_root_bindings`); the arguments a binding lists are still read positionally |
@@ -1118,8 +1156,9 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | K2 | main | K | done (802/802, 4m21) | 3a77830e |
 | F-late | main | S | todo | |
 | G | main | F | done (802/802, 4m14) | 2b6dbf20 |
-| L | main | G | todo | |
-| J | backend | E, G; rebased onto L before commit | todo | |
+| L | main | G | done (802/802, 3m55) | 8258c565 |
+| J | main (sequential) | E, G | J0 done (RUST_RENDERING.md); slices J1–J8 todo | |
+| C4 | main | before J3 | todo | |
 | I | backend | J; **stop: user checkpoint before** (host ABI) | todo | |
 | M | backend | I | todo | |
 | S | main | L, J, I, M | todo | |

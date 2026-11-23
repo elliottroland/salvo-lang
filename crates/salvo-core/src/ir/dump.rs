@@ -249,10 +249,11 @@ impl<'a> Dumper<'a> {
             let _ = write!(self.out, " throws {t}");
         }
         // [proj-anchor] which container each handle parameter names.
-        if !f.ref_anchors.is_empty() {
+        let ref_anchors = super::sig::ref_anchors(super::sig::Sig::of(f));
+        if !ref_anchors.is_empty() {
             let name = |i: usize| f.params[i].local.0.clone();
             let entries: Vec<String> =
-                f.ref_anchors.iter().map(|(a, c)| format!("{} in {}", name(*a), name(*c))).collect();
+                ref_anchors.iter().map(|(a, c)| format!("{} in {}", name(*a), name(*c))).collect();
             let _ = write!(self.out, " anchors {}", entries.join(", "));
         }
         match &f.body {

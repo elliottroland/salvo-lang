@@ -155,6 +155,50 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-23 — The IR's signature facts are read off its types (WP-J's first slice, J1, of ROOTS_BUILD_PLAN.md; [proj-root-slot] [proj-anchor] [rs-generic-proj])
+
+Planned in RUST_RENDERING.md (§1.4, §10's J1 row; reviewed to agreement
+2026-11-21, committed with this slice); no language change. Built by the
+agent (calls in ROADMAP §0ce "WP-J1's agent's calls"):
+- **`salvo_core::ir::sig`**: `slot_over` (a slot over a type variable,
+  `proj(?s) T` or `It(?i)`), `ref_anchors` (`a: proj(c) Mut T`),
+  `view_anchors` (`w: Window<T>(d)`), `ret_roots` (`-> Pair<T, U>(xs,
+  ys)`) and `field_root_slots` (a field's roots by the struct's declared
+  root, `StructDecl.roots`, new), each over a `Sig` of a fn or an effect
+  member. The fields they replace are gone: `TypeParam.canbe_proj`,
+  `FnDecl.ref_anchors`/`view_anchors`/`ret_roots`, `Field.root_slots`
+  (and the builder's AST walks behind them, `slotted_type_params`,
+  `field_root_names`). Readers switched: the Rust backend (the C3
+  predicate, `own_proj`, the bundle and rooted passes, views, paths,
+  anchored calls), Kotlin's apart call, the builder's `refs` pass and the
+  IR dump.
+- **`FnDecl.borrows` stays**: RUST_RENDERING.md §1.4's check disagreed.
+  `sorted.next`'s IR types carry no roots (ROADMAP §0ce "WP-J1 left"), and
+  `fn_lends`' kept-parameter default is no type's.
+- **The presentation pass answers the signatures it unslots**
+  (`present::Slotted`): until J2 retires the pass, the backends read
+  `ir::sig` off the types as the builder gave them.
+- **`ir::Member.implicit_params`**: the C3 predicate counts an effect
+  member's implicits as a fn's (it counted none).
+- **Call type arguments name IR locals** (`local_links`), as the call's
+  root bindings did.
+- **`RootBinding.shown` is `held_roots`**, documented as the Salvo fact it
+  is (the roots the values under the slot live in).
+
+Tests: `crates/salvo-core/tests/sig_tests.rs`, a test per `sig` fn over
+std's `filter` (both forms), `get`, `iter`, `ListIter`'s `next` and
+fields, and user `pick`, `window`, `pair`, `peek`, `heal`, an effect's
+slotted and implicit members. While the fields lived the same file
+asserted equality with them over std and every run-data program that
+checks (538): all agreed but `borrows`, once `field_root_slots` read
+through optionals only. Run data
+`types/root_slots.sv#a_map_collects_mixed_values_arm_by_arm` runs on both
+backends (it ran on Rust at HEAD); `the_presentation_pass_answers_the_slotted_signatures`
+(Rust codegen tests) pins `Slotted`. Gate: Rust and Kotlin goldens, IR
+dump goldens, `lib/platform`, the examples' generated code and modules/aws
+byte-identical. Warm `cargo nextest run --no-fail-fast` 809/809 (3m57
+wall, 227s of tests).
+
 ### 2026-11-23 — A write drops the written value's own state qualifiers (WP-L of ROOTS_BUILD_PLAN.md; [proj-write-own-state] [proj-write-claims])
 
 Decided by the user (2026-11-20, ROADMAP §0ce "The user's answers of

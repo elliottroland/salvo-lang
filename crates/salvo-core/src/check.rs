@@ -688,17 +688,14 @@ pub struct RootBinding {
     /// elements are a projection of no root); `None` when only owned
     /// arguments bound it.
     pub kind: Option<String>,
-    /// The roots the presentation pass shows a backend for the type
-    /// variable under the slot (transitional, until WP-J): those its
-    /// occurrences inside containers' type arguments bound where it has
-    /// any (`hurt`'s `squad` in `contains(hurt, b)`, an argument at a bare
-    /// position being lent, as when the variable opted in whole), else
-    /// `link`'s.
-    pub shown: Ty,
+    /// The roots the values under the slot live in, a `Ty::Link`: those
+    /// its occurrences inside containers' type arguments bound, where it
+    /// has any (`contains(hurt, b)` binds `?r` to `hurt` and `b`, and the
+    /// values under it live in `hurt`'s `squad`), else `link`'s.
+    pub held_roots: Ty,
     /// [proj-root-slot] Where the slot was bound arm by arm over the type
     /// variable directly under it (Q-G8, a list of mixed values): the
-    /// arms as bound (`proj(xs) Str | Str`), which the presentation pass
-    /// shows a backend as that variable's type argument.
+    /// arms as bound (`proj(xs) Str | Str`).
     pub arms: Option<Ty>,
 }
 
@@ -40047,7 +40044,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             from.sort_unstable();
-            out.push(RootBinding { slot: slot.slot.clone(), link: Ty::Link(roots), args: from, kind: None, shown: Ty::Link(Vec::new()), arms: None });
+            out.push(RootBinding { slot: slot.slot.clone(), link: Ty::Link(roots), args: from, kind: None, held_roots: Ty::Link(Vec::new()), arms: None });
         }
         self.out.root_bindings.insert(key, out);
     }
@@ -40237,7 +40234,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     roots = subst.get(&slot_key(name)).map(slot_entry_parts).map(|(_, r)| r).unwrap_or_default();
                 }
             }
-            b.shown = match subst.get(&slot_nested_key(name)).map(slot_entry_parts) {
+            b.held_roots = match subst.get(&slot_nested_key(name)).map(slot_entry_parts) {
                 Some((_, nested)) => Ty::Link(nested),
                 None => Ty::Link(roots.clone()),
             };

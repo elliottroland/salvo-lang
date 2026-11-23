@@ -216,25 +216,12 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
     out
 }
 
-/// [proj-root-slot] `f`'s type parameters with `canbe_proj` set on each its
-/// signature writes with a root slot (`salvo_syntax::roots::slotted_vars`):
-/// the interim Rust predicate reads it until the Rust backend reads slots
-/// itself.
-fn slotted_type_params(f: &ast::FnDecl, mut tps: Vec<TypeParam>) -> Vec<TypeParam> {
-    let slotted = salvo_syntax::roots::slotted_vars(f);
-    for t in &mut tps {
-        t.canbe_proj = slotted.contains(&t.name);
-    }
-    tps
-}
-
 fn type_params(generics: &[ast::Ident], canbe: &[(ast::Ident, ast::TypeRef)]) -> Vec<TypeParam> {
     generics
         .iter()
         .map(|g| TypeParam {
             name: g.name.clone(),
             canbe_linear: canbe.iter().any(|(n, q)| n.name == g.name && q.name.name == "linear"),
-            canbe_proj: false,
             effect: false,
         })
         .collect()
@@ -269,7 +256,6 @@ fn fields(
             Field {
                 name: f.name.name.clone(),
                 canbe_mut: f.canbe_mut,
-                root_slots: Vec::new(),
                 // [ir-analyze] A broken declaration's defaults are not built.
                 default: f.default.as_ref().filter(|_| bodies).map(|d| {
                     let mut lower = Lower::new(ctx, file_idx, None);
@@ -302,18 +288,8 @@ fn struct_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, s: &ast::StructDecl, 
             t.effect = s.effect_generics.iter().any(|e| e.name == t.name);
             t
         }).collect(),
-        fields: {
-            let mut fs = fields(ctx, file_idx, &s.fields, false, &[], bodies, errors);
-            // [proj-root-slot] The root slots each field looks into.
-            let roots: Vec<&str> = crate::check::struct_roots(s).iter().map(|r| r.name.as_str()).collect();
-            if !roots.is_empty() {
-                for (f, d) in fs.iter_mut().zip(&s.fields) {
-                    let Some(t) = &d.ty else { continue };
-                    f.root_slots = field_root_names(ctx, t).iter().filter_map(|n| roots.iter().position(|r| r == n)).collect();
-                }
-            }
-            fs
-        },
+        roots: crate::check::struct_roots(s).iter().map(|r| r.name.clone()).collect(),
+        fields: fields(ctx, file_idx, &s.fields, false, &[], bodies, errors),
         // [actor-message] A message arm owes through its fields.
         linear: s.linear || (s.message_arm.is_some() && crate::linear::message_arm_linear(ctx.symbols, ctx.symbols.key_or(s, &s.name.name))),
         opaque: s.opaque,
@@ -352,9 +328,11 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
                 });
             }
             // [implicit-param] a member's implicits are trailing parameters.
+            let mut implicit_params = 0;
             if let Some(imps) = ctx.checked.implicit_params.get(&ctx.checked.key_at(file_idx, m.name.span)) {
                 for ip in imps {
                     params.push(Param { local: Local(ip.local.clone()), ty: ctx.ir_ty(&ip.ty), mode: PassMode::Lent, variadic: false, check: None, span: ip.span });
+                    implicit_params += 1;
                 }
             }
             // [platform-check] [platform-factory] the host boundary of a
@@ -369,8 +347,9 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
             Member {
                 name: m.name.name.clone(),
                 emitted_name: crate::effect_member_name(e, i),
-                type_params: slotted_type_params(m, type_params(&m.generics, &m.generic_canbe)),
+                type_params: type_params(&m.generics, &m.generic_canbe),
                 params,
+                implicit_params,
                 ret: m.return_type.as_ref().map(|t| ctx.written_ty(file_idx, t)).unwrap_or_else(Ty::none),
                 send: m.is_send,
                 result_check,
@@ -666,46 +645,6 @@ fn fn_decl(
     fate.kept_tails = kept_tails;
     fate.discharges = ctx.checked.discharges.get(&ctx.checked.key_at(file_idx, f.name.span)).cloned().unwrap_or_default();
     errors.extend(lower.finish());
-    // [proj-anchor] Handle parameters and the container each names.
-    let ref_anchors: Vec<(usize, usize)> = f
-        .params
-        .iter()
-        .filter_map(|p| {
-            let c = crate::check::ref_anchor_of(&p.ty)?;
-            let at = params.iter().position(|q| q.local.0 == p.name.name)?;
-            let anchor = params.iter().position(|q| q.local.0 == c.name)?;
-            Some((at, anchor))
-        })
-        .collect();
-    // [proj-anchor] Views anchored by a root written on their struct: the
-    // bare names of a parameter's struct that name another parameter (a fn
-    // identity never names one).
-    let view_anchors: Vec<(usize, usize)> = f
-        .params
-        .iter()
-        .filter(|p| crate::check::ref_anchor_of(&p.ty).is_none())
-        .flat_map(|p| {
-            let ast::Type::Named { base, .. } = &p.ty else { return Vec::new() };
-            let roots = ctx.symbols.structs.get(ctx.checked.written_key(base)).map(|d| crate::check::struct_roots(d).len()).unwrap_or(0);
-            let at = params.iter().position(|q| q.local.0 == p.name.name);
-            base.value_args
-                .iter()
-                .take(roots)
-                .filter_map(|w| {
-                    let n = bare_root_arg(w).filter(|n| *n != p.name.name)?;
-                    let anchor = f.params.iter().find(|q| !q.implicit && q.name.name == n)?;
-                    Some((at?, params.iter().position(|q| q.local.0 == anchor.name.name)?))
-                })
-                .collect()
-        })
-        .collect();
-    // [proj-root-slot] The parameters the result struct's roots name.
-    // [fn-type-roots] Read off the result's type, as a fn type's
-    // `Ty::RootParam` roots are.
-    let ret_roots: Vec<usize> = {
-        let names: Vec<Option<&str>> = params.iter().map(|p| Some(p.local.0.as_str())).collect();
-        result_root_params(&crate::types::name_root_params(&ret, &names))
-    };
     FnDecl {
         id,
         name: f.name.name.clone(),
@@ -715,7 +654,7 @@ fn fn_decl(
         type_params: {
             // A qualifier's fns are generic in the qualifier's parameters too.
             let mut tps = qualifier.map(|q| type_params(&q.generics, &q.generic_canbe)).unwrap_or_default();
-            tps.extend(slotted_type_params(f, type_params(&f.generics, &f.generic_canbe)).into_iter().map(|mut t| {
+            tps.extend(type_params(&f.generics, &f.generic_canbe).into_iter().map(|mut t| {
                 t.effect = f.effect_generics.iter().any(|e| e.name == t.name);
                 t
             }));
@@ -727,9 +666,6 @@ fn fn_decl(
         ret,
         borrows,
         holds,
-        ref_anchors,
-        view_anchors,
-        ret_roots,
         // [iter-hands-out] The written parameter, past the effect pack.
         hands_out_places: crate::check::hands_out_places(f).map(|i| i + effect_params),
         throws,
@@ -755,98 +691,7 @@ fn param_links(ctx: &Ctx, file_idx: usize, f: &ast::FnDecl, fate: &mut FateFacts
 
 pub(crate) fn _unused(_: &HashMap<String, Ty>) {}
 
-/// The names every `proj(…)`/`proj(…)` in a written type borrows from.
-/// [proj-root-slot] The roots a field's written type names, in its held
-/// struct's slot order: `proj(a)`'s `a`, or the bare value arguments of a
-/// struct type with roots (`Window<T>(a)`), found through type arguments
-/// (`List<Pair<T, U>(a, b)>`) and optionals.
-fn field_root_names(ctx: &Ctx<'_>, t: &ast::Type) -> Vec<String> {
-    fn walk(ctx: &Ctx<'_>, t: &ast::Type, out: &mut Vec<String>) {
-        match t {
-            ast::Type::Named { qualifiers, base } => {
-                if let Some(p) = qualifiers.iter().find(|q| q.name.name == "proj") {
-                    out.extend(p.from.iter().map(|f| f.name.clone()));
-                    return;
-                }
-                let roots = ctx.symbols.structs.get(ctx.checked.written_key(base)).map(|d| crate::check::struct_roots(d).len()).unwrap_or(0);
-                let bare: Vec<String> = base
-                    .value_args
-                    .iter()
-                    .take(roots)
-                    .flat_map(|a| match a.one_of_roots() {
-                        // [proj-root-slot] A root that may be one of several
-                        // places (`Two(t | s)`) names each.
-                        Some(places) => places.into_iter().map(|p| p.name.name.clone()).collect(),
-                        None => bare_root_arg(a).map(str::to_string).into_iter().collect::<Vec<_>>(),
-                    })
-                    .collect();
-                if !bare.is_empty() {
-                    out.extend(bare);
-                    return;
-                }
-                for a in &base.args {
-                    walk(ctx, a, out);
-                }
-            }
-            ast::Type::QualifiedGroup { qualifiers, base, .. } => {
-                if let Some(p) = qualifiers.iter().find(|q| q.name.name == "proj") {
-                    out.extend(p.from.iter().map(|f| f.name.clone()));
-                    return;
-                }
-                walk(ctx, base, out)
-            }
-            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } => walk(ctx, inner, out),
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    walk(ctx, t, &mut out);
-    out
-}
-
-/// [proj-root-slot] A struct use's value argument that is a bare name (a
-/// root it names), not a type or a fn identity.
-fn bare_root_arg(a: &ast::Type) -> Option<&str> {
-    match a {
-        ast::Type::Named { qualifiers, base: b } if qualifiers.is_empty() && b.args.is_empty() && b.value_args.is_empty() && !b.binder && b.at.is_none() => Some(&b.name.name),
-        _ => None,
-    }
-}
-
-/// [proj-root-slot] [fn-type-roots] The parameters a result type's struct
-/// roots name, by index (`Ty::RootParam`), in slot order (`-> Pair<T, U>(xs,
-/// ys)`, `-> List<Window<T>(d)>`); not deduplicated. Empty for a result that
-/// is a projection, or whose first rooted struct names a root that is no
-/// parameter.
-fn result_root_params(t: &Ty) -> Vec<usize> {
-    fn walk(t: &Ty) -> Option<Vec<usize>> {
-        match t {
-            Ty::Qualified { quals, base } => match quals.iter().find(|q| crate::types::is_proj_name(&q.name)) {
-                Some(q) => Some(q.links.first().and_then(params_of).unwrap_or_default()),
-                None => walk(base),
-            },
-            Ty::Named { roots, args, .. } if roots.is_empty() => args.iter().find_map(walk),
-            Ty::Named { roots, .. } => Some(roots.iter().map(params_of).collect::<Option<Vec<Vec<usize>>>>().map(|v| v.concat()).unwrap_or_default()),
-            Ty::Union(arms) if arms.len() == 2 && arms.iter().any(Ty::is_none_ty) => arms.iter().find(|a| !a.is_none_ty()).and_then(walk),
-            Ty::Array(e) => walk(e),
-            _ => None,
-        }
-    }
-    fn params_of(l: &Ty) -> Option<Vec<usize>> {
-        match l {
-            Ty::Link(rs) => rs.iter().map(|r| match r {
-                Ty::RootParam(i) => Some(*i),
-                _ => None,
-            }).collect(),
-            _ => None,
-        }
-    }
-    if t.quals().iter().any(|q| crate::types::is_proj_name(&q.name)) {
-        return Vec::new();
-    }
-    walk(t).unwrap_or_default()
-}
-
+/// The names every `proj(…)` in a written type borrows from.
 fn proj_from(t: &ast::Type, own: &[salvo_syntax::span::Span], out: &mut Vec<ast::Ident>) {
     let in_ref = |r: &ast::TypeRef, out: &mut Vec<ast::Ident>| {
         if is_proj_name(&r.name.name) && !own.contains(&r.span) {

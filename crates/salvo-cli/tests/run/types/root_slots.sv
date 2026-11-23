@@ -48,9 +48,8 @@ fn main() [use] {
 //= 1
 
 //--- a_map_collects_mixed_values_arm_by_arm
-// The Rust backend cannot yet name the element type of a mixed union bound
-// to a bare `T` (rustc E0282, ROADMAP's WP-J0 defect).
-// BACKENDS: kotlin
+// [proj-root-slot] A list of mixed values mapped: the slot is bound arm by
+// arm, on both backends.
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }

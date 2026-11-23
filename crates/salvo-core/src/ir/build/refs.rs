@@ -11,7 +11,7 @@
 //! storage type of
 //! - a mint's lent parameter, for a fn's result (`FnDecl::borrows`);
 //! - the named container parameter, for a `proj(c)` parameter
-//!   (`FnDecl::ref_anchors`);
+//!   (`ir::sig::ref_anchors`);
 //! - the lent argument, for a call's result;
 //! - the walked container, for a `for` element;
 //! - the source, for a binding, a narrowing, a read or a `!`.
@@ -160,7 +160,7 @@ fn fn_decl(f: &mut FnDecl, lends: &HashMap<DeclId, Option<usize>>) {
             set_container(&mut f.ret, &c);
         }
     }
-    for &(a, c) in &f.ref_anchors.clone() {
+    for (a, c) in crate::ir::sig::ref_anchors(crate::ir::sig::Sig::of(f)) {
         let ct = storage(&f.params[c].ty);
         set_container(&mut f.params[a].ty, &ct);
     }

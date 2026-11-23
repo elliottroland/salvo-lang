@@ -1087,7 +1087,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let instance = self.effect_instance(&receiver, span);
                 let mut lowered = args;
                 lowered.extend(self.implicit_list(&implicits, &[], span));
-                let type_args = self.ctx.ir_tys(&type_args);
+                let type_args = self.call_type_args(&type_args);
                 let root_bindings = self.root_bindings_at(key);
                 return Expr { ty, span, kind: ExprKind::MemberCall { instance: Box::new(instance), member: MemberRef { interface, index }, type_args, root_bindings, args: lowered } };
             }
@@ -1418,9 +1418,15 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     pub(crate) fn type_args_of(&mut self, span: Span) -> Vec<Ty> {
         match self.ctx.checked.call(self.key(span)).map(|c| &c.callee) {
-            Some(CalleeKind::Fn { type_args, .. }) | Some(CalleeKind::Member { type_args, .. }) => self.ctx.ir_tys(type_args),
+            Some(CalleeKind::Fn { type_args, .. }) | Some(CalleeKind::Member { type_args, .. }) => self.call_type_args(type_args),
             _ => Vec::new(),
         }
+    }
+
+    /// [call-type-args] A call's type arguments as the IR carries them:
+    /// erased, their links naming the body's locals by their IR names.
+    pub(crate) fn call_type_args(&self, tys: &[Ty]) -> Vec<Ty> {
+        self.ctx.ir_tys(tys).into_iter().map(|t| self.local_links(t)).collect()
     }
 
     /// [proj-root-slot] What the call at `key` bound each of its callee's
@@ -1431,7 +1437,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         bs.iter()
             .map(|b| crate::check::RootBinding {
                 link: self.local_links(super::super::erased::erase(&b.link)),
-                shown: self.local_links(super::super::erased::erase(&b.shown)),
+                held_roots: self.local_links(super::super::erased::erase(&b.held_roots)),
                 arms: b.arms.as_ref().map(|a| self.local_links(super::super::erased::erase(a))),
                 ..b.clone()
             })
@@ -1734,7 +1740,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         if let Some(CalleeKind::Fn { decl, type_args }) = &callee_kind {
             // [actor-sent] `send(to, m)`: the message's own send.
             if crate::ir::build::actors::is_forward(decl) && args.len() == 2 {
-                let type_args = self.ctx.ir_tys(type_args);
+                let type_args = self.call_type_args(type_args);
                 return self.message_send(*decl, type_args, &args[0], &args[1], ty, span);
             }
         }
@@ -1826,7 +1832,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             let (args_lowered, prelude) = self.args_for(member_decl.map(Callee::Member), &all_args, named, span);
             let mut lowered = args_lowered;
             lowered.extend(self.implicit_list(&implicits, named, span));
-            let type_args = self.ctx.ir_tys(type_args);
+            let type_args = self.call_type_args(type_args);
             let root_bindings = self.root_bindings_at(key);
             let call = Expr { ty: ty.clone(), span, kind: ExprKind::MemberCall { instance: Box::new(instance), member: MemberRef { interface, index: *index }, type_args, root_bindings, args: lowered } };
             return Some(if prelude.is_empty() { call } else { self.block_expr(prelude, call, span) });
@@ -2536,7 +2542,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         // [call-type-args] Only when every one is known: a backend infers the
         // rest from the arguments, as it did before they were recorded.
         let type_args = if !check.type_args.is_empty() && check.type_args.iter().all(|t| !t.is_unknown()) {
-            self.ctx.ir_tys(&check.type_args)
+            self.call_type_args(&check.type_args)
         } else {
             Vec::new()
         };

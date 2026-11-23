@@ -254,9 +254,10 @@ impl<'p> Shared<'p> {
                     _ => Vec::new(),
                 };
                 for f in fns {
-                    // [rs-canbe-proj] A `canbe proj` fn reads its elements
-                    // through the runtime's `Proj`.
-                    if f.type_params.iter().any(|t| t.canbe_proj) {
+                    // [rs-canbe-proj] A fn with a slot over a type
+                    // variable reads its elements through the runtime's
+                    // `Proj`.
+                    if !self.slotted_vars(f).is_empty() {
                         self.needs_seq = true;
                     }
                     if !ModuleEmitter::generic_path_pairs(f).is_empty() {
@@ -269,8 +270,8 @@ impl<'p> Shared<'p> {
                     }
                     // [rs-view] [proj-anchor] An anchor holding its view's
                     // root: the path from it is data.
-                    for (i, _) in &f.view_anchors {
-                        pairs.extend(self.anchor_root_pairs(f, *i).into_iter().flatten());
+                    for (i, _) in salvo_core::ir::sig::view_anchors(self.slotted.of_fn(f)) {
+                        pairs.extend(self.anchor_root_pairs(f, i).into_iter().flatten());
                     }
                     // [rs-view] A view result carrying the path from its
                     // parameter, and a fn type answering one.

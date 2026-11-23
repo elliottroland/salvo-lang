@@ -84,8 +84,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return Vec::new();
         }
         let mut out = Vec::new();
-        for tp in f.type_params.iter().filter(|t| t.canbe_proj && !t.effect) {
-            let v = tp.name.as_str();
+        for v in self.s.slotted_vars(f) {
             let lists: Vec<usize> = f
                 .params
                 .iter()

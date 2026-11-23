@@ -43,7 +43,7 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
     if !build_errors.is_empty() {
         return Err(build_errors);
     }
-    salvo_backend::present::present_slots_as_opt_in(&mut ir);
+    let slotted = salvo_backend::present::present_slots_as_opt_in(&mut ir);
     // [proj-opt-slot] A borrow of one value is that value here.
     salvo_core::ir::walk::unwrap_single_borrows(&mut ir);
     let fn_names = salvo_core::naming::FnNames::compute(program);
@@ -66,6 +66,7 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
         erased: &erased,
         abi,
         ir: &ir,
+        slotted: &slotted,
         fn_names: &fn_names,
         union_sizes: BTreeSet::new(),
         tuple_sizes: BTreeSet::new(),
@@ -249,6 +250,9 @@ struct Shared<'p> {
     /// [platform-abi] writing a host project's declaration files.
     abi: bool,
     ir: &'p IrProgram,
+    /// [proj-root-slot] The signatures with their slots, which `ir::sig`
+    /// reads (the presentation pass took them out of `ir`'s).
+    slotted: &'p salvo_backend::present::Slotted,
     fn_names: &'p salvo_core::naming::FnNames,
     union_sizes: BTreeSet<usize>,
     tuple_sizes: BTreeSet<usize>,
@@ -2135,7 +2139,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 .enumerate()
                 // [proj-anchor] Handles anchored at one container may be one
                 // element: the container is passed once, nothing is split.
-                .filter(|(i, x)| f.params.get(*i).is_some_and(|p| p.mode == salvo_core::ir::PassMode::LentMut && !matches!(p.ty.strip_quals(), Ty::Fn { .. })) && !f.ref_anchors.iter().any(|(a, _)| a == i) && projected(x))
+                .filter(|(i, x)| f.params.get(*i).is_some_and(|p| p.mode == salvo_core::ir::PassMode::LentMut && !matches!(p.ty.strip_quals(), Ty::Fn { .. })) && !salvo_core::ir::sig::ref_anchors(self.s.slotted.of_fn(f)).iter().any(|(a, _)| a == i) && projected(x))
                 .map(|(i, _)| i)
                 .collect(),
             None => Vec::new(),

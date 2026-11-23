@@ -1400,10 +1400,8 @@ WP-C2 entry, "C2's first slice"):
 - **Defects recorded with C2** (found by reviews 9.1–9.4,
   notes/roots-plan-reviews.md; none caused by C2):
   - A mixed union bound to a bare `T` fails rustc E0282: `same(u, w)` with
-    `u, w: proj(xs) Str | Str` (the `?eq` closure in `eq__TOpt_TOpt_`), and
-    `map(ms, (v) -> v)` over a `Mut List<proj(xs) Str | Str>` (run data
-    `types/root_slots.sv#a_map_collects_mixed_values_arm_by_arm`,
-    Kotlin-only). Owner: WP-J (J0).
+    `u, w: proj(xs) Str | Str` (the `?eq` closure in `eq__TOpt_TOpt_`;
+    RUST_RENDERING.md §6.1). Owner: WP-J (J6).
   - A lambda added to a `Mut List<() -> Str>` fails rustc E0308 (not boxed
     into `Arc<dyn Fn…>`): `let fs = Mut List<() -> Str>(); add(fs, () ->
     "x")`. Unowned.
@@ -1735,6 +1733,58 @@ WP-C2 entry, "C2's first slice"):
      docs/language/Iteration.md's "A list of views passes on" paragraph
      (std's sequence fns "say `canbe proj`"), which needs rewording, not a
      spelling change (WP-F's first slice rewrote the `total` examples).
+- **WP-J1's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-J1 entry):
+  1. **`FnDecl.borrows` stays a field** (RUST_RENDERING.md §1.4's
+     fallback): the IR's types do not say every result's lends. std's
+     `sorted.next` (`p: Mut SortedMapEntriesIter<K, V>(?m)) -> Emitted
+     MapEntry<K, V>(?m) | Finished`) reaches the IR without its struct
+     roots, so only `Checked::fn_lends` says it lends `p` (defect below);
+     and `fn_lends`' default, every kept non-Copy parameter for a result
+     holding a projection it names no root of, is a checker inference no
+     type spells. No `sig::borrows` was added.
+  2. **The backends read the facts off the signatures as the builder gave
+     them**: the presentation pass unslots every fn type, so it answers
+     the slotted signatures (`present::Slotted`) and both backends read
+     `ir::sig` through it; transitional, gone with the pass in J2.
+  3. **`StructDecl.roots`** (the declared roots by name, not dumped) is
+     what `ir::sig::field_root_slots` indexes; the IR had no other record
+     of them.
+  4. **`field_root_slots` reads through optionals and not other unions**,
+     as the field did (`v: proj(r) Str | Int` names no root of its
+     struct): kept for the byte-identical gate.
+  5. **A handler member's slotted variables are its own**
+     (`Shared::slotted_vars`): the handler's type parameters were never
+     `canbe_proj`.
+  6. **Every call's `type_args` go through `local_links`** (fn calls,
+     effect members, `send`, a qualifier's predicate check); a handler
+     construction's type arguments are no call's and stay as they were.
+     No golden changed.
+  7. **The acceptance greps, read as meant**: `rg -n canbe_proj crates`
+     still finds the `rs-canbe-proj:*` message fns (that rule is J3/J5/J8's)
+     and the parser's `proj-type-var:canbe-proj` message; `rg -n
+     '\.shown\b' crates` finds `ProjProbe.shown`, the flow pass's
+     `Probe.shown` and two fields of salvo-test/salvo-testkit, unrelated
+     (renaming the testkit's would have forced a fresh run). The checks run
+     were `\bcanbe_proj\b` and `RootBinding`'s `.shown`: both empty.
+  8. **The equality half of the `sig` tests** ran over std and the 538
+     run-data programs that check before the fields went (all agreed once
+     the optional rule of call 4 was in); it went with the fields.
+- **WP-J1 left**:
+  - **A written type the checker did not record reaches the IR without
+    its links** (owner: J3's entry gate, since its slot groups read these
+    facts): `Ctx::written_ty` falls back to `approx_keyed`, which builds
+    every qualifier with no links and drops struct value arguments, so
+    every `ir::sig` fact (`slot_over`, the anchors, `ret_roots`,
+    `field_root_slots`) is silently empty for such a signature or field.
+    Known instance: std's `sorted.next`; `salvo dump --phase generate-ir
+    --all` of a program iterating a `SortedMap` shows `next(lent_mut p: Mut
+    SortedMapEntriesIter<K, V>) -> MapEntry<K, V> | Finished borrows [p]`,
+    where `map.sv`'s `next` keeps `(?l)`. No other was found (the facts
+    agreed with the AST-derived fields over std and 538 run-data
+    programs). The fix is the checker's (record the signature's types with
+    their slots), or at least `approx_keyed` refusing a type with `proj`
+    links or struct roots rather than dropping them.
 - **WP-G's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-G entry):
   1. **The fact is a function of the written signature, not a checker

@@ -9,6 +9,7 @@
 use std::collections::{HashMap, HashSet};
 
 use salvo_core::types::Ty;
+use salvo_core::ir::sig;
 use salvo_core::ir::{ArmTest, Block, Expr, ExprKind, FnKind, FnRef, Justification, Lit, Local, Op, Param, PassMode, Place, Stmt, Step};
 
 use super::decls::{fn_ty_param_mode, FnPos};
@@ -172,7 +173,8 @@ pub(crate) struct FnState {
     /// The type parameters in scope.
     pub generics: HashSet<String>,
     /// [rs-generic-proj] The enclosing fn's type parameters a slot is
-    /// written over (`canbe_proj`): its body's `T` may be a projection.
+    /// written over (`ir::sig::slot_over`): its body's `T` may be a
+    /// projection.
     pub own_proj: HashSet<String>,
     /// [rs-elem-mut] Elem locals: the anchor (or place) text, and the
     /// position variable when it is an element.
@@ -2452,7 +2454,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 // [rs-generic-proj] As at a fn call, over the member's own
                 // type parameters.
-                let sig = super::generic_proj::CalleeSig { type_params: &m.type_params, params: &m.params, implicit_params: 0, ret: &m.ret };
+                let sig = super::generic_proj::CalleeSig { type_params: &m.type_params, params: &m.params, implicit_params: m.implicit_params, ret: &m.ret, slotted: self.s.slotted.of_member(member, m) };
                 if let Some((var, ty)) = self.s.generic_proj_unsupported(&sig, type_args, &self.f.own_proj) {
                     self.error(messages::rs_generic_proj_unsupported(&m.name, &var, &ty.to_string()));
                 }
@@ -4225,7 +4227,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// argument's `&mut` is the only borrow the call takes.
     fn anchored_args(&mut self, f: &salvo_core::ir::FnDecl, params: &[Param], args: &[Expr], indent: usize) -> (Vec<String>, Vec<String>) {
         // Call arguments align with the IR params (effects first).
-        let anchored: HashMap<usize, usize> = f.ref_anchors.iter().copied().collect();
+        let anchored: HashMap<usize, usize> = sig::ref_anchors(self.s.slotted.of_fn(f)).into_iter().collect();
         let mut lets = Vec::new();
         let mut out = Vec::new();
         for (i, a) in args.iter().enumerate() {
@@ -5702,7 +5704,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // bound to a projection it holds or to a type with roots.
                 if let Some(f) = self.s.fn_decl(id) {
                     let send = id.name() == "send" && self.s.ast_fn(id).is_some_and(|af| af.intrinsic);
-                    let sig = super::generic_proj::CalleeSig { type_params: &f.type_params, params: &f.params[f.effect_params.min(f.params.len())..], implicit_params: f.implicit_params, ret: &f.ret };
+                    let sig = super::generic_proj::CalleeSig { type_params: &f.type_params, params: &f.params[f.effect_params.min(f.params.len())..], implicit_params: f.implicit_params, ret: &f.ret, slotted: self.s.slotted.of_fn(f) };
                     if let Some((var, ty)) = self.s.generic_proj_unsupported(&sig, type_args, &self.f.own_proj).filter(|_| !send) {
                         self.error(messages::rs_generic_proj_unsupported(&f.name, &var, &ty.to_string()));
                     }
@@ -5732,7 +5734,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let platform_fn = self.s.ast_fn(id).is_some_and(|af| af.platform);
                 if !platform_fn && type_args.len() == f.type_params.len() {
                     let bare_proj = f.type_params.iter().zip(type_args).find(|(t, a)| {
-                        t.canbe_proj && self.s.holds_proj(a) && f.params.iter().any(|p| p.mode != PassMode::Moved && matches!(&p.ty, Ty::Var(v) if *v == t.name)) && matches!(&f.ret, Ty::Var(v) if *v == t.name)
+                        sig::slot_over(self.s.slotted.of_fn(f), &t.name) && self.s.holds_proj(a) && f.params.iter().any(|p| p.mode != PassMode::Moved && matches!(&p.ty, Ty::Var(v) if *v == t.name)) && matches!(&f.ret, Ty::Var(v) if *v == t.name)
                     });
                     if bare_proj.is_some() {
                         self.error(messages::rs_canbe_proj_answers_projection(&f.name));
@@ -5852,7 +5854,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     None => self.f.bundle.clone().unwrap_or_else(|| "()".to_string()),
                 };
                 let saved_cb = std::mem::replace(&mut self.f.callee_bundle, bundle_vars.clone().map(|v| (v, call_bundle_ty.clone())));
-                let (mut lets, mut a) = if f.ref_anchors.is_empty() { self.call_args(&ps, args, indent) } else { self.anchored_args(f, &ps, args, indent) };
+                let (mut lets, mut a) = if sig::ref_anchors(self.s.slotted.of_fn(f)).is_empty() { self.call_args(&ps, args, indent) } else { self.anchored_args(f, &ps, args, indent) };
                 self.f.callee_bundle = saved_cb;
                 self.f.walk_elems = saved_we;
                 self.f.walk_cb_args = saved_wca;
@@ -5892,11 +5894,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // parameter is positions in that very argument: computed
                 // first (and every argument before it, keeping the order),
                 // so the root's own borrow is the only one the call takes.
-                if let Some(last) = f.view_anchors.iter().map(|(v, _)| *v).max() {
+                let view_anchors = sig::view_anchors(self.s.slotted.of_fn(f));
+                if let Some(last) = view_anchors.iter().map(|(v, _)| *v).max() {
                     for j in 0..=last.min(a.len().saturating_sub(1)) {
-                        let anchored = f.view_anchors.iter().any(|(v, _)| *v == j);
+                        let anchored = view_anchors.iter().any(|(v, _)| *v == j);
                         let pure = matches!(&args[j].kind, ExprKind::Read { .. } | ExprKind::Int(_) | ExprKind::Long(_) | ExprKind::Float(_) | ExprKind::Double(_) | ExprKind::Bool(_) | ExprKind::Char(_) | ExprKind::Str(_) | ExprKind::Unit | ExprKind::MakeNone);
-                        if !pure && (anchored || !f.view_anchors.iter().any(|(_, k)| *k == j)) {
+                        if !pure && (anchored || !view_anchors.iter().any(|(_, k)| *k == j)) {
                             let t = self.fresh("va");
                             lets.push(format!("let {t} = {};", a[j]));
                             a[j] = t;
