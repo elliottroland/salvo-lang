@@ -28,6 +28,7 @@ mod decls;
 mod derived_names;
 mod generic_proj;
 mod paths;
+mod placed;
 mod repoint;
 mod rooted;
 mod send;

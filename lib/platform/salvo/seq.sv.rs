@@ -199,3 +199,84 @@ impl<E> Path<Vec<E>, E> for usize {
         Some(salvo_pair_mut(&mut c[..], *self, *other).expect("salvo: a position out of its list"))
     }
 }
+
+/// [rs-path] A position in a deque is its index, front first.
+impl<E> Proj<std::collections::VecDeque<E>, E> for usize {
+    fn elem<'a>(&'a self, c: &'a std::collections::VecDeque<E>) -> &'a E {
+        &c[*self]
+    }
+}
+
+impl<E> ProjMut<std::collections::VecDeque<E>, E> for usize {
+    fn elem_mut<'a>(&'a mut self, c: &'a mut std::collections::VecDeque<E>) -> &'a mut E {
+        &mut c[*self]
+    }
+}
+
+impl<E> Path<std::collections::VecDeque<E>, E> for usize {
+    fn resolve<'a>(&self, c: &'a mut std::collections::VecDeque<E>) -> &'a mut E {
+        &mut c[*self]
+    }
+    fn resolve_ref<'a>(&self, c: &'a std::collections::VecDeque<E>) -> &'a E {
+        &c[*self]
+    }
+    fn resolve_split<'a>(&self, other: &Self, c: &'a mut std::collections::VecDeque<E>) -> Option<(&'a mut E, &'a mut E)> {
+        if self == other {
+            return None;
+        }
+        Some(salvo_pair_mut(c.make_contiguous(), *self, *other).expect("salvo: a position out of its deque"))
+    }
+}
+
+/// [rs-place] The marker for an element its container owns: its place in
+/// the container is the path into it.
+pub struct Owned;
+
+/// [rs-place] The marker for an element that is itself a place or a copy
+/// (a borrow `&X`, a position, a Copy scalar): its place in the container
+/// collapses to the element.
+pub struct Stored;
+
+/// [rs-place] How a generic body holds a place of its `T` in one of its own
+/// parameters (`proj(xs) T`), chosen at each call by the marker `M`. A
+/// place is data (`Copy`, borrowing nothing), so a body may write its
+/// container while it holds one.
+pub trait Placed<M>: Sized {
+    /// The place of an element reached by the path `P`.
+    type Place<P: Copy>: Copy;
+    /// The place of the element at `p` in `c`.
+    fn place_in<C: ?Sized, P: Path<C, Self>>(c: &C, p: P) -> Self::Place<P>;
+    /// The element a place names, for reading.
+    fn read<'b, C: ?Sized, P: Path<C, Self>>(c: &'b C, at: &'b Self::Place<P>) -> &'b Self;
+    /// The element a place names, written through `f`.
+    fn write<C: ?Sized, P: Path<C, Self>, R>(c: &mut C, at: Self::Place<P>, f: impl FnOnce(&mut Self) -> R) -> R;
+}
+
+/// [rs-place] An owned element's place is the path into its container.
+impl<E> Placed<Owned> for E {
+    type Place<P: Copy> = P;
+    fn place_in<C: ?Sized, P: Path<C, E>>(_: &C, p: P) -> P {
+        p
+    }
+    fn read<'b, C: ?Sized, P: Path<C, E>>(c: &'b C, at: &'b P) -> &'b E {
+        at.resolve_ref(c)
+    }
+    fn write<C: ?Sized, P: Path<C, E>, R>(c: &mut C, at: P, f: impl FnOnce(&mut E) -> R) -> R {
+        f(at.resolve(c))
+    }
+}
+
+/// [rs-place] A stored place or copy is its own place: the element itself.
+impl<X: Copy> Placed<Stored> for X {
+    type Place<P: Copy> = X;
+    fn place_in<C: ?Sized, P: Path<C, X>>(c: &C, p: P) -> X {
+        *p.resolve_ref(c)
+    }
+    fn read<'b, C: ?Sized, P: Path<C, X>>(_: &'b C, at: &'b X) -> &'b X {
+        at
+    }
+    fn write<C: ?Sized, P: Path<C, X>, R>(_: &mut C, at: X, f: impl FnOnce(&mut X) -> R) -> R {
+        let mut x = at;
+        f(&mut x)
+    }
+}

@@ -149,6 +149,12 @@ pub(crate) struct FnState {
     pub loc_index: HashMap<String, super::paths::Handle>,
     /// [rs-path] The path type a locator answers.
     pub loc_pt: Option<super::paths::PathTy>,
+    /// [rs-place] A locator answering places of its own `T` through
+    /// `Placed<__M_>`: the variable (`ir_emit/placed.rs`).
+    pub placed: Option<String>,
+    /// [rs-place] The locator call being rendered is this fn's forward of a
+    /// place of its own `T`, which passes its own marker.
+    pub placed_fwd: bool,
     /// [rs-path] Handle locals: the container's root and the path.
     pub ref_handles: HashMap<String, super::paths::HandleBinding>,
     /// [rs-pos-list] Lists of positions (`List<proj(xs) Mut X>`, a
@@ -5074,6 +5080,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let saved_loc = self.f.loc.take();
         let saved_li = std::mem::take(&mut self.f.loc_index);
         let saved_pt = self.f.loc_pt.take();
+        let saved_placed = self.f.placed.take();
         if lends {
             let anchor = params.iter().zip(&modes).find(|(p, m)| !is_copy_ty(&p.ty) && **m != PassMode::Moved).map(|(p, _)| p.local.0.clone()).unwrap_or_default();
             self.f.loc = Some((anchor, ret.strip_quals().has_none_arm()));
@@ -5107,6 +5114,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let b = format!("{peel}{}", self.with_owners(b, indent + 1));
         self.f.loc = saved_loc;
+        self.f.placed = saved_placed;
         self.f.loc_index = saved_li;
         self.f.ref_handles = saved_handles;
         self.f.views = saved_views;
@@ -5466,13 +5474,22 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Some((a, _)) => self.place_text(&Place { root: Local(a), steps: Vec::new() }, indent).0,
             None => String::new(),
         };
-        // A handle of the anchor, as this locator's path value.
+        // A handle of the anchor, as this locator's path value; a `Placed`
+        // locator's place of it.
+        let placed = self.f.placed.clone();
+        let anchor_arg = self.proj_root(&anchor_root, false);
+        let place_of = move |v: String| -> String {
+            match &placed {
+                Some(var) => format!("{var}::place_in({anchor_arg}, {v})"),
+                None => v,
+            }
+        };
         let value_of = |s: &mut Self, h: &super::paths::Handle| -> Option<String> {
             if h.root != anchor_root {
                 s.error(messages::rs_loc_handle_outside_anchor());
                 return None;
             }
-            s.path_value(&h.steps, &pt)
+            s.path_value(&h.steps, &pt).map(&place_of)
         };
         match &e.kind {
             ExprKind::MakeNone => "None".to_string(),
@@ -5526,7 +5543,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
             _ => {
-                let Some(m) = self.locator(e, indent) else {
+                // [rs-place] A place of this fn's own `T` forwarded unchanged
+                // is already the caller's: the callee is passed this fn's
+                // marker. Any other locator call answers its path.
+                let fwd = self.f.placed.is_some() && self.forwards_own_place(e);
+                self.f.placed_fwd = fwd;
+                let m = self.locator(e, indent);
+                self.f.placed_fwd = false;
+                let Some(m) = m else {
                     self.error(messages::rs_loc_returns_non_anchor_handle());
                     return "None".to_string();
                 };
@@ -5534,6 +5558,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mut steps = m.prefix.steps.clone();
                 steps.extend(self.steps_of_value(&m.pt, &q));
                 let h = super::paths::Handle { root: m.prefix.root.clone(), steps };
+                if fwd {
+                    let raw = if h.root == anchor_root { self.path_value(&h.steps, &pt) } else { None };
+                    if raw.as_deref() != Some(q.as_str()) || !m.pre.is_empty() {
+                        self.error(messages::rs_loc_returns_non_anchor_handle());
+                        return "None".to_string();
+                    }
+                    return match (m.opt, opt) {
+                        (true, false) => format!("{}.expect(\"salvo: value is absent\")", m.code),
+                        (false, true) => format!("Some({})", m.code),
+                        _ => m.code,
+                    };
+                }
                 let v = value_of(self, &h).unwrap_or_else(|| "0".to_string());
                 // The callee's path is already this one: forward it as is.
                 if v == q && m.pre.is_empty() {
@@ -5557,11 +5593,53 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-path] Whether `e` is a call to a locator, which renders as a
     /// position (its path fn).
     pub(crate) fn lends_loc(&self, e: &Expr) -> bool {
-        matches!(&e.kind, ExprKind::Call { target: FnRef::Decl(id), .. } if self.s.fn_decl(id).is_some_and(|f| self.s.is_locator(f)))
+        matches!(&e.kind, ExprKind::Call { target: FnRef::Decl(id), type_args, .. } if self.s.fn_decl(id).is_some_and(|f| self.s.is_locator(f) && !self.s.placed_stores(f, type_args)))
+    }
+
+    /// [rs-place] Whether `e` (a call, or `call ?: unreachable!()`) answers a
+    /// place of this `Placed` locator's own `T` in its anchor unchanged: a
+    /// `Placed` callee whose variable is bound to this fn's, given the anchor
+    /// itself.
+    fn forwards_own_place(&self, e: &Expr) -> bool {
+        let mut e = e;
+        if let ExprKind::Branch { arms, otherwise: None, .. } = &e.kind {
+            if let [(c, b)] = arms.as_slice() {
+                if let (ExprKind::Bool(true), [Stmt::Let { value, .. }]) = (&c.kind, b.stmts.as_slice()) {
+                    e = value;
+                }
+            }
+        }
+        let ExprKind::Call { target: FnRef::Decl(id), type_args, args, .. } = &e.kind else { return false };
+        let (Some(own), Some((anchor, _))) = (self.f.placed.as_ref(), self.f.loc.as_ref()) else { return false };
+        let Some(callee) = self.s.fn_decl(id) else { return false };
+        let Some(var) = self.s.placed_var(callee) else { return false };
+        let bound_to_own = match self.s.placed_binding(callee, &var, type_args).map(|t| t.strip_quals()) {
+            Some(Ty::Var(v)) => v == own,
+            Some(Ty::Named { name, args, .. }) => args.is_empty() && name == own,
+            _ => false,
+        };
+        let Some(k) = self.s.lend_param(callee) else { return false };
+        let Some(mut a) = args.get(k) else { return false };
+        while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } = &a.kind {
+            a = value;
+        }
+        bound_to_own && bare(a).is_some_and(|l| &l.0 == anchor)
     }
 
     /// A locator call as its path fn: the anchor argument read.
     pub(crate) fn loc_call(&mut self, id: &salvo_core::ir::DeclId, f: &salvo_core::ir::FnDecl, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
+        // [rs-place] A `Placed` callee's marker, spelled with `_` for every
+        // type argument, which its arguments fill.
+        let fwd = std::mem::take(&mut self.f.placed_fwd);
+        let ta = match self.s.placed_var(f) {
+            Some(var) => {
+                let marker = self.s.placed_marker(self.s.placed_binding(f, &var, type_args), fwd);
+                let mut ts = vec!["_".to_string(); f.type_params.len()];
+                ts.push(marker);
+                format!("::<{}>", ts.join(", "))
+            }
+            None => String::new(),
+        };
         let mut ps = self.s.unalias_params(&f.params);
         if let Some(a) = self.s.lend_param(f) {
             ps[a].mode = PassMode::Lent;
@@ -5579,9 +5657,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.call_subst = saved_subst;
         // [rs-path] A locator is its path fn, under its own name.
         if pre.is_empty() {
-            format!("{}({})", self.fn_path(id), a.join(", "))
+            format!("{}{ta}({})", self.fn_path(id), a.join(", "))
         } else {
-            format!("{{ {} {}({}) }}", pre.join(" "), self.fn_path(id), a.join(", "))
+            format!("{{ {} {}{ta}({}) }}", pre.join(" "), self.fn_path(id), a.join(", "))
         }
     }
 
@@ -5654,6 +5732,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         // [rs-path] A locator used as a value — a path fn: the path, walked once.
+        if let FnRef::Decl(id) = target {
+            // [rs-place] A `Placed` locator given a Copy scalar answers it.
+            if let Some(f) = self.s.fn_decl(id).filter(|f| self.s.placed_stores(f, type_args)) {
+                return self.loc_call(id, f, type_args, args, indent);
+            }
+        }
         if matches!(target, FnRef::Decl(id) if self.s.fn_decl(id).is_some_and(|f| self.s.is_locator(f))) {
             if let Some(m) = self.locator(e, indent) {
                 return self.materialize(m, &e.ty);
@@ -6168,6 +6252,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 } else {
                     String::new()
+                };
+                // [rs-place] A `Placed` callee always spells its marker.
+                let ta = match self.s.placed_var(f) {
+                    Some(var) => {
+                        let mut ts = vec!["_".to_string(); tps];
+                        ts.push(self.s.placed_marker(self.s.placed_binding(f, &var, type_args), false));
+                        format!("::<{}>", ts.join(", "))
+                    }
+                    None => ta,
                 };
                 let code = if lets.is_empty() {
                     format!("{path}{ta}({})", a.join(", "))

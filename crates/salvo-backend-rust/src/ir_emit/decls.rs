@@ -1377,6 +1377,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.f.loc = Some((params[a].local.0.clone(), opt));
             self.f.loc_pt = self.loc_path_ty(f, a);
         }
+        // [rs-place] A locator answering places of its own `T` answers them
+        // through `Placed`, its marker chosen at each call; the calls read
+        // `placed_var` alone, so a declaration that cannot take the bound is
+        // refused rather than left to rustc.
+        if loc {
+            if let Some(var) = self.s.placed_var(f) {
+                let one_index = recv.is_none() && self.f.loc_pt.as_ref().is_some_and(|pt| self.path_rust(pt) == "usize");
+                match tps.iter_mut().find(|t| *t == &var || t.starts_with(&format!("{var}:"))).filter(|_| one_index) {
+                    Some(t) => {
+                        let sep = if t.contains(':') { " +" } else { ":" };
+                        t.push_str(&format!("{sep} crate::seq::Placed<{}>", super::placed::MARKER));
+                        tps.push(super::placed::MARKER.to_string());
+                        self.s.needs_seq = true;
+                        self.f.placed = Some(var);
+                    }
+                    None => self.error(messages::rs_place_declaration(&f.name)),
+                }
+            }
+        }
         // [proj-anchor] A handle parameter `a: proj(c) Mut T` is a position in
         // its container parameter, which the callee already takes: the
         // container is passed once and every handle into it indexes it, so
@@ -1495,6 +1514,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let _ = body_tie;
         self.f.lt = lt.as_ref().map(|(l, _)| l.clone());
         let loc_ret = self.f.loc_pt.clone().map(|pt| self.path_rust(&pt)).unwrap_or_else(|| "usize".to_string());
+        let loc_ret = match &self.f.placed {
+            Some(var) => format!("{var}::Place<{loc_ret}>"),
+            None => loc_ret,
+        };
         let ret = match &self.f.loc {
             Some((_, true)) => format!(" -> Option<{loc_ret}>"),
             Some((_, false)) => format!(" -> {loc_ret}"),

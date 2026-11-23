@@ -613,7 +613,7 @@ struct Counter canbe Mut { n: Int }
 
 // The path function only: no borrow-answering face beside it.
 //~ !emits: __loc
-//~ emits: -> Option<usize>
+//~ emits: -> Option<T::Place<usize>>
 fn head_of<T>(xs: List<T>) -> proj(xs) T? => xs {
     return get(xs, 0)
 }

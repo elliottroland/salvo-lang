@@ -1935,6 +1935,46 @@ WP-C2 entry, "C2's first slice"):
     y)` with `f: (x: Mut T, y: Mut U)` over `xs: Mut List<proj(?a) T>`
     binds `x` as `&xs[h]` and passes `&mut *x` (E0596); the `if x is None
     { return }` form renders. Same owner.
+- **WP-J4's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-J4 entry):
+  1. **Which locators take `Placed`** (`placed::placed_var`): a top-level
+     fn with a Salvo body, a locator over a `List<T>` or `Deque<T>`
+     parameter (qualified too: `Heap List<T>`) answering a place of that
+     bare, unslotted `T`, with no effect variable, `once` parameter, path
+     type parameter (a type-variable container) or erasure, any of which
+     would stop a call from spelling `_` for every type argument. That is
+     exactly std's five (RUST_RENDERING.md §4.3) and user locators of the
+     same shape. Any other locator answers its path as before, which is
+     the `Owned` reading of the same place, so nothing it renders changes
+     meaning. Platform locators (a list's `get`) stay primitives; a `Placed`
+     body wraps their paths.
+  2. **A projection binding spells `Owned`, not `Stored`** (§4.3 says
+     `Stored`): with `Stored`, `second(long)` over `long: List<proj(names)
+     Str>` answers `Option<&String>` where the caller binds the collapsed
+     type's representation, `Option<&str>` (E0308); the caller-side
+     representation is J5's (§2.1). With `Owned` it renders exactly as
+     before J4 (the place in `long`, materialized `&long[i]`, which reads
+     the string in `names`) and runs; a list of positions is refused
+     before the call (`rs-pos-list:unsupported`). So `Stored` is spelled
+     for a Copy scalar only (`is_copy_ty`, the same predicate
+     `materialize` uses to read a scalar out).
+  3. **The caller's own `__M_` only at an unchanged forward**: a `Placed`
+     locator passes its own marker where it answers the callee's place of
+     its own `T` in its anchor as it is (`return second(xs)`,
+     `forwards_own_place`); any other call of a `Placed` locator in its body
+     (a place used as a handle, a path composed through another step)
+     passes `Owned` and wraps the composed path, since there the body needs
+     the path.
+  4. **The marker is one type parameter `__M_`, last** (after the type
+     parameters; a `Placed` fn has no path type parameters), and a call
+     spells `_` for each type argument, which the anchor argument fills; a
+     fn value of a `Placed` locator spells `Owned` (it answers a path, as a
+     lending fn value does).
+  5. **A `Stored` call is a value**: `lends_loc` is false for it and `call`
+     renders the locator call directly (no handle, no materialization).
+  6. **A deque's `resolve_split`** makes the deque contiguous first
+     (`make_contiguous`: storage moves, the logical order does not), then
+     splits as a list does. Nothing calls it yet.
 - **WP-C4's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-C4 entry):
   1. **A lambda's answer at a read-only result is judged only where the

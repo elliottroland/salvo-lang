@@ -85,8 +85,8 @@ pub fn get_platform_<T>(d: &std::collections::VecDeque<T>, mut index: i32) -> Op
     if index >= 0 && (index as usize) < d.len() { Some(index as usize) } else { None }
 }
 
-pub fn get<T>(d: &std::collections::VecDeque<T>, mut index: i32) -> usize {
-    return crate::std_core_deque::get_at_platform_(d, i32::wrapping_add(index, 0i32));
+pub fn get<T: crate::seq::Placed<__M_>, __M_>(d: &std::collections::VecDeque<T>, mut index: i32) -> T::Place<usize> {
+    return { let __q1__ = crate::std_core_deque::get_at_platform_(d, i32::wrapping_add(index, 0i32)); T::place_in(&*d, __q1__) };
 }
 
 pub fn get_at_platform_<T>(d: &std::collections::VecDeque<T>, mut index: i32) -> usize {
@@ -97,12 +97,12 @@ pub fn replace_platform_<T>(d: &mut std::collections::VecDeque<T>, mut index: i3
     crate::platform_std_core_deque::replace(d, index, value)
 }
 
-pub fn first<T>(d: &std::collections::VecDeque<T>) -> Option<usize> {
-    return crate::std_core_deque::get_platform_(d, 0i32);
+pub fn first<T: crate::seq::Placed<__M_>, __M_>(d: &std::collections::VecDeque<T>) -> Option<T::Place<usize>> {
+    return { let __q1__ = crate::std_core_deque::get_platform_(d, 0i32)?; Some(T::place_in(&*d, __q1__)) };
 }
 
-pub fn last<T>(d: &std::collections::VecDeque<T>) -> Option<usize> {
-    return crate::std_core_deque::get_platform_(d, i32::wrapping_sub(crate::std_core_deque::size_platform_::<T>(d), 1i32));
+pub fn last<T: crate::seq::Placed<__M_>, __M_>(d: &std::collections::VecDeque<T>) -> Option<T::Place<usize>> {
+    return { let __q1__ = crate::std_core_deque::get_platform_(d, i32::wrapping_sub(crate::std_core_deque::size_platform_::<T>(d), 1i32))?; Some(T::place_in(&*d, __q1__)) };
 }
 
 pub fn size_platform_<T>(d: &std::collections::VecDeque<T>) -> i32 {

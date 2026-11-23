@@ -172,6 +172,14 @@ salvo_syntax::messages! {
     rs_loc_returns_non_anchor_handle = "rs-loc:returns-non-anchor-handle" () =>
         "a locator returns something other than a handle of its anchor";
 
+    // [rs-place]
+    /// A locator the calls render over `Placed` whose declaration cannot
+    /// take the bound (its path is not one index, or the variable is not
+    /// among its type parameters).
+    rs_place_declaration = "rs-place:declaration" (callee: &str) => format!(
+        "internal error: the calls of `{callee}` pass a `Placed` marker, but its declaration cannot take the bound (its place is not one index into its parameter)"
+    );
+
     // [rs-mixed]
     /// A spawn of a mixed handler that is not its construction.
     rs_mixed_spawn_no_construction = "rs-mixed:spawn-no-construction" () =>

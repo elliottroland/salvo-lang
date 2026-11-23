@@ -155,6 +155,49 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-23 — A generic locator's places collapse through a `Placed` trait on Rust (WP-J's fourth slice, J4, of ROOTS_BUILD_PLAN.md; [rs-place] [rs-loc] [rs-path])
+
+Planned in RUST_RENDERING.md §4 and §10's J4 row; no language change.
+Built by the agent (calls in ROADMAP §0ce "WP-J4's agent's calls"):
+- **The runtime** (`runtime/seq.rs`): markers `Owned` and `Stored`, the
+  trait `Placed<M>` (`Place<P: Copy>`, `place_in`, `read`, `write`) with a
+  blanket impl per marker, and `Proj`/`ProjMut`/`Path<VecDeque<E>, E>` for
+  `usize`. `Lent` is not built (ROOTS_BUILD_PLAN.md §6, WP-S).
+- **The declaration** (`ir_emit/placed.rs` `placed_var`; `decls.rs`
+  `fn_decl_mode`, `body.rs` `loc_expr`): a locator with a Salvo body over a
+  `List<T>`/`Deque<T>` parameter answering a place of that bare unslotted
+  `T` takes `T: crate::seq::Placed<__M_>`, answers `T::Place<usize>`, and
+  wraps each path it computes `T::place_in(&*xs, path)` (std's `peek` ×2
+  and the deque's `get`, `first`, `last`, which all changed so in
+  `lib/platform`, the examples and modules/aws).
+- **The marker at every call** (`loc_call`, and the plain call path;
+  both read `placed_var`, and a declaration that could not take the bound
+  is `rs-place:declaration`, an internal error):
+  `Stored` for a Copy scalar, whose call is a value with no locator step
+  (`crate::second::<_, crate::seq::Stored>(&ints)`, `peek(h)` over `Int`);
+  the calling locator's own `__M_` where it forwards a place of its own
+  `T` unchanged (`return crate::second::<_, __M_>(xs)`); `Owned` otherwise
+  (owned elements, a caller's unbounded variable, a fn value, a
+  projection binding until J5).
+- **Gate**: Rust goldens changed by the runtime's new items only (every
+  golden includes `seq.rs`); the generated std modules by the bounds, the
+  `place_in` wraps and the result types above; Kotlin byte-identical.
+  Projection bindings render as before J4 (read-only, `Owned`) or stay
+  refused (positions, `rs-pos-list:unsupported`); no run data flipped.
+
+Tests: runtime test `placed_collapses_places_at_each_instantiation`
+(`runtime_tests.rs`: owned, position, borrow and scalar elements; a deque
+of owned elements and one of positions; the collapse through a nested
+generic; a writing body holding a place; an unbounded caller passing
+`Owned`, a bounded one its `M`); Rust emit data `types/placed.sv` (the
+declaration and a search, `second(ints)` `Stored`, `second(squad)` and
+deque `first(d)` `Owned`, `peek(h)` over `Int` and over `Str`, the callers'
+markers, and a `Placed` body using the callee's place as a handle,
+`Owned` under its own bound); run data `types/placed.sv` on both backends; `handles/lending_paths.sv`'s
+`head_of` annotation follows the result type.
+Warm `cargo nextest run --no-fail-fast` 814/814 (5m10 wall, 304s of
+tests; load average 50–110 during the run).
+
 ### 2026-11-23 — A slot at a top-level lent parameter renders as the borrow or the position on Rust (WP-J's third slice, second part, J3b, of ROOTS_BUILD_PLAN.md; [rs-slot-root] [rs-canbe-proj] [proj-handle])
 
 Planned in RUST_RENDERING.md §2.3 and §10's J3 row; no language change.

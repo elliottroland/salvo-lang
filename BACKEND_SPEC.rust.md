@@ -1758,6 +1758,48 @@ the blanket rule:
     range pair's `Proj` element is the unsized `[E]`;
   * a container that holds the element type in itself (a recursive type)
     has no finite path: a loud error naming it (ROADMAP, item 17).
+* [rs-place] **A generic locator's place collapses where the call binds
+  its `T`** (WP-J4, RUST_RENDERING.md §4; `ir_emit/placed.rs`,
+  `runtime/seq.rs`). A locator answering a place of its own `T` in one of
+  its parameters (`fn second<T>(xs: List<T>) -> proj(xs) T?`) holds it as
+  `T::Place<P>` of the runtime trait `crate::seq::Placed<M>`, `P` the path
+  into the parameter, `M` chosen at each call: `Owned` for an owned element
+  (the place is the path), `Stored` for an element that is itself a place
+  or a copy (a borrow, a position, a Copy scalar: the place is the
+  element). So a place of a place collapses where the call binds `T`
+  (design §3.1), and a chain of generics collapses there too
+  (`all_places::<T::Place<usize>, Stored>`). A place borrows nothing (it is
+  `Copy`, with no lifetime), so a body may write its container while it
+  holds one.
+  * **The declaration**: `pub fn second<T: Clone +
+    crate::seq::Placed<__M_>, __M_>(xs: &Vec<T>) -> Option<T::Place<usize>>`,
+    each path the locator computes wrapped `T::place_in(&*xs, path)` (a
+    search's `return Some(T::place_in(&*xs, __li1__))`). Which locators: a
+    Salvo body over a `List<T>` or `Deque<T>` parameter (a qualified one
+    too, `Heap List<T>`) answering a place of that bare `T`, with no slot
+    written over `T` (std's `peek` ×2, the deque's `get`, `first`, `last`).
+    Any other locator answers its path as before, which is the `Owned`
+    reading of the same place. The calls read the same predicate; a
+    declaration that could not take the bound is an internal error,
+    `rs-place:declaration`, never a call spelling a marker its callee lacks.
+  * **The call always spells the marker**, after `_` for each type
+    argument (rustc fills them from the arguments): `Stored` for a Copy
+    scalar, whose call answers the value with no locator step
+    (`crate::second::<_, crate::seq::Stored>(&ints)`); the calling
+    locator's own `__M_` where it forwards a place of its own `T` in its
+    anchor unchanged (`return crate::second::<_, __M_>(xs)`); `Owned`
+    otherwise, a caller's unbounded variable and a fn value included, whose
+    result is the path a locator's is (a handle, or materialized,
+    [rs-loc]). The bound is not transitive: a fn takes it only by the rule
+    above, never because it calls a `Placed` locator.
+  * **A projection binding spells `Owned`** until WP-J5: read-only, the
+    place is in the list of borrows, materialized as `&long[i]`; a list of
+    positions is refused before the call (`rs-pos-list:unsupported`).
+  * The emitter never writes a bound on a place type (`T::Place<P>:
+    Placed<…>`): rustc prefers the where-clause, so the blanket impl's
+    `Place` would stop normalizing (E0277).
+  * A deque's position is its index: `Proj`/`ProjMut`/`Path<VecDeque<E>,
+    E>` for `usize`, beside the list's [rs-path].
 * [rs-loc] **Locators render as their path** (④a, 2026-09-24; re-based on
   [rs-path] and finished 2026-10-10 — "positions are preserved, never
   recovered"; refined by the user's Q2, 2026-11-15, docs/compiler/Projection-Rendering.md):
