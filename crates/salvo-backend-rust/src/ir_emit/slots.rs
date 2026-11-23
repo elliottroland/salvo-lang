@@ -335,7 +335,7 @@ pub fn root_conflict(groups: &[Vec<(String, bool)>]) -> Option<RootConflict> {
 }
 
 /// [rs-slot-root] How a call holds a type variable under a top-level slot
-/// of its callee (one that takes no root, RUST_RENDERING.md §2.3), bound
+/// of its callee (one that takes no root, the Rust rendering record §2.3), bound
 /// to a projection.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TopRep {

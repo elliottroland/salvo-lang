@@ -32,7 +32,8 @@ fn main() [use] {
 //--- a_struct_field_and_a_lambda_parameter_hold_positions
 // The Rust backend refuses these (`rs-pos-list:unsupported`, Rust emit data
 // handles/position_lists.sv): a struct carries no root beside its positions,
-// and a lambda parameter, or a fn type's, takes none. Owned by WP-J.
+// and a lambda parameter, or a fn type's, takes none. The struct is WP-S's (a
+// struct root group); the lambda parameter is open.
 // BACKENDS: kotlin
 struct Player canbe Mut { name: Str, hp: Int }
 

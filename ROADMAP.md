@@ -1254,15 +1254,18 @@ WP-C2 entry, "C2's first slice"):
     `h3`'s fn-value form since J5b).
   - ~~A write through a projection with several roots~~ (decided by the
     user 2026-11-21, built: `proj-handle:several-roots`; reads, and a read
-    of one root between two reads, stay valid). Revisit when WP-J can
-    render a "one of" position.
+    of one root between two reads, stay valid). WP-J built no "one of"
+    position (it needs a root per alternative for one slot), so this
+    stays; revisit if the Rust backend ever renders one.
   - ~~`add(hurt, o)` misleading message~~ (`proj-handle:foreign-place`).
   - ~~`copy` of a mixed `proj(xs) Str | Str` answers `Str | Str`~~ (now
     `Str`, both backends).
   - ~~Regression on Rust: `map(hurt, (p) -> p)` failed rustc~~ (refused
     again, `rs-pos-list:unsupported`; run data
     `types/root_slots.sv#a_map_collects_projections` stays Kotlin-only).
-    The real rendering is WP-J's.
+    The real rendering is WP-S's (moved from WP-J: once std's `map` is
+    unslotted the call is a call-site callback, as the user-written
+    `lmap(hurt, (p) -> p)` is since WP-J5a).
   - ~~`root_bindings` for effect-member calls read positionally~~ (from the
     `^` entries, with the result's fate links).
   - ~~col-key-place reading the instantiated slot pattern~~ (verified:
@@ -1278,13 +1281,14 @@ WP-C2 entry, "C2's first slice"):
     argument that is a handle lends its container (the snapshot shows
     `List<Mut Player@main>`).
   - ~~`add(hurt, d)` owned-value message~~ (`proj-handle:owned-in-positions`).
-  - **Found by C2's second part: a Salvo generic answering its lent bare
-    `T` under a slot, given projections, failed rustc** (a regression of
+  - ~~**Found by C2's second part: a Salvo generic answering its lent bare
+    `T` under a slot, given projections, failed rustc**~~ (a regression of
     C2's first part: `pick(a, b, c)` over two elements of a `List<Player>`
     rendered `pick::<&Player>(a, b, c)` against `a: &T`, E0308/E0277;
     before slots it was typed at the owned element and rendered a copy).
-    *Rendered by WP-J3* (a top-level slot, [rs-slot-root]); the id is
-    narrowed to a call also given a fn value over `T`, until J5.
+    *Rendered by WP-J3* (a top-level slot, [rs-slot-root]); the id was
+    narrowed to a call also given a fn value over `T`, and retired by
+    WP-J5b, which renders that call too.
   - The docs' example `total(List(), (q) -> q.hp, root = squad)`
     (Projections.md, before this part) never type-checked: `List()` has no
     element type to infer (`call-type-args`), so the page now shows the
@@ -1361,8 +1365,10 @@ WP-C2 entry, "C2's first slice"):
     parameter, a view or a container of projections
     (`slots/relations.sv`). Before this part, a projection with two roots
     given to a one-root position passed the anchor check (it tested one
-    link). Owner: WP-J (positions) for whether a read-only `proj(a) T` over
-    a list stays a position.
+    link). Whether a read-only `proj(a) T` over a list stays a position is
+    the `ref` spelling's question, not WP-J's: on Rust a parameter is a
+    borrow whatever it is given (the Rust rendering record §8). Open,
+    after the roots-in-types build.
   - `add(only, y)` with `only: Mut List<proj(xs) Str>` and `y` in `ys`
     blames the list (`` `only` … is in roots `add` does not take for
     `list` ``), as design §3.4's text reads it, rather than the element.
@@ -1741,7 +1747,7 @@ WP-C2 entry, "C2's first slice"):
      spelling change (WP-F's first slice rewrote the `total` examples).
 - **WP-J1's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-J1 entry):
-  1. **`FnDecl.borrows` stays a field** (RUST_RENDERING.md §1.4's
+  1. **`FnDecl.borrows` stays a field** (the Rust rendering record §1.4's
      fallback): the IR's types do not say every result's lends. std's
      `sorted.next` (`p: Mut SortedMapEntriesIter<K, V>(?m)) -> Emitted
      MapEntry<K, V>(?m) | Finished`) reaches the IR without its struct
@@ -1794,8 +1800,10 @@ WP-C2 entry, "C2's first slice"):
      byte-identical slice, and J3 rewrites those readers for slot groups
      anyway, so the per-site reading moves to J3 onward: each reader a J
      slice rewrites reads the slot types, and `read_slots` shrinks with
-     them; WP-J does not close with it left (RUST_RENDERING.md §10's J3
-     row, ROOTS_BUILD_PLAN.md §6). Kotlin needed nothing: with no pass its
+     them; WP-J does not close with it left (the Rust rendering record §10's J3
+     row, ROOTS_BUILD_PLAN.md §6). *As built it did: J3–J7 read the slots
+     through `Slotted` instead, and `read_slots` is unchanged ("WP-J
+     left").* Kotlin needed nothing: with no pass its
      output is byte-identical everywhere.
   2. **`fn_roots_named` is not applied by either backend**: dropping it
      changed no golden, checked-in tree or run-data program on either
@@ -1812,7 +1820,7 @@ WP-C2 entry, "C2's first slice"):
      handler state field's default, a module static's initializer), with
      no own slots; no output changed, and it is the same spelling a fn
      body's call gets.
-  4. **The `same_repr`/`key_display` review** (RUST_RENDERING.md §8):
+  4. **The `same_repr`/`key_display` review** (the Rust rendering record §8):
      every site stays link-blind, none reads which root a link names.
      IR builder: `narrowed_local` (declared vs logical type, to decide a
      retype), `retype_stmt` ×2 (a view's own type vs the bound one),
@@ -1886,7 +1894,7 @@ WP-C2 entry, "C2's first slice"):
      beside the design's ids). An element taken with `?:` is bound as a
      `&mut` borrow on Rust, so the run-data `pick` takes its elements with
      `get` and `is` (the `?:` form is Rust emit data, refused); `set_hp(h,
-     (x) -> { x.hp = 66 })`, which failed rustc E0308 at HEAD (RUST_RENDERING.md
+     (x) -> { x.hp = 66 })`, which failed rustc E0308 at HEAD (the Rust rendering record
      R2-N2), was refused until J5a, which builds its callbacks at the call.
   9. **`ModuleEmitter::type_arg` spells only the top-level slot's
      position** (`pick::<usize>`): applied to every turbofish it changed
@@ -1904,15 +1912,15 @@ WP-C2 entry, "C2's first slice"):
      other dynamic step (a nested list, a map slot) is
      `rs-slot-root:position`, so the turbofish is always `usize`.
 - **WP-J3 left**:
-  - **§5.2's struct root groups are not built** (RUST_RENDERING.md §5.2,
+  - **§5.2's struct root groups are not built** (the Rust rendering record §5.2,
     the `Gate<T, __R0_>` emit-only case): a user struct with a fn field
     over a declared root still renders as a borrowing struct
     (`Gate<'s_, T>`), which is right for every value the checker lets one
-    hold today (checker defect 4 keeps positions out). Left for WP-S,
-    which runs it end to end, or a later J slice.
+    hold today (checker defect 4 keeps positions out). Owner: WP-S, which
+    runs it end to end (WP-J closed without it).
   - **`slots::read_slots` is unchanged**: J3 reads the slot types through
-    the kept slotted signatures (`Slotted::of_fn`) instead; WP-J does not
-    close with it left.
+    the kept slotted signatures (`Slotted::of_fn`) instead. WP-J closed
+    with it left ("WP-J left" below).
   - **A writable top-level slot with one `Mut` parameter**, `first_of<T>(a:
     proj(?r) Mut T) -> proj(?r) Mut T` called `first_of(q)` with `q` taken by
     `get` and `is`, is refused `rs-slot-root:position` and also
@@ -1927,8 +1935,9 @@ WP-C2 entry, "C2's first slice"):
     List<proj(?a) T>, ys: List<proj(?b) U>, f: (x: Mut T, y: Mut U) ->
     None)`, called over two lists of positions, checks and runs on Kotlin,
     and Rust passes `&mut xs[h]` with `xs: &Vec<T>` (E0596). The
-    `Mut List<…>` form renders (run data `types/root_slots.sv`). Owner:
-    WP-J (the rooted list's lending), or a refusal.
+    `Mut List<…>` form renders (run data `types/root_slots.sv`). Not
+    taken by WP-J (still E0596 at `1c89c890`): open, after the
+    roots-in-types build (the rooted list's lending, or a refusal).
   - **In such a body, an element taken with `?:` and written through a
     callback fails rustc too**: `let x = get(xs, i) ?: return` then `f(x,
     y)` with `f: (x: Mut T, y: Mut U)` over `xs: Mut List<proj(?a) T>`
@@ -1942,7 +1951,7 @@ WP-C2 entry, "C2's first slice"):
      bare, unslotted `T`, with no effect variable, `once` parameter, path
      type parameter (a type-variable container) or erasure, any of which
      would stop a call from spelling `_` for every type argument. That is
-     exactly std's five (RUST_RENDERING.md §4.3) and user locators of the
+     exactly std's five (the Rust rendering record §4.3) and user locators of the
      same shape. Any other locator answers its path as before, which is
      the `Owned` reading of the same place, so nothing it renders changes
      meaning. Platform locators (a list's `get`) stay primitives; a `Placed`
@@ -2127,7 +2136,7 @@ WP-C2 entry, "C2's first slice"):
      turbofish, so `lambda`'s `annotate` is unchanged (the E0282 was the
      inner closure's, whose `T` nothing named). Not built.
   4. **`held`'s per-arm lending is not folded into `mixed_view`**
-     (RUST_RENDERING.md §6.2's one helper): its text differs for a Copy
+     (the Rust rendering record §6.2's one helper): its text differs for a Copy
      arm and folding it would move goldens; the two stay side by side.
   5. **`second(ms)` needed nothing**: the checker answers `proj(ms)
      (proj(xs) Str | Str)?` (a place of the union, not joined arm by arm
@@ -2205,6 +2214,68 @@ WP-C2 entry, "C2's first slice"):
     fn's. Kotlin runs it. Rendering it would write the inner call's
     `__root{k}_` through, as `check_view_return` does for a declared fn.
     Rust backend; unowned.
+- **WP-J left** (the roots-in-types build's Rust rendering, J1–J8;
+  RUST_RENDERING.md retired by J8 into COMPLETED.md's "Design record: Rust
+  rendering of roots in types", its rules into BACKEND_SPEC.rust.md). The
+  slices' own "left" entries above have the detail and the repros; the
+  E0596, E0499 and `__pick{N}_` items were rerun at `1c89c890` by J8.
+  - **`slots::read_slots` still unslots every type of the IR, once**
+    (WP-J2's call 1): the plan wanted each reader a J slice rewrote to read
+    the slot types itself, so that `read_slots` shrinks and WP-J does not
+    close with it left. J3–J7 read the slots through the kept slotted
+    signatures (`Slotted`) instead, so it is unchanged, and so is
+    `Slotted` for Rust. Open, after the roots-in-types build: when J2
+    measured it, dropping the unslotting changed 208 generated files, over
+    ~540 type reads in the emitter.
+  - **§5.2's struct root groups are not built** (a user struct with a fn
+    field over a declared root renders as a borrowing struct, and a struct
+    field holding a list of positions is `rs-pos-list:unsupported`).
+    Owner: WP-S (its plan entry renders std's adaptors with per-slot
+    roots, and its checker piece lets a body spell a struct root as its
+    own slot). A lambda parameter of a list-of-positions type, given a
+    list, is `rs-pos-list:unsupported` at the call too ("WP-C4's agent's
+    calls", call 5): open, after the roots-in-types build.
+  - **The Rust-only refusals J added, with no remover**:
+    `rs-slot-root:element` and `:position` (a bare `T` beside a top-level
+    slot bound to positions; a written top-level slot whose argument is
+    no handle), `:two-roots` and `:shared` (one group's positions in two
+    roots; two groups handed one root, one writable),
+    `rs-root-bundle:unsupported` at a call of a fn with several groups
+    that take a root, `rs-generic-proj:two-reps` (a borrow beside
+    positions; the read-only shape has a known conversion, a list of
+    borrows at the cost of a copy), `rs-generic-proj:shape`'s cases
+    (`:host` waits for WP-I), and `rs-mixed-arg:arms`. Kotlin runs every
+    program they refuse. Open, after the roots-in-types build; WP-Q
+    retires `rs-generic-proj:kept-callback`.
+  - **No "one of" position**: a write through a projection with several
+    roots stays the checker's refusal on every backend
+    (`proj-handle:several-roots`); a "one of" position needs a tag per
+    value and a root per alternative for one slot. Open, not scheduled.
+  - **Kotlin compares a mixed union's wrappers** where Salvo compares the
+    arms' values (`same(u, w)` with a view and an owned `"#3"` prints
+    `false` on Kotlin; "WP-J6 left"). Owner: the Kotlin backend.
+  - **A writable slice handed to a generic** (`walk(slice(squad), () ->
+    { let _x = h.hp })`) fails rustc E0308 ("WP-J5b left"). Open, after
+    the roots-in-types build.
+  - **A lambda answering a view that carries its path** is refused
+    (`rs-view:unsupported`; "WP-J7 left"). Open, after the roots-in-types
+    build.
+  - **A list-rooted fn writing through a callback over a read-only list
+    parameter fails rustc E0596** (`zip_heal` over `List<proj(?a) T>`;
+    "WP-J3 left"), and **a declared list-of-places parameter beside its
+    root fails rustc E0499** (`count(squad, hurt)`; "WP-C4 left"). Open,
+    after the roots-in-types build.
+  - **An internal error beside the expected independence error**
+    (checker defect 3 of the Rust rendering record §9.3): `judge(hurt2,
+    squad, (q) -> (get(q, 0) ?: unreachable!()).hp < 2)`, with
+    `judge<T>(x: T, ys: Mut List<Mut Player>, keep: (x: T) -> Bool) => !x`,
+    reports "internal error: the type of `__pick1_` (proj(squad) Mut
+    Player?) names the root `squad`, which its fate links do not reach"
+    (`proj-root-subst:uncovered`, the debug-build consistency check, on
+    the `__pick{N}_` temporary of the `?:` desugaring) next to the
+    independence error. One mistake should be one diagnostic. Owner: the
+    `?:` picks/joins lowering, not this build (WP-F-late reworks the
+    consistency check; whichever lands first reruns the repro).
 - **WP-C4's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-C4 entry):
   1. **A lambda's answer at a read-only result is judged only where the
@@ -2239,8 +2310,9 @@ WP-C2 entry, "C2's first slice"):
      position list it rendered `Vec<usize>` under an unused `'s_` (rustc
      E0392). The struct and the lambda-parameter cases therefore run on
      Kotlin only (`run/types/written_positions.sv`); the `let` forms run on
-     both. Rendering them is WP-J's (a struct root group, §5.2) and a
-     lambda parameter taking the root. The refusal looks through the
+     both. Rendering the struct is WP-S's (a struct root group, the Rust
+     rendering record §5.2, not built by WP-J); a lambda parameter taking
+     the root is open, after the roots-in-types build. The refusal looks through the
      field's type (an optional, a type argument, a tuple, a fn type), and a
      fn value given a list of positions through a fn type's parameter
      (`apply`'s `f(hurt)`) is refused at the call, as a lambda's is.
@@ -2271,8 +2343,9 @@ WP-C2 entry, "C2's first slice"):
     Player>) -> Int`, called `count(squad, hurt)` with `hurt =
     filter(squad, …)`, checks (and runs on Kotlin) but the Rust call passes
     `&mut squad` twice (`count(&mut squad, &mut hurt, &mut squad)`, E0499:
-    the hidden root beside the explicit one). Pre-existing; owner WP-J
-    (the anchored root is the explicit parameter).
+    the hidden root beside the explicit one). Pre-existing; not taken by
+    WP-J (still E0499 at `1c89c890`): open, after the roots-in-types
+    build (the anchored root is the explicit parameter).
   - WP-A2's `type!` note is narrowed: `type!(p: proj(squad) Mut Player)`
     over a `for` element and `type!(hurt: Mut List<proj(squad) Mut
     Player>)` hold; `type!(e: proj(squad) Emitted Mut Player | Finished)`
@@ -2504,7 +2577,7 @@ WP-C2 entry, "C2's first slice"):
      count): an implicit over a member's own type variable makes it held
      where the checker read it as lent. No program reaches it (no std or
      test effect member has its own type parameter bound to a projection).
-     §6 row, until WP-J.
+     ~~§6 row, until WP-J~~: fixed by WP-J1 (`ir::Member.implicit_params`).
   6. **`declares_roots`** (the retired rule's only reader) is deleted from
      check.rs; the Rust predicate has its own, reading `Named.roots` and the
      structs' `Field.root_slots`.

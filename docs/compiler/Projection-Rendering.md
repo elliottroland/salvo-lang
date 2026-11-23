@@ -11,7 +11,11 @@ met.
 
 The user-facing design is [Projections](../language/Projections.md). The
 backend rules are `[rs-path]`, `[rs-loc]` and `[rs-borrows]` in
-BACKEND_SPEC.rust.md.
+BACKEND_SPEC.rust.md; how generic code renders projections (hidden roots
+per slot group, call-site callbacks, `Placed`) is `[rs-slot-root]`,
+`[rs-generic-proj]`, `[rs-place]` and `[rs-mixed-arg]` there, and the
+reasoning behind it is COMPLETED.md's "Design record: Rust rendering of
+roots in types".
 
 ## The two renderings
 
@@ -62,23 +66,56 @@ exists, and Kotlin never needs a path.
   walks a copy of its source's positions, its `next` answers a position, and
   each element is a handle into the source. Handed to a generic fn whose
   callback writes the elements (`each_mut`), or to an adaptor (`filtering`,
-  `taking`), the walk is positions too, and the root is the call's **root
-  bundle** (`[rs-root-bundle]`, P4b): every generic fn that steps an
-  iterator, and every adaptor struct, takes one hidden bundle parameter
-  (`__b_: &__B_`, `&mut` where a callback writes) and hands it to each
-  callback, stored callback and `?Next` it calls, as it hands on the effect
-  pack. Outside a walk of positions the bundle is `()`. Over one, it is the
-  root list itself, passed once however many of the callee's slots bind it;
-  the closures the caller writes (wrapped callbacks, `?Next` fills) resolve
-  the positions in the bundle they are handed. No callback holds the root,
-  so an adaptor's `keep` reads it at each step while the loop body writes it
-  between steps. Built differently from the plan: no `Select<B>` selectors
-  (no generic body reads the bundle, so nothing generic picks an entry),
-  no `Pos` newtype, and the bundle is the root itself rather than a tuple
-  (a tuple of borrows would put their lifetime into the adaptor's type, so
-  the root would stay borrowed for the adaptor's life); a call handed two
-  walks of writable places is refused. A generic fn over a list keeps one hidden
-  root per slot (`[rs-canbe-proj]`).
+  `taking`), the walk is positions too, and the root travels as a hidden
+  parameter. No callback holds the root, so an adaptor's `keep` reads it at
+  each step while the loop body writes it between steps; a call handed two
+  walks of writable places is refused.
+- **A generic fn takes one hidden root per slot group** (`[rs-slot-root]`,
+  WP-J3). Slots that lie within one another (a chain `proj(?l) proj(?root)
+  T`, a struct's root over its type arguments, a step `It(?i)` answering
+  `proj(?e) T`) are one group, and a group takes a root (`__r{k}_:
+  &__R{k}_`, `&mut` where a callback writes through it) only where values
+  under it reach the body held: a list's elements, whose callbacks the body
+  rebinds over the root on entry (`[rs-canbe-proj]`), or an iterator's
+  emissions, whose root the body hands to every fn type it calls. The
+  caller passes the root its positions are in, or `()` when they hold
+  none. A group root is the bundle of P4b with a name per group; std's
+  adaptor structs and the fns over them still call it `__B_` until WP-S
+  roots them (`[rs-root-bundle]`). A slot at a **top-level lent
+  parameter** (`pick<T>(a: proj(?r) T, b: proj(?r) T, …) -> proj(?r) T`)
+  takes no root: `T` is the borrow `&X` where every occurrence is read
+  only, and the position where one is written (`pick::<usize>(&h1, &h2,
+  …)`).
+- **A type variable no slot touches, bound to a projection**
+  (`[rs-generic-proj]`, WP-J5), is what the caller holds: the borrow for a
+  read-only projection (`count_owned::<&str>(&long)`), the position where
+  an argument holds positions or the signature writes the variable
+  (`bump::<usize>(&mut hurt, …)`). The generic body never reads through
+  `T`, so it is emitted once for owned values, borrows and positions
+  alike. Each fn value over a position is built **at the call** over the
+  position, resolving it in the root it captures (`&mut |q| { let mut q:
+  usize = *q; squad[q].hp < 2i32 }`; a named fn inside a wrapper), and
+  the call's other arguments are evaluated first, so the closures over the
+  root are built last. What a closure captures is a borrow, so a callee
+  that may **keep** a fn value over the variable (in its result, or a
+  consumed or writable parameter) is refused
+  (`rs-generic-proj:kept-callback`), and so is a capture beside another
+  argument that borrows the same root.
+- **A place of a `T` collapses where the call binds `T`**
+  (`[rs-place]`, WP-J4): a locator answering a place of its own `T` in a
+  list or deque parameter (`second<T>(xs: List<T>) -> proj(xs) T?`) holds
+  it as `T::Place<P>` of the runtime trait `Placed<M>`, the marker spelled
+  at each call: `Owned` when the element is owned (the place is the path),
+  `Stored` when the element is itself a place or a copy (the place is the
+  element: `second(hurt)` over a list of positions answers the stored
+  position, a place in `squad`). A place borrows nothing, so a body may
+  write its container while it holds one.
+- **A mixed union** (`proj(xs) Str | Str`, `Union2<&str, String>`) bound to
+  a slot whose variable occurs only at top-level lent parameters is passed
+  as a borrow of each arm's value, `T` the borrowed element (`eq(u, w)`
+  is `eq__TOpt_TOpt_::<&str>(…)`); where the callee holds the variable in a
+  container, writes or consumes it, or answers it, the variable is the
+  union for the whole callee (`[rs-mixed-arg]`, WP-J6).
 
 So writable projections and partly-usable read-only locals are positions,
 and every other read-only held projection is a borrow. The alternative

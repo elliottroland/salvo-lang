@@ -2446,75 +2446,82 @@ borrowed where it is.
 Writable projections, and values that must stay partly usable after a
 change to one of their roots, are **positions** instead: the index of
 each element in its root (or a constant), looked up again at each read. A
-"one of" projection (`proj(a | b) T`) held as a position also carries a tag
-saying which root it is in.
+projection into several roots (`proj(a | b) T`) is only ever read, so it
+is a borrow.
 
-**Root slots travel as one bundle.** A generic function takes one hidden
-**root bundle**: a tuple of references to the roots its slots bind, `()`
-when they bind none, passed as the function takes its effects. The caller
-puts each distinct root in the bundle once, so slots that bind one root
-share an entry, and no root is passed twice. Each slot has a zero-sized
-**selector** type parameter (`Select<B>`, with `get`, and `get_mut` for an
-entry that is `&mut`) that says which entry its positions resolve against.
-So nothing is rewritten on the way in: a position stays a position into its
-own root, and the selector says where that root sits in the bundle. A
-nested call passes the bundle down, mapping its callee's slots onto its
-own entries, and where the caller fills an implicit such as `?Next`, it
-gives a wrapper that knows the layout.
-
-An element is read through `Proj<R, T>`, the runtime's trait for "an
-element held in a way only its holder and its root know". The `None` root
-is `()`, and every value is its own element over it (`impl<E> Proj<(), E>
-for E`), so one emitted function serves owned and projected arguments. A
-position is a newtype, `Pos`, so that impl does not overlap a position's
-(`impl<E> Proj<Vec<E>, E> for Pos`).
+**Generic code takes the roots it needs as hidden parameters.** A function
+written over a slot is emitted once, generic over how its elements are
+held: an owned element, a borrow and a position are all a Rust `T`, and the
+function takes one hidden root for each group of slots whose values its
+body holds. Slots that lie within one another, as an iterator's `?e` lies
+within its `?i`, are one group. The caller passes the root the positions
+are in, or `()` when the values hold none, so the same function serves
+`map(names, …)` and `map(hurt, …)`:
 
 ```rust
-// abridged: the iterator's own slot, and effects, are left out
-pub fn map<B, SE: Select<B>, It, P: Proj<SE::Root, T>, T, U>(
-    roots: &mut B,
-    it: &mut It,
-    f: &mut impl FnMut(&T) -> U,
-    next: &mut impl FnMut(&mut It, &B) -> Option<P>,
-) -> Vec<U> {
-    let mut out = Vec::new();
-    while let Some(x) = next(it, roots) {
-        out.push(f(x.elem(SE::get(roots))));
-    }
-    out
-}
+// abridged from the generated std: `e_` is the effects, `__r0_` the root
+pub fn map__List_Fn_<T: Proj<__R0_, __E0_>, U, E, __R0_: ?Sized, __E0_: ?Sized>(
+    e_: &E, list: &Vec<T>, f: &mut dyn FnMut(&E, &__E0_) -> U, __r0_: &__R0_) -> Vec<U>
 
-// map(iter(hurt), (p) -> p.hp): the iterator views `hurt`, its elements are places in `squad`
-let mut roots = (&hurt, &squad);
-let mut it = ListIter { at: 0 };                     // a position only: its root is entry 0
-map::<_, Sel1, …>(&mut roots, &mut it, &mut |p| p.hp, &mut |it, b| next(it, b.0))
+// map(hurt, (p) -> copy(p.name)), abridged: `hurt` holds positions, its root is `squad`
+map__List_Fn_::<usize, String, (), Vec<Player>, Player>(&(), &hurt, &mut |_, p| p.name.clone(), &squad)
 ```
 
-`ListIter` holds positions only, and its root comes in the bundle, which
-is what lets it be advanced while the elements it handed out are in use.
-Inside, a callback over `(x: T)` is wrapped, `f(x.elem(SE::get(roots)))`,
-and one over `(x: Mut T)` uses `elem_mut` and `get_mut`. A callback that
-receives projections, `(x: proj(?root) T)`, is given the bundle alongside:
-`FnMut(&B, &P)`. An anchored place is its position, and a chain collapsing
-is reading the position out of its slot: `hurt[i]` gives a `Pos` into
-`squad`.
+A function over a list rebinds each callback on entry, so the callback
+sees the element and the rest of the body is ordinary generic code. An
+element is read through `Proj<R, E>`, the runtime's trait for "an element
+held in a way only its holder and its root know"; the `()` root is the
+one every value is its own element over (`impl<E> Proj<(), E> for E`). A
+function that steps an iterator instead hands its root to each callback
+and `?Next` it calls, and the closures the caller writes resolve the
+positions in the root they are handed:
 
-**As built**, the bundle differs from that sketch. Only functions that
-step an iterator (a `?Next`, an adaptor's stored step) and the adaptor
-structs take it; a generic function over a list takes one hidden root per
-slot, `()` when the slot binds none. There are no selectors and no `Pos`:
-the bundle is the one root list itself (`()` when there is none), the
-positions are plain `usize`, and only the wrappers the caller writes read
-it, so no generic body ever picks an entry. A walk only read holds a borrow
-of its source; a walk whose places are written
-steps through a copy of the source's positions (`ListIter` over them, not
-an index with its root in the bundle). So `for p in iter(squad) { p.hp = 10
-}`, a bound walk's `next` results, `each_mut`, and the elements of adaptors
-over such walks (`for p in filtering(iter(squad), (q) -> q.hp < 5) { p.hp =
-10 }`, `each_mut(taking(…), f)`) all write `squad[i].hp`: each step is
-handed `squad` for the step only, so the loop body writes it in between. A
-call handed two walks of writable places, and an adaptor over a walk bound first, are
-refused on Rust for now; the Kotlin backend runs them.
+```rust
+pub fn each_mut<It, T, E, __R0_>(e_: &E, it: &mut It, f: &mut dyn FnMut(&E, &mut T, &mut __R0_),
+    next: &mut dyn FnMut(&E, &mut It, &__R0_) -> Union2<T, Finished>, __r0_: &mut __R0_)
+
+// each_mut(iter(squad), (p) -> { p.hp = p.hp + 1 }), abridged: the walk is over squad's positions
+each_mut(&(), &mut iter(&positions, &()), &mut |_, x, root| bump(Path::resolve(*x, &mut *root)), …, &mut squad)
+```
+
+No callback holds the root, so a walk of written places is advanced while
+the elements it handed out are in use: a walk only read holds a borrow of
+its source, and a walk whose places are written steps through a copy of
+the source's positions. So `for p in iter(squad) { p.hp = 10 }`, a bound
+walk's `next` results, `each_mut`, and the elements of adaptors over such
+walks (`for p in filtering(iter(squad), (q) -> q.hp < 5) { p.hp = 10 }`,
+`each_mut(taking(…), f)`) all write `squad[i].hp`: each step is handed
+`squad` for the step only, so the loop body writes it in between. A call
+handed two walks of writable places, and an adaptor over a walk bound
+first, are refused on Rust for now; the Kotlin backend runs them.
+
+A slot at a plain lent parameter needs no root. In `pick<T>(a: proj(?r) T,
+b: proj(?r) T, first: Bool) -> proj(?r) T`, `T` is the borrow `&Player`
+where the call only reads, and the position `usize` where it writes
+through the result (`let w = pick(a, b, true); w.hp = 50`).
+
+A type variable with no slot, bound to a projection, is what the caller
+holds: `count_owned(long)` over a list of read-only projections is
+`count_owned::<&str>(&long)`, and `bump(hurt, (x) -> { x.hp = 1 })` over a
+list of positions is `bump::<usize>(&mut hurt, …)`. The function's body
+never reads through its `T`, so nothing in it changes. The callbacks are
+built at the call instead, where `T` is known, each over the position and
+capturing the root (abridged, `&mut |x| { squad[*x].hp = 1 }`), after the call's
+other arguments are evaluated. A captured root is a borrow, so a call
+whose callee may keep such a callback past the call, or whose callback
+writes a root another argument borrows, is refused on Rust; the Kotlin
+backend runs it.
+
+A function answering a place of its own `T` in its argument
+(`second<T>(xs: List<T>) -> proj(xs) T?`) answers it through the runtime
+trait `Placed<M>`, the marker spelled at each call: over owned elements
+the place is the position in `xs`, and over a list of positions it is the
+stored position itself, so `second(hurt)` answers a place in `squad`.
+
+A mixed value given to a generic function over top-level projections
+(`eq(u, w)` with `u, w: proj(xs) Str | Str`) is lent as a borrow of each
+arm's value, so the function sees `&str` for both; where the function
+keeps `T` in a container, writes, consumes or answers it, `T` is the union.
 
 A borrow carries one lifetime for everything it holds, so a value holding
 borrows of several roots (a `zip`'s pairs, a `Pair<T, U>(xs, ys)`), or a
@@ -2660,11 +2667,11 @@ carries every other shape a live `&mut` could not survive:
   a call, so the hand translation is E0502.
 - **A writable view** is its positions too: a `Window<T>` is a struct of a
   start and a length with no borrow in it, and a function taking a view
-  receives the root alongside (a generic one, in its root bundle), the way
-  a function taking two projections into one root does. A list of writable
-  projections is a `Vec<Pos>`,
+  receives the root alongside (a generic one, as one of its hidden roots),
+  the way a function taking two projections into one root does. A list of
+  writable projections is a `Vec<usize>` of positions,
   read as `squad[hurt[k]]`, and it travels the same way: into a function,
-  inside a struct or an optional, through a closure. A view over several
+  inside an optional, through a closure. A view over several
   roots (`Pair<T, U>(a, b)`) takes each root alongside, and a view over a
   field of its root (`Window { deque: o.inner }`) takes that field; given
   to a parameter anchored in that root (`bump_at(o, w)`), it takes the root
@@ -2675,8 +2682,8 @@ carries every other shape a live `&mut` could not survive:
   several roots maps each of the result's roots to the argument its type
   names.
 - **A function with a root slot** is emitted once, generic over how its
-  elements are held, taking one root bundle, as described above. A
-  function with no projection
+  elements are held, taking a hidden root per group of slots, as described
+  above. A function with no projection
   type in its signature is emitted as it would be with no projections in
   the program.
 
@@ -2685,8 +2692,10 @@ with an error where Kotlin runs them: a view whose writable fields over
 one root have different types (`struct Both<T>(d) { deque: proj(d) Mut
 Deque<T>, items: proj(d) Mut Array<T> }`); a view of a view over several
 roots (`fn first_of(p: Pair<Int, Int>(?a, ?b)) -> Run<Int>(p)` returning
-`Run { items: p.first }`); and a list of unions or optionals of
-projections given an owned value.
+`Run { items: p.first }`); a list of unions or optionals of projections
+given an owned value; and a struct field holding a list of writable
+projections (`items: Mut List<proj(e) Mut Player>`), whose root no
+struct carries yet.
 
 The cost is honest: a path is resolved per use, where a `&mut` is free,
 and the bounds check is paid unless a claim has removed it. A `get` read

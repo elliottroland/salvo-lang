@@ -44,7 +44,7 @@ pub(crate) struct Partial {
 }
 
 /// [rs-generic-proj] A call-site callback lambda over positions
-/// (RUST_RENDERING.md §3.1): its fn type's parameters over a position
+/// (the Rust rendering record §3.1): its fn type's parameters over a position
 /// variable (by index, effects not counted) and the container each
 /// indexes, whether it answers a position, and the refusal's words
 /// (callee, variable, binding) should its body be one not rendered.
@@ -4134,7 +4134,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     /// [rs-generic-proj] A call binding free variables to positions
-    /// (RUST_RENDERING.md §2.1, §3): each handle argument passed as its
+    /// (the Rust rendering record §2.1, §3): each handle argument passed as its
     /// position; with call-site callbacks, every other argument that is not
     /// effect-free evaluated first, in source order, into a temporary,
     /// so building the closures over the roots last keeps the order of
@@ -6076,7 +6076,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // [rs-slot-root] A type variable under a top-level slot of
                 // the callee, bound to a projection: the borrow `&X` where
                 // every occurrence is read-only, the position where one is
-                // written (RUST_RENDERING.md §2.3).
+                // written (the Rust rendering record §2.3).
                 let platform_fn = self.s.ast_fn(id).is_some_and(|af| af.platform);
                 let mut top_args: Vec<Ty> = type_args.to_vec();
                 let bound_args: Vec<Ty> = type_args.to_vec();
@@ -6084,7 +6084,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mut top_pos_tis: Vec<usize> = Vec::new();
                 // [rs-mixed-arg] One bound arm by arm over a mixed union:
                 // the borrowed element where every occurrence is lent
-                // read-only, the union otherwise (RUST_RENDERING.md §6.2).
+                // read-only, the union otherwise (the Rust rendering record §6.2).
                 let mut mixed_borrow: Vec<(String, String, Ty)> = Vec::new();
                 // An implicit's fill carries no type arguments: where every
                 // variable of the callee is a slot's bound arm by arm, each
@@ -6152,7 +6152,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     .collect();
                 let pos_args: Vec<Option<String>> = args.iter().map(|x| self.pos_list_arg(x).or_else(|| self.temp_pos_list(x, indent))).collect();
                 // [rs-generic-proj] The free variables held as positions,
-                // and the call-site callbacks over them (RUST_RENDERING.md
+                // and the call-site callbacks over them (the Rust rendering record
                 // §2.1, §3); with a written top-level slot's (§2.3).
                 let mut free = super::generic_proj::FreePlan::default();
                 let mut free_refused = false;

@@ -437,7 +437,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let view_fields = if view { self.view_fields(&key) } else { Vec::new() };
         // [rs-pos-list] A field holding a list of positions would need its
-        // root beside it, which a struct does not carry yet (WP-J/WP-S):
+        // root beside it, which a struct does not carry yet (WP-S):
         // refused rather than a struct whose lifetime nothing uses.
         if s.fields.iter().any(|f| holds_pos_list(&f.ty)) {
             self.error_at(s.span, messages::rs_pos_list_unsupported("held in a struct field"));

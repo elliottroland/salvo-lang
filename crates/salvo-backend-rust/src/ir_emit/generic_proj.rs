@@ -2,7 +2,7 @@
 //! type with roots where the callee writes no slot over them. The checker
 //! accepts them (a type variable binds any type), and Kotlin runs them.
 //! `Shared::kept_callback_call` refuses the callees that may keep a fn
-//! value over such a binding (RUST_RENDERING.md §7 clauses 1 and 2);
+//! value over such a binding (the Rust rendering record §7 clauses 1 and 2);
 //! `Shared::generic_proj_vars` finds the rest, and `ModuleEmitter::
 //! free_plan` renders a Salvo fn's call where each such variable is the
 //! position or what the caller holds, with each fn value over a position
@@ -89,7 +89,7 @@ impl<'p> Shared<'p> {
         })
     }
 
-    /// [rs-generic-proj] §7's clauses 1 and 2 (RUST_RENDERING.md), read
+    /// [rs-generic-proj] §7's clauses 1 and 2 (the Rust rendering record), read
     /// from the callee's signature for its variable `v`: why a call binding
     /// `v` to a projection or a type with roots is `kept-callback`, if it
     /// is. Struct types are expanded to their fields; fn binders, implicit
@@ -246,7 +246,7 @@ fn implicit_mentions(t: &Ty, v: &str) -> bool {
 }
 
 /// [rs-generic-proj] A free variable a call holds as positions
-/// (RUST_RENDERING.md §2.1): its type parameter, the container its
+/// (the Rust rendering record §2.1): its type parameter, the container its
 /// positions index, and the element they resolve to there.
 #[derive(Clone, Debug)]
 pub struct FreePos {
@@ -257,7 +257,7 @@ pub struct FreePos {
 }
 
 /// [rs-generic-proj] How a call-site callback over a position is built
-/// (RUST_RENDERING.md §3.1).
+/// (the Rust rendering record §3.1).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CbKind {
     /// A lambda, rendered over the position: its parameter is a handle.
@@ -440,7 +440,7 @@ fn expr_mentions(e: &Expr, root: &str) -> bool {
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-generic-proj] How a call of `f` renders the free variables
-    /// `flagged` binds to projections (RUST_RENDERING.md §2.1, §3): each is
+    /// `flagged` binds to projections (the Rust rendering record §2.1, §3): each is
     /// the position where an argument holds it as positions or the
     /// signature writes it, and otherwise rendered as the caller holds it.
     /// `pos_args` are the lists of positions among the arguments.
@@ -465,7 +465,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // projection, a read-only holder, a union holding a
                 // projection, the enclosing fn's slotted variable) the
                 // caller's own representation: a mixed union is the union
-                // ([rs-mixed-arg], RUST_RENDERING.md §6.2 rule 1).
+                // ([rs-mixed-arg], the Rust rendering record §6.2 rule 1).
                 if holds_mut_proj(b) {
                     return Err(shape("a value holding writable projections, without being one, is bound to it"));
                 }
@@ -624,7 +624,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     /// [rs-generic-proj] The call's fn values over `plan`'s position
-    /// variables (RUST_RENDERING.md §3.1), and whether the closures it
+    /// variables (the Rust rendering record §3.1), and whether the closures it
     /// builds over their roots meet another use of those roots (§7 clause
     /// 3): answers the variable a refusal names, and why.
     pub(crate) fn free_callbacks(&mut self, f: &FnDecl, args: &[Expr], plan: &mut FreePlan) -> Result<(), (String, CbRefusal)> {

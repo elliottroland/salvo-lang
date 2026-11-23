@@ -1352,7 +1352,10 @@ the blanket rule:
     rebinding closure would hand back a borrow it cannot name a lifetime
     for, which rustc refused ("lifetime may not live long enough") once
     slots reached the checker's types; a callback answering an owned value
-    (`(p) -> copy(p.name)`) is rendered. Owned by ROOTS_BUILD_PLAN.md WP-J.
+    (`(p) -> copy(p.name)`) is rendered. When WP-S writes std's `map`
+    without its slot, the call becomes a call-site callback over the
+    position [rs-generic-proj], as a user-written unslotted `lmap(hurt,
+    (p) -> p)` already is.
   * **To a platform function** (explicit-roots run, P6, 2026-11-18,
     [rs-host-wrap]): the positions are the host's `T`, opaque, and its
     callbacks are wrapped at the call. Before P6 a user's platform fn given
@@ -1485,7 +1488,8 @@ the blanket rule:
     type holds as type arguments to inference (`&mut Filtering<ListIter<'_,
     String>, _, (), ()>`, `infer_nested_borrows`).
 * [rs-slot-root] **A fn takes one hidden root per slot group** (WP-J3,
-  2026-11-23; RUST_RENDERING.md §1; `ir_emit/slots.rs` `slot_groups`,
+  2026-11-23; COMPLETED.md's "Design record: Rust rendering of roots in
+  types" §1; `ir_emit/slots.rs` `slot_groups`,
   `ir_emit/bundle.rs` `hidden_roots`). Slots that lie within one another (a
   chain `proj(?l) proj(?root) T`, a struct's root over its type arguments
   `ListIter<proj(?root) T>(?l)`, a step over a rooted variable `It(?i)`
@@ -1494,7 +1498,13 @@ the blanket rule:
   writes through it) only when values under it reach the body held: as a
   list's elements whose callbacks can be rebound ([rs-canbe-proj], one
   group per list variable), or as an iterator's emissions. A slot at a
-  top-level lent parameter takes none: its value is a borrow. In a fn with
+  top-level lent parameter takes none: its value is a borrow, or the
+  position itself (below). A concrete slot whose values are positions keeps
+  the root it had before groups ([rs-pos-list]'s `__pr{i}_`, [rs-view]'s
+  `__vr{k}_`), and a struct with a fn-typed field over a declared root
+  takes no root group yet: it renders as a borrowing struct
+  (`Gate<'s_, T>`), which holds every value the checker lets it hold today
+  (the root group for it is WP-S's). In a fn with
   one group that takes a parameter, every fn type mentioning a type
   variable of the fn takes the group's root last (`&mut` when any of them
   writes through one), as the bundle did; in a fn with several such groups,
@@ -1518,8 +1528,8 @@ the blanket rule:
     `rs-iter-place:call`), and a call of a bundled fn from such a fn's
     body, since the closures a call builds take one root.
   * **A slot over a variable at a top-level lent parameter takes no root**
-    (`ir_emit/slots.rs` `top_slots`, `top_rep`, `top_slot_args`; RUST_RENDERING.md
-    §2.3): a slot written right over the variable, every occurrence of which
+    (`ir_emit/slots.rs` `top_slots`, `top_rep`, `top_slot_args`; the Rust
+    rendering record §2.3): a slot written right over the variable, every occurrence of which
     outside fn types is a lent parameter's or the result's top (`a: proj(?r)
     T`, `proj(?r) T?`, `-> proj(?r) T`), in a fn no list or iterator group
     of which holds the variable. Bound to a projection, the variable is the
@@ -1552,19 +1562,26 @@ the blanket rule:
     Bound to owned temporaries (`?r := None`), the variable is the owned
     type, as any generic call.
 * [rs-root-bundle] **A generic fn over an iterator takes its roots as one
-  bundle** (explicit-roots run, P4b, 2026-11-21; ROADMAP §0ce point 16,
+  bundle; transitional for std's adaptors** (explicit-roots run, P4b,
+  2026-11-21; ROADMAP §0ce point 16,
   `ir_emit/bundle.rs`). *Since WP-J3 the bundle is a fn's group root
-  [rs-slot-root], named `__R0_`/`__r0_` in the fn's declaration; it is
-  still called `__B_`/`__b_` in a struct keeping a step over its type
-  parameters and in every fn taking or answering one, until WP-S, and the
-  closures a caller writes take it as `__b_`.* A Salvo fn with a body that takes an iterator's
+  [rs-slot-root], named `__R0_`/`__r0_` in the fn's declaration, and the
+  shape below is the shape of an iterator group's root. Only a struct
+  keeping a step over its type parameters (`bundled_struct`: std's
+  adaptors, or a user struct of that shape) and every fn taking or
+  answering one (`names_bundled`) still call it `__B_`/`__b_`, until WP-S
+  roots the adaptors; the closures a caller writes take it as `__b_`
+  everywhere.* A Salvo fn with a body that takes an iterator's
   step over a type parameter written with a slot (a `?Next<It, proj(?e)
   T>` or any callback answering `Emitted T | Finished`), or takes or
   answers a struct keeping one (std's adaptors `Mapping`, `Filtering`,
   `Taking`, `TakingWhile`, `Skipping`, `SkippingWhile`), is *bundled*: it
-  takes a type parameter `__B_` and a value parameter `__b_: &__B_` (`&mut
-  __B_` when one of its callbacks writes through a type parameter, `(x: Mut
-  T)`), both last. A bundled struct takes `__B_` after its own type
+  takes a type parameter and a value parameter for the bundle, both last:
+  its group root `__R0_` and `__r0_: &__R0_` (`filter__It_Fn_<'a_, It, T,
+  E, __R0_>(…, __r0_: &__R0_)`), or `__B_` and `__b_: &__B_` in a fn over
+  an adaptor (`filtering`), `&mut` when one of its callbacks writes
+  through a type parameter, `(x: Mut T)`. Below, `__B_` stands for
+  either. A bundled struct takes `__B_` after its own type
   parameters (`Filtering<It, T, E, __B_>`). Inside a bundled declaration
   every fn type mentioning one of its type parameters takes the bundle
   last (`step: Arc<dyn Fn(&E, &mut It, &__B_) -> …>`), and every call of
@@ -1599,8 +1616,8 @@ the blanket rule:
   projection, a value holding one or a type with roots, is rendered, and
   refused only where the callee may keep a fn value over it**
   (`rs-generic-proj:kept-callback`; WP-C3 of ROOTS_BUILD_PLAN.md
-  2026-11-21, [proj-type-var]; narrowed by WP-J5a and J5b,
-  RUST_RENDERING.md §2.1, §3, §7; `ir_emit/generic_proj.rs`). The
+  2026-11-21, [proj-type-var]; narrowed by WP-J5a and J5b, the Rust
+  rendering record §2.1, §3, §7; `ir_emit/generic_proj.rs`). The
   predicates read the IR only: the callee's type parameters with no slot
   over them (`ir::sig::slot_over`; an effect member's own implicits
   counted by `ir::Member.implicit_params`), bound by the call's
@@ -1702,7 +1719,7 @@ the blanket rule:
 * [rs-mixed-arg] **A slot bound arm by arm over a mixed union whose
   variable occurs only at top-level lent parameters is passed as a borrow
   of each arm's value, the variable rendered as the borrowed element**
-  (WP-J6 of ROOTS_BUILD_PLAN.md, RUST_RENDERING.md §6; [proj-root-slot]
+  (WP-J6 of ROOTS_BUILD_PLAN.md, the Rust rendering record §6; [proj-root-slot]
   [proj-mixed]; `ir_emit/mixed.rs`, read at the call in `body.rs`'s
   `top_slots` loop). A mixed union is `proj(xs) Str | Str`, arms alike but
   for a projection, `Union2<&str, String>` on Rust.
@@ -1771,7 +1788,8 @@ the blanket rule:
   the projection the slot bound (`Shared::slot_reps`, from the binding's
   `held_roots`), so this rendering maps each slot
   onto the hidden root below (`None` is the root `()`, `impl<E> Proj<(),
-  E> for E`) until the root bundle replaces it (WP-J). Below, "a `canbe
+  E> for E`), the root of the slot's group [rs-slot-root] (one group per
+  list variable). Below, "a `canbe
   proj` type parameter" is one written with a slot. Each `canbe proj` type parameter
   that a list parameter holds as its element (`xs: List<T>`) is **rooted**:
   the fn takes type parameters `__R{k}_: ?Sized, __E{k}_: ?Sized`, the
@@ -1912,7 +1930,7 @@ the blanket rule:
   * a container that holds the element type in itself (a recursive type)
     has no finite path: a loud error naming it (ROADMAP, item 17).
 * [rs-place] **A generic locator's place collapses where the call binds
-  its `T`** (WP-J4, RUST_RENDERING.md §4; `ir_emit/placed.rs`,
+  its `T`** (WP-J4, the Rust rendering record §4; `ir_emit/placed.rs`,
   `runtime/seq.rs`). A locator answering a place of its own `T` in one of
   its parameters (`fn second<T>(xs: List<T>) -> proj(xs) T?`) holds it as
   `T::Place<P>` of the runtime trait `crate::seq::Placed<M>`, `P` the path

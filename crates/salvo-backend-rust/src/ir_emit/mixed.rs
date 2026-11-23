@@ -49,7 +49,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// [rs-mixed-arg] Where the call `e` of `f` holds its top-level slot
     /// `slot` over `var`, bound arm by arm, as the borrowed element (rule
-    /// 2 of RUST_RENDERING.md §6.2): the arms and the element's type
+    /// 2 of the Rust rendering record §6.2): the arms and the element's type
     /// argument (`proj Str`, `&str`). Only where every occurrence of `var`
     /// is a top-level lent read-only parameter (`proj(?r) T`, `proj(?r)
     /// T?`) or a fn type whose argument is not over the union (a lambda

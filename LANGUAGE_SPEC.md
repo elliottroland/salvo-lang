@@ -721,8 +721,8 @@ Conventions:
   * **Backends** read the roots by index as the IR gives them (until
     WP-J2 a shared presentation pass named them again by the contract's
     parameter names; neither backend's output depended on it); Kotlin runs a
-    fn value answering a view over two roots, and Rust still refuses it
-    (`rs-view:unsupported`) until WP-J.
+    fn value answering a view over two roots, and so does Rust since WP-J7
+    (a root per root slot of the view, [rs-view]).
 * [proj-root-subst] **A call's parameter and result types name the
   caller's places** (ROOTS_IN_TYPES.md §3.4–3.6, WP-B of
   ROOTS_BUILD_PLAN.md): a link root naming one of the callee's parameters
@@ -13372,7 +13372,8 @@ between endpoints and delivers what arrives into the scheduler.
     (`write_through_no_place`'s `NoPlace::SeveralRoots`: the outermost link
     names two roots or more); reading it, and reading `squad` between two
     reads of it, stay valid. Revisited if the Rust backend renders a "one
-    of" position (ROOTS_BUILD_PLAN.md WP-J).
+    of" position (WP-J did not build one: it would need a root per
+    alternative for one slot; ROADMAP §0ce).
   * **A list of positions keeps places in its own container** (the owner
     rule): storing an owned value into one is
     `proj-handle:owned-in-positions`, and a place in another root

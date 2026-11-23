@@ -6,7 +6,7 @@
 //--- a_map_collects_projections
 // The Rust backend refuses this (`rs-pos-list:unsupported`, Rust emit data
 // handles/position_lists.sv): the callback answers a projection of an
-// element of a list of positions. Owned by WP-J.
+// element of a list of positions. Owned by WP-S (std's `map` unslotted).
 // BACKENDS: kotlin
 struct Player canbe Mut { name: Str, hp: Int }
 
