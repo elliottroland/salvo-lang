@@ -1275,7 +1275,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | `root_bindings` read positionally from the written signature and the argument types (`record_root_bindings`, `slot_link_at`), not through fn types, union arms or qualifier arguments; none for stamped declarations, `iter fn` expansions, or a call naming a defaulted parameter that writes a slot | WP-C1 | WP-C2: declared fns' and (second part) effect members' calls from the `^name` slot entries (`sync_root_bindings`); the arguments a binding lists are still read positionally |
 | ~~`proj?`/`proj!` read roots from fate links (`ir::flow` `Walker::probe` over `use_links`; positions in a root are the link's path, so `get(xs, 0)` reports `xs`, not `xs at [?]`)~~ — removed by WP-F's slice F3 (`ProjProbe::roots` from the place's type; `get(xs, 0)` is `xs at [?]`); added: where the type names no root, or unsaid ones, or a slot, the links' roots are reported (an owned field read off a projection, the bridge's sources) | WP-H | WP-F (removed); the fallback WP-F-late |
 | `Ty::RootedVar` not yet recognized by the `matches!(…, Ty::Var(_))` / `if let Ty::Var(..)` tests and the tuple matches of `unify`, `spec_cmp` (types.rs) and `tys_match_renamed` (single-type matches and the type-variable walkers already treat it as a variable) | WP-A1 | WP-C2 |
-| 25 compiler comments saying `canbe proj` | P1 | WP-P |
+| 25 compiler comments saying `canbe proj` (15 lines left at S4; S4 rewrote the docs, std's doc comments and the LANGUAGE_SPEC rules that quoted it, and left the compiler comments: ROADMAP §0ce "WP-S4's agent's calls" 1) | P1 | WP-P |
 | ~~"Hands out places" keyed on the name `next` (checker `answers_places_in_roots`; Rust `iter_places`, `positioned_walks`, `positioned_let`, `?Next` fills, `enumerate_positions`' step)~~ | P5b | removed by WP-G (`check::hands_out_places`, `FnDecl::hands_out_places`) |
 | ~~The Rust backend's native spellings of std's list walks keyed on std fn names and modules (`list_walk_call`: `iter`/`reversed`; `enumerate_positions`: `enumerate`/`enumerate_rev`; `size` over positions)~~ — removed by WP-M (walk makers read off their signature, `ModuleEmitter::walk_maker`; `enumerate` over positions is std's own walk and step; `size` renders as any call); **still open**: a program's `iter` answering std's in a locator (`search_loop`, body.rs), a DECISION in ROADMAP §0ce "WP-M left" (WP-G's agent's call 4) | before WP-G | WP-M (three of four); `search_loop`: the user's call |
 | ~~A written walk on Rust steps a `Vec<usize>` of its source's positions collected where it is bound (O(n))~~ | P4 | removed by WP-M (the walk held detached from its list, each step made over it for the step only) |
@@ -1309,7 +1309,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | E1 | main | L3 | done (814/814, 3m46) | 4f3e1d2c |
 | I | backend | J; **stop: user checkpoint before** (host ABI) | todo | |
 | M | main | E1 | done (814/814, 3m55); `search_loop` left for the user (ROADMAP §0ce "WP-M's agent's calls") | 1fcae9d5 |
-| S | main | M | S0 3295ba0a, S1 f0c1c702, S2r b45672a6, S2 9d776c72 (814/814, 3m50); S3, S4 todo | 3295ba0a, f0c1c702, b45672a6, 9d776c72 |
+| S | main | M | S0 3295ba0a, S1 f0c1c702, S2r b45672a6, S2 9d776c72, S3 0fd317b3 (814/814); S4 todo | 3295ba0a … 0fd317b3 |
 | Q | main | S | todo | |
 | N | main | G, L, J, I, M, S, Q | todo | |
 | P | main | all | todo | |

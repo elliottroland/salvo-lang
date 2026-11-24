@@ -13087,8 +13087,9 @@ between endpoints and delivers what arrives into the scheduler.
       is refused at `copy`, whose `T` is the element under its slot (owned),
       while a fn answering its parameter (`same<T>(y: proj(?r) T) ->
       proj(?r) T`) is the place. An answer that binds its own slot stays
-      free (`map(names, (n) -> "${n}!")`: `map`'s `proj(?u) U` is unbound
-      when the lambda is checked), and so does a read-only result naming
+      free (`map(names, (n) -> "${n}!")`: `map`'s result variable `U` is
+      bound by the answer, as any argument binds its type; since WP-S2 std
+      writes no result slot there), and so does a read-only result naming
       only the lambda's own parameters. `None`, a literal in a read-only
       result and an owned arm of a result union stay free; a mixed answer at
       a writable result is left to the fit, which refuses it (a writable
@@ -13271,25 +13272,25 @@ between endpoints and delivers what arrives into the scheduler.
     `c`: a shape change of `c` poisons it, and a write through one of its
     elements is a write to `c`, which poisons every other projection of `c`
     that might overlap (a separate `get`, another such list). A nested
-    `proj(c) T` over a **`canbe proj`** type parameter, with `c` a parameter
-    holding `T` as its element (`list: List<T>`), is a position too
+    `proj(c) T` over a type parameter, with `c` a parameter holding `T` as
+    its element (`list: List<T>`, any type parameter since WP-S2; once a
+    `canbe proj` one), is a position too
     (2026-11-17, Q3b-1; user option (2) of §0cd: the one `filter`), in the
     result and in a body local's annotation (`positions::mark_generic_held`):
     at `T = Mut X` each element is a place in `c`, at a read-only `T` a
     borrow (the substitution demotes it), and in the body a `for` over `c`
     binds positions over `T` (agent's call, ROADMAP §0ce). Until a call
     instantiates `T`, a position over a bare `T` and a borrow of it are one
-    type (`types::is_subtype`). Over a parameter without the opt-in a nested
-    `proj(c) T` stays a list of **borrows** whatever `T` is (`zip<T, U>`), so
-    its elements may only be read (`proj-handle:no-place-write`), which
-    keeps an iterator's collected elements read-only.
+    type (`types::is_subtype`). Where `c` does not hold `T` as its element,
+    a nested `proj(c) T` stays a list of **borrows** whatever `T` is, so
+    its elements may only be read (`proj-handle:no-place-write`).
     * **The sibling rule** (user, 2026-11-15; the scopes-and-projections design record (COMPLETED.md)): projections
       held in one value are positions in one root, like parameters anchored
       at one container: they may alias, no `Disjoint` proof is needed, and
       a write through one leaves the value standing. The write's event on
       the root spares the value whose element the acting handle is.
-    * std's one `filter<T canbe proj, [E]>(list: List<T>, keep) -> Mut
-      List<proj(list) T>` is written in Salvo (2026-11-17, Q3b-1; the `List<Mut
+    * std's one `filter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) ->
+      Mut List<proj(list) T>` is written in Salvo (2026-11-17, Q3b-1; the `List<Mut
       T>` overload and the host `filter_positions` are gone): over a
       `List<Mut T>` it answers places, so `for p in filter(squad, keep) {
       p.hp = 10 }` writes `squad`'s elements, and over a list of places the
@@ -13749,11 +13750,39 @@ between endpoints and delivers what arrives into the scheduler.
   values, and the call's fate links say where they live (a result bound to
   a projection is a view of its roots). `proj(r) T` and `T` stay unrelated
   (invariance): a `Mut List<T>` bound to `Str` refuses a `proj(xs) Str`
-  element, and one bound to `proj(xs) Str` refuses an owned one. Roots are
-  written where two parameters share a place or a value keeps one past the
-  call: a root slot beside the type variable (`List<proj(?root) T>`,
-  [proj-root-slot]), which destructures one level (a bare `T` beside it is
-  the element), or a slot on a type variable that binds a view (`It(?i)`).
+  element, and one bound to `proj(xs) Str` refuses an owned one. **A
+  signature writes roots** (a root slot, [proj-root-slot], or a struct's
+  declared roots, [proj-struct-rooted-field]) only where (1) it keeps a fn
+  value over a source's elements past the call (std's adaptors,
+  `Filtering<It, T, [E]>(i, e)` made by `filtering(it: It(?i), keep: (x:
+  proj(?e) T) [E] -> Bool, ?Next<It, proj(?e) T, [E]>)`), (2) two
+  arguments of one call reach one root and one writes it (`each_mut(it:
+  Mut It(?i), f: (x: Mut T) [E] -> None, ?Next<It, proj(?e) Mut T, [E]>)`;
+  written without the slots such a consumer checks, Kotlin runs it and Rust
+  refuses it, so the refusal at the call that design §5.4 rule 2 describes
+  is not built), or (3) it takes a level off (`copy<T>(value: proj(?root) T) -> T`); a
+  parameter's place in a result is a parameter root (`get<T>(list:
+  List<T>, …) -> proj(list) T`). Not for the keyed containers (their
+  rule 4 was withdrawn, 2026-11-21: a set of views is a view of their root)
+  nor `update` (withdrawn 2026-11-24: positions do not borrow their root).
+  std's other generics write bare type variables (`map<T, U, [E]>(list:
+  List<T>, f: (T) [E] -> U) -> Mut List<U>`, `filter<T, [E]>(list:
+  List<T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) T>`; WP-S2, the
+  site list in COMPLETED.md). A slot pattern destructures one level
+  (`proj(?r) T` against a projection binds `?r` to its outermost link and
+  `T` to what is under it, a bare `T` beside it is the element); a slot on
+  a type variable that binds a view (`It(?i)`) binds the view's own roots.
+  A slot is never inferred: the written signature is what callers are
+  checked against. Held and handed
+  roots (ROOTS_IN_TYPES.md §5.4): a slot or a struct's declared root is
+  handed per call; a fn value holds what it captures ([fate-lambda-view])
+  and, by its type, the roots its type names (WP-Q; not checked yet: an
+  undeclared adaptor of a program's own keeping a callback over a walk is
+  accepted, Kotlin runs it, Rust refuses it). An implicit over a `T`
+  bound to a projection (`?eq`, `?to_str`, `?Ordered<T>`) is filled by the
+  element's fn, lent the values (`contains(hurt, p)` finds `eq(a: Player,
+  b: Player)`; the fit is [platform-proj]'s, `types::read_of_borrow`), and
+  a mixed value compares by value ([proj-mixed-eq]).
   `canbe proj` is no opt-in (`proj-type-var:canbe-proj` at the parse);
   `canbe linear` stays. A bare `x: T` lends only where another occurrence
   binds `T` owned ([proj-generic-lend], Q-G1). The rules below read "a type variable written with a slot"
@@ -13836,10 +13865,10 @@ between endpoints and delivers what arrives into the scheduler.
   * **Plain parameters are materialized**: a projection given to a host's
     plain `p: Player` (or a top-level `p: proj(?r) Player`) is lent the
     value, `&squad[pos]` on Rust.
-  * **Elements typed `proj(?root) T` over a type parameter are opaque**: the
-    host may store, move, clone, return and drop them, and no root is passed
-    to it, so places instantiate a host's slot as a Salvo fn's
-    ([proj-type-var]); there is no capability test and no chain rule (R6's
+  * **Elements of a type parameter are opaque** (`sort_by<T>(list:
+    List<T>, …)`, or `List<proj(?root) T>`): the host may store, move,
+    clone, return and drop them, and no root is passed to it, so places
+    bind a host's type variable as a Salvo fn's ([proj-type-var]); there is no capability test and no chain rule (R6's
     `host_capability`, `check_host_chains` and `Checked::host_reach` are
     gone, and so is `platform-proj:writable-held`). A Salvo fn passing its
     slot on to host code is a call checked against the host's signature.
@@ -13942,8 +13971,9 @@ between endpoints and delivers what arrives into the scheduler.
   `canbe linear` [linear-generics] is the model: an opt-in the callee
   declares; `!canbe Mut` is the converse, a promise every caller keeps.
 * [proj-send] **No projection reaches an actor** (2026-11-17, Q3a/Q4): a
-  value that is or holds a projection, or a `canbe proj` type parameter's
-  value, given to std's `send` of a reply is `proj-send:view`; so is a call
+  value that is or holds a projection, or a value of a type variable of
+  the enclosing fn (which may be bound to one), given to std's `send` of a
+  reply is `proj-send:view`; so is a call
   binding a type variable a parameter's `Reply<…>` mentions to one
   (`answer<T>(out: Reply<T>, x: T)` given a projection; WP-C3, since type
   variables bind projections: `type_replies_with`). A message
@@ -14281,8 +14311,8 @@ between endpoints and delivers what arrives into the scheduler.
     `Sorted<T>(?cmp)`) is `proj-root-slot:name-clash`, reported at the
     declaration (`Checker::refuse_slot_name_clashes`, from the written
     signature, at the type the slot is first written in). A slot shared by
-    a projection and a struct's root (`ListIter<proj(?root) T>(?l)` beside
-    `proj(?l) T`) is one slot, and a type variable's slot (`It(?i)`) is no
+    a projection and a struct's root (`ListIter<T>(?l)` beside `proj(?l)
+    T`, std's `next`) is one slot, and a type variable's slot (`It(?i)`) is no
     binder. A struct root slot no projection names is a slot where the
     signature writes it on two struct types (std's `next(p: Mut
     SortedMapEntriesIter<K, V>(?m)) -> Emitted MapEntry<K, V>(?m) |
@@ -14667,8 +14697,8 @@ between endpoints and delivers what arrives into the scheduler.
   (`?Next<It, T>`) accept both. **An adaptor holds the view it is given**
   (P5b, 2026-11-18): a call that moves an argument holding borrows (a view,
   or a view of a temporary) into a result whose type names the argument's
-  type variable (`filtering(it: It(?i), …) -> Mut Filtering<It(?i), T> =>
-  !it`) answers a value holding what the argument held, never a link to the
+  type variable (`filtering(it: It(?i), …) -> Mut Filtering<It, T,
+  [E]>(?i, ?e) => !it`) answers a value holding what the argument held, never a link to the
   argument (`Borrow::moved`; a local holding only held links, `let it =
   iter(squad)`, is moved into it as an owned object when no other
   parameter the callee may write, `Mut` or a fn, names that type variable,
@@ -14712,8 +14742,8 @@ between endpoints and delivers what arrives into the scheduler.
   `next(p: Mut ListIter<T>(?l)) -> Emitted (proj(?l) T) | Finished`,
   `step(p: Mut Walk<T>(?l)) -> …` the same, `next(p: Mut
   ListEnumerateIter<T>(?l)) -> Emitted Enumerated<T>(?l) | Finished`, an adaptor's `next(t: Mut
-  Filtering<It(?i), proj(?root) T, [E]>) -> Emitted (proj(?root) T) |
-  Finished`, and an `iter fn`'s generated step, `next(__p_: Mut
+  Filtering<It, T, [E]>(?i, ?e)) -> Emitted (proj(?e) T) | Finished`
+  (the struct's declared root `e`, handed), and an `iter fn`'s generated step, `next(__p_: Mut
   Pass<T>(?xs)) -> Emitted (proj(__p_) T) | Finished`. A platform or
   intrinsic fn never does, nor does a projection into a list parameter
   (`slice(list: Mut List<T>) -> proj(list) Mut Array<…>`). A

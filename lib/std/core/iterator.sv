@@ -154,7 +154,7 @@ export fns Next<It, T, [E]> {
 // for [Next].
 //
 // ```
-// fn total<C, It>(c: C, ?Iter<C, proj(?i) It, Int>) [] -> Int => c {
+// fn total<C, It>(c: C, ?Iter<C, It, Int>) [] -> Int => c {
 //     let sum = 0
 //     for n in c {                                     // mints, then drives
 //         sum = sum + n

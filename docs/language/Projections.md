@@ -38,11 +38,12 @@ list's element; and because every projection's type names its **root**
 rearranged or destroyed while anything that lives in it is in use.
 
 The root may also be `None`. A projection into nothing is the value
-itself: `proj(None) Player` is `Player`. So an owned value is a projection
-whose root is `None`, and one function can serve both: a function over
-`List<proj(?root) Player>` takes a list of owned players (its `?root` is
-then `None`) and a list of places in `squad` (its `?root` is then `squad`).
-See [Roots across function boundaries](#roots-across-function-boundaries).
+itself: `proj(None) Player` is `Player`. And a type variable binds a
+projection as it binds any type, so one generic function serves both: a
+function over `List<T>` takes a list of owned players (`T` is then `Mut
+Player`) and a list of places in `squad` (`T` is then `proj(squad) Mut
+Player`). See [Projections and generics](#projections-and-generics) and
+[Roots across function boundaries](#roots-across-function-boundaries).
 
 Compared with other languages:
 
@@ -732,8 +733,8 @@ place's root: `leader(get(teams, 0) ?: unreachable!())` is a
 
 Because a locator is ordinary code, a container written in Salvo hands out
 projections the same way the standard library's do. An array list over a
-plain array, written so that it may hold owned values or projections
-(its `?root` is `None` for the first):
+plain array, which may hold owned values or projections, since its `T`
+binds either:
 
 ```salvo
 struct ArrayList<T> canbe Mut {
@@ -741,11 +742,11 @@ struct ArrayList<T> canbe Mut {
     len: Int
 }
 
-fn get<T>(list: ArrayList<proj(?root) T>, i: Idx(list) Int) -> proj(list) proj(?root) T {
+fn get<T>(list: ArrayList<T>, i: Idx(list) Int) -> proj(list) T {
     return list.items[i]                       // a field step, then an index step
 }
 
-fn get<T>(list: ArrayList<proj(?root) T>, i: Int) -> (proj(list) proj(?root) T)? {
+fn get<T>(list: ArrayList<T>, i: Int) -> (proj(list) T)? {
     if i is Idx(list) { return list.items[i] }
     return None
 }
@@ -835,15 +836,16 @@ holds a place in `squad`. A chain is not a longer path. Reaching into a
 projection (a field of it, an element of a list it projects) extends its
 path and keeps its one root ([Naming the root](#naming-the-root)); a link
 is added only where the value stored at the place is itself a projection,
-as `hurt`'s elements are. std's `get` says so in its signature:
+as `hurt`'s elements are. std's `get` answers a place in its list:
 
 ```salvo
-fn get<T>(list: List<proj(?root) T>, index: Idx(list) Int) -> proj(list) proj(?root) T
+fn get<T>(list: List<T>, index: Idx(list) Int) -> proj(list) T
 ```
 
-Over a list of owned values, `?root` is `None`, and `proj(list) proj(None)
-T` is `proj(list) T`: a link into `None` drops out. Over `hurt`, `?root`
-is `squad`, and the result is a chain of two real links.
+Over a list of owned values, `T` is the element type, and the result is
+one link, a place in the list. Over `hurt`, `T` is `proj(squad) Mut
+Player`, and the result, `proj(hurt) proj(squad) Mut Player`, is a chain
+of two real links.
 
 A chain follows the rules of each link:
 
@@ -876,23 +878,26 @@ says: `filter(hurt, f)` is a `Mut List<proj(squad) Mut Player>`, a new list
 of places in `squad`, and so is what `remove_first(hurt)` hands back. A
 change to `hurt` leaves them standing; a change to `squad` poisons them.
 
-So chains appear only in **generic bodies**, where a root slot may be
-`None` and the compiler checks the body once for every binding. There a
-chain cannot collapse: when `?root` is `None`, the list's slot holds the
-value itself, and reading it out would be a copy.
+So chains appear only in **generic bodies**, where the compiler checks the
+body once for every binding of `T`. There a `proj(list) T` cannot
+collapse: when `T` is an owned type, the list's slot holds the value
+itself, and reading it out would be a copy.
 
 ```salvo
-fn largest<T>(list: List<proj(?root) T>, ?cmp: (a: T, b: T) -> Int) -> (proj(list) proj(?root) T)? {
-    let best = get(list, 0) ?: return None       // proj(list) proj(root) T
-    for x in list {                              // each x: proj(list) proj(root) T
+fn largest<T>(list: List<T>, ?cmp: (a: T, b: T) -> Int) -> (proj(list) T)? => list {
+    let best: proj(list) T = get(list, 0) ?: return None
+    for x in list {                              // each x: proj(list) T
         if cmp(x, best) > 0 { best = x }
     }
     return best
 }
 
-let top = largest(squad) ?: return           // proj(squad) Mut Player: a link into None dropped
+let top = largest(squad) ?: return           // proj(squad) Mut Player: a place in squad
 let worst = largest(hurt) ?: return          // proj(squad) Mut Player: the chain collapsed
 ```
+
+(The Rust backend refuses `largest` for now, since its answer is a place
+reassigned in the loop; the Kotlin backend runs it.)
 
 ## Getting a value out of a projection
 
@@ -915,9 +920,9 @@ them makes a copy:
 Dropping the **last** link, to make an owned value at a `let` or a store,
 is the third way and must be written: `let u: Str = get(xs, 0) ?: ""` is an
 error, `let u: Str = copy(get(xs, 0) ?: "")` is fine. A copy never happens
-without the program asking for one. In a generic body this is why a chain
-`proj(list) proj(root) T` cannot be bound as a `proj(root) T`: with `root`
-`None` that binding would copy the element.
+without the program asking for one. In a generic body this is why an
+element `proj(list) T` cannot be bound as a `T`: when `T` is an owned type
+that binding would copy the element.
 
 There is no dereference operator or function. In generic code it would be
 a copy hidden behind a name.
@@ -1353,11 +1358,17 @@ swap_in(lib, al, get(al.tracks, 0) ?: unreachable!(), get(al.tracks, 1) ?: unrea
 
 ### Implicit root slots
 
-Most functions never use the root as a value. `total` below only walks a
-list and hands each element to a callback; whether the list's elements are
-owned or live in some `squad` does not matter to it. Such a function names
-the root with a **root slot**: `?root` in the signature, bound at each
-call, and `root` in the body.
+Most functions never use the root as a value, and most need not name it
+at all: a type variable binds a projection as it binds any type, so
+`fn total<T>(list: List<T>, f: (x: T) -> Int)` takes `hurt` as readily as
+a list of owned players ([Projections and
+generics](#projections-and-generics)). A function that must say that
+values it is given share a root it does not take (the cases in [Type
+variables and roots](#type-variables-and-roots): a fn value it keeps over
+them, two arguments one of which writes, a level taken off) names that
+root with a **root slot**:
+`?root` in the signature, bound at each call, and `root` in the body.
+Written with a slot, `total` is:
 
 ```salvo
 fn total<T>(list: List<proj(?root) T>, f: (x: T) -> Int) -> Int {
@@ -1445,15 +1456,15 @@ against a `List<Player>` it binds `root := None`, since a `Player` is a
   slot, the result is owned (`view("made", r = xs)` is a `Str`). An
   effect member's slots take an override as a function's do.
 
-std's element access is written with a slot, which is what makes one
-`get` serve owned lists and lists of projections alike:
+std's element access needs no slot: one `get` serves owned lists and lists
+of projections alike, its `T` binding the element type of either:
 
 ```salvo
-fn get<T>(list: List<proj(?root) T>, index: Idx(list) Int) -> proj(list) proj(?root) T
+fn get<T>(list: List<T>, index: Idx(list) Int) -> proj(list) T
 ```
 
-The result is a chain, which the caller sees collapsed
-([Chains](#chains-a-projection-of-a-projection)).
+Over a list of projections the result is a chain, which the caller sees
+collapsed ([Chains](#chains-a-projection-of-a-projection)).
 
 ### The root at a call
 
@@ -1504,11 +1515,11 @@ decide what a callback receives when the function hands it an element:
   checked to give it only projections into that root.
 
 ```salvo
-fn each<T>(list: List<proj(?root) T>, f: (x: T) -> None) -> None => list {
+fn each<T>(list: List<T>, f: (x: T) -> None) -> None => list, f {
     for x in list { f(x) }
 }
 
-fn each_mut<T>(list: List<proj(?root) Mut T>, f: (x: Mut T) -> None) -> None => list {
+fn each_mut<T>(list: List<Mut T>, f: (x: Mut T) -> None) -> None => list, f {
     for x in list { f(x) }
 }
 
@@ -1519,13 +1530,14 @@ each_mut(fixed, (p) -> { p.hp = 10 })         // error: `fixed` is a `List<Playe
 ```
 
 `each_mut` writes through its elements without its list being `Mut`:
-writing through an element needs `Mut` on the element type only. Over
-`squad` itself, `List<proj(?root) Mut T>` binds `root := None` and `T :=
-Player`.
+writing through an element needs `Mut` on the element type only, which
+`List<Mut T>` asks for, as std's
+[update](../../lib/std/core/list.sv#fn-update) does. Over `squad` itself
+`T` is `Player`; over `hurt`, `T` binds the places.
 
 The read-only rule for `(x: T)` holds where `T` is an element the function
 hands the callback (it appears inside another parameter's type, such as
-`list: List<proj(?root) T>`, or in an implicit). An accumulator passed in
+`list: List<T>`, or in an implicit). An accumulator passed in
 bare, like [reduce](../../lib/std/core/seq.sv#fn-reduce)'s `init: A`, is the
 caller's own value, and a lambda may write it.
 
@@ -1702,7 +1714,7 @@ A container you write is built on an array, and it slices **through its
 field**, with an ordinary locator whose body has a range step:
 
 ```salvo
-fn slice<T>(list: Mut ArrayList<proj(?root) T>, from: Int, to: Int) -> proj(list) Mut Array<proj(?root) T> {
+fn slice<T>(list: Mut ArrayList<T>, from: Int, to: Int) -> proj(list) Mut Array<T> {
     return list.items[from..to]          // a field step, then a range step
 }
 ```
@@ -1747,13 +1759,13 @@ Player>` is an ordinary list type.
 elements, not copies:
 
 ```salvo
-fn filter<T, [E]>(list: List<proj(?root) T>, keep: (x: T) [E] -> Bool) -> Mut List<proj(list) proj(?root) T>
+fn filter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) T>
 ```
 
 The result is a list of views into `list`, and into whatever `list`'s
 elements view: over a list of owned values it is a
-`Mut List<proj(list) T>`, and over `hurt` the chain collapses to
-`Mut List<proj(squad) Mut Player>`. It is poisoned when `list` changes
+`Mut List<proj(list) T>`, and over `hurt`, where `T` is `proj(squad) Mut
+Player`, the chain collapses to `Mut List<proj(squad) Mut Player>`. It is poisoned when `list` changes
 shape, like a single projection would be, and a caller who wants copies
 writes `filter_to` or copies the elements.
 
@@ -1785,8 +1797,9 @@ A list may hold writable projections too, and then the list **is** a
 writable projection of their root: a `Mut List<proj(squad) Mut Player>` is
 a view of `squad`, poisoned when `squad` changes shape, and while it lives
 `squad` is lent to it. Collecting the elements a predicate picks and
-writing through them is then direct, and a function of your own takes such
-a list through a slot:
+writing through them is then direct. A generic function takes such a list
+as it takes any list; one over a concrete element type, which has no type
+variable to bind the projection, takes it through a slot:
 
 ```salvo
 fn heal_all(ps: List<proj(?root) Mut Player>) -> None {    // owned players, or places in a root
@@ -1881,20 +1894,20 @@ own, and it may be moved, stored, or passed on. What it may not do is
 outlive what it projects. An iterator over a list is the everyday case:
 
 ```salvo
-struct ListIter<E>(l) : Next<self, proj(l) E> canbe Mut {
-    items: proj(l) List<E>,           // the list it walks
+struct ListIter<T>(l) : Next<self, proj(l) T> canbe Mut {
+    items: proj(l) List<T>,           // the list it walks
     at: Int                           // its own position
 }
 
-fn iter<T>(list: List<proj(?r) T>) -> Mut ListIter<proj(?r) T>(list) {
-    return Mut ListIter<proj(r) T> { items: list, at: 0 }
+fn iter<T>(list: List<T>) -> Mut ListIter<T>(list) {
+    return Mut ListIter<T> { items: list, at: 0 }
 }
 ```
 
 A struct declares one root per **value it views**: `ListIter` views the
 list it walks, so it has one root, `l`. What the list's elements view is
 not the iterator's business, and it travels in the type argument instead:
-a type constructor may be instantiated at a projection type, so `E` is
+a type constructor may be instantiated at a projection type, so `T` is
 `proj(squad) Mut Player` for an iterator over `hurt`, and plain `Player`
 for one over a list of owned players.
 
@@ -1904,8 +1917,7 @@ Over `hurt`, `iter(hurt)` is a `Mut ListIter<proj(squad) Mut
 Player>(hurt)`: a view of `hurt` whose elements are places in `squad`.
 A function's result names every root it may hold, on the position
 that holds it (`-> Mut List<proj(list) T>`), in a struct's roots
-(`-> Pair<T, U>(xs, ys)`), in a type argument
-(`-> Mut ListIter<proj(?r) T>(list)`), or several of these. The same forms
+(`-> Pair<T, U>(xs, ys)`), or both. The same forms
 sit on a fn type's own return (`?pick: (c: List<T>) -> Mut List<proj(c)
 T>`).
 
@@ -1925,23 +1937,22 @@ from what, `=> v: Mut, v.items: proj(other)`, and the caller's variable at
 ### Iterators borrow
 
 An iterator struct that walks data views its source and declares
-`: Next<self, proj(l) E>`, and its `next` answers a projection into the
+`: Next<self, proj(l) T>`, and its `next` answers a projection into the
 source, not into the iterator:
 
 ```salvo
-fn next<T>(p: Mut ListIter<proj(?r) T>(?l)) -> Emitted (proj(?l) proj(?r) T) | Finished => p: Mut {
-    let elem = get(p.items, p.at) ?: return finished()   // proj(l) proj(r) T
+fn next<T>(p: Mut ListIter<T>(?l)) -> Emitted (proj(?l) T) | Finished => p: Mut {
+    let elem = get(p.items, p.at) ?: return finished()   // proj(l) T
     p.at = p.at + 1
     return emitted(elem)
 }
 ```
 
-`p.items` is a `proj(l) List<proj(r) T>`, and reaching into it extends
-its path, so `get(p.items, p.at)` answers `proj(l) proj(r) T`: the list's
-element type, `proj(r) T`, under the one root `l`. The second link is
-there because the list's elements are themselves projections; over a list
-of owned values `r` is `None` and the element is a `proj(l) T`. Either
-way the element lives in the source, so **advancing poisons nothing** the
+`p.items` is a `proj(l) List<T>`, and reaching into it extends its path,
+so `get(p.items, p.at)` answers `proj(l) T`: the list's element type under
+the one root `l`. Over `hurt`, `T` is itself a projection, and the element
+is the chain `proj(hurt) proj(squad) Mut Player`, which the caller sees
+collapsed. Either way the element lives in the source, so **advancing poisons nothing** the
 iterator has handed out: `p.at = p.at + 1` changes the iterator, not `l`,
 and every element emitted so far stays usable for as long as the source
 keeps its shape.
@@ -2147,60 +2158,135 @@ a reference that must outlive the flow the compiler can see, use an arena
 ## Projections and generics
 
 A function's type variable **binds any type**: an owned value, a
-projection, a view such as an iterator over a list, or a struct holding
-projections. A generic body never reads through a `T` (it knows nothing
-about it), so it does not need to know where a `T` lives: it stores,
-moves, returns and passes `T` values, and the caller, which knows the
-type, knows the roots.
+projection, a view such as an iterator over a list, a mixed value, or a
+struct holding projections. A generic body never reads through a `T` (it
+knows nothing about it), so it does not need to know where a `T` lives: it
+stores, moves, returns and passes `T` values, and the caller, which knows
+the type, knows the roots. std's generic functions are written with bare
+type variables, as [`map`](../../lib/std/core/seq.sv#fn-map) and
+[`filter`](../../lib/std/core/seq.sv#fn-filter) over a list are:
 
 ```salvo
-fn count_owned<T>(xs: List<T>) -> Int { return size(xs) }
+fn map<T, U, [E]>(list: List<T>, f: (T) [E] -> U) -> Mut List<U>
+fn filter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) T>
 
-count_owned(hurt)          // fine: T := proj(squad) Mut Player
-count_owned(squad)         // fine: T := Mut Player
+let hurt = filter(squad, (p) -> p.hp < 5)    // T := Mut Player: Mut List<proj(squad) Mut Player>
+let hps = map(hurt, (p) -> p.hp)             // T := proj(squad) Mut Player: Mut List<Int>
+let weak = filter(hurt, (p) -> p.hp < 2)     // Mut List<proj(squad) Mut Player>
+let views = map(hurt, (p) -> p)              // U := proj(squad) Player: views of squad's elements
 ```
+
+`filter(hurt, …)` answers `proj(hurt) T` with `T` a place in `squad`, a
+chain that collapses to the place
+([Chains](#chains-a-projection-of-a-projection)), so `weak` holds places
+in `squad`, as `hurt` does. A callback's result binds its variable as any
+argument does: `views` collects what the lambda answers, read-only views
+of `squad`'s elements (a callback over `(T)` is lent its element
+read-only, below). This is generics in the Rust sense, `fn map<T, U>(xs:
+&[T], …)` instantiated at `T = &mut Player`, with no lifetime to write.
 
 A projection and its type stay **different types**: a `Mut List<T>` bound
 to `Str` refuses a `proj(xs) Str` element (`copy` it), and one bound to
 `proj(xs) Str` refuses an owned one. What a generic answers over a
 projection is a view of the projection's roots: a change to `squad` ends a
-list `keep_all(hurt)` answered, as it ends `hurt`. And a function that may
-answer a closure (`later<T>(x: T, ?to_str) -> () -> Str`), or store one in
-a writable argument, answers a view of whatever it consumed, since the
-closure may read it.
+list `filter(hurt, …)` answered, as it ends `hurt`. And a function that
+may answer a closure (`later<T>(x: T, ?to_str) -> () -> Str`), or store
+one in a writable argument, answers a view of what it was given, since
+the closure may read it:
+
+```salvo
+fn later<T>(x: T, ?to_str: (v: T) -> Str) -> () -> Str => x {
+    return () -> to_str(x)
+}
+
+let show = later(get(xs, 0) ?: unreachable!())    // a view of xs
+println(show())                                   // fine
+remove_first(xs)
+println(show())                                   // error: `show` shares xs's fate, and xs changed
+```
+
+### A projection at a plain `x: T`
 
 A projection given to a plain parameter `x: T` binds `T` to the
 projection, as any argument binds its type, unless something else binds
 `T` to an owned type: an occurrence that is not a plain parameter (`list:
-Mut List<T>`, a callback's parameter), or a value of no place given at
-another plain `T` (a literal, a call's result). Then the projection is
+Mut List<T>`, `T?`, a callback's parameter), or a value of no place given
+at another plain `T` (a literal, a call's result). Then the projection is
 lent for the call, and `T` is the projected type: `same(get(xs, 0) ?: "",
 "a")` compares two `Str`s, and `add(owned, get(xs, 0) ?: "")` into a `Mut
-List<Str>` gives a projection away, which is refused. At a parameter the
-function keeps, the projection is read: a writable place given there
-binds a read-only borrow of it. A mixed value's place (a borrowed union,
-`proj(xs) Str | Str`) is lent its element, and a place holding a
-copyable scalar (an `Int` variable) counts as a value of no place, since
-it stands for its value.
+List<Str>` gives a projection away, which is refused (`copy` it). At a
+parameter the function keeps, the projection is read: a writable place
+given there binds a read-only borrow of it. A mixed value's place (a
+borrowed union, `proj(xs) Str | Str`) is lent its element, and a place
+holding a copyable scalar (an `Int` variable) counts as a value of no
+place, since it stands for its value.
 
-An owned variable given beside a projection at plain occurrences of one
-`T` stands for its place, as at a slot: `pick<T>(a: T, b: T, first: Bool)
--> T`, given `get(squad, 0) ?: return` and a local `d`, binds `T` to a
-borrow in `squad` or `d`, `proj(squad | d) Player`. `d` is lent, not
-moved, and the result is a view of both roots. A function that may
-answer a closure over a plain `x: T` it keeps (`later<T>(x: T, ?to_str)
--> () -> Str => x`) answers a view of the projection's roots too.
+Otherwise the plain occurrences of `T` **join**, as two arguments at one
+type variable always do, and an owned variable given beside a projection
+there stands for its place, as at a slot ([Implicit root
+slots](#implicit-root-slots)):
 
-[`copy`](../../lib/std/core/basic.sv#fn-copy) takes `value: proj(?root) T`,
-whose slot destructures one level, so it answers an owned `Str` for a
-`proj(xs) Str`.
+```salvo
+fn pick<T>(a: T, b: T, first: Bool) -> T => !a, !b {
+    if first {
+        return a
+    }
+    return b
+}
 
-Three things still refuse a projection at a type variable:
+let p = get(squad, 0) ?: return
+let d = Mut Player { name: "Dee", hp: 4 }
+let w = pick(p, d, false)          // proj(squad | d) Player: a borrow in squad or in d
+```
+
+`d` is lent, not moved, and the result is a view of both roots. Given two
+owned values, `T` is their owned type, as in any language with generics.
+
+### Callbacks and implicits over projections
+
+A callback over `T` is built where `T` is concrete, at the call, so it
+reads through a projection like any code that has one:
+
+- `(x: T)` is lent its element **read-only**, even where `T` is a place or
+  a `Mut` type: `map(hurt, (p) -> p.hp)` reads, and a lambda there that
+  writes through `p` is refused.
+- `(x: Mut T)` is handed a **writable** place: std's
+  [each_mut](../../lib/std/core/seq.sv#fn-each_mut) writes through what a
+  walk finds (`each_mut(iter(hurt), (p) -> { p.hp = 10 })` writes
+  `squad`'s elements). It fits only where the elements are writable, so
+  over a `List<Player>` it is refused (see [Function types and
+  callbacks](#function-types-and-callbacks)).
+
+An **implicit** over `T`, such as `?eq`, `?to_str` or the `?Ordered<T>`
+bundle, resolves to the *element's* function, which is lent the values: at
+`T := proj(squad) Mut Player`, `contains(hurt, p)` finds `eq(a: Player, b:
+Player)`, `to_str(hurt)` prints with `to_str(p: Player)`, and `sort(hurt)`
+orders with `cmp(a: Player, b: Player)`. Nothing about `Player` needs to
+know that its values are sometimes places.
+
+A **mixed value** compares as the value it holds, whichever arm holds it:
+a view of `"#3"` equals an owned `"#3"`, through `==`, `eq`, `contains` or
+a generic function's `?eq` alike ([Owned values in a projection's
+place](#owned-values-in-a-projections-place)).
+
+[`copy`](../../lib/std/core/basic.sv#fn-copy) is the one std function
+whose parameter is written with a slot, `copy<T>(value: proj(?root) T) ->
+T`. A slot pattern takes **one level** off what it is given: against
+`proj(xs) Str` it binds `root := xs` and `T := Str`, so `copy` answers an
+owned `Str`; against an owned value, `root := None` and `T` is the value's
+type. A bare `x: T` takes nothing off.
+
+### What still refuses a projection
+
+Three things refuse a projection at a type variable, in a generic
+function or not:
 
 - **a reply**: nothing sends a projection to an actor, through a generic
   either (`answer<T>(out: Reply<T>, x: T)` given one is refused);
-- **a key**: a set or a map keyed by functions over `T` never holds
-  writable places, which a write would change while they are keys;
+- **a writable key**: a set or a map never holds keys a write could
+  change, so its key's type variable says `!canbe Mut` (`Set<T !canbe
+  Mut>`) and a writable place is refused there. A read-only projection is
+  a key, and a change to its root ends the set, as it ends any view;
 - **a handler**: a handler's type arguments never reach the caller's
   places (`use Keep<proj(xs) Str>()` is refused; pass `copy(…)`), since
   its state lives for the whole `use`. Inside a generic body, `use
@@ -2210,9 +2296,10 @@ The Rust backend does not render every such call yet. It refuses, for
 now, a call binding a type variable with no slot over it to a projection
 or a type with roots where the function may keep a fn value over it (in
 its result, or in a consumed or `Mut` parameter), may keep a closure over
-an argument it consumes, or is given a fn value that captures a container
-beside another use of it, and a few shapes it does not render yet; the
-Kotlin backend runs them.
+an argument it consumes, joins an owned place with a projection (`pick`
+above), or is given a fn value that captures a container beside another
+use of it, and a few shapes it does not render yet; the Kotlin backend
+runs them.
 
 ### Type variables and roots
 
@@ -2220,31 +2307,105 @@ A type's **roots** are every root named anywhere in it:
 `Mut List<proj(squad) Mut Player>` has the root `squad`,
 `ListIter<proj(squad) Mut Player>(hurt)` has `hurt` and `squad`, and
 `List<Player>` and a `RangeIter` have none. A type variable binds a type
-with roots as it binds any type. A signature writes the roots only where
-they matter to it: where two parameters share a place, or where the
-function keeps a value over the place past the call. Then it writes a
-**slot**, `It(?i)`, which binds the type's own roots (`None` when it has
-none), as `?root` binds one root:
-
-- a parameter typed with a **bare** type variable, `x: T` or `it: Mut It`,
-  takes any value, a projection included (lent only where another
-  occurrence binds `T` owned, above);
-- a parameter written **with a slot**, `it: Mut It(?i)`, names its roots,
-  which another type in the signature names by the same slot (a struct the
-  function answers, `Filtering<It, T>(?i, ?e)`, keeps them).
+with roots as it binds any type:
 
 ```salvo
-fn sum_rootless<It>(it: Mut It, ?Next<It, Int>) -> Int     // It: any iterator
-fn sum<It>(it: Mut It(?i), ?Next<It, Int>) -> Int          // i: the iterator's roots
+fn sum<It>(it: Mut It, ?Next<It, Int>) -> Int     // It: any iterator over Ints
 
-sum_rootless(range(1, 4))     // fine: a RangeIter views nothing
-sum_rootless(iter(scores))    // fine: It := ListIter<Int>(scores)
-sum(iter(scores))             // fine: i := scores
-sum(range(1, 4))              // fine: i := None
+sum(range(1, 4))      // fine: a RangeIter views nothing
+sum(iter(scores))     // fine: It := ListIter<Int>(scores)
 ```
 
-The slot is written once, at the parameter. The implicit names `It` bare:
-the variable is already bound there, with its roots.
+So most signatures write no roots at all. A signature writes them only
+where they change what a caller may do, which is in three cases.
+
+1. **It keeps a fn value over a source past the call**, and the caller may
+   write the source's root meanwhile. std's lazy adaptors
+   ([filtering](../../lib/std/core/seq.sv#fn-filtering),
+   [mapping](../../lib/std/core/seq.sv#fn-mapping), `taking`,
+   `taking_while`, `skipping`, `skipping_while`) each keep the source's
+   `next` and, most of them, a callback over its elements. Their structs
+   declare the source's two roots, the iterator's own apart from its
+   elements', and the functions that make them name the roots with slots
+   ([Iterating generically](#iterating-generically) shows `Filtering`).
+2. **Two arguments of one call reach one root and one of them writes it**:
+   [each_mut](../../lib/std/core/seq.sv#fn-each_mut)'s walk and its
+   callback reach the same elements, and the callback writes them, so
+   `each_mut` names the walk's roots and its elements' with slots:
+   ```salvo
+   fn each_mut<It canbe linear, T, [E]>(
+       it: Mut It(?i),
+       f: (x: Mut T) [E] -> None,
+       ?Next<It, proj(?e) Mut T, [E]>
+   ) [E] -> None
+   ```
+   Written without them the program still checks, but the walk and the
+   callback each reach the list on their own, and the Rust backend cannot
+   hand both the one list (it refuses the call; the Kotlin backend runs
+   it).
+3. **It takes one level off** a projection: `copy` (above).
+
+A parameter's place in a result needs no slot: it is the parameter's own
+root (`get<T>(list: List<T>, index: Idx(list) Int) -> proj(list) T`, a
+place in `list`). Nor do the keyed containers write slots, though they
+keep `?hash` and `?eq` for their whole life: a set of read-only views is a
+view of their root like any container of projections, so a change to the
+root ends it, which hashing needs anyway. And `update(list: List<Mut T>, index, f:
+(elem: Mut T) -> None)` writes none: over a list of places it hands `f` a
+position in the list, and positions do not borrow their root, so `f`
+capturing that root shares nothing with it.
+
+Everything else is written with bare type variables: `map`, `filter`,
+`to_list`, `get`, `first`, `contains`, `sort`, `eq`, `hash`, `to_str`.
+**A slot is never inferred**: the written signature is what every caller
+is checked against.
+
+A slot is written `It(?i)` on a type variable that binds a view (`?i`
+binds the type's own roots, `None` when it has none) and `proj(?e) T` on an
+element (`?e` binds the element's root), at every occurrence in the
+signature. The implicit group names `It` bare: the variable is already
+bound there, with its roots.
+
+### Held and handed roots
+
+A value's type names the roots it reaches, and each of them is **held** or
+**handed**.
+
+- A **handed** root is a slot of a signature (`?e` in `proj(?e) T`, `?l`
+  in `ListIter<T>(?l)`) or a struct's declared root (`Filtering<It, T,
+  [E]>(i, e)`). The holder takes it **per call**: a function with a slot
+  is given the root at each call, and a struct's member functions take its
+  declared roots at each call (`next(t: Mut Filtering<It, T, [E]>(?i,
+  ?e))`), as `ListIter`'s `next` takes its list. Between calls nothing is
+  held, so a write to the root between calls ends only what the position
+  rules say it ends (a shape change, not a field write).
+- A **held** root is every other root the value reaches. A fn value holds
+  every place it captures by name ([A capturing lambda is a
+  view](#a-capturing-lambda-is-a-view)) and every root its type names, and
+  a struct holds what its fields and type arguments hold. A held root
+  makes the holder a **view** of it: reads share, and a write to the root
+  while the holder is live ends the holder, so its next use is refused.
+  (The roots a fn value's *type* names are not held yet: a struct of your
+  own that keeps a callback over a source's elements without declaring
+  the roots is accepted, and the Kotlin backend runs it.)
+
+This is why an adaptor declares its roots. A `Filtering` built over
+`iter(squad)` keeps the source's `next` and its `keep` callback, both over
+`squad`'s elements; were those roots held, the write in the loop below
+would end the adaptor before its second step. Handed, the loop writes
+through what it finds and the adaptor stands:
+
+```salvo
+for p in filtering(iter(squad), (q) -> q.hp < 5) {
+    p.hp = 10                  // writes squad; the adaptor is handed squad at its next step
+}
+```
+
+A fn type puts a root on a **parameter** the same way: `keep: (x: proj(?e)
+T) [E] -> Bool` is handed the elements' root by the enclosing signature,
+and a lambda passed there (`(q) -> q.hp < 5`) is typed from the expected
+fn type and writes nothing. A lambda reaching a place **by name** holds
+it.
 
 ### Iterating generically
 
@@ -2252,43 +2413,35 @@ the variable is already bound there, with its roots.
 roots:
 
 ```salvo
-fns Next<It, T> {
-    fn next(it: Mut It) -> Emitted T | Finished
+fns Next<It, T, [E]> {
+    fn next(it: Mut It) [E] -> Emitted T | Finished
 }
 ```
 
-A function that consumes an iterator instantiates it with slots of its
-own, each written once in its signature: `?i` for the iterator's roots,
-and `?e` for the roots of the elements its `next` answers.
+A function that consumes an iterator binds its type variables from the
+group: `It` to the iterator's type, roots included, and `T` to what its
+`next` answers, a place included. std's consumers write no roots:
 
 ```salvo
-fn map<It, T, U>(it: Mut It(?i), f: (x: T) -> U, ?Next<It, proj(?e) T>) -> Mut List<U>
-fn filter<It, T>(it: Mut It(?i), keep: (x: T) -> Bool, ?Next<It, proj(?e) T>) -> Mut List<proj(?e) T>
-fn each_mut<It, T>(it: Mut It(?i), f: (x: Mut T) -> None, ?Next<It, proj(?e) Mut T>) -> None
+fn map<It canbe linear, T, U, [E]>(it: Mut It, f: (T) [E] -> U, ?Next<It, T, [E]>) -> Mut List<U>
+fn filter<It canbe linear, T, [E]>(it: Mut It, keep: (T) [E] -> Bool, ?Next<It, T, [E]>) -> Mut List<T>
+fn to_list<It canbe linear, T, [E]>(it: Mut It, ?Next<It, T, [E]>) -> Mut List<T>
 ```
 
 The element's type is matched after its chain collapses
 ([Chains](#chains-a-projection-of-a-projection)). `iter(squad)`'s `next`
-answers `proj(squad) Mut Player`, so `e := squad`; `iter(hurt)`'s answers
-`proj(hurt) proj(squad) Mut Player`, which collapses to `proj(squad) Mut
-Player`, so `e := squad` again, while `i` is `hurt` and `squad`.
-
-Two slots, not one, because the iterator and its elements may have
-different roots, and naming the right one keeps results precise.
+answers `proj(squad) Mut Player`; `iter(hurt)`'s answers `proj(hurt)
+proj(squad) Mut Player`, which collapses to `proj(squad) Mut Player`. So
 `filter(iter(hurt), (p) -> p.hp < 5)` answers a `Mut List<proj(squad) Mut
-Player>`, which a change to `hurt` does not poison: its elements are places
-in `squad`, wherever the walk found them. An iterator may also have roots
-and emit owned values: a lazy mapping iterator over `squad` views `squad`
-(`i := squad`) and answers `Int`s, so `e := None`, and
-`filter(mapping(iter(squad), (p) -> p.hp), (n) -> n > 3)` is a
-`Mut List<Int>` that depends on nothing.
+Player>`, which a change to `hurt` does not poison: its elements are
+places in `squad`, wherever the walk found them. An iterator may also
+have roots and emit owned values: a lazy mapping iterator over `squad`
+views `squad` and answers `Int`s, so `filter(mapping(iter(squad), (p) ->
+p.hp), (n) -> n > 3)` is a `Mut List<Int>` that depends on nothing.
 
-`e` always lies within `i`, or is `None`. That follows from `next` having
-one parameter: whatever it answers is either owned or a projection into the
-iterator's own roots. So writing through an element is writing through the
-iterator's roots, which a function taking `it: Mut It(?i)` may do, and
-`each_mut` needs nothing a reader does not have beyond `Mut` on the
-element type: readers and writers are written alike.
+Writing through the elements is [each_mut](../../lib/std/core/seq.sv#fn-each_mut)'s
+(its signature is above, the second case of [Type variables and
+roots](#type-variables-and-roots)):
 
 ```salvo
 each_mut(iter(squad), (p) -> { p.hp = 10 })                    // writes squad's elements
@@ -2320,73 +2473,66 @@ for p in f {
 }
 ```
 
-The adaptor is handed its elements' root rather than holding it, so a
-write through an element between steps leaves it standing. It holds its
-source iterator, so a change to the source's shape poisons it, as it
-poisons the iterator: inside a loop over it, that is the loop's error.
+The two roots are apart so that `filtering(iter(hurt), …)` keeps `hurt`
+(the walk's) and `squad` (the elements') as two roots rather than one, and
+the slot pattern `proj(?e) T` takes the elements' one level off, so `T` is
+`Mut Player`. The adaptor is handed its elements' root rather than holding
+it, so a write through an element between steps leaves it standing. It
+holds its source iterator, so a change to the source's shape poisons it,
+as it poisons the iterator: inside a loop over it, that is the loop's
+error.
 
-A **source**, a container that mints iterators, is matched the same way.
-A container's `Iter` instance names its own type parameter, which may be a
-projection type: `List<E> : Iter<self, ListIter<E>(self), proj(self) E>`.
-A function over any source writes a slot for the source and one for its
-elements:
+A **source**, a container that mints iterators, is matched the same way,
+through the `Iter` group, and a function over any source needs no roots
+either:
 
 ```salvo
-fn total<C, It, T>(c: C(?s), f: (x: T) -> Int, ?Iter<C, It, proj(?e) T>) -> Int {
+fn total<C, It, T>(c: C, f: (x: T) -> Int, ?Iter<C, It, T>) -> Int => c, f {
     let sum = 0
     for x in c { sum = sum + f(x) }      // mints with `iter`, drives with `next`
     return sum
 }
 
-total(hurt, (p) -> p.hp)        // s := squad; proj(hurt) proj(squad) collapses, so e := squad
-total(names, (n) -> size(n))    // s := None; proj(names) Str, so e := names
+total(hurt, (p) -> p.hp)        // T := proj(squad) Mut Player
+total(names, (n) -> size(n))    // T := Str
 ```
 
-Here too the chain collapses before the slots are bound. `It` is named
-bare: it is bound from the instance, where its root is the source the
-instance's `iter` takes (`ListIter<E>(self)`). See
-[Iterators](Iterators.md) for the protocol itself.
+See [Iterators](Iterators.md) for the protocol itself.
 
-### Bodies over slots
+### Bodies over type variables
 
-The body of a function over `List<proj(?root) T>` is checked once, for
-every binding of the slot:
+The body of a generic function is checked once, for every binding of its
+type variables, a projection included:
 
-- it may read an element, pass it on, lend it to a plain parameter or a
-  callback, and store it where its type goes (a
-  `Mut List<proj(list) proj(root) T>`, a field typed with the same roots,
-  the result), and a value holding it is then a view of the caller's root,
-  which the caller's rules follow;
-- it may not put an element anywhere that is not typed for it, bind it at
-  a type with the list's link read off (with `root` `None` that would copy
-  the element; [Getting a value out](#getting-a-value-out-of-a-projection)),
-  or send one to an actor, which a projection could not survive;
-- it never writes through an element itself (nothing says what a `T` has),
-  but over `List<proj(?root) Mut T>` it may lend one to a callback that
-  takes `x: Mut T`, and with `root` a real root that writes the caller's
-  root.
+- it may store a `T` where a `T` goes (a `List<T>`, a `T` field, the
+  result), pass one to any generic, and take places of the elements of
+  its own lists: in a body over `list: List<T>`, `get(list, 0)` and a `for`
+  element are `proj(list) T`, places in `list` whatever `T` is, which the
+  body may store where its types say (a `Mut List<proj(list) T>`) and
+  answer under a result that names `list` (`largest`, in
+  [Chains](#chains-a-projection-of-a-projection));
+- it may not bind an element as a `T` with the list's link read off (when
+  `T` is an owned type that would copy the element; [Getting a value
+  out](#getting-a-value-out-of-a-projection)), nor send a `T` to an actor,
+  which a projection could not survive;
+- it never writes through a `T` itself (nothing says what a `T` has), but
+  it may hand an element to an `(x: Mut T)` callback, which writes the
+  caller's root when `T` is a place.
 
-`canbe linear` is the one opt-in left on a type parameter, and it combines
-with a slot. A body over `List<proj(?root) T>` never consumes an element,
-since the element may be a projection, which nothing consumes. With `T
-canbe linear`, the element may also be a linear owned value (when `root`
-is `None`), so the body is checked under both assumptions: it may neither
-drop an element nor send or store one past its root, and `None`-rooted
-linear elements stay where they are. std's
+What the caller gets is decided by `T` at the call: a `proj(list) T` the
+body answers is a writable place exactly when `T` is a `Mut` type there
+(`get(squad, 0)`, or `filter(squad, …)`'s elements), and a read-only
+borrow otherwise.
+
+`canbe linear` is the one opt-in left on a type parameter. A body never
+consumes an element of a list it walks (a `for` element is a place in the
+list), and with `T canbe linear` the element may also be a linear owned
+value, so the body is checked under that assumption too: it may neither
+drop an element nor send or store one past its list. std's
 [reverse](../../lib/std/core/list.sv#fn-reverse),
 [remove_at](../../lib/std/core/list.sv#fn-remove_at) and `add` say
 `T canbe linear`: they move elements within the list or out of it and drop
-none. Moving an element out (`remove_first`) answers what the slot held, a
-`proj(?root) T`.
-
-Writing through generically is what a locator over a generic container is
-for: `get<T>(list: ArrayList<proj(?root) T>, …) -> proj(list) proj(?root)
-T` hands out a writable projection exactly when `T` is a `Mut` type at the
-call, and `filter`'s result is a list of places exactly then.
-
-The standard library's generic functions that should accept projections
-write their element types with a slot: `map`, `filter`, `reduce`, `iter`,
-`size`, `to_str`, `eq` and `hash` among them.
+none.
 
 ## Platform functions
 
@@ -2405,14 +2551,14 @@ too.
 as a `&T` or `&mut T` and on Kotlin as the object, whether the caller passed
 an owned value or a projection.
 
-**Elements typed `proj(?root) T` are opaque.** A host function over
-`List<proj(?root) T>` receives the elements as values it may store, move,
-clone, return and drop, and no root is passed to it. That is all a generic
-host does with a `T` anyway, so the elements may be owned values or places
-alike:
+**Elements of a type parameter are opaque.** A host function over
+`List<T>` receives the elements as values it may store, move, clone,
+return and drop, and no root is passed to it. That is all a generic host
+does with a `T` anyway, so the elements may be owned values or places
+alike, as `T` binds either:
 
 ```salvo
-platform fn sort_by<T>(list: List<proj(?root) T>, cmp: (a: T, b: T) -> Int) [] -> Mut List<proj(?root) T> => list
+platform fn sort_by<T>(list: List<T>, cmp: (T, T) -> Int) [] -> Mut List<T> => list, cmp
 ```
 
 **Callbacks are wrapped.** Where the host hands an element to a callback,
@@ -2438,9 +2584,9 @@ A locator the host implements, such as std's optional
 [`get`](../../lib/std/core/list.sv#fn-get) over `List`, answers a
 projection into a value whose representation the host defines: Rust
 answers an index into its own `Vec`, Kotlin the element itself. A chain
-through opaque elements is fine: `get` over `List<proj(?root) T>` answers
-`proj(list) proj(?root) T`, and the host only answers the outer link, which
-is its own. A projection into anything else (a value of a type parameter,
+through opaque elements is fine: `get` over `List<T>` answers `proj(list)
+T`, a chain when `T` is a projection, and the host only answers the outer
+link, which is its own. A projection into anything else (a value of a type parameter,
 `-> proj(c) Mut T` with `c: C`, or a Salvo struct) is an error at the
 declaration, since the host cannot build a position into a type whose
 representation it does not know.
@@ -2454,7 +2600,7 @@ platform fn total_hp(xs: List<proj(?r) Player>) [] -> Int            // error at
 
 The remedies are a plain element type (`xs: List<Player>`, so a caller
 with projections copies them first), a generic host with a callback
-(`platform fn total<T>(xs: List<proj(?r) T>, f: (x: T) -> Int)`, whose
+(`platform fn total<T>(xs: List<T>, f: (x: T) -> Int)`, whose
 callback the compiler wraps), or a Salvo function, which resolves
 projections itself.
 
@@ -2560,9 +2706,10 @@ where the call only reads, and the position `usize` where it writes
 through the result (`let w = pick(a, b, true); w.hp = 50`).
 
 A type variable with no slot, bound to a projection, is what the caller
-holds: `count_owned(long)` over a list of read-only projections is
-`count_owned::<&str>(&long)`, and `bump(hurt, (x) -> { x.hp = 1 })` over a
-list of positions is `bump::<usize>(&mut hurt, …)`. The function's body
+holds: `count_all(long)` (`fn count_all<T>(xs: List<T>) -> Int`) over a
+list of read-only projections is `count_all::<&str>(&long)`, and
+`bump(hurt, (x) -> { x.hp = 1 })` over a list of positions is
+`bump::<usize>(&mut hurt, …)`. The function's body
 never reads through its `T`, so nothing in it changes. The callbacks are
 built at the call instead, where `T` is known, each over the position and
 capturing the root (abridged, `&mut |x| { squad[*x].hp = 1 }`), after the call's

@@ -66,30 +66,28 @@ missing one from.
 
 ### What a type parameter may stand for: `canbe`
 
-A type parameter stands for an ordinary owned value unless it says more. Two
-opt-ins widen it, written after `canbe` and joined by `|` when both are
-wanted (in either order):
+A type parameter stands for any type that is not linear: an owned value, a
+projection (a view of the caller's value), or a type holding projections,
+such as the list `filter` answers. A function holds a projection in a
+`List<T>`, a field or its result as it holds any `T`, so
+`count_all(filter(words, keep))` passes a list of views with nothing
+written:
 
 ```salvo
-fn count_all<T canbe proj>(xs: List<T>) -> Int => xs {
+fn count_all<T>(xs: List<T>) -> Int => xs {
     return size(xs)
 }
 
-fn both<T canbe linear | proj>(xs: List<T>) -> Int => xs {
-    return size(xs)
+fn take_first<T canbe linear>(xs: Mut List<T>) -> T? => xs: Mut {
+    return remove_first(xs)
 }
 ```
 
-`canbe linear` lets `T` be a linear value, whose obligation the body must
-then honor (see [Linear types](Linear-Types.md)). `canbe proj` lets `T` be a
-projection, a view of the caller's value, which the function may hold in a
-`List<T>`, a field or its result: `count_all(filter(words, keep))` passes a
-list of views. Without it, a projection is lent only to a bare `x: T`
-parameter, for the call. `canbe linear | proj` lets `T` be either, never
-both at once (a projection is never linear): the body is checked under
-both, so it may neither drop a `T` nor send or store one past its root.
-The rules the body then follows are in
-[Projections and generics](Projections.md#projections-and-generics).
+One opt-in widens a type parameter: `canbe linear` lets `T` be a linear
+value, whose obligation the body must then honor (see [Linear
+types](Linear-Types.md)). The rules a generic body follows over a
+projection are in [Projections and
+generics](Projections.md#projections-and-generics).
 
 ### What a type parameter may not stand for: `!canbe Mut`
 

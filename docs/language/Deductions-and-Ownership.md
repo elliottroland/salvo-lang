@@ -483,13 +483,13 @@ add(zs, 6)           // fine, and ys is untouched
 The escape hatch is one word: the standard library's
 [`copy`](../../lib/std/core/basic.sv#fn-copy) duplicates a value, leaving the
 source untouched and producing a fresh value with no links. Its parameter
-says `proj T` because a projection is exactly what `copy` is *for*, and an
-owned value satisfies a projected position too, so `copy` of anything works.
-The result is un-projected one level with the rest kept: `copy` of a
-`proj Mut Str` is a `Mut Str` of your own.
+says `proj(?root) T` because a projection is exactly what `copy` is *for*,
+and an owned value fits a root slot too (its `root` is then `None`), so
+`copy` of anything works. The slot takes one level off what it is given,
+the rest kept: `copy` of a `proj(xs) Mut Str` is a `Mut Str` of your own.
 
 ```salvo
-fn copy<T>(value: proj T) -> T => value   // intrinsic: each backend implements it
+fn copy<T>(value: proj(?root) T) -> T => value   // intrinsic: each backend implements it
 ```
 
 Here is the discipline at work, together with the deduction contract. With a

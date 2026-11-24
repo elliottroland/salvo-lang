@@ -127,12 +127,12 @@ than the source: filter a string or list held in a variable, not a literal
 written in the call. [std.core.seq](../../lib/std/core/seq.sv) gives each
 function's details.
 
-**A list of views passes on.** The functions here, and the iterators and
-their combinators, say `canbe proj` on their type parameters, so they take
-the lists `filter` answers as readily as owned ones: `filter(filter(words,
-long), short)` and `map(filter(words, long), size)` both work. A function of
-your own that holds what it is given (a `List<T>`, its result) says the same
-to take them (see [Projections and generics](Projections.md#projections-and-generics)).
+**A list of views passes on.** A type parameter binds any type, a
+projection included, so the functions here, and the iterators and their
+combinators, take the lists `filter` answers as readily as owned ones:
+`filter(filter(words, long), short)` and `map(filter(words, long), size)`
+both work, and so does a function of your own over a `List<T>` (see
+[Projections and generics](Projections.md#projections-and-generics)).
 
 **Into a collection you provide.** One named variant covers the rest:
 [`map_to`](../../lib/std/core/seq.sv#fn-map_to) and
@@ -249,7 +249,7 @@ body writes `for x in c`, which is `next(iter(c))` through the two
 parameters:
 
 ```salvo
-fn total<C, It>(c: C, ?Iter<C, proj(?i) It, Int>) -> Int => c {
+fn total<C, It>(c: C, ?Iter<C, It, Int>) -> Int => c {
     let sum = 0
     for n in c {
         sum = sum + n
@@ -260,8 +260,8 @@ fn total<C, It>(c: C, ?Iter<C, proj(?i) It, Int>) -> Int => c {
 
 `total(bag)` learns `It` from the `iter` that fills the pair, and
 `total(bag, iter = other, next = other_next)` from the one written there.
-The group writes `It` under a root slot, `proj(?i) It`, because the
-iterator `iter` mints is a view of `c` (see
+The iterator `iter` mints is a view of `c`, and `It` binds it with its
+root, as a type variable binds any type (see
 [Projections and generics](Projections.md#projections-and-generics)).
 [Sources](Iterators.md#sources-iter) has the details.
 

@@ -155,6 +155,56 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — Generics over projections described as built (WP-S's S4 of ROOTS_BUILD_PLAN.md; [proj-type-var] [proj-generic-lend] [proj-type-arg] [proj-send] [platform-proj] [iter-hands-out])
+
+The documentation half of WP-S (ROOTS_IN_TYPES.md §5 as S0–S3 built it);
+no compiler behaviour changed. The agent's calls and what it found are
+ROADMAP §0ce "WP-S4's agent's calls" and "WP-S4 found".
+
+- **Projections.md**: "Projections and generics" rewritten, with std's
+  own signatures (`map<T, U, [E]>(list: List<T>, f: (T) [E] -> U) -> Mut
+  List<U>`, `filter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut
+  List<proj(list) T>`): a type variable binds any type, invariantly; a
+  projection at a plain `x: T` lent only where something else binds `T`
+  owned, else the plain occurrences join (Q-G1, `pick` with no slot);
+  callbacks (`(x: T)` read-only, `(x: Mut T)` the place) and implicits
+  resolving to the element's function; mixed values compare by value;
+  `copy`'s slot takes one level off; what still refuses (a reply, a
+  writable key, a handler's type argument). "Type variables and roots"
+  now says when a signature writes roots (the adaptors, `each_mut`,
+  `copy`; not the keyed containers, not `update`), and a new "Held and
+  handed roots" says what a slot and a struct's declared root are handed
+  per call, and that a fn value's type does not hold its roots yet
+  (WP-Q). "Iterating generically" quotes std's unslotted consumers and
+  the rooted `Filtering`; "Bodies over slots" became "Bodies over type
+  variables". The Overview's one-function-for-both example, the
+  `ArrayList` locators and `slice`, "Chains" (std's `get` and `largest`),
+  "Implicit root slots" (a slot is for sharing, not the default), "Function
+  types and callbacks" (`each`, `each_mut` over `List<T>`/`List<Mut T>`),
+  "In a list" (`filter`), "In a struct" and "Iterators borrow"
+  (`ListIter<T>(l)`, `iter`, `next`), "Platform functions" (`sort_by`
+  over `List<T>`) and the Rust rendering paragraph were brought to the
+  same signatures.
+- **Other pages**: Generics-and-Aliases.md's `canbe` section (no `canbe
+  proj`, `canbe linear` the one opt-in), Iteration.md and Iterators.md
+  (`total<C, It>(c: C, ?Iter<C, It, Int>)`, `It` bare), Backends.md and
+  Deductions-and-Ownership.md (`copy<T>(value: proj(?root) T)`).
+- **std**: one doc comment, `std.core.iterator`'s `Iter` example, `It`
+  bare (it checks and runs on both backends). No other std doc comment
+  described slots or `canbe proj`.
+- **LANGUAGE_SPEC.md**: [proj-type-var] states when roots are written
+  (§5.4's three cases as built, keyed containers and `update` not), the
+  slot pattern's one level, held and handed roots with what is not built,
+  and implicits over a projection; the std signatures quoted in
+  [proj-type-arg] (`filter`, a position over any element type parameter),
+  [proj-send], [platform-proj], [proj-root-slot], [iter-hands-out], the
+  adaptor paragraph of [iter-yield-proj] and the owned-answer rule
+  (`map`'s result, no slot) are the current ones.
+- **Defect found** (the page is right, the checker is not): Projections.md's "a lambda cannot capture a root its
+  call lends" is not what the checker does for a read-only list of `Mut`
+  elements (ROADMAP §0ce "WP-S4 found"); the page keeps the rule, the
+  defect is recorded.
+
 ### 2026-11-24 — std's adaptors declare their sources' roots (WP-S's S3 of ROOTS_BUILD_PLAN.md; [proj-struct-rooted-field] [proj-root-slot] [rs-slot-root] [rs-root-bundle] [rs-generic-proj])
 
 The user's Q-G4 (ROOTS_IN_TYPES.md §5.4 rule 1, §5.7, §5.8): `Mapping`,

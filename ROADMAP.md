@@ -2899,6 +2899,44 @@ WP-C2 entry, "C2's first slice"):
     against the reported type of the same spelling fails (a `type?`
     annotation of it is "held by no annotation"); not chased (the case
     asserts the loop element's type instead).
+- **WP-S4's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-S4 entry):
+  1. **The compiler comments that still say `canbe proj`** (check.rs,
+     types.rs, parser.rs, messages.rs, the Rust emitter's body.rs,
+     decls.rs, rooted.rs) are left to WP-P: each names what a site does for
+     "a slotted type variable" or "any type parameter" now, and rewording
+     one needs that site's reading checked, which a docs slice does not do.
+  2. **The docs say where the build is short of design §5.4**, rather than
+     describing the end state: Projections.md "Held and handed roots" says
+     a fn value's *type* does not hold its roots yet (WP-Q), and
+     LANGUAGE_SPEC [proj-type-var] says an unslotted `each_mut` of a
+     program's own checks (rule 2's refusal at the call is not built; Rust
+     refuses it, Kotlin runs it).
+  3. **`heal_all(ps: List<proj(?root) Mut Player>)`** stays slotted in
+     Projections.md "In a list": over a concrete element type there is no
+     type variable to bind the projection, so a slot is what lets one
+     function take owned players and places alike.
+- **WP-S4 found** (repros in tmp/ were deleted; the programs are quoted):
+  - **A generic body reassigning an unannotated pick local in a loop fails
+    on both backends**: `fn largest<T>(list: List<T>, ?cmp: (a: T, b: T) ->
+    Int) -> (proj(list) T)? => list { let best = get(list, 0) ?: return
+    None; for x in list { if cmp(x, best) > 0 { best = x } }; return best }`
+    over `List(3, 9, 1)`: kotlinc "'else' entry must be the last one in a
+    'when' expression" (the call `cmp(x, best)` emitted as a `when` with
+    two `else` arms, one for the narrowed `best`), rustc E0308 (`list[…] =
+    x.clone()`, the reassignment rendered as a write into the list).
+    Annotated `let best: proj(list) T = …`, Kotlin runs it and Rust refuses
+    it ("a locator returns something other than a handle of its anchor").
+    A [backend-never-wrong] defect (the checker accepts both).
+  - **A callback writing the elements of a list it also captures is
+    accepted**: `fn each_mut<T>(list: List<Mut T>, f: (x: Mut T) -> None)
+    -> None => list, f { for x in list { f(x) } }` called `each_mut(squad,
+    (p) -> { p.hp = size(squad) })` checks (slotted, `List<proj(?root)
+    Mut T>`, too); Kotlin runs it, rustc fails (E0502, `&mut squad` beside
+    the closure's `&squad`). Projections.md "Function types and callbacks"
+    says it is refused ("a lambda cannot capture a root its call lends");
+    [proj-independent] sees only a parameter receiving the root `Mut`, not
+    a read-only list whose `Mut` elements a callback writes.
 - **WP-D's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-D entry):
   1. **A type variable's own slot is no projection the fn answers**, for
