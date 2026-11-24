@@ -1386,10 +1386,9 @@ the blanket rule:
     without its slot, the call becomes a call-site callback over the
     position [rs-generic-proj], as a user-written unslotted `lmap(hurt,
     (p) -> p)` already is.
-  * **To a platform function** (explicit-roots run, P6, 2026-11-18,
-    [rs-host-wrap]): the positions are the host's `T`, opaque, and its
-    callbacks are wrapped at the call. Before P6 a user's platform fn given
-    places was `rs-pos-list:host` outright.
+  * **To a platform function** (WP-I, [rs-host-abi]): as to a Salvo fn
+    of its signature, unslotted with call-site callbacks, slotted with the
+    group's root alongside.
   * **Answered by a call** inside another call (`sort(filter(squad, …))`): the
     inner call's positions are rooted where its own argument's are
     (`ModuleEmitter::call_pos_root`, recursive; `temp_pos_list` registers
@@ -1400,38 +1399,75 @@ the blanket rule:
     position traits for `usize` into any `Vec<E>` once
     (`impl<E> crate::seq::Path<Vec<E>, E> for usize`), so `proj_impls` no
     longer emits those pairs.
-* [rs-host-wrap] **Host code holds positions; the call wraps its
-  callbacks** (explicit-roots run, P6, 2026-11-18, [platform-proj]). A list of
-  positions given to a platform fn's `List<T>` (`T` a type parameter, the
-  element bare or `Mut`) passes as it is, so the host's generic `T` is
-  `usize`, and each callback over `T` is wrapped where the call is written:
-  the Salvo callback is bound first, typed over the element, then handed on
-  inside a closure over the positions that resolves each against the root,
-  `elem` for `(x: T)` and `elem_mut` for `(x: Mut T)` (the root then
-  captured `&mut`): `let __hr1__ = &squad; let __hcb2__: &mut dyn
-  FnMut(&crate::Fighter) -> i32 = &mut |f| …; crate::tally_by_platform_(&hurt,
-  &mut |__x0_| __hcb2__(crate::seq::Proj::elem(__x0_, &*__hr1__)))`. The host
-  is unchanged. A result that is a list of the host's `T` is a list of
-  positions in the same root (`call_pos_root`). The callback renders over
-  the element because the call's substitution binds the type parameter to
-  the element while the arguments are emitted (`call_subst`, as for a
-  rooted Salvo fn's callbacks [rs-canbe-proj]).
-  `ModuleEmitter::host_positions`, `wrap_host_callbacks` (`ir_emit/rooted.rs`).
-  * **Refused** (`rs-pos-list:host`, saying why; Kotlin runs them): the
-    positions given to something other than a list of a bare type parameter;
-    another parameter holding a `T` (an element beside the list); a
-    callback that answers a `T`, is kept or `once`, takes a `T` other than
-    bare, or consumes it; a writing callback beside another over the same
-    `T`, or one writing two elements; a callback over two lists of
-    positions; a callback computed by an expression (only a lambda, a named
-    fn or a local is wrapped, since the wrapper's binding runs ahead of the
-    call's other arguments); a result holding `T` other than as a list of them
-    (`(proj(xs) proj(?root) T)?`: a position handed back with no root); two
-    roots for one type parameter.
-  * A user's platform wrapper bounds its type parameters `Send + 'static`
-    only, so a user's host cannot `clone` a `T` (std's core platform fns
-    are bounded `Clone`): a host answering a list of its `T` must be std's
-    for now (ROADMAP §0ce "P6 left").
+* [rs-host-abi] **A platform fn gets the Rust ABI a Salvo fn of its
+  signature gets, and its host is trusted** (WP-I, user 2026-11-21,
+  [platform-proj]; it replaced P6's call-site wrapping of host callbacks,
+  `host_positions`/`wrap_host_callbacks`, and `rs-pos-list:host`,
+  `rs-generic-proj:host`). A call of one is rendered by the rules a call of
+  a Salvo fn is (`ModuleEmitter::call`'s `FnRef::Decl` arm makes no
+  exception but for intrinsics, which are lowered in place), and its
+  wrapper (`name_platform_`) is declared as the Salvo fn would be and hands
+  every parameter, the hidden ones after the declared ones, to the host
+  (`platform_fn_body`):
+  * **Unslotted** (std's, since WP-S, and most): a variable bound to
+    places is the position over a list of positions (`T = usize`), the
+    borrow over read-only places, and each callback over it is built at
+    the call over the caller's root [rs-generic-proj]. So the host's
+    signature is what it would be over owned values: `pub fn
+    heaviest<T: Clone>(xs: &Vec<T>, weight: &mut dyn FnMut(&T) -> i32) ->
+    Option<T>`. A bare `T` (or `T?`) result over positions is one of them:
+    the caller binds it as a handle into their root (`let __h3__:
+    Option<usize> = crate::heaviest_platform_(&hurt, &mut |f| …)`, then
+    `squad[__h5__]`; `ModuleEmitter::answers_free_position`, the `locator`
+    arm it opens, `FreePlan::ret_pos`), which Salvo fns get too
+    (`remove_first(hurt)`).
+  * **Slotted** (`List<proj(?root) T>`): rooted as a Salvo fn is
+    [rs-canbe-proj], the group's root last, `T: Proj<R, E>` (`ProjMut` and
+    `&mut R` with a writing callback) and the callbacks over the element
+    `E`: `pub fn tally_by<T: Clone + crate::seq::Proj<R, E>, R: ?Sized, E:
+    ?Sized>(xs: &Vec<T>, weight: &mut dyn FnMut(&E) -> i32, root: &R) ->
+    i32`. A group whose writing callback stands beside another takes no
+    root, so a list of positions given to it is `rs-pos-list:unsupported`,
+    as for a Salvo fn.
+  * **Bounds**: a type parameter is bound as a Salvo fn's is (`Clone`, none
+    for `canbe linear`), except where the host may only move it: std's
+    runtime's (`std.runtime`'s `erase`, `Slot<T>`, held across threads)
+    and a program's `canbe linear` ones, `Send + 'static`
+    (`Shared::host_static`). A borrow bound to such a variable cannot cross:
+    `rs-host-abi:static` (Kotlin runs it).
+  * **Locators** answer what the backend answers for a Salvo locator of
+    their signature (`platform_loc_body` hands the host's answer on): over a
+    list of a concrete element, the index (`Option<usize>`); over a
+    `List<T>` or `Deque<T>`, the `Placed` place (`T::place_in(xs, i)`,
+    `Placed<M>` [rs-place]), which over a list of places is the stored
+    position; into a struct, its path, the tuple of the dynamic steps or,
+    where there are several ways, the generated enum, one variant per way
+    named after the field path (`__Proj_Team__Fighter_::Captain`,
+    `Bench(usize)`; `paths::variant_name`, every way present since a host
+    has no body). std's own locators (`get`, `get_at`, the map's `get`,
+    `get_present`) stay the backend's ([rs-loc]). A read-only projection
+    of a value that is no type variable (`-> proj(b) Str`) is a borrow.
+  * **Handle parameters** (`a: proj(t) Mut Fighter` [proj-anchor]) are
+    handed to the host as a Salvo fn takes them, the path in their
+    container under the parameter's own name: the index into a list, the
+    generated path enum into a struct (`a: crate::__Proj_Team__Fighter_`).
+  * **Refused**: a projection of a concrete type inside a parameter's type
+    (`xs: List<proj(?r) Player>`), in a platform fn or a member of an
+    effect a platform handler serves, `rs-host-abi:concrete-element` at the
+    declaration: over an owned list it would be borrows and over places
+    positions, two ABIs for one host fn (the generic rendering, `T:
+    Proj<R, Player>`, is left for after the roots-in-types build; Kotlin
+    runs it).
+  * **The stub writer** (`skeleton.rs`) copies the wrapper's signature, so
+    a stub has this ABI; the hidden root is named after its slot (`root`,
+    `team`), its type `R` and the element `E` (numbered with several
+    groups), a `Placed` marker `M`, and a locator answering a path enum
+    says its ways in a comment. `salvo platform generate` never overwrites
+    a host file; std's host files are written by hand.
+  * **Platform-handler members** follow the same rules; on Rust no member
+    signature changes (a generic member is refused for every handler, and
+    a list of positions given to a member is `rs-pos-list:unsupported`).
+  * Kotlin is unchanged: the element is the reference and no root crosses.
 * [rs-iter-place] **A walk whose places are written steps through positions
   in its source** (explicit-roots run, P4, 2026-11-21; before it, from P5,
   every such write was `rs-iter-place:unsupported`). std's iterator structs
@@ -1713,8 +1749,8 @@ the blanket rule:
   ()>(&(), &mut it, &mut |__fx0_, __a0_, __b_| …, &mut |__fx0_, __a0_,
   __b_| next__ListIter_(&mut *__a0_), &())`. A named fn or a local given
   where the slot takes the bundle is called through a closure that drops
-  it. Platform fns never take it (the host resolves no projection,
-  [rs-host-wrap]), and a list-rooted fn keeps its roots one per slot
+  it. Platform fns take it as a Salvo fn of their signature would
+  [rs-host-abi], and a list-rooted fn keeps its roots one per slot
   [rs-canbe-proj].
   * **Positions in it** [rs-iter-place]: where a walk over a list's
     writable places is held as positions, the bundle is that list itself
@@ -1790,14 +1826,9 @@ the blanket rule:
     positions (`&(0..squad.len()).collect::<Vec<usize>>()`), so `T` is the
     position and the call renders as over a list of positions (call-site
     callbacks capturing `squad`), as the slotted form's hidden root did.
-  * **std's host fns** (`platform`/`intrinsic` in `std.*`) take a variable
-    bound to a projection as the caller holds it (the borrow or the
-    position), unflagged: every one of them, by module, the ones that
-    wrote a slot over it before WP-S2 and the ones that never did
-    (`remove_range`, the keyed containers' platform fns) alike. A list of
-    positions handed to one is still `rs-pos-list:host`; a list of positions given with callbacks over its
-    elements is [rs-host-wrap]'s. A host fn outside std binding one stays
-    `rs-generic-proj:host`.
+  * **Platform fns** are flagged as Salvo fns are, std's and a program's
+    alike [rs-host-abi]; an intrinsic binding one is lowered in place, over
+    what the caller holds.
   * **A variable only a step fill mentions** (`count`'s `T`) is the walk's
     own element, unflagged; **a read-only view** binding (a type with roots
     whose type arguments write no `Mut`, `ListIter<Str>(ws)`) is no
@@ -1834,8 +1865,9 @@ the blanket rule:
     Player`: the place would be lent as a borrow of a borrow; read off the
     argument's `Held { lent: true, composite: false }`, `body.rs`'s
     `FnRef::Decl` call).
-  * **Refused, `rs-generic-proj:host`**: a platform fn or an intrinsic
-    (but `send`) binding such a variable.
+  * **A platform fn** is rendered as a Salvo fn [rs-host-abi]; an
+    intrinsic binding such a variable is lowered in place (the retired
+    `rs-generic-proj:host` refused a platform fn's).
   * **The representation** is read off the arguments and the
     signature's occurrences, not the binding alone (the checker splits a
     written element's `Mut` off into the signature: `bump<T>(xs: Mut

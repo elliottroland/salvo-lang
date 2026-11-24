@@ -23,6 +23,38 @@ use super::{rs_ident, ModuleEmitter, Shared};
 use crate::messages;
 use salvo_syntax::messages::Message;
 
+/// [rs-path] [rs-host-abi] The name of an enum path's way `v`, after its
+/// field path (`Captain`, `Bench(usize)`; a tuple step is `T0`, a way of
+/// positions alone `At`), so host code answering one reads as the struct
+/// does; numbered where two ways would share a name.
+pub fn variant_name(shapes: &[Vec<PStep>], v: usize) -> String {
+    let name = |s: &[PStep]| -> String {
+        let mut out = String::new();
+        for st in s {
+            match st {
+                PStep::Field(f) => {
+                    for part in f.split('_').filter(|p| !p.is_empty()) {
+                        let mut cs = part.chars();
+                        if let Some(c) = cs.next() {
+                            out.extend(c.to_uppercase());
+                            out.push_str(cs.as_str());
+                        }
+                    }
+                }
+                PStep::Tuple(i) => out.push_str(&format!("T{i}")),
+                PStep::Index | PStep::Slot | PStep::Range => {}
+            }
+        }
+        if out.is_empty() { "At".to_string() } else { out }
+    };
+    let n = name(&shapes[v]);
+    if shapes.iter().enumerate().any(|(w, s)| w != v && name(s) == n) {
+        format!("{n}{v}")
+    } else {
+        n
+    }
+}
+
 /// One step of a path *shape*: what the type definitions say, positions not
 /// filled in.
 #[derive(Clone, Debug, PartialEq)]
@@ -477,7 +509,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             })
             .collect();
-        let pat = if binders.is_empty() { format!("{name}::V{v}") } else { format!("{name}::V{v}({})", binders.join(", ")) };
+        let vn = variant_name(&pt.shapes, v);
+        let pat = if binders.is_empty() { format!("{name}::{vn}") } else { format!("{name}::{vn}({})", binders.join(", ")) };
         (pat, steps)
     }
 
@@ -569,7 +602,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         if pt.enum_name.is_some() {
             let name = self.path_rust(pt);
-            return Some(if codes.is_empty() { format!("{name}::V{v}") } else { format!("{name}::V{v}({})", codes.join(", ")) });
+            let vn = variant_name(&pt.shapes, v);
+            return Some(if codes.is_empty() { format!("{name}::{vn}") } else { format!("{name}::{vn}({})", codes.join(", ")) });
         }
         Some(match codes.len() {
             0 => "()".to_string(),
@@ -728,7 +762,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 .enumerate()
                 .map(|(v, s)| {
                     let k = dyn_count(s);
-                    if k == 0 { format!("V{v}") } else { format!("V{v}({})", vec!["usize"; k].join(", ")) }
+                    let vn = variant_name(&pt.shapes, v);
+                    if k == 0 { vn } else { format!("{vn}({})", vec!["usize"; k].join(", ")) }
                 })
                 .collect();
             out.push_str(&format!("\n/// [rs-path] The paths to a handle's element.\n#[derive(Clone, Copy, PartialEq, Eq, Debug)]\npub enum {n} {{ {} }}\n", variants.join(", ")));
@@ -739,12 +774,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 for (v, sh) in pt.shapes.iter().enumerate() {
                     let k = dyn_count(sh);
                     let bs: Vec<String> = (0..k).map(|j| format!("__p{j}")).collect();
-                    let pat = if k == 0 { format!("{n}::V{v}") } else { format!("{n}::V{v}({})", bs.join(", ")) };
+                    let vn = variant_name(&pt.shapes, v);
+                    let pat = if k == 0 { format!("{n}::{vn}") } else { format!("{n}::{vn}({})", bs.join(", ")) };
                     let mut xs = vec![format!("{v}usize")];
                     xs.extend(bs.iter().cloned());
                     to.push(format!("{pat} => crate::seq::Root::of(&[{}])", xs.join(", ")));
                     let got: Vec<String> = (0..k).map(|j| format!("r.at({})", j + 1)).collect();
-                    from.push(if k == 0 { format!("{v} => {n}::V{v}") } else { format!("{v} => {n}::V{v}({})", got.join(", ")) });
+                    from.push(if k == 0 { format!("{v} => {n}::{vn}") } else { format!("{v} => {n}::{vn}({})", got.join(", ")) });
                 }
                 out.push_str(&format!(
                     "\nimpl {n} {{\n    pub fn __root(self) -> crate::seq::Root {{\n        match self {{ {} }}\n    }}\n    pub fn __from_root(r: crate::seq::Root) -> Self {{\n        match r.at(0) {{ {}, _ => unreachable!() }}\n    }}\n}}\n",
@@ -956,6 +992,28 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // type that is itself optional (`List<Str?>`) is not.
                 let opt = f.ret.strip_quals().has_none_arm();
                 Some(LocatorUse { pre, prefix, pt, code, opt })
+            }
+            // [rs-generic-proj] A call answering one of the positions a list
+            // among its arguments holds (`heaviest(hurt, f)`): the position,
+            // a handle into their root.
+            ExprKind::Call { target: target @ FnRef::Decl(_), args, type_args, .. } if self.answers_free_position(e) => {
+                let errors = self.s.errors.len();
+                self.f.pos_ret = true;
+                self.f.free_pos_ret = None;
+                let code = self.call(e, target, type_args, args, indent);
+                self.f.pos_ret = false;
+                let prefix = match self.f.free_pos_ret.take() {
+                    Some(root) => root,
+                    // Refused where the call was rendered: a stand-in.
+                    None if self.s.errors.len() > errors => super::paths::Handle { root: "()".to_string(), steps: Vec::new() },
+                    None => {
+                        self.error(messages::rs_generic_proj_shape(&self.s.ir.ref_name(match target { FnRef::Decl(id) => id, _ => unreachable!() }), "T", &e.ty.to_string(), "it answers one of its positions where no handle is bound"));
+                        super::paths::Handle { root: "()".to_string(), steps: Vec::new() }
+                    }
+                };
+                let pt = PathTy { shapes: vec![vec![PStep::Index]], enum_name: None, home: None, generic: None };
+                let opt = e.ty.strip_quals().has_none_arm();
+                Some(LocatorUse { pre: Vec::new(), prefix, pt, code, opt })
             }
             ExprKind::Call { target: FnRef::Decl(id), args, .. } => {
                 // An intrinsic with a locator form (a list's `get`).

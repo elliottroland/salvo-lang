@@ -636,10 +636,11 @@ fn main() [use] {
 //= sack 5
 //= sack 50
 
-// [platform-generic] Generic platform types and fns: the host stores, moves
-// and hands back an opaque `T` (Rust bounds it `Send + 'static`, never
-// `Clone`), which is enough to write an erased payload (`Dyn` with
-// `erase`/`unerase`) — and a linear `T` travels through both.
+// [platform-generic] [rs-host-abi] Generic platform types and fns: the host
+// stores, moves and hands back an opaque `T canbe linear` (Rust bounds it
+// `Send + 'static`, never `Clone`, as it may only move one), which is
+// enough to write an erased payload (`Dyn` with `erase`/`unerase`) — and a
+// linear `T` travels through both.
 //--- generic_platform_types_and_fns
 // FILE: salvo.toml
 [project]
@@ -891,13 +892,16 @@ fun tail(s: String): String {
 //= stdout
 //= nside
 
-// [platform-proj] [rs-host-wrap] The host never resolves a projection: a
-// list of places reaches a generic host as opaque elements (positions on
-// Rust, the element references on Kotlin), and the compiler wraps each
-// callback over them, read-only or `Mut`, so the Salvo lambda sees the
-// element. A projection given to a plain parameter is materialized. std's
-// `sort` over places sorts the places (`cmp` reads each as its value), and
-// a write through the sorted list lands in `squad`.
+// [platform-proj] [rs-host-abi] A platform fn gets the Rust ABI a Salvo fn
+// of its signature gets, and its host is trusted. Unslotted (`each_of`), a
+// list of places reaches the host as positions and each callback over them
+// is built at the call over the caller's root. Slotted (`count`,
+// `tally_by`), the host takes the group's root last and resolves each
+// element through `Proj` (`E` is the element its callbacks see); Kotlin
+// hands both the element references. A projection given to a plain
+// parameter is materialized. std's `sort` over places sorts the places
+// (`cmp` reads each as its value), and a write through the sorted list
+// lands in `squad`.
 //--- a_generic_host_holds_places_and_its_callbacks_see_the_elements
 // FILE: salvo.toml
 [project]
@@ -907,12 +911,13 @@ name = "case"
 platform = "platform"
 // FILE: platform/main.rs
 use crate::*;
+use crate::seq::Proj;
 
-pub fn count<T>(xs: &Vec<T>) -> i32 {
+pub fn count<T, R: ?Sized>(xs: &Vec<T>, _root: &R) -> i32 {
     xs.len() as i32
 }
-pub fn tally_by<T>(xs: &Vec<T>, weight: &mut dyn FnMut(&T) -> i32) -> i32 {
-    xs.iter().map(|x| weight(x)).sum()
+pub fn tally_by<T: Proj<R, E>, R: ?Sized, E: ?Sized>(xs: &Vec<T>, weight: &mut dyn FnMut(&E) -> i32, root: &R) -> i32 {
+    xs.iter().map(|x| weight(x.elem(root))).sum()
 }
 pub fn each_of<T>(xs: &mut Vec<T>, f: &mut dyn FnMut(&mut T)) {
     for x in xs.iter_mut() {
@@ -937,7 +942,7 @@ struct Fighter : Ordered<self> by auto canbe Mut { hp: Int }
 
 platform fn count<T>(xs: List<proj(?root) T>) [] -> Int => xs
 platform fn tally_by<T>(xs: List<proj(?root) T>, weight: (x: T) -> Int) [] -> Int => xs, weight
-platform fn each_of<T>(xs: List<proj(?root) Mut T>, f: (x: Mut T) -> None) [] -> None => xs, f
+platform fn each_of<T>(xs: List<Mut T>, f: (x: Mut T) -> None) [] -> None => xs, f
 platform fn shown(f: Fighter) [] -> Int => f
 
 fn main() [use] {
@@ -968,12 +973,119 @@ fn main() [use] {
 //= 4 at 1
 //= 40 20
 
-// [platform-proj] A host answering one of the places it holds, as a
-// projection into its own list (`proj(xs) proj(?root) T`): what it hands
-// back reads the caller's root. Kotlin only: on Rust the host would
-// hand back a position outside a list of them (`rs-pos-list:host`, in the
-// Rust backend's emit data).
-//--- a_host_answers_one_of_the_places_it_holds
+// [rs-host-abi] [rs-generic-proj] An unslotted generic host answering one
+// of its elements (`T?`): over owned elements the host clones the one it
+// picks (its `T` is bound `Clone`, as a Salvo fn's is); over places it is
+// handed positions and answers one, which the caller binds as a handle into
+// `squad` (a write through it lands there); over read-only places it is
+// handed the borrows. The callbacks are built at the call over the caller's
+// root. std's `remove_first` over a list of places answers a position the
+// same way.
+//--- a_generic_host_answers_one_of_its_elements
+// FILE: salvo.toml
+[project]
+name = "case"
+
+[build]
+platform = "platform"
+// FILE: platform/main.rs
+use crate::*;
+
+pub fn heaviest<T: Clone>(xs: &Vec<T>, weight: &mut dyn FnMut(&T) -> i32) -> Option<T> {
+    let mut best: Option<(&T, i32)> = None;
+    for x in xs {
+        let k = weight(x);
+        if best.map_or(true, |(_, w)| k > w) {
+            best = Some((x, k));
+        }
+    }
+    best.map(|(x, _)| x.clone())
+}
+// FILE: platform/main.kt
+package salvo.platform.main
+
+import salvo.main.*
+fun <T> heaviest(xs: List<T>, weight: (T) -> Int): T? = xs.maxByOrNull { weight(it) }
+// FILE: main.sv
+struct Fighter canbe Mut { hp: Int }
+
+platform fn heaviest<T>(xs: List<T>, weight: (x: T) -> Int) [] -> T? => xs, weight
+
+fn main() [use] {
+    use StdConsole()
+    let squad: List<Mut Fighter> = List(Mut Fighter { hp: 3 }, Mut Fighter { hp: 9 }, Mut Fighter { hp: 1 }, Mut Fighter { hp: 4 })
+    let owned = List(Fighter { hp: 2 }, Fighter { hp: 7 })
+    println((heaviest(owned, (f) -> f.hp) ?: Fighter { hp: 0 }).hp)
+    let hurt = filter(squad, (f) -> f.hp < 5)
+    let h = heaviest(hurt, (f) -> f.hp) ?: return
+    h.hp = 77
+    println(get(squad, 3)?.hp ?: 0)
+    let words = List("a", "abc", "ab")
+    let long = filter(words, (w) -> size(w) > 1)
+    println(heaviest(long, size) ?: "")
+    let p = remove_first(hurt) ?: return
+    p.hp = 5
+    println("${get(squad, 0)?.hp ?: 0} ${size(hurt)}")
+}
+//= stdout
+//= 7
+//= 77
+//= abc
+//= 5 2
+
+// [rs-host-abi] std's host fns with callbacks (`sort_by`, `search_sorted_by`,
+// the set's and map's `?hash`/`?eq`) are rendered by the ordinary rule: over
+// owned elements, over positions (`sort(hurt)`'s callbacks are built at the
+// call over `squad`) and over read-only places (the borrows).
+//--- std_host_fns_with_callbacks_over_places
+struct Fighter : Ordered<self> by auto canbe Mut { hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad: List<Mut Fighter> = List(Mut Fighter { hp: 3 }, Mut Fighter { hp: 9 }, Mut Fighter { hp: 1 }, Mut Fighter { hp: 4 })
+    let owned = List(Fighter { hp: 5 }, Fighter { hp: 2 })
+    let so = sort(owned)
+    println("${(get(so, 0) ?: Fighter { hp: 0 }).hp} ${binary_search(so, Fighter { hp: 5 }) ?: -1}")
+    let hurt = filter(squad, (f) -> f.hp < 5)
+    let live = mut_sort(hurt)
+    for f in live {
+        println("${f.hp} at ${binary_search(live, f) ?: -1}")
+    }
+    for f in live {
+        f.hp = f.hp + 100
+    }
+    println("${get(squad, 0)?.hp ?: 0} ${get(squad, 1)?.hp ?: 0}")
+    let words = List("pear", "fig", "apple", "fig")
+    let long = filter(words, (w) -> size(w) > 2)
+    let sw = sort(long)
+    for w in sw {
+        println(w)
+    }
+    println(binary_search(sw, "fig") ?: -1)
+    let seen = to_set(long)
+    println("${size(seen)} ${contains(seen, "fig")} ${contains(seen, "kiwi")}")
+    let m = to_map(List(("a", 1), ("b", 2)))
+    println(get(m, "b") ?: 0)
+}
+//= stdout
+//= 2 1
+//= 1 at 0
+//= 3 at 1
+//= 4 at 2
+//= 103 9
+//= apple
+//= fig
+//= fig
+//= pear
+//= 1
+//= 3 true false
+//= 2
+
+// [platform-proj] A host over projections of a concrete type inside a
+// parameter's type is read as a Salvo fn of its signature: Kotlin hands it
+// the element references. Kotlin only: on Rust it is
+// `rs-host-abi:concrete-element` (the Rust backend's emit data).
+//--- a_host_over_places_of_a_concrete_type
 // BACKENDS: kotlin
 // FILE: salvo.toml
 [project]
@@ -985,23 +1097,175 @@ platform = "platform"
 package salvo.platform.main
 
 import salvo.main.*
-fun<T> finalOf(xs: List<T>): T? {
-    return xs.lastOrNull()
+fun totalHp(xs: List<Soldier>): Int = xs.sumOf { it.hp }
+// FILE: main.sv
+struct Soldier canbe Mut { hp: Int }
+
+platform fn total_hp(xs: List<proj(?r) Soldier>) [] -> Int => xs
+
+fn main() [use] {
+    use StdConsole()
+    let squad = List(Soldier { hp: 3 }, Soldier { hp: 9 }, Soldier { hp: 1 })
+    println(total_hp(filter(squad, (u) -> u.hp < 5)))
+    println(total_hp(List(Soldier { hp: 7 })))
 }
+//= stdout
+//= 4
+//= 7
+
+// [platform-proj] [rs-host-abi] Host locators answer what the backend
+// answers for a Salvo locator of their signature: over a list of a concrete
+// element, the index (`pick`); over a `List<T>`, the `Placed` place
+// (`T::place_in(xs, i)`: over a list of places it is the stored position,
+// so a write through it lands in `squad`); into a struct, the path, a
+// generated enum with one variant per way named after the field path
+// (`Captain`, `Bench(usize)`); a read-only `proj(b) Str` stays a borrow.
+// Kotlin's host answers the element itself.
+//--- a_host_locator_answers_the_place
+// FILE: salvo.toml
+[project]
+name = "case"
+
+[build]
+platform = "platform"
+// FILE: platform/main.rs
+use crate::*;
+
+pub fn pick(units: &Vec<crate::Fighter>, i: i32) -> Option<usize> {
+    if i >= 0 && (i as usize) < units.len() { Some(i as usize) } else { None }
+}
+pub fn final_of<T: Clone + crate::seq::Placed<M>, M>(xs: &Vec<T>) -> Option<T::Place<usize>> {
+    if xs.is_empty() { None } else { Some(T::place_in(xs, xs.len() - 1)) }
+}
+pub fn best(t: &crate::Team, i: i32) -> crate::__Proj_Team__Fighter_ {
+    if i >= 0 && (i as usize) < t.bench.len() { crate::__Proj_Team__Fighter_::Bench(i as usize) } else { crate::__Proj_Team__Fighter_::Captain }
+}
+pub fn tail(b: &crate::Label) -> &str {
+    &b.text[1..]
+}
+// FILE: platform/main.kt
+package salvo.platform.main
+
+import salvo.main.*
+fun pick(units: List<Fighter>, i: Int): Fighter? = units.getOrNull(i)
+fun<T> finalOf(xs: List<T>): T? = xs.lastOrNull()
+fun best(t: Team, i: Int): Fighter = t.bench.getOrNull(i) ?: t.captain
+fun tail(b: Label): String = b.text.substring(1)
 // FILE: main.sv
 struct Fighter canbe Mut { hp: Int }
+struct Team canbe Mut { captain: Mut Fighter, bench: Mut List<Mut Fighter> }
+struct Label { text: Str }
 
-platform fn final_of<T>(xs: List<proj(?root) T>) [] -> (proj(xs) proj(?root) T)? => xs
+platform fn pick(units: List<Mut Fighter>, i: Int) [] -> (proj(units) Mut Fighter)? => units, i
+platform fn final_of<T>(xs: List<T>) [] -> (proj(xs) T)? => xs
+platform fn best(t: Team, i: Int) [] -> proj(t) Mut Fighter => t, i
+platform fn tail(b: Label) [] -> proj(b) Str => b
+
+fn main() [use] {
+    use StdConsole()
+    let squad: List<Mut Fighter> = List(Mut Fighter { hp: 3 }, Mut Fighter { hp: 9 }, Mut Fighter { hp: 1 })
+    let p = pick(squad, 1) ?: return
+    p.hp = 10
+    let hurt = filter(squad, (f) -> f.hp < 5)
+    let l = final_of(hurt) ?: return
+    l.hp = l.hp + 10
+    let o = final_of(squad) ?: return
+    println("${get(squad, 1)?.hp ?: 0} ${get(squad, 2)?.hp ?: 0} ${o.hp}")
+    let t = Mut Team { captain: Mut Fighter { hp: 1 }, bench: Mut List(Mut Fighter { hp: 2 }) }
+    let b = best(t, 0)
+    b.hp = 20
+    let c = best(t, 5)
+    c.hp = 30
+    println("${t.captain.hp} ${get(t.bench, 0)?.hp ?: 0}")
+    println(tail(Label { text: "inside" }))
+}
+//= stdout
+//= 10 11 11
+//= 30 20
+//= nside
+
+// [rs-host-abi] [proj-anchor] A host taking a handle parameter
+// (`a: proj(t) Mut Fighter`) is handed it as a Salvo fn is: on Rust the
+// path in its container, the generated enum into a struct and the index
+// into a list, under the parameter's own name; on Kotlin the element. A
+// callback calling a Salvo fn still answers a position (`heaviest(hurt,
+// (f) -> weight_of(f))`), and over an owned list of `Mut` elements the
+// answer is a copy on both backends (a write through it leaves `squad`).
+//--- a_host_takes_a_handle_and_its_callbacks_call_salvo_fns
+// FILE: salvo.toml
+[project]
+name = "case"
+
+[build]
+platform = "platform"
+// FILE: platform/main.rs
+use crate::*;
+
+pub fn heaviest<T: Clone>(xs: &Vec<T>, weight: &mut dyn FnMut(&T) -> i32) -> Option<T> {
+    let mut best: Option<(&T, i32)> = None;
+    for x in xs {
+        let k = weight(x);
+        if best.map_or(true, |(_, w)| k > w) {
+            best = Some((x, k));
+        }
+    }
+    best.map(|(x, _)| x.clone())
+}
+
+pub fn bump(t: &mut crate::Team, a: crate::__Proj_Team__Fighter_) {
+    let f = match a {
+        crate::__Proj_Team__Fighter_::Captain => &mut t.captain,
+        crate::__Proj_Team__Fighter_::Bench(i) => &mut t.bench[i],
+    };
+    f.hp += 100;
+}
+
+pub fn bump_at(xs: &mut Vec<crate::Fighter>, a: usize) {
+    xs[a].hp += 100;
+}
+// FILE: platform/main.kt
+package salvo.platform.main
+
+import salvo.main.*
+fun <T> heaviest(xs: List<T>, weight: (T) -> Int): T? = xs.maxByOrNull { weight(it) }
+fun bump(t: Team, a: Fighter) { a.hp += 100 }
+fun bumpAt(xs: List<Fighter>, a: Fighter) { a.hp += 100 }
+// FILE: main.sv
+struct Fighter canbe Mut { hp: Int }
+struct Team canbe Mut { captain: Mut Fighter, bench: Mut List<Mut Fighter> }
+
+platform fn heaviest<T>(xs: List<T>, weight: (x: T) -> Int) [] -> T? => xs, weight
+platform fn bump(t: Mut Team, a: proj(t) Mut Fighter) [] -> None => t, a
+platform fn bump_at(xs: List<Mut Fighter>, a: proj(xs) Mut Fighter) [] -> None => xs, a
+
+fn cap(t: Team) -> proj(t) Mut Fighter => t {
+    return t.captain
+}
+
+fn weight_of(f: Fighter) -> Int {
+    return f.hp * 2
+}
 
 fn main() [use] {
     use StdConsole()
     let squad: List<Mut Fighter> = List(Mut Fighter { hp: 3 }, Mut Fighter { hp: 9 }, Mut Fighter { hp: 1 })
     let hurt = filter(squad, (f) -> f.hp < 5)
-    for f in hurt {
-        f.hp = f.hp + 10
-    }
-    let l = final_of(hurt) ?: return
-    println(l.hp)
+    let h = heaviest(hurt, (f) -> weight_of(f)) ?: return
+    h.hp = 50
+    println(get(squad, 0)?.hp ?: 0)
+    let o = heaviest(squad, (f) -> f.hp) ?: return
+    o.hp = 60
+    println(get(squad, 1)?.hp ?: 0)
+    let t = Mut Team { captain: Mut Fighter { hp: 1 }, bench: Mut List(Mut Fighter { hp: 2 }) }
+    bump(t, cap(t))
+    let g = get(squad, 2) ?: return
+    bump_at(squad, g)
+    println(get(squad, 2)?.hp ?: 0)
+    println(t.captain.hp)
 }
 //= stdout
-//= 11
+//= 50
+//= 9
+//= 101
+//= 101
+

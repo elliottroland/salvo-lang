@@ -312,12 +312,6 @@ salvo_syntax::messages! {
         "a list of writable projections (`List<proj(xs) Mut X>`) is {where_}, which the Rust backend cannot render yet: it renders one answered by `filter`, walked by a `for`, measured by `size`, read by `get`, and passed to a list-of-places parameter or a generic over `List<proj(?root) T>`; bind an element in the `for` to pass it on, or `copy` the elements for a list of your own"
     );
 
-    /// [rs-host-wrap] A list of positions handed to a platform function's
-    /// host code in a shape the call cannot wrap.
-    rs_pos_list_host = "rs-pos-list:host" (callee: &str, why: &str) => format!(
-        "a list of writable projections (`List<proj(xs) Mut X>`) is passed to `{callee}`, a platform function, which {why}: its Rust host code holds the positions as opaque elements, and the call can resolve them only for a callback over the bare element, so the Rust backend cannot render it yet (the Kotlin backend runs it): `copy` the elements for a list of your own, or write `{callee}` in Salvo"
-    );
-
     // [rs-generic-proj]
     /// A type variable no slot is written over, bound to a projection or a
     /// type with roots, where the callee may keep a fn value over it or a
@@ -334,10 +328,17 @@ salvo_syntax::messages! {
         "`{callee}`'s `{var}` is bound to `{ty}`, which reaches the caller's places, and {why}: the Rust backend cannot render that yet (the Kotlin backend runs it). `copy(…)` the value, or write a slot over `{var}` in `{callee}`'s signature (`proj(?r) {var}`)"
     );
 
-    /// A type variable no slot is written over, bound to a projection, at
-    /// a platform fn or an intrinsic.
-    rs_generic_proj_host = "rs-generic-proj:host" (callee: &str, var: &str, ty: &str) => format!(
-        "`{callee}`'s `{var}` is bound to `{ty}`, which reaches the caller's places, and `{callee}` is a platform fn or an intrinsic, whose host code the Rust backend cannot hand such a value yet (the Kotlin backend runs it). `copy(…)` the value, or write a slot over `{var}` in `{callee}`'s signature (`proj(?r) {var}`)"
+    // [rs-host-abi]
+    /// A host signature holding projections of a concrete type inside a
+    /// parameter's type (`xs: List<proj(?r) Player>`).
+    rs_host_abi_concrete_element = "rs-host-abi:concrete-element" (what: &str, param: &str) => format!(
+        "{what} takes projections of a concrete type inside `{param}` (`List<proj(?r) Player>`), which the Rust backend cannot hand its host code yet: the elements would be borrows over an owned list and positions over places, two ABIs for one host fn (the Kotlin backend runs it). Make the fn generic over the element (`List<T>`) with a callback that reads it, take plain values, or write it in Salvo"
+    );
+    /// A platform fn's type variable bound `Send + 'static` for its host
+    /// (std's runtime's, or a user's `canbe linear` one) bound to a borrow;
+    /// `why` says which, `fix` what the caller can do.
+    rs_host_abi_static = "rs-host-abi:static" (callee: &str, var: &str, ty: &str, why: &str, fix: &str) => format!(
+        "`{callee}`'s `{var}` is bound to `{ty}`, a borrow of the caller's places, but {why}, so `{callee}`'s Rust host takes it `Send + 'static` and a borrow cannot cross (the Kotlin backend runs it): {fix}"
     );
 
     /// A type variable no slot is written over, held as positions by one

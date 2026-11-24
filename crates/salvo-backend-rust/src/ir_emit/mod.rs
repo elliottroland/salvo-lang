@@ -734,6 +734,45 @@ impl<'p> Shared<'p> {
         Some((runtime, once))
     }
 
+    /// [rs-host-abi] Whether the platform fn `f`'s type parameter `v` is
+    /// bound `Send + 'static` for its host rather than as a Salvo fn's: one
+    /// of std's runtime's, or a user's `canbe linear` one.
+    pub fn host_static(&self, f: &FnDecl, v: &str) -> bool {
+        if f.kind != salvo_core::ir::FnKind::Platform || f.type_params.iter().all(|t| t.name != v || t.effect) {
+            return false;
+        }
+        let Some(file) = self.program.files.iter().find(|x| x.module == *f.id.module()) else { return false };
+        if file.is_std {
+            return file.module.is_std_internal();
+        }
+        f.type_params.iter().any(|t| t.name == v && t.canbe_linear)
+    }
+
+    /// [rs-host-abi] Whether `t` holds a projection of a concrete type
+    /// below its top level (`List<proj(?r) Player>`, a tuple's element): a
+    /// projection over one of `vars` is an opaque element, and a top-level
+    /// projection parameter is materialized at the call.
+    pub fn concrete_proj_inside(&self, t: &Ty, vars: &[String], inside: bool) -> bool {
+        let t = self.unalias(t);
+        if inside && t.is_proj() {
+            let over_var = match salvo_core::ir::build::refs::storage(&t) {
+                Ty::Var(v) => vars.contains(&v),
+                Ty::Named { name, args, .. } => args.is_empty() && vars.contains(&name),
+                _ => false,
+            };
+            if !over_var {
+                return true;
+            }
+        }
+        match t.strip_quals() {
+            Ty::Named { args, .. } => args.iter().any(|a| self.concrete_proj_inside(a, vars, true)),
+            Ty::Array(e) => self.concrete_proj_inside(e, vars, true),
+            Ty::Tuple(xs) => xs.iter().any(|a| self.concrete_proj_inside(a, vars, true)),
+            Ty::Union(xs) => xs.iter().any(|a| self.concrete_proj_inside(a, vars, inside)),
+            _ => false,
+        }
+    }
+
     /// [fn-once] Whether a fn's `i`th parameter is a `once` fn.
     pub fn once_param(&self, f: &FnDecl, i: usize) -> bool {
         if i < f.effect_params {

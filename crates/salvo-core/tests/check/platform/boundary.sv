@@ -14,14 +14,16 @@ platform fn scrub(s: Str) [] -> Clean Str => s
 platform fn tiers() [] -> List<"a" | "b">
 platform fn tier() [] -> "a" | "b"
 
-// [platform-proj] The host never resolves a projection. A projection in a
-// platform signature is rooted only in a value of a platform type the host
-// represents (a `List`, a `Str`): not in a value of a type parameter, nor
-// in a Salvo struct, read-only or writable.
+// [platform-proj] A platform signature is read as a Salvo fn's, its host
+// trusted to answer what the backend asks for: a projection into a value of
+// a platform type (a `List`), or of a Salvo struct, read-only or writable (a
+// locator, whose host answers the struct's path). Not one into a value of a
+// type parameter, whose representation no backend knows.
 struct Box { v: Str }
 struct Unit canbe Mut { hp: Int }
+struct Team canbe Mut { captain: Mut Unit, bench: Mut List<Mut Unit> }
 
-//~ error[platform-proj:salvo-root]
+platform fn best(t: Team, i: Int) [] -> proj(t) Mut Unit => t, i
 platform fn peek(b: Box) [] -> proj(b) Str => b
 platform fn pick(units: List<Mut Unit>, i: Int) [] -> (proj(units) Mut Unit)? => units, i
 platform fn first_of<T>(xs: List<T>) [] -> (proj(xs) T)? => xs
@@ -32,14 +34,12 @@ platform fn into<C>(
 //~ error[platform-proj:generic-root]
 platform fn look<C>(c: C) [] -> proj(c) Str => c
 
-// [platform-proj] A projection of a concrete type cannot be given to a host,
-// which would have to read through it; over a type parameter it is an
-// opaque element. A projection parameter itself is materialized at the call.
-//~ error[platform-proj:concrete-element]
+// [platform-proj] Projections of a concrete type inside a parameter's type
+// are accepted as a Salvo fn's are (the Rust backend refuses them in host
+// code, `rs-host-abi:concrete-element`). A projection parameter itself is
+// materialized at the call.
 platform fn total_hp(xs: List<proj(?r) Unit>) [] -> Int => xs
-//~ error[platform-proj:concrete-element]
 platform fn total_hp_of(xs: Array<proj(?r) Mut Unit>) [] -> Int => xs
-//~ error[platform-proj:concrete-element]
 platform fn named(xs: List<(Str, proj(?r) Unit)>) [] -> Int => xs
 platform fn hp(u: proj(?r) Unit) [] -> Int => u
 

@@ -132,6 +132,11 @@ pub(crate) struct FnState {
     /// answers as a list of a free variable held as positions, for a `let`
     /// whose binding names none (`map(hurt, (p) -> p)`).
     pub free_ret_root: Option<super::paths::Handle>,
+    /// [rs-generic-proj] Set while `locator` renders a call answering a
+    /// bare free variable held as positions (`heaviest(hurt, f)`): the
+    /// call may answer the position, and sets `free_pos_ret` to its root.
+    pub pos_ret: bool,
+    pub free_pos_ret: Option<super::paths::Handle>,
     /// [rs-root-bundle] While a bundled callee's arguments render: its type
     /// parameters (whose fn types take the bundle) and the call's bundle type.
     pub callee_bundle: Option<(Vec<String>, String)>,
@@ -2626,8 +2631,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                     self.error(messages::rs_path_lending_member_not_place());
                 }
-                // [rs-host-wrap] A member's handler may be host code, and no
-                // member call wraps callbacks over positions yet.
+                // [rs-host-abi] [rs-pos-list] A member's handler may be host
+                // code, and no member takes a list of positions yet.
                 if args.iter().any(|a| is_pos_list(&a.ty)) {
                     self.error(messages::rs_pos_list_unsupported("passed to an effect member"));
                 }
@@ -5944,7 +5949,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 return self.loc_call(id, f, type_args, args, indent);
             }
         }
-        if matches!(target, FnRef::Decl(id) if self.s.fn_decl(id).is_some_and(|f| self.s.is_locator(f))) {
+        if matches!(target, FnRef::Decl(id) if self.s.fn_decl(id).is_some_and(|f| self.s.is_locator(f))) || (!self.f.pos_ret && self.answers_free_position(e)) {
             if let Some(m) = self.locator(e, indent) {
                 return self.materialize(m, &e.ty);
             }
@@ -6047,19 +6052,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.materialize(m, &e.ty)
             }
             FnRef::Decl(id) => {
-                // [rs-generic-proj] A type variable no slot is written over,
-                // bound to a projection it holds or to a type with roots:
-                // refused where the callee may keep a fn value over it (§7
-                // clauses 1 and 2) or is host code, rendered by `free_plan`
-                // otherwise.
+                let pos_ret = std::mem::take(&mut self.f.pos_ret);
+                // [rs-generic-proj] [rs-host-abi] A type variable no slot is
+                // written over, bound to a projection it holds or to a type
+                // with roots: refused where the callee may keep a fn value
+                // over it (§7 clauses 1 and 2), rendered by `free_plan`
+                // otherwise, a platform fn's as a Salvo fn's.
                 let mut flagged: Vec<(String, Ty)> = Vec::new();
                 if let Some(f) = self.s.fn_decl(id) {
                     let send = id.name() == "send" && self.s.ast_fn(id).is_some_and(|af| af.intrinsic);
                     let sig = super::generic_proj::CalleeSig { type_params: &f.type_params, params: &f.params[f.effect_params.min(f.params.len())..], implicit_params: f.implicit_params, ret: &f.ret, slotted: self.s.slotted.of_fn(f), handed: self.s.slotted.handed_vars(f) };
                     let vars = if send { Vec::new() } else { self.s.generic_proj_vars(&sig, type_args, &self.f.own_proj) };
-                    let salvo_fn = self.s.ast_fn(id).is_some_and(|af| !af.intrinsic && !af.platform);
-                    let std_host = !salvo_fn && id.module().to_string().starts_with("std.");
-                    let kept = if send || std_host { None } else { self.s.kept_callback_call(&sig, type_args, &self.f.own_proj) };
+                    let intrinsic = self.s.ast_fn(id).is_some_and(|af| af.intrinsic);
+                    let kept = if send || intrinsic { None } else { self.s.kept_callback_call(&sig, type_args, &self.f.own_proj) };
                     // An owned place joined with a projection at a bare `T`
                     // (the checker's Q-G1: `same(q, d)` binds `proj(squad |
                     // d) Player`) would be lent as a borrow of a borrow: not
@@ -6067,6 +6072,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let joined = f.type_params.iter().zip(type_args).filter(|(_, b)| b.is_proj()).find(|(tp, _)| {
                         f.params.iter().zip(args).skip(f.effect_params).any(|(p, a)| matches!(&p.ty, Ty::Var(g) if g == &tp.name) && matches!(&a.kind, ExprKind::Held { lent: true, composite: false, value } if !value.ty.is_proj()))
                     });
+                    // [rs-host-abi] A host taking its `T` `Send + 'static`
+                    // cannot be handed a borrow.
+                    let borrowed = f.type_params.iter().zip(type_args).find(|(tp, b)| self.s.host_static(f, &tp.name) && self.s.holds_proj(b));
+                    if let Some((tp, b)) = borrowed {
+                        let linear = f.type_params.iter().any(|t| t.name == tp.name && t.canbe_linear) && !self.s.program.files.iter().any(|x| x.module == *f.id.module() && x.is_std);
+                        let (why, fix) = if linear {
+                            (format!("`{}` says `canbe linear`", tp.name), format!("`copy(…)` the value, or drop `canbe linear` from `{}`, which binds it `Clone`", tp.name))
+                        } else {
+                            ("std's runtime holds it across threads".to_string(), "`copy(…)` the value first".to_string())
+                        };
+                        self.error(messages::rs_host_abi_static(&f.name, &tp.name, &b.to_string(), &why, &fix));
+                        return "()".to_string();
+                    }
                     if let Some((tp, b)) = joined {
                         self.error(messages::rs_generic_proj_shape(&f.name, &tp.name, &b.to_string(), "an owned place is joined with a projection at it"));
                         return "()".to_string();
@@ -6076,18 +6094,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         // mistake, one diagnostic).
                         self.error(messages::rs_generic_proj_kept_callback(&f.name, &var, &ty.to_string(), why));
                         return "()".to_string();
-                    } else if let Some((var, ty)) = vars.first() {
-                        if salvo_fn {
-                            flagged = vars.clone();
-                        } else if !std_host {
-                            // std's host fns take a variable bound to a
-                            // projection as the caller holds it (the borrow or
-                            // the position), as they did while their
-                            // signatures wrote a slot over it; a list of
-                            // positions with callbacks over its elements is
-                            // `host_positions`' below.
-                            self.error(messages::rs_generic_proj_host(&f.name, var, &ty.to_string()));
-                        }
+                    } else if !intrinsic {
+                        // An intrinsic is lowered in place, over what the
+                        // caller holds.
+                        flagged = vars.clone();
                     }
                 }
                 if let Some(af) = self.s.ast_fn(id) {
@@ -6112,7 +6122,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // the callee, bound to a projection: the borrow `&X` where
                 // every occurrence is read-only, the position where one is
                 // written (the Rust rendering record §2.3).
-                let platform_fn = self.s.ast_fn(id).is_some_and(|af| af.platform);
                 let mut top_args: Vec<Ty> = type_args.to_vec();
                 let bound_args: Vec<Ty> = type_args.to_vec();
                 let mut top_reps: Vec<(String, String, super::slots::TopRep)> = Vec::new();
@@ -6124,14 +6133,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // An implicit's fill carries no type arguments: where every
                 // variable of the callee is a slot's bound arm by arm, each
                 // is the element the arms give (below).
-                if !platform_fn && type_args.is_empty() && !f.type_params.is_empty() {
+                if type_args.is_empty() && !f.type_params.is_empty() {
                     let tops = self.top_slots(f);
                     let all = (0..f.type_params.len()).all(|ti| tops.iter().any(|(t, v, s)| *t == ti && self.mixed_borrow(e, f, args, v, s).is_some()));
                     if all {
                         top_args = vec![Ty::Unknown; f.type_params.len()];
                     }
                 }
-                if !platform_fn && top_args.len() == f.type_params.len() {
+                if top_args.len() == f.type_params.len() {
                     for (ti, v, s) in self.top_slots(f) {
                         if let Some((arms, el)) = self.mixed_borrow(e, f, args, &v, &s) {
                             top_args[ti] = el;
@@ -6164,7 +6173,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // element of its mixed arguments (`eq(u, w)` over `eq<T>(a: T?,
                 // b: T?)`); a fill, which carries no type arguments, only
                 // where every variable is one.
-                let mut bare_mixed = if platform_fn { Vec::new() } else { self.bare_mixed(f, type_args, args) };
+                let mut bare_mixed = self.bare_mixed(f, type_args, args);
                 if type_args.is_empty() && bare_mixed.len() != f.type_params.len() {
                     bare_mixed.clear();
                 }
@@ -6216,7 +6225,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mut free = super::generic_proj::FreePlan::default();
                 let mut free_refused = false;
                 if !flagged.is_empty() {
-                    match self.free_plan(f, &flagged, args, &pos_args, &e.ty) {
+                    match self.free_plan(f, &flagged, args, &pos_args, &e.ty, pos_ret) {
                         Ok(p) => {
                             if let Some((v, root)) = self.borrow_captures(f, &flagged, args, &p) {
                                 let b = flagged.iter().find(|(x, _)| *x == v).map(|(_, t)| t.to_string()).unwrap_or_default();
@@ -6235,6 +6244,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                     }
                 }
+                // Handed to `locator` once the call is rendered: a call among
+                // its arguments must not clear it.
+                let ret_pos = if pos_ret { free.ret_pos.clone() } else { None };
                 let free_pos_tis: Vec<usize> = free.pos.iter().map(|p| p.ti).collect();
                 // Set once the call is rendered: a call among its arguments
                 // sets its own.
@@ -6275,25 +6287,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let why = (f.name.clone(), p0.var.clone(), bound_args.get(p0.ti).map(|t| t.to_string()).unwrap_or_default());
                     self.f.free_cbs.insert(body as *const Block as usize, FreeLambda { params: over, answers_pos, why });
                 }
-                // [rs-host-wrap] Host code never resolves a projection: a
-                // list of positions given to a host fn's `List<T>` is the
-                // host's `T`, and its callbacks are wrapped below.
-                let platform = self.s.ast_fn(id).is_some_and(|af| af.platform);
-                let host_pos = if platform && pos_args.iter().any(|l| l.is_some()) {
-                    match self.host_positions(f, &ps, args, &pos_args) {
-                        Ok(h) => h,
-                        Err(why) => {
-                            self.error(messages::rs_pos_list_host(&f.name, why));
-                            Vec::new()
-                        }
-                    }
-                } else {
-                    Vec::new()
-                };
                 for (i, l) in pos_args.iter().enumerate() {
-                    if host_pos.iter().any(|h| h.lists.contains(&i)) || platform {
-                        continue;
-                    }
                     if l.is_some() && !takes_pos_lists.contains(&i) && !free.lists.contains(&i) && !free_refused {
                         self.error(messages::rs_pos_list_unsupported("passed to a parameter that does not take its root alongside"));
                     }
@@ -6308,10 +6302,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 let pl = self.f.pos_list_size || pos_args.iter().any(|l| l.is_some());
                 let saved_pl = std::mem::replace(&mut self.f.pos_list_size, pl);
-                // [rs-canbe-proj] [rs-host-wrap] A callback over a `T` given
-                // positions is rendered over the element they resolve to: the
-                // rooted callee rebinds it, the host call wraps it.
-                for (var, li) in rooted.iter().map(|r| (&r.var, r.lists[0])).chain(host_pos.iter().map(|h| (&h.var, h.lists[0]))) {
+                // [rs-canbe-proj] A callback over a `T` given positions is
+                // rendered over the element they resolve to: the rooted
+                // callee rebinds it.
+                for (var, li) in rooted.iter().map(|r| (&r.var, r.lists[0])) {
                     if pos_args.get(li).is_some_and(|l| l.is_some()) {
                         if let Some((_, el)) = super::rooted::pos_list_root(&args[li].ty) {
                             self.f.call_subst.insert(var.clone(), el);
@@ -6324,7 +6318,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // call's bundle, the callbacks over the elements wrapped.
                 let forced = self.f.force_pos.remove(&(e as *const Expr as usize));
                 let errors_before = self.s.errors.len();
-                let walk = if platform || !rooted.is_empty() {
+                let walk = if !rooted.is_empty() {
                     None
                 } else {
                     match self.walk_call(f, &ps, args, forced, indent) {
@@ -6362,7 +6356,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // [rs-root-bundle] A bundled callee's callbacks take the
                 // call's bundle: the one in scope, the root of a walk of
                 // positions, or none.
-                let bundle_vars = if platform { None } else { self.bundle_vars_of(f) };
+                let bundle_vars = self.bundle_vars_of(f);
                 // [rs-slot-root] A callee with several groups that take a
                 // root is rendered at its declaration only: its call would
                 // hand each group its own root.
@@ -6429,9 +6423,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 }
                 self.f.pos_list_size = saved_pl;
-                for h in &host_pos {
-                    self.wrap_host_callbacks(h, &f.name, &ps, args, &mut lets, &mut a);
-                }
                 self.f.split_at = saved_at;
                 // [rs-view] A view argument's root, alongside.
                 // [rs-view] A view stored into a list or optional of views
@@ -6679,6 +6670,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 // The outermost call finishes last, so a `let` reads its own.
                 self.f.free_ret_root = free_ret_root;
+                if pos_ret {
+                    self.f.free_pos_ret = ret_pos;
+                }
                 let ret = self.callee_ret(f);
                 // [generic-union-span] Flatten a nested span result back to
                 // the call's own (flat) type before anything else uses it.
@@ -7020,7 +7014,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let code = self.value(value, indent);
         // Only a Salvo fn's call sets it as it finishes; anything else (an
         // intrinsic, a locator) could leave a call's among its arguments.
-        let salvo_call = matches!(&peel_wrappers(value).kind, ExprKind::Call { target: FnRef::Decl(id), .. } if self.s.ast_fn(id).is_some_and(|af| !af.intrinsic && !af.platform) && self.s.fn_decl(id).is_some_and(|f| !self.s.is_locator(f)));
+        let salvo_call = matches!(&peel_wrappers(value).kind, ExprKind::Call { target: FnRef::Decl(id), .. } if self.s.ast_fn(id).is_some_and(|af| !af.intrinsic) && self.s.fn_decl(id).is_some_and(|f| !self.s.is_locator(f)));
         let free_root = self.f.free_ret_root.take().filter(|_| salvo_call);
         let Some(root) = root.or(free_root) else {
             self.error(messages::rs_pos_list_unsupported("built here"));
@@ -7048,7 +7042,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         while let Some(ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. }) = a.map(|a| &a.kind) {
             a = Some(value);
         }
-        // [rs-host-wrap] A host fn answering a list of its `T` over a list
+        // [rs-host-abi] A host fn answering a list of its `T` over a list
         // of positions answers positions in that list's root; so does a
         // rooted fn answering a list of its `T` [rs-canbe-proj].
         // The argument is one given to a list of the type variable the

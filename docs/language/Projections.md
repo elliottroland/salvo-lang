@@ -681,8 +681,8 @@ A read-only result is less demanding. `-> proj(xs) Player` may be answered
 by any projection into `xs`, including one whose place the body cannot see:
 the result of a fn value whose type says its result lives in the argument
 given `xs` (see [Function types and
-callbacks](#function-types-and-callbacks)), or of host code (see
-[Platform functions](#platform-functions)). Such a projection can be read
+callbacks](#function-types-and-callbacks)), or of one of the standard
+library's host readers (see [Platform functions](#platform-functions)). Such a projection can be read
 but, having no known place, can never be written through, whatever its
 element type.
 
@@ -2538,71 +2538,75 @@ none.
 
 A `platform fn` is declared in Salvo and implemented by host code, one body
 per backend, and a `platform handler` implements an effect's members the
-same way (see [Backends](Backends.md#platform-functions)). Host code is
-written against one shape for each parameter and result, and Salvo cannot
-see what it does, so projections meet it under one principle: **the host
-never resolves a projection.** It is never given a root, and it never has
-to find an element through a position. The rules below follow from that,
-and they are the same for the standard library's platform functions and
-for yours, and for the members of a platform handler, which are host code
-too.
+same way (see [Backends](Backends.md#platform-functions)). Salvo cannot see
+what host code does, so it reads a platform function **as it would read a
+Salvo function of the same signature, and trusts the host** to do what the
+signature says. The rules are the same for the standard library's
+platform functions and for yours, and for the members of a platform
+handler, which are host code too.
 
 **Plain parameters are materialized.** The host receives the value, on Rust
 as a `&T` or `&mut T` and on Kotlin as the object, whether the caller passed
 an owned value or a projection.
 
-**Elements of a type parameter are opaque.** A host function over
-`List<T>` receives the elements as values it may store, move, clone,
-return and drop, and no root is passed to it. That is all a generic host
-does with a `T` anyway, so the elements may be owned values or places
-alike, as `T` binds either:
+**A type parameter binds places as it binds values.** A host function over
+`List<T>` may store, move, clone, return and drop its elements, and a
+callback over `T` sees each element as the Salvo lambda expects it. So the
+elements may be owned values or places alike, as `T` binds either, and an
+element the host answers is a place where the caller gave places:
 
 ```salvo
-platform fn sort_by<T>(list: List<T>, cmp: (T, T) -> Int) [] -> Mut List<T> => list, cmp
+platform fn heaviest<T>(xs: List<T>, weight: (x: T) -> Int) [] -> T? => xs, weight
+
+let hurt = filter(squad, (f) -> f.hp < 5)
+let h = heaviest(hurt, (f) -> f.hp) ?: return
+h.hp = 77                                       // writes the element in squad
 ```
 
-**Callbacks are wrapped.** Where the host hands an element to a callback,
-the compiler gives it a wrapper that resolves the element before the
-Salvo lambda sees it, so the lambda receives the element, materialized, and
-the host code does not change. For `hurt`, a list of positions into
-`squad`, the Rust call is:
+The host is written once, as over owned values. On Rust the backend hands
+it what it would hand a Salvo function with this signature: positions into
+`squad`, with each callback built where the call is written so that it
+reads the element at its position. The answered position is a place in
+`squad`:
 
 ```rust
-// host code, written once for every T
-pub fn sort_by<T: Clone>(list: &Vec<T>, cmp: &mut dyn FnMut(&T, &T) -> i32) -> Vec<T>
-
-// the call the compiler writes for sort_by(hurt, cmp)
-sort_by(&hurt, &mut |a, b| cmp(&squad[*a], &squad[*b]))
+// host code: what the stub `salvo platform generate` writes looks like this
+pub fn heaviest<T: Clone>(xs: &Vec<T>, weight: &mut dyn FnMut(&T) -> i32) -> Option<T>
 ```
 
 So std's [sort](../../lib/std/core/list.sv#fn-sort), a Salvo function over
 the host's `sort_by`, sorts places as it sorts values: `sort(hurt)` is a
-list of places in `squad`, in order.
+list of places in `squad`, in order. A slot written in a host signature
+(`xs: List<proj(?root) T>`) is read as in a Salvo function too: on Rust
+the host is also given the group's root, last, and reads an element
+through it.
 
-**A host answers projections only into values of its own platform types.**
-A locator the host implements, such as std's optional
-[`get`](../../lib/std/core/list.sv#fn-get) over `List`, answers a
-projection into a value whose representation the host defines: Rust
-answers an index into its own `Vec`, Kotlin the element itself. A chain
-through opaque elements is fine: `get` over `List<T>` answers `proj(list)
-T`, a chain when `T` is a projection, and the host only answers the outer
-link, which is its own. A projection into anything else (a value of a type parameter,
-`-> proj(c) Mut T` with `c: C`, or a Salvo struct) is an error at the
-declaration, since the host cannot build a position into a type whose
-representation it does not know.
-
-**A projection with a concrete element type cannot be given to a host.**
-The host would have to read the element, and it cannot resolve one:
+**A host locator answers a place.** A platform function answering
+`proj(c) Mut X`, or `proj(c) T` over a type parameter, is a locator, as a
+Salvo function with that result is, and a write through what it answers
+lands in `c`. `c` may be a list, a map or a struct of your own. The host
+answers the place in the form the backend uses: on Rust an index into a
+list, or a value of a generated enum naming the field path the element is
+reached by (`Captain`, `Bench(i)` for a `Team` with a `captain` and a
+`bench`); on Kotlin the element itself. The standard library's other
+platform functions answer read-only borrows.
 
 ```salvo
-platform fn total_hp(xs: List<proj(?r) Player>) [] -> Int            // error at the signature
+struct Team canbe Mut { captain: Mut Fighter, bench: Mut List<Mut Fighter> }
+
+platform fn best(t: Team, i: Int) [] -> proj(t) Mut Fighter => t, i
 ```
 
-The remedies are a plain element type (`xs: List<Player>`, so a caller
-with projections copies them first), a generic host with a callback
-(`platform fn total<T>(xs: List<T>, f: (x: T) -> Int)`, whose
-callback the compiler wraps), or a Salvo function, which resolves
-projections itself.
+A projection rooted in a value of a type parameter (`-> proj(c) Mut T`
+with `c: C`) is an error at the declaration: no backend knows where an
+element sits inside a type it cannot see.
+
+**Projections of a concrete element type** (`xs: List<proj(?r) Player>`)
+are accepted as in a Salvo function. The Rust backend does not yet hand
+them to host code, since the host would see borrows from an owned list and
+positions from a list of places, and reports it at the declaration; a
+generic host with a callback (`platform fn total<T>(xs: List<T>, f: (x: T)
+-> Int)`) runs on both backends.
 
 **Host authors must not use an element's own equality, hashing or
 printing.** An opaque element may be a position on Rust, whose `==`, hash
@@ -2614,7 +2618,7 @@ implements the effect**, since the call cannot know which handler serves
 it, and the rules above apply to the member's signature.
 
 `salvo platform generate` writes the host stub to match the declared
-types.
+types, in the shape the backend calls. It never overwrites a host file.
 
 ## What the backends do
 

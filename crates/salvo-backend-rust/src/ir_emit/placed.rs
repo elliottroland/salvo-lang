@@ -27,14 +27,17 @@ pub(crate) const MARKER: &str = "__M_";
 
 impl<'p> Shared<'p> {
     /// [rs-place] The type variable `f` answers places of through `Placed`:
-    /// `f` is a locator with a Salvo body over a parameter `List<T>` or
+    /// `f` is a locator with a Salvo body (or a program's platform locator) over a parameter `List<T>` or
     /// `Deque<T>` (a qualified one too, `Heap List<T>`) whose result is a
     /// place of that bare `T`, no slot is written over `T`, and nothing else
     /// in `f`'s rendering stops a call from spelling every type argument
     /// (an effect variable, a `once` parameter, a path type parameter, an
     /// erased fn).
     pub(crate) fn placed_var(&self, f: &FnDecl) -> Option<String> {
-        if f.kind != FnKind::Plain || f.body.is_none() || !self.is_locator(f) || f.id.kind() != salvo_core::DeclKind::Fn {
+        // [rs-host-abi] A program's platform locator too: its host answers
+        // the place as the Salvo body would. std's are the backend's own.
+        let platform = f.kind == FnKind::Platform && !self.ast_fn(&f.id).is_some_and(|af| af.intrinsic) && !f.id.module().to_string().starts_with("std.");
+        if !(f.kind == FnKind::Plain && f.body.is_some() || platform) || !self.is_locator(f) || f.id.kind() != salvo_core::DeclKind::Fn {
             return None;
         }
         if f.type_params.iter().any(|t| t.effect) || !super::ModuleEmitter::generic_path_pairs(f).is_empty() {

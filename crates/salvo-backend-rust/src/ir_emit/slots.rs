@@ -94,6 +94,11 @@ impl Slotted {
         self.over.get(&f.id).map(|v| v.iter().filter(|(s, _)| slots.contains(s)).filter_map(|(_, i)| f.type_params.get(*i).map(|t| t.name.clone())).collect()).unwrap_or_default()
     }
 
+    /// The slot `f` writes right over its type variable at index `ti`.
+    pub fn slot_over_var(&self, f: &DeclId, ti: usize) -> Option<String> {
+        self.over.get(f)?.iter().find(|(_, i)| *i == ti).map(|(s, _)| s.clone())
+    }
+
     /// The slots `f` writes right over one of its type variables.
     pub fn own_slots(&self, f: &DeclId) -> Vec<String> {
         self.over.get(f).map(|v| v.iter().map(|(s, _)| s.clone()).collect()).unwrap_or_default()
@@ -809,7 +814,7 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
     pub fn top_position_call(&self, value: &salvo_core::ir::Expr) -> bool {
         let salvo_core::ir::ExprKind::Call { target: salvo_core::ir::FnRef::Decl(id), type_args, root_bindings, .. } = &value.kind else { return false };
         let Some(f) = self.s.fn_decl(id) else { return false };
-        if self.s.ast_fn(id).is_some_and(|af| af.platform || af.intrinsic) || type_args.len() != f.type_params.len() {
+        if self.s.ast_fn(id).is_some_and(|af| af.intrinsic) || type_args.len() != f.type_params.len() {
             return false;
         }
         let tas = self.s.slot_reps(id, type_args, root_bindings, &self.f.own_slots).unwrap_or_else(|| type_args.clone());

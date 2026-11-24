@@ -595,6 +595,42 @@ fn platform_generate_renders_a_host_handler_skeleton() {
     );
 }
 
+/// [rs-host-abi] [platform-tree] A platform fn's stub has the ABI a Salvo
+/// fn of its signature gets: an unslotted `T` bound `Clone`, a slotted
+/// group's root last, named after its slot, with the element `E` its
+/// callbacks see; a user's `canbe linear` `T` the host may only move,
+/// `Send + 'static`; a locator into a struct answers the generated path
+/// enum, whose ways (named after the field path) the stub's comment lists.
+#[test]
+fn platform_generate_writes_a_platform_fn_stub_in_the_host_abi() {
+    let program = build_program(&[(
+        "main.sv",
+        r#"
+platform fn heaviest<T>(xs: List<T>, weight: (x: T) -> Int) [] -> T? => xs, weight
+platform fn tally_by<T>(xs: List<proj(?team) T>, weight: (x: T) -> Int) [] -> Int => xs, weight
+platform fn keep<T canbe linear>(x: T) [] -> T => !x
+struct Fighter canbe Mut { hp: Int }
+struct Team canbe Mut { captain: Mut Fighter, bench: Mut List<Mut Fighter> }
+platform fn best(t: Team, i: Int) [] -> proj(t) Mut Fighter => t, i
+fn main() [use] {
+    use StdConsole()
+}
+"#,
+    )]);
+    let files = salvo_backend_rust::platform_skeletons(&program, None).unwrap_or_else(|errors| panic!("skeleton errors:\n{}", errors.join("\n")));
+    let src = &files[0].content;
+    for expected in [
+        "pub fn heaviest<T: Clone>(xs: &Vec<T>, weight: &mut dyn FnMut(&T) -> i32) -> Option<T> {",
+        "pub fn tally_by<T: Clone + crate::seq::Proj<R, E>, R: ?Sized, E: ?Sized>(xs: &Vec<T>, weight: &mut dyn FnMut(&E) -> i32, team: &R) -> i32 {",
+        "pub fn keep<T: Send + 'static>(x: T) -> T {",
+        "pub fn best(t: &crate::Team, i: i32) -> crate::__Proj_Team__Fighter_ {",
+        "Captain",
+        "Bench(usize)",
+    ] {
+        assert!(src.contains(expected), "expected `{expected}` in:\n{src}");
+    }
+}
+
 /// [platform-handler] End to end under rustc with the *generated* skeleton,
 /// one stub filled in. The asserted stdout is byte-identical to the Kotlin
 /// backend's run of the same program.

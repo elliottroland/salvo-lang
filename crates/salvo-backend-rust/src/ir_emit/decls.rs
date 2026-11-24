@@ -704,6 +704,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if i.actor {
             self.actor_interface(i);
         }
+        // [rs-host-abi] A platform handler's members: the same refusal as
+        // a platform fn's.
+        if self.s.platform_effects.contains_key(&self.s.key_of(&i.id, &i.name)) {
+            let outer: Vec<String> = i.type_params.iter().map(|t| t.name.clone()).collect();
+            for m in &i.members {
+                let vars: Vec<String> = outer.iter().cloned().chain(m.type_params.iter().map(|t| t.name.clone())).collect();
+                if let Some(p) = m.params.iter().find(|p| self.s.concrete_proj_inside(&p.ty, &vars, false)) {
+                    self.error(messages::rs_host_abi_concrete_element(&format!("`{}` (served by a platform handler)", m.name), &p.local.0));
+                }
+            }
+        }
         self.platform_interface(i, &sigs);
         // [platform-factory] [rs-platform-factory] a platform-handled member's
         // factories: the result's and the `Reply<T>` payloads' together.
@@ -1277,13 +1288,24 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         // [rs-fn-field] A fn whose result holds its callbacks takes them owned.
         let stores = self.stores_callbacks(f);
-        let core_platform = f.kind == FnKind::Platform && f.id.module().is_std_core() && self.s.program.files.iter().any(|x| x.module == *f.id.module() && x.is_std);
-        let bound = if f.kind == FnKind::Platform && !core_platform { "Send + 'static" } else { "Clone" };
+        let bound = "Clone";
         let erased_fn = self.s.ast_fn(&f.id).is_some_and(|af| {
             let fi = self.s.file_of(&f.id).unwrap_or(0);
             self.s.erased.fns.contains(&(fi, af.name.span))
         });
         let mut tps = if erased_fn { Vec::new() } else { self.generics(&f.type_params, bound) };
+        // [rs-host-abi] A platform fn's type parameters are bound as a Salvo
+        // fn's are (the host may clone a `T` it answers), but for those the
+        // host may only move: those of std's runtime, whose values it holds
+        // across threads, and a user's `canbe linear` ones, `Send + 'static`
+        // (an erased payload, a host type's element).
+        if f.kind == FnKind::Platform && !erased_fn {
+            for (t, tp) in tps.iter_mut().zip(&f.type_params) {
+                if self.s.host_static(f, &tp.name) {
+                    *t = format!("{}: Send + 'static", tp.name);
+                }
+            }
+        }
         // [rs-fn-field-send] A closure kept past the call captures values of
         // these parameters' types.
         if let Some(send) = self.s.send_bounds.get(&f.id) {
@@ -1405,8 +1427,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         for (i, p) in params.iter().enumerate() {
             let n = rs_ident(&p.local.0);
             if let Some(&k) = anchors.get(&i) {
-                // [rs-path] The handle is a path in its container parameter.
-                let c = format!("__c{i}_");
+                // [rs-path] The handle is a path in its container parameter
+                // (a host's [rs-host-abi] is handed it under its own name).
+                let c = if f.kind == FnKind::Platform { n.clone() } else { format!("__c{i}_") };
                 let Some(pt) = self.handle_path_ty(&p.ty) else { continue };
                 let pt_text = self.path_rust(&pt);
                 ps.push(format!("{c}: {pt_text}"));
@@ -1473,6 +1496,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let mut_kw = if kind == super::body::Kind::Owned && !matches!(p.ty.strip_quals(), Ty::Fn { .. }) { "mut " } else { "" };
             ps.push(format!("{mut_kw}{n}: {t}"));
         }
+        let declared = ps.len();
         // [rs-view] A view parameter's root comes alongside, after the
         // declared parameters.
         let view_anchors = if loc { Vec::new() } else { salvo_core::ir::sig::view_anchors(self.s.slotted.of_fn(f)) };
@@ -1540,7 +1564,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let vis = if recv.is_some() { "" } else { "pub " };
         let head = format!("{pad}{vis}fn {name}{g}({}){ret}", ps.join(", "));
         if f.kind == FnKind::Platform {
-            let body = if loc { self.platform_loc_body(f, indent + 1) } else { self.platform_fn_body(f, indent + 1) };
+            let vars: Vec<String> = f.type_params.iter().map(|t| t.name.clone()).collect();
+            if let Some(p) = f.params.iter().skip(f.effect_params).find(|p| self.s.concrete_proj_inside(&p.ty, &vars, false)) {
+                self.error(messages::rs_host_abi_concrete_element(&format!("`platform fn {}`", f.name), &p.local.0));
+            }
+            // [rs-host-abi] The host takes the hidden parameters too, after
+            // the declared ones and in their order.
+            let hidden: Vec<String> = ps[declared.min(ps.len())..].iter().map(|p| p.split(':').next().unwrap_or_default().trim().trim_start_matches("mut ").to_string()).collect();
+            let body = if loc { self.platform_loc_body(f, indent + 1) } else { self.platform_fn_body(f, &hidden, indent + 1) };
             return format!("\n{head} {{\n{body}{pad}}}\n");
         }
         let Some(b) = &f.body else { return String::new() };
@@ -1603,7 +1634,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     /// [platform-fn] A platform fn's wrapper: the host's fn, checked.
-    fn platform_fn_body(&mut self, f: &FnDecl, indent: usize) -> String {
+    fn platform_fn_body(&mut self, f: &FnDecl, hidden: &[String], indent: usize) -> String {
         let pad = "    ".repeat(indent);
         let module = f.id.module().clone();
         self.s.platform_hosts.insert(module.clone());
@@ -1640,6 +1671,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             })
             .collect();
+        let args: Vec<String> = args.into_iter().chain(hidden.iter().cloned()).collect();
         let call = format!("crate::{}::{}({})", host_mod_name(&module), rs_ident(&f.name), args.join(", "));
         match f.result_check.clone().filter(|_| !self.s.abi) {
             Some(plan) => {
@@ -1651,8 +1683,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
-    /// [rs-loc] A platform fn's locator: the position of the borrow the
-    /// host answers, in the anchor.
+    /// [rs-loc] [rs-host-abi] A platform fn's locator: std's own are the
+    /// backend's positions (an index, an entry's slot); any other host
+    /// answers the position itself.
     fn platform_loc_body(&mut self, f: &FnDecl, indent: usize) -> String {
         let pad = "    ".repeat(indent);
         let module = f.id.module().clone();
@@ -1676,12 +1709,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if matches!(module.0.as_slice(), [s, a, b] if s == "std" && a == "core" && b == "map") && f.name == known::GET_PRESENT_FN {
             return format!("{pad}crate::{}::slot_of({}).expect(\"salvo: a `KeyOf` key is present\")\n", host_mod_name(&module), args.join(", "));
         }
-        let call = format!("crate::{}::{}({})", host_mod_name(&module), rs_ident(&f.name), args.join(", "));
-        if f.ret.strip_quals().has_none_arm() {
-            format!("{pad}{call}.map(|__x_| {anchor}.iter().position(|__e_| std::ptr::eq(__e_, __x_)).expect(\"salvo: a borrow outside its container\"))\n")
-        } else {
-            format!("{pad}{{ let __x_ = {call}; {anchor}.iter().position(|__e_| std::ptr::eq(__e_, __x_)).expect(\"salvo: a borrow outside its container\") }}\n")
-        }
+        // [rs-host-abi] Any other host locator answers what the backend
+        // answers for a Salvo locator of its signature (a list index, a
+        // `Placed` place, a struct's path), handed on.
+        format!("{pad}crate::{}::{}({})\n", host_mod_name(&module), rs_ident(&f.name), args.join(", "))
     }
 
     /// [platform-check] Checks on the value behind the reference `v`.

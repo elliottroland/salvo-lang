@@ -7733,26 +7733,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [platform-proj] The host never resolves a projection. So a
-    /// projection in a host-implemented signature is rooted only in a
-    /// value of a platform type the host itself represents (a `List`, a
-    /// `Map`, a `Str`, a user's `platform type`): one rooted in a value of a
-    /// type parameter is `platform-proj:generic-root`, one rooted in a Salvo
-    /// type (a struct, a union) `platform-proj:salvo-root`. And a parameter
-    /// may hold projections only as opaque elements, over a type parameter:
-    /// a projection of a concrete type inside a parameter's type
-    /// (`xs: List<proj(?r) Player>`) is `platform-proj:concrete-element`,
-    /// since the host would have to read through it. A top-level projection
-    /// parameter is materialized at the call, as a plain one is. `outer` is
-    /// the enclosing effect's generics, for a member.
+    /// [platform-proj] A host-implemented signature is read as a Salvo
+    /// fn's, its host trusted to answer what the backend asks for (a list
+    /// index, a struct's path). A projection rooted in a value of a type
+    /// parameter is `platform-proj:generic-root`: the backend knows no path
+    /// into a type it cannot see. `outer` is the enclosing effect's
+    /// generics, for a member.
     fn check_platform_proj_roots(&mut self, f: &FnDecl, outer: &[Ident], what: &str) {
         let generics: Vec<&str> = f.generics.iter().chain(outer).map(|g| g.name.as_str()).collect();
-        for p in &f.params {
-            if let Some(at) = concrete_proj_element(&p.ty, &generics, false) {
-                self.error(at, messages::platform_proj_concrete_element(&what, &p.name.name));
-                return;
-            }
-        }
         let mut roots = Vec::new();
         for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.as_ref()) {
             proj_roots_in(t, &mut roots);
@@ -7799,14 +7787,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             };
             if let Some(base) = base.filter(|b| b.args.is_empty() && generics.contains(&b.name.name.as_str())) {
                 self.error(root.span, messages::platform_proj_generic_root(&what, &root.name, &base.name.name));
-                return;
-            }
-            let platform = base.is_some_and(|b| {
-                let key = Self::key_in(self.symbols, self.scope_of(b), &b.name.name);
-                self.symbols.intrinsic_types.contains_key(key.as_str())
-            });
-            if !platform {
-                self.error(root.span, messages::platform_proj_salvo_root(&what, &root.name, &p.ty));
                 return;
             }
         }
@@ -45427,32 +45407,6 @@ fn proj_roots_in<'a>(ty: &'a ast::Type, out: &mut Vec<&'a Ident>) {
             }
         }
         ast::Type::Literal { .. } | ast::Type::Fn { .. } => {}
-    }
-}
-
-/// [platform-proj] Where a projection of a concrete type sits inside a
-/// written parameter type (`List<proj(?r) Player>`), below its top level:
-/// what host code would have to read through. A projection over one of
-/// `generics` is an opaque element (lowered to the bare variable, which
-/// carries no `proj`); fn types are the callbacks' own business.
-fn concrete_proj_element(ty: &ast::Type, generics: &[&str], inside: bool) -> Option<Span> {
-    let over_var = |base: &TypeRef| base.args.is_empty() && generics.contains(&base.name.name.as_str());
-    match ty {
-        ast::Type::Named { qualifiers, base } => {
-            if inside && !over_var(base) {
-                if let Some(q) = qualifiers.iter().find(|q| crate::types::is_proj_name(&q.name.name)) {
-                    return Some(q.name.span);
-                }
-            }
-            base.args.iter().find_map(|a| concrete_proj_element(a, generics, true))
-        }
-        ast::Type::QualifiedGroup { base, .. } | ast::Type::Nullable { inner: base, .. } | ast::Type::Spread { inner: base, .. } => {
-            concrete_proj_element(base, generics, inside)
-        }
-        ast::Type::Array { elem, .. } => concrete_proj_element(elem, generics, true),
-        ast::Type::Union { arms, .. } => arms.iter().find_map(|a| concrete_proj_element(a, generics, inside)),
-        ast::Type::Tuple { elems, .. } => elems.iter().find_map(|a| concrete_proj_element(a, generics, true)),
-        ast::Type::Literal { .. } | ast::Type::Fn { .. } => None,
     }
 }
 

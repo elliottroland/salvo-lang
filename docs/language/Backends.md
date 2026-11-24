@@ -404,10 +404,11 @@ which calls the implementation; the wrapper is where the boundary checks run
 A platform fn takes no implicit parameters and declares no effects, and two
 platform fns may not overload each other (a platform fn may share its name
 with ordinary fns). It may have type parameters, which are opaque to the host:
-the host may store a `T`, move it, clone it, hand it back and drop it, and
-otherwise reach it only through the callbacks it is given. So a `T` may be
-a projection, which the host holds without resolving it; how that works,
-callbacks included, is in
+the host may store a `T`, move it, clone it (unless it says `canbe
+linear`), hand it back and drop it, and otherwise reach it only through the
+callbacks it is given. The backend calls it as it would call a Salvo
+function of the same signature, so a `T` may be a projection; how that
+works, callbacks and locators included, is in
 [Platform functions](Projections.md#platform-functions) on the Projections
 page.
 

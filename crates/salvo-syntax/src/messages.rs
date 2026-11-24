@@ -4450,27 +4450,12 @@ messages! {
         "`{name}` declares `<{var_name} !canbe Mut>`, and `{var_name}` is bound here to the type \
          parameter `{outer}`, which may be a type carrying `Mut`: declare `<{outer} !canbe Mut>`"
     );
-    /// [platform-proj] A projection of a concrete type given to host code.
-    platform_proj_concrete_element = "platform-proj:concrete-element" (what: &dyn std::fmt::Display, param: &dyn std::fmt::Display) => format!(
-        "{what} takes projections of a concrete type in `{param}`: host code never \
-         resolves a projection, so it could not read through them. Take plain values \
-         (a caller with projections copies them first), make the function generic over \
-         the element with a callback that reads it (the compiler resolves each element \
-         for the callback), or write it in Salvo"
-    );
     /// [platform-proj] A writable projection in host code rooted in a generic type.
     platform_proj_generic_root = "platform-proj:generic-root" (what: &dyn std::fmt::Display, root: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
         "{what} answers a projection into `{root}`, whose type `{ty}` is a type parameter: \
          host code answers projections only into values of its own platform types, and \
          cannot build a position into a type it does not know. Give `{root}` a platform \
          type, or write the function in Salvo"
-    );
-    /// [platform-proj] A projection in host code rooted in a Salvo type.
-    platform_proj_salvo_root = "platform-proj:salvo-root" (what: &dyn std::fmt::Display, root: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
-        "{what} answers a projection into `{root}` (`{ty}`), which is not a platform type: \
-         host code answers projections only into values whose representation it defines \
-         (a `List`, a `Map`, a `Str`, a `platform type`). Write the function in Salvo, or \
-         answer a copy"
     );
     /// [proj-send] A projection, or a value holding one, sent to an actor.
     proj_send_view = "proj-send:view" (ty: &dyn std::fmt::Display) => format!(

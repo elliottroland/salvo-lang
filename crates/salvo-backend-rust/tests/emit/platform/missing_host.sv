@@ -37,12 +37,11 @@ fn main() [use] {
 }
 
 //--- a_list_of_places_reaches_a_generic_host_as_its_positions
-// [rs-host-wrap] [platform-proj] The host never resolves a projection: a
-// list of places given to a generic platform fn's `List<T>` is the host's
-// `T` (positions), and the compiler wraps each callback over `T` so the
-// Salvo lambda sees the element resolved at the root: nothing but the
-// missing host file is refused (emit data has no platform root; run data
-// `platform/boundary.sv` runs it).
+// [rs-host-abi] [platform-proj] A platform fn gets the ABI a Salvo fn of its
+// signature gets: a slotted list of places reaches the host as positions,
+// with the group's root last and the callback over the element, as a
+// rooted Salvo fn's; nothing but the missing host file is refused (emit data
+// has no platform root; run data `platform/boundary.sv` runs it).
 struct Fighter canbe Mut { hp: Int }
 
 //~ refused[platform-tree:missing-host-file]
@@ -52,30 +51,31 @@ fn main() [use] {
     use StdConsole()
     let squad: List<Mut Fighter> = List(Mut Fighter { hp: 3 }, Mut Fighter { hp: 9 })
     let hurt = filter(squad, (f) -> f.hp < 5)
+    //~ emits: crate::tally_by_platform_::<usize, Vec<crate::Fighter>, crate::Fighter>(
     println(tally_by(hurt, (f) -> f.hp))
 }
 
-//--- a_host_answering_one_of_its_places_is_refused
-// [rs-host-wrap] What the call cannot wrap stays refused: a host answering
-// one of the positions it holds, outside a list of them, would hand back a
-// position with no root.
+//--- a_slotted_host_locator_over_positions_is_refused
+// [rs-host-abi] [rs-pos-list] A host locator over a slotted list is
+// refused over positions as a Salvo locator of its signature is (a locator
+// takes no group root); unslotted (`List<T>`), it is a `Placed` locator and
+// answers the stored position (run data `platform/boundary.sv`).
 struct Fighter canbe Mut { hp: Int }
 
-//~ refused[platform-tree:missing-host-file]
 platform fn last_of<T>(xs: List<proj(?root) T>) [] -> (proj(xs) proj(?root) T)? => xs
 
 fn main() [use] {
     use StdConsole()
     let squad: List<Mut Fighter> = List(Mut Fighter { hp: 3 }, Mut Fighter { hp: 9 })
     let hurt = filter(squad, (f) -> f.hp < 5)
-    //~ refused[rs-pos-list:host]
+    //~ refused[rs-pos-list:unsupported]
     println(last_of(hurt)?.hp ?: 0)
 }
 
 //--- a_writing_callback_beside_another_is_refused
-// [rs-host-wrap] Two wrapped callbacks capture the root, so a writing one
-// beside another would need it `&mut` twice: refused, as is one callback
-// writing two elements at once.
+// [rs-host-abi] [rs-pos-list] As for a Salvo fn of this signature: a
+// group with a writing callback beside another takes no root (it would be
+// lent `&mut` beside a shared borrow), so a list of positions is refused.
 struct Fighter canbe Mut { hp: Int }
 
 //~ refused[platform-tree:missing-host-file]
@@ -85,6 +85,22 @@ fn main() [use] {
     use StdConsole()
     let squad: List<Mut Fighter> = List(Mut Fighter { hp: 3 }, Mut Fighter { hp: 9 })
     let hurt = filter(squad, (f) -> f.hp < 5)
-    //~ refused[rs-pos-list:host]
+    //~ refused[rs-pos-list:unsupported]
     heal_by(hurt, (f) -> { f.hp = 1 }, (f) -> f.hp)
+}
+
+//--- a_host_over_projections_of_a_concrete_type_is_refused
+// [rs-host-abi] A host signature holding projections of a concrete type
+// inside a parameter's type is refused at the declaration: over an owned
+// list they would be borrows, over places positions, two ABIs for one host
+// fn (Kotlin runs it, run data `platform/boundary.sv`).
+struct Unit canbe Mut { hp: Int }
+
+//~ refused[platform-tree:missing-host-file]
+//~ refused[rs-host-abi:concrete-element]
+platform fn total_hp(xs: List<proj(?r) Unit>) [] -> Int => xs
+
+fn main() [use] {
+    use StdConsole()
+    println(total_hp(List(Unit { hp: 1 })))
 }

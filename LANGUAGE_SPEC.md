@@ -13856,47 +13856,47 @@ between endpoints and delivers what arrives into the scheduler.
   projection, and a place in the body's own slot are accepted: the `use`
   ends inside the call. Implementation: `check_handler_construction`
   (`handler_arg_reaches_places`).
-* [platform-proj] **The host never resolves a projection** (user decision
-  2026-11-18, explicit-roots point 12, replacing Q3a's concrete-root rule
-  and R6's capability test; Projections.md "Platform functions"). The same
-  for a `platform fn`, std's or a user's, and for each member of an effect a
-  `platform handler` serves (host code at every call, since the call cannot
-  know which handler serves it). Nothing here is std-only.
-  * **Plain parameters are materialized**: a projection given to a host's
-    plain `p: Player` (or a top-level `p: proj(?r) Player`) is lent the
-    value, `&squad[pos]` on Rust.
-  * **Elements of a type parameter are opaque** (`sort_by<T>(list:
-    List<T>, …)`, or `List<proj(?root) T>`): the host may store, move,
-    clone, return and drop them, and no root is passed to it, so places
-    bind a host's type variable as a Salvo fn's ([proj-type-var]); there is no capability test and no chain rule (R6's
-    `host_capability`, `check_host_chains` and `Checked::host_reach` are
-    gone, and so is `platform-proj:writable-held`). A Salvo fn passing its
-    slot on to host code is a call checked against the host's signature.
-  * **Callbacks see the element**: a callback over the host's `T` is wrapped
-    by the compiler, so the Salvo lambda (or named fn) receives the element
-    resolved at its root: materialized read-only for `(x: T)`, writable for
-    `(x: Mut T)`. A named fn whose parameter is the plain element type fills
-    a callback or an implicit over places (`cmp(a: Rank, b: Rank)` for
-    `?cmp` at `T = proj(squad) Mut Rank`, [fn-kept-borrow]
+* [platform-proj] **A platform function is read as a Salvo function of
+  its signature, and its host is trusted** (user, 2026-11-21, WP-I,
+  replacing 2026-11-18's "the host never resolves a projection", which had
+  replaced Q3a's concrete-root rule and R6's capability test; Projections.md
+  "Platform functions"). The same for a `platform fn`, std's or a user's,
+  and for each member of an effect a `platform handler` serves (host code
+  at every call, since the call cannot know which handler serves it).
+  Nothing here is std-only.
+  * **Places bind a host's type variable as a Salvo fn's**
+    ([proj-type-var]): `heaviest<T>(xs: List<T>, weight: (x: T) -> Int) ->
+    T?` given a list of places answers one of them, a place in the
+    caller's root, and a callback over `T` sees the element. A Salvo fn
+    passing its slot or its variable on to host code is a call checked
+    against the host's signature. A named fn whose parameter is the plain
+    element type fills a callback or an implicit over places (`cmp(a: Rank,
+    b: Rank)` for `?cmp` at `T = proj(squad) Mut Rank`, [fn-kept-borrow]
     `types::read_of_borrow`), so std's `sort`, `mut_sort` and
     `binary_search` take places. A `Mut` borrow (not a place) stays
     invariant [fn-erased-variance].
-  * **A host answers projections only into values of its own platform
-    types**: a projection in a host signature, read-only or writable, is
-    rooted in a parameter whose type is an `intrinsic type` or a `platform
-    type` (`List`, `Map`, `Str`, a user's `platform type`); rooted in a
-    type parameter it is `platform-proj:generic-root`, in a Salvo type (a
-    struct, a union) `platform-proj:salvo-root`, at the root's name. A chain
-    through opaque elements is fine: `get` over `List<T>`
-    answers `proj(list) T`.
-  * **A projection of a concrete type cannot be given to a host**: a `proj`
-    below a parameter's top level over anything but one of the fn's type
-    parameters (`xs: List<proj(?r) Player>`, an `Array<…>` or tuple element)
-    is `platform-proj:concrete-element` at the declaration, naming the
-    remedies (plain values, a generic host with a callback, a Salvo fn).
-    The check reads the signature as the checker sees it, where a slot over
-    a type parameter is the bare variable (P1's lowering) and one over a
-    concrete type keeps its `proj`.
+  * **Plain parameters are materialized**: a projection given to a host's
+    plain `p: Player` (or a top-level `p: proj(?r) Player`) is lent the
+    value.
+  * **A program's host locator answers a place**: a user's `platform fn`
+    answering `proj(c) Mut X`, or `proj(c) T` over a type parameter, is a
+    locator by its declared type as a Salvo fn is (`salvo_syntax::positions`
+    reads it so), and a write through its answer lands in `c`; the backend
+    asks the host for the place (on Rust a list index, a `Placed` place or
+    a struct's path, [rs-host-abi]). Its root may be a Salvo struct (the
+    retired `platform-proj:salvo-root` refused one). std's platform fns
+    other than its own locators (`get`, `get_at`, the map's `get`,
+    `get_present`, `slice`, `range_step`) stay readers: their hosts answer
+    borrows.
+  * **No root is a type parameter's value**: a projection rooted in a
+    parameter of a type parameter's type (`look<C>(c: C) -> proj(c) Str`)
+    is `platform-proj:generic-root`, at the root's name: no backend knows a
+    path into a type it cannot see.
+  * **A projection of a concrete type inside a parameter's type**
+    (`xs: List<proj(?r) Player>`) is accepted as a Salvo fn's is (the
+    retired `platform-proj:concrete-element` refused it); the Rust backend
+    refuses it in host code ([rs-host-abi]), Kotlin hands the host the
+    element references.
   * **Host authors must not use an element's own equality, hashing or
     printing** (documented, not checkable): an opaque element may be a
     position on Rust. std's hosts go through `cmp` and `?hash`/`?eq`;
@@ -13907,9 +13907,10 @@ between endpoints and delivers what arrives into the scheduler.
     element references, Rust renders them by name over the positions
     [rs-pos-list] (2026-11-18, R8).
   * Implementation: `Checker::check_platform_proj_roots`
-    (`check_platform_boundary`, `check_platform_handler`), `proj_roots_in`,
-    `concrete_proj_element`; `check_proj_instantiation` (no host case);
-    `value_fit` and `types::fn_param_reads_borrow` for the callback fit.
+    (`check_platform_boundary`, `check_platform_handler`), `proj_roots_in`;
+    `salvo_syntax::positions::lower` (which host fns are locators);
+    `check_proj_instantiation` (no host case); `value_fit` and
+    `types::fn_param_reads_borrow` for the callback fit.
 * [col-key-place] **A writable place is no key** (explicit-roots run, P6,
   2026-11-20): a keyed container never holds a key a write could change.
   Since WP-K of ROOTS_BUILD_PLAN.md this is [generic-canbe-mut] on std's

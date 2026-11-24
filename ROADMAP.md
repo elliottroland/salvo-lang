@@ -813,11 +813,10 @@ P1's agent's calls (explicit-roots run), to confirm:
 P1 left:
 
 - **The `root = x` override** (point 5) is not built (P2).
-- **Rust: a list of places given to a mutating platform function**
-  (`remove_first(hurt)`) is `rs-pos-list:host` since P6 (it answers one
-  of the positions it holds, `T?`, outside a list; "P6 left"); run data
+- *(Rust: `remove_first(hurt)` over a list of places renders since WP-I,
+  COMPLETED.md; run data
   `handles/canbe_proj.sv#a_collapsed_element_survives_a_change_to_its_list`
-  is Kotlin-only.
+  stays Kotlin-only for another reason, `rs-proj-position:unsupported`.)*
 - **A slot's set of roots** (point 14, `proj(a | b)` "one of" bound to a
   slot) is not checked: the lowering forgets which slot a root went to.
 - *(Rootless local types and struct fields: refused since P2a,
@@ -2076,8 +2075,8 @@ WP-C2 entry, "C2's first slice"):
      position rendering's limits, a union holding a projection (J6's) and
      a value holding writable projections without being one (a list of
      positions bound to `T`, say: no position stands for it);
-     `rs-generic-proj:host` for a platform fn or an intrinsic (no program
-     in the suite reaches it). A read-only holder, a scalar's projection,
+     `rs-generic-proj:host` for a platform fn or an intrinsic (retired by
+     WP-I, [rs-host-abi]). A read-only holder, a scalar's projection,
      a view or a type with roots, and the enclosing fn's slotted variable
      render as the caller holds them, at any parameter or result shape
      (`first_of::<&str>(&long)` answering `T?`).
@@ -2094,7 +2093,7 @@ WP-C2 entry, "C2's first slice"):
      `h3::<&crate::Player>(&x, …)` (run data covers both).
 - **WP-J5b left**:
   - `rs-generic-proj:shape`'s cases have no remover yet (the union case
-    was removed by J6); `rs-generic-proj:host` waits for WP-I.
+    was removed by J6); `rs-generic-proj:host` was retired by WP-I.
   - §7's clause 3 second half stays defensive (case (ii), unreachable).
   - **Found, not WP-J5b's**: a writable slice handed to a generic,
     `walk(slice(squad), () -> { let _x = h.hp })` with `walk<It>(it: It,
@@ -2232,7 +2231,7 @@ WP-C2 entry, "C2's first slice"):
     that take a root, `rs-generic-proj:two-reps` (a borrow beside
     positions; the read-only shape has a known conversion, a list of
     borrows at the cost of a copy), `rs-generic-proj:shape`'s cases
-    (`:host` waits for WP-I), and `rs-mixed-arg:arms`. Kotlin runs every
+    (`:host` retired by WP-I), and `rs-mixed-arg:arms`. Kotlin runs every
     program they refuse. Open, after the roots-in-types build; WP-Q
     retires `rs-generic-proj:kept-callback`.
   - **No "one of" position**: a write through a projection with several
@@ -2440,10 +2439,15 @@ WP-C2 entry, "C2's first slice"):
      needs a new declaration form (user, agreed). Owner: WP-M (widened).
   4. Kotlin's mixed-union comparison (J6's finding) is fixed soon: owner
      WP-KT (ROOTS_BUILD_PLAN.md). Done (COMPLETED.md's WP-KT entry).
-- **Found preparing WP-I's checkpoint** (open, owner WP-I or WP-S): a
-  Salvo fn `fn total_ro(xs: List<proj(?r) Fighter>)` given an owned
-  `List(Fighter {…})` emits `total_ro(&ro)` against `&Vec<&Fighter>`, which
-  rustc rejects (E0308) with no Salvo diagnostic.
+- **Found preparing WP-I's checkpoint** (open; still failing after WP-I,
+  re-run 2026-11-24): a Salvo fn `fn total_ro(xs: List<proj(?r) Fighter>)`
+  given an owned `List(Fighter {…})` emits `total_ro(&ro)` against
+  `&Vec<&Fighter>`, which rustc rejects (E0308) with no Salvo diagnostic
+  (a [backend-never-wrong] defect). The user's answer for hosts (render a
+  concrete element generically, `T: Proj<R, Fighter>`, after WP-S) is the
+  same rendering for Salvo fns; WP-I kept the host refusal
+  (`rs-host-abi:concrete-element`, WP-I's agent's call 3) and did not build
+  it for either.
 - **The root bundle, to revisit (user, 2026-11-21)**: `It(?i)` given a
   struct type with several roots is refused on Rust
   (`rs-slot-root:two-roots`): a generic fn cannot take one hidden root per
@@ -2726,9 +2730,9 @@ WP-C2 entry, "C2's first slice"):
 - **WP-S2r left** (what S2 must know; emit data `iteration/unslotted.sv`):
   - **Rust still refuses** (ids): a consumer's writing callback over a walk
     of a list it owns (above, call 2; `each_mut` keeps its slot); a single
-    position answered over positions, `T`/`T?` (`remove_first(hurt)`,
-    `first(iter(hurt))`; std's platform `remove_first(hurt)` is refused
-    the same today, `rs-pos-list:host`), `rs-generic-proj:shape`; a walk of
+    position answered over positions through a walk, `T`/`T?`
+    (`first(iter(hurt))`; `remove_first(hurt)` renders since WP-I),
+    `rs-generic-proj:shape`; a walk of
     positions through a temporary, `rs-generic-proj:shape`.
   - ~~Checker: an unslotted `Mut List<proj(list) T>` result over an owned
     list answers borrows, not places~~ — fixed by S2 (positions.rs
@@ -2937,6 +2941,35 @@ WP-C2 entry, "C2's first slice"):
     says it is refused ("a lambda cannot capture a root its call lends");
     [proj-independent] sees only a parameter receiving the root `Mut`, not
     a read-only list whose `Mut` elements a callback writes.
+- **WP-I's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-I entry):
+  1. **std's runtime's and a program's `canbe linear` host `T` stay
+     `Send + 'static`** (`Shared::host_static`), against the user's answer
+     that a host's `T` gets a Salvo fn's bounds: std's runtime holds its
+     `T` across threads (`erase`, `Slot<T>`), and a `canbe linear` `T` may
+     only be moved by its host. A borrow bound to one is refused on Rust,
+     `rs-host-abi:static` (Kotlin runs it). **For the user to confirm.**
+  2. **std's own platform fns stay readers** (`positions::lower`): only a
+     program's platform fn answering `proj(c) Mut X` (or `proj(c) T`) is a
+     locator by its declared type; std's hosts answer borrows but for its
+     own locators (`get`, `get_at`, the map's `get`, `get_present`,
+     `slice`, `range_step`), whose positions the backend writes. The
+     user's answer ("host locators answer what the emitter answers") is
+     built for program hosts; std's host files are unchanged. **For the
+     user to confirm.**
+  3. **A host over a concrete element type stays refused on Rust**
+     (`rs-host-abi:concrete-element`, at the declaration, for a platform fn
+     and a platform-served effect member; Kotlin runs it): the user's
+     answer allowed rendering it generically (`T: Proj<R, Fighter>`) after
+     WP-S, but the same rendering is missing for Salvo fns (the
+     `total_ro` defect above), so it is left for both together.
+  4. **A slotted `List<proj(?r) Mut T>` group beside a writing callback
+     takes no root**, for a host as for a Salvo fn: a list of positions
+     given to it is `rs-pos-list:unsupported`.
+- **WP-I left**: `rs-host-abi:concrete-element` and `rs-host-abi:static`
+  (ROOTS_BUILD_PLAN.md §6); a platform-handler member given a list of
+  positions is still `rs-pos-list:unsupported` (a generic member is refused
+  for every handler on Rust, so no member signature changed).
 - **WP-D's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-D entry):
   1. **A type variable's own slot is no projection the fn answers**, for
@@ -3301,7 +3334,7 @@ P5c's agent's calls (explicit-roots run), to confirm:
   pass** (`for p in zip(names, tags) { add(tags, …) }` stands, as it ran
   before on both backends): the pass walks the loop's own list.
 
-**Built 2026-11-20 (P6, COMPLETED.md, [platform-proj] [rs-host-wrap]):**
+**Built 2026-11-20 (P6, COMPLETED.md, [platform-proj]; its Rust wrapping, `rs-host-wrap`, and `platform-proj:salvo-root`/`concrete-element` were replaced by WP-I, [rs-host-abi]):**
 point 12: the host never resolves a projection; places are opaque to host
 code (std's and a user's), R6's capability test and chain rule are retired,
 callbacks over a host's `T` are wrapped (Rust: positions as the host's `T`),
@@ -3327,7 +3360,7 @@ P6's agent's calls (explicit-roots run), to confirm:
   parameter drops `Mut` with the `proj` (`types::read_of_borrow`). A `Mut`
   *borrow* (an iterator-collected `proj Mut List<Str>`) stays invariant, so
   `kept_borrow_slots.sv`'s `any(big, peek)` is still `no-overload`.
-- **Rust refuses what a wrapper cannot express** (`rs-pos-list:host`, with
+- *(Retired by WP-I, which renders host calls as Salvo calls.)* **Rust refuses what a wrapper cannot express** (`rs-pos-list:host`, with
   the reason; Kotlin runs them): an element beside the list, a callback
   answering, keeping or consuming a `T`, a writing callback beside another
   over the same `T`, one callback writing two elements, one callback over

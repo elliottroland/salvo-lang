@@ -187,9 +187,9 @@ fn main() [use] {
 
 //--- a_collapsed_element_survives_a_change_to_its_list
 // [proj-chain] `get(hurt, 0)` is a projection into `squad`, so taking an
-// element off `hurt` leaves it standing. Kotlin only: Rust refuses a list
-// of places given to `remove_first` (`rs-pos-list:host`: the host answers
-// one of the positions it holds, outside a list; ROADMAP §0ce "P6 left").
+// element off `hurt` leaves it standing. Kotlin only: on Rust `p` is read
+// after a change to `hurt`, a root it was taken from, and only a pick's
+// local is held as positions there (`rs-proj-position:unsupported`).
 // BACKENDS: kotlin
 struct Player canbe Mut { hp: Int }
 

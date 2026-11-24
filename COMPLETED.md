@@ -155,6 +155,64 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — Platform functions emitted like any other function on Rust (WP-I of ROOTS_BUILD_PLAN.md; [platform-proj] [rs-host-abi] [rs-generic-proj] [rs-loc])
+
+The user's checkpoint answers (ROOTS_BUILD_PLAN.md WP-I, 2026-11-21),
+built after WP-S. A platform fn's host gets the Rust ABI a Salvo fn of
+its signature gets, and is trusted; the call is rendered by the ordinary
+rule. The agent's calls are ROADMAP §0ce "WP-I's agent's calls".
+
+- **Calls** (`body.rs`'s `FnRef::Decl` arm): no platform exception is
+  left, only intrinsics (lowered in place). Unslotted, a list of places is
+  positions (`T = usize`) or borrows and each callback is built at the
+  call over the caller's root; slotted, the group's root is handed last,
+  as for a Salvo fn. P6's host glue retired: `host_positions`,
+  `wrap_host_callbacks`, `HostPos` (`rooted.rs`), and with them
+  `rs-pos-list:host` and `rs-generic-proj:host`. std's hosts with
+  callbacks (`sort_by`, `search_sorted_by`, `insert_sorted_by`, the
+  set's and map's `?hash`/`?eq`) resolve through it, unchanged.
+- **A bare `T`/`T?` result over positions** is one of them, bound as a
+  handle into the caller's root (`FreePlan::ret_pos`,
+  `answers_free_position`, the `locator` arm it opens): a user's
+  `heaviest(hurt, f)` host and std's `remove_first(hurt)` both render.
+- **Bounds**: a host's `T` is `Clone`, as a Salvo fn's, except std's
+  runtime's and a program's `canbe linear` ones (`Send + 'static`,
+  `Shared::host_static`; a borrow bound to one is `rs-host-abi:static`).
+  The hidden parameters are forwarded to the host after the declared ones
+  (`platform_fn_body`).
+- **Host locators** (a program's platform fn answering `proj(c) Mut X` or
+  `proj(c) T`, a locator by its declared type in `positions::lower`)
+  answer what the backend answers for a Salvo locator: a list index, the
+  `Placed` place (`T::place_in(xs, i)`), a struct path, a generated enum
+  whose variants are named after the field path (`Captain`,
+  `Bench(usize)`, `paths::variant_name`). `platform_loc_body` hands the
+  host's answer on (the pointer search over a returned borrow is gone).
+  The checker's `platform-proj:salvo-root` retired.
+- **Handle parameters** (`a: proj(t) Mut Fighter`) are handed to the host
+  under their own name as the path a Salvo fn takes (an index, the path
+  enum); before, the wrapper named them `__c{i}_` and forwarded an unbound
+  name (found in review).
+- **Concrete element types** (`xs: List<proj(?r) Player>`): the checker's
+  `platform-proj:concrete-element` retired (Kotlin runs it); the Rust
+  backend refuses it at the declaration, `rs-host-abi:concrete-element`,
+  for platform fns and platform-handler members.
+- **The stub writer** (`skeleton.rs`) emits the new shape: the hidden root
+  named after its slot, `R`/`E`/`M` type names, and a comment listing a
+  path enum's ways (codegen test
+  `platform_generate_writes_a_platform_fn_stub_in_the_host_abi`).
+- **Tests**: run data `platform/boundary.sv` (`a_generic_host_holds_places_…`,
+  `a_generic_host_answers_one_of_its_elements`,
+  `std_host_fns_with_callbacks_over_places`, `a_host_over_places_of_a_concrete_type`
+  (Kotlin), `a_host_locator_answers_the_place`,
+  `a_host_takes_a_handle_and_its_callbacks_call_salvo_fns`), Rust emit data
+  `platform/missing_host.sv`, checker data `platform/boundary.sv`. Kotlin
+  output is byte-identical; `lib/platform`, `examples/*` and
+  `modules/aws` regenerate unchanged (`modules/aws/check.sh` green).
+- **Docs**: LANGUAGE_SPEC [platform-proj], BACKEND_SPEC.rust.md
+  [rs-host-abi] (replacing [rs-host-wrap]), Projections.md "Platform
+  functions", Backends.md. The parser snapshot of `std.core.iterator`
+  follows S4's doc edit (spans and the example only).
+
 ### 2026-11-24 — Generics over projections described as built (WP-S's S4 of ROOTS_BUILD_PLAN.md; [proj-type-var] [proj-generic-lend] [proj-type-arg] [proj-send] [platform-proj] [iter-hands-out])
 
 The documentation half of WP-S (ROOTS_IN_TYPES.md §5 as S0–S3 built it);

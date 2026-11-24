@@ -45,11 +45,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let after = header["pub fn ".len()..].find(|c: char| !(c.is_alphanumeric() || c == '_')).map(|i| i + "pub fn ".len()).unwrap_or(header.len());
                     // The wrapper's `mut` bindings are its own business.
                     let mut header = format!("pub fn {}{}", rs_ident(&f.name), &header[after..]).replace("(mut ", "(").replace(", mut ", ", ");
+                    // [rs-host-abi] A group's hidden root is named after its
+                    // slot (`root: &R`), its element `E`.
+                    header = self.host_root_names(f, header);
                     // [platform-never] The host's fn answering `Never` is `-> !`.
                     if matches!(f.ret, Ty::Never) && !header.contains(" -> ") {
                         header.push_str(" -> !");
                     }
-                    body.push_str(&format!("\n{header} {{\n    todo!(\"implement {}\")\n}}\n", f.name));
+                    // [rs-host-abi] A locator answering a struct's path names
+                    // its ways, so the stub says what the enum holds.
+                    let ways = self.host_path_ways(f);
+                    body.push_str(&format!("\n{ways}{header} {{\n    todo!(\"implement {}\")\n}}\n", f.name));
                 }
             }
         }
@@ -70,6 +76,54 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         any.then_some((body, paths))
+    }
+
+    /// [rs-host-abi] The stub's names for the hidden roots the wrapper
+    /// spells `__r{k}_: &__R{k}_` over the element `__E{k}_`: the root after
+    /// its slot (`root`), its type `R` and the element `E` (numbered where
+    /// a fn has several groups; suffixed where a declared name is taken).
+    fn host_root_names(&self, f: &salvo_core::ir::FnDecl, header: String) -> String {
+        let rooted = self.rooted_vars(f);
+        let taken = |n: &str| f.type_params.iter().any(|t| t.name == n) || f.params.iter().any(|p| rs_ident(&p.local.0) == n);
+        let fresh = |n: String| if taken(&n) { format!("{n}_") } else { n };
+        let mut header = header;
+        // [rs-place] A `Placed` locator's marker.
+        if self.s.placed_var(f).is_some() {
+            header = header.replace(super::placed::MARKER, &fresh("M".to_string()));
+        }
+        for r in &rooted {
+            let ti = f.type_params.iter().position(|t| t.name == r.var);
+            let slot = ti.and_then(|ti| self.s.slotted.slot_over_var(&f.id, ti)).map(|s| s.trim_start_matches('?').to_string()).unwrap_or_else(|| "root".to_string());
+            let sfx = if rooted.len() > 1 { r.k.to_string() } else { String::new() };
+            let k = r.k;
+            header = header
+                .replace(&format!("__r{k}_"), &fresh(rs_ident(&slot)))
+                .replace(&format!("__R{k}_"), &fresh(format!("R{sfx}")))
+                .replace(&format!("__E{k}_"), &fresh(format!("E{sfx}")));
+        }
+        header
+    }
+
+    /// [rs-host-abi] [rs-path] For a platform locator whose path is an
+    /// enum (several ways into its anchor), a comment listing the ways.
+    fn host_path_ways(&mut self, f: &salvo_core::ir::FnDecl) -> String {
+        if !self.s.is_locator(f) {
+            return String::new();
+        }
+        let Some(k) = self.s.lend_param(f) else { return String::new() };
+        let Some(anchor) = f.params.get(k) else { return String::new() };
+        let elem = salvo_core::ir::build::refs::storage(&f.ret.strip_quals().without_none());
+        let Ok(pt) = self.s.path_ty(&anchor.ty, &elem) else { return String::new() };
+        let Some(_) = &pt.enum_name else { return String::new() };
+        let name = self.path_rust(&pt);
+        let ways: Vec<String> = (0..pt.shapes.len())
+            .map(|v| {
+                let n = super::paths::variant_name(&pt.shapes, v);
+                let k = pt.shapes[v].iter().filter(|s| !matches!(s, super::paths::PStep::Field(_) | super::paths::PStep::Tuple(_))).count();
+                if k == 0 { n } else { format!("{n}({})", vec!["usize"; k].join(", ")) }
+            })
+            .collect();
+        format!("// Answers the path into `{}`: one of `{name}::{{{}}}`.\n", rs_ident(&anchor.local.0), ways.join(", "))
     }
 
     fn platform_type_skeleton(&mut self, t: &PlatformTypeDecl) -> String {

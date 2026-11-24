@@ -213,11 +213,10 @@ fn main() [use] {
     for p in kept { p.hp = 100 }
 }
 
-//--- an_unslotted_element_taken_out_of_a_list_of_positions_is_refused
+//--- an_unslotted_element_taken_out_of_a_list_of_positions_is_a_handle
 // [rs-generic-proj] A result that is one of the positions (`remove_first`'s
-// `T?`) has no rendering: the caller would bind it as a handle into the
-// root (Kotlin runs it; std's platform `remove_first` is refused the same
-// way over positions, `rs-pos-list:host`).
+// `T?`) is the position, which the caller binds as a handle into the root
+// (std's platform `remove_first` renders the same way over positions).
 struct Player canbe Mut { name: Str, hp: Int }
 
 struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
@@ -246,8 +245,9 @@ fn main() [use] {
     use StdConsole()
     let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 7 })
     let hurt = filter(squad, (q) -> q.hp < 5)
+    //~ emits: : usize = crate::uremove_first::<usize>(&mut hurt).expect(
     let r = uremove_first(hurt) ?: unreachable!()
-    //~ refused[rs-generic-proj:shape]
+    //~ emits: squad[__h
     println(r.name)
 }
 

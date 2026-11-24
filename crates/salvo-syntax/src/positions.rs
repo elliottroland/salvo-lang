@@ -17,9 +17,11 @@
 //!   anchored in `c` [proj-anchor], and `p: proj Mut X` is a position the
 //!   caller materializes (the same as a kept `p: Mut X`);
 //! * a local annotated `proj … Mut X` is a position;
-//! * host code answers borrows, never positions: a `platform` or
-//!   `intrinsic` fn's result is a borrow, except std's own platform
-//!   locators, whose position the backends write ([`is_platform_locator`]).
+//! * an `intrinsic` fn's result, and a std `platform` fn's, is a borrow,
+//!   except std's own platform locators, whose position the backends write
+//!   ([`is_platform_locator`]); a program's `platform` fn is read as a Salvo
+//!   fn of its signature is: its host is trusted to answer the position the
+//!   backend asks for.
 //!
 //! The pass marks a position by renaming its `proj` qualifier to
 //! [`POSITION`], a name no program can write (`ref` is a reserved word with
@@ -80,7 +82,11 @@ pub fn lower(module: &mut Module, path: &str) -> Vec<Diagnostic> {
                         generics.extend(gs.iter().cloned());
                     }
                 }
-                let host = (f.platform || f.intrinsic) && !is_platform_locator(path, &f.name.name);
+                // [platform-proj] A program's host answers positions as a
+                // Salvo fn's body does; std's are readers but for its own
+                // locators.
+                let std = path == "std" || path.starts_with("std.");
+                let host = (f.intrinsic || (f.platform && std)) && !is_platform_locator(path, &f.name.name);
                 lower_fn(f, &generics, host, &mut diags);
             }
             Item::Effect(e) => {

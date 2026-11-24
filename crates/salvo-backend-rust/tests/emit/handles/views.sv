@@ -202,7 +202,7 @@ struct Window<T>(d) {
 
 fn pick<T>(o: Mut Outer<T>, first: Bool) -> Window<T>(o) {
     if first {
-        //~ emits: return { let mut __r = crate::Window { deque: (), __of_: std::marker::PhantomData, __root0_: crate::seq::Root::NONE }; __r.__root0_ = (crate::__Proj_Outer_T___Deque_T__::V0).__root(); __r };
+        //~ emits: return { let mut __r = crate::Window { deque: (), __of_: std::marker::PhantomData, __root0_: crate::seq::Root::NONE }; __r.__root0_ = (crate::__Proj_Outer_T___Deque_T__::A).__root(); __r };
         return Window { deque: o.a }
     }
     return Window { deque: o.b }
@@ -215,7 +215,7 @@ fn bump(w: Window<Int>(?d)) -> None {
 fn main() -> None {
     let o = Mut Outer { a: Mut Deque { items: array_of(1), head: 0 }, b: Mut Deque { items: array_of(2), head: 0 } }
     let w = pick(o, false)
-    //~ emits: crate::bump(&w, &mut (*match crate::__Proj_Outer_T___Deque_T__::__from_root(w.__root0_) { crate::__Proj_Outer_T___Deque_T__::V0 => &mut o.a, crate::__Proj_Outer_T___Deque_T__::V1 => &mut o.b }));
+    //~ emits: crate::bump(&w, &mut (*match crate::__Proj_Outer_T___Deque_T__::__from_root(w.__root0_) { crate::__Proj_Outer_T___Deque_T__::A => &mut o.a, crate::__Proj_Outer_T___Deque_T__::B => &mut o.b }));
     bump(w)
 }
 
@@ -268,7 +268,7 @@ fn bump_at(o: Mut Outer<Int>, w: Window<Int>(o)) -> None {
 fn main() -> None {
     let o = Mut Outer { a: Mut Deque { items: array_of(1, 2), head: 0 }, b: Mut Deque { items: array_of(5), head: 0 }, tag: 3 }
     let w = Window { deque: o.b }
-    //~ emits: crate::bump_at(&mut o, &w, crate::__Proj_Outer_Int___Deque_Int__::V1);
+    //~ emits: crate::bump_at(&mut o, &w, crate::__Proj_Outer_Int___Deque_Int__::B);
     bump_at(o, w)
 }
 
@@ -400,7 +400,7 @@ fn bump(t: Two(?d, ?e)) -> None {
 
 fn via(o: Mut Outer, p: Mut Outer, mk: (o: Mut Outer, p: Mut Outer, first: Bool) -> Two(o, p)) -> None {
     let t = mk(p, o, false)
-    //~ emits: crate::bump(&t, &mut (*match crate::__Proj_Outer__Deque_::__from_root(t.__root0_) { crate::__Proj_Outer__Deque_::V0 => &mut p.a, crate::__Proj_Outer__Deque_::V1 => &mut p.b }), &mut (*match crate::__Proj_Outer__Deque_::__from_root(t.__root1_) { crate::__Proj_Outer__Deque_::V0 => &mut o.a, crate::__Proj_Outer__Deque_::V1 => &mut o.b }));
+    //~ emits: crate::bump(&t, &mut (*match crate::__Proj_Outer__Deque_::__from_root(t.__root0_) { crate::__Proj_Outer__Deque_::A => &mut p.a, crate::__Proj_Outer__Deque_::B => &mut p.b }), &mut (*match crate::__Proj_Outer__Deque_::__from_root(t.__root1_) { crate::__Proj_Outer__Deque_::A => &mut o.a, crate::__Proj_Outer__Deque_::B => &mut o.b }));
     bump(t)
 }
 

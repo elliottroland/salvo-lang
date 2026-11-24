@@ -232,6 +232,12 @@ impl<'p> Shared<'p> {
     }
 }
 
+/// Whether `t` is the bare variable `v`, or optional over it (`T?`).
+pub(crate) fn bare_or_optional(t: &Ty, v: &str) -> bool {
+    let t = t.strip_quals();
+    bare_plain(t, v) || (t.has_none_arm() && bare_plain(&t.without_none(), v))
+}
+
 /// Whether `t` mentions the type variable `v` outside fn types.
 fn mentions(t: &Ty, v: &str) -> bool {
     match t {
@@ -306,6 +312,9 @@ pub struct FreePlan {
     /// The walks those fills step: they hold positions and borrow only
     /// the list of them, never the positions' root.
     pub walks: Vec<usize>,
+    /// The root of the position the call answers as its bare result
+    /// (`T`, `T?`), where the caller asked for one (`FnState::pos_ret`).
+    pub ret_pos: Option<Handle>,
 }
 
 /// [rs-iter-place] How the walk a step fill steps holds its elements.
@@ -492,6 +501,26 @@ fn expr_mentions(e: &Expr, root: &str) -> bool {
 }
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// [rs-generic-proj] Whether `e` calls a fn (a Salvo fn or a platform
+    /// fn, no locator) answering a bare variable (`T`, `T?`) a list of
+    /// positions among the arguments binds (`heaviest(hurt, f)`): it
+    /// answers one of those positions, which `locator` binds as a handle
+    /// into their root.
+    pub(crate) fn answers_free_position(&self, e: &Expr) -> bool {
+        let ExprKind::Call { target: salvo_core::ir::FnRef::Decl(id), args, .. } = &e.kind else { return false };
+        if self.s.ast_fn(id).is_none_or(|af| af.intrinsic) {
+            return false;
+        }
+        let Some(f) = self.s.fn_decl(id) else { return false };
+        if self.s.is_locator(f) {
+            return false;
+        }
+        f.type_params.iter().any(|tp| {
+            bare_or_optional(&f.ret, &tp.name)
+                && f.params.iter().zip(args).skip(f.effect_params).any(|(p, a)| list_of(&self.s.unalias(&p.ty), &tp.name) && self.pos_list_arg(a).is_some())
+        })
+    }
+
     /// [rs-generic-proj] The owned lists of `Mut` elements a call of an
     /// unslotted Salvo fn answers positions in (`filter(squad, keep)`, its
     /// result `Mut List<proj(squad) Mut Player>` a list of positions): each
@@ -541,8 +570,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// the position where an argument holds it as positions or the
     /// signature writes it, and otherwise rendered as the caller holds it.
     /// `pos_args` are the lists of positions among the arguments.
-    pub(crate) fn free_plan(&mut self, f: &FnDecl, flagged: &[(String, Ty)], args: &[Expr], pos_args: &[Option<String>], e_ty: &Ty) -> Result<FreePlan, FreeRefusal> {
-        let renders_positions = f.kind == FnKind::Plain && f.body.is_some() && !self.s.is_locator(f) && !self.stores_callbacks_pub(f) && self.rooted_vars(f).is_empty() && self.bundle_vars_of(f).is_none() && self.hidden_roots(f).is_empty();
+    pub(crate) fn free_plan(&mut self, f: &FnDecl, flagged: &[(String, Ty)], args: &[Expr], pos_args: &[Option<String>], e_ty: &Ty, pos_ret: bool) -> Result<FreePlan, FreeRefusal> {
+        let renders_positions = (f.kind == FnKind::Plain && f.body.is_some() || f.kind == FnKind::Platform) && !self.s.is_locator(f) && !self.stores_callbacks_pub(f) && self.rooted_vars(f).is_empty() && self.bundle_vars_of(f).is_none() && self.hidden_roots(f).is_empty();
         let tys: Vec<Ty> = f.params.iter().map(|p| self.s.unalias(&p.ty)).collect();
         let mut plan = FreePlan::default();
         // Variables with no argument holding them, bound to a writable
@@ -654,6 +683,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // or of what it holds as borrows.
             let mut ret_borrow = false;
             let mut ret_other = false;
+            let mut ret_pos = false;
             if super::rooted::mentions(&f.ret, v) {
                 if holds_fn_over(&f.ret, v) {
                     return Err(shape("its result holds a fn value over it"));
@@ -668,8 +698,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         return Err(FreeRefusal::Held(f.name.clone()));
                     }
                 } else if !list_of(&f.ret, v) && !list_of_places(&f.ret, v) {
-                    // Any result shape over the borrow the caller holds.
-                    ret_other = true;
+                    // Any result shape over the borrow the caller holds; a
+                    // bare `T` (or `T?`) over positions is one of them, which
+                    // a caller asking for it binds as a handle.
+                    if pos_ret && bare_or_optional(&f.ret, v) {
+                        ret_pos = true;
+                    } else {
+                        ret_other = true;
+                    }
                 } else if super::body::is_pos_list(e_ty) {
                     position = true;
                 } else {
@@ -705,12 +741,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 plan.handles.push((i, code));
             }
             let Some(root) = root else {
+                if ret_pos {
+                    return Err(shape("it answers a position whose container no argument gives"));
+                }
                 if b.quals().iter().any(|q| q.name == "Mut") || writes || position {
                     linked.push((v.clone(), ti, b.clone()));
                     continue;
                 }
                 return Err(shape("no argument gives its container"));
             };
+            if ret_pos {
+                plan.ret_pos = Some(root.clone());
+            }
             plan.lists.extend(lists);
             plan.fills.extend(fills_v);
             plan.walks.extend(walks_v);
