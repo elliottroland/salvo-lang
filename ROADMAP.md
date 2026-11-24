@@ -2805,8 +2805,9 @@ WP-C2 entry, "C2's first slice"):
      a `?Next` fill steps (`ueach(uiter(hurt), …)`) is copied out, as a
      walk call's argument is.
 - **WP-S2 left**:
-  - S3: the adaptors (rule 1) and P4b's bundle; the `mapping` identity's
-    places (call 5).
+  - ~~S3: the adaptors (rule 1) and P4b's bundle; the `mapping` identity's
+    places (call 5)~~ — S3 done (COMPLETED.md's WP-S3 entry; its calls and
+    leftovers below).
   - S4: Projections.md "Projections and generics"/"Type variables and
     roots" and std doc comments mentioning slots.
   - **Open defect, [proj-consume] (found by S2's review, not S2's): a
@@ -2822,6 +2823,82 @@ WP-C2 entry, "C2's first slice"):
     `ufirst(uiter(hurt))` reports both `rs-generic-proj:shape` and
     `rs-canbe-proj:unsupported` (the inner walk is rendered before the
     outer call's plan is known).
+- **WP-S3's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-S3 entry):
+  1. **A slot an implicit group writes is bound by the group before an
+     unbound slot is taken for `None`** (`resolve_named_call`,
+     `group_slots`): `skipping(iter(hurt), 1)`, with no callback to type,
+     bound `?e := None` first and then `T` to the whole projection
+     (rootless over `hurt`, which the baseline refused at the loop); now
+     `Skipping<…>(hurt, squad)`, `T := Mut Player`.
+  2. **A value whose type puts it in root slots the result names only is
+     answered as derived** (`in_slots_only`): `next`'s `return emitted(x)`
+     with `x: proj(?e) T` from `step(t.src)`, where `?e` is `t`'s struct
+     root; only a parameter writing the slot can have handed it. Found by
+     S3's review: a field's type read in a body took the body's own slot of
+     the same name for its struct's root (`b.step` off `b: Picking<…>(?j,
+     ?f)` read `proj(?e) T` in a fn with an `?e`), so the body slots are set
+     aside while a field type lowers (`struct_field_ty`).
+  3. **A signature is lowered as written when a parameter the result does
+     not name writes binders at the roots of a struct handing a root** (one
+     only fn-typed fields name; `binder_at_struct_root`, `hands_a_root`):
+     `next(m: Mut Mapping<It, T, U>(?i, ?e))` read `m.step` as `proj(m) T`
+     before. Structs holding their roots (`Cursor(?r)`, `Stepped(?r)`,
+     `Pair(?a, ?b)`, `Window(?d)`) keep the old reading, so a binder written
+     once there is still the parameter (check data `flow/identity.sv`,
+     `dependent/sibling_fields.sv`).
+  4. **`Mapping`'s `f` answers a plain `U`** (Q-G3, as S2 did for `map`),
+     and its `next` `Emitted U`: the identity mapping then binds `U` to the
+     source's places (`proj(squad) Mut Player`), which Kotlin writes
+     through; on Rust that is `rs-generic-proj:kept-callback` (below). A
+     third root `u` was not added: it would be a new language-surface
+     choice for std's API.
+  5. **Rust: which structs take a hidden root is read off their declared
+     roots** (`slots::handed_roots`: roots no field holds as data), not off
+     their shape (`bundled_struct` no longer matches a step field alone):
+     a struct declaring no roots that keeps a step over its type
+     parameters takes none, and its call over the caller's places is
+     `rs-generic-proj:kept-callback`, as it was at the baseline
+     (`rs-generic-proj` refused it there too, through the iterator binding
+     declaring roots). One group per struct (its roots lie within one
+     another through the step), so `__R0_` only.
+  6. **Rust: a type variable under a struct's handed root is slotted**
+     (`Slotted::handed_vars`, `ModuleEmitter::slot_over_var`,
+     `CalleeSig.handed`), a member's result projecting only into handed
+     roots borrows no parameter (`FnDecl::borrows` cleared in
+     `read_fn_slots`), and a struct type whose handed root is bound to
+     places spells its type argument as that projection
+     (`with_handed_args`; a rootless instance as a rootless projection):
+     the emitted std code is the baseline's with `__B_`/`__b_` renamed.
+- **WP-S3 left**:
+  - **Rust: the identity mapping writing its places**
+    (`mapping(iter(squad), (q) -> q)` then `p.hp = …`) is
+    `rs-generic-proj:kept-callback` (S2's call 5 settled so): rendering `U`
+    as the position needs `U`'s representation read off the handed root
+    and the loop handed the root (an attempt exempting `U` reached rustc,
+    E0277/E0308). Kotlin runs it (run data `iteration/rooted_adaptors.sv`,
+    Kotlin-only). Owner: WP-Q (retires `kept-callback`), or a Rust piece
+    before it.
+  - **Rust: a rootless adaptor of the program's own** (fields keeping fn
+    values over `It`/`T`, no declared roots) is `kept-callback` for reads
+    too (an iterator binding declaring roots), as at the baseline; the
+    checker accepts a write through its elements (WP-Q).
+  - **Found (not S3's; at the baseline too): an adaptor bound to a local
+    and left unused, then a write to its source, fails rustc** (E0502:
+    `let f2 = filtering(iter(squad), …)`, then `for p in filtering(iter(squad),
+    …) { p.hp = … }`; the bound adaptor's `Drop` keeps its borrow of `squad`
+    to the end of the scope). A [backend-never-wrong] defect; Kotlin runs it.
+  - **Found (not S3's; at the baseline too): an adaptor over `mapping`'s
+    owned results of a non-Copy type fails to resolve its `?Next`**
+    (`filtering(mapping(iter(words), (w) -> "${w}!"), (w) -> w != "b!")`,
+    `taking(mapping(…), 2)`: `implicit-resolve:no-fit`, the probe asking
+    `Mapping`'s `next` for a projection where it answers an owned `Str`);
+    over `Int` results it resolves (`seq.test.sv`).
+  - **Checker data**: `type!` judging `Mut Mapping<Mut ListIter<Mut
+    Player>(squad), Mut Player, proj(squad) Mut Player, []>(squad, squad)`
+    against the reported type of the same spelling fails (a `type?`
+    annotation of it is "held by no annotation"); not chased (the case
+    asserts the loop element's type instead).
 - **WP-D's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-D entry):
   1. **A type variable's own slot is no projection the fn answers**, for
@@ -3403,7 +3480,7 @@ P2a's agent's calls (explicit-roots run), to confirm:
 - **User iterator structs in tests are rooted, so their consumers are
   slotted** (`take<It>(it: Mut It(?i), …)`): a struct with roots does not
   bind a bare type variable ([proj-type-var]). On Rust such consumers
-  take the root bundle (`&__B_`, [rs-root-bundle]); two emit
+  take the root bundle (`&__R0_`, [rs-root-bundle]); two emit
   expectations changed accordingly.
 - *(An `iter fn`'s generated pass struct kept rootless borrows: rooted by
   WP-F's first slice, COMPLETED.md.)*

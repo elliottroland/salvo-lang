@@ -244,9 +244,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// the element's type argument.
     pub(crate) fn bare_mixed(&self, f: &FnDecl, type_args: &[Ty], args: &[Expr]) -> Vec<(usize, String, Ty)> {
         let mut out = Vec::new();
-        let sig = self.s.slotted.of_fn(f);
         for (ti, tp) in f.type_params.iter().enumerate() {
-            if tp.effect || super::rooted::mentions(&f.ret, &tp.name) || salvo_core::ir::sig::slot_over(sig, &tp.name) {
+            if tp.effect || super::rooted::mentions(&f.ret, &tp.name) || self.s.slot_over_var(f, &tp.name) {
                 continue;
             }
             if let Some(b) = type_args.get(ti) {

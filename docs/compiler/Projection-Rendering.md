@@ -83,9 +83,10 @@ exists, and Kotlin never needs a path.
   rebinds over the root on entry (`[rs-canbe-proj]`), or an iterator's
   emissions, whose root the body hands to every fn type it calls. The
   caller passes the root its positions are in, or `()` when they hold
-  none. A group root is the bundle of P4b with a name per group; std's
-  adaptor structs and the fns over them still call it `__B_` until WP-S
-  roots them (`[rs-root-bundle]`). A slot at a **top-level lent
+  none. A group root is the bundle of P4b with a name per group. A struct
+  handing its declared roots to its fn fields (std's adaptors,
+  `Filtering<It, T>(i, e)`) takes one too, `Filtering<It, T, E, __R0_>`, and
+  the fns over it hand it to the field calls (`[rs-slot-root]`). A slot at a **top-level lent
   parameter** (`pick<T>(a: proj(?r) T, b: proj(?r) T, …) -> proj(?r) T`)
   takes no root: `T` is the borrow `&X` where every occurrence is read
   only, and the position where one is written (`pick::<usize>(&h1, &h2,

@@ -36,6 +36,9 @@ pub(crate) struct CalleeSig<'a> {
     pub implicit_params: usize,
     pub ret: &'a Ty,
     pub slotted: Sig<'a>,
+    /// [rs-slot-root] The type variables a struct's handed root sits over
+    /// (`Slotted::handed_vars`): slotted as much as a `proj(?r) T` is.
+    pub handed: Vec<String>,
 }
 
 impl<'p> Shared<'p> {
@@ -61,7 +64,7 @@ impl<'p> Shared<'p> {
             }) || mentions(f.ret, v)
         };
         for (tp, ty) in f.type_params.iter().zip(type_args) {
-            if tp.effect || ty.is_unknown() || sig::slot_over(f.slotted, &tp.name) {
+            if tp.effect || ty.is_unknown() || sig::slot_over(f.slotted, &tp.name) || f.handed.contains(&tp.name) {
                 continue;
             }
             let refused = if held(&tp.name) { self.is_or_holds_projection(ty, own_proj) } else { self.declares_roots(ty) };
@@ -82,7 +85,7 @@ impl<'p> Shared<'p> {
             return None;
         }
         f.type_params.iter().zip(type_args).find_map(|(tp, ty)| {
-            if tp.effect || ty.is_unknown() || sig::slot_over(f.slotted, &tp.name) || !(self.is_or_holds_projection(ty, own_proj) || self.declares_roots(ty)) {
+            if tp.effect || ty.is_unknown() || sig::slot_over(f.slotted, &tp.name) || f.handed.contains(&tp.name) || !(self.is_or_holds_projection(ty, own_proj) || self.declares_roots(ty)) {
                 return None;
             }
             let read_only = !holds_mut_proj(ty) && !self.declares_roots(ty);
@@ -513,7 +516,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let Some(root_name) = root_name else { return out };
         let tys: Vec<Ty> = f.params.iter().map(|p| self.s.unalias(&p.ty)).collect();
         for (tp, b) in f.type_params.iter().zip(type_args) {
-            if tp.effect || sig::slot_over(self.s.slotted.of_fn(f), &tp.name) || b.is_proj() || !b.quals().iter().any(|q| q.name == "Mut") || super::is_copy_ty(b) || !list_over(&f.ret, &tp.name) {
+            if tp.effect || self.s.slot_over_var(f, &tp.name) || b.is_proj() || !b.quals().iter().any(|q| q.name == "Mut") || super::is_copy_ty(b) || !list_over(&f.ret, &tp.name) {
                 continue;
             }
             let lists: Vec<usize> = (f.effect_params..tys.len().min(args.len()).min(pos_args.len())).filter(|&i| list_of(&tys[i], &tp.name) && f.params[i].mode != PassMode::Moved && pos_args[i].is_none()).collect();

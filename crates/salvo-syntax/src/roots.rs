@@ -399,6 +399,28 @@ pub fn names_slot(t: &Type, slot: &str) -> bool {
     find.1
 }
 
+/// Whether `t` names `name` as a root: in a `proj(..)`, or among a type's
+/// value arguments (a struct's written roots, `Pair<T>(r, ys)`).
+pub fn names_root(t: &Type, name: &str) -> bool {
+    struct Find<'a>(&'a str, bool);
+    impl crate::visit::Visitor for Find<'_> {
+        fn visit_type_ref(&mut self, r: &TypeRef) {
+            self.1 |= r.from.iter().any(|f| f.name == self.0)
+                || r.value_args.iter().any(|a| matches!(a, Type::Named { qualifiers, base } if qualifiers.is_empty() && !base.binder && base.name.name == self.0));
+        }
+    }
+    let mut find = Find(name, false);
+    crate::visit::walk_type(&mut find, t);
+    find.1
+}
+
+/// The slots a type's `proj(..)` qualifiers name, with their `?`.
+pub fn slots_in(t: &Type) -> Vec<String> {
+    let mut out = Vec::new();
+    proj_slots_in(t, &mut out);
+    out
+}
+
 /// The slots a type's `proj(..)` qualifiers name.
 fn proj_slots_in(t: &Type, out: &mut Vec<String>) {
     struct Find<'a>(&'a mut Vec<String>);

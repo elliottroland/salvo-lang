@@ -106,8 +106,10 @@ fn pairs(f: &FnDecl, ixs: &[(usize, usize)]) -> Vec<(String, String)> {
 #[test]
 fn slot_over_reads_the_slot_written_over_a_variable() {
     let ir = ir();
-    // An adaptor's `next(m: Mut Mapping<It(?i), proj(?root) T, proj(?u) U, [E]>)`.
-    assert!(slotted(fn_named(&ir, "std.core.seq", "next", "Mut Mapping<")).contains(&"T"));
+    // [proj-struct-rooted-field] An adaptor's `next(m: Mut Mapping<It, T,
+    // U, [E]>(?i, ?e))`: its slots are the struct's roots, none over a
+    // variable (the Rust backend reads `T` as under the handed `?e`).
+    assert!(slotted(fn_named(&ir, "std.core.seq", "next", "Mut Mapping<")).is_empty());
     // `pick(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T`.
     assert_eq!(slotted(fn_named(&ir, "main", "pick", "")), ["T"]);
     // `next(p: Mut ListIter<T>(?l))`: `?l` is the struct's root, no slot

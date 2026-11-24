@@ -1,5 +1,5 @@
 //! [rs-root-bundle] The root bundle: a generic fn whose callbacks may be
-//! handed positions takes one hidden parameter, `__b_: &mut __B_`, the roots
+//! handed positions takes one hidden parameter, `__r0_: &mut __R0_`, the roots
 //! those positions are in, and hands it to every callback over its type
 //! parameters (and to every bundled fn it calls), as it hands them its
 //! effect bundle. A caller holding no positions passes `&mut ()`; one whose
@@ -9,9 +9,9 @@
 //! bundle needs no selectors: its layout is known where it is made.
 //!
 //! [rs-slot-root] The bundle is a fn's slot group root: `__R0_`/`__r0_`
-//! in its declaration (one per group, [`ModuleEmitter::hidden_roots`]),
-//! `__B_`/`__b_` in a struct keeping a step and the fns over one, and
-//! `__b_` in the closures a caller writes.
+//! in its declaration (one per group, [`ModuleEmitter::hidden_roots`]), in a
+//! struct handing its declared roots and the fns over one, and `__b_` in the
+//! closures a caller writes.
 
 use salvo_core::ir::{FnDecl, FnKind, Ty};
 
@@ -32,16 +32,19 @@ fn names_struct(t: &Ty, pred: &dyn Fn(&str) -> bool) -> bool {
 }
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
-    /// [rs-root-bundle] Whether the struct `name` takes the bundle as a type
-    /// parameter: it is generic and keeps an iterator's step over one of its
-    /// type parameters (std's adaptors, `Filtering<It, T, E, __B_>`).
+    /// [rs-slot-root] Whether the struct `name` takes a hidden root as a
+    /// type parameter: it declares roots it hands its fn fields rather than
+    /// holding them ([`super::slots::Slotted::hands_roots`]), and keeps a fn
+    /// value over one of its type parameters (std's adaptors,
+    /// `Filtering<It, T, E, __R0_>`). One group: the roots lie within one
+    /// another through the step.
     pub fn bundled_struct(&self, name: &str) -> bool {
         let Some(s) = self.s.struct_decl(name) else { return false };
-        if self.s.erased.is_erased(&s.name) {
+        if self.s.erased.is_erased(&s.name) || !self.s.slotted.hands_roots(name) {
             return false;
         }
         let vars: Vec<&str> = s.type_params.iter().filter(|t| !t.effect).map(|t| t.name.as_str()).collect();
-        !vars.is_empty() && s.fields.iter().any(|f| is_step(&self.s.unalias(&f.ty)) && vars.iter().any(|v| mentions(&f.ty, v)))
+        !vars.is_empty() && s.fields.iter().any(|f| matches!(self.s.unalias(&f.ty).strip_quals(), Ty::Fn { .. }) && vars.iter().any(|v| mentions(&f.ty, v)))
     }
 
     /// [rs-root-bundle] Whether `t` names a bundled struct.
@@ -153,9 +156,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// (a step over one of its variables). With one such group, every fn
     /// type mentioning a type variable of the fn takes its root, as the
     /// bundle did; with several, a fn type takes the root of each group
-    /// whose variables it mentions. A fn taking or answering a bundled
-    /// struct keeps the bundle, `__B_` [rs-root-bundle]. Empty for any
-    /// other fn.
+    /// whose variables it mentions. A fn taking or answering a struct
+    /// handing its roots takes that struct's one root. Empty for any other
+    /// fn.
     pub fn hidden_roots(&self, f: &FnDecl) -> Vec<HiddenRoot> {
         if !self.bundled_fn(f) {
             return Vec::new();
@@ -163,7 +166,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let all: Vec<String> = f.type_params.iter().filter(|t| !t.effect).map(|t| t.name.clone()).collect();
         let one = |ty: &str, val: &str| vec![HiddenRoot { vars: all.clone(), ty: ty.to_string(), val: val.to_string(), mutable: self.bundled_fn_mut(f) }];
         if f.params.iter().any(|p| self.names_bundled(&p.ty)) || self.names_bundled(&f.ret) {
-            return one("__B_", "__b_");
+            return one("__R0_", "__r0_");
         }
         let sig = self.s.slotted.of_fn(f);
         let steps: Vec<Ty> = sig.params.iter().skip(sig.effect_params).map(|p| self.s.unalias(&p.ty)).filter(is_step).collect();

@@ -1607,19 +1607,34 @@ the blanket rule:
   top-level lent parameter takes none: its value is a borrow, or the
   position itself (below). A concrete slot whose values are positions keeps
   the root it had before groups ([rs-pos-list]'s `__pr{i}_`, [rs-view]'s
-  `__vr{k}_`), and a struct with a fn-typed field over a declared root
-  takes no root group yet: it renders as a borrowing struct
-  (`Gate<'s_, T>`), which holds every value the checker lets it hold today
-  (the root group for it is WP-S's). In a fn with
+  `__vr{k}_`). **A struct handing its declared roots** (one no field holds
+  as data, named only in its fn-typed fields' types or as an `It(i)`'s own
+  roots [proj-struct-rooted-field]; `ir_emit/slots.rs` `handed_roots`)
+  with a fn field over its type parameters takes one root group, its roots
+  lying within one another through the step: `Filtering<It, T, E, __R0_>`,
+  each fn field taking `&__R0_` last, and every fn taking or answering one
+  takes `__R0_`/`__r0_` (`next__Filtering_<It, T, E, __R0_>(e_: &E, t: &mut
+  Filtering<It, T, E, __R0_>, __r0_: &__R0_)`), handing it to the field
+  calls. A type variable right under a handed root (`Filtering`'s `T` under
+  `e`, in its fields' `proj(e) T`) stands for the elements'
+  representation, as one under a fn's own slot does: `proj(e) T` and a
+  member's `proj(?e) T` are the variable, a result projecting only into
+  handed roots borrows no parameter (`FnDecl::borrows` cleared), a struct
+  type whose handed root is bound to places spells its type argument as
+  the projection the root binds (`Filtering<ListIter<…>(hurt), Mut
+  Player>(hurt, squad)` is `Filtering<_, usize, (), Vec<Player>>`; a
+  rootless instance, a temporary's walk, as a projection of no root), and
+  the predicates of [rs-generic-proj] count it as slotted
+  (`Slotted::handed_vars`, `ModuleEmitter::slot_over_var`). A struct with
+  a fn-typed field over a declared root that it also holds as data renders
+  as a borrowing struct (`Gate<'s_, T>`). In a fn with
   one group that takes a parameter, every fn type mentioning a type
   variable of the fn takes the group's root last (`&mut` when any of them
   writes through one), as the bundle did; in a fn with several such groups,
   a fn type takes the root of each of them whose variables it mentions
   (`two<I, J, T, U>`: `f: &mut dyn FnMut(&mut T, &mut __R0_)`, the `I` step
   `… &__R0_`, the `J` step `… &__R1_`). The body hands a root on at every
-  call of a fn type taking it. Fns taking or answering a struct that keeps
-  a step over its type parameters keep the transitional bundle
-  [rs-root-bundle] until std's adaptors are rooted. The caller passes, per
+  call of a fn type taking it. The caller passes, per
   group, the root its positions are in, or `()` when the values under it
   hold no positions; the closures it writes for the callee take the root as
   `__b_`.
@@ -1669,32 +1684,30 @@ the blanket rule:
     (`h3::<&crate::Player>(&x, &mut |p| -> &crate::Player { … })`).
     Bound to owned temporaries (`?r := None`), the variable is the owned
     type, as any generic call.
-* [rs-root-bundle] **A generic fn over an iterator takes its roots as one
-  bundle; transitional for std's adaptors** (explicit-roots run, P4b,
-  2026-11-21; ROADMAP §0ce point 16,
-  `ir_emit/bundle.rs`). *Since WP-J3 the bundle is a fn's group root
-  [rs-slot-root], named `__R0_`/`__r0_` in the fn's declaration, and the
-  shape below is the shape of an iterator group's root. Only a struct
-  keeping a step over its type parameters (`bundled_struct`: std's
-  adaptors, or a user struct of that shape) and every fn taking or
-  answering one (`names_bundled`) still call it `__B_`/`__b_`, until WP-S
-  roots the adaptors; the closures a caller writes take it as `__b_`
-  everywhere.* A Salvo fn with a body that takes an iterator's
+* [rs-root-bundle] **A generic fn over an iterator, and a struct handing
+  its roots, take them as one root** (explicit-roots run, P4b, 2026-11-21;
+  reduced by WP-S3, 2026-11-24, when std's adaptors declared their roots;
+  `ir_emit/bundle.rs`). *The bundle is a group root [rs-slot-root],
+  `__R0_`/`__r0_` in a declaration and `__b_` in the closures a caller
+  writes. Which structs take one is read off their declarations (a struct
+  handing its roots, `bundled_struct`), no longer off their shape: a struct
+  declaring no roots that keeps a step over its type parameters takes none,
+  and a call keeping a fn value over a type variable bound to the caller's
+  places through it is `rs-generic-proj:kept-callback`.* A Salvo fn with a body that takes an iterator's
   step over a type parameter written with a slot (a `?Next<It, proj(?e)
   T>` or any callback answering `Emitted T | Finished`), or takes or
-  answers a struct keeping one (std's adaptors `Mapping`, `Filtering`,
+  answers a struct handing its roots (std's adaptors `Mapping`, `Filtering`,
   `Taking`, `TakingWhile`, `Skipping`, `SkippingWhile`), is *bundled*: it
   takes a type parameter and a value parameter for the bundle, both last:
   its group root `__R0_` and `__r0_: &__R0_` (`filter__It_Fn_<'a_, It, T,
-  E, __R0_>(…, __r0_: &__R0_)`), or `__B_` and `__b_: &__B_` in a fn over
-  an adaptor (`filtering`), `&mut` when one of its callbacks writes
-  through a type parameter, `(x: Mut T)`. Below, `__B_` stands for
-  either. A bundled struct takes `__B_` after its own type
-  parameters (`Filtering<It, T, E, __B_>`). Inside a bundled declaration
+  E, __R0_>(…, __r0_: &__R0_)`, `filtering<It, T, E, __R0_>(…, __r0_:
+  &__R0_)`), `&mut` when one of its callbacks writes through a type
+  parameter, `(x: Mut T)`. A struct handing its roots takes `__R0_` after
+  its own type parameters (`Filtering<It, T, E, __R0_>`). Inside a bundled declaration
   every fn type mentioning one of its type parameters takes the bundle
-  last (`step: Arc<dyn Fn(&E, &mut It, &__B_) -> …>`), and every call of
+  last (`step: Arc<dyn Fn(&E, &mut It, &__R0_) -> …>`), and every call of
   such a callback or of another bundled fn hands it on (`step(e_, &mut
-  t.src, &*__b_)`), as the effect bundle is handed on. A caller outside a
+  t.src, &*__r0_)`), as the effect bundle is handed on. A caller outside a
   bundle passes `&()` (`&mut ()`), and the closures it writes for the
   callee's callbacks take the bundle and drop it: `filter__It_Fn_::<…, (),
   ()>(&(), &mut it, &mut |__fx0_, __a0_, __b_| …, &mut |__fx0_, __a0_,
@@ -1705,7 +1718,7 @@ the blanket rule:
   [rs-canbe-proj].
   * **Positions in it** [rs-iter-place]: where a walk over a list's
     writable places is held as positions, the bundle is that list itself
-    (`__B_ = Vec<Player>`, passed `&squad` / `&mut squad`), one root,
+    (`__R0_ = Vec<Player>`, passed `&squad` / `&mut squad`), one root,
     passed once however many of the callee's slots bind it (an adaptor's
     `It(?i)` and its element's `proj(?e) T` both bind `squad`). The
     closures the caller writes resolve the positions in the bundle they are

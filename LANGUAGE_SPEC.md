@@ -14133,6 +14133,51 @@ between endpoints and delivers what arrives into the scheduler.
     declared type mentions that parameter, so `add(xs, "d")` poisons it.
     Before, only declared `proj` fields linked, so the program checked,
     rustc refused it (E0502) and Kotlin printed the old element.
+* [proj-struct-rooted-field] **A struct may declare the roots of what it
+  keeps fn values over, and is handed them per call** (WP-S3 of
+  ROOTS_BUILD_PLAN.md, 2026-11-24; ROOTS_IN_TYPES.md §5.4 rule 1, the
+  user's Q-G4 and Q-G7). A field typed `It(i)`, `i` one of the struct's
+  declared roots and `It` one of its type parameters, holds a value whose
+  own roots are `i` (`qual-depend:no-value-args` when `i` is no declared
+  root); a fn-typed field's parameter or result may project a declared
+  root (`keep: (x: proj(e) T) -> Bool`, `step: (s: Mut It(i)) -> Emitted
+  (proj(e) T) | Finished`). std's adaptors are written so, the iterator's
+  own roots apart from its elements': `struct Filtering<It canbe linear,
+  T, [E]>(i, e) : Next<self, proj(e) T, [E]>`, `filtering(it: It(?i),
+  keep: (x: proj(?e) T), ?Next<It, proj(?e) T>) -> Mut Filtering<It, T,
+  [E]>(?i, ?e)`, `next(t: Mut Filtering<It, T, [E]>(?i, ?e)) -> Emitted
+  (proj(?e) T) | Finished`; `Mapping<It, T, U, [E]>(i, e)`'s `f` answers
+  a plain `U`. So `filtering(iter(hurt), …)` over a list of places in
+  `squad` is `Filtering<…>(hurt, squad)` with `T := Mut Player`, and a
+  loop over an adaptor writes through the places it hands out (`for p in
+  filtering(iter(squad), (q) -> q.hp < 5) { p.hp = 10 }`): the struct
+  holds no root, so a write between steps poisons nothing; a change to the
+  source's shape is still the loop's error. The checker:
+  * a result's struct root slot is bound by a fn-typed parameter's slot or
+    an implicit group's (`taking(it: It(?i), n, ?Next<It, proj(?e) T>)`),
+    and a slot an implicit group writes is the group's to bind before an
+    unbound slot is taken for `None` (`resolve_named_call`, `group_slots`);
+  * a value whose type puts it in root slots the result names only
+    (`proj(?e) T`, what a fn field over a handed root answered, at `->
+    Emitted (proj(?e) T)`) is answered as derived
+    (`check_derived_return_value`, `in_slots_only`); one in another
+    parameter's slot is not (`proj-readonly-return:not-derived`);
+  * a field's type read in a body names its struct's roots, never the
+    body's own slots of the same name (`struct_field_ty`): `b.step` off `b:
+    Picking<…>(?j, ?f)` answers `proj(?f) T` in a fn with an `?e` of its
+    own;
+  * a signature whose parameter writes binders at the roots of a struct
+    handing a root (one only fn-typed fields name), and that the result
+    does not name, is lowered as written, so the body reads the fields'
+    links in those slots (`next(m: Mut Mapping<It, T, U>(?i, ?e))`;
+    `sig_node_index`, `binder_at_struct_root`, `hands_a_root`).
+  An adaptor of the program's own with the same shape is the same type.
+  One declaring no roots (fields keeping fn values over `It` and `T`) is
+  accepted as before; a write through its elements is not refused by the
+  checker yet (WP-Q).
+  * Kotlin: unchanged (projections erase).
+  * Rust: a struct handing its roots takes one hidden root, its members are
+    handed it per call [rs-slot-root].
 * [proj-infer] **Which parameters a result holds borrows of is part of the
   signature** (user decision 2026-10-20, the pipeline record 4.2, replacing the
   2026-09-11 body inference): the written statements decide (roots on the return

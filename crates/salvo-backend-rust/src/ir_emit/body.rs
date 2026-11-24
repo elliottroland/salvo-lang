@@ -2612,7 +2612,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 // [rs-generic-proj] As at a fn call, over the member's own
                 // type parameters.
-                let sig = super::generic_proj::CalleeSig { type_params: &m.type_params, params: &m.params, implicit_params: m.implicit_params, ret: &m.ret, slotted: self.s.slotted.of_member(member, m) };
+                let sig = super::generic_proj::CalleeSig { type_params: &m.type_params, params: &m.params, implicit_params: m.implicit_params, ret: &m.ret, slotted: self.s.slotted.of_member(member, m), handed: Vec::new() };
                 // A member with type parameters of its own is refused at its
                 // declaration (`effect-member-generics`); the call's own
                 // refusal is §7's.
@@ -6055,7 +6055,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mut flagged: Vec<(String, Ty)> = Vec::new();
                 if let Some(f) = self.s.fn_decl(id) {
                     let send = id.name() == "send" && self.s.ast_fn(id).is_some_and(|af| af.intrinsic);
-                    let sig = super::generic_proj::CalleeSig { type_params: &f.type_params, params: &f.params[f.effect_params.min(f.params.len())..], implicit_params: f.implicit_params, ret: &f.ret, slotted: self.s.slotted.of_fn(f) };
+                    let sig = super::generic_proj::CalleeSig { type_params: &f.type_params, params: &f.params[f.effect_params.min(f.params.len())..], implicit_params: f.implicit_params, ret: &f.ret, slotted: self.s.slotted.of_fn(f), handed: self.s.slotted.handed_vars(f) };
                     let vars = if send { Vec::new() } else { self.s.generic_proj_vars(&sig, type_args, &self.f.own_proj) };
                     let salvo_fn = self.s.ast_fn(id).is_some_and(|af| !af.intrinsic && !af.platform);
                     let std_host = !salvo_fn && id.module().to_string().starts_with("std.");

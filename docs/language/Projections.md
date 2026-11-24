@@ -2296,6 +2296,35 @@ each_mut(filtering(iter(squad), (p) -> p.hp < 5), (p) -> { p.hp = 10 })   // onl
 each_mut(iter(fixed), (p) -> { p.hp = 10 })                    // error: `fixed`'s elements are not `Mut`
 ```
 
+A lazy **adaptor** keeps fn values over its source past the call that
+makes it (the source's `next`, and a callback over its elements), so its
+struct declares the source's two roots, the iterator's own apart from its
+elements', and is handed them at each call of its members, as `ListIter`'s
+`next` is handed its list. A field may be typed with a type variable and
+one of the struct's roots, `It(i)`, and a fn field may project a declared
+root:
+
+```salvo
+struct Filtering<It canbe linear, T, [E]>(i, e) : Next<self, proj(e) T, [E]> canbe Mut {
+    src: It(i)
+    step: (s: Mut It(i)) [E] -> Emitted (proj(e) T) | Finished
+    keep: (x: proj(e) T) [E] -> Bool
+}
+fn filtering<It canbe linear, T, [E]>(it: It(?i), keep: (x: proj(?e) T) [E] -> Bool, ?Next<It, proj(?e) T, [E]>)
+    [] -> Mut Filtering<It, T, [E]>(?i, ?e) => !it, !keep
+
+let hurt = filter(squad, (p) -> p.hp < 5)
+let f = filtering(iter(hurt), (p) -> p.hp > 1)     // Mut Filtering<…, Mut Player, []>(hurt, squad)
+for p in f {
+    p.hp = 10                                       // writes squad; the adaptor stands
+}
+```
+
+The adaptor is handed its elements' root rather than holding it, so a
+write through an element between steps leaves it standing. It holds its
+source iterator, so a change to the source's shape poisons it, as it
+poisons the iterator: inside a loop over it, that is the loop's error.
+
 A **source**, a container that mints iterators, is matched the same way.
 A container's `Iter` instance names its own type parameter, which may be a
 projection type: `List<E> : Iter<self, ListIter<E>(self), proj(self) E>`.

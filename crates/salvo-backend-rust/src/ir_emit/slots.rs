@@ -27,7 +27,7 @@
 
 use std::collections::HashMap;
 
-use salvo_core::ir::nodes::{Decl, FnDecl, Member, MemberRef, Param, PassMode, Program, RootBinding};
+use salvo_core::ir::nodes::{Decl, FnDecl, Member, MemberRef, Param, PassMode, Program, RootBinding, StructDecl};
 use salvo_core::ir::sig::Sig;
 use salvo_core::types::{Qual, Ty};
 use salvo_core::DeclId;
@@ -45,6 +45,11 @@ pub struct Slotted {
     /// (`proj(?r) T`, `salvo_core::types::slots_over_vars`), with the
     /// parameter's index.
     over: HashMap<DeclId, Vec<(String, usize)>>,
+    /// [rs-slot-root] Of those, the ones a fn writes as a struct's handed
+    /// root ([`handed_roots`]).
+    handed: HashMap<DeclId, Vec<String>>,
+    /// [rs-slot-root] Each struct handing roots, by key ([`handed_roots`]).
+    structs: HashMap<String, Handed>,
 }
 
 struct Signature {
@@ -75,17 +80,41 @@ impl Slotted {
         self.members.get(&(at.interface.clone(), at.index)).map(Signature::sig).unwrap_or_else(|| Sig::of_member(m))
     }
 
+    /// [rs-slot-root] Whether the struct of key `name` hands its fn fields
+    /// one of its declared roots ([`handed_roots`]).
+    pub fn hands_roots(&self, name: &str) -> bool {
+        self.structs.contains_key(name)
+    }
+
+    /// [rs-slot-root] The type variables of `f` a struct's handed root
+    /// written in its signature sits right over (`T` in `next(t: Mut
+    /// Filtering<It, T>(?i, ?e)) -> Emitted (proj(?e) T)`).
+    pub fn handed_vars(&self, f: &FnDecl) -> Vec<String> {
+        let Some(slots) = self.handed.get(&f.id) else { return Vec::new() };
+        self.over.get(&f.id).map(|v| v.iter().filter(|(s, _)| slots.contains(s)).filter_map(|(_, i)| f.type_params.get(*i).map(|t| t.name.clone())).collect()).unwrap_or_default()
+    }
+
     /// The slots `f` writes right over one of its type variables.
     pub fn own_slots(&self, f: &DeclId) -> Vec<String> {
         self.over.get(f).map(|v| v.iter().map(|(s, _)| s.clone()).collect()).unwrap_or_default()
     }
 
-    fn keep(&mut self, ir: &Program) {
+    fn keep(&mut self, ir: &Program, handed: &HashMap<String, Handed>) {
         let fn_sig = |f: &FnDecl| Signature { params: f.params.clone(), effect_params: f.effect_params, implicit_params: f.implicit_params, ret: f.ret.clone() };
         let keep_fn = |this: &mut Self, fd: &FnDecl| {
             this.fns.insert(fd.id.clone(), fn_sig(fd));
             let tys: Vec<&Ty> = fd.params.iter().map(|p| &p.ty).chain(std::iter::once(&fd.ret)).collect();
-            let found: Vec<(String, usize)> = salvo_core::types::slots_over_vars(&tys)
+            let mut pairs = salvo_core::types::slots_over_vars(&tys);
+            let handed_pairs = handed_slots_over_vars(&tys, handed);
+            if !handed_pairs.is_empty() {
+                this.handed.insert(fd.id.clone(), handed_pairs.iter().map(|(s, _)| s.clone()).collect());
+            }
+            for pair in handed_pairs {
+                if !pairs.iter().any(|(s, _)| *s == pair.0) {
+                    pairs.push(pair);
+                }
+            }
+            let found: Vec<(String, usize)> = pairs
                 .into_iter()
                 .filter_map(|(s, v)| fd.type_params.iter().position(|p| p.name == v && !p.effect).map(|i| (s, i)))
                 .collect();
@@ -113,28 +142,293 @@ impl Slotted {
 
 /// Reads `ir`'s root slots the way this backend renders them (see the
 /// module doc), answering the signatures as they were.
-pub fn read_slots(ir: &mut Program) -> Slotted {
+pub fn read_slots(ir: &mut Program, key: &dyn Fn(&StructDecl) -> String) -> Slotted {
     let mut slotted = Slotted::default();
-    slotted.keep(ir);
+    let handed = handed_roots(ir, key);
+    slotted.keep(ir, &handed);
+    slotted.structs = handed.clone();
     for m in &mut ir.modules {
         for d in &mut m.decls {
             match d {
-                Decl::Fn(fd) => {
-                    let own = slotted.own_slots(&fd.id);
-                    salvo_core::ir::walk::fn_tys(fd, &mut |t| *t = salvo_core::types::unslot(t, &own));
-                }
+                Decl::Fn(fd) => read_fn_slots(&slotted, fd, &handed),
                 Decl::Impl(h) => {
                     for fd in h.members.iter_mut().chain(h.init.iter_mut()) {
-                        let own = slotted.own_slots(&fd.id);
-                        salvo_core::ir::walk::fn_tys(fd, &mut |t| *t = salvo_core::types::unslot(t, &own));
+                        read_fn_slots(&slotted, fd, &handed);
+                    }
+                }
+                Decl::Struct(st) => {
+                    // [rs-slot-root] A handed root's projection over a type
+                    // variable is the variable: the call site spells what
+                    // it binds, as for a fn's own slot.
+                    let names: Vec<String> = handed.get(&key(st)).map(|h| h.roots.iter().filter(|(_, h)| *h).map(|(r, _)| r.clone()).collect()).unwrap_or_default();
+                    if !names.is_empty() {
+                        for f in &mut st.fields {
+                            f.ty = without_handed_links(&f.ty, &names);
+                        }
                     }
                 }
                 _ => {}
             }
-            salvo_core::ir::walk::decl_tys_mut(d, &mut |t| *t = salvo_core::types::unslot(t, &[]));
+            salvo_core::ir::walk::decl_tys_mut(d, &mut |t| *t = salvo_core::types::unslot(&with_handed_args(t, &handed), &[]));
         }
     }
     slotted
+}
+
+/// Reads one fn's slots: its own slots go from its types, and a result
+/// projecting only into a struct's handed roots (`next(t: Mut
+/// Filtering<It, T>(?i, ?e)) -> Emitted (proj(?e) T)`) borrows no
+/// parameter: what it answers is in the caller's root, which the struct
+/// does not hold.
+fn read_fn_slots(slotted: &Slotted, fd: &mut FnDecl, handed: &HashMap<String, Handed>) {
+    let own = slotted.own_slots(&fd.id);
+    if let Some(handed) = slotted.handed.get(&fd.id) {
+        let mut links: Vec<Ty> = Vec::new();
+        proj_links(&fd.ret, &mut links);
+        if !links.is_empty() && links.iter().all(|l| !link_places(l).is_empty() && link_places(l).iter().all(|r| matches!(r, Ty::RootSlot(s) if handed.contains(s)))) {
+            fd.borrows.clear();
+        }
+    }
+    salvo_core::ir::walk::fn_tys(fd, &mut |t| *t = salvo_core::types::unslot(&with_handed_args(t, handed), &own));
+}
+
+/// The links of every projection in `t` outside fn types.
+fn proj_links(t: &Ty, out: &mut Vec<Ty>) {
+    match t {
+        Ty::Qualified { quals, base } => {
+            for q in quals.iter().filter(|q| salvo_core::types::is_proj_name(&q.name)) {
+                out.extend(q.links.iter().cloned());
+            }
+            proj_links(base, out);
+        }
+        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| proj_links(a, out)),
+        Ty::Array(x) => proj_links(x, out),
+        _ => {}
+    }
+}
+
+/// [rs-slot-root] Each struct's **handed** roots, by the struct's key: the
+/// declared roots no field holds as data (`field_root_slots` names none of
+/// them), so they appear only in its fn-typed fields' types, or as an
+/// `It(i)`'s own roots, and its member fns are handed them per call
+/// (`Filtering<It, T>(i, e)`'s both; `ListIter<T>(l)` holds `l` in
+/// `items`). Structs with none are left out.
+fn handed_roots(ir: &Program, key: &dyn Fn(&StructDecl) -> String) -> HashMap<String, Handed> {
+    let mut out = HashMap::new();
+    for d in ir.modules.iter().flat_map(|m| &m.decls) {
+        let Decl::Struct(s) = d else { continue };
+        if s.roots.is_empty() {
+            continue;
+        }
+        let held: Vec<usize> = s.fields.iter().flat_map(|f| salvo_core::ir::sig::field_root_slots(s, f)).collect();
+        let flags: Vec<(String, bool)> = s.roots.iter().enumerate().map(|(i, r)| (r.clone(), !held.contains(&i))).collect();
+        if !flags.iter().any(|(_, h)| *h) {
+            continue;
+        }
+        let names: Vec<String> = flags.iter().filter(|(_, h)| *h).map(|(r, _)| r.clone()).collect();
+        let mut over: Vec<(usize, usize)> = Vec::new();
+        for f in &s.fields {
+            proj_over_vars(&f.ty, &mut |links, v| {
+                let Some(l) = links.last() else { return };
+                let places = link_places(l);
+                let [Ty::ValueRef { path, .. }] = places else { return };
+                let (Some(ri), Some(vi)) = (s.roots.iter().position(|r| r == path), s.type_params.iter().position(|t| t.name == v)) else { return };
+                if names.contains(path) && !over.contains(&(ri, vi)) {
+                    over.push((ri, vi));
+                }
+            });
+        }
+        out.insert(key(s), Handed { roots: flags, over });
+    }
+    out
+}
+
+/// [rs-slot-root] A struct's handed roots: each declared root with whether
+/// it is handed, and which of its type parameters sit right under a handed
+/// root in its fields (`(root, type parameter)` indices: `Filtering`'s `T`
+/// under `e`).
+#[derive(Clone, Debug)]
+pub struct Handed {
+    roots: Vec<(String, bool)>,
+    over: Vec<(usize, usize)>,
+}
+
+/// Calls `f` with each projection's links and the type variable it sits
+/// right over, anywhere in `t`, fn types included.
+fn proj_over_vars(t: &Ty, f: &mut dyn FnMut(&[Ty], &str)) {
+    match t {
+        Ty::Qualified { quals, base } => {
+            if let Ty::Var(v) | Ty::RootedVar { name: v, .. } = base.as_ref() {
+                for q in quals.iter().filter(|q| salvo_core::types::is_proj_name(&q.name)) {
+                    f(&q.links, v);
+                }
+            }
+            quals.iter().for_each(|q| q.args.iter().for_each(|a| proj_over_vars(a, f)));
+            proj_over_vars(base, f);
+        }
+        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| proj_over_vars(a, f)),
+        Ty::Array(x) => proj_over_vars(x, f),
+        Ty::Fn { params, ret, .. } => {
+            params.iter().for_each(|a| proj_over_vars(a, f));
+            proj_over_vars(ret, f);
+        }
+        _ => {}
+    }
+}
+
+/// [rs-slot-root] `t` with each handed-root struct's type arguments that
+/// sit under a handed root bound to a place spelled as the projection the
+/// root binds (`Filtering<It, Mut Player>(squad, squad)` holds elements
+/// `proj(squad) Mut Player`): its Rust type parameter stands for the
+/// elements' representation, as a slotted fn's does.
+fn with_handed_args(t: &Ty, handed: &HashMap<String, Handed>) -> Ty {
+    let un = |t: &Ty| with_handed_args(t, handed);
+    match t {
+        Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.iter().map(|q| q.map_tys(un)).collect(), base: Box::new(un(base)) },
+        Ty::Named { name, roots, args } => {
+            let mut args: Vec<Ty> = args.iter().map(un).collect();
+            if let Some(h) = handed.get(name) {
+                for (ri, vi) in &h.over {
+                    let Some(a) = args.get_mut(*vi) else { continue };
+                    // A value whose roots its type leaves unsaid (a
+                    // temporary's walk) holds projections of no known root.
+                    let links: Vec<Ty> = match roots.get(*ri) {
+                        Some(l) if link_places(l).iter().any(|r| matches!(r, Ty::RootSlot(_))) => continue,
+                        Some(l) if !link_places(l).is_empty() => vec![l.clone()],
+                        _ => Vec::new(),
+                    };
+                    if a.is_proj() || a.is_unknown() || matches!(a.strip_quals(), Ty::Var(_)) {
+                        continue;
+                    }
+                    *a = a.clone().qualify(vec![Qual { name: "proj".into(), args: Vec::new(), links, effect: false }]);
+                }
+            }
+            Ty::Named { name: name.clone(), roots: roots.clone(), args }
+        }
+        Ty::Union(xs) => Ty::Union(xs.iter().map(un).collect()),
+        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(un).collect()),
+        Ty::Array(x) => Ty::Array(Box::new(un(x))),
+        Ty::Fn { params, ret, contract, effects } => Ty::Fn { params: params.iter().map(un).collect(), ret: Box::new(un(ret)), contract: contract.clone(), effects: effects.clone() },
+        other => other.clone(),
+    }
+}
+
+fn link_places(l: &Ty) -> &[Ty] {
+    match l {
+        Ty::Link(rs) => rs,
+        _ => &[],
+    }
+}
+
+/// `t` with each projection right over a type variable whose innermost link
+/// names only `names` (a struct's handed roots, as its fields write them)
+/// losing that link: the variable stands for the projection.
+fn without_handed_links(t: &Ty, names: &[String]) -> Ty {
+    let un = |t: &Ty| without_handed_links(t, names);
+    match t {
+        Ty::Qualified { quals, base } => {
+            let over_var = matches!(base.as_ref(), Ty::Var(_) | Ty::RootedVar { .. });
+            let mut kept: Vec<Qual> = Vec::new();
+            for q in quals {
+                let mut q = q.map_tys(un);
+                if over_var && salvo_core::types::is_proj_name(&q.name) {
+                    let handed = |l: &Ty| !link_places(l).is_empty() && link_places(l).iter().all(|r| matches!(r, Ty::ValueRef { path, .. } if names.contains(path)));
+                    if q.links.last().is_some_and(handed) {
+                        q.links.pop();
+                        if q.links.is_empty() {
+                            continue;
+                        }
+                    }
+                }
+                kept.push(q);
+            }
+            let base = un(base);
+            if kept.is_empty() { base } else { base.qualify(kept) }
+        }
+        Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.clone(), args: args.iter().map(un).collect() },
+        Ty::Union(xs) => Ty::Union(xs.iter().map(un).collect()),
+        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(un).collect()),
+        Ty::Array(x) => Ty::Array(Box::new(un(x))),
+        Ty::Fn { params, ret, contract, effects } => Ty::Fn { params: params.iter().map(un).collect(), ret: Box::new(un(ret)), contract: contract.clone(), effects: effects.clone() },
+        other => other.clone(),
+    }
+}
+
+/// [rs-slot-root] The slots a signature writes as a struct's handed root
+/// (`Filtering<It, T>(?i, ?e)`, `handed` from [`handed_roots`]) that sit
+/// right over a type variable elsewhere in it (`Emitted (proj(?e) T)`),
+/// each with its variable: such a slot is the variable's own, as a fn's
+/// `proj(?r) T` is, so the variable stands for what it binds.
+fn handed_slots_over_vars(tys: &[&Ty], handed: &HashMap<String, Handed>) -> Vec<(String, String)> {
+    fn walk(t: &Ty, f: &mut dyn FnMut(&Ty)) {
+        f(t);
+        match t {
+            Ty::Qualified { quals, base } => {
+                quals.iter().for_each(|q| q.args.iter().for_each(|a| walk(a, f)));
+                walk(base, f);
+            }
+            Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| walk(a, f)),
+            Ty::Array(x) => walk(x, f),
+            Ty::Fn { params, ret, .. } => {
+                params.iter().for_each(|a| walk(a, f));
+                walk(ret, f);
+            }
+            _ => {}
+        }
+    }
+    let mut slots: Vec<String> = Vec::new();
+    for t in tys {
+        walk(t, &mut |t| {
+            let Ty::Named { name, roots, .. } = t else { return };
+            let Some(h) = handed.get(name) else { return };
+            for (l, (_, h)) in roots.iter().zip(&h.roots) {
+                for r in link_places(l) {
+                    if let Ty::RootSlot(s) = r {
+                        if *h && !slots.contains(s) {
+                            slots.push(s.clone());
+                        }
+                    }
+                }
+            }
+        });
+    }
+    let mut found: Vec<(String, String)> = Vec::new();
+    // A type argument under a handed root: `Mapping<It, T, U>(?i, ?e)`'s `T`.
+    for t in tys {
+        walk(t, &mut |t| {
+            let Ty::Named { name, roots, args } = t else { return };
+            let Some(h) = handed.get(name) else { return };
+            for (ri, vi) in &h.over {
+                let (Some(l), Some(Ty::Var(v))) = (roots.get(*ri), args.get(*vi).map(|a| a.strip_quals())) else { continue };
+                if let [Ty::RootSlot(s)] = link_places(l) {
+                    if !found.iter().any(|(x, _)| x == s) {
+                        found.push((s.clone(), v.clone()));
+                    }
+                }
+            }
+        });
+    }
+    for t in tys {
+        walk(t, &mut |t| {
+            let Ty::Qualified { quals, base } = t else { return };
+            let (Ty::Var(v) | Ty::RootedVar { name: v, .. }) = base.as_ref() else { return };
+            for q in quals.iter().filter(|q| salvo_core::types::is_proj_name(&q.name)) {
+                let Some(l) = q.links.last() else { continue };
+                let rs = link_places(l);
+                if rs.is_empty() || !rs.iter().all(|r| matches!(r, Ty::RootSlot(s) if slots.contains(s))) {
+                    continue;
+                }
+                for r in rs {
+                    if let Ty::RootSlot(s) = r {
+                        if !found.iter().any(|(x, _)| x == s) {
+                            found.push((s.clone(), v.clone()));
+                        }
+                    }
+                }
+            }
+        });
+    }
+    found
 }
 
 /// [rs-slot-root] A group of a signature's root slots: slots lying within
@@ -759,7 +1053,7 @@ fn main() -> None {
         let before = field_slots(&ir);
         assert!(before.iter().any(|(n, s)| n == "Pair.right" && *s == [1]), "{before:?}");
         assert!(before.iter().any(|(n, s)| n == "ListIter.items" && *s == [0]), "{before:?}");
-        let slotted = super::read_slots(&mut ir);
+        let slotted = super::read_slots(&mut ir, &|s| s.name.clone());
         assert_eq!(field_slots(&ir), before);
         let fns: Vec<&salvo_core::ir::FnDecl> = ir
             .modules
@@ -773,7 +1067,13 @@ fn main() -> None {
         assert_eq!(fns.len(), 2);
         for f in fns {
             assert!(!sig::slot_over(Sig::of(f), "T"), "`{}`'s read types still hold its slot", f.name);
-            assert!(sig::slot_over(slotted.of_fn(f), "T"), "`{}`'s slotted signature lost its slot", f.name);
+            // [rs-slot-root] `Mapping`'s `T` sits under its handed root `?e`,
+            // which its signature writes as the struct's.
+            if f.name == "next" {
+                assert_eq!(slotted.handed_vars(f), ["T".to_string()], "`next(Mapping)` lost its handed root");
+            } else {
+                assert!(sig::slot_over(slotted.of_fn(f), "T"), "`{}`'s slotted signature lost its slot", f.name);
+            }
         }
     }
 

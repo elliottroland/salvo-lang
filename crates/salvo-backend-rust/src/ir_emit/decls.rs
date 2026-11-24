@@ -412,14 +412,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if borrowing {
             tps.insert(0, "'s_".to_string());
         }
-        // [rs-root-bundle] A struct keeping callbacks over its type
-        // parameters takes the bundle they are handed.
+        // [rs-slot-root] A struct whose fn fields are handed its declared
+        // roots takes one hidden root they are handed.
         let bundled = self.bundled_struct(&key);
         let saved_bundle = (std::mem::take(&mut self.f.bundle_vars), self.f.bundle.take(), self.f.bundle_mut);
         if bundled {
-            tps.push("__B_".to_string());
+            tps.push("__R0_".to_string());
             self.f.bundle_vars = s.type_params.iter().filter(|t| !t.effect).map(|t| t.name.clone()).collect();
-            self.f.bundle = Some("__B_".to_string());
+            self.f.bundle = Some("__R0_".to_string());
         }
         let generics = if tps.is_empty() { String::new() } else { format!("<{}>", tps.join(", ")) };
         let name = rs_ident(&s.name);
@@ -484,7 +484,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         self.out.push_str(&format!("\n{derives}pub struct {name}{generics} {{\n{fields}}}\n"));
         if !opaque_fields.is_empty() {
-            let bounded: Vec<String> = tps.iter().map(|t| if t.starts_with('\'') || t == "__B_" { t.clone() } else { format!("{t}: std::fmt::Debug") }).collect();
+            let bounded: Vec<String> = tps.iter().map(|t| if t.starts_with('\'') || t == "__R0_" { t.clone() } else { format!("{t}: std::fmt::Debug") }).collect();
             let g = if tps.is_empty() { String::new() } else { format!("<{}>", bounded.join(", ")) };
             let mut body = format!("\nimpl{g} std::fmt::Debug for {name}{generics} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        f.debug_struct(\"{}\")\n", s.name);
             for f in &s.fields {

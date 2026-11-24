@@ -155,6 +155,76 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — std's adaptors declare their sources' roots (WP-S's S3 of ROOTS_BUILD_PLAN.md; [proj-struct-rooted-field] [proj-root-slot] [rs-slot-root] [rs-root-bundle] [rs-generic-proj])
+
+The user's Q-G4 (ROOTS_IN_TYPES.md §5.4 rule 1, §5.7, §5.8): `Mapping`,
+`Filtering`, `Taking`, `TakingWhile`, `Skipping` and `SkippingWhile`
+declare their sources' roots, the iterator's own apart from its elements'
+(Q-G7): `struct Filtering<It canbe linear, T, [E]>(i, e) : Next<self,
+proj(e) T, [E]>` with `src: It(i)`, `step: (s: Mut It(i)) [E] -> Emitted
+(proj(e) T) | Finished`, `keep: (x: proj(e) T) [E] -> Bool`; their
+constructors answer `Mut Filtering<It, T, [E]>(?i, ?e)`, their `next`s and
+`detach`es take `(?i, ?e)`. `Mapping`'s `f` answers a plain `U` (Q-G3).
+The agent's calls are ROADMAP §0ce "WP-S3's agent's calls".
+
+- **Checker** (check.rs): a struct field typed `It(i)`, `i` a declared
+  root (`struct_decl_roots`, `qual-depend:no-value-args` otherwise); a
+  result's struct root slot bound by a fn-typed parameter's or an implicit
+  group's slot; a slot an implicit group writes bound by the group before
+  an unbound slot is taken for `None` (`group_slots`: `skipping(iter(hurt),
+  1)` is `Skipping<…>(hurt, squad)`, refused at the loop at the baseline);
+  a value whose type puts it in root slots the result names only answered
+  as derived (`in_slots_only`); a field's type read in a body names its
+  struct's roots, never the body's slots of the same name
+  (`struct_field_ty`, found by the review: `b.step` off `b: Picking<…>(?j,
+  ?f)` read `proj(?e) T` in a fn with its own `?e`, so an element of `b`'s
+  root was answered as one of `a`'s); a signature whose parameter writes binders at
+  the roots of a struct handing a root lowered as written
+  (`binder_at_struct_root`, `hands_a_root`; salvo-syntax
+  `roots::names_root`, `roots::slots_in`).
+- **Rust** (slots.rs, bundle.rs, decls.rs, generic_proj.rs): a struct
+  handing its roots (`handed_roots`: roots no field holds as data) takes
+  one hidden root `__R0_`, its fn fields `&__R0_` last, every fn over it
+  `__r0_: &__R0_`; a type variable under a handed root is slotted
+  (`Slotted::handed_vars`), `proj(e) T`/`proj(?e) T` reading as the
+  variable; a member result projecting only into handed roots borrows no
+  parameter; a struct type with places at a handed root spells its type
+  argument as their projection (`with_handed_args`). **P4b's bundle
+  retires as a shape match**: `bundled_struct` reads the declaration, not a
+  step field, so a struct declaring no roots takes none; `__B_`/`__b_` are
+  gone from declarations (closures keep `__b_`). The Rust rendering
+  record §5.2 is built for a struct handing its roots; one holding
+  positions in a field stays `rs-pos-list:unsupported`.
+- **What changed for programs**: a loop writes through every adaptor's
+  elements on both backends, over a list and over a list of positions
+  (`hurt` and `squad` apart), chained too; `skipping(iter(hurt), 1)` and
+  `taking(iter(hurt), 1)` over a list of positions check (they were
+  "a projection with no known place"); a program's own adaptor of the same
+  shape is rendered the same. Not changed: S2's call 5 — the identity
+  mapping hands out the source's places, writes through them run on
+  Kotlin, and on Rust the call is `rs-generic-proj:kept-callback` (was
+  `rs-iter-place:unsupported`; ROADMAP §0ce "WP-S3 left"); a rootless
+  adaptor of the program's own reads on Kotlin and is `kept-callback` on
+  Rust, as at the baseline. Goldens: the three examples' `seq.rs` differ by
+  the rename `__B_` → `__R0_`, `__b_` → `__r0_` only (156 lines each);
+  Kotlin byte-identical; `lib/platform` and `modules/aws` unchanged.
+- **Tests**: run data `iteration/rooted_adaptors.sv` (every adaptor
+  written through, over `squad` and over lists of positions, chained; the
+  identity mapping, Kotlin-only; a program's own rooted adaptor; a rootless
+  one reading, Kotlin-only); Rust emit data `iteration/rooted_adaptors.sv`
+  (std's `Filtering<It, T, E, __R0_>` and its `next`, a program's own
+  `Picking<…, __R0_>`, the rootless adaptor and the identity mapping
+  `refused[rs-generic-proj:kept-callback]`); checker data
+  `places/rooted_adaptors.sv` (the two roots kept apart, with and without a
+  callback; writes between steps; a shape change still the loop's error;
+  the identity mapping's element; a program's own adaptor; another
+  adaptor's element answered in the result's slot refused; an adaptor
+  stepped by hand poisoned by a shape change; `It(j)` naming no root
+  refused); std's `seq.sv` parser snapshot (the rewritten AST); `slots.rs`'s `reading_the_slots_answers_the_slotted_signatures`
+  reads `Mapping`'s `T` as handed, and `sig_tests.rs`'s
+  `slot_over_reads_the_slot_written_over_a_variable` finds no slot over it
+  in core's terms (its slots are the struct's roots, as `ListIter`'s).
+
 ### 2026-11-24 — std's generics written without root slots where nothing shares a place (WP-S's S2 of ROOTS_BUILD_PLAN.md; [proj-type-var] [proj-root-slot] [proj-consume] [rs-generic-proj] [rs-canbe-proj])
 
 Design §5.4's criterion applied to std: a signature keeps a slot only

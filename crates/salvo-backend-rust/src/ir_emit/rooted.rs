@@ -487,7 +487,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let rooted = self.rooted_vars(g);
         let hidden = matches!(rooted.as_slice(), [r] if r.lists == [0]);
         // Called `uiter::<usize>(&hurt)` over positions: one type parameter.
-        let unslotted = rooted.is_empty() && g.type_params.len() == 1 && !args[0].is_proj() && !salvo_core::ir::sig::slot_over(self.s.slotted.of_fn(g), &v.name) && self.bundle_vars_of(g).is_none() && self.hidden_roots(g).is_empty();
+        let unslotted = rooted.is_empty() && g.type_params.len() == 1 && !args[0].is_proj() && !self.s.slot_over_var(g, &v.name) && self.bundle_vars_of(g).is_none() && self.hidden_roots(g).is_empty();
         if !hidden && !unslotted {
             return None;
         }

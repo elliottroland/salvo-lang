@@ -78,7 +78,7 @@ fn run(
     if !build_errors.is_empty() {
         return Err(build_errors);
     }
-    let slotted = slots::read_slots(&mut ir);
+    let slotted = slots::read_slots(&mut ir, &|s| symbols.key_of_id(s.id).unwrap_or(&s.name).to_string());
     // [proj-opt-slot] A borrow of one value is that value here.
     salvo_core::ir::walk::unwrap_single_borrows(&mut ir);
     PLAIN_EFFECTS.with(|p| *p.borrow_mut() = symbols.effects.iter().filter(|(_, e)| !e.is_actor).map(|(k, _)| k.to_string()).collect());
@@ -747,9 +747,17 @@ impl<'p> Shared<'p> {
     /// [proj-root-slot] `f`'s type parameters its signature writes a slot
     /// over (`proj(?r) T`, `It(?i)`; `ir::sig::slot_over`), effect
     /// variables aside, in declaration order.
+    /// [proj-root-slot] [rs-slot-root] Whether a slot of `f`'s is written
+    /// right over its type variable `var`: a `proj(?r) T`, an `It(?i)`, or a
+    /// struct's handed root over it.
+    pub fn slot_over_var(&self, f: &FnDecl, var: &str) -> bool {
+        salvo_core::ir::sig::slot_over(self.slotted.of_fn(f), var) || self.slotted.handed_vars(f).iter().any(|v| v == var)
+    }
+
     pub fn slotted_vars<'a>(&'a self, f: &'a FnDecl) -> Vec<&'a str> {
         let sig = self.slotted.of_fn(f);
-        f.type_params.iter().filter(|t| !t.effect && salvo_core::ir::sig::slot_over(sig, &t.name)).map(|t| t.name.as_str()).collect()
+        let handed = self.slotted.handed_vars(f);
+        f.type_params.iter().filter(|t| !t.effect && (salvo_core::ir::sig::slot_over(sig, &t.name) || handed.contains(&t.name))).map(|t| t.name.as_str()).collect()
     }
 
     /// The parameter a fn's result borrows from.

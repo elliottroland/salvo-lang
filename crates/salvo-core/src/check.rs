@@ -2730,7 +2730,7 @@ fn check_program_walk<'p>(
     drop(t);
 
     let written_sigs = written_index(program);
-    let sig_nodes = sig_node_index(program, &written_sigs);
+    let sig_nodes = sig_node_index(program, resolution, &written_sigs);
     // [platform-factory] Computed by `check_once`, once the names are seeded.
     let no_closure = std::collections::BTreeSet::new();
     let ctx = WalkCtx {
@@ -2882,7 +2882,7 @@ type SigNodes<'p> = HashMap<usize, &'p salvo_syntax::roots::WrittenSig>;
 
 /// [proj-root-slot] The [`SigNodes`] of `program`: every fn's parameter,
 /// result and implicit-group types, each with its signature.
-fn sig_node_index<'p>(program: &'p Program, index: &WrittenIndex<'p>) -> SigNodes<'p> {
+fn sig_node_index<'p>(program: &'p Program, resolution: &Resolution, index: &WrittenIndex<'p>) -> SigNodes<'p> {
     let mut out: SigNodes<'p> = HashMap::new();
     for m in &program.modules {
         let mut fns: Vec<&'p FnDecl> = Vec::new();
@@ -2911,7 +2911,10 @@ fn sig_node_index<'p>(program: &'p Program, index: &WrittenIndex<'p>) -> SigNode
             // type's identity binder written twice (`Sorted<T>(?cmp)`,
             // `Set<T>(?hash, ?eq)`) lowers as it did: only a declared struct
             // root becomes a slot.
-            if sig.name.name != f.name.name || sig.params.len() != f.params.len() || (sig.slots.is_empty() && !binder_written_twice(f)) {
+            // So is one whose parameter writes a binder as the root of a
+            // struct declaring roots (`next(m: Mut Mapping<It, T, U>(?i,
+            // ?e))`): its body reads the fields' links through it.
+            if sig.name.name != f.name.name || sig.params.len() != f.params.len() || (sig.slots.is_empty() && !binder_written_twice(f) && !binder_at_struct_root(f, resolution)) {
                 continue;
             }
             for p in &f.params {
@@ -2954,6 +2957,45 @@ fn binder_written_twice(f: &FnDecl) -> bool {
         salvo_syntax::visit::walk_type(&mut find, t);
     }
     find.0.iter().enumerate().any(|(i, n)| find.0[..i].contains(n))
+}
+
+/// [proj-struct-rooted-field] Whether a struct declares a root that only
+/// its fn-typed fields' types name: one it is handed per call, not one it
+/// holds (`Filtering<It, T>(i, e)`'s `e`; its `i` is named by `src:
+/// It(i)`). The Rust backend reads "handed" more widely (no field holding
+/// the root as data, so `i` too, `slots::handed_roots`): a rendering
+/// choice, not this reading.
+fn hands_a_root(s: &ast::StructDecl) -> bool {
+    let fn_field = |t: &ast::Type| matches!(t, ast::Type::Fn { .. });
+    struct_roots(s).iter().any(|r| {
+        let in_fn = s.fields.iter().filter_map(|f| f.ty.as_ref()).filter(|t| fn_field(t)).any(|t| salvo_syntax::roots::names_root(t, &r.name));
+        let held = s.fields.iter().filter_map(|f| f.ty.as_ref()).filter(|t| !fn_field(t)).any(|t| salvo_syntax::roots::names_root(t, &r.name));
+        in_fn && !held
+    })
+}
+
+/// Whether a parameter of `f` the result does not name writes a binder
+/// among the value arguments of a struct type resolving to a struct that
+/// hands a root ([`hands_a_root`]).
+fn binder_at_struct_root(f: &FnDecl, resolution: &Resolution) -> bool {
+    struct Find<'a>(&'a Resolution<'a>, bool);
+    impl salvo_syntax::visit::Visitor for Find<'_> {
+        fn visit_type_ref(&mut self, r: &TypeRef) {
+            // The struct the name resolves to, not one of the same name.
+            let hands = self.0.names.written(r).and_then(|w| self.0.names.meaning(w).structure).is_some_and(hands_a_root);
+            if hands && r.value_args.iter().any(|a| matches!(a, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.binder)) {
+                self.1 = true;
+            }
+        }
+    }
+    // A result naming the parameter (`-> Emitted (proj(p) Str)`, `->
+    // Pair<T>(r, ys)`) reads its fields through the parameter, as before.
+    let named = |p: &ast::Param| f.return_type.as_ref().is_some_and(|t| salvo_syntax::roots::names_root(t, &p.name.name));
+    f.params.iter().filter(|p| !named(p)).any(|p| {
+        let mut find = Find(resolution, false);
+        salvo_syntax::visit::walk_type(&mut find, &p.ty);
+        find.1
+    })
 }
 
 fn written_index(program: &Program) -> WrittenIndex<'_> {
@@ -4490,6 +4532,9 @@ struct Checker<'p, 'r> {
     /// [proj-root-slot] While a fn's body is checked: its signature's slots,
     /// without their `?`, which the body names as roots (`proj(root) T`).
     body_slots: HashSet<String>,
+    /// [proj-struct-rooted-field] While a struct's fields are checked: its
+    /// declared roots, so a field typed `It(i)` names one of them.
+    struct_decl_roots: HashSet<String>,
     /// [test-data] Set while one is lowered: its names record no reference
     /// (they are no node of the program).
     judging_annotation: bool,
@@ -5100,6 +5145,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             slot_names: None,
             fn_type_params: Vec::new(),
             body_slots: HashSet::new(),
+            struct_decl_roots: HashSet::new(),
             judging_annotation: false,
             fn_name_clash: fn_name_clash(files, resolution),
             own_stamp: None,
@@ -6667,6 +6713,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 Item::Struct(s) => {
                     let saved = self.enter_generics(&s.generics);
+                    self.struct_decl_roots = struct_roots(s).iter().map(|r| r.name.clone()).collect();
                     let mut not_mut_reported = HashSet::new();
                     self.in_comptime_decl = s.comptime;
                     if iface {
@@ -6722,6 +6769,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                     self.in_comptime_decl = false;
+                    self.struct_decl_roots.clear();
                     self.generics = saved;
                 }
                 // A `type` is all header.
@@ -12273,12 +12321,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // of them must name it.
                     if b.binder {
                         let slot = format!("{}{}", salvo_syntax::roots::SLOT_PREFIX, b.name.name);
-                        let bound = f.params.iter().chain(extra_params.iter()).any(|p| {
-                            all_type_refs(&p.ty).iter().any(|r| {
-                                r.from.iter().any(|x| x.name == slot)
-                                    || r.value_args.iter().any(|a| matches!(a, ast::Type::Named { qualifiers, base: v } if qualifiers.is_empty() && v.binder && v.name.name == b.name.name))
-                            })
-                        });
+                        // A fn-typed parameter's or an implicit group's slot
+                        // binds it too (`keep: (x: proj(?e) T)`, `?Next<It,
+                        // proj(?e) T>`), as it does a result's `proj(?e)`.
+                        let bound = f.params.iter().chain(extra_params.iter()).any(|p| salvo_syntax::roots::names_slot(&p.ty, &slot))
+                            || f.implicit_groups.iter().flat_map(|g| g.args.iter()).any(|a| salvo_syntax::roots::names_slot(a, &slot));
                         if !bound {
                             self.error(b.span, messages::proj_root_slot_unbound(&b.name.name, &r.name.name));
                         }
@@ -17116,6 +17163,28 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.error(value.span(), messages::proj_anywhere_temporary(&what, &name));
     }
 
+    /// [proj-struct-rooted-field] Whether every value arm of `ty` is a
+    /// projection whose outermost link names root slots only, each one the
+    /// result's own outermost links name (`proj(?e) T` answered at `->
+    /// Emitted (proj(?e) T)`; one in another parameter's `?f` is not).
+    fn in_slots_only(ty: &Ty, result: &Ty) -> bool {
+        fn arms(t: &Ty) -> Vec<&Ty> {
+            match t.strip_quals() {
+                Ty::Union(arms) if !matches!(t, Ty::Qualified { .. }) => arms.iter().filter(|a| !a.is_none_ty()).collect(),
+                _ => vec![t],
+            }
+        }
+        fn top_slots(a: &Ty) -> Option<Vec<&str>> {
+            let q = a.quals().iter().find(|q| crate::types::is_proj_name(&q.name))?;
+            let Some(Ty::Link(rs)) = q.links.first() else { return None };
+            let slots: Vec<&str> = rs.iter().filter_map(|r| match r { Ty::RootSlot(s) => Some(s.as_str()), _ => None }).collect();
+            (!rs.is_empty() && slots.len() == rs.len()).then_some(slots)
+        }
+        let answered: Vec<&str> = arms(result).into_iter().filter_map(top_slots).flatten().collect();
+        let mine = arms(ty);
+        !mine.is_empty() && mine.iter().all(|a| top_slots(a).is_some_and(|ss| ss.iter().all(|s| answered.contains(s))))
+    }
+
     /// Validates a returned value against the fn's derived-return
     /// annotation [proj-readonly-return]: `None` is fine (no borrow), and
     /// everything else must be derived from the annotated parameter —
@@ -17172,6 +17241,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.error(value.span(), messages::proj_type_owned_value(result, &owned_part(&t), true, false));
                 return;
             }
+        }
+        // [proj-struct-rooted-field] A value whose own type puts it in the
+        // fn's root slots only (`proj(?e) T`, what a struct's fn field over
+        // its declared root `e` answered) is in the roots the caller hands:
+        // nothing in a body reaches a slot but through the parameters
+        // writing it.
+        if self.out.expr_ty.get(&self.key(value.span())).is_some_and(|t| Self::in_slots_only(t, result)) {
+            return;
         }
         let links = self.links_for_value(value, value.span());
         // [proj-readonly-return] An alias link to a local whose scope has
@@ -26896,8 +26973,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 // [proj-type-var] `It(?i)`: a type variable written with a
                 // root slot.
+                // [proj-struct-rooted-field] `It(i)` in a struct's field: a
+                // type variable whose own roots are the struct's root `i`.
                 let rooted_var = self.generics.contains(base.name.name.as_str())
-                    && values.iter().all(|v| matches!(v, ast::Type::Named { qualifiers, base: b } if qualifiers.is_empty() && b.binder));
+                    && values.iter().all(|v| matches!(v, ast::Type::Named { qualifiers, base: b } if qualifiers.is_empty() && (b.binder || (b.args.is_empty() && b.value_args.is_empty() && self.struct_decl_roots.contains(&b.name.name)))));
                 if !values.is_empty() && !rooted_var && !one_of {
                     let meaning = self.named(base);
                     let declared = meaning.structure.is_some() || meaning.opaque.is_some() || meaning.alias.is_some();
@@ -32996,7 +33075,13 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// literals, destructuring) goes through here, so a plain struct is
     /// immutable all the way down.
     fn struct_field_ty(&mut self, field: &ast::FieldDecl, subst: &HashMap<String, Ty>, mutable: bool) -> Ty {
+        // [proj-struct-rooted-field] A field's roots are its struct's, never
+        // the slots of the body reading it (`proj(e)` in a field of
+        // `Picking<…>(i, e)` read off `b: Picking<…>(?j, ?f)` in a fn that
+        // has its own `?e`): the reader's links substitute them.
+        let slots = std::mem::take(&mut self.body_slots);
         let ty = self.lower_type_subst(field.written_ty(), subst, 0);
+        self.body_slots = slots;
         // [effect-var] A struct's effect variable, in a field's fn type or
         // handle, is what the struct's argument binds it to — which the
         // lowering, substituting types, did not reach.
@@ -42901,7 +42986,25 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         // [proj-root-slot] A slot nothing bound is `None`: bound so, it is
-        // not taken for a slot of the enclosing fn of the same name.
+        // not taken for a slot of the enclosing fn of the same name. A slot
+        // an implicit group writes is the group's to bind first
+        // (`taking(it: It(?i), n, ?Next<It, proj(?e) T>)`: `?e` is the
+        // elements' roots the source's `next` answers).
+        let group_slots: HashSet<String> = decl
+            .implicit_groups
+            .iter()
+            .flat_map(|g| g.args.iter())
+            .flat_map(salvo_syntax::roots::slots_in)
+            .collect();
+        if let Some(sig) = self.written_sig(decl) {
+            for occ in &sig.slots {
+                let name = &occ.slot[salvo_syntax::roots::SLOT_PREFIX.len()..];
+                if !subst.contains_key(&slot_key(name)) && !group_slots.contains(&occ.slot) {
+                    bind_slot(&mut subst, name, None, &[]);
+                }
+            }
+        }
+        self.extend_subst_from_implicits(best_key, &callee_generics, &mut subst, named);
         if let Some(sig) = self.written_sig(decl) {
             for occ in &sig.slots {
                 let name = &occ.slot[salvo_syntax::roots::SLOT_PREFIX.len()..];
@@ -42910,7 +43013,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
-        self.extend_subst_from_implicits(best_key, &callee_generics, &mut subst, named);
         // [proj-type] The pass the spread is filled from decides whether the
         // element is borrowed — before the `next` is looked for at that type.
         self.learn_next_elems(decl, &callee_generics, &mut subst);
