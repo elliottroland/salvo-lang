@@ -13629,8 +13629,25 @@ between endpoints and delivers what arrives into the scheduler.
   * Implementation: `Checker::check_independent_args`, called beside
     `check_elem_handle_pairs` at named calls and in
     `apply_call_contract` (fn values, effect members).
-* [proj-generic-lend] **A projection passed to a bare kept `x: T` is lent**
-  (2026-11-17, Q2; Projections.md "Projections and generics"): `T` binds
+* [proj-generic-lend] **A projection passed to a bare `x: T` is lent where
+  another occurrence binds `T` owned** (2026-11-17, Q2, narrowed by Q-G1 of
+  2026-11-21, built by WP-S; Projections.md "Projections and generics"):
+  where an occurrence of `T` that is no bare value parameter (`Mut
+  List<T>`, `T?`, a callback's parameter), or a temporary at a bare one
+  (`same(q, Player { hp: 9 })`, a literal), binds `T` to an owned type, a
+  projection at a bare `x: T` is lent. **Otherwise the bare occurrences
+  join** and `T` binds the projection: read-only at a kept `x: T` (a
+  handle is read as a borrow, `proj(squad) Player`), as given at a
+  consumed one; **an owned place among them stands for its place**
+  (`pick(get(squad, 0), d, c)` binds `proj(squad | d) Player`): it is lent
+  as a read-only borrow, never moved, its qualifiers kept, and the result
+  holds it. A borrowed union (a mixed value's place) is still lent its
+  element, and an effect member's call keeps the lend at every bare `x:
+  T` for now (ROADMAP §0ce, WP-S's call 8). Implementation: `joins`,
+  `at_places`, `bound_before`, `read_vars` and `Viable::joined` in
+  `select_among`'s scoring loop; the joined place's
+  `ConvertStep::Held { lent: true }` and its lend in `check_call`. Before
+  Q-G1 a bare kept `x: T` always lent: `T` binds
   to the projected type, so `fn f<T>(list: Mut List<T>, t: T)` called
   `f(ys, get(xs, 0) ?: …)` binds `T = Str` and checks (before, `T` bound
   `proj Str` from `t` and made `list` a `Mut List<proj Str>`). The
@@ -13695,8 +13712,8 @@ between endpoints and delivers what arrives into the scheduler.
   [proj-root-slot]), which destructures one level (a bare `T` beside it is
   the element), or a slot on a type variable that binds a view (`It(?i)`).
   `canbe proj` is no opt-in (`proj-type-var:canbe-proj` at the parse);
-  `canbe linear` stays. A bare kept `x: T` still lends ([proj-generic-lend],
-  until WP-S). The rules below read "a type variable written with a slot"
+  `canbe linear` stays. A bare `x: T` lends only where another occurrence
+  binds `T` owned ([proj-generic-lend], Q-G1). The rules below read "a type variable written with a slot"
   (`salvo_syntax::roots::slotted_vars`: `V(?i)`, or `proj(?r) V` with the
   slot `V`'s own) where they once read "`canbe proj`"; the tree keeps the
   slots as written (no lowering since WP-D of ROOTS_BUILD_PLAN.md).
@@ -13723,7 +13740,9 @@ between endpoints and delivers what arrives into the scheduler.
     `later<T>(x: T, ?to_str) -> () -> Str => !x` given `get(xs, 0)` answers
     a view of `xs`, and `stash<T>(x: T, out: Mut List<() -> Str>, ?to_str)
     => !x, out: Mut` makes `out` one; `filtering(iter(squad), …)` gains
-    nothing. Implementation: the moved loop of `check_call`'s
+    nothing. Since Q-G1 a kept bare `x: T` bound to a projection counts
+    too (`later … => x`, then `remove_first(xs)`, then a call of the
+    closure is `fate-poison:shared-root`; `bare_proj` in the moved loop). Implementation: the moved loop of `check_call`'s
     [proj-infer] block (`ret_holds_fn`, `carried_by_signature`) and
     `link_closure_targets` (through `link_container`).
   * **The body rules** follow from checking the body once, with each slotted

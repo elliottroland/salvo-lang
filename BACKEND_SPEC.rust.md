@@ -1758,7 +1758,11 @@ the blanket rule:
     anything but a handle into its container; and a variable bound to a
     walk's writable places with no argument giving their container (a
     `?Next` consumer with no slot given `iter(squad)`, emit data
-    `types/generic_proj.sv`).
+    `types/generic_proj.sv`); and an owned place the checker joined with a
+    projection at a bare `T` (Q-G1, `same(q, d)` binding `proj(squad | d)
+    Player`: the place would be lent as a borrow of a borrow; read off the
+    argument's `Held { lent: true, composite: false }`, `body.rs`'s
+    `FnRef::Decl` call).
   * **Refused, `rs-generic-proj:host`**: a platform fn or an intrinsic
     (but `send`) binding such a variable.
   * **The representation** is read off the arguments and the

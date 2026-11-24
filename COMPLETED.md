@@ -155,6 +155,39 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — A projection at a bare `T` is lent only where something else binds `T` owned (WP-S's S1, Q-G1, of ROOTS_BUILD_PLAN.md; [proj-generic-lend] [proj-type-var] [fate-lambda-view] [rs-generic-proj])
+
+The user's Q-G1 (2026-11-21, design §5.2) built: the binding of bare
+occurrences. Calls in ROADMAP §0ce "WP-S's agent's calls" 5–8; what is
+left, "WP-S left".
+
+- **The rule** (`select_among`'s scoring loop): a projection at a bare `x:
+  T` is lent only where an occurrence that is no bare value parameter, or a
+  temporary at a bare one, binds `T` owned (`add(owned, get(xs, 0) ?: …)`
+  stays `proj-consume:moved`; `same(q, Player { hp: 9 })` compares
+  `Player`s). Otherwise the bare occurrences **join** (`joins`): `T` binds
+  the projection, read-only at a kept `x: T` (2026-11-17's Q2, which lent
+  at every bare kept `x: T`, is gone), and an owned place among them stands
+  for its place (`at_places`): `pick(get(squad, 0), d, false)` binds
+  `proj(squad | d) Player`, `d` lent through a `Held { lent: true }`
+  conversion and the call's lend (`Viable::joined`), so `d` is neither
+  moved nor stripped of `Mut`, and a write to `d` ends the result.
+- **C3's closure links count the lent bare argument** (`bare_proj` in
+  `check_call`'s moved loop, review 9.3 B11): `later<T>(x: T, ?to_str) ->
+  () -> Str => x` over `get(xs, 0)`, then `remove_first(xs)`, then a call
+  of the closure is `fate-poison:shared-root`.
+- **Rust**: a kept bare `T` bound to a read-only borrow renders as the
+  borrow the caller holds (`each_with::<usize, &crate::Player>`, one emit
+  data line changed from `crate::Player`, reviewed); the join of an owned
+  place is `rs-generic-proj:shape` for now. Every run-data program runs as
+  before on both backends.
+- **Found**: a closure over a kept implicit (`later("b")`, owned) fails
+  rustc E0277 at HEAD, Q-G1 aside (ROADMAP §0ce "WP-S left").
+- **Tests**: checker data `slots/free_binding.sv` (3 cases, replacing
+  `a_bare_kept_value_is_still_lent`), run data `types/free_binding.sv` (2
+  cases, one Kotlin-only), Rust emit data `types/generic_proj.sv` (1
+  refusal, 1 changed line).
+
 ### 2026-11-24 — An unslotted iterator consumer types its callback, and a body names a struct root by its slot (WP-S's entry gate, S0, of ROOTS_BUILD_PLAN.md; [proj-type-var] [implicit-infer] [proj-root-slot])
 
 The two checker defects the Rust rendering record (§9.3, defects 1 and 4)

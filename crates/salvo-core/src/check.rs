@@ -237,6 +237,10 @@ struct Viable<'p> {
     /// stored by the callee (`add`'s element), so an owned value there is
     /// kept by whatever slot the callee stores it in.
     consumed: Vec<usize>,
+    /// [proj-type-var] The arguments that are owned places joined with a
+    /// projection at a bare `T` (Q-G1): each is given as its place, lent,
+    /// and the result holds it.
+    joined: Vec<usize>,
     rank: crate::types::RankedCandidate,
     /// The declaring module, rendered — for `@module` matching and for the
     /// diagnostics.
@@ -37271,6 +37275,16 @@ fn lent_callback_params(p: &Ty, sp: &Ty, patterns: &[Ty], subst: &HashMap<String
     changed.then(|| Ty::Fn { params, ret: ret.clone(), contract: contract.clone(), effects: effects.clone() })
 }
 
+/// [proj-type-var] A top-level projection read as a read-only borrow
+/// (`proj(r) X`, a handle's `ref` and its `Mut` gone): what a join of a
+/// projection with an owned place lends of either.
+fn ref_as_proj(t: &Ty) -> Ty {
+    let Some(q) = t.quals().iter().find(|q| crate::types::is_proj_name(&q.name)).cloned() else { return t.clone() };
+    let mut names = crate::types::proj_names();
+    names.insert("Mut".to_string());
+    t.clone().remove_quals(&names).qualify(vec![Qual { name: "proj".into(), ..q }])
+}
+
 /// [proj-root-slot] For a callback whose slot no argument bound (an
 /// implicit group's): the projection the call's other bindings hold `g`'s
 /// binding under (`It := ListIter<proj Mut P>` over `T := Mut P`), as kind
@@ -41953,19 +41967,95 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
             }
-            let ok = patterns.iter().zip(arg_tys).all(|(p, a)| {
-                (a.is_proj() && matches!(p, Ty::Var(_))) || unify(p, a, &mut subst)
-            }) && patterns.iter().zip(arg_tys).enumerate().all(|(i, (p, a))| {
+            // [proj-generic-lend] [proj-type-var] Q-G1: the bare occurrences
+            // of a `T` given a projection join, an owned place among them
+            // standing for its place (`pick(get(squad, 0), d, c)` binds
+            // `proj(squad | d) Player`), unless an occurrence that is not
+            // a bare value parameter, or a temporary at a bare one, binds `T`
+            // to an owned type: then the projection is lent (`T := Str` for
+            // `expect_eq(get(xs, 0) ?: "", "a")`).
+            let bare_arg = |i: usize, p: &Ty| matches!(p, Ty::Var(_)) && i < fixed.len() && !matches!(args.get(i), Some(Expr::Spread { .. }));
+            // Declared fns only: an effect member's call keeps the lend
+            // (its contract is applied in `finish_member_call`).
+            let mut joins: HashSet<String> = HashSet::new();
+            if matches!(entry, CallCand::Fn(_)) {
+                let mut temp: HashSet<String> = HashSet::new();
+                for (i, (p, a)) in patterns.iter().zip(arg_tys).enumerate() {
+                    let Ty::Var(g) = p else { continue };
+                    if !bare_arg(i, p) {
+                        continue;
+                    }
+                    if a.is_proj() && matches!(a.strip_top_proj().strip_quals(), Ty::Union(_)) {
+                        // A borrowed union (a mixed value's place) is lent
+                        // its element, as before.
+                        temp.insert(g.clone());
+                    } else if a.is_proj() {
+                        joins.insert(g.clone());
+                    } else if a.is_unknown() || crate::types::moves_for_free(a) || self.place_of(args[i]).is_none() {
+                        temp.insert(g.clone());
+                    }
+                }
+                joins.retain(|g| !temp.contains(g));
+            }
+            let at_places: Vec<Option<Ty>> = patterns
+                .iter()
+                .zip(arg_tys)
+                .enumerate()
+                .map(|(i, (p, a))| {
+                    let Ty::Var(g) = p else { return None };
+                    if !bare_arg(i, p) || a.is_proj() || !joins.contains(g) {
+                        return None;
+                    }
+                    let roots = self.place_of(args[i]).and_then(|pl| self.place_link_roots(&pl)).filter(|r| !r.is_empty())?;
+                    // A read-only borrow of the place.
+                    Some(ref_as_proj(&a.clone().qualify(vec![Qual { name: "proj".into(), args: Vec::new(), links: vec![Ty::Link(roots)], effect: false }])))
+                })
+                .collect();
+            let joined_place = |i: usize| -> Option<Ty> { at_places.get(i).cloned().flatten() };
+            let joined_with_place: HashSet<String> = patterns
+                .iter()
+                .zip(&at_places)
+                .filter_map(|(p, at)| match (p, at) {
+                    (Ty::Var(g), Some(_)) => Some(g.clone()),
+                    _ => None,
+                })
+                .collect();
+            // A joined `T` kept at any of its bare occurrences is read there:
+            // every projection it joins is read as a borrow, whatever order
+            // the occurrences come in.
+            let read_vars: HashSet<String> = patterns
+                .iter()
+                .enumerate()
+                .filter_map(|(i, p)| match p {
+                    Ty::Var(g) if joins.contains(g) && bare_arg(i, p) && kept_bare(i, p) => Some(g.clone()),
+                    _ => None,
+                })
+                .collect();
+            let first_pass = patterns.iter().zip(arg_tys).enumerate().all(|(i, (p, a))| {
+                (a.is_proj() && matches!(p, Ty::Var(_))) || joined_place(i).is_some() || unify(p, a, &mut subst)
+            });
+            // What the occurrences other than the bare projections bound.
+            let bound_before: HashSet<String> = subst.keys().cloned().collect();
+            let ok = first_pass && patterns.iter().zip(arg_tys).enumerate().all(|(i, (p, a))| {
                 // A bare `T` the other arguments already bound to an owned
                 // type stays owned too: a projection given to it then is
                 // given away [proj-consume].
                 let Ty::Var(g) = p else { return true };
+                let bound_owned = subst.get(g).is_some_and(|b| !b.is_proj());
+                if let Some(at_place) = joined_place(i) {
+                    return if bound_owned { unify(p, a, &mut subst) } else { unify(p, &at_place, &mut subst) };
+                }
                 if !a.is_proj() {
                     return true;
                 }
-                let bound_owned = subst.get(g).is_some_and(|b| !b.is_proj());
-                if kept_bare(i, p) || bound_owned {
+                let lends = if joins.contains(g) { bound_owned } else { kept_bare(i, p) || bound_owned };
+                if lends {
                     unify(p, &a.strip_top_proj(), &mut subst)
+                } else if joined_with_place.contains(g) || (read_vars.contains(g) && !bound_before.contains(g)) {
+                    // Joined with an owned place, or at a kept bare `x: T`
+                    // (read, never written): a borrow, so a handle is read
+                    // as one (a write through a join would need every root).
+                    unify(p, &ref_as_proj(a), &mut subst)
                 } else {
                     unify(p, a, &mut subst)
                 }
@@ -42022,7 +42112,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [proj-root-slot] A fn value fits a callback position as
                 // the position lends its parameters (`lent_callback_params`).
                 let lent_fits = || lent_callback_params(p, &sp, &slot_sources, &subst, None).is_some_and(|lp| self.arg_fits_param(&arg_tys[i], &lp, kept));
-                let fits = lambda_place || self.arg_fits_param(&arg_tys[i], &sp, kept) || handle_fits_effect_var(p, &arg_tys[i], &sp, &decl.effect_generics) || lent_fits();
+                // [proj-type-var] An owned place joined with a projection at a
+                // bare `T` (Q-G1) is given as its place: kept, never moved.
+                let at_place = at_places.get(i).cloned().flatten().filter(|_| sp.is_proj());
+                let kept = kept || at_place.is_some();
+                let fits = lambda_place || at_place.as_ref().is_some_and(|at| self.arg_fits_param(at, &sp, kept)) || self.arg_fits_param(&arg_tys[i], &sp, kept) || handle_fits_effect_var(p, &arg_tys[i], &sp, &decl.effect_generics) || lent_fits();
                 if !fits {
                     // Remember when *only* the projection stood in the way,
                     // for the diagnostic below.
@@ -42085,12 +42179,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             // are what make the arity shape matter: with everything else
             // equal, a fixed list wins.
             let collects_variadic = variadic.is_some() && args.len() >= fixed.len();
+            let joined: Vec<usize> = at_places.iter().enumerate().filter(|(i, t)| t.is_some() && patterns.get(*i).is_some_and(|p| substitute_vars(p, &subst, &callee_generics).is_proj())).map(|(i, _)| i).collect();
             viable.push(Viable {
                 key,
                 decl,
                 subst,
                 pairings,
                 consumed,
+                joined,
                 rank: crate::types::RankedCandidate {
                     patterns,
                     variadic: collects_variadic,
@@ -42413,6 +42509,21 @@ impl<'p, 'r> Checker<'p, 'r> {
             return Ty::Unknown;
         };
         let best = &best;
+        // [proj-type-var] An owned place joined with a projection (Q-G1) is
+        // lent as its place, whatever the callee's contract says.
+        for &i in best.joined.iter().filter(|_| !typed_only) {
+            if let Some(a) = args.get(i) {
+                self.lent_args.insert(a.span());
+                let to = best.pairings.iter().find(|(j, _)| *j == i).map(|(_, t)| t.clone());
+                if let Some(to) = to {
+                    let key = self.key(a.span());
+                    let c = self.out.converts.entry(key).or_insert_with(|| Convert { steps: Vec::new() });
+                    if !c.steps.iter().any(|s| matches!(s, ConvertStep::Held { .. })) {
+                        c.steps.insert(0, ConvertStep::Held { to, composite: false, lent: true });
+                    }
+                }
+            }
+        }
         // [effect-member-overload] A member won: the call is a dispatch
         // through its effect's instance.
         if let Some(effect) = best.effect {
@@ -42926,7 +43037,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [proj-mixed] So is a named value lent to a projection slot
                 // the callee stores (`add(views, d)`).
                 let lends = (self.lending_ctor == Some(span) && decl.constructs.is_some()) || self.lent_args.contains(&arg.span());
-                let d = if lends {
+                // [proj-type-var] An owned place joined with a projection at a
+                // bare `T` (Q-G1) is read as its place: kept, its qualifiers
+                // untouched.
+                let joined = best.joined.contains(&i);
+                let d = if joined {
+                    &crate::deduce::ParamDeduction {
+                        kept: true,
+                        effect: QualEffect::KeepAll,
+                        ..d.clone()
+                    }
+                } else if lends {
                     &crate::deduce::ParamDeduction {
                         kept: true,
                         ..d.clone()
@@ -43365,6 +43486,23 @@ impl<'p, 'r> Checker<'p, 'r> {
                         .collect();
                 }
             }
+            // [proj-type-var] An owned place joined with a projection at a
+            // bare `T` (Q-G1) is lent as its place: the result holds it, and
+            // the projections it joined with (each argument at a bare
+            // occurrence of that `T`).
+            let positional_param = |pi: usize| pi - decl.params[..pi].iter().filter(|q| q.implicit).count();
+            let joined_vars: Vec<&str> = decl
+                .params
+                .iter()
+                .enumerate()
+                .filter(|(pi, p)| !p.implicit && best.joined.contains(&positional_param(*pi)))
+                .flat_map(|(_, p)| decl.generics.iter().filter(|g| Self::type_is_bare_var(&p.ty, &g.name)).map(|g| g.name.as_str()))
+                .collect();
+            for (pi, p) in decl.params.iter().enumerate() {
+                if !p.implicit && joined_vars.iter().any(|g| Self::type_is_bare_var(&p.ty, g)) && !lent.contains(&pi) {
+                    lent.push(pi);
+                }
+            }
             // [iter-yield-proj] A view **moved** into the result (an adaptor
             // taking over its source: `filtering(iter(squad), …)`, `=> !it`
             // with `It` in the result type) leaves the result holding what
@@ -43390,6 +43528,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                         .and_then(|c| c.iter().find(|d| d.param == p.name.name))
                         .is_some_and(|d| !d.kept);
                     let closure = consumed && ret_holds_fn && !self.carried_by_signature(decl, p, rt);
+                    // [fate-lambda-view] Q-G1: a kept bare `x: T` bound to a
+                    // projection (no longer lent the element) may be
+                    // captured by a closure the result holds too.
+                    let bare_proj = !consumed
+                        && ret_holds_fn
+                        && decl.generics.iter().any(|g| Self::type_is_bare_var(&p.ty, &g.name) && subst.get(&g.name).is_some_and(|b| b.is_proj()))
+                        && !self.carried_by_signature(decl, p, rt);
+                    if bare_proj {
+                        lent.push(pi);
+                        continue;
+                    }
                     // A result the instantiation makes hold borrows
                     // (`last(it) -> T?` at `T = proj Mut P`, a `?Next`
                     // filled from a borrowing pass) may hold the view's,

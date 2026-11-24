@@ -2169,11 +2169,31 @@ answer a closure (`later<T>(x: T, ?to_str) -> () -> Str`), or store one in
 a writable argument, answers a view of whatever it consumed, since the
 closure may read it.
 
-A projection given to a plain parameter `x: T` is lent for the call, as to
-any plain parameter, and `T` is bound to the projected type:
-`fn show<T>(x: T)` takes `get(xs, 0) ?: unreachable!()` with `T = Str`.
-So [`copy`](../../lib/std/core/basic.sv#fn-copy) is a function over a plain
-`value: T`, and answers an owned `Str` for a `proj(xs) Str`.
+A projection given to a plain parameter `x: T` binds `T` to the
+projection, as any argument binds its type, unless something else binds
+`T` to an owned type: an occurrence that is not a plain parameter (`list:
+Mut List<T>`, a callback's parameter), or a value of no place given at
+another plain `T` (a literal, a call's result). Then the projection is
+lent for the call, and `T` is the projected type: `same(get(xs, 0) ?: "",
+"a")` compares two `Str`s, and `add(owned, get(xs, 0) ?: "")` into a `Mut
+List<Str>` gives a projection away, which is refused. At a parameter the
+function keeps, the projection is read: a writable place given there
+binds a read-only borrow of it. A mixed value's place (a borrowed union,
+`proj(xs) Str | Str`) is lent its element, and a place holding a
+copyable scalar (an `Int` variable) counts as a value of no place, since
+it stands for its value.
+
+An owned variable given beside a projection at plain occurrences of one
+`T` stands for its place, as at a slot: `pick<T>(a: T, b: T, first: Bool)
+-> T`, given `get(squad, 0) ?: return` and a local `d`, binds `T` to a
+borrow in `squad` or `d`, `proj(squad | d) Player`. `d` is lent, not
+moved, and the result is a view of both roots. A function that may
+answer a closure over a plain `x: T` it keeps (`later<T>(x: T, ?to_str)
+-> () -> Str => x`) answers a view of the projection's roots too.
+
+[`copy`](../../lib/std/core/basic.sv#fn-copy) takes `value: proj(?root) T`,
+whose slot destructures one level, so it answers an owned `Str` for a
+`proj(xs) Str`.
 
 Three things still refuse a projection at a type variable:
 
@@ -2207,7 +2227,8 @@ function keeps a value over the place past the call. Then it writes a
 none), as `?root` binds one root:
 
 - a parameter typed with a **bare** type variable, `x: T` or `it: Mut It`,
-  takes any value, and a projection given to a bare `x: T` is lent;
+  takes any value, a projection included (lent only where another
+  occurrence binds `T` owned, above);
 - a parameter written **with a slot**, `it: Mut It(?i)`, names its roots,
   which another type in the signature names by the same slot (a struct the
   function answers, `Filtering<It, T>(?i, ?e)`, keeps them).

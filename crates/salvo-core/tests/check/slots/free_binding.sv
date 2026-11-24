@@ -23,11 +23,23 @@ fn main() -> None {
     type?(_f)
 }
 
-//--- a_bare_kept_value_is_still_lent
-// [proj-generic-lend] A bare kept `x: T` lends a projection: `T` binds the
-// projected type.
+//--- a_bare_value_lends_only_where_another_occurrence_binds_owned
+// [proj-generic-lend] [proj-type-var] Q-G1: a projection at a bare `x: T`
+// is lent where an occurrence that is no bare value parameter (`Mut
+// List<T>`), or a temporary at a bare one, binds `T` to an owned type;
+// otherwise `T` binds the projection, read-only at a kept `x: T`.
+struct Player canbe Mut { hp: Int }
+
 fn show<T>(x: T, ?to_str: (T) -> Str) [Console] -> None => x {
     println(to_str(x))
+}
+
+fn first<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool) -> Bool {
+    return eq(a, b)
+}
+
+fn eq(a: Player, b: Player) -> Bool {
+    return a.hp == b.hp
 }
 
 fn main() [use] -> None {
@@ -37,6 +49,89 @@ fn main() [use] -> None {
     let owned = Mut List<Str>()
     //~ error[proj-consume:moved]
     add(owned, get(xs, 0) ?: unreachable!())
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    let q = get(squad, 1) ?: return
+    let _t = first(q, Player { hp: 9 })
+}
+
+//--- a_closure_over_a_bare_projection_holds_its_root
+// [fate-lambda-view] [proj-type-var] A kept bare `x: T` bound to a
+// projection (Q-G1) may be captured by a closure the result holds: the
+// result holds its roots, so a shape change ends it.
+fn later<T>(x: T, ?to_str: (v: T) -> Str) -> () -> Str => x {
+    return () -> to_str(x)
+}
+
+fn main() -> None {
+    let xs = Mut List("a", "b")
+    let f = later(get(xs, 0) ?: unreachable!())
+    let _r = remove_first(xs)
+    //~ error[fate-poison:shared-root]
+    let _s = f()
+}
+
+//--- an_owned_place_joins_a_projection_at_a_bare_variable
+// [proj-type-var] Q-G1: an owned place beside a projection at bare
+// occurrences of `T` stands for its place, as at a slot: `T` is a borrow
+// in both roots, the place is lent (not moved, its qualifiers kept), and
+// the result is a view of both.
+struct Player canbe Mut { hp: Int }
+
+fn pick<T>(a: T, b: T, first: Bool) -> T => !a, !b {
+    if first {
+        return a
+    }
+    return b
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    let d = Mut Player { hp: 4 }
+    let p = get(squad, 0) ?: return
+    let w = pick(p, d, false)
+    //~ type[proj(squad | d) Player]
+    type?(w)
+    //~ type[Mut Player]
+    type?(d)
+    d.hp = 5
+    //~ error[fate-poison:shared-root]
+    let _hp = w.hp
+}
+
+fn mix<T>(a: T, b: T) -> T => !a, b {
+    return a
+}
+
+fn keep(p: Player) -> None => !p {
+}
+
+fn writes_and_moves() -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    let d = Mut Player { hp: 4 }
+    let p = get(squad, 0) ?: return
+    let w = pick(p, d, false)
+    //~ error[proj-readonly:field-write]
+    w.hp = 5
+    let q = get(squad, 1) ?: return
+    let r = get(squad, 0) ?: return
+    let _m = mix(q, r)
+    //~ type[proj(squad) Player]
+    type?(_m)
+    let r2 = get(squad, 1) ?: return
+    let q2 = get(squad, 0) ?: return
+    let _m2 = mix(q2, r2)
+    //~ type[proj(squad) Player]
+    type?(_m2)
+}
+
+fn moves() -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    let e = Mut Player { hp: 2 }
+    let p3 = get(squad, 1) ?: return
+    let w3 = pick(p3, e, true)
+    keep(e)
+    //~ error[fate-poison:shared-root]
+    let _hp3 = w3.hp
 }
 
 //--- a_result_bound_to_a_projection_shares_its_roots

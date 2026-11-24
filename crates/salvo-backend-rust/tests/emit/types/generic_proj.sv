@@ -149,7 +149,9 @@ fn main() -> None {
 
 //--- a_callback_ignoring_its_parameter_captures_nothing
 // N8: a lambda that never uses its parameter over the position resolves no
-// handle, so it captures no root, and the borrow beside it is fine.
+// handle, so it captures no root, and the borrow beside it is fine. `U` is
+// bound to the borrow `first` is (Q-G1: a kept bare `v: U` is no longer
+// lent the element).
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn each_with<T, U>(xs: Mut List<Mut T>, f: (x: Mut T) -> None, v: U) -> None {
@@ -160,7 +162,7 @@ fn main() -> None {
     let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
     let hurt = filter(squad, (p) -> p.hp < 5)
     let first = get(squad, 0) ?: unreachable!()
-    //~ emits: crate::each_with::<usize, crate::Player>(&mut hurt, &mut |p| {
+    //~ emits: crate::each_with::<usize, &crate::Player>(&mut hurt, &mut |p| {
     each_with(hurt, (p) -> { let _n = 1 }, first)
 }
 
@@ -404,4 +406,72 @@ fn main() -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
     //~ refused[rs-pos-list:unsupported]
     let _g = gate(hurt)
+}
+
+//--- an_owned_place_joined_with_a_projection_is_refused
+// [rs-generic-proj] The checker's Q-G1 join of an owned place with a
+// projection at a bare `T` (`proj(squad | d) Player`) would lend the place
+// as a borrow of a borrow: refused for now (Kotlin runs it, run data
+// `types/free_binding.sv`).
+struct Player canbe Mut { hp: Int }
+
+fn same<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool) -> Bool {
+    return eq(a, b)
+}
+
+fn eq(a: Player, b: Player) -> Bool {
+    return a.hp == b.hp
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    let d = Mut Player { hp: 4 }
+    let q = get(squad, 1) ?: return
+    //~ refused[rs-generic-proj:shape]
+    let _s = same(q, d)
+}
+
+//--- an_owned_place_joined_at_an_effectful_callee_is_refused
+// The same through a callee that performs an effect (its instance comes
+// first among the call's arguments).
+struct Player canbe Mut { hp: Int }
+
+fn same_shown<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool) [Console] -> Bool {
+    println("comparing")
+    return eq(a, b)
+}
+
+fn eq(a: Player, b: Player) -> Bool {
+    return a.hp == b.hp
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    let d = Mut Player { hp: 4 }
+    let q = get(squad, 1) ?: return
+    //~ refused[rs-generic-proj:shape]
+    let _s = same_shown(q, d)
+}
+
+//--- an_owned_place_joined_behind_another_projection_binding_is_refused
+// The join is found at any type parameter, not only the first one bound
+// to a projection.
+struct Player canbe Mut { hp: Int }
+
+fn two<U, T>(u: U, a: T, b: T, ?eq: (x: T, y: T) -> Bool) -> Bool {
+    return eq(a, b)
+}
+
+fn eq(a: Player, b: Player) -> Bool {
+    return a.hp == b.hp
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    let d = Mut Player { hp: 4 }
+    let p = get(squad, 0) ?: return
+    let q = get(squad, 1) ?: return
+    //~ refused[rs-generic-proj:shape]
+    let _s = two(p, q, d)
 }

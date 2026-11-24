@@ -248,3 +248,68 @@ fn main() [use] -> None {
 }
 //= stdout
 //= 1
+
+//--- an_owned_place_joins_a_projection_at_a_bare_variable
+// BACKENDS: kotlin
+// Q-G1: an owned place beside a projection at bare occurrences of `T` is
+// lent as its place, so `T` is a borrow in both roots and `d` stays the
+// caller's. The Rust backend refuses the join for now
+// (`rs-generic-proj:shape`, its emit data `types/generic_proj.sv`).
+struct Player canbe Mut { hp: Int }
+
+fn pick<T>(a: T, b: T, first: Bool) -> T => !a, !b {
+    if first {
+        return a
+    }
+    return b
+}
+
+fn same<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool) -> Bool {
+    return eq(a, b)
+}
+
+fn eq(a: Player, b: Player) -> Bool {
+    return a.hp == b.hp
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    let d = Mut Player { hp: 4 }
+    let p = get(squad, 0) ?: return
+    let w = pick(p, d, false)
+    println(w.hp)
+    let q = get(squad, 1) ?: return
+    println(same(q, d))
+    d.hp = 9
+    println(same(q, d))
+}
+//= stdout
+//= 4
+//= false
+//= true
+
+//--- a_bare_value_binds_a_borrow_and_a_temporary_lends_it
+// A kept bare `x: T` given only projections binds the borrow; given a
+// temporary beside one it is lent the element. Both backends.
+struct Player canbe Mut { hp: Int }
+
+fn same<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool) -> Bool {
+    return eq(a, b)
+}
+
+fn eq(a: Player, b: Player) -> Bool {
+    return a.hp == b.hp
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    let p = get(squad, 0) ?: return
+    let q = get(squad, 1) ?: return
+    println(same(p, q))
+    println(same(q, Player { hp: 9 }))
+}
+//= stdout
+//= false
+//= true

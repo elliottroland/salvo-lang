@@ -2666,6 +2666,30 @@ WP-C2 entry, "C2's first slice"):
      }` with `xs: proj(e) List<T>` is refused, and so, conservatively, is a
      projection derived from a slot parameter (`rest: slice(xs, 1)` with `xs:
      proj(?e) List<T>`, whose links are `xs`).
+  5. **S1 (Q-G1): a join with an owned place, or at a kept bare `x: T`,
+     binds a read-only borrow** (`ref_as_proj`): `pick(get(squad, 0), d,
+     c)` binds `proj(squad | d) Player` (design §5.2 wrote `proj(squad | d)
+     Mut Player`; read-only either way, a write through several roots being
+     refused), and a handle at a kept `x: T` with nothing else binding `T`
+     binds `proj(squad) Player`, so std's implicits over the element fill it
+     (`eq(a: Player, …)`) and Rust renders it as `&Player`. A consumed bare
+     `x: T` given only projections binds them as given (a handle stays one:
+     `pick(p, q)` answers a writable place).
+  6. **S1: what counts as a temporary** at a bare occurrence: a value with
+     no place (a call's result, a literal), a Copy scalar (a place of one
+     stands for nothing), or a value of unknown type; and a borrowed union
+     (a mixed value's place) keeps being lent its element, since Rust
+     renders the mixed union at a bare `T` only through the lend today.
+  7. **S1: the joined place is lent through the IR's `Held { lent: true,
+     composite: false }`** (as [proj-mixed]'s lent value is, there with
+     `composite: true`), its deduction read as kept with `KeepAll`, so it
+     is neither moved nor stripped of `Mut`.
+  8. **S1: an effect member's call keeps the lend** (no join for a
+     `CallCand::Member`): its contract is applied in `finish_member_call`,
+     which takes no joined place yet, so a generic member's bare `x: T`
+     given a projection is lent as before Q-G1. A kept bare `x: T` beside a
+     consumed one of the same `T` reads every projection it joins as a
+     borrow, in either order (`read_vars`).
 - **WP-S left**:
   - **An unslotted `?Next` consumer over a walk of writable places is
     refused on Rust** (`rs-generic-proj:shape`, "no argument gives its
@@ -2675,6 +2699,17 @@ WP-C2 entry, "C2's first slice"):
     `types/free_binding.sv`). This blocks unslotting std's iterator
     consumers (`map`, `filter`, `reduce`, … over `It`): `reduce(iter(squad),
     0, (a, p) -> a + p.hp)` renders today and would be refused.
+  - **Rust: an owned place joined with a projection at a bare `T`** (S1,
+    Q-G1: `same(q, d)` binds `proj(squad | d) Player`) is
+    `rs-generic-proj:shape`: the place would be lent as a borrow of a
+    borrow (`&&d`), which the call site does not build yet. Kotlin runs it
+    (run data `types/free_binding.sv`).
+  - **Found (not WP-S's): a closure over a kept implicit fails rustc**:
+    `later<T>(x: T, ?to_str: (v: T) -> Str) -> () -> Str => x { return ()
+    -> to_str(x) }` called `later("b")` (an owned `T`) is E0277 (`dyn
+    FnMut(&T) -> String` is not `Send`/`Sync` inside the `Arc` closure).
+    Kotlin runs it. A [backend-never-wrong] defect: the closure needs the
+    implicit's rendering as an `Arc<dyn Fn + Send + Sync>`, or a refusal.
 - **WP-D's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-D entry):
   1. **A type variable's own slot is no projection the fn answers**, for

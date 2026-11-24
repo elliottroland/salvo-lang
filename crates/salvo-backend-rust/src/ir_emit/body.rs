@@ -6012,6 +6012,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let vars = if send { Vec::new() } else { self.s.generic_proj_vars(&sig, type_args, &self.f.own_proj) };
                     let salvo_fn = self.s.ast_fn(id).is_some_and(|af| !af.intrinsic && !af.platform);
                     let kept = if send { None } else { self.s.kept_callback_call(&sig, type_args, &self.f.own_proj) };
+                    // An owned place joined with a projection at a bare `T`
+                    // (the checker's Q-G1: `same(q, d)` binds `proj(squad |
+                    // d) Player`) would be lent as a borrow of a borrow: not
+                    // rendered yet.
+                    let joined = f.type_params.iter().zip(type_args).filter(|(_, b)| b.is_proj()).find(|(tp, _)| {
+                        f.params.iter().zip(args).skip(f.effect_params).any(|(p, a)| matches!(&p.ty, Ty::Var(g) if g == &tp.name) && matches!(&a.kind, ExprKind::Held { lent: true, composite: false, value } if !value.ty.is_proj()))
+                    });
+                    if let Some((tp, b)) = joined {
+                        self.error(messages::rs_generic_proj_shape(&f.name, &tp.name, &b.to_string(), "an owned place is joined with a projection at it"));
+                        return "()".to_string();
+                    }
                     if let Some((var, ty, why)) = kept {
                         // Refused whole: the call renders nothing more (one
                         // mistake, one diagnostic).
