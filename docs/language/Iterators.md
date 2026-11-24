@@ -322,7 +322,7 @@ next(it)` drives it, and `for x in iter(it)` mints an iterator from it.
 ## std's iterators
 
 std's containers are sources through their `iter` (`fn iter<T>(list:
-List<proj(?root) T>) -> Mut ListIter<proj(?root) T>(list)`, and the same for
+List<T>) -> Mut ListIter<T>(list)`, and the same for
 arrays, `Str`, `Set`, `Map`); each answers a named struct with an ordinary
 `next`, so nothing about container iteration is special-cased. An iterator
 that walks data declares the value it views as its root and answers
@@ -334,7 +334,7 @@ struct ListIter<T>(l) : Next<self, proj(l) T> canbe Mut {
     at: Int
 }
 
-fn next<T>(p: Mut ListIter<proj(?root) T>(?l)) -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut
+fn next<T>(p: Mut ListIter<T>(?l)) -> Emitted (proj(?l) T) | Finished => p: Mut
 ```
 
 So advancing an iterator poisons nothing it has handed out, and over a list
@@ -352,7 +352,7 @@ places, whatever it is called. A function called `next` whose result lies
 anywhere else hands out none.
 
 ```salvo
-fn skip_one<T>(p: Mut ListIter<proj(?root) T>(?l)) -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
+fn skip_one<T>(p: Mut ListIter<T>(?l)) -> Emitted (proj(?l) T) | Finished => p: Mut {
     let _ = next(p)
     return next(p)
 }

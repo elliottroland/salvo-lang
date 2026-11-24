@@ -1161,3 +1161,141 @@ fn main() [use] {
 }
 //= stdout
 //= di 2
+
+//--- std_unslotted_over_places
+// [rs-generic-proj] [proj-type-arg] std's unslotted `filter` over an owned
+// list of `Mut` elements answers places in it, written through; `update`
+// over a list of places and `each_mut` over a walk (both keeping a callback
+// writing the elements) write the source; `eq` and `contains` over mixed
+// values compare each arm's text.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "bo", hp: 7 }, Mut Player { name: "ada", hp: 1 }, Mut Player { name: "cy", hp: 3 })
+    let hurt = filter(squad, (q) -> q.hp < 5)
+    for p in hurt { p.hp = p.hp + 10 }
+    let i = 0
+    if i is Idx(hurt) {
+        update(hurt, i, (c) -> { c.hp = c.hp + 100 })
+    }
+    each_mut(iter(squad), (p) -> { p.hp = p.hp + 1 })
+    for p in squad { println("${p.name} ${p.hp}") }
+    let xs = List("a", "#3")
+    let u = get(xs, 1) ?: label(1)
+    let w = get(xs, 5) ?: label(3)
+    println(eq(u, w))
+    let ms: Mut List<proj(xs) Str | Str> = Mut List()
+    add(ms, get(xs, 0) ?: unreachable!())
+    add(ms, label(3))
+    println(contains(ms, u))
+}
+//= stdout
+//= bo 8
+//= ada 112
+//= cy 14
+//= true
+//= true
+
+//--- std_written_lambda_parameter_types
+// [proj-type-var] [fn-kept-borrow] A lambda whose parameter type is written
+// takes the projection std's unslotted consumers bind `T` to, lent: over an
+// owned list, a list of positions and a walk.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "bo", hp: 7 }, Mut Player { name: "ada", hp: 1 })
+    let hurt = filter(squad, (q) -> q.hp < 5)
+    let a = map(squad, (pl: Mut Player) -> pl.hp)
+    let b = map(hurt, (pl: Mut Player) -> pl.hp)
+    let c = map(iter(squad), (pl: Mut Player) -> pl.hp)
+    let d = map(iter(squad), (pl: Player) -> pl.hp)
+    let e = filter(iter(squad), (pl: Player) -> pl.hp > 1)
+    let f = reduce(iter(squad), 0, (acc: Int, pl: Player) -> acc + pl.hp)
+    println("${a} ${b} ${c} ${d} ${size(e)} ${f}")
+}
+//= stdout
+//= [7, 1] [1] [7, 1] [7, 1] 1 8
+
+//--- written_apart_writing_callback_writes_the_place
+// [proj-type-var] [proj-root-slot] A callback written `(x: Mut T)` beside
+// a `List<proj(?root) T>` is given the place, so its writes land in the
+// list's root; a read-only `(x: T)` there is given the element.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn lmapw<T, U>(list: Mut List<proj(?root) T>, f: (x: Mut T) -> U) -> Mut List<U> => list, f {
+    let out = Mut List<U>()
+    for x in list {
+        add(out, f(x))
+    }
+    return out
+}
+
+fn lmap<T, U>(list: List<proj(?root) T>, f: (x: T) -> U) -> Mut List<U> => list, f {
+    let out = Mut List<U>()
+    for x in list {
+        add(out, f(x))
+    }
+    return out
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "bo", hp: 7 }, Mut Player { name: "ada", hp: 1 })
+    let hurt = filter(squad, (q) -> q.hp < 5)
+    let hps = lmapw(hurt, (p) -> Int {
+        p.hp = p.hp + 10
+        return p.hp
+    })
+    let names = lmap(hurt, (p) -> p.name)
+    println("${hps} ${names} ${map(squad, (p) -> p.hp)}")
+}
+//= stdout
+//= [11] [ada] [7, 11]
+
+//--- std_map_over_positions_collects_views
+// [rs-pos-list] [proj-type-var] std's unslotted `map` over a list of
+// positions with a callback answering its element collects views of the
+// list's root (refused on Rust while `map` was slotted).
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ann", hp: 3 }, Mut Player { name: "bo", hp: 9 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let views = map(hurt, (p) -> p)
+    let names = map(hurt, (p) -> copy(p.name))
+    for v in views {
+        println(v.name)
+    }
+    println(size(names))
+}
+//= stdout
+//= ann
+//= 1
+
+//--- std_contains_lends_an_element_in_another_root
+// [proj-type-var] An element in another root beside a list of places is
+// lent to `contains`/`index_of`, read for the call.
+// BACKENDS: kotlin
+// Rust: an element beside a list of positions into another container has
+// no position there (rs-generic-proj:shape).
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "bo", hp: 7 }, Mut Player { name: "ada", hp: 1 })
+    let bench = Mut List(Mut Player { name: "ada", hp: 1 })
+    let hurt = filter(squad, (q) -> q.hp < 5)
+    let b = get(bench, 0) ?: unreachable!()
+    println("${contains(hurt, b, eq = (x, y) -> x.name == y.name)}")
+    println("${index_of(hurt, b, eq = (x, y) -> x.name == y.name) ?: -1}")
+}
+//= stdout
+//= true
+//= 0

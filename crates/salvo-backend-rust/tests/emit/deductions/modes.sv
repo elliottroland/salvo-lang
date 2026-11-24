@@ -198,7 +198,7 @@ fn find_adult(persons: List<Person>) -> proj(persons) Person? => persons {
 
 //~ emits: pub fn head_of<'a_>(persons: &'a_ Vec<crate::Person>, tag: &str) -> Option<&'a_ crate::Person>
 fn head_of(persons: List<Person>, tag: Str) -> proj(persons) Person? => persons, tag {
-    //~ emits: return { match crate::std_core_list::first__List_(persons) { Some(__l1__) => Some(&persons[__l1__]), None => None } };
+    //~ emits: return { match crate::std_core_list::first__List_::<_, crate::seq::Owned>(persons) { Some(__l1__) => Some(&persons[__l1__]), None => None } };
     return first(persons)
 }
 

@@ -85,7 +85,7 @@ export struct Finished {}
 // The value is moved into the result. It may be linear (a value that must be
 // used exactly once): its obligation travels with it.
 // @compilerrules [qual-ctor-fn, linear-generics]
-export fn emitted<T canbe linear>(value: proj(?root) T) [] -> +Emitted proj(?root) T => !value {
+export fn emitted<T canbe linear>(value: T) [] -> +Emitted T => !value {
     return value
 }
 

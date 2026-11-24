@@ -12,7 +12,7 @@ pub fn Idx__Int_qualifies_<C>(mut index: i32, c: &C, size: &mut dyn FnMut(&C) ->
     return ((index >= 0i32) && (index < size(c)));
 }
 
-pub fn indices<'a_, T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &'a_ Vec<T>, __r0_: &__R0_) -> crate::std_core_index::IndicesIter<'a_, T> {
+pub fn indices<T: Clone>(list: &Vec<T>) -> crate::std_core_index::IndicesIter<'_, T> {
     return crate::std_core_index::IndicesIter { list: list, at: 0i32, step: 1i32 };
 }
 
@@ -32,6 +32,6 @@ pub fn next<T: Clone>(p: &mut crate::std_core_index::IndicesIter<'_, T>) -> crat
     return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<i32>(index));
 }
 
-pub fn rev_indices<'a_, T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &'a_ Vec<T>, __r0_: &__R0_) -> crate::std_core_index::IndicesIter<'a_, T> {
+pub fn rev_indices<T: Clone>(list: &Vec<T>) -> crate::std_core_index::IndicesIter<'_, T> {
     return crate::std_core_index::IndicesIter { list: list, at: i32::wrapping_sub(crate::std_core_list::size_platform_::<T>(list), 1i32), step: i32::wrapping_neg(1i32) };
 }

@@ -2730,16 +2730,9 @@ WP-C2 entry, "C2's first slice"):
     `first(iter(hurt))`; std's platform `remove_first(hurt)` is refused
     the same today, `rs-pos-list:host`), `rs-generic-proj:shape`; a walk of
     positions through a temporary, `rs-generic-proj:shape`.
-  - **Checker, before S2 unslots `filter`, `to_list`, `sort_by`, `first`'s
-    walk form**: an unslotted result `Mut List<proj(list) T>` (and `T?`
-    over a walk) at `T := Mut Player` over an **owned** list answers
-    borrows, not places: `for p in ufilter(squad, …) { p.hp = 1 }` is
-    refused ("no known place"), where std's slotted `proj(list)
-    proj(?root) T` gives `ref` (the slot entry's `ref` kind in
-    `subst_slot_links`). Read-only, and over a list of positions, it
-    checks and runs on both backends. Repro: run data
-    `iteration/unslotted.sv`'s `filter` program with `p.hp = 100` in the
-    owned-list part.
+  - ~~Checker: an unslotted `Mut List<proj(list) T>` result over an owned
+    list answers borrows, not places~~ — fixed by S2 (positions.rs
+    `elem_roots` takes any type parameter at `list: List<T>`).
   - **Found (not S2r's): a generic body's `insert_at(out, at, x)` into `let
     out: Mut List<proj(list) T> = Mut List()` beside a read of `out`'s
     elements fails rustc** (E0308: the `let` is unannotated, a nested
@@ -2760,6 +2753,75 @@ WP-C2 entry, "C2's first slice"):
     FnMut(&T) -> String` is not `Send`/`Sync` inside the `Arc` closure).
     Kotlin runs it. A [backend-never-wrong] defect: the closure needs the
     implicit's rendering as an `Arc<dyn Fn + Send + Sync>`, or a refusal.
+- **WP-S2's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-S2 entry). Calls 1–4 are the orchestrator's
+  (2026-11-24), on the first S2 run's stop points:
+  1. **A lambda's written parameter type does not bind a bare `T` an
+     argument (or a group's element) binds to a projection of it**
+     (orchestrator): `map(hurt, (pl: Mut Player) -> …)`, `map(iter(squad),
+     (pl: Mut Player) -> …)`, `filter(iter(squad), (pl: Player) -> …)` and
+     `reduce(iter(squad), 0, (acc: Int, pl: Player) -> …)` check and run on
+     both backends; the lambda takes the projection, lent
+     (`lambda_lent_written`). Rust: a lambda written `Mut X` lent a
+     read-only borrow reads it (`let pl = *pl`, it rendered `&mut **pl`,
+     E0596, at the baseline too).
+  2. **`update` stays unslotted** (orchestrator): positions do not borrow
+     their root, so `f` capturing `squad` beside a position in `hurt` shares
+     nothing; ROOTS_IN_TYPES.md §5.4 rule 2's sentence withdrawn. `each_mut`
+     keeps its slots.
+  3. **Retiring C2's call 2 spares writing callbacks** (orchestrator): a
+     read-only `(x: T)` beside `List<proj(?root) T>` is given the
+     materialized element, `(x: Mut T)` the place.
+  4. **A lent element is not answered** (orchestrator): the materialized
+     element, or a projection at a written owned parameter type, is marked
+     lent (`lent_elem_params`); answering it is `proj-consume:moved` with
+     the `copy(…)` hint. An answer is the lambda's expression, a
+     `return`'s value or a block body's tail, through `if`/`when` branches
+     and block tails; giving it away otherwise inside the body (`(p) -> (p,
+     1)`, `List(p)`) falls to the lambda's kept-parameter rule, as before.
+  5. **The adaptors' callbacks written `(x: proj(?e) T)` are typed from the
+     group's `next`** (agent): a parameter over its own slot, unbound until
+     the group's fill is found, is lent what the group's binding holds, as
+     a bare `T` with a slot elsewhere is (`lent_callback_params`). Its
+     consequence: `mapping(iter(xs), (q) -> q)` hands out `proj(xs) Mut P`,
+     the source's places, where the baseline handed out a read-only `proj(xs)
+     P`; a write through them checks, runs on Kotlin and is
+     `rs-iter-place:unsupported` on Rust. S3 roots the adaptors and decides
+     it for good.
+  6. **An element in another root beside a list of places is lent**
+     (agent; `foreign_lend`): `contains(hurt, b)` with `b` in `bench` was
+     accepted slotted and was newly refused unslotted
+     (`proj-type:root-mismatch`, the join of both roots not fitting the
+     list); a kept bare `elem: T` given a projection in roots apart from
+     the ones a non-bare occurrence bound `T` to is now lent and leaves `T`
+     the list's, unless the result names that parameter (`either<T>(list:
+     List<T>, d: T) -> proj(d) T` stays `proj-type:root-mismatch`). Rust:
+     `rs-generic-proj:shape` (was `rs-canbe-proj`).
+  7. **A walk of positions made where nothing copies each position out is
+     refused on Rust** (agent; `FreeRefusal::Held`, `rs-canbe-proj:unsupported`):
+     unslotted `enumerate(hurt)`/`iter(hurt)` held as a value, its pair
+     passed whole, or walked inside a wrapped callback, reached rustc
+     (E0308/E0277); the slotted form refused them, and so does this. A walk
+     a `?Next` fill steps (`ueach(uiter(hurt), …)`) is copied out, as a
+     walk call's argument is.
+- **WP-S2 left**:
+  - S3: the adaptors (rule 1) and P4b's bundle; the `mapping` identity's
+    places (call 5).
+  - S4: Projections.md "Projections and generics"/"Type variables and
+    roots" and std doc comments mentioning slots.
+  - **Open defect, [proj-consume] (found by S2's review, not S2's): a
+    lambda gives away a kept parameter inside a tuple.** `map(hurt, (pl:
+    Mut Player) -> (pl, 1))` is accepted, and so is `map(squad, (pl: Mut
+    Player) -> (pl, 1))` over an owned list, at b45672a6 too: the tuple
+    holds `pl` under an owned type (on Kotlin an alias of `squad`'s
+    element). The materialized element (`lmap(hurt, (p) -> (p, 1))`) is
+    refused by the lambda's kept-parameter rule ("cannot consume `p`"); the
+    written-type and owned-list forms are not.
+  - Rust: an element in another root beside a list of positions
+    (`contains(hurt, b)`, call 6) is `rs-generic-proj:shape`; and
+    `ufirst(uiter(hurt))` reports both `rs-generic-proj:shape` and
+    `rs-canbe-proj:unsupported` (the inner walk is rendered before the
+    outer call's plan is known).
 - **WP-D's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-D entry):
   1. **A type variable's own slot is no projection the fn answers**, for

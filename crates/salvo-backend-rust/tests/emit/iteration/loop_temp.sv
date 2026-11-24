@@ -11,7 +11,7 @@ fn main() [use] -> None {
     // The temporary is bound before the loop…
     //~ emits: let mut __tmp1__ = crate::std_core_list::List__T_TArray_::<i32>(1i32, vec![2i32]);
     // …and the pass borrows the local.
-    //~ emits: let mut __pass__3_: crate::std_core_list::ListIter<'_, i32> = crate::std_core_list::iter::<i32, (), _>(&__tmp1__, &());
+    //~ emits: let mut __pass__3_: crate::std_core_list::ListIter<'_, i32> = crate::std_core_list::iter::<i32>(&__tmp1__);
     for x in iter(List(1, 2)) {
         println("a ${x}")
     }

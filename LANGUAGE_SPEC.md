@@ -1489,9 +1489,9 @@ Conventions:
   the store is a move, and `copy` would charge every step), while a `proj`
   **field** is the declared lend the pair needs [proj-field]. One pass
   struct serves both directions, stepped `+1` or `-1`.
-  * The iterator's `next` (`-> Emitted Enumerated<proj(?root) T>(?l) |
+  * The iterator's `next` (`-> Emitted Enumerated<T>(?l) |
     Finished`, P2a) names the pair's root by the slot its parameter binds
-    (`p: Mut ListEnumerateIter<proj(?root) T>(?l)`); the checker reads the
+    (`p: Mut ListEnumerateIter<T>(?l)`); the checker reads the
     slot as the struct's root and, as before, the result follows the
     default for a read-only result and borrows from `next`'s one
     kept parameter, `p` [proj-infer]. Until 2026-11-17 it wrote `holds
@@ -13676,6 +13676,49 @@ between endpoints and delivers what arrives into the scheduler.
     Implementation: `lent_ro_pending` set at the lambda argument in
     `select_among`, read by `check_lambda`; `lent_ro_root` at the
     field-write check and at the no-overload path.
+  * **A callback's bare `T` written apart from its slot gets the element**
+    (WP-S2, retiring WP-C2's transitional call): where a signature writes
+    the list's elements with a slot and the callback's parameter without
+    (`list: List<proj(?root) T>, f: (x: T)`, user code; std writes both
+    the same, `map<T, U>(list: List<T>, f: (x: T) -> U)`), a lambda there
+    is given the materialized element, read-only (`Player` at `T := Mut
+    Player`), not the projection: `(p) -> p` answers the element as a
+    value, not a view of the list. Written the same (`List<T>`, `(x: T)`,
+    or `proj(?e)` on both, as `each_mut` writes it), the lambda is given
+    what `T` binds, the projection included. Implementation:
+    `lent_callback_params` (its lambda-typing call, `views` given).
+    A writing `(x: Mut T)` there is given the place (WP-S2, orchestrator's
+    call 3). A parameter written over its own slot (`f: (x: proj(?e) T)`,
+    the adaptors') whose slot an implicit group binds is typed as the
+    projection the group's `next` answers, as a bare `T` with a slot
+    elsewhere is.
+  * **A lambda's written parameter type does not bind a bare `T` an
+    argument bound to a projection of it** (WP-S2, orchestrator's call 1):
+    `map(hurt, (pl: Mut Player) -> pl.hp)`, `map(iter(squad), (pl: Mut
+    Player) -> …)`, `filter(iter(squad), (pl: Player) -> …)`,
+    `reduce(iter(squad), 0, (acc: Int, pl: Player) -> …)` bind `T :=
+    proj(squad) Mut Player` from the list or the walk's `next`, and the
+    lambda takes the projection, lent [fn-kept-borrow] (a lambda over the
+    projected type, or over the type it reads, `Player`). Implementation:
+    `lambda_lent_written` in `select_among` (the first pass and the fit).
+  * **A lent element is not answered** (WP-S2, orchestrator's call 4): a
+    lambda parameter given the materialized element (above) or a projection
+    at a written owned type (`(pl: Mut Player)` at `T := proj(squad) Mut
+    Player`) is lent; a lambda answering it (`lmap(hurt, (p) -> p)`,
+    `map(hurt, (pl: Mut Player) -> pl)`) would give away what it was lent
+    (on Kotlin the answer would alias the element under an owned type), so
+    it is `proj-consume:moved`, the message suggesting `copy(p)`. An answer
+    is the expression body, a `return`'s value or a block body's tail, read
+    through `if`/`when` branches and block tails. Implementation:
+    `lent_elem_params`, `refuse_lent_elem_answer`.
+  * **An element in another root is lent beside a list of places**
+    (WP-S2): a kept bare `elem: T` given a projection in roots apart from
+    the projection a non-bare occurrence bound `T` to (`contains(hurt, b)`,
+    `b` in `bench`) is lent for the call and `T` stays the list's elements,
+    as the slotted `contains` did, unless the result names that parameter
+    (`-> proj(d) T`, or a derived return of it); Rust refuses it
+    (`rs-generic-proj:shape`, positions into two containers).
+    Implementation: `foreign_lend` in `select_among`.
   * **An `(x: Mut T)` callback needs writable elements** (2026-11-18, R4;
     Projections.md "Projections and generics"): where `T` is an element
     the callee hands the callback (inside a non-fn value parameter's type)
@@ -13815,8 +13858,8 @@ between endpoints and delivers what arrives into the scheduler.
     type` (`List`, `Map`, `Str`, a user's `platform type`); rooted in a
     type parameter it is `platform-proj:generic-root`, in a Salvo type (a
     struct, a union) `platform-proj:salvo-root`, at the root's name. A chain
-    through opaque elements is fine: `get` over `List<proj(?root) T>`
-    answers `proj(list) proj(?root) T`.
+    through opaque elements is fine: `get` over `List<T>`
+    answers `proj(list) T`.
   * **A projection of a concrete type cannot be given to a host**: a `proj`
     below a parameter's top level over anything but one of the fn's type
     parameters (`xs: List<proj(?r) Player>`, an `Array<…>` or tuple element)
@@ -14114,7 +14157,7 @@ between endpoints and delivers what arrives into the scheduler.
     only those link, still flowing through a temporary in the named
     position to its roots. A struct that declares roots names them at the
     use [proj-root-slot], by a parameter or by a root slot a parameter
-    binds (`-> Emitted Enumerated<proj(?root) T>(?l) | Finished`); a slot
+    binds (`-> Emitted Enumerated<T>(?l) | Finished`); a slot
     no parameter's type names is `proj-root-slot:unbound`.
   * The caller links the result to the lent arguments, *held*
     [proj-readonly]; returning a view rooted in a local is an error ("a
@@ -14323,8 +14366,9 @@ between endpoints and delivers what arrives into the scheduler.
     reads neither.
 * [proj-chain] **A chain collapses at the caller** (user and orchestrator,
   2026-11-18, points 2 and 13; built 2026-11-18, P1): `get<T>(list:
-  List<proj(?root) T>, index: Idx(list) Int) -> proj(list) proj(?root) T`
-  is a view of a slot of `list` that holds a projection into `root`; where
+  List<T>, index: Idx(list) Int) -> proj(list) T` over a list of
+  projections (`T := proj(squad) Mut Player`) is a view of a slot of `list`
+  that holds a projection into `squad`; where
   the argument's elements are projections whose roots are known (`hurt :=
   filter(squad, …)`), the result is the inner projection, `proj(squad) Mut
   Player`: it keeps the links of the elements' roots, and its link to the
@@ -14558,8 +14602,7 @@ between endpoints and delivers what arrives into the scheduler.
   2026-11-18: `struct ListIter<T>(l) : Next<self, proj(l) T> { items:
   proj(l) List<T>, at: Int }`), and its `next` answers a projection into
   that root, not into the iterator: `fn next<T>(p: Mut
-  ListIter<proj(?root) T>(?l)) -> Emitted (proj(?l) proj(?root) T) |
-  Finished`. A struct's root bound to a slot at a parameter (`(?l)`) is
+  ListIter<T>(?l)) -> Emitted (proj(?l) T) | Finished`. A struct's root bound to a slot at a parameter (`(?l)`) is
   a slot of the signature, and a `proj(?l)` over it is rooted wherever the
   argument at that parameter is ([proj-root-slot]). **Elements live in the source**: a projection
   answered by a call advancing (`Mut`) a view that owns nothing it could
@@ -14610,8 +14653,7 @@ between endpoints and delivers what arrives into the scheduler.
   scalars owned) and names the parameter as the elements' source
   (`Emitted (proj(list) T)`), which the desugar redirects to the struct
   parameter. A `next` whose element is a view struct (`Emitted
-  Enumerated<proj(?root) T>(?l)`, `Emitted MapEntry<proj(?k) K, proj(?v)
-  V>(?l)`) names its root by the slot its parameter binds, and borrows
+  Enumerated<T>(?l)`, `Emitted MapEntry<K, V>(?l)`) names its root by the slot its parameter binds, and borrows
   from its one kept parameter by the default [proj-infer]. Rust: the element
   generic is retagged to `&T` at call sites whose filled `next` borrows
   [rs-proj-arm]; a place it hands out is read-only there (BACKEND_SPEC.rust.md).
@@ -14622,15 +14664,14 @@ between endpoints and delivers what arrives into the scheduler.
   arm's outermost `proj(..)`, or a struct arm's written roots): a slot the
   parameter's type names, or the parameter itself when its type is a view
   by its signature, a struct or type variable written with root slots.
-  `next(p: Mut ListIter<proj(?root) T>(?l)) -> Emitted (proj(?l) proj(?root)
-  T) | Finished`, `step(p: Mut Walk<proj(?root) T>(?l)) -> …` the same,
-  `next(p: Mut ListEnumerateIter<proj(?root) T>(?l)) -> Emitted
-  Enumerated<proj(?root) T>(?l) | Finished`, an adaptor's `next(t: Mut
+  `next(p: Mut ListIter<T>(?l)) -> Emitted (proj(?l) T) | Finished`,
+  `step(p: Mut Walk<T>(?l)) -> …` the same, `next(p: Mut
+  ListEnumerateIter<T>(?l)) -> Emitted Enumerated<T>(?l) | Finished`, an adaptor's `next(t: Mut
   Filtering<It(?i), proj(?root) T, [E]>) -> Emitted (proj(?root) T) |
   Finished`, and an `iter fn`'s generated step, `next(__p_: Mut
   Pass<T>(?xs)) -> Emitted (proj(__p_) T) | Finished`. A platform or
   intrinsic fn never does, nor does a projection into a list parameter
-  (`slice(list: Mut List<proj(?root) T>) -> proj(list) Mut Array<…>`). A
+  (`slice(list: Mut List<T>) -> proj(list) Mut Array<…>`). A
   fn called `next` whose result lies elsewhere (`next(h: Mut Holder<T>) ->
   Emitted (proj(h) T) | Finished`, into a holder that owns its list, no
   view) hands out none. The fact holds of every fn kind's declaration; an

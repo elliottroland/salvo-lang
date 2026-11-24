@@ -47,13 +47,13 @@ iter fn iter(n: Naturals) -> Emitted Int | Finished {
 fn main() [use] {
     use StdConsole()
     let xs = List(1, 2, 3, 4)
-    //~ emits: map__List_Fn_::<i32, i32, (), (), _>(&(), &xs, &mut |mut __leff0_, mut n| -> i32 {
+    //~ emits: map__List_Fn_::<i32, i32, ()>(&(), &xs, &mut |mut __leff0_, mut n| -> i32 {
     //~|         i32::wrapping_mul(*n, 2i32)
     let doubled = map(xs, (n) -> n * 2)
-    //~ emits: reduce__List_A_Fn_::<i32, i32, (), (), _>(&(), &xs, 0i32, &mut |mut __leff0_, mut a, mut b| -> i32 {
+    //~ emits: reduce__List_A_Fn_::<i32, i32, ()>(&(), &xs, 0i32, &mut |mut __leff0_, mut a, mut b| -> i32 {
     //~|         i32::wrapping_add(*a, *b)
     let sum = reduce(xs, 0, (a, b) -> a + b)
-    //~ emits: filter__List_Fn_::<i32, (), (), _>(&(), &xs, &mut |mut __leff0_, mut n| -> bool {
+    //~ emits: filter__List_Fn_::<i32, ()>(&(), &xs, &mut |mut __leff0_, mut n| -> bool {
     //~|         (*n > 2i32)
     let big = filter(xs, (n) -> n > 2)
     println("list: ${size(doubled)} ${sum} ${size(big)}")
@@ -113,7 +113,7 @@ fn main() -> None {
     //~ !emits: squad.to_vec()
     for p in iter(squad) {
         //~ emits:     let __nil1__ = crate::seq::nil_of(&squad);
-        //~|     let mut __pass__1_ = { let __w_ = crate::std_core_list::iter::<_, (), _>(&squad, &()); crate::std_core_list::ListIter { items: &__nil1__, at: __w_.at } };
+        //~|     let mut __pass__1_ = { let __w_ = crate::std_core_list::iter(&squad); crate::std_core_list::ListIter { items: &__nil1__, at: __w_.at } };
         //~ emits:         let mut __step__2_ = { let mut __w_ = crate::std_core_list::ListIter { items: &squad, at: __pass__1_.at }; let __s_ = crate::std_core_list::next__ListIter_(&mut __w_); __pass__1_.at = __w_.at; match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(crate::seq::index_in(&squad, __e_)), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } };
         //~ emits:             squad[__emitted__3_].hp = 3i32;
         p.hp = 3
@@ -133,7 +133,7 @@ struct Player canbe Mut { name: Str, hp: Int }
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     //~ !emits: (0..squad.len())
-    //~ emits: crate::std_core_seq::filtering({ let __w_ = crate::std_core_list::iter::<_, (), _>(&squad, &()); crate::std_core_list::ListIter { items: &__nil1__, at: __w_.at } }, move |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve_ref(&*__x0_, &*__b_)), move |__p0_, __p1_, __b_| { let mut __w_ = crate::std_core_list::ListIter { items: &*__b_, at: (*__p1_).at }; let __s_ = crate::std_core_list::next__ListIter_(&mut __w_); (*__p1_).at = __w_.at; match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(crate::seq::index_in(&*__b_, __e_)), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } }, &squad)
+    //~ emits: crate::std_core_seq::filtering({ let __w_ = crate::std_core_list::iter(&squad); crate::std_core_list::ListIter { items: &__nil1__, at: __w_.at } }, move |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve_ref(&*__x0_, &*__b_)), move |__p0_, __p1_, __b_| { let mut __w_ = crate::std_core_list::ListIter { items: &*__b_, at: (*__p1_).at }; let __s_ = crate::std_core_list::next__ListIter_(&mut __w_); (*__p1_).at = __w_.at; match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(crate::seq::index_in(&*__b_, __e_)), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } }, &squad)
     //~ emits: let mut __step__2_ = crate::std_core_seq::next__Filtering_(&(), &mut __pass__1_, &squad);
     for p in filtering(iter(squad), (q) -> q.hp < 5) {
         //~ emits: squad[__emitted__3_].hp = 3i32;
@@ -419,7 +419,7 @@ struct Player canbe Mut { name: Str, hp: Int }
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 9 })
     let hurt = filter(squad, (q) -> q.hp < 5)
-    //~ emits:     let mut __pass__1_ = crate::std_core_list::reversed::<usize, (), _>(&hurt, &());
+    //~ emits:     let mut __pass__1_ = crate::std_core_list::reversed::<usize>(&hurt);
     //~ emits:         let mut __step__2_ = { let __s_ = crate::std_core_list::next__ListReversedIter_(&mut __pass__1_); match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(*__e_), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } };
     for p in reversed(hurt) {
         //~ emits:             squad[__emitted__3_].hp = 2i32;

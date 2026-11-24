@@ -361,7 +361,7 @@ fn main() -> None {
     let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 7 })
     //~ error[fate-poison:loop-source]
     for m in mapping(iter(xs), (q) -> q) {
-        //~ type[proj(xs) P]
+        //~ type[proj(xs) Mut P]
         type?(m)
         add(xs, Mut P { hp: 2 })
         //~ error[fate-poison:shared-root]

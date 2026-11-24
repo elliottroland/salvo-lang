@@ -155,6 +155,121 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — std's generics written without root slots where nothing shares a place (WP-S's S2 of ROOTS_BUILD_PLAN.md; [proj-type-var] [proj-root-slot] [proj-consume] [rs-generic-proj] [rs-canbe-proj])
+
+Design §5.4's criterion applied to std: a signature keeps a slot only
+where it (1) keeps a fn value over elements past the call, (2) hands one
+root to two arguments one of which writes, or (3) strips a level. Built
+over two runs; the first stopped on four points, decided by the
+orchestrator (2026-11-24; ROADMAP §0ce "WP-S2's agent's calls" 1–4), the
+agent's own calls are 5–7 there.
+
+- **The site list** (a walk of `lib/std/**/*.sv`, every declaration whose
+  signature wrote `proj(?x`, `It(?x)` or a struct root slot; `?cmp`,
+  `?eq`, `?hash`, `?to_str`, `?add`, `?copy`, `?gen` are fn binders and
+  untouched):
+  - **Kept, rule 3**: `copy(value: proj(?root) T) -> T` (basic.sv).
+  - **Kept, rule 1**: the adaptors `mapping`, `filtering`, `taking`,
+    `taking_while`, `skipping`, `skipping_while`, their `next`s and
+    `detach`es (seq.sv; S3 rewrites them as struct roots). Their callbacks
+    are now written over the elements' slot, `(x: proj(?e) T)`.
+  - **Kept, rule 2**: `each_mut` (`?i`, `?e`: the `?Next` fill reads the
+    root while the callback writes it).
+  - **Kept, handed** (a struct's member takes its declared root per call):
+    every `next(p: Mut XIter<…>(?l))` answering `proj(?l) …` (list.sv ×3,
+    array.sv, index.sv, deque.sv ×2, buffer.sv ×2, bytes.sv, string.sv,
+    map.sv ×3, set.sv, sorted.sv); their element slots (`?root`, `?k`,
+    `?v`) went.
+  - **Gone**: list.sv's other 48 (constructors, `append`, `get`, `get_at`,
+    `first`, `last`, `size`, `is_empty`, `swap` ×3, `add`, `remove_first`,
+    `remove_at`, `insert_at`, `remove_last`, `slice` ×4, `find_first`,
+    `find_last`, `index_of`, `last_index_of`, `contains`, `any`, `all`,
+    `count`, `partition`, `reverse`, `iter`, `reversed`, `enumerate`,
+    `enumerate_rev`, `to_str`, `sort_by`, `search_sorted_by`, `sort`,
+    `mut_sort`, `binary_search`, `eq`, `cmp`); array.sv's 12; index.sv's
+    `indices`/`rev_indices`; basic.sv's tuple `to_str`/`eq`/`cmp`;
+    iterator.sv's `emitted`; seq.sv's eager `map` ×2 (with answer 5's
+    `?u`), `filter` ×2, `reduce` ×2, `map_to`, `filter_to`, `count`,
+    `to_list` (their `It(?i)` and `?e`); the keyed containers (map.sv,
+    set.sv, sorted.sv; the user withdrew rule 4, 2026-11-21).
+  - **`update` stays unslotted** (orchestrator, withdrawing design §5.4
+    rule 2's `update` sentence): over a list of places it hands `f` a
+    position in `hurt` while `f` may capture `squad`; positions do not
+    borrow their root, so nothing is shared, and over an owned list `f`
+    gets `&mut squad[i]` with no capture. The slot made Rust refuse
+    `update(hurt, i, …)`, which renders unslotted.
+- **Checker** (`select_among`, `check_lambda`, positions.rs):
+  - A lambda's written parameter type does not bind a bare `T` an
+    argument or a group's `next` bound to a projection of it
+    (`lambda_lent_written`): `map(hurt, (pl: Mut Player) -> …)` and the
+    walk forms of `map`, `filter` and `reduce` with written parameters were
+    "no matching overload" once unslotted, and the walk forms with `(pl:
+    Player)` were refused at the baseline too; all check and run.
+  - A lambda parameter lent an element it does not own (the materialized
+    element, or a projection at a written owned type) is marked
+    (`lent_elem_params`), and answering it is `proj-consume:moved` with the
+    `copy(…)` hint (`refuse_lent_elem_answer`; an answer read through
+    `if`/`when` branches and block tails): `lmap(hurt, (p) -> p)`
+    over a signature writing `List<proj(?root) T>` beside `(x: T)` was
+    accepted, collecting aliases of `squad`'s elements on Kotlin.
+  - C2's agent's call 2 retires: written apart from the list's slot, a
+    read-only `(x: T)` is given the materialized element, a writing `(x:
+    Mut T)` the place.
+  - A parameter written over its own slot (`(x: proj(?e) T)`) whose slot
+    an implicit group binds is typed from the group's `next`
+    (`lent_callback_params`); so `mapping(iter(xs), (q) -> q)` hands out
+    `proj(xs) Mut P`, the source's places (call 5).
+  - A kept bare `elem: T` given a projection in roots apart from the ones
+    a non-bare occurrence bound `T` to is lent (`foreign_lend`), unless the
+    result names the parameter: `contains(hurt, b)` with `b` in `bench` was
+    newly refused unslotted (call 6).
+  - positions.rs `elem_roots` takes any type parameter at `list: List<T>`,
+    so an unslotted `Mut List<proj(list) T>` result over an owned list of
+    `Mut` elements holds places (WP-S2r's finding); a consumed projection at
+    a type variable the result holds links the result to it (`moved_proj`).
+- **Rust** (generic_proj.rs, slots.rs, mixed.rs, body.rs): an owned list
+  of `Mut` elements given to an unslotted `List<T>` whose call answers
+  positions is passed as its positions (`own_pos_lists`); std's host fns are
+  rendered as the caller holds; `free_plan` renders read-only bindings at
+  any parameter shape, a variable only a step fill mentions as held, and a
+  walk of read-only projections as borrows; a read-only view is no capture
+  conflict (`borrow_captures`); a container's fn binders hold no root over a
+  read-only binding (`FnSearch::OverFns`); unslotted `T`/`T?` given mixed
+  unions borrow their element (`bare_mixed`); a lambda written `Mut X` lent
+  a read-only borrow reads it (it rendered `&mut **pl`, E0596); and a walk of
+  positions made where nothing copies each position out is
+  `rs-canbe-proj:unsupported` again (`FreeRefusal::Held`; it reached rustc,
+  E0308), a walk a `?Next` fill steps being copied out as a walk call's
+  argument is.
+- **What changed for programs**: nothing a run-data program prints.
+  Newly rendered on Rust: `map(hurt, (p) -> p)` (collects views; was
+  `rs-pos-list:unsupported`, the emit case moved to run data). Newly checked:
+  the written-parameter lambdas above, `mapping`'s identity handing out
+  places. Newly refused: answering a lent element. Rust's refusal of
+  `contains(hurt, b)` across roots is `rs-generic-proj:shape` (was
+  `rs-canbe-proj`). Goldens: std's Rust signatures lose `__R0_`/`__E0_`
+  and their hidden-root arguments, `get`/`first`/`last` become `Placed`
+  locators (`get::<_, Owned>`), closures lose `__b_`; the IR and fact dumps
+  print the unslotted signatures and bind `T` to the projection.
+- **Tests**: checker data `slots/callback_written_apart.sv` (the four
+  probes, the lent-element refusals, answered from branches and tails too,
+  a writing callback written apart, a written lambda capturing the root
+  refused as an unwritten one is, a foreign element the result names not
+  lent),
+  `places/position_lists.sv` (the foreign lend; a generic `Mut List<proj(xs)
+  T>` result over `xs: List<T>` holding places, split from the iterator
+  case), `places/iterators.sv`
+  (`mapping`'s identity: `proj(xs) Mut P`); run data
+  `iteration/unslotted.sv` (`std_unslotted_over_places`,
+  `std_written_lambda_parameter_types`,
+  `written_apart_writing_callback_writes_the_place`,
+  `std_map_over_positions_collects_views`, and
+  `std_contains_lends_an_element_in_another_root`, Kotlin-only);
+  `root_binding_tests` re-pointed (std's calls record no slot binding but
+  `next`'s `?l`; user-written `umap`/`ulist` keep the `It(?i)`, group and
+  variadic rows); Rust emit data updated in seven areas (text only, ids
+  where a refusal changed).
+
 ### 2026-11-24 — Unslotted walks and their consumers render on Rust (WP-S2r of ROOTS_BUILD_PLAN.md; [rs-generic-proj] [rs-iter-place])
 
 The orchestrator's call (2026-11-21): before S2 removes std's root slots,

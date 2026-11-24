@@ -378,10 +378,14 @@ against `x: proj(?l) T` with `?l := squad`).
    (x: proj(?e) Mut T), ?Next<It, proj(?e) Mut T>)` (the elements' slot
    `?e`, as std writes it today). Without the slots, `f` would hold `squad`
    writably and `?Next` hold it for reading, which is
-   `proj-independent:shared` at the call. `update(list: List<Mut T>,
-   index, f: (elem: Mut T))` is the same case over a list of places (it
-   hands `squad` to `list` for reading and to `f` for writing), so it
-   gains a slot (it has none today).
+   `proj-independent:shared` at the call. ~~`update(list: List<Mut T>,
+   index, f: (elem: Mut T))` is the same case over a list of places, so it
+   gains a slot~~ (*withdrawn by the orchestrator, 2026-11-24, building
+   WP-S2*): over a list of places `update` hands `f` a position in `hurt`
+   while `f` may capture `squad`, and positions do not borrow their root
+   (a fn reaching a root holds a borrow of it, J5), so nothing is shared;
+   over an owned list `f` gets `&mut squad[i]` with no capture. `update`
+   stays unslotted.
 4. ~~**It keeps fn binders over its elements**~~ (*withdrawn by the user,
    2026-11-21*: a keyed container holds its binders' roots, and a write to
    the root invalidates it under the view rule, which hashing needs; no

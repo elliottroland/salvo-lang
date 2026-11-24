@@ -95,25 +95,31 @@ fn from_a_parameter(squad: Mut List<Player>, hurt: Mut List<proj(squad) Player>)
 }
 
 //--- a_list_of_borrows_is_read_only
-// [proj-type-arg] A list whose element is a projection over a type
-// parameter holds borrows, not places, whatever the parameter is: an
-// iterator's elements collected, or a generic `filter`'s.
+// [proj-type-arg] An iterator's elements collected are borrows, not places.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn reads(squad: List<Mut Player>) -> None {
+    let it = filter(iter(squad), (p) -> p.hp < 6)
+    for p in it {
+        //~ error[proj-handle:no-place-write]
+        p.hp = 10
+    }
+}
+
+//--- a_generic_result_over_its_list_parameter_holds_places
+// [proj-type-arg] [proj-root-slot] A generic fn's `Mut List<proj(xs) T>`
+// over its `xs: List<T>` holds places in `xs` at a `Mut` instantiation, as
+// std's `filter` does: a parameter's place in a result is a parameter root.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn keep<T>(xs: List<T>) -> Mut List<proj(xs) T> {
     return filter(xs, (x) -> true)
 }
 
-fn reads(squad: List<Mut Player>) -> Int {
-    let it = filter(iter(squad), (p) -> p.hp < 6)
-    for p in it {
-        //~ error[proj-handle:no-place-write]
-        p.hp = 10
-    }
+fn writes(squad: List<Mut Player>) -> Int {
     let k = keep(squad)
     let n = 0
     for p in k {
-        //~ error[proj-handle:no-place-write]
         p.hp = 10
         n = n + p.hp
     }
@@ -156,4 +162,19 @@ fn writes(squad: Mut List<Mut Player>, bag: Bag<Mut Player>) -> None {
 fn refuses_a_read_only_pick(fixed: List<Player>) -> None {
     //~ error[proj-readonly:field-write]
     (get(fixed, 0) ?: unreachable!()).hp = 5
+}
+
+//--- an_element_in_another_root_is_lent_beside_a_list_of_places
+// [proj-type-var] A kept bare `elem: T` given a projection in roots apart
+// from the ones the list binds `T` to is lent for the call: `T` stays the
+// list's elements.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "bo", hp: 7 }, Mut Player { name: "ada", hp: 1 })
+    let bench = Mut List(Mut Player { name: "ada", hp: 1 })
+    let hurt = filter(squad, (q) -> q.hp < 5)
+    let b = get(bench, 0) ?: unreachable!()
+    let _in = contains(hurt, b, eq = (x, y) -> x.name == y.name)
+    let _at = index_of(hurt, b, eq = (x, y) -> x.name == y.name)
 }

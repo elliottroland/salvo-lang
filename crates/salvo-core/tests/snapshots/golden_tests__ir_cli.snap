@@ -136,15 +136,15 @@ fn main@main() -> None {
   bind#4 let __handle~4: Args = read __use~3
   bind#5 let __use~5: HostProcess = construct HostProcess { }
   bind#6 let __handle~6: Process = read __use~5
-  call show@main(read __handle~2, call List(proj(?root) T, Array<proj(?root) T>)@std.core.list<Str>("serve", array[Array<Str>]("-p", "80", "index.html", "app.js")))
-  call show@main(read __handle~2, call List(proj(?root) T, Array<proj(?root) T>)@std.core.list<Str>("-v", array[Array<Str>]("serve", "--host=0.0.0.0", "--workers", "4", "--cert", "c.pem", "--key", "k.pem", "--output", "json", "site")))
-  call show@main(read __handle~2, call List(proj(?root) T, Array<proj(?root) T>)@std.core.list<Str>("fetch", array[Array<Str>]("--url", "https://example.com", "--header", "Accept: text/html", "--header", "X-Id: 7")))
-  call show@main(read __handle~2, call List(proj(?root) T, Array<proj(?root) T>)@std.core.list<Str>("fetch", array[Array<Str>]("--from-stdin")))
-  call show@main(read __handle~2, call List(proj(?root) T, Array<proj(?root) T>)@std.core.list<Str>("serve", array[Array<Str>]("-p", "0", "--output", "xml", "--cert", "c.pem")))
-  call show@main(read __handle~2, call List(proj(?root) T, Array<proj(?root) T>)@std.core.list<Str>("fetch", array[Array<Str>]("--url", "u", "--file", "f")))
-  call show@main(read __handle~2, call List(proj(?root) T, Array<proj(?root) T>)@std.core.list<Str>("deploy", array[Array<Str>]()))
-  call show@main(read __handle~2, call List(proj(?root) T, Array<proj(?root) T>)@std.core.list<Str>("--help", array[Array<Str>]()))
-  call show@main(read __handle~2, call List(proj(?root) T, Array<proj(?root) T>)@std.core.list<Str>("serve", array[Array<Str>]("--help")))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("serve", array[Array<Str>]("-p", "80", "index.html", "app.js")))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("-v", array[Array<Str>]("serve", "--host=0.0.0.0", "--workers", "4", "--cert", "c.pem", "--key", "k.pem", "--output", "json", "site")))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("fetch", array[Array<Str>]("--url", "https://example.com", "--header", "Accept: text/html", "--header", "X-Id: 7")))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("fetch", array[Array<Str>]("--from-stdin")))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("serve", array[Array<Str>]("-p", "0", "--output", "xml", "--cert", "c.pem")))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("fetch", array[Array<Str>]("--url", "u", "--file", "f")))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("deploy", array[Array<Str>]()))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("--help", array[Array<Str>]()))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("serve", array[Array<Str>]("--help")))
   bind#7 let tool: Tool@main = call args_or_exit@std.args<Tool@main>(read __handle~2, read __handle~6, member args@Args(read __handle~4), fn arg_spec()@main, fn from_found(Found)@main)
   call println(Str)@std.core.console(read __handle~2, concat("argv: ", call describe@main(read tool)))
 }

@@ -25,9 +25,9 @@ fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<proj(ws) Str> => ws, 
     // that all re-point share a fresh variable declared before them; an arm
     // that returns its re-point shadows inside it; a value that flows out of
     // its arm or loop stays an assignment.
-    //~ emits:     let mut out: Vec<&str> = crate::std_core_seq::filter__List_Fn_::<String, (), (), _>(&__tmp2__, ws, &mut |mut __fx0_, mut __a0_| -> bool {
+    //~ emits:     let mut out: Vec<&str> = crate::std_core_seq::filter__List_Fn_::<String, ()>(&__tmp2__, ws, &mut |mut __fx0_, mut __a0_| -> bool {
     //~|         keep(__a0_)
-    //~|     }, &()).into_iter().map(String::as_str).collect::<Vec<_>>();
+    //~|     }).into_iter().map(String::as_str).collect::<Vec<_>>();
     //~|     return out;
     out = filter(ws, keep)
     return out
@@ -218,15 +218,15 @@ fn main() [use] -> None {
         println("iter for ${v}")
     }
     // Its neighbours.
-    //~ emits: { match crate::std_core_list::last(&vs) { Some(__l4__) => Some(&vs[__l4__]), None => None } }
+    //~ emits: { match crate::std_core_list::last::<_, crate::seq::Owned>(&vs) { Some(__l4__) => Some(&vs[__l4__]), None => None } }
     let l = last(vs) ?: unreachable!()
     println("last ${l}")
     if vs is NonEmpty {
-        //~ emits: { let __l5__ = crate::std_core_list::first__NonEmptyList_(&vs); &vs[__l5__] }
+        //~ emits: { let __l5__ = crate::std_core_list::first__NonEmptyList_::<_, crate::seq::Owned>(&vs); &vs[__l5__] }
         println("first ${first(vs)}")
     }
     // A `?Next` adapter, taking the call's pack first [effect-var].
-    //~ emits: &mut |mut __fx0_, mut __a0_, __b_| -> crate::unions::Union2<&str, crate::std_core_iterator::Finished> {
+    //~ emits: &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<&str, crate::std_core_iterator::Finished> {
     //~|         (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_),
     let ms = map(iter(vs), (s) -> size(s))
     println("map ${size(ms)} ${get(ms, 1) ?: 0}")

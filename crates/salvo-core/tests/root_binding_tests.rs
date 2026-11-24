@@ -48,8 +48,17 @@ fn picks(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, d: Mut Player
     }
     let one = first_of(q, flag = c)
     let none = later(p, b = q)
-    let both = List(p, q)
+    let both = ulist(p, q)
     let lens = map(iter(hurt), (pl: Mut Player) -> pl.hp)
+    let ulens = umap(iter(hurt), (pl: Mut Player) -> pl.hp)
+}
+
+fn umap<It canbe linear, T, U>(it: Mut It(?i), f: (T) -> proj(?u) U, ?Next<It, proj(?e) T>) -> Mut List<proj(?u) U> => it: Mut, f {
+    return todo!()
+}
+
+fn ulist<T>(first: proj(?r) T, ...rest: Array<proj(?r) T>) -> Mut List<proj(?r) T> => first, rest {
+    return todo!()
 }
 
 fn first_of<T>(a: proj(?r) T, flag: Bool = true) -> proj(?r) T {
@@ -102,44 +111,34 @@ fn bindings(src: &str) -> Vec<(String, Vec<String>)> {
 fn a_call_records_what_each_slot_was_bound_to() {
     let got = bindings(SRC);
     let expect: Vec<(&str, Vec<&str>)> = vec![
-        // `get`'s `?root` is written on `squad`'s elements, which are owned.
-        ("get", vec!["?root := None from [0]"]),
-        ("get", vec!["?root := None from [0]"]),
+        // std's `get`, `iter`, `map`, `filter` and `List` keep no slot
+        // (design §5.4): their calls record no binding.
         // Used twice: the join of both arguments' roots, from both.
         ("pick", vec!["?r := {squad, other} from [0, 1]"]),
         // A place in `squad`, and a place that is owned: its own root.
         ("pick", vec!["?r := {squad, d} from [0, 1]"]),
         // Owned temporaries bind `None`.
         ("pick", vec!["?r := None from [0, 1]"]),
-        ("iter", vec!["?root := None from [0]"]),
-        // `It(?i)` binds the type's own roots (`it` is a view of
-        // `squad`); `?u` is bound from the callback, whose result is owned;
-        // `?e` (an implicit group's) from the `next` the group found, whose
-        // elements are in `squad`.
-        ("map", vec!["?i := {squad} from [0]", "?u := None from [1]", "?e := {squad} from []"]),
-        ("filter", vec!["?root := None from [0]"]),
-        // `hurt`'s elements are projections into `squad`.
-        ("get", vec!["?root := {squad} from [0]"]),
         // An effect member's slot, as a fn's.
         ("Member(keep)", vec!["?k := {squad} from [0]"]),
         // Read from the call's slot entries, as a fn's: the join, with the
         // owned place standing for itself beside a projection.
         ("Member(both)", vec!["?k := {squad, d} from [0, 1]"]),
-        ("iter", vec!["?root := {squad} from [0]"]),
-        // A struct root (`ListIter<..>(?l)`: `walk` is a view of `hurt`) and
-        // the elements' slot, both read off the iterator's type.
-        ("next", vec!["?l := {hurt} from [0]", "?root := {squad} from [0]"]),
+        // A struct root (`ListIter<..>(?l)`: `walk` is a view of `hurt`),
+        // read off the iterator's type.
+        ("next", vec!["?l := {hurt} from [0]"]),
         // A `for` walked natively has no `iter`/`next` calls. A defaulted
         // parameter given by name that writes no slot leaves the rest read.
         ("first_of", vec!["?r := {other} from [0]"]),
         // `later(p, b = q)` names a defaulted parameter that writes `?r`:
         // no row.
         // A variadic's elements: each argument at the array's element.
-        ("List", vec!["?root := {squad, other} from [0, 1]"]),
+        ("ulist", vec!["?r := {squad, other} from [0, 1]"]),
         // [proj-type-var] `It(?i)` binds the iterator's own root, `hurt`,
-        // not the roots its elements are in (Q-G7).
-        ("map", vec!["?i := {hurt} from [0]", "?u := None from [1]", "?e := {squad} from []"]),
-        ("iter", vec!["?root := {squad} from [0]"]),
+        // not the roots its elements are in (Q-G7); `?u` is bound from the
+        // callback, whose result is owned; `?e` (an implicit group's) from
+        // the `next` the group found, whose elements are in `squad`.
+        ("umap", vec!["?i := {hurt} from [0]", "?u := None from [1]", "?e := {squad} from []"]),
     ];
     let expect: Vec<(String, Vec<String>)> =
         expect.into_iter().map(|(c, b)| (c.to_string(), b.into_iter().map(str::to_string).collect())).collect();
@@ -170,18 +169,18 @@ fn the_written_signature_records_where_each_slot_occurs() {
     // Kept as written: the lowered declaration's parameter has no `proj`.
     assert!(matches!(&pick.params[0], salvo_syntax::ast::Type::Named { qualifiers, .. } if qualifiers.len() == 1));
 
-    // std's `next` over a list iterator: a struct root and a chain.
+    // std's `next` over a list iterator: a struct root, handed to the
+    // result's projection.
     let std_list = built.program.files.iter().position(|f| f.module.to_string() == "std.core.list").expect("std.core.list");
     let next = built.program.modules[std_list]
         .written_sigs
         .0
         .iter()
-        .find(|s| s.name.name == "next" && s.slot("?l").is_some() && s.slot("?l").unwrap().at.len() == 2)
+        .find(|s| s.name.name == "next" && s.slot("?l").is_some_and(|l| l.at.len() == 2 && l.at[1].site == SlotSite::Result))
         .expect("ListIter's next");
     let l: Vec<(SlotSite, Vec<SlotStep>, SlotKind)> = next.slot("?l").unwrap().at.iter().map(|o| (o.site, o.path.clone(), o.kind)).collect();
     assert_eq!(l[0], (SlotSite::Param(0), vec![], SlotKind::StructRoot(0)));
-    let root: Vec<SlotKind> = next.slot("?root").unwrap().at.iter().map(|o| o.kind).collect();
-    assert_eq!(root, vec![SlotKind::Proj { chain: 0 }, SlotKind::Proj { chain: 1 }]);
+    assert_eq!(l[1].2, SlotKind::Proj { chain: 0 });
 }
 
 #[test]

@@ -363,7 +363,7 @@ pub fn arg_spec__SpecTool_() -> crate::std_args::Spec {
     short = Some('v');
     let mut short__1_ = short.unwrap();
     let mut opt: crate::std_args::OptSpec = crate::std_args::OptSpec { field: String::from("verbose"), short: Some(short__1_), takes_value: !(switch), repeats: many, required: (required && !(exclusive)), help: Some(String::from("Print more.")), default_text: default_text, choices: choices, group: None };
-    if (!(exclusive) || !(crate::std_core_list::is_empty::<String, (), _>(&opt.choices, &()))) {
+    if (!(exclusive) || !(crate::std_core_list::is_empty::<String>(&opt.choices))) {
         crate::std_core_list::add_platform_::<crate::std_args::OptSpec>(&mut opts, opt);
     };
     command_fields = i32::wrapping_add(command_fields, 1i32);
@@ -436,7 +436,7 @@ pub fn arg_spec__SpecServe_() -> crate::std_args::Spec {
     let mut short__2_ = short.unwrap();
     let mut default_text__3_ = default_text.unwrap();
     let mut opt: crate::std_args::OptSpec = crate::std_args::OptSpec { field: String::from("port"), short: Some(short__2_), takes_value: !(switch), repeats: many, required: (required && !(exclusive)), help: Some(String::from("Port to listen on.")), default_text: Some(default_text__3_), choices: choices, group: None };
-    if (!(exclusive) || !(crate::std_core_list::is_empty::<String, (), _>(&opt.choices, &()))) {
+    if (!(exclusive) || !(crate::std_core_list::is_empty::<String>(&opt.choices))) {
         crate::std_core_list::add_platform_::<crate::std_args::OptSpec>(&mut opts, opt);
     };
     let mut required__4_: bool = false;
@@ -454,7 +454,7 @@ pub fn arg_spec__SpecServe_() -> crate::std_args::Spec {
     let mut short__10_: Option<char> = None;
     let mut default_text__11_ = default_text__7_.unwrap();
     let mut opt__12_: crate::std_args::OptSpec = crate::std_args::OptSpec { field: String::from("output"), short: short__10_, takes_value: !(switch__6_), repeats: many__5_, required: (required__4_ && !(exclusive__9_)), help: Some(String::from("Output format.")), default_text: Some(default_text__11_), choices: choices__8_, group: None };
-    if (!(exclusive__9_) || !(crate::std_core_list::is_empty::<String, (), _>(&opt__12_.choices, &()))) {
+    if (!(exclusive__9_) || !(crate::std_core_list::is_empty::<String>(&opt__12_.choices))) {
         crate::std_core_list::add_platform_::<crate::std_args::OptSpec>(&mut opts, opt__12_);
     };
     let mut child__13_: crate::std_args::Spec = crate::arg_spec__SpecTls_();
@@ -575,7 +575,7 @@ pub fn arg_spec__SpecNet_() -> crate::std_args::Spec {
     let mut short: Option<char> = None;
     let mut default_text__1_ = default_text.unwrap();
     let mut opt: crate::std_args::OptSpec = crate::std_args::OptSpec { field: String::from("host"), short: short, takes_value: !(switch), repeats: many, required: (required && !(exclusive)), help: Some(String::from("Address to bind.")), default_text: Some(default_text__1_), choices: choices, group: None };
-    if (!(exclusive) || !(crate::std_core_list::is_empty::<String, (), _>(&opt.choices, &()))) {
+    if (!(exclusive) || !(crate::std_core_list::is_empty::<String>(&opt.choices))) {
         crate::std_core_list::add_platform_::<crate::std_args::OptSpec>(&mut opts, opt);
     };
     let mut required__2_: bool = false;
@@ -589,7 +589,7 @@ pub fn arg_spec__SpecNet_() -> crate::std_args::Spec {
     };
     let mut short__8_: Option<char> = None;
     let mut opt__9_: crate::std_args::OptSpec = crate::std_args::OptSpec { field: String::from("workers"), short: short__8_, takes_value: !(switch__4_), repeats: many__3_, required: (required__2_ && !(exclusive__7_)), help: Some(String::from("Connections served at once.")), default_text: default_text__5_, choices: choices__6_, group: None };
-    if (!(exclusive__7_) || !(crate::std_core_list::is_empty::<String, (), _>(&opt__9_.choices, &()))) {
+    if (!(exclusive__7_) || !(crate::std_core_list::is_empty::<String>(&opt__9_.choices))) {
         crate::std_core_list::add_platform_::<crate::std_args::OptSpec>(&mut opts, opt__9_);
     };
     let mut name: String = crate::std_args::command_name(&String::from("Net"));
@@ -649,7 +649,7 @@ pub fn arg_spec__SpecTls_() -> crate::std_args::Spec {
     };
     let mut short: Option<char> = None;
     let mut opt: crate::std_args::OptSpec = crate::std_args::OptSpec { field: String::from("cert"), short: short, takes_value: !(switch), repeats: many, required: (required && !(exclusive)), help: Some(String::from("Certificate file.")), default_text: default_text, choices: choices, group: None };
-    if (!(exclusive) || !(crate::std_core_list::is_empty::<String, (), _>(&opt.choices, &()))) {
+    if (!(exclusive) || !(crate::std_core_list::is_empty::<String>(&opt.choices))) {
         crate::std_core_list::add_platform_::<crate::std_args::OptSpec>(&mut opts, opt);
     };
     let mut required__1_: bool = false;
@@ -664,7 +664,7 @@ pub fn arg_spec__SpecTls_() -> crate::std_args::Spec {
     };
     let mut short__7_: Option<char> = None;
     let mut opt__8_: crate::std_args::OptSpec = crate::std_args::OptSpec { field: String::from("key"), short: short__7_, takes_value: !(switch__3_), repeats: many__2_, required: (required__1_ && !(exclusive__6_)), help: Some(String::from("Private key file.")), default_text: default_text__4_, choices: choices__5_, group: None };
-    if (!(exclusive__6_) || !(crate::std_core_list::is_empty::<String, (), _>(&opt__8_.choices, &()))) {
+    if (!(exclusive__6_) || !(crate::std_core_list::is_empty::<String>(&opt__8_.choices))) {
         crate::std_core_list::add_platform_::<crate::std_args::OptSpec>(&mut opts, opt__8_);
     };
     let mut name: String = crate::std_args::command_name(&String::from("Tls"));
@@ -738,7 +738,7 @@ pub fn arg_spec__SpecFetch_() -> crate::std_args::Spec {
     };
     let mut short: Option<char> = None;
     let mut opt: crate::std_args::OptSpec = crate::std_args::OptSpec { field: String::from("source"), short: short, takes_value: !(switch), repeats: many, required: (required && !(exclusive)), help: Some(String::from("Where to read.")), default_text: default_text, choices: choices, group: None };
-    if (!(exclusive) || !(crate::std_core_list::is_empty::<String, (), _>(&opt.choices, &()))) {
+    if (!(exclusive) || !(crate::std_core_list::is_empty::<String>(&opt.choices))) {
         crate::std_core_list::add_platform_::<crate::std_args::OptSpec>(&mut opts, opt);
     };
     let mut required__3_: bool = false;
@@ -753,7 +753,7 @@ pub fn arg_spec__SpecFetch_() -> crate::std_args::Spec {
     };
     let mut short__9_: Option<char> = None;
     let mut opt__10_: crate::std_args::OptSpec = crate::std_args::OptSpec { field: String::from("header"), short: short__9_, takes_value: !(switch__5_), repeats: many__4_, required: (required__3_ && !(exclusive__8_)), help: Some(String::from("A header line to send; repeatable.")), default_text: default_text__6_, choices: choices__7_, group: None };
-    if (!(exclusive__8_) || !(crate::std_core_list::is_empty::<String, (), _>(&opt__10_.choices, &()))) {
+    if (!(exclusive__8_) || !(crate::std_core_list::is_empty::<String>(&opt__10_.choices))) {
         crate::std_core_list::add_platform_::<crate::std_args::OptSpec>(&mut opts, opt__10_);
     };
     let mut name: String = crate::std_args::command_name(&String::from("Fetch"));
@@ -834,7 +834,7 @@ pub fn arg_spec__SpecFromUrl_() -> crate::std_args::Spec {
     };
     let mut short: Option<char> = None;
     let mut opt: crate::std_args::OptSpec = crate::std_args::OptSpec { field: String::from("url"), short: short, takes_value: !(switch), repeats: many, required: (required && !(exclusive)), help: Some(String::from("Where to fetch from.")), default_text: default_text, choices: choices, group: None };
-    if (!(exclusive) || !(crate::std_core_list::is_empty::<String, (), _>(&opt.choices, &()))) {
+    if (!(exclusive) || !(crate::std_core_list::is_empty::<String>(&opt.choices))) {
         crate::std_core_list::add_platform_::<crate::std_args::OptSpec>(&mut opts, opt);
     };
     let mut required__1_: bool = false;
@@ -850,7 +850,7 @@ pub fn arg_spec__SpecFromUrl_() -> crate::std_args::Spec {
     let mut short__7_: Option<char> = None;
     let mut default_text__8_ = default_text__4_.unwrap();
     let mut opt__9_: crate::std_args::OptSpec = crate::std_args::OptSpec { field: String::from("timeout"), short: short__7_, takes_value: !(switch__3_), repeats: many__2_, required: (required__1_ && !(exclusive__6_)), help: Some(String::from("Seconds to wait.")), default_text: Some(default_text__8_), choices: choices__5_, group: None };
-    if (!(exclusive__6_) || !(crate::std_core_list::is_empty::<String, (), _>(&opt__9_.choices, &()))) {
+    if (!(exclusive__6_) || !(crate::std_core_list::is_empty::<String>(&opt__9_.choices))) {
         crate::std_core_list::add_platform_::<crate::std_args::OptSpec>(&mut opts, opt__9_);
     };
     let mut name: String = crate::std_args::command_name(&String::from("FromUrl"));
@@ -916,7 +916,7 @@ pub fn arg_spec__SpecFromFile_() -> crate::std_args::Spec {
     };
     let mut short: Option<char> = None;
     let mut opt: crate::std_args::OptSpec = crate::std_args::OptSpec { field: String::from("file"), short: short, takes_value: !(switch), repeats: many, required: (required && !(exclusive)), help: Some(String::from("A file to read instead.")), default_text: default_text, choices: choices, group: None };
-    if (!(exclusive) || !(crate::std_core_list::is_empty::<String, (), _>(&opt.choices, &()))) {
+    if (!(exclusive) || !(crate::std_core_list::is_empty::<String>(&opt.choices))) {
         crate::std_core_list::add_platform_::<crate::std_args::OptSpec>(&mut opts, opt);
     };
     let mut name: String = crate::std_args::command_name(&String::from("FromFile"));

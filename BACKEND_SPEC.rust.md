@@ -1464,17 +1464,16 @@ the blanket rule:
     (`-> Mut ListIter<proj(?root) T>(list)`), whose fields either view the
     list (`items: proj(l) List<T>`: with `T` opaque, the list itself) or are
     scalars (`at: Int`). Generic in what it walks, it walks positions as it
-    walks elements: std's `iter`, `reversed`, `enumerate`, `enumerate_rev`,
-    and a walk of the program's own of that shape
-    (`walk<T>(list: List<proj(?root) T>) -> Mut Walk<proj(?root) T>(list)`)
-    alike. The parameter is lent read-only, the view fields are read-only
+    walks elements: a walk of the program's own of that shape
+    (`walk<T>(list: List<proj(?root) T>) -> Mut Walk<proj(?root) T>(list)`). The parameter is lent read-only, the view fields are read-only
     (a borrow on Rust), and the fn is rooted over its list's elements
     [rs-canbe-proj], so its call is `walk::<_, (), _>(&squad, &())`. **The
     unslotted maker** (WP-S2r, 2026-11-24) is recognised by the same rule:
     `iter<T>(list: List<T>) -> Mut ListIter<T>(list)`, no slot over `T` and
     no hidden root, called with the list alone, `uiter(&squad)` and
     `uiter::<usize>(&hurt)` over a list of positions ([rs-generic-proj]: its
-    `T` is what the caller holds, the positions included).
+    `T` is what the caller holds, the positions included). std's `iter`,
+    `reversed`, `enumerate` and `enumerate_rev` are written so since WP-S2.
   * **A bound walk** (a `for`'s pass or a `let`) of such a maker's call over
     writable places, read only as a step's argument, whose steps are only
     tested and narrowed and whose elements are only read through, passed to
@@ -1770,6 +1769,29 @@ the blanket rule:
     `each_with(hurt, (p) -> { let _n = 1 }, first)` renders), and through
     its by-name captures of the root or a handle into it. The call
     renders nothing more once refused.
+  * **An owned list of `Mut` elements answered as positions** (WP-S2,
+    `ModuleEmitter::own_pos_lists`): a call of an unslotted Salvo fn
+    giving `list: List<T>` an owned local list whose result the checker
+    types as a list of positions in it (`filter(squad, keep)` answering
+    `Mut List<proj(squad) Mut Player>`) passes the list as its own
+    positions (`&(0..squad.len()).collect::<Vec<usize>>()`), so `T` is the
+    position and the call renders as over a list of positions (call-site
+    callbacks capturing `squad`), as the slotted form's hidden root did.
+  * **std's host fns** (`platform`/`intrinsic` in `std.*`) take a variable
+    bound to a projection as the caller holds it (the borrow or the
+    position), unflagged: every one of them, by module, the ones that
+    wrote a slot over it before WP-S2 and the ones that never did
+    (`remove_range`, the keyed containers' platform fns) alike. A list of
+    positions handed to one is still `rs-pos-list:host`; a list of positions given with callbacks over its
+    elements is [rs-host-wrap]'s. A host fn outside std binding one stays
+    `rs-generic-proj:host`.
+  * **A variable only a step fill mentions** (`count`'s `T`) is the walk's
+    own element, unflagged; **a read-only view** binding (a type with roots
+    whose type arguments write no `Mut`, `ListIter<Str>(ws)`) is no
+    capture conflict for a fn value beside it (a writer of its root is the
+    checker's independence error); and for a read-only binding a
+    container's fn binders (`Map<K, V>(?hash, ?eq)`, fills of named fns)
+    are no kept fn value (WP-S2).
   * **Rendered as the caller holds it**: a read-only projection is the
     borrow (`count_owned::<&str>(&long)`, `first_of::<&str>(&long)`), a
     view or a type with roots the caller's own value, a mixed union the
@@ -1874,6 +1896,12 @@ the blanket rule:
     each arm is borrowed in a form that takes either: `&__a_[..]` for a
     string, `{ let __r_: &crate::P = __a_; __r_ }` (a deref coercion)
     otherwise.
+  * **An unslotted `T` or `T?`** (WP-S2, `ModuleEmitter::bare_mixed`):
+    the same, where the call binds the variable to the element (`eq(u,
+    w)` over `eq<T>(a: T?, b: T?)` at `T := proj(xs) Str`, which the
+    checker accepts a mixed argument at) or carries no binding (a fill,
+    every variable such a one), every value parameter over it a lent `T` or
+    `T?`, none in the result and no fn value over the union.
   * **A container, writable or consumed occurrence, a result over `T`,
     or a fn value over the union** (`contains`, `add`, `map` over a list
     of mixed values; `pick(u, w)` answering its slot; `twin(u, w)` whose

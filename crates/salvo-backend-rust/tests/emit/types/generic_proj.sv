@@ -45,7 +45,7 @@ fn main() [use] -> None {
     use StdConsole()
     let xs = Mut List(1, 2, 3)
     println(sum_rootless(range(1, 4)))
-    //~ emits: crate::sum_rootless::<crate::std_core_list::ListIter<'_, i32>>(&mut crate::std_core_list::iter::<i32, (), _>(&xs, &())
+    //~ emits: crate::sum_rootless::<crate::std_core_list::ListIter<'_, i32>>(&mut crate::std_core_list::iter::<i32>(&xs)
     println(sum_rootless(iter(xs)))
 }
 
@@ -363,7 +363,7 @@ fn cw<It, T>(it: Mut It, keep: (x: T) -> Bool, ?Next<It, T>) -> Int => it: Mut, 
 
 fn main() -> None {
     let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
-    //~ emits: crate::cw::<crate::std_core_list::ListIter<'_, crate::Player>, &crate::Player>(&mut crate::std_core_list::iter::<crate::Player, (), _>(&squad, &()), &mut |mut q| -> bool {
+    //~ emits: crate::cw::<crate::std_core_list::ListIter<'_, crate::Player>, &crate::Player>(&mut crate::std_core_list::iter::<crate::Player>(&squad), &mut |mut q| -> bool {
     let _a = cw(iter(squad), (q) -> q.hp < 5)
 }
 

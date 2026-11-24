@@ -213,7 +213,7 @@ pub fn main() {
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. found {}, hp {}", ada.name, ada.hp));
     let mut names: Vec<String> = vec![];
     crate::std_core_list::add_platform_::<String>(&mut names, (ada.name).to_string());
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("1. copied out {}", crate::std_core_list::to_str::<String, (), _>(&names, &mut |__a0_: &String| format!("{}", __a0_), &())));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("1. copied out {}", crate::std_core_list::to_str::<String>(&names, &mut |__a0_: &String| format!("{}", __a0_))));
     let mut w: crate::Window<'_> = crate::window(&roster);
     w.at = 1i32;
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. window at {}: {}", w.at, {
@@ -228,14 +228,14 @@ pub fn main() {
         };
         __proj__5_.name.clone()
     }));
-    let mut pass: crate::std_core_list::ListIter<'_, crate::Fighter> = crate::std_core_list::iter::<crate::Fighter, (), _>(&roster, &());
+    let mut pass: crate::std_core_list::ListIter<'_, crate::Fighter> = crate::std_core_list::iter::<crate::Fighter>(&roster);
     let mut __tmp2__ = ();
-    let mut standing: Vec<&crate::Fighter> = crate::std_core_seq::filter__It_Fn_::<crate::std_core_list::ListIter<'_, crate::Fighter>, &crate::Fighter, (), ()>(&__tmp2__, &mut pass, &mut |mut __leff0_, mut f, __b_| -> bool {
+    let mut standing: Vec<&crate::Fighter> = crate::std_core_seq::filter__It_Fn_::<crate::std_core_list::ListIter<'_, crate::Fighter>, &crate::Fighter, ()>(&__tmp2__, &mut pass, &mut |mut __leff0_, mut f| -> bool {
         let f = *f;
         return (f.hp > 10i32);
-    }, &mut |mut __fx0_, mut __a0_, __b_| -> crate::unions::Union2<&crate::Fighter, crate::std_core_iterator::Finished> {
+    }, &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<&crate::Fighter, crate::std_core_iterator::Finished> {
         crate::std_core_list::next__ListIter_(&mut *__a0_)
-    }, &());
+    });
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. {} of {} still standing", crate::std_core_list::size_platform_(&standing), crate::std_core_list::size_platform_::<crate::Fighter>(&roster)));
     let mut bench: Vec<crate::Fighter> = crate::std_core_list::Mut_List::<crate::Fighter>(crate::Fighter { name: String::from("Cy"), hp: 12i32, energy: 2i32 }, vec![]);
     crate::std_core_list::add_platform_::<crate::Fighter>(&mut bench, crate::Fighter { name: String::from("Dee"), hp: 6i32, energy: 7i32 });
@@ -297,10 +297,10 @@ pub fn main() {
                 f.energy = i32::wrapping_add(f.energy, 1i32);
             });
             crate::std_core_console::println__Str_(&__handle__2_, &format!("3. {} {} (total reads: `Idx` survived)", {
-                let __h17__: usize = crate::std_core_list::get(&squad, i);
+                let __h17__: usize = crate::std_core_list::get::<_, crate::seq::Owned>(&squad, i);
                 squad[__h17__].energy
             }, {
-                let __h18__: usize = crate::std_core_list::get(&squad, j);
+                let __h18__: usize = crate::std_core_list::get::<_, crate::seq::Owned>(&squad, j);
                 squad[__h18__].energy
             }));
         };
@@ -326,5 +326,5 @@ pub fn main() {
     let mut camp: crate::Camp = crate::Camp { supplies: 10i32, banners: crate::std_core_list::Mut_List::<String>(String::from("red"), vec![]) };
     crate::spend(&mut camp, 3i32);
     crate::hoist(&mut camp, String::from("blue"));
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("5. supplies {}, banners {}", camp.supplies, crate::std_core_list::to_str::<String, (), _>(&camp.banners, &mut |__a0_: &String| format!("{}", __a0_), &())));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("5. supplies {}, banners {}", camp.supplies, crate::std_core_list::to_str::<String>(&camp.banners, &mut |__a0_: &String| format!("{}", __a0_))));
 }

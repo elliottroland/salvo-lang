@@ -194,18 +194,16 @@ fn lower_fn_marked(f: &mut FnDecl, generics: &[String], host: bool, slotted: &st
         mark_held_positions(&mut p.ty, false, diags);
         lower_fn_types(&mut p.ty, generics);
     }
-    // [proj-type-arg] [proj-type-var] The parameters that hold a `canbe
-    // proj` type parameter as their element (`list: List<T>`): a
+    // [proj-type-arg] [proj-type-var] The parameters that hold a type
+    // parameter as their element (`list: List<T>`, slotted or not): a
     // `proj(list) T` held in the result is a position at a `Mut`
-    // instantiation. (Over a parameter without the opt-in it stays a
-    // borrow: such a body cannot hold places.)
-    let opted: Vec<String> = slotted.iter().cloned().collect();
+    // instantiation, a place in `list` as a top-level `proj(list) T` is.
     let elem_roots: Vec<(String, String)> = f
         .params
         .iter()
         .filter_map(|p| match &p.ty {
             Type::Named { base, .. } => base.args.iter().find_map(|a| match a {
-                Type::Named { qualifiers, base: b } if b.args.is_empty() && opted.contains(&b.name.name) && qualifiers.iter().all(|q| q.name.name != "proj") => Some((p.name.name.clone(), b.name.name.clone())),
+                Type::Named { qualifiers, base: b } if b.args.is_empty() && (slotted.contains(&b.name.name) || generics.contains(&b.name.name)) && qualifiers.iter().all(|q| q.name.name != "proj") => Some((p.name.name.clone(), b.name.name.clone())),
                 _ => None,
             }),
             _ => None,

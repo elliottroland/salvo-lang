@@ -766,7 +766,7 @@ fn main() -> None {
             .iter()
             .flat_map(|m| &m.decls)
             .filter_map(|d| match d {
-                Decl::Fn(f) if f.name == "pick" || (f.name == "filter" && f.params.get(f.effect_params).is_some_and(|p| p.ty.to_string().starts_with("List<"))) => Some(f),
+                Decl::Fn(f) if f.name == "pick" || (f.name == "next" && f.params.get(f.effect_params).is_some_and(|p| p.ty.to_string().starts_with("Mut Mapping<"))) => Some(f),
                 _ => None,
             })
             .collect();

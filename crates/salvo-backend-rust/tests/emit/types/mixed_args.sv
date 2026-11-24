@@ -54,10 +54,10 @@ fn main() [use] -> None {
     let ms: Mut List<proj(xs) Str | Str> = Mut List()
     add(ms, get(xs, 0) ?: unreachable!())
     let u = get(xs, 5) ?: label(3)
-    //~ emits: crate::std_core_list::contains::<crate::unions::Union2<&str, String>, (), _>(&ms, &u,
-    //~ emits: crate::std_core_basic::eq__TOpt_TOpt_::<&str>(&Some(match __i0_ { crate::unions::Union2::U1(__a_) => &__a_[..], crate::unions::Union2::U2(__a_) => &__a_[..] }),
+    //~ emits: crate::std_core_list::contains::<crate::unions::Union2<&str, String>>(&ms, &u,
+    //~ emits: crate::std_core_basic::eq__TOpt_TOpt_::<&str>(&Some(match __i0_ { crate::unions::Union2::U1(__a_) => *__a_, crate::unions::Union2::U2(__a_) => __a_.as_str() }),
     println(contains(ms, u))
-    //~ emits: crate::std_core_list::contains::<crate::unions::Union2<&str, String>, (), _>(&ms, &crate::unions::Union2::U2(crate::label(4i32)),
+    //~ emits: crate::std_core_list::contains::<crate::unions::Union2<&str, String>>(&ms, &crate::unions::Union2::U2(crate::label(4i32)),
     println(contains(ms, label(4)))
 }
 

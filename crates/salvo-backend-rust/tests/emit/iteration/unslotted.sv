@@ -291,5 +291,6 @@ fn main() [use] {
     let hurt = filter(squad, (q) -> q.hp < 5)
     let f = ufirst(uiter(hurt)) ?: unreachable!()
     //~ refused[rs-generic-proj:shape]
+    //~ refused[rs-canbe-proj:unsupported]
     println(f.name)
 }

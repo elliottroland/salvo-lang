@@ -334,7 +334,7 @@ pub fn main() {
         let __handle__9_ = crate::aws_s3::S3Calls::share_locked(__use__7_.clone());
         crate::round_trip(&__handle__8_, &__handle__4_, &__handle__2_, &__handle__5_, &String::from("greeting.txt"));
         crate::upload(&__handle__8_, &__handle__4_, &__handle__2_, &__handle__5_, &String::from("notes"), &String::from("unsized.txt"), &crate::std_fs_path::path(&String::from("notes.txt")), None);
-        crate::std_core_console::println__Str_(&__handle__2_, &format!("calls: {}", crate::std_core_list::to_str::<_, (), _>(&__handle__9_.calls(), &mut |__a0_| format!("{}", __a0_), &())));
+        crate::std_core_console::println__Str_(&__handle__2_, &format!("calls: {}", crate::std_core_list::to_str(&__handle__9_.calls(), &mut |__a0_| format!("{}", __a0_))));
     };
     crate::std_core_console::println__Str_(&__handle__2_, &String::from("-- MemS3 --"));
     {

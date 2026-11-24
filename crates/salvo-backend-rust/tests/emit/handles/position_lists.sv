@@ -8,11 +8,11 @@
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal(squad: Mut List<Mut Player>) -> None {
-    //~ emits: let mut hurt: Vec<usize> = crate::std_core_seq::filter__List_Fn_::<usize, (), Vec<crate::main::Player>, crate::main::Player>(&(), &(0..squad.len()).collect::<Vec<usize>>(),
+    //~ emits: let mut hurt: Vec<usize> = { let __arg2__ = &(); crate::std_core_seq::filter__List_Fn_::<usize, ()>(__arg2__, &(0..squad.len()).collect::<Vec<usize>>(),
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits: for __pi1__ in 0..hurt.len() {
+    //~ emits: for __pi3__ in 0..hurt.len() {
     for p in hurt {
-        //~ emits: squad[hurt[__pi1__]].hp = 10i32;
+        //~ emits: squad[hurt[__pi3__]].hp = 10i32;
         p.hp = 10
     }
 }
@@ -36,9 +36,9 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal_first(squad: Mut List<Mut Player>) -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits: let __h1__: usize = { let __k_: i32 = 0i32; if __k_ >= 0 && (__k_ as usize) < hurt.len() { Some(hurt[__k_ as usize]) } else { None } }
+    //~ emits: let __h3__: usize = { let __k_: i32 = 0i32; if __k_ >= 0 && (__k_ as usize) < hurt.len() { Some(hurt[__k_ as usize]) } else { None } }
     let first = get(hurt, 0) ?: unreachable!()
-    //~ emits: squad[__h1__].hp = 20i32;
+    //~ emits: squad[__h3__].hp = 20i32;
     first.hp = 20
 }
 
@@ -110,7 +110,7 @@ struct Player canbe Mut { name: Str, hp: Int }
 fn show(squad: Mut List<Mut Player>) [use] -> None {
     use StdConsole()
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits:     let mut __pass__3_ = crate::std_core_list::enumerate::<usize, (), _>(&hurt, &());
+    //~ emits:     let mut __pass__3_ = crate::std_core_list::enumerate::<usize>(&hurt);
     //~|     loop {
     //~|         let mut __step__4_ = crate::std_core_list::next__ListEnumerateIter_(&mut __pass__3_);
     for e in enumerate(hurt) {
@@ -164,7 +164,7 @@ fn has(squad: Mut List<Mut Player>) [use] -> None {
     use StdConsole()
     let hurt = filter(squad, (p) -> p.hp < 5)
     let b = get(squad, 1) ?: unreachable!()
-    //~ emits: crate::std_core_list::contains::<usize, Vec<crate::main::Player>, crate::main::Player>(&hurt, &__h
+    //~ emits: crate::std_core_list::contains::<usize>(&hurt, &__h
     println("${contains(hurt, b, eq = (x, y) -> x.name == y.name)}")
 }
 
@@ -177,7 +177,7 @@ fn has(squad: Mut List<Mut Player>, bench: Mut List<Mut Player>) [use] -> None {
     use StdConsole()
     let hurt = filter(squad, (p) -> p.hp < 5)
     let b = get(bench, 0) ?: unreachable!()
-    //~ refused[rs-canbe-proj:unsupported]
+    //~ refused[rs-generic-proj:shape]
     println("${contains(hurt, b, eq = (x, y) -> x.name == y.name)}")
 }
 
@@ -225,7 +225,7 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal(squad: Mut List<Mut Player>, i: Int) -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits: let __h1__: Option<usize> = { let __k_: i32 = i; if __k_ >= 0 && (__k_ as usize) < hurt.len() { Some(hurt[__k_ as usize]) } else { None } };
+    //~ emits: let __h3__: Option<usize> = { let __k_: i32 = i; if __k_ >= 0 && (__k_ as usize) < hurt.len() { Some(hurt[__k_ as usize]) } else { None } };
     let p = get(hurt, i) ?: return
     p.hp = 10
     //~ emits: { let __k_: i32 = (hurt.len() as i32 - 1); if __k_ >= 0 && (__k_ as usize) < hurt.len() { Some(hurt[__k_ as usize]) } else { None } }
@@ -246,25 +246,6 @@ fn heal(squad: Mut List<Mut Player>, i: Int) -> None {
         let p = get(hurt, i)
         p.hp = 30
     }
-}
-
-//--- a_callback_answering_its_element_over_positions_is_refused
-// [rs-pos-list] `map` over a list of positions whose callback answers a
-// projection of its element would collect borrows the rebinding closure
-// cannot name a lifetime for; a callback answering an owned value runs.
-struct Player canbe Mut { name: Str, hp: Int }
-
-fn main() [use] {
-    use StdConsole()
-    let squad = Mut List(Mut Player { name: "ann", hp: 3 }, Mut Player { name: "bo", hp: 9 })
-    let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ refused[rs-pos-list:unsupported]
-    let views = map(hurt, (p) -> p)
-    let names = map(hurt, (p) -> copy(p.name))
-    for v in views {
-        println(v.name)
-    }
-    println(size(names))
 }
 
 //--- a_pick_with_its_natural_body_answers_a_borrow

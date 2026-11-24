@@ -69,8 +69,8 @@
 // @param it  the iterator; it is driven to its end
 // @param f   the function applied to each element
 // @returns   a new list of the results, in the iterator's order
-export fn map<It canbe linear, T, U, [E]>(it: Mut It(?i), f: (T) [E] -> proj(?u) U, ?Next<It, proj(?e) T, [E]>) -> Mut List<proj(?u) U> => it: Mut, f {
-    let out = Mut List<proj(u) U>()
+export fn map<It canbe linear, T, U, [E]>(it: Mut It, f: (T) [E] -> U, ?Next<It, T, [E]>) -> Mut List<U> => it: Mut, f {
+    let out = Mut List<U>()
     for x in it {
         add(out, f(x))
     }
@@ -93,15 +93,12 @@ export fn map<It canbe linear, T, U, [E]>(it: Mut It(?i), f: (T) [E] -> proj(?u)
 // @returns     the kept elements, borrowed from the source
 // @compilerrules [copy-opt-in, proj-infer]
 export fn filter<It canbe linear, T, [E]>(
-    it: Mut It(?i),
+    it: Mut It,
     keep: (T) [E] -> Bool,
-    ?Next<It, proj(?root) T, [E]>
-) -> Mut List<proj(it) proj(?root) T>
+    ?Next<It, T, [E]>
+) -> Mut List<T>
 => it: Mut, keep {
-    // The root `it` is the written lend: a generic body cannot show the
-    // analysis that an element of an opaque iterator is stored, so the
-    // signature says it.
-    let out: Mut List<proj(it) proj(root) T> = Mut List()
+    let out: Mut List<T> = Mut List()
     for x in it {
         if keep(x) {
             add(out, x)
@@ -124,10 +121,10 @@ export fn filter<It canbe linear, T, [E]>(
 // @param f     combines the result so far (first) with the next element
 // @returns     the last result `f` produced, or `init`
 export fn reduce<It canbe linear, T, A, [E]>(
-    it: Mut It(?i),
+    it: Mut It,
     init: A,
     f: (A, T) [E] -> A,
-    ?Next<It, proj(?e) T, [E]>
+    ?Next<It, T, [E]>
 ) -> A => it: Mut, init, f {
     let acc = init
     for x in it {
@@ -138,11 +135,11 @@ export fn reduce<It canbe linear, T, A, [E]>(
 
 // [map] over a list itself: `map(xs, f)` is `map(iter(xs), f)`.
 // @compilerrules [fn-overload-rank]
-export fn map<T, U, [E]>(list: List<proj(?root) T>, f: (T) [E] -> proj(?u) U) -> Mut List<proj(?u) U> => list, f {
+export fn map<T, U, [E]>(list: List<T>, f: (T) [E] -> U) -> Mut List<U> => list, f {
     // The `List` fast paths: same names, one less indirection. A backend
     // lowers these to its own collection operation, and overload specificity
     // picks them when the subject really is a `List`.
-    let out = Mut List<proj(u) U>()
+    let out = Mut List<U>()
     for x in list {
         add(out, f(x))
     }
@@ -175,9 +172,9 @@ export fn map<T, U, [E]>(list: List<proj(?root) T>, f: (T) [E] -> proj(?u) U) ->
 // @param keep  answers `true` for an element to keep
 // @returns     the kept elements, borrowed from `list`
 // @compilerrules [proj-type-arg, proj-handle, proj-type-var]
-export fn filter<T, [E]>(list: List<proj(?root) T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) proj(?root) T>
+export fn filter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) T>
 => list, keep {
-    let out: Mut List<proj(list) proj(root) T> = Mut List()
+    let out: Mut List<proj(list) T> = Mut List()
     for x in list {
         if keep(x) {
             add(out, x)
@@ -188,7 +185,7 @@ export fn filter<T, [E]>(list: List<proj(?root) T>, keep: (T) [E] -> Bool) -> Mu
 
 // [reduce] over a list itself: `reduce(xs, init, f)` is
 // `reduce(iter(xs), init, f)`.
-export fn reduce<T, A, [E]>(list: List<proj(?root) T>, init: A, f: (A, T) [E] -> A) -> A => list, f, !init {
+export fn reduce<T, A, [E]>(list: List<T>, init: A, f: (A, T) [E] -> A) -> A => list, f, !init {
     let acc = init
     for x in list {
         acc = f(acc, x)
@@ -218,10 +215,10 @@ export fn reduce<T, A, [E]>(list: List<proj(?root) T>, init: A, f: (A, T) [E] ->
 // @compilerrules [seq-into, implicit-group]
 export fn map_to<D, It, T, U>(
     dest: Mut D,
-    it: Mut It(?i),
+    it: Mut It,
     f: (T) -> U,
-    ?add: (dest: Mut D, elem: proj(?u) U) -> None,
-    ?Next<It, proj(?e) T>
+    ?add: (dest: Mut D, elem: U) -> None,
+    ?Next<It, T>
 ) [] -> Mut D => !dest, it: Mut, f =>[add] dest: Mut, !elem {
     for x in it {
         add(dest, f(x))
@@ -250,11 +247,11 @@ export fn map_to<D, It, T, U>(
 // @compilerrules [seq-into, copy-opt-in, copy-implicit]
 export fn filter_to<D, It, T>(
     dest: Mut D,
-    it: Mut It(?i),
+    it: Mut It,
     keep: (T) -> Bool,
     ?add: (dest: Mut D, elem: T) -> None,
     ?copy: (v: T) -> T,
-    ?Next<It, proj(?e) T>
+    ?Next<It, T>
 ) [] -> Mut D => !dest, it: Mut, keep =>[add] dest: Mut, !elem {
     for x in it {
         if keep(x) {
@@ -276,6 +273,11 @@ export fn drop<T>(value: T) [] -> None => !value {
     // Deliberately *without* `canbe linear`: a linear argument is refused by
     // the instantiation ban, which is exactly the protection.
 }
+
+// Root slots kept on every adaptor below: each keeps a fn value over its
+// source (`step`, and the callback where it has one) past the call, so the
+// source's roots are written, the iterator's (`?i`) apart from its
+// elements' (`?e`).
 
 // ===== lazy adaptors =====
 //
@@ -323,7 +325,7 @@ export fn next<It canbe linear, T, U, [E]>(m: Mut Mapping<It(?i), proj(?root) T,
 // @compilerrules [seq-lazy]
 export fn mapping<It canbe linear, T, U, [E]>(
     it: It(?i),
-    f: (x: T) [E] -> proj(?u) U,
+    f: (x: proj(?e) T) [E] -> proj(?u) U,
     ?Next<It, proj(?e) T, [E]>
 ) [] -> Mut Mapping<It(?i), proj(?e) T, proj(?u) U, [E]> => !it, !f {
     return Mut Mapping<It, proj(e) T, proj(u) U, [E]> { src: it, step: copy(next), f: f }
@@ -379,7 +381,7 @@ export fn next<It canbe linear, T, [E]>(t: Mut Filtering<It(?i), proj(?root) T, 
 // @compilerrules [seq-lazy]
 export fn filtering<It canbe linear, T, [E]>(
     it: It(?i),
-    keep: (x: T) [E] -> Bool,
+    keep: (x: proj(?e) T) [E] -> Bool,
     ?Next<It, proj(?e) T, [E]>
 ) [] -> Mut Filtering<It(?i), proj(?e) T, [E]> => !it, !keep {
     return Mut Filtering<It, proj(e) T, [E]> { src: it, step: copy(next), keep: keep }
@@ -486,7 +488,7 @@ export fn next<It canbe linear, T, [E]>(t: Mut TakingWhile<It(?i), proj(?root) T
 // @compilerrules [seq-lazy]
 export fn taking_while<It canbe linear, T, [E]>(
     it: It(?i),
-    keep: (x: T) [E] -> Bool,
+    keep: (x: proj(?e) T) [E] -> Bool,
     ?Next<It, proj(?e) T, [E]>
 ) [] -> Mut TakingWhile<It(?i), proj(?e) T, [E]>
 => !it, !keep {
@@ -604,7 +606,7 @@ export fn next<It canbe linear, T, [E]>(t: Mut SkippingWhile<It(?i), proj(?root)
 // @compilerrules [seq-lazy]
 export fn skipping_while<It canbe linear, T, [E]>(
     it: It(?i),
-    skip: (x: T) [E] -> Bool,
+    skip: (x: proj(?e) T) [E] -> Bool,
     ?Next<It, proj(?e) T, [E]>
 ) [] -> Mut SkippingWhile<It(?i), proj(?e) T, [E]>
 => !it, !skip {
@@ -634,10 +636,10 @@ export fn detach<It canbe linear, T, [E]>(it: SkippingWhile<It(?i), proj(?root) 
 // ```
 // @compilerrules [seq-lazy, fn-overload-rank]
 export fn to_list<It canbe linear, T, [E]>(
-    it: Mut It(?i),
-    ?Next<It, proj(?root) T, [E]>
-) -> Mut List<proj(it) proj(?root) T> => it: Mut {
-    let out: Mut List<proj(it) proj(root) T> = Mut List()
+    it: Mut It,
+    ?Next<It, T, [E]>
+) -> Mut List<T> => it: Mut {
+    let out: Mut List<T> = Mut List()
     for x in it {
         add(out, x)
     }
@@ -651,13 +653,18 @@ export fn to_list<It canbe linear, T, [E]>(
 // let big = count(filtering(iter(xs), (x) -> x > 1))   // 3
 // ```
 // @compilerrules [seq-lazy]
-export fn count<It canbe linear, T, [E]>(it: Mut It(?i), ?Next<It, proj(?e) T, [E]>) -> Int => it: Mut {
+export fn count<It canbe linear, T, [E]>(it: Mut It, ?Next<It, T, [E]>) -> Int => it: Mut {
     let n = 0
     for _x in it {
         n = n + 1
     }
     return n
 }
+
+// Root slots kept: `it` and `f` reach the same elements and `f` writes
+// them, so the signature hands the elements' root `?e` to both (a write
+// through `f` while `?Next` reads the walk would otherwise be two uses of
+// one root, one writing).
 
 // Drives an iterator to its end, handing each element to `f` to change in
 // place.

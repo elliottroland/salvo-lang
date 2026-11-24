@@ -13,10 +13,10 @@
 
 // The generic body drives its subject through the `next` the call site
 // resolved, which arrives as an ordinary borrowed callback [implicit-group].
-//~ emits(std/core/seq.rs): next: &mut dyn FnMut(&mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>
+//~ emits(std/core/seq.rs): next: &mut dyn FnMut(&mut It) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>
 // [fn-contract] A kept `Mut` position of an implicit's fn type borrows
 // mutably: `add` cannot append to a destination handed over by value.
-//~ emits(std/core/seq.rs): add: &mut dyn FnMut(&mut D, U, &mut __R0_)
+//~ emits(std/core/seq.rs): add: &mut dyn FnMut(&mut D, U)
 // [proj-infer-fn-type] The lend inference is scoped to an opaque return and
 // a lend names a source, so a slot with no parameter name (std's
 // `?copy: (T) -> T`) gets no lifetime: `std.core.seq`'s combinators carry
@@ -42,7 +42,7 @@ fn main() [use] -> None {
     println("kept ${kept.size()}")
     // [rs-implicit-turbofish] The instantiation is spelled out, or the adapter
     // closures have nothing to infer their parameter types from.
-    //~ emits(main.rs): crate::std_core_seq::map_to::<Vec<i32>, crate::std_core_list::ListIter<'_, i32>, i32, i32, ()>(
+    //~ emits(main.rs): crate::std_core_seq::map_to::<Vec<i32>, crate::std_core_list::ListIter<'_, i32>, i32, i32>(
     let out = map_to(Mut List<Int>(), iter(copy(xs)), double)
     println("sink ${out.size()}")
     let chained = filter_to(map_to(Mut List<Int>(), iter(copy(xs)), double), iter(xs), is_even)

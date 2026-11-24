@@ -4587,6 +4587,12 @@ struct Checker<'p, 'r> {
     /// [proj-generic-lend] Lambda parameters lent read-only so, by binding
     /// id: the callee whose `(x: T)` position lent them.
     lent_ro_params: HashMap<u32, String>,
+    /// [proj-type-var] Lambda parameters lent an element they do not own,
+    /// by binding id: the materialized element a bare `(x: T)` written apart
+    /// from its slot is given, or a projection given to a parameter whose
+    /// written type is owned (`(pl: Mut Player)` at `T := proj(squad) Mut
+    /// Player`). Answering one gives away what the lambda was lent.
+    lent_elem_params: HashSet<u32>,
     /// [iter-yield-proj] Lambda parameters at a callback position that
     /// lends a writable projection mutably (`f: (x: Mut T)` over places),
     /// by binding id: places, written through as a fn's `proj(?r) Mut`
@@ -5118,6 +5124,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             answers_judged: HashSet::new(),
             lent_ro_pending: None,
             lent_ro_params: HashMap::new(),
+            lent_elem_params: HashSet::new(),
             lambda_place_params: HashSet::new(),
             annotated_locals: HashSet::new(),
             lambda_over_borrows: false,
@@ -5489,6 +5496,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.pass_roots_at.clear();
         }
         self.lent_ro_params.clear();
+        self.lent_elem_params.clear();
         let saved = self.enter_generics(&h.generics);
         let (iface, body) = (self.pass.interface(), self.pass.body());
         let addr = h as *const ast::HandlerDecl as usize;
@@ -12581,6 +12589,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.pass_roots_at.clear();
         }
         self.lent_ro_params.clear();
+        self.lent_elem_params.clear();
         self.body_slots = self
             .written_sig(f)
             .map(|w| w.slots.iter().map(|s| s.slot[salvo_syntax::roots::SLOT_PREFIX.len()..].to_string()).collect())
@@ -18349,6 +18358,53 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         any
+    }
+
+    /// [proj-type-var] [proj-consume] A lambda answering a parameter it was
+    /// lent an element through (`lent_elem_params`): the element stays where
+    /// it is, so answering it would give it away (on a garbage-collected
+    /// backend the answer would alias the element under an owned type).
+    /// Whether it reported.
+    fn refuse_lent_elem_answer(&mut self, value: &Expr, value_ty: &Ty) -> bool {
+        fn answered<'e>(e: &'e Expr, out: &mut Vec<&'e Ident>) {
+            let tail = |b: &'e Block, out: &mut Vec<&'e Ident>| {
+                if let Some(Stmt::Expr(t)) = b.stmts.last() {
+                    answered(t, out);
+                }
+            };
+            match e {
+                Expr::Ident(id) => out.push(id),
+                Expr::If { branches, else_block, .. } => {
+                    for (_, b) in branches {
+                        tail(b, out);
+                    }
+                    if let Some(b) = else_block {
+                        tail(b, out);
+                    }
+                }
+                Expr::WhenCond { branches, else_block, .. } => {
+                    for (_, b) in branches {
+                        tail(b, out);
+                    }
+                    tail(else_block, out);
+                }
+                Expr::When { branches, .. } => {
+                    for b in branches {
+                        tail(&b.body, out);
+                    }
+                }
+                Expr::Block { body, .. } => tail(body, out),
+                _ => {}
+            }
+        }
+        if crate::types::moves_for_free(value_ty) {
+            return false;
+        }
+        let mut ids = Vec::new();
+        answered(value, &mut ids);
+        let Some(id) = ids.into_iter().find(|id| self.lookup(&id.name).is_some_and(|b| self.lent_elem_params.contains(&b.id))) else { return false };
+        self.error(id.span, messages::proj_consume_moved(&format!("this callback answers `{}`, the element it is lent and does not own", id.name)));
+        true
     }
 
     /// [proj-mixed] [proj-readonly-return] [proj-root-slot] A fn value's
@@ -31851,7 +31907,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.lending_ctor = saved_lending;
                         let mut owned_refused = false;
                         if !self.lambda_ctx.is_empty() {
-                            owned_refused = self.refuse_owned_answer(v, &vty, &expected);
+                            owned_refused = self.refuse_lent_elem_answer(v, &vty) || self.refuse_owned_answer(v, &vty, &expected);
                         } else if self.own_derived_return.is_none() && Self::answers_own_slot(&expected) && expr_literal(v).is_none() && self.owned_answered_as_place(&vty, &expected) {
                             // [proj-mixed] [proj-readonly-return] [proj-root-slot]
                             // A result typed by a type variable's own slot
@@ -33774,6 +33830,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
             }
+            // [proj-type-var] Lent an element it does not own: the
+            // materialized element (`lent_callback_params`), or a projection
+            // at a written owned type.
+            let exp_i = exp_params.as_ref().and_then(|ps| ps.get(i));
+            let lent_elem = match &p.ty {
+                Some(_) => exp_i.is_some_and(|e| e.is_proj() && !matches!(e.strip_top_proj().strip_quals(), Ty::Union(_))) && !ty.is_proj(),
+                None => lent_params.get(i).is_some_and(|l| !l.is_proj() && !matches!(l, Ty::Union(_)) && exp_i != Some(l)),
+            };
+            if lent_elem {
+                if let Some(id) = self.lookup(&p.name.name).map(|v| v.id) {
+                    self.lent_elem_params.insert(id);
+                }
+            }
             // [fn-contract] A parameter the expected contract *keeps*
             // belongs to the closure's caller: never consumable inside
             // the body. [fn-lambda-sig] A written clause decides instead.
@@ -33865,7 +33934,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             // expected (found building `args`, 2026-10-20).
             LambdaBody::Expr(e) => {
                 let t = self.check_expr(e, exp_ret.as_ref());
-                if let Some(want) = &exp_ret {
+                let lent_refused = self.refuse_lent_elem_answer(e, &t);
+                if let Some(want) = exp_ret.as_ref().filter(|_| !lent_refused) {
                     let _ = self.refuse_owned_answer(e, &t, want);
                 }
                 match &exp_ret {
@@ -33884,6 +33954,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.warn_unused_locals();
                         self.locals.pop();
                     }
+                }
+                // [proj-consume] A tail value answers as a `return` does.
+                if let Some(Stmt::Expr(tail)) = b.stmts.last() {
+                    let tt = self.out.ty_of(self.file_idx, tail.span()).cloned().unwrap_or(Ty::Unknown);
+                    let _ = self.refuse_lent_elem_answer(tail, &tt);
                 }
                 block_ret.clone().unwrap_or(Ty::Unknown)
             }
@@ -37236,8 +37311,24 @@ fn lent_callback_params(p: &Ty, sp: &Ty, patterns: &[Ty], subst: &HashMap<String
         .map(|(pt, st)| {
             // A bare `T`, or one with qualifiers of its own (`Mut T`).
             let Ty::Var(g) = pt.strip_quals() else { return st.clone() };
+            // [proj-root-slot] A parameter written over its own slot
+            // (`f: (x: proj(?e) T)`, the adaptors') whose slot the call has
+            // not bound yet (an implicit group's): lent what the group's
+            // binding holds, as a bare `T` with a slot elsewhere is.
+            let own_slot = pt.quals().iter().filter(|q| crate::types::is_proj_name(&q.name)).flat_map(|q| q.links.iter()).find_map(|l| match l {
+                Ty::Link(rs) => rs.iter().find_map(|r| match r {
+                    Ty::RootSlot(s) => Some(s.clone()),
+                    _ => None,
+                }),
+                _ => None,
+            });
             if pt.is_proj() {
-                return st.clone();
+                let Some(slot) = own_slot.filter(|_| !st.is_proj() && views.is_some()) else { return st.clone() };
+                let Some((kind, roots)) = subst.get(&slot_key(&slot)).map(slot_entry_parts).or_else(|| held_projection_of(subst, g, views)) else { return st.clone() };
+                let Some(kind) = kind else { return st.clone() };
+                changed = true;
+                let links = if roots.is_empty() { Vec::new() } else { vec![Ty::Link(roots)] };
+                return st.clone().qualify(vec![Qual { name: kind, args: Vec::new(), links, effect: false }]);
             }
             let Some(slot) = slot_over_var(patterns, g) else { return st.clone() };
             // A slot bound arm by arm (a list of mixed values): the callback
@@ -37249,6 +37340,21 @@ fn lent_callback_params(p: &Ty, sp: &Ty, patterns: &[Ty], subst: &HashMap<String
                     changed = true;
                     return arms;
                 }
+            }
+            // [proj-type-var] A callback's bare `T` written apart from the
+            // slot its other occurrences carry (`f: (x: T)` beside `List<proj(?root)
+            // T>`) is given the element itself, materialized and lent
+            // read-only: the projection is the slot's, which `f` does not
+            // write (`f: (x: proj(?root) T)` hands it the projection).
+            // A writing one (`f: (x: Mut T)`, `each_mut`'s) is lent the
+            // projection, below: it writes the element where it lives.
+            if views.is_some() && !pt.quals().iter().any(|q| q.name == "Mut") {
+                if st.quals().iter().any(|q| q.name == "Mut") && !st.is_proj() {
+                    changed = true;
+                    let mutq: HashSet<String> = std::iter::once("Mut".to_string()).collect();
+                    return st.clone().remove_quals(&mutq);
+                }
+                return st.clone();
             }
             // Unbound by the arguments (an implicit group's slot, learned
             // from the `next` found after the fit): a borrow of no known root
@@ -37270,6 +37376,36 @@ fn lent_callback_params(p: &Ty, sp: &Ty, patterns: &[Ty], subst: &HashMap<String
             changed = true;
             let links = if roots.is_empty() { Vec::new() } else { vec![Ty::Link(roots)] };
             st.clone().qualify(vec![Qual { name: kind.unwrap_or_else(|| "proj".into()), args: Vec::new(), links, effect: false }])
+        })
+        .collect();
+    changed.then(|| Ty::Fn { params, ret: ret.clone(), contract: contract.clone(), effects: effects.clone() })
+}
+
+/// [proj-type-var] [fn-kept-borrow] A lambda argument `a` at a callback
+/// position `p` whose parameter is a bare `T` already bound to a projection
+/// (`map(hurt, (pl: Mut Player) -> pl.hp)`, `T := proj(squad) Mut Player`):
+/// the lambda's written parameter type does not bind `T`; a lambda over the
+/// projected type (`Mut Player`, or `Player` reading it) takes the
+/// projection, lent. `a` with each such parameter the projection, or `None`
+/// when none is.
+fn lambda_lent_written(p: &Ty, a: &Ty, subst: &HashMap<String, Ty>) -> Option<Ty> {
+    let (Ty::Fn { params: pp, .. }, Ty::Fn { params: ap, ret, contract, effects }) = (p.strip_quals(), a.strip_quals()) else { return None };
+    if pp.len() != ap.len() {
+        return None;
+    }
+    let mut changed = false;
+    let params: Vec<Ty> = pp
+        .iter()
+        .zip(ap)
+        .map(|(pt, at)| {
+            let Ty::Var(g) = pt else { return at.clone() };
+            match subst.get(g) {
+                Some(b) if b.is_proj() && !at.is_proj() && !matches!(b.strip_top_proj().strip_quals(), Ty::Union(_)) && is_subtype(&b.strip_top_proj(), at) => {
+                    changed = true;
+                    b.clone()
+                }
+                _ => at.clone(),
+            }
         })
         .collect();
     changed.then(|| Ty::Fn { params, ret: ret.clone(), contract: contract.clone(), effects: effects.clone() })
@@ -42032,10 +42168,25 @@ impl<'p, 'r> Checker<'p, 'r> {
                 })
                 .collect();
             let first_pass = patterns.iter().zip(arg_tys).enumerate().all(|(i, (p, a))| {
-                (a.is_proj() && matches!(p, Ty::Var(_))) || joined_place(i).is_some() || unify(p, a, &mut subst)
+                (a.is_proj() && matches!(p, Ty::Var(_))) || joined_place(i).is_some() || {
+                    // [proj-type-var] A lambda's written parameter type does
+                    // not bind a `T` an argument bound to a projection of it.
+                    let lent = matches!(args.get(i), Some(Expr::Lambda { .. })).then(|| lambda_lent_written(p, a, &subst)).flatten();
+                    unify(p, lent.as_ref().unwrap_or(a), &mut subst)
+                }
             });
             // What the occurrences other than the bare projections bound.
             let bound_before: HashSet<String> = subst.keys().cloned().collect();
+            let foreign_lend = |i: usize, p: &Ty, a: &Ty, subst: &HashMap<String, Ty>| -> bool {
+                let Ty::Var(g) = p else { return false };
+                let Some(b) = subst.get(g).filter(|b| b.is_proj() && bound_before.contains(g)) else { return false };
+                let (ours, theirs) = (b.roots_of(), a.roots_of());
+                // Not where the result names the parameter: it would root
+                // there what lives elsewhere.
+                let pname = fixed.get(i).map(|fp| fp.name.name.as_str());
+                let answered = pname.is_some_and(|n| decl.return_type.as_ref().is_some_and(|r| type_mentions_root(r, n)) || decl.derived_return.as_ref().is_some_and(|d| d.name == n));
+                !answered && bare_arg(i, p) && kept_bare(i, p) && a.is_proj() && !ours.is_empty() && !theirs.is_empty() && !theirs.iter().all(|r| ours.iter().any(|o| crate::types::same_root(o, r))) && is_subtype(&strip_all_proj(a), &strip_all_proj(b))
+            };
             let ok = first_pass && patterns.iter().zip(arg_tys).enumerate().all(|(i, (p, a))| {
                 // A bare `T` the other arguments already bound to an owned
                 // type stays owned too: a projection given to it then is
@@ -42046,6 +42197,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                     return if bound_owned { unify(p, a, &mut subst) } else { unify(p, &at_place, &mut subst) };
                 }
                 if !a.is_proj() {
+                    return true;
+                }
+                // [proj-type-var] A kept bare `x: T` given a projection in
+                // roots apart from the projection a non-bare occurrence bound
+                // `T` to (`contains(hurt, b)`, `b` in `bench`): lent, read
+                // for the call, and `T` stays the list's.
+                if foreign_lend(i, p, a, &subst) {
                     return true;
                 }
                 let lends = if joins.contains(g) { bound_owned } else { kept_bare(i, p) || bound_owned };
@@ -42116,7 +42274,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // bare `T` (Q-G1) is given as its place: kept, never moved.
                 let at_place = at_places.get(i).cloned().flatten().filter(|_| sp.is_proj());
                 let kept = kept || at_place.is_some();
-                let fits = lambda_place || at_place.as_ref().is_some_and(|at| self.arg_fits_param(at, &sp, kept)) || self.arg_fits_param(&arg_tys[i], &sp, kept) || handle_fits_effect_var(p, &arg_tys[i], &sp, &decl.effect_generics) || lent_fits();
+                let lent_foreign = foreign_lend(i, p, &arg_tys[i], &subst);
+                let lent_written = || matches!(args.get(i), Some(Expr::Lambda { .. })).then(|| lambda_lent_written(p, &arg_tys[i], &subst)).flatten().is_some_and(|lw| self.arg_fits_param(&lw, &sp, kept));
+                let fits = lambda_place || at_place.as_ref().is_some_and(|at| self.arg_fits_param(at, &sp, kept)) || self.arg_fits_param(&arg_tys[i], &sp, kept) || handle_fits_effect_var(p, &arg_tys[i], &sp, &decl.effect_generics) || lent_fits() || lent_written() || lent_foreign;
                 if !fits {
                     // Remember when *only* the projection stood in the way,
                     // for the diagnostic below.
@@ -43550,7 +43710,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let Some(arg) = args.get(pi - before).copied() else { continue };
                     let temp_view = self.out.borrows.get(&self.key(arg.span())).is_some_and(|b| b.temporary);
                     let links = self.links_for_value(arg, span);
-                    if temp_view || links.iter().any(|l| l.held) || (closure && !links.is_empty()) {
+                    // [proj-type-var] A projection moved in at a type
+                    // variable the result holds (`Mut Set(w)` with `w: proj(xs)
+                    // Str`, `...elems: Array<T>`) is held by the result: it
+                    // carries the projection's links, as a slot over `T` did.
+                    let moved_proj = generic_ret_holds_proj && !links.is_empty() && self.out.ty_of(self.file_idx, arg.span()).is_some_and(ty_mentions_proj);
+                    if temp_view || links.iter().any(|l| l.held) || (closure && !links.is_empty()) || moved_proj {
                         lent.push(pi);
                         moved.push(pi - before);
                         moved_temporary |= temp_view;

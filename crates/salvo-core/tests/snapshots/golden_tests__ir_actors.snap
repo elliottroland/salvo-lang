@@ -91,7 +91,7 @@ impl Breaking() for Fragile@main {
   fn crash() -> None {
     bind#1 let empty: List<Int> = call List()@std.core.list<Int>()
     bind#6 let boom: Int = branch#5 cond#0 true {
-      bind#3 let __pick1_: Int? = call get(List<proj(?root) T>, Int)@std.core.list<Int>(read empty, 7)
+      bind#3 let __pick1_: Int? = call get(List<T>, Int)@std.core.list<Int>(read empty, 7)
       value switch#2 read __pick1_ {
         arm#0 (arm 0) {
           narrow#4[switch#2.arm#0] __pick1~1: Int = __pick1_

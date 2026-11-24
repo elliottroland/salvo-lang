@@ -51,7 +51,7 @@ fn main() [use] -> None {
     let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
     let hurt = filter(squad, (p) -> p.hp < 5)
     let h = get(squad, 1) ?: unreachable!()
-    //~ emits: crate::two::<usize>(&hurt, &__h1__, &mut |p| -> i32 {
+    //~ emits: crate::two::<usize>(&hurt, &__h3__, &mut |p| -> i32 {
     println(two(hurt, h, (p) -> p.hp))
 }
 
@@ -118,9 +118,9 @@ fn main() [use] -> None {
     use StdConsole()
     let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits: let __arg1__ = crate::std_core_list::size_platform_::<crate::Player>(&squad); crate::each::<usize>(&mut hurt, &mut |p| {
+    //~ emits: let __arg3__ = crate::std_core_list::size_platform_::<crate::Player>(&squad); crate::each::<usize>(&mut hurt, &mut |p| {
     println(each(hurt, (p) -> { p.hp = 10 }, size(squad)))
-    //~ emits: let __arg3__ = crate::grow(&mut squad); crate::keep_n::<usize>(&hurt, &mut |q| -> bool {
+    //~ emits: let __arg5__ = crate::grow(&mut squad); crate::keep_n::<usize>(&hurt, &mut |q| -> bool {
     println(keep_n(hurt, (q) -> q.hp < 2, grow(squad)))
 }
 
@@ -138,7 +138,7 @@ fn main() -> None {
     let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
     let hurt = filter(squad, (p) -> p.hp < 5)
     let h = get(squad, 1) ?: unreachable!()
-    //~ emits:         x = __h1__;
+    //~ emits:         x = __h3__;
     //~|         squad[x].hp = 70i32;
     bump(hurt, (x) -> {
         x = h
@@ -172,7 +172,7 @@ fn main() [use] -> None {
     use StdConsole()
     let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits: let __arg1__ = &mut { let __f_ = crate::below(2i32); move |__a0_: &crate::Player| __f_(__a0_) }; crate::keep_if::<usize>(&hurt, &mut |__x0_| (__arg1__)(&squad[*__x0_]))
+    //~ emits: let __arg3__ = &mut { let __f_ = crate::below(2i32); move |__a0_: &crate::Player| __f_(__a0_) }; crate::keep_if::<usize>(&hurt, &mut |__x0_| (__arg3__)(&squad[*__x0_]))
     println(keep_if(hurt, below(2)))
     //~ emits: crate::show_all::<usize>(&__handle__2_, &hurt, &mut |__x0_| (&mut |__a0_: &crate::Player| crate::label(__a0_))(&squad[*__x0_]));
     show_all(hurt, label)
@@ -228,8 +228,8 @@ fn second<T>(xs: List<T>) -> proj(xs) T? => xs {
 fn main() -> None {
     let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 }, Mut Player { hp: 2 })
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits: let __h1__: usize = crate::second::<_, crate::seq::Stored>(&hurt)
-    //~ emits: squad[__h1__].hp = 7i32;
+    //~ emits: let __h3__: usize = crate::second::<_, crate::seq::Stored>(&hurt)
+    //~ emits: squad[__h3__].hp = 7i32;
     let p = second(hurt) ?: unreachable!()
     p.hp = 7
 }

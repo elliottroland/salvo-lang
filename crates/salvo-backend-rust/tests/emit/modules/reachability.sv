@@ -11,7 +11,7 @@
 // `std.core.bytes` are *not* emitted is `reachability_follows_resolution_not_names`
 // in `codegen_tests.rs`: a file's absence is not an annotation.)
 // What it does use is still there.
-//~ emits(std/core/list.rs): pub fn iter<'a_, T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(list: &'a_ Vec<T>, __r0_: &__R0_)
+//~ emits(std/core/list.rs): pub fn iter<T: Clone>(list: &Vec<T>) -> crate::std_core_list::ListIter<'_, T>
 //~ emits(std/core/console.rs): pub fn println__Str_(console_: 
 //~ emits(std/core/seq.rs): pub fn reduce__It_A_Fn_<
 fn main() [use] -> None {

@@ -5202,8 +5202,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // list of positions takes the element itself.
             let p_proj = (is_proj(&p.ty) || inst_params.get(i).is_some_and(is_proj)) && !p.ty.is_ref();
             if p_proj && mode != PassMode::Moved && !walk_elem {
-                peel.push_str(&format!("{}let {n} = {}*{n};\n", Self::pad(indent + 1), if is_mut_borrow(&p.ty) { "&mut *" } else { "" }));
-                k = if is_mut_borrow(&p.ty) { Kind::RefMut } else { Kind::Ref };
+                // A lambda's written `Mut X` over a borrow it is lent
+                // read-only (`(pl: Mut Player)` over a read-only walk) reads
+                // it; a write through it has no place to go.
+                let mut_peel = is_mut_borrow(&p.ty) && mode == PassMode::LentMut;
+                if is_mut_borrow(&p.ty) && !mut_peel && writes_param(body, &p.local.0, &self.s.decls, &self.f.tys) {
+                    self.error(messages::rs_iter_place_unsupported());
+                }
+                peel.push_str(&format!("{}let {n} = {}*{n};\n", Self::pad(indent + 1), if mut_peel { "&mut *" } else { "" }));
+                k = if mut_peel { Kind::RefMut } else { Kind::Ref };
                 self.f.tys.insert(p.local.0.clone(), inst_params.get(i).cloned().filter(is_proj).unwrap_or_else(|| p.ty.clone()));
             }
             self.f.kinds.insert(p.local.0.clone(), k);
@@ -6051,7 +6058,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let sig = super::generic_proj::CalleeSig { type_params: &f.type_params, params: &f.params[f.effect_params.min(f.params.len())..], implicit_params: f.implicit_params, ret: &f.ret, slotted: self.s.slotted.of_fn(f) };
                     let vars = if send { Vec::new() } else { self.s.generic_proj_vars(&sig, type_args, &self.f.own_proj) };
                     let salvo_fn = self.s.ast_fn(id).is_some_and(|af| !af.intrinsic && !af.platform);
-                    let kept = if send { None } else { self.s.kept_callback_call(&sig, type_args, &self.f.own_proj) };
+                    let std_host = !salvo_fn && id.module().to_string().starts_with("std.");
+                    let kept = if send || std_host { None } else { self.s.kept_callback_call(&sig, type_args, &self.f.own_proj) };
                     // An owned place joined with a projection at a bare `T`
                     // (the checker's Q-G1: `same(q, d)` binds `proj(squad |
                     // d) Player`) would be lent as a borrow of a borrow: not
@@ -6071,7 +6079,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     } else if let Some((var, ty)) = vars.first() {
                         if salvo_fn {
                             flagged = vars.clone();
-                        } else {
+                        } else if !std_host {
+                            // std's host fns take a variable bound to a
+                            // projection as the caller holds it (the borrow or
+                            // the position), as they did while their
+                            // signatures wrote a slot over it; a list of
+                            // positions with callbacks over its elements is
+                            // `host_positions`' below.
                             self.error(messages::rs_generic_proj_host(&f.name, var, &ty.to_string()));
                         }
                     }
@@ -6146,6 +6160,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                     }
                 }
+                // [rs-mixed-arg] An unslotted variable held as the borrowed
+                // element of its mixed arguments (`eq(u, w)` over `eq<T>(a: T?,
+                // b: T?)`); a fill, which carries no type arguments, only
+                // where every variable is one.
+                let mut bare_mixed = if platform_fn { Vec::new() } else { self.bare_mixed(f, type_args, args) };
+                if type_args.is_empty() && bare_mixed.len() != f.type_params.len() {
+                    bare_mixed.clear();
+                }
+                if !bare_mixed.is_empty() && top_args.len() != f.type_params.len() {
+                    top_args = vec![Ty::Unknown; f.type_params.len()];
+                }
+                for (ti, _, el) in &bare_mixed {
+                    top_args[*ti] = el.clone();
+                }
                 let type_args: &[Ty] = &top_args;
                 let saved_subst = std::mem::take(&mut self.f.call_subst);
                 if type_args.len() == f.type_params.len() {
@@ -6171,7 +6199,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let takes_pos_lists: Vec<usize> = (0..ps.len())
                     .filter(|&i| measures || is_pos_list(&ps[i].ty) || rooted.iter().any(|r| r.lists.contains(&i)))
                     .collect();
-                let pos_args: Vec<Option<String>> = args.iter().map(|x| self.pos_list_arg(x).or_else(|| self.temp_pos_list(x, indent))).collect();
+                let mut pos_args: Vec<Option<String>> = args.iter().map(|x| self.pos_list_arg(x).or_else(|| self.temp_pos_list(x, indent))).collect();
+                // [rs-generic-proj] An owned list of `Mut` elements given to an
+                // unslotted `List<T>` whose call answers a list of positions in
+                // it (`filter(squad, keep)`): the list is passed as its own
+                // positions, so `T` is the position, as over a list of
+                // positions (the slotted form's `rooted_vars` rendering, read
+                // off the call's type rather than a slot).
+                let own_pos = if flagged.is_empty() && is_pos_list(&e.ty) { self.own_pos_lists(f, type_args, args, &mut pos_args, &e.ty, indent) } else { Vec::new() };
+                for (_, _, v, b) in &own_pos {
+                    flagged.push((v.clone(), b.clone()));
+                }
                 // [rs-generic-proj] The free variables held as positions,
                 // and the call-site callbacks over them (the Rust rendering record
                 // §2.1, §3); with a written top-level slot's (§2.3).
@@ -6192,6 +6230,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             match r {
                                 super::generic_proj::FreeRefusal::Shape(v, t, why) => self.error(messages::rs_generic_proj_shape(&f.name, &v, &t.to_string(), why)),
                                 super::generic_proj::FreeRefusal::TwoReps(v) => self.error(messages::rs_generic_proj_two_reps(&f.name, &v)),
+                                super::generic_proj::FreeRefusal::Held(callee) => self.error(messages::rs_canbe_proj_unsupported(&callee, "answers them held inside a value (an iterator over the list, say)")),
                             }
                         }
                     }
@@ -6316,7 +6355,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let cb_args: HashSet<usize> = walk.iter().flat_map(|w| w.callbacks.iter()).flat_map(|&j| [&args[j] as *const Expr as usize, peel_wrappers(&args[j]) as *const Expr as usize]).collect();
                 let saved_wca = std::mem::replace(&mut self.f.walk_cb_args, cb_args);
                 let saved_we = std::mem::replace(&mut self.f.walk_elems, cb_bodies);
-                let saved_wa = std::mem::replace(&mut self.f.walk_args, walk.is_some());
+                // [rs-iter-place] A walk of positions a `?Next` fill steps
+                // (`free.walks`) is copied out step by step, as a walk
+                // call's argument is (and a refused call reports once).
+                let saved_wa = std::mem::replace(&mut self.f.walk_args, walk.is_some() || !free.walks.is_empty() || free_refused);
                 // [rs-root-bundle] A bundled callee's callbacks take the
                 // call's bundle: the one in scope, the root of a walk of
                 // positions, or none.
@@ -6351,6 +6393,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 for (v, s, _) in &mixed_borrow {
                     self.mixed_args(f, args, &arg_ps, v, s, &mut a);
                 }
+                if !bare_mixed.is_empty() {
+                    self.bare_mixed_args(f, args, &bare_mixed, &mut a);
+                }
                 for &i in &free.deeper {
                     if i < a.len() {
                         let simple = a[i].starts_with('&') || a[i].chars().all(|c| c.is_alphanumeric() || c == '_');
@@ -6358,6 +6403,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 }
                 if !free.pos.is_empty() {
+                    for (i, place, _, _) in &own_pos {
+                        if *i < a.len() {
+                            a[*i] = format!("&(0..{place}.len()).collect::<Vec<usize>>()");
+                        }
+                    }
                     self.free_args(&free, &ps, args, &mut lets, &mut a, indent);
                     for cb in &free.cbs {
                         if let ExprKind::Lambda { body, .. } = &peel_wrappers(&args[cb.idx]).kind {

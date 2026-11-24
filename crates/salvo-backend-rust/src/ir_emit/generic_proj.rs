@@ -85,7 +85,8 @@ impl<'p> Shared<'p> {
             if tp.effect || ty.is_unknown() || sig::slot_over(f.slotted, &tp.name) || !(self.is_or_holds_projection(ty, own_proj) || self.declares_roots(ty)) {
                 return None;
             }
-            self.kept_callback(f, &tp.name).map(|why| (tp.name.clone(), ty.clone(), why))
+            let read_only = !holds_mut_proj(ty) && !self.declares_roots(ty);
+            self.kept_callback(f, &tp.name, read_only).map(|why| (tp.name.clone(), ty.clone(), why))
         })
     }
 
@@ -95,9 +96,9 @@ impl<'p> Shared<'p> {
     /// is. Struct types are expanded to their fields; fn binders, implicit
     /// parameters and groups count as fn types, a qualifier claim's binders
     /// do not.
-    fn kept_callback(&self, f: &CalleeSig<'_>, v: &str) -> Option<&'static str> {
+    fn kept_callback(&self, f: &CalleeSig<'_>, v: &str, read_only: bool) -> Option<&'static str> {
         let implicit_from = f.params.len().saturating_sub(f.implicit_params);
-        let over = FnSearch::Over(v);
+        let over = if read_only { FnSearch::OverFns(v) } else { FnSearch::Over(v) };
         // 1. A kept fn value over `v`.
         let mut kept = self.holds_fn(f.ret, over, &mut Vec::new());
         let mut consumed_v = false;
@@ -139,7 +140,7 @@ impl<'p> Shared<'p> {
         match t {
             Ty::Fn { .. } => match what {
                 FnSearch::Any => true,
-                FnSearch::Over(v) => super::rooted::mentions(t, v),
+                FnSearch::Over(v) | FnSearch::OverFns(v) => super::rooted::mentions(t, v),
             },
             // A claim's binders (`Sorted<T>(?cmp)`) are not held.
             Ty::Qualified { base, .. } => self.holds_fn(base, what, seen),
@@ -152,6 +153,7 @@ impl<'p> Shared<'p> {
                     let hit = match what {
                         FnSearch::Any => true,
                         FnSearch::Over(v) => args.iter().any(|a| super::rooted::mentions(a, v)),
+                        FnSearch::OverFns(_) => false,
                     };
                     if hit {
                         return true;
@@ -181,6 +183,9 @@ impl<'p> Shared<'p> {
 enum FnSearch<'v> {
     Any,
     Over(&'v str),
+    /// As `Over`, a container's fn binders aside: they are fills of named
+    /// fns, capturing nothing, so over a read-only borrow they keep no root.
+    OverFns(&'v str),
 }
 
 impl<'p> Shared<'p> {
@@ -319,6 +324,9 @@ pub enum FreeRefusal {
     Shape(String, Ty, &'static str),
     /// A borrow beside positions (the variable).
     TwoReps(String),
+    /// [rs-canbe-proj] A walk of positions made where no walk call copies
+    /// each position out (the callee).
+    Held(String),
 }
 
 /// [rs-generic-proj] Why a call's fn values over positions are refused.
@@ -375,6 +383,20 @@ fn holds_fn_over(t: &Ty, v: &str) -> bool {
         Ty::Array(e) => holds_fn_over(e, v),
         _ => false,
     }
+}
+
+/// Whether a struct type's type arguments write `Mut` anywhere (an iterator
+/// over writable elements, `ListIter<Mut Player>(squad)`).
+fn writable_args(t: &Ty) -> bool {
+    fn has_mut(t: &Ty) -> bool {
+        match t {
+            Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "Mut") || has_mut(base),
+            Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(has_mut),
+            Ty::Array(e) => has_mut(e),
+            _ => false,
+        }
+    }
+    matches!(t.strip_quals(), Ty::Named { args, .. } if args.iter().any(has_mut))
 }
 
 /// Whether `t` holds a writable projection outside fn types.
@@ -467,6 +489,50 @@ fn expr_mentions(e: &Expr, root: &str) -> bool {
 }
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// [rs-generic-proj] The owned lists of `Mut` elements a call of an
+    /// unslotted Salvo fn answers positions in (`filter(squad, keep)`, its
+    /// result `Mut List<proj(squad) Mut Player>` a list of positions): each
+    /// registered in `pos_args` as a list of its own positions, so the
+    /// variable is the position, as over a list of positions. Answers each
+    /// list's argument, its place's rendering, the variable and the position
+    /// it binds.
+    pub(crate) fn own_pos_lists(&mut self, f: &FnDecl, type_args: &[Ty], args: &[Expr], pos_args: &mut [Option<String>], e_ty: &Ty, indent: usize) -> Vec<(usize, String, String, Ty)> {
+        let mut out = Vec::new();
+        if f.kind != FnKind::Plain || f.body.is_none() || type_args.len() != f.type_params.len() {
+            return out;
+        }
+        let Ty::Named { args: eargs, .. } = e_ty.strip_quals() else { return out };
+        let Some(elem) = eargs.first() else { return out };
+        let root_name = elem.quals().iter().find(|q| q.name == "ref").and_then(|q| q.links.first()).and_then(|l| match l {
+            Ty::Link(rs) => match rs.as_slice() {
+                [Ty::ValueRef { path, .. }] if !path.contains('.') => Some(super::body::rs_local(path)),
+                _ => None,
+            },
+            _ => None,
+        });
+        let Some(root_name) = root_name else { return out };
+        let tys: Vec<Ty> = f.params.iter().map(|p| self.s.unalias(&p.ty)).collect();
+        for (tp, b) in f.type_params.iter().zip(type_args) {
+            if tp.effect || sig::slot_over(self.s.slotted.of_fn(f), &tp.name) || b.is_proj() || !b.quals().iter().any(|q| q.name == "Mut") || super::is_copy_ty(b) || !list_over(&f.ret, &tp.name) {
+                continue;
+            }
+            let lists: Vec<usize> = (f.effect_params..tys.len().min(args.len()).min(pos_args.len())).filter(|&i| list_of(&tys[i], &tp.name) && f.params[i].mode != PassMode::Moved && pos_args[i].is_none()).collect();
+            let [i] = lists.as_slice() else { continue };
+            let mut pre = Vec::new();
+            let Some(h) = self.anchor_handle(&args[*i], indent, &mut pre).filter(|_| pre.is_empty()) else { continue };
+            let h = self.norm_handle(h);
+            if !h.steps.is_empty() || h.root != root_name {
+                continue;
+            }
+            let place = self.render_path(&h.root, &h.steps, false);
+            let n = self.fresh("opl");
+            self.f.pos_lists.insert(n.clone(), h);
+            pos_args[*i] = Some(n);
+            out.push((*i, place, tp.name.clone(), elem.clone()));
+        }
+        out
+    }
+
     /// [rs-generic-proj] How a call of `f` renders the free variables
     /// `flagged` binds to projections (the Rust rendering record §2.1, §3): each is
     /// the position where an argument holds it as positions or the
@@ -539,8 +605,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     None => {}
                 }
             }
+            // A read-only projection is the borrow the caller holds, whatever
+            // the parameter's shape: only positions need one.
+            let read_only = !b.quals().iter().any(|q| q.name == "Mut");
             for (i, (p, t)) in f.params.iter().zip(&tys).enumerate().skip(f.effect_params) {
                 if matches!(t.strip_quals(), Ty::Fn { .. }) || !super::rooted::mentions(t, v) {
+                    continue;
+                }
+                let plain_shape = !p.variadic && i < args.len() && ((list_of(t, v) || bare_plain(t, v)) && p.mode != PassMode::Moved);
+                if read_only && !plain_shape {
+                    borrow = true;
                     continue;
                 }
                 if p.variadic || i >= args.len() {
@@ -583,7 +657,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 if self.walk_maker(f).is_some() {
                     // [rs-iter-place] A walk of its list: positions where
-                    // the list is of positions, as the caller holds them.
+                    // the list is of positions, as the caller holds them —
+                    // only as a walk call's own argument, which copies each
+                    // position out [rs-canbe-proj]; held inside a value
+                    // elsewhere the positions would have no root.
+                    if lists.iter().any(|&i| pos_args.get(i).is_some_and(|l| l.is_some())) && !self.f.walk_args {
+                        return Err(FreeRefusal::Held(f.name.clone()));
+                    }
                 } else if !list_of(&f.ret, v) && !list_of_places(&f.ret, v) {
                     // Any result shape over the borrow the caller holds.
                     ret_other = true;
@@ -598,7 +678,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if !adapt.is_empty() {
                     return Err(shape("a handle is given at a read-only bare `T` beside no list of its positions"));
                 }
-                if !borrow && !ret_borrow && !ret_other && b.quals().iter().any(|q| q.name == "Mut") {
+                // A variable only a step fill mentions (`count`'s `T`) is the
+                // walk's own element, whatever it is: nothing at the call
+                // holds it.
+                let elsewhere = super::rooted::mentions(&f.ret, v) || tys.iter().skip(f.effect_params).any(|t| !super::bundle::is_step(t) && super::rooted::mentions(t, v));
+                if !borrow && !ret_borrow && !ret_other && elsewhere && b.quals().iter().any(|q| q.name == "Mut") {
                     linked.push((v.clone(), ti, b.clone()));
                 }
                 plan.deeper.extend(deeper);
@@ -705,7 +789,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if !self.s.declares_roots(&x.ty) {
             return None;
         }
-        Some(if wargs.first().is_some_and(|e| self.s.holds_proj(e)) { FillWalk::Unknown } else { FillWalk::Borrows })
+        Some(if wargs.first().is_some_and(holds_mut_proj) { FillWalk::Unknown } else { FillWalk::Borrows })
     }
 
     /// Whether a value of type `t` may hold a borrow into the local
@@ -1035,6 +1119,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let tys: Vec<Ty> = f.params.iter().map(|p| self.s.unalias(&p.ty)).collect();
         for (v, b) in flagged {
             if plan.pos.iter().any(|p| &p.var == v) {
+                continue;
+            }
+            // A view of read-only elements (`ListIter<Str>(ws)`) borrows its
+            // root shared, however it is passed: a fn value beside it may
+            // only read the root (a writer is the checker's independence
+            // error), which a shared borrow allows.
+            if self.s.declares_roots(b) && !holds_mut_proj(b) && !writable_args(b) {
                 continue;
             }
             let mut roots = Vec::new();

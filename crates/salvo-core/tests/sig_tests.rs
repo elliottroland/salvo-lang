@@ -106,17 +106,17 @@ fn pairs(f: &FnDecl, ixs: &[(usize, usize)]) -> Vec<(String, String)> {
 #[test]
 fn slot_over_reads_the_slot_written_over_a_variable() {
     let ir = ir();
-    // `filter(list: List<proj(?root) T>, keep: (T) [E] -> Bool)`.
-    assert_eq!(slotted(fn_named(&ir, "std.core.seq", "filter", "List<")), ["T"]);
-    // `get(list: List<proj(?root) T>, index: Idx(list) Int)`.
-    assert_eq!(slotted(fn_named(&ir, "std.core.list", "get", "List<")), ["T"]);
+    // An adaptor's `next(m: Mut Mapping<It(?i), proj(?root) T, proj(?u) U, [E]>)`.
+    assert!(slotted(fn_named(&ir, "std.core.seq", "next", "Mut Mapping<")).contains(&"T"));
     // `pick(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T`.
     assert_eq!(slotted(fn_named(&ir, "main", "pick", "")), ["T"]);
-    // `next(p: Mut ListIter<proj(?root) T>(?l))`: `?l` is the struct's root,
-    // `?root` the variable's slot.
-    assert_eq!(slotted(fn_named(&ir, "std.core.list", "next", "Mut ListIter<")), ["T"]);
-    // `filter(it: Mut It(?i), …)`: a rooted variable.
-    assert!(slotted(fn_named(&ir, "std.core.seq", "filter", "Mut It")).contains(&"It"));
+    // `next(p: Mut ListIter<T>(?l))`: `?l` is the struct's root, no slot
+    // over `T`; nor over `filter`'s `List<T>` or `get`'s.
+    assert!(slotted(fn_named(&ir, "std.core.list", "next", "Mut ListIter<")).is_empty());
+    assert!(slotted(fn_named(&ir, "std.core.seq", "filter", "List<")).is_empty());
+    assert!(slotted(fn_named(&ir, "std.core.list", "get", "List<")).is_empty());
+    // `each_mut(it: Mut It(?i), …)`: a rooted variable.
+    assert!(slotted(fn_named(&ir, "std.core.seq", "each_mut", "Mut It")).contains(&"It"));
     // No slot: `window(d: List<T>)`.
     assert!(slotted(fn_named(&ir, "main", "window", "")).is_empty());
     // An effect member's own variable.

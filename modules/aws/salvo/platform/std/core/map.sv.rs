@@ -44,8 +44,7 @@ pub fn to_map_platform_<K: Clone, V: Clone>(pairs: &Vec<(K, V)>, hash: &mut dyn 
     crate::platform_std_core_map::to_map(pairs, &mut hash, &mut eq)
 }
 
-pub fn to_map<T: Clone + crate::seq::Proj<__R0_, __E0_>, K: Clone, V: Clone, E: Clone, __R0_: ?Sized, __E0_: ?Sized>(e_: &E, items: &Vec<T>, entry: &mut dyn FnMut(&E, &__E0_) -> (K, V), hash: &mut dyn FnMut(&K) -> i64, eq: &mut dyn FnMut(&K, &K) -> bool, __r0_: &__R0_) -> crate::std_core_map::Map<K, V> {
-    let entry: &mut dyn FnMut(&E, &T) -> (K, V) = &mut |__f0_, __x0_| entry(__f0_, __x0_.elem(&*__r0_));
+pub fn to_map<T: Clone, K: Clone, V: Clone, E: Clone>(e_: &E, items: &Vec<T>, entry: &mut dyn FnMut(&E, &T) -> (K, V), hash: &mut dyn FnMut(&K) -> i64, eq: &mut dyn FnMut(&K, &K) -> bool) -> crate::std_core_map::Map<K, V> {
     let mut map: crate::std_core_map::Map<K, V> = crate::std_core_map::Mut_Map_platform_::<K, V>(vec![], &mut *hash, &mut *eq);
     for mut x in items.iter() {
         let mut __destructured__1_: (K, V) = entry(e_, x);

@@ -227,7 +227,7 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
     }
     bind#4 let parts: Mut List<Str> = call split@std.core.string(read answer, ":")
     call add@std.core.list<Str>(read shards, call copy@std.core.basic<Str>(branch#8 cond#0 true {
-      bind#6 let __pick1_: proj(parts) Str? = call get(List<proj(?root) T>, Int)@std.core.list<Str>(drop_mut(read parts), 0)
+      bind#6 let __pick1_: proj(parts) Str? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read parts), 0)
       value switch#5 read __pick1_ {
         arm#0 (arm 0) {
           narrow#7[switch#5.arm#0] __pick1~1: proj(parts) Str = __pick1_
@@ -239,7 +239,7 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
       }
     }))
     call println(Str)@std.core.console(read console_, concat("  ", read sku, ": ", branch#12 cond#0 true {
-      bind#10 let __pick2_: proj(parts) Str? = call get(List<proj(?root) T>, Int)@std.core.list<Str>(drop_mut(read parts), 1)
+      bind#10 let __pick2_: proj(parts) Str? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read parts), 1)
       value switch#9 read __pick2_ {
         arm#0 (arm 0) {
           narrow#11[switch#9.arm#0] __pick2~2: proj(parts) Str = __pick2_
@@ -252,7 +252,7 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
     }, " reserved on its shard so far"))
   }
   call println(Str)@std.core.console(read console_, concat("  apple and apple on one shard: ", call to_str(Bool)@std.core.basic(call eq@std.core.string(borrow_as[proj(shards) Str -> Str](branch#16 cond#0 true {
-    bind#14 let __pick3_: proj(shards) Str? = call get(List<proj(?root) T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
+    bind#14 let __pick3_: proj(shards) Str? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
     value switch#13 read __pick3_ {
       arm#0 (arm 0) {
         narrow#15[switch#13.arm#0] __pick3~3: proj(shards) Str = __pick3_
@@ -263,7 +263,7 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
       }
     }
   }), borrow_as[proj(shards) Str -> Str](branch#20 cond#0 true {
-    bind#18 let __pick4_: proj(shards) Str? = call get(List<proj(?root) T>, Int)@std.core.list<Str>(drop_mut(read shards), 2)
+    bind#18 let __pick4_: proj(shards) Str? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 2)
     value switch#17 read __pick4_ {
       arm#0 (arm 0) {
         narrow#19[switch#17.arm#0] __pick4~4: proj(shards) Str = __pick4_
@@ -275,7 +275,7 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
     }
   })))))
   call println(Str)@std.core.console(read console_, concat("  apple and fig on one shard: ", call to_str(Bool)@std.core.basic(call eq@std.core.string(borrow_as[proj(shards) Str -> Str](branch#24 cond#0 true {
-    bind#22 let __pick5_: proj(shards) Str? = call get(List<proj(?root) T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
+    bind#22 let __pick5_: proj(shards) Str? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
     value switch#21 read __pick5_ {
       arm#0 (arm 0) {
         narrow#23[switch#21.arm#0] __pick5~5: proj(shards) Str = __pick5_
@@ -286,7 +286,7 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
       }
     }
   }), borrow_as[proj(shards) Str -> Str](branch#28 cond#0 true {
-    bind#26 let __pick6_: proj(shards) Str? = call get(List<proj(?root) T>, Int)@std.core.list<Str>(drop_mut(read shards), 3)
+    bind#26 let __pick6_: proj(shards) Str? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 3)
     value switch#25 read __pick6_ {
       arm#0 (arm 0) {
         narrow#27[switch#25.arm#0] __pick6~6: proj(shards) Str = __pick6_
@@ -298,7 +298,7 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
     }
   })))))
   call println(Str)@std.core.console(read console_, concat("  apple and pear on one shard: ", call to_str(Bool)@std.core.basic(call eq@std.core.string(borrow_as[proj(shards) Str -> Str](branch#32 cond#0 true {
-    bind#30 let __pick7_: proj(shards) Str? = call get(List<proj(?root) T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
+    bind#30 let __pick7_: proj(shards) Str? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
     value switch#29 read __pick7_ {
       arm#0 (arm 0) {
         narrow#31[switch#29.arm#0] __pick7~7: proj(shards) Str = __pick7_
@@ -309,7 +309,7 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
       }
     }
   }), borrow_as[proj(shards) Str -> Str](branch#36 cond#0 true {
-    bind#34 let __pick8_: proj(shards) Str? = call get(List<proj(?root) T>, Int)@std.core.list<Str>(drop_mut(read shards), 1)
+    bind#34 let __pick8_: proj(shards) Str? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 1)
     value switch#33 read __pick8_ {
       arm#0 (arm 0) {
         narrow#35[switch#33.arm#0] __pick8~8: proj(shards) Str = __pick8_
@@ -347,7 +347,7 @@ fn two_ids@main(lent leader_: Leader, lent console_: Console; moved seq: eff[Act
 fn shop@main(lent console_: Console; moved stock: eff[ActorGroup<Inventory@main>]) -> None {
   bind#1 let __use~1: Sharded<Inventory@main> = construct Sharded<Inventory@main> { group: !read stock, config: call default_route_config@std.net(), key: fn key@main }
   bind#2 let __handle~2: Inventory@main = handle[Inventory@main](read __use~1)
-  call checkout@main(read __handle~2, read console_, call List(proj(?root) T, Array<proj(?root) T>)@std.core.list<Str>("apple", array[Array<Str>]("pear", "apple", "fig", "pear")))
+  call checkout@main(read __handle~2, read console_, call List(T, Array<T>)@std.core.list<Str>("apple", array[Array<Str>]("pear", "apple", "fig", "pear")))
 }
 
 actor interface Boot {
@@ -368,7 +368,7 @@ impl Booting(lent at: NodeEndpoint, lent all: List<NodeEndpoint>, lent net: eff[
     bind#5 let stock: eff[ActorGroup<Inventory@main>] = call actor_group(eff[NodeGroup])@std.net<Inventory@main>(call copy@std.core.basic<eff[NodeGroup]>(read group), fn protocol@std.net)
     spawn[eff[Inventory@main]](construct Stocking@main { shard: "shard-b" }, on: read p, in: read stock) serves [Inventory@main]
     bind#6 let index: eff[ActorGroup<Search@main>] = call actor_group(eff[NodeGroup])@std.net<Search@main>(call copy@std.core.basic<eff[NodeGroup]>(read group), fn protocol@std.net)
-    spawn[eff[Search@main]](construct Indexing@main { words: call List(proj(?root) T, Array<proj(?root) T>)@std.core.list<Str>("salvo", array[Array<Str>]("actors", "salvo", "nodes")) }, on: read p, in: read index) serves [Search@main]
+    spawn[eff[Search@main]](construct Indexing@main { words: call List(T, Array<T>)@std.core.list<Str>("salvo", array[Array<Str>]("actors", "salvo", "nodes")) }, on: read p, in: read index) serves [Search@main]
     bind#7 let looks: eff[ActorGroup<Lookup@main>] = call actor_group(eff[NodeGroup])@std.net<Lookup@main>(!read group, fn protocol@std.net)
     bind#8 let timer: eff[Timer] = spawn[eff[Timer]](construct DefaultTimer { }, on: read p) serves [Timer]
     spawn[eff[Lookup@main]](construct SlowLooking@main { who: "b (slow)", timer: !read timer }, on: read p, in: read looks) serves [Lookup@main]
@@ -400,7 +400,7 @@ fn main@main() -> None {
   bind#2 let __handle~2: Console = read __use~1
   bind#3 let a: NodeEndpoint = construct NodeEndpoint { host: "a", port: 1 }
   bind#4 let b: NodeEndpoint = construct NodeEndpoint { host: "b", port: 1 }
-  bind#5 let all: List<NodeEndpoint> = call List(proj(?root) T, Array<proj(?root) T>)@std.core.list<NodeEndpoint>(call copy@std.core.basic<NodeEndpoint>(read a), array[Array<NodeEndpoint>](call copy@std.core.basic<NodeEndpoint>(read b)))
+  bind#5 let all: List<NodeEndpoint> = call List(T, Array<T>)@std.core.list<NodeEndpoint>(call copy@std.core.basic<NodeEndpoint>(read a), array[Array<NodeEndpoint>](call copy@std.core.basic<NodeEndpoint>(read b)))
   bind#6 let network: eff[MemNet] = spawn[eff[MemNet]](construct MemNetwork { }, on: call pool(Int)@std.core.actor(1)) serves [MemNet]
   bind#7 let __use~3: MemTransport = construct MemTransport { me: call copy@std.core.basic<NodeEndpoint>(read a), net: call copy@std.core.basic<eff[MemNet]>(read network) }
   bind#8 let __handle~4: Transport = handle[Transport](read __use~3)
@@ -411,7 +411,7 @@ fn main@main() -> None {
   bind#12 let stock: eff[ActorGroup<Inventory@main>] = call actor_group(eff[NodeGroup])@std.net<Inventory@main>(call copy@std.core.basic<eff[NodeGroup]>(read nodes), fn protocol@std.net)
   spawn[eff[Inventory@main]](construct Stocking@main { shard: "shard-a" }, on: read p, in: read stock) serves [Inventory@main]
   bind#13 let index: eff[ActorGroup<Search@main>] = call actor_group(eff[NodeGroup])@std.net<Search@main>(call copy@std.core.basic<eff[NodeGroup]>(read nodes), fn protocol@std.net)
-  spawn[eff[Search@main]](construct Indexing@main { words: call List(proj(?root) T, Array<proj(?root) T>)@std.core.list<Str>("salvo", array[Array<Str>]("is", "salvo")) }, on: read p, in: read index) serves [Search@main]
+  spawn[eff[Search@main]](construct Indexing@main { words: call List(T, Array<T>)@std.core.list<Str>("salvo", array[Array<Str>]("is", "salvo")) }, on: read p, in: read index) serves [Search@main]
   bind#14 let looks: eff[ActorGroup<Lookup@main>] = call actor_group(eff[NodeGroup])@std.net<Lookup@main>(call copy@std.core.basic<eff[NodeGroup]>(read nodes), fn protocol@std.net)
   spawn[eff[Lookup@main]](construct Looking@main { who: "a" }, on: read p, in: read looks) serves [Lookup@main]
   bind#15 let pb: Pool = call pool_at@std.net(call new_node@std.net(), 1)

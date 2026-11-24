@@ -470,7 +470,7 @@ pub fn workflow(fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Con
     let mut not_a_dir: crate::unions::Union2<Vec<String>, crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> = fs_.list_dir(&crate::std_fs_path::path(&String::from("notes.txt")));
     if matches!(not_a_dir, crate::unions::Union2::U1(_)) {
         let mut not_a_dir__54_ = match &not_a_dir { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
-        crate::std_core_console::println__Str_(console_, &format!("unexpected: {}", crate::std_core_list::to_str::<_, (), _>(not_a_dir__54_, &mut |__a0_| format!("{}", __a0_), &())));
+        crate::std_core_console::println__Str_(console_, &format!("unexpected: {}", crate::std_core_list::to_str(not_a_dir__54_, &mut |__a0_| format!("{}", __a0_))));
     } else if matches!(not_a_dir, crate::unions::Union2::U2(_)) {
         let mut not_a_dir__55_ = match not_a_dir { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
         crate::std_core_list::add_platform_::<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(&mut failures, crate::std_core_checked::detach::<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>(not_a_dir__55_));

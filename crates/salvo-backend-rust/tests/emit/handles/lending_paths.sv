@@ -389,12 +389,12 @@ export fn main() [use] -> None {
     // Each write through an element strips the indices' `Idx(xs)`, so each
     // step proves them again; `update` preserves them.
     if i is Idx(xs) {
-        //~ emits: let __h1__: usize = crate::std_core_list::get(&xs, i);
+        //~ emits: let __h1__: usize = crate::std_core_list::get::<_, crate::seq::Owned>(&xs, i);
         let a = get(xs, i)
         a.hp = a.hp + 5
     }
     if j is Idx(xs) {
-        //~ emits: crate::bump({ let __l2__ = crate::std_core_list::get(&xs, j); &mut xs[__l2__] });
+        //~ emits: crate::bump({ let __l2__ = crate::std_core_list::get::<_, crate::seq::Owned>(&xs, j); &mut xs[__l2__] });
         bump(get(xs, j))
     }
     if i is Idx(xs) {
@@ -403,10 +403,10 @@ export fn main() [use] -> None {
     if i is Idx(xs) {
         if j is Idx(xs) {
             // `update` materializes the total handle with no `Option` match.
-            //~ emits(std/core/list.rs): f(e_, { let __l1__ = crate::std_core_list::get(&*list, index); &mut list[__l1__] });
+            //~ emits(std/core/list.rs): f(e_, { let __l1__ = crate::std_core_list::get::<_, crate::seq::Owned>(&*list, index); &mut list[__l1__] });
             update(xs, i, (e: Mut E) -> { e.hp = e.hp * 2 })
             let p = get(xs, i)
-            //~ emits: let __h8__: usize = crate::std_core_list::get(&xs, j);
+            //~ emits: let __h8__: usize = crate::std_core_list::get::<_, crate::seq::Owned>(&xs, j);
             let q = get(xs, j)
             if q is Disjoint(p) {
                 //~ emits: crate::seq::salvo_pair_mut(&mut xs[..], __h7__, __h8__)

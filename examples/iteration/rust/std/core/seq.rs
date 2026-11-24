@@ -4,14 +4,14 @@ use crate::std_core_iterator::emitted;
 use crate::std_core_iterator::finished;
 
 
-pub fn map__It_Fn_<It, T: Clone, U: Clone, E: Clone, __R0_>(e_: &E, it: &mut It, f: &mut dyn FnMut(&E, &T, &__R0_) -> U, next: &mut dyn FnMut(&E, &mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __r0_: &__R0_) -> Vec<U> {
+pub fn map__It_Fn_<It, T: Clone, U: Clone, E: Clone>(e_: &E, it: &mut It, f: &mut dyn FnMut(&E, &T) -> U, next: &mut dyn FnMut(&E, &mut It) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>) -> Vec<U> {
     let mut out: Vec<U> = vec![];
     loop {
-        let mut __step__2_: crate::unions::Union2<T, crate::std_core_iterator::Finished> = next(e_, &mut *it, &*__r0_);
+        let mut __step__2_: crate::unions::Union2<T, crate::std_core_iterator::Finished> = next(e_, &mut *it);
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
             let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
             let mut x: T = __emitted__3_;
-            crate::std_core_list::add_platform_::<U>(&mut out, f(e_, &x, &*__r0_));
+            crate::std_core_list::add_platform_::<U>(&mut out, f(e_, &x));
         } else {
             break;
         };
@@ -19,15 +19,15 @@ pub fn map__It_Fn_<It, T: Clone, U: Clone, E: Clone, __R0_>(e_: &E, it: &mut It,
     return out;
 }
 
-pub fn filter__It_Fn_<'a_, It, T: Clone, E: Clone, __R0_>(e_: &E, it: &'a_ mut It, keep: &mut dyn FnMut(&E, &T, &__R0_) -> bool, next: &mut dyn FnMut(&E, &mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __r0_: &__R0_) -> Vec<T> {
-    let mut out = vec![];
+pub fn filter__It_Fn_<It, T: Clone, E: Clone>(e_: &E, it: &mut It, keep: &mut dyn FnMut(&E, &T) -> bool, next: &mut dyn FnMut(&E, &mut It) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>) -> Vec<T> {
+    let mut out: Vec<T> = vec![];
     loop {
-        let mut __step__2_: crate::unions::Union2<T, crate::std_core_iterator::Finished> = next(e_, &mut *it, &*__r0_);
+        let mut __step__2_: crate::unions::Union2<T, crate::std_core_iterator::Finished> = next(e_, &mut *it);
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
             let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
             let mut x: T = __emitted__3_;
-            if keep(e_, &x, &*__r0_) {
-                crate::std_core_list::add_platform_(&mut out, x);
+            if keep(e_, &x) {
+                crate::std_core_list::add_platform_::<T>(&mut out, x);
             };
         } else {
             break;
@@ -36,14 +36,14 @@ pub fn filter__It_Fn_<'a_, It, T: Clone, E: Clone, __R0_>(e_: &E, it: &'a_ mut I
     return out;
 }
 
-pub fn reduce__It_A_Fn_<It, T: Clone, A: Clone, E: Clone, __R0_>(e_: &E, it: &mut It, init: &A, f: &mut dyn FnMut(&E, &A, &T, &__R0_) -> A, next: &mut dyn FnMut(&E, &mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __r0_: &__R0_) -> A {
+pub fn reduce__It_A_Fn_<It, T: Clone, A: Clone, E: Clone>(e_: &E, it: &mut It, init: &A, f: &mut dyn FnMut(&E, &A, &T) -> A, next: &mut dyn FnMut(&E, &mut It) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>) -> A {
     let mut acc: A = init.clone();
     loop {
-        let mut __step__2_: crate::unions::Union2<T, crate::std_core_iterator::Finished> = next(e_, &mut *it, &*__r0_);
+        let mut __step__2_: crate::unions::Union2<T, crate::std_core_iterator::Finished> = next(e_, &mut *it);
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
             let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
             let mut x: T = __emitted__3_;
-            acc = f(e_, &acc, &x, &*__r0_);
+            acc = f(e_, &acc, &x);
         } else {
             break;
         };
@@ -51,8 +51,7 @@ pub fn reduce__It_A_Fn_<It, T: Clone, A: Clone, E: Clone, __R0_>(e_: &E, it: &mu
     return acc;
 }
 
-pub fn map__List_Fn_<T: Clone + crate::seq::Proj<__R0_, __E0_>, U: Clone, E: Clone, __R0_: ?Sized, __E0_: ?Sized>(e_: &E, list: &Vec<T>, f: &mut dyn FnMut(&E, &__E0_) -> U, __r0_: &__R0_) -> Vec<U> {
-    let f: &mut dyn FnMut(&E, &T) -> U = &mut |__f0_, __x0_| f(__f0_, __x0_.elem(&*__r0_));
+pub fn map__List_Fn_<T: Clone, U: Clone, E: Clone>(e_: &E, list: &Vec<T>, f: &mut dyn FnMut(&E, &T) -> U) -> Vec<U> {
     let mut out: Vec<U> = vec![];
     for mut x in list.iter() {
         crate::std_core_list::add_platform_::<U>(&mut out, f(e_, x));
@@ -60,8 +59,7 @@ pub fn map__List_Fn_<T: Clone + crate::seq::Proj<__R0_, __E0_>, U: Clone, E: Clo
     return out;
 }
 
-pub fn filter__List_Fn_<'a_, T: Clone + crate::seq::Proj<__R0_, __E0_>, E: Clone, __R0_: ?Sized, __E0_: ?Sized>(e_: &E, list: &'a_ Vec<T>, keep: &mut dyn FnMut(&E, &__E0_) -> bool, __r0_: &__R0_) -> Vec<&'a_ T> {
-    let keep: &mut dyn FnMut(&E, &T) -> bool = &mut |__f0_, __x0_| keep(__f0_, __x0_.elem(&*__r0_));
+pub fn filter__List_Fn_<'a_, T: Clone, E: Clone>(e_: &E, list: &'a_ Vec<T>, keep: &mut dyn FnMut(&E, &T) -> bool) -> Vec<&'a_ T> {
     let mut out = vec![];
     for mut x in list.iter() {
         if keep(e_, x) {
@@ -71,8 +69,7 @@ pub fn filter__List_Fn_<'a_, T: Clone + crate::seq::Proj<__R0_, __E0_>, E: Clone
     return out;
 }
 
-pub fn reduce__List_A_Fn_<T: Clone + crate::seq::Proj<__R0_, __E0_>, A: Clone, E: Clone, __R0_: ?Sized, __E0_: ?Sized>(e_: &E, list: &Vec<T>, mut init: A, f: &mut dyn FnMut(&E, &A, &__E0_) -> A, __r0_: &__R0_) -> A {
-    let f: &mut dyn FnMut(&E, &A, &T) -> A = &mut |__f0_, __x0_, __x1_| f(__f0_, __x0_, __x1_.elem(&*__r0_));
+pub fn reduce__List_A_Fn_<T: Clone, A: Clone, E: Clone>(e_: &E, list: &Vec<T>, mut init: A, f: &mut dyn FnMut(&E, &A, &T) -> A) -> A {
     let mut acc: A = init.clone();
     for mut x in list.iter() {
         acc = f(e_, &acc, x);
@@ -80,13 +77,13 @@ pub fn reduce__List_A_Fn_<T: Clone + crate::seq::Proj<__R0_, __E0_>, A: Clone, E
     return acc;
 }
 
-pub fn map_to<D: Clone, It: Clone, T: Clone, U: Clone, __R0_>(mut dest: D, it: &mut It, f: &mut dyn FnMut(&T, &__R0_) -> U, add: &mut dyn FnMut(&mut D, U, &mut __R0_), next: &mut dyn FnMut(&mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __r0_: &mut __R0_) -> D {
+pub fn map_to<D: Clone, It: Clone, T: Clone, U: Clone>(mut dest: D, it: &mut It, f: &mut dyn FnMut(&T) -> U, add: &mut dyn FnMut(&mut D, U), next: &mut dyn FnMut(&mut It) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>) -> D {
     loop {
-        let mut __step__2_: crate::unions::Union2<T, crate::std_core_iterator::Finished> = next(&mut *it, &*__r0_);
+        let mut __step__2_: crate::unions::Union2<T, crate::std_core_iterator::Finished> = next(&mut *it);
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
             let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
             let mut x: T = __emitted__3_;
-            add(&mut dest, f(&x, &*__r0_), &mut *__r0_);
+            add(&mut dest, f(&x));
         } else {
             break;
         };
@@ -94,14 +91,14 @@ pub fn map_to<D: Clone, It: Clone, T: Clone, U: Clone, __R0_>(mut dest: D, it: &
     return dest;
 }
 
-pub fn filter_to<D: Clone, It: Clone, T: Clone, __R0_>(mut dest: D, it: &mut It, keep: &mut dyn FnMut(&T, &__R0_) -> bool, add: &mut dyn FnMut(&mut D, T, &mut __R0_), copy: &mut dyn FnMut(&T, &__R0_) -> T, next: &mut dyn FnMut(&mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __r0_: &mut __R0_) -> D {
+pub fn filter_to<D: Clone, It: Clone, T: Clone>(mut dest: D, it: &mut It, keep: &mut dyn FnMut(&T) -> bool, add: &mut dyn FnMut(&mut D, T), copy: &mut dyn FnMut(&T) -> T, next: &mut dyn FnMut(&mut It) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>) -> D {
     loop {
-        let mut __step__2_: crate::unions::Union2<T, crate::std_core_iterator::Finished> = next(&mut *it, &*__r0_);
+        let mut __step__2_: crate::unions::Union2<T, crate::std_core_iterator::Finished> = next(&mut *it);
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
             let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
             let mut x: T = __emitted__3_;
-            if keep(&x, &*__r0_) {
-                add(&mut dest, copy(&x, &*__r0_), &mut *__r0_);
+            if keep(&x) {
+                add(&mut dest, copy(&x));
             };
         } else {
             break;
@@ -182,7 +179,7 @@ pub fn next__Filtering_<It, T: Clone, E: Clone, __B_>(e_: &E, t: &mut crate::std
             return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<T>(x__2_));
         };
     }
-    panic!("salvo: unreachable at std.core.seq:355:5");
+    panic!("salvo: unreachable at std.core.seq:357:5");
     return crate::unions::Union2::U2(crate::std_core_iterator::finished());
 }
 
@@ -354,7 +351,7 @@ pub fn next__SkippingWhile_<It, T: Clone, E: Clone, __B_>(e_: &E, t: &mut crate:
             return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<T>(x__3_));
         };
     }
-    panic!("salvo: unreachable at std.core.seq:578:5");
+    panic!("salvo: unreachable at std.core.seq:580:5");
     return crate::unions::Union2::U2(crate::std_core_iterator::finished());
 }
 
@@ -366,14 +363,14 @@ pub fn detach__SkippingWhile_<It, T: Clone, E: Clone, __B_>(mut it: crate::std_c
     return it.src;
 }
 
-pub fn to_list<'a_, It, T: Clone, E: Clone, __R0_>(e_: &E, it: &'a_ mut It, next: &mut dyn FnMut(&E, &mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __r0_: &__R0_) -> Vec<T> {
-    let mut out = vec![];
+pub fn to_list<It, T: Clone, E: Clone>(e_: &E, it: &mut It, next: &mut dyn FnMut(&E, &mut It) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>) -> Vec<T> {
+    let mut out: Vec<T> = vec![];
     loop {
-        let mut __step__2_: crate::unions::Union2<T, crate::std_core_iterator::Finished> = next(e_, &mut *it, &*__r0_);
+        let mut __step__2_: crate::unions::Union2<T, crate::std_core_iterator::Finished> = next(e_, &mut *it);
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
             let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
             let mut x: T = __emitted__3_;
-            crate::std_core_list::add_platform_(&mut out, x);
+            crate::std_core_list::add_platform_::<T>(&mut out, x);
         } else {
             break;
         };
@@ -381,10 +378,10 @@ pub fn to_list<'a_, It, T: Clone, E: Clone, __R0_>(e_: &E, it: &'a_ mut It, next
     return out;
 }
 
-pub fn count<It, T: Clone, E: Clone, __R0_>(e_: &E, it: &mut It, next: &mut dyn FnMut(&E, &mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __r0_: &__R0_) -> i32 {
+pub fn count<It, T: Clone, E: Clone>(e_: &E, it: &mut It, next: &mut dyn FnMut(&E, &mut It) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>) -> i32 {
     let mut n: i32 = 0i32;
     loop {
-        let mut __step__2_: crate::unions::Union2<T, crate::std_core_iterator::Finished> = next(e_, &mut *it, &*__r0_);
+        let mut __step__2_: crate::unions::Union2<T, crate::std_core_iterator::Finished> = next(e_, &mut *it);
         if matches!(__step__2_, crate::unions::Union2::U1(_)) {
             let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
             let mut _x: T = __emitted__3_;

@@ -175,7 +175,7 @@ fun<It, T, E> next__Filtering_(e_: E, t: Filtering<It, T, E>): salvo.Union2<T, s
             return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(x__2_))
         }
     }
-    throw AssertionError("salvo: unreachable at std.core.seq:355:5")
+    throw AssertionError("salvo: unreachable at std.core.seq:357:5")
     return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
 }
 
@@ -304,7 +304,7 @@ fun<It, T, E> next__SkippingWhile_(e_: E, t: SkippingWhile<It, T, E>): salvo.Uni
             return salvo.Union2.U1<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.emitted(x__3_))
         }
     }
-    throw AssertionError("salvo: unreachable at std.core.seq:578:5")
+    throw AssertionError("salvo: unreachable at std.core.seq:580:5")
     return salvo.Union2.U2<T, salvo.std.core.iterator.Finished>(salvo.std.core.iterator.finished())
 }
 
