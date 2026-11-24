@@ -83,15 +83,55 @@ fn main(squad: Mut List<Player>) [use] -> None {
     println(size(all))
 }
 
-// A list of projections that is a parameter has no links of its own, so
-// what is built from it would be linked to none of the roots its type
-// names: it keeps its link to the list.
+// A list of projections that is a parameter is linked to the parameter
+// its type names, as a local bound from it is: what is built from it is in
+// `squad`, so a change to the list leaves it standing and a change to
+// `squad` poisons it.
 fn from_a_parameter(squad: Mut List<Player>, hurt: Mut List<proj(squad) Player>) [use] -> None {
     use StdConsole()
     let worst = filter(hurt, (p) -> p.hp < 3)
     add(hurt, get(squad, 0) ?: unreachable!())
+    println(size(worst))
+    add(squad, Player { name: "Cy", hp: 1 })
     //~ error[fate-poison:shared-root]
     println(size(worst))
+}
+
+fn a_parameter_list_of_projections_is_in_its_root(squad: Mut List<Player>, hurt: Mut List<proj(squad) Player>) [use] -> None {
+    use StdConsole()
+    add(squad, Player { name: "Cy", hp: 1 })
+    //~ error[fate-poison:shared-root]
+    println(size(hurt))
+}
+
+// Passed on beside a writable `squad`, the parameter is rooted in it, as a
+// local list filtered from `squad` is at the same call.
+fn passed_on(squad: Mut List<Player>, hurt: Mut List<proj(squad) Player>, n: Int) -> Int => squad: Mut, hurt {
+    if n == 0 { return size(hurt) }
+    //~ error[proj-independent:shared]
+    return passed_on(squad, hurt, n - 1)
+}
+
+fn from_a_local(squad: Mut List<Player>) -> Int => squad: Mut {
+    let hurt = filter(squad, (p) -> p.hp < 6)
+    //~ error[proj-independent:shared]
+    return passed_on(squad, hurt, 2)
+}
+
+// Linked through a parameter that is itself anchored, as the anchored are
+// chained; a fn value's signature naming a root holds none of it.
+struct Q canbe Mut { name: Str }
+
+fn chained(c: Mut List<Mut Q>, a: proj(c) Mut Q, ns: List<proj(a) Str>) [use] -> None => c: Mut, a, ns {
+    use StdConsole()
+    let _r = remove_first(c)
+    //~ error[fate-poison:shared-root]
+    println(size(ns))
+}
+
+fn apply(squad: Mut List<Player>, f: (h: Mut List<proj(squad) Player>) -> Int) -> Int => squad: Mut, f {
+    add(squad, Player { name: "x", hp: 1 })
+    return f(filter(squad, (p) -> p.hp < 3))
 }
 
 //--- a_list_of_borrows_is_read_only

@@ -12164,6 +12164,22 @@ between endpoints and delivers what arrives into the scheduler.
     expressions are independent.
   * Links are flow state: they union across branch merges (may-be-linked
     is linked) and survive loop back-edge re-checking.
+  * **A parameter whose type names another parameter as a root is linked
+    to it** (WP-F-late): `hurt: Mut List<proj(squad) Player>` holds
+    borrows of `squad`, as a local bound from it would, so a change to
+    `squad`'s shape poisons `hurt` and what is built from it (`worst =
+    filter(hurt, …)` is in `squad`, its link reaching `squad` through
+    `hurt`). A held link at the position the type names it
+    (`root_position`), of unknown path, chained through a parameter that
+    is itself linked or anchored (`ns: List<proj(a) Str>` with `a:
+    proj(c) Mut Q` is linked to `a` and `c`); roots named only inside a
+    fn type are not linked (a fn value holds what it captures). Passed on
+    beside a writable `squad` (`passed_on(squad, hurt, n - 1)`), such a
+    parameter is rooted in it, as a local filtered from `squad` is at the
+    same call: [proj-independent] refuses both. Views and handles anchored
+    in a parameter are [proj-anchor]'s, which a write through a sibling
+    spares; these are not anchored. Implementation: `check_fn`, after the
+    anchored parameters.
   * **A held borrow's root is the type's** (ROOTS_IN_TYPES.md §3.6, WP-F's
     slice F2d; `Checker::cut_links_to_type`): where every value a binding's
     type holds is a Copy scalar or in a root the type names

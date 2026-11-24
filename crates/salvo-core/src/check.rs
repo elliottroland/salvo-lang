@@ -12888,6 +12888,80 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             self.record_fate_bind(name.span, &links);
         }
+        // [fate-link] [proj-root-subst] A parameter whose type names another
+        // parameter as a root (`hurt: Mut List<proj(squad) Player>`) holds
+        // borrows of it, as a local bound from it would: linked to it, so a
+        // change to the root's shape poisons the parameter and what is built
+        // from it. Not anchored ([proj-anchor] above is for views and
+        // handles, which a write through a sibling spares).
+        let param_names: Vec<&str> = f.params.iter().map(|p| p.name.name.as_str()).collect();
+        // Each parameter's directly named roots (not inside fn types: a fn
+        // value holds what it captures, not what its signature mentions).
+        let mut direct: Vec<(String, Vec<String>)> = Vec::new();
+        for p in &f.params {
+            if anchored.iter().any(|(n, _)| n.name == p.name.name) {
+                continue;
+            }
+            let Some(v) = self.lookup(&p.name.name) else { continue };
+            let mut named: Vec<String> = Vec::new();
+            for r in roots_outside_fn_types(&v.declared) {
+                let Ty::ValueRef { path, .. } = &r else { continue };
+                let base = path.split('.').next().unwrap_or(path);
+                if base != p.name.name && param_names.contains(&base) && !named.iter().any(|n| n == base) {
+                    named.push(base.to_string());
+                }
+            }
+            if !named.is_empty() {
+                direct.push((p.name.name.clone(), named));
+            }
+        }
+        for (pname, named) in &direct {
+            // Chained, as the anchored are: through a parameter that is
+            // itself linked (here) or anchored (above) to its own roots.
+            let mut chain = named.clone();
+            let mut i = 0;
+            while i < chain.len() {
+                let cur = chain[i].clone();
+                let next: Vec<String> = match direct.iter().find(|(n, _)| *n == cur) {
+                    Some((_, ns)) => ns.clone(),
+                    None => self.lookup(&cur).map(|v| v.links.iter().map(|l| l.root_name.clone()).collect()).unwrap_or_default(),
+                };
+                for c in next {
+                    if c != *pname && !chain.contains(&c) {
+                        chain.push(c);
+                    }
+                }
+                i += 1;
+            }
+            let Some(p) = f.params.iter().find(|p| p.name.name == *pname) else { continue };
+            let links: Vec<FateLink> = chain
+                .iter()
+                .filter_map(|r| {
+                    let root = self.lookup(r)?;
+                    Some(FateLink {
+                        root_id: root.id,
+                        root_name: r.clone(),
+                        bind_span: p.name.span,
+                        path: None,
+                        borrowed: true,
+                        held: true,
+                        crosses: true,
+                        elem_idx: None,
+                        views: Vec::new(),
+                        claim: None,
+                        at: if named.contains(r) { self.root_position(&p.ty, r, &[]) } else { None },
+                        apart: false,
+                    })
+                })
+                .collect();
+            if links.is_empty() {
+                continue;
+            }
+            if let Some(v) = self.locals.last_mut().and_then(|frame| frame.get_mut(pname)) {
+                v.links = links.clone();
+            }
+            self.record_fate_bind(p.name.span, &links);
+        }
         // [qual-depend] A parameter's declared dependent claim names
         // sibling parameters, and they are all in scope now: fill the
         // claim's fate roots, so inside the body the claim is *live* —

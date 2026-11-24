@@ -155,6 +155,41 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — A parameter naming another parameter as a root is linked to it (WP-F-late's second slice, FL2, of ROOTS_BUILD_PLAN.md; [fate-link] [proj-root-subst])
+
+The existing defect WP-F's slice F2d recorded (ROADMAP §0ce): a list of
+projections that is a parameter was linked to nothing, so `fn f(squad:
+Mut List<Player>, hurt: Mut List<proj(squad) Player>) { let worst =
+filter(hurt, …); add(squad, …); println(size(worst)) }` was accepted
+though `worst` holds places in `squad` the `add` may move.
+
+- **Built**: `check_fn` links each parameter whose declared type names
+  another parameter as a root (`roots_outside_fn_types`, outside the [proj-anchor]
+  ones) to that parameter: a held link of unknown path, at the position
+  its type names it (`root_position`), chained through a parameter that
+  is itself linked or anchored (`ns: List<proj(a) Str>` beside `a: proj(c)
+  Mut Q` is in `c` too); roots named only inside a fn type are not linked
+  (review: a fn value holds its captures, not its signature's roots). A
+  change to `squad` now poisons
+  `hurt` and `worst` (whose link reaches `squad` through `hurt`, as a
+  local's would); a change to `hurt` leaves `worst` standing, as for a
+  local `hurt` (F2d's rule: a result built from a list of projections is
+  in their root).
+- **Meaning sweep**: one annotation changed, in checker data
+  `places/position_lists.sv` (`from_a_parameter`): `add(hurt, …)` no
+  longer poisons `worst` (it is in `squad`, as the local case beside it
+  says), and `add(squad, …)` does; new fns there assert the parameter
+  itself is poisoned, the chain through an anchored parameter, a fn-typed
+  parameter left unlinked, and that passing such a parameter on beside a
+  writable `squad` (`passed_on(squad, hurt, n - 1)`, accepted before) is
+  `proj-independent:shared`, as passing a local `hurt = filter(squad, …)`
+  already was. Every other checker-data and run-data program
+  checks as before; goldens, emitted code, `lib/platform`, `examples/*`
+  and `modules/aws` byte-identical.
+- **Found, not fixed** (ROADMAP §0ce WP-F-late's call 5): after a write
+  into such a parameter, a change to its root no longer poisons the
+  parameter itself.
+
 ### 2026-11-24 — A callback over a walk is lent the element in the walk's source (WP-F-late's first slice, FL1, of ROOTS_BUILD_PLAN.md; [proj-root-slot] [implicit-infer] [fn-type-roots])
 
 The two sources of rootless projections WP-F left to WP-S (plan §6, the

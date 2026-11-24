@@ -1564,6 +1564,13 @@ WP-C2 entry, "C2's first slice"):
      `type?`'s annotation (`proj(squad) Mut Player` lent, not a handle;
      a written `proj(…) Mut X` lowers to a handle), so the test asserts
      the read-only and `map` cases only.
+  5. **FL2: a parameter naming another parameter as a root is linked to
+     it** (held, unknown path, at the position its type names it), not
+     anchored: [proj-anchor]'s sibling sparing stays for views and
+     handles. Found while building it (not fixed): after a write into
+     such a parameter (`add(hurt, get(squad, 0) ?: …)`), a change to
+     `squad` no longer poisons `hurt` itself (a local `hurt` stays
+     poisoned); what was built from it before the write still is.
 - **Left by WP-F-late's first slice** (the probe after FL1: 109 bridge
   fills, 52 rootless expression types; what is left, by source):
   - a struct literal whose root is given only Copy scalars (`Pair {
@@ -1598,15 +1605,8 @@ WP-C2 entry, "C2's first slice"):
   - The group-obligation loop's comparison of view parameters' roots
     (WP-E's note, §6 row "A group obligation's member and its candidate are
     matched with their roots by parameter unsaid"): not started.
-- **Defect found by WP-F's slice F2d (pre-existing, not fixed)**: a list of
-  projections that is a parameter is linked to nothing, so a change to the
-  root it names does not reach what is built from it: `fn f(squad: Mut
-  List<Player>, hurt: Mut List<proj(squad) Player>) { let worst =
-  filter(hurt, (p) -> p.hp < 3); add(squad, Player { name: "Cy", hp: 1 });
-  println(size(worst)) }` is accepted (`worst` holds places in `squad`
-  that the `add` may move). A parameter's written root names another
-  parameter, which the flow pass does not link. Owner: WP-F-late (with
-  the consistency check's parameter exemption).
+- *(The F2d defect, a list of projections that is a parameter linked to
+  nothing: fixed by WP-F-late's second slice; COMPLETED.md 2026-11-24.)*
 - **Question from WP-F (Q4's consequence), for the user**: a container of
   views keeps its elements' roots exactly, so a local `out = filter(local,
   keep)` cannot be re-pointed at `filter(ws, keep)` with any annotation:
