@@ -110,3 +110,74 @@ fn main() [use] {
         println(p.name)
     }
 }
+
+//--- the_identity_mapping_answers_positions_in_the_bundle
+// [rs-slot-root] [proj-struct-rooted-field] `Mapping<It, T, U, [E]>(i, e,
+// u)`'s `f` answers `proj(u) U`: at a call putting `u` in the elements'
+// root, a lambda answering the element it is given (the identity mapping)
+// answers the position it is handed, so the loop writes through the
+// source's places.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List<Mut Player>(Mut Player { name: "a", hp: 3 })
+    //~ emits: move |__f0_, __x0_: &usize, __b_| *__x0_
+    //~ emits: = crate::std_core_seq::next__Mapping_(&(), &mut __pass__3_, &squad);
+    for p in mapping(iter(squad), (q) -> q) {
+        p.hp = 10
+    }
+}
+
+//--- a_mapping_answering_another_place_in_the_root_is_refused
+// [rs-slot-root] A lambda answering a place in the elements' root other
+// than its plain parameter has no position the backend can name.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "a", hp: 1 })
+    //~ refused[rs-iter-place:call]
+    for p in mapping(iter(squad), (q) -> if q.hp > 3 { q } else { q }) {
+        p.hp = 0
+    }
+}
+
+//--- a_joined_element_answered_by_a_programs_fn_is_refused
+// [rs-generic-proj] [proj-type-var] `either(hurt, b)` joins `squad` and
+// `bench` (`T := proj(squad | bench) Mut Player`); its body answers a
+// projection of a parameter it does not anchor, and a list of positions is
+// given to it.
+struct Player canbe Mut { name: Str, hp: Int }
+
+//~ refused[rs-loc:returns-non-anchor-handle]
+fn either<T>(list: List<T>, d: T) -> proj(d) T => list, d {
+    return d
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "a", hp: 1 })
+    let bench = Mut List(Mut Player { name: "z", hp: 9 })
+    let hurt = filter(squad, (q) -> q.hp < 5)
+    let b = get(bench, 0) ?: return
+    //~ refused[rs-pos-list:unsupported]
+    let e = either(hurt, b)
+    println(e.name)
+}
+
+//--- a_mapping_answering_places_of_another_list_is_refused
+// [rs-root-bundle] A mapping whose answers are in another root than its
+// elements would need two hidden roots; refused rather than left to rustc.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "a", hp: 1 })
+    let bench = List(Player { name: "z", hp: 9 })
+    let b0 = get(bench, 0) ?: return
+    //~ refused[rs-root-bundle:unsupported]
+    for p in mapping(iter(squad), (q) -> b0) {
+        println(p.name)
+    }
+}

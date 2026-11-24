@@ -1279,12 +1279,14 @@ fn main() [use] {
 //= ann
 //= 1
 
-//--- std_contains_lends_an_element_in_another_root
-// [proj-type-var] An element in another root beside a list of places is
-// lent to `contains`/`index_of`, read for the call.
+//--- std_contains_joins_an_element_in_another_root
+// [proj-type-var] An element in another root beside a read-only list of
+// places joins the list's roots (`T := proj(squad | bench) Mut Player`),
+// read for the call; so does a program's own fn answering it.
 // BACKENDS: kotlin
 // Rust: an element beside a list of positions into another container has
-// no position there (rs-generic-proj:shape).
+// no position there (rs-generic-proj:shape); `either` answers a projection
+// of its parameter's root it does not anchor (rs-loc:returns-non-anchor-handle).
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn main() [use] {
@@ -1295,7 +1297,14 @@ fn main() [use] {
     let b = get(bench, 0) ?: unreachable!()
     println("${contains(hurt, b, eq = (x, y) -> x.name == y.name)}")
     println("${index_of(hurt, b, eq = (x, y) -> x.name == y.name) ?: -1}")
+    let e = either(hurt, b)
+    println(e.name)
+}
+
+fn either<T>(list: List<T>, d: T) -> proj(d) T => list, d {
+    return d
 }
 //= stdout
 //= true
 //= 0
+//= ada

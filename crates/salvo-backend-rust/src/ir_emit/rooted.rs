@@ -302,6 +302,16 @@ pub(crate) fn steps_positions(g: &FnDecl) -> bool {
     args.first().and_then(|a| g.type_params.iter().find(|t| !t.effect && is_bare_var(a, &t.name))).is_some_and(|v| !g.params[..e].iter().any(|p| mentions(&p.ty, &v.name)))
 }
 
+/// [rs-slot-root] Whether `arg` is a lambda answering its last parameter as
+/// it is, reading and doing nothing else (`(q) -> q`, or a block whose only
+/// content is that tail).
+fn answers_its_element(arg: &salvo_core::ir::Expr) -> bool {
+    use salvo_core::ir::ExprKind;
+    let ExprKind::Lambda { params, body, .. } = &super::body::peel_wrappers(arg).kind else { return false };
+    let Some(last) = params.last() else { return false };
+    body.stmts.is_empty() && body.value.as_deref().is_some_and(|v| matches!(&super::body::peel_wrappers(v).kind, ExprKind::Read { place, .. } if place.root == last.local && place.steps.is_empty()))
+}
+
 /// [rs-iter-place] Whether a walk's type hands out writable places: its
 /// element is `Mut` (`Mut ListIter<Mut Player>`).
 fn walks_writable(t: &Ty) -> bool {
@@ -764,6 +774,9 @@ pub struct WalkCall {
     pub fills: Vec<(usize, salvo_core::ir::DeclId, usize, Vec<Result<usize, String>>)>,
     /// The callbacks over the elements.
     pub callbacks: Vec<usize>,
+    /// [rs-slot-root] Of those, the ones answering places in the walk's root
+    /// ([`ModuleEmitter::answers_source_places`]), rendered as positions.
+    pub answers: Vec<usize>,
     /// Whether the callee lends its bundle writable.
     pub mutable: bool,
     /// Whether the caller holds the walk as positions (a bound walk, or an
@@ -809,12 +822,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         // Only an adaptor handing out its source's elements (`filtering`,
         // `taking`): its result's element is the type parameter its source's
-        // step answers. One answering values of its own (`mapping`, a pair)
-        // is not.
+        // step answers. One answering values of its own (a pair) is not;
+        // `mapping`'s callback answering places in the elements' root
+        // ([`Self::answers_source_places`]) hands out the source's elements.
         let vars: Vec<&str> = g.type_params.iter().filter(|t| !t.effect).map(|t| t.name.as_str()).collect();
+        let answers_places = self.answers_source_places(g, &v.ty);
         let makes_values = g.params.iter().any(|p| {
             let t = self.s.unalias(&p.ty);
-            matches!(t.strip_quals(), Ty::Fn { ret, .. } if !super::bundle::is_step(&t) && vars.iter().any(|v| mentions(ret, v)))
+            matches!(t.strip_quals(), Ty::Fn { ret, .. } if !super::bundle::is_step(&t) && vars.iter().any(|v| mentions(ret, v)) && !answers_places.as_deref().is_some_and(|u| is_bare_var(ret, u)))
         });
         let source_elem = g.params.iter().find_map(|p| {
             let t = self.s.unalias(&p.ty);
@@ -837,6 +852,42 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return None;
         }
         self.adaptor_chain(args.get(self.walk_param(g)?)?)
+    }
+
+    /// [rs-slot-root] [proj-struct-rooted-field] The type variable an
+    /// adaptor's callback answers places in, when the call puts them in the
+    /// root its source's elements are in: `mapping`'s `f: (x: proj(?e) T)
+    /// -> proj(?u) U` at a call whose result is `Mapping<It, Mut Player, Mut
+    /// Player>(squad, squad, squad)` (the identity mapping). The callback's
+    /// answer is then a place in the bundle the source's elements resolve
+    /// in, rendered as its position ([`Self::render_walk_call`]). Elsewhere
+    /// (`?u := None`, or a root apart from the elements') `None`.
+    pub(crate) fn answers_source_places(&self, g: &FnDecl, call_ty: &Ty) -> Option<String> {
+        let Ty::Named { name, roots, args } = call_ty.strip_quals() else { return None };
+        let Ty::Named { name: gname, args: gargs, .. } = g.ret.strip_quals() else { return None };
+        if name != gname || args.len() != gargs.len() {
+            return None;
+        }
+        // The struct's variables under handed roots, as the result writes
+        // them: the elements' (`T`, which the step answers) first, then
+        // the one a callback answers (`U`).
+        let over = self.s.slotted.handed_over(name);
+        let [(re, vt), (ru, vu)] = over else { return None };
+        let Ty::Var(u) = gargs.get(*vu)?.strip_quals() else { return None };
+        let held = |i: usize| match roots.get(i) {
+            Some(Ty::Link(rs)) if !rs.is_empty() => Some(rs.clone()),
+            _ => None,
+        };
+        // The same type at both, in the same root.
+        (args.get(*vt)?.strip_quals() == args.get(*vu)?.strip_quals() && held(*re).is_some() && held(*re) == held(*ru)).then(|| u.clone())
+    }
+
+    /// [rs-slot-root] Whether a call of `g` typed `call_ty` puts the type
+    /// variable `var` under a handed root that holds a place (`Mapping`'s
+    /// `U` at `u := bench`); `false` where it holds none (`u := None`).
+    fn call_root_of_var(&self, g: &FnDecl, call_ty: &Ty, var: &str) -> bool {
+        let (Ty::Named { name, roots, .. }, Ty::Named { args: gargs, .. }) = (call_ty.strip_quals(), g.ret.strip_quals()) else { return false };
+        self.s.slotted.handed_over(name).iter().any(|(ri, vi)| gargs.get(*vi).is_some_and(|a| is_bare_var(a, var)) && matches!(roots.get(*ri), Some(Ty::Link(rs)) if !rs.is_empty()))
     }
 
     fn walk_src<'e>(&self, a: &'e salvo_core::ir::Expr) -> Option<WalkSrc<'e>> {
@@ -888,7 +939,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// (unless `forced`, for a walk the caller holds as positions) no
     /// callback over its elements writes them, so the call renders as any
     /// other; else the call's shape or why it cannot be rendered.
-    pub fn walk_call(&mut self, f: &FnDecl, ps: &[Param], args: &[salvo_core::ir::Expr], forced: bool, indent: usize) -> Option<Result<WalkCall, &'static str>> {
+    pub fn walk_call(&mut self, f: &FnDecl, ps: &[Param], args: &[salvo_core::ir::Expr], call_ty: &Ty, forced: bool, indent: usize) -> Option<Result<WalkCall, &'static str>> {
         use salvo_core::ir::ExprKind;
         let idx = self.walk_param(f).filter(|&i| args.get(i).is_some_and(|a| self.walk_src(a).is_some()))?;
         if self.bundle_vars_of(f).is_none() {
@@ -897,6 +948,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let it_var = f.type_params.iter().find(|t| !t.effect && is_bare_var(&ps[idx].ty, &t.name)).map(|t| t.name.clone())?;
         let mut fills = Vec::new();
         let mut callbacks = Vec::new();
+        let mut answers: Vec<usize> = Vec::new();
         let mut writes = false;
         let mut why: Option<&'static str> = None;
         // The element: what the fill's step answers besides `Finished`.
@@ -941,6 +993,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if mentions(ret, &t_var) {
                 why = Some("has a callback answer an element");
                 continue;
+            }
+            // [rs-slot-root] A callback answering places under a handed root
+            // (`mapping`'s `proj(?u) U`): in the elements' root, its answer
+            // is rendered as the position ([`Self::render_walk_call`]); in
+            // another, the bundle holds one root only.
+            let answered = f.type_params.iter().find(|tp| !tp.effect && is_bare_var(ret, &tp.name) && self.s.slot_over_var(f, &tp.name)).map(|tp| tp.name.clone());
+            if let Some(v) = &answered {
+                if self.answers_source_places(f, call_ty).as_deref() == Some(v.as_str()) {
+                    // Only a lambda answering the element it is given, which
+                    // then is the position it was handed.
+                    if !answers_its_element(&args[j]) {
+                        why = Some("has a callback answer a place other than the element it is given");
+                        continue;
+                    }
+                    answers.push(j);
+                } else if self.call_root_of_var(f, call_ty, v) {
+                    why = Some("has a callback answer a place other than the element it is given");
+                    continue;
+                }
             }
             for (k, x) in params.iter().enumerate() {
                 if !mentions(x, &t_var) {
@@ -1004,7 +1075,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             None => return None,
         };
         let mutable = self.bundled_fn_mut(f);
-        Some(Ok(WalkCall { idx, walk, t_var, root, elem, fills, callbacks, mutable, forced }))
+        if !answers.is_empty() && !root.steps.is_empty() {
+            return Some(Err("has a callback answer places in a list reached through a path"));
+        }
+        Some(Ok(WalkCall { idx, walk, t_var, root, elem, fills, callbacks, answers, mutable, forced }))
     }
 
     /// [rs-iter-place] A `?Next` fill `arg` of fn type `t` that steps its
@@ -1117,6 +1191,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 },
             };
             let stored = ps[*j].mode == PassMode::Moved;
+            // The fill as the arguments rendered it, bound ahead of the
+            // call, is replaced: a closure with no effect, and typed over the
+            // elements rather than their positions (rustc could not infer an
+            // adaptor's other type arguments from it), so its binding goes.
+            let old = a[*j].trim().to_string();
+            if old.starts_with("__arg") && old.ends_with("__") {
+                let head = format!("let {old} = ");
+                lets.retain(|l| !(l.starts_with(&head) && (l[head.len()..].starts_with("move |") || l[head.len()..].starts_with('|'))));
+            }
             a[*j] = if stored { format!("move |{}| {call}", xs.join(", ")) } else { format!("&mut |{}| {call}", xs.join(", ")) };
         }
         for &j in &w.callbacks {
@@ -1124,6 +1207,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let Ty::Fn { params, effects, .. } = t.strip_quals() else { continue };
             let cb = self.fresh("wcb");
             let stored = ps[j].mode == PassMode::Moved;
+            if w.answers.contains(&j) {
+                // [rs-slot-root] A lambda answering the element it is given
+                // (the identity mapping), which reads nothing and performs
+                // nothing: what it answers is the position it is handed.
+                // Over a list root (`walk_call` takes no other), a position
+                // is an index.
+                let fx = salvo_core::threaded_effects(effects).len();
+                let mut xs: Vec<String> = (0..fx).map(|k| format!("__f{k}_")).collect();
+                let last = params.len().saturating_sub(1);
+                xs.extend((0..params.len()).map(|k| if k == last { format!("__x{k}_: &usize") } else { format!("__x{k}_") }));
+                xs.push("__b_".to_string());
+                a[j] = if stored { format!("move |{}| *__x{last}_", xs.join(", ")) } else { format!("&mut |{}| *__x{last}_", xs.join(", ")) };
+                continue;
+            }
             if stored {
                 lets.push(format!("let {cb} = {};", a[j]));
             } else {
@@ -1156,10 +1253,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
             xs.push("__b_".to_string());
+            let call = format!("{cb}({})", call.join(", "));
             a[j] = if stored {
-                format!("move |{}| {cb}({})", xs.join(", "), call.join(", "))
+                format!("move |{}| {call}", xs.join(", "))
             } else {
-                format!("&mut |{}| {cb}({})", xs.join(", "), call.join(", "))
+                format!("&mut |{}| {call}", xs.join(", "))
             };
         }
     }

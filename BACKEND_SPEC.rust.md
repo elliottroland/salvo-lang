@@ -1666,7 +1666,17 @@ the blanket rule:
   Player>(hurt, squad)` is `Filtering<_, usize, (), Vec<Player>>`; a
   rootless instance, a temporary's walk, as a projection of no root), and
   the predicates of [rs-generic-proj] count it as slotted
-  (`Slotted::handed_vars`, `ModuleEmitter::slot_over_var`). A struct with
+  (`Slotted::handed_vars`, `ModuleEmitter::slot_over_var`). `Mapping`'s
+  `U` under its own root `u` (WP-S5) is one too: a call putting `u` in the
+  elements' root (the identity mapping, `Mapping<…, Mut Player, Mut
+  Player>(squad, squad, squad)`, `answers_source_places`) with a lambda
+  answering its plain parameter (`answers_its_element`) hands `mapping` a
+  closure answering the position it is handed (`move |__f0_, __x0_:
+  &usize, __b_| *__x0_`), the lambda reading and doing nothing; another
+  answer in that root, or a root reached through a path, is
+  `rs-iter-place:call`; a call putting the handed roots in different
+  places (a mapping answering places of another list) would need two
+  bundles and is `rs-root-bundle:unsupported`. A struct with
   a fn-typed field over a declared root that it also holds as data renders
   as a borrowing struct (`Gate<'s_, T>`). In a fn with
   one group that takes a parameter, every fn type mentioning a type

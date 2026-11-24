@@ -2640,6 +2640,28 @@ WP-C2 entry, "C2's first slice"):
   need; ROOTS_BUILD_PLAN.md), so std is unslotted in one piece; `emitted`'s
   slot goes in S2 (no rule of design §5.4 applies: it re-wraps its
   argument, and a bare `T` binds the projection).
+- **User's answers after WP-N (2026-11-24)**: (1) a struct root that holds
+  no place is an explicit "none" root, `Pair<Int, Int>(None, None)`
+  (F-late's question 1, option (a)); (2) a type written in a body without
+  roots gets them from its first write, like Q4 fixes a local at its
+  initializer (F-late's question 2, option (a); "we might need to revisit
+  this later"); (4) `Map`'s `Iter` instance: added later, none for now;
+  (6) `wip/point17` deleted. Then, after examples: (3) `search_loop`:
+  option (c), no native loop — a locator's `for` renders through the walk's
+  own `iter`/`next` (WP-M2); "we can always optimize later". (5.i) std's
+  runtime hosts keep `Send + 'static`; a program's `canbe linear` host `T`
+  gets what a Salvo fn's `T canbe linear` gets (no `Clone`, no `Send +
+  'static`: linearity is erased in Rust; the orchestrator's reading of the
+  user's question, WP-I2). (5.ii) option (b): std's own host locators
+  (`key_at`, `value_at`, …) answer positions as the emitter does, as
+  program hosts do (WP-I2). S2.A option (b): `Mapping` takes a third root
+  for its result, `Mapping<It, T, U, [E]>(i, e, u)` with `f: (x: proj(e) T)
+  -> proj(u) U`, so an identity `mapping` hands its places per step like
+  `filtering` (WP-S5; std's API may change). S2.B option (b): a type
+  variable bound by a read-only container and a bare argument in other
+  roots joins them (`T := proj(squad | bench) Mut Player`), so `T` means
+  the same in both positions and `either(hurt, b)` answers `proj(squad |
+  bench) Mut Player` (WP-S5).
 - **WP-L left**:
   - *(A struct field declared with a state qualifier: decided by the user
     2026-11-21, first as option (a) (built by WP-L2), then replaced by the
@@ -2964,7 +2986,9 @@ WP-C2 entry, "C2's first slice"):
      `return`'s value or a block body's tail, through `if`/`when` branches
      and block tails; giving it away otherwise inside the body (`(p) -> (p,
      1)`, `List(p)`) falls to the lambda's kept-parameter rule, as before.
-  5. **The adaptors' callbacks written `(x: proj(?e) T)` are typed from the
+  5. *(Closed by WP-S5: `Mapping`'s result has its own root, the identity
+     mapping writes through on both backends; COMPLETED.md's WP-S5 entry.)*
+     **The adaptors' callbacks written `(x: proj(?e) T)` are typed from the
      group's `next`** (agent): a parameter over its own slot, unbound until
      the group's fill is found, is lent what the group's binding holds, as
      a bare `T` with a slot elsewhere is (`lent_callback_params`). Its
@@ -2973,8 +2997,9 @@ WP-C2 entry, "C2's first slice"):
      P`; a write through them checks, runs on Kotlin and is
      `rs-iter-place:unsupported` on Rust. S3 roots the adaptors and decides
      it for good.
-  6. **An element in another root beside a list of places is lent**
-     (agent; `foreign_lend`): `contains(hurt, b)` with `b` in `bench` was
+  6. *(Retired by WP-S5, the user's S2.B (b): the element joins the
+     list's roots, `T := proj(squad | bench) Mut Player`.)* **An element in
+     another root beside a list of places is lent** (agent; `foreign_lend`): `contains(hurt, b)` with `b` in `bench` was
      accepted slotted and was newly refused unslotted
      (`proj-type:root-mismatch`, the join of both roots not fitting the
      list); a kept bare `elem: T` given a projection in roots apart from
@@ -3032,7 +3057,8 @@ WP-C2 entry, "C2's first slice"):
      `Pair(?a, ?b)`, `Window(?d)`) keep the old reading, so a binder written
      once there is still the parameter (check data `flow/identity.sv`,
      `dependent/sibling_fields.sv`).
-  4. **`Mapping`'s `f` answers a plain `U`** (Q-G3, as S2 did for `map`),
+  4. *(Closed by WP-S5, the user's S2.A (b): `Mapping<It, T, U, [E]>(i, e,
+     u)`.)* **`Mapping`'s `f` answers a plain `U`** (Q-G3, as S2 did for `map`),
      and its `next` `Emitted U`: the identity mapping then binds `U` to the
      source's places (`proj(squad) Mut Player`), which Kotlin writes
      through (the checker now refuses that, WP-Q's call 1). A
@@ -3055,11 +3081,51 @@ WP-C2 entry, "C2's first slice"):
      places spells its type argument as that projection
      (`with_handed_args`; a rootless instance as a rootless projection):
      the emitted std code is the baseline's with `__B_`/`__b_` renamed.
+- **WP-S5's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-S5 entry):
+  1. **F-late's question 1 (a struct root holding no place is `None`) is
+     built as far as `Mapping` needed it**: a slot bound `None` keeps its
+     struct root as an empty link, shown and written `None` beside roots
+     that hold places (`Mapping<…>(squad, squad, None)`); a struct whose
+     roots are all `None` stays rootless; a written `Pair<Int, Int>(None,
+     None)` is still rootless, and no other site was swept for it.
+  2. **A position is in one container**: handles joined across roots
+     (`either(hurt, b)`, `pk(p, q)` over `squad` and `bench`) are a read-only
+     projection of them, `Mut` kept (`handle_as_proj`); so a write through
+     a consumed bare `T`'s join of two handles (`pk(p, q).hp = 4`, accepted
+     at the baseline) is now `proj-handle:several-roots`, as one through
+     `pick`'s `proj(?r)` slot already was.
+  3. **The joined result is linked to every argument that put a root in
+     the join** (`add_joined_root_links`), not only the one its type names
+     (`proj(d) T`); conservative: a change to the list's root ends it.
+  4. **Rust renders only the identity lambda over the elements' root**
+     (`(q) -> q`: the closure answers the position it is handed); any other
+     callback answering a place there, and a root reached through a path,
+     is `rs-iter-place:call`. A mapping answering places of another root is
+     `rs-root-bundle:unsupported` (two bundles), where the baseline's
+     `rs-generic-proj` refusal no longer fires once `U` is slotted.
+  5. **A `for` over a pass whose `next` projects only over struct roots
+     the pass holds as `None` owns its element** (`answers_over_none_roots`),
+     so `mapping(…, (q) -> copy(q))` hands out values the loop may write.
+  6. **The `None` struct root is an empty link at four sites**
+     (`unify`, `subst_vars_in`, `substitute_links`, `fill_roots_in`): a
+     struct some of whose roots are `None` keeps its roots; one with all
+     unsaid is filled as before. No producer of a partly unsaid struct was
+     found, but none is asserted against.
+- **WP-S5 left**:
+  - **Rust: `mapping` answering places in a root apart from its
+    elements'** (`mapping(iter(squad), (q) -> b0)`, `b0` in `bench`) is
+    `rs-root-bundle:unsupported`, and one answering another place in the
+    elements' root (`(q) -> if c { q } else { q }`) is
+    `rs-iter-place:call`; Kotlin runs both.
+  - **`contains(hurt, b)` / `either(hurt, b)` across roots stay Rust
+    refusals** (`rs-generic-proj:shape`; `either`'s body is
+    `rs-loc:returns-non-anchor-handle`, as at the baseline).
 - **WP-S3 left**:
-  - ~~**Rust: the identity mapping writing its places**~~ (refused by the
-    checker since WP-Q, `fate-poison:loop-source`: `Mapping`'s `f` answers
-    an unslotted `U` bound to `squad`'s places, so the adaptor holds
-    `squad`; WP-Q's agent's call 1)
+  - ~~**Rust: the identity mapping writing its places**~~ (checked and
+    rendered on both backends since WP-S5: `Mapping`'s result has a root
+    of its own; COMPLETED.md's WP-S5 entry. Before, refused by the checker
+    since WP-Q, `fate-poison:loop-source`; WP-Q's agent's call 1)
     (`mapping(iter(squad), (q) -> q)` then `p.hp = …`) was
     `rs-generic-proj:kept-callback` (S2's call 5 settled so): rendering `U`
     as the position needs `U`'s representation read off the handed root

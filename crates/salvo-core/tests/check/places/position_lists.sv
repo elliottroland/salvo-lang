@@ -204,10 +204,10 @@ fn refuses_a_read_only_pick(fixed: List<Player>) -> None {
     (get(fixed, 0) ?: unreachable!()).hp = 5
 }
 
-//--- an_element_in_another_root_is_lent_beside_a_list_of_places
+//--- an_element_in_another_root_joins_a_list_of_places
 // [proj-type-var] A kept bare `elem: T` given a projection in roots apart
-// from the ones the list binds `T` to is lent for the call: `T` stays the
-// list's elements.
+// from the ones the read-only list binds `T` to joins them: `T :=
+// proj(squad | bench) Mut Player`, which the list's elements fit.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn main() -> None {

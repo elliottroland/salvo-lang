@@ -168,10 +168,13 @@ fn main() -> None {
     })
 }
 
-//--- a_foreign_element_the_result_names_is_not_lent
-// [proj-type-var] An element in another root is not lent where the result
-// names its parameter (the result would be rooted in the list's root): the
-// join of both roots does not fit the list.
+//--- an_element_in_another_root_joins_the_list_elements
+// [proj-type-var] [proj-generic-lend] A type variable a read-only list and
+// a bare argument in another root bind joins their roots (read-only
+// covariance: the list's elements fit the join), so `T` means one thing in
+// the whole signature and the result its type names is in either. A write
+// through the joined result is refused, it may be in either container; a
+// change to either root reaches it; a writable list stays invariant.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn either<T>(list: List<T>, d: T) -> proj(d) T => list, d {
@@ -183,6 +186,33 @@ fn main() -> None {
     let bench = Mut List(Mut Player { name: "ada", hp: 1 })
     let views = filter(squad, (q) -> q.hp < 5)
     let b = get(bench, 0) ?: unreachable!()
-    //~ error[proj-type:root-mismatch]
-    let _e = either(views, b)
+    let e = either(views, b)
+    //~ type[proj(squad | bench) Mut Player]
+    type?(e)
+    //~ error[proj-handle:several-roots]
+    e.hp = 3
+    let _in = contains(views, b, eq = (x, y) -> x.name == y.name)
+    //~ error[proj-handle:foreign-place]
+    add(views, b)
 }
+
+//--- a_change_to_either_joined_root_reaches_the_result
+// [proj-type-var] [fate-link] The joined result is in either root its type
+// names: a change to the list's root ends it, as one to the argument's does.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn either<T>(list: List<T>, d: T) -> proj(d) T => list, d {
+    return d
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "bo", hp: 7 })
+    let bench = Mut List(Mut Player { name: "ada", hp: 1 })
+    let views = filter(squad, (q) -> q.hp < 5)
+    let b = get(bench, 0) ?: unreachable!()
+    let e = either(views, b)
+    let _r = remove_first(squad)
+    //~ error[fate-poison:shared-root]
+    let _n = e.name
+}
+

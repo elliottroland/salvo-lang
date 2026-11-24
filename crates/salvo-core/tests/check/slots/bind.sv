@@ -424,3 +424,28 @@ fn main() -> None {
         let _g = b.hp
     }
 }
+
+//--- a_join_of_handles_in_two_roots_is_read_only
+// [proj-handle] [proj-type-var] A position is in one container: two handles
+// in different roots joined at a consumed bare `T` are a read-only
+// projection of both, `Mut` kept, and a write through it is refused.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn pk<T>(a: T, b: T, c: Bool) -> T => !a, !b {
+    if c {
+        return a
+    }
+    return b
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "a", hp: 1 })
+    let bench = Mut List(Mut Player { name: "z", hp: 9 })
+    let p = get(squad, 0) ?: return
+    let q = get(bench, 0) ?: return
+    let r = pk(p, q, true)
+    //~ type[proj(squad | bench) Mut Player]
+    type?(r)
+    //~ error[proj-handle:several-roots]
+    r.hp = 4
+}

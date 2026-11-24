@@ -155,6 +155,99 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — `mapping`'s result gets a root of its own, and a joined `T` means one thing (WP-S5 of ROOTS_BUILD_PLAN.md; [proj-struct-rooted-field] [proj-root-slot] [proj-generic-lend] [proj-type-var] [proj-handle] [rs-slot-root] [rs-root-bundle])
+
+The user's S2.A (b) and S2.B (b) (2026-11-24, ROADMAP §0ce "User's answers
+after WP-N"), built by WP-S5's agent.
+
+- **S2.A: `Mapping<It, T, U, [E]>(i, e, u)`.** std's `Mapping` takes a
+  third root for what its `f` answers: `f: (x: proj(e) T) [E] -> proj(u)
+  U`, `Next<self, proj(u) U, [E]>`, `mapping(…) -> Mut Mapping<It, T, U,
+  [E]>(?i, ?e, ?u)`, `next(m: Mut Mapping<…>(?i, ?e, ?u)) -> Emitted
+  (proj(?u) U) | Finished`, `detach` likewise. The identity mapping binds
+  `u` to the elements' root and is handed it per step, so `for p in
+  mapping(iter(squad), (q) -> q) { p.hp = 2 }` writes `squad` on both
+  backends, and so do the mapping over `iter(hurt)` (two roots apart) and
+  `filtering(mapping(…), …)`. WP-Q's checker data `identity_mapping`
+  (refused, `fate-poison:loop-source`) is accepted; S2's call 5 and S3's
+  call 4 close.
+- **`?u := None`: a struct root holding no place** (the user's F-late
+  answer (1), option (a), built as far as S2.A needs it). A mapping
+  answering a scalar or a value of its own binds `?u := None`; the root is
+  kept as an empty link, shown and written `None` (`Mapping<…>(squad,
+  squad, None)`), where a struct with any `None` root used to lose all its
+  roots (and then took the `let`'s from its initializer, so the mapping
+  over `q.hp` read `(squad, squad, squad)`). A struct whose roots are all
+  `None` is still rootless. Unified with a pattern's slot, a `None` root
+  binds it `None`; a derived result projecting over slots bound `None`
+  borrows nothing; a `for` over a `next` whose result projects only over
+  struct roots the pass holds as `None` owns its element
+  (`answers_over_none_roots`; before, the element of `mapping(…, (q) ->
+  Mut P { … })` became a read-only projection of the source once `next`
+  wrote `proj(?u)`).
+- **An element in a root its pass's source is not in** (a mapping
+  answering a place of another list) is linked to that root as a borrow;
+  it reached the debug build's link-coverage check as an internal error.
+- **Rust.** `adaptor_chain` takes a `mapping` whose call puts `u` in the
+  elements' root (`answers_source_places`, read off `Slotted::handed_over`),
+  so the loop's walk is positions. Only a lambda answering its plain
+  parameter is rendered (`answers_its_element`): it reads and does
+  nothing, so the closure handed to `mapping` answers the position it is
+  handed (`move |__f0_, __x0_: &usize, __b_| *__x0_`) and the lambda is not
+  emitted. Any other answer in the elements' root (`(q) -> if … { q } else
+  { q }`), and a root reached through a path, is `rs-iter-place:call`. (A
+  first build lent the element and turned the answered borrow back into the
+  position with `crate::seq::index_in`; the review found it trusted a run-time
+  trap for what the types do not say, and it rewrote the lambda's text.)
+  The fill the arguments rendered for a replaced `?Next` (a dead `let
+  __argN__ = move |…|` typed over elements) is dropped: over `Mapping` its
+  `T` was ambiguous to rustc (E0283) in `filtering(mapping(…), …)`. A
+  call putting a struct's handed roots in different places (`mapping(iter(
+  squad), (q) -> b0)`, `b0` in `bench`) is `rs-root-bundle:unsupported`:
+  with `U` slotted it reached rustc (E0308), where the baseline refused it
+  (`rs-generic-proj`).
+- **S2.B: a read-only container's `T` joins.** S2's `foreign_lend` (call
+  6) retires: `contains(hurt, b)` and `either<T>(list: List<T>, d: T) ->
+  proj(d) T` called `either(hurt, b)` bind `T := proj(squad | bench) Mut
+  Player` by ROOTS_IN_TYPES.md §3.9's read-only covariance (the list's
+  `List<proj(squad) …>` fits the join through `widens_nested_proj`, as
+  before). A position is in one container: two handles joined across roots
+  are a read-only projection of them (`handle_as_proj` in `unify`'s join,
+  keeping `Mut`; `merge_proj_quals` demotes a handle merged with such a
+  projection), so a write through the joined result is
+  `proj-handle:several-roots`, and a handle in one of the roots still fits
+  the join on a later unify. The result is linked to every argument that
+  put a root in the join (`add_joined_root_links`), so a change to `squad`
+  ends `either(hurt, b)`. `Mut List<T>` stays invariant (`add(hurt, b)` is
+  `proj-handle:foreign-place`). With Q-G1: bare occurrences already
+  joined; the change is the non-bare read-only container no longer forcing
+  a lend. Rust: `rs-generic-proj:shape` for `contains` over positions, and
+  `either` is `rs-loc:returns-non-anchor-handle`, as at the baseline.
+- **What changed for programs**: newly accepted, the identity mapping's
+  writes (checker data `places/rooted_adaptors.sv`, run data
+  `iteration/rooted_adaptors.sv#the_identity_mapping_writes_through_the_sources_places`,
+  both backends), `either(hurt, b)` (run data
+  `iteration/unslotted.sv#std_contains_joins_an_element_in_another_root`,
+  Kotlin), `mapping` answering a field or over a read-only list on Rust
+  (unchanged, now run data); newly refused, a write through a join of two
+  handles in different roots at a consumed bare `T` (`pk(p, q).hp = 4`,
+  agent's call 2) and nothing a run-data program did. Generated code: the
+  examples' std modules move only in the line numbers of `unreachable!`
+  messages (std's `seq.sv` gained doc lines).
+- **Tests**: checker data `places/rooted_adaptors.sv` (`identity_mapping`
+  with `iter(hurt)` and chained, `mapping_owned_values` with `type?` of the
+  `None` root, `identity_mapping_shape_changed`),
+  `slots/callback_written_apart.sv`
+  (`an_element_in_another_root_joins_the_list_elements`,
+  `a_change_to_either_joined_root_reaches_the_result`),
+  `slots/bind.sv#a_join_of_handles_in_two_roots_is_read_only`,
+  `places/position_lists.sv` (renamed for the join); emit data
+  `iteration/rooted_adaptors.sv`
+  (`the_identity_mapping_answers_positions_in_the_bundle`,
+  `a_mapping_answering_another_place_in_the_root_is_refused`,
+  `a_mapping_answering_places_of_another_list_is_refused`,
+  `a_joined_element_answered_by_a_programs_fn_is_refused`).
+
 ### 2026-11-24 — A generic `for` walks any container (WP-N of ROOTS_BUILD_PLAN.md, point 17 of 2026-11-18; [iter-group] [proj-type-var] [implicit-infer] [rs-generic-proj])
 
 Point 17: a function over any source, `fn total<C, It, T>(c: C, f: (x: T)

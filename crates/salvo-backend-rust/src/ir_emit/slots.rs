@@ -86,6 +86,13 @@ impl Slotted {
         self.structs.contains_key(name)
     }
 
+    /// [rs-slot-root] The struct of key `name`'s type parameters that sit
+    /// right under one of its handed roots, as `(root, type parameter)`
+    /// indices (`Mapping`'s `T` under `e` and `U` under `u`).
+    pub fn handed_over(&self, name: &str) -> &[(usize, usize)] {
+        self.structs.get(name).map(|h| h.over.as_slice()).unwrap_or_default()
+    }
+
     /// [rs-slot-root] The type variables of `f` a struct's handed root
     /// written in its signature sits right over (`T` in `next(t: Mut
     /// Filtering<It, T>(?i, ?e)) -> Emitted (proj(?e) T)`).
@@ -1072,10 +1079,10 @@ fn main() -> None {
         assert_eq!(fns.len(), 2);
         for f in fns {
             assert!(!sig::slot_over(Sig::of(f), "T"), "`{}`'s read types still hold its slot", f.name);
-            // [rs-slot-root] `Mapping`'s `T` sits under its handed root `?e`,
-            // which its signature writes as the struct's.
+            // [rs-slot-root] `Mapping`'s `T` sits under its handed root `?e`
+            // and `U` under `?u`, which its signature writes as the struct's.
             if f.name == "next" {
-                assert_eq!(slotted.handed_vars(f), ["T".to_string()], "`next(Mapping)` lost its handed root");
+                assert_eq!(slotted.handed_vars(f), ["T".to_string(), "U".to_string()], "`next(Mapping)` lost its handed roots");
             } else {
                 assert!(sig::slot_over(slotted.of_fn(f), "T"), "`{}`'s slotted signature lost its slot", f.name);
             }

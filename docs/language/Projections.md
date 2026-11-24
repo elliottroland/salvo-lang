@@ -2242,6 +2242,27 @@ let w = pick(p, d, false)          // proj(squad | d) Player: a borrow in squad 
 `d` is lent, not moved, and the result is a view of both roots. Given two
 owned values, `T` is their owned type, as in any language with generics.
 
+A read-only container binding `T` joins the same way: its elements may be
+read as a projection naming more roots than theirs (`List<proj(squad)
+Mut Player>` is read as a `List<proj(squad | bench) Mut Player>`), so a
+plain `T` given a projection in another root joins the two, and `T` means
+the same at every occurrence:
+
+```salvo
+fn either<T>(list: List<T>, d: T) -> proj(d) T => list, d {
+    return d
+}
+
+let hurt = filter(squad, (q) -> q.hp < 5)
+let b = get(bench, 0) ?: return
+let in_hurt = contains(hurt, b, eq = (x, y) -> x.name == y.name)   // T := proj(squad | bench) Mut Player
+let e = either(hurt, b)            // proj(squad | bench) Mut Player: read, never written through
+```
+
+A writable container's elements are exactly its element type, so there
+`T` does not widen: `add(hurt, b)` is refused, `b` being no place in
+`squad` ([The root at a call](#the-root-at-a-call)).
+
 ### Callbacks and implicits over projections
 
 A callback over `T` is built where `T` is concrete, at the call, so it
@@ -2402,10 +2423,24 @@ for p in filtering(iter(squad), (q) -> q.hp < 5) {
 ```
 
 An adaptor of your own that declares no roots holds them: it reads as
-`filtering` does, and the same write ends it before its next step. So does
-`mapping` whose callback answers the source's places (`mapping(iter(squad),
-(q) -> q)`): its result type `U` has no slot, so the `Mapping` holds what
-`U` names.
+`filtering` does, and the same write ends it before its next step.
+
+[mapping](../../lib/std/core/seq.sv#fn-mapping) puts what its callback
+answers in a root of its own, `u`: `Mapping<It, T, U, [E]>(i, e, u)`, its
+`f` written `(x: proj(e) T) [E] -> proj(u) U`. A callback answering the
+source's places (the identity mapping) binds `u` to the elements' root,
+so the adaptor is handed it per step and the loop writes through what it
+finds, as over `filtering`:
+
+```salvo
+for p in mapping(iter(squad), (q) -> q) {
+    p.hp = 2                   // writes squad; the adaptor stands
+}
+let m = mapping(iter(squad), (q) -> q.hp)   // Mut Mapping<…, Mut Player, Int, []>(squad, squad, None)
+```
+
+A callback answering a scalar or a value of its own binds `u` to `None`, a
+root that holds no place, and the loop owns each element it is handed.
 
 A fn type puts a root on a **parameter** the same way: `keep: (x: proj(?e)
 T) [E] -> Bool` is handed the elements' root by the enclosing signature,

@@ -179,7 +179,7 @@ pub fn next__Filtering_<It, T: Clone, E: Clone, __R0_>(e_: &E, t: &mut crate::st
             return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<T>(x__2_));
         };
     }
-    panic!("salvo: unreachable at std.core.seq:357:5");
+    panic!("salvo: unreachable at std.core.seq:377:5");
     return crate::unions::Union2::U2(crate::std_core_iterator::finished());
 }
 
@@ -351,7 +351,7 @@ pub fn next__SkippingWhile_<It, T: Clone, E: Clone, __R0_>(e_: &E, t: &mut crate
             return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<T>(x__3_));
         };
     }
-    panic!("salvo: unreachable at std.core.seq:580:5");
+    panic!("salvo: unreachable at std.core.seq:600:5");
     return crate::unions::Union2::U2(crate::std_core_iterator::finished());
 }
 

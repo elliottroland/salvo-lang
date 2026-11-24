@@ -43,15 +43,53 @@ fn shape_changed_in_the_loop(squad: Mut List<Mut Player>) [] -> None => squad: M
     }
 }
 
-// [fate-held] The identity mapping hands out the source's places, and its
-// kept `f` answers them: `U` has no slot, so the `Mapping` holds `squad`,
-// and a write through what it handed out ends it before its next step.
+// [proj-struct-rooted-field] The identity mapping hands out the source's
+// places: its result is in a root of its own (`Mapping<…>(i, e, u)`, `f`
+// answering `proj(u) U`), handed per step as the elements' is, so a write
+// through what it handed out leaves it standing.
 fn identity_mapping(squad: Mut List<Mut Player>) [] -> None => squad: Mut {
-    //~ error[fate-poison:loop-source]
-    for p in mapping(iter(squad), (q) -> q) {
+    let m = mapping(iter(squad), (q) -> q)
+    //~ type[Mut Mapping<Mut ListIter<Mut Player>(squad), Mut Player, Mut Player, []>(squad, squad, squad)]
+    type?(m)
+    for p in m {
         //~ type[proj(squad) Mut Player]
         type?(p)
         p.hp = 2
+    }
+    let hurt = filter(squad, (q) -> q.hp < 5)
+    for p in mapping(iter(hurt), (q) -> q) {
+        //~ type[proj(squad) Mut Player]
+        type?(p)
+        p.hp = 3
+    }
+    for p in filtering(mapping(iter(squad), (q) -> q), (q) -> q.hp > 1) {
+        p.hp = 4
+    }
+}
+
+// [proj-root-slot] A mapping answering a scalar or an owned value binds its
+// result's root `None`: its elements are the loop's own.
+fn mapping_owned_values(squad: Mut List<Mut Player>) [] -> None => squad: Mut {
+    let m = mapping(iter(squad), (q) -> q.hp)
+    //~ type[Mut Mapping<Mut ListIter<Mut Player>(squad), Mut Player, Int, []>(squad, squad, None)]
+    type?(m)
+    for _h in m {
+        //~ type[Int]
+        type?(_h)
+    }
+    for p in mapping(iter(squad), (q) -> copy(q)) {
+        //~ type[Mut Player]
+        type?(p)
+        p.hp = 5
+    }
+}
+
+// A change to the source's shape while the identity mapping hands out its
+// places is still the loop's error.
+fn identity_mapping_shape_changed(squad: Mut List<Mut Player>) [] -> None => squad: Mut {
+    //~ error[fate-poison:loop-source]
+    for _p in mapping(iter(squad), (q) -> q) {
+        add(squad, Mut Player { name: "z", hp: 1 })
     }
 }
 

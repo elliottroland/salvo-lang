@@ -1297,6 +1297,10 @@ fn merge_proj_quals(quals: Vec<Qual>, outer_from: usize) -> Vec<Qual> {
     // merge is rootless too, as a join with one is.
     let rootless = projs.iter().any(|q| q.links.is_empty());
     let links = if rootless { Vec::new() } else { normalize_chain(outer.iter().chain(&inner).flat_map(|q| q.links.iter().cloned()).collect()) };
+    // [proj-handle] A position is in one container: a handle merged with a
+    // projection of several roots (`proj(d) T` at `T := proj(squad |
+    // bench) …`) is a read-only projection of them.
+    let name = if name == "ref" && projs.len() > 1 && projs.iter().any(|q| q.name == "proj" && q.links.first().is_some_and(|l| link_roots(l).len() > 1)) { "proj" } else { name };
     if rootless || !links.is_empty() {
         rest.push(Qual { name: name.to_string(), args, links, effect: false });
     }
@@ -3027,6 +3031,9 @@ impl fmt::Display for Ty {
             // the places it may be one of, joined (`a | b`), a slot `?r`, a
             // fn type's own parameter by its index (`#0`), a rooted variable
             // `It(?i)`.
+            // [proj-root-slot] A struct root naming nothing reads as written,
+            // `None`.
+            Ty::Link(roots) if roots.is_empty() => write!(f, "None"),
             Ty::Link(roots) => {
                 let parts: Vec<String> = roots.iter().map(|r| r.to_string()).collect();
                 write!(f, "{}", parts.join(" | "))

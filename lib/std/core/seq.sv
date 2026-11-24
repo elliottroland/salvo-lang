@@ -290,22 +290,27 @@ export fn drop<T>(value: T) [] -> None => !value {
 
 // The iterator [mapping] answers: the elements of its source, each passed
 // through a function as it is reached.
-// @compilerrules [seq-lazy]
-export struct Mapping<It canbe linear, T, U, [E]>(i, e) : Next<self, U, [E]> canbe Mut {
+//
+// Its roots are the source iterator's own (`i`), its elements' (`e`) and
+// its results' (`u`): a function answering the element itself hands out
+// the source's places, so `u` is the elements' root; one answering a
+// scalar or a value of its own leaves `u` as `None`.
+// @compilerrules [seq-lazy, proj-struct-rooted-field]
+export struct Mapping<It canbe linear, T, U, [E]>(i, e, u) : Next<self, proj(u) U, [E]> canbe Mut {
     src: It(i)
     step: (s: Mut It(i)) [E] -> Emitted (proj(e) T) | Finished
-    f: (x: proj(e) T) [E] -> U
+    f: (x: proj(e) T) [E] -> proj(u) U
 }
 
 // Pulls the next element from the source and answers it mapped.
-export fn next<It canbe linear, T, U, [E]>(m: Mut Mapping<It, T, U, [E]>(?i, ?e)) [E] -> Emitted U | Finished => m: Mut {
+export fn next<It canbe linear, T, U, [E]>(m: Mut Mapping<It, T, U, [E]>(?i, ?e, ?u)) [E] -> Emitted (proj(?u) U) | Finished => m: Mut {
     let step = m.step
     let x = step(m.src)
     if x is Finished {
         return finished()
     }
     let f = m.f
-    let y: U = f(x)
+    let y = f(x)
     return emitted(y)
 }
 
@@ -320,15 +325,30 @@ export fn next<It canbe linear, T, U, [E]>(m: Mut Mapping<It, T, U, [E]>(?i, ?e)
 // }
 // ```
 //
+// A function answering the element it is given hands out the source's own
+// places, which a loop may write through:
+//
+// ```
+// struct Player canbe Mut { name: Str, hp: Int }
+//
+// fn heal(squad: Mut List<Mut Player>) -> None {
+//     for p in mapping(iter(squad), (q) -> q) {
+//         p.hp = 2                                     // writes squad's element
+//     }
+// }
+// ```
+//
 // @param it  the source, which the adaptor takes over (see [detach])
-// @param f   the function applied to each element
-// @compilerrules [seq-lazy]
+// @param f   the function applied to each element; what it answers is in
+//            the adaptor's third root, the elements' when it answers the
+//            element, `None` when it answers a value of its own
+// @compilerrules [seq-lazy, proj-struct-rooted-field]
 export fn mapping<It canbe linear, T, U, [E]>(
     it: It(?i),
-    f: (x: proj(?e) T) [E] -> U,
+    f: (x: proj(?e) T) [E] -> proj(?u) U,
     ?Next<It, proj(?e) T, [E]>
-) [] -> Mut Mapping<It, T, U, [E]>(?i, ?e) => !it, !f {
-    return Mut Mapping<It, T, U, [E]>(i, e) { src: it, step: copy(next), f: f }
+) [] -> Mut Mapping<It, T, U, [E]>(?i, ?e, ?u) => !it, !f {
+    return Mut Mapping<It, T, U, [E]>(i, e, u) { src: it, step: copy(next), f: f }
 }
 
 // Ends a [Mapping] and answers its source, at the position it reached.
@@ -336,7 +356,7 @@ export fn mapping<It canbe linear, T, U, [E]>(
 // This is how a caller reads on past an adaptor, and how an adaptor over a
 // source that must be closed is ended: `close(detach(m))`.
 // @compilerrules [seq-lazy, linear-container]
-export fn detach<It canbe linear, T, U, [E]>(it: Mapping<It, T, U, [E]>(?i, ?e)) [] -> It(?i) => !it {
+export fn detach<It canbe linear, T, U, [E]>(it: Mapping<It, T, U, [E]>(?i, ?e, ?u)) [] -> It(?i) => !it {
     return it.src
 }
 

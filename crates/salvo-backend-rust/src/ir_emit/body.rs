@@ -6333,12 +6333,27 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // whose elements a callback writes (or one the caller holds
                 // as positions): the walk is over positions, its root the
                 // call's bundle, the callbacks over the elements wrapped.
+                // [rs-root-bundle] A struct handing its fns one bundle of roots
+                // (`Mapping`'s `e` and `u`) is rendered over one root: a call
+                // putting its handed roots in different places (a mapping
+                // answering places of another list) is refused.
+                if let Ty::Named { name, roots, .. } = e.ty.strip_quals() {
+                    let held: Vec<Vec<Ty>> = self.s.slotted.handed_over(name).iter().filter_map(|(ri, _)| match roots.get(*ri) {
+                        Some(Ty::Link(rs)) if !rs.is_empty() => Some(rs.clone()),
+                        _ => None,
+                    }).collect();
+                    if held.windows(2).any(|w| w[0] != w[1]) {
+                        let named: Vec<String> = held.iter().map(|rs| rs.iter().map(|r| format!("`{r}`")).collect::<Vec<_>>().join(" | ")).collect();
+                        self.error(messages::rs_root_bundle_unsupported(&format!("`{}` answers a `{}` whose elements are in {} and {}, two roots where its fns are handed one", f.name, salvo_core::typekey::plain(name), named[0], named[named.len() - 1])));
+                        return "()".to_string();
+                    }
+                }
                 let forced = self.f.force_pos.remove(&(e as *const Expr as usize));
                 let errors_before = self.s.errors.len();
                 let walk = if !rooted.is_empty() {
                     None
                 } else {
-                    match self.walk_call(f, &ps, args, forced, indent) {
+                    match self.walk_call(f, &ps, args, &e.ty, forced, indent) {
                         Some(Ok(w)) => Some(w),
                         Some(Err(why)) => {
                             self.error(messages::rs_iter_place_call(&f.name, why));

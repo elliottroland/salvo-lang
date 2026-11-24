@@ -13767,14 +13767,25 @@ between endpoints and delivers what arrives into the scheduler.
     is the expression body, a `return`'s value or a block body's tail, read
     through `if`/`when` branches and block tails. Implementation:
     `lent_elem_params`, `refuse_lent_elem_answer`.
-  * **An element in another root is lent beside a list of places**
-    (WP-S2): a kept bare `elem: T` given a projection in roots apart from
-    the projection a non-bare occurrence bound `T` to (`contains(hurt, b)`,
-    `b` in `bench`) is lent for the call and `T` stays the list's elements,
-    as the slotted `contains` did, unless the result names that parameter
-    (`-> proj(d) T`, or a derived return of it); Rust refuses it
-    (`rs-generic-proj:shape`, positions into two containers).
-    Implementation: `foreign_lend` in `select_among`.
+  * **An element in another root joins a read-only list's roots**
+    (WP-S5, the user's S2.B (b), 2026-11-24, retiring WP-S2's lend): a
+    kept bare `elem: T` given a projection in roots apart from the ones a
+    read-only container bound `T` to (`List<T>` given `List<proj(squad)
+    Mut Player>`, `d: T` given `proj(bench) Mut Player`) joins them by
+    ROOTS_IN_TYPES.md §3.9's read-only covariance, so `T` means one thing
+    in the whole signature: `contains(hurt, b)` binds `T := proj(squad |
+    bench) Mut Player`, the list's elements fit it, and `either<T>(list:
+    List<T>, d: T) -> proj(d) T` called `either(hurt, b)` answers
+    `proj(squad | bench) Mut Player`. A position is in one container, so
+    handles joined across roots are a read-only projection of them
+    (`handle_as_proj`; a handle merged with such a join is one too,
+    `merge_proj_quals`): a write through the joined result is
+    `proj-handle:several-roots`, and a handle in one of the roots fits the
+    join. The result is linked to every argument that put a root in the
+    join (`add_joined_root_links`), so a change to `squad` ends it. A
+    writable container stays invariant: `add(hurt, b)` is
+    `proj-handle:foreign-place` as before. Rust refuses the join over
+    positions (`rs-generic-proj:shape`, positions into two containers).
   * **An `(x: Mut T)` callback needs writable elements** (2026-11-18, R4;
     Projections.md "Projections and generics"): where `T` is an element
     the callee hands the callback (inside a non-fn value parameter's type)
@@ -14250,8 +14261,16 @@ between endpoints and delivers what arrives into the scheduler.
   T, [E]>(i, e) : Next<self, proj(e) T, [E]>`, `filtering(it: It(?i),
   keep: (x: proj(?e) T), ?Next<It, proj(?e) T>) -> Mut Filtering<It, T,
   [E]>(?i, ?e)`, `next(t: Mut Filtering<It, T, [E]>(?i, ?e)) -> Emitted
-  (proj(?e) T) | Finished`; `Mapping<It, T, U, [E]>(i, e)`'s `f` answers
-  a plain `U`. So `filtering(iter(hurt), …)` over a list of places in
+  (proj(?e) T) | Finished`. `Mapping` puts its result in a root of its
+  own (WP-S5, the user's S2.A (b), 2026-11-24): `struct Mapping<It, T, U,
+  [E]>(i, e, u) : Next<self, proj(u) U, [E]>` with `f: (x: proj(e) T) [E]
+  -> proj(u) U`, `mapping(…) -> Mut Mapping<It, T, U, [E]>(?i, ?e, ?u)`,
+  `next(m: Mut Mapping<…>(?i, ?e, ?u)) -> Emitted (proj(?u) U) |
+  Finished`, so the identity mapping hands out the source's places per
+  step as `filtering` does (`for p in mapping(iter(squad), (q) -> q) {
+  p.hp = 2 }` writes `squad`), and a mapping answering a scalar or an
+  owned value binds `?u := None`, its elements the loop's own. So
+  `filtering(iter(hurt), …)` over a list of places in
   `squad` is `Filtering<…>(hurt, squad)` with `T := Mut Player`, and a
   loop over an adaptor writes through the places it hands out (`for p in
   filtering(iter(squad), (q) -> q.hp < 5) { p.hp = 10 }`): the struct
@@ -14273,8 +14292,20 @@ between endpoints and delivers what arrives into the scheduler.
   * a signature whose parameter writes binders at the roots of a struct
     handing a root (one only fn-typed fields name), and that the result
     does not name, is lowered as written, so the body reads the fields'
-    links in those slots (`next(m: Mut Mapping<It, T, U>(?i, ?e))`;
-    `sig_node_index`, `binder_at_struct_root`, `hands_a_root`).
+    links in those slots (`next(m: Mut Mapping<It, T, U>(?i, ?e, ?u))`;
+    `sig_node_index`, `binder_at_struct_root`, `hands_a_root`);
+  * **a struct root holding no place is `None`** beside roots that hold
+    some (the user's answer to F-late's question 1, option (a), built as
+    far as WP-S5 needed it): a slot bound `None` leaves that root an empty
+    link, shown and written `None` (`Mapping<…>(squad, squad, None)`), and
+    a struct whose every root is `None` is rootless as before
+    (`subst_vars_in`, `substitute_links`, `fill_roots_in`); unified with a
+    pattern's slot, such a root binds it `None` (`unify`); a result
+    projecting over slots the call bound `None` borrows nothing, and a
+    `for` over a `next` projecting only over roots the pass holds as `None`
+    owns its elements (`answers_over_none_roots`);
+  * an element of a pass in a root its source is not in (a mapping
+    answering a place of another list) is a borrow of that root too.
   An adaptor of the program's own with the same shape is the same type.
   One declaring no roots (fields keeping fn values over `It` and `T`) holds
   its source [fate-held]: it reads as before, and a write through what it

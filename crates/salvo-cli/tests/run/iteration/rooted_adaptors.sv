@@ -143,6 +143,74 @@ fn main() [use] {
 //= b 7
 //= c 11
 
+//--- the_identity_mapping_writes_through_the_sources_places
+// [proj-struct-rooted-field] [rs-slot-root] `mapping`'s result is in a root
+// of its own (`Mapping<It, T, U, [E]>(i, e, u)`): the identity mapping binds
+// it to the elements' root, so the loop writes through the source's places,
+// over a list of the program's own, over a list of positions in it (two
+// roots apart, `hurt` and `squad`), and chained; a mapping answering a
+// scalar or a copy binds it `None`, its elements the loop's own.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn show(squad: List<Mut Player>) [Console] -> None {
+    for p in squad {
+        println("${p.name} ${p.hp}")
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 7 }, Mut Player { name: "c", hp: 3 })
+    for p in mapping(iter(squad), (q) -> q) {
+        p.hp = p.hp + 1
+    }
+    show(squad)
+    let hurt = filter(squad, (q) -> q.name != "b")
+    for p in mapping(iter(hurt), (q) -> q) {
+        p.hp = 5
+    }
+    show(squad)
+    for p in filtering(mapping(iter(squad), (q) -> q), (q) -> q.hp > 5) {
+        p.hp = 0
+    }
+    show(squad)
+    for h in mapping(iter(squad), (q) -> q.hp) {
+        println("${h}")
+    }
+    for p in mapping(iter(squad), (q) -> copy(q)) {
+        p.hp = 99
+    }
+    show(squad)
+    for n in mapping(iter(squad), (q) -> q.name) {
+        println(n)
+    }
+    let words = List("x", "y")
+    for w in mapping(iter(words), (w) -> w) {
+        println(w)
+    }
+}
+//= stdout
+//= a 2
+//= b 8
+//= c 4
+//= a 5
+//= b 8
+//= c 5
+//= a 5
+//= b 0
+//= c 5
+//= 5
+//= 0
+//= 5
+//= a 5
+//= b 0
+//= c 5
+//= a
+//= b
+//= c
+//= x
+//= y
+
 //--- a_programs_own_rootless_adaptor_reads_on_kotlin
 // [rs-generic-proj] An adaptor declaring no roots, its fields keeping fn
 // values over the source: read through on Kotlin.
