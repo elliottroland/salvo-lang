@@ -56,7 +56,7 @@ pub fn to_map<T: Clone, K: Clone, V: Clone, E: Clone>(e_: &E, items: &Vec<T>, en
 }
 
 pub fn get_platform_<K: Clone, V: Clone>(map: &crate::std_core_map::Map<K, V>, key: &K, hash: &mut dyn FnMut(&K) -> i64, eq: &mut dyn FnMut(&K, &K) -> bool) -> Option<usize> {
-    crate::platform_std_core_map::slot_of(map, key, hash, eq)
+    crate::platform_std_core_map::get(map, key, hash, eq)
 }
 
 pub fn put_platform_<K: Clone, V: Clone>(map: &mut crate::std_core_map::Map<K, V>, mut key: K, mut value: V, hash: &mut dyn FnMut(&K) -> i64, eq: &mut dyn FnMut(&K, &K) -> bool) {
@@ -88,7 +88,7 @@ pub fn KeyOf_qualifies_<K: Clone, V: Clone>(key: &K, map: &crate::std_core_map::
 }
 
 pub fn get_present_platform_<K: Clone, V: Clone>(map: &crate::std_core_map::Map<K, V>, key: &K, hash: &mut dyn FnMut(&K) -> i64, eq: &mut dyn FnMut(&K, &K) -> bool) -> usize {
-    crate::platform_std_core_map::slot_of(map, key, hash, eq).expect("salvo: a `KeyOf` key is present")
+    crate::platform_std_core_map::get_present(map, key, hash, eq)
 }
 
 pub fn get<K: Clone, V: Clone>(map: &crate::std_core_map::Map<K, V>, key: &K, hash: &mut dyn FnMut(&K) -> i64, eq: &mut dyn FnMut(&K, &K) -> bool) -> usize {
@@ -217,11 +217,11 @@ pub fn slot_count_platform_<K: Clone, V: Clone>(map: &crate::std_core_map::Map<K
     crate::platform_std_core_map::slot_count(map)
 }
 
-pub fn key_at_platform_<K: Clone, V: Clone>(map: &crate::std_core_map::Map<K, V>, mut at: i32) -> Option<&K> {
+pub fn key_at_platform_<K: Clone, V: Clone>(map: &crate::std_core_map::Map<K, V>, mut at: i32) -> Option<usize> {
     crate::platform_std_core_map::key_at(map, at)
 }
 
-pub fn value_at_platform_<K: Clone, V: Clone>(map: &crate::std_core_map::Map<K, V>, mut at: i32) -> &V {
+pub fn value_at_platform_<K: Clone, V: Clone>(map: &crate::std_core_map::Map<K, V>, mut at: i32) -> usize {
     crate::platform_std_core_map::value_at(map, at)
 }
 
@@ -248,11 +248,11 @@ pub fn next__MapEntriesIter_<'a_, K: Clone, V: Clone>(p: &mut crate::std_core_ma
         };
         let mut here: i32 = p.at;
         p.at = i32::wrapping_add(p.at, 1i32);
-        let mut key: Option<&K> = crate::std_core_map::key_at_platform_::<K, V>(p.map, here);
-        if !(key.is_none()) {
-            let mut value: &V = crate::std_core_map::value_at_platform_::<K, V>(p.map, here);
-            let mut key__1_ = key.unwrap();
-            return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<crate::std_core_map::MapEntry<'_, K, V>>(crate::std_core_map::MapEntry { key: key__1_, value: value }));
+        let __h1__: Option<usize> = crate::std_core_map::key_at_platform_(p.map, here);
+        if !(__h1__.map(|__x_| &(*p.map.slot_key(__x_))).is_none()) {
+            let __h2__: usize = crate::std_core_map::value_at_platform_(p.map, here);
+            let __h3__ = __h1__.expect("salvo: value is absent");
+            return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<crate::std_core_map::MapEntry<'_, K, V>>(crate::std_core_map::MapEntry { key: &(*p.map.slot_key(__h3__)), value: &p.map[__h2__] }));
         };
     }
     return crate::unions::Union2::U2(crate::std_core_iterator::finished());
@@ -275,9 +275,9 @@ pub fn next__MapValuesIter_<'a_, K: Clone, V: Clone>(p: &mut crate::std_core_map
         };
         let mut here: i32 = p.at;
         p.at = i32::wrapping_add(p.at, 1i32);
-        if !((crate::std_core_map::key_at_platform_::<K, V>(p.map, here)).is_none()) {
-            let mut value: &V = crate::std_core_map::value_at_platform_::<K, V>(p.map, here);
-            return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<&V>(value));
+        if !(({ match crate::std_core_map::key_at_platform_(p.map, here) { Some(__l1__) => Some(&(*p.map.slot_key(__l1__))), None => None } }).is_none()) {
+            let __h2__: usize = crate::std_core_map::value_at_platform_(p.map, here);
+            return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<&V>(&p.map[__h2__]));
         };
     }
     return crate::unions::Union2::U2(crate::std_core_iterator::finished());

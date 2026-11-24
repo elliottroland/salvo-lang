@@ -17,11 +17,11 @@
 //!   anchored in `c` [proj-anchor], and `p: proj Mut X` is a position the
 //!   caller materializes (the same as a kept `p: Mut X`);
 //! * a local annotated `proj … Mut X` is a position;
-//! * an `intrinsic` fn's result, and a std `platform` fn's, is a borrow,
-//!   except std's own platform locators, whose position the backends write
-//!   ([`is_platform_locator`]); a program's `platform` fn is read as a Salvo
-//!   fn of its signature is: its host is trusted to answer the position the
-//!   backend asks for.
+//! * an `intrinsic` fn's result is a borrow, except the intrinsic
+//!   locators, whose position each backend writes ([`is_intrinsic_locator`]);
+//!   a `platform` fn, std's or a program's, is read as a Salvo fn of its
+//!   signature is: its host is trusted to answer the position the backend
+//!   asks for.
 //!
 //! The pass marks a position by renaming its `proj` qualifier to
 //! [`POSITION`], a name no program can write (`ref` is a reserved word with
@@ -44,17 +44,12 @@ pub fn is_projection(name: &str) -> bool {
     name == "proj" || name == POSITION
 }
 
-/// [rs-loc] std's platform locators: host primitives whose position each
-/// backend writes itself (the index under a bounds test, a map entry's
-/// slot), so their results are positions though host code answers them.
-pub fn is_platform_locator(module: &str, name: &str) -> bool {
-    use crate::known::{GET_AT_FN, GET_FN, GET_PRESENT_FN};
+/// [col-slice] The intrinsic locators: a list's slice and an array's range
+/// step, a run of the root's elements that each backend writes as its own
+/// range, so their results are positions though no Salvo body answers them.
+pub fn is_intrinsic_locator(module: &str, name: &str) -> bool {
     match module {
-        "std.core.list" => name == GET_FN || name == GET_AT_FN || name == crate::known::SLICE_FN,
-        "std.core.deque" => name == GET_FN || name == GET_AT_FN,
-        "std.core.map" => name == GET_FN || name == GET_PRESENT_FN,
-        // [col-slice] The range step and a list's slice: a run of the
-        // root's elements, which each backend writes as its own range.
+        "std.core.list" => name == crate::known::SLICE_FN,
         "std.core.array" => name == crate::known::RANGE_STEP_FN,
         _ => false,
     }
@@ -82,11 +77,10 @@ pub fn lower(module: &mut Module, path: &str) -> Vec<Diagnostic> {
                         generics.extend(gs.iter().cloned());
                     }
                 }
-                // [platform-proj] A program's host answers positions as a
-                // Salvo fn's body does; std's are readers but for its own
-                // locators.
-                let std = path == "std" || path.starts_with("std.");
-                let host = (f.intrinsic || (f.platform && std)) && !is_platform_locator(path, &f.name.name);
+                // [platform-proj] A host, std's or a program's, answers
+                // positions as a Salvo fn's body does; an intrinsic is a
+                // reader but for the intrinsic locators.
+                let host = f.intrinsic && !is_intrinsic_locator(path, &f.name.name);
                 lower_fn(f, &generics, host, &mut diags);
             }
             Item::Effect(e) => {

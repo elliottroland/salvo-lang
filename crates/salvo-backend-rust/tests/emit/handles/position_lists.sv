@@ -31,14 +31,13 @@ fn count_hurt(squad: Mut List<Mut Player>) -> Int {
 
 //--- get_on_a_position_list_is_a_handle_into_the_root
 // [rs-pos-list] An element taken by `get` is the position the list holds at
-// that index, a handle into the list's root: std's `get` answers the index
-// into the positions, read off its signature, and the position is the one
-// stored there.
+// that index, a handle into the list's root: std's `get` is a `Placed`
+// locator, and over positions its place is the position stored there.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal_first(squad: Mut List<Mut Player>) -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits: let __h3__: usize = crate::std_core_list::get_platform_(&hurt, 0i32).map(|__k_| hurt[__k_]).expect(
+    //~ emits: let __h3__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&hurt, 0i32).expect(
     let first = get(hurt, 0) ?: unreachable!()
     //~ emits: squad[__h3__].hp = 20i32;
     first.hp = 20
@@ -220,14 +219,14 @@ fn main() [use] {
 }
 
 //--- get_on_a_position_list_indexes_it
-// [rs-pos-list] [platform-proj] `get(hurt, i)` is std's platform `get`,
-// its index into the positions mapped to the position stored there (O(1),
-// no loop), and `last`, a `Placed` locator, answers the stored position.
+// [rs-pos-list] [platform-proj] `get(hurt, i)` is std's platform `get`, a
+// `Placed` locator as `last` is: over positions, each answers the position
+// stored there (O(1), no loop).
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal(squad: Mut List<Mut Player>, i: Int) -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits: let __h3__: Option<usize> = crate::std_core_list::get_platform_(&hurt, i).map(|__k_| hurt[__k_]);
+    //~ emits: let __h3__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&hurt, i);
     let p = get(hurt, i) ?: return
     p.hp = 10
     //~ emits: let __h6__: Option<usize> = crate::std_core_list::last::<_, crate::seq::Stored>(&hurt);
@@ -315,7 +314,7 @@ fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
 }
 
 fn write(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
-    //~ emits:     let __h1__: Option<usize> = crate::std_core_list::get_platform_(&*squad, 0i32);
+    //~ emits:     let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*squad, 0i32);
     //~|     let __h3__: usize = match __h1__ { Some(__l2__) => __l2__, None => { return; } };
     let p = get(squad, 0) ?: return
     let q = get(squad, 1) ?: return

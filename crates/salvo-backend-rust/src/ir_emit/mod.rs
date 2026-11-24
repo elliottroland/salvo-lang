@@ -736,16 +736,14 @@ impl<'p> Shared<'p> {
 
     /// [rs-host-abi] Whether the platform fn `f`'s type parameter `v` is
     /// bound `Send + 'static` for its host rather than as a Salvo fn's: one
-    /// of std's runtime's, or a user's `canbe linear` one.
+    /// of std's runtime's, whose values it holds across threads. Any other
+    /// host's `T canbe linear` is a Salvo fn's (no bound at all).
     pub fn host_static(&self, f: &FnDecl, v: &str) -> bool {
         if f.kind != salvo_core::ir::FnKind::Platform || f.type_params.iter().all(|t| t.name != v || t.effect) {
             return false;
         }
         let Some(file) = self.program.files.iter().find(|x| x.module == *f.id.module()) else { return false };
-        if file.is_std {
-            return file.module.is_std_internal();
-        }
-        f.type_params.iter().any(|t| t.name == v && t.canbe_linear)
+        file.is_std && file.module.is_std_internal()
     }
 
     /// [rs-host-abi] Whether `t` holds a projection of a concrete type

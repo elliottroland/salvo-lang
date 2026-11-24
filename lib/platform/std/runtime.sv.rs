@@ -1184,7 +1184,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
             crate::std_runtime::drop_dyn_platform_(msg);
             return crate::unions::Union4::U2(crate::std_runtime::Dead {});
         };
-        let __h1__: usize = crate::std_core_list::get_platform_(&self.actors, addr).expect("salvo: value is absent at std.runtime:884:38");
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.actors, addr).expect("salvo: value is absent at std.runtime:884:38");
         if self.actors[__h1__].dead {
             crate::std_runtime::drop_dyn_platform_(msg);
             return crate::unions::Union4::U2(crate::std_runtime::Dead {});
@@ -1207,7 +1207,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
         return crate::unions::Union4::U1(crate::std_runtime::Sent {});
     }
     fn set_proxy(&mut self, addr: i32) {
-        let __h1__: usize = crate::std_core_list::get_platform_(&self.actors, addr).expect("salvo: value is absent at std.runtime:1160:38");
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.actors, addr).expect("salvo: value is absent at std.runtime:1160:38");
         self.actors[__h1__].proxy = true;
     }
     fn enqueue_remote(&mut self, addr: i32, msg: crate::std_runtime::Dyn, from: i64) -> bool {
@@ -1215,7 +1215,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
             crate::std_runtime::drop_dyn_platform_(msg);
             return false;
         };
-        let __h1__: usize = crate::std_core_list::get_platform_(&self.actors, addr).expect("salvo: value is absent at std.runtime:912:38");
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.actors, addr).expect("salvo: value is absent at std.runtime:912:38");
         if self.actors[__h1__].dead {
             crate::std_runtime::drop_dyn_platform_(msg);
             return false;
@@ -1231,7 +1231,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
         return true;
     }
     fn kill(&mut self, addr: i32, reason: String) {
-        let __h1__: usize = crate::std_core_list::get_platform_(&self.actors, addr).expect("salvo: value is absent at std.runtime:929:38");
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.actors, addr).expect("salvo: value is absent at std.runtime:929:38");
         if self.actors[__h1__].dead {
             return;
         };
@@ -1269,7 +1269,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
     fn mint_actor(&mut self, addr: i32, gated: bool) -> crate::std_runtime::Token {
         self.next_slot = i64::wrapping_add(self.next_slot, 1i64);
         let mut slot: i64 = self.next_slot;
-        let __h1__: usize = crate::std_core_list::get_platform_(&self.actors, addr).expect("salvo: value is absent at std.runtime:951:38");
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.actors, addr).expect("salvo: value is absent at std.runtime:951:38");
         if gated {
             self.actors[__h1__].gate = Some(slot);
         };
@@ -1278,12 +1278,12 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
     }
     fn mint_task(&mut self, pool: i32, body: crate::std_runtime::Body) -> crate::std_runtime::Token {
         self.next_slot = i64::wrapping_add(self.next_slot, 1i64);
-        let __h1__: usize = crate::std_core_list::get_platform_(&self.pools, pool).expect("salvo: value is absent at std.runtime:961:37");
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.pools, pool).expect("salvo: value is absent at std.runtime:961:37");
         self.pools[__h1__].owed = i32::wrapping_add(self.pools[__h1__].owed, 1i32);
         return crate::std_runtime::Token { target: crate::unions::Union3::U3(crate::std_runtime::ToTask { pool: pool, body: body }), slot: self.next_slot, tracked: true };
     }
     fn mint_waiter(&mut self, pool: i32) -> crate::std_runtime::WaiterMint {
-        let __h1__: usize = crate::std_core_list::get_platform_(&self.pools, pool).expect("salvo: value is absent at std.runtime:967:37");
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.pools, pool).expect("salvo: value is absent at std.runtime:967:37");
         self.pools[__h1__].owed = i32::wrapping_add(self.pools[__h1__].owed, 1i32);
         self.next_slot = i64::wrapping_add(self.next_slot, 1i64);
         let mut wid: i32 = crate::std_runtime::reuse_waiter(&mut self.waiters, &mut self.free_waiters, pool, self.next_slot);
@@ -1295,7 +1295,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
     }
     fn watch_actor(&mut self, addr: i32, t: crate::std_runtime::Token) {
         let mut watch: crate::std_runtime::Token = crate::std_runtime::untrack(&mut self.actors, &mut self.waiters, &mut self.pools, t);
-        let __h1__: usize = crate::std_core_list::get_platform_(&self.actors, addr).expect("salvo: value is absent at std.runtime:981:38");
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.actors, addr).expect("salvo: value is absent at std.runtime:981:38");
         if self.actors[__h1__].dead {
             let mut reason: String = (self.actors[__h1__].exit_reason).to_string();
             crate::std_runtime::deliver_to(&mut self.actors, &mut self.waiters, &mut self.pools, watch, crate::std_runtime::erase_platform_::<crate::std_core_actor::Exit>(crate::std_core_actor::Exit { reason: reason }));
@@ -1310,7 +1310,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
     }
     fn next_work(&mut self, pool: i32, idle: crate::std_runtime::Parker) -> Option<crate::unions::Union3<crate::std_runtime::RunActor, crate::std_runtime::RunTask, crate::std_runtime::Retire>> {
         if {
-            let __h1__: usize = crate::std_core_list::get_platform_(&self.pools, pool).expect("salvo: value is absent at std.runtime:1001:33");
+            let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.pools, pool).expect("salvo: value is absent at std.runtime:1001:33");
             self.pools[__h1__].retired
         } {
             self.retired = i32::wrapping_add(self.retired, 1i32);
@@ -1327,7 +1327,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
             self.active = i32::wrapping_add(self.active, 1i32);
             return Some(crate::unions::Union3::U2(rt));
         };
-        let __h2__: usize = crate::std_core_list::get_platform_(&self.pools, pool).expect("salvo: value is absent at std.runtime:1014:37");
+        let __h2__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.pools, pool).expect("salvo: value is absent at std.runtime:1014:37");
         crate::std_core_list::add_platform_::<crate::std_runtime::Parker>(&mut self.pools[__h2__].idle, idle);
         if ((self.active == self.parked_frames) && crate::std_runtime::quiet(&mut self.actors, &mut self.waiters, &mut self.pools, self.externals)) {
             if (!((crate::std_core_list::size_platform_::<crate::std_runtime::IdleHook>(&self.idle_hooks) == 0i32)) && (self.active == 0i32)) {
@@ -1344,7 +1344,7 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
         return crate::std_core_list::size_platform_::<crate::std_runtime::WaiterRec>(&self.waiters);
     }
     fn wait_step(&mut self, wid: i32, pool: i32, own: i32, frame: i32, me: crate::std_runtime::Parker) -> crate::unions::Union6<crate::std_runtime::Got, crate::std_runtime::RunActor, crate::std_runtime::RunTask, crate::std_runtime::Sleep, crate::std_runtime::Again, crate::std_runtime::Stuck> {
-        let __h1__: usize = crate::std_core_list::get_platform_(&self.waiters, wid).expect("salvo: value is absent at std.runtime:1035:38");
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.waiters, wid).expect("salvo: value is absent at std.runtime:1035:38");
         if (self.waiters[__h1__].waiting == 0i32) {
             self.waiters[__h1__].waiting = frame;
             self.waiters[__h1__].waiting_actor = own;
@@ -1393,15 +1393,15 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
         if (self.virtual_mode || (((self.active == self.parked_frames) && (self.main_waits > 0i32)) && q)) {
             return crate::unions::Union6::U6(crate::std_runtime::Stuck { report: crate::std_runtime::deadlock_report(&mut self.actors, &mut self.waiters, own) });
         };
-        let __h2__: usize = crate::std_core_list::get_platform_(&self.waiters, wid).expect("salvo: value is absent at std.runtime:1094:43");
+        let __h2__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.waiters, wid).expect("salvo: value is absent at std.runtime:1094:43");
         self.waiters[__h2__].parker = Some((me).clone());
-        let __h3__: usize = crate::std_core_list::get_platform_(&self.pools, pool).expect("salvo: value is absent at std.runtime:1096:37");
+        let __h3__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.pools, pool).expect("salvo: value is absent at std.runtime:1096:37");
         crate::std_core_list::add_platform_::<crate::std_runtime::Parker>(&mut self.pools[__h3__].idle, me);
         return crate::unions::Union6::U4(crate::std_runtime::Sleep {});
     }
     fn finish(&mut self, addr: i32, body: crate::std_runtime::Body, fault: Option<String>) {
         self.active = i32::wrapping_sub(self.active, 1i32);
-        let __h1__: usize = crate::std_core_list::get_platform_(&self.actors, addr).expect("salvo: value is absent at std.runtime:1103:38");
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.actors, addr).expect("salvo: value is absent at std.runtime:1103:38");
         self.actors[__h1__].running = false;
         if fault.is_none() {
             crate::std_runtime::slot_put_platform_::<crate::std_runtime::Body>(&mut self.actors[__h1__].body, body);
@@ -1475,13 +1475,13 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
     }
     fn pool_of_actor(&mut self, addr: i32) -> i32 {
         return {
-            let __h1__: usize = crate::std_core_list::get_platform_(&self.actors, addr).expect("salvo: value is absent at std.runtime:1156:43");
+            let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.actors, addr).expect("salvo: value is absent at std.runtime:1156:43");
             self.actors[__h1__].pool
         };
     }
     fn pool_of_waiter(&mut self, wid: i32) -> i32 {
         return {
-            let __h1__: usize = crate::std_core_list::get_platform_(&self.waiters, wid).expect("salvo: value is absent at std.runtime:1165:43");
+            let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.waiters, wid).expect("salvo: value is absent at std.runtime:1165:43");
             self.waiters[__h1__].pool
         };
     }
@@ -1493,18 +1493,18 @@ impl crate::std_runtime::__Stateful_SchedTable_ for Scheduler {
         crate::std_runtime::wake_all_pools(&mut self.pools);
     }
     fn room(&mut self, addr: i32) -> i32 {
-        let __h1__: usize = crate::std_core_list::get_platform_(&self.actors, addr).expect("salvo: value is absent at std.runtime:1169:38");
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.actors, addr).expect("salvo: value is absent at std.runtime:1169:38");
         return i32::wrapping_sub(self.actors[__h1__].bound, self.actors[__h1__].user_len);
     }
     fn is_dead(&mut self, addr: i32) -> bool {
         return {
-            let __h1__: usize = crate::std_core_list::get_platform_(&self.actors, addr).expect("salvo: value is absent at std.runtime:1174:43");
+            let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.actors, addr).expect("salvo: value is absent at std.runtime:1174:43");
             self.actors[__h1__].dead
         };
     }
     fn queued(&mut self, addr: i32) -> i32 {
         return {
-            let __h1__: usize = crate::std_core_list::get_platform_(&self.actors, addr).expect("salvo: value is absent at std.runtime:1178:43");
+            let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.actors, addr).expect("salvo: value is absent at std.runtime:1178:43");
             self.actors[__h1__].user_len
         };
     }
@@ -1584,7 +1584,7 @@ pub fn reset_all(actors: &mut Vec<crate::std_runtime::ActorRec>, pools: &mut Vec
         if !((k < crate::std_core_list::size_platform_::<crate::std_runtime::ActorRec>(&*actors))) {
             break;
         };
-        let __h1__: usize = crate::std_core_list::get_platform_(&*actors, k).expect("salvo: value is absent at std.runtime:1285:35");
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*actors, k).expect("salvo: value is absent at std.runtime:1285:35");
         k = i32::wrapping_add(k, 1i32);
         actors[__h1__].dead = true;
         actors[__h1__].running = false;
@@ -1630,7 +1630,7 @@ pub fn reset_all(actors: &mut Vec<crate::std_runtime::ActorRec>, pools: &mut Vec
         if !((i < crate::std_core_list::size_platform_::<crate::std_runtime::PoolRec>(&*pools))) {
             break;
         };
-        let __h2__: usize = crate::std_core_list::get_platform_(&*pools, i).expect("salvo: value is absent at std.runtime:1309:34");
+        let __h2__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*pools, i).expect("salvo: value is absent at std.runtime:1309:34");
         loop {
             let mut __subject__6_: Option<crate::std_runtime::TaskRun> = crate::std_core_deque::remove_first_platform_::<crate::std_runtime::TaskRun>(&mut pools[__h2__].tasks);
             if !(__subject__6_.is_some()) {
@@ -1713,23 +1713,23 @@ pub fn untrack(actors: &mut Vec<crate::std_runtime::ActorRec>, waiters: &mut Vec
 pub fn release(actors: &mut Vec<crate::std_runtime::ActorRec>, waiters: &mut Vec<crate::std_runtime::WaiterRec>, pools: &mut Vec<crate::std_runtime::PoolRec>, mut target: crate::unions::Union3<&crate::std_runtime::ToActor, &crate::std_runtime::ToWaiter, &crate::std_runtime::ToTask>) {
     if matches!(target, crate::unions::Union3::U1(_)) {
         let mut to = match target { crate::unions::Union3::U1(__v_) => __v_, _ => unreachable!() };
-        let __h1__: usize = crate::std_core_list::get_platform_(&*actors, to.addr).expect("salvo: value is absent at std.runtime:1397:41");
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*actors, to.addr).expect("salvo: value is absent at std.runtime:1397:41");
         if (actors[__h1__].owed > 0i32) {
             actors[__h1__].owed = i32::wrapping_sub(actors[__h1__].owed, 1i32);
         };
     } else if matches!(target, crate::unions::Union3::U2(_)) {
         let mut tw = match target { crate::unions::Union3::U2(__v_) => __v_, _ => unreachable!() };
         let mut pool: i32 = {
-            let __h2__: usize = crate::std_core_list::get_platform_(&*waiters, tw.wid).expect("salvo: value is absent at std.runtime:1402:50");
+            let __h2__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*waiters, tw.wid).expect("salvo: value is absent at std.runtime:1402:50");
             waiters[__h2__].pool
         };
-        let __h3__: usize = crate::std_core_list::get_platform_(&*pools, pool).expect("salvo: value is absent at std.runtime:1403:37");
+        let __h3__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*pools, pool).expect("salvo: value is absent at std.runtime:1403:37");
         if (pools[__h3__].owed > 0i32) {
             pools[__h3__].owed = i32::wrapping_sub(pools[__h3__].owed, 1i32);
         };
     } else {
         let mut target__5_ = match target { crate::unions::Union3::U3(__v_) => __v_, _ => unreachable!() };
-        let __h4__: usize = crate::std_core_list::get_platform_(&*pools, target__5_.pool).expect("salvo: value is absent at std.runtime:1408:44");
+        let __h4__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*pools, target__5_.pool).expect("salvo: value is absent at std.runtime:1408:44");
         if (pools[__h4__].owed > 0i32) {
             pools[__h4__].owed = i32::wrapping_sub(pools[__h4__].owed, 1i32);
         };
@@ -1740,7 +1740,7 @@ pub fn reuse_waiter(waiters: &mut Vec<crate::std_runtime::WaiterRec>, free: &mut
     let mut __subject__1_: Option<i32> = crate::std_core_list::remove_first_platform_::<i32>(&mut *free);
     if __subject__1_.is_some() {
         let mut wid = __subject__1_.unwrap();
-        let __h1__: usize = crate::std_core_list::get_platform_(&*waiters, wid).expect("salvo: value is absent at std.runtime:1421:38");
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*waiters, wid).expect("salvo: value is absent at std.runtime:1421:38");
         waiters[__h1__].pool = pool;
         waiters[__h1__].filled = false;
         waiters[__h1__].parker = None;
@@ -1763,7 +1763,7 @@ pub fn deliver_to(actors: &mut Vec<crate::std_runtime::ActorRec>, waiters: &mut 
     };
     if matches!(target, crate::unions::Union3::U1(_)) {
         let mut to = match &target { crate::unions::Union3::U1(__v_) => __v_, _ => unreachable!() };
-        let __h1__: usize = crate::std_core_list::get_platform_(&*actors, to.addr).expect("salvo: value is absent at std.runtime:1456:41");
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*actors, to.addr).expect("salvo: value is absent at std.runtime:1456:41");
         if actors[__h1__].dead {
             crate::std_runtime::drop_dyn_platform_(value);
             return;
@@ -1777,7 +1777,7 @@ pub fn deliver_to(actors: &mut Vec<crate::std_runtime::ActorRec>, waiters: &mut 
         };
     } else if matches!(target, crate::unions::Union3::U2(_)) {
         let mut tw = match &target { crate::unions::Union3::U2(__v_) => __v_, _ => unreachable!() };
-        let __h2__: usize = crate::std_core_list::get_platform_(&*waiters, tw.wid).expect("salvo: value is absent at std.runtime:1469:41");
+        let __h2__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*waiters, tw.wid).expect("salvo: value is absent at std.runtime:1469:41");
         if ((waiters[__h2__].slot != slot) || waiters[__h2__].filled) {
             crate::std_runtime::drop_dyn_platform_(value);
             return;
@@ -1793,7 +1793,7 @@ pub fn deliver_to(actors: &mut Vec<crate::std_runtime::ActorRec>, waiters: &mut 
         let mut __destructured__5_: crate::std_runtime::ToTask = target__4_;
         let mut pool: i32 = __destructured__5_.pool;
         let mut body: crate::std_runtime::Body = __destructured__5_.body;
-        let __h3__: usize = crate::std_core_list::get_platform_(&*pools, pool).expect("salvo: value is absent at std.runtime:1481:37");
+        let __h3__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*pools, pool).expect("salvo: value is absent at std.runtime:1481:37");
         crate::std_core_deque::add_last_platform_::<crate::std_runtime::TaskRun>(&mut pools[__h3__].tasks, crate::std_runtime::TaskRun { body: body, value: value });
         crate::std_runtime::wake_pool(&mut *pools, pool);
     };
@@ -1801,11 +1801,11 @@ pub fn deliver_to(actors: &mut Vec<crate::std_runtime::ActorRec>, waiters: &mut 
 
 pub fn report_fault(actors: &mut Vec<crate::std_runtime::ActorRec>, pools: &mut Vec<crate::std_runtime::PoolRec>, mut pool: i32, mut reason: String) {
     let mut sink: i32 = {
-        let __h1__: usize = crate::std_core_list::get_platform_(&*pools, pool).expect("salvo: value is absent at std.runtime:1493:42");
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*pools, pool).expect("salvo: value is absent at std.runtime:1493:42");
         pools[__h1__].sink
     };
     if (sink >= 0i32) {
-        let __h2__: usize = crate::std_core_list::get_platform_(&*actors, sink).expect("salvo: value is absent at std.runtime:1495:38");
+        let __h2__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*actors, sink).expect("salvo: value is absent at std.runtime:1495:38");
         if !(actors[__h2__].dead) {
             let mut e: crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported> = crate::unions::Union3::U3(crate::std_runtime::Reported { reason: reason });
             crate::std_core_deque::add_last_platform_::<crate::unions::Union3<crate::std_runtime::Delivered, crate::std_runtime::Answered, crate::std_runtime::Reported>>(&mut actors[__h2__].queue, e);
@@ -1854,7 +1854,7 @@ pub fn fire_idle(actors: &mut Vec<crate::std_runtime::ActorRec>, waiters: &mut V
         let mut token: crate::std_runtime::Token = __destructured__2_.token;
         let mut gates: i32 = 0i32;
         let mut tokens: i32 = {
-            let __h1__: usize = crate::std_core_list::get_platform_(&*pools, pool).expect("salvo: value is absent at std.runtime:1557:48");
+            let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*pools, pool).expect("salvo: value is absent at std.runtime:1557:48");
             pools[__h1__].owed
         };
         for mut a in (&mut *actors).iter_mut() {
@@ -1905,7 +1905,7 @@ pub fn deadlock_report(actors: &mut Vec<crate::std_runtime::ActorRec>, waiters: 
 }
 
 pub fn take_work(actors: &mut Vec<crate::std_runtime::ActorRec>, pools: &mut Vec<crate::std_runtime::PoolRec>, mut pool: i32, mut exclude: i32) -> Option<crate::unions::Union2<crate::std_runtime::RunActor, crate::std_runtime::RunTask>> {
-    let __h1__: usize = crate::std_core_list::get_platform_(&*pools, pool).expect("salvo: value is absent at std.runtime:1616:33");
+    let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*pools, pool).expect("salvo: value is absent at std.runtime:1616:33");
     let mut task: Option<crate::std_runtime::TaskRun> = crate::std_core_deque::remove_first_platform_::<crate::std_runtime::TaskRun>(&mut pools[__h1__].tasks);
     if task.is_some() {
         let mut t = task.unwrap();
@@ -1920,7 +1920,7 @@ pub fn take_work(actors: &mut Vec<crate::std_runtime::ActorRec>, pools: &mut Vec
             break;
         };
         let mut i = __subject__3_.unwrap();
-        let __h2__: usize = crate::std_core_list::get_platform_(&*actors, i).expect("salvo: value is absent at std.runtime:1623:35");
+        let __h2__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*actors, i).expect("salvo: value is absent at std.runtime:1623:35");
         actors[__h2__].ready = false;
         if (((i != exclude) && !(actors[__h2__].running)) && !(actors[__h2__].dead)) {
             let mut at: Option<i32> = crate::std_runtime::deliverable(&actors[__h2__].slots, &actors[__h2__].gate);
@@ -1955,7 +1955,7 @@ pub fn mark_ready(a: &mut crate::std_runtime::ActorRec, pools: &mut Vec<crate::s
         return false;
     };
     a.ready = true;
-    let __h1__: usize = crate::std_core_list::get_platform_(&*pools, a.pool).expect("salvo: value is absent at std.runtime:1651:41");
+    let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*pools, a.pool).expect("salvo: value is absent at std.runtime:1651:41");
     crate::std_core_deque::add_last_platform_::<i32>(&mut pools[__h1__].ready, addr);
     return true;
 }
@@ -2010,7 +2010,7 @@ pub fn deliverable(slots: &std::collections::VecDeque<i64>, gate: &Option<i64>) 
         };
         let mut gate__2_ = gate.unwrap();
         if ({
-            let mut __pick37_: Option<i64> = { match crate::std_core_deque::get_platform_(slots, i) { Some(__l1__) => Some(slots[__l1__]), None => None } };
+            let mut __pick37_: Option<i64> = crate::std_core_deque::get_platform_::<_, crate::seq::Stored>(slots, i);
             if __pick37_.is_some() {
                 let mut __pick37__1_ = __pick37_.unwrap();
                 __pick37__1_
@@ -2026,7 +2026,7 @@ pub fn deliverable(slots: &std::collections::VecDeque<i64>, gate: &Option<i64>) 
 }
 
 pub fn wake_pool(pools: &mut Vec<crate::std_runtime::PoolRec>, mut pool: i32) {
-    let __h1__: usize = crate::std_core_list::get_platform_(&*pools, pool).expect("salvo: value is absent at std.runtime:1713:33");
+    let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*pools, pool).expect("salvo: value is absent at std.runtime:1713:33");
     let mut __subject__2_: Option<crate::std_runtime::Parker> = crate::std_core_list::remove_first_platform_::<crate::std_runtime::Parker>(&mut pools[__h1__].idle);
     if __subject__2_.is_some() {
         let mut w = __subject__2_.as_ref().unwrap();
@@ -2035,7 +2035,7 @@ pub fn wake_pool(pools: &mut Vec<crate::std_runtime::PoolRec>, mut pool: i32) {
 }
 
 pub fn wake_every(pools: &mut Vec<crate::std_runtime::PoolRec>, mut pool: i32) {
-    let __h1__: usize = crate::std_core_list::get_platform_(&*pools, pool).expect("salvo: value is absent at std.runtime:1721:33");
+    let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*pools, pool).expect("salvo: value is absent at std.runtime:1721:33");
     loop {
         let mut __subject__2_: Option<crate::std_runtime::Parker> = crate::std_core_list::remove_first_platform_::<crate::std_runtime::Parker>(&mut pools[__h1__].idle);
         if !(__subject__2_.is_some()) {
@@ -2056,7 +2056,7 @@ pub fn wake_waiters(waiters: &mut Vec<crate::std_runtime::WaiterRec>) {
 }
 
 pub fn retire_if_done(actors: &mut Vec<crate::std_runtime::ActorRec>, pools: &mut Vec<crate::std_runtime::PoolRec>, mut pool: i32) {
-    let __h1__: usize = crate::std_core_list::get_platform_(&*pools, pool).expect("salvo: value is absent at std.runtime:1745:33");
+    let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*pools, pool).expect("salvo: value is absent at std.runtime:1745:33");
     if (((!(pools[__h1__].dedicated) || pools[__h1__].retired) || (crate::std_core_deque::size_platform_::<crate::std_runtime::TaskRun>(&pools[__h1__].tasks) > 0i32)) || (pools[__h1__].owed > 0i32)) {
         return;
     };

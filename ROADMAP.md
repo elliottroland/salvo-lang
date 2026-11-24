@@ -2863,6 +2863,42 @@ WP-C2 entry, "C2's first slice"):
     `Vec<usize>` (`&(0..squad.len()).collect::<Vec<usize>>()`, [rs-canbe-proj]):
     not a walk, and O(n) where `filter` is O(n) anyway, but a copy WP-M's
     rule would also remove (a `Proj` over the list itself).
+- **WP-I2's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-I2 entry):
+  1. **A map's key is a place of its own step, `PStep::Key`**, read
+     `(*map.slot_key(slot))` (an inherent method on std's `Map` and
+     `SortedMap` hosts), taken only where no place in the value has the
+     element's type: so `Map<Int, Int>`'s `Int` place stays the value's
+     single `usize` way (no path enum for every map whose key and value
+     share a type). A locator declared to answer a key's place, called
+     where the instantiated value holds a place of the key's type, is
+     refused at the call (`rs-path:key-place`, `key_place_shifted`, at a
+     locator call and where a named locator fills a fn-typed slot; found in
+     review), rather than read as the value's place. A
+     program's platform type has no steps, so a host locator into one is
+     still `rs-path:no-storage-holds`; only std's two map types are known.
+  2. **A `Placed` locator over a Copy scalar answers its path where the
+     caller borrows the place** (`ModuleEmitter::index_locator`,
+     `FnState::placed_path`: a pick into a generic `proj T` field, a mixed
+     value held as positions): std's `get` became `Placed`, and its
+     `Stored` call answers the element itself, which those callers cannot
+     borrow. The same applies to a Salvo `Placed` locator, which was
+     refused there before (`rs-proj-generic:scalar-field`).
+  3. **`erase`/`unerase` left the run data's program host**
+     (`platform/boundary.sv#generic_platform_types_and_fns`): with no
+     `Send + 'static` on a program's `canbe linear` `T`, a host cannot
+     erase it into `Box<dyn Any>` (which needs `'static`); only std's
+     runtime may. The case now hands a borrow through `same<T canbe
+     linear>` instead.
+  4. **`GET_FN`, `GET_AT_FN`, `GET_PRESENT_FN` left `salvo_syntax::known`**
+     with their `@compilerknown` tags: no compiler code names them now.
+     The removed lines shift std's line numbers, which is the whole of the
+     Kotlin golden and example diff (`unreachable at std.core.list:…`) and
+     the `std.core.list` parser snapshot's spans.
+  5. **The runtime case of `rs-host-abi:static` has no test**: it is
+     reachable only from std (`std.runtime` is std's own,
+     [mod-std-internal]) and no std code binds a borrow there; the check
+     stays in `ModuleEmitter::call`.
 - **WP-S's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-S entries):
   1. **S0: an implicit group binds a callback's bare `T` only where nothing
@@ -3205,20 +3241,11 @@ WP-C2 entry, "C2's first slice"):
     a read-only list whose `Mut` elements a callback writes.
 - **WP-I's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-I entry):
-  1. **std's runtime's and a program's `canbe linear` host `T` stay
-     `Send + 'static`** (`Shared::host_static`), against the user's answer
-     that a host's `T` gets a Salvo fn's bounds: std's runtime holds its
-     `T` across threads (`erase`, `Slot<T>`), and a `canbe linear` `T` may
-     only be moved by its host. A borrow bound to one is refused on Rust,
-     `rs-host-abi:static` (Kotlin runs it). **For the user to confirm.**
-  2. **std's own platform fns stay readers** (`positions::lower`): only a
-     program's platform fn answering `proj(c) Mut X` (or `proj(c) T`) is a
-     locator by its declared type; std's hosts answer borrows but for its
-     own locators (`get`, `get_at`, the map's `get`, `get_present`,
-     `slice`, `range_step`), whose positions the backend writes. The
-     user's answer ("host locators answer what the emitter answers") is
-     built for program hosts; std's host files are unchanged. **For the
-     user to confirm.**
+  1. *(Answered 2026-11-24, 5.i: std's runtime keeps `Send + 'static`; a
+     program's `canbe linear` host `T` is bound as a Salvo fn's. Built by
+     WP-I2.)*
+  2. *(Answered 2026-11-24, 5.ii (b): std's host locators answer
+     positions as program hosts do. Built by WP-I2.)*
   3. **A host over a concrete element type stays refused on Rust**
      (`rs-host-abi:concrete-element`, at the declaration, for a platform fn
      and a platform-served effect member; Kotlin runs it): the user's
@@ -3228,8 +3255,8 @@ WP-C2 entry, "C2's first slice"):
   4. **A slotted `List<proj(?r) Mut T>` group beside a writing callback
      takes no root**, for a host as for a Salvo fn: a list of positions
      given to it is `rs-pos-list:unsupported`.
-- **WP-I left**: `rs-host-abi:concrete-element` and `rs-host-abi:static`
-  (ROOTS_BUILD_PLAN.md §6); a platform-handler member given a list of
+- **WP-I left**: `rs-host-abi:concrete-element` and std's runtime half of
+  `rs-host-abi:static` (ROOTS_BUILD_PLAN.md §6); a platform-handler member given a list of
   positions is still `rs-pos-list:unsupported` (a generic member is refused
   for every handler on Rust, so no member signature changed).
 - **WP-D's agent's calls** (roots-in-types build), to confirm
@@ -3649,12 +3676,9 @@ P6's agent's calls (explicit-roots run), to confirm:
 
 P6 left:
 
-- **A user's host cannot clone a `T` on Rust**: user platform wrappers are
-  bounded `T: Send + 'static` (std's core platform fns `Clone`), so a host
-  answering a list of its `T` (`keep_by<T>(xs, keep) -> List<proj(?root)
-  T>`, `xs.iter().filter(..).cloned()`) fails rustc's `T: Clone` (E0277).
-  Point 12 says the host may clone; bounding user wrappers `Clone` is an
-  ABI change (every instantiating Salvo type must be `Clone` in Rust).
+- *(A user's host cannot clone a `T` on Rust: closed. WP-I bound a host's
+  `T` `Clone` as a Salvo fn's, and WP-I2 left a `canbe linear` one
+  unbounded, as a Salvo fn's; COMPLETED.md.)*
 - **`binary_search(s, q)` with `q` a bound `get` handle** is
   `rs-canbe-proj:unsupported` ("takes one of its elements in another
   parameter"): `position_in` reads only an element the `for` binds; Kotlin

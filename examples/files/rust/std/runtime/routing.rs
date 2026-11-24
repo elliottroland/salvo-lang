@@ -745,7 +745,7 @@ pub fn bump_in(versions: &mut crate::std_core_map::Map<i32, i64>, waiters: &mut 
         };
         if ({
             let mut __proj__2_: &crate::std_runtime_routing::ViewWaiter = {
-                let mut __pick1_: Option<&crate::std_runtime_routing::ViewWaiter> = { match crate::std_core_list::get_platform_(&*waiters, i) { Some(__l3__) => Some(&waiters[__l3__]), None => None } };
+                let mut __pick1_: Option<&crate::std_runtime_routing::ViewWaiter> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*waiters, i) { Some(__l3__) => Some(&waiters[__l3__]), None => None } };
                 if __pick1_.is_some() {
                     let mut __pick1__1_ = __pick1_.unwrap();
                     __pick1__1_
@@ -1039,7 +1039,7 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
                 break;
             };
             if ({
-                let mut __pick4_: Option<i64> = { match crate::std_core_list::get_platform_(&self.task_keys, i) { Some(__l1__) => Some(self.task_keys[__l1__]), None => None } };
+                let mut __pick4_: Option<i64> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&self.task_keys, i);
                 if __pick4_.is_some() {
                     let mut __pick4__1_ = __pick4_.unwrap();
                     __pick4__1_
@@ -1155,7 +1155,7 @@ impl crate::std_runtime_routing::__Stateful_RouteTable_ for Routes {
             };
             if ({
                 let mut __proj__2_: &crate::std_runtime_routing::ViewWaiter = {
-                    let mut __pick5_: Option<&crate::std_runtime_routing::ViewWaiter> = { match crate::std_core_list::get_platform_(&self.view_waiters, i) { Some(__l1__) => Some(&self.view_waiters[__l1__]), None => None } };
+                    let mut __pick5_: Option<&crate::std_runtime_routing::ViewWaiter> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.view_waiters, i) { Some(__l1__) => Some(&self.view_waiters[__l1__]), None => None } };
                     if __pick5_.is_some() {
                         let mut __pick5__1_ = __pick5_.unwrap();
                         __pick5__1_
@@ -1576,7 +1576,7 @@ pub fn view_members(mut group: i32) -> Vec<i32> {
                 break;
             };
             if crate::std_runtime_routing::before(&crate::std_runtime_routing::identity({
-                let mut __pick8_: Option<i32> = { match crate::std_core_list::get_platform_(&left, i) { Some(__l1__) => Some(left[__l1__]), None => None } };
+                let mut __pick8_: Option<i32> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&left, i);
                 if __pick8_.is_some() {
                     let mut __pick8__1_ = __pick8_.unwrap();
                     __pick8__1_
@@ -1584,7 +1584,7 @@ pub fn view_members(mut group: i32) -> Vec<i32> {
                     panic!("salvo: unreachable at std.runtime.routing:1249:47")
                 }
             }), &crate::std_runtime_routing::identity({
-                let mut __pick9_: Option<i32> = { match crate::std_core_list::get_platform_(&left, best) { Some(__l2__) => Some(left[__l2__]), None => None } };
+                let mut __pick9_: Option<i32> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&left, best);
                 if __pick9_.is_some() {
                     let mut __pick9__2_ = __pick9_.unwrap();
                     __pick9__2_
@@ -1596,7 +1596,7 @@ pub fn view_members(mut group: i32) -> Vec<i32> {
             };
             i = i32::wrapping_add(i, 1i32);
         }
-        { let __arg3__ = {
+        { let __arg1__ = {
             let mut __pick10_: Option<i32> = crate::std_core_list::remove_at_platform_::<i32>(&mut left, best);
             if __pick10_.is_some() {
                 let mut __pick10__3_ = __pick10_.unwrap();
@@ -1604,7 +1604,7 @@ pub fn view_members(mut group: i32) -> Vec<i32> {
             } else {
                 panic!("salvo: unreachable at std.runtime.routing:1256:43")
             }
-        }; crate::std_core_list::add_platform_::<i32>(&mut out, __arg3__) };
+        }; crate::std_core_list::add_platform_::<i32>(&mut out, __arg1__) };
     }
     return (out).clone();
 }

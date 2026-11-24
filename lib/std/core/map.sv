@@ -223,7 +223,6 @@ export fn to_map<T, K !canbe Mut, V, [E]>(items: List<T>, entry: (T) [E] -> (K, 
 // }
 // ```
 // @compilerrules [copy-opt-in, col-locate, proj-handle, fate-poison]
-// @compilerknown
 export platform fn get<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> (proj(map) V)? => map, key
 
 // Stores a value under a key, replacing any value already there.
@@ -310,13 +309,11 @@ export qualifier KeyOf<K !canbe Mut, V>(map: Map<K, V>) for K {
 
 // The locator behind the total [get]: a presence the claim already proved.
 // Private — the claim is the only door.
-// @compilerknown
 platform fn get_present<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> proj(map) V => map, key
 
 // [get] at a key proven present: answers the value itself, with no `None` to
 // handle.
 // @compilerrules [qual-depend, fn-overload-rank]
-// @compilerknown
 export fn get<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: KeyOf(map) K) [] -> proj(map) V => map, key {
     return get_present(map, key)
 }

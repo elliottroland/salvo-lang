@@ -217,15 +217,11 @@ pub fn to_map<K: Clone, V: Clone>(pairs: &Vec<(K, V)>, hash: HashFn<K>, eq: EqFn
     Map(pairs.clone(), hash, eq)
 }
 
-pub fn get<'a, K, V>(map: &'a Map<K, V>, key: &K, hash: HashFn<K>, eq: EqFn<K>) -> Option<&'a V> {
-    let i = map.find(key, hash, eq)?;
-    map.slots[i].as_ref().map(|(_, v)| v)
-}
-
-// [rs-loc] [proj-handle] A handle into a map is a slot position: `at`'s
-// locator. Slots are stable until an entry is added or removed, which ends
-// every handle [fate-poison].
-pub fn slot_of<K, V>(map: &Map<K, V>, key: &K, hash: HashFn<K>, eq: EqFn<K>) -> Option<usize> {
+// [rs-host-abi] [rs-loc] [proj-handle] `get`'s locator: a place in a map is
+// its entry's slot, the value read through `Index<usize>` and the key
+// through `slot_key`. Slots are stable until an entry is added or removed,
+// which ends every handle [fate-poison].
+pub fn get<K, V>(map: &Map<K, V>, key: &K, hash: HashFn<K>, eq: EqFn<K>) -> Option<usize> {
     map.find(key, hash, eq)
 }
 
@@ -244,6 +240,13 @@ impl<K, V> Map<K, V> {
     }
 }
 
+impl<K, V> Map<K, V> {
+    // [rs-path] The key at a live slot: a key's place.
+    pub fn slot_key(&self, slot: usize) -> &K {
+        &self.slots[slot].as_ref().expect("salvo: a handle to a removed entry").0
+    }
+}
+
 impl<K, V> std::ops::Index<usize> for Map<K, V> {
     type Output = V;
     fn index(&self, slot: usize) -> &V {
@@ -258,7 +261,7 @@ impl<K, V> std::ops::IndexMut<usize> for Map<K, V> {
 }
 
 // The claim proved the key present [qual-depend].
-pub fn get_present<'a, K, V>(map: &'a Map<K, V>, key: &K, hash: HashFn<K>, eq: EqFn<K>) -> &'a V {
+pub fn get_present<K, V>(map: &Map<K, V>, key: &K, hash: HashFn<K>, eq: EqFn<K>) -> usize {
     get(map, key, hash, eq).expect("salvo: a `KeyOf` key is absent")
 }
 
@@ -298,10 +301,15 @@ pub fn slot_count<K, V>(map: &Map<K, V>) -> i32 {
     map.slots.len() as i32
 }
 
-pub fn key_at<'a, K, V>(map: &'a Map<K, V>, at: i32) -> Option<&'a K> {
-    map.slots.get(at as usize)?.as_ref().map(|(k, _)| k)
+// [rs-host-abi] The key's place at a slot, `None` where the entry was removed.
+pub fn key_at<K, V>(map: &Map<K, V>, at: i32) -> Option<usize> {
+    let s = at as usize;
+    if map.slots.get(s)?.is_some() { Some(s) } else { None }
 }
 
-pub fn value_at<'a, K, V>(map: &'a Map<K, V>, at: i32) -> &'a V {
-    map.slots[at as usize].as_ref().map(|(_, v)| v).expect("salvo: a removed map slot")
+// [rs-host-abi] The value's place at a live slot.
+pub fn value_at<K, V>(map: &Map<K, V>, at: i32) -> usize {
+    let s = at as usize;
+    assert!(map.slots[s].is_some(), "salvo: a removed map slot");
+    s
 }

@@ -1647,17 +1647,20 @@ Conventions:
     answering a writable position in a `Mut` parameter **lends** the
     parameter rather than mutating it (`check::locates_in`): the writes are
     the position's.
-  * The platform locators are `std.core.array`'s `range_step` and
-    `std.core.list`'s `slice` (`positions::is_platform_locator`); each
+  * The intrinsic locators are `std.core.array`'s `range_step` and
+    `std.core.list`'s `slice` (`positions::is_intrinsic_locator`); each
     backend writes the run itself ([rs-path]'s range step, [kt-array]).
 * [col-locate] **`get` is the locator** (user decision Q11, 2026-11-15,
   retiring `at`): `get(list, i)` / `get(list, i: Idx(list) Int)`,
   `get(deque, …)` and `get(map, key)` / `get(map, key: KeyOf(map) K)` answer
   `proj(c) T?` / `proj(c) T`, a projection of the element's place, writable
   exactly when `T` is a `Mut` type [proj-handle]. They are std's platform
-  locators (Q7): host primitives whose position each backend writes itself
-  (`positions::is_platform_locator`; Kotlin's is the host `get`). `first`
-  and `last` on a list and a deque are Salvo locators delegating to `get`.
+  locators (Q7), read as a program's are [platform-proj]: a locator by its
+  declared type, its host answering the position the backend answers for a
+  Salvo locator of its signature (user decision 5.ii, 2026-11-24; Rust's
+  index through `Placed`, a map entry's slot, [rs-host-abi]; Kotlin's host
+  answers the element). `first` and `last` on a list and a deque are Salvo
+  locators delegating to `get`.
   * `std.core.list` declares `fns Get<C, L, T> { fn get(c: C, l: L) ->
     proj(c) T? }` (user decision 2026-09-24, ④a slice 3′; renamed from
     `Locate`, then `Ref`, and given `get` for `at` with P3, 2026-11-16, the
@@ -13962,16 +13965,20 @@ between endpoints and delivers what arrives into the scheduler.
   * **Plain parameters are materialized**: a projection given to a host's
     plain `p: Player` (or a top-level `p: proj(?r) Player`) is lent the
     value.
-  * **A program's host locator answers a place**: a user's `platform fn`
-    answering `proj(c) Mut X`, or `proj(c) T` over a type parameter, is a
-    locator by its declared type as a Salvo fn is (`salvo_syntax::positions`
-    reads it so), and a write through its answer lands in `c`; the backend
-    asks the host for the place (on Rust a list index, a `Placed` place or
-    a struct's path, [rs-host-abi]). Its root may be a Salvo struct (the
-    retired `platform-proj:salvo-root` refused one). std's platform fns
-    other than its own locators (`get`, `get_at`, the map's `get`,
-    `get_present`, `slice`, `range_step`) stay readers: their hosts answer
-    borrows.
+  * **A host locator answers a place**, std's as a program's (user
+    decision 5.ii (b), 2026-11-24, WP-I2): a `platform fn` answering
+    `proj(c) Mut X`, or `proj(c) T` over a type parameter, is a locator by
+    its declared type as a Salvo fn is (`salvo_syntax::positions` reads it
+    so), and a write through its answer lands in `c`; the backend asks the
+    host for the place (on Rust a list index, a `Placed` place, a map
+    entry's slot or a struct's path, [rs-host-abi]). Its root may be a Salvo
+    struct (the retired `platform-proj:salvo-root` refused one). std's are
+    the lists' and deques' `get`/`get_at`, the maps' and sorted maps' `get`
+    (and `get_present`), and the private `key_at`/`value_at` their walks
+    read; a concrete read-only result (`substr`'s `proj(str) Str?`) is a
+    borrow, for std and a program alike. Only an `intrinsic` is a reader by
+    kind, but for the intrinsic locators `slice` and `range_step`
+    (`positions::is_intrinsic_locator`), whose runs each backend writes.
   * **No root is a type parameter's value**: a projection rooted in a
     parameter of a type parameter's type (`look<C>(c: C) -> proj(c) Str`)
     is `platform-proj:generic-root`, at the root's name: no backend knows a
@@ -17482,17 +17489,19 @@ replaced the working document TESTING.md).
     (`by auto` has no fields; comparisons are platform fns), an alias.
   * [platform-generic] **Type parameters are opaque to the host** (2026-10-02,
     runtime E1): `platform type Cell<T canbe linear>` and `platform fn
-    erase<T canbe linear>(v: T) -> Dyn`. The host may store a `T`, move it
-    and hand it back, nothing more: Rust bounds every parameter `Send +
-    'static` (which also gives `Any`, for a downcast) and never `Clone`, so a
-    linear argument fits; Kotlin takes a plain type parameter. Answering a
-    `T` from a *kept* plain handle would need a copy the host cannot make,
-    which is why a by-value reader takes the handle (`take(c: Cell<T>) => !c`).
-    A generic *Salvo* fn calling a generic platform fn needs its own `T` to
-    be `Send + 'static` on Rust, which a generic fn does not promise: rustc
-    refuses the program, recorded in ROADMAP 0c. Kotlin cannot check an
-    `unerase<T>` (its `T` is erased), so a mismatch surfaces where the value
-    is used — the runtime record
+    take<T canbe linear>(c: Cell<T>) -> T`. The host may store a `T`, move
+    it and hand it back, nothing more. Rust binds a host's parameter as a
+    Salvo fn's of the same signature is ([rs-host-abi]): `Clone`, and for
+    `canbe linear` no bound at all, so a linear argument fits and so does a
+    borrow of the caller's places (user decision 5.i, 2026-11-24, WP-I2;
+    before, every parameter was `Send + 'static`). Only std's runtime binds
+    its `T` `Send + 'static` (which also gives `Any`, for its `erase`'s
+    downcast), since it holds one across threads. Kotlin takes a plain type
+    parameter. Answering a `T` from a *kept* plain handle would need a copy
+    the host cannot make, which is why a by-value reader takes the handle
+    (`take(c: Cell<T>) => !c`). Kotlin cannot check std's `unerase<T>` (its
+    `T` is erased), so a mismatch surfaces where the value is used — the
+    runtime record
   * Nothing to check at the boundary [platform-check]: the value is opaque.
   * Lowering: [rs-platform-type], [kt-platform-type].
 * [platform-fn-value] **Function values cross the platform boundary,

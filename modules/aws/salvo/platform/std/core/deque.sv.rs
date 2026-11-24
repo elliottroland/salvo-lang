@@ -85,16 +85,16 @@ pub fn remove_at_platform_<T>(d: &mut std::collections::VecDeque<T>, mut index: 
     crate::platform_std_core_deque::remove_at(d, index)
 }
 
-pub fn get_platform_<T>(d: &std::collections::VecDeque<T>, mut index: i32) -> Option<usize> {
-    if index >= 0 && (index as usize) < d.len() { Some(index as usize) } else { None }
+pub fn get_platform_<T: crate::seq::Placed<__M_>, __M_>(d: &std::collections::VecDeque<T>, mut index: i32) -> Option<T::Place<usize>> {
+    crate::platform_std_core_deque::get(d, index)
 }
 
 pub fn get<T: crate::seq::Placed<__M_>, __M_>(d: &std::collections::VecDeque<T>, mut index: i32) -> T::Place<usize> {
-    return { let __q1__ = crate::std_core_deque::get_at_platform_(d, i32::wrapping_add(index, 0i32)); T::place_in(&*d, __q1__) };
+    return crate::std_core_deque::get_at_platform_::<_, __M_>(d, i32::wrapping_add(index, 0i32));
 }
 
-pub fn get_at_platform_<T>(d: &std::collections::VecDeque<T>, mut index: i32) -> usize {
-    index as usize
+pub fn get_at_platform_<T: crate::seq::Placed<__M_>, __M_>(d: &std::collections::VecDeque<T>, mut index: i32) -> T::Place<usize> {
+    crate::platform_std_core_deque::get_at(d, index)
 }
 
 pub fn replace_platform_<T>(d: &mut std::collections::VecDeque<T>, mut index: i32, mut value: T) -> T {
@@ -102,11 +102,11 @@ pub fn replace_platform_<T>(d: &mut std::collections::VecDeque<T>, mut index: i3
 }
 
 pub fn first<T: crate::seq::Placed<__M_>, __M_>(d: &std::collections::VecDeque<T>) -> Option<T::Place<usize>> {
-    return { let __q1__ = crate::std_core_deque::get_platform_(d, 0i32)?; Some(T::place_in(&*d, __q1__)) };
+    return crate::std_core_deque::get_platform_::<_, __M_>(d, 0i32);
 }
 
 pub fn last<T: crate::seq::Placed<__M_>, __M_>(d: &std::collections::VecDeque<T>) -> Option<T::Place<usize>> {
-    return { let __q1__ = crate::std_core_deque::get_platform_(d, i32::wrapping_sub(crate::std_core_deque::size_platform_::<T>(d), 1i32))?; Some(T::place_in(&*d, __q1__)) };
+    return crate::std_core_deque::get_platform_::<_, __M_>(d, i32::wrapping_sub(crate::std_core_deque::size_platform_::<T>(d), 1i32));
 }
 
 pub fn size_platform_<T>(d: &std::collections::VecDeque<T>) -> i32 {
@@ -125,7 +125,7 @@ pub fn drain<T, E: Clone>(e_: &E, mut d: std::collections::VecDeque<T>, each: &m
                 let mut __pick1__1_ = __pick1_.unwrap();
                 __pick1__1_
             } else {
-                panic!("salvo: unreachable at std.core.deque:277:33")
+                panic!("salvo: unreachable at std.core.deque:274:33")
             }
         }; each(e_, __arg1__) };
     }
@@ -173,7 +173,7 @@ pub struct DequeIter<'s_, T> {
 }
 
 pub fn next__DequeIter_<'a_, T: Clone>(p: &mut crate::std_core_deque::DequeIter<'a_, T>) -> crate::unions::Union2<&'a_ T, crate::std_core_iterator::Finished> {
-    let __h1__: Option<usize> = crate::std_core_deque::get_platform_(p.items, p.at);
+    let __h1__: Option<usize> = crate::std_core_deque::get_platform_::<_, crate::seq::Owned>(p.items, p.at);
     if __h1__.map(|__x_| &p.items[__x_]).is_none() {
         return crate::unions::Union2::U2(crate::std_core_iterator::finished());
     };
@@ -193,7 +193,7 @@ pub struct DequeReversedIter<'s_, T> {
 }
 
 pub fn next__DequeReversedIter_<'a_, T: Clone>(p: &mut crate::std_core_deque::DequeReversedIter<'a_, T>) -> crate::unions::Union2<&'a_ T, crate::std_core_iterator::Finished> {
-    let __h1__: Option<usize> = crate::std_core_deque::get_platform_(p.items, p.at);
+    let __h1__: Option<usize> = crate::std_core_deque::get_platform_::<_, crate::seq::Owned>(p.items, p.at);
     if __h1__.map(|__x_| &p.items[__x_]).is_none() {
         return crate::unions::Union2::U2(crate::std_core_iterator::finished());
     };

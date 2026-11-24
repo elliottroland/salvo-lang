@@ -42,7 +42,7 @@ pub fn variant_name(shapes: &[Vec<PStep>], v: usize) -> String {
                     }
                 }
                 PStep::Tuple(i) => out.push_str(&format!("T{i}")),
-                PStep::Index | PStep::Slot | PStep::Range => {}
+                PStep::Index | PStep::Slot | PStep::Key | PStep::Range => {}
             }
         }
         if out.is_empty() { "At".to_string() } else { out }
@@ -63,8 +63,11 @@ pub enum PStep {
     Tuple(usize),
     /// A list, deque or array position.
     Index,
-    /// A map entry's slot.
+    /// A map entry's slot, reaching its value.
     Slot,
+    /// [rs-host-abi] A map entry's slot, reaching its key (read-only: a
+    /// map's keys are `!canbe Mut`), read through the host's `slot_key`.
+    Key,
     /// [col-slice] A run of a list's or an array's elements, `[from..to]`:
     /// a `(usize, usize)` pair, the run's bounds in the container.
     Range,
@@ -83,7 +86,7 @@ pub struct PathTy {
 }
 
 fn dyn_count(shape: &[PStep]) -> usize {
-    shape.iter().filter(|s| matches!(s, PStep::Index | PStep::Slot | PStep::Range)).count()
+    shape.iter().filter(|s| matches!(s, PStep::Index | PStep::Slot | PStep::Key | PStep::Range)).count()
 }
 
 /// [col-slice] The element type of a container a slice may view: a list's
@@ -221,9 +224,20 @@ impl<'p> Shared<'p> {
         match c {
             Ty::Named { name, args, .. } if (name == "List" || name == "Deque") && args.len() == 1 => via(PStep::Index, &args[0], prefix, stack, out),
             Ty::Array(x) => via(PStep::Index, x, prefix, stack, out),
-            Ty::Named { name, args, .. } if name == salvo_syntax::known::MAP_TYPE && args.iter().filter(|a| !matches!(a, Ty::FnName(_))).count() == 2 => {
-                let v = args.iter().filter(|a| !matches!(a, Ty::FnName(_))).nth(1).unwrap().clone();
-                via(PStep::Slot, &v, prefix, stack, out)
+            // [rs-host-abi] A map's place is an entry's slot: the value's,
+            // or, read-only, the key's (what std's hosts answer) where no
+            // place in the value has the type. A locator answering a key's
+            // place called where the value has one too is refused at the
+            // call (`key_place_shifted`), never read as the value's.
+            Ty::Named { name, args, .. } if (name == salvo_syntax::known::MAP_TYPE || name == salvo_syntax::known::SORTED_MAP_TYPE) && args.iter().filter(|a| !matches!(a, Ty::FnName(_))).count() == 2 => {
+                let mut kv = args.iter().filter(|a| !matches!(a, Ty::FnName(_))).cloned();
+                let (k, v) = (kv.next().unwrap(), kv.next().unwrap());
+                let before = out.len();
+                via(PStep::Slot, &v, prefix, stack, out)?;
+                if out.len() > before {
+                    return Ok(());
+                }
+                via(PStep::Key, &k, prefix, stack, out)
             }
             Ty::Tuple(es) => {
                 for (i, t) in es.iter().enumerate() {
@@ -422,6 +436,21 @@ pub fn collect_handles(t: &Ty, out: &mut Vec<(Ty, Ty)>) {
 }
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// [rs-path] Whether the locator `f`, declared to answer a map key's
+    /// place (`PStep::Key`) in its parameter `k`, is called where the path
+    /// from `container` to `element` is another shape (the instantiated
+    /// map's value holds a place of the key's type): refused, since the
+    /// caller would read the slot as the value's.
+    pub fn key_place_shifted(&mut self, f: &salvo_core::ir::FnDecl, k: usize, container: &Ty, element: &Ty, inst: &PathTy) -> bool {
+        let Some(p) = f.params.get(k) else { return false };
+        let Ok(declared) = self.s.path_ty(&p.ty, &storage(&f.ret)) else { return false };
+        if !declared.shapes.iter().flatten().any(|s| *s == PStep::Key) || declared.shapes == inst.shapes {
+            return false;
+        }
+        self.error(messages::rs_path_key_place(&f.name, &storage(container), &storage(element)));
+        true
+    }
+
     /// The path type a locator variant of `f` answers: its result's, a
     /// handle's or a reader's (a path in the lent parameter).
     pub fn loc_path_ty(&mut self, f: &salvo_core::ir::FnDecl, anchor: usize) -> Option<PathTy> {
@@ -474,7 +503,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let tys: Vec<&str> = pt.shapes[0]
             .iter()
             .filter_map(|s| match s {
-                PStep::Index | PStep::Slot => Some("usize"),
+                PStep::Index | PStep::Slot | PStep::Key => Some("usize"),
                 PStep::Range => Some("(usize, usize)"),
                 _ => None,
             })
@@ -549,6 +578,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 SStep::Tuple(t) => out.push_str(&format!(".{t}")),
                 SStep::Dyn(PStep::Range, c) => out.push_str(&format!("[{c}.0..{c}.1]")),
+                SStep::Dyn(PStep::Key, c) => out = format!("(*{out}.slot_key({c}))"),
                 SStep::Dyn(_, c) => out.push_str(&format!("[{c}]")),
                 SStep::Proj(code) => {
                     let arg = self.proj_root(&out, mutable);
@@ -730,6 +760,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                         let split = match k {
                             PStep::Slot => format!("{root}.pair_mut({cx}, {cy})"),
+                            // A map's keys are never written.
+                            PStep::Key => {
+                                self.error(messages::rs_path_paths_differ_in_kind());
+                                return "panic!()".to_string();
+                            }
                             _ => {
                                 self.s.needs_seq = true;
                                 format!("crate::seq::salvo_pair_mut(&mut {root}[..], {cx}, {cy})")
@@ -926,11 +961,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// member or callback, or `x!` of one.
     pub fn locator(&mut self, e: &salvo_core::ir::Expr, indent: usize) -> Option<LocatorUse> {
         use salvo_core::ir::{ExprKind, FnRef, PassMode, Stmt};
+        // [rs-place] Taken here, so no call among the arguments reads it;
+        // handed to this call's own `loc_call`, or on to the call a pick or
+        // a `!` wraps.
+        let path = std::mem::take(&mut self.f.placed_path);
         match &e.kind {
             // Inside a locator, a forwarded call answers its own locator's
             // path whatever its type says (a reader forwarding a reader).
             ExprKind::Call { target: FnRef::Decl(id), args, type_args, root_bindings, .. }
-                if self.lends_loc(e) && !self.s.ast_fn(id).is_some_and(|af| af.intrinsic) =>
+                if (self.lends_loc(e) || path && self.s.fn_decl(id).is_some_and(|f| self.s.is_locator(f))) && !self.s.ast_fn(id).is_some_and(|af| af.intrinsic) =>
             {
                 let reps = self.s.slot_reps(id, type_args, root_bindings, &self.f.own_slots);
                 let type_args: &[Ty] = reps.as_deref().unwrap_or(type_args);
@@ -955,8 +994,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 }
                 // [rs-pos-list] Any other locator over a list of positions
-                // answering a place of that list's own element (`get(hurt,
-                // i)`): the index it answers is into the positions, so the
+                // answering a place of that list's own element (one that is
+                // not `Placed`, such as one with an effect variable): the
+                // index it answers is into the positions, so the
                 // position stored there is the handle into their root
                 // (`hurt[k]`).
                 if let Some(l) = self.pos_list_arg(args.get(k)?).filter(|_| answers_own_element(self.s, f, k)) {
@@ -984,7 +1024,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                     }
                 };
-                let code = self.with_bound_anchor(&args[k], &prefix, bound, |me| me.loc_call(id, f, type_args, args, indent));
+                if self.key_place_shifted(f, k, &args[k].ty, &e.ty, &pt) {
+                    return None;
+                }
+                let code = self.with_bound_anchor(&args[k], &prefix, bound, |me| {
+                    me.f.placed_path = path;
+                    me.loc_call(id, f, type_args, args, indent)
+                });
                 // Optional where the locator's declared result is: an element
                 // type that is itself optional (`List<Str?>`) is not.
                 let opt = f.ret.strip_quals().has_none_arm();
@@ -1110,6 +1156,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                         let [h, m] = sarms.as_slice() else {
                             let at = sarms.iter().find_map(|a| trap_at(&a.body))?;
+                            self.f.placed_path = path;
                             let mut m = self.locator(value, indent)?;
                             if m.opt {
                                 m.code = format!("{}.expect(\"salvo: value is absent at {at}\")", m.code);
@@ -1142,6 +1189,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     if !keeps_all(hit) {
                         return None;
                     }
+                    self.f.placed_path = path;
                     let mut m = self.locator(value, indent)?;
                     if m.opt {
                         m.code = format!("{}.expect(\"salvo: value is absent at {at}\")", m.code);
@@ -1155,6 +1203,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if !keeps_all(hit) || !super::body::block_diverges(miss) {
                     return None;
                 }
+                self.f.placed_path = path;
                 let mut m = self.locator(value, indent)?;
                 if !m.opt {
                     return None;
@@ -1173,6 +1222,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 Some(m)
             }
             ExprKind::Present { value } => {
+                self.f.placed_path = path;
                 let mut m = self.locator(value, indent)?;
                 if m.opt {
                     m.code = format!("{}.expect(\"salvo: value is absent\")", m.code);

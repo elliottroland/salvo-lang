@@ -3,7 +3,6 @@
 use std::collections::HashSet;
 
 use salvo_core::types::Ty;
-use salvo_syntax::known;
 use salvo_core::ir::{Decl, ExprKind, FnDecl, FnKind, ImplDecl, InterfaceDecl, Param, PassMode, Stmt, StructDecl, TypeParam};
 
 use super::{is_copy_ty, is_mut, is_proj, ModuleEmitter};
@@ -1295,10 +1294,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         });
         let mut tps = if erased_fn { Vec::new() } else { self.generics(&f.type_params, bound) };
         // [rs-host-abi] A platform fn's type parameters are bound as a Salvo
-        // fn's are (the host may clone a `T` it answers), but for those the
-        // host may only move: those of std's runtime, whose values it holds
-        // across threads, and a user's `canbe linear` ones, `Send + 'static`
-        // (an erased payload, a host type's element).
+        // fn's are (the host may clone a `T` it answers; a `canbe linear`
+        // one it may only move), but for std's runtime's, whose values it
+        // holds across threads (an erased payload, a `Slot<T>`'s element):
+        // `Send + 'static`.
         if f.kind == FnKind::Platform && !erased_fn {
             for (t, tp) in tps.iter_mut().zip(&f.type_params) {
                 if self.s.host_static(f, &tp.name) {
@@ -1686,35 +1685,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
-    /// [rs-loc] [rs-host-abi] A platform fn's locator: std's own are the
-    /// backend's positions (an index, an entry's slot); any other host
-    /// answers the position itself.
+    /// [rs-loc] [rs-host-abi] A platform fn's locator, std's or a
+    /// program's: its host answers what the backend answers for a Salvo
+    /// locator of its signature (a list index, a `Placed` place, a map's
+    /// slot, a struct's path), handed on.
     fn platform_loc_body(&mut self, f: &FnDecl, indent: usize) -> String {
         let pad = "    ".repeat(indent);
         let module = f.id.module().clone();
+        self.s.platform_hosts.insert(module.clone());
         let args: Vec<String> = f.params.iter().skip(f.effect_params).map(|p| rs_ident(&p.local.0)).collect();
-        let anchor = self.f.loc.as_ref().map(|(a, _)| rs_ident(a)).unwrap_or_default();
-        let list = matches!(module.0.as_slice(), [s, a, b] if s == "std" && a == "core" && (b == "list" || b == "deque"));
-        // [proj-handle] std's locators `get` / `get_at` are host primitives
-        // whose position is the backend's own: the index, bounds-checked or
-        // proven; the entry's slot.
-        if list && f.name == known::GET_FN && args.len() == 2 {
-            return format!("{pad}if {i} >= 0 && ({i} as usize) < {anchor}.len() {{ Some({i} as usize) }} else {{ None }}\n", i = args[1]);
-        }
-        if list && f.name == known::GET_AT_FN && args.len() == 2 {
-            return format!("{pad}{} as usize\n", args[1]);
-        }
-        // [proj-handle] A map's position is its entry's slot.
-        if matches!(module.0.as_slice(), [s, a, b] if s == "std" && a == "core" && b == "map") && f.name == known::GET_FN {
-            return format!("{pad}crate::{}::slot_of({})\n", host_mod_name(&module), args.join(", "));
-        }
-        // The total read's lowering: the key's presence is proved.
-        if matches!(module.0.as_slice(), [s, a, b] if s == "std" && a == "core" && b == "map") && f.name == known::GET_PRESENT_FN {
-            return format!("{pad}crate::{}::slot_of({}).expect(\"salvo: a `KeyOf` key is present\")\n", host_mod_name(&module), args.join(", "));
-        }
-        // [rs-host-abi] Any other host locator answers what the backend
-        // answers for a Salvo locator of its signature (a list index, a
-        // `Placed` place, a struct's path), handed on.
         format!("{pad}crate::{}::{}({})\n", host_mod_name(&module), rs_ident(&f.name), args.join(", "))
     }
 

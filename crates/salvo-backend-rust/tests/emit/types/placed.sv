@@ -10,7 +10,7 @@
 struct Player canbe Mut { hp: Int }
 
 //~ emits: pub fn second<T: Clone + crate::seq::Placed<__M_>, __M_>(xs: &Vec<T>) -> Option<T::Place<usize>> {
-//~|     return { let __q1__ = crate::std_core_list::get_platform_(xs, 1i32)?; Some(T::place_in(&*xs, __q1__)) };
+//~|     return crate::std_core_list::get_platform_::<_, __M_>(xs, 1i32);
 fn second<T>(xs: List<T>) -> proj(xs) T? => xs {
     return get(xs, 1)
 }

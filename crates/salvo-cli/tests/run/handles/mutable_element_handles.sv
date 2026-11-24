@@ -446,3 +446,59 @@ fn main() [use] {
 }
 //= stdout
 //= 50 13
+
+// [rs-host-abi] [rs-loc] [rs-path] std's host locators answer the position
+// the backend answers for a Salvo locator: a list's or a deque's index
+// through `Placed` (the stored position over a list of places), a map's or
+// a sorted map's slot (the value's, or the key's where the walk reads one),
+// written through and walked on both backends, over owned maps and lists of
+// places, and over a map whose keys and values share a type.
+//--- std_host_locators_answer_positions
+struct P canbe Mut { hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let ps = Mut Map("a": Mut P { hp: 1 }, "b": Mut P { hp: 2 })
+    let h = get(ps, "a") ?: return
+    h.hp = 7
+    let b = "b"
+    if b is KeyOf(ps) {
+        let k = get(ps, b)
+        k.hp = k.hp + 10
+    }
+    for e in ps { println("${e.key}=${e.value.hp}") }
+    let same = Map(1: 10, 2: 20)
+    for e in same { println("${e.key}->${e.value}") }
+    for v in values(same) { println("v ${v}") }
+    println("${get(same, 2) ?: 0} ${get(same, 3) ?: 0}")
+    let strs = Map("x": "y")
+    for e in strs { println("${e.key}:${e.value}") }
+    let sp = Mut SortedMap(3: Mut P { hp: 3 }, 1: Mut P { hp: 1 })
+    let q = get(sp, 3) ?: return
+    q.hp = 30
+    for e in sp { println("${e.key}:${e.value.hp}") }
+    let xs = List(Mut P { hp: 3 }, Mut P { hp: 9 }, Mut P { hp: 2 })
+    let hurt = filter(xs, (p) -> p.hp < 5)
+    let f = get(hurt, 1) ?: return
+    f.hp = 4
+    let l = last(hurt) ?: return
+    l.hp = l.hp + 1
+    println("${get(xs, 0)?.hp ?: 0} ${get(xs, 2)?.hp ?: 0} ${get(hurt, 5)?.hp ?: -1}")
+    let d = mut_deque_of(Mut P { hp: 1 }, Mut P { hp: 5 })
+    let g = get(d, 1) ?: return
+    g.hp = 6
+    println("${get(d, 1)?.hp ?: 0} ${get(d, 2)?.hp ?: -1}")
+}
+//= stdout
+//= a=7
+//= b=12
+//= 1->10
+//= 2->20
+//= v 10
+//= v 20
+//= 20 0
+//= x:y
+//= 1:1
+//= 3:30
+//= 3 5 -1
+//= 6 -1

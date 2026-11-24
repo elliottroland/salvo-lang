@@ -2697,10 +2697,13 @@ through it.
 Salvo function with that result is, and a write through what it answers
 lands in `c`. `c` may be a list, a map or a struct of your own. The host
 answers the place in the form the backend uses: on Rust an index into a
-list, or a value of a generated enum naming the field path the element is
-reached by (`Captain`, `Bench(i)` for a `Team` with a `captain` and a
-`bench`); on Kotlin the element itself. The standard library's other
-platform functions answer read-only borrows.
+list, a map entry's slot, or a value of a generated enum naming the field
+path the element is reached by (`Captain`, `Bench(i)` for a `Team` with a
+`captain` and a `bench`); on Kotlin the element itself. The standard
+library's own locators, a list's and a map's `get` among them, are
+platform functions read by the same rule, their hosts answering the same
+forms. A platform function answering a read-only projection of a concrete
+type (`-> proj(b) Str`) answers a borrow.
 
 ```salvo
 struct Team canbe Mut { captain: Mut Fighter, bench: Mut List<Mut Fighter> }

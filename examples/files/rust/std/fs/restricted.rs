@@ -35,7 +35,7 @@ pub fn fs_resolve(root: &str, path: &str) -> Option<String> {
             break;
         };
         let mut seg: &str = {
-            let mut __pick1_: Option<&str> = { match crate::std_core_list::get_platform_(&segs, i) { Some(__l1__) => Some(&segs[__l1__]), None => None } };
+            let mut __pick1_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&segs, i) { Some(__l1__) => Some(&segs[__l1__]), None => None } };
             if __pick1_.is_some() {
                 let mut __pick1__1_ = __pick1_.unwrap();
                 __pick1__1_
@@ -67,7 +67,7 @@ pub fn fs_resolve(root: &str, path: &str) -> Option<String> {
             break;
         };
         crate::std_core_list::add_platform_::<String>(&mut parts, {
-            let mut __pick2_: Option<&str> = { match crate::std_core_list::get_platform_(&kept, j) { Some(__l2__) => Some(&kept[__l2__]), None => None } };
+            let mut __pick2_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&kept, j) { Some(__l2__) => Some(&kept[__l2__]), None => None } };
             if __pick2_.is_some() {
                 let mut __pick2__2_ = __pick2_.unwrap();
                 (__pick2__2_).to_string()

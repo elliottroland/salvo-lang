@@ -368,3 +368,48 @@ fn main() [use] -> None {
         is Err { println("removed: ${describe(detach(gone_dir))}") }
     }
 }
+
+//--- std_locators_are_answered_by_their_hosts
+// [rs-host-abi] [rs-loc] [rs-place] std's locators are platform fns like a
+// program's: the wrapper hands the host's answer on (a list's `Placed`
+// place, a map's slot), and a map walk reads its key's place through
+// `slot_key`.
+fn main() [use] -> None {
+    use StdConsole()
+    //~ emits(std/core/list.rs): pub fn get_platform_<T: crate::seq::Placed<__M_>, __M_>(list: &Vec<T>, mut index: i32) -> Option<T::Place<usize>> {
+    //~|     crate::platform_std_core_list::get(list, index)
+    let xs = List(1, 2)
+    //~ emits(std/core/map.rs): crate::platform_std_core_map::get(map, key, hash, eq)
+    //~ emits(std/core/map.rs): key: &(*p.map.slot_key(__h3__)), value: &p.map[__h2__]
+    let m = Map("a": 1)
+    for e in m {
+        println("${e.key} ${e.value} ${get(xs, 1) ?: 0}")
+    }
+}
+
+//--- a_host_key_place_where_the_value_holds_the_type_is_refused
+// [rs-path] [rs-host-abi] A host locator answering a map key's place is the
+// key's slot; where the map's values hold a place of the key's type too,
+// the caller's path to it is the value's, so the call is refused rather
+// than read as the value. A map whose values hold none renders (run data
+// `platform/boundary.sv#a_host_locator_answers_a_map_keys_place`).
+//~ refused[platform-tree:missing-host-file]
+platform fn first_key<K !canbe Mut, V>(m: Map<K, V>) [] -> (proj(m) K)? => m
+struct Named { name: Str }
+
+fn main() [use] {
+    use StdConsole()
+    let b = Map(1: 2)
+    //~ refused[rs-path:key-place]
+    println("${first_key(b) ?: 0}")
+    let c = Map("k": Named { name: "v" })
+    //~ refused[rs-path:key-place]
+    println(first_key(c) ?: "-")
+    // Passed by name where a fn value's type answers a place at `Map<Int, Int>`.
+    //~ refused[rs-path:key-place]
+    println("${via(b, first_key)}")
+}
+
+fn via(m: Map<Int, Int>, f: (m: Map<Int, Int>) -> (proj(m) Int)?) -> Int {
+    return f(m) ?: 0
+}

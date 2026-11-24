@@ -299,7 +299,6 @@ export fn mut_list_by<T, [E]>(size: Int, init: (Int) [E] -> T) -> Mut List<T>
 // }
 // ```
 // @compilerrules [col-locate, proj-handle, rs-path, platform-proj, proj-type-arg-param]
-// @compilerknown
 export platform fn get<T canbe linear>(list: List<T>, index: Int) [] -> (proj(list) T)? => list, index
 
 // `Idx`, the claim about an index, is `std.core.index`'s: one `Idx` serves
@@ -321,7 +320,6 @@ export platform fn get<T canbe linear>(list: List<T>, index: Int) [] -> (proj(li
 // }
 // ```
 // @compilerrules [col-idx, fn-overload-rank, col-of-nonempty]
-// @compilerknown
 export fn get<T canbe linear>(list: List<T>, index: Idx(list) Int) [] -> proj(list) T
 => list, index {
     // The host's position is the element itself: going through the optional
@@ -331,7 +329,6 @@ export fn get<T canbe linear>(list: List<T>, index: Idx(list) Int) [] -> proj(li
 }
 
 // The host's locator; the proven index is in range.
-// @compilerknown
 platform fn get_at<T canbe linear>(list: List<T>, index: Int) [] -> proj(list) T => list, index
 
 // Exchanges two elements of a list, at indices proven in range.

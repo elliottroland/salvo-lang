@@ -155,6 +155,90 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — std's host locators answer positions, and a program's `canbe linear` host `T` is a Salvo fn's (WP-I2 of ROOTS_BUILD_PLAN.md; [platform-proj] [rs-host-abi] [rs-path] [rs-place] [rs-loc] [col-locate])
+
+The user's answers 5.i and 5.ii (b) of 2026-11-24 (ROADMAP §0ce, "User's
+answers after WP-N"), built by WP-I2's agent; they close WP-I's calls 1
+and 2. Calls in ROADMAP §0ce "WP-I2's agent's calls". No language change.
+
+- **One rule for std's and a program's hosts** (5.ii (b)): a `platform fn`
+  answering `proj(c) Mut X`, or `proj(c) T` over a type parameter, is a
+  locator by its declared type, std's too (`salvo_syntax::positions::lower`
+  reads an `intrinsic` as a reader, but for `slice` and `range_step`,
+  `is_intrinsic_locator`; `is_platform_locator` is gone), and its host
+  answers what the backend answers for a Salvo locator of its signature.
+  `platform_loc_body` lost its std branches (the bounds test, `slot_of`)
+  and hands every host's answer on; `placed_var` lost the last
+  `starts_with("std.")` in `ir_emit`. `known::GET_FN`, `GET_AT_FN` and
+  `GET_PRESENT_FN` and their `@compilerknown` tags are gone with them.
+- **std's hosts, edited by hand** (`lib/platform/std/core/*.rs`): the
+  list's and the deque's `get` answer `Option<T::Place<usize>>` and
+  `get_at` `T::Place<usize>` (`Placed`, so over a list of places the stored
+  position: `get_platform_::<_, crate::seq::Stored>(&hurt, i)`, where the
+  backend mapped the index through the positions before); the map's `get`
+  answers the entry's slot (`Option<usize>`, `slot_of` folded in),
+  `get_present` the slot, and the walks' `key_at`/`value_at` the slot of
+  the key and of the value; the sorted map's `get`, `key_at` and
+  `value_at` the same, its host gaining `Index`/`IndexMut<usize>`,
+  `slot_key` and `pair_mut` as the map's has. `substr`'s concrete
+  `proj(str) Str?` stays a borrow, by the rule. Kotlin's hosts are
+  unchanged: a Kotlin projection is the element.
+- **The defect the rule exposed, fixed in the ABI** ("if it doesn't work
+  for std's functions…"): a key place had no path. [rs-path] gains
+  `PStep::Key`, a map entry's key read `(*map.slot_key(slot))`, for `Map`
+  and `SortedMap`, taken only where the value holds no place of the type
+  (agent's call 1). The first build gave `Map<Int, Int>` two ways and
+  failed std's own `routing.sv` ("not declared ahead"). The review found
+  the shape could still shift between a generic host's declaration
+  (`first_key<K, V> -> proj(m) K?`, the key's step) and a call at
+  `Map<Int, Int>` (the value's): such a call is refused,
+  `rs-path:key-place` (`key_place_shifted`), never read as the value.
+- **A `Placed` locator over a Copy scalar answers its path where the
+  caller borrows the place** (`index_locator`, `FnState::placed_path`;
+  agent's call 2): std's `get` over `List<Int>` became a `Stored` call,
+  the element itself, and `Pair { first: get(xs, 0) ?: unreachable!(), … }`
+  into a generic `proj T` field was refused (`rs-proj-generic:scalar-field`)
+  until the pick spelled `Owned`.
+- **A program's `canbe linear` host `T` is unbounded** (5.i): as a Salvo
+  fn's `T canbe linear` (no `Clone`, and no `Send + 'static`), so a borrow
+  bound to one renders and runs (`same(q)` over `get(ps, 1)`).
+  `Shared::host_static` is std's runtime's alone, and
+  `rs-host-abi:static`'s message lost its `canbe linear` branch; the
+  runtime case, reachable from std only, stays refused. A program host can
+  no longer erase its `T` into `Box<dyn Any>` (agent's call 3).
+- **Found on the way**: a program's platform locator in a module with no
+  host file now reports `platform-tree:missing-host-file` (the locator's
+  body never registered its module as a host).
+- **Gate**: `lib/platform` regenerated (the ABI glue's `get_platform_`,
+  `key_at_platform_` …; the turbofish `::<_, crate::seq::Owned>` at std's
+  `get` calls), every example and `modules/aws` regenerated,
+  `modules/aws/check.sh` green. Rust goldens: the `get` turbofish and the
+  map walks' slot reads. Kotlin goldens and examples differ only in std's
+  line numbers in `unreachable at std.core.list:…` messages (agent's call
+  4), as does the `std.core.list` parser snapshot's spans.
+
+Tests: run data `handles/mutable_element_handles.sv#std_host_locators_answer_positions`
+(new, both backends: writes through the map's and the sorted map's `get`
+and `KeyOf` `get`, walks of `Map<Int, Int>` and `Map<Str, Str>` entries
+and values, `get`/`last` over a list of places, a deque), and
+`platform/boundary.sv#generic_platform_types_and_fns` (rewritten: unbounded
+hosts, a borrow through a `canbe linear` host, no erasure) and
+`#a_host_locator_answers_a_map_keys_place` (new); Rust emit data
+`platform/std_hosts.sv` (new: std's locator wrappers, and the
+`rs-path:key-place` refusal at `Map<Int, Int>` and `Map<Str, Named>`);
+CLI `platform_tests.rs::generic_platform_skeletons_keep_their_t_opaque`
+(the skeleton's unbounded `Cell<T>` and `take<T>`; `skeleton.rs` bounds a
+platform type's parameters only in std's runtime); Rust emit data
+annotations for the turbofish (`handles/`, `types/`, `deductions/`), the
+Stored `get` over positions (`handles/position_lists.sv`), the forwarded
+marker (`types/placed.sv`), the missing host file
+(`platform/missing_host.sv`); codegen test
+`platform_generate_writes_a_platform_fn_stub_in_the_host_abi` (`pub fn
+keep<T>(x: T) -> T`). Warm `cargo nextest run --no-fail-fast`
+814/815 (5m17 wall, 296s of tests; `run_data` 225s, its stamps missed
+after the std and host edits), the one failure the wiki, current after
+`salvo docs`.
+
 ### 2026-11-24 — A locator's `for` goes through the walk's own steps on Rust (WP-M2 of ROOTS_BUILD_PLAN.md; [rs-loc] [rs-path] [rs-pos-list] [rs-iter-place])
 
 The user's call on WP-M's last DECISION (2026-11-24, option (c), "we can

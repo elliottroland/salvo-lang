@@ -599,7 +599,7 @@ fn platform_generate_renders_a_host_handler_skeleton() {
 /// fn of its signature gets: an unslotted `T` bound `Clone`, a slotted
 /// group's root last, named after its slot, with the element `E` its
 /// callbacks see; a user's `canbe linear` `T` the host may only move,
-/// `Send + 'static`; a locator into a struct answers the generated path
+/// unbounded as a Salvo fn's is; a locator into a struct answers the generated path
 /// enum, whose ways (named after the field path) the stub's comment lists.
 #[test]
 fn platform_generate_writes_a_platform_fn_stub_in_the_host_abi() {
@@ -622,7 +622,7 @@ fn main() [use] {
     for expected in [
         "pub fn heaviest<T: Clone>(xs: &Vec<T>, weight: &mut dyn FnMut(&T) -> i32) -> Option<T> {",
         "pub fn tally_by<T: Clone + crate::seq::Proj<R, E>, R: ?Sized, E: ?Sized>(xs: &Vec<T>, weight: &mut dyn FnMut(&E) -> i32, team: &R) -> i32 {",
-        "pub fn keep<T: Send + 'static>(x: T) -> T {",
+        "pub fn keep<T>(x: T) -> T {",
         "pub fn best(t: &crate::Team, i: i32) -> crate::__Proj_Team__Fighter_ {",
         "Captain",
         "Bench(usize)",

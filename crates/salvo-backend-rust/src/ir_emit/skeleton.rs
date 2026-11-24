@@ -165,10 +165,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let each = each(self, &name, "");
             return format!("\n// `platform type {}`: {what} [platform-type].\n{derive}pub struct {name} {{\n}}\n{each}", t.name);
         }
-        // [platform-generic] A type parameter is opaque: the host may store
-        // and move one, so the skeleton carries it as a phantom.
+        // [platform-generic] [rs-host-abi] A type parameter is opaque: the
+        // host may store and move one, so the skeleton carries it as a
+        // phantom, unbounded as the fns over it are (`Send + 'static` only
+        // in std's runtime, `Shared::host_static`).
         let ps: Vec<String> = t.type_params.iter().map(|g| g.name.clone()).collect();
-        let bounded = ps.iter().map(|p| format!("{p}: Send + 'static")).collect::<Vec<_>>().join(", ");
+        let runtime = self.module.path.is_std_internal();
+        let bounded = ps.iter().map(|p| if runtime { format!("{p}: Send + 'static") } else { p.clone() }).collect::<Vec<_>>().join(", ");
         let each = each(self, &format!("{name}<{}>", ps.join(", ")), &format!("<{bounded}>"));
         format!(
             "\n// `platform type {}`: {what}; its type parameters are opaque [platform-type].\n\

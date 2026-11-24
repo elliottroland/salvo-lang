@@ -328,11 +328,10 @@ salvo_syntax::messages! {
     rs_host_abi_concrete_element = "rs-host-abi:concrete-element" (what: &str, param: &str) => format!(
         "{what} takes projections of a concrete type inside `{param}` (`List<proj(?r) Player>`), which the Rust backend cannot hand its host code yet: the elements would be borrows over an owned list and positions over places, two ABIs for one host fn (the Kotlin backend runs it). Make the fn generic over the element (`List<T>`) with a callback that reads it, take plain values, or write it in Salvo"
     );
-    /// A platform fn's type variable bound `Send + 'static` for its host
-    /// (std's runtime's, or a user's `canbe linear` one) bound to a borrow;
-    /// `why` says which, `fix` what the caller can do.
-    rs_host_abi_static = "rs-host-abi:static" (callee: &str, var: &str, ty: &str, why: &str, fix: &str) => format!(
-        "`{callee}`'s `{var}` is bound to `{ty}`, a borrow of the caller's places, but {why}, so `{callee}`'s Rust host takes it `Send + 'static` and a borrow cannot cross (the Kotlin backend runs it): {fix}"
+    /// A type variable of std's runtime, bound `Send + 'static` for its
+    /// host, bound to a borrow.
+    rs_host_abi_static = "rs-host-abi:static" (callee: &str, var: &str, ty: &str) => format!(
+        "`{callee}`'s `{var}` is bound to `{ty}`, a borrow of the caller's places, but std's runtime holds it across threads, so `{callee}`'s Rust host takes it `Send + 'static` and a borrow cannot cross (the Kotlin backend runs it): `copy(…)` the value first"
     );
 
     /// A type variable no slot is written over, held as positions by one
@@ -389,6 +388,12 @@ salvo_syntax::messages! {
     /// A field of an optional handle read before the handle was tested.
     rs_path_optional_handle_untested = "rs-path:optional-handle-untested" () =>
         "a field of an optional handle read before it was tested";
+    /// A locator answering a map's key place at its declaration, called
+    /// where the instantiated map's value holds a place of the key's type:
+    /// the caller would read the slot as the value's.
+    rs_path_key_place = "rs-path:key-place" (callee: &str, container: &dyn std::fmt::Display, element: &dyn std::fmt::Display) => format!(
+        "`{callee}` answers a key's place in its map, and here the map is `{container}`, whose values hold a `{element}` too, so the Rust backend would read the answer as a value's place (the Kotlin backend runs it): have the host answer the key itself (`-> K?`), or take a map whose values hold no `{element}`"
+    );
     /// A handle whose path is not one its container's type allows.
     rs_path_path_not_allowed = "rs-path:path-not-allowed" () =>
         "a handle whose path is not one its container's type allows";

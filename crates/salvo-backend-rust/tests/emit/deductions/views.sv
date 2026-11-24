@@ -211,7 +211,7 @@ fn main() [use] -> None {
         println("list for ${v}")
     }
     // `get` and `last` copy the outer reference out of the optional.
-    //~ emits: let mut __pick2_: Option<&str> = { match crate::std_core_list::get_platform_(&vs, 0i32) { Some(__l3__) => Some(&vs[__l3__]), None => None } };
+    //~ emits: let mut __pick2_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&vs, 0i32) { Some(__l3__) => Some(&vs[__l3__]), None => None } };
     let h = get(vs, 0) ?: unreachable!()
     println("get ${h}")
     for v in iter(vs) {
@@ -249,7 +249,7 @@ fn main() [use] -> None {
     // Nested: a `List<proj List<Str>>`.
     let ls = List(List("p", "q"), List("r"))
     let big = filter(iter(ls), (x) -> size(x) > 0)
-    //~ emits: let mut __pick7_: Option<&Vec<String>> = { match crate::std_core_list::get_platform_(&big, 0i32) { Some(__l22__) => Some(&big[__l22__]), None => None } };
+    //~ emits: let mut __pick7_: Option<&Vec<String>> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&big, 0i32) { Some(__l21__) => Some(&big[__l21__]), None => None } };
     let fst = get(big, 0) ?: unreachable!()
     println("nested get ${size(fst)}")
     for b in iter(big) {
@@ -272,7 +272,7 @@ fn main() [use] {
     // is deref'd for the cast — which goes through `i64`, so a negative
     // literal index stays an *answer* rather than rustc's E0600 [col-bounds].
     //~ emits: &mut |mut __leff0_, mut i| -> &str {
-    //~ emits: let mut __pick1_: Option<&str> = { match crate::std_core_list::get_platform_(&all, *i) { Some(__l2__) => Some(&all[__l2__]), None => None } };
+    //~ emits: let mut __pick1_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&all, *i) { Some(__l2__) => Some(&all[__l2__]), None => None } };
     //~ !emits: __pick1__3_.clone()
     let picked = map(indices, (i) -> (get(all, i) ?: unreachable!()))
     for w in picked {

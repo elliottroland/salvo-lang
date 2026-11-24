@@ -1449,11 +1449,14 @@ the blanket rule:
     root, so a list of positions given to it is `rs-pos-list:unsupported`,
     as for a Salvo fn.
   * **Bounds**: a type parameter is bound as a Salvo fn's is (`Clone`, none
-    for `canbe linear`), except where the host may only move it: std's
-    runtime's (`std.runtime`'s `erase`, `Slot<T>`, held across threads)
-    and a program's `canbe linear` ones, `Send + 'static`
-    (`Shared::host_static`). A borrow bound to such a variable cannot cross:
-    `rs-host-abi:static` (Kotlin runs it).
+    for `canbe linear`: linearity is erased in Rust, so a program's `canbe
+    linear` host `T` may be bound to a borrow and is handed one), except
+    std's runtime's (`std.runtime`'s `erase`, `Slot<T>`, held across
+    threads), `Send + 'static` (`Shared::host_static`, user decision 5.i,
+    2026-11-24, WP-I2). A borrow bound to one of those cannot cross:
+    `rs-host-abi:static` (Kotlin runs it), reachable only from std, since
+    `std.runtime` is std's own [mod-std-internal]. A host that erases its
+    `T` (`Box<dyn Any>`) is therefore std's runtime's alone.
   * **Locators** answer what the backend answers for a Salvo locator of
     their signature (`platform_loc_body` hands the host's answer on): over a
     list of a concrete element, the index (`Option<usize>`); over a
@@ -1463,9 +1466,18 @@ the blanket rule:
     where there are several ways, the generated enum, one variant per way
     named after the field path (`__Proj_Team__Fighter_::Captain`,
     `Bench(usize)`; `paths::variant_name`, every way present since a host
-    has no body). std's own locators (`get`, `get_at`, the map's `get`,
-    `get_present`) stay the backend's ([rs-loc]). A read-only projection
-    of a value that is no type variable (`-> proj(b) Str`) is a borrow.
+    has no body); into a `Map` or a `SortedMap`, the entry's slot (`usize`,
+    the value read `map[slot]` through the host type's `Index<usize>`, the
+    key, read-only, `map.slot_key(slot)`: [rs-path]'s `Slot` and `Key`
+    steps). std's locators follow the same rule (user decision 5.ii (b),
+    2026-11-24, WP-I2; their hosts are hand-written in
+    `lib/platform/std/core/{list,deque,map,sorted}.rs`): a list's and a
+    deque's `get` answer `Option<T::Place<usize>>` and `get_at`
+    `T::Place<usize>`; the map's `get` and the sorted map's answer
+    `Option<usize>`, `get_present` `usize`; the walks' `key_at`/`value_at`
+    the slot of the key and of the value. A read-only projection of a value
+    that is no type variable (`-> proj(b) Str`, std's `substr`) is a
+    borrow.
   * **Handle parameters** (`a: proj(t) Mut Fighter` [proj-anchor]) are
     handed to the host as a Salvo fn takes them, the path in their
     container under the parameter's own name: the index into a list, the
@@ -2146,6 +2158,18 @@ the blanket rule:
   * **one way** from container to element: the tuple of its dynamic
     positions — `usize` for a list or a map (slot), `()` for none — and a
     use is a plain place (`squad[__h2__]`, `a.b.c[__h1__]`, `l.teams[__h3__].roster[__q4__]`);
+  * **a map's slot** (`Map` and `SortedMap`, both host types): `PStep::Slot`
+    reaches the entry's value (`map[slot]`, the host type's `Index<usize>`),
+    `PStep::Key` its key (`(*map.slot_key(slot))`, read-only: keys are
+    `!canbe Mut`), the key's only where no place in the value has the
+    element's type (WP-I2, 2026-11-24: so a `Map<Int, Int>`'s `Int` place
+    stays the value's one way). A locator declared to answer a key's place
+    (a generic host's `-> proj(m) K?`), called where the instantiated
+    map's value holds a place of the key's type, is refused at the call,
+    `rs-path:key-place` (`ModuleEmitter::key_place_shifted`, at a locator
+    call and where a named locator fills a fn-typed slot), never read as
+    the value's. std's walks read the key's (`MapEntry`'s `key`) inside
+    their own generic bodies;
   * **a range step** [col-slice] (2026-11-16): an `Array<E>` held in a
     `List<E>` or an `Array<E>` is a run of it, `PStep::Range`, a
     `(usize, usize)` of the run's bounds, used as `xs[__h1__.0..__h1__.1]`
@@ -2215,7 +2239,9 @@ the blanket rule:
     search's `return Some(T::place_in(&*xs, __li1__))`). Which locators: a
     Salvo body over a `List<T>` or `Deque<T>` parameter (a qualified one
     too, `Heap List<T>`) answering a place of that bare `T`, with no slot
-    written over `T` (std's `peek` ×2, the deque's `get`, `first`, `last`).
+    written over `T` (std's `peek` ×2, the deque's `get`, `first`, `last`),
+    or a platform fn of that signature, std's (the list's and deque's `get`
+    and `get_at`, WP-I2) or a program's, whose host answers the place.
     Any other locator answers its path as before, which is the `Owned`
     reading of the same place. The calls read the same predicate; a
     declaration that could not take the bound is an internal error,
@@ -2223,7 +2249,10 @@ the blanket rule:
   * **The call always spells the marker**, after `_` for each type
     argument (rustc fills them from the arguments): `Stored` for a Copy
     scalar, whose call answers the value with no locator step
-    (`crate::second::<_, crate::seq::Stored>(&ints)`); the calling
+    (`crate::second::<_, crate::seq::Stored>(&ints)`), but `Owned` where
+    the caller borrows the place (a pick into a generic `proj T` field, a
+    position held [rs-proj-partial]: `ModuleEmitter::index_locator`,
+    `FnState::placed_path`); the calling
     locator's own `__M_` where it forwards a place of its own `T` in its
     anchor unchanged (`return crate::second::<_, __M_>(xs)`); `Owned`
     otherwise, a caller's unbounded variable and a fn value included, whose
@@ -2262,19 +2291,20 @@ the blanket rule:
     use: `&c[h]` (or `resolve_ref` through a generic path), `&mut` only
     where the element carries `Mut`, the bare element for a Copy scalar
     (`materialize`). A read of `get(names, 0)` on a `List<Str>` is `{ match
-    crate::std_core_list::get_platform_(&names, 0i32) { Some(__l1__) =>
-    Some(&names[__l1__]), None => None } }`.
+    crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&names,
+    0i32) { Some(__l1__) => Some(&names[__l1__]), None => None } }`.
   * A locator answers **position data** — the path type [rs-path], optional
     exactly where the result is, so `!` keeps its message and timing. Its
     lent parameters drop to *read* mode (the search borrows nothing
     mutably), and it carries **no lifetimes** — its answer is owned data,
     which is what lets it pass through closures. std's `get` locators are
-    **platform primitives** whose position the backend writes
-    (`platform_loc_body`): `List`/`Deque`'s optional `get` is the index under
-    a bounds test, the proven `get_at` is the index, and `Map`'s `get` is
-    the entry's slot (`get_present`, the slot the `KeyOf` claim proved
-    present). On Kotlin the same primitives are the host's `get`: a
-    projection is the element.
+    **platform locators** whose host answers the position, as a program's
+    does [rs-host-abi] (WP-I2; until then the backend wrote their bodies):
+    `List`/`Deque`'s `get` and `get_at` are `Placed` locators [rs-place],
+    and `Map`'s and `SortedMap`'s `get` answer the entry's slot
+    (`get_present`, the slot the `KeyOf` claim proved present). On Kotlin
+    the same primitives are the host's `get`: a projection is the
+    element.
   * Body transform: return-path forwards take their callees' locators; an
     intrinsic without a locator form, or a return shape beyond the plain and
     optional element lend, is a reported error, never a silent read lowering
@@ -2361,13 +2391,16 @@ the blanket rule:
     the same element. The container may be a field path at the call:
     `crate::rotate(&mut team.members, __c11__, __c12__)`. Reported, loudly: an
     anchored argument whose position cannot be computed.
-  * **Maps** (2026-10-08): `std.core.map`'s `get` is the by-key locator (a platform primitive), and a map
-    position is its entry's **slot** in the insertion-ordered slab
-    (`platform_std_core_map::slot_of`; `Map` implements `Index<usize>` /
-    `IndexMut<usize>` over slots), so `get`'s position is
-    `slot_of(map, key, hash, eq)` and every list rendering above applies
-    unchanged — a handle chains through a map (`get(get(m, k) ?: unreachable!(), i) ?: unreachable!()`).
-    Slots are stable until an entry is added or removed, which poisons the
+  * **Maps** (2026-10-08; WP-I2, 2026-11-24): `std.core.map`'s and
+    `std.core.sorted`'s `get` are the by-key locators (platform fns whose
+    host answers the position, [rs-host-abi]), and a map position is its
+    entry's **slot** (in the map's insertion-ordered slab, the sorted map's
+    key order; both host types implement `Index<usize>` / `IndexMut<usize>`
+    over slots, `slot_key` for a key's place, [rs-path]'s `Slot` and `Key`
+    steps), so `get`'s position is the host's `get(map, key, hash, eq)` and
+    every list rendering above applies unchanged — a handle chains through
+    a map (`get(get(m, k) ?: unreachable!(), i) ?: unreachable!()`). Slots
+    are stable until an entry is added or removed, which poisons the
     handles [fate-poison].
   * **What remains cut, loud**: a lend whose anchor is not a plain place
     (a temporary has no storage to be a path into) and a recursive

@@ -204,7 +204,7 @@ pub fn iter(bag: &crate::Bag) -> crate::BagIter<'_> {
 }
 
 pub fn next__BagIter_(__p_: &mut crate::BagIter<'_>) -> crate::unions::Union2<i32, crate::std_core_iterator::Finished> {
-    let mut e: Option<i32> = { match crate::std_core_list::get_platform_(&__p_.bag.items, __p_.at) { Some(__l1__) => Some(__p_.bag.items[__l1__]), None => None } };
+    let mut e: Option<i32> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&__p_.bag.items, __p_.at);
     if e.is_none() {
         return crate::unions::Union2::U2(crate::std_core_iterator::finished());
     };

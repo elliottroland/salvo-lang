@@ -127,7 +127,7 @@ fn label(n: Int) -> Str {
 fn main() [use] {
     use StdConsole()
     let xs = Mut List("a")
-    //~ emits: let mut p: crate::unions::Union2<crate::seq::At<str>, String> = { match crate::std_core_list::get_platform_(&xs, 5i32) { Some(__l1__) => crate::unions::Union2::U1(crate::seq::At::Ix(__l1__)), None => {
+    //~ emits: let mut p: crate::unions::Union2<crate::seq::At<str>, String> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&xs, 5i32) { Some(__l1__) => crate::unions::Union2::U1(crate::seq::At::Ix(__l1__)), None => {
     let p = get(xs, 5) ?: label(3)
     when p {
         //~ emits: crate::unions::Union2::U1(__v_) => __v_.of(&xs)
@@ -170,7 +170,7 @@ struct Pair<T, U>(a, b) {
 }
 
 fn both_heads(xs: List<Int>, ys: List<Int>) -> Pair<Int, Int>(xs, ys) {
-    //~ emits: return crate::Pair { first: { match crate::std_core_list::get_platform_(xs, 0i32) { Some(__l1__) => &xs[__l1__], None => panic!(
+    //~ emits: return crate::Pair { first: { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(xs, 0i32) { Some(__l1__) => &xs[__l1__], None => panic!(
     return Pair { first: get(xs, 0) ?: unreachable!(), second: get(ys, 1) ?: unreachable!() }
 }
 

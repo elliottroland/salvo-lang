@@ -62,6 +62,7 @@ fn main() [use] {
 // answers the stored position (run data `platform/boundary.sv`).
 struct Fighter canbe Mut { hp: Int }
 
+//~ refused[platform-tree:missing-host-file]
 platform fn last_of<T>(xs: List<proj(?root) T>) [] -> (proj(xs) proj(?root) T)? => xs
 
 fn main() [use] {

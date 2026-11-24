@@ -197,7 +197,6 @@ export platform fn remove_at<T canbe linear>(d: Mut Deque<T>, index: Int) [] -> 
 // let second = get(d, 1)                   // 20, as an Int?
 // ```
 // @compilerrules [col-locate, proj-handle, fate-poison]
-// @compilerknown
 export platform fn get<T canbe linear>(d: Deque<T>, index: Int) [] -> (proj(d) T)? => d, index
 
 // [get] at an index proven in range: answers the element itself, with no
@@ -211,13 +210,11 @@ export platform fn get<T canbe linear>(d: Deque<T>, index: Int) [] -> (proj(d) T
 // }
 // ```
 // @compilerrules [col-idx]
-// @compilerknown
 export fn get<T canbe linear>(d: Deque<T>, index: Idx(d) Int) [] -> proj(d) T => d, index {
     return get_at(d, index + 0)
 }
 
 // The host's locator; the proven index is in range.
-// @compilerknown
 platform fn get_at<T canbe linear>(d: Deque<T>, index: Int) [] -> proj(d) T => d, index
 
 // Writes a value at an index proven in range and answers the element it

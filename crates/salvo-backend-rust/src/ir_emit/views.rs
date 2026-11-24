@@ -332,7 +332,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return format!("({v}).__root()");
         }
         let shape = &pt.shapes[0];
-        let dyns: Vec<&PStep> = shape.iter().filter(|s| matches!(s, PStep::Index | PStep::Slot | PStep::Range)).collect();
+        let dyns: Vec<&PStep> = shape.iter().filter(|s| matches!(s, PStep::Index | PStep::Slot | PStep::Key | PStep::Range)).collect();
         if dyns.is_empty() {
             return "crate::seq::Root::NONE".to_string();
         }
@@ -377,7 +377,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     pub fn root_path_ty(&mut self, a: &Ty, r: &Ty) -> Option<PathTy> {
         let pt = self.anchor_path_ty(a, r)?;
         // `crate::seq::Root` holds 8 positions, the variant first.
-        let width = |sh: &Vec<PStep>| sh.iter().map(|s| match s { PStep::Range => 2, PStep::Index | PStep::Slot => 1, _ => 0 }).sum::<usize>();
+        let width = |sh: &Vec<PStep>| sh.iter().map(|s| match s { PStep::Range => 2, PStep::Index | PStep::Slot | PStep::Key => 1, _ => 0 }).sum::<usize>();
         let most = pt.shapes.iter().map(width).max().unwrap_or(0) + usize::from(pt.enum_name.is_some());
         if most > 8 {
             self.error(messages::rs_view_unsupported("a view whose path from its parameter holds more than 8 positions"));

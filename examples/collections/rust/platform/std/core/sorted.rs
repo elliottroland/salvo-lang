@@ -211,8 +211,44 @@ pub fn Mut_SortedMap<K, V>(entries: Vec<(K, V)>, cmp: CmpFn<K>) -> SortedMap<K, 
     SortedMap(entries, cmp)
 }
 
-pub fn get<'a, K, V>(map: &'a SortedMap<K, V>, key: &K, cmp: CmpFn<K>) -> Option<&'a V> {
-    bisect(&map.keys, key, cmp).ok().map(|i| &map.values[i])
+// [rs-host-abi] [rs-loc] [proj-handle] `get`'s locator: a place in a sorted
+// map is its entry's slot, its index in key order, the value read through
+// `Index<usize>` and the key through `slot_key`. Slots are stable until an
+// entry is added or removed, which ends every handle [fate-poison].
+pub fn get<K, V>(map: &SortedMap<K, V>, key: &K, cmp: CmpFn<K>) -> Option<usize> {
+    bisect(&map.keys, key, cmp).ok()
+}
+
+impl<K, V> SortedMap<K, V> {
+    // [rs-path] The key at a slot: a key's place.
+    pub fn slot_key(&self, slot: usize) -> &K {
+        &self.keys[slot]
+    }
+
+    // [rs-path] Two handles into two different entries, live at once.
+    // `None` when the slots coincide or are out of range.
+    pub fn pair_mut(&mut self, i: usize, j: usize) -> Option<(&mut V, &mut V)> {
+        if i == j || i >= self.values.len() || j >= self.values.len() {
+            return None;
+        }
+        let (lo, hi) = if i < j { (i, j) } else { (j, i) };
+        let (a, b) = self.values.split_at_mut(hi);
+        let (x, y) = (&mut a[lo], &mut b[0]);
+        Some(if i < j { (x, y) } else { (y, x) })
+    }
+}
+
+impl<K, V> std::ops::Index<usize> for SortedMap<K, V> {
+    type Output = V;
+    fn index(&self, slot: usize) -> &V {
+        &self.values[slot]
+    }
+}
+
+impl<K, V> std::ops::IndexMut<usize> for SortedMap<K, V> {
+    fn index_mut(&mut self, slot: usize) -> &mut V {
+        &mut self.values[slot]
+    }
 }
 
 pub fn put<K, V>(map: &mut SortedMap<K, V>, key: K, value: V, cmp: CmpFn<K>) {
@@ -245,12 +281,14 @@ pub fn key_list<K: Clone, V>(map: &SortedMap<K, V>) -> Vec<K> {
     map.keys.clone()
 }
 
-// [col-map-iter] The entry at a position, `0 <= at < map_size(map)`: what
-// `iter` walks.
-pub fn key_at<'a, K, V>(map: &'a SortedMap<K, V>, at: i32) -> &'a K {
-    &map.keys[at as usize]
+// [col-map-iter] [rs-host-abi] The places of the entry at a position, `0 <=
+// at < map_size(map)`: what `iter` walks. Both are the slot.
+pub fn key_at<K, V>(map: &SortedMap<K, V>, at: i32) -> usize {
+    assert!((at as usize) < map.keys.len(), "salvo: a sorted map position out of range");
+    at as usize
 }
 
-pub fn value_at<'a, K, V>(map: &'a SortedMap<K, V>, at: i32) -> &'a V {
-    &map.values[at as usize]
+pub fn value_at<K, V>(map: &SortedMap<K, V>, at: i32) -> usize {
+    assert!((at as usize) < map.values.len(), "salvo: a sorted map position out of range");
+    at as usize
 }

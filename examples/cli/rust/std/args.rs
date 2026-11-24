@@ -610,7 +610,7 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
             break;
         };
         let mut t: crate::unions::Union4<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken> = {
-            let mut __pick1_: Option<&crate::unions::Union4<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>> = { match crate::std_core_list::get_platform_(&tokens, i) { Some(__l1__) => Some(&tokens[__l1__]), None => None } };
+            let mut __pick1_: Option<&crate::unions::Union4<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&tokens, i) { Some(__l1__) => Some(&tokens[__l1__]), None => None } };
             if __pick1_.is_some() {
                 let mut __pick1__1_ = __pick1_.unwrap();
                 (__pick1__1_).clone()
@@ -631,7 +631,7 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
                             break;
                         };
                         crate::std_core_list::add_platform_::<String>(&mut rest, {
-                            let mut __pick2_: Option<&str> = { match crate::std_core_list::get_platform_(args, i) { Some(__l2__) => Some(&args[__l2__]), None => None } };
+                            let mut __pick2_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(args, i) { Some(__l2__) => Some(&args[__l2__]), None => None } };
                             if __pick2_.is_some() {
                                 let mut __pick2__4_ = __pick2_.unwrap();
                                 (__pick2__4_).to_string()
@@ -809,7 +809,7 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
                     break;
                 };
                 crate::std_core_list::add_platform_::<crate::std_args::Hit>(&mut hits, crate::std_args::Hit { field: (a.field).to_string(), value: {
-                    let mut __pick5_: Option<&str> = { match crate::std_core_list::get_platform_(&words, w) { Some(__l3__) => Some(&words[__l3__]), None => None } };
+                    let mut __pick5_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&words, w) { Some(__l3__) => Some(&words[__l3__]), None => None } };
                     if __pick5_.is_some() {
                         let mut __pick5__22_ = __pick5_.unwrap();
                         (__pick5__22_).to_string()
@@ -822,7 +822,7 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
         } else {
             if (w < nw) {
                 crate::std_core_list::add_platform_::<crate::std_args::Hit>(&mut hits, crate::std_args::Hit { field: (a.field).to_string(), value: {
-                    let mut __pick6_: Option<&str> = { match crate::std_core_list::get_platform_(&words, w) { Some(__l4__) => Some(&words[__l4__]), None => None } };
+                    let mut __pick6_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&words, w) { Some(__l4__) => Some(&words[__l4__]), None => None } };
                     if __pick6_.is_some() {
                         let mut __pick6__23_ = __pick6_.unwrap();
                         (__pick6__23_).to_string()
@@ -842,7 +842,7 @@ pub fn scan(spec: &crate::std_args::Spec, args: &Vec<String>) -> crate::std_args
             break;
         };
         crate::std_core_list::add_platform_::<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>(&mut errors, crate::unions::Union11::U5(crate::std_args::Unexpected { value: {
-            let mut __pick7_: Option<&str> = { match crate::std_core_list::get_platform_(&words, w) { Some(__l5__) => Some(&words[__l5__]), None => None } };
+            let mut __pick7_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&words, w) { Some(__l5__) => Some(&words[__l5__]), None => None } };
             if __pick7_.is_some() {
                 let mut __pick7__24_ = __pick7_.unwrap();
                 (__pick7__24_).to_string()
@@ -1002,7 +1002,7 @@ pub fn short_opt(spec: &crate::std_args::Spec, mut c: char) -> Option<crate::std
 }
 
 pub fn word_at(tokens: &Vec<crate::unions::Union4<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>>, mut i: i32) -> Option<String> {
-    let mut t: Option<&crate::unions::Union4<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>> = { match crate::std_core_list::get_platform_(tokens, i) { Some(__l1__) => Some(&tokens[__l1__]), None => None } };
+    let mut t: Option<&crate::unions::Union4<crate::std_args_lex::LongToken, crate::std_args_lex::ShortToken, crate::std_args_lex::WordToken, crate::std_args_lex::EndToken>> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(tokens, i) { Some(__l1__) => Some(&tokens[__l1__]), None => None } };
     if t.is_none() {
         return None;
     };
@@ -1208,7 +1208,7 @@ pub fn one_line(mut text: Option<&str>) -> String {
 pub fn help_rows(out: &mut String, lefts: &Vec<String>, rights: &Vec<String>, rows: &Vec<i32>, mut width: i32) {
     for mut i in rows.iter().copied() {
         let mut l: &str = {
-            let mut __pick8_: Option<&str> = { match crate::std_core_list::get_platform_(lefts, i) { Some(__l1__) => Some(&lefts[__l1__]), None => None } };
+            let mut __pick8_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(lefts, i) { Some(__l1__) => Some(&lefts[__l1__]), None => None } };
             if __pick8_.is_some() {
                 let mut __pick8__1_ = __pick8_.unwrap();
                 __pick8__1_
@@ -1217,7 +1217,7 @@ pub fn help_rows(out: &mut String, lefts: &Vec<String>, rights: &Vec<String>, ro
             }
         };
         let mut r: &str = {
-            let mut __pick9_: Option<&str> = { match crate::std_core_list::get_platform_(rights, i) { Some(__l2__) => Some(&rights[__l2__]), None => None } };
+            let mut __pick9_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(rights, i) { Some(__l2__) => Some(&rights[__l2__]), None => None } };
             if __pick9_.is_some() {
                 let mut __pick9__2_ = __pick9_.unwrap();
                 __pick9__2_

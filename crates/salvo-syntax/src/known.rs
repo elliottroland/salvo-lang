@@ -157,11 +157,6 @@ pub const SET_TYPE: &str = "Set";
 pub const MAP_TYPE: &str = "Map";
 pub const SORTED_SET_TYPE: &str = "SortedSet";
 pub const SORTED_MAP_TYPE: &str = "SortedMap";
-/// [col-locate] [proj-handle] std's platform locators: `get`, and the total
-/// forms' host positions behind it.
-pub const GET_FN: &str = "get";
-pub const GET_AT_FN: &str = "get_at";
-pub const GET_PRESENT_FN: &str = "get_present";
 
 // ===== modules =====
 
@@ -230,10 +225,4 @@ pub const ALL: &[Known] = &[
     ty("std.core.map", MAP_TYPE),
     ty("std.core.sorted", SORTED_SET_TYPE),
     ty("std.core.sorted", SORTED_MAP_TYPE),
-    func("std.core.list", GET_FN),
-    func("std.core.deque", GET_FN),
-    func("std.core.map", GET_FN),
-    func("std.core.list", GET_AT_FN),
-    func("std.core.deque", GET_AT_FN),
-    func("std.core.map", GET_PRESENT_FN),
 ];

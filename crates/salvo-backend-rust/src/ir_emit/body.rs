@@ -206,6 +206,10 @@ pub(crate) struct FnState {
     /// variable is bound to positions the caller holds, so the place
     /// collapses to the stored position (`Stored`).
     pub placed_stored: bool,
+    /// [rs-place] Set for the next `locator`: the caller borrows the place
+    /// (a pick into a `proj T` field, a position held), so a `Placed`
+    /// locator over a Copy scalar answers its path (`Owned`), not the value.
+    pub placed_path: bool,
     /// [rs-path] Handle locals: the container's root and the path.
     pub ref_handles: HashMap<String, super::paths::HandleBinding>,
     /// [rs-pos-list] Lists of positions (`List<proj(xs) Mut X>`, a
@@ -845,7 +849,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if arms_t.get(*j).is_some_and(is_proj) {
             return None;
         }
-        let m = self.locator(call, indent)?;
+        let m = self.index_locator(call, indent)?;
         if m.pt.enum_name.is_some() || m.pt.generic.is_some() || m.pt.shapes.len() != 1 || m.pt.shapes[0].len() != 1 || !matches!(m.pt.shapes[0][0], super::paths::PStep::Index) || !m.opt {
             return None;
         }
@@ -893,7 +897,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             _ if diverges(dflt) => self.value(dflt, indent),
             _ => return None,
         };
-        let m = self.locator(call, indent)?;
+        let m = self.index_locator(call, indent)?;
         if m.pt.enum_name.is_some() || m.pt.generic.is_some() || m.pt.shapes.len() != 1 || m.pt.shapes[0].len() != 1 || !matches!(m.pt.shapes[0][0], super::paths::PStep::Index) || !m.opt {
             return None;
         }
@@ -940,7 +944,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             _ if diverges(dflt) => self.value(dflt, indent),
             _ => return None,
         };
-        let m = self.locator(call, indent)?;
+        let m = self.index_locator(call, indent)?;
         if m.pt.enum_name.is_some() || m.pt.generic.is_some() || m.pt.shapes.len() != 1 || m.pt.shapes[0].len() != 1 || !matches!(m.pt.shapes[0][0], super::paths::PStep::Index) || !m.opt {
             return None;
         }
@@ -1125,7 +1129,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let ExprKind::Call { args, .. } = &call.kind else { return None };
         let list = bare(peel_wrappers(args.first()?))?.0.clone();
         let roots = self.f.partials.get(&list)?.list.clone()?;
-        let m = self.locator(call, indent)?;
+        let m = self.index_locator(call, indent)?;
         if m.pt.enum_name.is_some() || m.pt.generic.is_some() || m.pt.shapes.len() != 1 || m.pt.shapes[0].len() != 1 || !matches!(m.pt.shapes[0][0], super::paths::PStep::Index) || !m.opt {
             return None;
         }
@@ -5555,7 +5559,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // [rs-loc] The callee's locator.
             let ExprKind::Call { args, .. } = &call.kind else { unreachable!() };
             match self.s.fn_decl(id) {
-                Some(f) => self.loc_call(id, f, &[], args, indent),
+                Some(f) => {
+                    // [rs-path] A key's place is no value's at the slot's types.
+                    if let Some((k, a)) = self.s.lend_param(f).and_then(|k| args.get(k).map(|a| (k, a))) {
+                        if let Ok(inst) = self.s.path_ty(&a.ty, &salvo_core::ir::build::refs::storage(&call.ty)) {
+                            self.key_place_shifted(f, k, &a.ty, &call.ty, &inst);
+                        }
+                    }
+                    self.loc_call(id, f, &[], args, indent)
+                }
                 None => "0".to_string(),
             }
         } else if slot_throws.is_some() {
@@ -5862,6 +5874,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
+    /// [rs-place] The locator call `call` as the place it answers, for a
+    /// caller that borrows it: a `Placed` locator over a Copy scalar
+    /// answers its path too (`Owned`), where read as a value it answers the
+    /// element (`Stored`).
+    fn index_locator(&mut self, call: &Expr, indent: usize) -> Option<super::paths::LocatorUse> {
+        let saved = std::mem::replace(&mut self.f.placed_path, true);
+        let m = self.locator(call, indent);
+        self.f.placed_path = saved;
+        m
+    }
+
     /// [rs-path] Whether `e` is a call to a locator, which renders as a
     /// position (its path fn).
     pub(crate) fn lends_loc(&self, e: &Expr) -> bool {
@@ -5904,9 +5927,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // type argument, which its arguments fill.
         let fwd = std::mem::take(&mut self.f.placed_fwd);
         let stored = std::mem::take(&mut self.f.placed_stored);
+        let path = std::mem::take(&mut self.f.placed_path);
         let ta = match self.s.placed_var(f) {
             Some(var) => {
-                let marker = if stored { "crate::seq::Stored".to_string() } else { self.s.placed_marker(self.s.placed_binding(f, &var, type_args), fwd) };
+                let marker = if stored {
+                    "crate::seq::Stored".to_string()
+                } else if path && !fwd {
+                    "crate::seq::Owned".to_string()
+                } else {
+                    self.s.placed_marker(self.s.placed_binding(f, &var, type_args), fwd)
+                };
                 let mut ts = vec!["_".to_string(); f.type_params.len()];
                 ts.push(marker);
                 format!("::<{}>", ts.join(", "))
@@ -6119,17 +6149,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let joined = f.type_params.iter().zip(type_args).filter(|(_, b)| b.is_proj()).find(|(tp, _)| {
                         f.params.iter().zip(args).skip(f.effect_params).any(|(p, a)| matches!(&p.ty, Ty::Var(g) if g == &tp.name) && matches!(&a.kind, ExprKind::Held { lent: true, composite: false, value } if !value.ty.is_proj()))
                     });
-                    // [rs-host-abi] A host taking its `T` `Send + 'static`
-                    // cannot be handed a borrow.
+                    // [rs-host-abi] std's runtime takes its `T` `Send +
+                    // 'static`: it cannot be handed a borrow.
                     let borrowed = f.type_params.iter().zip(type_args).find(|(tp, b)| self.s.host_static(f, &tp.name) && self.s.holds_proj(b));
                     if let Some((tp, b)) = borrowed {
-                        let linear = f.type_params.iter().any(|t| t.name == tp.name && t.canbe_linear) && !self.s.program.files.iter().any(|x| x.module == *f.id.module() && x.is_std);
-                        let (why, fix) = if linear {
-                            (format!("`{}` says `canbe linear`", tp.name), format!("`copy(…)` the value, or drop `canbe linear` from `{}`, which binds it `Clone`", tp.name))
-                        } else {
-                            ("std's runtime holds it across threads".to_string(), "`copy(…)` the value first".to_string())
-                        };
-                        self.error(messages::rs_host_abi_static(&f.name, &tp.name, &b.to_string(), &why, &fix));
+                        self.error(messages::rs_host_abi_static(&f.name, &tp.name, &b.to_string()));
                         return "()".to_string();
                     }
                     if let Some((tp, b)) = joined {

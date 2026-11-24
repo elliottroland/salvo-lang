@@ -522,58 +522,38 @@ fn main() [use] {
     }
 }
 
-/// [platform-generic] Generic platform types and fns: the host's `T` is
-/// opaque — Rust bounds it `Send + 'static`, never `Clone` — as the
-/// skeletons say. The host storing, moving and handing back a `T` (an
-/// erased payload, a linear `T`) is run data
+/// [platform-generic] [rs-host-abi] Generic platform types and fns: the
+/// host's `T` is opaque — Rust binds a `canbe linear` one as a Salvo fn's
+/// (no bound: not `Clone`, and not `Send + 'static`, which only std's
+/// runtime asks for) — as the skeletons say. The host storing, moving and
+/// handing back a `T` (a linear `T`, a borrow) is run data
 /// (`tests/run/platform/boundary.sv#generic_platform_types_and_fns`).
 #[test]
 fn generic_platform_skeletons_keep_their_t_opaque() {
     const HOST_SV: &str = r#"export linear platform type Cell<T canbe linear>
-export linear platform type Dyn
 
 export platform fn cell_of<T canbe linear>(v: T) [] -> Cell<T> => !v
 export platform fn take<T canbe linear>(c: Cell<T>) [] -> T => !c
-export platform fn erase<T canbe linear>(v: T) [] -> Dyn => !v
-export platform fn unerase<T canbe linear>(d: Dyn) [] -> T => !d
 "#;
     const MAIN_SV: &str = r#"import host
 
-struct Point { x: Int, y: Int }
-
 fn main() [use] {
     use StdConsole()
-    let c = cell_of("hi")
-    println(take(c))
-    let d = erase(Point { x: 1, y: 2 })
-    let p: Point = unerase(d)
-    println("${p.x} ${p.y}")
-    let n: Int = unerase(erase(7))
-    println("${n}")
-    tickets()
-}
-
-linear struct Ticket { id: Int }
-
-fn redeem(t: Ticket) [Console] -> None => !t {
-    println("redeemed ${t.id}")
-}
-
-fn tickets() [Console] -> None {
-    let back: Ticket = take(cell_of(unerase<Ticket>(erase(Ticket { id: 9 }))))
-    redeem(back)
+    println(take(cell_of("hi")))
 }
 "#;
-    for (backend, sig) in [
-        ("kotlin", "fun<T> unerase(d: salvo.platform.host.Dyn): T {"),
-        ("rust", "pub fn unerase<T: Send + 'static>(d: crate::host::Dyn) -> T {"),
+    for (backend, sigs) in [
+        ("kotlin", &["fun<T> take(c: salvo.platform.host.Cell<T>): T {"][..]),
+        ("rust", &["pub fn take<T>(c: crate::host::Cell<T>) -> T {", "pub struct Cell<T> {"][..]),
     ] {
         let dir = work_dir(&format!("pgen_{backend}"));
         project(&dir);
         fs::write(dir.join("host.sv"), HOST_SV).unwrap();
         fs::write(dir.join("main.sv"), MAIN_SV).unwrap();
         let skeleton = generate(&dir, backend, "host");
-        assert!(skeleton.contains(sig), "{backend} skeleton:\n{skeleton}");
+        for sig in sigs {
+            assert!(skeleton.contains(sig), "{backend} skeleton lacks `{sig}`:\n{skeleton}");
+        }
     }
 }
 

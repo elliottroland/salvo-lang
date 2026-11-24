@@ -92,7 +92,7 @@ fn main() [use] {
     use StdConsole()
     let xs = Mut List("a")
     let ys = Mut List("b")
-    //~ emits: let mut t: (crate::seq::At<str>, crate::seq::At<str>) = ({ match crate::std_core_list::get_platform_(&xs, 0i32) { Some(__l1__) => crate::seq::At::Ix(__l1__), None => panic!(
+    //~ emits: let mut t: (crate::seq::At<str>, crate::seq::At<str>) = ({ match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&xs, 0i32) { Some(__l1__) => crate::seq::At::Ix(__l1__), None => panic!(
     let t = (get(xs, 0) ?: unreachable!(), get(ys, 0) ?: "none")
     add(xs, "c")
     //~ emits: t.1.of(&ys)

@@ -134,7 +134,7 @@ fn main() [use] {
     use StdConsole()
     let es: List<Mut Entity> = List(Mut Entity { hp: 5 }, Mut Entity { hp: 7 })
     //~ emits: &mut |mut c, mut k| -> Option<usize> {
-    //~|         crate::std_core_list::get_platform_(c, k)
+    //~|         crate::std_core_list::get_platform_::<_, crate::seq::Owned>(c, k)
     //~|
     bump_at(es, 1, (c: List<Mut Entity>, k: Int) -> get(c, k))
     println("${(get(es, 0) ?: unreachable!()).hp} ${(get(es, 1) ?: unreachable!()).hp}")
@@ -160,7 +160,7 @@ fn heal_at<L>(c: List<Mut Entity>, l: L, ?Get<List<Mut Entity>, L, Mut Entity>) 
 fn main() [use] {
     use StdConsole()
     let es: List<Mut Entity> = List(Mut Entity { hp: 5 }, Mut Entity { hp: 7 })
-    //~ emits: crate::std_core_list::get_platform_(__a0_, *__a1_)
+    //~ emits: crate::std_core_list::get_platform_::<_, crate::seq::Owned>(__a0_, *__a1_)
     heal_at(es, 1)
     println("${(get(es, 0) ?: unreachable!()).hp} ${(get(es, 1) ?: unreachable!()).hp}")
 }

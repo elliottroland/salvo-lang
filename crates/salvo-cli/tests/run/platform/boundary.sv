@@ -637,10 +637,10 @@ fn main() [use] {
 //= sack 50
 
 // [platform-generic] [rs-host-abi] Generic platform types and fns: the host
-// stores, moves and hands back an opaque `T canbe linear` (Rust bounds it
-// `Send + 'static`, never `Clone`, as it may only move one), which is
-// enough to write an erased payload (`Dyn` with `erase`/`unerase`) — and a
-// linear `T` travels through both.
+// stores, moves and hands back an opaque `T canbe linear`, bound on Rust as a
+// Salvo fn's `T canbe linear` is (not at all: no `Clone`, as it may only move
+// one, and no `Send + 'static`, which only std's runtime asks for) — so a
+// linear `T` travels through it, and so does a borrow of the caller's places.
 //--- generic_platform_types_and_fns
 // FILE: salvo.toml
 [project]
@@ -651,28 +651,20 @@ platform = "platform"
 // FILE: platform/host.rs
 use crate::*;
 
-pub struct Cell<T: Send + 'static> {
+pub struct Cell<T> {
     v: T,
 }
 
-pub struct Dyn {
-    v: Box<dyn std::any::Any + Send>,
-}
-
-pub fn cell_of<T: Send + 'static>(v: T) -> Cell<T> {
+pub fn cell_of<T>(v: T) -> Cell<T> {
     Cell { v }
 }
 
-pub fn take<T: Send + 'static>(c: Cell<T>) -> T {
+pub fn take<T>(c: Cell<T>) -> T {
     c.v
 }
 
-pub fn erase<T: Send + 'static>(v: T) -> Dyn {
-    Dyn { v: Box::new(v) }
-}
-
-pub fn unerase<T: Send + 'static>(d: Dyn) -> T {
-    *d.v.downcast::<T>().expect("salvo: an erased value read back as another type")
+pub fn same<T>(v: T) -> T {
+    v
 }
 // FILE: platform/host.kt
 package salvo.platform.host
@@ -680,21 +672,16 @@ package salvo.platform.host
 import salvo.host.*
 
 class Cell<T>(val v: T)
-class Dyn(val v: Any?)
 
 fun <T> cellOf(v: T): Cell<T> = Cell(v)
 fun <T> take(c: Cell<T>): T = c.v
-fun <T> erase(v: T): Dyn = Dyn(v)
-@Suppress("UNCHECKED_CAST")
-fun <T> unerase(d: Dyn): T = d.v as T
+fun <T> same(v: T): T = v
 // FILE: host.sv
 export linear platform type Cell<T canbe linear>
-export linear platform type Dyn
 
 export platform fn cell_of<T canbe linear>(v: T) [] -> Cell<T> => !v
 export platform fn take<T canbe linear>(c: Cell<T>) [] -> T => !c
-export platform fn erase<T canbe linear>(v: T) [] -> Dyn => !v
-export platform fn unerase<T canbe linear>(d: Dyn) [] -> T => !d
+export platform fn same<T canbe linear>(v: T) [] -> T => !v
 // FILE: main.sv
 import host
 
@@ -704,11 +691,15 @@ fn main() [use] {
     use StdConsole()
     let c = cell_of("hi")
     println(take(c))
-    let d = erase(Point { x: 1, y: 2 })
-    let p: Point = unerase(d)
+    let p: Point = take(cell_of(Point { x: 1, y: 2 }))
     println("${p.x} ${p.y}")
-    let n: Int = unerase(erase(7))
+    let n: Int = same(7)
     println("${n}")
+    let ps = List(Point { x: 3, y: 4 }, Point { x: 5, y: 6 })
+    let q = get(ps, 1) ?: return
+    let r = same(q)
+    let o = get(ps, 0) ?: return
+    println("${r.x} ${same(o).y}")
     tickets()
 }
 
@@ -719,14 +710,54 @@ fn redeem(t: Ticket) [Console] -> None => !t {
 }
 
 fn tickets() [Console] -> None {
-    let back: Ticket = take(cell_of(unerase<Ticket>(erase(Ticket { id: 9 }))))
+    let back: Ticket = take(cell_of(same(Ticket { id: 9 })))
     redeem(back)
 }
 //= stdout
 //= hi
 //= 1 2
 //= 7
+//= 5 4
 //= redeemed 9
+
+// [rs-host-abi] [rs-path] A host locator into a map answers its entry's
+// slot: here a key's place, read through the map's `slot_key` on Rust
+// (refused where the map's values hold the key's type too, Rust emit data
+// `platform/std_hosts.sv`).
+//--- a_host_locator_answers_a_map_keys_place
+// FILE: salvo.toml
+[project]
+name = "case"
+
+[build]
+platform = "platform"
+// FILE: platform/main.rs
+use crate::*;
+
+pub fn first_key<K: Clone, V: Clone>(m: &crate::std_core_map::Map<K, V>) -> Option<usize> {
+    if crate::platform_std_core_map::size(m) > 0 { Some(0) } else { None }
+}
+// FILE: platform/main.kt
+package salvo.platform.main
+
+import salvo.main.*
+fun <K, V> firstKey(m: salvo.platform.std.core.map.Map<K, V>): K? = m.firstOrNull()?.first
+// FILE: main.sv
+platform fn first_key<K !canbe Mut, V>(m: Map<K, V>) [] -> (proj(m) K)? => m
+
+fn main() [use] {
+    use StdConsole()
+    let a = Map("x": 1, "y": 2)
+    println(first_key(a) ?: "-")
+    let b = Map(1: "two")
+    println("${first_key(b) ?: 0}")
+    let none: Map<Str, Int> = Map()
+    println(first_key(none) ?: "-")
+}
+//= stdout
+//= x
+//= 1
+//= -
 
 // [platform-reply] A platform member that takes a `Reply` returns at once
 // and completes the reply later from a host thread: `.hosted()` takes the

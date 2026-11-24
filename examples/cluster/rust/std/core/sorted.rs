@@ -104,9 +104,8 @@ pub fn Mut_SortedMap_platform_<K: Clone, V: Clone>(mut entries: Vec<(K, V)>, cmp
     crate::platform_std_core_sorted::Mut_SortedMap(entries, &mut cmp)
 }
 
-pub fn get_platform_<'a_, K: Clone, V: Clone>(map: &'a_ crate::std_core_sorted::SortedMap<K, V>, key: &K, cmp: &mut dyn FnMut(&K, &K) -> i32) -> Option<&'a_ V> {
-    let mut cmp = cmp;
-    crate::platform_std_core_sorted::get(map, key, &mut cmp)
+pub fn get_platform_<K: Clone, V: Clone>(map: &crate::std_core_sorted::SortedMap<K, V>, key: &K, cmp: &mut dyn FnMut(&K, &K) -> i32) -> Option<usize> {
+    crate::platform_std_core_sorted::get(map, key, cmp)
 }
 
 pub fn put_platform_<K: Clone, V: Clone>(map: &mut crate::std_core_sorted::SortedMap<K, V>, mut key: K, mut value: V, cmp: &mut dyn FnMut(&K, &K) -> i32) {
@@ -143,11 +142,11 @@ pub fn key_list_platform_<K: Clone, V: Clone>(map: &crate::std_core_sorted::Sort
     crate::platform_std_core_sorted::key_list(map)
 }
 
-pub fn key_at_platform_<K: Clone, V: Clone>(map: &crate::std_core_sorted::SortedMap<K, V>, mut at: i32) -> &K {
+pub fn key_at_platform_<K: Clone, V: Clone>(map: &crate::std_core_sorted::SortedMap<K, V>, mut at: i32) -> usize {
     crate::platform_std_core_sorted::key_at(map, at)
 }
 
-pub fn value_at_platform_<K: Clone, V: Clone>(map: &crate::std_core_sorted::SortedMap<K, V>, mut at: i32) -> &V {
+pub fn value_at_platform_<K: Clone, V: Clone>(map: &crate::std_core_sorted::SortedMap<K, V>, mut at: i32) -> usize {
     crate::platform_std_core_sorted::value_at(map, at)
 }
 
@@ -201,12 +200,12 @@ pub fn eq__SortedMap_SortedMap_<K: Clone, V: Clone>(a: &crate::std_core_sorted::
             let mut __elem__4_: crate::std_core_map::MapEntry<'_, K, V> = __emitted__3_;
             let mut key: &K = __elem__4_.key;
             let mut value: &V = __elem__4_.value;
-            let mut theirs: Option<&V> = crate::std_core_sorted::get_platform_::<K, V>(b, key, &mut *cmp);
-            if theirs.is_none() {
+            let __h1__: Option<usize> = crate::std_core_sorted::get_platform_(b, key, &mut *cmp);
+            if __h1__.map(|__x_| &b[__x_]).is_none() {
                 return false;
             };
-            let mut theirs__5_ = theirs.unwrap();
-            if !(eq(value, theirs__5_)) {
+            let __h2__ = __h1__.expect("salvo: value is absent");
+            if !(eq(value, &b[__h2__])) {
                 return false;
             };
         } else {
@@ -232,7 +231,7 @@ pub fn next<'a_, K: Clone, V: Clone>(p: &mut crate::std_core_sorted::SortedMapEn
     };
     let mut here: i32 = p.at;
     p.at = i32::wrapping_add(p.at, 1i32);
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<crate::std_core_map::MapEntry<'_, K, V>>(crate::std_core_map::MapEntry { key: crate::std_core_sorted::key_at_platform_::<K, V>(p.map, here), value: crate::std_core_sorted::value_at_platform_::<K, V>(p.map, here) }));
+    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<crate::std_core_map::MapEntry<'_, K, V>>(crate::std_core_map::MapEntry { key: { let __l1__ = crate::std_core_sorted::key_at_platform_(p.map, here); &(*p.map.slot_key(__l1__)) }, value: { let __l2__ = crate::std_core_sorted::value_at_platform_(p.map, here); &p.map[__l2__] } }));
 }
 
 pub fn min<T: Clone>(set: &crate::std_core_sorted::SortedSet<T>) -> T {

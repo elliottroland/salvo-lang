@@ -21,7 +21,7 @@ fn bump(c: Mut Counter) -> None => c: Mut {
 
 //~ emits: pub fn poke(xs: &mut Vec<crate::Counter>)
 fn poke(xs: List<Mut Counter>) -> None {
-    //~ emits: let __h1__: usize = crate::std_core_list::get_platform_(&*xs, 1i32).expect(
+    //~ emits: let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*xs, 1i32).expect(
     let h = get(xs, 1) ?: unreachable!()
     //~ emits: xs[__h1__].n = i32::wrapping_add(xs[__h1__].n, 10i32);
     h.n = h.n + 10
@@ -34,7 +34,7 @@ fn main() [use] {
     let xs: List<Mut Counter> = List(Mut Counter { n: 1 }, Mut Counter { n: 2 })
     // A temporary handle is `get`'s position, read from a shared borrow and
     // only then materialized as the element borrowed `&mut` in place.
-    //~ emits: let __h1__: Option<usize> = crate::std_core_list::get_platform_(&xs, 0i32);
+    //~ emits: let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&xs, 0i32);
     //~ emits: let __h2__ = __h1__.expect("salvo: value is absent");
     //~|             &mut xs[__h2__]
     bump(get(xs, 0) ?: unreachable!())
@@ -142,7 +142,7 @@ fn main() [use] {
     let i = 0
     let j = 1
     // Each handle is minted as a position before the container is lent.
-    //~ emits: let __q1__ = crate::std_core_list::get_platform_(&es, i).expect(
+    //~ emits: let __q1__ = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&es, i).expect(
     //~ emits: let __c2__ = __q1__;
     //~ emits: crate::attack(&mut es, __c2__, __c4__)
     attack(es, get(es, i) ?: unreachable!(), get(es, j) ?: unreachable!())
@@ -184,7 +184,7 @@ fn main() [use] {
     let i = 0
     let j = 1
     //~ emits: crate::trade(&mut squad.members, __c2__, __c4__) };
-    //~ emits: let __q1__ = crate::std_core_list::get_platform_(&squad.members, i).expect(
+    //~ emits: let __q1__ = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&squad.members, i).expect(
     trade(squad.members, get(squad.members, i) ?: unreachable!(), get(squad.members, j) ?: unreachable!())
     // …and the aliasing case `proj(c)` exists for: one fighter, both roles.
     trade(squad.members, get(squad.members, i) ?: unreachable!(), get(squad.members, i) ?: unreachable!())
@@ -198,7 +198,7 @@ fn main() [use] {
 struct P canbe Mut { name: Str, hp: Int }
 
 fn read(squad: Mut List<Mut P>) -> Int => squad: Mut {
-    //~ emits:     let __h1__: Option<usize> = crate::std_core_list::get_platform_(&*squad, 0i32);
+    //~ emits:     let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*squad, 0i32);
     //~|     let __h3__: usize = match __h1__ { Some(__l2__) => __l2__, None => { return 0i32; } };
     let p = get(squad, 0) ?: return 0
     let n = size(squad)
@@ -229,7 +229,7 @@ fn same(a: P, b: P) -> Bool => a, b {
 }
 
 fn both(hurt: Mut List<Mut P>) -> Bool => hurt: Mut {
-    //~ emits: return crate::same({ let __h1__: Option<usize> = crate::std_core_list::get_platform_(&*hurt, 0i32); let __l3__ = match __h1__ { Some(__l2__) => __l2__, None => { return false; } }; &hurt[__l3__] }, {
+    //~ emits: return crate::same({ let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*hurt, 0i32); let __l3__ = match __h1__ { Some(__l2__) => __l2__, None => { return false; } }; &hurt[__l3__] }, {
     return same(get(hurt, 0) ?: return false, get(hurt, 1) ?: return false)
 }
 
@@ -262,7 +262,7 @@ struct P canbe Mut { name: Str, hp: Int }
 fn read(squad: Mut List<Mut P>, i: Int) -> Int => squad: Mut {
     //~ emits: Some(&squad[__h2__])
     let p = get(squad, i) ?: get(squad, 0) ?: return 0
-    //~ emits: { match crate::std_core_list::get_platform_(&*squad, 0i32) { Some(__l3__) => Some(&squad[__l3__]), None => None } }
+    //~ emits: { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*squad, 0i32) { Some(__l3__) => Some(&squad[__l3__]), None => None } }
     let n = size(squad)
     return p.hp + n
 }
@@ -278,7 +278,7 @@ struct Team canbe Mut { members: Mut List<Mut P> }
 
 fn second(teams: Mut List<Mut Team>) -> Int => teams: Mut {
     //~ emits:     let __q3__ = match __h1__ { Some(__l2__) => __l2__, None => { return 0i32; } };
-    //~|     let __h4__: Option<usize> = crate::std_core_list::get_platform_(&teams[__q3__].members, 1i32);
+    //~|     let __h4__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&teams[__q3__].members, 1i32);
     let p = get((get(teams, 0) ?: return 0).members, 1) ?: return 0
     let n = size(teams)
     return p.hp + n
