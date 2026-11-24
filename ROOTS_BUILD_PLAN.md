@@ -1278,7 +1278,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | L3 | main | L2 | done (814/814, 4m32) | e7a71400 |
 | E1 | main | L3 | done (814/814, 3m46) | 4f3e1d2c |
 | I | backend | J; **stop: user checkpoint before** (host ABI) | todo | |
-| M | backend | I | todo | |
+| M | main | E1 | done (814/814, 3m55); `search_loop` left for the user (ROADMAP §0ce "WP-M's agent's calls") | 1fcae9d5 |
 | S | main | L, J, I, M | todo | |
 | Q | main | S | todo | |
 | N | main | G, L, J, I, M, S, Q | todo | |

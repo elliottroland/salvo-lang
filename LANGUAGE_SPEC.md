@@ -13733,6 +13733,16 @@ between endpoints and delivers what arrives into the scheduler.
     through a `T` itself; a position over `T` (a `for` element) may be
     handed to an `x: Mut T` callback, which writes the caller's root when
     `T` is a place (2026-11-17, Q3b-1); a bare `(x: T)` one lends read-only.
+  * **An implicit group binds a callback's bare `T`** (WP-S, entry gate):
+    in a consumer with no slot over `T` (`cw<It, T>(it: Mut It, keep: (x:
+    T) -> Bool, ?Next<It, T>)`), where `T` occurs only at callback
+    parameters and in the group, the group binds `T` before the callback
+    is fitted, so `cw(iter(squad), (q) -> q.hp < 5)` binds `T` to the walk's
+    element (a place in `squad`), as the lambda was typed. Implementation:
+    `group_only` in `select_among`'s scoring loop (over
+    `extend_subst_from_implicits`). The Rust backend refuses such a consumer
+    over a walk of writable places for now ([rs-generic-proj] in
+    BACKEND_SPEC.rust.md).
   * **Backends**: Kotlin erases projections, so a type variable bound to one
     is a reference. Rust renders such a call with the position or the
     borrow the caller holds, and refuses, for now, a callee that may keep a
@@ -14118,7 +14128,14 @@ between endpoints and delivers what arrives into the scheduler.
   `SortedMapEntriesIter<K, V>(m)` are rooted). A struct declaring roots is
   a type with roots; a bare type variable binds it as any type
   ([proj-type-var], since WP-C3), and a consumer that hands its roots on
-  slots it, `it: Mut It(?i)`. A root slot may stand at a root's position of a
+  slots it, `it: Mut It(?i)`. In a fn's body, a struct root named like one
+  of the fn's slots (with no local of that name) is the slot, as `proj(e)`
+  is: `return Mut Gate<T>(e) { items: items, … }` answers `Gate<T>(?e)`,
+  and a parameter holding only places in slots the result names (`items:
+  List<proj(?e) T>`, consumed) hands them on rather than lending itself;
+  a field projecting such a root holds a projection in that slot, any
+  other value being `proj-type:root-mismatch` (WP-S entry gate;
+  `lower_base_ref_inner`, `holds_only_result_slots`, `literal_roots`). A root slot may stand at a root's position of a
   struct with no fn slots, `p: Mut ListEnumerateIter<T>(?l)` and
   `-> Emitted Enumerated<T>(?l)` (beside fn slots a binder is one of
   those), or where the use writes more binders than its fn slots take

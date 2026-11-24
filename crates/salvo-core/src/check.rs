@@ -16977,6 +16977,15 @@ impl<'p, 'r> Checker<'p, 'r> {
         crate::lends::lends_of(decl, &mut env)
     }
 
+    /// [proj-root-slot] Whether every place `ty` holds is in a slot that
+    /// this fn's result names (and it holds one).
+    fn holds_only_result_slots(&self, ty: &Ty) -> bool {
+        let roots = roots_outside_fn_types(ty);
+        let in_ret = roots_outside_fn_types(&self.ret_ty);
+        !roots.is_empty()
+            && roots.iter().all(|r| matches!(r, Ty::RootSlot(s) if in_ret.iter().any(|x| matches!(x, Ty::RootSlot(t) if t == s))))
+    }
+
     /// [proj-infer] A returned held view may be rooted only in the fn's own
     /// lent parameters (declared or inferred); a root that is a local dies
     /// with this call, and a root that is a parameter the signature does
@@ -17000,6 +17009,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                         .any(|x| self.var_by_id(x.root_id).is_some_and(|r| r.is_param))
                 });
             let root = l.root_name.clone();
+            // [proj-root-slot] A consumed parameter that holds only places
+            // in slots the result names (`items: List<proj(?e) T>` moved
+            // into a `Gate<T>(?e)`) hands those places on: the result is in
+            // the slot, not a borrow of the parameter.
+            let consumed = |n: &str| self.own_contract.as_ref().is_some_and(|c| c.iter().any(|d| d.param == n && !d.kept));
+            if self.var_by_id(l.root_id).is_some_and(|v| v.is_param && consumed(&l.root_name) && self.holds_only_result_slots(&v.declared)) {
+                continue;
+            }
             if !is_param_root {
                 self.error(span, messages::proj_infer_local_borrow(&root));
                 continue;
@@ -25653,6 +25670,15 @@ impl<'p, 'r> Checker<'p, 'r> {
             written_roots
                 .iter()
                 .map(|r| match r {
+                    // [proj-root-slot] In a fn's body, a struct root named
+                    // like one of the fn's slots, with no local of that
+                    // name in scope, is the slot (`Gate<T>(e)` in a fn
+                    // answering `Gate<T>(?e)`), as `proj(e)` is.
+                    ast::Type::Named { qualifiers, base: b }
+                        if qualifiers.is_empty() && !b.binder && self.body_slots.contains(&b.name.name) && self.lookup(&b.name.name).is_none() && !self.fn_type_params.iter().any(|ps| ps.contains(&b.name.name)) =>
+                    {
+                        Some(Ty::Link(vec![Ty::RootSlot(b.name.name.clone())]))
+                    }
                     ast::Type::Named { qualifiers, base: b } if qualifiers.is_empty() && !b.binder && b.name.name != "None" && !salvo_syntax::roots::is_slot(&b.name) => {
                         Some(Ty::Link(vec![Ty::ValueRef { path: b.name.name.clone(), roots: Vec::new(), at: Vec::new() }]))
                     }
@@ -34614,6 +34640,37 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn literal_roots(&mut self, decl: &'p StructDecl, fields: &'p [StructLitField], subst: &HashMap<String, Ty>, lit_mut: bool, ty: Ty) -> Ty {
         let binders = struct_roots(decl);
         let Ty::Named { name, roots, args } = ty.strip_quals() else { return ty };
+        // [proj-root-slot] A root written as the enclosing fn's slot
+        // (`Gate<T>(e)` for `?e`): a field projecting it holds a projection
+        // in that slot, never another place (a parameter, a local) the slot
+        // does not name.
+        for (i, b) in binders.iter().enumerate() {
+            let Some(Ty::Link(rs)) = roots.get(i) else { continue };
+            let [Ty::RootSlot(slot)] = rs.as_slice() else { continue };
+            for f in fields {
+                let StructLitFieldKind::Named { name: fname, value } = &f.kind else { continue };
+                let Some(df) = decl.fields.iter().find(|d| d.name.name == fname.name && d.ty.is_some()) else { continue };
+                let fty = self.struct_field_ty(df, subst, lit_mut);
+                let Some(q) = fty.quals().iter().find(|q| crate::types::is_proj_name(&q.name)) else { continue };
+                if !q.links.first().is_some_and(|l| crate::types::link_roots(l).iter().any(|r| matches!(r, Ty::ValueRef { path, .. } if path == &b.name) || matches!(r, Ty::RootSlot(s) if s == slot))) {
+                    continue;
+                }
+                let Some(vty) = self.out.expr_ty.get(&self.key(value.span())).cloned() else { continue };
+                let in_slot = vty
+                    .quals()
+                    .iter()
+                    .find(|q| crate::types::is_proj_name(&q.name))
+                    .and_then(|q| q.links.first())
+                    .is_some_and(|l| !crate::types::link_roots(l).is_empty() && crate::types::link_roots(l).iter().all(|r| matches!(r, Ty::RootSlot(s) if s == slot)));
+                if !in_slot {
+                    let what = match value {
+                        Expr::Ident(id) => format!("`{}`", id.name),
+                        _ => "this value".to_string(),
+                    };
+                    self.error(value.span(), messages::proj_type_root_mismatch(&what, &vty, &name, &fname.name, &fty));
+                }
+            }
+        }
         if binders.is_empty() || !roots.is_empty() {
             return ty;
         }
@@ -41857,6 +41914,45 @@ impl<'p, 'r> Checker<'p, 'r> {
                         })
                         .unwrap_or(i < fixed.len())
             };
+            // [proj-type-var] A callback's bare `T` that only an implicit
+            // group binds, with no slot over it (`cw<It, T>(it: Mut It, keep:
+            // (x: T) -> Bool, ?Next<It, T>)`): the group binds it before the
+            // callback is fitted, as it did for the lambda's expected type,
+            // so `T` is what the walk hands out (a projection over a list of
+            // places), not the lambda's read of it. Deliberately the lead's
+            // rule again: the lead types the lambda by it, and the scoring
+            // must bind what the lambda was typed against.
+            let group_only: Vec<String> = match entry {
+                CallCand::Fn(_) if !decl.implicit_groups.is_empty() => {
+                    let mut vs: Vec<String> = Vec::new();
+                    for p in &patterns {
+                        let Ty::Fn { params, .. } = p.strip_quals() else { continue };
+                        for pt in params {
+                            let Ty::Var(g) = pt.strip_quals() else { continue };
+                            let gs: HashSet<String> = std::iter::once(g.clone()).collect();
+                            let elsewhere = patterns.iter().any(|q| !matches!(q.strip_quals(), Ty::Fn { .. }) && ty_mentions_vars(q, &gs));
+                            if !elsewhere && !pt.is_proj() && slot_over_var(&slot_sources, g).is_none() && !subst.contains_key(g) && !vs.contains(g) {
+                                vs.push(g.clone());
+                            }
+                        }
+                    }
+                    vs
+                }
+                _ => Vec::new(),
+            };
+            if !group_only.is_empty() {
+                let mut pre = subst.clone();
+                let fits = patterns.iter().zip(arg_tys).filter(|(p, _)| !matches!(p.strip_quals(), Ty::Fn { .. })).all(|(p, a)| unify(p, a, &mut pre));
+                if fits {
+                    let generics = entry.generic_names();
+                    self.extend_subst_from_implicits(key, &generics, &mut pre, named);
+                    for g in &group_only {
+                        if let Some(b) = pre.get(g).filter(|b| b.is_proj()) {
+                            subst.insert(g.clone(), b.clone());
+                        }
+                    }
+                }
+            }
             let ok = patterns.iter().zip(arg_tys).all(|(p, a)| {
                 (a.is_proj() && matches!(p, Ty::Var(_))) || unify(p, a, &mut subst)
             }) && patterns.iter().zip(arg_tys).enumerate().all(|(i, (p, a))| {

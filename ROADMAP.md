@@ -2642,6 +2642,39 @@ WP-C2 entry, "C2's first slice"):
     `Vec<usize>` (`&(0..squad.len()).collect::<Vec<usize>>()`, [rs-canbe-proj]):
     not a walk, and O(n) where `filter` is O(n) anyway, but a copy WP-M's
     rule would also remove (a `Proj` over the list itself).
+- **WP-S's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-S entries):
+  1. **S0: an implicit group binds a callback's bare `T` only where nothing
+     else can** (`group_only` in `select_among`'s scoring loop): `T` occurs
+     at a callback's parameter, at no other value parameter, with no slot
+     over it, unbound by the arguments, and the group binds it to a
+     projection. Everywhere else the fit is as before, so std's slotted
+     consumers bind as they did.
+  2. **S0: the group's binding is the rootless projection**
+     (`cw(iter(squad), …)` binds `T := proj Mut Player`, as the lead's
+     expected type already was); the call's IR binding names `squad`
+     (`proj(squad) Mut Player`, read off the arguments). Rooting the group's
+     read-back is the bridge's (WP-F-late).
+  3. **S0: a body's bare struct root naming one of the fn's slots is the
+     slot** (`Gate<T>(e)` for `?e`), as `proj(e)` already was, and a
+     returned value's link to a **consumed** (`!p`) parameter holding only
+     places in slots the result names is no borrow of that parameter
+     (`holds_only_result_slots`).
+  4. **S0: a field projecting a root written as the fn's slot holds a
+     projection whose links are exactly that slot** (`literal_roots`;
+     `proj-type:root-mismatch` otherwise): `Holder<proj(e) T>(e) { xs: items
+     }` with `xs: proj(e) List<T>` is refused, and so, conservatively, is a
+     projection derived from a slot parameter (`rest: slice(xs, 1)` with `xs:
+     proj(?e) List<T>`, whose links are `xs`).
+- **WP-S left**:
+  - **An unslotted `?Next` consumer over a walk of writable places is
+    refused on Rust** (`rs-generic-proj:shape`, "no argument gives its
+    container"; with a writable callback the iterator refusal): the walk's
+    root reaches a slotted consumer as the slot's hidden root, and nothing
+    carries it to an unslotted one. Kotlin runs it (run data
+    `types/free_binding.sv`). This blocks unslotting std's iterator
+    consumers (`map`, `filter`, `reduce`, … over `It`): `reduce(iter(squad),
+    0, (a, p) -> a + p.hp)` renders today and would be refused.
 - **WP-D's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-D entry):
   1. **A type variable's own slot is no projection the fn answers**, for

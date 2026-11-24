@@ -1755,7 +1755,10 @@ the blanket rule:
     of positions, a callee that is a locator, keeps its callbacks or takes
     a root group, a fn value consumed or over a non-bare `T`, a lambda
     answering anything but its own parameter or assigning its parameter
-    anything but a handle into its container.
+    anything but a handle into its container; and a variable bound to a
+    walk's writable places with no argument giving their container (a
+    `?Next` consumer with no slot given `iter(squad)`, emit data
+    `types/generic_proj.sv`).
   * **Refused, `rs-generic-proj:host`**: a platform fn or an intrinsic
     (but `send`) binding such a variable.
   * **The representation** is read off the arguments and the

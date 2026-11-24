@@ -148,3 +148,103 @@ fn main() [use] {
 //= 2
 //= 1
 //= 1
+
+//--- an_unslotted_iterator_consumer_over_borrows_and_owned_values
+// A `?Next` consumer with no slot binds its `T` from the walk: a callback
+// over a walk of borrows or of owned values reads them.
+struct Player canbe Mut { hp: Int }
+
+fn cw<It, T>(it: Mut It, keep: (x: T) -> Bool, ?Next<It, T>) -> Int => it: Mut, keep {
+    let n = 0
+    for x in it {
+        if keep(x) {
+            n = n + 1
+        }
+    }
+    return n
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let names = Mut List("a", "bb", "a")
+    println(cw(iter(names), (s) -> s == "a"))
+    let ps = List(Player { hp: 1 }, Player { hp: 9 })
+    println(cw(iter(ps), (q) -> q.hp < 5))
+}
+//= stdout
+//= 2
+//= 1
+
+//--- an_unslotted_iterator_consumer_over_places
+// BACKENDS: kotlin
+// Over a walk of writable places the callback reads and writes the
+// caller's elements; the Rust backend refuses the call
+// (`rs-generic-proj:shape`, its emit data `types/generic_proj.sv`).
+struct Player canbe Mut { hp: Int }
+
+fn cw<It, T>(it: Mut It, keep: (x: T) -> Bool, ?Next<It, T>) -> Int => it: Mut, keep {
+    let n = 0
+    for x in it {
+        if keep(x) {
+            n = n + 1
+        }
+    }
+    return n
+}
+
+fn em<It, T>(it: Mut It, f: (x: Mut T) -> None, ?Next<It, Mut T>) -> None => it: Mut, f {
+    for x in it {
+        f(x)
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    println(cw(iter(squad), (q) -> q.hp < 5))
+    em(iter(squad), (q) -> { q.hp = 3 })
+    for q in squad {
+        println(q.hp)
+    }
+}
+//= stdout
+//= 1
+//= 3
+//= 3
+
+//--- a_body_spells_a_struct_root_as_its_own_slot
+// BACKENDS: kotlin
+// `Gate<T>(e)` in a fn answering `Gate<T>(?e)` is the slot. The Rust
+// backend has no struct root group for it yet (`rs-pos-list:unsupported`).
+struct Player canbe Mut { hp: Int }
+
+struct Gate<T>(e) canbe Mut {
+    items: List<proj(e) T>,
+    at: Int,
+    keep: (x: proj(e) T) -> Bool
+}
+
+fn gate<T>(items: List<proj(?e) T>, keep: (x: proj(?e) T) -> Bool) -> Mut Gate<T>(?e) => !items, !keep {
+    return Mut Gate<T>(e) { items: items, at: 0, keep: keep }
+}
+
+fn kept<T>(g: Mut Gate<T>(?e)) -> Int => g: Mut {
+    let n = 0
+    let keep = g.keep
+    for x in g.items {
+        if keep(x) {
+            n = n + 1
+        }
+    }
+    return n
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 }, Mut Player { hp: 3 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let g = gate(hurt, (q) -> q.hp < 2)
+    println(kept(g))
+}
+//= stdout
+//= 1

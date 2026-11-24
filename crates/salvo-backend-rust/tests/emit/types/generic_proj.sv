@@ -342,3 +342,66 @@ fn main() -> None {
     //~ refused[rs-generic-proj:kept-callback]
     walk(iter(squad), () -> { cb() })
 }
+
+//--- an_unslotted_consumer_over_a_walk_of_places_is_refused
+// [rs-generic-proj] A `?Next` consumer with no slot, given a walk of
+// writable places, binds its `T` to them with no argument giving their
+// container (the walk's root travels with no slot): refused, and run by
+// the Kotlin backend (run data `types/free_binding.sv`). A walk of borrows
+// or of owned values renders.
+struct Player canbe Mut { hp: Int }
+
+fn cw<It, T>(it: Mut It, keep: (x: T) -> Bool, ?Next<It, T>) -> Int => it: Mut, keep {
+    let n = 0
+    for x in it {
+        if keep(x) {
+            n = n + 1
+        }
+    }
+    return n
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    //~ refused[rs-generic-proj:shape]
+    let _a = cw(iter(squad), (q) -> q.hp < 5)
+}
+
+//--- a_writing_unslotted_consumer_over_a_walk_of_places_is_refused
+// [rs-iter-place] The same with a writable callback: the walk hands out
+// writable places to a consumer with no slot (Kotlin runs it).
+struct Player canbe Mut { hp: Int }
+
+fn em<It, T>(it: Mut It, f: (x: Mut T) -> None, ?Next<It, Mut T>) -> None => it: Mut, f {
+    for x in it {
+        f(x)
+    }
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    //~ refused[rs-generic-proj:shape]
+    //~ refused[rs-iter-place:unsupported]
+    em(iter(squad), (q) -> { q.hp = 3 })
+}
+
+//--- a_struct_root_written_as_a_slot_has_no_rendering_yet
+// [rs-pos-list] A struct whose root a fn's slot names, holding a list of
+// places, has no root group on Rust yet (Kotlin runs it).
+struct Player canbe Mut { hp: Int }
+
+struct Gate<T>(e) canbe Mut {
+    items: List<proj(e) T>,
+    at: Int
+}
+
+fn gate<T>(items: List<proj(?e) T>) -> Mut Gate<T>(?e) => !items {
+    return Mut Gate<T>(e) { items: items, at: 0 }
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    //~ refused[rs-pos-list:unsupported]
+    let _g = gate(hurt)
+}

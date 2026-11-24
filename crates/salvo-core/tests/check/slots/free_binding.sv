@@ -315,3 +315,113 @@ fn main() [use, spawn] -> None {
     let s = waitfor out: Reply<proj(xs) Str> { answer_as(out, get(xs, 1) ?: unreachable!()) }
     println(s)
 }
+
+//--- an_unslotted_iterator_consumer_takes_the_walk_s_elements
+// [proj-type-var] [implicit-infer] A consumer with no slot binds its `T`
+// from the `?Next` group, so a callback over a walk of places, of borrows
+// or of owned values is typed by what the walk hands out.
+struct Player canbe Mut { hp: Int }
+
+fn cw<It, T>(it: Mut It, keep: (x: T) -> Bool, ?Next<It, T>) -> Int => it: Mut, keep {
+    let n = 0
+    for x in it {
+        if keep(x) {
+            n = n + 1
+        }
+    }
+    return n
+}
+
+fn em<It, T>(it: Mut It, f: (x: Mut T) -> None, ?Next<It, Mut T>) -> None => it: Mut, f {
+    for x in it {
+        f(x)
+    }
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    let names = Mut List("a", "bb")
+    let ps = List(Player { hp: 1 })
+    let _a = cw(iter(squad), (q) -> q.hp < 5)
+    let _b = cw(iter(names), (s) -> s == "a")
+    let _c = cw(iter(ps), (q) -> q.hp < 5)
+    em(iter(squad), (q) -> { q.hp = 3 })
+}
+
+//--- a_body_spells_a_struct_root_as_its_own_slot
+// [proj-root-slot] In a fn's body, a struct root named like one of the
+// fn's slots is the slot: `Gate<T>(e)` answers `Gate<T>(?e)`, and the
+// moved list of places in `?e` is no borrow of the parameter.
+struct Player canbe Mut { hp: Int }
+
+struct Gate<T>(e) canbe Mut {
+    items: List<proj(e) T>,
+    at: Int,
+    keep: (x: proj(e) T) -> Bool
+}
+
+fn gate<T>(items: List<proj(?e) T>, keep: (x: proj(?e) T) -> Bool) -> Mut Gate<T>(?e) => !items, !keep {
+    return Mut Gate<T>(e) { items: items, at: 0, keep: keep }
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    //~ warning[var-unused:never-used]
+    let g = gate(hurt, (q) -> q.hp < 2)
+    //~ type[Mut Gate<Mut Player>(squad)]
+    type?(g)
+}
+
+//--- a_struct_root_written_as_a_slot_holds_only_that_slot_s_places
+// [proj-root-slot] A field projecting a root written as the fn's slot holds
+// a projection in that slot: a list that is no place in `?e` (kept or
+// consumed) is refused, and a local named like the slot is the local.
+struct Holder<T>(e) {
+    xs: proj(e) List<T>
+}
+
+struct Gate<T>(e) canbe Mut {
+    items: List<proj(e) T>,
+    at: Int
+}
+
+fn hold<T>(items: List<proj(?e) T>) -> Holder<proj(?e) T>(?e) => items {
+    //~ error[proj-type:root-mismatch]
+    return Holder<proj(e) T>(e) { xs: items }
+}
+
+fn hold_moved<T>(items: List<proj(?e) T>) -> Holder<proj(?e) T>(?e) => !items {
+    //~ error[proj-type:root-mismatch]
+    return Holder<proj(e) T>(e) { xs: items }
+}
+
+fn local_named_e<T>(items: List<proj(?e) T>) -> Mut Gate<T>(?e) => !items {
+    let e = Mut List(1)
+    add(e, 2)
+    //~ error[fn-syntax:return-mismatch]
+    //~ error[struct-decl:field-mismatch]
+    return Mut Gate<T>(e) { items: items, at: 0 }
+}
+
+//--- an_unslotted_consumer_s_result_is_in_the_walk_s_root
+// [proj-type-var] A `?Next` consumer with no slot answering its `T`
+// answers a place in the walk's root: a shape change ends it.
+struct Player canbe Mut { hp: Int }
+
+fn find<It, T>(it: Mut It, keep: (x: T) -> Bool, ?Next<It, T>) -> T? => it: Mut, keep {
+    for x in it {
+        if keep(x) {
+            return x
+        }
+    }
+    return None
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    let p = find(iter(squad), (q) -> q.hp > 5) ?: return
+    let _r = remove_first(squad)
+    //~ error[fate-poison:shared-root]
+    let _hp = p.hp
+}

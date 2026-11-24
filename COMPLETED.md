@@ -155,6 +155,50 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — An unslotted iterator consumer types its callback, and a body names a struct root by its slot (WP-S's entry gate, S0, of ROOTS_BUILD_PLAN.md; [proj-type-var] [implicit-infer] [proj-root-slot])
+
+The two checker defects the Rust rendering record (§9.3, defects 1 and 4)
+gave WP-S as its entry gate. Calls in ROADMAP §0ce "WP-S's agent's calls";
+what it found, "WP-S left".
+
+- **Defect 1**: `cw<It, T>(it: Mut It, keep: (x: T) -> Bool, ?Next<It, T>)`
+  called `cw(iter(squad), (q) -> q.hp < 5)` was "no matching overload": the
+  lead typed the lambda from the `?Next` group (`(proj Mut Player) -> Bool`),
+  but the scoring loop bound `T` from the lambda, where unify still reads a
+  callback's projection through to the element (the pre-C3 rule), and the
+  lambda then did not fit `(Mut Player) -> Bool`. The scoring loop now binds
+  such a `T` from the group first (`group_only`: a bare `T` at a callback's
+  parameter only, no slot over it), as the lead did. Over `List<Str>`, over
+  owned elements and with `(x: Mut T)` it checks too. Kotlin runs all of
+  them; Rust renders the walks of borrows and of owned values, and refuses
+  a walk of writable places (`rs-generic-proj:shape`, below).
+- **Defect 4**: `return Mut Gate<T>(e) { … }` in a fn answering
+  `Gate<T>(?e)` was "expected `Gate<T>(?e)`, found `Gate<T>(e)`": a written
+  struct root in a body now lowers to the slot where `proj(e)` would
+  (`lower_base_ref_inner`), and the moved `items: List<proj(?e) T>` is no
+  borrow of `items` (`holds_only_result_slots` in
+  `check_returned_view_roots`, for a consumed parameter only). `gate(hurt,
+  …)` is `Mut Gate<Mut Player>(squad)`; Kotlin runs it; Rust refuses it
+  (`rs-pos-list:unsupported`, §5.2's struct root group, S3). Since a body
+  can now write such a root, a field projecting it must hold a projection
+  in that slot (`literal_roots`): `Holder<proj(e) T>(e) { xs: items }`,
+  `xs: proj(e) List<T>` given the parameter list itself, is
+  `proj-type:root-mismatch` (the review's case; it would have claimed a
+  borrow of `items` was in `?e`).
+- **The group's binding and the result**: a consumer answering its `T`
+  (`find(iter(squad), …) -> T?`) answers `proj(squad) Mut Player`, and a
+  shape change of `squad` ends it (checker data).
+- **Found**: an unslotted consumer over a walk of writable places cannot
+  render on Rust (the walk's root reached the slotted consumers as the
+  slot's hidden root), so unslotting std's iterator consumers would refuse
+  calls that render today (`reduce(iter(squad), 0, …)`); ROADMAP §0ce "WP-S
+  left". And writing `squad`'s elements after building a `Gate` over them
+  poisons the gate (its fate link to `squad`): the handed rule for fn
+  fields over declared roots is S3's.
+- **Tests**: checker data `slots/free_binding.sv` (4 cases), run data
+  `types/free_binding.sv` (3 cases, two Kotlin-only), Rust emit data
+  `types/generic_proj.sv` (3 refusals).
+
 ### 2026-11-24 — A writable walk on Rust copies nothing, and its maker is read off its signature (WP-M of ROOTS_BUILD_PLAN.md; [rs-iter-place] [iter-hands-out])
 
 Two user rules built: a writable walk must not copy the list (2026-11-20,
