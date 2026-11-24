@@ -43,8 +43,11 @@ fn shape_changed_in_the_loop(squad: Mut List<Mut Player>) [] -> None => squad: M
     }
 }
 
-// The identity mapping hands out the source's places.
+// [fate-held] The identity mapping hands out the source's places, and its
+// kept `f` answers them: `U` has no slot, so the `Mapping` holds `squad`,
+// and a write through what it handed out ends it before its next step.
 fn identity_mapping(squad: Mut List<Mut Player>) [] -> None => squad: Mut {
+    //~ error[fate-poison:loop-source]
     for p in mapping(iter(squad), (q) -> q) {
         //~ type[proj(squad) Mut Player]
         type?(p)

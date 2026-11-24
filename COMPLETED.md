@@ -155,6 +155,81 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — A fn value holds the places its type names, and a holder what is stored in it (WP-Q's first commit, Q1 and Q2, of ROOTS_BUILD_PLAN.md; [fate-held] [fate-lambda-view] [proj-independent])
+
+Design ROOTS_IN_TYPES.md §5.4–§5.5 (the user's Q-G6: a fn value holds every
+concrete root its type names; the view rule throughout; a container holds
+what a fn value stored into it holds; a `use` what its handler's
+constructor arguments hold). Built by WP-Q's agent; the calls are ROADMAP
+§0ce "WP-Q's agent's calls".
+
+- **Held by type** (check.rs `fn_held_roots`, `fn_held_walk`,
+  `ast_fn_over`): the places a value reaches through a fn type in it,
+  struct fields expanded over their type arguments; a slot and a struct's
+  declared root (`It(i)`, `proj(e) T`) are handed. `links_for_value` adds
+  them (`add_fn_held_links`; a lambda is left to its receiving parameter)
+  as links marked `fn_held` (`FateLink`, `FlowLink`), and the flow pass
+  poisons such a link on every write to its root, whatever spares the
+  position rules give (`flow::poison`, `dedupe_links` keeps the mark).
+  So a rootless adaptor of a program's own (`Sifting`) is ended by a write
+  through what it handed out, `keeper(hurt, f)`'s answer by a write to
+  `squad`, and `proj?` shows `squad at ? live`.
+- **Independence** (`check_independent_args`, `ArgsHeld`, `args_held`,
+  `fn_param_held`, `positions_only`, `nested_mut`): a fn-typed parameter
+  holds the roots its written type names at the call's bindings (writably
+  at `Mut T`); a fn value whose body writes a place outside it takes that
+  root mutably (the writes recorded while the body is checked,
+  `LambdaCtx::writes`, mark its links, `FateLink::writes`, which travel
+  through bindings, aliases and a struct literal's fields); a kept `List<Mut T>`
+  takes its argument's roots beside a fn value reaching them by name;
+  positions borrow nothing; an iterator advanced beside a reading callback
+  shares. This is every program `rs-generic-proj:kept-callback`'s clause 3
+  refused but one (an argument read after the closure is built,
+  `first.hp`).
+- **Holders** (`link_container` now records `Checked::fate_gains`, which
+  the IR builder puts on the holder's locals and the flow pass adds where
+  the call runs, `FateFacts::gains`, instead of linking the holder from its
+  declaration): a container bound before the root it gains holds it too,
+  and a write before the store ends nothing; a store made inside a
+  lambda body lands where the lambda is made (`flow`'s `lambda_gains`);
+  `link_closure_targets` follows a field path
+  (`stash(x, holder.thunks)`). A struct literal storing a fn value holds
+  what it captures as well as what it writes or holds by type (a returned
+  one still moves its captures with it, `links_for_value_moved_out`). **A `use` holds its handler's borrows**
+  (`USE_HOLDER`, `declare_use_holder`, `push_held_links`,
+  `link_use_holders`; `use_stmt_bound` puts the links on the `use`'s
+  instance and handles): its constructor arguments, a member consuming its
+  argument, a call handed its instance consuming one where the effect has
+  a consuming member (`effect_may_keep`; a `use StdConsole()` holds
+  nothing). A member call after a write is the new `fate-poison:handler`
+  (the IR's `FateFacts::handler_locals`).
+- **Closed defects** (ROADMAP §0ce): a `use`'s constructor arguments; a
+  capturing lambda in a container; a fn value given to an effect member
+  (directly and through a generic `note<T>`); a closure stored through a
+  field path; S4's `each_mut(squad, (p) -> { p.hp = size(squad) })`
+  (Rust E0502 before).
+- **Newly refused** (sweep: std, `examples/*`, `modules/aws` analyze clean,
+  goldens and generated code byte-identical): checker data
+  `places/rooted_adaptors.sv`'s identity mapping writing its places (call
+  1), `places/iterators.sv`'s `with_mut(a, (p) -> …)` (beside its existing
+  error; call 3), `slots/free_binding.sv`'s unslotted `em` writing a walk;
+  run data `iteration/rooted_adaptors.sv#the_identity_mapping_hands_out_the_sources_places`
+  (Kotlin-only) and `types/free_binding.sv#a_callback_ignoring_its_parameter_beside_a_borrow_of_its_root`
+  (N8, call 2), deleted, and `#an_unslotted_iterator_consumer_over_places`
+  (Kotlin-only) cut to its reading half; Rust emit data's checker-refused cases deleted
+  (`types/generic_proj.sv` ×7, `types/free_callbacks.sv` ×1,
+  `iteration/rooted_adaptors.sv` ×2), their programs now checker data.
+- **Test**: checker data `places/held_roots.sv` (new, 8 programs: the
+  struct literal storing a capturing lambda, in place or bound first, the
+  unslotted `each_mut`, the rootless adaptor writing and reading beside
+  std's `filtering`, a kept callback written and read with `proj?`, a
+  container bound before its root, a field path, a `use` over its
+  constructor, its member, a lambda storing into it, a generic handed its
+  instance and read-only, every clause-3 shape and its accepted neighbours,
+  std's slotted `each_mut` reading its root). The read-only half of the
+  deleted Kotlin run case stays (`types/free_binding.sv`). Suite: warm
+  nextest 815/815 (3m54 wall, machine loaded).
+
 ### 2026-11-24 — A parameter naming another parameter as a root is linked to it (WP-F-late's second slice, FL2, of ROOTS_BUILD_PLAN.md; [fate-link] [proj-root-subst])
 
 The existing defect WP-F's slice F2d recorded (ROADMAP §0ce): a list of

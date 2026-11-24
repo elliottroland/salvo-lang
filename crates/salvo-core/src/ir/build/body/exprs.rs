@@ -87,6 +87,22 @@ impl<'a, 'p> Lower<'a, 'p> {
             let span = e.span();
             self.fate.mutations.insert(span, events.clone());
         }
+        // [fate-held] What a holder gains where this call runs, onto the
+        // locals that are the holder here.
+        if let Some(gains) = self.ctx.checked.fate_gains.get(&self.key(e.span())) {
+            let mut out: Vec<(String, Vec<crate::check::FlowLink>)> = Vec::new();
+            for (name, links) in gains {
+                let locals: Vec<String> = if name.starts_with(crate::check::USE_HOLDER) {
+                    self.use_locals.get(name).cloned().unwrap_or_default()
+                } else {
+                    self.scopes.iter().rev().find_map(|s| s.get(name)).map(|b| vec![b.local.0.clone()]).unwrap_or_default()
+                };
+                out.extend(locals.into_iter().map(|l| (l, links.clone())));
+            }
+            if !out.is_empty() {
+                self.fate.gains.insert(e.span(), out);
+            }
+        }
         // [fate-move-mode] A move or mutation of a derived local here (a
         // `once` call of one is the callee's), and the bindings a mutation
         // here may leave as virtual places [deduce-field].
@@ -3641,21 +3657,35 @@ impl<'a, 'p> Lower<'a, 'p> {
         let handler_ty = construct.ty.clone();
         let inst = self.fresh("__use");
         let id = self.id();
+        // [fate-held] The handler holds what its construction and the
+        // members it consumed hold (`Checker::declare_use_holder`): so do
+        // its instance and every handle over it.
+        let held: Vec<crate::check::FlowLink> = self.ctx.bind_links(self.file_idx, span).map(|(_, links)| links).unwrap_or_default();
+        if !held.is_empty() {
+            self.fate.binds.insert(id.0, held.clone());
+        }
         let mut out = vec![Stmt::Let { id, local: inst.clone(), ty: handler_ty.clone(), value: construct }];
         // [effect-handle] one handle per face, over the one instance — the
         // instance itself for a `threadsafe platform handler`, which promises
         // its own synchronization [platform-threadsafe].
         let threadsafe = self.handler_threadsafe(&handler_ty);
         let mut bound: Vec<(Ty, Local)> = Vec::new();
+        let mut holder_locals = vec![inst.0.clone()];
         for f in faces {
             let h = self.fresh("__handle");
+            holder_locals.push(h.0.clone());
             let hid = self.id();
             let read = Expr { ty: handler_ty.clone(), span, kind: ExprKind::Read { place: Place { root: inst.clone(), steps: Vec::new() }, consume: false, moved: false } };
             let value = if threadsafe { Expr { ty: f.clone(), ..read } } else { Expr { ty: f.clone(), span, kind: ExprKind::Handle { instance: Box::new(read) } } };
             out.push(Stmt::Let { id: hid, local: h.clone(), ty: f.clone(), value });
+            if !held.is_empty() {
+                self.fate.binds.insert(hid.0, held.clone());
+            }
             self.effect_env.push((Instance { ty: f.clone(), binder: Binder::Use(key) }, h.clone()));
             bound.push((f, h));
         }
+        self.fate.handler_locals.extend(holder_locals.iter().cloned());
+        self.use_locals.insert(crate::check::use_holder_name(span), holder_locals);
         (out, bound)
     }
 

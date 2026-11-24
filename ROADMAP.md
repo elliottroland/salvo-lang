@@ -1414,20 +1414,19 @@ WP-C2 entry, "C2's first slice"):
   - A `use` of a generic handler with an implicit inside a generic body
     fails rustc E0277 (`T` not Send/Sync) and E0599, even at `T := Str`.
     Unowned.
-  - A handler's constructor arguments are not held by its `use`: a write
-    to a root a handler's argument projects, then a call of the effect's
-    member, is accepted, and Rust and Kotlin print different things.
-    Owner: WP-Q. ~~A generic handler's state holding a projection is the
-    same gap.~~ (Closed by WP-C3: a handler's type arguments never reach
-    a place, `proj-handler:type-arg`.)
+  - ~~A handler's constructor arguments are not held by its `use`~~:
+    closed by WP-Q ([fate-held], `fate-poison:handler`). ~~A generic
+    handler's state holding a projection is the same gap.~~ (Closed by
+    WP-C3: a handler's type arguments never reach a place,
+    `proj-handler:type-arg`.)
   - ~~A returned closure over a consumed projection (`later`, `stash` in
     review 9.2) fails rustc~~: refused since WP-J5b
     (`rs-generic-proj:kept-callback`, clause 2). Its non-generic form `fn
     later(x: P, f: (x: P) -> Str) -> () -> Str => !x { return () -> f(x)
     }` fails rustc E0277. Unowned.
-  - A capturing lambda stored in a container is not held by it: `let fs =
-    Mut List<() -> Str>(); add(fs, () -> copy(get(xs, 0) ?: "none"));
-    remove_first(xs)`, then calling it, is accepted. Owner: WP-Q.
+  - ~~A capturing lambda stored in a container is not held by it~~:
+    closed by WP-Q (the container gains the links where `add` runs,
+    whichever of the two was bound first).
   - The parked handed-capture extension is in "Recorded, not scheduled".
 
 - **WP-R's agent's calls** (roots-in-types build), to confirm
@@ -1541,6 +1540,47 @@ WP-C2 entry, "C2's first slice"):
      `[?].name` (the probe does not add the probed place's steps below a
      call's position); a link would need to record where a call's position
      is in its path.
+- **WP-Q's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-Q entries):
+  1. **The identity mapping writing its places is refused**
+    (`for p in mapping(iter(squad), (q) -> q) { p.hp = 2 }`,
+    `fate-poison:loop-source`): `Mapping`'s `f: (x: proj(e) T) [E] -> U`
+    answers an unslotted `U` bound to `squad`'s places, so by design §5.4
+    the adaptor holds `squad`. S3 had it accepted (Kotlin ran it, Rust
+    refused it). Letting it run needs `U` slotted in std's `Mapping` (an
+    API change, the user's), not built.
+  2. **A callback's type holds what it names whether or not its body uses
+    its parameter** (Q-G6 read literally): `each_with(hurt, (p) -> { let
+    _n = 1 }, first)` is `proj-independent:shared` (N8 rendered it on
+    Rust).
+  3. **One place handed to two unslotted parameters, one a writing
+    callback, is refused** (rule 2): `with_mut<T>(x: Mut T, f: (y: Mut T))`
+    given an element of `xs` (checker data `places/iterators.sv`).
+  4. **Positions borrow nothing** (`positions_only`): a fn value writing a
+    root beside a list of positions in it, or a walk of one, shares
+    nothing; an iterator advanced beside a callback reading its elements
+    shares them (the view-held take is skipped for a read held by type).
+  5. **A kept `List<Mut T>` parameter writes its argument's roots only
+    against what a fn value reaches by name** (S4's `each_mut(squad, (p)
+    -> { p.hp = size(squad) })`), not against the elements its type is
+    handed.
+  6. **A `use` also holds what a call handed its instance consumed**
+    (`link_use_holders`), when the effect has a member that consumes a
+    parameter (`effect_may_keep`): the callee may keep it through such a
+    member, so any consumed argument holding borrows counts. An effect
+    whose members consume nothing (Console) holds nothing.
+  7. **A new id, `fate-poison:handler`**: the `use`'s instance and handles
+    are compiler-named, so `shared-root`'s message had no name to give.
+  8. **What a lambda writes** is the mutations the checker records while
+    its body is checked on roots bound outside it, and the writes of a fn
+    value it calls or captures; they mark its links (`FateLink::writes`),
+    which travel through bindings, aliases and struct fields. A fn value
+    given as a parameter writes what its type names writably, nothing
+    more (a parameter's body is not known at the call).
+  9. **A holder gains a stored value's links at the call, not from its
+    binding** (`link_container` no longer records them at the holder's
+    declaration): a write before the store ends nothing it holds.
+
 - **WP-F-late's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-F-late entries):
   1. **FL1: a group member's result is read off its signature as
@@ -2926,8 +2966,11 @@ WP-C2 entry, "C2's first slice"):
      (`with_handed_args`; a rootless instance as a rootless projection):
      the emitted std code is the baseline's with `__B_`/`__b_` renamed.
 - **WP-S3 left**:
-  - **Rust: the identity mapping writing its places**
-    (`mapping(iter(squad), (q) -> q)` then `p.hp = …`) is
+  - ~~**Rust: the identity mapping writing its places**~~ (refused by the
+    checker since WP-Q, `fate-poison:loop-source`: `Mapping`'s `f` answers
+    an unslotted `U` bound to `squad`'s places, so the adaptor holds
+    `squad`; WP-Q's agent's call 1)
+    (`mapping(iter(squad), (q) -> q)` then `p.hp = …`) was
     `rs-generic-proj:kept-callback` (S2's call 5 settled so): rendering `U`
     as the position needs `U`'s representation read off the handed root
     and the loop handed the root (an attempt exempting `U` reached rustc,
@@ -2936,8 +2979,9 @@ WP-C2 entry, "C2's first slice"):
     before it.
   - **Rust: a rootless adaptor of the program's own** (fields keeping fn
     values over `It`/`T`, no declared roots) is `kept-callback` for reads
-    too (an iterator binding declaring roots), as at the baseline; the
-    checker accepts a write through its elements (WP-Q).
+    too (an iterator binding declaring roots), as at the baseline; ~~the
+    checker accepts a write through its elements (WP-Q)~~ (refused since
+    WP-Q, `fate-poison:loop-source`).
   - **Found (not S3's; at the baseline too): an adaptor bound to a local
     and left unused, then a write to its source, fails rustc** (E0502:
     `let f2 = filtering(iter(squad), …)`, then `for p in filtering(iter(squad),
@@ -2963,7 +3007,8 @@ WP-C2 entry, "C2's first slice"):
      one needs that site's reading checked, which a docs slice does not do.
   2. **The docs say where the build is short of design §5.4**, rather than
      describing the end state: Projections.md "Held and handed roots" says
-     a fn value's *type* does not hold its roots yet (WP-Q), and
+     a fn value's *type* does not hold its roots yet (WP-Q; rewritten as
+     built by WP-Q), and
      LANGUAGE_SPEC [proj-type-var] says an unslotted `each_mut` of a
      program's own checks (rule 2's refusal at the call is not built; Rust
      refuses it, Kotlin runs it).
@@ -2983,8 +3028,10 @@ WP-C2 entry, "C2's first slice"):
     Annotated `let best: proj(list) T = …`, Kotlin runs it and Rust refuses
     it ("a locator returns something other than a handle of its anchor").
     A [backend-never-wrong] defect (the checker accepts both).
-  - **A callback writing the elements of a list it also captures is
-    accepted**: `fn each_mut<T>(list: List<Mut T>, f: (x: Mut T) -> None)
+  - ~~**A callback writing the elements of a list it also captures is
+    accepted**~~ (closed by WP-Q: a kept `List<Mut T>` parameter writes
+    what its argument reaches beside a fn value reaching it by name,
+    `proj-independent:shared`): `fn each_mut<T>(list: List<Mut T>, f: (x: Mut T) -> None)
     -> None => list, f { for x in list { f(x) } }` called `each_mut(squad,
     (p) -> { p.hp = size(squad) })` checks (slotted, `List<proj(?root)
     Mut T>`, too); Kotlin runs it, rustc fails (E0502, `&mut squad` beside
@@ -3146,7 +3193,10 @@ WP-C2 entry, "C2's first slice"):
 - **Found by WP-C3's review** (not fixed; each also reachable before C3
   through a slotted signature or a direct call, so an existing class that
   free binding reaches by one more route):
-  - **A fn value given to an effect member is not held by its handler**:
+  - ~~**A fn value given to an effect member is not held by its handler**~~
+    (closed by WP-Q: a member consuming its argument, or a call handed the
+    `use`'s instance consuming one, makes the `use` hold it;
+    `fate-poison:handler`; checker data `places/held_roots.sv`):
     `keep(() -> to_str(copy(get(squad, 0) ?: unreachable!())))` into a
     handler whose `keep(t: () -> Str) => !t` stores `t` in its state, then
     `remove_first(squad)` and a member reading the thunks, is accepted
@@ -3160,7 +3210,8 @@ WP-C2 entry, "C2's first slice"):
     runs it. Owner: WP-Q (a `use`
     holds what its handler keeps: the held rule's handler case, as for its
     constructor arguments).
-  - **A closure stored through a field path gains no link**:
+  - ~~**A closure stored through a field path gains no link**~~ (closed by
+    WP-Q: `link_closure_targets` follows the field path to its local):
     `stash(get(ys, 0) ?: …, holder.thunks)` links nothing to `holder`
     (`link_closure_targets` links a plain local only); calling the thunks
     after `remove_first(ys)` is accepted (Kotlin reads the removed

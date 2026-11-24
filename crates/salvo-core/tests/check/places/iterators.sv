@@ -323,7 +323,10 @@ fn a_lambda_beside_no_walk_has_no_places() -> None {
     let picked = filter(iter(xs), (q) -> q.hp > 0)
     let a = next(iter(picked))
     if a is Emitted {
+        // [fate-held] `with_mut` hands `xs` to both its arguments, and its
+        // callback writes it.
         //~ error[proj-handle:no-place-write]
+        //~ error[proj-independent:shared]
         with_mut(a, (p) -> { p.hp = 100 })
     }
 }

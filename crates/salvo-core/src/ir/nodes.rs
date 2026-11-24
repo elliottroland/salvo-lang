@@ -384,6 +384,14 @@ pub struct FateFacts {
     /// The same for an assignment of a whole local, by the assigned value's
     /// span (an `Assign` has no id).
     pub assigns: std::collections::HashMap<Span, Vec<crate::check::FlowLink>>,
+    /// [fate-held] The links locals gain where a call runs, by the call's
+    /// span (`Checked::fate_gains`): a container or a `use`'s handler a
+    /// stored value holding borrows went into.
+    pub gains: std::collections::HashMap<Span, Vec<(String, Vec<crate::check::FlowLink>)>>,
+    /// [fate-held] The locals a `use H(…)` bound (its instance and its
+    /// handles): a use of one after a write it holds is a call through the
+    /// handler (`fate-poison:handler`).
+    pub handler_locals: std::collections::HashSet<String>,
     /// [fate-move-mode] A move-mode binding, by its statement's `NodeId`:
     /// its name, and the links it took ownership through — each root is
     /// consumed at the binding (named by it), what was derived from it is

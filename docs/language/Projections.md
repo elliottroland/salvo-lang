@@ -2381,13 +2381,13 @@ A value's type names the roots it reaches, and each of them is **held** or
   rules say it ends (a shape change, not a field write).
 - A **held** root is every other root the value reaches. A fn value holds
   every place it captures by name ([A capturing lambda is a
-  view](#a-capturing-lambda-is-a-view)) and every root its type names, and
-  a struct holds what its fields and type arguments hold. A held root
-  makes the holder a **view** of it: reads share, and a write to the root
-  while the holder is live ends the holder, so its next use is refused.
-  (The roots a fn value's *type* names are not held yet: a struct of your
-  own that keeps a callback over a source's elements without declaring
-  the roots is accepted, and the Kotlin backend runs it.)
+  view](#a-capturing-lambda-is-a-view)) and every root its type names (its
+  parameters' and its result's), and a struct holds what its fields and
+  type arguments hold. A held root makes the holder a **view** of it: reads
+  share, and a write to the root while the holder is live ends the holder,
+  so its next use is refused. A write through a handle counts: the
+  position rules' exceptions (a loop walking the place, a list of positions)
+  do not spare a holder of a fn value.
 
 This is why an adaptor declares its roots. A `Filtering` built over
 `iter(squad)` keeps the source's `next` and its `keep` callback, both over
@@ -2401,11 +2401,60 @@ for p in filtering(iter(squad), (q) -> q.hp < 5) {
 }
 ```
 
+An adaptor of your own that declares no roots holds them: it reads as
+`filtering` does, and the same write ends it before its next step. So does
+`mapping` whose callback answers the source's places (`mapping(iter(squad),
+(q) -> q)`): its result type `U` has no slot, so the `Mapping` holds what
+`U` names.
+
 A fn type puts a root on a **parameter** the same way: `keep: (x: proj(?e)
 T) [E] -> Bool` is handed the elements' root by the enclosing signature,
 and a lambda passed there (`(q) -> q.hp < 5`) is typed from the expected
 fn type and writes nothing. A lambda reaching a place **by name** holds
 it.
+
+A container holds what a fn value stored into it holds, from the call that
+stored it, and so does a struct stored through a field (`stash(x,
+holder.thunks)`): the thunks in `fs` below hold `xs`, so calling them after
+`remove_first(xs)` is refused, as calling the lambda through a local would
+be:
+
+```salvo
+let fs = Mut List<() -> Str>()
+let xs = Mut List("a", "b")
+add(fs, () -> copy(get(xs, 0) ?: "none"))
+remove_first(xs)
+for f in fs {
+    println(f())               // refused: `fs` holds `xs`, which was written
+}
+```
+
+A `use` holds what its handler holds: what its constructor arguments hold,
+and what was given to a member that consumes its argument (`fn keep(t: () ->
+Str) => !t`), directly or through a function the handler is passed to. `use H(() -> copy(get(xs,
+0) ?: "none"))`, then `remove_first(xs)`, then a call of one of the
+effect's members is refused.
+
+Holding is also what keeps two arguments of one call apart. A function
+that hands one root to two parameters, one of which writes it, needs a
+slot to say so; without one, the callback holds the root by its type:
+
+```salvo
+fn my_each_mut<It, T>(it: Mut It, f: (x: Mut T) -> None, ?Next<It, Mut T>) -> None => it: Mut, f {
+    for x in it { f(x) }
+}
+
+my_each_mut(iter(squad), (p) -> { p.hp = 2 })   // refused: `f` holds `squad` writably beside the walk
+each_mut(iter(squad), (p) -> { p.hp = 2 })      // std's: `It(?i)` and `?Next<It, proj(?e) Mut T>` hand `squad` to `f`
+```
+
+The same goes for a lambda that writes a place it reaches by name beside
+another argument reading that place (`walk(iter(squad), () -> { h.hp = 3
+})`, with `h` an element of `squad`), and for a callback that reads a list
+whose elements the call writes (`each_mut(squad, (p) -> { p.hp =
+size(squad) })` over a `list: List<Mut T>`). A list of positions beside a
+writing callback borrows nothing, so `each_mut(hurt, (p) -> { p.hp = 10
+})` over a list of `squad`'s places is fine.
 
 ### Iterating generically
 

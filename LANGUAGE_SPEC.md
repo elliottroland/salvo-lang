@@ -13610,6 +13610,13 @@ between endpoints and delivers what arrives into the scheduler.
   * `f(ws, get(ws, 0) ?: unreachable!())` is refused; `f(ys, get(ws, 0) ?:
     unreachable!())` and `f(ws, copy(get(ws, 0) ?: unreachable!()))` are
     fine. Two parameters that only read may share a root.
+  * **A fn value counts what it holds** [fate-held]: a fn-typed parameter
+    whose written type, at the call's bindings, names a writable place of
+    `r` (`f: (x: Mut T)` at `T := proj(squad) Mut Player`), or a fn value
+    whose body writes `r`, receives `r` mutably; a kept parameter of
+    writable elements (`List<Mut T>`) receives its argument's roots
+    mutably beside a fn value reaching them. Positions beside them borrow
+    nothing.
   * **Anchored parameters are exempt** [proj-anchor]: two arguments whose
     parameters are anchored together (one in the other, or both in one
     chain) may share their root.
@@ -13774,9 +13781,8 @@ between endpoints and delivers what arrives into the scheduler.
   proj(?e) T) [E] -> Bool, ?Next<It, proj(?e) T, [E]>)`), (2) two
   arguments of one call reach one root and one writes it (`each_mut(it:
   Mut It(?i), f: (x: Mut T) [E] -> None, ?Next<It, proj(?e) Mut T, [E]>)`;
-  written without the slots such a consumer checks, Kotlin runs it and Rust
-  refuses it, so the refusal at the call that design §5.4 rule 2 describes
-  is not built), or (3) it takes a level off (`copy<T>(value: proj(?root) T) -> T`); a
+  written without the slots, a writing callback beside the walk is
+  `proj-independent:shared` at the call [fate-held]), or (3) it takes a level off (`copy<T>(value: proj(?root) T) -> T`); a
   parameter's place in a result is a parameter root (`get<T>(list:
   List<T>, …) -> proj(list) T`). Not for the keyed containers (their
   rule 4 was withdrawn, 2026-11-21: a set of views is a view of their root)
@@ -13792,9 +13798,9 @@ between endpoints and delivers what arrives into the scheduler.
   checked against. Held and handed
   roots (ROOTS_IN_TYPES.md §5.4): a slot or a struct's declared root is
   handed per call; a fn value holds what it captures ([fate-lambda-view])
-  and, by its type, the roots its type names (WP-Q; not checked yet: an
-  undeclared adaptor of a program's own keeping a callback over a walk is
-  accepted, Kotlin runs it, Rust refuses it). An implicit over a `T`
+  and, by its type, the roots its type names ([fate-held]: an undeclared
+  adaptor of a program's own keeping a callback over a walk is a view of
+  its source, and a write through what it handed out ends it). An implicit over a `T`
   bound to a projection (`?eq`, `?to_str`, `?Ordered<T>`) is filled by the
   element's fn, lent the values (`contains(hurt, p)` finds `eq(a: Player,
   b: Player)`; the fit is [platform-proj]'s, `types::read_of_borrow`), and
@@ -14238,9 +14244,9 @@ between endpoints and delivers what arrives into the scheduler.
     links in those slots (`next(m: Mut Mapping<It, T, U>(?i, ?e))`;
     `sig_node_index`, `binder_at_struct_root`, `hands_a_root`).
   An adaptor of the program's own with the same shape is the same type.
-  One declaring no roots (fields keeping fn values over `It` and `T`) is
-  accepted as before; a write through its elements is not refused by the
-  checker yet (WP-Q).
+  One declaring no roots (fields keeping fn values over `It` and `T`) holds
+  its source [fate-held]: it reads as before, and a write through what it
+  handed out ends it before its next step (`fate-poison:loop-source`).
   * Kotlin: unchanged (projections erase).
   * Rust: a struct handing its roots takes one hidden root, its members are
     handed it per call [rs-slot-root].
@@ -14708,6 +14714,76 @@ between endpoints and delivers what arrives into the scheduler.
   * Rust: a capture-rooted projection in a lambda tail stays the borrow
     (`|i| all.get((*i) as usize).unwrap()` returning `&str` into a
     `Vec<&str>`) — no clone [copy-opt-in].
+  * **Extended to the fn value's type** (WP-Q of ROOTS_BUILD_PLAN.md,
+    ROOTS_IN_TYPES.md §5.4, user Q-G6 2026-11-21): a fn value holds every
+    place its type names, as it holds its captures — [fate-held].
+* [fate-held] **A fn value holds the places its type names, and a holder
+  holds what a fn value stored in it holds** (WP-Q of ROOTS_BUILD_PLAN.md,
+  2026-11-24; ROOTS_IN_TYPES.md §5.4–§5.5). A root is **handed** where it
+  is a slot of a signature (`proj(?e) T`, `It(?i)`) or a struct's declared
+  root (`keep: (x: proj(e) T)` in `Filtering(i, e)`): the holder takes it
+  per call, and nothing is held between calls. Every other place a value
+  reaches through a fn value in it is **held**: the roots a fn type names
+  (its parameters' and its result's, after the call that made it bound
+  its type variables), struct fields expanded with their type arguments
+  (`Checker::fn_held_roots`, `ast_fn_over`: a field's fn type over a type
+  parameter holds what the argument names; `It(i)` written with roots is
+  handed). A held root makes the holder a view under [fate-lambda-view]'s
+  rule: reads share; a write to the root, even through a handle, ends the
+  holder, and the position rules' spares (a pass walking the written place,
+  a view the handle was reached through, a list of positions) do not apply
+  to it (`FateLink::fn_held`, `FlowLink::fn_held`, `flow::poison`).
+  * **What holds**: a call's result or local whose type names a place in a
+    fn type (`keeper(hurt, f) -> (y: T) -> Bool` at `T := proj(squad) Mut
+    Player`: `k(h)` after `h.hp = 3` is `fate-poison:shared-root`; `proj?`
+    shows `squad at ? live`); an adaptor of a program's own that declares
+    no roots (`Sifting<It, T>` keeping `step` and `keep` over `T`: a write
+    through what it handed out is `fate-poison:loop-source` at its next
+    step), and std's `mapping` over a `U` bound to the source's places
+    (`mapping(iter(squad), (q) -> q)`, `U` has no slot); a container a
+    capturing lambda or a closure over a consumed argument was stored
+    into, from the call that stored it, whether the container was bound
+    before the root or after (`Checked::fate_gains`, `FateFacts::gains`),
+    through a field path too (`stash(x, holder.thunks)` makes `holder`
+    hold `x`'s roots); a `use` (below). A lambda argument is left to the
+    position that receives it: its captures are its links, and its type's
+    roots are what the receiving parameter's written type does not hand.
+  * **Independence** ([proj-independent], `ArgsHeld`, `fn_param_held`): a
+    fn-typed parameter holds the roots its written type names once the
+    call binds them, a bare variable's binding's roots, writably where the
+    variable is written `Mut T` (a bare `(x: T)` lends read-only, Q-G2);
+    a writable one takes the root mutably, so another argument borrowing it
+    is `proj-independent:shared` (a user-written unslotted `each_mut(iter(squad),
+    (p) -> { p.hp = 2 })`, `with_mut(a, (p) -> …)`). So does a fn value
+    whose body writes a place outside it, beside a view or borrow of the
+    root (`walk(iter(squad), () -> { h.hp = 3 })`): a lambda's writes to
+    roots bound outside it (through a captured handle, a loop over a
+    captured list, a captured fn value that writes) are recorded while its
+    body is checked (`LambdaCtx::writes`, `record_mutation`, the local-callee
+    call) and mark its links (`FateLink::writes`), so they travel with the
+    value: bound to a name, aliased, stored in a struct's field (a struct
+    literal storing a fn value keeps the links that write or are held by
+    type). Positions beside it borrow
+    nothing (`positions_only`: `each_mut(hurt, (p) -> { p.hp = 10 })` over
+    a list of places), and an iterator advanced beside a callback reading its
+    elements shares them. A kept parameter whose elements are writable
+    (`list: List<Mut T>`) writes what its argument reaches, beside a fn value
+    reaching it: `each_mut(squad, (p) -> { p.hp = size(squad) })` is
+    `proj-independent:shared`.
+  * **A `use` holds what its handler holds** (§5.5, review 9.2 B7): what
+    its constructor arguments hold, what a member that consumes its
+    argument kept (`keep(() -> …squad…)` into a handler storing the thunk),
+    and what a call handed the `use`'s instance consumed (`note(filter(squad,
+    …))` with `note<T>(xs: List<T>, ?to_str) [Log] => !xs` keeping a thunk
+    through the effect), where the effect has a member that consumes a
+    parameter (`effect_may_keep`: a `use StdConsole()` holds nothing). The checker holds it by a hidden local per `use`
+    (`USE_HOLDER`, `declare_use_holder`, `link_use_holders`); the IR's
+    instance and handle bindings carry its links, and a member call after a
+    write to a held root is `fate-poison:handler`.
+  * **Not built (parked, ROADMAP "Recorded, not scheduled")**: a by-name
+    capture whose root is also handed through a parameter slot is still
+    held, not handed (`(q) -> q.hp < squad[0].hp` against `x: proj(?l) T`
+    with `?l := squad`).
 * [iter-yield-proj] An iterator that walks data declares a root per value
   it views and `: Next<self, proj(l) T>` (explicit-roots run, P5,
   2026-11-18: `struct ListIter<T>(l) : Next<self, proj(l) T> { items:

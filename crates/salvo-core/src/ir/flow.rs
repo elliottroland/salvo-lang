@@ -316,6 +316,9 @@ pub enum PoisonUse {
     /// A `for`'s next step, after `root`, which the loop walks, was `event`
     /// inside it: the pass is a view of `root`.
     LoopSource { root: String, event: &'static str },
+    /// [fate-held] A call through a handler a `use` bound, after `root`,
+    /// which the handler holds, was `event`.
+    Handler { root: String, event: &'static str },
 }
 
 /// [fate-partial-move] What a use of a partially moved value read, and
@@ -379,6 +382,7 @@ fn poison_message(x: &str, p: &PoisonUse, at: &str) -> Message {
         PoisonUse::BoundAway { binding } => messages::fate_move_mode_bound_away(&x, binding, &at),
         PoisonUse::Shared { root, event } => messages::fate_poison_shared_root(&x, root, event, &at),
         PoisonUse::LoopSource { root, event } => messages::fate_poison_loop_source(&written_name(root), event, &at),
+        PoisonUse::Handler { root, event } => messages::fate_poison_handler(&written_name(root), event, &at),
     }
 }
 
@@ -729,6 +733,10 @@ struct Walker<'f> {
     switches: HashMap<u32, String>,
     /// Inside a lambda body: its `return` ends the lambda, not the member.
     lambdas: usize,
+    /// [fate-held] What holders gained inside the lambda bodies being
+    /// walked: a body's state is thrown away, so its stores land where the
+    /// lambda is made.
+    lambda_gains: Vec<(String, Vec<crate::check::FlowLink>)>,
     /// [linear-state] The holes reported, by exit and field: a loop's walks
     /// reach an exit more than once.
     holes: HashSet<(Span, String)>,
@@ -804,6 +812,18 @@ impl<'f> Walker<'f> {
     fn report_use(&mut self, local: &str, span: Span, moved: &Moved) -> bool {
         let Some((name, gone)) = self.moved_use(local, moved) else { return false };
         let written = written_name(self.storage(&name)).to_string();
+        // [fate-held] A `use`'s instance or handle: a call through the
+        // handler after a write to what it holds.
+        if self.fate.is_some_and(|f| f.handler_locals.contains(self.storage(&name))) {
+            let Why::Poisoned { root, event } = gone.why else { return false };
+            if !self.reported.insert(span) {
+                return true;
+            }
+            let poison = PoisonUse::Handler { root, event };
+            let message = poison_message(&written, &poison, "");
+            self.out.push(FlowDiagnostic { poison: Some(poison), ..FlowDiagnostic::new(span, message, written, gone.span) });
+            return true;
+        }
         if written.starts_with("__") {
             return false;
         }
@@ -956,12 +976,21 @@ impl<'f> Walker<'f> {
             .links
             .iter()
             .filter(|(v, _)| v.as_str() != root)
-            .filter(|(v, _)| !m.is_some_and(|m| m.exempt.as_deref() == Some(v.as_str()) || m.spared.iter().any(|s| s == *v)))
+            .filter(|(v, _)| !m.is_some_and(|m| m.exempt.as_deref() == Some(v.as_str())))
             .map(|(v, ls)| {
+                // [fate-held] A spared value is still poisoned through a fn
+                // value it holds the root by.
+                let spared = m.is_some_and(|m| m.spared.iter().any(|s| s == v));
                 let hit: Vec<FlowLink> = ls
                     .iter()
                     .filter(|l| {
                         if l.root != root || !overlaps_opt(l.path.as_deref(), path) {
+                            return false;
+                        }
+                        if l.fn_held {
+                            return true;
+                        }
+                        if spared {
                             return false;
                         }
                         // A write through a handle leaves the shape of what
@@ -1884,6 +1913,17 @@ impl<'f> Walker<'f> {
         let uses = self.uses_at(e.span, false);
         let refused = if uses.is_empty() { Vec::new() } else { self.derived_uses(&uses, e.span, moved) };
         let flow = self.walk_expr_kind(e, moved);
+        // [fate-held] A holder this call stored into holds what it stored.
+        if let Some(gains) = self.fate.and_then(|f| f.gains.get(&e.span)) {
+            for (local, links) in gains {
+                let ls = moved.links.entry(self.storage(local).to_string()).or_default();
+                ls.extend(links.iter().cloned());
+                dedupe_links(ls);
+                if self.lambdas > 0 {
+                    self.lambda_gains.push((local.clone(), links.clone()));
+                }
+            }
+        }
         // [fate-poison] A mutation the checker placed here (a call's `Mut`
         // argument, an iterated subject) lands after the expression — but
         // not one refused as an S1 error [fate-derived-readonly].
@@ -2032,10 +2072,22 @@ impl<'f> Walker<'f> {
                     inner.forget(&p.local.0);
                 }
                 let loops = std::mem::take(&mut self.loops);
+                let gains = std::mem::take(&mut self.lambda_gains);
                 self.lambdas += 1;
                 self.walk_block(body, &mut inner);
                 self.lambdas -= 1;
                 self.loops = loops;
+                // [fate-held] A holder the body stored into holds what it
+                // stored from where the lambda is made.
+                let gained = std::mem::replace(&mut self.lambda_gains, gains);
+                for (local, links) in &gained {
+                    let ls = moved.links.entry(self.storage(local).to_string()).or_default();
+                    ls.extend(links.iter().cloned());
+                    dedupe_links(ls);
+                }
+                if self.lambdas > 0 {
+                    self.lambda_gains.extend(gained);
+                }
                 for c in captures {
                     if c.consumed {
                         self.mark_moved_whole(&c.local.0, e.span, moved);
@@ -2127,7 +2179,10 @@ fn join_into(acc: &mut Moved, other: Moved) {
             match have.iter_mut().find(|e| same_link_root(e, &l)) {
                 // [fate-position] Reached elsewhere on the other path: the
                 // positions' common prefix.
-                Some(e) => merge_reach(e, &l),
+                Some(e) => {
+                    e.fn_held |= l.fn_held;
+                    merge_reach(e, &l)
+                }
                 None => have.push(l),
             }
         }
@@ -2220,8 +2275,9 @@ fn merge_reach(a: &mut FlowLink, b: &FlowLink) {
 fn dedupe_links(ls: &mut Vec<FlowLink>) {
     let mut out: Vec<FlowLink> = Vec::new();
     for l in ls.drain(..) {
-        if !out.iter().any(|e| same_link_root(e, &l)) {
-            out.push(l);
+        match out.iter_mut().find(|e| same_link_root(e, &l)) {
+            Some(e) => e.fn_held |= l.fn_held,
+            None => out.push(l),
         }
     }
     *ls = out;

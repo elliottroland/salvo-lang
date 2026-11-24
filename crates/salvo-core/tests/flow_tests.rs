@@ -433,6 +433,7 @@ fn the_gate_reports_what_the_flow_pass_finds() {
                     Some(salvo_core::ir::flow::PoisonUse::Shared { .. }) => assert_eq!(d.id, "fate-poison:shared-root"),
                     Some(salvo_core::ir::flow::PoisonUse::BoundAway { .. }) => assert_eq!(d.id, "fate-move-mode:bound-away"),
                     Some(salvo_core::ir::flow::PoisonUse::LoopSource { .. }) => assert_eq!(d.id, "fate-poison:loop-source"),
+                    Some(salvo_core::ir::flow::PoisonUse::Handler { .. }) => assert_eq!(d.id, "fate-poison:handler"),
                     None => {}
                 }
                 // What the gate shows: the same diagnostic, naming the move.

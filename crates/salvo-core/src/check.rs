@@ -1469,6 +1469,11 @@ pub struct Checked {
     /// typing and scope fact), and the `for` loops whose binding is one of
     /// its roots (taking ownership of one makes the loop iterate by value).
     pub bind_facts: KeyMap<BindFact>,
+    /// [fate-held] Links a holder gains at a call, by the call's key: a
+    /// container or a `use`'s handler (by the holder's name) that the call
+    /// stored a value holding borrows into. The flow pass adds them where
+    /// the call runs, so a holder bound before its root still holds it.
+    pub fate_gains: KeyMap<Vec<(String, Vec<FlowLink>)>>,
     /// [fate-move-mode] [fate-derived-readonly] Every move or mutation of a
     /// fate-linked (derived) variable, by the use's span (the identifier;
     /// a mutating call; an assignment statement): the variable, the action,
@@ -2080,6 +2085,9 @@ pub struct FlowLink {
     /// (`None` the whole value), and whether it sits nowhere in it.
     pub at: Option<Vec<Step>>,
     pub apart: bool,
+    /// [fate-held] Held through a fn value: every write to the root
+    /// poisons it, spares aside.
+    pub fn_held: bool,
 }
 
 /// [fate-move-mode] One link-carrying binding (`Checked::bind_facts`).
@@ -3995,6 +4003,36 @@ struct FateLink {
     /// rule, moves, escapes) is what it was, and so the flow pass can say
     /// which reads only this precision accepts.
     apart: bool,
+    /// [fate-held] The value holds the root through a fn value in it (a
+    /// lambda's type, a kept callback, a struct field keeping one): every
+    /// write to the root poisons it, which the position rules' spares (a
+    /// pass walking the place, a view a handle was reached through, a list
+    /// of positions) do not undo.
+    fn_held: bool,
+    /// [fate-held] The value is a fn value whose body writes the root (a
+    /// lambda writing through a captured handle, a loop over a captured
+    /// list, a captured fn value that writes): a call it is given to
+    /// receives the root mutably [proj-independent].
+    writes: bool,
+}
+
+/// [fate-held] The name prefix of the hidden local a `use` holds its
+/// handler's borrows by: no program can spell it.
+pub(crate) const USE_HOLDER: &str = "__use@";
+
+/// [fate-held] The hidden local's name for the `use` at `span`.
+pub(crate) fn use_holder_name(span: Span) -> String {
+    format!("{USE_HOLDER}{}:{}:{}", span.start, span.end, span.copy)
+}
+
+/// [fate-held] [proj-independent] What a call's parameters hold by their
+/// instantiated types, by positional argument: the roots a fn-typed
+/// parameter's type names (with whether writably), and whether a kept
+/// parameter's elements are writable (`list: List<Mut T>`).
+#[derive(Default)]
+struct ArgsHeld {
+    fn_roots: Vec<Vec<(u32, bool)>>,
+    elems_mut: Vec<bool>,
 }
 
 /// [fate-position] Where a link's borrow sits in a value derived at `steps`
@@ -4659,6 +4697,13 @@ struct Checker<'p, 'r> {
     /// derived from the transitively-mutable variables it reads (keyed
     /// by the lambda expression's span, this file only).
     lambda_links: HashMap<Span, Vec<FateLink>>,
+    /// [fate-held] The hidden local each `use H(…)` holds its handler's
+    /// borrows by (what its constructor arguments hold, and what the
+    /// effect's members it consumed hold), by the `use`'s key.
+    use_holders: HashMap<Key, u32>,
+    /// [fate-held] Whether a struct's type parameter (by the declaration's
+    /// address and the parameter's index) is kept in a fn type of a field.
+    fn_over_memo: std::cell::RefCell<HashMap<(usize, usize), bool>>,
     /// [proj-anchor] The current fn's anchored parameters, by variable id,
     /// each with the id of the parameter its anchor chain ends at.
     anchored_params: HashMap<u32, u32>,
@@ -4889,6 +4934,8 @@ struct LambdaCtx {
     params: Vec<String>,
     /// An answer was judged against a bound result ([`Checker::refuse_owned_answer`]).
     judged: bool,
+    /// [fate-held] The roots outside the lambda its body wrote.
+    writes: Vec<u32>,
 }
 
 struct CaptureInfo {
@@ -5176,6 +5223,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             lambda_over_borrows: false,
             lambda_lent_exp: None,
             lambda_links: HashMap::new(),
+            use_holders: HashMap::new(),
+            fn_over_memo: std::cell::RefCell::new(HashMap::new()),
             anchored_params: HashMap::new(),
             is_std,
             own_linear_generics: HashSet::new(),
@@ -7503,6 +7552,115 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
+        }
+    }
+
+    /// [fate-held] The places a value of type `ty` holds through the fn
+    /// values in it: every concrete root a fn type in it names (its
+    /// parameters' and its result's), struct fields expanded, each with
+    /// whether the fn type names it writably (`proj(squad) Mut Player`). A
+    /// handed root names no place here: a slot stays a slot, and a
+    /// struct's declared root (`keep: (x: proj(e) T)` in `Filtering(i,
+    /// e)`, `step: (s: Mut It(i))`) is no type argument.
+    fn fn_held_roots(&self, ty: &Ty) -> Vec<(u32, bool)> {
+        let mut out: Vec<(u32, bool)> = Vec::new();
+        self.fn_held_walk(ty, false, 0, &mut out);
+        out
+    }
+
+    fn fn_held_walk(&self, ty: &Ty, in_fn: bool, depth: usize, out: &mut Vec<(u32, bool)>) {
+        if depth > 8 {
+            return;
+        }
+        let add = |links: &[Ty], writable: bool, out: &mut Vec<(u32, bool)>| {
+            for r in links.iter().flat_map(|l| crate::types::link_roots(l).to_vec()) {
+                if let Ty::ValueRef { roots, .. } = r {
+                    for id in roots {
+                        match out.iter_mut().find(|(x, _)| *x == id) {
+                            Some(have) => have.1 |= writable,
+                            None => out.push((id, writable)),
+                        }
+                    }
+                }
+            }
+        };
+        match ty {
+            Ty::Fn { params, ret, .. } => {
+                for p in params {
+                    self.fn_held_walk(p, true, depth + 1, out);
+                }
+                self.fn_held_walk(ret, true, depth + 1, out);
+            }
+            Ty::Qualified { quals, base } => {
+                if in_fn {
+                    let writable = quals.iter().any(|q| q.name == "Mut");
+                    for q in quals.iter().filter(|q| crate::types::is_proj_name(&q.name)) {
+                        add(&q.links, writable, out);
+                    }
+                }
+                self.fn_held_walk(base, in_fn, depth + 1, out);
+            }
+            Ty::Named { name, roots, args } => {
+                if in_fn {
+                    add(roots, false, out);
+                    for a in args {
+                        self.fn_held_walk(a, true, depth + 1, out);
+                    }
+                    return;
+                }
+                let decl = self.symbols.structs.get(name.as_str()).copied();
+                for (k, a) in args.iter().enumerate() {
+                    let over_fn = decl.is_some_and(|d| {
+                        let key = (d as *const StructDecl as usize, k);
+                        if let Some(&hit) = self.fn_over_memo.borrow().get(&key) {
+                            return hit;
+                        }
+                        let hit = d.generics.get(k).is_some_and(|g| d.fields.iter().filter_map(|f| f.ty.as_ref()).any(|t| self.ast_fn_over(t, &g.name, false, depth + 1)));
+                        self.fn_over_memo.borrow_mut().insert(key, hit);
+                        hit
+                    });
+                    self.fn_held_walk(a, over_fn, depth + 1, out);
+                }
+            }
+            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|x| self.fn_held_walk(x, in_fn, depth + 1, out)),
+            Ty::Array(e) => self.fn_held_walk(e, in_fn, depth + 1, out),
+            Ty::Link(_) if in_fn => add(std::slice::from_ref(ty), false, out),
+            _ => {}
+        }
+    }
+
+    /// [fate-held] Whether the written type `t` (a field's) puts the type
+    /// parameter `g` inside a fn type, however deep through other structs'
+    /// fields. A mention written with roots (`It(i)`) is handed: those
+    /// roots replace its own.
+    fn ast_fn_over(&self, t: &ast::Type, g: &str, in_fn: bool, depth: usize) -> bool {
+        if depth > 8 {
+            return false;
+        }
+        let in_ref = |r: &TypeRef, in_fn: bool| -> bool {
+            if in_fn && r.name.name == g && r.value_args.is_empty() {
+                return true;
+            }
+            if r.args.iter().any(|a| self.ast_fn_over(a, g, in_fn, depth + 1)) {
+                return true;
+            }
+            // A struct argument mentioning `g` whose own parameter there is
+            // kept in a fn type.
+            let Some(d) = self.symbols.structs.get(r.name.name.as_str()).copied() else { return false };
+            r.args.iter().enumerate().any(|(m, a)| {
+                type_mentions_generic(a, g)
+                    && d.generics.get(m).is_some_and(|dg| d.fields.iter().filter_map(|f| f.ty.as_ref()).any(|ft| self.ast_fn_over(ft, &dg.name, false, depth + 1)))
+            })
+        };
+        match t {
+            ast::Type::Named { qualifiers, base } => qualifiers.iter().any(|q| q.args.iter().any(|a| self.ast_fn_over(a, g, in_fn, depth + 1))) || in_ref(base, in_fn),
+            ast::Type::QualifiedGroup { qualifiers, base, .. } => {
+                qualifiers.iter().any(|q| q.args.iter().any(|a| self.ast_fn_over(a, g, in_fn, depth + 1))) || self.ast_fn_over(base, g, in_fn, depth + 1)
+            }
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => self.ast_fn_over(inner, g, in_fn, depth + 1),
+            ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| self.ast_fn_over(a, g, in_fn, depth + 1)),
+            ast::Type::Fn { params, ret, .. } => params.iter().any(|p| self.ast_fn_over(p, g, true, depth + 1)) || self.ast_fn_over(ret, g, true, depth + 1),
+            ast::Type::Literal { .. } => false,
         }
     }
 
@@ -12875,6 +13033,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                         claim: None,
                         at: None,
                         apart: false,
+                        fn_held: false,
+                        writes: false,
                     })
                 })
                 .collect();
@@ -12951,6 +13111,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                         claim: None,
                         at: if named.contains(r) { self.root_position(&p.ty, r, &[]) } else { None },
                         apart: false,
+                        fn_held: false,
+                        writes: false,
                     })
                 })
                 .collect();
@@ -13713,6 +13875,104 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let _ = mixed;
         self.finish_use(id, concrete, deps, with_items, span);
+        // [fate-held] The handler holds what its constructor arguments hold.
+        let mut links: Vec<FateLink> = Vec::new();
+        for a in args.iter().chain(named.iter().map(|n| &n.value)) {
+            self.push_held_links(a, span, &mut links);
+        }
+        self.declare_use_holder(span, links);
+    }
+
+    /// [fate-held] The borrows `arg` holds of other places (a lambda's
+    /// captures, a fn value's held roots, a view), kept at an unknown place
+    /// in a holder that stores it.
+    fn push_held_links(&self, arg: &Expr, span: Span, out: &mut Vec<FateLink>) {
+        for mut l in self.links_for_value(arg, span) {
+            if !(l.held || l.borrowed || l.fn_held) {
+                continue;
+            }
+            l.claim = None;
+            l.at = None;
+            l.bind_span = span;
+            if let Some(e) = out.iter_mut().find(|e| e.root_id == l.root_id) {
+                e.fn_held |= l.fn_held;
+                continue;
+            }
+            out.push(l);
+        }
+    }
+
+    /// [fate-held] A call handed a `use`'s handler may keep what it
+    /// consumes there (through the effect's members): the `use` holds what
+    /// those arguments hold.
+    fn link_use_holders(&mut self, decl: &'p FnDecl, best_key: Option<DeclId>, args: &[&'p Expr], span: Span) {
+        let Some(EffectsPassed::Leading(insts)) = self.out.effects_passed.get(&self.key(span)).cloned() else { return };
+        let holders: Vec<u32> = insts
+            .iter()
+            .filter(|i| self.effect_may_keep(&i.ty))
+            .filter_map(|i| match &i.binder {
+                Binder::Use(k) => self.use_holders.get(k).copied(),
+                _ => None,
+            })
+            .collect();
+        if holders.is_empty() {
+            return;
+        }
+        let contract = self.effective_contract(best_key, decl);
+        let mut links: Vec<FateLink> = Vec::new();
+        for (i, p) in decl.params.iter().filter(|p| !p.implicit).enumerate() {
+            let consumed = contract.as_ref().and_then(|c| c.iter().find(|d| d.param == p.name.name)).is_some_and(|d| !d.kept);
+            if let (true, Some(a)) = (consumed, args.get(i)) {
+                self.push_held_links(a, span, &mut links);
+            }
+        }
+        if links.is_empty() {
+            return;
+        }
+        for h in holders {
+            self.link_container(h, &links, span);
+        }
+    }
+
+    /// [fate-held] Whether a handler of the effect `ty` may keep what a
+    /// call gives it: one of the effect's members consumes a parameter
+    /// (`fn keep(t: () -> Str) => !t`). Console's members, which keep
+    /// nothing, do not.
+    fn effect_may_keep(&self, ty: &Ty) -> bool {
+        let Ty::Named { name, .. } = ty.strip_quals() else { return false };
+        let Some(effect) = self.symbols.effects.get(name.as_str()).copied() else { return false };
+        effect.fns.iter().any(|m| {
+            m.deductions.as_ref().is_some_and(|list| crate::deduce::from_written(m, list, &HashSet::new(), |_, _| {}).iter().any(|d| !d.kept))
+        })
+    }
+
+    /// [fate-held] Declares the hidden local a `use` at `span` holds its
+    /// handler's borrows by: the IR flow pass reads its links off the
+    /// `use`'s bindings (`ir::build`'s `use_stmt_bound`), so a member call
+    /// after a write to one of them is a use of a poisoned handler.
+    fn declare_use_holder(&mut self, span: Span, links: Vec<FateLink>) {
+        let id = self.next_var_id;
+        self.next_var_id += 1;
+        self.record_fate_bind(span, &links);
+        self.use_holders.insert(self.key(span), id);
+        let Some(frame) = self.locals.last_mut() else { return };
+        frame.insert(
+            use_holder_name(span),
+            LocalVar {
+                declared: Ty::none(),
+                narrowed: Ty::none(),
+                id,
+                links,
+                is_param: false,
+                for_origin: None,
+                decl_span: span,
+                lambda_kept: false,
+                is_handler_state: false,
+                widened: None,
+                place_narrows: Vec::new(),
+                used: true,
+            },
+        );
     }
 
     /// [effect-with-clause] One item of a `use`'s `with` clause: the effect
@@ -15383,6 +15643,60 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// lets move-mode candidates cover every binding of a consuming
     /// chain even after intermediate variables die [fate-move-mode].
     fn links_for_value(&self, value: &Expr, bind_span: Span) -> Vec<FateLink> {
+        let mut links = self.links_for_value_base(value, bind_span);
+        self.add_fn_held_links(value, bind_span, &mut links);
+        links
+    }
+
+    /// [fate-held] The links a value's type adds: each root a fn value in it
+    /// holds ([`Self::fn_held_roots`]) is a held link that every write to
+    /// the root poisons (`fn_held`). A lambda is left to the position that
+    /// receives it, which may hand it its roots (a slot): its captures are
+    /// its links.
+    fn add_fn_held_links(&self, value: &Expr, bind_span: Span, links: &mut Vec<FateLink>) {
+        if matches!(value, Expr::Lambda { .. }) {
+            return;
+        }
+        let Some(ty) = self.out.ty_of(self.file_idx, value.span()) else { return };
+        for (id, _) in self.fn_held_roots(ty) {
+            if let Some(l) = links.iter_mut().find(|l| l.root_id == id) {
+                l.fn_held = true;
+                continue;
+            }
+            let Some(root_name) = self.name_of_id(id) else { continue };
+            links.push(FateLink {
+                root_id: id,
+                root_name,
+                bind_span,
+                path: None,
+                claim: None,
+                borrowed: true,
+                held: true,
+                elem_idx: None,
+                views: Vec::new(),
+                crosses: true,
+                at: None,
+                apart: false,
+                fn_held: true,
+                writes: false,
+            });
+        }
+    }
+
+    fn links_for_value_base(&self, value: &Expr, bind_span: Span) -> Vec<FateLink> {
+        self.links_for_value_base_with(value, bind_span, true)
+    }
+
+    /// [fate-held] The links of a value moved out (returned): a struct's
+    /// stored lambda owns what it captured once moved with it, so only the
+    /// roots its fn values write or hold by type stay links.
+    fn links_for_value_moved_out(&self, value: &Expr, bind_span: Span) -> Vec<FateLink> {
+        let mut links = self.links_for_value_base_with(value, bind_span, false);
+        self.add_fn_held_links(value, bind_span, &mut links);
+        links
+    }
+
+    fn links_for_value_base_with(&self, value: &Expr, bind_span: Span, fn_captures: bool) -> Vec<FateLink> {
         // [proj-field] A struct literal with `proj` fields is derived
         // from the values stored in them: a pass minted over `list` shares
         // fate with `list`. Other fields are moved in and carry no link.
@@ -15411,6 +15725,25 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
                 let holds = self.ty_holds_proj(&strip_slot_proj(struct_ty));
+                // [fate-held] A struct storing a fn value holds what it holds:
+                // its captures, and the roots it writes or holds by its type.
+                if proj_fields.is_empty() && !holds && self.ty_holds_fn(struct_ty, 0) {
+                    let mut links: Vec<FateLink> = Vec::new();
+                    for f in fields {
+                        if let StructLitFieldKind::Named { name, value } = &f.kind {
+                            let value_ty = self.out.ty_of(self.file_idx, value.span());
+                            let fn_field = fn_captures && value_ty.is_some_and(|t| self.ty_holds_fn(t, 0));
+                            for mut l in self.links_for_value(value, bind_span) {
+                                if (fn_field || l.writes || l.fn_held) && !links.iter().any(|e| e.root_id == l.root_id) {
+                                    l.at = Some(vec![Step::Field(name.name.clone())]);
+                                    l.claim = None;
+                                    links.push(l);
+                                }
+                            }
+                        }
+                    }
+                    return links;
+                }
                 if !proj_fields.is_empty() || holds {
                     let mut links: Vec<FateLink> = Vec::new();
                     // [fate-position] A root two fields hold sits in both.
@@ -15725,6 +16058,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                             // [fate-position] A closure is no position of what it captures.
                             at: None,
                             apart: l.apart,
+                            fn_held: l.fn_held,
+                            writes: l.writes,
                         })
                         .collect()
                 })
@@ -15818,6 +16153,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     elem_idx: None,
                     at: None,
                     apart: false,
+                    fn_held: false,
+                    writes: false,
                     views: Vec::new(),
                     // [deduce-field] Inline storage exactly when the whole
                     // derivation is a field chain (or a plain alias) of a
@@ -16272,11 +16609,21 @@ impl<'p, 'r> Checker<'p, 'r> {
         mut_kept: &[bool],
         consumed: &[bool],
         anchors: &[Vec<usize>],
+        held: &ArgsHeld,
     ) {
         #[derive(PartialEq)]
         enum Take {
             Mut,
             Consume,
+        }
+        // How a take was found: plainly, through a view the argument holds
+        // (an iterator advanced), or as the writable elements of a kept list.
+        #[derive(PartialEq)]
+        enum Via {
+            Plain,
+            Held,
+            Elems,
+            FnWrites,
         }
         // [proj-anchor] What each argument is anchored in, transitively
         // (every root written on a parameter's struct anchors it: `p:
@@ -16301,13 +16648,41 @@ impl<'p, 'r> Checker<'p, 'r> {
             let (ri, rj) = (&reach[i], &reach[j]);
             ri.contains(&j) || rj.contains(&i) || ri.iter().any(|k| rj.contains(k))
         };
-        let roots: Vec<Vec<FateLink>> = args
+        let mut roots: Vec<Vec<FateLink>> = args
             .iter()
             .map(|a| match a {
                 Expr::Spread { .. } => Vec::new(),
                 other => self.links_for_value(other, other.span()),
             })
             .collect();
+        // [fate-held] A fn value holds the roots its parameter's type names
+        // where the call binds them (a slot hands them): read here, taken
+        // mutably where the type names a writable place.
+        for (j, held) in held.fn_roots.iter().enumerate() {
+            let Some(rs) = roots.get_mut(j) else { continue };
+            for (id, _) in held {
+                if rs.iter().any(|l| l.root_id == *id) {
+                    continue;
+                }
+                let Some(root_name) = self.name_of_id(*id) else { continue };
+                rs.push(FateLink {
+                    root_id: *id,
+                    root_name,
+                    bind_span: args[j].span(),
+                    path: None,
+                    claim: None,
+                    borrowed: true,
+                    held: true,
+                    elem_idx: None,
+                    views: Vec::new(),
+                    crosses: true,
+                    at: None,
+                    apart: false,
+                    fn_held: true,
+                    writes: false,
+                });
+            }
+        }
         // [proj-independent] Two views of one root, one of which can write
         // it (decided by type), meet in one call only through parameters
         // anchored together (user decision 2026-11-18, K2 (b)): `Disjoint`
@@ -16325,7 +16700,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.is_view(ty).then(|| self.is_writable_view(ty))
             })
             .collect();
-        let mut takes: Vec<Vec<(u32, String, Option<Vec<Step>>, Take)>> = Vec::with_capacity(args.len());
+        let mut takes: Vec<Vec<(u32, String, Option<Vec<Step>>, Take, Via)>> = Vec::with_capacity(args.len());
         for (j, a) in args.iter().enumerate() {
             let mut t = Vec::new();
             // A view with root slots writes its root; any other holder's
@@ -16337,14 +16712,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             }) || matches!(a, Expr::Ident(id) if self.lookup(&id.name).is_some_and(|v| self.anchored_params.contains_key(&v.id)));
             if mut_kept.get(j).copied().unwrap_or(false) {
                 for l in roots[j].iter().filter(|l| !l.held || writes_root) {
-                    t.push((l.root_id, l.root_name.clone(), l.path.clone(), Take::Mut));
+                    t.push((l.root_id, l.root_name.clone(), l.path.clone(), Take::Mut, if l.held { Via::Held } else { Via::Plain }));
                 }
             } else if !consumed.get(j).copied().unwrap_or(false) && views[j] == Some(true) {
                 // A view that can write its root takes it mutably, whatever
                 // its parameter's mode: the callee may write through it and
                 // then read another argument rooted there.
                 for l in roots[j].iter() {
-                    t.push((l.root_id, l.root_name.clone(), l.path.clone(), Take::Mut));
+                    t.push((l.root_id, l.root_name.clone(), l.path.clone(), Take::Mut, Via::Plain));
                 }
             } else if consumed.get(j).copied().unwrap_or(false) {
                 // A projection consumed is stored, not given away
@@ -16353,15 +16728,36 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [proj-mixed] A named value lent to a projection slot stays.
                 let stored_view = self.lent_args.contains(&a.span()) || self.out.ty_of(self.file_idx, a.span()).is_some_and(|t| holds_top_borrow(t) || self.is_own_proj_generic(t));
                 for l in roots[j].iter().filter(|l| !l.borrowed && !stored_view) {
-                    t.push((l.root_id, l.root_name.clone(), l.path.clone(), Take::Consume));
+                    t.push((l.root_id, l.root_name.clone(), l.path.clone(), Take::Consume, Via::Plain));
                 }
+            }
+            // [fate-held] A fn value whose type names a writable place of a
+            // root writes it; a kept parameter whose elements are writable
+            // (`list: List<Mut T>`) writes what its argument reaches.
+            if let Some(held) = held.fn_roots.get(j) {
+                for (id, _) in held.iter().filter(|(_, w)| *w) {
+                    if let Some(name) = self.name_of_id(*id) {
+                        t.push((*id, name, None, Take::Mut, Via::FnWrites));
+                    }
+                }
+            }
+            if held.elems_mut.get(j).copied().unwrap_or(false) && !mut_kept.get(j).copied().unwrap_or(false) {
+                for l in roots[j].iter() {
+                    t.push((l.root_id, l.root_name.clone(), l.path.clone(), Take::Mut, Via::Elems));
+                }
+            }
+            // [fate-held] A fn value that writes a place outside it (through
+            // a captured handle, a captured list's elements) takes that root
+            // mutably.
+            for l in roots[j].iter().filter(|l| l.writes) {
+                t.push((l.root_id, l.root_name.clone(), None, Take::Mut, Via::FnWrites));
             }
             // [fate-lambda] A lambda mutating a capture took it at creation.
             if let Expr::Lambda { span, .. } = a {
                 let caps = self.out.lambda_captures.get(&self.key(*span)).cloned().unwrap_or_default();
                 for c in caps.iter().filter(|c| c.mutated) {
                     if let Some(v) = self.lookup(&c.name) {
-                        t.push((v.id, c.name.clone(), Some(Vec::new()), Take::Consume));
+                        t.push((v.id, c.name.clone(), Some(Vec::new()), Take::Consume, Via::Plain));
                     }
                 }
             }
@@ -16373,6 +16769,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .out
                     .ty_of(me.file_idx, args[i].span())
                     .is_some_and(|t| t.is_ref() && Self::carries_mut(t))
+        };
+        let fn_valued = |me: &Self, i: usize| {
+            matches!(args[i], Expr::Lambda { .. }) || me.out.ty_of(me.file_idx, args[i].span()).is_some_and(|t| me.ty_holds_fn(t, 0))
         };
         let mut reported: HashSet<(usize, usize)> = HashSet::new();
         for j in 0..args.len() {
@@ -16412,8 +16811,22 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if handle(self, i) && handle(self, j) {
                         continue;
                     }
-                    for (r, root_name, path, how) in tj {
+                    for (r, root_name, path, how, via) in tj {
                         if *r != l.root_id || !l.overlaps_event(path.as_deref()) {
+                            continue;
+                        }
+                        // [fate-held] An iterator advanced beside a callback
+                        // reading its elements shares them; a kept list of
+                        // writable elements conflicts only with a fn value
+                        // reaching the root by name (the elements are what
+                        // its type is handed).
+                        if (*via == Via::Held && l.fn_held) || (*via == Via::Elems && (l.fn_held || !fn_valued(self, i))) {
+                            continue;
+                        }
+                        // [fate-held] A fn value writing a root beside
+                        // positions in it (a list of places, a walk of one)
+                        // shares nothing: positions do not borrow their root.
+                        if *via == Via::FnWrites && self.out.ty_of(self.file_idx, args[i].span()).is_some_and(|t| positions_only(t, *r)) {
                             continue;
                         }
                         // An earlier argument that moved the root: any later
@@ -16556,6 +16969,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         acting_views: Vec<u32>,
         contents_only: bool,
     ) {
+        // [fate-held] A write inside a lambda to a root bound outside it.
+        if !self.lambda_ctx.is_empty() {
+            if let Some(frame) = self.frame_of_id(root_id) {
+                for ctx in &mut self.lambda_ctx {
+                    if frame < ctx.boundary && !ctx.writes.contains(&root_id) {
+                        ctx.writes.push(root_id);
+                    }
+                }
+            }
+        }
         let distinct = if acting_elem.is_none() && acting_views.is_empty() {
             HashSet::new()
         } else {
@@ -16813,7 +17236,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             // `crosses`: the pass walks the place's contents, so a contents
             // change there (`add(t.items, …)`) reaches it [deduce-field].
-            fact.links.push(FlowLink { root: l.root_name.clone(), path: l.path.clone(), crosses: true, stamp: key, borrowed: l.borrowed, held: l.held, at: None, apart: false });
+            fact.links.push(FlowLink { root: l.root_name.clone(), path: l.path.clone(), crosses: true, stamp: key, borrowed: l.borrowed, held: l.held, at: None, apart: false, fn_held: l.fn_held });
         }
         if fact.links.is_empty() {
             self.out.bind_facts.remove(&key);
@@ -16829,7 +17252,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         for (at, (bind_span, links)) in std::mem::take(&mut self.fate_log) {
             let links: Vec<FlowLink> = links
                 .iter()
-                .map(|l| FlowLink { root: l.root_name.clone(), path: l.path.clone(), crosses: l.crosses, stamp: self.key(l.bind_span), borrowed: l.borrowed, held: l.held, at: l.at.clone(), apart: l.apart })
+                .map(|l| FlowLink { root: l.root_name.clone(), path: l.path.clone(), crosses: l.crosses, stamp: self.key(l.bind_span), borrowed: l.borrowed, held: l.held, at: l.at.clone(), apart: l.apart, fn_held: l.fn_held })
                 .collect();
             if links.is_empty() {
                 continue;
@@ -17509,7 +17932,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .unwrap_or_else(|| format!("argument {}", i + 1))
             })
             .collect();
-        self.check_independent_args(args, &names, &mut_kept, &consumed, &[]);
+        self.check_independent_args(args, &names, &mut_kept, &consumed, &[], &ArgsHeld::default());
         for (i, arg) in args.iter().enumerate() {
             let param_ty = params.get(i);
             let declared_q: Vec<String> = param_ty
@@ -17815,7 +18238,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             return;
         }
         for &(ti, tp) in &positional {
-            let Some(Expr::Ident(target_id)) = args.get(ti).copied() else { continue };
+            // [fate-held] A field of a local (`holder.thunks`) is stored
+            // into: the local holds what it gains.
+            let mut target = args.get(ti).copied();
+            while let Some(Expr::Field { base, .. }) = target {
+                target = Some(base.as_ref());
+            }
+            let Some(Expr::Ident(target_id)) = target else { continue };
             if !deduction(&tp.name.name).is_some_and(|d| d.kept) {
                 continue;
             }
@@ -17842,9 +18271,83 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             if let Some(vid) = self.lookup(&target_id.name).map(|v| v.id) {
                 if !new_links.is_empty() {
-                    self.link_container(vid, &new_links);
+                    self.link_container(vid, &new_links, span);
                 }
             }
+        }
+    }
+
+    /// [fate-held] [proj-independent] [`ArgsHeld`] for a call of `decl`
+    /// under `subst`.
+    fn args_held(&mut self, decl: &FnDecl, mut_kept: &[bool], contract: &[crate::deduce::ParamDeduction], subst: &HashMap<String, Ty>, callee_generics: &HashSet<String>) -> ArgsHeld {
+        let params: Vec<&ast::Param> = decl.params.iter().filter(|p| !p.implicit && !p.variadic).collect();
+        let saved = self.enter_generics(&decl.generics);
+        let lowered: Vec<Ty> = params.iter().map(|p| self.lower_type(&p.ty)).collect();
+        self.generics = saved;
+        let mut out = ArgsHeld::default();
+        for (i, (p, t)) in params.iter().zip(&lowered).enumerate() {
+            let written = nested_mut(t.strip_quals());
+            let mut roots = Vec::new();
+            if matches!(t.strip_quals(), Ty::Fn { .. }) {
+                self.fn_param_held(t, false, subst, callee_generics, 0, &mut roots);
+            }
+            out.fn_roots.push(roots);
+            let kept = contract.iter().find(|d| d.param == p.name.name).is_some_and(|d| d.kept);
+            out.elems_mut.push(kept && !mut_kept.get(i).copied().unwrap_or(false) && written);
+        }
+        out
+    }
+
+    /// [fate-held] The roots a fn-typed parameter's written type `t` holds
+    /// once the call binds its type variables: a bare variable's binding's
+    /// roots (writable where the variable is written `Mut T`, a bare `(x:
+    /// T)` lending read-only) and what fn values in it hold. A slot or a
+    /// rooted variable (`It(?i)`) is handed, and holds nothing.
+    fn fn_param_held(&self, t: &Ty, mut_here: bool, subst: &HashMap<String, Ty>, generics: &HashSet<String>, depth: usize, out: &mut Vec<(u32, bool)>) {
+        if depth > 8 {
+            return;
+        }
+        match t {
+            Ty::Fn { params, ret, .. } => {
+                for p in params {
+                    self.fn_param_held(p, false, subst, generics, depth + 1, out);
+                }
+                self.fn_param_held(ret, false, subst, generics, depth + 1, out);
+            }
+            Ty::Qualified { quals, base } => {
+                let m = quals.iter().any(|q| q.name == "Mut");
+                self.fn_param_held(base, m, subst, generics, depth + 1, out);
+            }
+            Ty::Var(g) if generics.contains(g) => {
+                let Some(bound) = subst.get(g) else { return };
+                let writable = mut_here;
+                let mut push = |id: u32, w: bool| match out.iter_mut().find(|(x, _)| *x == id) {
+                    Some(have) => have.1 |= w,
+                    None => out.push((id, w)),
+                };
+                for r in bound.roots_of() {
+                    if let Ty::ValueRef { roots, .. } = r {
+                        for id in roots {
+                            push(id, writable);
+                        }
+                    }
+                }
+                for (id, w) in self.fn_held_roots(bound) {
+                    push(id, w);
+                }
+            }
+            Ty::Named { args, .. } => {
+                for a in args {
+                    self.fn_param_held(a, false, subst, generics, depth + 1, out);
+                }
+            }
+            Ty::Union(xs) | Ty::Tuple(xs) => {
+                for x in xs {
+                    self.fn_param_held(x, mut_here, subst, generics, depth + 1, out);
+                }
+            }
+            Ty::Array(e) => self.fn_param_held(e, false, subst, generics, depth + 1, out),
+            _ => {}
         }
     }
 
@@ -18417,25 +18920,40 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [fate-link] The local `vid` (a list a call stores projections into)
-    /// holds `links` too, from its declaration on: a change to their roots
-    /// poisons it, as a root written in its type would.
-    fn link_container(&mut self, vid: u32, links: &[FateLink]) {
+    /// [fate-link] [fate-held] The local `vid` (a list a call stores
+    /// projections or fn values into) holds `links` too, from the call that
+    /// stores them (`at`) on: a change to their roots after it poisons the
+    /// holder, as a root written in its type would.
+    fn link_container(&mut self, vid: u32, links: &[FateLink], at: Span) {
         let Some(decl_span) = self.var_by_id(vid).map(|v| v.decl_span) else { return };
+        // [fate-held] Where the call runs, the holder gains the links: a
+        // holder bound before the root it now holds.
+        if let Some(name) = self.name_of_id(vid) {
+            let gained: Vec<FlowLink> = links
+                .iter()
+                .filter(|l| l.root_id != vid)
+                .map(|l| FlowLink { root: l.root_name.clone(), path: l.path.clone(), crosses: l.crosses, stamp: self.key(decl_span), borrowed: l.borrowed, held: l.held, at: None, apart: l.apart, fn_held: l.fn_held })
+                .collect();
+            if !gained.is_empty() {
+                let key = self.key(at);
+                let entry = self.out.fate_gains.entry(key).or_default();
+                match entry.iter_mut().find(|(n, _)| *n == name) {
+                    Some((_, ls)) => ls.extend(gained),
+                    None => entry.push((name, gained)),
+                }
+            }
+        }
         let added: Vec<FateLink> = links.iter().filter(|l| l.root_id != vid).map(|l| FateLink { bind_span: decl_span, ..l.clone() }).collect();
-        let mut fresh = Vec::new();
         for frame in self.locals.iter_mut().rev() {
             if let Some(v) = frame.values_mut().find(|v| v.id == vid) {
                 for l in &added {
                     if !v.links.iter().any(|e| e.root_id == l.root_id) {
                         v.links.push(l.clone());
-                        fresh.push(l.clone());
                     }
                 }
                 break;
             }
         }
-        self.record_fate_bind(decl_span, &fresh);
     }
 
     /// [proj-mixed] The list a consumed argument at `i` is stored into:
@@ -29967,6 +30485,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                             elem_idx: None,
                             at,
                             apart: false,
+                            fn_held: false,
+                            writes: false,
                             views: Vec::new(),
                             crosses: true,
                         });
@@ -31108,7 +31628,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             // store) would let the view outlive what it borrows. The remedy
             // is the same as for a derived variable: `copy`.
             if matches!(inner, Expr::Call { .. } | Expr::StructLit { .. }) {
-                let links = self.links_for_value(inner, span);
+                let links = if action == "return" {
+                    self.links_for_value_moved_out(inner, span)
+                } else {
+                    self.links_for_value(inner, span)
+                };
                 // [proj-infer] A value that *holds* borrows (a pass minted
                 // here) is an owned object and may travel — into a caller,
                 // a field, a consuming parameter — as long as it does not
@@ -33987,6 +34511,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             rootless_return: false,
             params: params.iter().map(|p| p.name.name.clone()).collect(),
             judged: false,
+            writes: Vec::new(),
         });
         self.locals.push(HashMap::new());
         let lent_ro = self.lent_ro_pending.take().filter(|(at, _, _)| *at == span);
@@ -34402,6 +34927,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     borrowed: true,
                     at: None,
                     apart: false,
+                    fn_held: false,
+                    writes: false,
                 });
             }
             if let Some(var) = self.var_by_id(cap.var_id) {
@@ -34414,6 +34941,41 @@ impl<'p, 'r> Checker<'p, 'r> {
                             ..l
                         });
                     }
+                }
+            }
+        }
+        // [fate-held] What the body writes outside it: the links to those
+        // roots say so, and travel with the fn value wherever it is bound.
+        // A captured fn value that writes writes through this one too.
+        let mut written = ctx.writes.clone();
+        for cap in &ctx.captures {
+            for l in self.var_by_id(cap.var_id).map(|v| v.links.clone()).unwrap_or_default() {
+                if l.writes && !written.contains(&l.root_id) {
+                    written.push(l.root_id);
+                }
+            }
+        }
+        for id in written {
+            match links.iter_mut().find(|l| l.root_id == id) {
+                Some(l) => l.writes = true,
+                None => {
+                    let Some(root_name) = self.name_of_id(id) else { continue };
+                    links.push(FateLink {
+                        root_id: id,
+                        root_name,
+                        bind_span: span,
+                        path: None,
+                        claim: None,
+                        borrowed: true,
+                        held: true,
+                        elem_idx: None,
+                        views: Vec::new(),
+                        crosses: true,
+                        at: None,
+                        apart: false,
+                        fn_held: false,
+                        writes: true,
+                    });
                 }
             }
         }
@@ -39328,6 +39890,71 @@ fn fn_name_clash(files: &[crate::source::SourceFile], resolution: &Resolution<'_
 }
 
 
+/// [fate-held] Whether `ty` reaches the root `id` only through writable
+/// projections below its top level (`List<proj(squad) Mut Player>`, a walk
+/// of one): positions, which borrow nothing of the root. A projection at
+/// the top, a read-only one, or the root as a struct's root is a borrow.
+fn positions_only(ty: &Ty, id: u32) -> bool {
+    fn names(links: &[Ty], id: u32) -> bool {
+        links.iter().flat_map(|l| crate::types::link_roots(l).to_vec()).any(|r| matches!(r, Ty::ValueRef { roots, .. } if roots.contains(&id)))
+    }
+    // (found as a position, found as a borrow)
+    fn walk(t: &Ty, id: u32, top: bool, out: &mut (bool, bool)) {
+        match t {
+            Ty::Qualified { quals, base } => {
+                let writable = quals.iter().any(|q| q.name == "Mut");
+                for q in quals.iter().filter(|q| crate::types::is_proj_name(&q.name)) {
+                    if names(&q.links, id) {
+                        if writable && !top {
+                            out.0 = true;
+                        } else {
+                            out.1 = true;
+                        }
+                    }
+                }
+                walk(base, id, top, out);
+            }
+            Ty::Named { roots, args, .. } => {
+                if names(roots, id) {
+                    out.1 = true;
+                }
+                args.iter().for_each(|a| walk(a, id, false, out));
+            }
+            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|x| walk(x, id, top, out)),
+            Ty::Array(e) => walk(e, id, false, out),
+            Ty::Fn { .. } => {
+                if t.roots_of().iter().any(|r| matches!(r, Ty::ValueRef { roots, .. } if roots.contains(&id))) {
+                    out.1 = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = (false, false);
+    walk(ty, id, true, &mut out);
+    out.0 && !out.1
+}
+
+/// [proj-independent] Whether a type's parts below its top level are
+/// writable: `List<Mut T>`'s elements.
+fn nested_mut(ty: &Ty) -> bool {
+    fn any_mut(t: &Ty) -> bool {
+        match t {
+            Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "Mut") || any_mut(base),
+            Ty::Named { args, .. } => args.iter().any(any_mut),
+            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(any_mut),
+            Ty::Array(e) => any_mut(e),
+            _ => false,
+        }
+    }
+    match ty {
+        Ty::Named { args, .. } => args.iter().any(any_mut),
+        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(any_mut),
+        Ty::Array(e) => any_mut(e),
+        _ => false,
+    }
+}
+
 fn substitute_vars(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashSet<String>) -> Ty {
     subst_vars_in(ty, subst, callee_generics, false)
 }
@@ -40014,6 +40641,23 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // Calling the local is a use of it.
                 if let Some(v) = self.lookup_mut(&lname) {
                     v.used = true;
+                }
+                // [fate-held] Calling a fn value that writes, from inside a
+                // lambda it is outside of, is a write of the lambda's.
+                if !self.lambda_ctx.is_empty() {
+                    if let Some((vid, written)) = self.lookup(&lname).map(|v| (v.id, v.links.iter().filter(|l| l.writes).map(|l| l.root_id).collect::<Vec<u32>>())) {
+                        if let (false, Some(frame)) = (written.is_empty(), self.frame_of_id(vid)) {
+                            for ctx in &mut self.lambda_ctx {
+                                if frame < ctx.boundary {
+                                    for w in &written {
+                                        if !ctx.writes.contains(w) {
+                                            ctx.writes.push(*w);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 // [fn-effects] The call supplies the value's effects.
                 let before = self.throw_states_mark();
@@ -42971,7 +43615,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         .collect();
                     if !links.is_empty() {
                         if let Some((vid, _)) = &into {
-                            self.link_container(*vid, &links);
+                            self.link_container(*vid, &links, span);
                         }
                         let key = self.key(span);
                         let entry = self.stored_links.entry(key).or_default();
@@ -43376,7 +44020,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 })
                 .collect();
             let names: Vec<String> = decl.params.iter().filter(|p| !p.implicit).map(|p| p.name.name.clone()).collect();
-            self.check_independent_args(args, &names, &mut_kept, &consumed, &all_anchors);
+            let held = self.args_held(decl, &mut_kept, contract, &subst, &callee_generics);
+            self.check_independent_args(args, &names, &mut_kept, &consumed, &all_anchors, &held);
         }
         if let Some(contract) = contract {
             let fixed_count = decl
@@ -44002,6 +44647,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         // environment (declared or `use`d).
         let implicits = best_key.and_then(|k| self.out.implicit_params.get(&Key::name_of(k)).cloned()).unwrap_or_default();
         self.check_callee_effects(name, decl, &implicits, &subst, &callee_generics, span);
+        if !typed_only {
+            self.link_use_holders(decl, best_key, args, span);
+        }
         let saved = self.enter_generics(&decl.generics);
         let ret = self.fn_return_ty(decl);
         self.generics = saved;
@@ -44950,6 +45598,24 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .or_else(|| avails.iter().find(|a| unify(&a.ty, &instance, &mut HashMap::new())))
                 .map(EffectAvail::instance)
                 .unwrap_or(Instance { ty: instance, binder: Binder::Missing });
+            // [fate-held] A member that consumes an argument keeps it in the
+            // handler: the `use` holds what it holds.
+            if let Binder::Use(k) = &chosen.binder {
+                if let (Some(&vid), Some(list)) = (self.use_holders.get(k), member.deductions.as_ref().filter(|_| !typed_only)) {
+                    let facts = crate::deduce::from_written(member, list, &HashSet::new(), |_, _| {});
+                    let mut links: Vec<FateLink> = Vec::new();
+                    for (pi, p) in member.params.iter().filter(|p| !p.implicit).enumerate() {
+                        if facts.iter().find(|d| d.param == p.name.name).is_some_and(|d| !d.kept) {
+                            if let Some(a) = args.get(pi) {
+                                self.push_held_links(a, span, &mut links);
+                            }
+                        }
+                    }
+                    if !links.is_empty() {
+                        self.link_container(vid, &links, span);
+                    }
+                }
+            }
             self.out.effects_passed.insert(self.key(span), EffectsPassed::Receiver(chosen));
         }
         // [implicit-param] An effect member may declare implicit parameters:

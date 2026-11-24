@@ -3,8 +3,9 @@
 // projections, views and types with roots are the caller's own
 // representation (run data `types/free_binding.sv`); positions are
 // `types/free_callbacks.sv`. Refused (`kept-callback`) where the callee may
-// keep a fn value over the variable or a closure over what it consumes, or a
-// fn value built at the call captures a root beside another use of it.
+// keep a fn value over the variable or a closure over what it consumes; a fn
+// value writing a root beside another use of it is the checker's
+// (`places/held_roots.sv`).
 
 //--- a_list_of_projections_at_a_bare_variable
 // Read-only projections held as borrows: `T` is the borrow.
@@ -130,42 +131,6 @@ fn main() [use] -> None {
     //~ emits: apply::<
 }
 
-//--- a_writing_callback_beside_a_borrow_of_its_root_is_refused
-// §7 clause 3: the closure would capture `squad` `&mut` while `first` is
-// lent as a borrow into it.
-struct Player canbe Mut { name: Str, hp: Int }
-
-fn each_with<T, U>(xs: Mut List<Mut T>, f: (x: Mut T) -> None, v: U) -> None {
-    for x in xs { f(x) }
-}
-
-fn main() -> None {
-    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
-    let hurt = filter(squad, (p) -> p.hp < 5)
-    let first = get(squad, 0) ?: unreachable!()
-    //~ refused[rs-generic-proj:kept-callback]
-    each_with(hurt, (p) -> { p.hp = 1 }, first)
-}
-
-//--- a_callback_ignoring_its_parameter_captures_nothing
-// N8: a lambda that never uses its parameter over the position resolves no
-// handle, so it captures no root, and the borrow beside it is fine. `U` is
-// bound to the borrow `first` is (Q-G1: a kept bare `v: U` is no longer
-// lent the element).
-struct Player canbe Mut { name: Str, hp: Int }
-
-fn each_with<T, U>(xs: Mut List<Mut T>, f: (x: Mut T) -> None, v: U) -> None {
-    for x in xs { f(x) }
-}
-
-fn main() -> None {
-    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
-    let hurt = filter(squad, (p) -> p.hp < 5)
-    let first = get(squad, 0) ?: unreachable!()
-    //~ emits: crate::each_with::<usize, &crate::Player>(&mut hurt, &mut |p| {
-    each_with(hurt, (p) -> { let _n = 1 }, first)
-}
-
 //--- a_returned_closure_over_positions_is_refused
 // §7 clause 1: a fn value over `T` in the result.
 struct Player canbe Mut { name: Str, hp: Int }
@@ -264,24 +229,6 @@ fn main() [use] -> None {
     println(f())
 }
 
-//--- a_writing_callback_beside_a_view_of_its_root_is_refused
-// §7 clause 3 over a binding the caller holds: `iter(squad)` borrows
-// `squad`, which the lambda writes through the handle `h`.
-struct Player canbe Mut { hp: Int }
-
-fn walk<It>(it: It, f: () -> None) -> None {
-    f()
-}
-
-fn main() [use] -> None {
-    use StdConsole()
-    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
-    let h = get(squad, 1) ?: unreachable!()
-    //~ refused[rs-generic-proj:kept-callback]
-    walk(iter(squad), () -> { h.hp = 3 })
-    println(h.hp)
-}
-
 //--- a_reading_callback_beside_a_view_of_its_root_renders
 // The lambda only reads `squad`, beside the borrow.
 struct Player canbe Mut { hp: Int }
@@ -296,53 +243,6 @@ fn main() [use] -> None {
     let h = get(squad, 1) ?: unreachable!()
     //~ emits: crate::walk::<crate::std_core_list::ListIter<'_, crate::Player>>(
     walk(iter(squad), () -> { let _x = h.hp })
-}
-
-//--- a_callback_writing_its_root_through_a_loop_beside_a_view_is_refused
-// The lambda writes `squad` through `q`, a local bound from it.
-struct Player canbe Mut { hp: Int }
-
-fn walk<It>(it: It, f: () -> None) -> None {
-    f()
-}
-
-fn main() -> None {
-    let squad = Mut List(Mut Player { hp: 1 })
-    //~ refused[rs-generic-proj:kept-callback]
-    walk(iter(squad), () -> { for q in squad { q.hp = 3 } })
-}
-
-//--- a_let_bound_fn_value_beside_a_view_is_refused
-// A fn value a `let` bound may hold a borrow of the root for as long as it
-// lives, and its captures are not read at the call.
-struct Player canbe Mut { hp: Int }
-
-fn walk<It>(it: It, f: () -> None) -> None {
-    f()
-}
-
-fn main() -> None {
-    let squad = Mut List(Mut Player { hp: 1 })
-    let h = get(squad, 0) ?: unreachable!()
-    let cb = () -> { h.hp = 3 }
-    //~ refused[rs-generic-proj:kept-callback]
-    walk(iter(squad), cb)
-}
-
-//--- a_lambda_calling_a_let_bound_fn_value_beside_a_view_is_refused
-// The same one level down: the lambda captures `cb`.
-struct Player canbe Mut { hp: Int }
-
-fn walk<It>(it: It, f: () -> None) -> None {
-    f()
-}
-
-fn main() -> None {
-    let squad = Mut List(Mut Player { hp: 1 })
-    let h = get(squad, 0) ?: unreachable!()
-    let cb = () -> { h.hp = 3 }
-    //~ refused[rs-generic-proj:kept-callback]
-    walk(iter(squad), () -> { cb() })
 }
 
 //--- an_unslotted_consumer_over_a_walk_of_a_list_renders_over_its_borrows
@@ -365,26 +265,6 @@ fn main() -> None {
     let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
     //~ emits: crate::cw::<crate::std_core_list::ListIter<'_, crate::Player>, &crate::Player>(&mut crate::std_core_list::iter::<crate::Player>(&squad), &mut |mut q| -> bool {
     let _a = cw(iter(squad), (q) -> q.hp < 5)
-}
-
-//--- a_writing_unslotted_consumer_over_a_walk_of_places_is_refused
-// [rs-generic-proj] [rs-iter-place] The same with a writable callback: the
-// walk and the callback would both reach `squad`, one writing, which a
-// slot over `T` says (`each_mut`'s `?e`); with none, refused (Kotlin runs
-// it).
-struct Player canbe Mut { hp: Int }
-
-fn em<It, T>(it: Mut It, f: (x: Mut T) -> None, ?Next<It, Mut T>) -> None => it: Mut, f {
-    for x in it {
-        f(x)
-    }
-}
-
-fn main() -> None {
-    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
-    //~ refused[rs-generic-proj:shape]
-    //~ refused[rs-iter-place:unsupported]
-    em(iter(squad), (q) -> { q.hp = 3 })
 }
 
 //--- a_struct_root_written_as_a_slot_has_no_rendering_yet

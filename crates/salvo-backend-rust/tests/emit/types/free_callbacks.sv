@@ -234,30 +234,6 @@ fn main() -> None {
     p.hp = 7
 }
 
-//--- a_read_only_callback_writing_its_root_by_name_stays_refused
-// The lambda writes `squad` through the handle `h` it captures, beside
-// `first`, a borrow into `squad`.
-struct Player canbe Mut { name: Str, hp: Int }
-
-fn look_with<T, U>(xs: List<T>, f: (x: T) -> Bool, v: U) -> Int {
-    let n = 0
-    for x in xs { if f(x) { n = n + 1 } }
-    return n
-}
-
-fn main() [use] -> None {
-    use StdConsole()
-    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
-    let hurt = filter(squad, (p) -> p.hp < 5)
-    let h = get(squad, 1) ?: unreachable!()
-    let first = get(squad, 0) ?: unreachable!()
-    //~ refused[rs-generic-proj:kept-callback]
-    println(look_with(hurt, (q) -> {
-        h.hp = 3
-        q.hp < 2
-    }, first))
-}
-
 //--- a_placed_locator_over_positions_with_a_callback_stays_refused
 // Only a `Placed` locator whose variable nothing but its anchor mentions
 // answers the stored position.

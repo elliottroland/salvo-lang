@@ -74,26 +74,6 @@ fn main() [use] -> None {
 //= 1
 //= 3
 
-//--- a_callback_ignoring_its_parameter_beside_a_borrow_of_its_root
-// The lambda never uses its parameter over the position, so it captures no
-// root on Rust, and `first` is lent beside it as a borrow into `squad`.
-struct Player canbe Mut { hp: Int }
-
-fn each_with<T, U>(xs: Mut List<Mut T>, f: (x: Mut T) -> None, v: U) -> None {
-    for x in xs { f(x) }
-}
-
-fn main() [use] -> None {
-    use StdConsole()
-    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
-    let hurt = filter(squad, (p) -> p.hp < 5)
-    let first = get(squad, 1) ?: unreachable!()
-    each_with(hurt, (p) -> { let _n = 1 }, first)
-    println(first.hp)
-}
-//= stdout
-//= 9
-
 //--- a_generic_answering_its_slot_with_a_fn_value_written_through
 // [rs-slot-root] `h3` answers its slot's projection through a fn value
 // over `T`: on Rust the call builds the fn value over the position
@@ -177,9 +157,10 @@ fn main() [use] -> None {
 
 //--- an_unslotted_iterator_consumer_over_places
 // BACKENDS: kotlin
-// Over a walk of writable places the callback reads and writes the
-// caller's elements; the Rust backend refuses the call
-// (`rs-generic-proj:shape`, its emit data `types/generic_proj.sv`).
+// Over a walk of places the callback reads the caller's elements; the Rust
+// backend refuses the call (`rs-generic-proj:shape`, its emit data
+// `types/generic_proj.sv`). A writing one is refused by the checker
+// (checker data `slots/free_binding.sv`).
 struct Player canbe Mut { hp: Int }
 
 fn cw<It, T>(it: Mut It, keep: (x: T) -> Bool, ?Next<It, T>) -> Int => it: Mut, keep {
@@ -192,25 +173,13 @@ fn cw<It, T>(it: Mut It, keep: (x: T) -> Bool, ?Next<It, T>) -> Int => it: Mut, 
     return n
 }
 
-fn em<It, T>(it: Mut It, f: (x: Mut T) -> None, ?Next<It, Mut T>) -> None => it: Mut, f {
-    for x in it {
-        f(x)
-    }
-}
-
 fn main() [use] -> None {
     use StdConsole()
     let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
     println(cw(iter(squad), (q) -> q.hp < 5))
-    em(iter(squad), (q) -> { q.hp = 3 })
-    for q in squad {
-        println(q.hp)
-    }
 }
 //= stdout
 //= 1
-//= 3
-//= 3
 
 //--- a_body_spells_a_struct_root_as_its_own_slot
 // BACKENDS: kotlin

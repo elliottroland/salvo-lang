@@ -57,6 +57,9 @@ pub struct Lower<'a, 'p> {
     /// Per enclosing loop: the result local a `break value` assigns, when the
     /// loop's value is used.
     pub(crate) loop_results: Vec<Option<Local>>,
+    /// [fate-held] The locals a `use H(…)` bound (its instance and its
+    /// handles), by the checker's name for the handler's holder.
+    pub(crate) use_locals: HashMap<String, Vec<String>>,
     /// Narrowing bindings a test introduced, for the arm it guards.
     pub(crate) pending_after_test: Vec<Stmt>,
     /// [expr-placeholder] the subject local `_` reads inside a `?:` right side.
@@ -105,6 +108,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             current_test: None,
             loops: 0,
             loop_results: Vec::new(),
+            use_locals: HashMap::new(),
             pending_after_test: Vec::new(),
             placeholder: None,
             storage: HashMap::new(),

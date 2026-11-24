@@ -414,7 +414,8 @@ fn main() [use, spawn] -> None {
 //--- an_unslotted_iterator_consumer_takes_the_walk_s_elements
 // [proj-type-var] [implicit-infer] A consumer with no slot binds its `T`
 // from the `?Next` group, so a callback over a walk of places, of borrows
-// or of owned values is typed by what the walk hands out.
+// or of owned values is typed by what the walk hands out; a writing one
+// beside the walk shares its root.
 struct Player canbe Mut { hp: Int }
 
 fn cw<It, T>(it: Mut It, keep: (x: T) -> Bool, ?Next<It, T>) -> Int => it: Mut, keep {
@@ -440,6 +441,9 @@ fn main() -> None {
     let _a = cw(iter(squad), (q) -> q.hp < 5)
     let _b = cw(iter(names), (s) -> s == "a")
     let _c = cw(iter(ps), (q) -> q.hp < 5)
+    // [fate-held] `em` writes no slot over `T`: its callback holds `squad`
+    // writably beside the walk reading it.
+    //~ error[proj-independent:shared]
     em(iter(squad), (q) -> { q.hp = 3 })
 }
 

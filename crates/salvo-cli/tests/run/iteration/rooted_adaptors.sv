@@ -82,28 +82,6 @@ fn main() [use] {
 //= a4 b1 c8 d8 
 //= a4 b7 c8 d8 
 
-//--- the_identity_mapping_hands_out_the_sources_places
-// [proj-struct-rooted-field] `mapping`'s `U` binds the source's places, so a
-// write through what it hands out writes the source.
-// BACKENDS: kotlin
-// Rust: a kept fn value answering a `U` bound to the source's places is
-// `rs-generic-proj:kept-callback` (emit data `iteration/rooted_adaptors.sv`).
-struct Player canbe Mut { name: Str, hp: Int }
-
-fn main() [use] {
-    use StdConsole()
-    let squad = Mut List<Mut Player>(Mut Player { name: "a", hp: 3 }, Mut Player { name: "b", hp: 7 })
-    for p in mapping(iter(squad), (q) -> q) {
-        p.hp = p.hp + 1
-    }
-    for p in iter(squad) {
-        println("${p.name} ${p.hp}")
-    }
-}
-//= stdout
-//= a 4
-//= b 8
-
 //--- a_programs_own_adaptor_declaring_its_roots
 // [proj-struct-rooted-field] [rs-slot-root] An adaptor written as std's are:
 // a field typed `It(i)`, fn fields over `proj(e) T`, members taking `(?i,

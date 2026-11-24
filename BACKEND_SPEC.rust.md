@@ -1817,7 +1817,14 @@ the blanket rule:
     `Mut T`; a lambda only when its body uses that parameter (so
     `each_with(hurt, (p) -> { let _n = 1 }, first)` renders), and through
     its by-name captures of the root or a handle into it. The call
-    renders nothing more once refused.
+    renders nothing more once refused. *Since [fate-held]* (WP-Q) the
+    checker refuses each of these programs first
+    (`proj-independent:shared`: a fn value holding a root writably by its
+    type or by what its body writes, beside an argument borrowing it), N8's
+    ignoring lambda included (its type names `squad` writably); clause 3 is
+    reached only where an argument evaluated after the closure is built
+    reads the root (`each_with(hurt, (p) -> { p.hp = 1 }, first.hp)`, a
+    copied scalar the checker accepts).
   * **An owned list of `Mut` elements answered as positions** (WP-S2,
     `ModuleEmitter::own_pos_lists`): a call of an unslotted Salvo fn
     giving `list: List<T>` an owned local list whose result the checker

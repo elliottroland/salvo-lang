@@ -5946,6 +5946,13 @@ messages! {
          change ended; make the change after the loop, `break` right after it, or walk a `copy(...)`"
     );
 
+    // [fate-held]
+    /// A call through a handler a `use` bound, after a write to a place the handler holds; `at` names the event (" at line 3"), or is empty.
+    fate_poison_handler = "fate-poison:handler" (root: &dyn std::fmt::Display, event: &dyn std::fmt::Display, at: &dyn std::fmt::Display) => format!(
+        "this call reaches a handler that holds `{root}` (a value its `use` was built over, or one a member kept, reaches `{root}`), \
+         and `{root}` was {event}{at} since; make the change after the handler's last call, or give the handler a `copy(...)`"
+    );
+
     // [fate-poison]
     /// A use of a derived value whose root an event ended; `at` names the event (" at line 3"), or is empty.
     fate_poison_shared_root = "fate-poison:shared-root" (x: &dyn std::fmt::Display, root: &dyn std::fmt::Display, event: &dyn std::fmt::Display, at: &dyn std::fmt::Display) => format!(
