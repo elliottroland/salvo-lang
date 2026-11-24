@@ -1344,19 +1344,33 @@ the blanket rule:
   since Q3b-1, `enumerate(hurt)` and `contains(hurt, p)` since Q3b-4,
   [rs-canbe-proj]). An element the `for` binds is a handle, and may be passed on.
   `get(hurt, i)` (P5c-2b) is the position the list holds at `i`, a handle
-  into the root: `let __h1__: usize = { let __k_: i32 = i; if __k_ >= 0 &&
-  (__k_ as usize) < hurt.len() { Some(hurt[__k_ as usize]) } else { None }
-  }.expect(…)`, then `squad[__h1__].hp = 20`.
+  into the root: `let __h1__: usize =
+  crate::std_core_list::get_platform_(&hurt, i).map(|__k_|
+  hurt[__k_]).expect(…)`, then `squad[__h1__].hp = 20`.
+  * **A locator over a list of positions is read off its signature**, never
+    its name (WP-M2, 2026-11-24; `ModuleEmitter::locator`,
+    `paths::answers_own_element`). A `Placed` locator whose variable only
+    its anchor mentions answers the stored position itself
+    (`crate::std_core_list::last::<_, crate::seq::Stored>(&hurt)`; std's
+    `first`, `last` and the proven `get` are such locators). Any other
+    locator whose anchor is an unslotted `List<T>`, whose result is a place
+    of that `T` in it (`(proj(list) T)?`, one index into the list), and whose
+    other parameters do not mention `T` answers an index into the positions,
+    mapped to the position stored there (`.map(|__k_| hurt[__k_])`, or
+    `hurt[…]` when total): std's platform `get` is the one that reaches it,
+    a Salvo-bodied locator of that shape being `Placed`. Anything else over
+    positions is refused (`rs-pos-list:unsupported`): a slotted anchor
+    (`List<proj(?root) T>`, emit data `platform/missing_host.sv`), or a
+    callback over `T`, which would be handed the position for the element
+    (`types/free_callbacks.sv`).
   * Since R8 (2026-11-18) `get(hurt, i)`, `size(hurt)` and the `Idx` form
     are std's platform `get`, `size` and `get_at` at `T = proj(squad) Mut
-    Player` [platform-proj]: the backend renders `get` as above, O(1), and
-    never calls the host's; `size` is rendered as any call
+    Player` [platform-proj]: the backend never calls the host's `get` over
+    positions; `size` is rendered as any call
     (`crate::std_core_list::size_platform_(&hurt)`: the list of positions is
     as long as the list of places).
-    `first(hurt)` and `last(hurt)` are rendered the same way, as `get` at
-    `0` and at `(hurt.len() as i32 - 1)` (`ModuleEmitter::locator`), and `i is
-    Idx(hurt)` passes the positions as they are (`Idx`'s `qualifies` only
-    measures its container: `Idx__Int_qualifies_(i, &hurt, &mut |c|
+    `i is Idx(hurt)` passes the positions as they are (`Idx`'s `qualifies`
+    only measures its container: `Idx__Int_qualifies_(i, &hurt, &mut |c|
     (c.len() as i32))`).
   * **Passed on** (Q3b-1, 2026-11-17): a list of positions travels with its
     root. A parameter that is a list of places in the caller's root (`ps:
@@ -2302,17 +2316,32 @@ the blanket rule:
     is a longer path of the container's path type, and `anchor_handle`
     reads one through a field of an inline handle (`(get(lib.albums,
     i) ?: unreachable!()).tracks`).
-  * **Search loops over a container of the program's own** (P4a,
-    2026-11-17; `body::search_loop`): in a locator, a `for e in bucket`
-    whose subject is a place (a bound handle) and whose container's `iter`
-    is std's iteration of a place in its one parameter (`return
-    iter(list.items)`) loops by position over that place, the callee's
-    parameter standing for the subject's handle:
-    `for __li2__ in 0..map.buckets.items[__h1__].items.len() { let e = &map.buckets.items[__h1__].items[__li2__]; … return Some((__h1__, __li2__)); }`.
-    A range step there (`iter(list.items[0..list.len])`) loops over the run
-    (`(__q.0 + __li)`), but the `iter` fn itself does not compile on Rust
-    yet (ROADMAP §0cb). Any other `iter` keeps the general loop, whose
-    element is no position, and answering it is refused.
+  * **A search through a walk** (P4a, 2026-11-17; through the walk's own
+    steps since WP-M2, 2026-11-24, the user's call "we can always optimize
+    later"; `body::note_loc_walk`, `body::bind_loc_step`): in a locator, a
+    `for` that is no native loop (`for e in bucket` over a container of the
+    program's own, or `for e in reversed(xs)`) renders through the walk its
+    subject's `iter` makes and the walk's own `next`, whatever they are
+    called: the maker is any fn of one parameter answering a walk rooted at
+    it, the step any fn handing out places in its walk
+    (`hands_out_places`). Each place a step hands out is recovered as its
+    index in the sequence holding the walked place's elements, the one path
+    the type definitions give from the subject's type to the element type
+    ([rs-path]) when it ends at its only index (`crate::seq::index_in`, from
+    the two addresses, O(1); no copy); the subject's handle, that path's
+    fields and the index are the element's position, which a `return e`
+    answers:
+    `let mut __pass__2_ = crate::iter(&map.buckets.items[__h1__]); loop { … let __li2__ = crate::seq::index_in(&map.buckets.items[__h1__].items, __emitted__4_); … return Some((__h1__, __li2__)); … }`.
+    So a container whose `iter` answers `reversed(list.items)` searches back
+    to front, as on Kotlin. The subject is evaluated once: a name or a
+    field path stands for its handle, and a locator's call (`for e in
+    get(m.buckets, i) ?: unreachable!()`) is bound first, as `let bucket =
+    …` would bind it. A walk over a list of positions is not searched so
+    (its steps answer positions), and an element whose path has another
+    shape (a container with two lists of its element type), a subject
+    indexed in place (`t.lists[i]`), or a name bound to the element and
+    assigned again or captured, is no position: answering it is refused
+    (`rs-loc:returns-non-anchor-handle`).
   * **Anchored handle parameters** ([proj-anchor], 2026-10-08, replacing
     `canbe`'s covered positions): a parameter `a: proj(c) Mut T` renders as a
     **`usize` position in its container parameter**, which the callee

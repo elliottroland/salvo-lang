@@ -31,12 +31,14 @@ fn count_hurt(squad: Mut List<Mut Player>) -> Int {
 
 //--- get_on_a_position_list_is_a_handle_into_the_root
 // [rs-pos-list] An element taken by `get` is the position the list holds at
-// that index, a handle into the list's root.
+// that index, a handle into the list's root: std's `get` answers the index
+// into the positions, read off its signature, and the position is the one
+// stored there.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal_first(squad: Mut List<Mut Player>) -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits: let __h3__: usize = { let __k_: i32 = 0i32; if __k_ >= 0 && (__k_ as usize) < hurt.len() { Some(hurt[__k_ as usize]) } else { None } }
+    //~ emits: let __h3__: usize = crate::std_core_list::get_platform_(&hurt, 0i32).map(|__k_| hurt[__k_]).expect(
     let first = get(hurt, 0) ?: unreachable!()
     //~ emits: squad[__h3__].hp = 20i32;
     first.hp = 20
@@ -219,30 +221,31 @@ fn main() [use] {
 
 //--- get_on_a_position_list_indexes_it
 // [rs-pos-list] [platform-proj] `get(hurt, i)` is std's platform `get`,
-// rendered as an index into the positions (O(1), no loop), and `last` as
-// `get` at the last index.
+// its index into the positions mapped to the position stored there (O(1),
+// no loop), and `last`, a `Placed` locator, answers the stored position.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal(squad: Mut List<Mut Player>, i: Int) -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ emits: let __h3__: Option<usize> = { let __k_: i32 = i; if __k_ >= 0 && (__k_ as usize) < hurt.len() { Some(hurt[__k_ as usize]) } else { None } };
+    //~ emits: let __h3__: Option<usize> = crate::std_core_list::get_platform_(&hurt, i).map(|__k_| hurt[__k_]);
     let p = get(hurt, i) ?: return
     p.hp = 10
-    //~ emits: { let __k_: i32 = (hurt.len() as i32 - 1); if __k_ >= 0 && (__k_ as usize) < hurt.len() { Some(hurt[__k_ as usize]) } else { None } }
+    //~ emits: let __h6__: Option<usize> = crate::std_core_list::last::<_, crate::seq::Stored>(&hurt);
     let l = last(hurt) ?: return
     l.hp = 11
 }
 
 //--- idx_over_a_position_list_measures_the_positions
 // [rs-pos-list] `i is Idx(hurt)` passes the positions to `Idx`'s
-// `qualifies`, which only measures them, and the proven `get` indexes.
+// `qualifies`, which only measures them, and the proven `get`, a `Placed`
+// locator, answers the stored position.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn heal(squad: Mut List<Mut Player>, i: Int) -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
     //~ emits: crate::std_core_index::Idx__Int_qualifies_(i, &hurt,
     if i is Idx(hurt) {
-        //~ emits: = hurt[(i) as usize];
+        //~ emits: let __h3__: usize = crate::std_core_list::get::<_, crate::seq::Stored>(&hurt, i);
         let p = get(hurt, i)
         p.hp = 30
     }

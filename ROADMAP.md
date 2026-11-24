@@ -2552,11 +2552,10 @@ WP-C2 entry, "C2's first slice"):
      at one element type, or a fn handing out places that is no step
      (`(proj(?l) T)?`), keeps the borrow (refused, as every step of the
      program's own was).
-  4. *(Mostly retired by WP-M, 2026-11-24: `list_walk_call`'s `iter`/
-     `reversed`, `enumerate_positions`' `enumerate`/`enumerate_rev` and
-     `size` over positions are gone, walk makers read off their signature;
-     a program's `iter` answering std's `iter` in a locator, `search_loop`,
-     remains, a DECISION under "WP-M's agent's calls" below.)*
+  4. *(Retired by WP-M and WP-M2, 2026-11-24: `list_walk_call`'s `iter`/
+     `reversed`, `enumerate_positions`' `enumerate`/`enumerate_rev`, `size`
+     over positions and `search_loop` are gone, walk makers and steps read
+     off their signature.)*
   5. **Defect found, not fixed** (exists at 3a77830e): a `?Next` filled by
      name with a step of the program's own at a callee whose callbacks are
      element-generic fails on both backends:
@@ -2648,7 +2647,7 @@ WP-C2 entry, "C2's first slice"):
   this later"); (4) `Map`'s `Iter` instance: added later, none for now;
   (6) `wip/point17` deleted. Then, after examples: (3) `search_loop`:
   option (c), no native loop — a locator's `for` renders through the walk's
-  own `iter`/`next` (WP-M2); "we can always optimize later". (5.i) std's
+  own `iter`/`next` (WP-M2, built); "we can always optimize later". (5.i) std's
   runtime hosts keep `Send + 'static`; a program's `canbe linear` host `T`
   gets what a Salvo fn's `T canbe linear` gets (no `Clone`, no `Send +
   'static`: linearity is erased in Rust; the orchestrator's reading of the
@@ -2819,35 +2818,46 @@ WP-C2 entry, "C2's first slice"):
      positions each step copies its position out (`*__e_`), so a wrapper
      resolves `Path::resolve(&*__x0_, …)` and a handle is `squad[e]`,
      where before WP-M a step over positions answered `&usize`.
-- **WP-M left**:
-  - **DECISION: the last walk keyed on a name, `search_loop`** (body.rs):
-    in a locator, a `for` over a container of the program's own whose
-    `iter` answers std's `iter` over a list or array of it (`fn iter<T>(list:
-    ArrayList<T>) -> Mut ArrayIter<T>(list) => list { return
-    iter(list.items) }`) is a native loop by position, keyed on the callee
-    being called `iter` in a `std.` module: the loop replaces the step, so
-    it must know the walk goes front to back over the whole run (a
-    `reversed` there would search in the wrong order). No existing
-    declaration says so for arrays (an array is a language type with no
-    `: Iter<self, It, T>` clause), so keying it on a declaration needs one
-    of: (a) a checker fact, no new syntax: the IR marks a call that is the
-    iteration a native `for` over its argument would make (the `iter` a
-    `for x in run` over an array or an `iterable platform type` resolves
-    to, [iter-for-native]); (b) a declaration form on std's `iter`s (a
-    modifier or tag saying "the container's native walk"), new surface;
-    (c) no native loop: render the locator's `for` through the walk's own
-    maker and step over positions, as WP-M renders a bound walk (needs the
-    locator path to take walks of positions, and array makers). Agent's
-    recommendation: (a), since it is the fact [iter-for-native] already
-    relies on and adds no syntax; (c) if the user wants no native loop at
-    all. Today's code is kept; run data `handles/user_locators.sv`
-    `a_hash_map_delegates_and_searches`.
-  - **Other backend sites still keyed on a std fn's name, not walks**:
-    `paths.rs` `locator`'s `get`/`first`/`last` over a list of positions
-    (std.core.list, [rs-pos-list]: the position at an index, O(1)), and
-    body.rs's `Idx` `qualifies` test over an array measured by
-    `std.core.array`'s `size` ([col-slice]). Neither is a walk; both are
-    for the user to put under the same rule or not.
+- **WP-M left**: ~~`search_loop`~~ (the user chose option (c), built by
+  WP-M2: no native loop, a locator's `for` goes through the walk's own
+  steps) and ~~`locator`'s `get`/`first`/`last` over positions~~ (by
+  signature since WP-M2). Still keyed on a std fn's name, not a walk:
+  body.rs's `Idx` `qualifies` test over an array measured by
+  `std.core.array`'s `size` ([col-slice]), for the user to put under the
+  same rule or not.
+- **WP-M2's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-M2 entry):
+  1. **The position a locator's walk hands out is recovered from the
+     borrow** (`crate::seq::index_in` into the sequence the path type of
+     (subject, element) ends in), as WP-M's detached step recovers it: the
+     locator's parameters are lent read-only, so the walk is the ordinary
+     borrowing one (`crate::iter(&bucket)`, `next(&mut pass)`) and nothing
+     is detached. Only a path type of one shape whose only index is its
+     last step is recovered; another shape (two lists of the element type)
+     binds no position and answering the element is refused
+     (`rs-loc:returns-non-anchor-handle`), as an unrecognized walk was.
+  2. **The maker and the step are read off their signatures**: a maker is
+     any fn of one parameter (no effects or implicits) answering a rooted
+     struct whose one root is that parameter and whose walked type is no
+     projection; a step is any fn with `hands_out_places` whose walk
+     argument is a noted pass. No name, module or body is looked at, so
+     `for e in reversed(xs)` in a locator is searched too (it was refused).
+  3. **The subject is evaluated once**: a name, or a field path off one,
+     stands for its handle; a locator's call is bound first (the statements
+     `anchor_handle` answers) and the pass made over a synthetic handle
+     local, as `let bucket = …` would be. A subject indexed in place
+     (`for e in t.lists[i]`) is not searched (each step would evaluate the
+     index again) and answering its element is refused; so is a name bound
+     to the element and assigned again or captured (it would answer the
+     place it was bound to).
+  4. **A locator over a list of positions answers the stored position by
+     signature** (`paths::answers_own_element`): `first`, `last` and the
+     proven `get` are `Placed` locators (`Stored`); std's platform `get`, or
+     any locator over an unslotted `List<T>` answering a place of that `T`
+     with no other parameter mentioning `T`, answers its index mapped
+     through the positions (`get_platform_(&hurt, i).map(|__k_| hurt[__k_])`).
+     A slotted anchor (`List<proj(?root) T>`) or a callback over `T` stays
+     refused (`rs-pos-list:unsupported`).
   - `filter` (and the other list fns) over an owned list on Rust still
     hands its generic body the list's positions as a collected
     `Vec<usize>` (`&(0..squad.len()).collect::<Vec<usize>>()`, [rs-canbe-proj]):
@@ -4617,14 +4627,9 @@ piece P4a). Agent's calls, to confirm:
   element (as before), which the checker's poisoning keeps unobservable.
   Rebound or captured by a lambda as well, it is refused
   (`rs-path:element-rebound`) rather than rendered as a copy.
-- **A search loop over a container of the program's own is recognized by
-  its `iter`'s body** (Rust's `search_loop`): the `iter` must answer std's
-  iteration of a place in its one parameter. Any other `iter` keeps the
-  general loop, whose element is no position, so answering it from a
-  writable locator is a Rust codegen error
-  (`rs-loc:handle-outside-anchor`); Kotlin runs it. A general rule (an
-  iterator whose elements are positions, P4b's lists of positions) would
-  replace the pattern.
+- ~~A search loop over a container of the program's own is recognized by
+  its `iter`'s body~~: replaced by WP-M2 (a locator's `for` goes through
+  the walk's own steps, the positions recovered from what they hand out).
 - **A kept parameter of any type instantiated at a `Mut` type argument is
   lent mutably** (`param_mode::type_has_elem_mut`; it was `List` and arrays
   only): `fn heal_first(list: ArrayList<Mut Player>)` writing through its
@@ -4640,8 +4645,9 @@ Found, not fixed:
   rustc error** (E0596 and E0515: the slice argument is materialized `&mut`
   and hoisted into a local the iterator borrows). Kotlin runs it. The run
   data's `ArrayList` iterates `iter(list.items)` (its `len` equals the
-  array's size). `search_loop` already handles the range form once the
-  `iter` itself compiles.
+  array's size). A locator's `for` over such a container already finds
+  the position (WP-M2: the walk hands out a place in `list.items`, whose
+  index is absolute) once the `iter` itself compiles.
 - ~~A pick is not a place~~: fixed by P4b-2 (§0cc).
 - **Writing through a loop element of a kept `Array<Mut P>` parameter is
   refused** (`for e in a { e.hp = … }`: "it was bound from `a` and shares

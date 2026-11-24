@@ -188,6 +188,12 @@ pub(crate) struct FnState {
     /// [rs-loc] Loop locals bound to a position of the anchor: the handle
     /// the element is.
     pub loc_index: HashMap<String, super::paths::Handle>,
+    /// [rs-loc] In a locator, the walks of a place of the anchor (a
+    /// `for`'s pass over it): the handle of the place walked, and its type.
+    pub loc_walks: HashMap<String, (super::paths::Handle, Ty)>,
+    /// [rs-loc] In a locator, the steps of those walks: the walk each
+    /// step's answer hands out a place in.
+    pub loc_steps: HashMap<String, String>,
     /// [rs-path] The path type a locator answers.
     pub loc_pt: Option<super::paths::PathTy>,
     /// [rs-place] A locator answering places of its own `T` through
@@ -478,6 +484,17 @@ pub(crate) fn assigns_outer_proj(body: &Block, tys: &HashMap<String, Ty>) -> boo
 pub(crate) fn peel_wrappers(e: &Expr) -> &Expr {
     match &e.kind {
         ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } => peel_wrappers(value),
+        _ => e,
+    }
+}
+
+/// [`peel_wrappers`], for rewriting what it answers.
+fn peel_wrappers_mut(e: &mut Expr) -> &mut Expr {
+    match e.kind {
+        ExprKind::MakeUnion { .. } | ExprKind::Rewrap { .. } | ExprKind::DropMut { .. } | ExprKind::IntoMut { .. } | ExprKind::Present { .. } | ExprKind::BorrowAs { .. } | ExprKind::Widen { .. } => match &mut e.kind {
+            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } => peel_wrappers_mut(value),
+            _ => unreachable!(),
+        },
         _ => e,
     }
 }
@@ -1363,15 +1380,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     fn stmts(&mut self, stmts: &[Stmt], indent: usize) -> String {
         let mut out = String::new();
-        let mut skip = false;
         for (k, s) in stmts.iter().enumerate() {
-            if std::mem::take(&mut skip) {
-                continue;
-            }
             if self.f.loc.is_some() {
-                if let Some(code) = stmts.get(k + 1).and_then(|next| self.search_loop(s, next, indent)) {
-                    out.push_str(&code);
-                    skip = true;
+                let (pre, bound) = self.note_loc_walk(s, indent);
+                if let Some(rep) = bound {
+                    out.push_str(&pre);
+                    out.push_str(&self.stmt(&rep, indent));
                     continue;
                 }
             }
@@ -1389,6 +1403,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     out.push_str(&self.stmt(s, indent));
                 }
                 None => out.push_str(&self.stmt(s, indent)),
+            }
+            if self.f.loc.is_some() {
+                out.push_str(&self.bind_loc_step(s, indent));
             }
             // [rs-root-bundle] A `for` over an adaptor drops its pass as the
             // loop ends: the adaptor's stored callbacks have drop glue, which
@@ -3952,111 +3969,124 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         format!("{pad}for mut {n} in {head} {{\n{b}{pad}}}\n")
     }
 
-    /// [rs-loc] [rs-path] In a locator, a `for` over a container of the
-    /// program's own whose `iter` answers the iteration of a place in it
-    /// (`iter(list.items[0..list.len])`): a search loop by position, each
-    /// element the path to it. `pass_s` binds the pass, `loop_s` drives it.
-    fn search_loop(&mut self, pass_s: &Stmt, loop_s: &Stmt, indent: usize) -> Option<String> {
-        let Stmt::Let { local: pass, value: iter_call, .. } = pass_s else { return None };
-        let ExprKind::Call { target: FnRef::Decl(iter_id), args: iargs, .. } = &iter_call.kind else { return None };
-        let Stmt::Loop { body, .. } = loop_s else { return None };
-        let [Stmt::Let { local: step, value: next_call, .. }, Stmt::Expr(Expr { kind: ExprKind::Switch { subject, arms, .. }, .. })] = body.stmts.as_slice() else { return None };
-        let ExprKind::Call { args: nargs, .. } = &next_call.kind else { return None };
-        if nargs.len() != 1 || bare(&nargs[0]) != Some(pass) || bare(subject) != Some(step) || arms.len() != 2 {
-            return None;
+    /// [rs-loc] [rs-path] In a locator, a `for` over a place of the anchor
+    /// goes through the walk's own maker and step: a pass made over the
+    /// place by a fn whose result is a walk rooted at its one parameter
+    /// (`iter(bucket)`, the program's or std's) is noted with the place's
+    /// handle, and a step of it handing out places (`hands_out_places`)
+    /// with its walk, for [`Self::bind_loc_step`]. The place is evaluated
+    /// once: a name or a field path off one stands for its handle; a
+    /// locator's call (`get(m.buckets, i) ?: unreachable!()`) is bound
+    /// first, as `let bucket = …` would bind it, and the statement answered
+    /// to render instead of `s` makes the walk over that bound handle (the
+    /// binding's statements answered too). A list of positions is not walked
+    /// as places: its steps answer positions.
+    fn note_loc_walk(&mut self, s: &Stmt, indent: usize) -> (String, Option<Stmt>) {
+        let none = (String::new(), None);
+        let Stmt::Let { local, ty, value, .. } = s else { return none };
+        if self.f.reassigned.contains(&local.0) {
+            return none;
         }
-        if !matches!(arms[1].body.stmts.as_slice(), [Stmt::Break]) {
-            return None;
+        let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &peel_wrappers(value).kind else { return none };
+        let Some(g) = self.s.fn_decl(id) else { return none };
+        // A step: its walk argument a noted pass.
+        if let Some(e) = g.hands_out_places {
+            if args.len() == e + 1 {
+                if let Some(w) = bare(peel_wrappers(&args[e])).filter(|w| self.f.loc_walks.contains_key(&w.0)) {
+                    self.f.loc_steps.insert(local.0.clone(), w.0.clone());
+                }
+            }
+            return none;
         }
-        let [Stmt::Narrow { local: nar, ty: elem_ty, .. }, Stmt::Let { local: elem, value: ev, .. }, rest @ ..] = arms[0].body.stmts.as_slice() else { return None };
-        if bare(ev) != Some(nar) || !is_proj(elem_ty) {
-            return None;
+        // A maker: one parameter, its result a walk rooted at it, over
+        // places (not positions).
+        if g.effect_params != 0 || g.implicit_params != 0 || g.params.len() != 1 || args.len() != 1 {
+            return none;
         }
-        // The program's own `iter`, answering std's iteration of a place
-        // in its one parameter.
-        let f = self.s.fn_decl(iter_id)?;
-        if f.params.len() != 1 || iargs.len() != 1 {
-            return None;
+        let Ty::Named { roots, args: targs, .. } = ty.strip_quals() else { return none };
+        if roots.is_empty() || targs.first().is_none_or(|a| a.is_proj()) || sig::ret_roots(sig::Sig::of(g)) != [0] {
+            return none;
         }
-        let fb = f.body.as_ref()?;
-        let ret = match (fb.stmts.as_slice(), fb.value.as_deref()) {
-            ([Stmt::Return(Some(r), _)], None) | ([], Some(r)) => r,
-            _ => return None,
-        };
-        let ExprKind::Call { target: FnRef::Decl(std_iter), args: sargs, .. } = &ret.kind else { return None };
-        if std_iter.name() != "iter" || sargs.len() != 1 || !std_iter.module().to_string().starts_with("std.") {
-            return None;
+        let mut subject = &args[0];
+        while let ExprKind::DropMut { value } = &subject.kind {
+            subject = value;
         }
-        let mut inner = &sargs[0];
-        while let ExprKind::DropMut { value } = &inner.kind {
-            inner = value;
+        if is_pos_list(&subject.ty) {
+            return none;
         }
-        let seq = matches!(inner.ty.strip_quals(), Ty::Array(_)) || matches!(inner.ty.strip_quals(), Ty::Named { name, .. } if name == "List");
-        if !seq {
-            return None;
-        }
+        let named = matches!(&subject.kind, ExprKind::Read { place, .. } if place.steps.iter().all(|st| matches!(st, Step::Field(_) | Step::Tuple(_))));
         let mut pre = Vec::new();
-        let sh = self.anchor_handle(&iargs[0], indent, &mut pre)?;
-        // The parameter, for the callee's place: the subject's position.
-        let p = f.params[0].local.0.clone();
-        let saved = (self.f.ref_handles.get(&p).cloned(), self.f.kinds.get(&p).cloned(), self.f.tys.get(&p).cloned(), self.f.loc_index.remove(&p));
-        self.bind_handle(&p, super::paths::HandleBinding::Total(sh));
-        self.f.tys.insert(p.clone(), f.params[0].ty.clone());
-        let run = self.anchor_handle(inner, indent, &mut pre);
-        match saved.0 {
-            Some(b) => {
-                self.f.ref_handles.insert(p.clone(), b);
-            }
-            None => {
-                self.f.ref_handles.remove(&p);
-            }
+        let Some(h) = self.anchor_handle(subject, indent, &mut pre) else { return none };
+        if pre.is_empty() && !named {
+            return none;
         }
-        match saved.1 {
-            Some(k) => {
-                self.f.kinds.insert(p.clone(), k);
-            }
-            None => {
-                self.f.kinds.remove(&p);
-            }
+        self.f.loc_walks.insert(local.0.clone(), (h.clone(), subject.ty.clone()));
+        if pre.is_empty() {
+            return none;
         }
-        match saved.2 {
-            Some(t) => {
-                self.f.tys.insert(p.clone(), t);
+        let bound = self.fresh("ws");
+        self.bind_handle(&bound, super::paths::HandleBinding::Total(h));
+        self.f.tys.insert(bound.clone(), subject.ty.clone());
+        let read = Expr { ty: subject.ty.clone(), span: subject.span, kind: ExprKind::Read { place: Place { root: Local(bound), steps: Vec::new() }, consume: false, moved: false } };
+        let mut rep = s.clone();
+        let Stmt::Let { value, .. } = &mut rep else { unreachable!() };
+        let ExprKind::Call { args, .. } = &mut peel_wrappers_mut(value).kind else { unreachable!("peel_wrappers_mut peels what peel_wrappers does") };
+        args[0] = read;
+        (pre.iter().map(|l| format!("{}{l}\n", Self::pad(indent))).collect(), Some(rep))
+    }
+
+    /// [rs-loc] [rs-path] After `s`, in a locator: the narrow of a noted
+    /// step to the place it hands out binds that place's position, the path
+    /// the locator answers when it returns it. The step's borrow is recovered
+    /// as an index into the sequence holding the walked place's elements
+    /// (`crate::seq::index_in`, from the two addresses, O(1)), the one path
+    /// the type definitions give from the place to an element of the walk's
+    /// type, ending at its only index; any other shape binds nothing, and
+    /// answering the element is refused. A name bound to the element is the
+    /// same place, unless it is assigned again or captured.
+    fn bind_loc_step(&mut self, s: &Stmt, indent: usize) -> String {
+        use super::paths::{compose_ranges, PStep, SStep};
+        match s {
+            // A name assigned again or captured would answer the place it
+            // was bound to, not the one it holds: it is no position.
+            Stmt::Let { local, value, .. } if !self.f.reassigned.contains(&local.0) && !self.f.captured.contains(&local.0) => {
+                if let Some(h) = bare(peel_wrappers(value)).and_then(|v| self.f.loc_index.get(&v.0)).cloned() {
+                    self.f.loc_index.insert(local.0.clone(), h);
+                }
+                String::new()
             }
-            None => {
-                self.f.tys.remove(&p);
+            Stmt::Narrow { local, ty, from, .. } if from.steps.is_empty() && is_proj(ty) => {
+                let Some(walk) = self.f.loc_steps.get(&from.root.0).cloned() else { return String::new() };
+                let Some((h, container)) = self.f.loc_walks.get(&walk).cloned() else { return String::new() };
+                let shape = match self.s.path_ty(&container, &salvo_core::ir::build::refs::storage(ty)) {
+                    Ok(pt) if pt.shapes.len() == 1 => pt.shapes[0].clone(),
+                    _ => return String::new(),
+                };
+                let Some((PStep::Index, fields)) = shape.split_last().map(|(l, f)| (l.clone(), f.to_vec())) else { return String::new() };
+                let mut steps = compose_ranges(&h.steps);
+                for st in &fields {
+                    steps.push(match st {
+                        PStep::Field(f) => SStep::Field(f.clone()),
+                        PStep::Tuple(i) => SStep::Tuple(*i),
+                        _ => return String::new(),
+                    });
+                }
+                let seq = self.render_path(&h.root, &steps, false);
+                let i = self.fresh("li");
+                // Over a run of a sequence (`list.items[0..list.len]`), the
+                // index is the run's start on.
+                match steps.last().cloned() {
+                    Some(SStep::Dyn(PStep::Range, q)) => {
+                        steps.pop();
+                        steps.push(SStep::Dyn(PStep::Index, format!("({q}.0 + {i})")));
+                    }
+                    _ => steps.push(SStep::Dyn(PStep::Index, i.clone())),
+                }
+                self.f.loc_index.insert(local.0.clone(), super::paths::Handle { root: h.root, steps });
+                format!("{}let {i} = crate::seq::index_in(&{seq}, {});\n", Self::pad(indent), rs_local(&local.0))
             }
+            _ => String::new(),
         }
-        if let Some(h) = saved.3 {
-            self.f.loc_index.insert(p, h);
-        }
-        let run = super::paths::Handle { root: run.as_ref()?.root.clone(), steps: super::paths::compose_ranges(&run?.steps) };
-        let pad = Self::pad(indent);
-        let i = self.fresh("li");
-        let mut steps = run.steps.clone();
-        let len = match steps.last().cloned() {
-            Some(super::paths::SStep::Dyn(super::paths::PStep::Range, q)) => {
-                steps.pop();
-                steps.push(super::paths::SStep::Dyn(super::paths::PStep::Index, format!("({q}.0 + {i})")));
-                format!("({q}.1 - {q}.0)")
-            }
-            _ => {
-                let a = self.render_path(&run.root, &run.steps, false);
-                steps.push(super::paths::SStep::Dyn(super::paths::PStep::Index, i.clone()));
-                format!("{a}.len()")
-            }
-        };
-        let n = rs_local(&elem.0);
-        let at = self.render_path(&run.root, &steps, false);
-        let saved_kinds = self.f.kinds.clone();
-        self.f.tys.insert(elem.0.clone(), elem_ty.clone());
-        self.f.ref_handles.remove(&elem.0);
-        self.f.kinds.insert(elem.0.clone(), Kind::Ref);
-        self.f.loc_index.insert(elem.0.clone(), super::paths::Handle { root: run.root.clone(), steps });
-        let b = self.stmts(rest, indent + 2);
-        self.f.kinds = saved_kinds;
-        let pre: String = pre.iter().map(|l| format!("{}{l}\n", Self::pad(indent + 1))).collect();
-        Some(format!("{pad}{{\n{pre}{}for {i} in 0..{len} {{\n{}let {n} = &{at};\n{b}{}}}\n{pad}}}\n", Self::pad(indent + 1), Self::pad(indent + 2), Self::pad(indent + 1)))
     }
 
     fn vec_iter(&mut self, iterable: &Expr, elem: &Ty, consumed: bool, indent: usize) -> (String, Kind) {
@@ -5297,7 +5327,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // position in its anchor parameter.
         let lends = self.s.fn_ty_lends_mut(slot);
         let saved_loc = self.f.loc.take();
-        let saved_li = std::mem::take(&mut self.f.loc_index);
+        let saved_li = (std::mem::take(&mut self.f.loc_index), std::mem::take(&mut self.f.loc_walks), std::mem::take(&mut self.f.loc_steps));
         let saved_pt = self.f.loc_pt.take();
         let saved_placed = self.f.placed.take();
         if lends {
@@ -5350,7 +5380,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let b = format!("{peel}{}", self.with_owners(b, indent + 1));
         self.f.loc = saved_loc;
         self.f.placed = saved_placed;
-        self.f.loc_index = saved_li;
+        (self.f.loc_index, self.f.loc_walks, self.f.loc_steps) = saved_li;
         self.f.ref_handles = saved_handles;
         self.f.free_params = saved_fp;
         if let Some(p) = saved_pls {

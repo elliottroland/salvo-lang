@@ -167,6 +167,118 @@ fn main() [use] {
 //= true
 //= false
 
+//--- a_search_through_a_reversed_walk_finds_the_last_match
+// [rs-loc] A container whose `iter` answers std's `reversed`: a locator's
+// `for` steps that walk, back to front, so it finds the last entry with
+// the key, and writing through it changes that one.
+struct Entry canbe Mut { key: Str, n: Int }
+
+struct Stack<T> canbe Mut {
+    items: Mut List<T>
+}
+
+fn iter<T>(s: Stack<T>) -> Mut ListReversedIter<T>(s) => s {
+    return reversed(s.items)
+}
+
+fn find(s: Stack<Mut Entry>, key: Str) -> proj(s) Mut Entry? {
+    for e in s {
+        if e.key == key { return e }
+    }
+    return None
+}
+
+fn main() [use] {
+    use StdConsole()
+    let s: Mut Stack<Mut Entry> = Mut Stack { items: Mut List(Mut Entry { key: "a", n: 1 }, Mut Entry { key: "b", n: 2 }, Mut Entry { key: "a", n: 3 }) }
+    let e = find(s, "a") ?: unreachable!()
+    e.n += 100
+    for x in s.items {
+        println("${x.key} ${x.n}")
+    }
+    println(find(s, "zz") is None)
+}
+//= stdout
+//= a 1
+//= b 2
+//= a 103
+//= true
+
+//--- a_search_through_a_walk_of_ones_own
+// [rs-loc] A walk struct of the program's own, of `ListIter`'s shape, whose
+// `next` skips every other element: the locator's `for` sees only the
+// places it hands out.
+struct Entry canbe Mut { key: Str, n: Int }
+
+struct Bag<T> canbe Mut {
+    items: Mut List<T>
+}
+
+struct Skip<T>(l) : Next<self, proj(l) T> canbe Mut {
+    items: proj(l) List<T>,
+    at: Int
+}
+
+fn next<T>(p: Mut Skip<T>(?l)) -> Emitted (proj(?l) T) | Finished => p: Mut {
+    let elem = get(p.items, p.at)
+    if elem is None {
+        return finished()
+    }
+    p.at = p.at + 2
+    return emitted(elem)
+}
+
+fn iter<T>(b: Bag<T>) -> Mut Skip<T>(b) => b {
+    return Mut Skip<T> { items: b.items, at: 0 }
+}
+
+fn find(b: Bag<Mut Entry>, key: Str) -> proj(b) Mut Entry? {
+    for e in b {
+        if e.key == key { return e }
+    }
+    return None
+}
+
+fn main() [use] {
+    use StdConsole()
+    let b: Mut Bag<Mut Entry> = Mut Bag { items: Mut List(Mut Entry { key: "a", n: 1 }, Mut Entry { key: "b", n: 2 }, Mut Entry { key: "b", n: 3 }) }
+    let e = find(b, "b") ?: unreachable!()
+    e.n += 100
+    for x in b.items {
+        println("${x.key} ${x.n}")
+    }
+    println(find(b, "a") is None)
+}
+//= stdout
+//= a 1
+//= b 2
+//= b 103
+//= false
+
+//--- a_search_through_reversed_finds_the_last_match
+// [rs-loc] A locator's `for` over `reversed(xs)` steps std's reversed walk,
+// so it answers the last element that matches.
+struct P canbe Mut { name: Str, hp: Int }
+
+fn last_hurt(xs: List<Mut P>) -> proj(xs) Mut P? {
+    for p in reversed(xs) {
+        if p.hp < 5 { return p }
+    }
+    return None
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = Mut List(Mut P { name: "a", hp: 1 }, Mut P { name: "b", hp: 9 }, Mut P { name: "c", hp: 2 })
+    let p = last_hurt(xs) ?: unreachable!()
+    p.hp = 50
+    for x in xs { println("${x.name} ${x.hp}") }
+}
+//= stdout
+//= a 1
+//= b 9
+//= c 50
+
 //--- a_name_bound_to_an_array_element_is_its_place
 // [place] [rs-elem-mut] `let h = a[i]` names the element, so writing
 // through `h` (or a field path under it, or lending it as `Mut`) writes the

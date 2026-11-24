@@ -155,6 +155,71 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — A locator's `for` goes through the walk's own steps on Rust (WP-M2 of ROOTS_BUILD_PLAN.md; [rs-loc] [rs-path] [rs-pos-list] [rs-iter-place])
+
+The user's call on WP-M's last DECISION (2026-11-24, option (c), "we can
+always optimize later"), built by WP-M2's agent. Calls in ROADMAP §0ce
+"WP-M2's agent's calls". No language change.
+
+- **`search_loop` deleted** (body.rs). In a locator, a `for` over a
+  container of the program's own was a native loop by index, keyed on the
+  container's `iter` answering a callee named `iter` in a `std.` module;
+  an `iter` answering `reversed(list.items)` was refused on Rust, and the
+  loop could not have stepped it back to front anyway. Now the `for`
+  renders as any walk does, through its maker and its `next`
+  (`body::note_loc_walk`, `body::bind_loc_step`, hooked in `stmts`): a
+  maker is any fn of one parameter answering a walk rooted at it, a step
+  any fn with `hands_out_places` over a noted pass. Each place a step hands
+  out is a place of the subject by its type (`proj(?l) T`, `?l` the walk's
+  root, the subject), and the path type of (subject, element) gives the one
+  sequence it can be in when it has one shape ending at its only index; the
+  place's index there is recovered from the two addresses
+  (`crate::seq::index_in`, O(1), as WP-M's detached steps do), and the
+  subject's handle, that path's fields and the index are the element's
+  position: `let __li2__ = crate::seq::index_in(&map.buckets.items[__h1__].items,
+  __emitted__4_); … return Some((__h1__, __li2__));`. Unlike S5's
+  first build (which recovered a position the types did not promise), the
+  step's type says the place is in the subject; `index_in`'s assert is the
+  backstop. The locator's parameters are lent read-only, so the walk is
+  the ordinary borrowing one; nothing is copied or detached.
+- **What it covers**: the `HashMap` of `run/handles/user_locators.sv`
+  (unchanged output, both backends); a container whose `iter` answers
+  `reversed(…)` (searches back to front, as Kotlin did); a walk struct of
+  the program's own of `ListIter`'s shape (`Skip`, stepping by two); `for p
+  in reversed(xs)` directly in a locator; a subject that is a locator's
+  call (`for e in get(m.buckets, i) ?: unreachable!()`), bound once as `let
+  bucket = …` would be (the review of the first build found it evaluated
+  twice). Refused, never guessed (`rs-loc:returns-non-anchor-handle`): an
+  element whose path has two shapes, a subject indexed in place, and a name
+  bound to the element and assigned again or captured (found by the
+  review: `let b = e; … b = f; return b` answered `e`'s position on Rust,
+  `f`'s on Kotlin).
+- **`locator`'s `get`/`first`/`last` over positions by signature**
+  (paths.rs; WP-M left): the name check on `std.core.list` is gone.
+  `first`, `last` and the proven `get` are `Placed` locators and already
+  answered the stored position through the `Placed`/`Stored` branch
+  (`crate::std_core_list::last::<_, crate::seq::Stored>(&hurt)`); std's
+  platform `get` is reached by `paths::answers_own_element` (an unslotted
+  `List<T>` anchor, a result that is a place of that `T` in it, no other
+  parameter mentioning `T`): its index into the positions is mapped through
+  them (`get_platform_(&hurt, i).map(|__k_| hurt[__k_])`), where the
+  backend wrote the bounds test inline before.
+- **Gate**: Rust goldens, the examples, `lib/platform` and `modules/aws`
+  regenerated with no change (no std module or example has a locator
+  searching a container of its own, and none takes `get`/`first`/`last` of
+  a list of positions); Kotlin untouched. The one `starts_with("std.")`
+  left in `ir_emit` (`placed.rs`, `placed_var`) says which platform fns
+  are std's own hosts (WP-I2), not which walk or locator a call is.
+
+Tests: Rust emit data `handles/user_locators.sv` (the search case rewritten
+to the walk, asserting `index_in` and `!emits: for __li`; new cases for a
+locator's call as the subject (`emits 1:`), a reversed walk, a walk of
+one's own, and three refusals: two shapes, indexed in place, a name
+assigned again) and `handles/position_lists.sv` (`get`, `last` and the
+proven `get` over positions); run data `handles/user_locators.sv` (new:
+a reversed walk, a walk of one's own, `reversed(xs)` in a locator, both
+backends). Warm `cargo nextest run --no-fail-fast` 815/815 (3m23 wall, 197s of tests).
+
 ### 2026-11-24 — `mapping`'s result gets a root of its own, and a joined `T` means one thing (WP-S5 of ROOTS_BUILD_PLAN.md; [proj-struct-rooted-field] [proj-root-slot] [proj-generic-lend] [proj-type-var] [proj-handle] [rs-slot-root] [rs-root-bundle])
 
 The user's S2.A (b) and S2.B (b) (2026-11-24, ROADMAP §0ce "User's answers

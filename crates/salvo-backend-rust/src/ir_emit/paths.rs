@@ -143,6 +143,25 @@ pub enum HandleBinding {
     Optional { var: String, prefix: Handle, pt: PathTy },
 }
 
+/// [rs-pos-list] Whether the locator `f` answers a place of its anchor
+/// parameter `k`'s own element: `k` is a list of a type parameter's elements
+/// with no slot over them (`list: List<T>`), the result, optional or not, is
+/// a place of that `T` in it (`proj(list) T`), one index into the list, and
+/// no other parameter mentions `T` (a callback over it would be handed the
+/// position for the element).
+fn answers_own_element(s: &Shared<'_>, f: &salvo_core::ir::FnDecl, k: usize) -> bool {
+    let Some(Ty::Named { name, args, .. }) = f.params.get(k).map(|p| p.ty.strip_quals()) else { return false };
+    let [Ty::Var(v)] = args.as_slice() else { return false };
+    if name != "List" || !f.type_params.iter().any(|t| !t.effect && &t.name == v) || s.slot_over_var(f, v) {
+        return false;
+    }
+    if f.params.iter().enumerate().any(|(i, p)| i != k && super::rooted::mentions(&p.ty, v)) {
+        return false;
+    }
+    let ret = f.ret.strip_quals().without_none();
+    ret.is_proj() && super::rooted::is_bare_var(&ret, v) && salvo_core::ir::sig::ret_roots(salvo_core::ir::sig::Sig::of(f)) == [k]
+}
+
 /// The key a (container, element) pair is cached under: their storage,
 /// spelled without roots (a type's roots never choose a path).
 pub fn path_key(c: &Ty, e: &Ty) -> (String, String) {
@@ -907,44 +926,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// member or callback, or `x!` of one.
     pub fn locator(&mut self, e: &salvo_core::ir::Expr, indent: usize) -> Option<LocatorUse> {
         use salvo_core::ir::{ExprKind, FnRef, PassMode, Stmt};
-        // [rs-pos-list] `get(hurt, i)` over a list of positions: the
-        // position at `i`, a handle into the list's root (`squad[hurt[k]]`),
-        // an index into the list; `first` and `last` are `get` at `0` and at
-        // the last index.
-        if let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &e.kind {
-            let name = id.name();
-            let arity = match name {
-                "get" => 2,
-                "first" | "last" => 1,
-                _ => 0,
-            };
-            if arity > 0 && id.module().to_string() == "std.core.list" && args.len() == arity {
-                let mut l = &args[0];
-                while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } = &l.kind {
-                    l = value;
-                }
-                if let Some(local) = super::body::bare(l).cloned() {
-                    if let Some(root) = self.f.pos_lists.get(&local.0).cloned() {
-                        let list = super::body::rs_local(&local.0);
-                        let saved = std::mem::replace(&mut self.f.pos_list_size, true);
-                        let at = match name {
-                            "get" => self.value(&args[1], indent),
-                            "first" => "0i32".to_string(),
-                            _ => format!("({list}.len() as i32 - 1)"),
-                        };
-                        self.f.pos_list_size = saved;
-                        let opt = e.ty.strip_quals().has_none_arm();
-                        let code = if opt {
-                            format!("{{ let __k_: i32 = {at}; if __k_ >= 0 && (__k_ as usize) < {list}.len() {{ Some({list}[__k_ as usize]) }} else {{ None }} }}")
-                        } else {
-                            format!("{list}[({at}) as usize]")
-                        };
-                        let pt = PathTy { shapes: vec![vec![PStep::Index]], enum_name: None, home: None, generic: None };
-                        return Some(LocatorUse { pre: Vec::new(), prefix: root, pt, code, opt });
-                    }
-                }
-            }
-        }
         match &e.kind {
             // Inside a locator, a forwarded call answers its own locator's
             // path whatever its type says (a reader forwarding a reader).
@@ -972,6 +953,22 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         let opt = f.ret.strip_quals().has_none_arm();
                         return Some(LocatorUse { pre: Vec::new(), prefix: root, pt, code, opt });
                     }
+                }
+                // [rs-pos-list] Any other locator over a list of positions
+                // answering a place of that list's own element (`get(hurt,
+                // i)`): the index it answers is into the positions, so the
+                // position stored there is the handle into their root
+                // (`hurt[k]`).
+                if let Some(l) = self.pos_list_arg(args.get(k)?).filter(|_| answers_own_element(self.s, f, k)) {
+                    let root = self.f.pos_lists.get(&l).cloned()?;
+                    let saved = std::mem::replace(&mut self.f.pos_list_size, true);
+                    let at = self.loc_call(id, f, type_args, args, indent);
+                    self.f.pos_list_size = saved;
+                    let list = super::body::rs_local(&l);
+                    let opt = f.ret.strip_quals().has_none_arm();
+                    let code = if opt { format!("{at}.map(|__k_| {list}[__k_])") } else { format!("{list}[{at}]") };
+                    let pt = PathTy { shapes: vec![vec![PStep::Index]], enum_name: None, home: None, generic: None };
+                    return Some(LocatorUse { pre: Vec::new(), prefix: root, pt, code, opt });
                 }
                 let mut pre = Vec::new();
                 let prefix = self.anchor_handle(args.get(k)?, indent, &mut pre)?;
