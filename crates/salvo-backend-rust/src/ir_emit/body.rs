@@ -128,6 +128,10 @@ pub(crate) struct FnState {
     /// [rs-slot-root] The root such a call's position is in, for that
     /// `let` to bind.
     pub top_pos_root: Option<super::paths::Handle>,
+    /// [rs-generic-proj] The root of the positions the last call rendered
+    /// answers as a list of a free variable held as positions, for a `let`
+    /// whose binding names none (`map(hurt, (p) -> p)`).
+    pub free_ret_root: Option<super::paths::Handle>,
     /// [rs-root-bundle] While a bundled callee's arguments render: its type
     /// parameters (whose fn types take the bundle) and the call's bundle type.
     pub callee_bundle: Option<(Vec<String>, String)>,
@@ -4117,6 +4121,42 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 a[*i] = if ps.get(*i).is_some_and(|p| p.mode == PassMode::LentMut) { format!("&mut {{ {code} }}") } else { format!("&{code}") };
             }
         }
+        // [rs-iter-place] A step fill over a walk of positions: the step,
+        // its answered position copied out.
+        for &j in &free.fills {
+            if j >= a.len() {
+                self.error(messages::rs_iter_place_unsupported());
+                continue;
+            }
+            let t = self.s.unalias(&ps[j].ty);
+            let step = self.fill_step(&t, &args[j], indent);
+            let Some((nid, n, fxs)) = step else {
+                self.error(messages::rs_iter_place_unsupported());
+                continue;
+            };
+            let next = self.fn_path(&nid);
+            let Some(g) = self.s.fn_decl(&nid).filter(|g| !self.bundled_fn(g)) else {
+                self.error(messages::rs_iter_place_call(&self.s.ir.ref_name(&nid), "is a step taking a root bundle, over a walk of positions"));
+                continue;
+            };
+            let ret = g.ret.clone();
+            let effects = g.effect_params;
+            let xs: Vec<String> = (0..n).map(|k| format!("__p{k}_")).collect();
+            let fx: Vec<String> = fxs.iter().take(effects).map(|x| match x {
+                Ok(k) => format!("__p{k}_"),
+                Err(code) => code.clone(),
+            }).collect();
+            let held = format!("(*__p{}_)", n.saturating_sub(1));
+            let call = self.step_through(&super::rooted::WalkShape::Stored, &ret, &held, "", |w| {
+                let mut xa = fx.clone();
+                xa.push(w.to_string());
+                format!("{next}({})", xa.join(", "))
+            });
+            match call {
+                Some(c) => a[j] = format!("&mut |{}| {c}", xs.join(", ")),
+                None => self.error(messages::rs_iter_place_unsupported()),
+            }
+        }
         if free.cbs.is_empty() {
             return;
         }
@@ -6157,6 +6197,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 }
                 let free_pos_tis: Vec<usize> = free.pos.iter().map(|p| p.ti).collect();
+                // Set once the call is rendered: a call among its arguments
+                // sets its own.
+                let free_ret_root = free.pos.iter().find(|p| super::generic_proj::list_over(&f.ret, &p.var)).map(|p| p.root.clone());
                 for p in &free.pos {
                     if let Some(b) = bound_args.get(p.ti) {
                         self.f.call_subst.insert(p.var.clone(), super::slots::top_type_arg(b, super::slots::TopRep::Position));
@@ -6531,7 +6574,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                     format!("::<{}>", ts.join(", "))
                 } else if !erased && tps > 0 && type_args.len() == tps && type_args.iter().all(|t| !t.is_unknown() && !super::body::foreign_var(t, &self.f.generics) && (f.kind == FnKind::Plain || !self.s.holds_proj(t))) && !impl_params {
-                    let mut ts: Vec<String> = type_args.iter().enumerate().map(|(i, t)| if free_pos_tis.contains(&i) { "usize".to_string() } else if top_pos_tis.contains(&i) { self.type_arg(t) } else { spell(self, t) }).collect();
+                    // [rs-iter-place] A type holding the positions beside them
+                    // (a walk of them, `ListIter<'_, usize>`) is inferred.
+                    let mut ts: Vec<String> = type_args.iter().enumerate().map(|(i, t)| if free_pos_tis.contains(&i) { "usize".to_string() } else if top_pos_tis.contains(&i) { self.type_arg(t) } else if !free_pos_tis.is_empty() && super::generic_proj::holds_mut_proj(t) { "_".to_string() } else { spell(self, t) }).collect();
                     // [rs-path] The path type parameters are inferred.
                     ts.extend(std::iter::repeat_n("_".to_string(), Self::generic_path_pairs(f).len()));
                     // [rs-root-bundle] The bundle's type, last.
@@ -6577,11 +6622,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 // [rs-canbe-proj] A list of borrows of positions (`Vec<&usize>`)
                 // is a list of the positions themselves, copied flat.
-                let code = if rooted_tf.iter().any(|(ti, ..)| ti.is_some()) && is_pos_list(&e.ty) && matches!(f.ret.strip_quals(), Ty::Named { name, args, .. } if name == "List" && args.first().is_some_and(|a| a.is_proj() && matches!(a.strip_quals(), Ty::Var(_)))) {
+                let code = if (rooted_tf.iter().any(|(ti, ..)| ti.is_some()) || free.pos.iter().any(|p| super::generic_proj::list_over(&f.ret, &p.var))) && is_pos_list(&e.ty) && matches!(f.ret.strip_quals(), Ty::Named { name, args, .. } if name == "List" && args.first().is_some_and(|a| a.is_proj() && matches!(a.strip_quals(), Ty::Var(_)))) {
                     format!("{code}.into_iter().copied().collect::<Vec<usize>>()")
                 } else {
                     code
                 };
+                // The outermost call finishes last, so a `let` reads its own.
+                self.f.free_ret_root = free_ret_root;
                 let ret = self.callee_ret(f);
                 // [generic-union-span] Flatten a nested span result back to
                 // the call's own (flat) type before anything else uses it.
@@ -6919,11 +6966,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let pad = Self::pad(indent);
         let n = rs_local(&local.0);
         let root = self.call_pos_root(value, indent);
-        let Some(root) = root else {
+        self.f.free_ret_root = None;
+        let code = self.value(value, indent);
+        // Only a Salvo fn's call sets it as it finishes; anything else (an
+        // intrinsic, a locator) could leave a call's among its arguments.
+        let salvo_call = matches!(&peel_wrappers(value).kind, ExprKind::Call { target: FnRef::Decl(id), .. } if self.s.ast_fn(id).is_some_and(|af| !af.intrinsic && !af.platform) && self.s.fn_decl(id).is_some_and(|f| !self.s.is_locator(f)));
+        let free_root = self.f.free_ret_root.take().filter(|_| salvo_call);
+        let Some(root) = root.or(free_root) else {
             self.error(messages::rs_pos_list_unsupported("built here"));
             return String::new();
         };
-        let code = self.value(value, indent);
         let t = self.ty(ty);
         self.f.kinds.insert(local.0.clone(), Kind::Owned);
         self.f.pos_lists.insert(local.0.clone(), root);
@@ -6978,6 +7030,31 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
             return found.map(|(_, h)| h);
+        }
+        // [rs-generic-proj] A Salvo fn answering a list of its bare `T`
+        // (`-> Mut List<T>`), `T` bound to a position in one local: in that
+        // local, as the binding names it.
+        if a.is_none() {
+            let f = self.s.fn_decl(id)?;
+            let ExprKind::Call { type_args, .. } = &value.kind else { return None };
+            let ti = match f.ret.strip_quals() {
+                Ty::Named { name, args: ra, .. } if name == "List" && ra.len() == 1 && !ra[0].is_proj() => f.type_params.iter().position(|t| super::rooted::is_bare_var(&ra[0], &t.name)),
+                _ => None,
+            }?;
+            let b = type_args.get(ti)?;
+            let link = b.quals().iter().find(|q| salvo_core::types::is_proj_name(&q.name)).and_then(|q| q.links.first().cloned());
+            // Only an owned list the caller holds: a list of positions or a
+            // handle named there is no root (left to the call's plan).
+            return match link {
+                Some(Ty::Link(rs)) => match rs.as_slice() {
+                    [Ty::ValueRef { path, .. }] if !path.contains('.') && !self.f.pos_lists.contains_key(path) && self.handle_of(path).is_none() && !self.f.pos_iters.contains_key(path) => {
+                        let h = super::paths::Handle { root: rs_local(path), steps: Vec::new() };
+                        Some(self.norm_handle(h))
+                    }
+                    _ => None,
+                },
+                _ => None,
+            };
         }
         let a = a?;
         // [rs-canbe-proj] Over a list of positions, the answer's positions

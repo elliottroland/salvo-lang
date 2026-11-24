@@ -1469,7 +1469,12 @@ the blanket rule:
     (`walk<T>(list: List<proj(?root) T>) -> Mut Walk<proj(?root) T>(list)`)
     alike. The parameter is lent read-only, the view fields are read-only
     (a borrow on Rust), and the fn is rooted over its list's elements
-    [rs-canbe-proj], so its call is `walk::<_, (), _>(&squad, &())`.
+    [rs-canbe-proj], so its call is `walk::<_, (), _>(&squad, &())`. **The
+    unslotted maker** (WP-S2r, 2026-11-24) is recognised by the same rule:
+    `iter<T>(list: List<T>) -> Mut ListIter<T>(list)`, no slot over `T` and
+    no hidden root, called with the list alone, `uiter(&squad)` and
+    `uiter::<usize>(&hurt)` over a list of positions ([rs-generic-proj]: its
+    `T` is what the caller holds, the positions included).
   * **A bound walk** (a `for`'s pass or a `let`) of such a maker's call over
     writable places, read only as a step's argument, whose steps are only
     tested and narrowed and whose elements are only read through, passed to
@@ -1516,6 +1521,33 @@ the blanket rule:
       at it: `squad[__emitted__3_].hp = 3i32`. The checker refuses a shape
       change of the list while the walk lives ([fate-poison]), so the
       positions stay valid.
+  * **A walk handed to an unslotted consumer** (WP-S2r, 2026-11-24): a
+    `?Next` consumer with no slot over its element (`map<It, T, U>(it: Mut
+    It, f: (T) -> U, ?Next<It, T>)`) binds `T` to what the walk hands out,
+    and its generic body never resolves it, so the walk's elements are
+    held as the walk holds them and everything over them is built at the
+    call ([rs-generic-proj], `ModuleEmitter::free_plan`, `fill_walk`):
+    * **a walk of a list of positions** (`uiter(hurt)`, or a bound walk of
+      one held as positions) is made over the positions (`uiter::<usize>(&hurt)`),
+      `T` is the position (`usize`, its root the positions' root), each
+      `?Next` fill steps the walk and copies the position out (`&mut
+      |__p0_, __p1_| { let __s_ = crate::next(&mut (*__p1_)); match __s_ {
+      U1(__e_) => U1(*__e_), U2(__f_) => U2(__f_) } }`), the walk's own type
+      argument is left to rustc (`_`), and each callback over `T` is built
+      at the call over the position, capturing the root (`each(uiter(hurt),
+      (p) -> { p.hp = 1 })` writes `squad`: the walk borrows `hurt`, the
+      callback `squad`). A result that is a list of `T` is the positions,
+      in the root the binding names;
+    * **a walk of a list of its own elements** (`uiter(squad)`) is held as a
+      borrow of the list, and `T` is the borrow of each element (`&Player`),
+      as for any free variable held as a borrow. A callback writing through
+      `T` is refused (`rs-generic-proj:shape`, and the walk's
+      `rs-iter-place:unsupported`): the walk and the callback would both
+      reach the list, one writing, which is the sharing a slot over `T`
+      says (design §5.4 rule 2: std's `each_mut` keeps `?e`);
+    * **a walk of positions whose root is not known at the call** (a
+      temporary, as `ufirst(uiter(hurt)) ?: …` makes) is
+      `rs-generic-proj:shape`.
   * **A walk handed to a bundled fn whose callback writes its elements**
     (std's `each_mut(iter(squad), f)`; `ModuleEmitter::walk_call`), and
     **an adaptor over such a walk** (`for p in filtering(iter(squad), keep)
@@ -1750,15 +1782,19 @@ the blanket rule:
     naming the shape: a value holding writable projections without being
     one; and, for a variable
     held as positions, a parameter over it other than `List<T>`, `List<Mut
-    T>` or a lent bare `T`, a variadic one, a non-list result, positions
+    T>`, a lent bare `T` or a step fill over a walk, a variadic one, a
+    result other than a list of `T` or of its places (`List<proj(xs) T>`)
+    or a walk of its list (`T`, `T?`: `remove_first(hurt)`), positions
     into two containers, a handle at a read-only bare `T` beside no list
     of positions, a callee that is a locator, keeps its callbacks or takes
     a root group, a fn value consumed or over a non-bare `T`, a lambda
     answering anything but its own parameter or assigning its parameter
     anything but a handle into its container; and a variable bound to a
-    walk's writable places with no argument giving their container (a
-    `?Next` consumer with no slot given `iter(squad)`, emit data
-    `types/generic_proj.sv`); and an owned place the checker joined with a
+    walk's writable places with no argument giving their container; a
+    `?Next` consumer given a walk of a list it owns whose callback writes
+    the elements, or a walk of positions whose root is not known at the
+    call ([rs-iter-place], emit data `types/generic_proj.sv`,
+    `iteration/unslotted.sv`); and an owned place the checker joined with a
     projection at a bare `T` (Q-G1, `same(q, d)` binding `proj(squad | d)
     Player`: the place would be lent as a borrow of a borrow; read off the
     argument's `Held { lent: true, composite: false }`, `body.rs`'s
@@ -1777,9 +1813,16 @@ the blanket rule:
     &__h1__, …)`), and all positions must be in one container.
     Otherwise the variable is what the caller holds (a borrow, as
     `count_owned::<&str>(&long)`), a projection argument at a bare lent
-    `T` lent one deeper (`&b`). A variable no argument holds, bound to a
-    writable projection or answered as positions (`lmap(hurt, (p) -> p)`'s
-    `U`), takes the position in the root its link names. A borrow beside
+    `T` lent one deeper (`&b`). A step fill over the variable gives it
+    the representation of the walk it steps: the position in the root of
+    a walk of a list of positions, the borrow for a walk of a list of
+    its own elements ([rs-iter-place]). A result `List<proj(xs) T>` over
+    positions is a list of borrows of them, copied flat
+    (`.into_iter().copied().collect::<Vec<usize>>()`). A variable no
+    argument holds, bound to a writable projection or answered as
+    positions, takes the position in the root its link names, or, with no
+    link (`map(hurt, (p) -> p)`'s `U`, bound to a rootless projection), in
+    the root of the position variable a callback answers it from. A borrow beside
     positions (a `p: proj(?r) Mut Player` parameter, a `&mut Player`,
     given beside a list of positions) is `rs-generic-proj:two-reps`.
   * **Call-site callbacks**: each fn value over a position variable is

@@ -1065,6 +1065,35 @@ checker/emitter disagreement.
   before on both backends, and **no run-data program newly hits
   `rs-generic-proj:kept-callback`** (a grep of the Rust emit results).
 
+### WP-S2r — Rust renders what unslotted std signatures need (backend; inside S, before S2; added 2026-11-21)
+
+S2 stopped before changing std (ROADMAP §0ce "WP-S's agent's calls",
+notes/WP-S.md): with std's slots removed, Rust would refuse calls it
+renders today, because the slot's hidden root is what carries the root to
+the generic body. The orchestrator's call (engineering, not a language
+question): the Rust piece comes first, so S2 lands whole. Probed at
+f0c1c702 with unslotted user copies of std functions:
+- an unslotted `?Next` consumer over a walk of writable places
+  (`reduce`/`map`/`each` over `iter(squad)`) is `rs-generic-proj:shape` /
+  `rs-iter-place:unsupported`: the walk's step and the consumer's callbacks
+  are fn values over `T := proj(squad) Mut P` built at the call site (J5),
+  so they capture the root; a `?Next` fill over a walk of places must be
+  wrapped at the call site like any other callback;
+- an unslotted list `filter(xs: List<T>, keep) -> Mut List<proj(xs) T>`
+  over `hurt` is `rs-generic-proj:shape` / `rs-pos-list:unsupported`: the
+  result's places of `T` collapse at instantiation through `Placed`
+  (J4: `Stored` when `T` is a position, the stored position copied out);
+- WP-M's `walk_maker` recognises `iter`'s slotted signature; the unslotted
+  `iter(list: List<T>) -> Mut ListIter<T>(list)` must be recognised by the
+  same rule (a struct with one root, the parameter, over `T`).
+Acceptance: unslotted user copies of `iter`, `reversed`, `enumerate`,
+`filter`, `map`, `reduce`, `each`, `to_list`, `sort_by`, `contains`,
+`first`, `remove_first` (and their iterator forms) render and run on both
+backends over an owned list, a list of positions, a walk over an owned list
+and a walk over a list of positions, with writes through the places where
+the signature allows; no O(n) copy on walk paths; every program that
+renders today still renders. Then S2 unslots std.
+
 ### WP-Q — Fn values hold the roots their types name (main tree; after S)
 
 - Design §5.4's held/handed rule: a fn value bound anywhere (argument,
@@ -1203,7 +1232,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | ~~A call result's `ref` container in the IR is its first lent argument's storage, so a pick of two positions in one container shows `proj<Player>` (golden `ir_pick_of_two_positions_in_one_container`), not the list~~ — removed by J3 (a lent argument that is a handle lends its container) | WP-C2 (recorded) | WP-J (J3, done) |
 | ~~The `root = x` override is checked by equality (every argument's root is `x`; an owned argument refuses it), not design §3.9's subtyping; effect members do not take an override yet~~ | WP-C2 (second part) | removed by C2's third part (subtyping: an owned temporary agrees; effect members take it) |
 | ~~Rust refuses the calls the retired `proj-type-var:rooted`/`held` refused (`rs-generic-proj:unsupported`)~~ — narrowed by J5a, retired by J5b; added: **`rs-generic-proj:kept-callback`** (the Rust rendering record §7: a kept fn value over the variable, a closure over what the call consumed, a capture meeting another use of its root; captures per N8, still over-approximated for a `Mut T` parameter only read) | WP-C3; `kept-callback` J5b | WP-Q (retires `kept-callback`) |
-| `rs-generic-proj:shape` (J5b): ~~a union holding a projection bound to an unslotted `T`~~ (rendered as the union by J6); a value holding writable projections without being one; and over positions a parameter other than `List<T>`, `List<Mut T>` or a lent bare `T`, a variadic one, a non-list result, positions in two containers, a handle at a read-only bare `T` beside no positions (the materialized borrow is not built), a locator, a callee keeping its callbacks or taking a root group, a fn value consumed or over a non-bare `T`, a lambda answering anything but its own parameter or assigning it anything but a handle; Kotlin runs them. `rs-generic-proj:host`: a platform fn or an intrinsic binding such a variable (none reachable in the suite) | WP-J (J5b) | the union case removed by J6 (the union, as the caller holds it); the rest open (WP-I for host code) |
+| `rs-generic-proj:shape` (J5b): ~~a union holding a projection bound to an unslotted `T`~~ (rendered as the union by J6); a value holding writable projections without being one; and over positions a parameter other than `List<T>`, `List<Mut T>` or a lent bare `T`, a variadic one, a non-list result, positions in two containers, a handle at a read-only bare `T` beside no positions (the materialized borrow is not built), a locator, a callee keeping its callbacks or taking a root group, a fn value consumed or over a non-bare `T`, a lambda answering anything but its own parameter or assigning it anything but a handle; Kotlin runs them. `rs-generic-proj:host`: a platform fn or an intrinsic binding such a variable (none reachable in the suite) ; ~~a variable bound to a walk's writable places with no argument giving their container (an unslotted `?Next` consumer), a non-list result of a walk maker, a `List<proj(xs) T>` result, a rootless answer variable~~ (WP-S2r: rendered by the walk's representation, call-site fills and the flat copy); added by WP-S2r: a consumer's writing callback over a walk of a list it owns (design §5.4 rule 2, permanent while `each_mut` keeps its slot), a walk of positions whose root is not known at the call | WP-J (J5b); WP-S2r | the union case removed by J6 (the union, as the caller holds it); the walk cases by WP-S2r; the rest open (WP-I for host code; a `T`/`T?` result over positions, `remove_first(hurt)`, no remover yet) |
 | `rs-generic-proj:two-reps`: a borrow beside positions (a `p: proj(?r) Mut Player` parameter, `&mut Player` on Rust, given beside a list of positions: `inner2`, `inner`, declaration-only programs the checker accepts and Kotlin runs) | WP-J (J5a) | open (the read-only shape has a known conversion, a list of borrows at the cost of a copy, the Rust rendering record §2.1 rule 3) |
 | A lambda's parameter assigned whole (`(x) -> { x = h }`) fails kotlinc (`'val' cannot be reassigned`); Rust rebinds a copy of the position (run data `types/free_callbacks.sv`, Rust only) | before P1 (found by J5a) | open (the Kotlin backend's lambda parameters) |
 | ~~The Rust predicate over an effect member's own type parameters counts every member parameter as a value parameter (`ir::Member` has no implicit count; WP-C3's agent's call 5)~~ — removed by J1 (`ir::Member.implicit_params`) | WP-C3 | WP-J (J1, done) |
@@ -1279,7 +1308,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | E1 | main | L3 | done (814/814, 3m46) | 4f3e1d2c |
 | I | backend | J; **stop: user checkpoint before** (host ABI) | todo | |
 | M | main | E1 | done (814/814, 3m55); `search_loop` left for the user (ROADMAP §0ce "WP-M's agent's calls") | 1fcae9d5 |
-| S | main | L, J, I, M | todo | |
+| S | main | M | S0 3295ba0a (814/814, 4m21), S1 f0c1c702 (814/814, 4m11); S2r (Rust renders unslotted consumers) next, then S2, S3, S4 | 3295ba0a, f0c1c702 |
 | Q | main | S | todo | |
 | N | main | G, L, J, I, M, S, Q | todo | |
 | P | main | all | todo | |

@@ -292,6 +292,22 @@ pub struct FreePlan {
     /// Arguments at a written top-level slot, passed as their positions by
     /// `top_slot_args`.
     pub at_slots: Vec<usize>,
+    /// [rs-iter-place] The `?Next` fills stepping a walk over a list of
+    /// positions: each answers the position its step answers, copied out.
+    pub fills: Vec<usize>,
+    /// The walks those fills step: they hold positions and borrow only
+    /// the list of them, never the positions' root.
+    pub walks: Vec<usize>,
+}
+
+/// [rs-iter-place] How the walk a step fill steps holds its elements.
+enum FillWalk {
+    /// Over a list of positions (`iter(hurt)`): positions into that root.
+    Positions(Handle),
+    /// Over a list of its own elements, held as their borrows.
+    Borrows,
+    /// A walk of positions whose root is not known here (a temporary).
+    Unknown,
 }
 
 /// [rs-generic-proj] Why a call binding a free variable to a projection
@@ -319,6 +335,18 @@ pub enum CbRefusal {
 /// `Mut List<Mut T>`).
 fn list_of(t: &Ty, v: &str) -> bool {
     matches!(t.strip_quals(), Ty::Named { name, args, .. } if name == "List" && args.len() == 1 && !args[0].is_proj() && super::rooted::is_bare_var(&args[0], v))
+}
+
+/// A list of places of `v` (`List<proj(xs) T>`): over positions, a list of
+/// borrows of them, which the caller copies flat.
+fn list_of_places(t: &Ty, v: &str) -> bool {
+    matches!(t.strip_quals(), Ty::Named { name, args, .. } if name == "List" && args.len() == 1 && args[0].is_proj() && !args[0].has_none_arm() && super::rooted::is_bare_var(&args[0], v))
+}
+
+/// A list of `v` or of its places, as a result over a variable held as
+/// positions is a list of the positions.
+pub(crate) fn list_over(t: &Ty, v: &str) -> bool {
+    list_of(t, v) || list_of_places(t, v)
 }
 
 /// The bare variable `v` (`T`, `Mut T`), no projection or option.
@@ -350,7 +378,7 @@ fn holds_fn_over(t: &Ty, v: &str) -> bool {
 }
 
 /// Whether `t` holds a writable projection outside fn types.
-fn holds_mut_proj(t: &Ty) -> bool {
+pub(crate) fn holds_mut_proj(t: &Ty) -> bool {
     match t {
         Ty::Qualified { quals, base } => (quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name)) && quals.iter().any(|q| q.name == "Mut")) || holds_mut_proj(base),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(holds_mut_proj),
@@ -477,6 +505,40 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let mut adapt: Vec<(usize, Handle, String)> = Vec::new();
             let mut lists = Vec::new();
             let mut deeper = Vec::new();
+            let writes = tys.iter().skip(f.effect_params).any(|t| writes_var(t, v));
+            // [rs-iter-place] A step fill over `v` (`?Next<It, T>`): the walk
+            // it steps holds `v` as the caller holds the walk's elements.
+            let mut fills_v = Vec::new();
+            let mut walks_v = Vec::new();
+            for (j, t) in tys.iter().enumerate().skip(f.effect_params) {
+                let Ty::Fn { params: fps, ret: fret, .. } = t.strip_quals() else { continue };
+                if !super::bundle::is_step(t) || !super::rooted::mentions(fret, v) {
+                    continue;
+                }
+                let itv = fps.iter().find_map(|fp| f.type_params.iter().find(|tp| !tp.effect && &tp.name != v && super::rooted::is_bare_var(fp, &tp.name)).map(|tp| tp.name.clone()));
+                let k = itv.and_then(|itv| tys.iter().enumerate().skip(f.effect_params).find(|(_, pt)| !matches!(pt.strip_quals(), Ty::Fn { .. }) && super::rooted::is_bare_var(pt, &itv)).map(|(k, _)| k));
+                // A walk made inside (`?iter`) is the callee's own.
+                let Some(k) = k else { continue };
+                if k >= args.len() || j >= args.len() {
+                    return Err(shape("a step over it is past the call's arguments"));
+                }
+                match self.fill_walk(&args[k]) {
+                    Some(FillWalk::Positions(h)) => {
+                        let h = self.norm_handle(h);
+                        if !self.same_root(&mut root, h) {
+                            return Err(shape("its positions are into two containers"));
+                        }
+                        position = true;
+                        fills_v.push(j);
+                        walks_v.push(k);
+                    }
+                    Some(FillWalk::Borrows) if writes => return Err(shape("its walk lends the elements of the list it walks, which a callback writes: the walk and the callback reach one list (a slot over it says they share it)")),
+                    Some(FillWalk::Borrows) => borrow = true,
+                    Some(FillWalk::Unknown) => return Err(shape("its walk is of positions whose container is not known here")),
+                    // Any other walk: as before, by the binding.
+                    None => {}
+                }
+            }
             for (i, (p, t)) in f.params.iter().zip(&tys).enumerate().skip(f.effect_params) {
                 if matches!(t.strip_quals(), Ty::Fn { .. }) || !super::rooted::mentions(t, v) {
                     continue;
@@ -511,7 +573,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     return Err(shape("a parameter over it is neither `List<T>`, `List<Mut T>` nor a lent bare `T`"));
                 }
             }
-            let writes = tys.iter().skip(f.effect_params).any(|t| writes_var(t, v));
             // The result: a list of the positions the caller holds as one,
             // or of what it holds as borrows.
             let mut ret_borrow = false;
@@ -520,7 +581,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if holds_fn_over(&f.ret, v) {
                     return Err(shape("its result holds a fn value over it"));
                 }
-                if !list_of(&f.ret, v) {
+                if self.walk_maker(f).is_some() {
+                    // [rs-iter-place] A walk of its list: positions where
+                    // the list is of positions, as the caller holds them.
+                } else if !list_of(&f.ret, v) && !list_of_places(&f.ret, v) {
                     // Any result shape over the borrow the caller holds.
                     ret_other = true;
                 } else if super::body::is_pos_list(e_ty) {
@@ -561,12 +625,42 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 return Err(shape("no argument gives its container"));
             };
             plan.lists.extend(lists);
+            plan.fills.extend(fills_v);
+            plan.walks.extend(walks_v);
             plan.pos.push(FreePos { var: v.clone(), ti, root, elem: elem_of(b) });
         }
         // A variable met only in fn types and the result takes the root of
         // the position its link names.
         for (v, ti, b) in linked {
             let link = b.quals().iter().find(|q| salvo_core::types::is_proj_name(&q.name)).and_then(|q| q.links.first().cloned());
+            // A variable bound with no root of its own that callbacks answer
+            // from their parameters over positions (`map(hurt, (p) -> p)`'s
+            // `U`): the root of those positions, when every position any such
+            // callback is handed is in one.
+            if link.is_none() {
+                let mut roots: Vec<Handle> = Vec::new();
+                let mut answering = false;
+                for t in &tys {
+                    let Ty::Fn { params: fps, ret: fret, .. } = t.strip_quals() else { continue };
+                    if !bare_plain(fret, &v) {
+                        continue;
+                    }
+                    answering = true;
+                    roots.extend(plan.pos.iter().filter(|p| fps.iter().any(|fp| super::rooted::mentions(fp, &p.var))).map(|p| p.root.clone()));
+                }
+                if answering && !roots.is_empty() {
+                    let mut one: Option<Handle> = None;
+                    for r in roots {
+                        if !self.same_root(&mut one, r) {
+                            return Err(FreeRefusal::Shape(v, b, "a callback answers it from positions into two containers"));
+                        }
+                    }
+                    if let Some(root) = one {
+                        plan.pos.push(FreePos { var: v, ti, root, elem: elem_of(&b) });
+                        continue;
+                    }
+                }
+            }
             let name = match link {
                 Some(Ty::Link(rs)) => match rs.as_slice() {
                     [Ty::ValueRef { path, .. }] if !path.contains('.') => super::body::rs_local(path),
@@ -585,6 +679,33 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return Err(FreeRefusal::Shape(v, b, "the callee is a locator, keeps its callbacks or takes a root group"));
         }
         Ok(plan)
+    }
+
+    /// [rs-iter-place] How the walk `a` a step fill steps holds its
+    /// elements: a walk maker's call over a list of positions, or a local
+    /// walk held so, steps positions into their root; one over a list of
+    /// its own elements, or a local walk held as a borrow, lends them.
+    fn fill_walk(&self, a: &Expr) -> Option<FillWalk> {
+        let x = super::body::peel_wrappers(a);
+        if let Some((_, list, _)) = self.walk_maker_call(x) {
+            if let Some(l) = self.pos_list_arg(list) {
+                return Some(self.f.pos_lists.get(&l).cloned().map_or(FillWalk::Unknown, FillWalk::Positions));
+            }
+            return Some(if super::body::is_pos_list(&list.ty) { FillWalk::Unknown } else { FillWalk::Borrows });
+        }
+        let ExprKind::Read { place, .. } = &x.kind else { return None };
+        if !place.steps.is_empty() {
+            return None;
+        }
+        if let Some(h) = self.f.pos_iters.get(&place.root.0) {
+            return Some(if matches!(self.f.pos_shapes.get(&place.root.0), Some(super::rooted::WalkShape::Stored)) { FillWalk::Positions(h.clone()) } else { FillWalk::Unknown });
+        }
+        // A walk held as a borrow of its list: of its own elements only.
+        let Ty::Named { args: wargs, .. } = x.ty.strip_quals() else { return None };
+        if !self.s.declares_roots(&x.ty) {
+            return None;
+        }
+        Some(if wargs.first().is_some_and(|e| self.s.holds_proj(e)) { FillWalk::Unknown } else { FillWalk::Borrows })
     }
 
     /// Whether a value of type `t` may hold a borrow into the local
@@ -640,6 +761,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let t = self.s.unalias(&p.ty);
             let Ty::Fn { params: fps, ret: fret, .. } = t.strip_quals() else { continue };
             let Some(v) = over(&t) else { continue };
+            if plan.fills.contains(&i) {
+                continue;
+            }
             if p.mode != PassMode::Lent || p.variadic || i >= args.len() {
                 return Err((v, CbRefusal::Shape("a fn value over it is consumed, written or variadic")));
             }
@@ -757,7 +881,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 return refuse();
             }
             for (j, x) in args.iter().enumerate() {
-                if cb_args.contains(&j) || plan.lists.contains(&j) || plan.at_slots.contains(&j) || plan.handles.iter().any(|(i, _)| *i == j) {
+                if cb_args.contains(&j) || plan.lists.contains(&j) || plan.walks.contains(&j) || plan.fills.contains(&j) || plan.at_slots.contains(&j) || plan.handles.iter().any(|(i, _)| *i == j) {
                     continue;
                 }
                 let mode = f.params.get(j).map(|p| p.mode).unwrap_or(PassMode::Lent);

@@ -155,6 +155,53 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — Unslotted walks and their consumers render on Rust (WP-S2r of ROOTS_BUILD_PLAN.md; [rs-generic-proj] [rs-iter-place])
+
+The orchestrator's call (2026-11-21): before S2 removes std's root slots,
+the Rust backend renders the unslotted signatures from the call site, by
+the design's model (§5.3, §5.7: a generic body never resolves a `T`).
+Calls in ROADMAP §0ce "WP-S2r's agent's calls" 1–5; what S2 must know,
+"WP-S2r left". No language rule changed; Kotlin untouched.
+
+- **The unslotted walk maker** (`walk_maker`): `iter<T>(list: List<T>) ->
+  Mut ListIter<T>(list)`, with no slot over `T` and no hidden root, is
+  recognised by the same rule as the slotted one (`Detach.hidden`), called
+  with the list alone: detached over a list it owns, nothing copied
+  (`crate::uiter(&squad)`, the struct made over the list per step), and at
+  `T = usize` over a list of positions (`crate::uiter::<usize>(&hurt)`).
+- **An unslotted `?Next` consumer** (`free_plan`'s step fills, `fill_walk`):
+  its `T` takes the representation of the walk the fill steps. Over a walk
+  of positions `T` is the position, the fill is rebuilt at the call to copy
+  each stepped position out, the callbacks are the call-site callbacks of
+  J5 capturing the root, and the walk (which borrows only the list of
+  positions) is no capture conflict; over a walk of a list it owns, `T` is
+  the borrow, and a callback writing the elements stays refused (design
+  §5.4 rule 2).
+- **Results over positions**: a `List<proj(xs) T>` result is the list of
+  borrows copied flat, a `List<T>` result's root is read off the binding
+  (`call_pos_root`), and a rootless answer variable (`map(hurt, (p) ->
+  p)`'s `U`) takes the root of the position it is answered from.
+- **The acceptance probe**, unslotted copies of `iter`, `reversed`,
+  `enumerate`, `filter`, `map`, `reduce`, `each`, `to_list`, `sort_by`,
+  `contains`, `first`, `remove_first` (list and walk forms) over `squad`,
+  `hurt`, `uiter(squad)` and `uiter(hurt)`: everything the checker accepts
+  renders and prints what Kotlin prints, but a writing callback over
+  `uiter(squad)` (`each`), a single position answered over positions
+  (`remove_first(hurt)`, `first(uiter(hurt))`; std's `remove_first(hurt)`
+  is refused today too) and a walk of positions through a temporary, each
+  `rs-generic-proj:shape`. `contains`'s walk form is the checker's
+  independence refusal (its element and its walk reach one root, rule 2). At f0c1c702, 15 of the first 48 cases rendered.
+- **Found**: writes through an unslotted `-> Mut List<proj(list) T>` over
+  an owned list are refused by the checker (no `ref`; S2 must fix it before
+  unslotting `filter`, `to_list`, `first`'s walk form); a generic body's
+  `insert_at` into an unannotated nested-projection list fails rustc,
+  slotted or not (ROADMAP §0ce "WP-S2r left").
+- **Tests**: run data `iteration/unslotted.sv` (14 programs, both
+  backends), Rust emit data `iteration/unslotted.sv` (7 cases: 5 renderings,
+  among them no `(0..squad.len())` on a walk path, and 2 refusals);
+  `types/generic_proj.sv`'s read-only `cw(iter(squad), …)` flipped from
+  refused to emitted. Goldens and every other emitted file unchanged.
+
 ### 2026-11-24 — A projection at a bare `T` is lent only where something else binds `T` owned (WP-S's S1, Q-G1, of ROOTS_BUILD_PLAN.md; [proj-generic-lend] [proj-type-var] [fate-lambda-view] [rs-generic-proj])
 
 The user's Q-G1 (2026-11-21, design §5.2) built: the binding of bare

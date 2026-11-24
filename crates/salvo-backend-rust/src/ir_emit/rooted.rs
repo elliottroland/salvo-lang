@@ -405,6 +405,9 @@ pub struct Detach {
     /// The fields viewing the list, and the others, by Rust name.
     pub views: Vec<String>,
     pub state: Vec<String>,
+    /// Whether the maker takes its list's elements' hidden root
+    /// (`iter(&squad, &())`, a slot over them), or none (`iter(&squad)`).
+    pub hidden: bool,
 }
 
 impl Detach {
@@ -472,16 +475,22 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if g.effect_params != 0 || g.implicit_params != 0 || g.params.len() != 1 || g.params[0].mode != PassMode::Lent {
             return None;
         }
-        // Rendered as any fn rooted over its list's elements: the list, then
-        // its hidden root (`iter(&squad, &())`) [rs-canbe-proj].
-        if !matches!(self.rooted_vars(g).as_slice(), [r] if r.lists == [0]) {
-            return None;
-        }
         let Ty::Named { name, args, .. } = g.params[0].ty.strip_quals() else { return None };
         if name != "List" || args.len() != 1 {
             return None;
         }
         let v = g.type_params.iter().find(|t| !t.effect && is_bare_var(&args[0], &t.name))?;
+        // Rendered as any fn rooted over its list's elements: the list, then
+        // its hidden root (`iter(&squad, &())`) [rs-canbe-proj]; or, with no
+        // slot over them (`list: List<T>`), the list alone ([rs-generic-proj]:
+        // the elements are what the caller holds, positions included).
+        let rooted = self.rooted_vars(g);
+        let hidden = matches!(rooted.as_slice(), [r] if r.lists == [0]);
+        // Called `uiter::<usize>(&hurt)` over positions: one type parameter.
+        let unslotted = rooted.is_empty() && g.type_params.len() == 1 && !args[0].is_proj() && !salvo_core::ir::sig::slot_over(self.s.slotted.of_fn(g), &v.name) && self.bundle_vars_of(g).is_none() && self.hidden_roots(g).is_empty();
+        if !hidden && !unslotted {
+            return None;
+        }
         let Ty::Named { name: s, args: rargs, roots } = g.ret.strip_quals() else { return None };
         if roots.len() != 1 || !rargs.first().is_some_and(|a| is_bare_var(a, &v.name)) || salvo_core::ir::sig::ret_roots(salvo_core::ir::sig::Sig::of(g)) != [0] {
             return None;
@@ -513,7 +522,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return None;
         }
         let path = self.type_path(&self.s.key_of(&sd.id, &sd.name));
-        Some(Detach { path, views, state })
+        Some(Detach { path, views, state, hidden })
     }
 
     /// [rs-iter-place] Whether `value` makes a walk of a list's places (a
@@ -1033,7 +1042,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// callback over its elements writes them, so the call renders as any
     /// other; else the call's shape or why it cannot be rendered.
     pub fn walk_call(&mut self, f: &FnDecl, ps: &[Param], args: &[salvo_core::ir::Expr], forced: bool, indent: usize) -> Option<Result<WalkCall, &'static str>> {
-        use salvo_core::ir::{ExprKind, FnRef};
+        use salvo_core::ir::ExprKind;
         let idx = self.walk_param(f).filter(|&i| args.get(i).is_some_and(|a| self.walk_src(a).is_some()))?;
         if self.bundle_vars_of(f).is_none() {
             return None;
@@ -1075,42 +1084,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             if over_it {
                 // A `?Next` fill: `(e, it) -> next(it)`.
-                let fill = match &super::body::peel_wrappers(&args[j]).kind {
-                    ExprKind::Lambda { params: lps, body, .. } => {
-                        let last = lps.last().map(|x| x.local.0.clone());
-                        let call = body.value.as_deref().or(match body.stmts.as_slice() {
-                            [salvo_core::ir::Stmt::Expr(e)] | [salvo_core::ir::Stmt::Return(Some(e), _)] => Some(e),
-                            _ => None,
-                        });
-                        match call.map(|c| &super::body::peel_wrappers(c).kind) {
-                            Some(ExprKind::Call { target: FnRef::Decl(nid), args: nargs, .. })
-                                if self.s.fn_decl(nid).is_some_and(steps_positions) && nargs.last().is_some_and(|x| matches!(&super::body::peel_wrappers(x).kind, ExprKind::Read { place, .. } if place.steps.is_empty() && Some(&place.root.0) == last.as_ref())) =>
-                            {
-                                let (nid, nargs, lps) = (nid.clone(), nargs.clone(), lps.clone());
-                                let fx: Vec<Result<usize, String>> = nargs[..nargs.len() - 1]
-                                    .iter()
-                                    .map(|x| match &super::body::peel_wrappers(x).kind {
-                                        ExprKind::Read { place, .. } if place.steps.is_empty() && lps.iter().any(|p| p.local == place.root) => Ok(lps.iter().position(|p| p.local == place.root).unwrap_or(0)),
-                                        _ => Err(format!("&{}", self.value(x, indent))),
-                                    })
-                                    .collect();
-                                Some((j, nid, lps.len(), fx))
-                            }
-                            _ => None,
-                        }
-                    }
-                    // A named step given as it is.
-                    ExprKind::FnValue(FnRef::Decl(nid)) if self.s.fn_decl(nid).is_some_and(steps_positions) => {
-                        let n = match t.strip_quals() {
-                            Ty::Fn { params, effects, .. } => salvo_core::threaded_effects(effects).len() + params.len(),
-                            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => 1,
-                            _ => 1,
-                        };
-                        let fx = (0..n.saturating_sub(1)).map(Ok).collect();
-                        Some((j, nid.clone(), n, fx))
-                    }
-                    _ => None,
-                };
+                let fill = self.fill_step(&t, &args[j], indent).map(|(nid, n, fx)| (j, nid, n, fx));
                 match fill {
                     Some(x) => fills.push(x),
                     None => why = Some("steps the walk other than by a step of it"),
@@ -1184,6 +1158,50 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         let mutable = self.bundled_fn_mut(f);
         Some(Ok(WalkCall { idx, walk, t_var, root, elem, fills, callbacks, mutable, forced }))
+    }
+
+    /// [rs-iter-place] A `?Next` fill `arg` of fn type `t` that steps its
+    /// walk by a step of it (`(e, it) -> next(it)`, or the step by name):
+    /// the step, how many parameters the fill takes, and the effect packs it
+    /// hands the step (by the fill's parameter it reads, or rendered).
+    pub(crate) fn fill_step(&mut self, t: &Ty, arg: &salvo_core::ir::Expr, indent: usize) -> Option<(salvo_core::ir::DeclId, usize, Vec<Result<usize, String>>)> {
+        use salvo_core::ir::{ExprKind, FnRef};
+        match &super::body::peel_wrappers(arg).kind {
+            ExprKind::Lambda { params: lps, body, .. } => {
+                let last = lps.last().map(|x| x.local.0.clone());
+                let call = body.value.as_deref().or(match body.stmts.as_slice() {
+                    [salvo_core::ir::Stmt::Expr(e)] | [salvo_core::ir::Stmt::Return(Some(e), _)] => Some(e),
+                    _ => None,
+                });
+                match call.map(|c| &super::body::peel_wrappers(c).kind) {
+                    Some(ExprKind::Call { target: FnRef::Decl(nid), args: nargs, .. })
+                        if self.s.fn_decl(nid).is_some_and(steps_positions) && nargs.last().is_some_and(|x| matches!(&super::body::peel_wrappers(x).kind, ExprKind::Read { place, .. } if place.steps.is_empty() && Some(&place.root.0) == last.as_ref())) =>
+                    {
+                        let (nid, nargs, lps) = (nid.clone(), nargs.clone(), lps.clone());
+                        let fx: Vec<Result<usize, String>> = nargs[..nargs.len() - 1]
+                            .iter()
+                            .map(|x| match &super::body::peel_wrappers(x).kind {
+                                ExprKind::Read { place, .. } if place.steps.is_empty() && lps.iter().any(|p| p.local == place.root) => Ok(lps.iter().position(|p| p.local == place.root).unwrap_or(0)),
+                                _ => Err(format!("&{}", self.value(x, indent))),
+                            })
+                            .collect();
+                        Some((nid, lps.len(), fx))
+                    }
+                    _ => None,
+                }
+            }
+            // A named step given as it is.
+            ExprKind::FnValue(FnRef::Decl(nid)) if self.s.fn_decl(nid).is_some_and(steps_positions) => {
+                let n = match t.strip_quals() {
+                    Ty::Fn { params, effects, .. } => salvo_core::threaded_effects(effects).len() + params.len(),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => 1,
+                    _ => 1,
+                };
+                let fx = (0..n.saturating_sub(1)).map(Ok).collect();
+                Some((nid.clone(), n, fx))
+            }
+            _ => None,
+        }
     }
 
     /// [rs-iter-place] [rs-root-bundle] Rewrites a walk call's arguments (see
@@ -1316,7 +1334,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if let Some(l) = self.pos_list_arg(list) {
             let root = self.f.pos_lists.get(&l).cloned()?;
             let path = self.fn_path(id);
-            return Some((format!("{path}::<usize, (), _>(&{}, &())", super::body::rs_local(&l)), None, root, WalkShape::Stored));
+            let call = if d.hidden { format!("{path}::<usize, (), _>(&{}, &())", super::body::rs_local(&l)) } else { format!("{path}::<usize>(&{})", super::body::rs_local(&l)) };
+            return Some((call, None, root, WalkShape::Stored));
         }
         let mut pre = Vec::new();
         let h = self.anchor_handle(list, indent, &mut pre).filter(|_| pre.is_empty())?;
@@ -1348,7 +1367,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // The maker over the list as the steps will lend it (its hidden
         // root `()`: the list's elements are its own, [rs-slot-root]).
         let maker = self.fn_path(id);
-        let walk = format!("{{ let __w_ = {maker}::<_, (), _>(&{place}, &()); {} }}", d.over(&format!("&{nil}"), "__w_"));
+        let made = if d.hidden { format!("{maker}::<_, (), _>(&{place}, &())") } else { format!("{maker}(&{place})") };
+        let walk = format!("{{ let __w_ = {made}; {} }}", d.over(&format!("&{nil}"), "__w_"));
         binds.push(format!("let {nil} = crate::seq::nil_of(&{place});"));
         Some((walk, Some(binds.join(" ")), h, WalkShape::Detached(d)))
     }

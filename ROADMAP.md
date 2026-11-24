@@ -2451,6 +2451,11 @@ WP-C2 entry, "C2's first slice"):
   parameter `i` whose Rust type is the tuple of the struct's roots, chosen
   per call, unpacked for the struct's own members) is the motivating
   example; ROOTS_BUILD_PLAN.md WP-I's checkpoint answers.
+- **Orchestrator's calls after WP-S's first two slices (2026-11-21)**:
+  S2 is preceded by WP-S2r (Rust renders what unslotted std signatures
+  need; ROOTS_BUILD_PLAN.md), so std is unslotted in one piece; `emitted`'s
+  slot goes in S2 (no rule of design §5.4 applies: it re-wraps its
+  argument, and a bare `T` binds the projection).
 - **WP-L left**:
   - *(A struct field declared with a state qualifier: decided by the user
     2026-11-21, first as option (a) (built by WP-L2), then replaced by the
@@ -2690,15 +2695,60 @@ WP-C2 entry, "C2's first slice"):
      given a projection is lent as before Q-G1. A kept bare `x: T` beside a
      consumed one of the same `T` reads every projection it joins as a
      borrow, in either order (`read_vars`).
+- **WP-S2r's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-S2r entry):
+  1. **A `?Next` fill gives its consumer's `T` the representation of the
+     walk it steps** (`fill_walk`): a walk maker's call over a list of
+     positions, or a bound walk of one held as positions, makes `T` the
+     position, the fill rebuilt at the call to copy each stepped position
+     out; a walk of a list of its own elements makes `T` the borrow. A
+     walk of positions whose root is not known at the call (a temporary
+     the IR makes for `ufirst(uiter(hurt)) ?: …`) is refused rather than
+     guessed; any other walk (an adaptor, a walk the callee makes) is
+     decided by the binding, as before.
+  2. **Over a walk of a list it owns, a consumer's callback writing the
+     elements stays refused** (`rs-generic-proj:shape` beside the walk's
+     `rs-iter-place:unsupported`): the fill and the callback would both
+     capture the list, one `&mut`, which is design §5.4 rule 2's sharing;
+     no closure pair renders it without a hidden root (or `unsafe`, not
+     considered). std's `each_mut` keeps its slots, so nothing regresses.
+  3. **A result `List<proj(xs) T>` over positions is copied flat**
+     (`Vec<&usize>` → `Vec<usize>`, O(k) in the result, as std's slotted
+     `filter` already does), rather than threading `Placed` through a
+     non-locator body; no walk path copies.
+  4. **A type argument holding the writable projections beside a free
+     position (`UIter<proj(squad) Mut Player>(hurt)`) is spelled `_`** in
+     the turbofish, rustc inferring it from the walk.
+  5. **A callback's rootless answer variable takes the root of the position
+     it is answered from** (`map(hurt, (p) -> p)`'s `U := proj Player`,
+     the checker's binding naming no root): `free_plan`'s linked step, and
+     `free_ret_root` for the `let` binding the list.
+- **WP-S2r left** (what S2 must know; emit data `iteration/unslotted.sv`):
+  - **Rust still refuses** (ids): a consumer's writing callback over a walk
+    of a list it owns (above, call 2; `each_mut` keeps its slot); a single
+    position answered over positions, `T`/`T?` (`remove_first(hurt)`,
+    `first(iter(hurt))`; std's platform `remove_first(hurt)` is refused
+    the same today, `rs-pos-list:host`), `rs-generic-proj:shape`; a walk of
+    positions through a temporary, `rs-generic-proj:shape`.
+  - **Checker, before S2 unslots `filter`, `to_list`, `sort_by`, `first`'s
+    walk form**: an unslotted result `Mut List<proj(list) T>` (and `T?`
+    over a walk) at `T := Mut Player` over an **owned** list answers
+    borrows, not places: `for p in ufilter(squad, …) { p.hp = 1 }` is
+    refused ("no known place"), where std's slotted `proj(list)
+    proj(?root) T` gives `ref` (the slot entry's `ref` kind in
+    `subst_slot_links`). Read-only, and over a list of positions, it
+    checks and runs on both backends. Repro: run data
+    `iteration/unslotted.sv`'s `filter` program with `p.hp = 100` in the
+    owned-list part.
+  - **Found (not S2r's): a generic body's `insert_at(out, at, x)` into `let
+    out: Mut List<proj(list) T> = Mut List()` beside a read of `out`'s
+    elements fails rustc** (E0308: the `let` is unannotated, a nested
+    projection, and rustc infers `Vec<T>` from the read), slotted or not.
+    A [backend-never-wrong] defect; repro: `ssort_by<T>(list:
+    List<proj(?root) T>, cmp: (T, T) -> Int) -> Mut List<proj(list)
+    proj(?root) T>` inserting each element at the first index `cmp` puts
+    after it.
 - **WP-S left**:
-  - **An unslotted `?Next` consumer over a walk of writable places is
-    refused on Rust** (`rs-generic-proj:shape`, "no argument gives its
-    container"; with a writable callback the iterator refusal): the walk's
-    root reaches a slotted consumer as the slot's hidden root, and nothing
-    carries it to an unslotted one. Kotlin runs it (run data
-    `types/free_binding.sv`). This blocks unslotting std's iterator
-    consumers (`map`, `filter`, `reduce`, … over `It`): `reduce(iter(squad),
-    0, (a, p) -> a + p.hp)` renders today and would be refused.
   - **Rust: an owned place joined with a projection at a bare `T`** (S1,
     Q-G1: `same(q, d)` binds `proj(squad | d) Player`) is
     `rs-generic-proj:shape`: the place would be lent as a borrow of a

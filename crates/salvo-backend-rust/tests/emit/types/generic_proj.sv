@@ -345,12 +345,10 @@ fn main() -> None {
     walk(iter(squad), () -> { cb() })
 }
 
-//--- an_unslotted_consumer_over_a_walk_of_places_is_refused
-// [rs-generic-proj] A `?Next` consumer with no slot, given a walk of
-// writable places, binds its `T` to them with no argument giving their
-// container (the walk's root travels with no slot): refused, and run by
-// the Kotlin backend (run data `types/free_binding.sv`). A walk of borrows
-// or of owned values renders.
+//--- an_unslotted_consumer_over_a_walk_of_a_list_renders_over_its_borrows
+// [rs-generic-proj] [rs-iter-place] A `?Next` consumer with no slot, given
+// a walk of a list it reads only: its `T` is what the walk lends, a borrow
+// of each element (run data `types/free_binding.sv`).
 struct Player canbe Mut { hp: Int }
 
 fn cw<It, T>(it: Mut It, keep: (x: T) -> Bool, ?Next<It, T>) -> Int => it: Mut, keep {
@@ -365,13 +363,15 @@ fn cw<It, T>(it: Mut It, keep: (x: T) -> Bool, ?Next<It, T>) -> Int => it: Mut, 
 
 fn main() -> None {
     let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
-    //~ refused[rs-generic-proj:shape]
+    //~ emits: crate::cw::<crate::std_core_list::ListIter<'_, crate::Player>, &crate::Player>(&mut crate::std_core_list::iter::<crate::Player, (), _>(&squad, &()), &mut |mut q| -> bool {
     let _a = cw(iter(squad), (q) -> q.hp < 5)
 }
 
 //--- a_writing_unslotted_consumer_over_a_walk_of_places_is_refused
-// [rs-iter-place] The same with a writable callback: the walk hands out
-// writable places to a consumer with no slot (Kotlin runs it).
+// [rs-generic-proj] [rs-iter-place] The same with a writable callback: the
+// walk and the callback would both reach `squad`, one writing, which a
+// slot over `T` says (`each_mut`'s `?e`); with none, refused (Kotlin runs
+// it).
 struct Player canbe Mut { hp: Int }
 
 fn em<It, T>(it: Mut It, f: (x: Mut T) -> None, ?Next<It, Mut T>) -> None => it: Mut, f {
