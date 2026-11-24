@@ -147,8 +147,8 @@ fn main() [use] {
 // [rs-generic-proj] An adaptor declaring no roots, its fields keeping fn
 // values over the source: read through on Kotlin.
 // BACKENDS: kotlin
-// Rust: the call keeps a fn value over an iterator holding the caller's
-// places, `rs-generic-proj:kept-callback` (emit data
+// Rust: the call keeps a `'static` fn value over an iterator holding the
+// caller's places, `rs-generic-proj:shape` (emit data
 // `iteration/rooted_adaptors.sv`).
 struct Player canbe Mut { name: Str, hp: Int }
 

@@ -479,6 +479,11 @@ Conventions:
     `&mut |__a0_: &str| (p.keep)(__a0_)`,
     `&mut { let __f_ = crate::picker(); move |__a0_: &str| __f_(__a0_) }`
     (bound once, so the call is evaluated once), `&mut |__a0_: &str| (k)(__a0_)`;
+  * **a fn value at a bare type variable** (`add(fs, () -> "x")` at `T :=
+    () -> Str`) is the `Arc` the variable is instantiated at
+    (`std::sync::Arc::new(move || -> String { … })`, lent as `&Arc…`), and
+    a lambda so stored counts as kept for [rs-fn-field-send] whatever the
+    callee (a platform fn's parameters too);
   * what this buys: a **hand-written composed pass** (a struct storing its
     source *and* its callback) builds on both targets, so composing iterators
     is available to anyone rather than only to generated std code.
@@ -1729,7 +1734,7 @@ the blanket rule:
   handing its roots, `bundled_struct`), no longer off their shape: a struct
   declaring no roots that keeps a step over its type parameters takes none,
   and a call keeping a fn value over a type variable bound to the caller's
-  places through it is `rs-generic-proj:kept-callback`.* A Salvo fn with a body that takes an iterator's
+  places through it is `rs-generic-proj:shape`.* A Salvo fn with a body that takes an iterator's
   step over a type parameter written with a slot (a `?Next<It, proj(?e)
   T>` or any callback answering `Emitted T | Finished`), or takes or
   answers a struct handing its roots (std's adaptors `Mapping`, `Filtering`,
@@ -1771,8 +1776,8 @@ the blanket rule:
     read-only.
 * [rs-generic-proj] **A type variable no slot is written over, bound to a
   projection, a value holding one or a type with roots, is rendered, and
-  refused only where the callee may keep a fn value over it**
-  (`rs-generic-proj:kept-callback`; WP-C3 of ROOTS_BUILD_PLAN.md
+  refused where the callee may keep a fn value over it past the call**
+  (`rs-generic-proj:shape`, which absorbed `kept-callback` in WP-Q; WP-C3 of ROOTS_BUILD_PLAN.md
   2026-11-21, [proj-type-var]; narrowed by WP-J5a and J5b, the Rust
   rendering record §2.1, §3, §7; `ir_emit/generic_proj.rs`). The
   predicates read the IR only: the callee's type parameters with no slot
@@ -1786,8 +1791,10 @@ the blanket rule:
   slotted type variable of the enclosing fn), and those it does not hold
   bound to a type with roots. std's `send` of a reply is the checker's
   [proj-send].
-  * **Refused, `rs-generic-proj:kept-callback`** (`Shared::
-    kept_callback_call`, at fn calls and effect members alike), for any
+  * **Refused, `rs-generic-proj:shape`** (`Shared::
+    keeps_fn_over_call`, at fn calls and effect members alike; a kept
+    closure is `'static`, `Arc<dyn Fn + Send + Sync>` or `impl Fn + Send +
+    Sync + 'static` [rs-fn-field], so it cannot hold the caller's borrow), for any
     variable no slot touches bound to a projection or a type with roots,
     held or bare, read off the signature with struct types expanded to
     their fields (fn binders such as `Set<T>(?hash, ?eq)`, implicit
@@ -1818,13 +1825,25 @@ the blanket rule:
     `each_with(hurt, (p) -> { let _n = 1 }, first)` renders), and through
     its by-name captures of the root or a handle into it. The call
     renders nothing more once refused. *Since [fate-held]* (WP-Q) the
-    checker refuses each of these programs first
+    checker refuses each of clause 3's programs first
     (`proj-independent:shared`: a fn value holding a root writably by its
     type or by what its body writes, beside an argument borrowing it), N8's
-    ignoring lambda included (its type names `squad` writably); clause 3 is
-    reached only where an argument evaluated after the closure is built
-    reads the root (`each_with(hurt, (p) -> { p.hp = 1 }, first.hp)`, a
-    copied scalar the checker accepts).
+    ignoring lambda included (its type names `squad` writably). A lent
+    Copy scalar read through the root beside a writing callback
+    (`each_with(hurt, (p) -> { p.hp = 1 }, first.hp)`, which the checker
+    accepts) is copied out first (`FreePlan::copied`: `{ let __arg4__ =
+    squad[__h3__].hp; crate::each_with::<usize, i32>(&mut hurt, &mut |p| …,
+    &__arg4__) }`), as Salvo evaluates arguments left to right. Clauses 1
+    and 2 stay Rust refusals over the caller's places (`keeper(hurt, …)`,
+    `later(get(xs, 0) ?: …)`, `stash(…)`, a rootless adaptor of the
+    program's own over `iter(squad)`): the checker accepts them, and
+    Kotlin runs them. Over owned values they render: a fn whose `return`
+    mentions one of its fn parameters (returns it, or a lambda capturing or
+    calling it, `decls::returns_a_fn_param`) takes its callbacks owned
+    (`stores_callbacks`, as a fn handing back a struct with fn fields does;
+    a lambda given one counts as kept for [rs-fn-field-send]), so `keeper(xs, f)` returns
+    `Arc::new(f)` and `later(P {…})` builds its `move` closure over an owned
+    `to_str`.
   * **An owned list of `Mut` elements answered as positions** (WP-S2,
     `ModuleEmitter::own_pos_lists`): a call of an unslotted Salvo fn
     giving `list: List<T>` an owned local list whose result the checker
@@ -1913,8 +1932,8 @@ the blanket rule:
     value, a place indexed by locals or literals) is evaluated first, in
     source order, into a temporary (`let __arg1__ = …size…(&squad);
     crate::each::<usize>(&mut hurt, &mut |p| …, __arg1__)`), so the
-    closures over the root are built last. The refusals are
-    `kept-callback`'s clause 3 and `shape`'s, above.
+    closures over the root are built last. The refusals are `shape`'s,
+    above.
   * A `Placed` locator over a list of positions spells `Stored`, and its
     result is a handle into the positions' root [rs-place].
 * [rs-mixed-arg] **A slot bound arm by arm over a mixed union whose

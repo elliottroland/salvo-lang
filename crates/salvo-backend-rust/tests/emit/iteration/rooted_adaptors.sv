@@ -68,3 +68,45 @@ fn main() [use] {
     }
 }
 
+//--- a_programs_own_rootless_adaptor_over_places_is_refused
+// [rs-generic-proj] An adaptor declaring no roots keeps fn values over its
+// `It`: over a walk of the caller's list it would keep a `'static` closure
+// over a borrow (run data `iteration/rooted_adaptors.sv` runs it on
+// Kotlin).
+struct Player canbe Mut { name: Str, hp: Int }
+
+struct Sifting<It canbe linear, T, [E]> : Next<self, T, [E]> canbe Mut {
+    src: It
+    step: (s: Mut It) [E] -> Emitted T | Finished
+    keep: (x: T) [E] -> Bool
+}
+
+fn next<It canbe linear, T, [E]>(t: Mut Sifting<It, T, [E]>) [E] -> Emitted T | Finished => t: Mut {
+    let step = t.step
+    let keep = t.keep
+    let x = step(t.src)
+    while x is Emitted {
+        if keep(x) {
+            return emitted(x)
+        }
+        x = step(t.src)
+    }
+    return finished()
+}
+
+fn sifting<It canbe linear, T, [E]>(it: It, keep: (x: T) [E] -> Bool, ?Next<It, T, [E]>) [] -> Mut Sifting<It, T, [E]> => !it, !keep {
+    return Mut Sifting<It, T, [E]> { src: it, step: copy(next), keep: keep }
+}
+
+fn detach<It canbe linear, T, [E]>(it: Sifting<It, T, [E]>) [] -> It => !it {
+    return it.src
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List<Mut Player>(Mut Player { name: "a", hp: 3 }, Mut Player { name: "b", hp: 7 })
+    //~ refused[rs-generic-proj:shape]
+    for p in sifting(iter(squad), (q) -> q.hp < 5) {
+        println(p.name)
+    }
+}

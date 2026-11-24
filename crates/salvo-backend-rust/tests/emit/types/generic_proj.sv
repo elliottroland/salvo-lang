@@ -2,8 +2,9 @@
 // it, binds a projection, a value holding one, or a type with roots. Read-only
 // projections, views and types with roots are the caller's own
 // representation (run data `types/free_binding.sv`); positions are
-// `types/free_callbacks.sv`. Refused (`kept-callback`) where the callee may
-// keep a fn value over the variable or a closure over what it consumes; a fn
+// `types/free_callbacks.sv`. Refused (`shape`) where the callee may keep a
+// fn value over the variable or a closure over what it consumes past the
+// call (a kept closure is `'static`); over owned values those render. A fn
 // value writing a root beside another use of it is the checker's
 // (`places/held_roots.sv`).
 
@@ -143,7 +144,7 @@ fn main() [use] -> None {
     use StdConsole()
     let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ refused[rs-generic-proj:kept-callback]
+    //~ refused[rs-generic-proj:shape]
     let k = keeper(hurt, (q) -> q.hp < 2)
     println(k(get(hurt, 0) ?: unreachable!()))
 }
@@ -163,7 +164,7 @@ fn shower<T>(xs: List<T>, ?to_str: (x: T) -> Str) -> (x: T) -> Str => !to_str {
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "c", hp: 2 })
     let hurt = filter(squad, (p) -> p.hp < 5)
-    //~ refused[rs-generic-proj:kept-callback]
+    //~ refused[rs-generic-proj:shape]
     let _s = shower(hurt)
 }
 
@@ -183,7 +184,7 @@ fn later<T>(x: T, ?to_str: (x: T) -> Str) -> () -> Str => !x {
 fn main() [use] -> None {
     use StdConsole()
     let xs = Mut List(P { name: "a" }, P { name: "b" })
-    //~ refused[rs-generic-proj:kept-callback]
+    //~ refused[rs-generic-proj:shape]
     let f = later(get(xs, 0) ?: unreachable!())
     println(f())
 }
@@ -205,13 +206,14 @@ fn main() [use] -> None {
     use StdConsole()
     let ys = Mut List(P { name: "a" }, P { name: "b" })
     let thunks = Mut List<() -> Str>()
-    //~ refused[rs-generic-proj:kept-callback]
+    //~ refused[rs-generic-proj:shape]
     stash(get(ys, 0) ?: unreachable!(), thunks)
     println(size(thunks))
 }
 
 //--- an_owned_value_at_a_consumed_parameter_renders
-// Clause 2 is about the binding: an owned `T` is kept as it is.
+// Clause 2 is about the binding: an owned `T` is kept as it is, and a fn
+// returning a fn value takes its callbacks owned.
 struct P { name: Str }
 
 fn to_str(p: P) -> Str => p {
@@ -224,7 +226,7 @@ fn later<T>(x: T, ?to_str: (x: T) -> Str) -> () -> Str => !x {
 
 fn main() [use] -> None {
     use StdConsole()
-    //~ emits: crate::later::<crate::P>(
+    //~ emits: crate::later(crate::P { name: String::from("owned") }, move |__a0_: &crate::P| crate::to_str(__a0_))
     let f = later(P { name: "owned" })
     println(f())
 }

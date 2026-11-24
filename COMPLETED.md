@@ -155,6 +155,48 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — `rs-generic-proj:kept-callback` retires (WP-Q's second commit, Q3, of ROOTS_BUILD_PLAN.md; [rs-generic-proj] [rs-fn-field] [rs-fn-field-send])
+
+The plan had the checker's [fate-held] refusals make `kept-callback`
+unnecessary on Rust. They do for its clause 3; its clauses 1–2 are programs
+the checker accepts (no write follows), so they stay Rust refusals, now
+under `rs-generic-proj:shape` with their reasons (WP-Q's agent's call 11).
+Built by WP-Q's agent.
+
+- **Clause 3** (a fn value built at the call capturing a root beside another
+  use): every program it refused is the checker's `proj-independent:shared`
+  since the first commit, but for a lent Copy scalar read through the root
+  (`each_with(hurt, (p) -> { p.hp = 1 }, first.hp)`), which now renders:
+  `FreePlan::copied` evaluates it into `__argN__` before the closures are
+  built (Salvo's left-to-right order). Run data
+  `types/free_callbacks.sv#a_writing_callback_beside_a_scalar_read_through_a_handle`,
+  emit data `types/free_callbacks.sv#a_writing_callback_beside_a_scalar_read_through_a_handle_renders`.
+- **Clauses 1–2** over the caller's places (`keeper(hurt, …)`,
+  `shower(hurt)`, `later(get(xs, 0) ?: …)`, `stash(…)`, a rootless adaptor
+  over `iter(xs)`): `rs-generic-proj:shape` (`keeps_fn_over_call`, renamed
+  from `kept_callback_call`). A kept closure is `'static`; switching the
+  refusal off measured E0597 (`later`), E0308/E0277 (`stash`, the
+  adaptor). Emit data `types/generic_proj.sv` ×4 re-annotated,
+  `iteration/rooted_adaptors.sv#a_programs_own_rootless_adaptor_over_places_is_refused`
+  added. ROOTS_BUILD_PLAN.md §6 records it open.
+- **Owned forms render** (they failed rustc before, ROADMAP §0ce): a fn
+  whose `return` mentions one of its fn parameters takes them owned
+  (`stores_callbacks`, `returns_a_fn_param`; a lambda given one counts as
+  kept for [rs-fn-field-send];
+  `keeper` was E0599, `later` E0277), and a fn value at a bare type
+  variable is the stored `Arc` (`add(fs, () -> "x")`, E0308 before), counted
+  as kept for [rs-fn-field-send] at any callee (`send::summarize` reads
+  platform fns' parameters too). Run data
+  `types/free_callbacks.sv#fn_values_kept_past_the_call` and
+  `#a_fn_returning_a_fn_value_over_none_of_its_callbacks`; emit data
+  `types/generic_proj.sv#an_owned_value_at_a_consumed_parameter_renders`
+  re-annotated.
+- **Found, recorded (ROADMAP §0ce)**: a closure kept past the call that
+  captures a *lent* fn parameter (`stash` at an owned `P`, its `?to_str`)
+  fails rustc E0277.
+- Goldens, examples, `modules/aws` and std's generated code byte-identical.
+  Suite: warm nextest 815/815 (3m21 wall, machine loaded).
+
 ### 2026-11-24 — A fn value holds the places its type names, and a holder what is stored in it (WP-Q's first commit, Q1 and Q2, of ROOTS_BUILD_PLAN.md; [fate-held] [fate-lambda-view] [proj-independent])
 
 Design ROOTS_IN_TYPES.md §5.4–§5.5 (the user's Q-G6: a fn value holds every

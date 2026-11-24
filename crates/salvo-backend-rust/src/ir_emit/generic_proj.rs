@@ -1,7 +1,7 @@
 //! [rs-generic-proj] The calls whose type variables bind a projection or a
 //! type with roots where the callee writes no slot over them. The checker
 //! accepts them (a type variable binds any type), and Kotlin runs them.
-//! `Shared::kept_callback_call` refuses the callees that may keep a fn
+//! `Shared::keeps_fn_over_call` refuses the callees that may keep a fn
 //! value over such a binding (the Rust rendering record §7 clauses 1 and 2);
 //! `Shared::generic_proj_vars` finds the rest, and `ModuleEmitter::
 //! free_plan` renders a Salvo fn's call where each such variable is the
@@ -77,10 +77,10 @@ impl<'p> Shared<'p> {
 
     /// [rs-generic-proj] The first of the callee's variables no slot
     /// touches, bound to a projection (or a value holding one) or a type
-    /// with roots, that `kept_callback` refuses: the variable, its binding
+    /// with roots, that `keeps_fn_over` refuses: the variable, its binding
     /// and why. Every such variable counts, held or bare (`later<T>(x: T,
     /// ?to_str) -> () -> Str => !x`).
-    pub(crate) fn kept_callback_call(&self, f: &CalleeSig<'_>, type_args: &[Ty], own_proj: &HashSet<String>) -> Option<(String, Ty, &'static str)> {
+    pub(crate) fn keeps_fn_over_call(&self, f: &CalleeSig<'_>, type_args: &[Ty], own_proj: &HashSet<String>) -> Option<(String, Ty, &'static str)> {
         if type_args.len() != f.type_params.len() {
             return None;
         }
@@ -89,17 +89,17 @@ impl<'p> Shared<'p> {
                 return None;
             }
             let read_only = !holds_mut_proj(ty) && !self.declares_roots(ty);
-            self.kept_callback(f, &tp.name, read_only).map(|why| (tp.name.clone(), ty.clone(), why))
+            self.keeps_fn_over(f, &tp.name, read_only).map(|why| (tp.name.clone(), ty.clone(), why))
         })
     }
 
     /// [rs-generic-proj] §7's clauses 1 and 2 (the Rust rendering record), read
     /// from the callee's signature for its variable `v`: why a call binding
-    /// `v` to a projection or a type with roots is `kept-callback`, if it
+    /// `v` to a projection or a type with roots is refused (`shape`), if it
     /// is. Struct types are expanded to their fields; fn binders, implicit
     /// parameters and groups count as fn types, a qualifier claim's binders
     /// do not.
-    fn kept_callback(&self, f: &CalleeSig<'_>, v: &str, read_only: bool) -> Option<&'static str> {
+    fn keeps_fn_over(&self, f: &CalleeSig<'_>, v: &str, read_only: bool) -> Option<&'static str> {
         let implicit_from = f.params.len().saturating_sub(f.implicit_params);
         let over = if read_only { FnSearch::OverFns(v) } else { FnSearch::Over(v) };
         // 1. A kept fn value over `v`.
@@ -128,11 +128,11 @@ impl<'p> Shared<'p> {
             }
         }
         if kept {
-            return Some("may keep a fn value over it");
+            return Some("the callee may keep a fn value over it past the call");
         }
         // 2. A closure over what the call consumed.
         if writable_fn && consumed_v {
-            return Some("may keep a closure over an argument it consumes");
+            return Some("the callee may keep a closure over an argument it consumes past the call");
         }
         None
     }
@@ -312,6 +312,10 @@ pub struct FreePlan {
     /// The walks those fills step: they hold positions and borrow only
     /// the list of them, never the positions' root.
     pub walks: Vec<usize>,
+    /// Arguments reading a scalar of a root a callback writes: evaluated
+    /// into an owned copy before the closures are built, as Salvo evaluates
+    /// arguments left to right.
+    pub copied: Vec<usize>,
     /// The root of the position the call answers as its bare result
     /// (`T`, `T?`), where the caller asked for one (`FnState::pos_ret`).
     pub ret_pos: Option<Handle>,
@@ -1027,6 +1031,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                     _ => (self.borrows_root(&x.ty, &root), false),
                 };
+                // A scalar read through the root (`first.hp`), lent: its
+                // value is all the callee sees, so a copy taken first
+                // borrows nothing the closures need.
+                let scalar_read = matches!(&x.kind, ExprKind::Read { .. }) && mode == PassMode::Lent && super::is_copy_ty(&x.ty) && !self.borrows_root(&x.ty, &root);
+                if writes && reaches && !takes && scalar_read {
+                    if !plan.copied.contains(&j) {
+                        plan.copied.push(j);
+                    }
+                    continue;
+                }
                 if (writes && reaches) || takes {
                     return refuse();
                 }

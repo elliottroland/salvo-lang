@@ -103,9 +103,10 @@ exists, and Kotlin never needs a path.
   the call's other arguments are evaluated first, so the closures over the
   root are built last. What a closure captures is a borrow, so a callee
   that may **keep** a fn value over the variable (in its result, or a
-  consumed or writable parameter) is refused
-  (`rs-generic-proj:kept-callback`), and so is a capture beside another
-  argument that borrows the same root.
+  consumed or writable parameter) is refused (`rs-generic-proj:shape`: a
+  kept closure is `'static`), and so is a capture beside another argument
+  that borrows the same root, except a lent Copy scalar read through it,
+  copied out before the closures are built.
 - **A place of a `T` collapses where the call binds `T`**
   (`[rs-place]`, WP-J4): a locator answering a place of its own `T` in a
   list or deque parameter (`second<T>(xs: List<T>) -> proj(xs) T?`) holds

@@ -254,8 +254,9 @@ fn main() -> None {
     p.hp = 7
 }
 
-//--- a_writing_callback_beside_a_read_through_a_handle_stays_refused
-// `first.hp` reads `squad` while the closure holds it to write.
+//--- a_writing_callback_beside_a_scalar_read_through_a_handle_renders
+// `first.hp` reads `squad` while the closure holds it to write: the scalar is
+// copied out first, as Salvo evaluates arguments left to right.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn each_with<T, U>(xs: Mut List<Mut T>, f: (x: Mut T) -> None, v: U) -> None {
@@ -266,6 +267,6 @@ fn main() -> None {
     let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
     let hurt = filter(squad, (p) -> p.hp < 5)
     let first = get(squad, 1) ?: unreachable!()
-    //~ refused[rs-generic-proj:kept-callback]
+    //~ emits: { let __arg4__ = squad[__h3__].hp; crate::each_with::<usize, i32>(&mut hurt, &mut |p| {
     each_with(hurt, (p) -> { p.hp = 1 }, first.hp)
 }

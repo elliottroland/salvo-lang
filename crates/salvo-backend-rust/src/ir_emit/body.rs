@@ -2621,8 +2621,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // A member with type parameters of its own is refused at its
                 // declaration (`effect-member-generics`); the call's own
                 // refusal is §7's.
-                if let Some((var, ty, why)) = self.s.kept_callback_call(&sig, type_args, &self.f.own_proj) {
-                    self.error(messages::rs_generic_proj_kept_callback(&m.name, &var, &ty.to_string(), why));
+                if let Some((var, ty, why)) = self.s.keeps_fn_over_call(&sig, type_args, &self.f.own_proj) {
+                    self.error(messages::rs_generic_proj_shape(&m.name, &var, &ty.to_string(), why));
                 }
                 // [rs-path] A lending member used as a value: its path, walked once.
                 if self.s.interface_by_id(&member.interface).is_some_and(|i| self.s.member_lends_mut(i, m)) {
@@ -4180,6 +4180,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if matches!(cb, Some(CbKind::Lambda | CbKind::Wrap)) || free.at_slots.contains(&j) || free.handles.iter().any(|(i, _)| *i == j) {
                 continue;
             }
+            if free.copied.contains(&j) {
+                let v = self.value(&args[j], indent);
+                let t = self.fresh("arg");
+                lets.push(format!("let {t} = {v};"));
+                a[j] = if a[j].starts_with('&') { format!("&{t}") } else { t };
+                continue;
+            }
             if cb == Some(CbKind::Computed) {
                 a[j] = over_elems(self, j);
             } else if effect_free(&args[j]) || a[j].chars().all(|c| c.is_alphanumeric() || c == '_') {
@@ -4491,6 +4498,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if matches!(p.ty.strip_quals(), Ty::Fn { .. }) {
             let pos = if p.mode == PassMode::Moved && fn_pos == FnPos::Param { FnPos::Owned } else { fn_pos };
             return self.fn_arg(a, &p.ty, pos, indent);
+        }
+        // [rs-fn-field] A fn value at a bare type variable is the stored
+        // `Arc` the variable is instantiated at (`add(fs, () -> "x")`).
+        if matches!(p.ty.strip_quals(), Ty::Var(_)) && matches!(a.ty.strip_quals(), Ty::Fn { .. }) && !p.variadic {
+            let stored = self.fn_arg(a, &a.ty, FnPos::Stored, indent);
+            return match p.mode {
+                PassMode::Moved => stored,
+                PassMode::Lent => format!("&{stored}"),
+                PassMode::LentMut => format!("&mut {stored}"),
+            };
         }
         if is_copy_ty(&p.ty) || p.variadic || is_proj(&p.ty) {
             return self.value_into(a, &p.ty, indent);
@@ -6064,7 +6081,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let sig = super::generic_proj::CalleeSig { type_params: &f.type_params, params: &f.params[f.effect_params.min(f.params.len())..], implicit_params: f.implicit_params, ret: &f.ret, slotted: self.s.slotted.of_fn(f), handed: self.s.slotted.handed_vars(f) };
                     let vars = if send { Vec::new() } else { self.s.generic_proj_vars(&sig, type_args, &self.f.own_proj) };
                     let intrinsic = self.s.ast_fn(id).is_some_and(|af| af.intrinsic);
-                    let kept = if send || intrinsic { None } else { self.s.kept_callback_call(&sig, type_args, &self.f.own_proj) };
+                    let kept = if send || intrinsic { None } else { self.s.keeps_fn_over_call(&sig, type_args, &self.f.own_proj) };
                     // An owned place joined with a projection at a bare `T`
                     // (the checker's Q-G1: `same(q, d)` binds `proj(squad |
                     // d) Player`) would be lent as a borrow of a borrow: not
@@ -6092,7 +6109,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     if let Some((var, ty, why)) = kept {
                         // Refused whole: the call renders nothing more (one
                         // mistake, one diagnostic).
-                        self.error(messages::rs_generic_proj_kept_callback(&f.name, &var, &ty.to_string(), why));
+                        self.error(messages::rs_generic_proj_shape(&f.name, &var, &ty.to_string(), why));
                         return "()".to_string();
                     } else if !intrinsic {
                         // An intrinsic is lowered in place, over what the
@@ -6229,7 +6246,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         Ok(p) => {
                             if let Some((v, root)) = self.borrow_captures(f, &flagged, args, &p) {
                                 let b = flagged.iter().find(|(x, _)| *x == v).map(|(_, t)| t.to_string()).unwrap_or_default();
-                                self.error(messages::rs_generic_proj_kept_callback(&f.name, &v, &b, &format!("is given a fn value that captures `{root}` beside another use of it")));
+                                self.error(messages::rs_generic_proj_shape(&f.name, &v, &b, &format!("the callee is given a fn value that captures `{root}` beside another use of it")));
                                 return "()".to_string();
                             }
                             free = p
@@ -6270,7 +6287,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     if let Err((v, why)) = self.free_callbacks(f, args, &mut free) {
                         let b = free.pos.iter().find(|p| p.var == v).and_then(|p| bound_args.get(p.ti)).cloned().unwrap_or(Ty::Unknown);
                         match why {
-                            super::generic_proj::CbRefusal::Captures(root) => self.error(messages::rs_generic_proj_kept_callback(&f.name, &v, &b.to_string(), &format!("is given a fn value that captures `{root}` beside another use of it"))),
+                            super::generic_proj::CbRefusal::Captures(root) => self.error(messages::rs_generic_proj_shape(&f.name, &v, &b.to_string(), &format!("the callee is given a fn value that captures `{root}` beside another use of it"))),
                             super::generic_proj::CbRefusal::Shape(why) => self.error(messages::rs_generic_proj_shape(&f.name, &v, &b.to_string(), why)),
                         }
                         free.cbs.clear();

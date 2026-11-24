@@ -1620,13 +1620,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.stores_callbacks(f) || f.params.iter().any(|p| p.mode == PassMode::Moved && matches!(self.s.unalias(&p.ty).strip_quals(), Ty::Fn { .. }))
     }
 
-    /// [rs-fn-field] Whether the fn hands back a struct holding a fn field
-    /// (its callbacks are kept past the call).
+    /// [rs-fn-field] Whether the fn hands back a fn value or a struct
+    /// holding a fn field (its callbacks are kept past the call).
     fn stores_callbacks(&self, f: &FnDecl) -> bool {
         if !f.params.iter().any(|p| matches!(p.ty.strip_quals(), Ty::Fn { .. })) {
             return false;
         }
         match f.ret.strip_quals() {
+            // A returned fn value may be one of them: a fn parameter a
+            // `return` mentions (itself, or captured by a returned lambda).
+            Ty::Fn { .. } => returns_a_fn_param(f),
             Ty::Named { name, .. } => self.s.struct_decl(name).is_some_and(|s| s.fields.iter().any(|x| matches!(x.ty.strip_quals(), Ty::Fn { .. }))),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
@@ -1964,4 +1967,38 @@ fn holds_pos_list(t: &Ty) -> bool {
         Ty::Fn { params, ret, .. } => params.iter().any(holds_pos_list) || holds_pos_list(ret),
         _ => false,
     }
+}
+
+/// [rs-fn-field] Whether a `return` of `f` mentions one of its fn-typed
+/// parameters (returns it, or a lambda capturing or calling it): those are kept past
+/// the call, so the fn takes its callbacks owned. A fn parameter it only
+/// calls stays lent.
+pub(crate) fn returns_a_fn_param(f: &FnDecl) -> bool {
+    let fn_params: HashSet<&str> = f.params.iter().filter(|p| matches!(p.ty.strip_quals(), Ty::Fn { .. })).map(|p| p.local.0.as_str()).collect();
+    if fn_params.is_empty() {
+        return false;
+    }
+    let Some(body) = &f.body else { return false };
+    let mut found = false;
+    let mut returned: Vec<&salvo_core::ir::Expr> = Vec::new();
+    super::body::walk_block(body, &mut |s| {
+        if let Stmt::Return(Some(e), _) = s {
+            returned.push(e);
+        }
+    }, &mut |_| {});
+    if let Some(v) = &body.value {
+        returned.push(v);
+    }
+    for e in returned {
+        super::body::walk_expr(e, &mut |_| {}, &mut |x| match &x.kind {
+            ExprKind::Read { place, .. } if fn_params.contains(place.root.0.as_str()) => found = true,
+            ExprKind::FnValue(salvo_core::ir::FnRef::Local(l)) if fn_params.contains(l.0.as_str()) => found = true,
+            ExprKind::Lambda { captures, .. } if captures.iter().any(|c| fn_params.contains(c.local.0.as_str())) => found = true,
+            // Called inside a returned lambda (an implicit is not listed as
+            // a capture).
+            ExprKind::Call { target: salvo_core::ir::FnRef::Local(l), .. } if fn_params.contains(l.0.as_str()) => found = true,
+            _ => {}
+        });
+    }
+    found
 }

@@ -3,8 +3,8 @@
 // is the borrow the caller holds, a view or a type with roots is the
 // caller's own value, and positions are positions (run data
 // `types/free_callbacks.sv`); a callee that may keep a fn value over such a
-// binding is refused there (`rs-generic-proj:kept-callback`, Rust emit data
-// `types/generic_proj.sv`).
+// binding past the call is refused there (`rs-generic-proj:shape`, Rust emit
+// data `types/generic_proj.sv`).
 
 //--- a_generic_holds_projections_and_views
 struct Player canbe Mut { hp: Int }

@@ -276,3 +276,79 @@ fn main() [use] -> None {
 //= 2
 //= 12
 //= bbbbcccc
+
+//--- a_writing_callback_beside_a_scalar_read_through_a_handle
+// `first.hp` is read before the callback writes `squad` (Rust copies it out
+// first).
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn each_with<T, U>(xs: Mut List<Mut T>, f: (x: Mut T) -> None, v: U, ?to_str: (x: U) -> Str) [Console] -> None {
+    for x in xs { f(x) }
+    println(to_str(v))
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let first = get(squad, 0) ?: unreachable!()
+    each_with(hurt, (p) -> { p.hp = 4 }, first.hp)
+    for q in squad { println(q.hp) }
+}
+//= stdout
+//= 1
+//= 4
+//= 9
+
+//--- fn_values_kept_past_the_call
+// A fn returning a fn value it was given, a closure over what it consumed,
+// and a lambda stored into a list of fn values.
+struct P { name: Str }
+
+fn to_str(p: P) -> Str => p {
+    return p.name
+}
+
+fn keeper<T>(xs: List<T>, f: (x: T) -> Bool) -> (y: T) -> Bool => !f {
+    return f
+}
+
+fn later<T>(x: T, ?to_str: (x: T) -> Str) -> () -> Str => !x {
+    return () -> to_str(x)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let k = keeper(List("a", "bb"), (q) -> size(q) < 2)
+    println(k("a"))
+    let f = later(P { name: "owned" })
+    println(f())
+    let fs = Mut List<() -> Str>()
+    add(fs, () -> "x")
+    add(fs, f)
+    for g in fs { println(g()) }
+}
+//= stdout
+//= true
+//= owned
+//= x
+//= owned
+
+//--- a_fn_returning_a_fn_value_over_none_of_its_callbacks
+// `make` only calls `f`: a caller hands it its own fn parameter.
+fn make(f: (x: Int) -> Int, n: Int) -> () -> Int {
+    let m = f(n)
+    return () -> m
+}
+
+fn caller(g: (x: Int) -> Int) -> Int {
+    let h = make(g, 1)
+    return h()
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println(caller((x) -> x + 1))
+}
+//= stdout
+//= 2

@@ -1408,9 +1408,25 @@ WP-C2 entry, "C2's first slice"):
   notes/roots-plan-reviews.md; none caused by C2):
   - ~~A mixed union bound to a bare `T` fails rustc E0282: `same(u, w)`
     and `contains(ms, u)`~~: fixed by WP-J6 (COMPLETED.md).
-  - A lambda added to a `Mut List<() -> Str>` fails rustc E0308 (not boxed
-    into `Arc<dyn Fn…>`): `let fs = Mut List<() -> Str>(); add(fs, () ->
-    "x")`. Unowned.
+  - ~~A lambda added to a `Mut List<() -> Str>` fails rustc E0308~~:
+    fixed by WP-Q (a fn value at a bare `T` is the `Arc` [rs-fn-field]).
+  - **A closure kept past the call capturing a lent fn parameter fails
+    rustc E0277** (found by WP-Q): `fn stash<T>(x: T, out: Mut List<() ->
+    Str>, ?to_str: (x: T) -> Str) => !x, out: Mut { add(out, () ->
+    to_str(x)) }` at an owned `P`: the stored closure must be `Send + Sync
+    + 'static`, and the lent `to_str` is a `&mut dyn FnMut`. Taking such a
+    parameter owned (as a fn returning a fn value now does) changes the
+    callee's signature for every caller. Unowned.
+  - **Two more kept-fn-value shapes fail rustc** (found by WP-Q; at the
+    baseline too, where the callee itself failed E0599): a kept lambda
+    writing a capture (`let c = 0; let k = keeper((x) -> { c = c + x;
+    return c })`, E0594: a kept closure is `Fn`; Kotlin prints `3`, `3`),
+    and a consumed fn parameter handed on to a callee keeping it (`fn
+    caller(g: (x: Int) -> Int) => !g { let k = keeper(g) … }`, E0599:
+    `g` is rendered `&mut dyn FnMut`). A fn parameter returned through a
+    local (`let g = f; return g`, `let h = (x) -> f(x); return h`) is not
+    seen as kept (`returns_a_fn_param` walks the returned expressions only),
+    so it stays lent and fails rustc as at the baseline. Unowned.
   - A `use` of a generic handler with an implicit inside a generic body
     fails rustc E0277 (`T` not Send/Sync) and E0599, even at `T := Str`.
     Unowned.
@@ -1420,10 +1436,9 @@ WP-C2 entry, "C2's first slice"):
     WP-C3: a handler's type arguments never reach a place,
     `proj-handler:type-arg`.)
   - ~~A returned closure over a consumed projection (`later`, `stash` in
-    review 9.2) fails rustc~~: refused since WP-J5b
-    (`rs-generic-proj:kept-callback`, clause 2). Its non-generic form `fn
-    later(x: P, f: (x: P) -> Str) -> () -> Str => !x { return () -> f(x)
-    }` fails rustc E0277. Unowned.
+    review 9.2) fails rustc~~: refused since WP-J5b (clause 2, now
+    `rs-generic-proj:shape`). ~~Its non-generic form fails rustc E0277~~:
+    fixed by WP-Q (a fn returning a fn value takes its callbacks owned).
   - ~~A capturing lambda stored in a container is not held by it~~:
     closed by WP-Q (the container gains the links where `add` runs,
     whichever of the two was bound first).
@@ -1579,7 +1594,27 @@ WP-C2 entry, "C2's first slice"):
     more (a parameter's body is not known at the call).
   9. **A holder gains a stored value's links at the call, not from its
     binding** (`link_container` no longer records them at the holder's
-    declaration): a write before the store ends nothing it holds.
+    declaration): a write before the store ends nothing it holds. A store
+    made inside a lambda body lands where the lambda is made (the
+    conservative point: earlier than any call of it).
+  10. **A struct literal storing a fn value holds its captures**, and a
+    returned one does not (`links_for_value_moved_out`): moved out, the
+    closure owns what it captured, as a returned bare lambda does.
+  11. **`rs-generic-proj:kept-callback` retired into
+    `rs-generic-proj:shape`**, not into a run: its clauses 1–2 over the
+    caller's places (`keeper`, `shower`, `later`, `stash`, a rootless
+    adaptor over `iter(xs)`) are programs the checker accepts and Kotlin
+    runs, and Rust renders every kept closure `'static`; refusing them in
+    the checker would narrow the language. They keep their reasons under
+    `:shape` (an existing precise id: a shape the Rust rendering does not
+    cover). Clause 3 is the checker's, but for a lent Copy scalar read
+    through the root beside a writing callback, now copied out first.
+  12. **A fn whose `return` mentions one of its fn parameters takes all
+    its fn parameters owned** (`stores_callbacks`,
+    `returns_a_fn_param`), as one returning a struct with fn fields does
+    (a fn returning a fn value over none of them keeps them lent):
+    `keeper(xs, f)` and `later(P {…})` over owned values ran into rustc
+    (E0599, E0277) before.
 
 - **WP-F-late's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-F-late entries):
@@ -2131,7 +2166,7 @@ WP-C2 entry, "C2's first slice"):
   (COMPLETED.md's WP-J5b entry):
   1. **Clauses 1 and 2 read every variable no slot touches** bound to a
      projection, a value holding one, or a type with roots, held or bare
-     (`Shared::kept_callback_call`), not only the variables
+     (`Shared::keeps_fn_over_call`), not only the variables
      `generic_proj_vars` flags: `later<T>(x: T, ?to_str) -> () -> Str =>
      !x` never holds its `T` but keeps a closure over it, and reached
      rustc before. A refused call renders nothing more (`()`), so no
@@ -2322,8 +2357,15 @@ WP-C2 entry, "C2's first slice"):
     positions; the read-only shape has a known conversion, a list of
     borrows at the cost of a copy), `rs-generic-proj:shape`'s cases
     (`:host` retired by WP-I), and `rs-mixed-arg:arms`. Kotlin runs every
-    program they refuse. Open, after the roots-in-types build; WP-Q
-    retires `rs-generic-proj:kept-callback`.
+    program they refuse. Open, after the roots-in-types build. WP-Q
+    retired `rs-generic-proj:kept-callback` into `:shape`: clause 3 is the
+    checker's (a lent scalar beside a writing callback renders), and
+    clauses 1–2 over the caller's places (`keeper(hurt, …)`,
+    `shower(hurt)`, `later(get(xs, 0) ?: …)`, `stash(…)`, a rootless
+    adaptor over `iter(xs)`) stay Rust refusals: a kept closure is
+    `'static`, so rendering them needs a kept fn value with the caller's
+    lifetime (`impl Fn + 'a`, `Arc<dyn Fn + 'a>`) through returns and
+    struct fields.
   - **No "one of" position**: a write through a projection with several
     roots stays the checker's refusal on every backend
     (`proj-handle:several-roots`); a "one of" position needs a tag per
@@ -2945,7 +2987,7 @@ WP-C2 entry, "C2's first slice"):
   4. **`Mapping`'s `f` answers a plain `U`** (Q-G3, as S2 did for `map`),
      and its `next` `Emitted U`: the identity mapping then binds `U` to the
      source's places (`proj(squad) Mut Player`), which Kotlin writes
-     through; on Rust that is `rs-generic-proj:kept-callback` (below). A
+     through (the checker now refuses that, WP-Q's call 1). A
      third root `u` was not added: it would be a new language-surface
      choice for std's API.
   5. **Rust: which structs take a hidden root is read off their declared
@@ -2953,7 +2995,7 @@ WP-C2 entry, "C2's first slice"):
      their shape (`bundled_struct` no longer matches a step field alone):
      a struct declaring no roots that keeps a step over its type
      parameters takes none, and its call over the caller's places is
-     `rs-generic-proj:kept-callback`, as it was at the baseline
+     `rs-generic-proj:shape` (was `kept-callback`), as at the baseline
      (`rs-generic-proj` refused it there too, through the iterator binding
      declaring roots). One group per struct (its roots lie within one
      another through the step), so `__R0_` only.
@@ -2974,11 +3016,9 @@ WP-C2 entry, "C2's first slice"):
     `rs-generic-proj:kept-callback` (S2's call 5 settled so): rendering `U`
     as the position needs `U`'s representation read off the handed root
     and the loop handed the root (an attempt exempting `U` reached rustc,
-    E0277/E0308). Kotlin runs it (run data `iteration/rooted_adaptors.sv`,
-    Kotlin-only). Owner: WP-Q (retires `kept-callback`), or a Rust piece
-    before it.
+    E0277/E0308). Closed: the checker refuses it.
   - **Rust: a rootless adaptor of the program's own** (fields keeping fn
-    values over `It`/`T`, no declared roots) is `kept-callback` for reads
+    values over `It`/`T`, no declared roots) is `rs-generic-proj:shape` for reads
     too (an iterator binding declaring roots), as at the baseline; ~~the
     checker accepts a write through its elements (WP-Q)~~ (refused since
     WP-Q, `fate-poison:loop-source`).
