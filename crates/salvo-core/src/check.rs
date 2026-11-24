@@ -8497,6 +8497,39 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [proj-root-slot] [implicit-infer] `fit`'s type with its result read
+    /// off `decl`'s signature as written: the explicit parameters' slots
+    /// bound by `pattern`'s (the position's) parameter types, the result's
+    /// slots substituted, and those no argument bound left unsaid. `None`
+    /// where the fit passes the implicits itself, the shapes differ, or the
+    /// signature has no slot to bind.
+    fn slotted_fit(&mut self, decl: &'p FnDecl, fit: &FnFit, pattern: &Ty) -> Option<Ty> {
+        let (Ty::Fn { params: want, .. }, Ty::Fn { params, ret: _, contract, effects }) = (pattern.strip_quals(), fit.ty.strip_quals()) else { return None };
+        if fit.passes_own {
+            return None;
+        }
+        let saved = self.enter_generics(&decl.generics);
+        let written: Vec<Ty> = decl.params.iter().filter(|p| !p.implicit).map(|p| self.lower_type(&p.ty)).collect();
+        let ret = self.fn_return_ty(decl);
+        self.generics = saved;
+        if written.len() != want.len() || !Self::has_links(&ret) {
+            return None;
+        }
+        let tys: Vec<&Ty> = written.iter().chain(std::iter::once(&ret)).collect();
+        if !tys.iter().any(|t| t.roots_of().iter().any(|r| matches!(r, Ty::RootSlot(_)))) {
+            return None;
+        }
+        let mut binding = fit.binding.clone();
+        for (p, w) in written.iter().zip(want) {
+            let mut trial = binding.clone();
+            if unify(&substitute_vars_keep_slots(p, &binding, &fit.generics), w, &mut trial) {
+                binding = trial;
+            }
+        }
+        let ret = rootless_slots(&substitute_vars_keep_slots(&ret, &binding, &fit.generics));
+        Some(Ty::Fn { params: params.clone(), ret: Box::new(ret), contract: contract.clone(), effects: effects.clone() })
+    }
+
     /// [fn-value] A declared function as a value **at the fn type `want`**:
     /// one rule for a function passed by name and for one filling an
     /// implicit, which differ only in how the candidate is selected (user
@@ -8683,7 +8716,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // variables are what the candidate makes of them: read off it,
             // then the fit is checked at the position they make (R10 D22).
             let open_want = match &self.infer_open {
-                Some((pattern, vars)) => match infer_read_back(pattern, &candidate, &HashMap::new()) {
+                Some((pattern, vars)) => match infer_read_back(pattern, &candidate, &HashMap::new(), &|t| self.arg_type_roots(t)) {
                     Some(learned) => Some(substitute_vars(pattern, &learned, vars)),
                     None => {
                         miss(1, format!("the `{name}` in scope is `{candidate}`, and the position needs `{want}`"), &mut best);
@@ -11901,6 +11934,20 @@ impl<'p, 'r> Checker<'p, 'r> {
                     picked = self.select_fn_value(&lookup, entries, &owned);
                 }
             }
+            // [proj-root-slot] [fn-type-roots] A declared fn's value type has
+            // its slots taken out, so its result's roots are unsaid there:
+            // read back off its signature as written instead, each slot bound
+            // by the position's arguments (`next(p: Mut ListIter<T>(?l)) ->
+            // … proj(?l) T` over `Mut ListIter<Mut P>(squad)` answers
+            // `proj(squad) Mut P`). Lowered inside the window whose errors
+            // are dropped, as the fit's own lowering is.
+            let picked = picked.map(|(cand, fit)| {
+                let have = match &cand {
+                    ValueCand::Fn(e) => self.slotted_fit(e.decl, &fit, &pattern).unwrap_or_else(|| fit.ty.clone()),
+                    ValueCand::Member(_) => fit.ty.clone(),
+                };
+                (cand, FnFit { ty: have, ..fit })
+            });
             self.out.errors.truncate(errors);
             self.strict_select = strict;
             self.infer_open = open;
@@ -11909,7 +11956,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // Our own variables, read back off the instantiated winner — the
             // unbound ones only: a binding the winner would widen (`K` to
             // `K?` through `eq<T>(T?, T?)`) stays as the other evidence fixed it.
-            if let Some(extended) = infer_read_back(&pattern, &fit.ty, progressive) {
+            if let Some(extended) = infer_read_back(&pattern, &fit.ty, progressive, &|t| self.arg_type_roots(t)) {
                 for (g, ty) in extended {
                     if unbound.contains(&g) {
                         progressive.insert(g, ty);
@@ -16903,6 +16950,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Some(ast::Type::Fn { .. }) => true,
                 _ => false,
             })
+    }
+
+    /// [fn-type-roots] The roots a value of type `ty` given at a parameter
+    /// is in, as far as its type says: a projection's outermost link, or the
+    /// roots of a view holding only places in them (as `place_link_roots`
+    /// reads a view); none for anything else, whose place a type does not
+    /// name.
+    fn arg_type_roots(&self, ty: &Ty) -> Vec<Ty> {
+        if ty.is_proj() || self.views_only_its_roots(ty) {
+            Self::own_link_roots(ty)
+        } else {
+            Vec::new()
+        }
     }
 
     /// [proj-field] The names of a struct type's `proj` fields (empty
@@ -37364,7 +37424,7 @@ fn consumed_borrow_hint(value: &Ty, want: &Ty, what: &str) -> Option<String> {
 /// bare `T` reads the element where it lives. `None` when there is none.
 /// What a fn value whose parameter is a borrow fits, and what the hint for
 /// one that consumes its parameter names.
-fn lent_callback_params(p: &Ty, sp: &Ty, patterns: &[Ty], subst: &HashMap<String, Ty>, views: Option<&dyn Fn(&str) -> bool>) -> Option<Ty> {
+fn lent_callback_params(p: &Ty, sp: &Ty, patterns: &[Ty], subst: &HashMap<String, Ty>, views: Option<&dyn Fn(&str) -> bool>, only_roots: Option<&dyn Fn(&Ty) -> bool>) -> Option<Ty> {
     let (Ty::Fn { params: pp, .. }, Ty::Fn { params: sps, ret, contract, effects }) = (p.strip_quals(), sp.strip_quals()) else { return None };
     if pp.len() != sps.len() {
         return None;
@@ -37389,7 +37449,7 @@ fn lent_callback_params(p: &Ty, sp: &Ty, patterns: &[Ty], subst: &HashMap<String
             });
             if pt.is_proj() {
                 let Some(slot) = own_slot.filter(|_| !st.is_proj() && views.is_some()) else { return st.clone() };
-                let Some((kind, roots)) = subst.get(&slot_key(&slot)).map(slot_entry_parts).or_else(|| held_projection_of(subst, g, views)) else { return st.clone() };
+                let Some((kind, roots)) = subst.get(&slot_key(&slot)).map(slot_entry_parts).or_else(|| held_projection_of(subst, g, views, only_roots)) else { return st.clone() };
                 let Some(kind) = kind else { return st.clone() };
                 changed = true;
                 let links = if roots.is_empty() { Vec::new() } else { vec![Ty::Link(roots)] };
@@ -37430,7 +37490,7 @@ fn lent_callback_params(p: &Ty, sp: &Ty, patterns: &[Ty], subst: &HashMap<String
             let Some((kind, roots)) = subst
                 .get(&slot_key(&slot))
                 .map(slot_entry_parts)
-                .or_else(|| held_projection_of(subst, g, views))
+                .or_else(|| held_projection_of(subst, g, views, only_roots))
                 .or_else(|| views.is_none().then(|| (Some("proj".to_string()), Vec::new())))
             else {
                 return st.clone();
@@ -37490,7 +37550,7 @@ fn ref_as_proj(t: &Ty) -> Ty {
 /// implicit group's): the projection the call's other bindings hold `g`'s
 /// binding under (`It := ListIter<proj Mut P>` over `T := Mut P`), as kind
 /// and roots: the element a walk of borrows hands out is a borrow.
-fn held_projection_of(subst: &HashMap<String, Ty>, g: &str, views: Option<&dyn Fn(&str) -> bool>) -> Option<(Option<String>, Vec<Ty>)> {
+fn held_projection_of(subst: &HashMap<String, Ty>, g: &str, views: Option<&dyn Fn(&str) -> bool>, only_roots: Option<&dyn Fn(&Ty) -> bool>) -> Option<(Option<String>, Vec<Ty>)> {
     let elem = subst.get(g)?;
     fn find(t: &Ty, elem: &Ty) -> Option<(Option<String>, Vec<Ty>)> {
         match t {
@@ -37515,19 +37575,35 @@ fn held_projection_of(subst: &HashMap<String, Ty>, g: &str, views: Option<&dyn F
     keys.sort();
     let found: Vec<(Option<String>, Vec<Ty>)> = keys.iter().filter_map(|k| find(&subst[*k], elem)).collect();
     // A view (a struct declaring roots, `ListIter<Str>(words)`) over the
-    // element hands out places in its roots: a borrow of no known root, as
-    // the element of a walked view was before slots reached the types; a
-    // snapshot (`SetIter<Str>`, no roots) hands out the element.
-    let over_view = || {
-        keys.iter().any(|k| match subst[*k].strip_quals() {
-            Ty::Named { name, roots, args } => {
-                (!roots.is_empty() || views.is_some_and(|v| v(name))) && args.iter().any(|a| crate::types::same_shape(a.strip_quals(), elem.strip_quals()))
+    // element hands out places in its roots: a borrow in the view's roots
+    // (one of them where it has several) where it holds only places in
+    // them (`only_roots`), else a borrow of no known root (an adaptor
+    // holding its walk, `Mapping<It, T, U>(i, e)`, whose `U` may be owned;
+    // a view whose roots are unsaid); a snapshot (`SetIter<Str>`, no roots)
+    // hands out the element.
+    let over_view = || -> Option<Vec<Ty>> {
+        let mut out: Vec<Ty> = Vec::new();
+        let mut any = false;
+        let mut unsaid = false;
+        for k in &keys {
+            if let Ty::Named { name, roots, args } = subst[*k].strip_quals() {
+                if (!roots.is_empty() || views.is_some_and(|v| v(name))) && args.iter().any(|a| crate::types::same_shape(a.strip_quals(), elem.strip_quals())) {
+                    any = true;
+                    if roots.is_empty() || !only_roots.is_some_and(|o| o(&subst[*k])) {
+                        unsaid = true;
+                    }
+                    for r in roots.iter().flat_map(|l| crate::types::link_roots(l).to_vec()) {
+                        if !out.iter().any(|x| crate::types::same_root(x, &r)) {
+                            out.push(r);
+                        }
+                    }
+                }
             }
-            _ => false,
-        })
+        }
+        any.then(|| if unsaid { Vec::new() } else { out })
     };
     let Some(first) = found.first().cloned() else {
-        return over_view().then(|| (Some("proj".to_string()), Vec::new()));
+        return over_view().map(|roots| (Some("proj".to_string()), roots));
     };
     let agree = found.iter().all(|(k, rs)| *k == first.0 && rs.len() == first.1.len() && rs.iter().all(|r| first.1.iter().any(|f| crate::types::same_root(f, r))));
     Some(if agree { first } else { (Some("proj".to_string()), Vec::new()) })
@@ -37622,7 +37698,7 @@ fn consumed_borrow_block(patterns: &[Ty], arg_tys: &[Ty], args: &[&Expr], generi
         let sp = substitute_vars(p, &subst, &gens);
         // [proj-root-slot] A callback's bare `T` beside a slot over `T` is
         // lent the element where it lives: the borrow the hint names.
-        let sp = lent_callback_params(p, &sp, patterns, &subst, None).unwrap_or(sp);
+        let sp = lent_callback_params(p, &sp, patterns, &subst, None, None).unwrap_or(sp);
         let what = match args.get(i) {
             Some(Expr::Ident(id)) => format!("`{}`", id.name),
             _ => "this fn value".to_string(),
@@ -41875,7 +41951,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             let groups: Vec<Ty> = decl.implicit_groups.iter().flat_map(|g| g.args.iter()).map(|t| self.lower_type(t)).collect();
                             self.generics = saved;
                             let sources: Vec<Ty> = pool[pi].rank.patterns.iter().cloned().chain(groups).collect();
-                            pool[pi].rank.patterns.get(i).and_then(|p| lent_callback_params(p, e, &sources, &pool[pi].subst, Some(&|n: &str| self.symbols.structs.get(n).is_some_and(|d| !struct_roots(d).is_empty()))))
+                            pool[pi].rank.patterns.get(i).and_then(|p| lent_callback_params(p, e, &sources, &pool[pi].subst, Some(&|n: &str| self.symbols.structs.get(n).is_some_and(|d| !struct_roots(d).is_empty())), Some(&|t: &Ty| self.views_only_its_roots(t))))
                         }
                         _ => None,
                     };
@@ -42334,7 +42410,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     && is_subtype(&strip_all_proj(&arg_tys[i]), &strip_all_proj(&sp));
                 // [proj-root-slot] A fn value fits a callback position as
                 // the position lends its parameters (`lent_callback_params`).
-                let lent_fits = || lent_callback_params(p, &sp, &slot_sources, &subst, None).is_some_and(|lp| self.arg_fits_param(&arg_tys[i], &lp, kept));
+                let lent_fits = || lent_callback_params(p, &sp, &slot_sources, &subst, None, None).is_some_and(|lp| self.arg_fits_param(&arg_tys[i], &lp, kept));
                 // [proj-type-var] An owned place joined with a projection at a
                 // bare `T` (Q-G1) is given as its place: kept, never moved.
                 let at_place = at_places.get(i).cloned().flatten().filter(|_| sp.is_proj());
@@ -44233,7 +44309,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let Some(arg) = args.get(i).copied() else { continue };
             let at = substitute_vars(pattern, subst, callee_generics);
             // [proj-root-slot] An adapter takes what the position lends.
-            let at = lent_callback_params(pattern, &at, &slot_sources, subst, None).unwrap_or(at);
+            let at = lent_callback_params(pattern, &at, &slot_sources, subst, None, None).unwrap_or(at);
             self.slot_value(arg, arg_tys.get(i), slots, at);
         }
     }
@@ -46406,7 +46482,7 @@ enum Filled<'p> {
 /// parameters are relaxed as the fit is: the *argument's* claims are not the
 /// candidate's business, and insisting on them threw away everything the
 /// return type had to teach — which is where `It` was being lost.
-fn infer_read_back(pattern: &Ty, have: &Ty, base: &HashMap<String, Ty>) -> Option<HashMap<String, Ty>> {
+fn infer_read_back(pattern: &Ty, have: &Ty, base: &HashMap<String, Ty>, arg_roots: &dyn Fn(&Ty) -> Vec<Ty>) -> Option<HashMap<String, Ty>> {
     let (Ty::Fn { params: want_params, ret: want_ret, .. }, Ty::Fn { params: have_params, ret: have_ret, .. }) =
         (pattern.strip_quals(), have.strip_quals())
     else {
@@ -46428,7 +46504,15 @@ fn infer_read_back(pattern: &Ty, have: &Ty, base: &HashMap<String, Ty>) -> Optio
             return true;
         }
         false
-    }) && unify(want_ret, &crate::types::subst_root_params(have_ret, &mut |_| Vec::new()), &mut extended);
+    }) && {
+        // [fn-type-roots] A result root naming the fn type's parameter `i`
+        // is in the roots the pattern's argument type there names
+        // (`arg_roots`: a projection's, or those of a view holding only
+        // places in its roots); unsaid where it names none (an owned
+        // place, which a type does not name).
+        let ret = crate::types::subst_root_params(have_ret, &mut |i| want_params.get(i).map(arg_roots).unwrap_or_default());
+        unify(want_ret, &ret, &mut extended)
+    };
     ok.then_some(extended)
 }
 

@@ -305,8 +305,8 @@ fn main@main() -> None {
   })
   call println(Str)@std.core.console(read __handle~2, concat("5. list: ", call to_str(Int)@std.core.basic(call size@std.core.list<Int>(drop_mut(read doubled))), " doubled, ", call to_str(Int)@std.core.basic(call size@std.core.list<Int>(drop_mut(read odd))), " odd, total ", call to_str(Int)@std.core.basic(read total)))
   bind#41 let words: List<Str> = call List(T, Array<T>)@std.core.list<Str>("ann", array[Array<Str>]("bo", "carol"))
-  bind#42 let lengths: Mut List<Int> = call map(Mut It, (T) [E] -> U)@std.core.seq<ListIter<Str>(words), proj(words) Str, Int, ()>(tuple(), call iter@std.core.list<Str>(read words), lambda(lent __leff0_: (), lent w: proj Str) -> Int {
-    value call size@std.core.string(borrow_as[proj Str -> Str](read w))
+  bind#42 let lengths: Mut List<Int> = call map(Mut It, (T) [E] -> U)@std.core.seq<ListIter<Str>(words), proj(words) Str, Int, ()>(tuple(), call iter@std.core.list<Str>(read words), lambda(lent __leff0_: (), lent w: proj(words) Str) -> Int {
+    value call size@std.core.string(borrow_as[proj(words) Str -> Str](read w))
   }, lambda(lent __fx0_: (), lent_mut __a0_: Mut ListIter<Str>(words)) -> proj(words) Str | Finished {
     value call next(Mut ListIter<T>(?l))@std.core.list(read __a0_)
   })

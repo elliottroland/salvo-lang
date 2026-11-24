@@ -1541,6 +1541,52 @@ WP-C2 entry, "C2's first slice"):
      `[?].name` (the probe does not add the probed place's steps below a
      call's position); a link would need to record where a call's position
      is in its path.
+- **WP-F-late's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-F-late entries):
+  1. **FL1: a group member's result is read off its signature as
+     written** (`slotted_fit`): the fn's slots bound against the
+     position's argument types; a slot no argument binds is unsaid, as
+     before. Only for a declared fn filling a group without passing its
+     own implicits; an effect member's read-back is as before.
+  2. **FL1: a `RootParam(i)` read back is the roots argument `i`'s type
+     names** (a view's roots, a projection's outermost link), the
+     ultimate roots, as the bridge filled them; a place argument (whose
+     place a type does not name) leaves it unsaid.
+  3. **FL1: a lambda over a view with several roots is lent "one of"
+     them** (`held_projection_of`), a write through which is refused as
+     any several-roots write is; no view in the test data has a lambda
+     lent across two roots. Only a view holding nothing but places in its
+     roots (`views_only_its_roots`) lends its roots; over an adaptor
+     holding its walk (`Mapping`), the lambda stays rootless (the
+     element may be owned), and so does a `RootParam` read back over
+     such a struct (`arg_type_roots`).
+  4. **FL1: a writable lambda parameter has no written spelling** for
+     `type?`'s annotation (`proj(squad) Mut Player` lent, not a handle;
+     a written `proj(…) Mut X` lowers to a handle), so the test asserts
+     the read-only and `map` cases only.
+- **Left by WP-F-late's first slice** (the probe after FL1: 109 bridge
+  fills, 52 rootless expression types; what is left, by source):
+  - a struct literal whose root is given only Copy scalars (`Pair {
+    first: x, second: y }` over `Int`s), only temporaries (`Holder { elem:
+    label(5) }`, `Holder { elem: "own" }`), a spread or a default (`Cursor
+    { ...e, pos: i }`), or a named owned optional/union (`Maybe { v: f2 }`);
+    and `copy(c)` of a view, and destructuring one (`let { str, pos } =
+    cursor`);
+  - a view or a projection written without roots in a body: a local's
+    annotation or a constructor's type argument (`Mut List<proj Str>()`,
+    `Mut List<Mut ListIter<Int>>()`, `Mut Map<Window<Mut Cell>, Int>()`,
+    `let p: Mut ListIter<Int>? = iter(base)`), a `waitfor` reply type
+    (`Reply<Mut List<proj Str>>`), a lambda parameter of a view type
+    (`(v) -> fill(v, 7)` at `Window<Mut Cell>`);
+  - an adaptor over a walk with no roots (`taking(ticks(5), 2)`, `Mut
+    Taking<Mut Ticks, Int, []>`) and an adaptor's own roots over a view
+    (`taking(iter(xs), 2)`: `Mut Taking<Mut ListIter<Int>(xs), Int, []>`);
+  - a temporary's projection: of a string literal (`substr("hello", 1,
+    3)`), of a `zip` result (`get(zip(names, tags), 0)`, `for p in
+    zip(…)`), a re-typed read (`get((ws: -NonEmpty), 0)`), a field of a
+    pick (`get((get(teams, 0) ?: return 0).members, 1)` over a parameter);
+  - a callback's result through a fn value (`map(p, keep)`, `bx.f(b)`);
+  - in a generic body, `for _ in iter(xs)` over `List<T>` (`proj T`).
 - **Left by WP-F's slice F3** (not built; for WP-F-late or a later package):
   - C2 part 3's exemptions WP-F owns (plan §6): a mismatch only in a
     value's own projection links at a `let` annotation or a `return` is
@@ -1587,7 +1633,11 @@ WP-C2 entry, "C2's first slice"):
     `held_projection_of`; §6 row owned by WP-S), and a callback's result
     bound out of a fn type is unsaid (`map(p, (w) -> w)` is `Mut List<proj
     Str>`, WP-E's call 3, owner WP-S); so the rootless-matches-any wildcard
-    stays for them. Raised for the orchestrator.
+    stays for them. Raised for the orchestrator. *Both rooted by
+    WP-F-late's first slice* where a view or a group's `next` says the
+    root (the lambda's parameter, `proj(squad) Mut Player`; a group
+    member's result read off its signature); what is left is "Left by
+    WP-F-late's first slice" above.
   - Rootless still from WP-F's own sources: ~~a temporary's projection
     (`get(names(), 0)`)~~ (in the temporary's own root since WP-F's slice
     F2c, [proj-root-temp]; still rootless where the temporary's type holds
@@ -2663,7 +2713,8 @@ WP-C2 entry, "C2's first slice"):
      (`cw(iter(squad), …)` binds `T := proj Mut Player`, as the lead's
      expected type already was); the call's IR binding names `squad`
      (`proj(squad) Mut Player`, read off the arguments). Rooting the group's
-     read-back is the bridge's (WP-F-late).
+     read-back is the bridge's (WP-F-late). *Rooted by WP-F-late's first
+     slice*: `T := proj(squad) Mut Player` (`slotted_fit`).
   3. **S0: a body's bare struct root naming one of the fn's slots is the
      slot** (`Gate<T>(e)` for `?e`), as `proj(e)` already was, and a
      returned value's link to a **consumed** (`!p`) parameter holding only

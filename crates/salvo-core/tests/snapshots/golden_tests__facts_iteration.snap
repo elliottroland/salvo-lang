@@ -389,10 +389,10 @@ main() -> None@main
   264:19  `map(iter(words), (w) -> si…`  Mut List<Int>  -> std.core.seq::map(Mut It, (T) [E] -> U)  [passes ]
   264:23  `iter(words)`                  Mut ListIter<Str>(words)  -> std.core.list::iter  [holds arg 0]
   264:28  `words`                        NonEmpty List<Str>
-  264:36  `(w) -> size(w)`               (proj Str) -> Int  [stands for ]
-  264:37  `w`                            proj Str
+  264:36  `(w) -> size(w)`               (proj(words) Str) -> Int  [stands for ]
+  264:37  `w`                            proj(words) Str
   264:43  `size(w)`                      Int  -> std.core.string::size
-  264:48  `w`                            proj Str #{as Str}
+  264:48  `w`                            proj(words) Str #{as Str}
   265:5   `println("5. lengths: ${red…`  None  -> std.core.console::println(Str)  [passes Console (use 206:5)]
   265:13  `"5. lengths: ${reduce(iter…`  Str
   265:28  `reduce(iter(lengths), 0, (…`  Int  -> std.core.seq::reduce(Mut It, A, (A, T) [E] -> A)  [passes ]

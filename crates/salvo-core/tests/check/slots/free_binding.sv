@@ -443,6 +443,40 @@ fn main() -> None {
     em(iter(squad), (q) -> { q.hp = 3 })
 }
 
+//--- a_callback_over_a_walk_is_lent_the_element_in_the_walk_s_source
+// [proj-root-slot] [implicit-infer] A callback's bare `T` bound from the
+// `?Next` group, or lent by an adaptor over a view, is a borrow in the
+// walked view's roots, read off the `next` the group finds.
+struct Player canbe Mut { hp: Int }
+
+fn cw<It, T>(it: Mut It, keep: (x: T) -> Bool, ?Next<It, T>) -> Int => it: Mut, keep {
+    let n = 0
+    for x in it {
+        if keep(x) {
+            n = n + 1
+        }
+    }
+    return n
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    let words = List("a", "bb")
+    let _a = cw(iter(squad), (q) -> {
+        //~ type[proj(squad) Player]
+        type?(q)
+        return q.hp < 5
+    })
+    for p in filtering(iter(squad), (q) -> q.hp < 5) {
+        p.hp = 1
+    }
+    let _n: Mut List<Int> = map(iter(words), (w) -> {
+        //~ type[proj(words) Str]
+        type?(w)
+        return size(w)
+    })
+}
+
 //--- a_body_spells_a_struct_root_as_its_own_slot
 // [proj-root-slot] In a fn's body, a struct root named like one of the
 // fn's slots is the slot: `Gate<T>(e)` answers `Gate<T>(?e)`, and the

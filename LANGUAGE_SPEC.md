@@ -13834,6 +13834,25 @@ between endpoints and delivers what arrives into the scheduler.
     `extend_subst_from_implicits`). The Rust backend refuses such a consumer
     over a walk of writable places for now ([rs-generic-proj] in
     BACKEND_SPEC.rust.md).
+  * **What a group's member answers is read off its signature as written**
+    (WP-F-late): a declared fn's value type has its slots taken out, so
+    the roots its result names in a slot are unsaid there; the read-back
+    of an implicit (`learn_from_implicits_once`) instead binds the fn's
+    slots against the position's argument types and substitutes them in
+    its result (`slotted_fit`): `next(p: Mut ListIter<T>(?l)) -> Emitted
+    (proj(?l) T) | Finished` over `Mut ListIter<Mut Player>(squad)` binds
+    `T := proj(squad) Mut Player`, so `cw(iter(squad), (q) -> …)` types
+    `q` as `proj(squad) Player`. A result root naming a fn type's own
+    parameter (`Ty::RootParam`) read back is in the roots that argument's
+    type names (a projection's outermost link, or the roots of a view
+    holding only places in them, as a place argument's are read), and
+    unsaid where it names none (`infer_read_back`, `arg_type_roots`). A
+    lambda at a callback whose `T` no argument binds, over a view of the
+    element holding only places in its roots (`ListIter<Str>(words)`), is
+    lent a borrow in the view's roots, one of them where it has several
+    (`held_projection_of`); over any other struct with roots (an adaptor
+    holding its walk, `Mapping<It, T, U>(i, e)`), or a view whose roots
+    are unsaid, a borrow of no known root, as before.
   * **Backends**: Kotlin erases projections, so a type variable bound to one
     is a reference. Rust renders such a call with the position or the
     borrow the caller holds, and refuses, for now, a callee that may keep a

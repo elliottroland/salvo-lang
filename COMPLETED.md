@@ -155,6 +155,54 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — A callback over a walk is lent the element in the walk's source (WP-F-late's first slice, FL1, of ROOTS_BUILD_PLAN.md; [proj-root-slot] [implicit-infer] [fn-type-roots])
+
+The two sources of rootless projections WP-F left to WP-S (plan §6, the
+bridge's row), rooted by their types. Built by WP-F-late's agent; the
+calls are ROADMAP §0ce "WP-F-late's agent's calls".
+
+- **A group's read-back reads the member's signature as written**
+  (`slotted_fit`, from `learn_from_implicits_once`): a declared fn's value
+  type has its slots taken out, so `next(p: Mut ListIter<T>(?l)) ->
+  Emitted (proj(?l) T) | Finished` answered `proj Emitted T` there and
+  `cw(iter(squad), …)` bound `T := proj Mut Player` (S0's call 2). Now the
+  fn's slots are bound against the position's argument types and
+  substituted in its result: `T := proj(squad) Mut Player`. This also
+  roots WP-E's call 3 where a group's member answers it (`map(iter(words),
+  (w) -> size(w))` types `w` as `proj(words) Str`); a root naming a fn
+  type's own parameter read back (`infer_read_back`) is in the roots that
+  argument's type names, unsaid where it names none.
+- **A lambda over a view is lent a borrow in the view's roots**
+  (`held_projection_of`): `filtering(iter(squad), (q) -> …)` types `q` as
+  `proj(squad) Mut Player` (was `proj Mut Player`); one of the view's roots
+  where it has several. Only a view holding nothing but places in its
+  roots says so (`views_only_its_roots`, as a place argument is read); an
+  adaptor holding its walk (`Mapping<It, T, U>(i, e)`, whose `U` may be
+  owned) or a view whose roots are unsaid still lends a borrow of no known
+  root, and `arg_type_roots` gates the `RootParam` read-back the same way
+  (review: a struct owning its elements would otherwise have claimed its
+  roots). `slotted_fit` lowers the member's signature inside the window
+  whose errors the read-back drops.
+- **Measured** with WP-F's probe (notes/WP-F-probe.patch, unique sites
+  over salvo-core's and both backends' tests): bridge fills 212 → 109,
+  rootless expression types 198 → 52. Every lambda parameter at a
+  callback over a walk is rooted; what is left is listed in ROADMAP §0ce
+  "Left by WP-F-late's first slice".
+- **Meaning sweep**: every checker-data and run-data program checks as
+  before (the bridge had filled the same roots from fate links at the
+  binding). The goldens `facts_iteration`, `ir_iteration` and
+  `type_check_iteration` print `w: proj(words) Str` for the lambda in
+  `map(iter(words), (w) -> size(w))` (was `proj Str`): text that prints
+  types only. Emitted code, `lib/platform`, `examples/*` and `modules/aws`
+  are byte-identical.
+- **Test**: checker data `slots/free_binding.sv`
+  `a_callback_over_a_walk_is_lent_the_element_in_the_walk_s_source`
+  (`type?` of a read-only lambda parameter; a writable one, `proj(squad)
+  Mut Player` lent and no handle, has no written spelling: a written
+  `proj(…) Mut X` is a handle).
+- **Not built in this slice**: the wildcard and the bridge stay (sources
+  remain); the entry-gate assertion is not added.
+
 ### 2026-11-24 — Platform functions emitted like any other function on Rust (WP-I of ROOTS_BUILD_PLAN.md; [platform-proj] [rs-host-abi] [rs-generic-proj] [rs-loc])
 
 The user's checkpoint answers (ROOTS_BUILD_PLAN.md WP-I, 2026-11-21),
