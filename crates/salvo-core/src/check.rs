@@ -4870,6 +4870,12 @@ struct Checker<'p, 'r> {
     /// [implicit-infer] While inference selects: the implicit's pattern and
     /// the callee's variables it still mentions, read off each candidate.
     infer_open: Option<(Ty, HashSet<String>)>,
+    /// [iter-group] The call being inferred's sources: each of the callee's
+    /// type variables an implicit's parameter is typed with, bound to the
+    /// places the call gives for it ([`Self::source_places`]). A root an
+    /// implicit's fill names by that parameter (`iter`'s `Mut ListIter<T>(list)`)
+    /// is in them.
+    implicit_sources: HashMap<String, Vec<Ty>>,
     /// [fn-rename] Renames in force, outermost first: a module-level one for
     /// the whole file, then one per `rename fn` statement, dropped when its
     /// block ends. Each takes an overload *out* of its own name and gives it
@@ -5271,6 +5277,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             strict_select: false,
             infer_depth: 0,
             infer_open: None,
+            implicit_sources: HashMap::new(),
             renames: Vec::new(),
             try_stack: Vec::new(),
             effect_uses: Vec::new(),
@@ -8874,7 +8881,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // variables are what the candidate makes of them: read off it,
             // then the fit is checked at the position they make (R10 D22).
             let open_want = match &self.infer_open {
-                Some((pattern, vars)) => match infer_read_back(pattern, &candidate, &HashMap::new(), &|t| self.arg_type_roots(t)) {
+                Some((pattern, vars)) => match infer_read_back(pattern, &candidate, &HashMap::new(), &|_, t| self.arg_type_roots(t)) {
                     Some(learned) => Some(substitute_vars(pattern, &learned, vars)),
                     None => {
                         miss(1, format!("the `{name}` in scope is `{candidate}`, and the position needs `{want}`"), &mut best);
@@ -9066,6 +9073,24 @@ impl<'p, 'r> Checker<'p, 'r> {
         named: &'p [ast::NamedArg],
         span: Span,
     ) -> Option<Vec<ImplicitArg>> {
+        // [iter-group] The sources are this call's: a nested fill sees none.
+        let sources = std::mem::take(&mut self.implicit_sources);
+        let out = self.fill_implicit_list_with(implicits, callee, subst, callee_generics, named, span, &sources);
+        self.implicit_sources = sources;
+        out
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn fill_implicit_list_with(
+        &mut self,
+        implicits: &[ImplicitParam],
+        callee: &str,
+        subst: &mut HashMap<String, Ty>,
+        callee_generics: &HashSet<String>,
+        named: &'p [ast::NamedArg],
+        span: Span,
+        given: &HashMap<String, Vec<Ty>>,
+    ) -> Option<Vec<ImplicitArg>> {
         if implicits.is_empty() {
             for arg in named {
                 // [fn-param-default] A name that fills an ordinary defaulted
@@ -9116,6 +9141,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             // The type as this call needs it, with the callee's type
             // arguments substituted in.
             let want = substitute_vars(&imp.ty, subst, callee_generics);
+            // [iter-group] Instance binding, read the other way: a root of
+            // the result in the places given for a parameter's variable is
+            // that parameter's, as the fill names it (`iter`'s `(collection:
+            // List<…>) -> Mut ListIter<…>(collection)` at `total(squad, …)`).
+            let want = if given.is_empty() || imp.name != ITER_MEMBER { want } else { roots_to_source_params(&imp.ty, want, given) };
             let binder_key = match want.strip_quals() {
                 Ty::Fn { params, .. } if imp.binder => params.first().map(|p| format!("{}", p.strip_quals())),
                 Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
@@ -11997,6 +12027,21 @@ impl<'p, 'r> Checker<'p, 'r> {
         progressive: &mut HashMap<String, Ty>,
         named: &[ast::NamedArg],
     ) {
+        // [iter-group] The sources are this call's: a candidate's own
+        // implicits, inferred while it is selected, see none.
+        let sources = std::mem::take(&mut self.implicit_sources);
+        self.learn_from_implicits_with(implicits, callee_generics, progressive, named, &sources);
+        self.implicit_sources = sources;
+    }
+
+    fn learn_from_implicits_with(
+        &mut self,
+        implicits: &[ImplicitParam],
+        callee_generics: &HashSet<String>,
+        progressive: &mut HashMap<String, Ty>,
+        named: &[ast::NamedArg],
+        sources: &HashMap<String, Vec<Ty>>,
+    ) {
         for imp in implicits {
             // [implicit-infer] Only the callee's variables nothing has bound
             // yet are this sweep's to learn: what the arguments or the
@@ -12114,7 +12159,25 @@ impl<'p, 'r> Checker<'p, 'r> {
             // Our own variables, read back off the instantiated winner — the
             // unbound ones only: a binding the winner would widen (`K` to
             // `K?` through `eq<T>(T?, T?)`) stays as the other evidence fixed it.
-            if let Some(extended) = infer_read_back(&pattern, &fit.ty, progressive, &|t| self.arg_type_roots(t)) {
+            // [iter-group] A root the winner names by a parameter the
+            // implicit types with a bare variable of the callee is in the
+            // places the call gives for that variable, when its type names
+            // none (an owned place: `squad` for `total(squad, …)`'s `iter`).
+            let raw_params: Vec<Ty> = match imp.ty.strip_quals() {
+                Ty::Fn { params, .. } if imp.name == ITER_MEMBER => params.clone(),
+                _ => Vec::new(),
+            };
+            let roots_at = |i: usize, t: &Ty| -> Vec<Ty> {
+                let own = self.arg_type_roots(t);
+                if !own.is_empty() || names_own_roots(t) {
+                    return own;
+                }
+                match raw_params.get(i).map(Ty::strip_quals) {
+                    Some(Ty::Var(v) | Ty::RootedVar { name: v, .. }) => sources.get(v).cloned().unwrap_or_default(),
+                    _ => Vec::new(),
+                }
+            };
+            if let Some(extended) = infer_read_back(&pattern, &fit.ty, progressive, &roots_at) {
                 for (g, ty) in extended {
                     if unbound.contains(&g) {
                         progressive.insert(g, ty);
@@ -33814,17 +33877,26 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn next_spread_pairs(&self, decl: &'p FnDecl) -> Vec<(String, String, &'p ast::Type)> {
         let mut out = Vec::new();
         for g in &decl.implicit_groups {
-            if g.name.name != known::NEXT_GROUP || g.args.len() < 2 {
+            // [iter-group] `?Iter<C, It, T>` is `?Next<It, T>` over the walk
+            // its `iter` mints: the walk the call's instance binds (`It :=
+            // ListIter<Mut P>(squad)`) teaches the element as a walk given
+            // to a `?Next` does.
+            let at = match g.name.name.as_str() {
+                n if n == known::NEXT_GROUP => 0,
+                n if n == known::ITER_GROUP => 1,
+                _ => continue,
+            };
+            if g.args.len() < at + 2 {
                 continue;
             }
             let (
                 Some(ast::Type::Named { base: state, .. }),
                 Some(ast::Type::Named { base: elem, .. }),
-            ) = (g.args.first(), g.args.get(1))
+            ) = (g.args.get(at), g.args.get(at + 1))
             else {
                 continue;
             };
-            out.push((state.name.name.clone(), elem.name.name.clone(), &g.args[1]));
+            out.push((state.name.name.clone(), elem.name.name.clone(), &g.args[at + 1]));
         }
         out
     }
@@ -41524,6 +41596,124 @@ impl<'p, 'r> Checker<'p, 'r> {
         Some(vec![Self::local_root(&place.root, var.id)])
     }
 
+    /// [iter-group] **Instance binding**: the places a call gives for each
+    /// of `decl`'s type variables that only whole parameters carry, so that
+    /// an implicit minting from one (`?Iter<C, It, T>`'s `iter: (collection:
+    /// C) -> Mut It`) is known to mint from them: `total(squad, …)` binds
+    /// `It := ListIter<Mut Player>(squad)` and `T := proj(squad) Mut Player`,
+    /// as `List<T> : Iter<self, ListIter<T>(self), proj(self) T>` says.
+    ///
+    /// Only a `?Iter<C, It, T>` spread's `C` binds so, and only where the
+    /// signature and the body show that the walk is minted from that one
+    /// parameter: `C` occurs in the signature only as one explicit
+    /// parameter's whole type (`c: C`, `c: Mut C(?s)`), which the clause
+    /// keeps, and as an implicit's parameter — never an implicit's result,
+    /// the result, an effect's argument, a fn type's or another type's
+    /// argument — and the body names that parameter only as a `for`'s
+    /// subject or as `iter(c)`'s argument (no `copy(c)`, no lambda over
+    /// it, no call handing it on). The argument given there (among the
+    /// first `typed`) must be a place. Otherwise nothing is bound, and the
+    /// roots stay unsaid (read-only elements, as before).
+    fn source_places(&self, key: Option<DeclId>, decl: &FnDecl, args: &[&Expr], typed: usize) -> HashMap<String, Vec<Ty>> {
+        let mut out: HashMap<String, Vec<Ty>> = HashMap::new();
+        if decl.params.iter().any(|p| p.variadic) || decl.body.is_none() {
+            return out;
+        }
+        let iter_sources: Vec<String> = decl
+            .implicit_groups
+            .iter()
+            .filter(|g| g.name.name == known::ITER_GROUP)
+            .filter_map(|g| match g.args.first() {
+                Some(ast::Type::Named { base, .. }) if base.args.is_empty() => Some(base.name.name.clone()),
+                _ => None,
+            })
+            .collect();
+        if iter_sources.is_empty() {
+            return out;
+        }
+        let effects: HashSet<&str> = decl.effect_generics.iter().map(|e| e.name.as_str()).collect();
+        let whole_var = |t: &ast::Type| -> Option<String> {
+            let ast::Type::Named { qualifiers, base } = t else { return None };
+            (base.args.is_empty() && base.from.is_empty() && !qualifiers.iter().any(|q| crate::types::is_proj_name(&q.name.name)) && decl.generics.iter().any(|g| g.name == base.name.name))
+                .then(|| base.name.name.clone())
+        };
+        let Some(key) = key else { return out };
+        let implicit_results: Vec<Ty> = self
+            .out
+            .implicit_params
+            .get(&Key::name_of(key))
+            .into_iter()
+            .flatten()
+            .filter_map(|imp| match imp.ty.strip_quals() {
+                Ty::Fn { ret, .. } => Some((**ret).clone()),
+                _ => None,
+            })
+            .collect();
+        for g in &decl.generics {
+            let v = g.name.as_str();
+            if effects.contains(v) || !iter_sources.iter().any(|s| s == v) {
+                continue;
+            }
+            let vs: HashSet<String> = std::iter::once(v.to_string()).collect();
+            if implicit_results.iter().any(|r| ty_mentions_vars(r, &vs)) {
+                continue;
+            }
+            if decl.return_type.as_ref().is_some_and(|t| ast_mentions_var(t, v)) {
+                continue;
+            }
+            if decl.effects.iter().flatten().any(|e| match e {
+                EffectRef::Effect(r) | EffectRef::Claimed { effect: r, .. } => r.args.iter().any(|a| ast_mentions_var(a, v)),
+                _ => false,
+            }) {
+                continue;
+            }
+            let mut roots: Vec<Ty> = Vec::new();
+            let mut ok = true;
+            let mut given: Vec<&str> = Vec::new();
+            let mut ai = 0usize;
+            for p in decl.params.iter().filter(|p| !p.implicit) {
+                let at = ai;
+                ai += 1;
+                let whole = whole_var(&p.ty).is_some_and(|w| w == v);
+                if !whole {
+                    if ast_mentions_var(&p.ty, v) {
+                        ok = false;
+                        break;
+                    }
+                    continue;
+                }
+                given.push(p.name.name.as_str());
+                let kept = decl.deductions.iter().flatten().all(|d| !(d.param_name().is_some_and(|n| n.name == p.name.name) && matches!(d.kind, ast::DeductionKind::Moved | ast::DeductionKind::Deferred)))
+                    && decl.deductions.as_ref().is_some_and(|ds| ds.iter().any(|d| d.param_name().is_some_and(|n| n.name == p.name.name) || matches!(d.kind, ast::DeductionKind::KeepAll)));
+                if !kept || !decl.body.as_ref().is_some_and(|b| only_minted_from(b, &p.name.name)) {
+                    ok = false;
+                    break;
+                }
+                let Some(arg) = args.get(at).filter(|_| at < typed) else {
+                    ok = false;
+                    break;
+                };
+                let Some(place) = self.place_of(arg) else {
+                    ok = false;
+                    break;
+                };
+                let Some(rs) = self.place_link_roots(&place) else {
+                    ok = false;
+                    break;
+                };
+                for r in rs {
+                    if !roots.iter().any(|x| crate::types::same_root(x, &r)) {
+                        roots.push(r);
+                    }
+                }
+            }
+            if ok && given.len() == 1 && !roots.is_empty() {
+                out.insert(v.to_string(), roots);
+            }
+        }
+        out
+    }
+
     /// [fn-type-roots] A declared fn's parameter and result types as a fn
     /// value's: the roots naming its own parameters are theirs by index
     /// (`Ty::RootParam`), which a call through the value substitutes.
@@ -42539,7 +42729,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let key = candidates[pool[pi].index].key();
                     let mut subst = std::mem::take(&mut pool[pi].subst);
                     let generics = pool[pi].generics.clone();
+                    let sources = match &candidates[pool[pi].index] {
+                        CallCand::Fn(entry) => self.source_places(key, entry.decl, args, i),
+                        _ => HashMap::new(),
+                    };
+                    let outer = std::mem::replace(&mut self.implicit_sources, sources);
                     self.extend_subst_from_implicits(key, &generics, &mut subst, named);
+                    self.implicit_sources = outer;
                     // [fn-lambda] A lambda's return may be what the call's
                     // result is going to: a type parameter only the return
                     // binds (`eval<Q>(f: () -> Q)` into a `Str`) is bound
@@ -42656,7 +42852,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // [iter-yield-proj] A walk over a list of borrows hands
                     // out no places, so neither does a callback over its
                     // elements.
-                    let typed: Vec<Ty> = args[..i].iter().filter_map(|x| self.out.ty_of(self.file_idx, x.span()).cloned()).collect();
+                    let mut typed: Vec<Ty> = args[..i].iter().filter_map(|x| self.out.ty_of(self.file_idx, x.span()).cloned()).collect();
+                    // [iter-group] A source's walk, which the lead's
+                    // implicits bound from the places given for it
+                    // (`total(squad, …)`'s `It := ListIter<Mut P>(squad)`),
+                    // walks places as a walk given here would.
+                    if let Some(pi) = lead {
+                        if let CallCand::Fn(entry) = &candidates[pool[pi].index] {
+                            if !self.source_places(candidates[pool[pi].index].key(), entry.decl, args, i).is_empty() {
+                                typed.extend(pool[pi].generics.iter().filter_map(|g| pool[pi].subst.get(g)).filter(|t| self.views_places(t) || self.views_a_list_of_borrows(t)).cloned());
+                            }
+                        }
+                    }
                     let over_borrows = !typed.iter().any(|t| self.views_places(t)) || typed.iter().any(|t| self.views_a_list_of_borrows(t));
                     let saved_ob = std::mem::replace(&mut self.lambda_over_borrows, over_borrows);
                     // [proj-root-slot] What the position lends each bare-`T`
@@ -43778,7 +43985,29 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
+        let sources = self.source_places(best_key, decl, args, args.len());
+        // [iter-group] What the arguments bound with roots unsaid (`T :=
+        // proj Mut Player`, the element a callback is lent before anything
+        // says where it lives) is learned again from the sources: kept only
+        // where it is the same type with its roots said.
+        let outer = std::mem::replace(&mut self.implicit_sources, sources.clone());
         self.extend_subst_from_implicits(best_key, &callee_generics, &mut subst, named);
+        if !sources.is_empty() {
+            let unsaid: Vec<(String, Ty)> = callee_generics.iter().filter_map(|g| subst.get(g).filter(|b| self.has_unsaid_roots(b)).map(|b| (g.clone(), b.clone()))).collect();
+            if !unsaid.is_empty() {
+                let mut trial = subst.clone();
+                for (g, _) in &unsaid {
+                    trial.remove(g);
+                }
+                self.extend_subst_from_implicits(best_key, &callee_generics, &mut trial, named);
+                for (g, b) in unsaid {
+                    if let Some(t) = trial.get(&g).filter(|t| !self.has_unsaid_roots(t) && unsay_links(t) == unsay_links(&b)) {
+                        subst.insert(g, t.clone());
+                    }
+                }
+            }
+        }
+        self.implicit_sources = outer;
         if let Some(sig) = self.written_sig(decl) {
             for occ in &sig.slots {
                 let name = &occ.slot[salvo_syntax::roots::SLOT_PREFIX.len()..];
@@ -43825,7 +44054,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         self.call_fixed_params = fixed_names;
+        let outer = std::mem::replace(&mut self.implicit_sources, sources);
         self.resolve_implicits(decl, best_key, &mut subst, &callee_generics, named, span);
+        self.implicit_sources = outer;
         self.call_fixed_params = HashSet::new();
         self.sync_root_bindings(span, &mut subst);
         self.refuse_owned_fn_answers(decl, args, &subst, &callee_generics);
@@ -47216,13 +47447,98 @@ enum Filled<'p> {
     Member(MemberCand<'p>, Vec<ImplicitArg>),
 }
 
+/// [iter-group] `want` (the implicit `raw` substituted) with each root of
+/// its result that is one of the places given for the variable typing its
+/// parameter `i` ([`Checker::source_places`]) named as that parameter,
+/// `Ty::RootParam(i)`.
+fn roots_to_source_params(raw: &Ty, want: Ty, sources: &HashMap<String, Vec<Ty>>) -> Ty {
+    let (Ty::Fn { params: raw_params, .. }, Ty::Fn { params: want_params, .. }) = (raw.strip_quals(), want.strip_quals()) else { return want };
+    // Only where the parameter's type names no roots of its own (an owned
+    // source), as [`infer_read_back`] reads the places in.
+    let by_param: Vec<(usize, &Vec<Ty>)> = raw_params
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| want_params.get(*i).is_some_and(|w| !names_own_roots(w)))
+        .filter_map(|(i, p)| match p.strip_quals() {
+            Ty::Var(v) | Ty::RootedVar { name: v, .. } => sources.get(v).map(|s| (i, s)),
+            _ => None,
+        })
+        .collect();
+    if by_param.is_empty() {
+        return want;
+    }
+    let quals = want.quals().to_vec();
+    let Ty::Fn { params, ret, contract, effects } = want.strip_quals().clone() else { return want };
+    let mut named: Vec<usize> = Vec::new();
+    let ret = crate::types::map_roots_outside_fns(&ret, &mut |r| {
+        let (i, _) = by_param.iter().find(|(_, s)| s.iter().any(|x| crate::types::same_root(x, r)))?;
+        // One parameter named once in a link however many places it stood for.
+        let first = !named.contains(i);
+        named.push(*i);
+        Some(if first { vec![Ty::RootParam(*i)] } else { Vec::new() })
+    });
+    let f = Ty::Fn { params, ret: Box::new(ret), contract, effects };
+    if quals.is_empty() { f } else { f.qualify(quals) }
+}
+
+/// [iter-group] Whether a value of `t` is itself in roots its type names:
+/// a projection, or a struct with roots (a walk). A container of positions
+/// (`List<proj(squad) P>`) is not: its elements are, the list is the
+/// caller's own.
+fn names_own_roots(t: &Ty) -> bool {
+    t.is_proj() || matches!(t.strip_quals(), Ty::Named { roots, .. } if !roots.is_empty())
+}
+
+/// [iter-group] The member of `fns Iter<C, It, T>` that mints a walk.
+const ITER_MEMBER: &str = "iter";
+
+/// [iter-group] Whether `body` names the parameter `name` only as a `for`'s
+/// subject or as the one argument of a call to `iter`: the walks minted
+/// from it are the only use the body makes of it.
+fn only_minted_from(body: &ast::Block, name: &str) -> bool {
+    struct Uses<'a> {
+        name: &'a str,
+        all: usize,
+        minted: usize,
+    }
+    impl salvo_syntax::visit::Visitor for Uses<'_> {
+        fn visit_expr(&mut self, e: &Expr) {
+            let is_it = |x: &Expr| matches!(x, Expr::Ident(id) if id.name == self.name);
+            match e {
+                Expr::Ident(id) if id.name == self.name => self.all += 1,
+                Expr::For { iterable, .. } if is_it(iterable) => self.minted += 1,
+                Expr::Call { callee, args, named, .. } if matches!(&**callee, Expr::Ident(f) if f.name == ITER_MEMBER) && named.is_empty() && args.len() == 1 && is_it(&args[0]) => self.minted += 1,
+                _ => {}
+            }
+        }
+    }
+    let mut u = Uses { name, all: 0, minted: 0 };
+    salvo_syntax::visit::walk_block(&mut u, body);
+    u.all == u.minted
+}
+
+/// Whether the written type `t` names the type variable `v` anywhere.
+fn ast_mentions_var(t: &ast::Type, v: &str) -> bool {
+    struct Find<'a>(&'a str, bool);
+    impl salvo_syntax::visit::Visitor for Find<'_> {
+        fn visit_type_ref(&mut self, r: &ast::TypeRef) {
+            if r.name.name == self.0 && r.args.is_empty() {
+                self.1 = true;
+            }
+        }
+    }
+    let mut f = Find(v, false);
+    salvo_syntax::visit::walk_type(&mut f, t);
+    f.1
+}
+
 /// [implicit-infer] The callee's variables in `pattern` (an implicit's fn type
 /// as far as the call knows it) read back off `have`, the instantiated
 /// candidate, extending `base`; `None` where the two do not unify. The
 /// parameters are relaxed as the fit is: the *argument's* claims are not the
 /// candidate's business, and insisting on them threw away everything the
 /// return type had to teach — which is where `It` was being lost.
-fn infer_read_back(pattern: &Ty, have: &Ty, base: &HashMap<String, Ty>, arg_roots: &dyn Fn(&Ty) -> Vec<Ty>) -> Option<HashMap<String, Ty>> {
+fn infer_read_back(pattern: &Ty, have: &Ty, base: &HashMap<String, Ty>, arg_roots: &dyn Fn(usize, &Ty) -> Vec<Ty>) -> Option<HashMap<String, Ty>> {
     let (Ty::Fn { params: want_params, ret: want_ret, .. }, Ty::Fn { params: have_params, ret: have_ret, .. }) =
         (pattern.strip_quals(), have.strip_quals())
     else {
@@ -47250,7 +47566,7 @@ fn infer_read_back(pattern: &Ty, have: &Ty, base: &HashMap<String, Ty>, arg_root
         // (`arg_roots`: a projection's, or those of a view holding only
         // places in its roots); unsaid where it names none (an owned
         // place, which a type does not name).
-        let ret = crate::types::subst_root_params(have_ret, &mut |i| want_params.get(i).map(arg_roots).unwrap_or_default());
+        let ret = crate::types::subst_root_params(have_ret, &mut |i| want_params.get(i).map(|t| arg_roots(i, t)).unwrap_or_default());
         unify(want_ret, &ret, &mut extended)
     };
     ok.then_some(extended)

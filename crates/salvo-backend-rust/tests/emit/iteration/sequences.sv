@@ -500,3 +500,83 @@ fn main() -> None {
         o.hp = 3
     }
 }
+
+//--- a_function_over_any_source_lends_the_elements
+// [rs-generic-proj] [iter-group] A generic body over a source the call gives
+// (`?Iter<C, It, T>`) reads its elements as borrows of the caller's list.
+struct Player canbe Mut { hp: Int }
+
+fn total<C, It, T>(c: C, f: (x: T) -> Int, ?Iter<C, It, T>) -> Int => c, f {
+    let sum = 0
+    for x in c {
+        sum = sum + f(x)
+    }
+    return sum
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 })
+    //~ emits(main.rs): crate::total::<Vec<crate::Player>, crate::std_core_list::ListIter<'_, crate::Player>, &crate::Player>(&squad,
+    let _n = total(squad, (p) -> p.hp)
+}
+
+//--- a_function_over_a_list_of_positions_is_refused
+// [rs-generic-proj] [iter-group] A list of positions given as a generic
+// source would be walked as the positions themselves.
+struct Player canbe Mut { hp: Int }
+
+fn total<C, It, T>(c: C, f: (x: T) -> Int, ?Iter<C, It, T>) -> Int => c, f {
+    let sum = 0
+    for x in c {
+        sum = sum + f(x)
+    }
+    return sum
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    //~ refused[rs-generic-proj:shape]
+    let _n = total(hurt, (p) -> p.hp)
+}
+
+//--- a_generic_for_writing_a_source_is_refused
+// [rs-iter-place] [iter-group] A generic body writing the elements of a
+// source it mints its walk from: the walk holds a borrow, not positions.
+struct Player canbe Mut { hp: Int }
+
+fn each_in<C, It, T>(c: C(?s), f: (x: Mut T) -> None, ?Iter<C, It, proj(?e) Mut T>) -> None => c, f {
+    for x in c {
+        //~ refused[rs-iter-place:unsupported]
+        f(x)
+    }
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 })
+    each_in(squad, (p) -> { p.hp = 10 })
+}
+
+//--- a_function_over_two_sources_is_refused
+// [rs-generic-proj] [iter-group] Two sources of one variable bind no places
+// (the checker leaves the elements' roots unsaid), and an unsaid writable
+// element has no container to stand in.
+struct Player canbe Mut { hp: Int }
+
+fn both<C, It, T>(a: C, b: C, f: (x: T) -> Int, ?Iter<C, It, T>) -> Int => a, b, f {
+    let sum = 0
+    for x in a {
+        sum = sum + f(x)
+    }
+    for y in b {
+        sum = sum + f(y)
+    }
+    return sum
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 })
+    let other = Mut List(Mut Player { hp: 2 })
+    //~ refused[rs-generic-proj:shape]
+    let _n = both(squad, other, (p) -> p.hp)
+}

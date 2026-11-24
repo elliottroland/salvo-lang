@@ -229,7 +229,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 .and_then(|o| o.group.args.get(2))
                 .map(|a| {
                     let fi = file_idx.unwrap_or(0);
-                    let ctx_ty = salvo_core::wire::approx_ty(a, &HashMap::new(), self.s.symbols).unwrap_or(Ty::Unknown);
+                    // The element under the places it is in (`proj(self) T`).
+                    let ctx_ty = salvo_core::wire::approx_ty(a, &HashMap::new(), self.s.symbols).map(|t| t.strip_top_proj()).unwrap_or(Ty::Unknown);
                     let _ = fi;
                     if ctx_ty.is_unknown() { "Any".to_string() } else { self.ty(&ctx_ty) }
                 })

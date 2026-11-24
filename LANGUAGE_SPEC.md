@@ -6932,7 +6932,7 @@ Conventions:
     (user decision 2026-10-20, R3). A struct declaring both `: Iter` and `:
     Next` is refused: `for x in s` would have two answers (drive `s`, or mint
     from it).
-  * **The spread writes it too**: `fn total<C, It>(c: C, ?Iter<C, proj(?i) It, Int>)`
+  * **The spread writes it too**: `fn total<C, It>(c: C, ?Iter<C, It, Int>)`
     brings in `iter: (C) -> Mut It` and `next: (Mut It) -> Emitted T |
     Finished` — the 2026-09-10 container-shaped combinator. `iter`'s return is
     a group parameter no member parameter mentions, so it lends every kept
@@ -6946,6 +6946,38 @@ Conventions:
     it (`total(bag, iter = mint_b, next = next_b)`; until 2026-10-20 it was
     learned from the `iter` in scope even then, so an override with another
     struct was refused, ROADMAP §2d item 9c).
+  * **Instance binding** (point 17 of 2026-11-18, built by WP-N of the
+    roots-in-types build): a container's instance says what its `iter`
+    mints and what the walk answers, `List<T> : Iter<self,
+    ListIter<T>(self), proj(self) T>` (and `Deque`'s; `Set`, `SortedSet`,
+    `Str`, `Bytes` and the buffers walk a copy or scalars and keep a
+    rootless iterator and owned elements). At a call, a root the `iter`
+    fill names by its parameter (`Mut ListIter<T>(list)`) is the place the
+    call gives for the variable that parameter is typed with, where that
+    argument's type names no roots of its own (an owned source; a
+    projection or a walk names its own): `total(squad, …)` binds `It :=
+    ListIter<Mut Player>(squad)`, and the `next` beside it `T := proj(squad)
+    Mut Player`, so the callback's parameter is a place in `squad`. The fill
+    is matched with those places named as the parameter again. Only an
+    `?Iter` spread's `C` and its `iter` member bind so, and only where the
+    walk is seen to be minted from that one parameter: `C` occurs only as
+    one explicit parameter's whole type (`c: C`, `c: Mut C(?s)`), which the
+    clause keeps, and as an implicit's parameter — never an implicit's
+    result, the result, an effect's argument, a fn type's or another type's
+    argument — the body names the parameter only as a `for`'s subject or
+    `iter(c)`'s argument (no `copy(c)`, no capture, no call handing it on),
+    and the argument is a place; otherwise the roots stay unsaid and the
+    elements read-only (`Checker::source_places`, `only_minted_from`). The
+    instance is checked at the declaration up to its roots and `proj`
+    [group-obligation]; what a call reads is the fill.
+    A `?Iter<C, It, proj(?e) T>` binds its slot from the walk's `: Next`
+    element as a `?Next<It, proj(?e) T>` does (`learn_next_elems`).
+    Writing the elements needs `each_mut`'s slots, `c: C(?s)` beside `f:
+    (x: Mut T)` and `?Iter<C, It, proj(?e) Mut T>`: unslotted, the source and
+    the writing callback share `squad`, `proj-independent:shared`
+    [proj-independent]. Rust renders a read-only walk of an owned source
+    as borrows and refuses a source that is a list of positions or whose
+    elements a callback writes [rs-generic-proj] [rs-iter-place].
   * **Lowering the lend** [rs-proj-lends]: the `iter` position's parameter is
     named after the *group member's* (`collection`), not the spreading fn's, so
     the Rust backend ties a lent position with a foreign name to the one

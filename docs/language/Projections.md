@@ -2542,9 +2542,36 @@ fn total<C, It, T>(c: C, f: (x: T) -> Int, ?Iter<C, It, T>) -> Int => c, f {
     return sum
 }
 
+total(squad, (p) -> p.hp)       // It := ListIter<Mut Player>(squad), T := proj(squad) Mut Player
 total(hurt, (p) -> p.hp)        // T := proj(squad) Mut Player
-total(names, (n) -> size(n))    // T := Str
+total(names, (n) -> size(n))    // T := proj(names) Str
 ```
+
+The body mints its walk from `c` and from nothing else: it names `c` only
+as a `for`'s subject (or in `iter(c)`) and keeps it, and its signature has
+no other way to a `C`. std's instances say what such a walk is: `List<T> :
+Iter<self, ListIter<T>(self), proj(self) T>`. So the call binds the walk
+to the place given for `c` and the elements to places in it, with no roots
+written. A source the call makes on the spot (`total(List(1, 2), …)`), a
+body that walks a copy of `c`, or one taking two sources binds no places,
+and the elements are read as values.
+
+Writing the elements is the second case of [Type variables and
+roots](#type-variables-and-roots): the source and a writing callback reach
+one root, so the signature writes the slots `each_mut` writes:
+
+```salvo
+fn each_in<C, It, T>(c: C(?s), f: (x: Mut T) -> None, ?Iter<C, It, proj(?e) Mut T>) -> None => c, f {
+    for x in c { f(x) }
+}
+
+each_in(squad, (p) -> { p.hp = 10 })     // writes squad's elements
+each_in(hurt, (p) -> { p.hp = 0 })       // writes the weak ones, in squad
+each_in(fixed, (p) -> { p.hp = 10 })     // error: `fixed`'s elements are not `Mut`
+```
+
+Without the slots (`c: C`, `?Iter<C, It, T>`), the call is refused: the
+callback would hold `squad` writably while `c` lends it for reading.
 
 See [Iterators](Iterators.md) for the protocol itself.
 

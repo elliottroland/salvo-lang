@@ -59,7 +59,7 @@
 // println("${d} ${size(d)}")               // [1, 2, 3] 3
 // ```
 // @compilerrules [col-deque, type-canbe-mut, linear-container, platform-value-type, qual-refn-type]
-export iterable platform type Deque<T canbe linear> canbe Mut : Iter<self, DequeIter<T>, T> {
+export iterable platform type Deque<T canbe linear> canbe Mut : Iter<self, DequeIter<T>(self), proj(self) T> {
     // Growth at either end makes a deque non-empty.
     refn add_last(d: Mut Deque<T>, elem: T) => d: +NonEmpty
     refn add_first(d: Mut Deque<T>, elem: T) => d: +NonEmpty

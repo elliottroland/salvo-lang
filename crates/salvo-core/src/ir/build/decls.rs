@@ -175,9 +175,10 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
                             .obligations
                             .iter()
                             .find(|o| o.group.name.name == salvo_syntax::known::ITER_GROUP)
-                            // `Iter<self, It, T>`: the element is the last argument.
+                            // `Iter<self, It, T>`: the element is the last argument,
+                            // the type under the places it is in (`proj(self) T`).
                             .and_then(|o| o.group.args.get(2))
-                            .map(|a| ctx.written_ty(file_idx, a)),
+                            .map(|a| ctx.written_ty(file_idx, a).strip_top_proj()),
                         span: t.span,
                     }));
                 }

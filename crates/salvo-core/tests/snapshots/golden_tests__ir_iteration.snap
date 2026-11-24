@@ -262,7 +262,7 @@ fn main@main() -> None {
       }
     }
   }
-  call println(Str)@std.core.console(read __handle~2, concat("2c. total of a bag ", call to_str(Int)@std.core.basic(call total@main<Bag@main, BagIter@main>(read bag, fn iter@main, fn next(Mut BagIter(?bag))@main)), ", of a list ", call to_str(Int)@std.core.basic(call total@main<List<Int>, ListIter<Int>>(read xs, fn iter@std.core.list, fn next(Mut ListIter<T>(?l))@std.core.list))))
+  call println(Str)@std.core.console(read __handle~2, concat("2c. total of a bag ", call to_str(Int)@std.core.basic(call total@main<Bag@main, BagIter@main(bag)>(read bag, fn iter@main, fn next(Mut BagIter(?bag))@main)), ", of a list ", call to_str(Int)@std.core.basic(call total@main<List<Int>, ListIter<Int>(xs)>(read xs, fn iter@std.core.list, fn next(Mut ListIter<T>(?l))@std.core.list))))
   bind#26 let __pass~12: Mut Fibs@main = call fibs@main(6)
   loop#25 {
     bind#27 let __step~13: Int | Finished = call next(Mut Fibs)@main(read __handle~2, read __pass~12)

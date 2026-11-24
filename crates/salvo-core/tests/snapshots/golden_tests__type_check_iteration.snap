@@ -282,7 +282,7 @@ fn main() [use] {
     for n in bag #{iter@main, next@main} {
         println@std.core.console("2c. bag ${to_str@std.core.basic(n)}")
     }
-    println@std.core.console("2c. total of a bag ${to_str@std.core.basic(total@main<Bag@main, BagIter@main>(bag, iter = iter@main, next = next@main))}, of a list ${to_str@std.core.basic(total@main<NonEmpty List<Int>, ListIter<Int>>(xs, iter = iter@std.core.list, next = next@std.core.list))}")
+    println@std.core.console("2c. total of a bag ${to_str@std.core.basic(total@main<Bag@main, BagIter@main(bag)>(bag, iter = iter@main, next = next@main))}, of a list ${to_str@std.core.basic(total@main<NonEmpty List<Int>, ListIter<Int>(xs)>(xs, iter = iter@std.core.list, next = next@std.core.list))}")
 
     // 3. an effectful iterator: `for` supplies the handler per turn. It cannot
     // fill a *pure* `?Next` position, so a combinator over it would have to

@@ -1555,6 +1555,54 @@ WP-C2 entry, "C2's first slice"):
      `[?].name` (the probe does not add the probed place's steps below a
      call's position); a link would need to record where a call's position
      is in its path.
+- **WP-N's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-N entry; point 17 is built):
+  1. **Instance binding is read off the `iter` fill, not off the
+     obligation clause.** The obligation stays a promise checked at the
+     declaration ([group-obligation]); what binds `It` and `T` at a call is
+     the fill's own result root (`iter(list) -> Mut ListIter<T>(list)`),
+     mapped to the place the call gives for `c`. `List` and `Deque` now
+     *declare* `: Iter<self, XIter<T>(self), proj(self) T>`, which the
+     checker accepts and matches modulo `proj`; nothing reads the roots
+     there yet (the IR's `iter_elem` and Kotlin's skeleton strip the
+     `proj`).
+  2. **Only an owned source the body alone mints from binds.** The
+     variable qualifies only for an `?Iter` spread's `C` and its `iter`,
+     occurring as one kept explicit parameter's whole type and implicits'
+     parameters, with the body naming that parameter only as a `for`
+     subject or `iter(c)` (`only_minted_from`), the argument a place whose
+     type names no roots of its own (`Checker::source_places`,
+     `names_own_roots`). A source made on the spot, `copy(c)`, two
+     sources, or a `C` met anywhere else (an implicit's result, an effect,
+     a `List<C>`, a fn type) leaves the roots unsaid, as before: read-only
+     elements. A body that hands `c` to another generic over sources
+     (`total(c)` inside) binds nothing either, conservatively.
+  3. **`Set`, `SortedSet`, `Str`, `Bytes` and the buffers keep their
+     rootless instances** (`SetIter` walks a copy; the others answer
+     scalars). **`Map` gets none**: what a map's source walks (entries,
+     keys) is a language-surface choice not taken here (DECISION, below).
+  4. **A `?Iter<C, It, proj(?e) T>` binds its slot as `?Next<It, proj(?e)
+     T>` does** (`next_spread_pairs` covers `Iter`'s `(It, T)`), so the
+     slotted writer `each_in` checks; unslotted, a writing callback beside
+     the source is `proj-independent:shared`, by design (§5.4 rule 2).
+  5. **Rust**: a read-only walk of an owned source renders as borrows
+     (`free_plan`, `itv_source`); a list of positions as a source and a
+     writing walk over a source are refusals with ids (ROOTS_BUILD_PLAN.md
+     §6).
+- **WP-N left**:
+  - **DECISION: `Map`'s `Iter` instance**, if any: `for e in m` walks
+    `MapEntry`s through `iter(map)`'s own rule today; a `?Iter<C, It, T>`
+    over a map binds whatever its `iter` answers. Options: (a) no instance
+    (today); (b) `Map<K, V> : Iter<self, MapIter<K, V>, MapEntry<K, V>>`,
+    entries owned. Recommendation (a) until a program needs (b).
+  - **Rust**: `total(hurt, …)` (a list of positions as a generic source)
+    and the slotted writer over a source are refused (§6 rows). The first
+    needs the generic body's walk to step positions and resolve them in
+    the root; the second a root bundle for a walk minted inside.
+  - **One mistake, two reports**: `each_in(fixed, (p) -> { p.hp = 10 })`
+    over read-only elements reports `implicit-resolve:no-fit` and then
+    `proj-independent:shared`, as `each_mut(iter(fixed), …)` already did
+    (check data `places/iterators.sv#a_generic_for_writes_through_a_source_it_was_handed`).
 - **WP-Q's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-Q entries):
   1. **The identity mapping writing its places is refused**
@@ -3395,9 +3443,9 @@ P5 left:
   lent, since the checker's types carry no roots to read (the DECISION
   "roots in the checker's types").
 - **Not built**: the consumers' `?Next<It, proj(?e) T>` element roots
-  (`filter(iter(hurt), …)` answers a `List<proj(it) …>` linked to `hurt`);
-  point 17's `List<E> : Iter<self, ListIter<E>(self), proj(self) E>` and
-  `total<C, It, T>(c: C(?s), ?Iter<C, It, proj(?e) T>)`. (`each_mut` and
+  (`filter(iter(hurt), …)` answers a `List<proj(it) …>` linked to `hurt`).
+  *(Point 17's `List<E> : Iter<self, ListIter<E>(self), proj(self) E>` and
+  `total` over sources: built by WP-N, COMPLETED.md.)* (`each_mut` and
   Rust positions for written walks: P4, COMPLETED.md 2026-11-21; adaptors
   over them: P4b, [rs-root-bundle].) The `rs-canbe-proj:unsupported` refusal
   "answers them held inside a value" stands where the walk is not bound or
@@ -3455,9 +3503,10 @@ P5b left:
   (`fate-poison:shared-root`), conservatively: their links reach the list
   at no known position. Advancing between them (`a` written before `b` is
   taken) runs.
-- **Item 2 of P5b not reached**: (c) point 17's `List<E> : Iter<self,
-  ListIter<E>(self), proj(self) E>` and a generic `for x in c` over a list
-  of places. ((b) `each_mut`: built by P4, both backends.)
+- ~~**Item 2 of P5b not reached**: (c) point 17's container instances and
+  a generic `for x in c` over a list of places~~ (built by WP-N, Kotlin;
+  Rust refuses a list of positions as a source, "WP-N left"). ((b)
+  `each_mut`: built by P4, both backends.)
 
 (P5b's two flow-pass defects — a narrowed projection surviving a change
 to its root, and a source changed inside its own loop — are closed:
@@ -3584,9 +3633,8 @@ P4 left:
 - *(The root bundle and writes through adaptors' elements on Rust: built,
   P4b, COMPLETED.md 2026-11-21, [rs-root-bundle]; what it left is under "P4b
   left".)*
-- **Point 17** (container `Iter` instances, `total` over sources) and the
-  decided **two root slots of one view proven apart** (option (a)): not
-  reached; Rust refusal 6 stands.
+- The decided **two root slots of one view proven apart** (option (a)):
+  not reached; Rust refusal 6 stands. (*Point 17: built by WP-N.*)
 - **P6 left's Rust items** were not reached (a user host cloning `T`, a
   host answering one of its places, effect members given places).
 - **`each_mut` over a list of lists** (`each_mut(iter(xs), (l) -> add(l,
@@ -3635,9 +3683,8 @@ P4b left:
   it is stepped or handed to a writing bundled fn, not moved into an
   adaptor. Run data none; emit data
   `iteration/sequences.sv#an_adaptor_over_a_walk_bound_first_is_refused`.
-- **Point 17** (`List<E> : Iter<self, ListIter<E>(self), proj(self) E>`,
-  `total<C, It, T>` over sources) and P4's defect `each_mut(iter(xs), (l)
-  -> add(l, 0))` over `Mut List<Mut List<Int>>` were not reached.
+- P4's defect `each_mut(iter(xs), (l) -> add(l, 0))` over `Mut
+  List<Mut List<Int>>` was not reached. (*Point 17: built by WP-N.*)
 - **A named fn or a local fn value as `each_mut`'s callback over places**
   (`each_mut(iter(squad), heal)` with `heal(p: Mut Player)`) is the
   checker's `implicit` error on both backends ("no `next` fits": the

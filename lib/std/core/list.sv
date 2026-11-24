@@ -125,7 +125,7 @@
 // println("${names} ${seen}")              // [ada, grace] [linus]
 // ```
 // @compilerrules [type-canbe-mut, linear-container, platform-value-type, qual-refn-type]
-export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>, T> {
+export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>(self), proj(self) T> {
     // Adding makes a list non-empty. `add` cannot say this itself: a function
     // that mutates may not promise back a qualifier it has never heard of,
     // and appending is exactly the operation that makes a list non-empty.

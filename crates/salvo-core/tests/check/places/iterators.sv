@@ -503,3 +503,120 @@ fn main() -> None {
     if a is Emitted { a.hp = 50 }
     for p in walk(squad) { p.hp = p.hp + 1 }
 }
+
+//--- a_function_over_any_source_binds_its_walk_from_the_instance
+// [iter-group] [proj-type-var] A function over any source writes no roots:
+// the `It` and `T` an `?Iter` binds are bound by the instance at the source
+// given for `c` (`List<T> : Iter<self, ListIter<T>(self), proj(self) T>`),
+// so the elements are places in that source.
+struct Player canbe Mut { hp: Int }
+
+fn total<C, It, T>(c: C, f: (x: T) -> Int, ?Iter<C, It, T>) -> Int => c, f {
+    let sum = 0
+    for x in c {
+        sum = sum + f(x)
+    }
+    return sum
+}
+
+fn count_of<C, It, T>(c: C, ?Iter<C, It, T>) -> Int => c {
+    let n = 0
+    for _x in c {
+        n = n + 1
+    }
+    return n
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let _a = total(List(1, 2, 3), (n) -> n)
+    let _b = total(squad, (p) -> {
+        //~ type[proj(squad) Player]
+        type?(p)
+        return p.hp
+    })
+    let _c = total(hurt, (p) -> p.hp)
+    let _d = count_of(List(1, 2))
+}
+
+//--- a_generic_for_writes_through_a_source_it_was_handed
+// [iter-group] [proj-type-var] Writing the elements of a source needs the
+// slots `each_mut` writes: the source and the writing callback reach one
+// root. Without them the call is refused as two arguments sharing it.
+struct Player canbe Mut { hp: Int }
+
+fn each_in<C, It, T>(c: C(?s), f: (x: Mut T) -> None, ?Iter<C, It, proj(?e) Mut T>) -> None => c, f {
+    for x in c {
+        f(x)
+    }
+}
+
+fn each_unslotted<C, It, T>(c: C, f: (x: Mut T) -> None, ?Iter<C, It, T>) -> None => c, f {
+    for x in c {
+        f(x)
+    }
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 })
+    each_in(squad, (p) -> { p.hp = 10 })
+    //~ error[proj-independent:shared]
+    each_unslotted(squad, (p) -> { p.hp = 10 })
+    // Read-only elements fit no writing step (the second report is the
+    // cascade `each_mut(iter(fixed), …)` shows too: ROADMAP §0ce).
+    let fixed = List(Player { hp: 1 })
+    //~ error[implicit-resolve:no-fit]
+    //~ error[proj-independent:shared]
+    each_in(fixed, (p) -> { p.hp = 10 })
+}
+
+//--- a_source_the_body_does_not_only_mint_from_binds_nothing
+// [iter-group] Instance binding needs the body to mint its walks from the
+// one source parameter: a body walking a copy of it, or two sources, binds
+// no places, and the elements stay read-only.
+struct Player canbe Mut { hp: Int }
+
+fn total_copy<C, It, T>(c: C, f: (x: T) -> Int, ?Iter<C, It, T>) -> Int => c, f {
+    let d = copy(c)
+    let sum = 0
+    for x in d {
+        sum = sum + f(x)
+    }
+    return sum
+}
+
+fn each_copy<C, It, T>(c: C(?s), f: (x: Mut T) -> None, ?Iter<C, It, proj(?e) Mut T>) -> None => c, f {
+    let d = copy(c)
+    for x in d {
+        f(x)
+    }
+}
+
+fn both<C, It, T>(a: C, b: C, f: (x: T) -> Int, ?Iter<C, It, T>) -> Int => a, b, f {
+    let sum = 0
+    for x in a {
+        sum = sum + f(x)
+    }
+    for y in b {
+        sum = sum + f(y)
+    }
+    return sum
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 })
+    let other = Mut List(Mut Player { hp: 2 })
+    let _a = total_copy(squad, (p) -> {
+        //~ type[proj Player]
+        type?(p)
+        return p.hp
+    })
+    //~ error[proj-handle:no-place-write]
+    each_copy(squad, (p) -> { p.hp = 10 })
+    let _b = both(squad, other, (p) -> {
+        //~ type[proj Player]
+        type?(p)
+        return p.hp
+    })
+}

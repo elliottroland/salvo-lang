@@ -910,7 +910,7 @@ So a struct's body, a named union's, or an opaque type's `{ … }` body, may
 hold refinements about that type:
 
 ```salvo
-export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>, T> {
+export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>(self), proj(self) T> {
     // Adding an element makes the list non-empty.
     refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
 }

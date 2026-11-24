@@ -309,6 +309,24 @@ fn total<C, It>(c: C, ?Iter<C, It, Int>) -> Int => c {
 `total(bag, iter = other, next = other_next)` from the one written there.
 The iterator is a view of `c`, and `It` binds it with its root, the place
 `c` is given.
+
+std's containers state that in their instance: `List<T> : Iter<self,
+ListIter<T>(self), proj(self) T>`, and the same for `Deque`. The iterator
+`iter` mints views the list it was given (`ListIter<T>(self)`), and its
+elements are places in that list (`proj(self) T`). What the call reads is
+the `iter` that fills the pair (the instance is checked against it at the
+type, up to its roots and `proj`). A function over any source writes no
+roots for it: at `total(squad, …)` the call binds `It` to `ListIter<Mut
+Player>(squad)` and `T` to `proj(squad) Mut Player`, when the body mints
+its walks from `c` alone (it names `c` only in `for x in c` or `iter(c)`,
+and keeps it). A body that walks a copy of `c`, or takes two sources, binds
+no places, and its elements are read as values. Writing those places is
+[each_mut](../../lib/std/core/seq.sv#fn-each_mut)'s case, and needs its
+slots ([Iterating generically](Projections.md#iterating-generically)).
+`Set`, `SortedSet`, `Str` and `Bytes` walk a copy or answer scalars, so
+their instances name an iterator with no root and owned elements (`Set<T> :
+Iter<self, SetIter<T>, T>`).
+
 Over an iterator rather than a source, the spread is `?Next<It, T>` with the
 iterator as a parameter: `fn first<It>(it: Mut It, ?Next<It, Int>)`.
 [Iteration](Iteration.md#iterating-anything-next) has more on writing

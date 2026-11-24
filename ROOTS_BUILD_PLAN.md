@@ -1282,6 +1282,8 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | ~~"Hands out places" keyed on the name `next` (checker `answers_places_in_roots`; Rust `iter_places`, `positioned_walks`, `positioned_let`, `?Next` fills, `enumerate_positions`' step)~~ | P5b | removed by WP-G (`check::hands_out_places`, `FnDecl::hands_out_places`) |
 | ~~The Rust backend's native spellings of std's list walks keyed on std fn names and modules (`list_walk_call`: `iter`/`reversed`; `enumerate_positions`: `enumerate`/`enumerate_rev`; `size` over positions)~~ — removed by WP-M (walk makers read off their signature, `ModuleEmitter::walk_maker`; `enumerate` over positions is std's own walk and step; `size` renders as any call); **still open**: a program's `iter` answering std's in a locator (`search_loop`, body.rs), a DECISION in ROADMAP §0ce "WP-M left" (WP-G's agent's call 4) | before WP-G | WP-M (three of four); `search_loop`: the user's call |
 | ~~A written walk on Rust steps a `Vec<usize>` of its source's positions collected where it is bound (O(n))~~ | P4 | removed by WP-M (the walk held detached from its list, each step made over it for the step only) |
+| A list of positions given as a generic source (`total(hurt, …)` over `?Iter<C, It, T>`) is `rs-generic-proj:shape` on Rust ("it walks a source that is a list of positions"; Kotlin runs it; run data `iteration/iterating_generically.sv#over_a_list_of_places`, Kotlin; emit data `iteration/sequences.sv#a_function_over_a_list_of_positions_is_refused`) | WP-N | not scheduled: ROADMAP §0ce "WP-N left" (the body's walk would have to step the positions and resolve them in the root) |
+| A generic body writing the elements of a source it mints its walk from (`each_in(c: C(?s), f: (x: Mut T), ?Iter<C, It, proj(?e) Mut T>)`) is `rs-iter-place:unsupported` on Rust at the body's walk (Kotlin runs it; run data `iteration/iterating_generically.sv#a_generic_for_writes_through_the_source`, Kotlin; emit data `iteration/sequences.sv#a_generic_for_writing_a_source_is_refused`) | WP-N | not scheduled: ROADMAP §0ce "WP-N left" (a root bundle for a walk minted inside, as [rs-root-bundle] gives one handed in) |
 
 ## 7. Status
 
@@ -1313,7 +1315,7 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | I | main | S; checkpoint held 2026-11-21 | done (814/815 + wiki regenerated, 3m33) | 78ab1c25 |
 | M | main | E1 | done (814/814, 3m55); `search_loop` left for the user (ROADMAP §0ce "WP-M's agent's calls") | 1fcae9d5 |
 | S | main | M | done: S0 3295ba0a, S1 f0c1c702, S2r b45672a6, S2 9d776c72, S3 0fd317b3, S4 e521501b (each green) | 3295ba0a … e521501b |
-| Q | main | S | todo | |
+| Q | main | S | done: Q1+Q2 9aa1f12a (815/815, 3m54), Q3 31f22d9c (815/815, 3m21); clauses 1–2 over the caller's places stay Rust refusals (`rs-generic-proj:shape`, §6) | 9aa1f12a, 31f22d9c |
 | N | main | G, L, J, I, M, S, Q | todo | |
 | P | main | all | todo | |
 

@@ -1844,6 +1844,22 @@ the blanket rule:
     a lambda given one counts as kept for [rs-fn-field-send]), so `keeper(xs, f)` returns
     `Arc::new(f)` and `later(P {…})` builds its `move` closure over an owned
     `to_str`.
+  * **A walk minted inside from a source the call gives** (WP-N, point
+    17, [iter-group]; `free_plan`'s step fills, `itv_source`): a step fill
+    over the variable whose walk no argument gives, minted by an `iter`
+    fill `(C) -> Mut It` from the one parameter typed `C`. Read-only, the
+    element is the borrow the caller's list lends (`total::<Vec<Player>,
+    ListIter<'_, Player>, &Player>(&squad, …)`). Refused,
+    `rs-generic-proj:shape`, when that source is a list of positions (the
+    generic body would walk the positions themselves; emit data
+    `iteration/sequences.sv#a_function_over_a_list_of_positions_is_refused`).
+    A callback writing through the variable takes the path it took before
+    (the checker asks for slots there: the slotted writer's body walk is
+    `rs-iter-place:unsupported`, a walk minted inside holding a borrow of
+    the source rather than positions). Two sources of one variable bind no
+    places in the checker, and their unsaid writable element is
+    `rs-generic-proj:shape` (`…#a_function_over_two_sources_is_refused`).
+    Kotlin runs all of them.
   * **An owned list of `Mut` elements answered as positions** (WP-S2,
     `ModuleEmitter::own_pos_lists`): a call of an unslotted Salvo fn
     giving `list: List<T>` an owned local list whose result the checker

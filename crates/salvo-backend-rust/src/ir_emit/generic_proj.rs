@@ -619,8 +619,24 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 let itv = fps.iter().find_map(|fp| f.type_params.iter().find(|tp| !tp.effect && &tp.name != v && super::rooted::is_bare_var(fp, &tp.name)).map(|tp| tp.name.clone()));
                 let k = itv.and_then(|itv| tys.iter().enumerate().skip(f.effect_params).find(|(_, pt)| !matches!(pt.strip_quals(), Ty::Fn { .. }) && super::rooted::is_bare_var(pt, &itv)).map(|(k, _)| k));
-                // A walk made inside (`?iter`) is the callee's own.
-                let Some(k) = k else { continue };
+                // A walk made inside (`?iter`) is the callee's own, unless it
+                // is minted from a source the call gives ([iter-group]: `?Iter<C,
+                // It, T>`'s `iter: (C) -> Mut It` over `c: C`): the walk then
+                // holds `v` as the caller holds the source's elements.
+                let Some(k) = k else {
+                    let src = itv_source(&tys, f, &fps[..], v).filter(|&s| s < args.len());
+                    let Some(s) = src else { continue };
+                    if pos_args.get(s).is_some_and(|l| l.is_some()) || super::body::is_pos_list(&args[s].ty) {
+                        return Err(shape("it walks a source that is a list of positions, which a generic body would walk as the positions themselves"));
+                    }
+                    // A callback writing through it (a slot over it, which
+                    // the checker asks for) is no free variable's: as before.
+                    if writes {
+                        continue;
+                    }
+                    borrow = true;
+                    continue;
+                };
                 if k >= args.len() || j >= args.len() {
                     return Err(shape("a step over it is past the call's arguments"));
                 }
@@ -1249,5 +1265,26 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         None
+    }
+}
+
+/// [rs-generic-proj] [iter-group] The argument index of the source a step's
+/// walk is minted from inside the callee: the explicit parameter typed with
+/// the bare variable an `iter` fill (`(C) -> Mut It`, another fn-typed
+/// parameter answering the walk the step `fps` takes) is over.
+fn itv_source(tys: &[Ty], f: &FnDecl, fps: &[Ty], v: &str) -> Option<usize> {
+    let walk = fps.iter().find_map(|fp| f.type_params.iter().find(|tp| !tp.effect && tp.name != v && super::rooted::is_bare_var(fp, &tp.name)).map(|tp| tp.name.clone()))?;
+    let skip = f.effect_params;
+    let source = tys.iter().skip(skip).find_map(|t| {
+        let Ty::Fn { params: ips, ret: iret, .. } = t.strip_quals() else { return None };
+        if ips.len() != 1 || !super::rooted::is_bare_var(iret.strip_quals(), &walk) {
+            return None;
+        }
+        f.type_params.iter().find(|tp| !tp.effect && super::rooted::is_bare_var(ips[0].strip_quals(), &tp.name)).map(|tp| tp.name.clone())
+    })?;
+    let at: Vec<usize> = tys.iter().enumerate().skip(skip).filter(|(_, t)| !matches!(t.strip_quals(), Ty::Fn { .. }) && super::rooted::is_bare_var(t, &source)).map(|(i, _)| i).collect();
+    match at.as_slice() {
+        [one] => Some(*one),
+        _ => None,
     }
 }

@@ -155,6 +155,70 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-24 — A generic `for` walks any container (WP-N of ROOTS_BUILD_PLAN.md, point 17 of 2026-11-18; [iter-group] [proj-type-var] [implicit-infer] [rs-generic-proj])
+
+Point 17: a function over any source, `fn total<C, It, T>(c: C, f: (x: T)
+-> Int, ?Iter<C, It, T>)`, walks the places of the source its caller gives,
+with no roots in its signature. The `wip/point17` branch had the tests and
+a `roots.rs` rule opting the group's variables in; WP-D had deleted that
+lowering, so the rule is re-expressed as **instance binding** in the
+checker. Built by WP-N's agent.
+
+- **What binds.** At a call, a root the `iter` fill names by its parameter
+  (`iter(list) -> Mut ListIter<T>(list)`) is the place the call gives for
+  the variable that parameter is typed with (`Checker::source_places`,
+  read by `infer_read_back`; the fill is matched with the places named as
+  the parameter again, `roots_to_source_params`). So `total(squad, …)`
+  binds `It := ListIter<Mut Player>(squad)` and `T := proj(squad) Mut
+  Player`, and the callback's parameter is a place in `squad`; a binding
+  the arguments made with roots unsaid is learned again and kept only if
+  it is the same type with its roots said (on a copy of the substitution,
+  so nothing else it learns there is kept). Conservative: only an `?Iter`
+  spread's `C` and its `iter`, `C` only as one kept explicit parameter's
+  whole type and implicits' parameters (no effect, result or other type
+  over it), the body naming that parameter only as a `for` subject or
+  `iter(c)` (`only_minted_from`: no `copy(c)`, no capture), the argument a
+  place whose type names no roots of its own; otherwise the elements stay
+  read-only, as before (check data
+  `places/iterators.sv#a_source_the_body_does_not_only_mint_from_binds_nothing`).
+- **The slotted writer.** `?Iter<C, It, proj(?e) Mut T>` binds `?e` from
+  the walk's `: Next` element as `?Next` does (`next_spread_pairs` covers
+  `Iter`), and a lambda after a source whose walk views places gets places
+  (`over_borrows`). `each_in(c: C(?s), f: (x: Mut T), ?Iter<C, It, proj(?e)
+  Mut T>)` writes `squad`'s elements, and `hurt`'s in `squad`; unslotted,
+  it is `proj-independent:shared` (§5.4 rule 2).
+- **std's instances**: `List` and `Deque` declare `: Iter<self,
+  XIter<T>(self), proj(self) T>`; `Set`, `SortedSet`, `Str`, `Bytes` and
+  the buffers keep their rootless ones. The IR's `iter_elem` and Kotlin's
+  platform skeleton strip the element's `proj`. `Map` has none (a DECISION
+  in ROADMAP §0ce, "WP-N left").
+- **Rust** (`free_plan`, `itv_source`): a read-only walk minted inside
+  from an owned source renders the elements as borrows (`total::<Vec<Player>,
+  ListIter<'_, Player>, &Player>(&squad, …)`); a list of positions as a
+  source is `rs-generic-proj:shape`, and the slotted writer's body walk
+  `rs-iter-place:unsupported` (§6; Kotlin runs both).
+- **Tests**: run data `iteration/iterating_generically.sv` (`total` and
+  `count_of` over a `List`, a `List` of places, a `Deque` of each, an
+  `Array` of places, a `Set`, a `Str` and an `iter fn` source, both
+  backends; a list of positions and the writer, Kotlin), check data
+  `places/iterators.sv` (three cases), Rust emit data
+  `iteration/sequences.sv` (four cases). Goldens `type_check_iteration`
+  and `ir_iteration` now show `It` with its root (`ListIter<Int>(xs)`,
+  `BagIter(bag)`); `snapshot_std_list` the new obligation. Examples,
+  `lib/platform` and `modules/aws` regenerate unchanged.
+- **Found**: a `?Iter` over read-only elements given a writing callback
+  reports `implicit-resolve:no-fit` and then `proj-independent:shared`, as
+  `each_mut(iter(fixed), …)` already did (ROADMAP §0ce).
+- **Gotcha**: a `salvo_syntax::visit::Visitor` whose `visit_type_ref`
+  calls `walk_type_ref` recurses forever (`walk_type_ref` calls
+  `visit_type_ref` first): the stack overflow showed up as std failing to
+  check at all.
+
+Suite: warm nextest 813/815 (226s wall, machine loaded; 815 tests, the
+new cases being data): the two failures were the `snapshot_std_iterator`
+AST snapshot (the `Iter` doc comment, accepted after review and rerun
+green) and the wiki, regenerated last (`docs_tests` 8/8 after).
+
 ### 2026-11-24 — `rs-generic-proj:kept-callback` retires (WP-Q's second commit, Q3, of ROOTS_BUILD_PLAN.md; [rs-generic-proj] [rs-fn-field] [rs-fn-field-send])
 
 The plan had the checker's [fate-held] refusals make `kept-callback`
@@ -54723,6 +54787,12 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A `Visitor` whose `visit_type_ref` calls `walk_type_ref` never
+  ends** (2026-11-24, WP-N): `salvo_syntax::visit::walk_type_ref` calls
+  `visit_type_ref` first and then descends, so an override must not walk
+  again. It surfaced as a stack overflow before any user code, since std's
+  own signatures are checked first.
 
 - **A "reported once" memo in the checker must ride a loop's
   `ReportMemo`** (2026-11-24, WP-L3): a loop body is walked until its head

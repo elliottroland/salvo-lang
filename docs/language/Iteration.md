@@ -261,7 +261,9 @@ fn total<C, It>(c: C, ?Iter<C, It, Int>) -> Int => c {
 `total(bag)` learns `It` from the `iter` that fills the pair, and
 `total(bag, iter = other, next = other_next)` from the one written there.
 The iterator `iter` mints is a view of `c`, and `It` binds it with its
-root, as a type variable binds any type (see
+root, the place the call gives for `c`, as a type variable binds any type;
+so `total(squad, …)` walks places in `squad`, as std's `List<T> :
+Iter<self, ListIter<T>(self), proj(self) T>` says (see
 [Projections and generics](Projections.md#projections-and-generics)).
 [Sources](Iterators.md#sources-iter) has the details.
 

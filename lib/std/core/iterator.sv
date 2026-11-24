@@ -148,6 +148,13 @@ export fns Next<It, T, [E]> {
 // answering one. Declaring both `: Iter` and `: Next` on one type is
 // refused, since `for x in s` would then have two meanings.
 //
+// A type whose iterator walks it in place says so in its instance: std's
+// `List<T> : Iter<self, ListIter<T>(self), proj(self) T>` mints a view of the
+// list and answers places in it. A function over any source that walks
+// only the source it is given (`for x in c`, keeping `c`) then walks places
+// in it, with no roots in its signature: `total(squad, …)` hands its
+// callback `proj(squad)` elements.
+//
 // The two members are one decision: a caller may supply its own `iter`, but
 // never a `next` alone, since the step belongs to whatever iterator the
 // `iter` answers. Minting performs nothing; `E` is what driving performs, as
